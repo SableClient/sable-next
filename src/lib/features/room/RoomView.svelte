@@ -104,6 +104,7 @@
   import { offersCall, RoomCallSupport } from './room-call-support.svelte.js';
   import { refreshRoomMembers } from './room-member-refresh.svelte.js';
   import { mediaViewerState } from '#lib/ui/media/media-viewer-state.svelte.js';
+  import RoomDetailsPanel from './RoomDetailsPanel.svelte';
 
   interface Props {
     roomId: string;
@@ -161,6 +162,7 @@
   let jumpOpen = $state(false);
   let leaveOpen = $state(false);
   let reportOpen = $state(false);
+  let detailsOpen = $state(false);
   let timelineAtBottom = $derived.by(() => {
     void roomId;
     return eventId === null;
@@ -1060,6 +1062,7 @@
     onMembers={toggleMembers}
     onSearch={openSearch}
     onTopic={() => (topicOpen = true)}
+    onHeaderClick={resolvedRoom ? () => (detailsOpen = true) : undefined}
     {phone}
     showMobileActions={mobileThreads}
     actions={headerActions}
@@ -1195,6 +1198,30 @@
     onMatrixLink={handleMatrixLink}
     onMemberProfile={openProfile}
   />
+
+  {#if resolvedRoom}
+    <RoomDetailsPanel
+      bind:open={detailsOpen}
+      {panels}
+      room={resolvedRoom}
+      {roomSession}
+      {memberLoader}
+      rules={rules.view}
+      {rulesSourceName}
+      onMatrixLink={handleMatrixLink}
+      onMemberProfile={openProfile}
+      onJump={jumpToEvent}
+      onMarkRead={readActions.markRoomRead}
+      onMarkUnread={readActions.markRoomUnread}
+      onInvite={() => (inviteOpen = true)}
+      onSettings={() => (settingsOpen = true)}
+      onJumpToTime={() => (jumpOpen = true)}
+      onSearch={openSearch}
+      onReport={() => (reportOpen = true)}
+      onLeave={() => (leaveOpen = true)}
+      onOpenThread={openThread}
+    />
+  {/if}
 
   <RoomDialogs
     room={resolvedRoom}

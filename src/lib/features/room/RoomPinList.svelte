@@ -135,7 +135,6 @@
   }
 
   .pin-list {
-    height: min(24rem, 60dvh);
     max-height: 100%;
     min-height: 0;
     overflow: hidden auto;
