@@ -20,7 +20,7 @@
   let { kind, roomId, members, modal = false, onJump, onMatrixLink, onClose }: Props = $props();
 </script>
 
-<div role="tabpanel" id="attachments-panel" aria-labelledby={`attachments-tab-${kind}`}>
+<div>
   {#if kind === 'media'}
     <RoomMediaAttachments {roomId} {members} {modal} {onJump} {onClose} />
   {:else if kind === 'file'}
