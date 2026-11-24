@@ -2643,6 +2643,7 @@
     "messageSwipeActionReply": "Reply",
     "messageSwipeActionMembers": "Open the member list",
     "showSingleReactionCount": "Show the count on single reactions",
+    "showReactionAvatars": "Display avatars next to reactions.",
     "showAllTimestamps": "Show the time on every message",
     "showRoleTooltip": "Show role name on hover",
     "hideMessageShields": "Hide minor security warnings",

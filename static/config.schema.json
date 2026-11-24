@@ -820,6 +820,11 @@
           "type": "boolean",
           "default": true
         },
+        "showReactionAvatars": {
+          "title": "Display avatars next to reactions.",
+          "type": "boolean",
+          "default": false
+        },
         "showAllTimestamps": {
           "title": "Show the time on every message",
           "type": "boolean",
@@ -2339,6 +2344,11 @@
           "title": "Show the count on single reactions",
           "type": "boolean",
           "default": true
+        },
+        "showReactionAvatars": {
+          "title": "Display avatars next to reactions.",
+          "type": "boolean",
+          "default": false
         },
         "showAllTimestamps": {
           "title": "Show the time on every message",

@@ -360,6 +360,7 @@ const SETTINGS = {
   doubleTapReact: toggle(true, { account: true }),
   messageSwipeAction: choice(['reply', 'members'], 'reply', { account: true }),
   showSingleReactionCount: toggle(true, { account: true }),
+  showReactionAvatars: toggle(false, { account: true }),
   showAllTimestamps: toggle(false, { account: true }),
   showRoleTooltip: toggle(false, { account: true }),
   hideMessageShields: toggle(false, { account: true }),

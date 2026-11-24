@@ -84,6 +84,7 @@ accepts the same settings except those marked deployment only.
 - `doubleTapReact` (Double tap to react): `true` or `false`. Default `true`.
 - `messageSwipeAction` (Swipe left on a message to): One of `reply`, `members`. Default `reply`.
 - `showSingleReactionCount` (Show the count on single reactions): `true` or `false`. Default `true`.
+- `showReactionAvatars` (Display avatars next to reactions.): `true` or `false`. Default `false`.
 - `showAllTimestamps` (Show the time on every message): `true` or `false`. Default `false`.
 - `showRoleTooltip` (Show role name on hover): `true` or `false`. Default `false`.
 - `hideMessageShields` (Hide minor security warnings): `true` or `false`. Default `false`.

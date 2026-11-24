@@ -345,6 +345,12 @@ export const timelineCategory: SettingsCategory = {
       type: 'boolean',
     },
     {
+      key: 'showReactionAvatars',
+      section: 'messages',
+      name: 'settings.showReactionAvatars',
+      type: 'boolean,',
+    },
+    {
       key: 'showRoleTooltip',
       section: 'messages',
       icon: UserCircleIcon,

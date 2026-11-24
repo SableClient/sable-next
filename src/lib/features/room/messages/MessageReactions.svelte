@@ -29,6 +29,7 @@
     reactionEmoteLabel,
     reactionShortcode,
   } from './reaction-emote-label.js';
+  import MessageReactionsStack from './MessageReactionsStack.svelte';
 
   interface Props {
     reactions: TimelineItemView['reactions'];
@@ -187,7 +188,12 @@
           {/if}
         </span>
         {#if reaction.senders.length > 1 || preferences.showSingleReactionCount}
-          <span class="reaction-count">{reaction.senders.length}</span>
+          <span class="reaction-count"
+            >{reaction.senders.length}
+            {#if preferences.showReactionAvatars}
+              <MessageReactionsStack senders={reaction.senders} {members} />
+            {/if}
+          </span>
         {/if}
       </button>
     {/snippet}
