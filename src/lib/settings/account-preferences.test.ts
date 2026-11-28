@@ -71,11 +71,18 @@ test('account policy ignores unsupported and invalid preferences', async () => {
   expect(settings.isLockedPreference('errorReporting')).toBe(false);
 });
 
-test('account defaults apply hour24Clock', async () => {
+test('account defaults apply the clock format', async () => {
   const settings = await loadWith();
-  const clock = settings.preferences.hour24Clock;
-  settings.applyAccountPreferences({ hour24Clock: !clock }, {});
-  expect(settings.preferences.hour24Clock).toBe(!clock);
+  settings.applyAccountPreferences({ clockFormat: '12' }, {});
+  expect(settings.preferences.clockFormat).toBe('12');
+});
+
+test('account defaults and locks from the old clock and week settings still apply', async () => {
+  const settings = await loadWith();
+  settings.applyAccountPreferences({ weekStart: 'monday' }, { hour24Clock: true });
+  expect(settings.preferences.clockFormat).toBe('24');
+  expect(settings.isLockedPreference('clockFormat')).toBe(true);
+  expect(settings.preferences.weekStartDay).toBe('monday');
 });
 
 test('account locks and defaults stay out of settings sync and persisted user choices', async () => {

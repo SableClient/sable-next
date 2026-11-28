@@ -13,7 +13,7 @@ import ScheduleComposer from './ScheduleComposer.svelte';
 afterEach(() => {
   setPreference('scheduleInEncryptedRooms', true);
   preferences.dateFormat = 'auto';
-  preferences.hour24Clock = false;
+  preferences.clockFormat = '12';
 });
 
 function segments(): string {
@@ -25,7 +25,7 @@ function segments(): string {
 
 test('a scheduled message being edited opens on its own time and can be saved as is', async () => {
   preferences.dateFormat = 'dmy';
-  preferences.hour24Clock = true;
+  preferences.clockFormat = '24';
   const dueTs = new Date('2099-09-20T14:30:00').getTime();
   const user = userEvent.setup();
   const onSchedule = vi.fn();

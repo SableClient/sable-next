@@ -254,6 +254,47 @@ describe('AccountSync', () => {
     });
   });
 
+  it('keeps settings a newer build added, for that account only', async () => {
+    const local = { value: 'shared' };
+    const document = stubDocument(local, {
+      snapshot: () => ({ content: { v: 1, value: local.value, settings: { mine: 1 } } }),
+      carriesSetting: (key) => key !== 'retired',
+    });
+    const first = stubCore({
+      [document.eventType]: {
+        v: 1,
+        value: 'shared',
+        settings: { mine: 1, later: 'kept', retired: true },
+      },
+    });
+    const second = stubCore({ [document.eventType]: { v: 1, value: 'other', settings: {} } });
+    Object.assign(first.core, { session: { account_id: 'a' } });
+    Object.assign(second.core, { session: { account_id: 'b' } });
+
+    const sync = new AccountSync();
+    sync.start(first.core, [document]);
+    await vi.runAllTimersAsync();
+    local.value = 'changed';
+    sync.push(document);
+    await vi.runAllTimersAsync();
+
+    expect(first.commands.setData).toHaveBeenLastCalledWith({
+      event_type: document.eventType,
+      content: { v: 1, value: 'changed', settings: { later: 'kept', mine: 1 } },
+    });
+
+    sync.start(second.core, [document]);
+    await vi.runAllTimersAsync();
+    local.value = 'changed again';
+    sync.push(document);
+    await vi.runAllTimersAsync();
+
+    expect(second.commands.setData).toHaveBeenLastCalledWith({
+      event_type: document.eventType,
+      content: { v: 1, value: 'changed again', settings: { mine: 1 } },
+    });
+  });
+
   it('stops answering a build that keeps rewriting the document its own way', async () => {
     const shaped = (local: { value: string }, extra: object) =>
       stubDocument(local, {

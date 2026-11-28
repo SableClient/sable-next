@@ -430,10 +430,14 @@
           "type": "boolean",
           "default": true
         },
-        "hour24Clock": {
-          "title": "24-hour clock",
-          "type": "boolean",
-          "default": false
+        "clockFormat": {
+          "title": "Clock format",
+          "enum": [
+            "system",
+            "12",
+            "24"
+          ],
+          "default": "system"
         },
         "dateFormat": {
           "title": "Date format",
@@ -450,14 +454,31 @@
           "type": "string",
           "default": "auto"
         },
-        "weekStart": {
+        "weekStartDay": {
           "title": "First day of the calendar week",
+          "enum": [
+            "system",
+            "sunday",
+            "monday",
+            "saturday"
+          ],
+          "default": "system"
+        },
+        "hour24Clock": {
+          "type": "boolean",
+          "default": false,
+          "deprecated": true,
+          "description": "Read by older versions; use `clockFormat`."
+        },
+        "weekStart": {
           "enum": [
             "sunday",
             "monday",
             "saturday"
           ],
-          "default": "sunday"
+          "default": "sunday",
+          "deprecated": true,
+          "description": "Read by older versions; use `weekStartDay`."
         },
         "hideMembershipEvents": {
           "title": "Hide joins and leaves",
@@ -1328,10 +1349,14 @@
           "type": "boolean",
           "default": true
         },
-        "hour24Clock": {
-          "title": "24-hour clock",
-          "type": "boolean",
-          "default": false
+        "clockFormat": {
+          "title": "Clock format",
+          "enum": [
+            "system",
+            "12",
+            "24"
+          ],
+          "default": "system"
         },
         "dateFormat": {
           "title": "Date format",
@@ -1348,14 +1373,31 @@
           "type": "string",
           "default": "auto"
         },
-        "weekStart": {
+        "weekStartDay": {
           "title": "First day of the calendar week",
+          "enum": [
+            "system",
+            "sunday",
+            "monday",
+            "saturday"
+          ],
+          "default": "system"
+        },
+        "hour24Clock": {
+          "type": "boolean",
+          "default": false,
+          "deprecated": true,
+          "description": "Read by older versions; use `clockFormat`."
+        },
+        "weekStart": {
           "enum": [
             "sunday",
             "monday",
             "saturday"
           ],
-          "default": "sunday"
+          "default": "sunday",
+          "deprecated": true,
+          "description": "Read by older versions; use `weekStartDay`."
         },
         "hideMembershipEvents": {
           "title": "Hide joins and leaves",

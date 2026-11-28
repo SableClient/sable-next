@@ -1,9 +1,9 @@
 import { mergeSettings as mergeSettingsDocuments } from '#lib/model/model.js';
 
 import { isCatalogReference, readThemes, type StoredThemes } from './custom-themes.svelte.js';
-import { migrateSettings, SETTINGS_SCHEMA } from './migrations.js';
+import { migrateSettings, RETIRED_SETTINGS, SETTINGS_SCHEMA } from './migrations.js';
 import { compressCss, decompressCss } from './theme-compression.js';
-import { NON_SYNCABLE_KEYS, PREFERENCE_KEYS, sanitize } from './definitions.js';
+import { NON_SYNCABLE_KEYS, PREFERENCE_KEYS, REPLACED_SETTINGS, sanitize } from './definitions.js';
 import type { Preferences } from './definitions.js';
 
 export const SETTINGS_ACCOUNT_DATA_TYPE = 'moe.sable.next.settings';
@@ -113,7 +113,8 @@ export function applySettings(
   data: unknown,
   current: Preferences,
   currentThemes: StoredThemes,
-  excludedThemeIds: readonly string[]
+  excludedThemeIds: readonly string[],
+  isExplicit: (key: keyof Preferences) => boolean = () => false
 ): AppliedSettings | null {
   if (data === null || typeof data !== 'object' || Array.isArray(data)) return null;
   const content = data as Record<string, unknown>;
@@ -122,7 +123,12 @@ export function applySettings(
   const received = content.settings;
   if (received === null || typeof received !== 'object' || Array.isArray(received)) return null;
 
-  const remote = migrateSettings(received as Record<string, unknown>, content.schema);
+  const remote = keepLocalOverLegacyFill(
+    received as Record<string, unknown>,
+    migrateSettings(received as Record<string, unknown>, content.schema),
+    current,
+    isExplicit
+  );
   const merged = sanitize(remote, current);
   for (const key of NON_SYNCABLE_KEYS) {
     (merged as unknown as Record<string, unknown>)[key] = current[key];
@@ -133,6 +139,36 @@ export function applySettings(
     keys: PREFERENCE_KEYS.filter((key) => key in remote && !NON_SYNCABLE_KEYS.has(key)),
     themes: mergeThemes(content.themes, currentThemes, excludedThemeIds),
   };
+}
+
+/**
+ * An older build drops the newer keys when it writes. Filling them from its values would undo a
+ * choice made here, so a fill is dropped when the older value matches one chosen on this device.
+ */
+function keepLocalOverLegacyFill(
+  received: Record<string, unknown>,
+  remote: Record<string, unknown>,
+  current: Preferences,
+  isExplicit: (key: keyof Preferences) => boolean
+): Record<string, unknown> {
+  const stale = new Set<string>(
+    Object.entries(REPLACED_SETTINGS)
+      .filter(([old, key]) => {
+        const legacy = old as keyof Preferences;
+        return !(key in received) && isExplicit(legacy) && received[old] === current[legacy];
+      })
+      .map(([, key]) => key)
+  );
+  return stale.size === 0
+    ? remote
+    : Object.fromEntries(Object.entries(remote).filter(([key]) => !stale.has(key)));
+}
+
+const KNOWN_SETTINGS: ReadonlySet<string> = new Set([...PREFERENCE_KEYS, ...RETIRED_SETTINGS]);
+
+/** Settings from a newer build, which this one sends back with its own. */
+export function carriesSetting(key: string): boolean {
+  return !KNOWN_SETTINGS.has(key);
 }
 
 function unwire(data: unknown): unknown {

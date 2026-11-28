@@ -5,6 +5,7 @@
 
   import { currentLocale } from '#lib/i18n.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
+  import { uses24HourClock } from '#lib/ui/date-time.js';
   import { isComposingKey } from '#lib/ui/shortcuts/binding.js';
 
   interface Props {
@@ -19,14 +20,7 @@
   const FORMAT_LOCALES = { dmy: 'en-GB', mdy: 'en-US', ymd: 'sv-SE' } as const;
 
   let appLocale = $derived(currentLocale());
-  let hourCycle = $derived<12 | 24>(
-    preferences.hour24Clock ||
-      !['h11', 'h12'].includes(
-        new Intl.DateTimeFormat(appLocale, { hour: 'numeric' }).resolvedOptions().hourCycle ?? ''
-      )
-      ? 24
-      : 12
-  );
+  let hourCycle = $derived<12 | 24>(uses24HourClock() ? 24 : 12);
   let locale = $derived(
     `${preferences.dateFormat === 'auto' ? appLocale : FORMAT_LOCALES[preferences.dateFormat]}-u-hc-${hourCycle === 24 ? 'h23' : 'h12'}`
   );

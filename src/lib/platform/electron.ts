@@ -9,6 +9,7 @@ import type { ScreenAudioChoice } from './screen-audio-stream';
 import type { ScreenAudioListing } from './screen-audio-types';
 import type { DesktopWindowSettings, DesktopWindowState } from './window-decorations';
 import type { DesktopCallShortcut, DesktopCallShortcutEvent } from './call-shortcut-types';
+import type { NativeTimeFormat } from './time-format-types';
 
 export interface ElectronSettings {
   hardwareAcceleration: boolean;
@@ -38,6 +39,8 @@ export interface ElectronBridge {
   clearWebCaches(): Promise<void>;
   dataDir(): Promise<string | null>;
   gpuVideoStatus(): Promise<{ encode: string; decode: string } | null>;
+  systemTimeFormat(): Promise<NativeTimeFormat>;
+  onSystemTimeFormatChanged(callback: () => void): () => void;
   applyWindowSettings(settings: DesktopWindowSettings): Promise<DesktopWindowState | null>;
   minimizeWindow(): void;
   showWindow(): void;

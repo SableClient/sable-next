@@ -22,13 +22,13 @@ const timeline = Object.assign(baseCore.rpc.timeline, {
 
 afterEach(() => {
   preferences.dateFormat = 'auto';
-  preferences.hour24Clock = false;
+  preferences.clockFormat = '12';
 });
 
 test('shows the moment in the reader format and jumps on Enter', async () => {
   const user = userEvent.setup();
   preferences.dateFormat = 'ymd';
-  preferences.hour24Clock = true;
+  preferences.clockFormat = '24';
   const onJump = vi.fn();
   render(JumpToTimeDialog, { open: true, roomId: '!r:x', onOpenChange: vi.fn(), onJump });
 

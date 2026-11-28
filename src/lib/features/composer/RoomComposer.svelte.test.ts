@@ -2027,6 +2027,7 @@ test('an edited scheduled message loads its text and saves through its own time'
   const send = vi.fn(async () => {});
   const schedule = vi.fn(async () => {});
   const dueTs = new Date('2099-09-20T14:30:00').getTime();
+  setPreference('clockFormat', '12');
   setup({
     roomId: '!room:example.org',
     onSend: send,

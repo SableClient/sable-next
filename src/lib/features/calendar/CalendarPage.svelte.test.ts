@@ -8,6 +8,7 @@ import { expect, test, vi } from 'vitest';
 import type { CalendarView } from '#src/generated/protocol';
 
 import { core as baseCore } from '#lib/core/__mocks__/context.js';
+import { setPreference } from '#lib/settings/preferences.svelte.js';
 
 import CalendarPage from './CalendarPage.svelte';
 
@@ -25,6 +26,8 @@ vi.mock('#lib/features/room/room-navigation.js', () => ({
 
 vi.useFakeTimers({ toFake: ['Date'] });
 vi.setSystemTime(new Date(2026, 5, 15, 12, 0));
+setPreference('clockFormat', '12');
+setPreference('weekStartDay', 'sunday');
 
 function local(at: Date): string {
   const pad = (value: number) => String(value).padStart(2, '0');

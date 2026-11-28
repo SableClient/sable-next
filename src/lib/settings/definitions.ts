@@ -27,7 +27,9 @@ export type ImageMetadata = 'location' | 'all' | 'keep';
 export type MatrixLinkSelector = 'sable' | 'matrix' | 'custom';
 export type TimelineEmoteSize = 'default' | '20' | '24' | '32' | '48' | '64';
 export type DateFormat = 'auto' | 'dmy' | 'mdy' | 'ymd';
-export type WeekStart = 'sunday' | 'monday' | 'saturday';
+export type ClockFormat = 'system' | '12' | '24';
+export type WeekStart = 'system' | 'sunday' | 'monday' | 'saturday';
+export type LegacyWeekStart = Exclude<WeekStart, 'system'>;
 export type ThemeMode = 'system' | 'dark' | 'light';
 export type ShowRoomIcon = 'always' | 'sometimes' | 'collapsed' | 'never';
 export type MessagePreviews = 'off' | 'direct' | 'rooms' | 'all';
@@ -217,6 +219,8 @@ interface Scope {
   device?: true;
   /** Kept per account even when `device`. */
   perAccount?: true;
+  /** Kept for older builds, which read it instead of this newer setting. */
+  replacedBy?: string;
 }
 
 const toggle = (value: boolean, scope: Scope = {}) => ({
@@ -338,10 +342,17 @@ const SETTINGS = {
   showActiveThreadsInSidebar: toggle(true, { account: true }),
   showAlertZoo: toggle(false),
 
-  hour24Clock: toggle(false, { account: true }),
+  clockFormat: choice<ClockFormat>(['system', '12', '24'], 'system', { account: true }),
   dateFormat: choice<DateFormat>(['auto', 'dmy', 'mdy', 'ymd'], 'auto', { account: true }),
   timeZone: choice(timeZoneValues(), SYSTEM_TIME_ZONE, { account: true, device: true }),
-  weekStart: choice<WeekStart>(['sunday', 'monday', 'saturday'], 'sunday', { account: true }),
+  weekStartDay: choice<WeekStart>(['system', 'sunday', 'monday', 'saturday'], 'system', {
+    account: true,
+  }),
+  hour24Clock: toggle(false, { account: true, replacedBy: 'clockFormat' }),
+  weekStart: choice<LegacyWeekStart>(['sunday', 'monday', 'saturday'], 'sunday', {
+    account: true,
+    replacedBy: 'weekStartDay',
+  }),
 
   hideMembershipEvents: toggle(false, { account: true }),
   hideProfileChanges: toggle(true, { account: true }),
@@ -623,6 +634,14 @@ export const ACCOUNT_PREFERENCES = PREFERENCE_KEYS.filter((key) => SETTINGS[key]
 export const ACCOUNT_STORED_PREFERENCES: ReadonlySet<keyof Preferences> = new Set(
   PREFERENCE_KEYS.filter((key) => SETTINGS[key].perAccount || !SETTINGS[key].device)
 );
+/** Older settings, kept for older builds, and the settings that replaced them. */
+export const REPLACED_SETTINGS = Object.fromEntries(
+  PREFERENCE_KEYS.flatMap((key) => {
+    const { replacedBy } = SETTINGS[key] as Scope;
+    return replacedBy ? [[key, replacedBy]] : [];
+  })
+) as Readonly<Record<string, keyof Preferences>>;
+
 export const NON_SYNCABLE_KEYS: ReadonlySet<keyof Preferences> = new Set(
   PREFERENCE_KEYS.filter((key) => SETTINGS[key].device)
 );

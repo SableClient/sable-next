@@ -54,6 +54,7 @@ import {
 import { enforcePermissions } from './permissions';
 import { flushWritesBeforeQuit, writeJson } from './persistence';
 import { spellCheckerLanguages } from './spellcheck';
+import { forgetSystemTimeFormat, systemTimeFormat } from './system-time-format';
 import { writeDownload } from './downloads';
 import { shareFile } from './share';
 import { readThemeFile } from './theme-files';
@@ -513,6 +514,25 @@ ipcMain.handle('sable-clear-web-caches', async (event) => {
 
 ipcMain.handle('sable-data-dir', (event) => (isAppFrame(event.senderFrame) ? dataDir : null));
 
+ipcMain.handle('sable-system-time-format', (event) =>
+  isAppFrame(event.senderFrame) ? systemTimeFormat() : {}
+);
+
+function systemTimeFormatChanged(): void {
+  forgetSystemTimeFormat();
+  if (mainWindow && !mainWindow.isDestroyed())
+    mainWindow.webContents.send('sable-system-time-format-changed');
+}
+
+const WM_SETTINGCHANGE = 0x001a;
+let settingChangeTimer: ReturnType<typeof setTimeout> | undefined;
+
+// Windows sends a burst of these for one change in Settings.
+function settingChanged(): void {
+  clearTimeout(settingChangeTimer);
+  settingChangeTimer = setTimeout(systemTimeFormatChanged, 500);
+}
+
 ipcMain.handle('sable-gpu-video-status', (event) => {
   if (!isAppFrame(event.senderFrame)) return null;
   const status = app.getGPUFeatureStatus();
@@ -633,6 +653,8 @@ function createWindow(): BrowserWindow {
   window.on('blur', () => {
     if (mainWindow === window) callShortcuts.setFocused(false);
   });
+  // lParam names the changed section only as a pointer, so every settings change rereads.
+  if (process.platform === 'win32') window.hookWindowMessage(WM_SETTINGCHANGE, settingChanged);
   window.on('closed', () => {
     if (mainWindow !== window) return;
     screenAudio.stop();
@@ -988,6 +1010,11 @@ if (!app.requestSingleInstanceLock()) {
       () => mainWindow
     );
     registerScreenShare();
+    if (process.platform === 'darwin')
+      systemPreferences.subscribeLocalNotification(
+        'NSCurrentLocaleDidChangeNotification',
+        systemTimeFormatChanged
+      );
     if (process.platform !== 'darwin') {
       const languages = spellCheckerLanguages(
         app.getPreferredSystemLanguages(),

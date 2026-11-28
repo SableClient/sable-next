@@ -23,7 +23,7 @@
     parseZonedDatetime,
   } from '#lib/features/composer/time-markup.js';
   import { markAbbreviations } from '../abbreviations';
-  import { formatMessageTimestamp, formatTime } from '#lib/ui/date-time.js';
+  import { formatMessageTimestamp, formatTime, uses24HourClock } from '#lib/ui/date-time.js';
   import { hasRoomAbbreviations, useRoomAbbreviations } from '../room-abbreviations.svelte.js';
   import {
     hasRoomMemberNames,
@@ -384,9 +384,9 @@
     const zoned = time ? parseZonedDatetime(time.dateTime) : null;
     if (!zoned) return null;
     const local = formatTime(zoned.instant);
-    const utc = formatUtcTime(zoned.instant, preferences.hour24Clock);
+    const utc = formatUtcTime(zoned.instant, uses24HourClock());
     const sender = senderTimezone
-      ? formatTimeInZone(zoned.instant, senderTimezone, preferences.hour24Clock)
+      ? formatTimeInZone(zoned.instant, senderTimezone, uses24HourClock())
       : null;
     return sender
       ? i18n.t('timeline.timeMarkupDetailWithSender', {

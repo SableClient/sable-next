@@ -1,7 +1,21 @@
 import { currentLocale, t } from '#lib/i18n.js';
+import { systemTimeFormat } from '#lib/platform/system-time-format.svelte.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
 
 import { SYSTEM_TIME_ZONE } from './time-zones.js';
+
+export function uses24HourClock(): boolean {
+  const clock = preferences.clockFormat;
+  return clock === 'system' ? !systemTimeFormat().hour12 : clock === '24';
+}
+
+const WEEK_STARTS = { sunday: 0, monday: 1, saturday: 6 } as const;
+
+/** 0 is Sunday. */
+export function firstWeekday(): number {
+  const start = preferences.weekStartDay;
+  return start === 'system' ? systemTimeFormat().firstDay : WEEK_STARTS[start];
+}
 
 function zone(): { timeZone?: string } {
   return preferences.timeZone === SYSTEM_TIME_ZONE ? {} : { timeZone: preferences.timeZone };
@@ -73,7 +87,7 @@ export function formatTime(timestamp: number): string {
     ...zone(),
     hour: '2-digit',
     minute: '2-digit',
-    ...(preferences.hour24Clock ? { hour12: false } : {}),
+    hour12: !uses24HourClock(),
   }).format(timestamp);
 }
 
@@ -111,7 +125,7 @@ export function formatFullTimestamp(timestamp: number): string {
     ...zone(),
     dateStyle: 'full',
     timeStyle: 'medium',
-    ...(preferences.hour24Clock ? { hour12: false } : {}),
+    hour12: !uses24HourClock(),
   }).format(timestamp);
 }
 
@@ -120,7 +134,7 @@ export function formatNowInZone(timeZone: string): string | null {
     return localFormatter({
       hour: 'numeric',
       minute: '2-digit',
-      hour12: !preferences.hour24Clock,
+      hour12: !uses24HourClock(),
       timeZone,
     }).format(Date.now());
   } catch {

@@ -27,14 +27,21 @@ export interface SyncedDocument {
   /** `firstSync` is true while no merge base exists yet, so local-only entries should survive the pull. */
   adopt: (content: unknown, firstSync?: boolean) => boolean;
   merge?: (base: unknown, local: unknown, remote: unknown) => unknown;
+  /** Whether an unknown key in the account's `settings` is sent back with this build's own. */
+  carriesSetting?: (key: string) => boolean;
+}
+
+/** Parts of the account's copy this build does not write, kept in every upload. */
+interface Carried {
+  fields: Record<string, unknown>;
+  settings: Record<string, unknown>;
 }
 
 interface DocumentState {
   pending: SyncedSnapshot | null;
   base: unknown;
   remote: string | null;
-  /** Fields of the account's copy this build does not write, kept in every upload. */
-  carried: Record<string, unknown> | null;
+  carried: Carried | null;
   sent: string | null;
   sending: string | null;
   pulling: boolean;
@@ -60,20 +67,30 @@ function detach(snapshot: SyncedSnapshot): SyncedSnapshot {
   return { ...snapshot, content: $state.snapshot(snapshot.content) };
 }
 
-function unknownFields(remote: unknown, local: unknown): Record<string, unknown> | null {
+function unknownFields(
+  remote: unknown,
+  local: unknown,
+  carriesSetting: ((key: string) => boolean) | undefined
+): Carried | null {
   if (!isRecord(remote) || !isRecord(local)) return null;
 
-  const kept = Object.entries(remote).filter(([key]) => !(key in local));
-  return kept.length > 0 ? Object.fromEntries(kept) : null;
+  const fields = Object.entries(remote).filter(([key]) => !(key in local));
+  const own = local.settings;
+  const settings =
+    carriesSetting && isRecord(remote.settings) && isRecord(own)
+      ? Object.entries(remote.settings).filter(([key]) => !(key in own) && carriesSetting(key))
+      : [];
+  return fields.length > 0 || settings.length > 0
+    ? { fields: Object.fromEntries(fields), settings: Object.fromEntries(settings) }
+    : null;
 }
 
-function withCarried(
-  snapshot: SyncedSnapshot,
-  carried: Record<string, unknown> | null
-): SyncedSnapshot {
+function withCarried(snapshot: SyncedSnapshot, carried: Carried | null): SyncedSnapshot {
   if (carried === null || !isRecord(snapshot.content)) return snapshot;
 
-  return { ...snapshot, content: { ...carried, ...snapshot.content } };
+  const content = { ...carried.fields, ...snapshot.content };
+  if (isRecord(content.settings)) content.settings = { ...carried.settings, ...content.settings };
+  return { ...snapshot, content };
 }
 
 export class AccountSync {
@@ -204,7 +221,7 @@ export class AccountSync {
 
   #adopted(document: SyncedDocument, state: DocumentState, remote: unknown): SyncedSnapshot {
     const snapshot = detach(document.snapshot());
-    state.carried = unknownFields(remote, snapshot.content);
+    state.carried = unknownFields(remote, snapshot.content, document.carriesSetting);
     return withCarried(snapshot, state.carried);
   }
 

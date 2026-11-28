@@ -20,6 +20,8 @@ mod network;
 mod notifications;
 mod sentry;
 mod share_inbox;
+#[cfg(target_os = "ios")]
+mod system_time_format;
 #[cfg(desktop)]
 mod theme_files;
 
@@ -894,6 +896,8 @@ pub fn run() {
             theme_files::pick_theme_files,
             #[cfg(desktop)]
             theme_files::read_theme_file,
+            #[cfg(target_os = "ios")]
+            system_time_format::system_time_format,
             #[cfg(target_os = "ios")]
             ios::save_media_to_photos,
             #[cfg(target_os = "ios")]

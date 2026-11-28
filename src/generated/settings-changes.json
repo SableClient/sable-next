@@ -1,6 +1,8 @@
 {
   "upcoming": {
     "added": [
+      "clockFormat",
+      "weekStartDay",
       "syncOnPush",
       "expandedMessageActions",
       "messageActionReactions"

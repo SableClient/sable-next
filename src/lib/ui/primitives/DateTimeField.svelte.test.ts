@@ -10,7 +10,7 @@ import DateTimeField from './DateTimeField.svelte';
 
 afterEach(() => {
   preferences.dateFormat = 'auto';
-  preferences.hour24Clock = false;
+  preferences.clockFormat = '12';
 });
 
 function segments(): string[] {
@@ -43,7 +43,7 @@ test('orders year first for the year-month-day setting', () => {
 
 test('drops AM/PM when the 24-hour clock is on, whatever the date order', () => {
   preferences.dateFormat = 'mdy';
-  preferences.hour24Clock = true;
+  preferences.clockFormat = '24';
   setup();
   expect(segments()).not.toContain('dayPeriod');
   expect(document.querySelector('[data-segment="hour"]')?.textContent).toBe('17');
@@ -58,7 +58,7 @@ test('keeps the app locale clock when the date order borrows another locale', ()
 test('writes a typed segment back as a local ISO date-time', async () => {
   const user = userEvent.setup();
   preferences.dateFormat = 'dmy';
-  preferences.hour24Clock = true;
+  preferences.clockFormat = '24';
   const props = $state({ label: 'Starts', value: '2026-12-31T17:05' });
   render(DateTimeField, { props });
 

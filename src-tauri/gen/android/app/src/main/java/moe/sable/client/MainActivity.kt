@@ -17,6 +17,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.text.format.DateFormat
 import android.util.Log
 import android.util.Base64
 import android.webkit.WebView
@@ -29,11 +30,14 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.text.util.LocalePreferences
+import androidx.core.text.util.LocalePreferences.FirstDayOfWeek
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Calendar
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.FutureTask
@@ -156,6 +160,7 @@ class MainActivity : TauriActivity() {
     // The page plays its own long-press feedback; the WebView's would be a second buzz.
     webView.isHapticFeedbackEnabled = false
     webView.addJavascriptInterface(SystemTheme(), "__sableAndroidSystemTheme")
+    webView.addJavascriptInterface(SystemTimeFormat(), "__sableAndroidTimeFormat")
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() {
         webView.evaluateJavascript(
@@ -179,6 +184,23 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun isDarkMode(): Boolean =
       resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+  }
+
+  @Keep
+  private inner class SystemTimeFormat {
+    @JavascriptInterface
+    fun is24HourFormat(): Boolean = DateFormat.is24HourFormat(this@MainActivity)
+
+    /** 0 is Sunday. LocalePreferences sees the Android 14 regional override that Calendar ignores. */
+    @JavascriptInterface
+    fun firstDayOfWeek(): Int {
+      val days = listOf(
+        FirstDayOfWeek.SUNDAY, FirstDayOfWeek.MONDAY, FirstDayOfWeek.TUESDAY, FirstDayOfWeek.WEDNESDAY,
+        FirstDayOfWeek.THURSDAY, FirstDayOfWeek.FRIDAY, FirstDayOfWeek.SATURDAY
+      )
+      val day = days.indexOf(LocalePreferences.getFirstDayOfWeek())
+      return if (day >= 0) day else Calendar.getInstance().firstDayOfWeek - Calendar.SUNDAY
+    }
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {

@@ -63,7 +63,7 @@ describe('setting sections', () => {
   it('fold time and date into language and region', async () => {
     const { findCategory, findSettingByFocusId } = await import('./registry');
     expect(findCategory('time')).toBeUndefined();
-    expect(findSettingByFocusId('hour24-clock')?.category.id).toBe('language');
+    expect(findSettingByFocusId('clock-format')?.category.id).toBe('language');
   });
 });
 

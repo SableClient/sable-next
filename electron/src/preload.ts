@@ -57,6 +57,16 @@ contextBridge.exposeInMainWorld('sableElectron', {
   },
   clearWebCaches: () => ipcRenderer.invoke('sable-clear-web-caches') as Promise<void>,
   dataDir: () => ipcRenderer.invoke('sable-data-dir') as Promise<string | null>,
+  systemTimeFormat: () => ipcRenderer.invoke('sable-system-time-format') as Promise<unknown>,
+  onSystemTimeFormatChanged: (callback: () => void) => {
+    const listener = () => {
+      callback();
+    };
+    ipcRenderer.on('sable-system-time-format-changed', listener);
+    return () => {
+      ipcRenderer.removeListener('sable-system-time-format-changed', listener);
+    };
+  },
   gpuVideoStatus: () =>
     ipcRenderer.invoke('sable-gpu-video-status') as Promise<{
       encode: string;

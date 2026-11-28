@@ -33,7 +33,7 @@
   import RoomSettingsDialog from '#lib/features/room/settings/RoomSettingsDialog.svelte';
   import type { RoomSettingsSectionId } from '#lib/features/room/settings/room-settings-sections.js';
   import { DAY_MS, startOfDay, startOfMonth } from '#lib/day.js';
-  import { formatDate, formatTime } from '#lib/ui/date-time.js';
+  import { firstWeekday, formatDate, formatTime } from '#lib/ui/date-time.js';
   import { currentLocale, i18n } from '#lib/i18n.js';
   import { findRoomByPathId, useRoomList } from '#lib/rooms/room-list.svelte.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
@@ -65,10 +65,6 @@
   const STATUSES: readonly RsvpStatus[] = ['accepted', 'tentative', 'declined'];
   const CHIPS = 3;
   const DOTS = 3;
-
-  function firstWeekday(): number {
-    return { sunday: 0, monday: 1, saturday: 6 }[preferences.weekStart];
-  }
 
   interface Props {
     roomId: string;

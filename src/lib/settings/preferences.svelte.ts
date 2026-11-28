@@ -7,7 +7,8 @@ import {
   writeJson,
   writeText,
 } from '#lib/platform/local-json.js';
-import { migrateSettings, SETTINGS_SCHEMA } from './migrations.js';
+import { systemTimeFormat } from '#lib/platform/system-time-format.svelte.js';
+import { fillReplacedSettings, migrateSettings, SETTINGS_SCHEMA } from './migrations.js';
 import {
   ACCOUNT_PREFERENCES,
   ACCOUNT_STORED_PREFERENCES,
@@ -15,7 +16,9 @@ import {
   NON_SYNCABLE_KEYS,
   PREFERENCE_KEYS,
   sanitize,
+  type LegacyWeekStart,
   type Preferences,
+  type WeekStart,
 } from './definitions.js';
 
 const STORAGE_KEY = 'sable-preferences';
@@ -127,12 +130,31 @@ export function isLockedPreference(key: keyof Preferences): boolean {
   return locked.has(key);
 }
 
+// Older builds offer only these; another system start leaves their value alone.
+const LEGACY_WEEK_DAYS: Partial<Record<number, LegacyWeekStart>> = {
+  0: 'sunday',
+  1: 'monday',
+  6: 'saturday',
+};
+
 export function setPreference<K extends keyof Preferences>(key: K, value: Preferences[K]): void {
+  if (locked.has(key)) return;
+  write(key, value);
+  // Older builds on the account's other devices read only the legacy keys.
+  if (key === 'clockFormat') write('hour24Clock', value === '24');
+  if (key === 'weekStartDay') {
+    const start = value as WeekStart;
+    const day = start === 'system' ? LEGACY_WEEK_DAYS[systemTimeFormat().firstDay] : start;
+    if (day) write('weekStart', day);
+  }
+  persist();
+}
+
+function write<K extends keyof Preferences>(key: K, value: Preferences[K]): void {
   if (locked.has(key)) return;
   preferences[key] = value;
   userValues.set(key, value);
   explicit.add(key);
-  persist();
 }
 
 function assign<K extends keyof Preferences>(key: K, value: Preferences[K]): void {
@@ -156,7 +178,8 @@ const UNSET = Object.fromEntries(
   PREFERENCE_KEYS.map((key) => [key, undefined])
 ) as unknown as Preferences;
 
-function validPolicy(raw: Record<string, unknown>): Partial<Preferences> {
+function validPolicy(legacy: Record<string, unknown>): Partial<Preferences> {
+  const raw = fillReplacedSettings(legacy);
   return Object.fromEntries(
     Object.entries<unknown>(sanitize(raw, UNSET)).filter(
       ([key, value]) => key in raw && value !== undefined

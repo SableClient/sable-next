@@ -36,12 +36,17 @@ export const languageCategory: SettingsCategory = {
       },
     },
     {
-      key: 'hour24Clock',
+      key: 'clockFormat',
       section: 'time-date',
       icon: ClockIcon,
-      name: 'settings.hour24Clock',
-      terms: ['settings.terms.hour24Clock'],
-      type: 'boolean',
+      name: 'settings.clockFormat',
+      terms: ['settings.terms.clockFormat'],
+      type: 'select',
+      options: [
+        { value: 'system', label: 'common.system' },
+        { value: '12', label: 'settings.clock12Hour' },
+        { value: '24', label: 'settings.clock24Hour' },
+      ],
     },
     {
       key: 'dateFormat',
@@ -71,13 +76,14 @@ export const languageCategory: SettingsCategory = {
       ),
     },
     {
-      key: 'weekStart',
+      key: 'weekStartDay',
       section: 'time-date',
       icon: CalendarBlankIcon,
       name: 'settings.weekStart',
       terms: ['settings.terms.weekStart'],
       type: 'select',
       options: [
+        { value: 'system', label: 'common.system' },
         { value: 'sunday', label: 'settings.weekStartSunday' },
         { value: 'monday', label: 'settings.weekStartMonday' },
         { value: 'saturday', label: 'settings.weekStartSaturday' },

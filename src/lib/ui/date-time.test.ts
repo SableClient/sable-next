@@ -1,27 +1,48 @@
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { preferences, setPreference } from '#lib/settings/preferences.svelte.js';
 import {
+  firstWeekday,
   formatDate,
   formatFullTimestamp,
   formatMessageTimestamp,
   formatTime,
+  uses24HourClock,
 } from './date-time.js';
+
+const system = vi.hoisted(() => ({ hour12: true, firstDay: 0 }));
+vi.mock('#lib/platform/system-time-format.svelte.js', () => ({ systemTimeFormat: () => system }));
+
+afterEach(() => {
+  Object.assign(system, { hour12: true, firstDay: 0 });
+});
+
+test('System follows the OS clock and week start over the app language', () => {
+  const afternoon = new Date(2026, 0, 1, 13, 5).getTime();
+  Object.assign(system, { hour12: false, firstDay: 1 });
+  setPreference('clockFormat', 'system');
+  setPreference('weekStartDay', 'system');
+
+  expect(uses24HourClock()).toBe(true);
+  expect(formatTime(afternoon)).toBe('13:05');
+  expect(firstWeekday()).toBe(1);
+
+  setPreference('weekStartDay', 'saturday');
+  expect(firstWeekday()).toBe(6);
+});
 
 test('formatTime follows the 24-hour clock preference', () => {
   const afternoon = new Date(2026, 0, 1, 13, 5).getTime();
   const midnight = new Date(2026, 0, 1, 0, 5).getTime();
-  const previous = preferences.hour24Clock;
+  const previous = preferences.clockFormat;
 
-  setPreference('hour24Clock', true);
+  setPreference('clockFormat', '24');
   expect(formatTime(afternoon)).toBe('13:05');
   expect(formatTime(midnight)).toBe('00:05');
 
-  setPreference('hour24Clock', false);
-  expect(formatTime(afternoon)).toBe(
-    new Date(afternoon).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
-  );
+  setPreference('clockFormat', '12');
+  expect(formatTime(afternoon)).toBe('01:05 PM');
 
-  setPreference('hour24Clock', previous);
+  setPreference('clockFormat', previous);
 });
 
 test('formatDate uses translated day names', () => {
@@ -40,7 +61,7 @@ test('formatMessageTimestamp shows time only for today', () => {
   const now = new Date(2026, 8, 1, 14, 30);
   vi.useFakeTimers();
   vi.setSystemTime(now);
-  setPreference('hour24Clock', true);
+  setPreference('clockFormat', '24');
 
   expect(formatMessageTimestamp(now.getTime())).toBe('14:30');
 
@@ -51,7 +72,7 @@ test('formatMessageTimestamp shows yesterday with time', () => {
   const now = new Date(2026, 8, 1, 14, 30);
   vi.useFakeTimers();
   vi.setSystemTime(now);
-  setPreference('hour24Clock', true);
+  setPreference('clockFormat', '24');
 
   const yesterday = new Date(2026, 7, 31, 9, 15);
   expect(formatMessageTimestamp(yesterday.getTime())).toBe('Yesterday 09:15');
@@ -63,7 +84,7 @@ test('formatMessageTimestamp shows month and day for older messages in the same 
   const now = new Date(2026, 8, 1, 14, 30);
   vi.useFakeTimers();
   vi.setSystemTime(now);
-  setPreference('hour24Clock', true);
+  setPreference('clockFormat', '24');
 
   const older = new Date(2026, 7, 24, 9, 15);
   expect(formatMessageTimestamp(older.getTime())).toBe('August 24 09:15');
@@ -75,7 +96,7 @@ test('formatMessageTimestamp includes the year for messages from another year', 
   const now = new Date(2026, 8, 1, 14, 30);
   vi.useFakeTimers();
   vi.setSystemTime(now);
-  setPreference('hour24Clock', true);
+  setPreference('clockFormat', '24');
 
   const lastYear = new Date(2025, 7, 24, 9, 15);
   expect(formatMessageTimestamp(lastYear.getTime())).toBe('August 24, 2025 09:15');
@@ -88,7 +109,7 @@ test('times and days follow the chosen time zone', () => {
   const night = Date.UTC(2026, 8, 1, 23, 30);
   vi.useFakeTimers();
   vi.setSystemTime(night);
-  setPreference('hour24Clock', true);
+  setPreference('clockFormat', '24');
 
   setPreference('timeZone', 'Asia/Tokyo');
   expect(formatTime(night)).toBe('08:30');

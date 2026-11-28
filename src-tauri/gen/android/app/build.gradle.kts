@@ -284,6 +284,7 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.activity.ktx)
     implementation(libs.androidx.browser)
+    implementation(libs.androidx.core)
     implementation(libs.material)
     implementation(libs.androidx.lifecycle.process)
     coreLibraryDesugaring(libs.desugar.jdk.libs)

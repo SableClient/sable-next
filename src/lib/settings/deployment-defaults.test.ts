@@ -99,7 +99,7 @@ test('a synced choice is not overridden by a deployment default that arrives lat
   applyDeploymentDefaults({ theme: 'dark', hour24Clock: true });
 
   expect(preferences.theme).toBe('system');
-  expect(preferences.hour24Clock).toBe(true);
+  expect(preferences.clockFormat).toBe('24');
   expect(persisted()).toEqual({ theme: 'system' });
   expect(syncedSettings(settingsDocument.snapshot())).toEqual({ theme: 'system' });
 });

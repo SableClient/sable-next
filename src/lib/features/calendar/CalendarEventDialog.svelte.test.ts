@@ -11,7 +11,7 @@ import CalendarEventDialog from './CalendarEventDialog.svelte';
 
 afterEach(() => {
   preferences.dateFormat = 'auto';
-  preferences.hour24Clock = false;
+  preferences.clockFormat = '12';
 });
 
 function item(overrides: Partial<CalendarItem>): CalendarItem {

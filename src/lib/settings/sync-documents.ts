@@ -37,6 +37,7 @@ import {
   mergeSettings,
   prepareSettings,
   SETTINGS_ACCOUNT_DATA_TYPE,
+  carriesSetting,
 } from './sync.js';
 
 export const WORKSPACE_ACCOUNT_DATA_TYPE = 'moe.sable.next.workspace';
@@ -63,15 +64,19 @@ export const settingsDocument: SyncedDocument = {
   },
 
   merge: mergeSettings,
+  carriesSetting,
 
   adopt(content, firstSync) {
     const keptThemeIds = firstSync
       ? [...customThemes.themes, ...customThemes.tweaks].map((entry) => entry.id)
       : [];
-    const applied = applySettings(content, preferences, customThemes, [
-      ...excludedThemeIds,
-      ...keptThemeIds,
-    ]);
+    const applied = applySettings(
+      content,
+      preferences,
+      customThemes,
+      [...excludedThemeIds, ...keptThemeIds],
+      firstSync ? undefined : isExplicitPreference
+    );
     if (applied === null) return false;
 
     applyPreferences(applied.preferences, applied.keys);

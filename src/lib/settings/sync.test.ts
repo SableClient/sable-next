@@ -4,7 +4,7 @@ import type { StoredThemes } from './custom-themes.svelte';
 import { preferences } from './preferences.svelte';
 import type { Preferences } from './definitions';
 import { fingerprint } from './fingerprint';
-import { applySettings, prepareSettings } from './sync';
+import { applySettings, carriesSetting, prepareSettings } from './sync';
 
 const base: Preferences = { ...preferences };
 
@@ -130,6 +130,58 @@ describe('applySettings', () => {
     expect(applied?.preferences.notificationContent).toBe(false);
     expect(applied?.preferences.searchUnmeteredOnly).toBe(true);
     expect(applied?.preferences.notifyOnce).toBe(false);
+  });
+
+  it('keeps a newer choice when an older build writes the settings without it', () => {
+    const local: Preferences = {
+      ...base,
+      clockFormat: '12',
+      hour24Clock: false,
+      weekStartDay: 'system',
+      weekStart: 'monday',
+    };
+    const older = (settings: Record<string, unknown>) => ({
+      v: 1,
+      schema: 4,
+      settings,
+      themes: noThemes,
+    });
+
+    const chosenHere = () => true;
+    const untouched = applySettings(
+      older({ hour24Clock: false, weekStart: 'monday' }),
+      local,
+      noThemes,
+      [],
+      chosenHere
+    );
+    expect(untouched?.preferences).toMatchObject({ clockFormat: '12', weekStartDay: 'system' });
+    expect(untouched?.keys).not.toContain('clockFormat');
+    expect(untouched?.keys).not.toContain('weekStartDay');
+
+    const changed = applySettings(
+      older({ hour24Clock: true, weekStart: 'saturday' }),
+      local,
+      noThemes,
+      [],
+      chosenHere
+    );
+    expect(changed?.preferences).toMatchObject({ clockFormat: '24', weekStartDay: 'saturday' });
+  });
+
+  it('takes an older build’s Sunday on a first sync, when this device chose nothing', () => {
+    const remote = { v: 1, schema: 4, settings: { weekStart: 'sunday' }, themes: noThemes };
+
+    const applied = applySettings(remote, base, noThemes, []);
+
+    expect(applied?.preferences.weekStartDay).toBe('sunday');
+  });
+
+  it('sends back only settings this build neither knows nor retired', () => {
+    expect(carriesSetting('laterSetting')).toBe(true);
+    expect(carriesSetting('personaLatching')).toBe(false);
+    expect(carriesSetting('forceLegacyCalls')).toBe(false);
+    expect(carriesSetting('clockFormat')).toBe(false);
   });
 
   it('takes remote preferences and keeps the device-local ones', () => {
