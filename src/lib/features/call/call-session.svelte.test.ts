@@ -241,6 +241,16 @@ test('joining clears screen shares watched in an earlier call', async () => {
   expect(session.watchedScreenShareIds).toEqual([]);
 });
 
+test('joining shows participants collapsed in an earlier call', async () => {
+  const { client, transport } = harness();
+  const session = new CallSession(client, { createTransport: () => transport });
+  session.participantsCollapsed = true;
+
+  await session.join('!room:example.org', { microphone: true, camera: false });
+
+  expect(session.participantsCollapsed).toBe(false);
+});
+
 test('the core is told when the local screen share starts and stops', async () => {
   const { client, transport, emitTransportState, setCallScreenSharing } = harness();
   const session = new CallSession(client, { createTransport: () => transport });

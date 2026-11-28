@@ -132,6 +132,7 @@ export class CallSession {
   desktopShortcutStatus = $state<'inactive' | 'error' | DesktopCallShortcutBackend>('inactive');
   connectedAt = $state<number | null>(null);
   layout = $state.raw<CallPin>({ pinned: null, gridForced: false });
+  participantsCollapsed = $state(false);
   watchedScreenShareIds = $state.raw<string[]>([]);
   views = $state(0);
   deviceError = $state<CallDeviceError | null>(null);
@@ -268,6 +269,7 @@ export class CallSession {
     this.inputMode = hasNativeCalls() ? 'voice-activity' : preferences.callInputMode;
     setPreference('callMicrophoneMuted', !media.microphone);
     this.layout = { pinned: null, gridForced: false };
+    this.participantsCollapsed = false;
     this.watchedScreenShareIds = [];
     this.clearDeviceError();
     const attempt = ++this.#attemptGeneration;

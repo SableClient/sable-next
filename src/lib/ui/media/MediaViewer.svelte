@@ -17,7 +17,7 @@
   import { isEncryptedMedia } from '#lib/ui/media-url.js';
   import { mediaProgress } from '#lib/ui/media-progress.svelte.js';
   import ImageSpoilerControl from '#lib/ui/ImageSpoilerControl.svelte';
-  import { clampPan, type Vector2 } from '#lib/ui/pan-clamp.js';
+  import { clampPan, panTowards, pinchSpan, type Vector2 } from '#lib/ui/pan-clamp.js';
   import { cursorAnchor, type CursorAnchor } from '#lib/ui/cursor-anchor.js';
   import { mouseContextMenu } from '#lib/ui/long-press.svelte.js';
   import { pixelatedImage } from '#lib/ui/pixelated.js';
@@ -317,20 +317,17 @@
     if (event.key === '-') setZoom(view.zoom / (1 + ZOOM_STEP));
   }
 
-  function offsetFromImageCentre(event: { clientX: number; clientY: number }): Vector2 {
-    if (!stageEl) return { x: 0, y: 0 };
-    const stage = stageEl.getBoundingClientRect();
-    return {
-      x: stage.width / 2 - (event.clientX - stage.x - view.pan.x),
-      y: stage.height / 2 - (event.clientY - stage.y - view.pan.y),
-    };
-  }
-
   function zoomTowards(event: { clientX: number; clientY: number }, next: number): void {
     const target = clamp(next, MIN_ZOOM, maxZoom);
-    const offset = offsetFromImageCentre(event);
-    const growth = target / view.zoom - 1;
-    view.pan = { x: view.pan.x + offset.x * growth, y: view.pan.y + offset.y * growth };
+    if (stageEl) {
+      view.pan = panTowards(
+        view.pan,
+        stageEl.getBoundingClientRect(),
+        { x: event.clientX, y: event.clientY },
+        view.zoom,
+        target
+      );
+    }
     setZoom(target);
   }
 
@@ -382,21 +379,11 @@
   }
 
   function distance(): number {
-    if (touches.size !== 2) return 0;
-    const [first, second] = [...touches.values()] as [
-      { x: number; y: number },
-      { x: number; y: number },
-    ];
-    return Math.hypot(second.x - first.x, second.y - first.y);
+    return pinchSpan(touches.values())?.distance ?? 0;
   }
 
   function center(): Vector2 | null {
-    if (touches.size !== 2) return null;
-    const [first, second] = [...touches.values()] as [
-      { x: number; y: number },
-      { x: number; y: number },
-    ];
-    return { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 };
+    return pinchSpan(touches.values())?.center ?? null;
   }
 
   function toggleFileZoom(event: MouseEvent): void {

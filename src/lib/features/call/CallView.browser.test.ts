@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
 vi.mock('./call-telemetry', () => ({ CallTelemetry: vi.fn() }));
@@ -137,3 +137,160 @@ test.each([
     ).toBe(true);
   }
 );
+
+async function renderWatchedScreen(width = 1200, height = 800) {
+  await page.viewport(width, height);
+  const container = await renderCall(
+    activeCall({
+      nativeVideo: false,
+      participants: [{ identity: 'bob', camera: track, microphone: track, screenShare: share }],
+      watchedScreenShareIds: [share.id],
+    })
+  );
+  container.style.cssText = `display:flex;width:${String(width)}px;height:${String(height)}px`;
+  const frame = container.querySelector<HTMLElement>('.featured .zoom-frame');
+  const video = frame?.querySelector<HTMLVideoElement>('video');
+  const tile = frame?.closest<HTMLElement>('.tile');
+  if (!frame || !video || !tile) throw new Error('screen not featured');
+  frame.setPointerCapture = () => {};
+  await expect.poll(() => frame.clientWidth).toBeGreaterThan(0);
+  return { container, frame, video, tile };
+}
+
+function transformOf(video: HTMLElement) {
+  const match = /translate\((-?[\d.]+)px, (-?[\d.]+)px\) scale\(([\d.]+)\)/.exec(
+    video.style.transform
+  );
+  return match ? { x: Number(match[1]), y: Number(match[2]), zoom: Number(match[3]) } : null;
+}
+
+function pointer(
+  target: Element,
+  type: string,
+  pointerId: number,
+  clientX: number,
+  clientY: number,
+  pointerType = 'mouse'
+) {
+  target.dispatchEvent(
+    new PointerEvent(type, { pointerId, clientX, clientY, pointerType, button: 0, bubbles: true })
+  );
+}
+
+test('the wheel zooms a watched screen towards the pointer and a double click resets it', async () => {
+  const { frame, video } = await renderWatchedScreen();
+  const box = frame.getBoundingClientRect();
+  // Mouse events carry whole-pixel coordinates.
+  const at = { x: Math.round(box.left + box.width / 4), y: Math.round(box.top + box.height / 4) };
+
+  const wheel = new WheelEvent('wheel', {
+    deltaY: -500,
+    clientX: at.x,
+    clientY: at.y,
+    bubbles: true,
+    cancelable: true,
+  });
+  frame.dispatchEvent(wheel);
+
+  expect(wheel.defaultPrevented).toBe(true);
+  await expect.poll(() => transformOf(video)?.zoom).toBe(1.5);
+  const zoomed = transformOf(video);
+  if (!zoomed) throw new Error('not zoomed');
+  // The content point under the pointer stays there: centre + pan + offset * zoom = pointer.
+  const centreX = box.left + box.width / 2;
+  expect(centreX + zoomed.x + (at.x - centreX) * 1.5).toBeCloseTo(at.x, 1);
+
+  frame.dispatchEvent(
+    new MouseEvent('dblclick', { clientX: at.x, clientY: at.y, button: 0, bubbles: true })
+  );
+  await expect.poll(() => video.style.transform).toBe('');
+});
+
+test('dragging pans a zoomed screen within its edges', async () => {
+  const { frame, video } = await renderWatchedScreen();
+  const box = frame.getBoundingClientRect();
+  const centre = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  frame.dispatchEvent(
+    new MouseEvent('dblclick', { clientX: centre.x, clientY: centre.y, button: 0, bubbles: true })
+  );
+  await expect.poll(() => transformOf(video)?.zoom).toBe(2);
+  const start = transformOf(video);
+  if (!start) throw new Error('not zoomed');
+
+  pointer(frame, 'pointerdown', 1, centre.x, centre.y);
+  pointer(frame, 'pointermove', 1, centre.x + 40, centre.y - 30);
+  await expect.poll(() => transformOf(video)?.y).toBe(start.y - 30);
+  expect(transformOf(video)?.x).toBeCloseTo(start.x + 40, 2);
+
+  pointer(frame, 'pointermove', 1, centre.x + 10_000, centre.y);
+  pointer(frame, 'pointerup', 1, centre.x + 10_000, centre.y);
+  await expect.poll(() => transformOf(video)?.x).toBe(frame.clientWidth / 2);
+});
+
+test('a pinch zooms a screen without revealing the tile controls, and a double tap resets it', async () => {
+  const { frame, video, tile } = await renderWatchedScreen();
+  const box = frame.getBoundingClientRect();
+  const y = box.top + box.height / 2;
+  const left = box.left + box.width / 2 - 50;
+  const right = box.left + box.width / 2 + 50;
+
+  pointer(frame, 'pointerdown', 1, left, y, 'touch');
+  pointer(frame, 'pointerdown', 2, right, y, 'touch');
+  pointer(frame, 'pointermove', 1, left - 50, y, 'touch');
+  pointer(frame, 'pointermove', 2, right + 50, y, 'touch');
+  pointer(frame, 'pointerup', 1, left - 50, y, 'touch');
+  pointer(frame, 'pointerup', 2, right + 50, y, 'touch');
+
+  await expect.poll(() => transformOf(video)?.zoom).toBe(2);
+  expect(tile.classList.contains('revealed')).toBe(false);
+
+  for (const id of [3, 4]) {
+    pointer(frame, 'pointerdown', id, left, y, 'touch');
+    pointer(frame, 'pointerup', id, left, y, 'touch');
+  }
+  await expect.poll(() => video.style.transform).toBe('');
+});
+
+test('zoom buttons and arrow keys zoom and pan a featured screen only', async () => {
+  const { container, video, tile } = await renderWatchedScreen();
+  const zoomIn = tile.querySelector<HTMLButtonElement>('button[aria-label="Zoom in"]');
+  if (!zoomIn) throw new Error('no zoom button');
+  expect(container.querySelectorAll('button[aria-label="Zoom in"]')).toHaveLength(1);
+
+  zoomIn.click();
+  await expect.poll(() => transformOf(video)?.zoom).toBe(1.25);
+
+  const frame = tile.querySelector<HTMLElement>('.zoom-frame');
+  if (!frame) throw new Error('no zoom frame');
+  expect(frame.getAttribute('tabindex')).toBe('0');
+  expect(frame.getAttribute('aria-label')).toMatch(/^bob’s screen\./);
+  frame.focus();
+  await userEvent.keyboard('{ArrowLeft}');
+  await expect.poll(() => transformOf(video)?.x).toBe(40);
+  await userEvent.keyboard('+');
+  await expect.poll(() => transformOf(video)?.zoom).toBeCloseTo(1.5625, 4);
+  await userEvent.keyboard('0');
+  await expect.poll(() => video.style.transform).toBe('');
+
+  zoomIn.focus();
+  await userEvent.keyboard('+');
+  expect(video.style.transform).toBe('');
+
+  zoomIn.click();
+  await expect.poll(() => transformOf(video)?.zoom).toBe(1.25);
+
+  const reset = tile.querySelector<HTMLButtonElement>('button[aria-label="Reset view"]');
+  reset?.click();
+  await expect.poll(() => video.style.transform).toBe('');
+});
+
+test('a zoomed screen on a phone keeps its controls clear of stop watching', async () => {
+  const { tile, video } = await renderWatchedScreen(390, 844);
+  tile.querySelector<HTMLButtonElement>('button[aria-label="Zoom in"]')?.click();
+  await expect.poll(() => transformOf(video)?.zoom).toBe(1.25);
+
+  const actions = tile.querySelector<HTMLElement>('.actions')?.getBoundingClientRect();
+  const stop = tile.querySelector<HTMLElement>('.stop-watching')?.getBoundingClientRect();
+  if (!actions || !stop) throw new Error('tile controls missing');
+  expect(stop.right <= actions.left || actions.bottom <= stop.top).toBe(true);
+});

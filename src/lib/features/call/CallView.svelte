@@ -11,6 +11,7 @@
   import TimerIcon from 'phosphor-svelte/lib/TimerIcon';
   import UserPlusIcon from 'phosphor-svelte/lib/UserPlusIcon';
   import UsersIcon from 'phosphor-svelte/lib/UsersIcon';
+  import UsersThreeIcon from 'phosphor-svelte/lib/UsersThreeIcon';
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon';
   import { onDestroy, onMount } from 'svelte';
   import { goto } from '$app/navigation';
@@ -19,6 +20,7 @@
 
   import { memberIdentity, type MemberIdentity } from '#lib/features/room/members/members.js';
   import { formatClockDuration } from '#lib/ui/clock-duration.js';
+  import Avatar from '#lib/ui/primitives/Avatar.svelte';
   import Alert from '#lib/ui/primitives/Alert.svelte';
   import Button from '#lib/ui/primitives/Button.svelte';
   import EmptyState from '#lib/ui/primitives/EmptyState.svelte';
@@ -133,6 +135,28 @@
   let featured = $derived(pinned === null && gridForced ? [] : featuredTiles(tiles, pinned));
   let spotlight = $derived(featured.length > 0);
   let strip = $derived(spotlight ? tiles.filter((tile) => !featured.includes(tile)) : []);
+  // An unwatched screen keeps its tile while collapsed, since that is where Watch lives.
+  function offered(tile: CallTile): boolean {
+    return tile.source === 'screen' && !tile.watching;
+  }
+  let collapsible = $derived(strip.some((tile) => !offered(tile)));
+  let collapsed = $derived(session.participantsCollapsed && collapsible);
+  let shownStrip = $derived(collapsed ? strip.filter(offered) : strip);
+  // Screen tiles never show who is talking, so hidden speakers surface over the stage.
+  let hiddenSpeakers = $derived(
+    collapsed
+      ? strip.filter(
+          (tile) =>
+            tile.source === 'camera' &&
+            tile.participant.speaking === true &&
+            tile.participant.microphone?.muted === false
+        )
+      : []
+  );
+
+  $effect(() => {
+    if (!spotlight) session.participantsCollapsed = false;
+  });
   let canSpotlight = $derived(
     featured.length > 0 || tiles.some((tile) => tile.source === 'screen' && tile.watching)
   );
@@ -309,6 +333,17 @@
           {/if}
         </IconButton>
       {/if}
+      {#if collapsible}
+        <IconButton
+          variant="secondary"
+          size="small"
+          label={i18n.t(collapsed ? 'call.showParticipants' : 'call.hideParticipants')}
+          aria-expanded={!collapsed}
+          onclick={() => (session.participantsCollapsed = !collapsed)}
+        >
+          <UsersThreeIcon weight={collapsed ? 'bold' : 'fill'} />
+        </IconButton>
+      {/if}
       {#if fullscreen.available}
         <IconButton
           variant="secondary"
@@ -447,24 +482,46 @@
       <p class="empty">{i18n.t('call.noParticipants')}</p>
     {:else if spotlight}
       <div class="focus">
-        <ul
-          class={['featured', { several: featured.length > 1 }]}
-          bind:clientWidth={featuredWidth}
-          bind:clientHeight={featuredHeight}
-          style:--tile-width="{Math.floor(featuredGrid.width)}px"
-          style:--grid-gap="{GRID_GAP_PX}px"
-        >
-          {#each featured as item (item.key)}
-            {@render tile(item, true)}
-          {/each}
-        </ul>
-        {#if strip.length > 0}
+        <div class="main">
+          <ul
+            class={['featured', { several: featured.length > 1 }]}
+            bind:clientWidth={featuredWidth}
+            bind:clientHeight={featuredHeight}
+            style:--tile-width="{Math.floor(featuredGrid.width)}px"
+            style:--grid-gap="{GRID_GAP_PX}px"
+          >
+            {#each featured as item (item.key)}
+              {@render tile(item, true)}
+            {/each}
+          </ul>
+          {#if collapsed}
+            {#if hiddenSpeakers.length > 0 || nativeVideo}
+              <ul class="speakers" aria-hidden="true">
+                {#each hiddenSpeakers as item (item.key)}
+                  {@const profile = profileOf(item.participant.identity)}
+                  <li>
+                    <Avatar
+                      src={profile.avatar}
+                      name={profile.name}
+                      id={profile.userId}
+                      size="tiny"
+                    />
+                    <span class="speaker-name"
+                      >{tileNames.get(item.participant.identity) ?? profile.name}</span
+                    >
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          {/if}
+        </div>
+        {#if shownStrip.length > 0}
           <ul
             class="strip"
-            aria-label={i18n.t('call.participants', { count: strip.length })}
+            aria-label={i18n.t('call.participants', { count: shownStrip.length })}
             {@attach trackOverflow}
           >
-            {#each strip as item (item.key)}
+            {#each shownStrip as item (item.key)}
               {@render tile(item, false)}
             {/each}
           </ul>
@@ -552,7 +609,8 @@
     position: relative;
   }
 
-  .stage.resting {
+  .stage.resting,
+  .stage.resting :global(.zoom-frame) {
     cursor: none;
   }
 
@@ -762,6 +820,63 @@
     gap: var(--space-200);
     min-height: 0;
     min-width: 0;
+  }
+
+  .main {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    position: relative;
+  }
+
+  /* Physical bottom-right, clear of the tile tag and the resting indicators on the left. */
+  .speakers {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-100);
+    inset: auto var(--space-200) var(--space-200) auto;
+    list-style: none;
+    margin: 0;
+    max-inline-size: min(14rem, 40%);
+    padding: 0;
+    pointer-events: none;
+    position: absolute;
+  }
+
+  /* Native video paints over the WebView, so the speakers get their own row below it. */
+  .native-video .main:has(> .speakers) {
+    flex-direction: column;
+  }
+
+  .native-video .speakers {
+    flex-direction: row;
+    max-inline-size: none;
+    min-block-size: var(--control-height-300);
+    overflow: hidden;
+    position: static;
+  }
+
+  .speakers li {
+    align-items: center;
+    backdrop-filter: blur(0.5rem);
+    background: var(--call-tile-scrim);
+    border-radius: var(--radii-pill);
+    box-shadow: inset 0 0 0 0.125rem var(--success-main);
+    color: var(--picker-white);
+    display: flex;
+    font-size: var(--font-size-small);
+    font-weight: var(--font-weight-medium);
+    gap: var(--space-100);
+    padding-block: var(--space-050);
+    padding-inline: var(--space-050) var(--space-200);
+  }
+
+  .speaker-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .featured {

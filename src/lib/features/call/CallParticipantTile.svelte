@@ -3,6 +3,9 @@
   import MicrophoneSlashIcon from 'phosphor-svelte/lib/MicrophoneSlashIcon';
   import CornersInIcon from 'phosphor-svelte/lib/CornersInIcon';
   import CornersOutIcon from 'phosphor-svelte/lib/CornersOutIcon';
+  import ArrowCounterClockwiseIcon from 'phosphor-svelte/lib/ArrowCounterClockwiseIcon';
+  import MagnifyingGlassMinusIcon from 'phosphor-svelte/lib/MagnifyingGlassMinusIcon';
+  import MagnifyingGlassPlusIcon from 'phosphor-svelte/lib/MagnifyingGlassPlusIcon';
   import MonitorIcon from 'phosphor-svelte/lib/MonitorIcon';
   import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon';
   import PushPinSlashIcon from 'phosphor-svelte/lib/PushPinSlashIcon';
@@ -32,6 +35,7 @@
   } from './call-transport';
   import { nativeVideoSlot } from './native-video-overlay';
   import { callFullscreen } from './call-fullscreen.svelte.js';
+  import { MAX_SCREEN_ZOOM, ScreenZoom } from './screen-zoom.svelte.js';
   import {
     MAX_PARTICIPANT_VOLUME,
     participantVolume,
@@ -170,6 +174,17 @@
     };
   });
 
+  const screenZoom = new ScreenZoom();
+  // Native overlays draw outside the WebView, so only a DOM video can be zoomed.
+  let zoomable = $derived(
+    screen && videoOn && remoteSlot === undefined && (featured || fullscreen.active)
+  );
+
+  function zoomKey(event: KeyboardEvent): void {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (screenZoom.handleKey(event.key)) event.preventDefault();
+  }
+
   function attachVideo(node: HTMLVideoElement) {
     if (videoTrackId === undefined) return;
     const identity = untrack(() => participant.identity);
@@ -208,6 +223,28 @@
     <div class="video" {@attach nativeVideoSlot(localVideo)}></div>
   {:else if videoOn && remoteSlot}
     <div class="video" {@attach nativeVideoSlot(remoteSlot)}></div>
+  {:else if videoOn && screen}
+    <!-- The role is application whenever the frame is focusable; the check cannot see that. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <div
+      class={['zoom-frame', { zoomable, zoomed: screenZoom.zoomed, dragging: screenZoom.dragging }]}
+      role={zoomable ? 'application' : undefined}
+      tabindex={zoomable ? 0 : undefined}
+      aria-label={zoomable ? i18n.t('call.zoomableScreen', { name }) : undefined}
+      onkeydown={zoomable ? zoomKey : undefined}
+      {@attach zoomable ? screenZoom.gestures : undefined}
+    >
+      <video
+        class="video"
+        autoplay
+        muted
+        playsinline
+        style:transform={screenZoom.zoomed
+          ? `translate(${String(screenZoom.pan.x)}px, ${String(screenZoom.pan.y)}px) scale(${String(screenZoom.zoom)})`
+          : undefined}
+        {@attach attachVideo}
+      ></video>
+    </div>
   {:else if videoOn}
     <video
       class={['video', { mirrored: participant.local && !screen }]}
@@ -285,6 +322,38 @@
         {:else}
           <CornersOutIcon />
         {/if}
+      </IconButton>
+    {/if}
+    {#if zoomable}
+      {#if screenZoom.zoomed}
+        <IconButton
+          variant="ghost"
+          size="small"
+          class="tile-action"
+          label={i18n.t('viewer.reset')}
+          onclick={screenZoom.reset}
+        >
+          <ArrowCounterClockwiseIcon />
+        </IconButton>
+        <IconButton
+          variant="ghost"
+          size="small"
+          class={['tile-action', 'zoom-step']}
+          label={i18n.t('viewer.zoomOut')}
+          onclick={screenZoom.zoomOut}
+        >
+          <MagnifyingGlassMinusIcon />
+        </IconButton>
+      {/if}
+      <IconButton
+        variant="ghost"
+        size="small"
+        class={['tile-action', 'zoom-step']}
+        label={i18n.t('viewer.zoomIn')}
+        disabled={screenZoom.zoom >= MAX_SCREEN_ZOOM}
+        onclick={screenZoom.zoomIn}
+      >
+        <MagnifyingGlassPlusIcon />
       </IconButton>
     {/if}
     {#if adjustable}
@@ -441,6 +510,39 @@
 
   .video.mirrored {
     transform: scaleX(-1);
+  }
+
+  .zoom-frame {
+    block-size: 100%;
+    inline-size: 100%;
+    overflow: hidden;
+  }
+
+  .zoom-frame.zoomable {
+    touch-action: none;
+  }
+
+  .zoom-frame:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring);
+    outline-offset: calc(var(--focus-ring-width) * -1);
+  }
+
+  .zoom-frame.zoomed {
+    cursor: grab;
+  }
+
+  .zoom-frame.dragging {
+    cursor: grabbing;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .zoom-frame .video {
+      transition: transform var(--motion-normal) var(--motion-easing-standard);
+    }
+
+    .zoom-frame.dragging .video {
+      transition: none;
+    }
   }
 
   .placeholder {
@@ -605,6 +707,15 @@
   @media (pointer: coarse) {
     .actions :global(.tile-action) {
       --button-height: var(--target-hit);
+    }
+  }
+
+  /* Touch has pinch and double tap; full-size buttons would run into stop watching here. */
+  @media (pointer: coarse) {
+    @container (width < 32rem) {
+      .actions :global(.zoom-step) {
+        display: none;
+      }
     }
   }
 
