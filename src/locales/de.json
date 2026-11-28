@@ -714,7 +714,10 @@
     },
     "moderationFlagHint": {
       "dont_apply": "Falls deaktiviert, wird Meowlnir nur Änderungen in dieser Liste ankündigen, ohne nach ihnen zu handeln.",
-      "dont_apply_acl": "Ganze Server in jedem beschützten Raum blockieren, wenn sie in der Liste als gebannt markiert sind."
+      "dont_apply_acl": "Ganze Server in jedem beschützten Raum blockieren, wenn sie in der Liste als gebannt markiert sind.",
+      "auto_unban": "",
+      "auto_suspend": "",
+      "dont_notify_on_change": ""
     },
     "moderationProtectTitle": "Räume beschützen",
     "moderationProtectSearch": "Suche nach Räumen oder füge eine Raum-ID ein",
@@ -729,7 +732,92 @@
     "moderationUnwatch": "{{name}} nicht mehr befolgen",
     "moderationUnwatchConfirm": "{{name}} nicht mehr befolgen?",
     "moderationProtectSelected_one": "{{count, number}} Raum beschützen",
-    "moderationProtectSelected_other": "{{count, number}} Räume beschützen"
+    "moderationProtectSelected_other": "{{count, number}} Räume beschützen",
+    "moderationListNotJoined": "",
+    "moderationListJoinFailed": "",
+    "moderationRulesLoading": "",
+    "moderationRulesFailed": "",
+    "moderationRulesSearch": "",
+    "moderationRulesSearchPlaceholder": "",
+    "moderationRulesRefresh": "",
+    "moderationRulesNoMatch": "",
+    "moderationRulesNoShortcode": "",
+    "moderationRuleHidden": "",
+    "moderationRuleAction": {
+      "ban": "",
+      "takedown": "",
+      "unban": "",
+      "mute": ""
+    },
+    "moderationRuleActionChoice": {
+      "ban": "",
+      "takedown": "",
+      "unban": "",
+      "mute": ""
+    },
+    "moderationRuleEntity": "",
+    "moderationRuleEntityPlaceholder": "",
+    "moderationRuleActionLabel": "",
+    "moderationRuleReason": "",
+    "moderationRuleAdd": "",
+    "moderationRuleSent": "",
+    "moderationRuleRemove": "",
+    "moderationRuleRemoveConfirm": "",
+    "moderationRuleRemoveConfirmHint": "",
+    "moderationProtections": "",
+    "moderationProtectionsHint": "",
+    "moderationExperimental": "",
+    "moderationProtectionUnknown": "",
+    "moderationProtection": {
+      "no_media": "",
+      "well_formed_event": "",
+      "anti_flood": "",
+      "max_mentions": "",
+      "join_rate": "",
+      "bad_words": "",
+      "bad_displaynames": "",
+      "insecure_registration": ""
+    },
+    "moderationProtectionHint": {
+      "no_media": "",
+      "well_formed_event": "",
+      "anti_flood": "",
+      "max_mentions": "",
+      "join_rate": "",
+      "bad_displaynames": "",
+      "insecure_registration": "",
+      "bad_words": ""
+    },
+    "moderationField": {
+      "allow_images": "",
+      "allow_videos": "",
+      "allow_audio": "",
+      "allow_files": "",
+      "allow_stickers": "",
+      "allow_unknown_msgtypes": "",
+      "deny_custom_reactions": "",
+      "deny_inline_images": "",
+      "limit": "",
+      "per": "",
+      "max_infractions": "",
+      "must_have_mentions": "",
+      "patterns": ""
+    },
+    "moderationPatternsHint": "",
+    "presenceHintTitle": "",
+    "presenceHintHint": "",
+    "presenceHint": {
+      "suggest": "",
+      "forbid": ""
+    },
+    "presenceShareTitle": "",
+    "presenceShareHint": "",
+    "presenceShareForbidden": "",
+    "presencePromptLabel": "",
+    "presencePromptUser": "",
+    "presencePromptRoom": "",
+    "presencePromptShare": "",
+    "presencePromptDecline": ""
   },
   "common": {
     "directMessages": "Direktnachrichten",
@@ -1852,5 +1940,17 @@
     "badgeSaveFailed": "Dein Abzeichen konnte nicht gespeichert werden. Versuche es bitte erneut.",
     "badgeOwnDescription": "Danke, dass du Sables Entwicklung unterstützt!",
     "customCardColors": "Eigene Kartenfarben"
+  },
+  "forum": {
+    "noMatches": ""
+  },
+  "findOrJoin": {
+    "placeholder": "",
+    "hint": "",
+    "previewUnavailable": "",
+    "people": "",
+    "noPeople": "",
+    "explore": "",
+    "open": ""
   }
 }
