@@ -9,7 +9,7 @@ use matrix_sdk::ruma::events::room::message::{
     GalleryMessageEventContent, MessageType, RoomMessageEventContent,
 };
 use matrix_sdk::ruma::events::sticker::StickerEventContent;
-use matrix_sdk::ruma::{OwnedUserId, UserId};
+use matrix_sdk::ruma::{EventId, OwnedUserId, UserId};
 use matrix_sdk_base::crypto::types::events::UtdCause;
 use matrix_sdk_ui::timeline::{
     EncryptedMessage, LiveLocationState, MsgLikeKind, PollState, TimelineItemContent,
@@ -389,9 +389,30 @@ fn unparsed_message_like(event_type: &str, raw: &RawFields) -> TimelineItemConte
             content: raw.content.clone(),
             redacts: None,
         }
+    } else if let Some((msgtype, raw)) = without_invalid_reply(event_type, raw) {
+        message_type_content(&msgtype, false, None, &raw)
     } else {
         unparsed(event_type, raw)
     }
+}
+
+fn without_invalid_reply(event_type: &str, raw: &RawFields) -> Option<(MessageType, RawFields)> {
+    if event_type != "m.room.message" {
+        return None;
+    }
+    let mut content = raw.content.clone()?;
+    let relates_to = content.get_mut("m.relates_to")?.as_object_mut()?;
+    let reply_id = relates_to.get("m.in_reply_to")?.get("event_id")?.as_str()?;
+    if EventId::parse(reply_id).is_ok() {
+        return None;
+    }
+    relates_to.remove("m.in_reply_to");
+    let message = serde_json::from_value::<RoomMessageEventContent>(content.clone()).ok()?;
+    let raw = RawFields {
+        content: Some(content),
+        ..RawFields::default()
+    };
+    Some((message.msgtype, raw))
 }
 
 fn sticker_content(sticker: &StickerEventContent) -> TimelineItemContentView {
@@ -616,6 +637,33 @@ mod tests {
         assert_eq!(withdrawal.visibility(), TimelineVisibility::Hidden);
         let broken = view(json!({ "msc4354_sticky_key": "m.call#ROOM", "lifetime": "soon" }));
         assert_eq!(serde_json::to_value(broken).unwrap()["kind"], "malformed");
+    }
+
+    #[test]
+    fn a_reply_to_a_transaction_id_still_shows_the_message() {
+        let view = |reply_id: &str| {
+            let raw = serde_json::from_value::<RawFields>(json!({ "content": {
+                "msgtype": "m.text",
+                "body": "hello",
+                "m.relates_to": {
+                    "rel_type": "m.thread",
+                    "event_id": "$root",
+                    "is_falling_back": true,
+                    "m.in_reply_to": { "event_id": reply_id },
+                },
+            }}))
+            .unwrap();
+            let unparsed = TimelineItemContent::FailedToParseMessageLike {
+                event_type: "m.room.message".into(),
+                error: Arc::new(serde_json::from_str::<u8>("x").unwrap_err()),
+            };
+            serde_json::to_value(content(&unparsed, None, &raw, None)).unwrap()
+        };
+
+        let message = view("q7Lm2xR9-40211");
+        assert_eq!(message["kind"], "message");
+        assert_eq!(message["body"], "hello");
+        assert_eq!(view("$valid")["kind"], "malformed");
     }
 
     #[test]
