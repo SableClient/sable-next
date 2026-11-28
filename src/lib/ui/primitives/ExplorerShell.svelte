@@ -175,9 +175,8 @@
   }
 
   .toolbar.with-actions {
-    grid-auto-columns: auto;
-    grid-auto-flow: column;
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-wrap: wrap;
   }
 
   .list-frame {
