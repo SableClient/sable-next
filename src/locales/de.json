@@ -1637,7 +1637,6 @@
       "autoplayGifs": "Animationen, bewegte Bilder, Autoplay, automatisches Abspielen, GIF, WebP, APNG, AVIF",
       "blurMedia": "Spoiler, NSFW, Bilder verstecken, Privatsphäre",
       "errorReporting": "Sentry, Crash-Reports, Absturzberichte, Telemetrie, Analytics",
-      "hour24Clock": "Militärzeit, 24 Stunden, 12 Stunden, am pm",
       "timeZone": "Zeitzone, UTC, GMT, Uhrzeit, Zeitverschiebung, Fingerabdruck, Fingerprinting",
       "language": "Sprache, Lokalisierung, Übersetzung, i18n",
       "noiseSuppression": "Krisp, Hintergrundgeräusche, denoise, Denoising, Mikrofon",

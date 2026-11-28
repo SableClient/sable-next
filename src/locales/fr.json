@@ -1334,7 +1334,6 @@
     "pixelatedImagesHint": "Agrandit les images avec des pixels nets. Le mode intelligent le fait pour les images de moins de 192 pixels, comme le pixel art et les petits émotes.",
     "pixelatedImagesSmart": "Intelligent",
     "timeTitle": "Heure et date",
-    "hour24Clock": "Format 24 heures",
     "dateFormat": "Format de date",
     "dateFormatAuto": "Valeur régionale par défaut",
     "dateFormatDmy": "31/12/2026",
