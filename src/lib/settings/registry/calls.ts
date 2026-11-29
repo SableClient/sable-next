@@ -78,7 +78,6 @@ export const callsCategory: SettingsCategory = {
       name: 'settings.callCameraResolution',
       type: 'select',
       options: callResolutionOptions,
-      supported: () => !hasNativeCalls(),
     },
     {
       key: 'callCameraBitrate',
@@ -87,7 +86,6 @@ export const callsCategory: SettingsCategory = {
       name: 'settings.callCameraBitrate',
       type: 'select',
       options: callBitrateOptions,
-      supported: () => !hasNativeCalls(),
     },
     {
       key: 'callCameraCodec',
@@ -96,7 +94,6 @@ export const callsCategory: SettingsCategory = {
       name: 'settings.callCameraCodec',
       type: 'select',
       options: callCodecOptions,
-      supported: () => !hasNativeCalls(),
     },
     {
       key: 'callScreenResolution',
@@ -105,7 +102,6 @@ export const callsCategory: SettingsCategory = {
       name: 'settings.callScreenResolution',
       type: 'select',
       options: callResolutionOptions,
-      supported: () => !hasNativeCalls(),
     },
     {
       key: 'callScreenBitrate',
@@ -114,7 +110,6 @@ export const callsCategory: SettingsCategory = {
       name: 'settings.callScreenBitrate',
       type: 'select',
       options: callBitrateOptions,
-      supported: () => !hasNativeCalls(),
     },
     {
       key: 'callScreenFramerate',
@@ -123,7 +118,6 @@ export const callsCategory: SettingsCategory = {
       name: 'settings.callScreenFramerate',
       type: 'select',
       options: callFramerateOptions,
-      supported: () => !hasNativeCalls(),
     },
     {
       key: 'callScreenCodec',
@@ -132,7 +126,6 @@ export const callsCategory: SettingsCategory = {
       name: 'settings.callScreenCodec',
       type: 'select',
       options: callCodecOptions,
-      supported: () => !hasNativeCalls(),
     },
     {
       key: 'callSimulcast',
@@ -141,7 +134,6 @@ export const callsCategory: SettingsCategory = {
       name: 'settings.callSimulcast',
       description: 'settings.callSimulcastHint',
       type: 'boolean',
-      supported: () => !hasNativeCalls(),
     },
     {
       key: 'noiseSuppression',

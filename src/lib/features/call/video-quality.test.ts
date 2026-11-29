@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { screenCaptureOptions } from './video-quality.js';
+import { nativeVideoEncoding, screenCaptureOptions } from './video-quality.js';
 
 async function resolveWith(hardware: string[], codec: 'auto' | 'vp8' | 'av1', encrypted = false) {
   vi.resetModules();
@@ -61,5 +61,38 @@ describe('resolveVideoCodec', () => {
   it('skips AV1 for encrypted media', async () => {
     expect(await resolveWith(['av1'], 'auto', true)).toBe('h264');
     expect(await resolveWith(['av1'], 'av1', true)).toBe('h264');
+  });
+});
+
+describe('nativeVideoEncoding', () => {
+  it('leaves automatic choices to the native SDK', () => {
+    expect(nativeVideoEncoding('camera', 'auto', 'auto', 'auto', true, false)).toEqual({
+      simulcast: true,
+    });
+  });
+
+  it('passes the camera size, bitrate and codec', () => {
+    expect(nativeVideoEncoding('camera', '720', '2000', 'vp9', false, false)).toEqual({
+      width: 1280,
+      height: 720,
+      maxBitrate: 2_000_000,
+      codec: 'vp9',
+      simulcast: false,
+    });
+  });
+
+  it('gives a screen frame rate the same default bitrate as desktop', () => {
+    expect(nativeVideoEncoding('screen', '1080', 'auto', 'h264', true, false, '60')).toEqual({
+      width: 1920,
+      height: 1080,
+      frameRate: 60,
+      maxBitrate: 8_000_000,
+      codec: 'h264',
+      simulcast: true,
+    });
+  });
+
+  it('skips AV1 for encrypted media', () => {
+    expect(nativeVideoEncoding('camera', 'auto', 'auto', 'av1', true, true).codec).toBe('h264');
   });
 });

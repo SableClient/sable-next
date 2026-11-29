@@ -7,6 +7,7 @@ import { uint8ArrayToBase64 } from 'uint8array-extras';
 
 import { loadNativeCalls } from '#lib/platform/calls.js';
 import { isAndroid } from '#lib/platform/os.js';
+import { preferences } from '#lib/settings/preferences.svelte.js';
 
 import type { CallTelemetry } from './call-telemetry';
 
@@ -21,6 +22,7 @@ import type {
 } from './call-transport';
 import { idleTransportState, ignoreError } from './call-transport';
 import { followNativeAudioProcessing, nativeAudioProcessing } from './microphone-volume.svelte';
+import { nativeVideoEncoding } from './video-quality';
 
 type Plugin = NonNullable<Awaited<ReturnType<typeof loadNativeCalls>>>;
 
@@ -108,7 +110,8 @@ export async function createNativeTransport(
   callId: string,
   identity: string,
   callerName?: string,
-  telemetry?: Pick<CallTelemetry, 'event' | 'failure'>
+  telemetry?: Pick<CallTelemetry, 'event' | 'failure'>,
+  encrypted = false
 ): Promise<NativeTransport | null> {
   const plugin: Plugin | null = await loadNativeCalls();
   if (!plugin) return null;
@@ -264,6 +267,25 @@ export async function createNativeTransport(
           microphoneEnabled: options.microphoneEnabled,
           audioProcessing,
           callerName,
+          video: {
+            camera: nativeVideoEncoding(
+              'camera',
+              preferences.callCameraResolution,
+              preferences.callCameraBitrate,
+              preferences.callCameraCodec,
+              preferences.callSimulcast,
+              encrypted
+            ),
+            screen: nativeVideoEncoding(
+              'screen',
+              preferences.callScreenResolution,
+              preferences.callScreenBitrate,
+              preferences.callScreenCodec,
+              preferences.callSimulcast,
+              encrypted,
+              preferences.callScreenFramerate
+            ),
+          },
           encryptionKeys: options.encryptionKeys.map((key) => ({
             identity: key.identity,
             keyIndex: key.keyIndex,

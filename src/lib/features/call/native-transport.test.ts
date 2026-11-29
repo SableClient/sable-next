@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 
-import type { NativeCallSnapshot } from '@sableclient/tauri-plugin-livekit-mobile';
+import type {
+  ConnectNativeCallRequest,
+  NativeCallSnapshot,
+} from '@sableclient/tauri-plugin-livekit-mobile';
 import { flushSync } from 'svelte';
 import { expect, test, vi } from 'vitest';
 
@@ -455,4 +458,25 @@ test('microphone processing and gain follow the settings during a native call', 
   preferences.echoCancellation = !preferences.echoCancellation;
   flushSync();
   expect(calls()).toHaveLength(2);
+});
+
+test('a native call is connected with the video quality settings', async () => {
+  preferences.callCameraResolution = '720';
+  preferences.callCameraCodec = 'av1';
+  preferences.callScreenFramerate = '30';
+  const transport = await createNativeTransport('7', 'self', undefined, undefined, true);
+  await transport?.connect({
+    url: 'wss://sfu.example.org',
+    token: 'jwt',
+    microphoneEnabled: true,
+    cameraEnabled: false,
+    encryptionKeys: [],
+  });
+
+  const [request] = plugin.connectNativeCall.mock.lastCall as unknown as [ConnectNativeCallRequest];
+  expect(request.video?.camera).toMatchObject({ width: 1280, height: 720, codec: 'h264' });
+  expect(request.video?.screen).toMatchObject({ frameRate: 30, maxBitrate: 5_000_000 });
+  preferences.callCameraResolution = 'auto';
+  preferences.callCameraCodec = 'auto';
+  preferences.callScreenFramerate = 'auto';
 });

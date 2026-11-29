@@ -333,7 +333,8 @@ export class CallSession {
             String(grant.session),
             grant.identity,
             this.#deps.roomName?.(roomId) ?? roomId,
-            telemetry
+            telemetry,
+            grant.encrypt_media
           );
           if (native) return { transport: native, kind: 'native' };
           if (grant.backends.length) {
