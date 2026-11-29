@@ -188,14 +188,27 @@ fn seal_with(
     Ok(sealed)
 }
 
-#[cfg(not(target_family = "wasm"))]
-async fn notify(url: &str, body: &impl Serialize) -> Result<GatewayAnswer, CoreError> {
+async fn read_answer(response: reqwest::Response) -> Result<GatewayAnswer, CoreError> {
     #[derive(serde::Deserialize)]
     struct NotifyResponse {
         #[serde(default)]
         rejected: Vec<String>,
     }
 
+    if matches!(
+        response.status(),
+        http::StatusCode::BAD_GATEWAY | http::StatusCode::GATEWAY_TIMEOUT
+    ) {
+        return Ok(GatewayAnswer::Unforwarded);
+    }
+    let response = response.error_for_status().backend()?;
+    let bytes = response.bytes().await.backend()?;
+    let answer: NotifyResponse = serde_json::from_slice(&bytes).backend()?;
+    Ok(GatewayAnswer::Read(answer.rejected))
+}
+
+#[cfg(not(target_family = "wasm"))]
+async fn notify(url: &str, body: &impl Serialize) -> Result<GatewayAnswer, CoreError> {
     let http = crate::tls::apply(reqwest::Client::builder())
         .build()
         .backend()?;
@@ -211,16 +224,7 @@ async fn notify(url: &str, body: &impl Serialize) -> Result<GatewayAnswer, CoreE
         &NOTIFY_RETRY_DELAYS,
     )
     .await?;
-    if matches!(
-        response.status(),
-        http::StatusCode::BAD_GATEWAY | http::StatusCode::GATEWAY_TIMEOUT
-    ) {
-        return Ok(GatewayAnswer::Unforwarded);
-    }
-    let response = response.error_for_status().backend()?;
-    let bytes = response.bytes().await.backend()?;
-    let answer: NotifyResponse = serde_json::from_slice(&bytes).backend()?;
-    Ok(GatewayAnswer::Read(answer.rejected))
+    read_answer(response).await
 }
 
 #[cfg(target_family = "wasm")]
@@ -230,17 +234,23 @@ extern "C" {
     fn js_fetch(request: &web_sys::Request) -> js_sys::Promise;
 }
 
-/// Not reqwest: it parses the response URL with `expect_throw`, and a no-cors
-/// response is opaque with an empty one.
 #[cfg(target_family = "wasm")]
 async fn notify(url: &str, body: &impl Serialize) -> Result<GatewayAnswer, CoreError> {
+    let body = serde_json::to_string(body).backend()?;
+    if let Ok(response) = reqwest::Client::new()
+        .post(url)
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .body(body.clone())
+        .send()
+        .await
+    {
+        return read_answer(response).await;
+    }
     let js_error = |error: wasm_bindgen::JsValue| CoreError::from(format!("{error:?}"));
     let init = web_sys::RequestInit::new();
     init.set_method("POST");
     init.set_mode(web_sys::RequestMode::NoCors);
-    init.set_body(&wasm_bindgen::JsValue::from_str(
-        &serde_json::to_string(body).backend()?,
-    ));
+    init.set_body(&wasm_bindgen::JsValue::from_str(&body));
     let request = web_sys::Request::new_with_str_and_init(url, &init).map_err(js_error)?;
     wasm_bindgen_futures::JsFuture::from(js_fetch(&request))
         .await
