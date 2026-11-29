@@ -215,7 +215,8 @@ pub(super) async fn discover(
     let device = client.device_id().ok_or(RpcCode::NotLoggedIn)?.to_owned();
     let encrypted = core.core().room_is_encrypted(room).await?;
     let features = client.unstable_features().await.unwrap_or_default();
-    let (mut sticky_members, sticky_sync) = if features.contains(&"org.matrix.msc4354".into()) {
+    let sticky_available = features.contains(&"org.matrix.msc4354".into());
+    let (mut sticky_members, sticky_sync) = if sticky_available {
         sync_sticky(room, session, encrypted).await
     } else {
         (StickyMemberships::default(), None)
@@ -260,14 +261,13 @@ pub(super) async fn discover(
     {
         CallMode::Matrix2
     } else {
-        select_mode(requested, &members, sticky_sync.is_some())?
+        select_mode(requested, &members, sticky_available)?
     };
     let wire = if mode == CallMode::Matrix2 {
         wire
     } else {
         membership::RtcWire::Deployed
     };
-    let sticky_available = sticky_sync.is_some();
     let reason = mode_reason(requested, forced_sticky, &members, sticky_available);
     let mut peer_modes = members
         .iter()
