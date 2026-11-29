@@ -226,6 +226,9 @@
     return () => setKeepScreenOn(false);
   });
   $effect(() => {
+    void callSession.setPictureInPicture(callSession.pictureInPicture);
+  });
+  $effect(() => {
     const inputMode = preferences.callInputMode;
     untrack(() => callSession.setInputMode(inputMode));
   });

@@ -1419,6 +1419,33 @@ test.each([
   expect(session.audioInputs !== undefined).toBe(offered);
 });
 
+test('picture-in-picture is armed while the call view shows remote video', async () => {
+  const { client, transport, emitTransportState } = harness();
+  const setEnabled = vi.fn(() => Promise.resolve());
+  transport.capabilities = { pictureInPicture: { setEnabled } };
+  const session = new CallSession(client, { createTransport: () => transport });
+  await session.join('!room:example.org', { microphone: true, camera: false });
+  const camera = { id: 'cam', muted: false, subscribed: true };
+  emitTransportState({
+    ...idleTransportState(),
+    connection: 'connected',
+    participants: [{ identity: 'alice', camera }],
+  });
+  expect(session.pictureInPicture).toBe(false);
+
+  session.views = 1;
+  expect(session.pictureInPicture).toBe(true);
+  await session.setPictureInPicture(true);
+  expect(setEnabled).toHaveBeenLastCalledWith(true);
+
+  emitTransportState({
+    ...idleTransportState(),
+    connection: 'connected',
+    participants: [{ identity: 'alice', camera: { ...camera, muted: true } }],
+  });
+  expect(session.pictureInPicture).toBe(false);
+});
+
 test('a transport that can share device sound asks about sound before sharing', async () => {
   const { client, transport } = harness();
   const setEnabled = vi.fn(() => Promise.resolve());

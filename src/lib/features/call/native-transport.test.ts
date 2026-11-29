@@ -49,6 +49,7 @@ const plugin = {
   setNativeCallDeafened: vi.fn(() => Promise.resolve(snapshot(12))),
   setNativeCallAudioProcessing: vi.fn(() => Promise.resolve(snapshot(13))),
   setNativeCallScreenShareEnabled: vi.fn(() => Promise.resolve(snapshot(14))),
+  setNativeCallPiPEnabled: vi.fn(() => Promise.resolve(snapshot(15))),
 };
 
 const platform = vi.hoisted(() => ({
@@ -533,4 +534,22 @@ test('screen sharing sends the device sound only when asked and supported', asyn
     enabled: true,
     audio: false,
   });
+});
+
+test('picture-in-picture is armed once per change where the platform has it', async () => {
+  const supported = platform.capabilities;
+  platform.capabilities = { ...supported, pictureInPicture: true };
+  const transport = await createNativeTransport('7', 'self');
+  platform.capabilities = supported;
+
+  await transport?.capabilities.pictureInPicture?.setEnabled(true);
+  await transport?.capabilities.pictureInPicture?.setEnabled(true);
+  await transport?.capabilities.pictureInPicture?.setEnabled(false);
+  expect(plugin.setNativeCallPiPEnabled.mock.calls).toEqual([
+    [{ callId: '7', enabled: true }],
+    [{ callId: '7', enabled: false }],
+  ]);
+
+  const without = await createNativeTransport('7', 'self');
+  expect(without?.capabilities.pictureInPicture).toBeUndefined();
 });

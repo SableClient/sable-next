@@ -250,6 +250,21 @@ export class CallSession {
     return this.#media?.capabilities.camera !== undefined;
   }
 
+  readonly pictureInPicture = $derived(
+    this.lifecycle === 'active' &&
+      this.views > 0 &&
+      this.transport.participants.some(
+        (participant) =>
+          cameraVisible(participant) ||
+          (screenShareVisible(participant) &&
+            this.watchedScreenShareIds.includes(participant.screenShare?.id ?? ''))
+      )
+  );
+
+  async setPictureInPicture(enabled: boolean): Promise<void> {
+    await this.#media?.capabilities.pictureInPicture?.setEnabled(enabled).catch(ignoreError);
+  }
+
   readonly voiceStates = $derived.by(() => {
     const { self, participants } = this.transport;
     return voiceStates(this.members, self ? [self, ...participants] : participants, this.deafened);

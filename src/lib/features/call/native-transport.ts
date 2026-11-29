@@ -124,6 +124,7 @@ export async function createNativeTransport(
   const queuedKeys: CallEncryptionKey[] = [];
   let connected = false;
   let deafened = false;
+  let pictureInPicture = false;
   let disposed = false;
   let backends: CallBackendGrant[] = [];
   let publisherId: string | undefined;
@@ -417,6 +418,15 @@ export async function createNativeTransport(
             },
             select: async (inputId) => {
               adopt(await plugin.setAudioInput({ callId, inputId }));
+            },
+          }
+        : undefined,
+      pictureInPicture: supports?.pictureInPicture
+        ? {
+            setEnabled: async (enabled) => {
+              if (enabled === pictureInPicture) return;
+              adopt(await plugin.setNativeCallPiPEnabled({ callId, enabled }));
+              pictureInPicture = enabled;
             },
           }
         : undefined,
