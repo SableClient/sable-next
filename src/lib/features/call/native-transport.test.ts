@@ -1,5 +1,10 @@
+// @vitest-environment happy-dom
+
 import type { NativeCallSnapshot } from '@sableclient/tauri-plugin-livekit-mobile';
+import { flushSync } from 'svelte';
 import { expect, test, vi } from 'vitest';
+
+import { preferences } from '#lib/settings/preferences.svelte.js';
 
 const snapshot = (revision: number, overrides: Partial<NativeCallSnapshot> = {}) => ({
   revision,
@@ -39,6 +44,7 @@ const plugin = {
   disconnectNativeCall: vi.fn(() => Promise.resolve(snapshot(10))),
   reconcileNativeCallBackends: vi.fn(() => Promise.resolve(snapshot(11))),
   setNativeCallDeafened: vi.fn(() => Promise.resolve(snapshot(12))),
+  setNativeCallAudioProcessing: vi.fn(() => Promise.resolve(snapshot(13))),
 };
 
 const platform = vi.hoisted(() => ({ android: true }));
@@ -398,4 +404,55 @@ test('deafening stops receiving audio natively, also when asked before connectin
 
   await transport?.setDeafened?.(false);
   expect(plugin.setNativeCallDeafened).toHaveBeenLastCalledWith({ callId: '7', deafened: false });
+});
+
+test('microphone processing and gain follow the settings during a native call', async () => {
+  preferences.microphoneVolume = 1.5;
+  flushSync();
+  const calls = () =>
+    plugin.setNativeCallAudioProcessing.mock.calls
+      .map(([request]: unknown[]) => request as { callId: string })
+      .filter(({ callId }) => callId === 'processing');
+  const transport = await createNativeTransport('processing', 'self');
+  await transport?.connect({
+    url: 'wss://sfu.example.org',
+    token: 'jwt',
+    microphoneEnabled: true,
+    cameraEnabled: false,
+    encryptionKeys: [],
+  });
+  expect(plugin.connectNativeCall).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      audioProcessing: {
+        echoCancellation: preferences.echoCancellation,
+        noiseSuppression: preferences.noiseSuppression,
+        autoGainControl: preferences.autoGainControl,
+        microphoneGain: 1.5,
+      },
+    })
+  );
+  flushSync();
+  expect(calls()).toEqual([]);
+
+  preferences.echoCancellation = !preferences.echoCancellation;
+  flushSync();
+  expect(calls()).toEqual([
+    {
+      callId: 'processing',
+      echoCancellation: preferences.echoCancellation,
+      noiseSuppression: preferences.noiseSuppression,
+      autoGainControl: preferences.autoGainControl,
+      microphoneGain: 1.5,
+    },
+  ]);
+
+  preferences.microphoneVolume = 0.5;
+  flushSync();
+  expect(calls().at(-1)).toMatchObject({ microphoneGain: 0.5 });
+
+  await transport?.disconnect();
+  preferences.microphoneVolume = 1;
+  preferences.echoCancellation = !preferences.echoCancellation;
+  flushSync();
+  expect(calls()).toHaveLength(2);
 });

@@ -7,7 +7,6 @@ import { uint8ArrayToBase64 } from 'uint8array-extras';
 
 import { loadNativeCalls } from '#lib/platform/calls.js';
 import { isAndroid } from '#lib/platform/os.js';
-import { preferences } from '#lib/settings/preferences.svelte.js';
 
 import type { CallTelemetry } from './call-telemetry';
 
@@ -21,6 +20,7 @@ import type {
   CallTransportState,
 } from './call-transport';
 import { idleTransportState, ignoreError } from './call-transport';
+import { followNativeAudioProcessing, nativeAudioProcessing } from './microphone-volume.svelte';
 
 type Plugin = NonNullable<Awaited<ReturnType<typeof loadNativeCalls>>>;
 
@@ -117,6 +117,7 @@ export async function createNativeTransport(
   let revision = -1;
   const listeners = new Set<(state: CallTransportState) => void>();
   let unlisten: (() => void) | undefined;
+  let stopAudioProcessing: (() => void) | undefined;
   const queuedKeys: CallEncryptionKey[] = [];
   let connected = false;
   let deafened = false;
@@ -244,17 +245,24 @@ export async function createNativeTransport(
       }
       unlisten = stop;
       const publisher = options.backends?.find(({ id }) => id === options.publisherId);
+      const audioProcessing = nativeAudioProcessing();
+      let applied = JSON.stringify(audioProcessing);
+      stopAudioProcessing = followNativeAudioProcessing((processing) => {
+        const next = JSON.stringify(processing);
+        if (next === applied || !connected || disposed) return;
+        applied = next;
+        void plugin
+          .setNativeCallAudioProcessing({ callId, ...processing })
+          .then(adopt)
+          .catch(ignoreError);
+      });
       adopt(
         await plugin.connectNativeCall({
           callId,
           url: publisher?.url ?? options.url,
           token: publisher?.jwt ?? options.token,
           microphoneEnabled: options.microphoneEnabled,
-          audioProcessing: {
-            echoCancellation: preferences.echoCancellation,
-            noiseSuppression: preferences.noiseSuppression,
-            autoGainControl: preferences.autoGainControl,
-          },
+          audioProcessing,
           callerName,
           encryptionKeys: options.encryptionKeys.map((key) => ({
             identity: key.identity,
@@ -293,6 +301,7 @@ export async function createNativeTransport(
     disconnect: async () => {
       disposed = true;
       clearTimeout(retryTimer);
+      stopAudioProcessing?.();
       for (const fault of encryptionFaults.values()) clearTimeout(fault.timer);
       encryptionFaults.clear();
       try {

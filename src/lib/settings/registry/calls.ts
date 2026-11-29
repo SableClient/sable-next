@@ -159,6 +159,7 @@ export const callsCategory: SettingsCategory = {
       description: 'settings.voiceIsolationHint',
       type: 'boolean',
       gatedBy: 'noiseSuppression',
+      supported: () => !hasNativeCalls(),
     },
     {
       key: 'incomingVoiceIsolation',
@@ -191,7 +192,6 @@ export const callsCategory: SettingsCategory = {
       description: 'settings.microphoneVolumeHint',
       type: 'range',
       step: 0.05,
-      supported: () => !hasNativeCalls(),
     },
     {
       key: 'incomingCallSound',
