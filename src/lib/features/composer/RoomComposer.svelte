@@ -692,6 +692,8 @@
     void sources.loadMembers();
   }
 
+  let pickedBotCommand: { key: string; command: BotCommand } | null = null;
+
   function closeBotCommand(): void {
     storeBotCommand(null);
     editor.focus();
@@ -738,11 +740,17 @@
     const targetRoomId = roomId;
     await Promise.all([sources.loadBotCommands(), admin ? sources.loadAdminCatalog() : undefined]);
     if (roomId !== targetRoomId || (doc && !editor.doc()?.eq(doc))) return true;
+    const picked = pickedBotCommand?.key === draftKey() ? pickedBotCommand.command : undefined;
     const typed = text.startsWith('/')
-      ? { line: text.slice(1), prefix: '/', commands: slashBotCommands }
+      ? {
+          line: text.slice(1),
+          prefix: '/',
+          commands: picked ? [picked, ...slashBotCommands] : slashBotCommands,
+        }
       : { line: text.slice(adminPrefix.length), prefix: adminPrefix, commands: serverCommands };
     const matched = matchBotCommand(typed.line, typed.commands);
     if (!matched) return false;
+    pickedBotCommand = null;
 
     const targetKey = draftKey();
     const accountId = core.session?.account_id ?? '';
@@ -1253,6 +1261,7 @@
       openBotCommand(slashBot, args, '/');
       return;
     }
+    if (slashBot) pickedBotCommand = { key: draftKey(), command: slashBot };
     const serverCommand =
       current.sigil === '!'
         ? serverCommands.find((command) => `${adminPrefix}${command.command}` === suggestion.id)
