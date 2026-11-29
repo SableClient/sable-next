@@ -89,6 +89,7 @@
         {:else if item.kind !== 'image'}
           {@const video = items.slice(0, index).filter((media) => media.kind !== 'image').length}
           <VideoPlayer
+            class="post-media-video"
             source={item.source}
             resolveSource={() =>
               scrapedPostVideo(core.rpc.messages, url, key === 'quote', video, tunnel)}
@@ -263,6 +264,10 @@
     contain: inline-size;
     max-height: var(--timeline-media-max);
     max-width: min(var(--timeline-media-max), 100%);
+  }
+
+  .post-media:not(.grid) :global(.post-media-video) {
+    width: 100%;
   }
 
   :global(.post-media-image:nth-child(odd):last-child:nth-child(n + 3)) {
