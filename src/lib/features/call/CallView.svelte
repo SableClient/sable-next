@@ -585,6 +585,9 @@
       ? () => pin(item)
       : undefined}
     watchingScreen={item.watching}
+    unverified={session.members.some(
+      (member) => member.identity === item.participant.identity && member.unverified_device
+    )}
     onWatchScreen={item.source === 'screen' && !item.participant.local && screenShare
       ? () => session.toggleWatchScreenShare(screenShare.id)
       : undefined}

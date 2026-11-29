@@ -55,7 +55,7 @@ async fn provision_backend(
     super::provision_missing(&core, 1, CallSessionId(1), room, state, own, vec![backend]).await;
 }
 
-async fn received_key_identities(cross_signed: bool) -> Vec<String> {
+async fn key_delivery_events(cross_signed: bool) -> Vec<crate::protocol::CoreEvent> {
     let server = MatrixMockServer::new().await;
     server.mock_crypto_endpoints_preset().await;
     let alice = server
@@ -117,7 +117,13 @@ async fn received_key_identities(cross_signed: bool) -> Vec<String> {
         super::keys::Rolled::Rotated { .. }
     ));
     synced.await;
-    std::iter::from_fn(|| events.try_recv().ok())
+    std::iter::from_fn(|| events.try_recv().ok()).collect()
+}
+
+async fn received_key_identities(cross_signed: bool) -> Vec<String> {
+    key_delivery_events(cross_signed)
+        .await
+        .into_iter()
         .filter_map(|event| match event {
             crate::protocol::CoreEvent::CallEncryptionKey {
                 identity,
@@ -140,6 +146,28 @@ async fn encrypted_media_key_reaches_another_sable_call_member() {
 #[tokio::test]
 async fn a_media_key_from_a_device_that_is_not_cross_signed_is_ignored() {
     assert_eq!(received_key_identities(false).await, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn a_member_whose_key_was_ignored_is_flagged_as_unverified() {
+    let unverified = |cross_signed| async move {
+        key_delivery_events(cross_signed)
+            .await
+            .into_iter()
+            .filter_map(|event| match event {
+                crate::protocol::CoreEvent::CallMembers { members, .. } => Some(members),
+                _ => None,
+            })
+            .next_back()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|member| member.unverified_device)
+            .map(|member| member.user_id.to_string())
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(unverified(false).await, ["@alice:example.org"]);
+    assert_eq!(unverified(true).await, Vec::<String>::new());
 }
 
 #[tokio::test]
@@ -437,6 +465,7 @@ async fn an_element_call_peers_key_is_emitted_on_the_oldest_members_focus() {
         latest_keys: HashMap::new(),
         member_first_seen: HashMap::new(),
         silent_reported: HashSet::new(),
+        unverified_devices: HashSet::new(),
         rotation_due_ms: None,
         pending_keys: vec![super::PendingKey {
             sender: owned_user_id!("@peer:remote.example.org"),
@@ -603,6 +632,7 @@ async fn refresh_fixture(
             latest_keys: HashMap::new(),
             member_first_seen: HashMap::new(),
             silent_reported: HashSet::new(),
+            unverified_devices: HashSet::new(),
             rotation_due_ms: None,
             distributor: None,
             own_observed: observed,

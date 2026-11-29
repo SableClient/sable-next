@@ -27,6 +27,7 @@ pub(crate) mod sticky;
 use crate::api::calls::DeclineParams;
 use crate::api::calls::SetScreenSharingParams;
 use crate::api::calls::SupportParams;
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -41,7 +42,7 @@ use matrix_sdk::ruma::events::StateEventType;
 use matrix_sdk::ruma::events::call::member::{CallMemberEventContent, CallMemberStateKey};
 use matrix_sdk::ruma::room::RoomType;
 use matrix_sdk::ruma::serde::Raw;
-use matrix_sdk::ruma::{DeviceId, EventId, OwnedRoomId, OwnedUserId, UserId};
+use matrix_sdk::ruma::{DeviceId, EventId, OwnedDeviceId, OwnedRoomId, OwnedUserId, UserId};
 use matrix_sdk::{Client, Room};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -542,7 +543,10 @@ pub(crate) async fn voice_room_roster(room: &Room) -> VoiceRoomRoster {
     roster
 }
 
-fn member_views(members: &[CallMember]) -> Vec<CallMemberView> {
+fn member_views(
+    members: &[CallMember],
+    unverified: &HashSet<(OwnedUserId, OwnedDeviceId)>,
+) -> Vec<CallMemberView> {
     members
         .iter()
         .map(|member| CallMemberView {
@@ -555,6 +559,9 @@ fn member_views(members: &[CallMember]) -> Vec<CallMemberView> {
             backend_id: None,
             joined_ts: member.joined_ts,
             screen_sharing: member.screen_sharing,
+            unverified_device: member.device_id.as_ref().is_some_and(|device| {
+                unverified.contains(&(member.user_id.clone(), device.clone()))
+            }),
         })
         .collect()
 }
@@ -1516,20 +1523,23 @@ mod tests {
 
     #[test]
     fn test_a_member_view_carries_the_identity_the_sfu_granted() {
-        let views = member_views(&[CallMember {
-            user_id: owned_user_id!("@kris:localhost"),
-            device_id: Some("LAPTOP".into()),
-            member_id: None,
-            identity: "@kris:localhost:LAPTOP".to_owned(),
-            mode: crate::protocol::CallMode::Legacy,
-            created_ts: 0,
-            joined_ts: 0,
-            expires_at_ms: None,
-            foci: Vec::new(),
-            screen_sharing: false,
-            wire: super::membership::RtcWire::Deployed,
-            focus_servers: std::collections::HashMap::default(),
-        }]);
+        let views = member_views(
+            &[CallMember {
+                user_id: owned_user_id!("@kris:localhost"),
+                device_id: Some("LAPTOP".into()),
+                member_id: None,
+                identity: "@kris:localhost:LAPTOP".to_owned(),
+                mode: crate::protocol::CallMode::Legacy,
+                created_ts: 0,
+                joined_ts: 0,
+                expires_at_ms: None,
+                foci: Vec::new(),
+                screen_sharing: false,
+                wire: super::membership::RtcWire::Deployed,
+                focus_servers: std::collections::HashMap::default(),
+            }],
+            &std::collections::HashSet::new(),
+        );
 
         assert_eq!(views[0].identity, "@kris:localhost:LAPTOP");
         assert_eq!(views[0].device_id, "LAPTOP");

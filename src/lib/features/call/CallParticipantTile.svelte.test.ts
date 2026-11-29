@@ -295,3 +295,20 @@ test('a watched screen attaches the track that arrives after a resubscribe', () 
   flushSync();
   expect(second.attach).toHaveBeenCalledWith(video);
 });
+
+test('says why a participant on an unverified device cannot be heard', () => {
+  const props = {
+    participant: { identity: '@bob:example.org:DEVICE', microphone: undefined },
+    source: 'camera' as const,
+    room: undefined,
+    name: 'Bob',
+    userId: '@bob:example.org',
+    avatar: null,
+  };
+  const { unmount } = render(CallParticipantTile, props);
+  expect(screen.queryByText(/isn't verified/)).not.toBeInTheDocument();
+  unmount();
+
+  render(CallParticipantTile, { ...props, unverified: true });
+  expect(screen.getByText("Can't be heard: their device isn't verified")).toBeInTheDocument();
+});

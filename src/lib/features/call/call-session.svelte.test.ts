@@ -508,6 +508,7 @@ test('a key for another session is ignored', async () => {
         backend_id: null,
         joined_ts: 0,
         screen_sharing: false,
+        unverified_device: false,
       },
     ],
   });
@@ -527,6 +528,7 @@ test('the call is timed from the earliest member still in it', async () => {
     backend_id: null,
     joined_ts: joined,
     screen_sharing: false,
+    unverified_device: false,
   });
 
   emit({
@@ -1341,6 +1343,7 @@ test('two devices of one account keep their own voice state', () => {
     backend_id: null,
     joined_ts: 0,
     screen_sharing: false,
+    unverified_device: false,
   });
   const states = voiceStates(
     [member('BBBB'), member('AAAA')],

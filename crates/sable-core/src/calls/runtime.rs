@@ -59,6 +59,7 @@ pub(crate) struct State {
     latest_keys: HashMap<(String, u8), (u64, Vec<u8>)>,
     member_first_seen: HashMap<String, u64>,
     silent_reported: HashSet<String>,
+    unverified_devices: HashSet<(OwnedUserId, OwnedDeviceId)>,
     rotation_due_ms: Option<u64>,
     distributor: Option<Arc<Mutex<KeyDistributor>>>,
     own_observed: bool,
@@ -116,6 +117,7 @@ impl State {
             latest_keys: HashMap::new(),
             member_first_seen: HashMap::new(),
             silent_reported: HashSet::new(),
+            unverified_devices: HashSet::new(),
             rotation_due_ms: None,
             revision: 0,
             own_observed: false,
@@ -1173,18 +1175,17 @@ pub(super) async fn set_screen_sharing(
     Ok(())
 }
 
-fn emit_roster(
-    core: &Arc<Core>,
+fn emit_members(
+    core: &Core,
     generation: u64,
     session: CallSessionId,
-    room: &Room,
-    shared: &parking_lot::Mutex<State>,
-) -> (Vec<CallMember>, Option<Arc<Mutex<KeyDistributor>>>, String) {
-    let mut state = shared.lock();
-    let mut views = super::member_views(&state.members);
+    room_id: &OwnedRoomId,
+    state: &mut State,
+) {
+    let mut views = super::member_views(&state.members, &state.unverified_devices);
     for (view, member) in views.iter_mut().zip(&state.members) {
         view.backend_id = member_service(member, &state.members)
-            .map(|service| state.connected_backend_id(&room.room_id().to_owned(), member, service));
+            .map(|service| state.connected_backend_id(room_id, member, service));
     }
     if state.emitted_members.as_ref() != Some(&views) {
         state.emitted_members = Some(views.clone());
@@ -1196,6 +1197,23 @@ fn emit_roster(
             },
         );
     }
+}
+
+fn emit_roster(
+    core: &Arc<Core>,
+    generation: u64,
+    session: CallSessionId,
+    room: &Room,
+    shared: &parking_lot::Mutex<State>,
+) -> (Vec<CallMember>, Option<Arc<Mutex<KeyDistributor>>>, String) {
+    let mut state = shared.lock();
+    emit_members(
+        core,
+        generation,
+        session,
+        &room.room_id().to_owned(),
+        &mut state,
+    );
     let publisher_id = publisher_backend_id(&room.room_id().to_owned(), &state.own);
     report_silent_members(&mut state, crate::now_ms());
     state.revision = state.revision.saturating_add(1);
@@ -1454,6 +1472,42 @@ struct KeySink {
     state: Arc<parking_lot::Mutex<State>>,
 }
 
+fn cross_signed_device(
+    sink: &KeySink,
+    sender: &OwnedUserId,
+    encryption: &matrix_sdk::deserialized_responses::EncryptionInfo,
+) -> Option<OwnedDeviceId> {
+    let device = sticky::cross_signed_sender_device(encryption);
+    if device.is_none() {
+        tracing::warn!(
+            reported = true,
+            sender = %sender,
+            verification = ?encryption.verification_state,
+            "ignoring a call media key from a device that is unknown or not cross-signed"
+        );
+    }
+    let unsigned =
+        sticky::unsigned_sender_device(encryption).filter(|_| encryption.sender == *sender);
+    let mut state = sink.state.lock();
+    let changed = match (&device, unsigned) {
+        (Some(device), _) => state
+            .unverified_devices
+            .remove(&(sender.clone(), device.clone())),
+        (None, Some(unsigned)) => state.unverified_devices.insert((sender.clone(), unsigned)),
+        (None, None) => false,
+    };
+    if changed {
+        emit_members(
+            &sink.core,
+            sink.generation,
+            sink.session,
+            &sink.room_id,
+            &mut state,
+        );
+    }
+    device
+}
+
 fn receive_call_key(
     sink: KeySink,
     sender: OwnedUserId,
@@ -1461,14 +1515,7 @@ fn receive_call_key(
     encryption: Option<matrix_sdk::deserialized_responses::EncryptionInfo>,
     wire: membership::RtcWire,
 ) {
-    let KeySink {
-        core,
-        generation,
-        session,
-        room_id,
-        state,
-    } = sink;
-    if content.room_id != room_id {
+    if content.room_id != sink.room_id {
         return;
     }
     if !content.session.is_legacy_room_call() {
@@ -1508,15 +1555,16 @@ fn receive_call_key(
         );
         return;
     };
-    let Some(device) = sticky::cross_signed_sender_device(&encryption) else {
-        tracing::warn!(
-            reported = true,
-            sender = %sender,
-            verification = ?encryption.verification_state,
-            "ignoring a call media key from a device that is unknown or not cross-signed"
-        );
+    let Some(device) = cross_signed_device(&sink, &sender, &encryption) else {
         return;
     };
+    let KeySink {
+        core,
+        generation,
+        session,
+        room_id,
+        state,
+    } = sink;
     if encryption.sender != sender
         || content
             .claimed_device_id()

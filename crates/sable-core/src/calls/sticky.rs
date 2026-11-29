@@ -66,6 +66,15 @@ pub(super) fn cross_signed_sender_device(info: &EncryptionInfo) -> Option<OwnedD
     }
 }
 
+pub(super) fn unsigned_sender_device(info: &EncryptionInfo) -> Option<OwnedDeviceId> {
+    match &info.verification_state {
+        VerificationState::Unverified(VerificationLevel::UnsignedDevice) => {
+            info.sender_device.clone()
+        }
+        _ => None,
+    }
+}
+
 impl Event {
     pub(crate) fn into_value(self) -> Value {
         self.value

@@ -4180,6 +4180,7 @@
     "muted": "Muted",
     "connectionPoor": "Weak connection",
     "connectionLost": "Connection lost",
+    "unverifiedDevice": "Can't be heard: their device isn't verified",
     "encrypted": "End-to-end encrypted",
     "prescreenPreview": "Camera preview",
     "prescreenNoCamera": "Camera off",

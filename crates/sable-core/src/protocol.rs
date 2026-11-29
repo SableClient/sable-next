@@ -871,6 +871,7 @@ pub struct CallMemberView {
     #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub joined_ts: u64,
     pub screen_sharing: bool,
+    pub unverified_device: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

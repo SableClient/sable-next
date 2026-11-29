@@ -181,6 +181,7 @@ export type CallMemberView = {
 	backend_id: string | null,
 	joined_ts: number,
 	screen_sharing: boolean,
+	unverified_device: boolean,
 };
 
 export type CallMode = "legacy" | "compatibility" | "matrix_2";
