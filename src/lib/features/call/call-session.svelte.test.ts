@@ -1402,6 +1402,23 @@ test('the screen sound picker precedes the screen share when sound can be captur
   screenAudio.supported.mockReturnValue(false);
 });
 
+test.each([
+  [[], false],
+  [[{ id: 'mic', name: 'iPhone Microphone', type: 'builtin_mic', current: true }], true],
+])('the microphone list is offered only when it has inputs', async (inputs, offered) => {
+  const { client, transport } = harness();
+  const audioInputs = { list: vi.fn(() => Promise.resolve(inputs)), select: vi.fn() };
+  transport.capabilities = { audioInputs };
+  const session = new CallSession(client, { createTransport: () => transport });
+  await session.join('!room:example.org', { microphone: true, camera: false });
+
+  await vi.waitFor(() => {
+    expect(audioInputs.list).toHaveBeenCalled();
+  });
+  await Promise.resolve();
+  expect(session.audioInputs !== undefined).toBe(offered);
+});
+
 test('a transport that can share device sound asks about sound before sharing', async () => {
   const { client, transport } = harness();
   const setEnabled = vi.fn(() => Promise.resolve());

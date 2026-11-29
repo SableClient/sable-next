@@ -52,7 +52,6 @@ const plugin = {
 };
 
 const platform = vi.hoisted(() => ({
-  android: true,
   capabilities: {
     screenShare: true,
     audioRoutes: true,
@@ -67,7 +66,6 @@ vi.mock('#lib/platform/calls.js', () => ({
   nativeCallCapabilities: () => Promise.resolve(platform.capabilities),
 }));
 vi.mock('#lib/platform/os.js', () => ({
-  isAndroid: () => platform.android,
   isNativeMobile: () => false,
 }));
 
@@ -203,7 +201,7 @@ test('the native transport places the remote video over a tile', async () => {
   });
 });
 
-test('the native transport lists and selects microphones on Android only', async () => {
+test('the native transport lists and selects microphones', async () => {
   const transport = await createNativeTransport('7', '@kris:example.org:PHONE');
 
   expect(await transport?.capabilities.audioInputs?.list()).toEqual([
@@ -211,10 +209,6 @@ test('the native transport lists and selects microphones on Android only', async
   ]);
   await transport?.capabilities.audioInputs?.select('12');
   expect(plugin.setAudioInput).toHaveBeenCalledWith({ callId: '7', inputId: '12' });
-
-  platform.android = false;
-  const ios = await createNativeTransport('7', '@kris:example.org:PHONE');
-  expect(ios?.capabilities.audioInputs).toBeUndefined();
 });
 
 test('a multi-server call publishes on its own backend and subscribes to the others', async () => {

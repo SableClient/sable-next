@@ -6,7 +6,6 @@ import type {
 import { uint8ArrayToBase64 } from 'uint8array-extras';
 
 import { loadNativeCalls, nativeCallCapabilities } from '#lib/platform/calls.js';
-import { isAndroid } from '#lib/platform/os.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
 
 import type { CallTelemetry } from './call-telemetry';
@@ -409,7 +408,7 @@ export async function createNativeTransport(
             },
           }
         : undefined,
-      audioInputs: isAndroid()
+      audioInputs: supports?.audioRoutes
         ? {
             list: async () => {
               const response = await plugin.getAudioRoutes({ callId });

@@ -191,6 +191,7 @@ export class CallSession {
     { timer: ReturnType<typeof setTimeout>; done: () => void }
   >();
   #microphoneUpdate = Promise.resolve();
+  #inputsListed = $state(false);
 
   constructor(client: CoreClient, deps: CallSessionDeps = {}) {
     this.#client = client;
@@ -238,7 +239,7 @@ export class CallSession {
   }
 
   get audioInputs(): CallTransportCapabilities['audioInputs'] {
-    return this.#media?.capabilities.audioInputs;
+    return this.#inputsListed ? this.#media?.capabilities.audioInputs : undefined;
   }
 
   async selectAudioRoute(routeId: string): Promise<void> {
@@ -275,6 +276,7 @@ export class CallSession {
     this.layout = { pinned: null, gridForced: false };
     this.participantsCollapsed = false;
     this.watchedScreenShareIds = [];
+    this.#inputsListed = false;
     this.clearDeviceError();
     const attempt = ++this.#attemptGeneration;
     const telemetry = new CallTelemetry({
@@ -498,6 +500,9 @@ export class CallSession {
         if (attempt !== this.#attemptGeneration) return;
       }
       this.connectedAt = Date.now();
+      void transport.capabilities.audioInputs?.list().then((inputs) => {
+        if (attempt === this.#attemptGeneration) this.#inputsListed = inputs.length > 0;
+      }, ignoreError);
       this.#cue('call_join');
       telemetry.finish('connected');
     } catch (error) {
