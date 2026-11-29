@@ -327,14 +327,11 @@
 
   :global(.account-profile-header .profile-card-status):has(.account-profile-status-button:hover) {
     filter: brightness(1.1);
-    translate: 0 -1px;
   }
 
   @media (prefers-reduced-motion: no-preference) {
     :global(html:not([data-reduced-motion='on']) .account-profile-header .profile-card-status) {
-      transition:
-        filter var(--motion-normal) var(--motion-easing-standard),
-        translate var(--motion-fast) var(--ease-smooth-out);
+      transition: filter var(--motion-normal) var(--motion-easing-standard);
     }
   }
 

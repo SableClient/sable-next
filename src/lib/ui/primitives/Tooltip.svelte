@@ -79,6 +79,7 @@
         sideOffset={8}
         collisionPadding={collisionPadding()}
         {customAnchor}
+        escapeKeydownBehavior="defer-otherwise-close"
       >
         {#if content}{@render content()}{:else}{label}{/if}
       </BitsTooltip.Content>

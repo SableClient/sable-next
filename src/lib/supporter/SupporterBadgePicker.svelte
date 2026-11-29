@@ -517,7 +517,7 @@
   }
 
   .badge-option:has(input:focus-visible) {
-    outline: var(--focus-ring-width) solid var(--primary-main);
+    outline: var(--focus-ring-width) solid var(--focus-ring);
     outline-offset: var(--focus-ring-offset);
   }
 

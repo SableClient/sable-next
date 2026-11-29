@@ -3,6 +3,7 @@
   import XIcon from 'phosphor-svelte/lib/XIcon';
 
   import { i18n } from '#lib/i18n.js';
+  import IconButton from '#lib/ui/primitives/IconButton.svelte';
   import type { SearchToken } from './search-query';
 
   interface Props {
@@ -32,14 +33,15 @@
       <span class="screen-reader-only">{i18n.t('search.chipUnresolved')}</span>
     {/if}
   </button>
-  <button
+  <IconButton
+    variant="ghost"
+    size="small"
     class="chip-remove"
-    type="button"
-    aria-label={i18n.t('search.removeFilter', { filter })}
+    label={i18n.t('search.removeFilter', { filter })}
     onclick={onRemove}
   >
     <XIcon />
-  </button>
+  </IconButton>
 </li>
 
 <style>
@@ -105,45 +107,20 @@
     white-space: nowrap;
   }
 
-  .chip-remove {
-    --target: 1.25rem;
+  .chip :global(.chip-remove) {
+    --button-height: 1.25rem;
+    --button-icon-size: 1em;
+    --ghost-hover: var(--sec-container-hover);
 
-    align-items: center;
-    background: none;
-    border: 0;
     border-radius: var(--radius-pill);
-    color: inherit;
-    cursor: pointer;
-    display: flex;
-    flex: 0 0 auto;
-    font-size: inherit;
-    height: var(--target);
-    justify-content: center;
-    padding: 0;
-    position: relative;
-    width: var(--target);
   }
 
-  .chip-remove::after {
-    border-radius: inherit;
-    content: '';
-    inset: calc((var(--target) - var(--target-hit)) / 2);
-    position: absolute;
+  .chip.negated :global(.chip-remove) {
+    --ghost-hover: var(--crit-container-hover);
   }
 
-  .chip-remove:hover,
-  .chip-remove:focus-visible {
-    background: var(--sec-container-hover);
-  }
-
-  .chip.negated .chip-remove:hover,
-  .chip.negated .chip-remove:focus-visible {
-    background: var(--crit-container-hover);
-  }
-
-  .chip.unresolved .chip-remove:hover,
-  .chip.unresolved .chip-remove:focus-visible {
-    background: var(--warn-container-hover);
+  .chip.unresolved :global(.chip-remove) {
+    --ghost-hover: var(--warn-container-hover);
   }
 
   @media (pointer: coarse) {

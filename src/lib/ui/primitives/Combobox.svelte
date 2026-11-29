@@ -170,10 +170,6 @@
     color: var(--bg-on-container);
   }
 
-  .combobox-trigger:active {
-    transform: scale(0.92);
-  }
-
   .combobox-trigger:focus-visible {
     border-radius: var(--radius-inner);
     outline: var(--focus-ring-width) solid var(--focus-ring);
@@ -207,9 +203,7 @@
 
   @media (prefers-reduced-motion: no-preference) {
     .combobox-trigger {
-      transition:
-        color var(--motion-normal) var(--motion-easing-standard),
-        transform var(--motion-fast) var(--motion-easing-standard);
+      transition: color var(--motion-normal) var(--motion-easing-standard);
     }
 
     :global(.combobox-icon) {

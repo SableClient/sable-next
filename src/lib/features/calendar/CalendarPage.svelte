@@ -790,8 +790,8 @@
   }
 
   .calendar-cell:focus-visible {
-    outline: 2px solid var(--surface-on-container);
-    outline-offset: 1px;
+    outline: var(--focus-ring-width) solid var(--focus-ring);
+    outline-offset: var(--focus-ring-offset);
   }
 
   .calendar-cell.outside {

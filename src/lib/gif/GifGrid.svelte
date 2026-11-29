@@ -189,9 +189,13 @@
     width: 100%;
   }
 
-  .gif-cell:hover,
-  .gif-cell:focus-visible {
+  .gif-cell:hover {
     outline: var(--border-width) solid var(--primary-main);
+  }
+
+  .gif-cell:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring);
+    outline-offset: var(--focus-ring-offset);
   }
 
   .gif-star {

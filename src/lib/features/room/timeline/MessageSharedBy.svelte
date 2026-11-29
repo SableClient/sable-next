@@ -70,14 +70,4 @@
     font-size: var(--font-size-heading);
     margin: 0;
   }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .message-shared-by:active {
-      scale: 0.96;
-    }
-
-    :global(html:not([data-reduced-motion='on'])) .message-shared-by {
-      transition: scale var(--motion-fast) var(--ease-smooth-out);
-    }
-  }
 </style>

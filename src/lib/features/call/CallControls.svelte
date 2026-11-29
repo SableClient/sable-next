@@ -467,6 +467,10 @@
     color: var(--primary-on-main);
   }
 
+  .controls :global(.icon-button) {
+    border-radius: var(--radius-inner);
+  }
+
   .controls:not(.compact) .group :global(.btn) {
     --button-height: calc(
       var(--control-height-large) - var(--space-050) * 2 - var(--border-width) * 2

@@ -205,10 +205,6 @@
     width: var(--icon-size-small);
   }
 
-  .swatch:hover {
-    transform: scale(1.08);
-  }
-
   .swatch:focus-visible {
     outline: var(--focus-ring-width) solid var(--focus-ring);
     outline-offset: var(--focus-ring-offset);
@@ -236,11 +232,5 @@
     flex: none;
     height: var(--size-x500);
     width: var(--size-x500);
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .swatch {
-      transition: transform var(--duration-fast) var(--ease-smooth-out);
-    }
   }
 </style>

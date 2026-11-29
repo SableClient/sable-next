@@ -18,8 +18,10 @@
   import ChatCircleIcon from 'phosphor-svelte/lib/ChatCircleIcon';
   import FlagIcon from 'phosphor-svelte/lib/FlagIcon';
   import ScrollIcon from 'phosphor-svelte/lib/ScrollIcon';
+  import { mergeProps } from 'bits-ui';
   import ActionMenu from '#lib/ui/primitives/ActionMenu.svelte';
   import ActionMenuItem from '#lib/ui/primitives/ActionMenuItem.svelte';
+  import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
   import {
     createRoomPath,
     goToPage,
@@ -132,48 +134,64 @@
   {#snippet action(href: string, label: string, icon: Component)}
     {@const Icon = icon}
     {@const active = pathname === href}
-    <!-- eslint-disable svelte/no-navigation-without-resolve -- callers pass resolved hrefs -->
-    <a
-      class="nav-action selection-current selection-layer"
-      {href}
-      draggable="false"
-      onclick={() => onNavigate?.(href)}
-      aria-label={collapsed ? label : undefined}
-      aria-current={active ? 'page' : undefined}
-    >
-      <span class="room-icon" aria-hidden="true"><Icon weight={active ? 'fill' : 'regular'} /></span
-      >
-      {#if !collapsed}<span class="room-text"><span class="room-name">{label}</span></span>{/if}
-    </a>
-    <!-- eslint-enable svelte/no-navigation-without-resolve -->
+    <Tooltip {label} side="right" disabled={!collapsed}>
+      {#snippet trigger({ props })}
+        <!-- eslint-disable svelte/no-navigation-without-resolve -- callers pass resolved hrefs -->
+        <a
+          {...props}
+          class="nav-action selection-current selection-layer"
+          {href}
+          draggable="false"
+          onclick={() => onNavigate?.(href)}
+          aria-label={collapsed ? label : undefined}
+          aria-current={active ? 'page' : undefined}
+        >
+          <span class="room-icon" aria-hidden="true"
+            ><Icon weight={active ? 'fill' : 'regular'} /></span
+          >
+          {#if !collapsed}<span class="room-text"><span class="room-name">{label}</span></span>{/if}
+        </a>
+        <!-- eslint-enable svelte/no-navigation-without-resolve -->
+      {/snippet}
+    </Tooltip>
   {/snippet}
   {#snippet findOrJoin(label: string, icon: Component)}
     {@const Icon = icon}
-    <button
-      type="button"
-      class="room-nav-trigger"
-      aria-label={collapsed ? label : undefined}
-      style="text-align: start"
-      onclick={() => openFindOrJoin()}
-    >
-      <span class="room-icon" aria-hidden="true"><Icon /></span>
-      {#if !collapsed}<span class="room-text"><span class="room-name">{label}</span></span>{/if}
-    </button>
-  {/snippet}
-  {#snippet createMenu()}
-    {@const label = i18n.t('nav.newMenu')}
-    <ActionMenu {label} side="right" align="start">
+    <Tooltip {label} side="right" disabled={!collapsed}>
       {#snippet trigger({ props })}
         <button
           {...props}
           type="button"
           class="room-nav-trigger"
           aria-label={collapsed ? label : undefined}
-          style="align-items: center; display: flex; gap: var(--space-200); text-align: start"
+          style="text-align: start"
+          onclick={() => openFindOrJoin()}
         >
-          <span class="room-icon" aria-hidden="true"><PlusIcon /></span>
+          <span class="room-icon" aria-hidden="true"><Icon /></span>
           {#if !collapsed}<span class="room-text"><span class="room-name">{label}</span></span>{/if}
         </button>
+      {/snippet}
+    </Tooltip>
+  {/snippet}
+  {#snippet createMenu()}
+    {@const label = i18n.t('nav.newMenu')}
+    <ActionMenu {label} side="right" align="start">
+      {#snippet trigger({ props: menuProps })}
+        <Tooltip {label} side="right" disabled={!collapsed}>
+          {#snippet trigger({ props })}
+            <button
+              {...mergeProps(props, menuProps)}
+              type="button"
+              class="room-nav-trigger"
+              aria-label={collapsed ? label : undefined}
+              style="align-items: center; display: flex; gap: var(--space-200); text-align: start"
+            >
+              <span class="room-icon" aria-hidden="true"><PlusIcon /></span>
+              {#if !collapsed}<span class="room-text"><span class="room-name">{label}</span></span
+                >{/if}
+            </button>
+          {/snippet}
+        </Tooltip>
       {/snippet}
       {#if activeSpace === null}
         <ActionMenuItem onSelect={() => openFindOrJoin()}>

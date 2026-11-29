@@ -8,12 +8,14 @@
   import { overlayLayer } from '#lib/ui/overlay-layer.js';
   import { collisionPadding } from '#lib/ui/titlebar-inset.svelte.js';
   import EmoteBoard from '#lib/ui/primitives/EmoteBoard.svelte';
+  import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
 
   interface Props {
     label: string;
     open?: boolean;
     roomId?: string;
     triggerClass?: string;
+    tooltip?: boolean;
     anchor?: HTMLElement | CursorAnchor | null;
     onPick: (key: string, sourcePack?: PackImageView['source_pack'], keepOpen?: boolean) => void;
     onOpenChange?: (open: boolean) => void;
@@ -25,20 +27,21 @@
     open = $bindable(false),
     roomId = '',
     triggerClass = '',
+    tooltip = false,
     anchor = null,
     onPick,
     onOpenChange,
     children,
   }: Props = $props();
   let revision = $state(0);
-  let trigger = $state<HTMLElement | null>(null);
+  let triggerRef = $state<HTMLElement | null>(null);
   let frozen = $state.raw<CursorAnchor | null>(null);
 
   function handleOpenChange(next: boolean): void {
     open = next;
     if (next) {
       revision += 1;
-      const rect = (anchor ?? trigger)?.getBoundingClientRect() ?? null;
+      const rect = (anchor ?? triggerRef)?.getBoundingClientRect() ?? null;
       frozen = rect ? { getBoundingClientRect: () => rect } : null;
     } else {
       frozen = null;
@@ -68,8 +71,25 @@
 </script>
 
 <Popover.Root bind:open onOpenChange={handleOpenChange}>
-  {#if children}
-    <Popover.Trigger bind:ref={trigger} class={['selection-open', triggerClass]} aria-label={label}>
+  {#if children && tooltip}
+    <Tooltip {label}>
+      {#snippet trigger({ props })}
+        <Popover.Trigger
+          {...props}
+          bind:ref={triggerRef}
+          class={['selection-open', triggerClass]}
+          aria-label={label}
+        >
+          {@render children()}
+        </Popover.Trigger>
+      {/snippet}
+    </Tooltip>
+  {:else if children}
+    <Popover.Trigger
+      bind:ref={triggerRef}
+      class={['selection-open', triggerClass]}
+      aria-label={label}
+    >
       {@render children()}
     </Popover.Trigger>
   {/if}

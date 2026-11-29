@@ -374,14 +374,18 @@
     padding: 0;
   }
 
-  .persona-grid-option.selected {
-    outline: var(--focus-ring-width) solid var(--focus-ring);
+  .persona-grid-option:hover {
+    outline: var(--focus-ring-width) solid var(--surface-container-line);
     outline-offset: var(--focus-ring-offset);
   }
 
-  .persona-grid-option:hover,
+  .persona-grid-option.selected {
+    outline: var(--focus-ring-width) solid var(--primary-main);
+    outline-offset: var(--focus-ring-offset);
+  }
+
   .persona-grid-option:focus-visible {
-    outline: var(--focus-ring-width) solid var(--surface-container-line);
+    outline: var(--focus-ring-width) solid var(--focus-ring);
     outline-offset: var(--focus-ring-offset);
   }
 

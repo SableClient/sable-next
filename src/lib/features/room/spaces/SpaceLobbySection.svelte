@@ -220,14 +220,15 @@
       {/if}
       <ActionMenu label={i18n.t('room.menuLabel')}>
         {#snippet trigger({ props })}
-          <button
+          <IconButton
             {...props}
-            type="button"
+            variant="ghost"
+            size="small"
             class="room-menu-trigger selection-open"
-            aria-label={i18n.t('room.menuLabel')}
+            label={i18n.t('room.menuLabel')}
           >
             <DotsThreeVerticalIcon />
-          </button>
+          </IconButton>
         {/snippet}
         <IconContext values={{ 'aria-hidden': 'true' }}>
           <ActionMenuItem
@@ -406,14 +407,15 @@
               {/if}
               <ActionMenu label={i18n.t('room.menuLabel')}>
                 {#snippet trigger({ props })}
-                  <button
+                  <IconButton
                     {...props}
-                    type="button"
+                    variant="ghost"
+                    size="small"
                     class="room-menu-trigger selection-open"
-                    aria-label={i18n.t('room.menuLabel')}
+                    label={i18n.t('room.menuLabel')}
                   >
                     <DotsThreeVerticalIcon />
-                  </button>
+                  </IconButton>
                 {/snippet}
                 <IconContext values={{ 'aria-hidden': 'true' }}>
                   <ActionMenuItem onSelect={() => onCopyLink(child, parentId, 'matrix')}>
@@ -735,31 +737,6 @@
     gap: var(--space-200);
     margin: 0;
     padding: var(--space-300) var(--space-400);
-  }
-
-  :global(.room-menu-trigger) {
-    align-items: center;
-    background: transparent;
-    border: 0;
-    border-radius: var(--radius);
-    color: var(--surface-var-on-container);
-    cursor: pointer;
-    display: inline-flex;
-    flex: none;
-    height: var(--control-height-small);
-    justify-content: center;
-    padding: 0;
-    width: var(--control-height-small);
-  }
-
-  :global(.room-menu-trigger:hover) {
-    background: var(--surface-container-hover);
-    color: var(--surface-on-container);
-  }
-
-  :global(.room-menu-trigger:focus-visible) {
-    outline: var(--focus-ring-width) solid var(--focus-ring);
-    outline-offset: var(--focus-ring-offset);
   }
 
   @media (width >= 42rem) {

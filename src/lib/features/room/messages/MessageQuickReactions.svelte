@@ -178,14 +178,24 @@
   }
 
   .quick-strip.toolbar .quick-reaction {
+    align-items: center;
     background: transparent;
     border-radius: var(--radius-inner);
-    height: 1.5rem;
-    min-width: 1.5rem;
+    display: inline-flex;
+    height: var(--control-height-300);
+    justify-content: center;
+    min-width: var(--control-height-300);
+    padding-inline: calc((var(--control-height-300) - var(--icon-size-small)) / 2);
+    text-box: normal;
+  }
+
+  .quick-strip.toolbar .quick-reaction :global(.quick-reaction-image) {
+    height: var(--icon-size-small);
+    width: calc(var(--icon-size-small) * var(--media-ratio));
   }
 
   .quick-strip.toolbar .quick-reaction:hover {
-    background: var(--surface-var-container-hover);
+    background: var(--surface-container-hover);
   }
 
   .quick-reaction-glyph {
@@ -196,13 +206,28 @@
     display: block;
   }
 
+  .quick-strip.toolbar .quick-reaction-glyph {
+    align-items: center;
+    display: flex;
+    font-size: var(--size-x100);
+    height: var(--icon-size-small);
+    justify-content: center;
+    width: var(--icon-size-small);
+  }
+
+  .quick-strip.toolbar .quick-reaction-glyph.custom {
+    width: auto;
+  }
+
   @media (prefers-reduced-motion: no-preference) {
-    .quick-strip.toolbar .quick-reaction-glyph {
+    :global(html:not([data-reduced-motion='on'])) .quick-strip.toolbar .quick-reaction-glyph {
       transition: scale var(--motion-fast) var(--motion-easing-standard);
     }
 
-    .quick-strip.toolbar .quick-reaction:hover .quick-reaction-glyph,
-    .quick-strip.toolbar .quick-reaction:focus-visible .quick-reaction-glyph {
+    :global(html:not([data-reduced-motion='on']))
+      .quick-strip.toolbar
+      .quick-reaction:is(:hover, :focus-visible)
+      .quick-reaction-glyph {
       scale: 1.2;
     }
   }

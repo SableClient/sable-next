@@ -176,7 +176,11 @@
       style={plate ? `background: ${plate}; color: var(--avatar-identity-on-plate)` : undefined}
       style:display={pictureShown ? 'none' : undefined}
     >
-      {#if children}{@render children()}{:else if !initialsAsDecoration}{fallback}{/if}
+      {#if children}
+        {@render children()}
+      {:else if !initialsAsDecoration}
+        <span class="avatar-initials">{fallback}</span>
+      {/if}
     </span>
   </div>
 {/snippet}
@@ -202,6 +206,11 @@
 <style>
   :global(.avatar-fallback[data-decorative-initials])::before {
     content: attr(data-decorative-initials);
+  }
+
+  :global(.avatar-fallback[data-decorative-initials])::before,
+  .avatar-initials {
+    text-box: trim-both cap alphabetic;
   }
 
   :global(.avatar-root) {

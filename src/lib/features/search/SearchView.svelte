@@ -13,6 +13,7 @@
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
   import AppPageShell from '#lib/ui/primitives/AppPageShell.svelte';
   import Button from '#lib/ui/primitives/Button.svelte';
+  import IconButton from '#lib/ui/primitives/IconButton.svelte';
   import Select from '#lib/ui/primitives/Select.svelte';
   import { BREAKPOINTS } from '#lib/ui/breakpoints.js';
   import { isComposingKey } from '#lib/ui/shortcuts/binding.js';
@@ -564,14 +565,15 @@
           />
         </div>
         {#if search.query !== ''}
-          <button
+          <IconButton
+            variant="ghost"
+            size="small"
             class="query-clear"
-            type="button"
-            aria-label={i18n.t('search.clear')}
+            label={i18n.t('search.clear')}
             onclick={clearQuery}
           >
             <XIcon />
-          </button>
+          </IconButton>
         {/if}
 
         {#if suggestions.length > 0}
@@ -748,43 +750,13 @@
     padding: 0;
   }
 
-  .query-clear {
-    --target: var(--clear-size);
+  .field :global(.query-clear) {
+    --button-height: var(--clear-size);
 
-    align-items: center;
-    background: none;
-    border: 0;
-    border-radius: var(--radius-pill);
-    color: var(--surface-var-on-container);
-    cursor: pointer;
-    display: flex;
-    flex: 0 0 auto;
-    height: var(--target);
     inset-block-start: 50%;
     inset-inline-end: var(--space-200);
-    justify-content: center;
-    padding: 0;
     position: absolute;
-    transform: translateY(-50%);
-    width: var(--target);
-  }
-
-  .query-clear::after {
-    border-radius: inherit;
-    content: '';
-    inset: calc((var(--target) - var(--target-hit)) / 2);
-    position: absolute;
-  }
-
-  @media (any-hover: hover) and (any-pointer: fine) {
-    .query-clear:hover {
-      background: var(--bg-container-hover);
-    }
-  }
-
-  .query-clear:focus-visible {
-    outline: var(--focus-ring-width) solid var(--focus-ring);
-    outline-offset: var(--focus-ring-offset);
+    translate: 0 -50%;
   }
 
   .chips {

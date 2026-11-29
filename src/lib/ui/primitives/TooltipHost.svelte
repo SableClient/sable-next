@@ -51,6 +51,7 @@
         align={payload?.align ?? 'center'}
         sideOffset={8}
         collisionPadding={collisionPadding()}
+        escapeKeydownBehavior="defer-otherwise-close"
       >
         {#if payload?.content}{@render payload.content()}{:else}{payload?.label}{/if}
       </BitsTooltip.Content>

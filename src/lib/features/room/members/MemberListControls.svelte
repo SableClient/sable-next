@@ -13,6 +13,7 @@
   import { preferences, setPreference } from '#lib/settings/preferences.svelte.js';
   import ActionMenu from '#lib/ui/primitives/ActionMenu.svelte';
   import ActionMenuItem from '#lib/ui/primitives/ActionMenuItem.svelte';
+  import PanelHeaderButton from '#lib/ui/primitives/PanelHeaderButton.svelte';
   import TextInput from '#lib/ui/primitives/TextInput.svelte';
 
   interface Props {
@@ -36,15 +37,14 @@
   {#if membership}
     <ActionMenu label={i18n.t('timeline.memberFilter')} align="start">
       {#snippet trigger({ props })}
-        <button
+        <PanelHeaderButton
           {...props}
-          type="button"
           class="control-button selection-open"
-          aria-label={`${i18n.t('timeline.memberFilter')}: ${i18n.t(MEMBERSHIP_FILTER_LABELS[filter])}`}
+          label={`${i18n.t('timeline.memberFilter')}: ${i18n.t(MEMBERSHIP_FILTER_LABELS[filter])}`}
           data-active={filter !== 'join'}
         >
-          <FunnelIcon aria-hidden="true" />
-        </button>
+          <FunnelIcon />
+        </PanelHeaderButton>
       {/snippet}
       {#each MEMBERSHIP_FILTERS as option (option)}
         <ActionMenuItem
@@ -61,15 +61,14 @@
   {/if}
   <ActionMenu label={i18n.t('timeline.memberSort')}>
     {#snippet trigger({ props })}
-      <button
+      <PanelHeaderButton
         {...props}
-        type="button"
         class="control-button selection-open"
-        aria-label={`${i18n.t('timeline.memberSort')}: ${i18n.t(MEMBER_SORT_LABELS[sort])}`}
+        label={`${i18n.t('timeline.memberSort')}: ${i18n.t(MEMBER_SORT_LABELS[sort])}`}
         data-active={sort !== 'name-asc'}
       >
-        <ArrowsDownUpIcon aria-hidden="true" />
-      </button>
+        <ArrowsDownUpIcon />
+      </PanelHeaderButton>
     {/snippet}
     {#each MEMBER_SORTS as option (option)}
       <ActionMenuItem
@@ -92,45 +91,8 @@
     gap: var(--space-200);
   }
 
-  .control-button {
-    align-items: center;
-    background: transparent;
-    border: 0;
-    border-radius: var(--radius);
-    color: var(--surface-var-on-container);
-    cursor: pointer;
-    display: inline-flex;
-    flex: 0 0 auto;
-    height: 2rem;
-    justify-content: center;
-    padding: 0;
-    width: 2rem;
-  }
-
-  .control-button:hover {
-    background: var(--bg-container-hover);
-    color: var(--bg-on-container);
-  }
-
-  .control-button:focus-visible {
-    outline: var(--focus-ring-width) solid var(--focus-ring);
-    outline-offset: var(--focus-ring-offset);
-  }
-
-  .control-button[data-active='true'] {
+  .controls :global(.control-button[data-active='true']) {
     color: var(--primary-main);
-  }
-
-  .control-button :global(svg) {
-    height: var(--icon-size-small);
-    width: var(--icon-size-small);
-  }
-
-  @media (pointer: coarse) {
-    .control-button {
-      height: var(--control-height-touch);
-      width: var(--control-height-touch);
-    }
   }
 
   :global(.member-search-input) {

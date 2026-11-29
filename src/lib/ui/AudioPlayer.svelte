@@ -284,12 +284,6 @@
     cursor: pointer;
     display: flex;
     justify-content: center;
-
-    @media (prefers-reduced-motion: no-preference) {
-      &:hover {
-        transform: scale(1.1);
-      }
-    }
   }
 
   input[type='range'] {
@@ -302,7 +296,7 @@
   .audio-play-button:focus-visible,
   input[type='range']:focus-visible {
     border-radius: var(--radius);
-    outline: var(--focus-ring-width) solid var(--surface-container-line);
+    outline: var(--focus-ring-width) solid var(--focus-ring);
     outline-offset: var(--focus-ring-offset);
   }
 

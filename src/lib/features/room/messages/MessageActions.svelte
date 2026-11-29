@@ -145,6 +145,7 @@
       onPick={actions.onReact}
       onOpenChange={trackPopup(onPickerOpenChange)}
       triggerClass="btn btn-ghost btn-icon icon-button icon-button-small message-action-button"
+      tooltip
     >
       <EmojiIcon />
     </ReactionPicker>
@@ -257,8 +258,6 @@
   }
 
   .message-actions :global(.message-action-button) {
-    --button-height: 1.5rem;
-
     border-radius: var(--radius-inner);
     color: var(--surface-var-on-container);
     position: relative;
@@ -300,8 +299,8 @@
 
   @media (any-hover: hover) and (any-pointer: fine) {
     .message-actions :global(button:hover) {
-      background: var(--surface-var-container-hover);
-      color: var(--surface-var-on-container);
+      background: var(--surface-container-hover);
+      color: var(--surface-on-container);
     }
 
     .message-actions :global(.message-action-button.destructive:hover) {

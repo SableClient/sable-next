@@ -945,7 +945,7 @@ a:not([class]):hover {
   }
 
   html:not([data-reduced-motion='on'])
-    .btn:hover:not(:disabled, [aria-disabled='true'], [data-no-button-motion]),
+    .btn:hover:not(:disabled, [aria-disabled='true'], [data-no-button-motion], .icon-button),
   html:not([data-reduced-motion='on'])
     .menu-item:hover:not(:disabled, [data-disabled], [data-no-button-motion]),
   html:not([data-reduced-motion='on'])
@@ -954,7 +954,7 @@ a:not([class]):hover {
   }
 
   html:not([data-reduced-motion='on'])
-    .btn:active:not(:disabled, [aria-disabled='true'], [data-no-button-motion]),
+    .btn:active:not(:disabled, [aria-disabled='true'], [data-no-button-motion], .icon-button),
   html:not([data-reduced-motion='on'])
     .menu-item:active:not(:disabled, [data-disabled], [data-no-button-motion]),
   html:not([data-reduced-motion='on'])
