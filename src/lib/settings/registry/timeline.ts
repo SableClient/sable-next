@@ -348,7 +348,7 @@ export const timelineCategory: SettingsCategory = {
       key: 'showReactionAvatars',
       section: 'messages',
       name: 'settings.showReactionAvatars',
-      type: 'boolean,',
+      type: 'boolean',
     },
     {
       key: 'showRoleTooltip',
