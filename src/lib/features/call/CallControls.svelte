@@ -147,6 +147,7 @@
       <Button
         {...props}
         {@attach () => () => setTalking(false)}
+        class="talk"
         size={compact ? 'icon' : 'medium'}
         variant={talking ? 'primary' : 'secondary'}
         disabled={!ready || !microphoneEnabled}
@@ -160,6 +161,7 @@
         onpointerup={() => setTalking(false)}
         onpointercancel={() => setTalking(false)}
         onlostpointercapture={() => setTalking(false)}
+        oncontextmenu={(event) => event.preventDefault()}
         onkeydown={(event) => {
           // eslint-disable-next-line no-restricted-syntax -- not a text input
           if (event.key !== ' ' && event.key !== 'Enter') return;
@@ -395,6 +397,12 @@
 </div>
 
 <style>
+  .controls :global(.talk) {
+    touch-action: none;
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+
   .controls {
     align-items: center;
     display: flex;

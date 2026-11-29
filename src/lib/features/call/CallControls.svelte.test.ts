@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import HeadphonesIcon from 'phosphor-svelte/lib/HeadphonesIcon';
 import { expect, test, vi } from 'vitest';
@@ -112,4 +112,33 @@ test('uses borderless neutral toggles in the compact sidebar bar', () => {
   expect(button('Unmute microphone')).toHaveClass('btn-danger');
   expect(button('Deafen')).toHaveClass('btn-ghost');
   expect(button('Turn camera on')).toHaveClass('btn-ghost');
+});
+
+test('holding the talk button by touch survives the long-press menu and ends on cancel', async () => {
+  const onPushToTalk = vi.fn<(held: boolean, source: string) => void>();
+  render(CallControlsHarness, {
+    props: {
+      microphoneEnabled: true,
+      cameraEnabled: false,
+      screenShareEnabled: false,
+      deafened: false,
+      ready: true,
+      canScreenShare: false,
+      pushToTalk: true,
+      onPushToTalk,
+      onToggleMicrophone: vi.fn(),
+      onToggleCamera: vi.fn(),
+      onToggleScreenShare: vi.fn(),
+      onHangUp: vi.fn(),
+    },
+  });
+  const talk = button('Hold to talk');
+
+  await fireEvent.pointerDown(talk, { button: 0, pointerId: 1, pointerType: 'touch' });
+  const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+  talk.dispatchEvent(menu);
+  expect(menu.defaultPrevented).toBe(true);
+  await fireEvent.pointerCancel(talk, { pointerId: 1, pointerType: 'touch' });
+
+  expect(onPushToTalk.mock.calls.map(([held]) => held)).toEqual([true, false]);
 });

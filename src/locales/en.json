@@ -2891,6 +2891,7 @@
     "callGlobalShortcuts": "Global microphone shortcuts",
     "callGlobalShortcutsHint": "Use microphone shortcuts while other apps have focus. On macOS, allow Sable in Accessibility settings so the keys still reach other apps. On Linux, your desktop may ask you to choose the keys.",
     "callInputModeHint": "Hold the talk button or shortcut to speak. Set shortcuts in Keyboard settings.",
+    "callInputModeHintTouch": "Hold the talk button in the call to speak.",
     "callInputVoiceActivity": "Voice activity",
     "callInputPushToTalk": "Push to talk",
     "noiseSuppression": "Filter microphone background noise",

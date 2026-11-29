@@ -126,9 +126,7 @@ export class CallSession {
   encryptsMedia = $state(false);
   deafened = $state(false);
   microphoneEnabled = $state(false);
-  inputMode = $state<CallInputMode>(
-    hasNativeCalls() ? 'voice-activity' : preferences.callInputMode
-  );
+  inputMode = $state<CallInputMode>(preferences.callInputMode);
   desktopShortcutStatus = $state<'inactive' | 'error' | DesktopCallShortcutBackend>('inactive');
   connectedAt = $state<number | null>(null);
   layout = $state.raw<CallPin>({ pinned: null, gridForced: false });
@@ -286,7 +284,7 @@ export class CallSession {
     this.#lease = lease;
     this.#lastJoin = { roomId, media, serviceUrl };
     this.microphoneEnabled = media.microphone;
-    this.inputMode = hasNativeCalls() ? 'voice-activity' : preferences.callInputMode;
+    this.inputMode = preferences.callInputMode;
     setPreference('callMicrophoneMuted', !media.microphone);
     this.layout = { pinned: null, gridForced: false };
     this.participantsCollapsed = false;
@@ -644,7 +642,7 @@ export class CallSession {
   }
 
   setInputMode(mode: CallInputMode): void {
-    if (hasNativeCalls() || this.inputMode === mode) return;
+    if (this.inputMode === mode) return;
     this.inputMode = mode;
     this.#clearTalking();
     if (this.lifecycle === 'active') void this.#setMicrophone(this.#canTransmit());

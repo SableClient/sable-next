@@ -54,8 +54,9 @@ export const callsCategory: SettingsCategory = {
       section: 'microphone',
       icon: MicrophoneIcon,
       name: 'settings.callInputMode',
-      description: 'settings.callInputModeHint',
-      supported: () => !hasNativeCalls(),
+      description: hasNativeCalls()
+        ? 'settings.callInputModeHintTouch'
+        : 'settings.callInputModeHint',
       type: 'select',
       options: [
         { value: 'voice-activity', label: 'settings.callInputVoiceActivity' },

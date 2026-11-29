@@ -11,6 +11,12 @@ vi.mock('#lib/platform/screen-audio.js', async (original) => ({
   screenAudioSupported: screenAudio.supported,
 }));
 
+const nativeCalls = vi.hoisted(() => ({ on: false }));
+vi.mock('#lib/platform/calls.js', async (original) => ({
+  ...(await original<typeof import('#lib/platform/calls.js')>()),
+  hasNativeCalls: () => nativeCalls.on,
+}));
+
 const sentry = vi.hoisted(() => ({ captureException: vi.fn() }));
 vi.mock('@sentry/sveltekit', async (original) => ({
   ...(await original<typeof import('@sentry/sveltekit')>()),
@@ -187,6 +193,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  nativeCalls.on = false;
   vi.useRealTimers();
   vi.unstubAllGlobals();
   sentry.captureException.mockClear();
@@ -1050,6 +1057,21 @@ async function releaseTalk(session: CallSession, source?: string) {
   vi.useRealTimers();
   await release;
 }
+
+test('a native call keeps push-to-talk and can switch input mode', async () => {
+  nativeCalls.on = true;
+  setPreference('callInputMode', 'push-to-talk');
+  const { client, transport } = harness();
+  const session = new CallSession(client, { createTransport: () => transport });
+  await session.join('!room:example.org', { microphone: true, camera: false });
+  expect(session.inputMode).toBe('push-to-talk');
+  expect(transport.connect).toHaveBeenLastCalledWith(
+    expect.objectContaining({ microphoneEnabled: false })
+  );
+
+  session.setInputMode('voice-activity');
+  expect(session.inputMode).toBe('voice-activity');
+});
 
 test('push-to-talk connects without transmitting, and transmits only while pressed', async () => {
   const { session, transport } = await microphoneSession('push-to-talk');
