@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use matrix_sdk::deserialized_responses::TimelineEvent;
 use matrix_sdk::ruma::{EventId, OwnedEventId, RoomId};
@@ -17,6 +17,11 @@ pub(in crate::search) fn decode(json: &[u8]) -> Option<Document> {
 fn json_of(row: &[Value], column: usize) -> Option<Document> {
     decode(row.get(column)?.as_blob()?)
 }
+
+const PREFETCH_CHUNK: usize = 500;
+
+type Indexed = HashMap<OwnedEventId, (u64, Document)>;
+type PendingEdits = HashMap<OwnedEventId, Rows>;
 
 /// One room of the database. Writes wait in the transaction until something
 /// reads or it commits, and then go out in one batch with that read.
@@ -178,10 +183,16 @@ impl<'store> RoomTx<'store> {
         if document.is_redacted(&self.redacted) {
             return Ok(());
         }
+        let row = self.row(&document.event_id).await?;
+        self.write(document, row);
+        Ok(())
+    }
+
+    fn write(&mut self, document: &Document, row: Option<(u64, Document)>) {
         if let Some(edit) = &document.edit_id {
             self.set_edit(edit, &document.event_id);
         }
-        if let Some((id, indexed)) = self.row(&document.event_id).await? {
+        if let Some((id, indexed)) = row {
             if indexed.body == document.body {
                 if !indexed.same_metadata(document) {
                     self.queue(statement!(
@@ -195,7 +206,7 @@ impl<'store> RoomTx<'store> {
                         id
                     ));
                 }
-                return Ok(());
+                return;
             }
             self.queue(statement!("DELETE FROM doc WHERE id = ?1", id));
         }
@@ -214,7 +225,6 @@ impl<'store> RoomTx<'store> {
             "INSERT INTO fts (rowid, text) VALUES (last_insert_rowid(), ?1)",
             indexed_text(&document.body)
         ));
-        Ok(())
     }
 
     pub(in crate::search) fn remove(&mut self, event_id: &EventId) {
@@ -262,7 +272,7 @@ impl<'store> RoomTx<'store> {
 
     pub(in crate::search) async fn apply_pending(
         &mut self,
-        mut document: Document,
+        document: Document,
     ) -> Result<Document> {
         if document.encrypted.is_none() {
             return Ok(document);
@@ -274,8 +284,12 @@ impl<'store> RoomTx<'store> {
                 document.event_id.as_str()
             ))
             .await?;
+        Ok(self.apply_edits(document, &rows))
+    }
+
+    fn apply_edits(&mut self, mut document: Document, rows: &[Vec<Value>]) -> Document {
         if rows.is_empty() {
-            return Ok(document);
+            return document;
         }
         self.queue(statement!(
             "DELETE FROM pending_edit WHERE room_id = ?1 AND target_id = ?2",
@@ -301,7 +315,70 @@ impl<'store> RoomTx<'store> {
                 self.forget_edit(&edit);
             }
         }
-        Ok(document)
+        document
+    }
+
+    /// Reads the indexed rows and pending edits of many events in one batch.
+    async fn prefetch(&mut self, documents: &[Document]) -> Result<(Indexed, PendingEdits)> {
+        let mut statements = Vec::new();
+        for chunk in documents.chunks(PREFETCH_CHUNK) {
+            statements.push(self.select_in(
+                "SELECT event_id, id, json FROM doc WHERE room_id = ?1 AND event_id IN",
+                chunk.iter().map(|document| &document.event_id),
+            ));
+        }
+        let rows_end = statements.len();
+        let encrypted: Vec<_> = documents
+            .iter()
+            .filter(|document| document.encrypted.is_some())
+            .collect();
+        for chunk in encrypted.chunks(PREFETCH_CHUNK) {
+            statements.push(self.select_in(
+                "SELECT target_id, edit_id, event FROM pending_edit WHERE room_id = ?1 AND target_id IN",
+                chunk.iter().map(|document| &document.event_id),
+            ));
+        }
+        if statements.is_empty() {
+            return Ok(Default::default());
+        }
+        let mut batch = std::mem::take(&mut self.queued);
+        let first = batch.len();
+        batch.extend(statements);
+        let answers = self.store.run(batch).await?;
+        let mut indexed = Indexed::new();
+        let mut pending = PendingEdits::new();
+        for (position, rows) in answers.into_iter().skip(first).enumerate() {
+            for row in rows {
+                let Some(event_id) = text(&row, 0).and_then(|id| OwnedEventId::try_from(id).ok())
+                else {
+                    continue;
+                };
+                if position < rows_end {
+                    if let Some(found) = int(&row, 1).zip(json_of(&row, 2)) {
+                        indexed.insert(event_id, found);
+                    }
+                } else {
+                    pending
+                        .entry(event_id)
+                        .or_default()
+                        .push(row.into_iter().skip(1).collect());
+                }
+            }
+        }
+        Ok((indexed, pending))
+    }
+
+    fn select_in<'id>(&self, sql: &str, ids: impl Iterator<Item = &'id OwnedEventId>) -> Statement {
+        let mut params = vec![Value::from(self.room.as_str())];
+        params.extend(ids.map(|id| Value::from(id.as_str())));
+        let marks = (2..=params.len())
+            .map(|index| format!("?{index}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        Statement {
+            sql: format!("{sql} ({marks})"),
+            params,
+        }
     }
 
     /// Takes in what another device indexed.
@@ -320,14 +397,28 @@ impl<'store> RoomTx<'store> {
                 target.as_str()
             ));
         }
+        let mut seen = HashSet::new();
+        let mut documents: Vec<_> = documents
+            .into_iter()
+            .rev()
+            .filter(|document| {
+                document.origin_server_ts >= floor
+                    && !document.is_redacted(&self.redacted)
+                    && seen.insert(document.event_id.clone())
+            })
+            .collect();
+        documents.reverse();
+        let (mut indexed, mut pending) = self.prefetch(&documents).await?;
         for document in documents {
-            if document.origin_server_ts < floor || document.is_redacted(&self.redacted) {
-                continue;
-            }
-            let existing = self.document(&document.event_id).await?;
-            let document = adopt_edit(document, existing.as_ref(), &self.redacted);
-            let document = self.apply_pending(document).await?;
-            self.upsert(&document).await?;
+            let row = indexed.remove(&document.event_id);
+            let document = adopt_edit(
+                document,
+                row.as_ref().map(|(_, indexed)| indexed),
+                &self.redacted,
+            );
+            let edits = pending.remove(&document.event_id).unwrap_or_default();
+            let document = self.apply_edits(document, &edits);
+            self.write(&document, row);
         }
         for (event_id, ts) in classified {
             if ts >= floor {

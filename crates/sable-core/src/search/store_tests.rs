@@ -1,6 +1,7 @@
 use matrix_sdk::ruma::{OwnedRoomId, RoomId, room_id};
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::{DATABASE, Location, Store, open_connection, open_or_start_over, search_key};
 use crate::api::search::SearchOrder;
@@ -485,11 +486,18 @@ fn a_forgotten_room_leaves_nothing_behind() {
     assert!(!block_on(index.store().is_classified(room(), "$0")).unwrap());
 }
 
-fn wire_index() -> MessageIndex {
+fn counted_wire_index() -> (MessageIndex, Arc<AtomicUsize>) {
     let connection = open_connection(&Location::Memory, None).unwrap();
-    MessageIndex::with_store(Store::from_exec(Exec::Wire(Arc::new(
-        parking_lot::Mutex::new(connection),
-    ))))
+    let batches = Arc::new(AtomicUsize::new(0));
+    let index = MessageIndex::with_store(Store::from_exec(Exec::Wire(
+        Arc::new(parking_lot::Mutex::new(connection)),
+        batches.clone(),
+    )));
+    (index, batches)
+}
+
+fn wire_index() -> MessageIndex {
+    counted_wire_index().0
 }
 
 fn fill(index: &MessageIndex, bodies: &[&str]) {
@@ -591,4 +599,46 @@ fn the_native_executor_reports_real_statistics() {
 #[test]
 fn the_wire_executor_reports_real_statistics() {
     assert_stats_are_filled(&wire_index());
+}
+
+#[test]
+fn a_message_repeated_in_a_copied_part_keeps_its_last_copy() {
+    let index = wire_index();
+    let copy = |body: &str| document("1", body, "@kris:localhost", 1, None, Vec::new());
+
+    block_on(index.import(
+        &room().to_owned(),
+        vec![copy("first copy"), copy("second copy")],
+        Vec::new(),
+        Vec::new(),
+    ));
+
+    assert_eq!(block_on(index.store().documents()).unwrap(), 1);
+    assert_eq!(ranked(&index, "second"), [1]);
+    assert_eq!(ranked(&index, "first"), Vec::<u32>::new());
+}
+
+#[test]
+fn importing_a_copied_part_takes_the_same_round_trips_however_many_documents_it_holds() {
+    let (index, batches) = counted_wire_index();
+    fill(&index, &["already here"]);
+    let documents: Vec<_> = (1..=200)
+        .map(|position| {
+            document(
+                &position.to_string(),
+                &format!("copied {position}"),
+                "@kris:localhost",
+                position,
+                None,
+                Vec::new(),
+            )
+        })
+        .collect();
+
+    let before = batches.load(Ordering::Relaxed);
+    block_on(index.import(&room().to_owned(), documents, Vec::new(), Vec::new()));
+
+    assert!(batches.load(Ordering::Relaxed) - before <= 5);
+    assert_eq!(block_on(index.store().documents()).unwrap(), 201);
+    assert_eq!(ranked(&index, "already"), [0]);
 }

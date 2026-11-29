@@ -23,7 +23,7 @@ pub(super) enum Exec {
     Native(Arc<Mutex<Option<Connection>>>),
     /// Like `Native`, but every batch crosses the wire format first, as it does to the worker.
     #[cfg(all(test, not(target_family = "wasm")))]
-    Wire(Arc<Mutex<Connection>>),
+    Wire(Arc<Mutex<Connection>>, Arc<std::sync::atomic::AtomicUsize>),
     /// `None` until a database is chosen for the account.
     #[cfg(target_family = "wasm")]
     Web(Option<String>),
@@ -42,7 +42,7 @@ impl Exec {
             #[cfg(not(target_family = "wasm"))]
             Self::Native(_) => true,
             #[cfg(all(test, not(target_family = "wasm")))]
-            Self::Wire(_) => true,
+            Self::Wire(..) => true,
             #[cfg(target_family = "wasm")]
             Self::Web(database) => database.is_some() && super::store_web::attached(),
         }
@@ -72,7 +72,8 @@ impl Exec {
             #[cfg(all(not(target_family = "wasm"), test))]
             Self::Native(connection) => run_native(connection, &statements),
             #[cfg(all(test, not(target_family = "wasm")))]
-            Self::Wire(connection) => {
+            Self::Wire(connection, batches) => {
+                batches.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let request = sable_sql::Request {
                     id: 1,
                     database: String::new(),
