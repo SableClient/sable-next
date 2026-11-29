@@ -238,7 +238,7 @@ test('a room that is not a direct chat can be made one from its menu', async () 
   await mountNav();
 
   await openMenu('Plain');
-  expect(screen.queryByRole('menuitem', { name: /room\.menuConvertToGroup/ })).toBeNull();
+  expect(screen.queryByRole('menuitem', { name: /room\.menuConvertToRoom/ })).toBeNull();
   await user.click(await screen.findByRole('menuitem', { name: /room\.menuConvertToDirect/ }));
 
   expect(core.rpc.account.setDirect).toHaveBeenCalledExactlyOnceWith({

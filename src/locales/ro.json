@@ -272,7 +272,6 @@
       "private": "privat",
       "unknown": "o regulă pe care aplicația asta nu o recunoaște"
     },
-    "menuConvertToGroup": "Transformă în grup",
     "lobbyKnockSent": "Cerere trimisă",
     "lobbyOpen": "Deschide",
     "lobbyRemoveConfirm": "Scoate {{room}} din acest spațiu?",

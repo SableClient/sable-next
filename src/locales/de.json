@@ -489,7 +489,6 @@
     "replacedTitle": "Ersetzte Räume",
     "replacedLeaveLabel": "Ersetzten Raum „{{room}}“ verlassen",
     "settingsJoinRuleUnsettable": "Dieser Raum ist auf „{{rule}}“ gesetzt. {{appName}} kennt diese Regel nicht, daher wird sie bei einer neuen Auswahl ersetzt.",
-    "menuConvertToGroup": "In eine Gruppe umwandeln",
     "lobbyJoinAll_one": "Einem Raum beitreten",
     "lobbyJoinAll_other": "Allen {{count, number}} Räumen beitreten",
     "lobbyJoinWaiting": "Der Homeserver begrenzt Beitrittsanfragen. Es wird in Kürze erneut versucht… ({{done, number}} von {{total, number}})",

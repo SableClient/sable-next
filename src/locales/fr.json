@@ -266,7 +266,6 @@
       "private": "privé",
       "unknown": "une règle que ce client ne reconnaît pas"
     },
-    "menuConvertToGroup": "Convertir en conversation de groupe",
     "lobbyKnockSent": "Demande envoyée",
     "lobbyOpen": "Ouvrir",
     "lobbyRemoveConfirm": "Retirer {{room}} de cet espace ?",

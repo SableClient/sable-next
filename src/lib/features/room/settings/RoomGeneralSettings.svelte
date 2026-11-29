@@ -427,7 +427,7 @@
             </Button>
           {/if}
           <Button size="small" disabled={saving} onclick={convertToGroup}>
-            {i18n.t('room.menuConvertToGroup')}
+            {i18n.t('room.menuConvertToRoom')}
           </Button>
         </SettingsRow>
       {/if}

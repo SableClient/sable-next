@@ -445,7 +445,6 @@
     "replacedTitle": "已替换的房间",
     "replacedLeaveLabel": "离开已替换的房间 {{room}}",
     "replacedDismissLabel": "忽略已替换的房间 {{room}}",
-    "menuConvertToGroup": "转换为群聊",
     "lobbyJoinProgress": "已加入 {{done, number}} / {{total, number}}…",
     "lobbyKnockSent": "申请已发送",
     "lobbyOpen": "打开",

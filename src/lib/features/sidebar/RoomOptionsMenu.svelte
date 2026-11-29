@@ -353,7 +353,7 @@
         }}
       >
         <ChatCircleIcon />
-        {i18n.t('room.menuConvertToGroup')}
+        {i18n.t('room.menuConvertToRoom')}
       </ActionMenuItem>
     {:else if room.room_kind !== 'space'}
       <ActionMenuItem
