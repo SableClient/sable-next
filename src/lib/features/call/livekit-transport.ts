@@ -1,4 +1,5 @@
 import {
+  AudioPresets,
   ConnectionQuality,
   ConnectionState,
   LocalAudioTrack,
@@ -133,12 +134,11 @@ const encryptionFaultOf = (error: unknown): 'missing_key' | 'invalid_key' | 'err
   return 'error';
 };
 
-// Chrome rejects a BUNDLE whose Opus sections share a payload type with different
-// fmtp, so these must keep the microphone's defaults.
 const SCREEN_AUDIO_PUBLISH: TrackPublishOptions = {
-  forceStereo: false,
-  dtx: true,
-  red: true,
+  audioPreset: AudioPresets.musicHighQualityStereo,
+  forceStereo: true,
+  dtx: false,
+  red: false,
 };
 
 const DISPLAY_AUDIO_CAPTURE: ScreenShareCaptureOptions = {
