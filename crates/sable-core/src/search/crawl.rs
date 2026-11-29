@@ -29,7 +29,6 @@ const CRAWL_BATCH: u16 = 100;
 const CRAWL_DEFAULT_BATCH: u16 = 50;
 const CRAWL_PAUSE: Duration = Duration::from_secs(3);
 const CRAWL_READABLE_PAUSE: Duration = Duration::from_secs(3);
-pub(super) const CRAWL_MAX_AGE_MS: u64 = 26 * 7 * 24 * 60 * 60 * 1000;
 const CRAWL_IDLE: Duration = Duration::from_secs(30);
 /// A busy crawl rewrites the whole checkpoint map at most this often; a crawl that stops does so
 /// at once.
@@ -935,8 +934,7 @@ impl SignedIn {
             .lock()
             .await
             .floor_of(room_id)
-            .await
-            .max(now_ms().saturating_sub(CRAWL_MAX_AGE_MS));
+            .await;
         let below = |floor: u64| {
             floor > 0
                 && !chunk.is_empty()
@@ -2169,7 +2167,7 @@ mod tests {
     }
 
     #[async_test]
-    async fn test_the_crawl_stops_a_room_older_than_its_age_limit() {
+    async fn test_the_crawl_indexes_history_of_any_age() {
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().build().await;
 
@@ -2189,7 +2187,7 @@ mod tests {
         server
             .mock_room_messages()
             .ok(RoomMessagesResponseTemplate::default()
-                .events(vec![factory.text_msg("deleted history").server_ts(
+                .events(vec![factory.text_msg("old history").server_ts(
                     ruma::MilliSecondsSinceUnixEpoch(ruma::UInt::from(10_u32)),
                 )])
                 .end_token("deeper"))
@@ -2208,17 +2206,10 @@ mod tests {
             index.ensure_room(&room_id);
         }
 
-        let outcome = session.crawl_once(&room_id).await.expect("crawl one batch");
-        assert!(matches!(
-            outcome,
-            CrawlOutcome::Batch(CrawlBatch {
-                exhausted: true,
-                ..
-            })
-        ));
+        session.crawl_once(&room_id).await.expect("crawl one batch");
         assert_eq!(
             session.state().search_index.lock().await.documents().await,
-            0
+            1
         );
 
         drop(joined);

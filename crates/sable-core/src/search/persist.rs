@@ -10,7 +10,7 @@ use tracing::{info, warn};
 use super::store::Store;
 use crate::store::StoreError;
 
-const CRAWL_SCHEMA: u32 = 4;
+const CRAWL_SCHEMA: u32 = 5;
 const CRAWL_KEY: &str = "crawl";
 const IGNORED_KEY: &str = "ignored";
 const LEGACY_PURGED_KEY: &str = "legacy-purged";
