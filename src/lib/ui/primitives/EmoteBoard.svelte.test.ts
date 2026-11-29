@@ -96,6 +96,14 @@ test('previews a search result on hover', async () => {
   expect(container.querySelector('.preview code')?.textContent).toBe(':wave:');
 });
 
+test('search ignores underscores in the query', async () => {
+  const { findByRole } = render(EmoteBoard, {
+    props: { roomId: '!room:example.org', query: 'wa_ve', onPick: vi.fn() },
+  });
+
+  await findByRole('button', { name: ':wave:' });
+});
+
 test('previews a recent sticker on hover', async () => {
   core.fetchMedia.mockResolvedValue(new Uint8Array([1]));
   core.rpc.messages.recentStickers.mockResolvedValue([

@@ -61,19 +61,25 @@ const built = build();
 export const emojiGroups: readonly EmojiGroup[] = built.groups;
 export const REACTION_EMOJI: readonly ReactionEmoji[] = built.all;
 
+export function shortcodeSearchKey(text: string): string {
+  return text.toLowerCase().replaceAll('_', '');
+}
+
 export function searchReactionEmoji(query: string, limit = 24): ReactionEmoji[] {
-  const needle = query.trim().toLowerCase().replace(/^:|:$/g, '');
+  const needle = shortcodeSearchKey(query.trim().replace(/^:|:$/g, ''));
   if (!needle) return [];
 
   const scored: { entry: ReactionEmoji; score: number }[] = [];
 
   for (const entry of built.all) {
+    const shortcode = shortcodeSearchKey(entry.shortcode);
     if (entry.emoji === query) scored.push({ entry, score: 0 });
-    else if (entry.shortcode === needle) scored.push({ entry, score: 1 });
-    else if (entry.shortcode.startsWith(needle)) scored.push({ entry, score: 2 });
-    else if (entry.keywords.some((keyword) => keyword === needle)) scored.push({ entry, score: 3 });
-    else if (entry.shortcode.includes(needle)) scored.push({ entry, score: 4 });
-    else if (entry.keywords.some((keyword) => keyword.startsWith(needle))) {
+    else if (shortcode === needle) scored.push({ entry, score: 1 });
+    else if (shortcode.startsWith(needle)) scored.push({ entry, score: 2 });
+    else if (entry.keywords.some((keyword) => shortcodeSearchKey(keyword) === needle)) {
+      scored.push({ entry, score: 3 });
+    } else if (shortcode.includes(needle)) scored.push({ entry, score: 4 });
+    else if (entry.keywords.some((keyword) => shortcodeSearchKey(keyword).startsWith(needle))) {
       scored.push({ entry, score: 5 });
     }
   }

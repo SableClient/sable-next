@@ -145,6 +145,14 @@ test('a shortcode with no pack match still finds a native emoji', () => {
   expect(suggestions[0]?.detail).toBe(':joy:');
 });
 
+test('emote matching ignores underscores in the shortcode and the query', () => {
+  const packs = suggestionsFor(emoteQuery('neofoxbox'), [], [emote('neofox_box')], []);
+  const native = suggestionsFor(emoteQuery('hearteyes'), [], [], []);
+
+  expect(packs[0]?.label).toBe(':neofox_box:');
+  expect(native[0]?.detail).toBe(':heart_eyes:');
+});
+
 test('no query means no suggestions', () => {
   expect(suggestionsFor(null, [member('@one:example.org', 'One')], [emote('wave')], [])).toEqual(
     []

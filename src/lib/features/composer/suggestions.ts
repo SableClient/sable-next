@@ -6,7 +6,7 @@ import type {
   RoomListItemView,
 } from '#src/generated/protocol';
 
-import { REACTION_EMOJI, searchReactionEmoji } from '#lib/emoji/emoji.js';
+import { REACTION_EMOJI, searchReactionEmoji, shortcodeSearchKey } from '#lib/emoji/emoji.js';
 import { packName } from '#lib/emoji/pack-name.js';
 import type { RoomSpacesLookup } from '#lib/rooms/spaces.js';
 import { t } from '#lib/i18n.js';
@@ -86,12 +86,13 @@ function emoteSuggestions(
   translate: Translate
 ): Suggestion[] {
   const ids = new Set<string>();
+  const key = shortcodeSearchKey(needle);
   const packs = emotes
-    .filter((image) => image.shortcode.toLowerCase().includes(needle))
+    .filter((image) => shortcodeSearchKey(image.shortcode).includes(key))
     .sort((left, right) => {
       const byPrefix = rank(
-        left.shortcode.toLowerCase().startsWith(needle),
-        right.shortcode.toLowerCase().startsWith(needle)
+        shortcodeSearchKey(left.shortcode).startsWith(key),
+        shortcodeSearchKey(right.shortcode).startsWith(key)
       );
       return (
         byPrefix ||
