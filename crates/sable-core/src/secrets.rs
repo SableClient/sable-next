@@ -229,17 +229,41 @@ mod keyring {
     fn answered<T: Send + 'static>(
         work: impl FnOnce() -> Result<T, StoreError> + Send + 'static,
     ) -> Result<T, StoreError> {
-        const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
+        answered_within(std::time::Duration::from_secs(20), work)
+    }
 
+    #[cfg(not(any(target_os = "ios", target_os = "macos", target_os = "windows")))]
+    fn answered_within<T: Send + 'static>(
+        timeout: std::time::Duration,
+        work: impl FnOnce() -> Result<T, StoreError> + Send + 'static,
+    ) -> Result<T, StoreError> {
         let (sender, receiver) = std::sync::mpsc::sync_channel(1);
         std::thread::spawn(move || {
             let _ = sender.send(work());
         });
-        receiver.recv_timeout(TIMEOUT).unwrap_or_else(|_| {
+        receiver.recv_timeout(timeout).unwrap_or_else(|_| {
             Err(StoreError::SecretsUnavailable(
                 "the Secret Service did not answer".to_owned(),
             ))
         })
+    }
+
+    #[cfg(not(any(target_os = "ios", target_os = "macos", target_os = "windows")))]
+    fn unlock_collection() {
+        use secret_service::{EncryptionType, blocking::SecretService};
+
+        let _ = answered_within(std::time::Duration::from_secs(600), || {
+            let service =
+                SecretService::connect(EncryptionType::Plain).map_err(StoreError::backend)?;
+            let collection = service
+                .get_default_collection()
+                .or_else(|_| service.get_any_collection())
+                .map_err(StoreError::backend)?;
+            if collection.is_locked().map_err(StoreError::backend)? {
+                collection.unlock().map_err(StoreError::backend)?;
+            }
+            Ok(())
+        });
     }
 
     #[cfg(any(target_os = "ios", target_os = "macos", target_os = "windows"))]
@@ -298,6 +322,7 @@ mod keyring {
             #[cfg(not(any(target_os = "ios", target_os = "macos", target_os = "windows")))]
             return {
                 let _ = access_group;
+                unlock_collection();
                 answered(move || {
                     let store: Arc<CredentialStore> =
                         zbus_secret_service_keyring_store::Store::new()
