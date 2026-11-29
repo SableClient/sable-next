@@ -1542,11 +1542,25 @@ async fn voice_room_roster_follows_sticky_members_without_joining() {
             "created_ts": now - 3, "expires": 60_000, "focus_active": {"type": "livekit", "focus_selection": "oldest_membership"},
             "foci_preferred": []}
     });
+    let slot = json!({
+        "type": crate::view::RTC_SLOT_TYPE, "state_key": crate::view::CALL_SLOT_ID, "event_id": "$slot",
+        "origin_server_ts": 2, "sender": "@alice:example.org",
+        "content": crate::calls::OpenSlot::new(false)
+    });
+    let joined = |user: &ruma::UserId| {
+        json!({
+            "type": "m.room.member", "state_key": user, "sender": user, "event_id": format!("$join{user}"),
+            "origin_server_ts": 2, "content": {"membership": "join"}
+        })
+    };
     let room = server
         .sync_room(
             &client,
             JoinedRoomBuilder::new(room_id)
                 .add_state_event(Raw::new(&create).unwrap().cast_unchecked())
+                .add_state_event(Raw::new(&slot).unwrap().cast_unchecked())
+                .add_state_event(Raw::new(&joined(alice)).unwrap().cast_unchecked())
+                .add_state_event(Raw::new(&joined(bob)).unwrap().cast_unchecked())
                 .add_state_event(Raw::new(&legacy).unwrap().cast_unchecked()),
         )
         .await;
@@ -1556,7 +1570,7 @@ async fn voice_room_roster_follows_sticky_members_without_joining() {
             "type": "org.matrix.msc4143.rtc.member", "sender": sender, "event_id": id, "origin_server_ts": ts,
             "msc4354_sticky": {"duration_ms": 60_000},
             "content": {"msc4354_sticky_key": "member", "slot_id": "m.call#ROOM",
-                "application": {"type": "m.call"}, "member": {"id": "member", "device_id": "phone"},
+                "application": {"type": "m.call"}, "member": {"id": "member", "device_id": "phone", "membership": "join"},
                 "org.sable.screen_sharing": sharing}
         })
     };

@@ -45,6 +45,13 @@ pub(crate) struct StickyMember {
     pub(crate) screen_sharing: bool,
     pub(crate) wire: RtcWire,
     pub(crate) focus_servers: HashMap<String, OwnedServerName>,
+    slot_id: String,
+}
+
+impl StickyMember {
+    pub(crate) fn in_call_slot(&self) -> bool {
+        self.slot_id == self.wire.slot()
+    }
 }
 
 #[derive(Default)]
@@ -64,6 +71,8 @@ struct StickyEntry {
 
 #[derive(Debug, Deserialize)]
 struct StickyEvent {
+    #[serde(rename = "type")]
+    kind: String,
     sender: OwnedUserId,
     content: StickyContent,
 }
@@ -116,17 +125,21 @@ struct StickyTransport {
 pub(crate) fn sticky_member(raw: &str) -> Option<StickyMember> {
     let event: StickyEvent = serde_json::from_str(raw).ok()?;
     let member = event.content.member?;
-    let wire = match event.content.slot_id.as_str() {
-        "m.call#ROOM" => RtcWire::Deployed,
-        "m.call#room" => RtcWire::Stable,
+    let wire = match event.kind.as_str() {
+        "m.rtc.member" => RtcWire::Stable,
+        RTC_MEMBER_EVENT_TYPE => RtcWire::Deployed,
         _ => return None,
     };
-    let joined = member
-        .membership
-        .as_deref()
-        .map_or(wire == RtcWire::Deployed, |membership| membership == "join");
-    if event.content.application.kind != "m.call"
-        || !joined
+    let slot_known = match wire {
+        RtcWire::Stable => event.content.slot_id == "m.call#room",
+        RtcWire::Deployed => matches!(
+            event.content.slot_id.as_str(),
+            "m.call#room" | "m.call#ROOM"
+        ),
+    };
+    if !slot_known
+        || event.content.application.kind != "m.call"
+        || member.membership.as_deref() != Some("join")
         || member
             .user_id
             .as_ref()
@@ -187,6 +200,7 @@ pub(crate) fn sticky_member(raw: &str) -> Option<StickyMember> {
         screen_sharing: event.content.screen_sharing,
         wire,
         focus_servers,
+        slot_id: event.content.slot_id,
     })
 }
 
@@ -592,7 +606,12 @@ impl StickyMemberships {
         if stable_key.is_some() && unstable_key.is_some() && stable_key != unstable_key {
             return false;
         }
-        let Some(key) = unstable_key.or(stable_key).filter(|key| !key.is_empty()) else {
+        let key = if kind == "m.rtc.member" {
+            stable_key
+        } else {
+            unstable_key.or(stable_key)
+        };
+        let Some(key) = key.filter(|key| !key.is_empty()) else {
             return false;
         };
         let Some(sender) = event.sender else {
@@ -615,17 +634,13 @@ impl StickyMemberships {
         ) else {
             return false;
         };
-        let entry_key = (sender, kind.clone(), key.to_owned());
+        let entry_key = (sender, kind, key.to_owned());
         if self.entries.get(&entry_key).is_some_and(|old| {
             (order_expires_at_ms, event_id) <= (old.order_expires_at_ms, old.event_id.as_str())
         }) {
             return false;
         }
-        let member = sticky_member(&value.to_string()).filter(|member| {
-            member.member_id == key
-                && (member.wire == RtcWire::Deployed
-                    || (kind == "m.rtc.member" && stable_key.is_some()))
-        });
+        let member = sticky_member(&value.to_string()).filter(|member| member.member_id == key);
         let joined_ts = self.joined_ts(&entry_key, member.as_ref(), now_ms, created_ts);
         self.entries.insert(
             entry_key,
@@ -667,20 +682,24 @@ impl StickyMemberships {
             .values()
             .filter(|entry| entry.expires_at_ms > now_ms)
             .filter_map(|entry| {
-                entry.member.as_ref().map(|member| CallMember {
-                    user_id: member.user_id.clone(),
-                    device_id: member.device_id.clone(),
-                    member_id: Some(member.member_id.clone()),
-                    identity: member.identity.clone(),
-                    mode: CallMode::Matrix2,
-                    created_ts: entry.created_ts,
-                    joined_ts: entry.joined_ts,
-                    expires_at_ms: Some(entry.expires_at_ms),
-                    foci: member.foci.clone(),
-                    screen_sharing: member.screen_sharing,
-                    wire: member.wire,
-                    focus_servers: member.focus_servers.clone(),
-                })
+                entry
+                    .member
+                    .as_ref()
+                    .filter(|member| member.in_call_slot())
+                    .map(|member| CallMember {
+                        user_id: member.user_id.clone(),
+                        device_id: member.device_id.clone(),
+                        member_id: Some(member.member_id.clone()),
+                        identity: member.identity.clone(),
+                        mode: CallMode::Matrix2,
+                        created_ts: entry.created_ts,
+                        joined_ts: entry.joined_ts,
+                        expires_at_ms: Some(entry.expires_at_ms),
+                        foci: member.foci.clone(),
+                        screen_sharing: member.screen_sharing,
+                        wire: member.wire,
+                        focus_servers: member.focus_servers.clone(),
+                    })
             })
             .collect()
     }

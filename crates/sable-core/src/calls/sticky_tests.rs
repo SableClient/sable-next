@@ -31,7 +31,7 @@ fn plaintext_membership_is_rejected_in_encrypted_rooms() {
         value: json!({"type":"org.matrix.msc4143.rtc.member", "sender":"@a:example.org", "event_id":"$a", "origin_server_ts":100,
             "msc4354_sticky":{"duration_ms":60000},
             "content":{"msc4354_sticky_key":"member", "slot_id":"m.call#ROOM", "application":{"type":"m.call"},
-                "member":{"user_id":"@a:example.org", "device_id":"DEVICE", "id":"member"}}}),
+                "member":{"user_id":"@a:example.org", "device_id":"DEVICE", "id":"member", "membership":"join"}}}),
         device: None,
         redacts: None,
     };
@@ -43,6 +43,7 @@ fn plaintext_membership_is_rejected_in_encrypted_rooms() {
     );
     let mut memberships = crate::calls::membership::StickyMemberships::default();
     assert!(event.apply(&mut memberships, false, 100));
+    assert_eq!(memberships.members(100).len(), 1);
 }
 
 #[test]
@@ -541,12 +542,12 @@ async fn test_members_in_the_sdk_sticky_map_feed_the_call() {
         ruma::api::client::sync::sync_events::msc4186::response::StickyEventsRoom::default();
     sticky_room.events.push(
         ruma::serde::Raw::new(&json!({
-            "type": "m.rtc.member", "sender": "@other:example.org", "event_id": "$member",
+            "type": "org.matrix.msc4143.rtc.member", "sender": "@other:example.org", "event_id": "$member",
             "origin_server_ts": now, "msc4354_sticky": {"duration_ms": 900_000},
             "content": {
                 "msc4354_sticky_key": "member", "slot_id": "m.call#ROOM",
                 "application": {"type": "m.call"},
-                "member": {"user_id": "@other:example.org", "device_id": "PHONE", "id": "member"},
+                "member": {"user_id": "@other:example.org", "device_id": "PHONE", "id": "member", "membership": "join"},
                 "transports": {"published": [{"type": "livekit", "livekit_service_url": "https://sfu.example"}]}
             }
         }))

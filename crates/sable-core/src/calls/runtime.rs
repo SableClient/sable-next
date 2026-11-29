@@ -1019,7 +1019,8 @@ async fn recheck_slot(room: &Room, shared: &parking_lot::Mutex<State>) {
         let wire = shared.lock().own.wire;
         let closed = super::slot_closed(room, encrypted, wire).await;
         let mut state = shared.lock();
-        state.slot_closed_midcall |= closed && !state.slot_closed;
+        state.slot_closed_midcall |=
+            closed && !state.slot_closed && state.own.mode == CallMode::Matrix2;
         state.slot_closed = closed;
         state.slot_checked_ms = now;
     }

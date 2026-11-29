@@ -453,7 +453,7 @@ async fn refresh_slots(room: &Room, watched: &mut WatchedRoom) {
         watched.slot_checked.insert(slot.clone(), now);
         let mut found = None;
         for kind in slot_types(&slot) {
-            if let Some(content) = super::fetched_slot(room, kind, &slot).await {
+            if let Ok(Some(content)) = super::fetched_slot(room, kind, &slot).await {
                 found = Some(content);
                 break;
             }
@@ -658,7 +658,7 @@ pub(super) async fn active_invite(room: &Room, event: &Value) -> Option<(Invite,
         })
     {
         for event_type in slot_types(&parsed.slot) {
-            if let Some(content) = super::fetched_slot(room, event_type, &parsed.slot).await {
+            if let Ok(Some(content)) = super::fetched_slot(room, event_type, &parsed.slot).await {
                 values.push(serde_json::json!({"type":event_type, "state_key":parsed.slot, "content":content}));
                 break;
             }

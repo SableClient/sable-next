@@ -70,6 +70,17 @@ async fn discover_with_peers(
             );
         }
     }
+    if mode == CallMode::Matrix2 {
+        builder = builder.add_state_event(
+            Raw::new(&json!({
+                "type": crate::view::RTC_SLOT_TYPE, "state_key": crate::view::CALL_SLOT_ID,
+                "event_id": "$slot", "sender": "@peer:example.org", "origin_server_ts": now,
+                "content": crate::calls::OpenSlot::new(false),
+            }))
+            .unwrap()
+            .cast_unchecked::<AnySyncStateEvent>(),
+        );
+    }
     server.mock_room_state_encryption().plain().mount().await;
     let room = server.sync_room(&client, builder).await;
     if mode == CallMode::Matrix2 {

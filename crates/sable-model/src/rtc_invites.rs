@@ -519,7 +519,6 @@ impl Invitations {
                     Some("leave") => event["origin_server_ts"]
                         .as_u64()
                         .is_some_and(|ts| ts >= invite.origin()),
-                    None => kind(event) == RTC_MEMBER_EVENT_TYPE && content.get("member").is_some(),
                     _ => false,
                 }
             })
