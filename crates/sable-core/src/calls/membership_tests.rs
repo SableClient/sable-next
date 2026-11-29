@@ -473,9 +473,7 @@ fn sticky_order_uses_the_unclamped_duration() {
 }
 
 #[test]
-fn malformed_sticky_memberships_cannot_act_as_leave_events() {
-    let mut store = StickyMemberships::default();
-    assert!(store.apply(&sticky_event("$a", 100), 100));
+fn a_newer_malformed_membership_counts_as_a_leave() {
     for (field, value) in [
         ("slot_id", serde_json::json!("m.call#OTHER")),
         ("application", serde_json::json!({"type":"other"})),
@@ -484,10 +482,12 @@ fn malformed_sticky_memberships_cannot_act_as_leave_events() {
             serde_json::json!({"user_id":"@forged:localhost","device_id":"PHONE","id":"member"}),
         ),
     ] {
+        let mut store = StickyMemberships::default();
+        assert!(store.apply(&sticky_event("$a", 100), 100));
         let mut event = sticky_event("$b", 200);
         event["content"][field] = value;
-        assert!(!store.apply(&event, 200));
-        assert_eq!(store.members(200).len(), 1);
+        assert!(store.apply(&event, 200));
+        assert_eq!(store.members(200), Vec::<CallMember>::new());
     }
 }
 
@@ -496,7 +496,7 @@ fn a_sticky_member_id_must_match_its_sticky_key() {
     let mut store = StickyMemberships::default();
     let mut event = sticky_event("$mismatch", 100);
     event["content"]["member"]["id"] = serde_json::json!("other");
-    assert!(!store.apply(&event, 100));
+    assert!(store.apply(&event, 100));
     assert_eq!(store.members(100), Vec::<CallMember>::new());
 }
 #[tokio::test]
@@ -694,5 +694,44 @@ fn the_legacy_sticky_key_and_extra_content_decide_what_a_member_is() {
     assert!(sticky.apply(&event, 1_000));
     event["event_id"] = json!("$f");
     event["content"] = json!({ "sticky_key": "k", "foreign": 1 });
-    assert!(!sticky.apply(&event, 1_000), "not a tombstone nor a member");
+    assert!(sticky.apply(&event, 1_000));
+    assert_eq!(sticky.members(1_000), Vec::<CallMember>::new());
+}
+
+fn stable_join(id: &str, origin: u64) -> serde_json::Value {
+    json!({
+        "type": "m.rtc.member", "sender": "@kris:localhost", "event_id": id,
+        "origin_server_ts": origin, "sticky": { "duration_ms": 900_000 },
+        "content": {
+            "sticky_key": "member", "slot_id": "m.call#room",
+            "application": { "type": "m.call" },
+            "member": { "id": "member", "membership": "join" },
+            "transports": { "published": [{ "type": "m.livekit", "url": "wss://sfu.example" }] }
+        }
+    })
+}
+
+#[test]
+fn a_newer_membership_that_breaks_the_schema_leaves_the_slot() {
+    let mut store = StickyMemberships::default();
+    assert!(store.apply(&stable_join("$a", 100), 100));
+    let mut broken = stable_join("$b", 200);
+    broken["content"]
+        .as_object_mut()
+        .expect("object")
+        .remove("application");
+
+    assert!(store.apply(&broken, 200));
+    assert_eq!(store.members(200), Vec::<CallMember>::new());
+}
+
+#[test]
+fn a_bare_sticky_key_removes_a_stable_member() {
+    let mut store = StickyMemberships::default();
+    assert!(store.apply(&stable_join("$a", 100), 100));
+    let mut bare = stable_join("$b", 200);
+    bare["content"] = json!({ "sticky_key": "member" });
+
+    assert!(store.apply(&bare, 200));
+    assert_eq!(store.members(200), Vec::<CallMember>::new());
 }

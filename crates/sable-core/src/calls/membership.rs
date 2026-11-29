@@ -49,7 +49,7 @@ pub(crate) struct StickyMember {
 
 #[derive(Default)]
 pub(crate) struct StickyMemberships {
-    entries: HashMap<(OwnedUserId, String, RtcWire, String), StickyEntry>,
+    entries: HashMap<(OwnedUserId, String, String), StickyEntry>,
     redacted: HashMap<String, u64>,
 }
 
@@ -121,8 +121,12 @@ pub(crate) fn sticky_member(raw: &str) -> Option<StickyMember> {
         "m.call#room" => RtcWire::Stable,
         _ => return None,
     };
+    let joined = member
+        .membership
+        .as_deref()
+        .map_or(wire == RtcWire::Deployed, |membership| membership == "join");
     if event.content.application.kind != "m.call"
-        || (wire == RtcWire::Stable && member.membership.as_deref() != Some("join"))
+        || !joined
         || member
             .user_id
             .as_ref()
@@ -389,43 +393,6 @@ fn sticky_timing(
     Some((order_expires_at_ms, expires_at_ms))
 }
 
-fn sticky_wire(content: &StickyContentIn, kind: &str, has_stable_key: bool) -> Option<RtcWire> {
-    let wire = match content
-        .rest
-        .get("slot_id")
-        .and_then(serde_json::Value::as_str)
-    {
-        Some("m.call#ROOM") | None => RtcWire::Deployed,
-        Some("m.call#room") => RtcWire::Stable,
-        _ => return None,
-    };
-    if wire == RtcWire::Stable && (kind != "m.rtc.member" || !has_stable_key) {
-        return None;
-    }
-    Some(wire)
-}
-
-fn sticky_tombstone(content: &StickyContentIn, key: &str, wire: RtcWire) -> Option<bool> {
-    let member_content = content.rest.get("member");
-    let left = member_content
-        .and_then(|member| member.get("membership"))
-        .is_some_and(|membership| membership.as_str() != Some("join"));
-    if left
-        && (member_content
-            .and_then(|member| member.get("id"))
-            .and_then(serde_json::Value::as_str)
-            != Some(key)
-            || content
-                .rest
-                .get("slot_id")
-                .and_then(serde_json::Value::as_str)
-                != Some(wire.slot()))
-    {
-        return None;
-    }
-    Some(left || content.rest.keys().all(|field| field == "slot_id"))
-}
-
 #[serde_as]
 #[derive(Deserialize)]
 struct StickyEventIn {
@@ -462,8 +429,6 @@ struct StickyContentIn {
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[serde(default)]
     msc4354_sticky_key: Option<String>,
-    #[serde(flatten)]
-    rest: serde_json::Map<String, serde_json::Value>,
 }
 
 #[serde_as]
@@ -517,12 +482,6 @@ impl StickyMemberships {
         let Some(content) = value.get("content").and_then(serde_json::Value::as_object) else {
             return false;
         };
-        let Some(slot) = content.get("slot_id").and_then(serde_json::Value::as_str) else {
-            return false;
-        };
-        if !matches!(slot, "m.call#ROOM" | "m.call#room") {
-            return false;
-        }
         if let (Some(stable), Some(unstable)) =
             (content.get("sticky_key"), content.get("msc4354_sticky_key"))
             && stable != unstable
@@ -536,27 +495,17 @@ impl StickyMemberships {
         else {
             return false;
         };
-        let wire = if slot == "m.call#room" {
-            RtcWire::Stable
-        } else {
-            RtcWire::Deployed
-        };
         let sender = value.get("sender").and_then(serde_json::Value::as_str);
         let event_type = value.get("type").and_then(serde_json::Value::as_str);
-        if self
-            .entries
-            .iter()
-            .any(|((user, id, old_wire, kind), entry)| {
-                Some(user.as_str()) == sender
-                    && id == key
-                    && *old_wire == wire
-                    && Some(kind.as_str()) == event_type
-                    && entry
-                        .member
-                        .as_ref()
-                        .is_some_and(|member| member.device_id.is_some())
-            })
-        {
+        if self.entries.iter().any(|((user, kind, id), entry)| {
+            Some(user.as_str()) == sender
+                && id == key
+                && Some(kind.as_str()) == event_type
+                && entry
+                    .member
+                    .as_ref()
+                    .is_some_and(|member| member.device_id.is_some())
+        }) {
             return false;
         }
         if content
@@ -569,10 +518,10 @@ impl StickyMemberships {
         let Some(tombstone_content) = tombstone.get_mut("content") else {
             return false;
         };
-        *tombstone_content = if wire == RtcWire::Stable {
-            serde_json::json!({"sticky_key": key, "slot_id": slot})
+        *tombstone_content = if content.contains_key("sticky_key") {
+            serde_json::json!({"sticky_key": key})
         } else {
-            serde_json::json!({"msc4354_sticky_key": key, "slot_id": slot})
+            serde_json::json!({"msc4354_sticky_key": key})
         };
         self.apply(&tombstone, now_ms)
     }
@@ -601,26 +550,16 @@ impl StickyMemberships {
         {
             return false;
         }
-        let wire = match content.get("slot_id").and_then(serde_json::Value::as_str) {
-            Some("m.call#ROOM") => RtcWire::Deployed,
-            Some("m.call#room") => RtcWire::Stable,
-            _ => return false,
-        };
         let event_type = value.get("type").and_then(serde_json::Value::as_str);
-        if self
-            .entries
-            .iter()
-            .any(|((user, id, old_wire, kind), entry)| {
-                user.as_str() == sender
-                    && id == key
-                    && *old_wire == wire
-                    && Some(kind.as_str()) == event_type
-                    && entry
-                        .member
-                        .as_ref()
-                        .is_some_and(|member| member.device_id.as_deref() != Some(device))
-            })
-        {
+        if self.entries.iter().any(|((user, kind, id), entry)| {
+            user.as_str() == sender
+                && id == key
+                && Some(kind.as_str()) == event_type
+                && entry
+                    .member
+                    .as_ref()
+                    .is_some_and(|member| member.device_id.as_deref() != Some(device))
+        }) {
             return false;
         }
         let mut value = value.clone();
@@ -676,29 +615,17 @@ impl StickyMemberships {
         ) else {
             return false;
         };
-        let Some(wire) = sticky_wire(&content, &kind, stable_key.is_some()) else {
-            return false;
-        };
-        let entry_key = (sender, key.to_owned(), wire, kind);
+        let entry_key = (sender, kind.clone(), key.to_owned());
         if self.entries.get(&entry_key).is_some_and(|old| {
             (order_expires_at_ms, event_id) <= (old.order_expires_at_ms, old.event_id.as_str())
         }) {
             return false;
         }
-        let Some(tombstone) = sticky_tombstone(&content, key, wire) else {
-            return false;
-        };
-        let member = if tombstone {
-            None
-        } else {
-            let Some(member) = sticky_member(&value.to_string()) else {
-                return false;
-            };
-            if member.member_id != key {
-                return false;
-            }
-            Some(member)
-        };
+        let member = sticky_member(&value.to_string()).filter(|member| {
+            member.member_id == key
+                && (member.wire == RtcWire::Deployed
+                    || (kind == "m.rtc.member" && stable_key.is_some()))
+        });
         let joined_ts = self.joined_ts(&entry_key, member.as_ref(), now_ms, created_ts);
         self.entries.insert(
             entry_key,
@@ -716,7 +643,7 @@ impl StickyMemberships {
 
     fn joined_ts(
         &self,
-        key: &(OwnedUserId, String, RtcWire, String),
+        key: &(OwnedUserId, String, String),
         member: Option<&StickyMember>,
         now_ms: u64,
         created_ts: u64,
