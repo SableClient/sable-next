@@ -347,6 +347,7 @@ export const timelineCategory: SettingsCategory = {
     {
       key: 'showReactionAvatars',
       section: 'messages',
+      icon: SmileyIcon,
       name: 'settings.showReactionAvatars',
       type: 'boolean',
     },
