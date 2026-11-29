@@ -8,6 +8,9 @@ packages:
   Sentry:
     url: https://github.com/getsentry/sentry-cocoa.git
     exactVersion: 9.29.2
+  LiveKit:
+    url: https://github.com/livekit/client-sdk-swift.git
+    exactVersion: 2.20.1
 configs:
   debug: debug
   release: release
@@ -112,6 +115,36 @@ targets:
         SWIFT_VERSION: "5.0"
     dependencies:
       - sdk: Intents.framework
+  SableBroadcastExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ../../ios/BroadcastExtension
+      - path: ../../ios/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    info:
+      path: SableBroadcastExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Sable
+        CFBundleShortVersionString: {{apple.bundle-version-short}}
+        CFBundleVersion: "{{apple.bundle-version}}"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.broadcast-services-upload
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
+          RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
+    entitlements:
+      path: SableBroadcastExtension/SableBroadcastExtension.entitlements
+      properties:
+        com.apple.security.application-groups: [group.{{app.identifier}}]
+    settings:
+      groups: [app]
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: {{app.identifier}}.broadcast
+        PRODUCT_NAME: SableBroadcastExtension
+        SWIFT_VERSION: "5.0"
+    dependencies:
+      - package: LiveKit
+      - sdk: ReplayKit.framework
   {{app.name}}_iOS:
     type: application
     platform: iOS
@@ -243,6 +276,8 @@ targets:
         embed: true
       - target: SableShareExtension
         embed: true
+      - target: SableBroadcastExtension
+        embed: true
       - package: Sentry
         product: Sentry-Dynamic
       - framework: {{ lib-output-file-name }}
@@ -318,7 +353,7 @@ targets:
       - name: Keep the extensions' entitlements
         script: |
           if [ "${CODE_SIGNING_ALLOWED:-YES}" = "NO" ]; then
-            for extension in SableNotificationService SableShareExtension; do
+            for extension in SableNotificationService SableShareExtension SableBroadcastExtension; do
               /usr/bin/codesign --force --sign - \
                 --entitlements "${SRCROOT:?}/${extension}/${extension}.entitlements" \
                 "${TARGET_BUILD_DIR:?}/${PLUGINS_FOLDER_PATH:?}/${extension}.appex"
