@@ -5,7 +5,7 @@ import type {
 } from '@sableclient/tauri-plugin-livekit-mobile';
 import { uint8ArrayToBase64 } from 'uint8array-extras';
 
-import { loadNativeCalls } from '#lib/platform/calls.js';
+import { loadNativeCalls, nativeCallCapabilities } from '#lib/platform/calls.js';
 import { isAndroid } from '#lib/platform/os.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
 
@@ -115,6 +115,7 @@ export async function createNativeTransport(
 ): Promise<NativeTransport | null> {
   const plugin: Plugin | null = await loadNativeCalls();
   if (!plugin) return null;
+  const supports = await nativeCallCapabilities();
 
   let state = idleTransportState();
   let revision = -1;
@@ -396,16 +397,18 @@ export async function createNativeTransport(
           adopt(await plugin.clearNativeCallRemoteVideoOverlay({ callId, trackId }));
         },
       },
-      audioRoutes: {
-        list: async () => {
-          const response = await plugin.getAudioRoutes({ callId });
-          adopt(response.receiver);
-          return response.routes;
-        },
-        select: async (routeId) => {
-          adopt(await plugin.setAudioRoute({ callId, routeId }));
-        },
-      },
+      audioRoutes: supports?.audioRoutes
+        ? {
+            list: async () => {
+              const response = await plugin.getAudioRoutes({ callId });
+              adopt(response.receiver);
+              return response.routes;
+            },
+            select: async (routeId) => {
+              adopt(await plugin.setAudioRoute({ callId, routeId }));
+            },
+          }
+        : undefined,
       audioInputs: isAndroid()
         ? {
             list: async () => {
@@ -418,11 +421,13 @@ export async function createNativeTransport(
             },
           }
         : undefined,
-      screenShare: {
-        setEnabled: async (enabled) => {
-          adopt(await plugin.setNativeCallScreenShareEnabled({ callId, enabled }));
-        },
-      },
+      screenShare: supports?.screenShare
+        ? {
+            setEnabled: async (enabled) => {
+              adopt(await plugin.setNativeCallScreenShareEnabled({ callId, enabled }));
+            },
+          }
+        : undefined,
     },
   };
 }

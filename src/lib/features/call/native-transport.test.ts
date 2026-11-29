@@ -50,9 +50,21 @@ const plugin = {
   setNativeCallAudioProcessing: vi.fn(() => Promise.resolve(snapshot(13))),
 };
 
-const platform = vi.hoisted(() => ({ android: true }));
+const platform = vi.hoisted(() => ({
+  android: true,
+  capabilities: {
+    screenShare: true,
+    audioRoutes: true,
+    screenShareAudio: false,
+    systemScreenShare: false,
+    pictureInPicture: false,
+  } as Record<string, boolean> | null,
+}));
 
-vi.mock('#lib/platform/calls.js', () => ({ loadNativeCalls: () => Promise.resolve(plugin) }));
+vi.mock('#lib/platform/calls.js', () => ({
+  loadNativeCalls: () => Promise.resolve(plugin),
+  nativeCallCapabilities: () => Promise.resolve(platform.capabilities),
+}));
 vi.mock('#lib/platform/os.js', () => ({
   isAndroid: () => platform.android,
   isNativeMobile: () => false,
@@ -479,4 +491,21 @@ test('a native call is connected with the video quality settings', async () => {
   preferences.callCameraResolution = 'auto';
   preferences.callCameraCodec = 'auto';
   preferences.callScreenFramerate = 'auto';
+});
+
+test('the native transport offers only what the platform supports', async () => {
+  const supported = platform.capabilities;
+  platform.capabilities = { ...supported, screenShare: false, audioRoutes: false };
+  const limited = await createNativeTransport('7', 'self');
+  expect(limited?.capabilities.screenShare).toBeUndefined();
+  expect(limited?.capabilities.audioRoutes).toBeUndefined();
+
+  platform.capabilities = null;
+  const unknown = await createNativeTransport('7', 'self');
+  expect(unknown?.capabilities.screenShare).toBeUndefined();
+
+  platform.capabilities = supported;
+  const full = await createNativeTransport('7', 'self');
+  expect(full?.capabilities.screenShare).toBeDefined();
+  expect(full?.capabilities.audioRoutes).toBeDefined();
 });
