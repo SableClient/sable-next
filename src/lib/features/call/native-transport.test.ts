@@ -360,3 +360,23 @@ test('an encryption fault that outlasts the grace period is reported once', asyn
   await transport?.disconnect();
   vi.useRealTimers();
 });
+
+test('the native transport reports who is speaking', async () => {
+  plugin.connectNativeCall.mockResolvedValueOnce(
+    snapshot(1, {
+      localSpeaking: true,
+      remoteParticipants: [{ identity: 'alice', speaking: true }, { identity: 'bob' }],
+    })
+  );
+  const transport = await createNativeTransport('7', 'self');
+  await transport?.connect({
+    url: 'wss://sfu.example.org',
+    token: 'jwt',
+    microphoneEnabled: true,
+    cameraEnabled: false,
+    encryptionKeys: [],
+  });
+
+  expect(transport?.getState().self?.speaking).toBe(true);
+  expect(transport?.getState().participants.map(({ speaking }) => speaking)).toEqual([true, false]);
+});

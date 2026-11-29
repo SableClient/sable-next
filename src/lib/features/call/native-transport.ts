@@ -79,6 +79,7 @@ const participantOf = (participant: NativeParticipant): CallParticipant => ({
     subscribed: participant.microphone.subscribed,
   },
   connectionQuality: qualityOf(participant.connectionQuality),
+  speaking: participant.speaking === true,
 });
 
 const selfOf = (snapshot: NativeCallSnapshot, identity: string): CallParticipant => ({
@@ -87,6 +88,7 @@ const selfOf = (snapshot: NativeCallSnapshot, identity: string): CallParticipant
   camera: snapshot.cameraEnabled ? { id: 'camera', muted: false, subscribed: true } : undefined,
   microphone: { id: 'microphone', muted: !snapshot.microphoneEnabled, subscribed: true },
   connectionQuality: qualityOf(snapshot.localConnectionQuality),
+  speaking: snapshot.localSpeaking === true,
 });
 
 const stateOf = (snapshot: NativeCallSnapshot, identity: string): CallTransportState => ({
