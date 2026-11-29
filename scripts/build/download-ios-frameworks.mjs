@@ -10,13 +10,13 @@ const manifestPath = join(frameworksDir, '.manifest.json');
 const frameworks = [
   {
     name: 'LiveKitWebRTC',
-    url: 'https://github.com/livekit/webrtc-xcframework/releases/download/144.7559.11/LiveKitWebRTC.xcframework.zip',
-    sha256: '07c5caf718058af3c528dcabd257298c40e5a8527e4fb9f47c48336ba5899853',
+    url: 'https://github.com/livekit/webrtc-xcframework/releases/download/150.7871.08/LiveKitWebRTC.xcframework.zip',
+    sha256: '008dbf8187843ab708afa44b65b8041d8ce8da99e530608cd85aa6ea3551529a',
   },
   {
-    name: 'RustLiveKitUniFFI',
-    url: 'https://github.com/livekit/livekit-uniffi-xcframework/releases/download/0.0.6/RustLiveKitUniFFI.xcframework.zip',
-    sha256: '0d3f2ce159a224c728f8b131068d53bbf9b13d968cda0edc68a6a2290f2651ed',
+    name: 'RustLiveKitFFI',
+    url: 'https://github.com/livekit/livekit-ffi-xcframework/releases/download/0.13.4/RustLiveKitFFI.xcframework.zip',
+    sha256: '8ce8b56643a331f102ec7dc9430c88e98b02dae05ab31eb6e0e01242632ddb3b',
   },
 ];
 

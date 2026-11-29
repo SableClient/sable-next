@@ -64,7 +64,7 @@
         "AudioToolbox",
         "Photos",
         "Frameworks/LiveKitWebRTC.xcframework",
-        "Frameworks/RustLiveKitUniFFI.xcframework"
+        "Frameworks/RustLiveKitFFI.xcframework"
       ]
     }
   },
