@@ -1926,6 +1926,20 @@ describe('soft breaks leave a heading and a quote', () => {
     expect(doc && serializeComposer(doc).formatted).toBe('<h1>Title</h1><p>body</p>');
   });
 
+  test('shift+enter in a collapsible section title moves to its body', () => {
+    preferences.richTextComposer = true;
+    const editor = open();
+    editor.format('details');
+    type(editor, 'Title');
+    press(editor, 'Enter', true);
+    type(editor, 'hidden');
+
+    const doc = editor.doc();
+    expect(doc && serializeComposer(doc).formatted).toBe(
+      '<details><summary>Title</summary><p>hidden</p></details>'
+    );
+  });
+
   test('a second shift+enter on the blank last line of a quote leaves it', () => {
     const editor = open();
     type(editor, '> quote');

@@ -406,6 +406,16 @@ const exitHeadingOnSoftBreak: Command = (state, dispatch) => {
   return splitBlock(state, dispatch);
 };
 
+const exitSummaryOnSoftBreak: Command = (state, dispatch) => {
+  const { $from } = state.selection;
+  if ($from.parent.type !== composerSchema.nodes.summary) return false;
+  if (dispatch) {
+    const body = state.doc.resolve($from.after() + 1);
+    dispatch(state.tr.setSelection(TextSelection.near(body)).scrollIntoView());
+  }
+  return true;
+};
+
 const exitQuoteOnSoftBreak: Command = (state, dispatch) => {
   const { $from, empty } = state.selection;
   const { paragraph, hard_break: hardBreak, blockquote } = composerSchema.nodes;
@@ -430,6 +440,7 @@ const nextListItemOnSoftBreak: Command = (state, dispatch, view) =>
 const softBreak: Command = chainCommands(
   newlineInCode,
   exitHeadingOnSoftBreak,
+  exitSummaryOnSoftBreak,
   exitQuoteOnSoftBreak,
   nextListItemOnSoftBreak,
   insertHardBreak
