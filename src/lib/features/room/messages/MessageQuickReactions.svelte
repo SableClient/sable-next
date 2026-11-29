@@ -58,7 +58,7 @@
             onReact(emoji);
           }}
         >
-          <span class="quick-reaction-glyph">
+          <span class={['quick-reaction-glyph', { custom }]}>
             {#if custom}
               <MediaImage
                 class="quick-reaction-image"
@@ -190,6 +190,10 @@
 
   .quick-reaction-glyph {
     display: inline-block;
+  }
+
+  .quick-reaction-glyph.custom {
+    display: block;
   }
 
   @media (prefers-reduced-motion: no-preference) {
