@@ -55,6 +55,17 @@ pub(super) fn trusted_sender_device(info: &EncryptionInfo) -> Option<OwnedDevice
     }
 }
 
+/// The sender device of a call media key, only when its owner cross-signed it (MSC4143).
+pub(super) fn cross_signed_sender_device(info: &EncryptionInfo) -> Option<OwnedDeviceId> {
+    match &info.verification_state {
+        VerificationState::Verified
+        | VerificationState::Unverified(VerificationLevel::UnverifiedIdentity) => {
+            info.sender_device.clone()
+        }
+        VerificationState::Unverified(_) => None,
+    }
+}
+
 impl Event {
     pub(crate) fn into_value(self) -> Value {
         self.value

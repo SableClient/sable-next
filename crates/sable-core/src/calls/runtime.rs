@@ -1507,12 +1507,12 @@ fn receive_call_key(
         );
         return;
     };
-    let Some(device) = sticky::trusted_sender_device(&encryption) else {
+    let Some(device) = sticky::cross_signed_sender_device(&encryption) else {
         tracing::warn!(
             reported = true,
             sender = %sender,
             verification = ?encryption.verification_state,
-            "ignoring a call media key from an unknown or untrusted device"
+            "ignoring a call media key from a device that is unknown or not cross-signed"
         );
         return;
     };

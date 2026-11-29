@@ -9,7 +9,10 @@ use wiremock::{
     matchers::{method, path_regex},
 };
 
-use super::{Event, LeaveCode, LeaveOut, StickySync, live_events, send, send_delayed};
+use super::{
+    Event, LeaveCode, LeaveOut, StickySync, cross_signed_sender_device, live_events, send,
+    send_delayed,
+};
 use crate::delayed_events::DelayedEventsSupport;
 
 async fn room() -> (MatrixMockServer, matrix_sdk::Room) {
@@ -571,4 +574,39 @@ async fn test_members_in_the_sdk_sticky_map_feed_the_call() {
     let members = members.members(now);
     assert_eq!(members.len(), 1);
     assert_eq!(members[0].user_id, "@other:example.org");
+}
+
+#[test]
+fn a_media_key_is_only_taken_from_a_device_its_owner_cross_signed() {
+    use matrix_sdk::deserialized_responses::{
+        AlgorithmInfo, EncryptionInfo, VerificationLevel, VerificationState,
+    };
+
+    let info = |verification_state| EncryptionInfo {
+        sender: ruma::owned_user_id!("@kris:localhost"),
+        sender_device: Some("PHONE".into()),
+        forwarder: None,
+        algorithm_info: AlgorithmInfo::OlmV1Curve25519AesSha2 {
+            curve25519_public_key_base64: String::new(),
+        },
+        verification_state,
+    };
+
+    assert_eq!(
+        cross_signed_sender_device(&info(VerificationState::Verified)).as_deref(),
+        Some("PHONE".into())
+    );
+    assert_eq!(
+        cross_signed_sender_device(&info(VerificationState::Unverified(
+            VerificationLevel::UnverifiedIdentity
+        )))
+        .as_deref(),
+        Some("PHONE".into())
+    );
+    assert_eq!(
+        cross_signed_sender_device(&info(VerificationState::Unverified(
+            VerificationLevel::UnsignedDevice
+        ))),
+        None
+    );
 }

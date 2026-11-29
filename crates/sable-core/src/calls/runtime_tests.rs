@@ -55,11 +55,31 @@ async fn provision_backend(
     super::provision_missing(&core, 1, CallSessionId(1), room, state, own, vec![backend]).await;
 }
 
-#[tokio::test]
-async fn encrypted_media_key_reaches_another_sable_call_member() {
+async fn received_key_identities(cross_signed: bool) -> Vec<String> {
     let server = MatrixMockServer::new().await;
     server.mock_crypto_endpoints_preset().await;
-    let (alice, bob) = server.set_up_alice_and_bob_for_encryption().await;
+    let alice = server
+        .client_builder_for_crypto_end_to_end(
+            &owned_user_id!("@alice:example.org"),
+            &owned_device_id!("4L1C3"),
+        )
+        .build()
+        .await;
+    let bob = server
+        .client_builder_for_crypto_end_to_end(
+            &owned_user_id!("@bob:example.org"),
+            &owned_device_id!("B0B0B0B0B"),
+        )
+        .build()
+        .await;
+    if cross_signed {
+        alice
+            .encryption()
+            .bootstrap_cross_signing(None)
+            .await
+            .unwrap();
+    }
+    server.exchange_e2ee_identities(&alice, &bob).await;
     let room_id = owned_room_id!("!call:example.org");
     let room = server.sync_joined_room(&alice, &room_id).await;
     let mut sender = member(CallMode::Compatibility, 1, &["https://sfu.example.org"]);
@@ -97,9 +117,29 @@ async fn encrypted_media_key_reaches_another_sable_call_member() {
         super::keys::Rolled::Rotated { .. }
     ));
     synced.await;
-    assert!(
-        matches!(events.try_recv(), Ok(crate::protocol::CoreEvent::CallEncryptionKey { identity, own: false, .. }) if identity == sender.identity)
+    std::iter::from_fn(|| events.try_recv().ok())
+        .filter_map(|event| match event {
+            crate::protocol::CoreEvent::CallEncryptionKey {
+                identity,
+                own: false,
+                ..
+            } => Some(identity),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn encrypted_media_key_reaches_another_sable_call_member() {
+    assert_eq!(
+        received_key_identities(true).await,
+        ["alice-livekit-identity"]
     );
+}
+
+#[tokio::test]
+async fn a_media_key_from_a_device_that_is_not_cross_signed_is_ignored() {
+    assert_eq!(received_key_identities(false).await, Vec::<String>::new());
 }
 
 #[tokio::test]
