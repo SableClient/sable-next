@@ -19,6 +19,7 @@
   import { shiftHeld } from '#lib/ui/shift-held.svelte.js';
 
   import MessageQuickReactions from './MessageQuickReactions.svelte';
+  import { useMessageMenu } from './message-menu-open.svelte.js';
   import ReactionPicker from './ReactionPicker.svelte';
   import { messageMenuRows, type MessageActions } from './message-menu-items';
 
@@ -58,6 +59,21 @@
       hold(() => (popupOpen = open));
       forward?.(open);
     };
+  }
+
+  const messageMenu = useMessageMenu();
+  let overflowOpen = $state(false);
+  let pickerOpen = $state(false);
+
+  function closePopups(): void {
+    if (overflowOpen) {
+      overflowOpen = false;
+      trackPopup(onOverflowOpenChange)(false);
+    }
+    if (pickerOpen) {
+      pickerOpen = false;
+      trackPopup(onPickerOpenChange)(false);
+    }
   }
 
   function trackFocus(node: HTMLElement) {
@@ -128,7 +144,12 @@
   }
 </script>
 
-<div class="message-actions" {@attach measure} {@attach trackFocus}>
+<div
+  class="message-actions"
+  {@attach measure}
+  {@attach trackFocus}
+  {@attach () => messageMenu.onOpen(closePopups)}
+>
   {#if actions.onReact}
     {#if preferences.messageActionReactions}
       <MessageQuickReactions
@@ -140,6 +161,7 @@
       />
     {/if}
     <ReactionPicker
+      bind:open={pickerOpen}
       label={i18n.t('timeline.addReaction')}
       {roomId}
       onPick={actions.onReact}
@@ -197,6 +219,7 @@
       {/each}
       {#if menuRows.length > 0}
         <ActionMenu
+          bind:open={overflowOpen}
           class="message-menu"
           label={i18n.t('timeline.moreActions')}
           onOpenChange={trackPopup(onOverflowOpenChange)}

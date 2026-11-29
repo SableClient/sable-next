@@ -524,3 +524,48 @@ test('a grouped message shows its time in the avatar gutter when every time is s
     setPreference('showAllTimestamps', false);
   }
 });
+
+test('right-clicking a message closes the toolbar menu it left open', async () => {
+  await page.viewport(900, 600);
+  const screen = await mountItem(message('menu-3', '@alice:example.test', 'Alice'));
+  const row = document.querySelector<HTMLElement>('article.message');
+  if (!row) throw new Error('the message row is not rendered');
+  const box = row.getBoundingClientRect();
+  const menu = () => document.querySelectorAll('.message-menu');
+
+  await userEvent.hover(row);
+  const more = screen.getByRole('button', { name: 'More actions' });
+  await userEvent.click(more);
+  await expect.poll(() => menu().length).toBe(1);
+
+  await userEvent.click(screen.getByRole('article').first(), {
+    button: 'right',
+    position: { x: 20, y: box.height / 2 },
+  });
+  await expect
+    .poll(() => document.querySelector('[aria-label="More actions"][aria-expanded="true"]'))
+    .toBeNull();
+  expect(menu()).toHaveLength(1);
+});
+
+test('right-clicking a message closes the reaction picker it left open', async () => {
+  await page.viewport(900, 900);
+  document.body.style.paddingTop = '560px';
+  const screen = await mountItem(message('menu-4', '@alice:example.test', 'Alice'), 'modern', {
+    onToggleReaction: vi.fn(),
+  });
+  const row = document.querySelector<HTMLElement>('article.message');
+  if (!row) throw new Error('the message row is not rendered');
+  const box = row.getBoundingClientRect();
+
+  await userEvent.hover(row);
+  await userEvent.click(screen.getByRole('button', { name: 'Add reaction' }));
+  await expect.poll(() => document.querySelector('.reaction-picker')).not.toBeNull();
+
+  await userEvent.click(screen.getByRole('article').first(), {
+    button: 'right',
+    position: { x: 20, y: box.height / 2 },
+  });
+  await expect.poll(() => document.querySelector('.message-menu')).not.toBeNull();
+  await expect.poll(() => document.querySelector('.reaction-picker')).toBeNull();
+});
