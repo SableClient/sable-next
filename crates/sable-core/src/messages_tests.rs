@@ -1436,7 +1436,10 @@ async fn preview_core(server: &MatrixMockServer) -> Arc<Core> {
     let event = json!({
         "type": "m.room.message", "event_id": "$saved", "sender": "@alice:example.org",
         "origin_server_ts": 1, "room_id": room,
-        "content": {"msgtype": "m.text", "body": "Saved message"}
+        "content": {
+            "msgtype": "m.text", "body": "Saved message",
+            "moe.sable.forum.title": "Saved title"
+        }
     });
     Mock::given(method("GET"))
         .and(path(format!(
@@ -1500,6 +1503,7 @@ async fn event_items_and_thread_roots_share_missing_sender_state() {
         .unwrap();
     assert_eq!(threads.roots.len(), 1);
     assert_eq!(threads.roots[0].sender_name.as_deref(), Some("Room Alice"));
+    assert_eq!(threads.roots[0].forum_title.as_deref(), Some("Saved title"));
     assert_eq!(
         threads.roots[0].sender_avatar.as_deref(),
         Some("mxc://example.org/alice")

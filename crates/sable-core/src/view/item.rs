@@ -564,6 +564,7 @@ pub(crate) async fn standalone_item(
         link_previews_removed: link_previews_removed(raw.message()),
         per_message_profile: message_profile,
         forwarded: original.content.as_ref().and_then(forward_meta),
+        forum_title: forum_title(raw.message()),
         ..TimelineItemView::bare(event_id.to_string(), timestamp.0.into(), view_content)
     };
     core.core().nicknames().apply_item(&mut item);
