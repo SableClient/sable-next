@@ -116,6 +116,10 @@
     container-type: inline-size;
   }
 
+  .hit .hit-message :global(*) {
+    user-select: text;
+  }
+
   @container (width < 30rem) {
     .hit-message :global(.sender-identity-pronouns) {
       display: none;
