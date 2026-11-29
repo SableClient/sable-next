@@ -332,7 +332,8 @@ export class CallSession {
           const native = await createNativeTransport(
             String(grant.session),
             grant.identity,
-            this.#deps.roomName?.(roomId) ?? roomId
+            this.#deps.roomName?.(roomId) ?? roomId,
+            telemetry
           );
           if (native) return { transport: native, kind: 'native' };
           if (grant.backends.length) {

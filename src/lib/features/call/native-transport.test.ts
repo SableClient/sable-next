@@ -312,3 +312,51 @@ test('a subscriber backend that drops mid-call is reported unreachable and retri
   await transport?.disconnect();
   vi.useRealTimers();
 });
+
+test('an encryption fault that outlasts the grace period is reported once', async () => {
+  vi.useFakeTimers();
+  let emit: (snapshot: NativeCallSnapshot) => void = () => {};
+  plugin.listenNativeCallSnapshot.mockImplementationOnce((handler) => {
+    emit = handler;
+    return Promise.resolve(() => undefined);
+  });
+  const telemetry = { event: vi.fn(), failure: vi.fn() };
+  const transport = await createNativeTransport('7', 'self', undefined, telemetry);
+  await transport?.connect({
+    url: 'wss://sfu.example.org',
+    token: 'jwt',
+    microphoneEnabled: true,
+    cameraEnabled: false,
+    encryptionKeys: [],
+  });
+
+  emit(
+    snapshot(50, {
+      remoteParticipants: [{ identity: 'alice', encryptionState: 'missing_key' }],
+      localEncryptionState: 'encryption_failed',
+    })
+  );
+  expect(telemetry.event).toHaveBeenCalledWith('call.encryption.missing_key_frame');
+  expect(telemetry.event).toHaveBeenCalledWith('call.encryption.error_frame');
+
+  emit(snapshot(51, { remoteParticipants: [{ identity: 'alice', encryptionState: 'ok' }] }));
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(telemetry.failure).not.toHaveBeenCalled();
+
+  emit(
+    snapshot(52, {
+      remoteParticipants: [{ identity: 'alice', encryptionState: 'decryption_failed' }],
+    })
+  );
+  emit(
+    snapshot(53, {
+      remoteParticipants: [{ identity: 'alice', encryptionState: 'decryption_failed' }],
+    })
+  );
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(telemetry.failure).toHaveBeenCalledOnce();
+  expect(telemetry.failure).toHaveBeenCalledWith('call.encryption.invalid_key', expect.any(Error));
+
+  await transport?.disconnect();
+  vi.useRealTimers();
+});

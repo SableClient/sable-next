@@ -1,4 +1,5 @@
 import type {
+  NativeCallEncryptionState,
   NativeCallSnapshot,
   NativeCallRemoteParticipant,
 } from '@sableclient/tauri-plugin-livekit-mobile';
@@ -7,6 +8,8 @@ import { uint8ArrayToBase64 } from 'uint8array-extras';
 import { loadNativeCalls } from '#lib/platform/calls.js';
 import { isAndroid } from '#lib/platform/os.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
+
+import type { CallTelemetry } from './call-telemetry';
 
 import type {
   CallBackendGrant,
@@ -23,6 +26,13 @@ type Plugin = NonNullable<Awaited<ReturnType<typeof loadNativeCalls>>>;
 
 const RETRY_FIRST_MS = 2_000;
 const RETRY_MAX_MS = 30_000;
+const ENCRYPTION_GRACE_MS = 10_000;
+
+const encryptionFaultOf = (state: NativeCallEncryptionState): string => {
+  if (state === 'missing_key') return 'missing_key';
+  if (state === 'decryption_failed') return 'invalid_key';
+  return 'error';
+};
 
 const QUALITIES = new Set<CallConnectionQuality>(['lost', 'poor', 'good', 'excellent']);
 
@@ -95,7 +105,8 @@ export type NativeTransport = CallTransport & { readonly callId: string };
 export async function createNativeTransport(
   callId: string,
   identity: string,
-  callerName?: string
+  callerName?: string,
+  telemetry?: Pick<CallTelemetry, 'event' | 'failure'>
 ): Promise<NativeTransport | null> {
   const plugin: Plugin | null = await loadNativeCalls();
   if (!plugin) return null;
@@ -114,6 +125,37 @@ export async function createNativeTransport(
   let latest: NativeCallSnapshot | undefined;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let retryDelay = RETRY_FIRST_MS;
+  const encryptionFaults = new Map<
+    string,
+    { state: NativeCallEncryptionState; timer: ReturnType<typeof setTimeout> }
+  >();
+
+  const watchEncryption = (snapshot: NativeCallSnapshot): void => {
+    if (!telemetry || disposed) return;
+    const faults = new Map<string, NativeCallEncryptionState>();
+    for (const participant of snapshot.remoteParticipants ?? []) {
+      if (participant.encryptionState && participant.encryptionState !== 'ok') {
+        faults.set(participant.identity, participant.encryptionState);
+      }
+    }
+    if (snapshot.localEncryptionState && snapshot.localEncryptionState !== 'ok') {
+      faults.set(identity, snapshot.localEncryptionState);
+    }
+    for (const [id, fault] of encryptionFaults) {
+      if (faults.get(id) === fault.state) continue;
+      clearTimeout(fault.timer);
+      encryptionFaults.delete(id);
+    }
+    for (const [id, state] of faults) {
+      if (encryptionFaults.has(id)) continue;
+      const fault = encryptionFaultOf(state);
+      telemetry.event(`call.encryption.${fault}_frame`);
+      const timer = setTimeout(() => {
+        telemetry.failure(`call.encryption.${fault}`, new Error(state));
+      }, ENCRYPTION_GRACE_MS);
+      encryptionFaults.set(id, { state, timer });
+    }
+  };
 
   const publish = (): void => {
     if (!latest) return;
@@ -135,6 +177,7 @@ export async function createNativeTransport(
     if (snapshot.revision <= revision) return;
     revision = snapshot.revision;
     latest = snapshot;
+    watchEncryption(snapshot);
     const previous = subscribed;
     subscribed = snapshot.subscriberBackends ?? [];
     const dropped = missing().filter((id) => previous.includes(id) && !unreachable.includes(id));
@@ -239,6 +282,8 @@ export async function createNativeTransport(
     disconnect: async () => {
       disposed = true;
       clearTimeout(retryTimer);
+      for (const fault of encryptionFaults.values()) clearTimeout(fault.timer);
+      encryptionFaults.clear();
       try {
         adopt(await plugin.disconnectNativeCall({ callId }));
       } finally {
