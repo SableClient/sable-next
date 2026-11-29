@@ -99,6 +99,7 @@ export type CallTransportCapabilities = {
   };
   screenShare?: {
     setEnabled: (enabled: boolean, audio?: ScreenAudioChoice) => Promise<void>;
+    deviceAudio?: boolean;
   };
 };
 

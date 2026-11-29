@@ -1402,6 +1402,19 @@ test('the screen sound picker precedes the screen share when sound can be captur
   screenAudio.supported.mockReturnValue(false);
 });
 
+test('a transport that can share device sound asks about sound before sharing', async () => {
+  const { client, transport } = harness();
+  const setEnabled = vi.fn(() => Promise.resolve());
+  transport.capabilities = { screenShare: { setEnabled, deviceAudio: true } };
+  const session = new CallSession(client, { createTransport: () => transport });
+  await session.join('!room:example.org', { microphone: true, camera: false });
+
+  expect(session.sharesDeviceAudio).toBe(true);
+  await session.toggleScreenShare();
+  expect(session.choosingScreenAudio).toBe(true);
+  expect(setEnabled).not.toHaveBeenCalled();
+});
+
 test('toggling a running screen share stops it without reopening a picker', async () => {
   const { client, transport, emitTransportState } = harness();
   const setEnabled = vi.fn(() => Promise.resolve());

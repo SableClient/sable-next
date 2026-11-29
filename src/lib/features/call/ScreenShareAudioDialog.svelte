@@ -4,6 +4,7 @@
   import SpeakerHighIcon from 'phosphor-svelte/lib/SpeakerHighIcon';
   import SpeakerSlashIcon from 'phosphor-svelte/lib/SpeakerSlashIcon';
   import { Dialog } from 'bits-ui';
+  import { untrack } from 'svelte';
 
   import { i18n } from '#lib/i18n.js';
   import {
@@ -32,15 +33,20 @@
   interface Props {
     onShare: (choice: ScreenAudioChoice) => void;
     onCancel: () => void;
+    device?: boolean;
   }
 
-  let { onShare, onCancel }: Props = $props();
+  let { onShare, onCancel, device = false }: Props = $props();
 
   const many = screenAudioPicksMany();
   const linuxElectron = electronBridge()?.platform === 'linux';
   const last = lastScreenAudioChoice();
   const systemSupported = screenAudioSystemSupported();
-  let kind = $state<Kind>(last.kind === 'system' && !systemSupported ? 'none' : last.kind);
+  let kind = $state<Kind>(
+    (last.kind === 'system' && !systemSupported) || (untrack(() => device) && last.kind === 'apps')
+      ? 'none'
+      : last.kind
+  );
   let excluded = $state<string[]>(last.kind === 'system' ? last.exclude : []);
   let included = $state<string[]>(last.kind === 'apps' ? last.include : []);
   let playing = $state.raw<string[]>([]);
@@ -57,7 +63,9 @@
     kind === 'none' ||
       (!loading && !failed && available && (kind !== 'apps' || included.length > 0))
   );
-  let listed = $derived(kind === 'apps' || (kind === 'system' && screenAudioCanExclude()));
+  let listed = $derived(
+    !device && (kind === 'apps' || (kind === 'system' && screenAudioCanExclude()))
+  );
 
   let options = $derived(
     [
@@ -69,8 +77,8 @@
       },
       {
         value: 'system' as const,
-        label: i18n.t('call.screenAudioSystem'),
-        hint: i18n.t('call.screenAudioSystemHint'),
+        label: i18n.t(device ? 'call.screenAudioDevice' : 'call.screenAudioSystem'),
+        hint: i18n.t(device ? 'call.screenAudioDeviceHint' : 'call.screenAudioSystemHint'),
         icon: SpeakerHighIcon,
       },
       {
@@ -79,7 +87,9 @@
         hint: i18n.t(many ? 'call.screenAudioAppsHint' : 'call.screenAudioAppsOneHint'),
         icon: AppWindowIcon,
       },
-    ].filter((option) => option.value !== 'system' || systemSupported)
+    ].filter((option) =>
+      device ? option.value !== 'apps' : option.value !== 'system' || systemSupported
+    )
   );
 
   async function refresh(): Promise<void> {

@@ -38,10 +38,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function open() {
+function open(device = false) {
   const onShare = vi.fn();
   const onCancel = vi.fn();
-  render(ScreenShareAudioDialog, { onShare, onCancel });
+  render(ScreenShareAudioDialog, { onShare, onCancel, device });
   return { onShare, onCancel, user: userEvent.setup() };
 }
 
@@ -170,4 +170,16 @@ test('on a platform that shares one app, every app needs no list and a pick repl
   await user.click(screen.getByRole('button', { name: 'Share' }));
 
   expect(onShare).toHaveBeenCalledWith({ kind: 'apps', include: ['Spotify'] });
+});
+
+test('on a phone, offers the device sound without listing apps', async () => {
+  const { onShare, user } = open(true);
+
+  expect(screen.queryByRole('radio', { name: /Chosen apps/ })).not.toBeInTheDocument();
+  await user.click(await screen.findByRole('radio', { name: /Device sound/ }));
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Share' }));
+
+  expect(onShare).toHaveBeenCalledWith({ kind: 'system', exclude: [] });
+  expect(platform.listScreenAudioApps).not.toHaveBeenCalled();
 });

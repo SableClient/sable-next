@@ -221,6 +221,10 @@ export class CallSession {
     return this.#media?.capabilities.screenShare !== undefined;
   }
 
+  get sharesDeviceAudio(): boolean {
+    return this.#media?.capabilities.screenShare?.deviceAudio === true;
+  }
+
   get localVideo(): CallVideoOverlay | undefined {
     return this.#media?.capabilities.localVideo;
   }
@@ -699,7 +703,7 @@ export class CallSession {
       this.#cue('screenshare_stop');
       return;
     }
-    if (screenAudioSupported()) this.choosingScreenAudio = true;
+    if (screenAudioSupported() || this.sharesDeviceAudio) this.choosingScreenAudio = true;
     else await this.#shareScreen(undefined);
   }
 

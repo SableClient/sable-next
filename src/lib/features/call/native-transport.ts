@@ -423,9 +423,11 @@ export async function createNativeTransport(
         : undefined,
       screenShare: supports?.screenShare
         ? {
-            setEnabled: async (enabled) => {
-              adopt(await plugin.setNativeCallScreenShareEnabled({ callId, enabled }));
+            setEnabled: async (enabled, choice) => {
+              const audio = supports.screenShareAudio && choice?.kind === 'system';
+              adopt(await plugin.setNativeCallScreenShareEnabled({ callId, enabled, audio }));
             },
+            deviceAudio: supports.screenShareAudio,
           }
         : undefined,
     },

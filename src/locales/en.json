@@ -4274,6 +4274,8 @@
     "screenAudioNoneHint": "Only the picture is shared.",
     "screenAudioSystem": "Every app",
     "screenAudioSystemHint": "Everything playing on this computer, except this call.",
+    "screenAudioDevice": "Device sound",
+    "screenAudioDeviceHint": "Sound playing on this device while you share.",
     "screenAudioApps": "Chosen apps",
     "screenAudioAppsHint": "Only the apps you tick below.",
     "screenAudioAppsOne": "One app",

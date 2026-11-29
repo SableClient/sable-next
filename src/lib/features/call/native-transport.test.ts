@@ -48,6 +48,7 @@ const plugin = {
   reconcileNativeCallBackends: vi.fn(() => Promise.resolve(snapshot(11))),
   setNativeCallDeafened: vi.fn(() => Promise.resolve(snapshot(12))),
   setNativeCallAudioProcessing: vi.fn(() => Promise.resolve(snapshot(13))),
+  setNativeCallScreenShareEnabled: vi.fn(() => Promise.resolve(snapshot(14))),
 };
 
 const platform = vi.hoisted(() => ({
@@ -508,4 +509,34 @@ test('the native transport offers only what the platform supports', async () => 
   const full = await createNativeTransport('7', 'self');
   expect(full?.capabilities.screenShare).toBeDefined();
   expect(full?.capabilities.audioRoutes).toBeDefined();
+});
+
+test('screen sharing sends the device sound only when asked and supported', async () => {
+  const supported = platform.capabilities;
+  platform.capabilities = { ...supported, screenShareAudio: true };
+  const transport = await createNativeTransport('7', 'self');
+  expect(transport?.capabilities.screenShare?.deviceAudio).toBe(true);
+
+  await transport?.capabilities.screenShare?.setEnabled(true, { kind: 'system', exclude: [] });
+  expect(plugin.setNativeCallScreenShareEnabled).toHaveBeenLastCalledWith({
+    callId: '7',
+    enabled: true,
+    audio: true,
+  });
+  await transport?.capabilities.screenShare?.setEnabled(true, { kind: 'none' });
+  expect(plugin.setNativeCallScreenShareEnabled).toHaveBeenLastCalledWith({
+    callId: '7',
+    enabled: true,
+    audio: false,
+  });
+
+  platform.capabilities = supported;
+  const silent = await createNativeTransport('7', 'self');
+  expect(silent?.capabilities.screenShare?.deviceAudio).toBe(false);
+  await silent?.capabilities.screenShare?.setEnabled(true, { kind: 'system', exclude: [] });
+  expect(plugin.setNativeCallScreenShareEnabled).toHaveBeenLastCalledWith({
+    callId: '7',
+    enabled: true,
+    audio: false,
+  });
 });
