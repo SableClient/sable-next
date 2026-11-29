@@ -163,11 +163,11 @@
     saved = false;
   }
 
-  function convertToGroup(): void {
+  function setDirect(direct: boolean): void {
     const target = roomId;
     if (!target) return;
     void run(async () => {
-      await core.rpc.account.setDirect({ room_id: target, direct: false, user_id: null });
+      await core.rpc.account.setDirect({ room_id: target, direct, user_id: null });
     });
   }
 
@@ -416,19 +416,25 @@
       {/if}
       <RoomPublishSettings {room} {levels} {ownPowerLevel} />
       <RoomSpacesSettings {room} {levels} {ownPowerLevel} />
-      {#if room?.is_direct}
+      {#if room && room.room_kind !== 'space'}
         <SettingsRow
           title={i18n.t('common.directMessage')}
-          description={i18n.t('room.settingsDirectHint')}
+          description={i18n.t('room.settingsDirectMarkHint')}
         >
-          {#if canEditName && room.name}
-            <Button size="small" variant="ghost" disabled={saving} onclick={resetDirectName}>
-              {i18n.t('room.settingsDirectResetName')}
+          {#if room.is_direct}
+            {#if canEditName && room.name}
+              <Button size="small" variant="ghost" disabled={saving} onclick={resetDirectName}>
+                {i18n.t('room.settingsDirectResetName')}
+              </Button>
+            {/if}
+            <Button size="small" disabled={saving} onclick={() => setDirect(false)}>
+              {i18n.t('room.menuConvertToRoom')}
+            </Button>
+          {:else}
+            <Button size="small" disabled={saving} onclick={() => setDirect(true)}>
+              {i18n.t('room.menuConvertToDirect')}
             </Button>
           {/if}
-          <Button size="small" disabled={saving} onclick={convertToGroup}>
-            {i18n.t('room.menuConvertToRoom')}
-          </Button>
         </SettingsRow>
       {/if}
     </ul>

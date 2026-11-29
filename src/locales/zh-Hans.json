@@ -422,7 +422,6 @@
     "settingsJoinRuleRestrictedHint": "此房间所属空间的成员可以加入。",
     "settingsJoinRuleKnockRestricted": "空间成员或申请加入",
     "settingsJoinRuleKnockRestrictedHint": "空间成员可以加入，其他任何人都可以申请。",
-    "settingsDirectHint": "转换会将其变为普通房间，这样就能邀请更多人，而不再显示为一对一聊天。此操作无法从此处撤销。",
     "settingsDirectResetName": "重置名称",
     "settingsSaved": "已保存。",
     "settingsFailed": "无法保存该更改。",

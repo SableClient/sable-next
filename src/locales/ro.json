@@ -240,7 +240,6 @@
     "settingsJoinRuleRestrictedHint": "Membri spațiului camerei se pot alătura.",
     "settingsJoinRuleKnockRestricted": "Membri spațiului sau cu cerere",
     "settingsJoinRuleKnockRestrictedHint": "Membri spațiului se pot alătura. Oricine altcineva poate trimite o cerere.",
-    "settingsDirectHint": "Transformă conversația într-o cameră normală, permițând mai multor persoane fără să apară ca o conversație 1:1. Această schimbare nu poate fi anulată de aici.",
     "settingsSaved": "Salvat.",
     "settingsFailed": "Această schimbare nu a putut fi salvată.",
     "menuLabel": "Opțiuni cameră",

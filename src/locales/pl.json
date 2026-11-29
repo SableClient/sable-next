@@ -241,7 +241,6 @@
     "upgradeRoomTitle": "Ulepsz pokój",
     "permServerAcl": "Zmiana listy kontroli dostępu serwera",
     "permRoleLevel": "Poziom mocy",
-    "settingsDirectHint": "Konwersja zamienia ten pokój w zwykły pokój, tak, że więcej osób może dołączyć bez dalszego wyświetlania się go jako czat jeden-na-jednego. Nie można tego cofnąć.",
     "upgradeCreatorsHint": "Założyciele zachowują niezmienialny najwyższy poziom mocy w nowym pokoju.",
     "upgradeOpenRoom": "Otwórz nowy pokój",
     "upgradeOpenSpace": "Otwórz nową przestrzeń",

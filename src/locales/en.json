@@ -362,7 +362,7 @@
     "settingsJoinRuleRestrictedHint": "Members of this room’s spaces can join.",
     "settingsJoinRuleKnockRestricted": "Space members or ask to join",
     "settingsJoinRuleKnockRestrictedHint": "Space members can join. Anyone else may ask.",
-    "settingsDirectHint": "Converting turns this into an ordinary room, so more people can be invited without it still reading as a one-to-one chat. It cannot be undone from here.",
+    "settingsDirectMarkHint": "Direct messages are listed with your other direct messages and show the other person's name, avatar and presence. This only changes it for you, not for other members.",
     "settingsDirectResetName": "Reset name",
     "settingsSaved": "Saved.",
     "settingsFailed": "That change could not be saved.",

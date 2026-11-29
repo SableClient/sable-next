@@ -141,3 +141,27 @@ test('an unsaved change raises the save bar, and reset discards it', async () =>
   expect(screen.getByRole('button', { name: 'common.save' })).toBeDisabled();
   expect(core.rpc.room_state.setJoinRule).not.toHaveBeenCalled();
 });
+
+test('a room can be marked as a direct message from settings, and back', async () => {
+  spaces.roomHasSpaceParent.mockResolvedValue(false);
+  core.rpc.rooms.aliases.mockResolvedValue([]);
+  core.rpc.rooms.directoryVisibility.mockResolvedValue(false);
+  core.rpc.account.setDirect.mockResolvedValue(null);
+  const user = userEvent.setup();
+  const view = render(RoomGeneralSettings, { room, permissions, levels, onClose: () => {} });
+
+  await user.click(await screen.findByRole('button', { name: 'room.menuConvertToDirect' }));
+  expect(core.rpc.account.setDirect).toHaveBeenLastCalledWith({
+    room_id: '!room:example.org',
+    direct: true,
+    user_id: null,
+  });
+
+  await view.rerender({ room: { ...room, is_direct: true } });
+  await user.click(await screen.findByRole('button', { name: 'room.menuConvertToRoom' }));
+  expect(core.rpc.account.setDirect).toHaveBeenLastCalledWith({
+    room_id: '!room:example.org',
+    direct: false,
+    user_id: null,
+  });
+});

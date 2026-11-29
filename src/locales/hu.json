@@ -350,7 +350,6 @@
     "settingsJoinRuleRestrictedHint": "A szoba tereinek tagjai csatlakozhatnak.",
     "settingsJoinRuleKnockRestricted": "A tér tagjai, vagy csatlakozás kérése",
     "settingsJoinRuleKnockRestrictedHint": "A tér tagjai csatlakozhatnak. Bárki más kérheti a csatlakozást.",
-    "settingsDirectHint": "Az átalakítás után ez egy hétköznapi szoba lesz, így több embert is meghívhat anélkül, hogy kettesben folytatott csevegésnek látszana. Innen nem vonható vissza.",
     "settingsDirectResetName": "Név visszaállítása",
     "settingsSaved": "Mentve.",
     "settingsFailed": "A módosítást nem sikerült elmenteni.",

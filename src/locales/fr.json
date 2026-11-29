@@ -231,7 +231,6 @@
     "settingsJoinRuleRestrictedHint": "Les membres des espaces de ce salon peuvent le rejoindre.",
     "settingsJoinRuleKnockRestricted": "Membres de l’espace ou sur demande",
     "settingsJoinRuleKnockRestrictedHint": "Les membres de l’espace peuvent rejoindre le salon. Toute autre personne peut en faire la demande.",
-    "settingsDirectHint": "La conversion transforme cette conversation en salon ordinaire : vous pourrez inviter davantage de personnes sans qu’elle apparaisse comme un échange individuel. Cette opération est irréversible ici.",
     "settingsDirectResetName": "Réinitialiser le nom",
     "settingsSaved": "Enregistré.",
     "settingsFailed": "Impossible d’enregistrer cette modification.",
