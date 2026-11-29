@@ -944,6 +944,19 @@ test('deafening mutes the microphone and undeafening restores it', async () => {
   });
 });
 
+test('deafening is passed to a transport that can stop receiving audio', async () => {
+  const { client, transport } = harness();
+  transport.setDeafened = vi.fn(() => Promise.resolve());
+  const session = new CallSession(client, { createTransport: () => transport });
+  await session.join('!room:example.org', { microphone: true, camera: false });
+
+  session.setDeafened(true);
+  expect(transport.setDeafened).toHaveBeenLastCalledWith(true);
+
+  session.setDeafened(false);
+  expect(transport.setDeafened).toHaveBeenLastCalledWith(false);
+});
+
 test('undeafening leaves a microphone muted before deafening muted', async () => {
   const { client, transport, emitTransportState } = harness();
   const session = new CallSession(client, { createTransport: () => transport });
@@ -963,6 +976,7 @@ test('undeafening leaves a microphone muted before deafening muted', async () =>
 
 test('unmuting while deafened undeafens', async () => {
   const { client, transport, emitTransportState } = harness();
+  transport.setDeafened = vi.fn(() => Promise.resolve());
   const session = new CallSession(client, { createTransport: () => transport });
   await session.join('!room:example.org', { microphone: true, camera: false });
   emitTransportState({ ...idleTransportState(), connection: 'connected', microphoneEnabled: true });
@@ -971,6 +985,7 @@ test('unmuting while deafened undeafens', async () => {
   await session.setMicrophoneEnabled(true);
 
   expect(session.deafened).toBe(false);
+  expect(transport.setDeafened).toHaveBeenLastCalledWith(false);
 });
 
 test.each(['leave', 'disconnect', 'signaling failure'] as const)(

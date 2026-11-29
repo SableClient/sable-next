@@ -119,6 +119,7 @@ export async function createNativeTransport(
   let unlisten: (() => void) | undefined;
   const queuedKeys: CallEncryptionKey[] = [];
   let connected = false;
+  let deafened = false;
   let disposed = false;
   let backends: CallBackendGrant[] = [];
   let publisherId: string | undefined;
@@ -267,6 +268,14 @@ export async function createNativeTransport(
       const pending = queuedKeys.splice(0, queuedKeys.length);
       for (const key of pending) await pushKey(key);
 
+      if (deafened) {
+        try {
+          adopt(await plugin.setNativeCallDeafened({ callId, deafened }));
+        } catch (error) {
+          ignoreError(error);
+        }
+      }
+
       if (publisher) {
         backends = options.backends ?? [];
         publisherId = options.publisherId;
@@ -303,6 +312,11 @@ export async function createNativeTransport(
     setParticipantVolume: async (identity, volume, screen = false) => {
       const request = { callId, identity, volume, screenShare: screen };
       adopt(await plugin.setNativeCallParticipantVolume(request));
+    },
+    setDeafened: async (next) => {
+      deafened = next;
+      if (!connected) return;
+      adopt(await plugin.setNativeCallDeafened({ callId, deafened }));
     },
     setEncryptionKey: async (key) => {
       if (!connected) {

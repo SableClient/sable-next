@@ -569,6 +569,7 @@ export class CallSession {
     this.microphoneEnabled = enabled;
     if (enabled && this.deafened) {
       this.deafened = false;
+      void this.#media?.setDeafened?.(false).catch(ignoreError);
     }
     setPreference('callMicrophoneMuted', !enabled);
     await this.#setMicrophone(this.#canTransmit());
@@ -667,6 +668,7 @@ export class CallSession {
     this.#clearTalking();
     this.deafened = deafened;
     if (!this.#media) return;
+    void this.#media.setDeafened?.(deafened).catch(ignoreError);
     this.#cue(deafened ? 'deafen_on' : 'deafen_off');
     if (this.microphoneEnabled) void this.#setMicrophone(this.#canTransmit());
   }

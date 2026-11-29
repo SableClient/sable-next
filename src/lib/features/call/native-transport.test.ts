@@ -38,6 +38,7 @@ const plugin = {
   setNativeCallParticipantVolume: vi.fn(() => Promise.resolve(snapshot(9))),
   disconnectNativeCall: vi.fn(() => Promise.resolve(snapshot(10))),
   reconcileNativeCallBackends: vi.fn(() => Promise.resolve(snapshot(11))),
+  setNativeCallDeafened: vi.fn(() => Promise.resolve(snapshot(12))),
 };
 
 const platform = vi.hoisted(() => ({ android: true }));
@@ -379,4 +380,22 @@ test('the native transport reports who is speaking', async () => {
 
   expect(transport?.getState().self?.speaking).toBe(true);
   expect(transport?.getState().participants.map(({ speaking }) => speaking)).toEqual([true, false]);
+});
+
+test('deafening stops receiving audio natively, also when asked before connecting', async () => {
+  const transport = await createNativeTransport('7', 'self');
+  await transport?.setDeafened?.(true);
+  expect(plugin.setNativeCallDeafened).not.toHaveBeenCalled();
+
+  await transport?.connect({
+    url: 'wss://sfu.example.org',
+    token: 'jwt',
+    microphoneEnabled: true,
+    cameraEnabled: false,
+    encryptionKeys: [],
+  });
+  expect(plugin.setNativeCallDeafened).toHaveBeenLastCalledWith({ callId: '7', deafened: true });
+
+  await transport?.setDeafened?.(false);
+  expect(plugin.setNativeCallDeafened).toHaveBeenLastCalledWith({ callId: '7', deafened: false });
 });
