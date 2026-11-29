@@ -648,6 +648,7 @@ body {
       inset: 0 0 auto;
       pointer-events: none;
       position: fixed;
+      z-index: var(--layer-chrome);
     }
   }
 }
