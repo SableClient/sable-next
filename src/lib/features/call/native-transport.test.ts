@@ -14,7 +14,9 @@ const snapshot = (revision: number, overrides: Partial<NativeCallSnapshot> = {})
 });
 
 const plugin = {
-  listenNativeCallSnapshot: vi.fn(() => Promise.resolve(() => undefined)),
+  listenNativeCallSnapshot: vi.fn((_handler: (snapshot: NativeCallSnapshot) => void) =>
+    Promise.resolve(() => undefined)
+  ),
   connectNativeCall: vi.fn(() => Promise.resolve(snapshot(1))),
   setNativeCallCameraEnabled: vi.fn(() => Promise.resolve(snapshot(2, { cameraEnabled: true }))),
   setNativeCallLocalVideoOverlay: vi.fn(() =>
@@ -261,5 +263,52 @@ test('a backend that stays disconnected is reported unreachable and retried', as
   await transport?.disconnect();
   await vi.advanceTimersByTimeAsync(60_000);
   expect(plugin.reconcileNativeCallBackends).toHaveBeenCalledTimes(2);
+  vi.useRealTimers();
+});
+
+test('a subscriber backend that drops mid-call is reported unreachable and retried', async () => {
+  vi.useFakeTimers();
+  let emit: (snapshot: NativeCallSnapshot) => void = () => {};
+  plugin.listenNativeCallSnapshot.mockImplementationOnce((handler) => {
+    emit = handler;
+    return Promise.resolve(() => undefined);
+  });
+  plugin.reconcileNativeCallBackends.mockClear();
+  plugin.reconcileNativeCallBackends.mockImplementation(() =>
+    Promise.resolve(snapshot(40, { subscriberBackends: ['other'] }))
+  );
+  const transport = await createNativeTransport('7', 'self');
+  await transport?.connect({
+    url: 'wss://own.example.org',
+    token: 'jwt',
+    microphoneEnabled: true,
+    cameraEnabled: false,
+    encryptionKeys: [],
+    publisherId: 'own',
+    backends: [
+      { id: 'own', url: 'wss://own.example.org', jwt: 'own-jwt', identity: 'self' },
+      { id: 'other', url: 'wss://other.example.org', jwt: 'other-jwt', identity: 'self' },
+    ],
+  });
+  expect(plugin.reconcileNativeCallBackends).toHaveBeenCalledTimes(1);
+
+  emit(snapshot(41, { subscriberBackends: [] }));
+  expect(transport?.getState().unreachableBackends).toEqual(['other']);
+
+  plugin.reconcileNativeCallBackends.mockImplementation(() =>
+    Promise.resolve(snapshot(42, { subscriberBackends: ['other'] }))
+  );
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(plugin.reconcileNativeCallBackends).toHaveBeenCalledTimes(2);
+  expect(transport?.getState().unreachableBackends).toBeUndefined();
+
+  emit(snapshot(43, { subscriberBackends: [] }));
+  plugin.reconcileNativeCallBackends.mockImplementation(() =>
+    Promise.resolve(snapshot(44, { subscriberBackends: ['other'] }))
+  );
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(plugin.reconcileNativeCallBackends).toHaveBeenCalledTimes(3);
+
+  await transport?.disconnect();
   vi.useRealTimers();
 });

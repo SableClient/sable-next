@@ -135,9 +135,13 @@ export async function createNativeTransport(
     if (snapshot.revision <= revision) return;
     revision = snapshot.revision;
     latest = snapshot;
+    const previous = subscribed;
     subscribed = snapshot.subscriberBackends ?? [];
-    unreachable = unreachable.filter((id) => !subscribed.includes(id));
+    const dropped = missing().filter((id) => previous.includes(id) && !unreachable.includes(id));
+    unreachable = [...unreachable.filter((id) => !subscribed.includes(id)), ...dropped];
+    if (unreachable.length === 0) retryDelay = RETRY_FIRST_MS;
     publish();
+    if (dropped.length > 0) scheduleRetry();
   };
 
   const missing = (): string[] =>
