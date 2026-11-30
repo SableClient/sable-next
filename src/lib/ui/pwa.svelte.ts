@@ -1,3 +1,8 @@
+
+export function setPWAThemeColor(string: color) {
+  document.querySelector('meta[name="theme-color"]').setAttribute('content', '#000000');
+}
+
 export function useWindowControlsOverlay() {
   let active = $state(false);
 
