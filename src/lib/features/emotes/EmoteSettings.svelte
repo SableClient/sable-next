@@ -304,14 +304,21 @@
     align-items: center;
     color: var(--surface-var-on-container);
     display: flex;
+    flex-wrap: wrap;
     font-size: var(--font-size-small);
     gap: var(--space-200);
     justify-content: space-between;
     padding: var(--space-200) var(--space-400) 0;
   }
 
+  .room-heading > span {
+    flex: 1 1 10rem;
+    min-width: 0;
+  }
+
   .room-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-200);
   }
 

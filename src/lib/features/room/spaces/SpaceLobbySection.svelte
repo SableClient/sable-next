@@ -535,6 +535,7 @@
   .section-header {
     align-items: center;
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-200);
     padding: 0 var(--space-200);
   }
@@ -547,7 +548,7 @@
     color: inherit;
     cursor: pointer;
     display: flex;
-    flex: 1;
+    flex: 1 1 10rem;
     font: inherit;
     gap: var(--space-300);
     min-width: 0;

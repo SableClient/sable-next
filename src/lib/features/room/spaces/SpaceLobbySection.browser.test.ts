@@ -70,3 +70,29 @@ test('a long join label moves under the room name instead of squeezing it', asyn
     await setLanguage('en');
   }
 });
+
+test('a long subspace join label moves under the subspace name instead of squeezing it', async () => {
+  await setLanguage('uk');
+  await page.viewport(360, 800);
+  const [section] = buildHierarchySections(
+    [
+      space('!root:example.org', 'public', ['!sub:example.org']),
+      space('!sub:example.org', 'knock', [], 'Linux gaming'),
+    ],
+    '!root:example.org',
+    { joined: [], keepEmpty: ['!sub:example.org'] }
+  );
+
+  try {
+    await render(SpaceLobbySection, sectionProps(section, []));
+
+    const header = document.querySelector('.section-header');
+    const name = document.querySelector('.section-header .section-name');
+    if (!header || !name) throw new Error('Expected a subspace header');
+    expect(header.querySelector('.section-join')).not.toBeNull();
+    expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
+    expect(name.getBoundingClientRect().width).toBeGreaterThan(80);
+  } finally {
+    await setLanguage('en');
+  }
+});

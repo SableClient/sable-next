@@ -48,6 +48,7 @@
     border-radius: var(--radius-inner);
     color: var(--crit-on-container);
     display: flex;
+    flex-wrap: wrap;
     font-size: var(--font-size-small);
     gap: var(--space-200);
     margin: var(--space-100) var(--space-100) 0;
@@ -66,7 +67,7 @@
   }
 
   .composer-error-text {
-    flex: 1;
+    flex: 1 1 10rem;
     margin: 0;
     min-width: 0;
     overflow-wrap: anywhere;

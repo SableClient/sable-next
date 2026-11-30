@@ -69,6 +69,7 @@
     border-radius: var(--radius);
     box-shadow: var(--shadow-e300);
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-300);
     min-width: 0;
     padding: var(--space-200) var(--space-200) var(--space-200) var(--space-300);
@@ -88,7 +89,7 @@
   }
 
   .toast span {
-    flex: 1;
+    flex: 1 1 10rem;
     min-width: 0;
     overflow-wrap: anywhere;
   }

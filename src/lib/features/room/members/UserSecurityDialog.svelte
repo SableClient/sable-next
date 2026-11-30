@@ -301,18 +301,20 @@
   .security-devices li {
     border: var(--border-width) solid var(--surface-container-line);
     border-radius: var(--radii-300);
+    flex-wrap: wrap;
     padding: var(--space-300);
   }
 
   .security-device-name {
     display: grid;
+    flex: 1 1 10rem;
     min-width: 0;
   }
 
   .security-device-actions {
     align-items: center;
     display: flex;
-    flex-shrink: 0;
+    flex-wrap: wrap;
     gap: var(--space-200);
   }
 
