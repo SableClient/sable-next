@@ -75,7 +75,9 @@ export function useWindowControlsOverlay() {
     };
 
     mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
+    return () => {
+      mq.removeEventListener('change', onChange);
+    };
   });
 
   return {
