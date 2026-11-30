@@ -33,7 +33,10 @@ function syncThemeColor(): void {
 
   const color = overlayActive ? containerBackground() : null;
   for (const meta of metas) {
-    const next = color ?? defaults?.get(metaKey(meta)) ?? (meta.media.includes('light') ? LIGHT_THEME_COLOR : DARK_THEME_COLOR);
+    const next =
+      color ??
+      defaults?.get(metaKey(meta)) ??
+      (meta.media.includes('light') ? LIGHT_THEME_COLOR : DARK_THEME_COLOR);
     if (meta.content !== next) meta.content = next;
   }
 }
