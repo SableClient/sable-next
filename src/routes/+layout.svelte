@@ -74,7 +74,7 @@
   let serverAuthenticated = $state(!serverMode);
   let mounted = $state(false);
   provideCoreClient(core);
-  let titlebar = $derived(titleBarKind(preferences.useCustomTitleBar));
+  let titleBar = $derived(titleBarKind(preferences.useCustomTitleBar));
 
   onMount(watchThemeFiles);
 
@@ -185,7 +185,7 @@
   });
 
   $effect(() => {
-    document.documentElement.dataset.clientDecorations = titlebar ?? 'off';
+    document.documentElement.dataset.clientDecorations = titleBar ?? 'off';
 
     void applyDesktopWindowSettings({
       closeToTray: preferences.closeToTray,
@@ -281,8 +281,8 @@
 <!-- Icons ride along with a labelled control, so `role="img"` would only add a
      nameless node to the tree. -->
 <IconContext values={{ 'aria-hidden': true }}>
-  {#if titlebar}
-    <TitleBar kind={titlebar} />
+  {#if titleBar}
+    <TitleBar kind={titleBar} />
   {/if}
 
   <TooltipProvider>
