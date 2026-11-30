@@ -14,8 +14,12 @@ export interface DesktopWindowState {
   trayAvailable: boolean;
 }
 
+function isPWA(): boolean {
+  return true;
+}
+
 export function supportsCustomTitleBar(): boolean {
-  return isElectron();
+  return isElectron() || isPWA();
 }
 
 function desktopOs(): 'macos' | 'windows' | 'linux' | null {
