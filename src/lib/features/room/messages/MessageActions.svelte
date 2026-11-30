@@ -123,9 +123,13 @@
   let menuRows = $derived(expanded ? inlineRows.slice(inlineCount) : rows);
 
   function measure(node: HTMLElement) {
-    const container = node.offsetParent;
-    if (!container) return;
+    let container: Element | null = null;
     const observer = new ResizeObserver(() => {
+      if (!container) {
+        container = node.offsetParent;
+        if (!container) return;
+        observer.observe(container);
+      }
       if (container.clientWidth === 0) return;
       const style = getComputedStyle(node);
       const gap = parseFloat(style.columnGap);
@@ -139,7 +143,7 @@
       buttonCost = (button ? parseFloat(getComputedStyle(button).inlineSize) : 0) + gap;
       dividerCost = border + gap;
     });
-    observer.observe(container);
+    observer.observe(node);
     return () => observer.disconnect();
   }
 </script>

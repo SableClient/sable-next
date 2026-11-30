@@ -1619,6 +1619,26 @@ test('scrolling reuses media width until the column resizes', async () => {
   expect(width).toHaveBeenCalledOnce();
 });
 
+test('a render that swaps the media column leaves its width to the observer', async () => {
+  const roomTimeline = timeline();
+  roomTimeline.items = liveItems(100);
+  const { element } = await mountLive(roomTimeline);
+  const first = element.querySelector('.message-main');
+  const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get');
+
+  for (let index = 0; index < 6 && element.querySelector('.message-main') === first; index++) {
+    element.scrollTop = 0;
+    element.dispatchEvent(new Event('scroll'));
+    await flushed();
+    await runAnimationFrames();
+  }
+
+  expect(element.querySelector('.message-main')).not.toBe(first);
+  expect(width.mock.contexts.filter((node) => (node as Element).matches('.message-main'))).toEqual(
+    []
+  );
+});
+
 test('a backward pagination keeps its loading pill between pages, then fades it away', async () => {
   const roomTimeline = timeline();
   roomTimeline.items = liveItems(20);

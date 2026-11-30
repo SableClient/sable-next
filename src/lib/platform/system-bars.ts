@@ -96,6 +96,7 @@ export function startSystemBarSync(): () => void {
   if (!isTauri() || osType() !== 'android') return () => {};
 
   let frame = 0;
+  let afterFrame = 0;
   let timer = 0;
   let sampledAt = 0;
   let lastTop = '';
@@ -103,7 +104,7 @@ export function startSystemBarSync(): () => void {
   let lastBackground = '';
 
   const sample = (): void => {
-    frame = 0;
+    afterFrame = 0;
     sampledAt = performance.now();
     const x = Math.round(window.innerWidth / 2);
     lastTop = syncEdge('set_status_bar_light', readSurfaceColor(x, 1), lastTop);
@@ -113,8 +114,11 @@ export function startSystemBarSync(): () => void {
   };
 
   const runSample = (): void => {
-    if (frame) return;
-    frame = requestAnimationFrame(sample);
+    if (frame || afterFrame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      afterFrame = window.setTimeout(sample, 0);
+    });
   };
   const schedule = (): void => {
     if (performance.now() - sampledAt >= SAMPLE_INTERVAL_MS) runSample();
@@ -135,6 +139,7 @@ export function startSystemBarSync(): () => void {
 
   return () => {
     window.clearTimeout(timer);
+    window.clearTimeout(afterFrame);
     if (frame) cancelAnimationFrame(frame);
     observer.disconnect();
     stopResize();

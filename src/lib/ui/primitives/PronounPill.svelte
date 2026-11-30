@@ -38,41 +38,48 @@
 
   let container = $state<HTMLElement>();
   let sizer = $state<HTMLElement>();
-  let probe = $state<HTMLElement>();
-  let fitted = $state(Number.POSITIVE_INFINITY);
+  const pillWidths = $state<(number | undefined)[]>([]);
+  let probeWidth = $state<number>();
+  let room = $state.raw<{ width: number; gap: number }>();
 
+  let fitted = $derived.by(() => {
+    if (showAll || !room || probeWidth === undefined) return Number.POSITIVE_INFINITY;
+    const widths: number[] = [];
+    for (let index = 0; index < splitPronouns.visible.length; index++) {
+      const width = pillWidths[index];
+      if (width === undefined) return Number.POSITIVE_INFINITY;
+      widths.push(width);
+    }
+    return fittingPillCount(
+      widths,
+      probeWidth,
+      room.gap,
+      room.width,
+      splitPronouns.overflow.length > 0
+    );
+  });
   let total = $derived(splitPronouns.visible.length + splitPronouns.overflow.length);
   let shown = $derived(Math.min(fitted, splitPronouns.visible.length));
   let hidden = $derived([...splitPronouns.visible.slice(shown), ...splitPronouns.overflow]);
   let probeLabel = $derived(i18n.t('timeline.morePronouns', { count: total }));
 
-  function measure() {
-    if (!container || !sizer || !probe) return;
-    const widths = Array.from(sizer.children, (pill) => pill.getBoundingClientRect().width);
+  type Box = ResizeObserverSize[] | null | undefined;
+
+  function inlineSize(box: Box): number {
+    return box?.[0]?.inlineSize ?? 0;
+  }
+
+  function measureRoom(box: Box): void {
+    if (!container) return;
     const pulledIn = Math.min(
       0,
       Number.parseFloat(getComputedStyle(container).marginInlineStart) || 0
     );
-    fitted = fittingPillCount(
-      widths,
-      probe.getBoundingClientRect().width,
-      Number.parseFloat(getComputedStyle(sizer).columnGap) || 0,
-      container.getBoundingClientRect().width + pulledIn + 0.5,
-      splitPronouns.overflow.length > 0
-    );
-  }
-
-  $effect(() => {
-    if (!container || !sizer || !probe) return;
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(container);
-    observer.observe(sizer);
-    observer.observe(probe);
-    return () => {
-      observer.disconnect();
+    room = {
+      width: inlineSize(box) + pulledIn + 0.5,
+      gap: sizer ? Number.parseFloat(getComputedStyle(sizer).columnGap) || 0 : 0,
     };
-  });
+  }
 </script>
 
 {#if splitPronouns.visible.length > 0}
@@ -80,6 +87,7 @@
     {...rest}
     class={['pronoun-pill-container', { empty: shown === 0, all: showAll }, className]}
     bind:this={container}
+    bind:borderBoxSize={null, measureRoom}
   >
     {#if !showAll}
       <span class="pronoun-pill-sizer" aria-hidden="true" bind:this={sizer}>
@@ -88,14 +96,15 @@
             class="pronoun-pill"
             lang={pronoun.language ?? undefined}
             data-text={pronoun.summary}
+            bind:borderBoxSize={null, (box) => (pillWidths[index] = inlineSize(box))}
           ></span>
         {/each}
       </span>
       <span
         class="pronoun-pill pronoun-pill-probe"
         aria-hidden="true"
-        bind:this={probe}
         data-text={probeLabel}
+        bind:borderBoxSize={null, (box) => (probeWidth = inlineSize(box))}
       ></span>
     {/if}
     <span class="pronoun-pill-row">

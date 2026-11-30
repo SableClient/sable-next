@@ -5,6 +5,7 @@ import { tick } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { preferences } from '#lib/settings/preferences.svelte.js';
+import { fakeResizeObserver } from '#lib/test-support/resize-observer.js';
 
 import PronounPill from './PronounPill.svelte';
 
@@ -15,35 +16,25 @@ const pronouns = [
   { summary: 'they/them', language: null },
 ];
 
+const observer = fakeResizeObserver();
 let containerWidth = 0;
-let resizeCallbacks: (() => void)[] = [];
+
+function widthOf(target: Element): number {
+  if (target.classList.contains('pronoun-pill-container')) return containerWidth;
+  return ((target as HTMLElement).dataset.text?.length ?? 0) * PILL_WIDTH_PER_CHAR;
+}
+
+async function resize() {
+  observer.resize((target) => ({ width: widthOf(target), height: 16 }));
+  await tick();
+}
 
 beforeEach(() => {
   containerWidth = 0;
-  resizeCallbacks = [];
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      constructor(callback: () => void) {
-        resizeCallbacks.push(callback);
-      }
-      observe() {}
-      disconnect() {}
-    }
-  );
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
-    this: HTMLElement
-  ) {
-    const width = this.classList.contains('pronoun-pill-container')
-      ? containerWidth
-      : (this.dataset.text?.length ?? 0) * PILL_WIDTH_PER_CHAR;
-    return { width } as DOMRect;
-  });
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.unstubAllGlobals();
   preferences.pronounPillLimit = '3';
 });
 
@@ -51,6 +42,7 @@ async function renderFitted(width: number) {
   containerWidth = width;
   const view = render(PronounPill, { pronouns, pillClass: 'test-pill' });
   await tick();
+  await resize();
   return view;
 }
 
@@ -87,18 +79,19 @@ test('re-fits when the available width changes', async () => {
   expect(shown(container)).toHaveLength(3);
 
   containerWidth = 100;
-  resizeCallbacks.forEach((callback) => {
-    callback();
-  });
-  await tick();
+  await resize();
   expect(shown(container)).toEqual(['he/him', '+2']);
 
   containerWidth = 300;
-  resizeCallbacks.forEach((callback) => {
-    callback();
-  });
-  await tick();
+  await resize();
   expect(shown(container)).toEqual(['he/him', 'she/her', 'they/them']);
+});
+
+test('fits from observed sizes without forcing a layout', async () => {
+  const read = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect');
+  const { container } = await renderFitted(200);
+  expect(shown(container)).toEqual(['he/him', 'she/her', '+1']);
+  expect(read).not.toHaveBeenCalled();
 });
 
 test('always adds a +N pill for pronouns beyond the configured limit', async () => {
