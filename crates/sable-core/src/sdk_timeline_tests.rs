@@ -6274,3 +6274,56 @@ fn room_row(
         &crate::nicknames::Nicknames::default(),
     )
 }
+
+#[tokio::test]
+async fn a_reply_to_a_missing_event_is_fetched_once() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room_id = room_id!("!missing-reply:example.org");
+    let factory = EventFactory::new().room(room_id).sender(User::Alice);
+    server.mock_room_state_encryption().plain().mount().await;
+    server
+        .sync_room(
+            &client,
+            JoinedRoomBuilder::new(room_id).add_timeline_event(
+                factory
+                    .text_msg("nice")
+                    .reply_to(event_id!("$gone"))
+                    .event_id(event_id!("$reply")),
+            ),
+        )
+        .await;
+    Mock::given(method("GET"))
+        .and(path_regex("/event/.*gone$"))
+        .respond_with(
+            ResponseTemplate::new(404)
+                .set_body_json(json!({"errcode": "M_NOT_FOUND", "error": "gone"})),
+        )
+        .mount(server.server())
+        .await;
+    let core = core_for(&server, client).await;
+    let session = core.signed_in().unwrap();
+
+    for _ in 0..2 {
+        session
+            .fetch_event_details(
+                &room_id.to_owned(),
+                &event_id!("$reply").to_owned(),
+                None,
+                None,
+            )
+            .await
+            .unwrap();
+        session.state().timelines.lock().clear();
+    }
+
+    let fetches = server
+        .server()
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|request| request.url.path().ends_with("gone"))
+        .count();
+    assert_eq!(fetches, 1);
+}

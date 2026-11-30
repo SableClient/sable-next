@@ -22,7 +22,8 @@ use matrix_sdk_ui::eyeball_im::VectorDiff;
 use matrix_sdk_ui::room_list_service::RoomListItem;
 use matrix_sdk_ui::room_list_service::filters::new_filter_non_left;
 use matrix_sdk_ui::timeline::{
-    Error as TimelineError, EventSendState, EventTimelineItem, SendTarget, Timeline, TimelineItem,
+    Error as TimelineError, EventSendState, EventTimelineItem, SendTarget, Timeline,
+    TimelineDetails, TimelineItem, TimelineItemContent,
 };
 use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 use tokio::sync::{broadcast, mpsc, watch};
@@ -1156,6 +1157,20 @@ impl SignedIn {
         let timeline = self
             .subscribed_timeline(room_id, thread_root, subscription)
             .await?;
+        let reply = timeline
+            .item_by_event_id(event_id)
+            .await
+            .and_then(|item| replied_to(item.content()));
+        if let Some((id, gone)) = &reply
+            && (*gone
+                || self
+                    .state()
+                    .gone_replies
+                    .lock()
+                    .contains(&(room_id.clone(), id.clone())))
+        {
+            return Ok(());
+        }
         let fetched = timeline.fetch_details_for_event(event_id).await;
         if let Err(TimelineError::EventNotInTimeline(_)) = fetched {
             tracing::debug!(
@@ -1164,10 +1179,25 @@ impl SignedIn {
             );
             return Err(RpcCode::Unavailable.into());
         }
-        let unresolved = timeline
+        let (now_gone, unresolved) = timeline
             .item_by_event_id(event_id)
             .await
-            .and_then(|item| view::reply_without_body(item.content()));
+            .map(|item| {
+                (
+                    replied_to(item.content()).is_some_and(|(_, gone)| gone),
+                    view::reply_without_body(item.content()),
+                )
+            })
+            .unwrap_or_default();
+        if let Some((id, _)) = reply
+            && now_gone
+        {
+            self.state()
+                .gone_replies
+                .lock()
+                .insert((room_id.clone(), id));
+            return Ok(());
+        }
         if let Some(replied) = unresolved {
             self.fill_reply(room_id, &replied).await;
         }
@@ -1484,4 +1514,11 @@ impl Core {
             self.nicknames(),
         )))
     }
+}
+
+fn replied_to(content: &TimelineItemContent) -> Option<(OwnedEventId, bool)> {
+    let reply = content.as_msglike()?.in_reply_to.as_ref()?;
+    let gone =
+        matches!(&reply.event, TimelineDetails::Error(error) if crate::media::is_not_found(error));
+    Some((reply.event_id.clone(), gone))
 }
