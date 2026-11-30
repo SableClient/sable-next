@@ -16,7 +16,9 @@
 
 <script lang="ts">
   import { tick, type Snippet } from 'svelte';
+  import { SvelteMap } from 'svelte/reactivity';
   import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
+  import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon';
 
   import { i18n } from '#lib/i18n.js';
   import Button from '#lib/ui/primitives/Button.svelte';
@@ -36,6 +38,7 @@
     placeholder: string;
     loading?: boolean;
     detailLoading?: boolean;
+    startCollapsed?: boolean;
     onSelect: (id: string) => void;
     onBack: () => void;
     toolbar?: Snippet;
@@ -54,6 +57,7 @@
     placeholder,
     loading = false,
     detailLoading = false,
+    startCollapsed = false,
     onSelect,
     onBack,
     toolbar,
@@ -65,6 +69,8 @@
   let listPane = $state<HTMLElement | null>(null);
   let detailHead = $state<HTMLElement | null>(null);
   let lastOpened: string | null = null;
+  const toggled = new SvelteMap<string, boolean>();
+  let filtering = $derived(query.trim() !== '');
   let shown: string | null | undefined = undefined;
   /** Matches the container query that puts both panes side by side. */
   const TWO_PANE_REM = 44;
@@ -106,25 +112,42 @@
         <div class="list-frame">
           <div class="list" role="group" aria-label={label} {@attach scrollHint}>
             {#each groups as group (group.id)}
+              {@const open =
+                toggled.get(group.id) ??
+                (!startCollapsed || filtering || group.items.some((item) => item.id === selected))}
               <section>
-                <h4 class="group">{group.label}</h4>
-                <ul>
-                  {#each group.items as item (item.id)}
-                    <li>
-                      <button
-                        type="button"
-                        class={['item', { muted: item.muted }]}
-                        title={item.title ?? item.label}
-                        data-explorer-item={item.id}
-                        aria-pressed={selected === item.id}
-                        onclick={() => onSelect(item.id)}
-                      >
-                        <span class="item-label">{item.label}</span>
-                        {#if item.hint}<span class="item-hint">{item.hint}</span>{/if}
-                      </button>
-                    </li>
-                  {/each}
-                </ul>
+                <h4 class="group">
+                  <button
+                    type="button"
+                    class="group-toggle"
+                    aria-expanded={open}
+                    onclick={() => toggled.set(group.id, !open)}
+                  >
+                    <span class="group-label">{group.label}</span>
+                    <span class={['caret', { closed: !open }]} aria-hidden="true"
+                      ><CaretDownIcon /></span
+                    >
+                  </button>
+                </h4>
+                {#if open}
+                  <ul>
+                    {#each group.items as item (item.id)}
+                      <li>
+                        <button
+                          type="button"
+                          class={['item', { muted: item.muted }]}
+                          title={item.title ?? item.label}
+                          data-explorer-item={item.id}
+                          aria-pressed={selected === item.id}
+                          onclick={() => onSelect(item.id)}
+                        >
+                          <span class="item-label">{item.label}</span>
+                          {#if item.hint}<span class="item-hint">{item.hint}</span>{/if}
+                        </button>
+                      </li>
+                    {/each}
+                  </ul>
+                {/if}
               </section>
             {/each}
           </div>
@@ -203,12 +226,54 @@
     font-size: var(--font-size-small);
     font-weight: var(--font-weight-medium);
     margin: 0;
-    overflow: hidden;
-    padding: var(--space-150) var(--space-300) var(--space-100);
     position: sticky;
-    text-overflow: ellipsis;
     top: 0;
+  }
+
+  .group-toggle {
+    align-items: center;
+    background: none;
+    border: 0;
+    border-radius: var(--radius-inner);
+    color: inherit;
+    cursor: pointer;
+    display: flex;
+    font: inherit;
+    gap: var(--space-200);
+    padding: var(--space-150) var(--space-300) var(--space-100);
+    text-align: start;
+    width: 100%;
+  }
+
+  .group-toggle:hover {
+    background: var(--surface-container-hover);
+  }
+
+  .group-toggle:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring);
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+
+  .group-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .caret {
+    display: inline-flex;
+  }
+
+  .caret.closed {
+    transform: rotate(-90deg);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .caret {
+      transition: transform var(--duration-fast) var(--ease-smooth-out);
+    }
   }
 
   .item {
