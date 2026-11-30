@@ -94,7 +94,7 @@
     background: var(--bg-container);
     border-bottom: var(--border-width) solid var(--bg-container-line);
     display: flex;
-    height: var(--titlebar-height);
+    height: calc(var(--titlebar-height) + var(--border-width));
     inset: 0 0 auto;
     pointer-events: auto;
     position: fixed;
