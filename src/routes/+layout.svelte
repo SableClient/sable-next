@@ -288,7 +288,6 @@
   {#if titleBar}
     <TitleBar kind={titleBar} />
   {/if}
-  <TitleBar kind={"desktop"} />
 
 
   <TooltipProvider>
