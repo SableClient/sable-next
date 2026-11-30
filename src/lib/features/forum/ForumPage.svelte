@@ -26,6 +26,7 @@
   } from '#lib/features/room/timeline/pinned-events.svelte.js';
   import {
     backToRoomList,
+    leaveRoomView,
     searchInRoom,
     trackRoomEntry,
   } from '#lib/features/room/room-navigation.js';
@@ -40,6 +41,10 @@
   import { usePersonaStore } from '#lib/personas/personas.svelte.js';
   import { findRoomByPathId, useRoomList } from '#lib/rooms/room-list.svelte.js';
   import RoomBannerStrip from '#lib/features/room/RoomBannerStrip.svelte';
+  import LeaveRoomDialog from '#lib/features/room/LeaveRoomDialog.svelte';
+  import RoomRulesBanner from '#lib/features/room/RoomRulesBanner.svelte';
+  import RoomRulesDialog from '#lib/features/room/RoomRulesDialog.svelte';
+  import { RoomRules, provideRoomRulesOpener } from '#lib/features/room/room-rules.svelte.js';
   import { copyRoomLink } from '#lib/rooms/permalink.js';
   import { RoomMemberLoader } from '#lib/rooms/room-members.svelte.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
@@ -78,6 +83,10 @@
   const memberLoader = new RoomMemberLoader();
   const pinnedEvents = new PinnedEvents(core.rpc.timeline);
   providePinnedEvents(pinnedEvents);
+  const rules = new RoomRules(core.rpc);
+  provideRoomRulesOpener(() => {
+    if (rules.view) rules.open = true;
+  });
   const mediaPreviews = provideRoomMediaPreviews(
     new RoomMediaPreviews(() => resolvedRoom?.join_rule ?? null)
   );
@@ -119,7 +128,15 @@
   let composing = $state(false);
   let composeArea = $state<HTMLElement>();
   let threads = $derived(sortThreads(filterThreads(forumThreads.threads, query), view.sort));
-  let canPost = $derived(permissions?.can_post ?? true);
+  let canPost = $derived(!rules.blocking && (permissions?.can_post ?? true));
+  let canReact = $derived(!rules.blocking && (permissions?.can_react ?? true));
+  let leaveOpen = $state(false);
+  let rulesSourceName = $derived.by(() => {
+    const source = rules.shown?.source_room_id;
+    if (!source || source === resolvedRoomId) return null;
+    return roomList.byId(source)?.name ?? source;
+  });
+  let online = $derived(core.sync?.state === 'live');
 
   const conversation = new Conversation({
     core,
@@ -169,6 +186,18 @@
 
   $effect(() => {
     void pinnedEvents.load(resolvedRoomId);
+  });
+
+  $effect(() => {
+    const target = resolvedRoomId;
+    void rules.load(target);
+    return core.subscribeEvents((event) => {
+      if (event.type === 'room_rules_changed') void rules.load(target);
+    });
+  });
+
+  $effect(() => {
+    if (online) rules.retry();
   });
 
   $effect(() => {
@@ -331,11 +360,11 @@
   const threadCallbacks: ForumThreadCallbacks = {
     onOpen: openThread,
     get onEdit() {
-      return permissions?.can_post === false ? undefined : editThread;
+      return canPost ? editThread : undefined;
     },
     onDelete: deleteThread,
     get onReact() {
-      return permissions?.can_react === false ? undefined : reactToPost;
+      return canReact ? reactToPost : undefined;
     },
     onCopyLink: copyEventLink,
     get onPin() {
@@ -474,6 +503,9 @@
         : undefined}
     />
     <RoomBannerStrip roomId={resolvedRoomId} />
+    {#if rules.blocking}
+      <RoomRulesBanner onView={() => (rules.open = true)} />
+    {/if}
     <div class="forum-content">
       <ForumToolbar
         bind:query
@@ -532,10 +564,10 @@
         rootMessage={forumThreads.roomTimeline.items.find((item) => item.event_id === threadRootId)}
         {roomName}
         members={memberLoader.members}
-        readOnly={permissions ? !permissions.can_post : false}
+        readOnly={!canPost}
         canRedactOwn={permissions?.can_redact_own ?? true}
         canRedactOthers={permissions?.can_redact_others ?? false}
-        canReact={permissions?.can_react ?? true}
+        {canReact}
         canPin={permissions?.can_pin ?? false}
         encrypted={resolvedRoom?.encrypted ?? null}
         onCopyLink={copyEventLink}
@@ -544,6 +576,23 @@
     {/key}
   {/if}
 </main>
+
+<RoomRulesDialog
+  {rules}
+  {roomName}
+  sourceName={rulesSourceName}
+  isSpace={false}
+  onLeave={() => (leaveOpen = true)}
+/>
+
+<LeaveRoomDialog
+  open={leaveOpen}
+  room={resolvedRoom ?? null}
+  onOpenChange={(open: boolean) => {
+    leaveOpen = open;
+  }}
+  onLeft={leaveRoomView}
+/>
 
 <style>
   .forum-page {
