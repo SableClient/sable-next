@@ -3696,6 +3696,7 @@
     "pollUndisclosed": "Hide results until the poll closes",
     "pollMaxSelection": "How many options may one person pick",
     "pollCreate": "Create poll",
+    "insertNewline": "New line",
     "voiceRecord": "Record a voice message",
     "voiceCancel": "Cancel recording",
     "voiceSend": "Stop and send",

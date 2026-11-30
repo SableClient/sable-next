@@ -39,7 +39,7 @@
   import { findRoomByPathId, useRoomList } from '#lib/rooms/room-list.svelte.js';
   import { pendingReport } from '#lib/features/feedback/report-problem.svelte.js';
   import { matrixLinkHost } from '#lib/rooms/matrix-link.js';
-  import { enterInsertsNewline } from '#lib/settings/enter-key.svelte.js';
+  import { enterInsertsNewline, touchEnterSends } from '#lib/settings/enter-key.svelte.js';
   import { preferences, setPreference } from '#lib/settings/preferences.svelte.js';
   import { SETTINGS_DEVICES_SECTION } from '#lib/settings/registry.js';
   import { showSettingsOver } from '#lib/features/settings/settings-navigation.js';
@@ -63,6 +63,7 @@
   import ComposerDoor from './ComposerDoor.svelte';
   import ComposerDropZone from './ComposerDropZone.svelte';
   import ComposerField from './ComposerField.svelte';
+  import ComposerNewlineButton from './ComposerNewlineButton.svelte';
   import ComposerSendButton from './ComposerSendButton.svelte';
   import PersonaPicker from './PersonaPicker.svelte';
   import PollComposer from './PollComposer.svelte';
@@ -1736,6 +1737,13 @@
               />
               {#if showVoice}
                 <ComposerVoiceButton onStart={startRecording} />
+              {/if}
+              {#if touchEnterSends()}
+                <ComposerNewlineButton
+                  onNewline={() => {
+                    editor.newline();
+                  }}
+                />
               {/if}
               <ComposerSendButton
                 {context}

@@ -16,3 +16,8 @@ export function enterInsertsNewline(): boolean {
   coarsePointer ??= new MediaQuery('(pointer: coarse)');
   return coarsePointer.current && !physicalKeyboard;
 }
+
+export function touchEnterSends(): boolean {
+  coarsePointer ??= new MediaQuery('(pointer: coarse)');
+  return preferences.enterForNewline === 'send' && coarsePointer.current && !physicalKeyboard;
+}

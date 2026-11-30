@@ -19,7 +19,7 @@ vi.mock('#lib/platform/keyboard.js', () => ({
   softwareKeyboardShown: () => keyboard.shown,
 }));
 
-import { enterInsertsNewline, noteKeyboardInput } from './enter-key.svelte.js';
+import { enterInsertsNewline, noteKeyboardInput, touchEnterSends } from './enter-key.svelte.js';
 import { preferences } from './preferences.svelte.js';
 
 const key = (code: string) => ({ code }) as KeyboardEvent;
@@ -64,3 +64,19 @@ test('a physical keyboard does not override the newline setting', () => {
   noteKeyboardInput(key('Enter'));
   expect(enterInsertsNewline()).toBe(true);
 });
+
+test.each([
+  ['send', true, '', true],
+  ['send', true, 'Enter', false],
+  ['send', false, '', false],
+  ['adaptive', true, '', false],
+  ['newline', true, '', false],
+] as const)(
+  '%s with a coarse pointer=%s after a %s key needs a newline button=%s',
+  (mode, coarse, code, expected) => {
+    pointer.coarse = coarse;
+    preferences.enterForNewline = mode;
+    noteKeyboardInput(key(code));
+    expect(touchEnterSends()).toBe(expected);
+  }
+);
