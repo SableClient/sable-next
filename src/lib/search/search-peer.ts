@@ -14,6 +14,7 @@ const CHUNK_BYTES = 16 * 1024;
 const NEGOTIATION_MS = 20_000;
 const IDLE_MS = 120_000;
 const START_INTERVAL_MS = 60_000;
+const TURN_RETRY_MS = 10 * 60_000;
 
 export interface SearchPeerCore {
   session: { account_id: string } | null;
@@ -248,15 +249,20 @@ function connectSearchPeers(
     void target.receive(event).catch(target.close);
   });
 
+  let serversExpire = 0;
+  const refreshServers = async (): Promise<void> => {
+    if (Date.now() < serversExpire) return;
+    const turn = await core.rpc.calls.turnServer().catch(() => null);
+    if (turn) servers = await iceServers(options.stunServers, () => Promise.resolve(turn));
+    serversExpire =
+      Date.now() +
+      (turn?.uris.length ? Math.max(START_INTERVAL_MS, turn.ttl_ms * 0.9) : TURN_RETRY_MS);
+  };
+
   const discover = (): void => {
     if (!allowed() || discovering) return;
     discovering = true;
-    void Promise.all([
-      iceServers(options.stunServers, () => core.rpc.calls.turnServer()).then((next) => {
-        servers = next;
-      }),
-      rpc.peerStart({}),
-    ])
+    void Promise.all([refreshServers(), rpc.peerStart({})])
       .catch((error: unknown) => {
         console.debug('[sable search] search sharing could not start', error);
       })

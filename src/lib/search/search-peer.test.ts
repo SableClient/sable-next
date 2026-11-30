@@ -50,7 +50,7 @@ class Peer extends EventTarget {
     return Promise.resolve();
   });
   close = vi.fn();
-  constructor() {
+  constructor(readonly config?: RTCConfiguration) {
     super();
     Peer.instances.push(this);
   }
@@ -252,6 +252,56 @@ test('the core is started at regular intervals', async () => {
   expect(core.rpc.search.peerStart).toHaveBeenCalledTimes(2);
   await vi.advanceTimersByTimeAsync(60_000);
   expect(core.rpc.search.peerStart).toHaveBeenCalledTimes(3);
+});
+
+test('turn credentials are reused until they expire', async () => {
+  vi.useFakeTimers();
+  core.rpc.calls.turnServer = vi.fn(() =>
+    Promise.resolve({ uris: ['turn:turn.test'], username: 'u', password: 'p', ttl_ms: 300_000 })
+  );
+  stop = watchSearchPeers(core, { stunServers: [] });
+  await vi.advanceTimersByTimeAsync(1000);
+  await vi.advanceTimersByTimeAsync(240_000);
+  expect(core.rpc.search.peerStart).toHaveBeenCalledTimes(5);
+  expect(core.rpc.calls.turnServer).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(core.rpc.calls.turnServer).toHaveBeenCalledTimes(2);
+});
+
+test('a server without turn is asked again only after a while', async () => {
+  vi.useFakeTimers();
+  stop = watchSearchPeers(core, { stunServers: [] });
+  await vi.advanceTimersByTimeAsync(1000);
+  await vi.advanceTimersByTimeAsync(540_000);
+  expect(core.rpc.calls.turnServer).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(core.rpc.calls.turnServer).toHaveBeenCalledTimes(2);
+});
+
+test('a failed turn request keeps the credentials already fetched', async () => {
+  vi.useFakeTimers();
+  const turn = { uris: ['turn:turn.test'], username: 'u', password: 'p', ttl_ms: 120_000 };
+  core.rpc.calls.turnServer = vi
+    .fn()
+    .mockResolvedValueOnce(turn)
+    .mockRejectedValueOnce(new Error('offline'));
+  stop = watchSearchPeers(core, { stunServers: ['stun:stun.test'] });
+  await vi.advanceTimersByTimeAsync(1000);
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(core.rpc.calls.turnServer).toHaveBeenCalledTimes(2);
+
+  listener({
+    type: 'rtc',
+    purpose: 'search_sharing',
+    session_id: 'test',
+    sender: true,
+    signal: { kind: 'open' },
+  });
+  expect(Peer.instances[0].config?.iceServers).toContainEqual({
+    urls: turn.uris,
+    username: 'u',
+    credential: 'p',
+  });
 });
 
 test('a hidden page stops starting the core until it is shown again', async () => {
