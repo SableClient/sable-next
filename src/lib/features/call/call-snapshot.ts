@@ -117,15 +117,3 @@ export async function collectCallSnapshot(session: CallSession) {
 }
 
 export type CallSnapshot = Awaited<ReturnType<typeof collectCallSnapshot>>;
-
-let held: CallSnapshot | undefined;
-
-export function holdCallSnapshot(snapshot: CallSnapshot): void {
-  held = snapshot;
-}
-
-export function takeCallSnapshot(): CallSnapshot | undefined {
-  const snapshot = held;
-  held = undefined;
-  return snapshot;
-}

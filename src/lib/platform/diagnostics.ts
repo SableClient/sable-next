@@ -92,6 +92,14 @@ export async function describePlatform(): Promise<string> {
   return webPlatformLabel(navigator.userAgent, await webArchitecture());
 }
 
+export function issueEnvironment(platform: string, homeserver = ''): string {
+  const userAgent = typeof navigator === 'undefined' ? 'unknown' : navigator.userAgent;
+  const version = `v${import.meta.env.VITE_APP_VERSION ?? 'dev'}`;
+  const lines = [`- OS: ${platform}`, `- Browser: ${userAgent}`, `- Sable: ${version}`];
+  if (homeserver) lines.push(`- Homeserver: ${homeserver}`);
+  return lines.join('\n');
+}
+
 const ISSUE_PLATFORMS: Record<string, string> = {
   linux: 'Linux',
   windows: 'Windows',

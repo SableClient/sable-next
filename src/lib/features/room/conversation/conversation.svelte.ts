@@ -10,7 +10,6 @@ import type {
 } from '#src/generated/protocol';
 
 import { goto } from '$app/navigation';
-import { resolve } from '$app/paths';
 import { embedServiceUrl } from '#lib/config/embed-service.js';
 import { runtimeConfig } from '#lib/config/runtime-config.js';
 import { t } from '#lib/i18n.js';
@@ -39,6 +38,7 @@ import {
   type SedEdit,
 } from '#lib/features/composer/sed-edit.js';
 import { runSlash, SlashError } from '#lib/features/composer/slash-commands.js';
+import { reportProblem } from '#lib/features/feedback/report-problem.svelte.js';
 import { knockPagePath } from '#lib/rooms/join-or-knock.js';
 import {
   gifFilename,
@@ -294,7 +294,7 @@ export class Conversation {
     }
     if (outcome.kind === 'bugReport') {
       this.context = null;
-      void goto(resolve('bugreport'));
+      void reportProblem();
       return;
     }
     if (outcome.kind === 'knock') {

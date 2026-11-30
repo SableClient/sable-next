@@ -7,9 +7,10 @@
 
   import { appName } from '#lib/deployment/brand.js';
   import { DEFAULT_APP_NAME } from '#lib/deployment/default-app-name.js';
-  import { donateUrl, sourceUrl } from '#lib/deployment/links.js';
+  import { donateUrl, reportTarget, sourceUrl } from '#lib/deployment/links.js';
   import { useCoreClient } from '#lib/core/context.js';
   import { restartSetup } from '#lib/features/auth/setup/setup-record.js';
+  import { reportProblem } from '#lib/features/feedback/report-problem.svelte.js';
   import { writeText } from '#lib/platform/local-json.js';
   import { i18n } from '#lib/i18n.js';
   import { desktopUpdate, installPendingUpdate } from '#lib/platform/desktop-update.svelte.js';
@@ -188,11 +189,13 @@
 
   <SettingsSection title={i18n.t('settings.aboutOptions')} headingId="about-options">
     <ul class="settings">
-      <SettingsRow id="report-issue" title={i18n.t('settings.aboutReportIssue')}>
-        <LinkButton href={resolve('bugreport')} size="small">
-          {i18n.t('settings.aboutReport')}
-        </LinkButton>
-      </SettingsRow>
+      {#if reportTarget()}
+        <SettingsRow id="report-issue" title={i18n.t('settings.aboutReportIssue')}>
+          <Button size="small" onclick={() => void reportProblem()}>
+            {i18n.t('settings.aboutReport')}
+          </Button>
+        </SettingsRow>
+      {/if}
       {#await dataDir then dir}
         {#if dir}
           <SettingsRow

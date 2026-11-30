@@ -3477,7 +3477,7 @@
     "detailsPlaceholder": "What were you doing when this happened?",
     "sendDetails": "Send details",
     "detailsThanks": "Thanks. Your details were added to the report.",
-    "reportIssue": "Report on the issue tracker",
+    "reportIssue": "Report a problem",
     "showStack": "Error details",
     "homeserverNotFound": "Unable to find a Matrix homeserver at this address.",
     "unsupportedSignIn": "This homeserver does not offer a sign-in method supported by {{appName}}.",
@@ -3517,35 +3517,6 @@
     "localNetworkBlocked": "Your browser is blocking {{appName}} from reaching {{host}} on your local network. Allow local network access for this site in the browser’s site settings.\nIn Firefox, add {{host}} to network.lna.skip-domains in about:config.",
     "actionFailed": "Could not complete that action. Try again.",
     "copyFailed": "Could not copy the link."
-  },
-  "bugReport": {
-    "eyebrow": "Feedback",
-    "titlePage": "Report a problem",
-    "descriptionPage": "Tell us what happened or suggest a change. Your report opens in the Sable issue tracker.",
-    "type": "Report type",
-    "bug": "Bug report",
-    "feature": "Feature request",
-    "title": "Title",
-    "titlePlaceholder": "Brief description",
-    "description": "Describe the bug",
-    "descriptionPlaceholder": "What went wrong?",
-    "reproduction": "Steps to reproduce (optional)",
-    "reproductionPlaceholder": "1. Go to…\n2. Click on…\n3. See error",
-    "expectedBehavior": "Expected behavior (optional)",
-    "platformInfo": "Platform information included automatically",
-    "problem": "Describe the problem",
-    "solution": "Describe the solution",
-    "alternatives": "Alternatives considered (optional)",
-    "context": "Additional context (optional)",
-    "searching": "Searching for similar issues…",
-    "similarIssues": "Similar open issues. Please check before submitting:",
-    "errorTracking": "Error tracking",
-    "sendToSentry": "Send an anonymous report to Sentry",
-    "includeDebugLogs": "Include the latest debug logs",
-    "includeCallDiagnostics": "Include call diagnostics",
-    "openOnForge": "Also create an issue on the Sable tracker",
-    "submit": "Submit report",
-    "openOnForgeAction": "Open the issue tracker"
   },
   "composer": {
     "insert": "Insert",
@@ -3758,7 +3729,7 @@
         "usage": "/gif [search]"
       },
       "bugreport": {
-        "description": "Open the bug report form",
+        "description": "Report a problem",
         "usage": "/bugreport"
       },
       "hug": {

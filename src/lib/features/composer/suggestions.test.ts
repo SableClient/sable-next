@@ -1,6 +1,8 @@
 import type { ImagePackView, MemberView, RoomListItemView } from '#src/generated/protocol';
 import { expect, test } from 'vitest';
 
+import { parseRuntimeConfig } from '#lib/config/runtime-config.js';
+import { configuration } from '#lib/deployment/configuration.svelte.js';
 import { roomSpaces } from '#lib/model/model.js';
 
 import { memberView } from '#lib/test-support/room-views.js';
@@ -169,6 +171,18 @@ test('slash commands are filtered by their name', () => {
 
 test('gif is available as a slash command', () => {
   expect(suggestionsFor(commandQuery('gif'), [], [], []).map((item) => item.id)).toEqual(['gif']);
+});
+
+test('/bugreport is only offered where a problem can be reported', () => {
+  const ids = () => suggestionsFor(commandQuery('bugrep'), [], [], []).map((item) => item.id);
+  const account = configuration.account;
+  expect(ids()).toEqual(['bugreport']);
+  configuration.account = parseRuntimeConfig({ hideCommunityLinks: true });
+  try {
+    expect(ids()).toEqual([]);
+  } finally {
+    configuration.account = account;
+  }
 });
 
 test('rooms match their name or alias and insert a # label', () => {

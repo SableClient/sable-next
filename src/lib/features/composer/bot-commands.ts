@@ -7,9 +7,8 @@ import type {
   PrimitiveType,
 } from '#src/generated/protocol';
 
-import { issueEnvironment } from '#lib/features/bug-report/forge.js';
 import type { ArgumentDrafts } from '#lib/model/model.js';
-import { describePlatform, issuePlatform } from '#lib/platform/diagnostics.js';
+import { describePlatform, issueEnvironment, issuePlatform } from '#lib/platform/diagnostics.js';
 
 export type {
   ArgumentDraft,
@@ -48,7 +47,7 @@ export async function prefillDrafts(
   for (const parameter of wanted) {
     if (!isEmptyDraft(drafts[parameter.key])) continue;
     if (parameter.prefill === 'environment') {
-      drafts[parameter.key] = issueEnvironment(platform, '', homeserver);
+      drafts[parameter.key] = issueEnvironment(platform, homeserver);
     } else if (
       parameter.prefill === 'platform' &&
       literalChoices(itemSchemaOf(parameter.schema))?.some((choice) => choice === option)

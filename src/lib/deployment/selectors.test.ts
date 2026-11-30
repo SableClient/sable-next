@@ -9,6 +9,7 @@ import {
   communityFeatures,
   donateUrl,
   privacyUrl,
+  reportTarget,
   SABLE_PRIVACY_URL,
   sourceUrl,
   supportRoom,
@@ -59,6 +60,20 @@ test('hiding community links keeps the deployment support room', () => {
   expect(donateUrl(acme)).toBeNull();
   expect(supportRoom(acme)).toBe('#help:acme.example');
   expect(supportRoom(parseRuntimeConfig({ hideCommunityLinks: true }))).toBeNull();
+});
+
+test('a problem is reported in the support room, else at the bug report link, else nowhere', () => {
+  const bugReport = 'https://acme.example/bugs';
+  expect(reportTarget(sable)).toEqual({ kind: 'room', room: '#general:sable.moe' });
+  expect(reportTarget(parseRuntimeConfig({ links: { bugReport } }))).toEqual({
+    kind: 'room',
+    room: '#general:sable.moe',
+  });
+  expect(reportTarget(acme)).toEqual({ kind: 'room', room: '#help:acme.example' });
+  expect(
+    reportTarget(parseRuntimeConfig({ hideCommunityLinks: true, links: { bugReport } }))
+  ).toEqual({ kind: 'url', url: bugReport });
+  expect(reportTarget(parseRuntimeConfig({ hideCommunityLinks: true }))).toBeNull();
 });
 
 test('a nightly build says so in the device name', () => {

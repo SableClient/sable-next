@@ -9,7 +9,8 @@ import {
   type BotCommand,
 } from './bot-commands';
 
-vi.mock('#lib/platform/diagnostics.js', () => ({
+vi.mock('#lib/platform/diagnostics.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#lib/platform/diagnostics.js')>()),
   describePlatform: () => Promise.resolve('macOS 15'),
   issuePlatform: () => Promise.resolve('macOS'),
 }));

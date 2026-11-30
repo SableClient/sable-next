@@ -36,7 +36,8 @@
   import { usePersonaStore } from '#lib/personas/personas.svelte.js';
   import { outgoingPersona } from '#lib/personas/outgoing-persona.js';
   import { personaSpaces } from './persona-spaces.js';
-  import { useRoomList } from '#lib/rooms/room-list.svelte.js';
+  import { findRoomByPathId, useRoomList } from '#lib/rooms/room-list.svelte.js';
+  import { pendingReport } from '#lib/features/feedback/report-problem.svelte.js';
   import { matrixLinkHost } from '#lib/rooms/matrix-link.js';
   import { enterInsertsNewline } from '#lib/settings/enter-key.svelte.js';
   import { preferences, setPreference } from '#lib/settings/preferences.svelte.js';
@@ -129,6 +130,7 @@
     draftsFromText,
     matchBotCommand,
     prefillDrafts,
+    type ArgumentDrafts,
     type BotCommand,
     type BotCommandInvocation,
   } from './bot-commands';
@@ -684,8 +686,13 @@
     writeBotCommand(draftKey(), command, core.session?.account_id ?? '');
   }
 
-  function openBotCommand(command: BotCommand, args: string, prefix: string): void {
-    const drafts = $state(draftsFromText(command, args));
+  function openBotCommand(
+    command: BotCommand,
+    args: string,
+    prefix: string,
+    filled: ArgumentDrafts = {}
+  ): void {
+    const drafts = $state({ ...draftsFromText(command, args), ...filled });
     storeBotCommand({ command, drafts, prefix });
     void prefillDrafts(command, drafts, serverNameOf(core.session?.user_id ?? ''));
     error = null;
@@ -693,6 +700,30 @@
   }
 
   let pickedBotCommand: { key: string; command: BotCommand } | null = null;
+
+  $effect(() => {
+    const report = pendingReport.current;
+    if (!report || threadRoot !== null) return;
+    if (findRoomByPathId(roomList.rooms, report.room)?.room_id !== roomId) return;
+    pendingReport.current = null;
+    untrack(() => void openReport(report.description));
+  });
+
+  async function openReport(description: string): Promise<void> {
+    const target = roomId;
+    await sources.loadBotCommands();
+    if (roomId !== target) return;
+    const command = slashBotCommands.find((entry) => entry.command === 'issue');
+    const field = command?.parameters.find(
+      (parameter) => parameter.key === 'description' || parameter.key === 'body'
+    );
+    if (command && field) {
+      openBotCommand(command, '', '/', { [field.key]: description });
+    } else {
+      editor.setLines(`/issue \n${description}`);
+      editor.focus();
+    }
+  }
 
   function closeBotCommand(): void {
     storeBotCommand(null);

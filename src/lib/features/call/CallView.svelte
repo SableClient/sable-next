@@ -14,11 +14,12 @@
   import UsersThreeIcon from 'phosphor-svelte/lib/UsersThreeIcon';
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon';
   import { onDestroy, onMount } from 'svelte';
-  import { goto } from '$app/navigation';
-  import { resolve } from '$app/paths';
   import type { MemberView } from '#src/generated/protocol';
 
+  import { reportTarget } from '#lib/deployment/links.js';
+  import { reportProblem as openProblemReport } from '#lib/features/feedback/report-problem.svelte.js';
   import { memberIdentity, type MemberIdentity } from '#lib/features/room/members/members.js';
+  import { buildCallDiagnostics } from '#lib/observability/diagnostics-bundle.js';
   import { formatClockDuration } from '#lib/ui/clock-duration.js';
   import Avatar from '#lib/ui/primitives/Avatar.svelte';
   import Alert from '#lib/ui/primitives/Alert.svelte';
@@ -46,7 +47,7 @@
     type CallTile,
   } from './call-layout';
   import type { CallSession } from './call-session.svelte.js';
-  import { collectCallSnapshot, holdCallSnapshot } from './call-snapshot';
+  import { collectCallSnapshot } from './call-snapshot';
   import { callFailureKey, callStatusKey } from './call-status';
   import { callFullscreen } from './call-fullscreen.svelte.js';
 
@@ -240,10 +241,14 @@
     onOpenSettings?.(event);
   }
 
+  const canReport = reportTarget() !== null;
+
   async function reportProblem(): Promise<void> {
-    holdCallSnapshot(await collectCallSnapshot(session));
+    const snapshot = await collectCallSnapshot(session);
     fullscreen.exit();
-    await goto(resolve('bugreport'));
+    await openProblemReport(
+      `Call diagnostics:\n\`\`\`json\n${buildCallDiagnostics({ ...snapshot, video: undefined })}\n\`\`\``
+    );
   }
 
   onDestroy(() => clearTimeout(idleTimer));
@@ -384,7 +389,7 @@
         audioRoutes={session.audioRoutes}
         audioInputs={session.audioInputs}
         onOpenSettings={onOpenSettings ? openCallSettings : undefined}
-        onReportProblem={() => void reportProblem()}
+        onReportProblem={canReport ? () => void reportProblem() : undefined}
       />
       {#if busy}
         <p class="securing">{i18n.t('call.controlsLocked')}</p>
@@ -464,9 +469,11 @@
       <div class="failed" role="alert">
         <EmptyState title={i18n.t('call.failed')} description={i18n.t(callFailureKey(failure))}>
           {#snippet actions()}
-            <Button variant="ghost" onclick={() => void reportProblem()}>
-              {i18n.t('call.reportProblem')}
-            </Button>
+            {#if canReport}
+              <Button variant="ghost" onclick={() => void reportProblem()}>
+                {i18n.t('call.reportProblem')}
+              </Button>
+            {/if}
             <Button variant="secondary" onclick={() => session.clearFailure()}>
               {i18n.t('call.leave')}
             </Button>
