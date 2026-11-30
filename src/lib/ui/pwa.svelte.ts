@@ -69,22 +69,6 @@ export function setPWAThemeColor(active: boolean): void {
 
 export function useWindowControlsOverlay() {
   const mq = new MediaQuery('(display-mode: window-controls-overlay)');
-  // return
-  let active = $state(false);
-
-  $effect(() => {
-    const mq = window.matchMedia('(display-mode: window-controls-overlay)');
-    active = mq.matches;
-
-    const onChange = (event: MediaQueryListEvent) => {
-      active = event.matches;
-    };
-
-    mq.addEventListener('change', onChange);
-    return () => {
-      mq.removeEventListener('change', onChange);
-    };
-  });
 
   return {
     get active() {
