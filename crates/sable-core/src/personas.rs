@@ -719,10 +719,6 @@ fn repointed_default(content: Option<&Value>, from: &str, to: Option<&str>) -> O
     with_default_profile_id(content, to)
 }
 
-const fn has_extras(selection: &PersonaSelectionView) -> bool {
-    selection.valid_until.is_some() || selection.alternate_avatar_id.is_some()
-}
-
 fn default_for(association: &RoomAssociation) -> &str {
     match association {
         RoomAssociation::Persona(selection) => &selection.persona_id,
@@ -730,74 +726,53 @@ fn default_for(association: &RoomAssociation) -> &str {
     }
 }
 
-const fn kept_in_legacy(association: &RoomAssociation) -> bool {
-    match association {
-        RoomAssociation::Persona(selection) => has_extras(selection),
-        RoomAssociation::Account => false,
-        RoomAssociation::Disabled => true,
+fn default_association(id: &str) -> RoomAssociation {
+    if id.is_empty() {
+        return RoomAssociation::Account;
     }
+    RoomAssociation::Persona(PersonaSelectionView {
+        persona_id: id.to_owned(),
+        alternate_avatar_id: None,
+        valid_until: None,
+    })
 }
 
-/// A Sable entry carries what the default cannot, so it only counts while
-/// the default still names the same persona.
 fn merged_association(
     default: Option<&str>,
     legacy: Option<RoomAssociation>,
 ) -> Option<RoomAssociation> {
-    match (default, legacy) {
-        (_, Some(RoomAssociation::Disabled)) => Some(RoomAssociation::Disabled),
-        (None, legacy) => legacy,
-        (Some(id), Some(RoomAssociation::Persona(selection))) if selection.persona_id == id => {
-            Some(RoomAssociation::Persona(selection))
-        }
-        (Some(""), _) => Some(RoomAssociation::Account),
-        (Some(id), _) => Some(RoomAssociation::Persona(PersonaSelectionView {
-            persona_id: id.to_owned(),
-            alternate_avatar_id: None,
-            valid_until: None,
-        })),
-    }
+    legacy.or_else(|| default.map(default_association))
 }
 
 fn merged_account(
     default: Option<&str>,
     legacy: Option<PersonaSelectionView>,
 ) -> Option<PersonaSelectionView> {
-    match merged_association(default, legacy.map(RoomAssociation::Persona))? {
+    legacy.or_else(|| match default_association(default?) {
         RoomAssociation::Persona(selection) => Some(selection),
         RoomAssociation::Account | RoomAssociation::Disabled => None,
-    }
+    })
 }
 
-/// Returns the default to write, if any, and whether the Sable entry can go.
-fn migrate_account(
+fn account_default_to_write(
     legacy: Option<&PersonaSelectionView>,
     default: Option<&str>,
-) -> (Option<String>, bool) {
-    let Some(legacy) = legacy else {
-        return (None, false);
-    };
-    let write = default.is_none().then(|| legacy.persona_id.clone());
-    (write, !has_extras(legacy))
+) -> Option<String> {
+    let legacy = legacy?;
+    (default != Some(legacy.persona_id.as_str())).then(|| legacy.persona_id.clone())
 }
 
-/// `scope` gives a room's current default, or `None` for a space or a room
-/// this account cannot see, whose entry stays as it is.
-fn migrate_rooms(
-    legacy: &mut BTreeMap<String, RoomAssociation>,
-    scope: impl Fn(&str) -> Option<Option<String>>,
+fn room_defaults_to_write(
+    legacy: &BTreeMap<String, RoomAssociation>,
+    defaults: &BTreeMap<String, Option<String>>,
 ) -> Vec<(String, String)> {
-    let mut writes = Vec::new();
-    legacy.retain(|room_id, association| {
-        let Some(default) = scope(room_id) else {
-            return true;
-        };
-        if default.is_none() {
-            writes.push((room_id.clone(), default_for(association).to_owned()));
-        }
-        kept_in_legacy(association)
-    });
-    writes
+    defaults
+        .iter()
+        .filter_map(|(room_id, default)| {
+            let id = default_for(legacy.get(room_id)?);
+            (default.as_deref() != Some(id)).then(|| (room_id.clone(), id.to_owned()))
+        })
+        .collect()
 }
 
 const MAX_FIELD_BYTES: usize = 255;
@@ -1299,63 +1274,31 @@ impl SignedIn {
         }
     }
 
-    async fn room_defaults(&self) -> Result<BTreeMap<String, String>, RpcError> {
+    async fn room_defaults(&self) -> Result<BTreeMap<String, Option<String>>, RpcError> {
         let mut defaults = BTreeMap::new();
         for room in self.client().joined_rooms() {
             if room.is_space() {
                 continue;
             }
-            if let Some(id) = default_profile_id(self.room_catalog(&room).await?.as_ref()) {
-                defaults.insert(room.room_id().to_string(), id);
-            }
+            let default = default_profile_id(self.room_catalog(&room).await?.as_ref());
+            defaults.insert(room.room_id().to_string(), default);
         }
         Ok(defaults)
     }
 
-    async fn migrate_selections(&self) -> Result<(), RpcError> {
-        let account = self.account_selection(true).await?;
-        let (write, clear) = migrate_account(
-            account.as_ref(),
+    async fn sync_selections(&self) -> Result<(), RpcError> {
+        if let Some(id) = account_default_to_write(
+            self.account_selection(true).await?.as_ref(),
             self.global_default(true).await?.as_deref(),
-        );
-        if let Some(id) = write {
+        ) {
             self.set_global_default(Some(&id)).await?;
-        }
-        if clear {
-            self.put_global_account_data(
-                selection_event("globalassociation"),
-                &AccountSelectionOut { association: None },
-                "personas",
-            )
-            .await?;
         }
 
         let legacy = self.room_selections(true).await?;
-        let mut scopes = BTreeMap::new();
-        for room_id in legacy.keys() {
-            if let Some(room) = self.selection_room(room_id) {
-                let default = default_profile_id(self.room_catalog(&room).await?.as_ref());
-                scopes.insert(room_id.clone(), (room, default));
+        for (room_id, id) in room_defaults_to_write(&legacy, &self.room_defaults().await?) {
+            if let Some(room) = self.selection_room(&room_id) {
+                self.set_room_default(&room, Some(&id)).await?;
             }
-        }
-        let mut remaining = legacy.clone();
-        let writes = migrate_rooms(&mut remaining, |room_id| {
-            scopes.get(room_id).map(|(_, default)| default.clone())
-        });
-        for (room_id, id) in writes {
-            if let Some((room, _)) = scopes.get(&room_id) {
-                self.set_room_default(room, Some(&id)).await?;
-            }
-        }
-        if remaining.len() != legacy.len() {
-            self.put_global_account_data(
-                selection_event("roomassociation"),
-                &RoomAssociationsOut {
-                    associations: remaining,
-                },
-                "personas",
-            )
-            .await?;
         }
         Ok(())
     }
@@ -1389,17 +1332,12 @@ impl SignedIn {
     }
 
     async fn catalog_view(&self, fetch: bool) -> Result<PersonaCatalogView, RpcError> {
-        let mut defaults = self.room_defaults().await?;
-        let mut associations = BTreeMap::new();
-        for (room_id, legacy) in self.room_selections(fetch).await? {
-            let default = defaults.remove(&room_id);
-            if let Some(association) = merged_association(default.as_deref(), Some(legacy)) {
-                associations.insert(room_id, association);
-            }
-        }
-        for (room_id, default) in defaults {
-            if let Some(association) = merged_association(Some(&default), None) {
-                associations.insert(room_id, association);
+        let mut associations = self.room_selections(fetch).await?;
+        for (room_id, default) in self.room_defaults().await? {
+            if let Some(default) = default {
+                associations
+                    .entry(room_id)
+                    .or_insert_with(|| default_association(&default));
             }
         }
 
@@ -1430,8 +1368,11 @@ impl SignedIn {
 
     pub(crate) async fn personas(&self) -> Result<PersonaCatalogView, RpcError> {
         let _guard = self.state().account_data_writes.lock().await;
-        if let Err(error) = self.migrate_selections().await {
-            tracing::warn!(?error, "persona selections could not be moved to MSC4461");
+        if let Err(error) = self.sync_selections().await {
+            tracing::warn!(
+                ?error,
+                "persona selections could not be synced with MSC4461"
+            );
         }
         match self.catalog_view(true).await {
             Ok(catalog) => Ok(catalog),
@@ -1626,18 +1567,14 @@ impl SignedIn {
         let default = selection
             .as_ref()
             .map(|selection| selection.persona_id.clone());
-        let legacy = selection.clone().filter(has_extras);
 
         let Some(room_id) = room_id else {
             self.set_global_default(default.as_deref()).await?;
-            if legacy.is_none() && self.account_selection(true).await?.is_none() {
-                return Ok(());
-            }
             return self
                 .put_global_account_data(
                     selection_event("globalassociation"),
                     &AccountSelectionOut {
-                        association: legacy.as_ref().map(Into::into),
+                        association: selection.as_ref().map(Into::into),
                     },
                     "personas",
                 )
@@ -1646,15 +1583,6 @@ impl SignedIn {
 
         if let Some(room) = self.selection_room(room_id.as_str()) {
             self.set_room_default(&room, default.as_deref()).await?;
-            return self
-                .edit_room_selections(|rooms| match legacy {
-                    Some(legacy) => {
-                        rooms.insert(room_id.to_string(), RoomAssociation::Persona(legacy));
-                        true
-                    }
-                    None => rooms.remove(room_id.as_str()).is_some(),
-                })
-                .await;
         }
 
         self.edit_room_selections(|rooms| {
@@ -1693,9 +1621,6 @@ impl SignedIn {
         let _guard = self.state().account_data_writes.lock().await;
         if let Some(room) = self.selection_room(room_id.as_str()) {
             self.set_room_default(&room, Some("")).await?;
-            return self
-                .edit_room_selections(|rooms| rooms.remove(room_id.as_str()).is_some())
-                .await;
         }
         self.edit_room_selections(|rooms| {
             rooms.insert(room_id.to_string(), RoomAssociation::Account);
