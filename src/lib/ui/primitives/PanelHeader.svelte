@@ -72,6 +72,7 @@
     gap: var(--space-300);
     min-height: calc(var(--header-height) + var(--edge-inset-top));
     padding: var(--edge-inset-top) var(--page-gutter) 0;
+    padding-inline-end: max(var(--page-gutter), var(--edge-inset-inline-end));
   }
 
   .prefix,

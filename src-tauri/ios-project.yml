@@ -160,6 +160,7 @@ targets:
       - path: ../../ios/Network
       - path: ../../ios/Auth
       - path: ../../ios/Share
+      - path: ../../ios/SafeArea
       - path: ../../ios/Conversations
       - path: ../../ios/Localization
       - path: Assets.xcassets

@@ -79,6 +79,37 @@ pub(crate) async fn open_in_app_auth_url(
 }
 
 #[tauri::command]
+pub(crate) async fn top_bar_insets(
+    window: tauri::WebviewWindow,
+) -> Result<Option<[f64; 3]>, String> {
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    window
+        .with_webview(move |webview| {
+            let insets = AnyClass::get(c"SableSafeArea").and_then(|class| {
+                // SAFETY: with_webview runs on the main thread and inner() is the live WKWebView
+                let view: &AnyObject = unsafe { &*webview.inner().cast::<AnyObject>() };
+                // SAFETY: SableSafeArea declares topBarInsetsIn: as (UIView) returning a non-nil NSArray of NSNumber
+                let values: &AnyObject = unsafe { msg_send![class, topBarInsetsIn: view] };
+                // SAFETY: NSArray.count returns NSUInteger
+                let count: usize = unsafe { msg_send![values, count] };
+                (count == 3).then(|| {
+                    std::array::from_fn(|index| {
+                        // SAFETY: index is below count, so objectAtIndex: returns an NSNumber
+                        let value: &AnyObject = unsafe { msg_send![values, objectAtIndex: index] };
+                        // SAFETY: each element is an NSNumber
+                        unsafe { msg_send![value, doubleValue] }
+                    })
+                })
+            });
+            let _ = sender.send(insets);
+        })
+        .map_err(|error| error.to_string())?;
+    receiver
+        .await
+        .map_err(|_| "safe area is unavailable".into())
+}
+
+#[tauri::command]
 pub(crate) async fn share_url(window: tauri::WebviewWindow, url: String) -> Result<(), String> {
     let (sender, receiver) = tokio::sync::oneshot::channel();
     window

@@ -27,6 +27,7 @@
     setDeploymentThemeKind,
   } from '#lib/deployment/theme.svelte.js';
   import { trackKeyboardInset } from '#lib/platform/keyboard.js';
+  import { trackTopBarInsets } from '#lib/platform/safe-area.js';
   import { blockEdgeNavigation } from '#lib/platform/edge-navigation.js';
   import { lockNativeZoom } from '#lib/platform/viewport-zoom.js';
   import { systemDark } from '#lib/platform/system-theme.js';
@@ -107,6 +108,7 @@
     }
     lockNativeZoom();
     const stopTrackingKeyboard = trackKeyboardInset();
+    const stopTrackingSafeArea = trackTopBarInsets();
     const stopGuardingClicks = guardTouchClicks();
     const stopBlockingEdgeNavigation = blockEdgeNavigation();
     void registerServiceWorker();
@@ -138,6 +140,7 @@
     return () => {
       identityChannel?.close();
       stopTrackingKeyboard();
+      stopTrackingSafeArea();
       stopGuardingClicks();
       stopBlockingEdgeNavigation();
       stopMatrixLinks();

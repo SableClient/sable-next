@@ -406,6 +406,12 @@
       display: none;
     }
 
+    .content-panel {
+      --edge-inset-inline-end: var(--top-bar-inline-end);
+
+      padding-top: var(--top-bar-inset-top, var(--safe-top));
+    }
+
     .drawer-viewport {
       margin-inline-start: calc(
         var(--navigation-rail-width) + var(--room-nav-width) + var(--safe-left)

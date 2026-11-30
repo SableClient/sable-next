@@ -430,7 +430,7 @@
       inset-inline-start: 0;
       padding-inline-start: var(--safe-left);
       padding-bottom: var(--safe-area-inset-bottom);
-      padding-top: var(--safe-top);
+      padding-top: var(--top-bar-inset-top, var(--safe-top));
       position: fixed;
       top: 0;
       width: calc(var(--navigation-rail-width) + var(--room-nav-width) + var(--safe-left));
