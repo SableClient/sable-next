@@ -1519,6 +1519,8 @@ impl Core {
         signed_in.watch_room_state();
         signed_in.watch_cosmetics(generation);
         signed_in.watch_profile_changes(generation);
+        signed_in.watch_thread_replies(generation);
+        signed_in.watch_timeline_gaps(generation);
         signed_in.watch_nicknames();
         signed_in.watch_redactions();
         let repair_client = client.clone();

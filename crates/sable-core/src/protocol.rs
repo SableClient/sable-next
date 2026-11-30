@@ -316,6 +316,20 @@ pub enum CoreEvent {
         #[cfg_attr(feature = "typegen", specta(type = String))]
         room_id: OwnedRoomId,
     },
+    ThreadReply {
+        #[cfg_attr(feature = "typegen", specta(type = String))]
+        room_id: OwnedRoomId,
+        #[cfg_attr(feature = "typegen", specta(type = String))]
+        root_id: OwnedEventId,
+        #[cfg_attr(feature = "typegen", specta(type = String))]
+        sender: OwnedUserId,
+        #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
+        timestamp: u64,
+    },
+    TimelineGap {
+        #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
+        room_id: Option<OwnedRoomId>,
+    },
     TimelinePagination {
         subscription: SubscriptionId,
         loading: bool,
