@@ -737,6 +737,7 @@ fn default_association(id: &str) -> RoomAssociation {
     })
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn merged_association(
     default: Option<&str>,
     legacy: Option<RoomAssociation>,
