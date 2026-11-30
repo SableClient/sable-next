@@ -61,7 +61,7 @@
     isServerAuthenticationFailure,
     ServerSessionError,
   } from '#lib/notifications/room-names.js';
-    import { useWindowControlsOverlay } from '#lib/ui/wco.ts';
+    import { useWindowControlsOverlay } from '#lib/ui/wco.svelte.ts';
 
   interface Props {
     children: Snippet;
