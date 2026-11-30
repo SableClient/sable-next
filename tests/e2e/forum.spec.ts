@@ -175,7 +175,7 @@ test('a forum asks to accept its rules before posting', async ({ page, admin }) 
 
   const dialog = page.getByRole('dialog', { name: en.room.rulesHeading.replace('{{name}}', name) });
   await expect(dialog).toContainText('Be kind to each other.', { timeout: 30_000 });
-  await dialog.getByRole('button', { name: en.common.close }).click();
+  await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(page.getByText(en.room.rulesBanner)).toBeVisible();
   await expect(page.getByRole('button', { name: en.forum.newThread })).toHaveCount(0);
