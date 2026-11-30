@@ -821,8 +821,8 @@
     return timeline.paginateBackward(count);
   }
 
-  async function requestFuture(): Promise<void> {
-    await timeline.paginateForward(25);
+  function requestFuture(): Promise<boolean> {
+    return timeline.paginateForward(25);
   }
 
   const readActions = new RoomReadActions(

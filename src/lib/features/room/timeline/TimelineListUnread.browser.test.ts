@@ -61,7 +61,7 @@ test.each(['light', 'dark'])(
         hasUnread: true,
         onLoadReadMarker: () => Promise.resolve('$old-marker'),
         onRequestHistory: () => Promise.resolve(false),
-        onRequestFuture: () => Promise.resolve(),
+        onRequestFuture: () => Promise.resolve(true),
         onRead: () => Promise.resolve(),
       },
     });

@@ -3,22 +3,40 @@ import type { RoomTimeline } from '#lib/rooms/timeline.svelte.js';
 import type { TimelineItemView } from '#src/generated/protocol';
 import { TimelineFuture } from './timeline-future.svelte.js';
 
-function fixture(load = vi.fn(async () => {})) {
-  const timeline = { items: [] } as unknown as RoomTimeline;
+function fixture(load = vi.fn(() => Promise.resolve(true))) {
+  const timeline = { items: [], error: null } as unknown as RoomTimeline;
   const future = new TimelineFuture(() => timeline, load);
   return { timeline, future, load };
 }
 
 test('coalesces requests while a forward page is pending', async () => {
-  const pending = Promise.withResolvers<undefined>();
+  const pending = Promise.withResolvers<boolean>();
   const { future, load } = fixture(vi.fn(() => pending.promise));
   const first = future.request();
   expect(future.request()).toBe(first);
   expect(future.pending).toBe(true);
-  pending.resolve(undefined);
+  pending.resolve(true);
   await first;
   expect(load).toHaveBeenCalledTimes(1);
   expect(future.pending).toBe(false);
+});
+
+test('a page that adds nothing keeps paging until the end', async () => {
+  const { timeline, future, load } = fixture(vi.fn(() => Promise.resolve(false)));
+  load
+    .mockImplementationOnce(() => Promise.resolve(false))
+    .mockImplementationOnce(() => {
+      timeline.items = [{ id: 'new', event_id: '$new' } as TimelineItemView];
+      return Promise.resolve(false);
+    });
+  await future.request();
+  expect(load).toHaveBeenCalledTimes(2);
+
+  load.mockClear();
+  load.mockImplementation(() => Promise.resolve(false));
+  await future.request();
+  expect(load).toHaveBeenCalledTimes(10);
+  expect(future.canRefill()).toBe(false);
 });
 
 test('an automatic page waits for new items and interaction can still retry', async () => {
@@ -47,7 +65,7 @@ test('raw progress continues paging even when events are hidden', async () => {
 });
 
 test('a failed page pauses automatic loading until the reader retries', async () => {
-  const { future, load } = fixture(vi.fn(async () => {}));
+  const { future, load } = fixture(vi.fn(() => Promise.resolve(true)));
   load.mockRejectedValueOnce(new Error('offline'));
   await expect(future.request()).rejects.toThrow('offline');
   expect(future.failed).toBe(true);
@@ -59,8 +77,8 @@ test('a failed page pauses automatic loading until the reader retries', async ()
 });
 
 test('a stale page cannot clear the next navigation pending state', async () => {
-  const old = Promise.withResolvers<undefined>();
-  const next = Promise.withResolvers<undefined>();
+  const old = Promise.withResolvers<boolean>();
+  const next = Promise.withResolvers<boolean>();
   const { future } = fixture(
     vi.fn().mockReturnValueOnce(old.promise).mockReturnValueOnce(next.promise)
   );
@@ -68,10 +86,10 @@ test('a stale page cannot clear the next navigation pending state', async () => 
   await Promise.resolve();
   future.reset();
   const second = future.request();
-  old.resolve(undefined);
+  old.resolve(true);
   await first;
   expect(future.pending).toBe(true);
-  next.resolve(undefined);
+  next.resolve(true);
   await second;
   expect(future.pending).toBe(false);
 });

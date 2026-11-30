@@ -105,7 +105,7 @@
     onLanded?: () => void;
     onReturnedToLatest?: () => void;
     onRequestHistory: (count?: number) => Promise<boolean>;
-    onRequestFuture: () => Promise<void>;
+    onRequestFuture: () => Promise<boolean>;
     onRetryLoad?: () => Promise<void>;
     threadRootId?: string | null;
     onRead: (eventId: string, fullyRead: boolean) => Promise<void>;

@@ -190,8 +190,8 @@
     return timeline.paginateBackward(25);
   }
 
-  async function requestFuture(): Promise<void> {
-    await timeline.paginateForward(25);
+  function requestFuture(): Promise<boolean> {
+    return timeline.paginateForward(25);
   }
 
   async function markRead(eventId: string): Promise<void> {
