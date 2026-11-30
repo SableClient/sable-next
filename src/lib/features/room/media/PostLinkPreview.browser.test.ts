@@ -15,7 +15,11 @@ vi.mock('#lib/config/runtime-config.js', () => ({
 
 import PostLinkPreview from './PostLinkPreview.svelte';
 
-test('a post with a single video shows the video at full width', async () => {
+test.each([
+  { kind: 'video', frame: '.media-frame' },
+  { kind: 'gif', frame: '.media-frame' },
+  { kind: 'image', frame: '.post-media-image' },
+] as const)('a post with a single $kind shows it with a real size', async ({ kind, frame }) => {
   const preview: UrlPreviewView = {
     url: 'https://x.com/alice/status/1',
     title: 'Alice (@alice)',
@@ -37,7 +41,7 @@ test('a post with a single video shows the video at full width', async () => {
       created_at: null,
       media: [
         {
-          kind: 'video',
+          kind,
           source: 'mxc://example.org/clip',
           poster: 'mxc://example.org/still',
           mime: 'video/mp4',
@@ -60,7 +64,7 @@ test('a post with a single video shows the video at full width', async () => {
     tunnel: false,
   });
 
-  const box = screen.container.querySelector('.media-frame')?.getBoundingClientRect();
+  const box = screen.container.querySelector(frame)?.getBoundingClientRect();
   expect(box?.width).toBeGreaterThan(100);
   expect(box?.height).toBeGreaterThan(50);
 });
