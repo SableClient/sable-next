@@ -434,6 +434,20 @@ async fn a_thread_receipt_marks_its_replies_read_and_threads_filter_them() {
             .iter()
             .all(|item| item.thread_root.as_deref() == Some("$root"))
     );
+
+    session
+        .inbox_notifications(InboxFilter::Threads, true, 30, None, InboxScope::default())
+        .await
+        .unwrap();
+    let fetches = server
+        .server()
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|request| request.url.path().ends_with("read-reply"))
+        .count();
+    assert_eq!(fetches, 1);
 }
 
 #[tokio::test]
@@ -696,6 +710,20 @@ async fn an_unfetchable_receipt_event_falls_back_to_the_receipt_time() {
             .collect::<Vec<_>>(),
         ["$new"]
     );
+
+    session
+        .inbox_notifications(InboxFilter::All, false, 30, None, InboxScope::default())
+        .await
+        .unwrap();
+    let fetches = server
+        .server()
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|request| request.url.path().ends_with("gone"))
+        .count();
+    assert_eq!(fetches, 1);
 }
 
 #[tokio::test]
