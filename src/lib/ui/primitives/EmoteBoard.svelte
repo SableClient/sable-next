@@ -961,6 +961,7 @@
     display: flex;
     flex-direction: column;
     height: min(28rem, 60dvh);
+    max-height: calc(var(--bits-floating-available-height, 100dvh) - 2 * var(--border-width));
     width: min(27rem, calc(100vw - 2rem));
   }
 

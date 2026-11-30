@@ -1,6 +1,10 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { collisionPadding, trackTitlebarHeight } from './titlebar-inset.svelte.js';
+import {
+  collisionPadding,
+  setKeyboardInset,
+  trackTitlebarHeight,
+} from './titlebar-inset.svelte.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -27,4 +31,12 @@ test('the title bar height pads the top while it is mounted', () => {
 
   stop();
   expect(collisionPadding()).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
+});
+
+test('an overlaid keyboard pads the bottom', () => {
+  setKeyboardInset(320);
+  expect(collisionPadding(8)).toEqual({ top: 8, right: 8, bottom: 328, left: 8 });
+
+  setKeyboardInset(0);
+  expect(collisionPadding(8)).toEqual({ top: 8, right: 8, bottom: 8, left: 8 });
 });
