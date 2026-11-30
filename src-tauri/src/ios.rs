@@ -79,6 +79,36 @@ pub(crate) async fn open_in_app_auth_url(
 }
 
 #[tauri::command]
+pub(crate) async fn share_url(window: tauri::WebviewWindow, url: String) -> Result<(), String> {
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    window
+        .with_webview(move |webview| {
+            let shown = match (
+                AnyClass::get(c"SableLinkShare"),
+                NSURL::URLWithString(&NSString::from_str(&url)),
+            ) {
+                (Some(class), Some(url)) => {
+                    // SAFETY: with_webview runs on the main thread and view_controller() is the live UIViewController owned by the webview
+                    let controller: &AnyObject =
+                        unsafe { &*webview.view_controller().cast::<AnyObject>() };
+                    // SAFETY: SableLinkShare declares presentURL:from: as (NSURL, UIViewController) returning BOOL, both arguments are live objects
+                    let shown: objc2::runtime::Bool =
+                        unsafe { msg_send![class, presentURL: &*url, from: controller] };
+                    shown.as_bool()
+                }
+                _ => false,
+            };
+            let _ = sender.send(shown);
+        })
+        .map_err(|error| error.to_string())?;
+    if receiver.await.map_err(|_| "share sheet is unavailable")? {
+        Ok(())
+    } else {
+        Err("share sheet could not be presented".into())
+    }
+}
+
+#[tauri::command]
 pub(crate) async fn close_in_app_auth_window(
     window: tauri::WebviewWindow,
     id: String,

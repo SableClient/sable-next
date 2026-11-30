@@ -912,6 +912,8 @@ pub fn run() {
             ios::open_in_app_auth_url,
             #[cfg(target_os = "ios")]
             ios::close_in_app_auth_window,
+            #[cfg(target_os = "ios")]
+            ios::share_url,
             #[cfg(target_os = "android")]
             mobile::open_in_app_auth_url,
             #[cfg(target_os = "android")]

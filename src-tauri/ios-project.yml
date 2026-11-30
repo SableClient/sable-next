@@ -153,6 +153,7 @@ targets:
       - path: ../../ios/Sentry
       - path: ../../ios/Network
       - path: ../../ios/Auth
+      - path: ../../ios/Share
       - path: ../../ios/Conversations
       - path: ../../ios/Localization
       - path: Assets.xcassets
