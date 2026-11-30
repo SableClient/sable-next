@@ -4729,7 +4729,7 @@ async fn a_queued_reproxy_reaches_an_open_timeline_before_the_server_echoes_it()
 }
 
 #[tokio::test]
-async fn a_remote_profile_the_homeserver_rejects_is_unavailable() {
+async fn a_remote_profile_the_homeserver_rejects_is_not_found() {
     use crate::api::account::UserProfileParams;
 
     let server = MatrixMockServer::new().await;
@@ -4753,7 +4753,7 @@ async fn a_remote_profile_the_homeserver_rejects_is_unavailable() {
     assert!(matches!(
         result,
         Err(RpcError {
-            code: RpcCode::Unavailable,
+            code: RpcCode::NotFound,
             ..
         })
     ));

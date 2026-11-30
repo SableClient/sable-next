@@ -1,6 +1,7 @@
 import type { ProfileView } from '#src/generated/protocol';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
+import { isCoreError } from '#src/transport';
 
 type ProfileCore = Pick<
   CoreClient,
@@ -8,6 +9,7 @@ type ProfileCore = Pick<
 >;
 
 export const PROFILE_RETRY_DELAYS_MS = [3000, 10_000, 30_000];
+export const SHOWN_PROFILE_MAX_AGE_MS = 2 * 60_000;
 
 export class ProfileSlot {
   profile = $state.raw<ProfileView | null>(null);
@@ -79,14 +81,14 @@ export class ProfileSlot {
     this.#retry = null;
     const lookup = new AbortController();
     this.#lookup = lookup;
-    void this.core.userProfile(userId, false, lookup.signal).then(
+    void this.core.userProfile(userId, false, { signal: lookup.signal }).then(
       (profile) => {
         if (generation === this.#generation) this.profile = profile;
       },
       (error: unknown) => {
         if (generation !== this.#generation) return;
         console.debug('[sable profile] profile unavailable', userId, error);
-        if (attempt >= this.retryDelaysMs.length) return;
+        if (attempt >= this.retryDelaysMs.length || isCoreError(error, 'not_found')) return;
         this.#retry = setTimeout(() => {
           this.#load(attempt + 1);
         }, this.retryDelaysMs[attempt]);

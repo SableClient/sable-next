@@ -46,6 +46,7 @@
   import { toasts } from '#lib/ui/toasts.svelte.js';
   import ModerationDialog from '../members/ModerationDialog.svelte';
   import { deletedMessagesNotice } from '../members/member-profile-actions';
+  import { SHOWN_PROFILE_MAX_AGE_MS } from '#lib/profile/user-profile.svelte.js';
 
   import {
     FOUNDER_POWER_LEVEL,
@@ -161,10 +162,10 @@
     const request = ++profileRequest;
     profileUserId = userId;
     profileAnchor = anchor;
-    profile = null;
+    profile = core.cachedUserProfile(userId, true);
     profileFailed = false;
     try {
-      const next = await core.userProfile(userId);
+      const next = await core.userProfile(userId, false, { maxAgeMs: SHOWN_PROFILE_MAX_AGE_MS });
       if (request === profileRequest) profile = next;
     } catch (error) {
       console.warn('[sable room] loading member profile failed', error);

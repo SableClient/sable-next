@@ -237,6 +237,7 @@
     if (!(event.currentTarget instanceof HTMLElement)) return;
     participantTarget = { userId, roomId, anchor: event.currentTarget };
     participantOpen = true;
+    peerProfiles.refresh(userId);
   }
   const roomList = useRoomList();
   const threadSidebar = useThreadSidebar();

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import type { ProfileView } from '#src/generated/protocol';
+import { CoreError } from '#src/transport';
 
 import { TimelineItemProfiles } from './timeline-item-profiles.svelte.js';
 
@@ -48,6 +49,16 @@ test('a failed lookup is retried past the remembered failure', async () => {
   await vi.advanceTimersByTimeAsync(3000);
   expect(forgetProfileFailure).toHaveBeenCalledWith('@a:x');
   expect(profiles.sender).toEqual(profile('a'));
+  profiles.dispose();
+});
+
+test('a profile the server will not show is not retried', async () => {
+  const { profiles, userProfile, forgetProfileFailure } = setup();
+  userProfile.mockRejectedValue(new CoreError({ code: 'not_found' }, 'user_profile'));
+  profiles.sync('@a:x', null, false);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(userProfile).toHaveBeenCalledOnce();
+  expect(forgetProfileFailure).not.toHaveBeenCalled();
   profiles.dispose();
 });
 

@@ -566,11 +566,9 @@ test.each(['connected', 'compact', 'expanded'] as const)(
     const name = document.querySelector<HTMLElement>('.reply-preview .reply-name');
     expect(name?.style.getPropertyValue('--name-color-on-light')).toBe('#2244aa');
     expect(name?.style.getPropertyValue('--name-color-on-dark')).toBe('#88aaff');
-    expect(core.userProfile).toHaveBeenCalledWith(
-      '@bob:example.org',
-      false,
-      expect.any(AbortSignal)
-    );
+    expect(core.userProfile).toHaveBeenCalledWith('@bob:example.org', false, {
+      signal: expect.any(AbortSignal) as AbortSignal,
+    });
   }
 );
 

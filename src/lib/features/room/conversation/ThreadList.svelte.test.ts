@@ -218,11 +218,9 @@ test('thread previews show the sender profile color and pronouns', async () => {
   });
 
   await vi.waitFor(() => {
-    expect(core.userProfile).toHaveBeenCalledWith(
-      '@ana:example.org',
-      false,
-      expect.any(AbortSignal)
-    );
+    expect(core.userProfile).toHaveBeenCalledWith('@ana:example.org', false, {
+      signal: expect.any(AbortSignal) as AbortSignal,
+    });
     expect(screen.getByText('they/them')).toBeInTheDocument();
   });
   expect(document.querySelector('.message')?.getAttribute('style')).toContain(

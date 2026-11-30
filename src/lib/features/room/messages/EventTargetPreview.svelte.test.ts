@@ -32,7 +32,9 @@ test('a target names its sender in the colour of their profile', async () => {
   await tick();
 
   const name = container.querySelector<HTMLElement>('.target-preview .target-name');
-  expect(core.userProfile).toHaveBeenCalledWith('@bob:example.org', false, expect.any(AbortSignal));
+  expect(core.userProfile).toHaveBeenCalledWith('@bob:example.org', false, {
+    signal: expect.any(AbortSignal) as AbortSignal,
+  });
   expect(name?.classList.contains('sender-identity-name')).toBe(true);
   expect(name?.classList.contains('tinted')).toBe(true);
   expect(name?.style.getPropertyValue('--name-color-on-light')).toBe('#2244aa');
