@@ -45,7 +45,8 @@ export function hardwareVideoEncodeDefault(): boolean {
   return desktopOs() !== 'linux';
 }
 
-export function titleBarKind(useCustomTitleBar: boolean): TitleBarKind | null {
+export function titleBarKind(useCustomTitleBar: boolean, override: boolean = false): TitleBarKind | null {
+  if (override) return 'desktop';
   if (!useCustomTitleBar || !supportsCustomTitleBar()) return null;
 
   return desktopOs() === 'macos' ? 'mac' : 'desktop';

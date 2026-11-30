@@ -61,6 +61,7 @@
     isServerAuthenticationFailure,
     ServerSessionError,
   } from '#lib/notifications/room-names.js';
+    import { useWindowControlsOverlay } from '#lib/ui/wco.ts';
 
   interface Props {
     children: Snippet;
@@ -75,7 +76,8 @@
   let mounted = $state(false);
   provideCoreClient(core);
   preferences.useCustomTitleBar = true;
-  let titleBar = $derived(titleBarKind(preferences.useCustomTitleBar));
+  const wco = useWindowControlsOverlay();
+  let titleBar = $derived(titleBarKind(preferences.useCustomTitleBar, wco));
 
 
   onMount(watchThemeFiles);
