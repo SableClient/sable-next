@@ -61,7 +61,7 @@
     isServerAuthenticationFailure,
     ServerSessionError,
   } from '#lib/notifications/room-names.js';
-  import { useWindowControlsOverlay } from '#lib/ui/wco.svelte.ts';
+  import { setPWAThemeColor, useWindowControlsOverlay } from '#lib/ui/pwa.svelte.ts';
 
   interface Props {
     children: Snippet;
@@ -265,6 +265,8 @@
     applyFontFamily(preferences.fontFamily);
     applyFontFamilyMono(preferences.fontFamilyMono);
   });
+
+  $effect(() => setPWAThemeColor(wco.active));
 </script>
 
 <svelte:window ononline={() => void hydrateCatalogThemes()} />
