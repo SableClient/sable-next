@@ -589,11 +589,10 @@ export async function runSlash(body: string, context: SlashContext): Promise<Sla
 
   switch (parsed.kind) {
     case 'none':
+    case 'unknown':
       return { kind: 'message', body, msgtype: 'text' };
     case 'literal':
       return { kind: 'message', body: parsed.body, msgtype: 'text', formatted: parsed.formatted };
-    case 'unknown':
-      throw new SlashError('composer.slashUnknown', { name: parsed.name });
     case 'usage':
     case 'command': {
       if (parsed.developer_only && context.developerTools !== true) {

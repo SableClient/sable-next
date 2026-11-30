@@ -3196,7 +3196,6 @@
     "pickFailed": "无法添加该文件，请重试。",
     "voicePermissionDenied": "{{appName}} 无法访问你的麦克风，请检查站点的麦克风权限并重试。",
     "voiceUnavailable": "此浏览器不支持语音消息。",
-    "slashUnknown": "没有 /{{name}} 命令，在消息开头使用 // 可发送字面量斜杠。",
     "slashDeveloperOnly": "此命令在启用开发者控件时可用。",
     "slashWildcardEmpty": "{{server}} 上没有成员匹配此房间。",
     "linkPreviews": "将生成预览的链接",

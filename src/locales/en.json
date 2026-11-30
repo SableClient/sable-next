@@ -3734,7 +3734,6 @@
     "voiceCancelled": "Recording cancelled",
     "voicePermissionDenied": "{{appName}} could not access your microphone. Check the site’s microphone permission and try again.",
     "voiceUnavailable": "Voice messages are not supported in this browser.",
-    "slashUnknown": "There is no /{{name}} command. Start a message with // to send a literal slash.",
     "sedNoMatch": "Your last message does not contain that text.",
     "slashDeveloperOnly": "This command is available when developer controls are enabled.",
     "slashWildcardEmpty": "No member on {{server}} matches this room.",

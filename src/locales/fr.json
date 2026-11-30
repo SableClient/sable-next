@@ -1817,7 +1817,6 @@
     "voiceCancelled": "Enregistrement annulé",
     "voicePermissionDenied": "{{appName}} ne peut pas accéder à votre microphone. Vérifiez l’autorisation du microphone pour ce site, puis réessayez.",
     "voiceUnavailable": "Les messages vocaux ne sont pas pris en charge par ce navigateur.",
-    "slashUnknown": "La commande /{{name}} n’existe pas. Commencez un message par // pour envoyer une barre oblique.",
     "slashDeveloperOnly": "Cette commande est disponible lorsque les contrôles de développement sont activés.",
     "slashWildcardEmpty": "Aucun membre de {{server}} ne correspond dans ce salon.",
     "slashFix": {

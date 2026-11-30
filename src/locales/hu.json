@@ -2677,7 +2677,6 @@
     "voiceStopped": "A rögzítés leállt",
     "voiceCancelled": "A rögzítés megszakítva",
     "voiceUnavailable": "A hangüzenetek ebben a böngészőben nem támogatottak.",
-    "slashUnknown": "Nincs /{{name}} parancs. Kezdje az üzenetet //-rel, hogy tényleges perjelet küldjön.",
     "sedNoMatch": "Az utolsó üzenete nem tartalmazza ezt a szöveget.",
     "slashDeveloperOnly": "Ez a parancs akkor érhető el, ha a fejlesztői vezérlők be vannak kapcsolva.",
     "slashWildcardEmpty": "A(z) {{server}} egyetlen tagja sem felel meg ennek a szobának.",

@@ -1908,7 +1908,6 @@
     "voiceCancelled": "Înregistrarea a fost anulată",
     "voicePermissionDenied": "{{appName}} nu are acces la microfonul tău. Verifică permisiunile și încearcă din nou.",
     "voiceUnavailable": "Mesajele vocale nu sunt suportate în browserul acesta.",
-    "slashUnknown": "Comanda /{{name}} nu există. Începe un mesaj cu // pentru a trimite un „/”.",
     "slashDeveloperOnly": "Această comandă este accesibilă doar când opțiunile de dezvoltator sunt activate.",
     "slashWildcardEmpty": "niciun membru din {{server}} nu se potrivește acestei camere.",
     "slashFix": {
