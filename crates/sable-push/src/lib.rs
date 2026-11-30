@@ -1618,6 +1618,25 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_knock_push_alerts_like_any_member_event() {
+        let root = shape_root("knock").await;
+
+        let knock = rendered(
+            &root,
+            &shape_push(json!({
+                "room_id":"!space:example.org","type":"m.room.member","event_id":"$k",
+                "room_name":"Space","sender":"@carol:example.org","sender_display_name":"Carol",
+                "content":{"membership":"knock"}
+            })),
+        )
+        .await
+        .unwrap();
+        assert_eq!(knock["title"], "Space");
+        assert_eq!(knock["event_id"], "$k");
+        assert_eq!(knock["invite"], false);
+    }
+
+    #[tokio::test]
     async fn titles_and_invites_follow_the_android_alerts() {
         let root = shape_root("alerts").await;
 
