@@ -115,6 +115,22 @@ test('MessageSelection manages toggle, range selection, live lookup, and subset 
   expect(selection.active).toBe(false);
 });
 
+test('a selection counts as cleared only once it has held a message', () => {
+  const items = [msg('$a'), msg('$b')];
+  const selection = new MessageSelection(() => items);
+  expect(selection.cleared).toBe(false);
+
+  selection.toggle(items[0]);
+  expect(selection.cleared).toBe(false);
+  selection.toggle(items[0]);
+  expect(selection.cleared).toBe(true);
+
+  selection.selectAll();
+  expect(selection.cleared).toBe(false);
+  selection.clear();
+  expect(selection.cleared).toBe(true);
+});
+
 test('messageCopyText and formatCopiedMessages format single and multi-message copies', () => {
   const members = [
     { user_id: '@alice:example.org', display_name: 'Alice Display' },

@@ -238,16 +238,11 @@
       selectionBar?.cancelOrClear();
     }
   );
-  let selectionAnnouncement = $state('');
-  let previousSelectedCount = 0;
-  $effect(() => {
-    const count = selection.count;
-    if (count === previousSelectedCount) return;
-    previousSelectedCount = count;
-    selectionAnnouncement =
-      count > 0
-        ? i18n.t('timeline.selectionAnnounce', { count })
-        : i18n.t('timeline.selectionCleared');
+  let selectionAnnouncement = $derived.by(() => {
+    if (selection.count > 0) {
+      return i18n.t('timeline.selectionAnnounce', { count: selection.count });
+    }
+    return selection.cleared ? i18n.t('timeline.selectionCleared') : '';
   });
   function entryFor(eventId: string | null): TimelineEntry<RowValue> | undefined {
     return entries.find(({ value }) => holdsEvent(value, eventId));
