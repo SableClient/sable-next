@@ -169,7 +169,7 @@
     }
 
     :global(.spoilerable-media:hover) .media-image-spoiler,
-    :global(.spoilerable-media:focus-within) .media-image-spoiler {
+    :global(.spoilerable-media:focus-visible) .media-image-spoiler {
       opacity: 1;
     }
   }
