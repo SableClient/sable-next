@@ -142,6 +142,7 @@ accepts the same settings except those marked deployment only.
 - `alwaysInlineEditor` (Always inline editor): `true` or `false`. Default `false`.
 - `enterForNewline` (Newline on touch screens, send otherwise): One of `adaptive`, `newline`, `send`. Default `adaptive`.
 - `sedEdits` (Edit your last message with s/old/new): `true` or `false`. Default `false`.
+- `botCommands` (Bot commands): `true` or `false`. Default `true`.
 - `linkMscReferences` (Link MSC references): One of `ask`, `always`, `never`. Default `ask`.
 - `inlineEditing` (Edit messages in the timeline): `true` or `false`. Default `false`.
 - `mentionInReplies` (Default reply notifications): `true` or `false`. Default `true`.

@@ -277,7 +277,7 @@
   const sources = new ComposerSources(core, {
     roomId: () => roomId,
     roomMembers: () => roomMembers,
-    botCommandsEnabled: () => onSendBotCommand !== undefined,
+    botCommandsEnabled: () => onSendBotCommand !== undefined && preferences.botCommands,
   });
   const typing = new TypingNotifier(
     () => roomId,
@@ -423,9 +423,15 @@
         ]
       : []
   );
-  let admin = $derived(adminScope(roomId, roomList.rooms, core.session?.user_id));
+  let adminRoom = $derived(
+    preferences.botCommands ? adminScope(roomId, roomList.rooms, core.session?.user_id) : null
+  );
+  let admin = $derived(sources.continuwuity ? adminRoom : null);
   let botCommandsEnabled = $derived(
-    onSendBotCommand !== undefined && context?.kind !== 'edit' && !editingScheduled
+    onSendBotCommand !== undefined &&
+      preferences.botCommands &&
+      context?.kind !== 'edit' &&
+      !editingScheduled
   );
   let offeredBotCommands = $derived(botCommandsEnabled ? sources.botCommands : []);
   let serverBot = $derived(
@@ -476,6 +482,10 @@
       if (query?.sigil === ':' || query?.sigil === '+:') void sources.loadEmotes();
     })
   );
+
+  $effect(() => {
+    if (adminRoom) void sources.loadServerSoftware();
+  });
 
   $effect(() => {
     if (query?.sigil === '!' && admin && !sources.adminCommands) void sources.loadAdminCatalog();

@@ -1,4 +1,10 @@
 {
+  "upcoming": {
+    "added": [
+      "botCommands"
+    ],
+    "changed": []
+  },
   "v26.11.6": {
     "added": [
       "clockFormat",

@@ -56,6 +56,7 @@ afterEach(() => {
   setPreference('sendAttachmentAsCaption', true);
   setPreference('sendAttachmentsAsGallery', true);
   setPreference('enterForNewline', 'send');
+  setPreference('botCommands', true);
 });
 
 const members: MemberView[] = [
@@ -143,6 +144,10 @@ function core(): CoreClient {
         rememberSticker: () => Promise.resolve(null),
       },
       room_state: { botCommands: () => Promise.resolve(botCommands) },
+      session: {
+        homeserverInfo: () =>
+          Promise.resolve({ homeserver: '', server: { name: 'continuwuity', version: null } }),
+      },
       personas: {
         list: () =>
           Promise.resolve({
@@ -2983,6 +2988,63 @@ test.each([
     );
   }
 );
+
+test('!admin is sent as a message when the homeserver is not continuwuity', async () => {
+  const onSend = vi.fn(async () => {});
+  const onSendBotCommand = vi.fn(async () => {});
+  draftText('!admin appservices register');
+  const client = core();
+  Object.defineProperty(client, 'session', { value: { user_id: '@me:example.org' } });
+  client.rpc.session.homeserverInfo = () =>
+    Promise.resolve({ homeserver: '', server: { name: 'Synapse', version: null } });
+  setup({ roomId: '!room:example.org', onSend, onSendBotCommand }, client, [
+    { room_id: '!room:example.org', canonical_alias: '#admins:example.org' } as RoomListItemView,
+  ]);
+  await flushed();
+
+  submit();
+
+  await vi.waitFor(() => {
+    expect(onSend).toHaveBeenCalled();
+  });
+  expect(onSendBotCommand).not.toHaveBeenCalled();
+});
+
+test('!admin is sent as a message when bot commands are turned off', async () => {
+  setPreference('botCommands', false);
+  const onSend = vi.fn(async () => {});
+  const onSendBotCommand = vi.fn(async () => {});
+  draftText('!admin appservices register');
+  const client = core();
+  Object.defineProperty(client, 'session', { value: { user_id: '@me:example.org' } });
+  setup({ roomId: '!room:example.org', onSend, onSendBotCommand }, client, [
+    { room_id: '!room:example.org', canonical_alias: '#admins:example.org' } as RoomListItemView,
+  ]);
+  await flushed();
+
+  submit();
+
+  await vi.waitFor(() => {
+    expect(onSend).toHaveBeenCalled();
+  });
+  expect(onSendBotCommand).not.toHaveBeenCalled();
+});
+
+test('a bot command is sent as a message when bot commands are turned off', async () => {
+  setPreference('botCommands', false);
+  const onSend = vi.fn(async () => {});
+  const onSendBotCommand = vi.fn(async () => {});
+  draftText('/register');
+  setup({ roomId: '!room:example.org', onSend, onSendBotCommand });
+  await flushed();
+
+  submit();
+
+  await vi.waitFor(() => {
+    expect(onSend).toHaveBeenCalled();
+  });
+  expect(onSendBotCommand).not.toHaveBeenCalled();
+});
 
 test('a zero-parameter bot command preserves raw trailing input', async () => {
   const onSendBotCommand = vi.fn(async () => {});

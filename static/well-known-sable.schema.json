@@ -707,6 +707,11 @@
           "type": "boolean",
           "default": false
         },
+        "botCommands": {
+          "title": "Bot commands",
+          "type": "boolean",
+          "default": true
+        },
         "linkMscReferences": {
           "title": "Link MSC references",
           "enum": [
@@ -1625,6 +1630,11 @@
           "title": "Edit your last message with s/old/new",
           "type": "boolean",
           "default": false
+        },
+        "botCommands": {
+          "title": "Bot commands",
+          "type": "boolean",
+          "default": true
         },
         "linkMscReferences": {
           "title": "Link MSC references",

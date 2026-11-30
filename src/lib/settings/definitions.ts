@@ -406,6 +406,7 @@ const SETTINGS = {
     device: true,
   }),
   sedEdits: toggle(false, { account: true }),
+  botCommands: toggle(true, { account: true }),
   linkMscReferences: choice(['ask', 'always', 'never'], 'ask', { account: true }),
   inlineEditing: toggle(false, { account: true }),
   mentionInReplies: toggle(true, { account: true }),
