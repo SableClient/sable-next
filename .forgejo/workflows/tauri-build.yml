@@ -826,8 +826,6 @@ jobs:
         run: |
           command -v pod >/dev/null || brew install cocoapods
           pnpm tauri ios init --ci
-      - name: Download iOS frameworks
-        run: pnpm ios:frameworks
       - name: Test iOS notification cooldown
         run: |
           swiftc src-tauri/ios/NotificationService/AlertCooldown.swift src-tauri/ios/tests/AlertCooldownTests.swift -o "$RUNNER_TEMP/sable-alert-cooldown-tests"
