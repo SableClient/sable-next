@@ -1309,38 +1309,48 @@
     );
   });
 
+  /* "Always pay the one" is a reference to mtg, "We do what we must because we can" is a reference to portal, "Never show fear no matter the odds" & "It's time to change the world! are references to Deadlock, the rest should be mostly obvious, please note reference additions here */
   const phrases = [
-    'Free Palestine!',
-    'Slava Ukraini!',
-    'Viva Cuba libre!',
-    'Plural Liberation!',
-    'Trans rights!',
-    'At least 83% stable.',
-    'Tiocfaidh ár lá!',
-    'All eyes on Congo!',
-    "You wouldn't download a ram stick.",
-    '@Erwan please fix!',
-    "Erwan's probably fixed it.",
-    'Actually spec compliant.',
-    'We can send invites!',
-    'Is presence fixed yet?',
-    'Welcome to mtarix™',
-    'Reticulating splines.',
+    '(=^・ω・^=)',
+    '90% bug free!',
     ':longfire:',
+    '@Erwan please fix!',
+    'Actually spec compliant.',
+    'Alba gu bràth!',
+    'All eyes on Congo!',
+    'Always pay the one.',
+    'At least 83% stable.',
+    'Behold, sable!',
+    'Black lives matter!',
+    'Cofiwch Dryweryn',
+    "Erwan's probably fixed it.",
+    'Free Palestine!',
+    'Is presence fixed yet?',
+    "It's always state resets.",
+    "It's time to change the world!",
+    'May contain nuts!',
+    'NP is not in P!',
+    'Never show fear, no matter the odds!',
     "NixOS doesn't fix this",
+    "Oh no! Our Sable! It's broken!",
+    'OwO',
+    'Plural Liberation!',
+    'Reticulating splines.',
+    'Rocket science degree not required.',
+    'Slava Ukraini!',
+    'Something unapawlegeticly furry.',
+    'Tiocfaidh ár lá!',
+    'Trans rights are human rights!',
+    'Unable to decrypt splash text.',
+    'Viva Cuba libre!',
+    'We can send invites!',
     'We do what we must because we can.',
     "We're not just a JSON debugger.",
-    'Rocket science degree not required.',
-    'OwO',
+    'Welcome to mtarix™',
+    "You wouldn't download a ram stick.",
   ];
-  let splashPhrase = $state('Oops!');
-  function pickSplashPhrase() {
-    const randomIndex = Math.floor(Math.random() * phrases.length);
-    splashPhrase = phrases[randomIndex];
-  }
-  onMount(() => {
-    pickSplashPhrase();
-  });
+
+  const splashPhrase = phrases[Math.floor(Math.random() * phrases.length)];
 </script>
 
 <svelte:document onclick={onClick} onauxclick={onClick} />
@@ -1454,7 +1464,7 @@
           ? i18n.t('app.pettingAnimal', { animal: loadingAnimal })
           : i18n.t('common.startingSable')}
       </h1>
-      <small id="app-splash-text">
+      <small aria-hidden="true" id="app-splash-text">
         {splashPhrase}
       </small>
       {#if core.slowStart}
