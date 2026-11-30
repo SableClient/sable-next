@@ -35,7 +35,7 @@ function syncThemeColor(): void {
   for (const meta of metas) {
     const next =
       color ??
-      defaults?.get(metaKey(meta)) ??
+      defaults.get(metaKey(meta)) ??
       (meta.media.includes('light') ? LIGHT_THEME_COLOR : DARK_THEME_COLOR);
     if (meta.content !== next) meta.content = next;
   }
@@ -53,7 +53,7 @@ export function setPWAThemeColor(active: boolean): void {
   if (observer) return;
 
   observer = new MutationObserver(() => {
-    syncThemeColor()
+    syncThemeColor();
   });
   for (const element of [document.documentElement, document.body]) {
     observer.observe(element, {
