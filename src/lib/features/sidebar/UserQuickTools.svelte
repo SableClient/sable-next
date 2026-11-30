@@ -10,7 +10,6 @@
   import { isDeclining } from '#lib/rooms/invites.svelte.js';
   import { dismissedInvites } from '#lib/rooms/dismissed-invites.svelte.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
-  import { preferences } from '#lib/settings/preferences.svelte.js';
   import { paletteState } from '#lib/ui/shortcuts/palette-state.svelte.js';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
   import UnreadBadge from '#lib/ui/primitives/UnreadBadge.svelte';
@@ -50,7 +49,7 @@
 
   let hasAlerts = $derived(alertProviders.some((provider) => provider.priority !== null));
 
-  const messagesHref = $derived(resolve(preferences.showHome ? '/(app)/home' : '/(app)/direct'));
+  const messagesHref = $derived(resolve('/(app)/direct')); // ensures that DMs are open whenever you doubletap the message icon
   const mobileTools = $derived([
     { href: messagesHref, icon: ChatsIcon, label: 'nav.messages' },
     {

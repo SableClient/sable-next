@@ -33,55 +33,58 @@
     class="member-search-input"
     placeholder={i18n.t('timeline.searchMembers')}
     aria-label={i18n.t('timeline.searchMembers')}
-  />
-  {#if membership}
-    <ActionMenu label={i18n.t('timeline.memberFilter')} align="start">
-      {#snippet trigger({ props })}
-        <PanelHeaderButton
-          {...props}
-          class="control-button selection-open"
-          label={`${i18n.t('timeline.memberFilter')}: ${i18n.t(MEMBERSHIP_FILTER_LABELS[filter])}`}
-          data-active={filter !== 'join'}
-        >
-          <FunnelIcon />
-        </PanelHeaderButton>
-      {/snippet}
-      {#each MEMBERSHIP_FILTERS as option (option)}
-        <ActionMenuItem
-          checked={filter === option}
-          onSelect={() => {
-            filter = option;
-          }}
-        >
-          <span class="menu-check" aria-hidden="true">{filter === option ? '✓' : ''}</span>
-          <span>{i18n.t(MEMBERSHIP_FILTER_LABELS[option])}</span>
-        </ActionMenuItem>
-      {/each}
-    </ActionMenu>
-  {/if}
-  <ActionMenu label={i18n.t('timeline.memberSort')}>
-    {#snippet trigger({ props })}
-      <PanelHeaderButton
-        {...props}
-        class="control-button selection-open"
-        label={`${i18n.t('timeline.memberSort')}: ${i18n.t(MEMBER_SORT_LABELS[sort])}`}
-        data-active={sort !== 'name-asc'}
-      >
-        <ArrowsDownUpIcon />
-      </PanelHeaderButton>
+  >
+    {#snippet after()}
+      {#if membership}
+        <ActionMenu label={i18n.t('timeline.memberFilter')} align="start">
+          {#snippet trigger({ props })}
+            <PanelHeaderButton
+              {...props}
+              class="control-button selection-open"
+              label={`${i18n.t('timeline.memberFilter')}: ${i18n.t(MEMBERSHIP_FILTER_LABELS[filter])}`}
+              data-active={filter !== 'join'}
+            >
+              <FunnelIcon />
+            </PanelHeaderButton>
+          {/snippet}
+          {#each MEMBERSHIP_FILTERS as option (option)}
+            <ActionMenuItem
+              checked={filter === option}
+              onSelect={() => {
+                filter = option;
+              }}
+            >
+              <span class="menu-check" aria-hidden="true">{filter === option ? '✓' : ''}</span>
+              <span>{i18n.t(MEMBERSHIP_FILTER_LABELS[option])}</span>
+            </ActionMenuItem>
+          {/each}
+        </ActionMenu>
+      {/if}
+      <ActionMenu label={i18n.t('timeline.memberSort')}>
+        {#snippet trigger({ props })}
+          <PanelHeaderButton
+            {...props}
+            class="control-button selection-open"
+            label={`${i18n.t('timeline.memberSort')}: ${i18n.t(MEMBER_SORT_LABELS[sort])}`}
+            data-active={sort !== 'name-asc'}
+          >
+            <ArrowsDownUpIcon />
+          </PanelHeaderButton>
+        {/snippet}
+        {#each MEMBER_SORTS as option (option)}
+          <ActionMenuItem
+            checked={sort === option}
+            onSelect={() => {
+              setPreference('memberSort', option);
+            }}
+          >
+            <span class="menu-check" aria-hidden="true">{sort === option ? '✓' : ''}</span>
+            <span>{i18n.t(MEMBER_SORT_LABELS[option])}</span>
+          </ActionMenuItem>
+        {/each}
+      </ActionMenu>
     {/snippet}
-    {#each MEMBER_SORTS as option (option)}
-      <ActionMenuItem
-        checked={sort === option}
-        onSelect={() => {
-          setPreference('memberSort', option);
-        }}
-      >
-        <span class="menu-check" aria-hidden="true">{sort === option ? '✓' : ''}</span>
-        <span>{i18n.t(MEMBER_SORT_LABELS[option])}</span>
-      </ActionMenuItem>
-    {/each}
-  </ActionMenu>
+  </TextInput>
 </div>
 
 <style>

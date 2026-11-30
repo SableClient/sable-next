@@ -21,8 +21,9 @@
 
 <style>
   .panel-toolbar {
-    display: grid;
+    display: flex;
     flex: none;
+    flex-direction: column;
     gap: var(--space-200);
     padding: var(--space-300) var(--space-300) var(--space-200);
   }
