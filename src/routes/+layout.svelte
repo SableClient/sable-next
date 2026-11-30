@@ -77,9 +77,11 @@
   preferences.useCustomTitleBar = true;
   let titleBar = $derived(titleBarKind(preferences.useCustomTitleBar));
 
+
   onMount(watchThemeFiles);
 
   onMount(() => {
+    console.log("Custom titlebar enabled: ", titleBar);
     mounted = true;
     void hydrateCatalogThemes().then(updateCatalogThemes);
 
