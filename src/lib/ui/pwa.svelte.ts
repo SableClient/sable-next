@@ -54,9 +54,7 @@ export function setPWAThemeColor(active: boolean): void {
   }
   if (observer) return;
 
-  observer = new MutationObserver(() => {
-    syncThemeColor();
-  });
+  observer = new MutationObserver(syncThemeColor);
   for (const element of [document.documentElement, document.body]) {
     observer.observe(element, {
       attributes: true,
