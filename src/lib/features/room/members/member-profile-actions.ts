@@ -3,6 +3,7 @@ import { t } from '#lib/i18n.js';
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import { isCoreError } from '#src/transport';
 import { openExternalUrl, opensExternalUrls } from '#lib/platform/external-links.js';
+import { toasts } from '#lib/ui/toasts.svelte.js';
 
 export function moderationErrorMessage(cause: unknown): string {
   return isCoreError(cause, 'denied')
@@ -23,8 +24,10 @@ export class MemberProfileActions {
   async copy(text: string): Promise<void> {
     try {
       await copyText(text);
+      toasts.info(t('common.copied'));
     } catch (error) {
       console.debug('[sable profile] clipboard unavailable', error);
+      toasts.error(t('errors.actionFailed'));
     }
   }
 

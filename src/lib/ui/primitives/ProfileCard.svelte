@@ -569,7 +569,7 @@
     margin-bottom: var(--space-050);
   }
 
-  .profile-card-heading :global(.btn:last-child) {
+  .profile-card-heading :global(.pill:last-child) {
     margin-inline-start: auto;
   }
 

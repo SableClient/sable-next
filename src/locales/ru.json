@@ -1791,7 +1791,6 @@
     "memberSortNewest": "Сначала новые",
     "attachmentsResize": "Изменить размер панели медиа, файлов и ссылок",
     "closeMemberList": "Закрыть список",
-    "profileCopyId": "Скопировать ID пользователя",
     "profileOpenServer": "Открыть сервер в браузере",
     "profileMutualRooms_one": "{{count, number}} общая комната",
     "profileMutualRooms_few": "{{count, number}} общие комнаты",

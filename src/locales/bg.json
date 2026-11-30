@@ -2546,7 +2546,6 @@
     "profileMiscData_other": "Показване на разни данни ({{count, number}} стойности)",
     "profileHideMiscData_one": "Скриване на разни данни ({{count, number}} стойност)",
     "profileHideMiscData_other": "Скриване на разни данни ({{count, number}} стойности)",
-    "profileCopyId": "Копиране на потребителското ID",
     "profileCopyLink": "Копиране на връзката към потребителя",
     "profileShareLink": "Споделяне на връзката към потребителя",
     "profileCopyServer": "Копиране на името на сървъра",

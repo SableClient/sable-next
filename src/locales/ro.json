@@ -1036,7 +1036,6 @@
     "profileHideMiscData_one": "Ascunde date extra ({{count, number}} cheie)",
     "profileHideMiscData_few": "Ascunde date extra ({{count, number}} chei)",
     "profileHideMiscData_other": "Ascunde date extra ({{count, number}} de chei)",
-    "profileCopyId": "Copiază ID utilizator",
     "profileCopyLink": "Copiază link utilizator",
     "profileShareLink": "Împărtășește link utilizator",
     "profileCopyServer": "Copiază numele serverului",

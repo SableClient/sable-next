@@ -829,7 +829,6 @@
     "profileHideMiscData_one": "Masquer les données diverses ({{count, number}} valeur)",
     "profileHideMiscData_many": "",
     "profileHideMiscData_other": "Masquer les données diverses ({{count, number}} valeurs)",
-    "profileCopyId": "Copier l’identifiant utilisateur",
     "profileCopyLink": "Copier le lien utilisateur",
     "profileShareLink": "Partager le lien utilisateur",
     "profileCopyServer": "Copier le nom du serveur",
