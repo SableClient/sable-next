@@ -14,12 +14,8 @@ export interface DesktopWindowState {
   trayAvailable: boolean;
 }
 
-function isPWA(): boolean {
-  return true;
-}
-
 export function supportsCustomTitleBar(): boolean {
-  return isElectron() || isPWA();
+  return isElectron();
 }
 
 function desktopOs(): 'macos' | 'windows' | 'linux' | null {
@@ -45,8 +41,11 @@ export function hardwareVideoEncodeDefault(): boolean {
   return desktopOs() !== 'linux';
 }
 
-export function titleBarKind(useCustomTitleBar: boolean, override: boolean = false): TitleBarKind | null {
-  if (override) return 'desktop';
+export function titleBarKind(
+  useCustomTitleBar: boolean,
+  windowControlsOverlay: boolean = false
+): TitleBarKind | null {
+  if (windowControlsOverlay) return 'desktop';
   if (!useCustomTitleBar || !supportsCustomTitleBar()) return null;
 
   return desktopOs() === 'macos' ? 'mac' : 'desktop';

@@ -61,7 +61,7 @@
     isServerAuthenticationFailure,
     ServerSessionError,
   } from '#lib/notifications/room-names.js';
-    import { useWindowControlsOverlay } from '#lib/ui/wco.svelte.ts';
+  import { useWindowControlsOverlay } from '#lib/ui/wco.svelte.ts';
 
   interface Props {
     children: Snippet;
@@ -75,10 +75,8 @@
   let serverAuthenticated = $state(!serverMode);
   let mounted = $state(false);
   provideCoreClient(core);
-  preferences.useCustomTitleBar = true;
   const wco = useWindowControlsOverlay();
-  let titleBar = $derived(titleBarKind(preferences.useCustomTitleBar, wco));
-
+  let titleBar = $derived(titleBarKind(preferences.useCustomTitleBar, wco.active));
 
   onMount(watchThemeFiles);
 
@@ -288,7 +286,6 @@
   {#if titleBar}
     <TitleBar kind={titleBar} />
   {/if}
-
 
   <TooltipProvider>
     {#if modelLoadFailed()}
