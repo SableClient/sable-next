@@ -278,6 +278,7 @@ class MainActivity : TauriActivity() {
           ?.let { (userId, roomId) -> put("target", JSONObject().put("userId", userId).put("roomId", roomId)) }
       }.toString()
     )
+    mainWebView?.evaluateJavascript("window.dispatchEvent(new Event('sable:share-received'))", null)
   }
 
   /** Any app can send this activity a shortcut id, so only trust the ones published here. */
