@@ -58,7 +58,7 @@ export function setPWAThemeColor(active: boolean): void {
   for (const element of [document.documentElement, document.body]) {
     observer.observe(element, {
       attributes: true,
-      attributeFilter: ['class'],
+      attributeFilter: ['class', 'style'],
     });
   }
 
