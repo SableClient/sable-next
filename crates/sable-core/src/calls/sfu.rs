@@ -203,12 +203,18 @@ pub(crate) async fn provision_remote(
     if matrix2 {
         match provision_matrix2(room, service_url, device_id, member_id).await {
             Ok(provisioned) => Ok(provisioned),
-            Err(_) => provision(room, service_url, device_id).await,
+            Err(error) => {
+                tracing::warn!(%error, "get_token failed, falling back to sfu/get");
+                provision(room, service_url, device_id).await
+            }
         }
     } else {
         match provision(room, service_url, device_id).await {
             Ok(provisioned) => Ok(provisioned),
-            Err(_) => provision_matrix2(room, service_url, device_id, member_id).await,
+            Err(error) => {
+                tracing::warn!(%error, "sfu/get failed, falling back to get_token");
+                provision_matrix2(room, service_url, device_id, member_id).await
+            }
         }
     }
 }
