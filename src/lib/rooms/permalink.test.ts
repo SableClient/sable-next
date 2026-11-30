@@ -12,6 +12,7 @@ import {
   copyRoomLink,
   existingChatPath,
   joinVia,
+  jumpRoomPath,
   matrixLinkPath,
   matrixEventUri,
   matrixToUrl,
@@ -63,6 +64,20 @@ test('a room reachable from a joined space lands under that space', () => {
     room('!inner:example.org'),
   ];
   expect(roomSectionPath(rooms, '!inner:example.org')).toBe(
+    '/space/!space%3Aexample.org/!inner%3Aexample.org'
+  );
+});
+
+test('a room jumped to from Home stays in Home', () => {
+  const space = room('!space:example.org', {
+    room_kind: 'space',
+    space_children: [child('!inner:example.org')],
+  });
+  const inner = room('!inner:example.org');
+  const rooms = [space, inner];
+  expect(jumpRoomPath(rooms, inner, true)).toBe('/home/!inner%3Aexample.org');
+  expect(jumpRoomPath(rooms, space, true)).toBe('/space/!space%3Aexample.org/lobby');
+  expect(jumpRoomPath(rooms, inner, false)).toBe(
     '/space/!space%3Aexample.org/!inner%3Aexample.org'
   );
 });

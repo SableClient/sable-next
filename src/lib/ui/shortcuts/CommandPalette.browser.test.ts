@@ -4,7 +4,9 @@ import { render } from 'vitest-browser-svelte';
 
 import { withCounts } from '#lib/rooms/summary-fixtures.js';
 import { roomUnread } from '#lib/rooms/unread.js';
+import { setPreference } from '#lib/settings/preferences.svelte.js';
 import { goto } from '#lib/test-support/app-navigation.js';
+import { page as appPage, resetPage } from '#lib/test-support/app-state.js';
 import { expectNoA11yViolations } from '#lib/test-support/a11y.js';
 
 vi.mock('$app/state', () => import('#lib/test-support/app-state.js'));
@@ -64,6 +66,8 @@ const rooms = ['Alpha', 'Beta'].map((name) =>
 
 afterEach(async () => {
   await commands.emulateColorScheme('light');
+  setPreference('showHome', false);
+  resetPage();
 });
 
 test.each(['light', 'dark'] as const)(
@@ -116,4 +120,16 @@ test('offers find or join when no joined room matches', async () => {
   expect(findOrJoinState.open).toBe(true);
   expect(findOrJoinState.initial).toBe('#new:example.org');
   findOrJoinState.open = false;
+});
+
+test('keeps a room picked from Home in Home', async () => {
+  setPreference('showHome', true);
+  appPage.route = { id: '/(app)/home' };
+  await render(CommandPalette, { open: true });
+
+  await page.getByRole('option', { name: 'Alpha' }).click();
+
+  await vi.waitFor(() => {
+    expect(goto).toHaveBeenCalledWith('/home/!alpha%3Aexample.org');
+  });
 });
