@@ -1,3 +1,5 @@
+import { MediaQuery } from 'svelte/reactivity';
+
 const LIGHT_THEME_COLOR = '#f4f4f5';
 const DARK_THEME_COLOR = '#24232c';
 
@@ -66,6 +68,8 @@ export function setPWAThemeColor(active: boolean): void {
 }
 
 export function useWindowControlsOverlay() {
+  const mq = new MediaQuery('(display-mode: window-controls-overlay)');
+  // return
   let active = $state(false);
 
   $effect(() => {
@@ -84,7 +88,7 @@ export function useWindowControlsOverlay() {
 
   return {
     get active() {
-      return active;
+      return mq.current;
     },
   };
 }
