@@ -470,7 +470,6 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
             || cooling
         // Dropping the alert needs the filtering entitlement. Without it the generic fallback stays visible.
         if activeElsewhere || cooling { updated.interruptionLevel = .passive }
-        else if important && !quiet { updated.interruptionLevel = .timeSensitive }
         updated.relevanceScore = quiet ? 0.2 : important ? 1 : 0.5
         updated.sound = !quiet && root?.withCString { sable_push_sounds($0) } == true ? sound : nil
         if let stamp = quiet ? alertedAt : Optional(now) {
