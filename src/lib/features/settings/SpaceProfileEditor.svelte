@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
 
   import type {
     FieldEdit,
@@ -114,7 +114,7 @@
 
   $effect(() => {
     const target = spaceId;
-    void load(target);
+    untrack(() => void load(target));
   });
 
   onDestroy(() => {
