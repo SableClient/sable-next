@@ -74,6 +74,7 @@
   let serverAuthenticated = $state(!serverMode);
   let mounted = $state(false);
   provideCoreClient(core);
+  preferences.useCustomTitleBar = true;
   let titleBar = $derived(titleBarKind(preferences.useCustomTitleBar));
 
   onMount(watchThemeFiles);
