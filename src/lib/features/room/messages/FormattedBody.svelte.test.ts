@@ -141,6 +141,18 @@ test.each([
   expect(screen.getByRole('link', { name: expected })).toHaveAttribute('data-matrix-link', 'user');
 });
 
+test.each([
+  ['@casey:example.org', '@casey:example.org'],
+  ['@mallory:example.org', '@casey'],
+])('keeps a linked bare user ID %s as written', async (label, expected) => {
+  render(FormattedBody, {
+    props: { html: `<a href="matrix:u/casey:example.org" data-bare-user-id="">${label}</a>` },
+  });
+  await tick();
+
+  expect(screen.getByRole('link', { name: expected })).toHaveAttribute('data-matrix-link', 'user');
+});
+
 test('keeps the author text on a user mention when asked to', async () => {
   render(FormattedBody, {
     props: {

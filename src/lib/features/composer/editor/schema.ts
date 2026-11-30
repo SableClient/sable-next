@@ -375,7 +375,10 @@ export const composerSchema = new Schema({
     link: {
       attrs: { href: {} },
       inclusive: false,
-      parseDOM: [{ tag: 'a[href]', getAttrs: (dom) => ({ href: dom.getAttribute('href') }) }],
+      parseDOM: [
+        { tag: 'a[data-bare-user-id]', skip: true, priority: 70 },
+        { tag: 'a[href]', getAttrs: (dom) => ({ href: dom.getAttribute('href') }) },
+      ],
       toDOM: (mark) => {
         const href = mark.attrs.href as string;
         return parseMatrixLink(href)

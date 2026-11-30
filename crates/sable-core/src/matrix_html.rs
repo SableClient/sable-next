@@ -10,7 +10,7 @@ use linkify::{LinkFinder, LinkKind};
 use matrix_sdk::ruma::html::{
     ElementAttributesSchemes, Html, ListBehavior, PropertiesNames, SanitizerConfig,
 };
-use matrix_sdk::ruma::{MatrixUri, MxcUri};
+use matrix_sdk::ruma::{MatrixUri, MxcUri, UserId};
 use regex_lite::Regex;
 use sable_model::color::is_hex_color;
 pub use sable_model::html::link_scheme_allowed;
@@ -87,7 +87,12 @@ fn tag_attributes() -> HashMap<&'static str, HashSet<&'static str>> {
     HashMap::from([
         (
             "a",
-            HashSet::from(["href", "data-mx-link", "data-org.matrix.msc4550.link"]),
+            HashSet::from([
+                "href",
+                "data-mx-link",
+                "data-org.matrix.msc4550.link",
+                "data-bare-user-id",
+            ]),
         ),
         ("code", HashSet::from(["class"])),
         ("pre", HashSet::from(["class"])),
@@ -204,7 +209,11 @@ static MATRIX_POLICY: LazyLock<SanitizerConfig> = LazyLock::new(|| {
             [
                 PropertiesNames {
                     parent: "a",
-                    properties: &["data-mx-link", "data-org.matrix.msc4550.link"],
+                    properties: &[
+                        "data-mx-link",
+                        "data-org.matrix.msc4550.link",
+                        "data-bare-user-id",
+                    ],
                 },
                 PropertiesNames {
                     parent: "img",
@@ -344,6 +353,56 @@ fn ipv6_url_spans(text: &str) -> Vec<(usize, usize)> {
     spans
 }
 
+fn user_id_spans(text: &str) -> Vec<(usize, usize)> {
+    const TRAILING: [char; 9] = ['.', ',', ';', ':', '!', '?', ')', ']', '}'];
+    let mut spans = Vec::new();
+    for (start, _) in text.match_indices('@') {
+        let follows_text = text
+            .get(..start)
+            .and_then(|before| before.chars().next_back())
+            .is_some_and(|character| {
+                !character.is_whitespace()
+                    && !matches!(character, '(' | '[' | '{' | '<' | '"' | '\'')
+            });
+        if follows_text {
+            continue;
+        }
+        let mut end = text
+            .get(start..)
+            .and_then(|rest| rest.find(char::is_whitespace))
+            .map_or(text.len(), |length| start + length);
+        while end > start
+            && text
+                .get(start..end)
+                .is_some_and(|span| span.ends_with(TRAILING))
+        {
+            end -= 1;
+        }
+        let valid = text
+            .get(start..end)
+            .and_then(|candidate| <&UserId>::try_from(candidate).ok())
+            .is_some_and(|user_id| {
+                let server = user_id.server_name();
+                server.is_ip_literal() || server.host().contains('.')
+            });
+        if valid {
+            spans.push((start, end));
+        }
+    }
+    spans
+}
+
+fn user_anchor(text: &str) -> String {
+    let Ok(user_id) = <&UserId>::try_from(text) else {
+        return escape_html(text);
+    };
+    format!(
+        "<a href=\"{}\" data-bare-user-id=\"\" rel=\"noreferrer noopener\">{}</a>",
+        html_escape::encode_double_quoted_attribute(&user_id.matrix_uri(false).to_string()),
+        escape_html(text)
+    )
+}
+
 fn anchor(href: &str, text: &str) -> String {
     let allowed = href
         .split_once(':')
@@ -364,6 +423,7 @@ fn anchor(href: &str, text: &str) -> String {
 enum SpanKind {
     Url,
     Email,
+    UserId,
     RoomMention,
 }
 
@@ -420,12 +480,17 @@ fn render_plain_text(text: &str) -> String {
                 .map(|(start, end)| (start, end, SpanKind::Url)),
         )
         .chain(
+            user_id_spans(text)
+                .into_iter()
+                .map(|(start, end)| (start, end, SpanKind::UserId)),
+        )
+        .chain(
             room_mention_spans(text)
                 .into_iter()
                 .map(|(start, end)| (start, end, SpanKind::RoomMention)),
         )
         .collect();
-    spans.sort_unstable();
+    spans.sort_unstable_by_key(|&(start, end, kind)| (start, std::cmp::Reverse(end), kind));
 
     let mut html = String::with_capacity(text.len());
     let mut offset = 0;
@@ -440,6 +505,7 @@ fn render_plain_text(text: &str) -> String {
         match kind {
             SpanKind::Email => html.push_str(&anchor(&format!("mailto:{link}"), link)),
             SpanKind::Url => html.push_str(&anchor(link, link)),
+            SpanKind::UserId => html.push_str(&user_anchor(link)),
             SpanKind::RoomMention => html.push_str("<span data-mx-room-mention>@room</span>"),
         }
         offset = end;

@@ -360,7 +360,11 @@
       void html;
       for (const anchor of node.querySelectorAll<HTMLAnchorElement>('a[data-matrix-link="user"]')) {
         const link = parseMatrixLink(anchor.href);
-        if (link?.kind === 'user' && !keepMentionText) {
+        if (
+          link?.kind === 'user' &&
+          !keepMentionText &&
+          !(anchor.dataset.bareUserId !== undefined && anchor.textContent === link.user_id)
+        ) {
           anchor.textContent = mentionLabel(link.user_id, memberNames);
         }
       }
