@@ -81,7 +81,6 @@
   onMount(watchThemeFiles);
 
   onMount(() => {
-    console.log("Custom titlebar enabled: ", titleBar);
     mounted = true;
     void hydrateCatalogThemes().then(updateCatalogThemes);
 
@@ -287,6 +286,8 @@
   {#if titleBar}
     <TitleBar kind={titleBar} />
   {/if}
+  <TitleBar kind={"desktop"} />
+
 
   <TooltipProvider>
     {#if modelLoadFailed()}
