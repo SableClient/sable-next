@@ -1368,8 +1368,13 @@
           <span class="unread-action">{i18n.t('timeline.jumpToUnread')}</span>
         </Button>
         {#if onMarkRead}
-          <Button variant="ghost" loading={markingRead} onclick={() => void markAllRead()}>
-            <span>{i18n.t('common.markAsRead')}</span>
+          <Button
+            variant="ghost"
+            loading={markingRead}
+            aria-label={i18n.t('common.markAsRead')}
+            onclick={() => void markAllRead()}
+          >
+            <span class="unread-action">{i18n.t('common.markAsRead')}</span>
             <CheckIcon />
           </Button>
         {/if}

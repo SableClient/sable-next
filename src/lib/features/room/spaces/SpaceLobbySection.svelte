@@ -607,7 +607,7 @@
   .room {
     align-items: center;
     display: flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     gap: var(--space-400);
     padding: var(--space-300) var(--space-400);
   }
@@ -648,7 +648,7 @@
 
   .room-text {
     display: grid;
-    flex: 1;
+    flex: 1 1 10rem;
     gap: var(--space-050);
     grid-template-columns: minmax(0, 1fr);
     min-width: 0;
