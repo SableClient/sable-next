@@ -142,15 +142,23 @@ impl SignedIn {
 }
 
 /// Synapse only advertises per-user Sliding Sync on an authenticated `/versions`.
-async fn sliding_sync_endpoint_exists(client: &Client) -> bool {
-    let Ok(url) = client
+async fn sliding_sync_endpoint_serves(client: &Client) -> bool {
+    let Ok(mut url) = client
         .homeserver()
         .join("_matrix/client/unstable/org.matrix.simplified_msc3575/sync")
     else {
         return false;
     };
-    let request = client.http_client().raw().post(url).body("{}").send();
-    match matrix_sdk::timeout::timeout(request, Duration::from_secs(15)).await {
+    let token = client.access_token();
+    if token.is_some() {
+        url.set_query(Some("timeout=0"));
+    }
+    let mut request = client.http_client().raw().post(url).body("{}");
+    if let Some(token) = &token {
+        request = request.bearer_auth(token);
+    }
+    match matrix_sdk::timeout::timeout(request.send(), Duration::from_secs(15)).await {
+        Ok(Ok(response)) if token.is_some() => response.status().is_success(),
         Ok(Ok(response)) => !matches!(
             response.status(),
             http::StatusCode::NOT_FOUND | http::StatusCode::METHOD_NOT_ALLOWED
@@ -173,7 +181,7 @@ impl Core {
             .unstable_features
             .get("org.matrix.simplified_msc3575")
             == Some(&true)
-            || (client.access_token().is_none() && sliding_sync_endpoint_exists(client).await)
+            || sliding_sync_endpoint_serves(client).await
         {
             Ok(())
         } else {
@@ -271,6 +279,39 @@ mod tests {
                     "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync",
                 ))
                 .respond_with(ResponseTemplate::new(endpoint_status))
+                .mount(server.server())
+                .await;
+            let (core, _events) = crate::Core::new(
+                "sync-support",
+                Box::new(crate::store::MemorySessionStore::default()),
+            );
+            assert_eq!(
+                core.require_sliding_sync(&client).await.is_ok(),
+                supported,
+                "endpoint status {endpoint_status}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn after_login_a_serving_endpoint_counts_even_when_unadvertised() {
+        for (endpoint_status, supported) in [(200, true), (404, false), (400, false)] {
+            let server = MatrixMockServer::new().await;
+            let client = server.client_builder().no_server_versions().build().await;
+            Mock::given(method("GET"))
+                .and(path("/_matrix/client/versions"))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "versions": ["v1.15"],
+                    "unstable_features": {"org.matrix.simplified_msc3575": false},
+                })))
+                .mount(server.server())
+                .await;
+            Mock::given(method("POST"))
+                .and(path(
+                    "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync",
+                ))
+                .and(wiremock::matchers::header_exists("authorization"))
+                .respond_with(ResponseTemplate::new(endpoint_status).set_body_json(json!({})))
                 .mount(server.server())
                 .await;
             let (core, _events) = crate::Core::new(
