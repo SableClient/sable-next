@@ -1308,6 +1308,39 @@
       (shortcut) => shortcut.category !== 'call' || callSession.active
     );
   });
+
+  const phrases = [
+    'Free Palestine!',
+    'Slava Ukraini!',
+    'Viva Cuba libre!',
+    'Plural Liberation!',
+    'Trans rights!',
+    'At least 83% stable.',
+    'Tiocfaidh ár lá!',
+    'All eyes on Congo!',
+    "You wouldn't download a ram stick.",
+    '@Erwan please fix!',
+    "Erwan's probably fixed it.",
+    'Actually spec compliant.',
+    'We can send invites!',
+    'Is presence fixed yet?',
+    'Welcome to mtarix™',
+    'Reticulating splines.',
+    ':longfire:',
+    "NixOS doesn't fix this",
+    'We do what we must because we can.',
+    "We're not just a JSON debugger.",
+    'Rocket science degree not required.',
+    'OwO',
+  ];
+  let splashPhrase = $state('Oops!');
+  function pickSplashPhrase() {
+    const randomIndex = Math.floor(Math.random() * phrases.length);
+    splashPhrase = phrases[randomIndex];
+  }
+  onMount(() => {
+    pickSplashPhrase();
+  });
 </script>
 
 <svelte:document onclick={onClick} onauxclick={onClick} />
@@ -1421,6 +1454,9 @@
           ? i18n.t('app.pettingAnimal', { animal: loadingAnimal })
           : i18n.t('common.startingSable')}
       </h1>
+      <small id="app-splash-text">
+        {splashPhrase}
+      </small>
       {#if core.slowStart}
         <p>{i18n.t('app.startSlow')}</p>
         <Button onclick={() => void core.retryStart()}>{i18n.t('common.tryAgain')}</Button>
