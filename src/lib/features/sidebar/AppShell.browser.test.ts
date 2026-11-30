@@ -87,6 +87,7 @@ test('tablet landscape keeps the sidebar tools above the bottom safe area', asyn
   for (const tool of tools) {
     expect(tool.getBoundingClientRect().bottom).toBeLessThanOrEqual(552);
   }
+  expect(document.querySelector('.desktop-tools')?.getBoundingClientRect().bottom).toBe(600);
 });
 
 test('tablet shows fixed desktop navigation with room for the drawer', async () => {

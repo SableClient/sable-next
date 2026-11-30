@@ -426,10 +426,11 @@
 
   @media (--app-layout) {
     .sidebar {
+      --edge-inset-bottom: var(--safe-area-inset-bottom);
+
       height: 100dvh;
       inset-inline-start: 0;
       padding-inline-start: var(--safe-left);
-      padding-bottom: var(--safe-area-inset-bottom);
       padding-top: var(--top-bar-inset-top, var(--safe-top));
       position: fixed;
       top: 0;
