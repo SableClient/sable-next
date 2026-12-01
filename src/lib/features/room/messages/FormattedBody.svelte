@@ -990,7 +990,7 @@
   .formatted-body :global(.table-scroll) {
     margin: var(--space-100) 0;
     max-width: 100%;
-    overflow-x: auto;
+    overflow: auto hidden;
     overscroll-behavior-x: contain;
   }
 
