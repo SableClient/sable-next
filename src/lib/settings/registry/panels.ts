@@ -75,7 +75,10 @@ export const settingsPanels: Record<string, SettingsPanelDefinition[]> = {
     {
       id: 'composer-buttons',
       section: 'composer-buttons',
-      targets: targets([['composer-separator-count', 'settings.composerSeparatorCount']]),
+      targets: targets([
+        ['composer-button-chips', 'settings.groups.buttons'],
+        ['composer-separator-count', 'settings.composerSeparatorCount'],
+      ]),
     },
   ],
   timeline: [

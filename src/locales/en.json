@@ -3452,7 +3452,8 @@
       "composerGifButton": "GIFs",
       "composerStickerButton": "Stickers",
       "composerEmoteButton": "Emotes",
-      "composerVoiceButton": "Voice"
+      "composerVoiceButton": "Voice",
+      "personaPicker": "Profiles"
     },
     "composerOrderMoveSelected": "{{name}} selected. Choose a position or press Escape.",
     "composerOrderMoveCancelled": "Move cancelled.",
