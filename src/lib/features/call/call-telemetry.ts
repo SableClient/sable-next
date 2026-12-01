@@ -1,5 +1,6 @@
 import * as Sentry from '@sentry/sveltekit';
 
+import { commandErrorCode } from './command-error';
 import { TransportDisconnectError } from './call-transport';
 
 type Attribute = string | number | boolean;
@@ -70,7 +71,7 @@ const errorCategory = (error: unknown): string => {
     const detail = 'detail' in error && typeof error.detail === 'object' && error.detail;
     const detailCode =
       detail && 'code' in detail && typeof detail.code === 'string' ? detail.code : undefined;
-    if (detailCode && safeCodes.has(detailCode)) return `code.${detailCode}`;
+    if (detailCode) return `code.${detailCode}`;
   }
   if (error instanceof Error) {
     const messageCategory = safeMessages.get(error.message);
@@ -91,6 +92,39 @@ const logIdOf = (error: unknown): string | undefined => {
     : undefined;
 };
 
+const httpOf = (error: unknown): { status?: number; errcode?: string } => {
+  if (!error || typeof error !== 'object' || !('detail' in error)) return {};
+  const detail = error.detail as {
+    report?: { http?: { status: unknown; errcode: unknown } | null };
+  };
+  const http = detail.report?.http;
+  return {
+    status: typeof http?.status === 'number' ? http.status : undefined,
+    errcode: typeof http?.errcode === 'string' ? http.errcode : undefined,
+  };
+};
+
+export type CallFailureDetail = {
+  stage: string;
+  cause: string;
+  httpStatus?: number;
+  httpErrcode?: string;
+  logId?: string;
+};
+
+export type CallTimelineEntry = {
+  at: number;
+  stage: string;
+  outcome: 'pending' | 'ok' | 'failed' | 'event' | 'error';
+  ms?: number;
+  stalled?: boolean;
+  cause?: string;
+  data?: Attributes;
+};
+
+const TIMELINE_LIMIT = 100;
+const STALL_MS = 20_000;
+
 const isExpected = (error: unknown): boolean => {
   if (error instanceof TransportDisconnectError) return expectedDisconnectReasons.has(error.reason);
   return error instanceof Error && expectedDeviceErrors.has(error.name);
@@ -106,6 +140,9 @@ export class CallTelemetry {
   #finished = false;
   #reported = false;
   #failedStage: string | undefined;
+  #failureDetail: CallFailureDetail | undefined;
+  readonly #startedAt = Date.now();
+  readonly #timeline: (CallTimelineEntry & { startedAt: number })[] = [];
 
   constructor(attributes: Attributes = {}) {
     this.attemptId = attemptId();
@@ -125,20 +162,61 @@ export class CallTelemetry {
       parentSpan: this.#joining ? this.#root : null,
       attributes: { ...this.#attributes, ...attributes },
     });
+    const entry = this.#record({ stage, outcome: 'pending' });
+    const stall = setTimeout(() => {
+      entry.stalled = true;
+      this.#reportStall(stage, attributes);
+    }, STALL_MS);
     try {
       const result = await action();
       span.setStatus({ code: 1 });
+      entry.outcome = 'ok';
       return result;
     } catch (error) {
       span.setStatus({ code: 2 });
+      entry.outcome = 'failed';
       this.failure(stage, error, attributes);
       throw error;
     } finally {
+      clearTimeout(stall);
+      entry.ms = Date.now() - entry.startedAt;
       span.end();
     }
   }
 
+  get timeline(): CallTimelineEntry[] {
+    const now = Date.now();
+    return this.#timeline.map(({ startedAt, ...entry }) =>
+      entry.outcome === 'pending' ? { ...entry, ms: now - startedAt } : entry
+    );
+  }
+
+  #record(entry: Omit<CallTimelineEntry, 'at'>): CallTimelineEntry & { startedAt: number } {
+    const startedAt = Date.now();
+    const recorded = { ...entry, at: startedAt - this.#startedAt, startedAt };
+    this.#timeline.push(recorded);
+    if (this.#timeline.length > TIMELINE_LIMIT) this.#timeline.shift();
+    return recorded;
+  }
+
+  // A step that never settles leaves no span and no event, so a hung join would
+  // otherwise never reach Sentry.
+  #reportStall(stage: string, attributes: Attributes): void {
+    const key = `stall:${stage}`;
+    if (this.#reportedFailures.has(key)) return;
+    this.#reportedFailures.add(key);
+    Sentry.withActiveSpan(this.#root, () => {
+      Sentry.captureException(new Error(`Call stalled: ${stage}`), {
+        level: 'warning',
+        contexts: { call: { ...this.#attributes, ...attributes, 'call.stage': stage } },
+        fingerprint: ['call', 'stall', stage],
+        tags: { 'call.stage': stage },
+      });
+    });
+  }
+
   event(stage: string, attributes: Attributes = {}): void {
+    this.#record({ stage, outcome: 'event', data: attributes });
     Sentry.addBreadcrumb({
       category: 'call',
       level: 'info',
@@ -164,6 +242,7 @@ export class CallTelemetry {
     }
     this.#failedStage ??= stage;
     const category = errorCategory(error);
+    this.#record({ stage, outcome: 'error', cause: category });
     const key = `${stage}:${category}:${attributes['call.backend_id'] ?? ''}:${attributes['call.participant_index'] ?? ''}`;
     if (this.#reportedFailures.has(key)) return;
     this.#reportedFailures.add(key);
@@ -199,14 +278,22 @@ export class CallTelemetry {
   // carrying the real cause, unless that cause is an expected outcome.
   terminal(stage: string, error: unknown, attributes: Attributes = {}): void {
     this.failure(stage, error, attributes);
-    if (this.#reported || isExpected(error)) return;
-    this.#reported = true;
-
     const failedStage =
       (error !== null && typeof error === 'object' ? this.#failedStages.get(error) : undefined) ??
       stage;
     const category = errorCategory(error);
     const logId = logIdOf(error);
+    const http = httpOf(error);
+    this.#failureDetail ??= {
+      stage: failedStage,
+      cause: commandErrorCode(error) ?? category,
+      httpStatus: http.status,
+      httpErrcode: http.errcode,
+      logId,
+    };
+    if (this.#reported || isExpected(error)) return;
+    this.#reported = true;
+
     Sentry.withActiveSpan(this.#root, () => {
       Sentry.captureException(new Error(`Call failed: ${failedStage}`), {
         contexts: {
@@ -247,6 +334,10 @@ export class CallTelemetry {
         tags: { 'call.stage': stage, 'call.error_category': category },
       });
     });
+  }
+
+  get failureDetail(): CallFailureDetail | undefined {
+    return this.#failureDetail;
   }
 
   finish(outcome: Outcome): void {

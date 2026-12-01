@@ -239,3 +239,60 @@ test('creates runtime events outside the completed join root', () => {
     },
   });
 });
+
+test('keeps the failed stage and the core error for the copied diagnostics', async () => {
+  const telemetry = new CallTelemetry();
+  const error = Object.assign(new Error('rpc'), {
+    detail: {
+      code: 'failed',
+      log_id: 'log-1',
+      report: {
+        frames: [],
+        http: { status: 502, errcode: 'M_UNKNOWN', message: null, body: null, url: null },
+        span_trace: null,
+      },
+    },
+  });
+
+  await expect(telemetry.step('call.signaling.join', () => Promise.reject(error))).rejects.toBe(
+    error
+  );
+  telemetry.terminal('call.join', error);
+
+  expect(telemetry.failureDetail).toEqual({
+    stage: 'call.signaling.join',
+    cause: 'failed',
+    httpStatus: 502,
+    httpErrcode: 'M_UNKNOWN',
+    logId: 'log-1',
+  });
+});
+
+test('a step that hangs is reported once as a stall and shows as pending in the timeline', async () => {
+  vi.useFakeTimers();
+  try {
+    const telemetry = new CallTelemetry();
+    let settle = () => {};
+    const connect = telemetry.step(
+      'call.transport.connect',
+      () => new Promise<void>((resolve) => (settle = resolve))
+    );
+
+    await vi.advanceTimersByTimeAsync(25_000);
+
+    expect(telemetryMock.captureException).toHaveBeenCalledOnce();
+    expect(telemetryMock.captureException.mock.calls[0]?.[1]).toMatchObject({
+      level: 'warning',
+      fingerprint: ['call', 'stall', 'call.transport.connect'],
+    });
+    expect(telemetry.timeline).toEqual([
+      { at: 0, stage: 'call.transport.connect', outcome: 'pending', stalled: true, ms: 25_000 },
+    ]);
+
+    settle();
+    await connect;
+    expect(telemetry.timeline[0]).toMatchObject({ outcome: 'ok', ms: 25_000 });
+  } finally {
+    vi.useRealTimers();
+  }
+});

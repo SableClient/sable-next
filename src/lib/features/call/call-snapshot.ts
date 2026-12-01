@@ -85,11 +85,18 @@ export async function collectCallSnapshot(session: CallSession) {
     quality[level] = (quality[level] ?? 0) + 1;
   }
 
+  const failureDetail = session.telemetry?.failureDetail;
   return {
     capturedAt: new Date().toISOString(),
     attemptId: session.telemetry?.attemptId,
     lifecycle: session.lifecycle,
     failure: session.failure,
+    failedStage: failureDetail?.stage,
+    failureCause: failureDetail?.cause,
+    failureHttpStatus: failureDetail?.httpStatus,
+    failureHttpErrcode: failureDetail?.httpErrcode,
+    failureLogId: failureDetail?.logId,
+    steps: session.telemetry?.timeline ?? [],
     connection: transport.connection,
     disconnectReason: transport.disconnectReason,
     errorCode: transport.errorCode === undefined ? undefined : safeCallCode(transport.errorCode),
