@@ -4,22 +4,18 @@ import { screenShareStreams } from './screen-share';
 
 const source = { id: 'screen:0:0', name: 'Screen 1' };
 
-test('excludes Chromium audio from Windows 10 loopback', () => {
-  expect(screenShareStreams(source, true, 'win32', '10.0.19045')).toEqual({
-    video: source,
-    audio: 'loopbackWithoutChrome',
-  });
-});
-
 test.each(['10.0.20348', '10.0.22631', '10.0.26100'])(
-  'leaves Windows %s audio to native capture',
+  'excludes Chromium audio from Windows %s loopback',
   (release) => {
-    expect(screenShareStreams(source, true, 'win32', release)).toEqual({ video: source });
+    expect(screenShareStreams(source, true, 'win32', release)).toEqual({
+      video: source,
+      audio: 'loopbackWithoutChrome',
+    });
   }
 );
 
 test('uses standard loopback on older Windows builds', () => {
-  expect(screenShareStreams(source, true, 'win32', '10.0.19044')).toEqual({
+  expect(screenShareStreams(source, true, 'win32', '10.0.19045')).toEqual({
     video: source,
     audio: 'loopback',
   });

@@ -72,6 +72,11 @@ export function screenAudioSystemSupported(): boolean {
   return electronBridge()?.platform !== 'darwin';
 }
 
+/** Windows system audio comes from Chromium's loopback, which already leaves Sable's own audio out. */
+export function screenAudioFromDisplay(choice: ScreenAudioChoice | undefined): boolean {
+  return electronBridge()?.platform === 'win32' && choice?.kind === 'system';
+}
+
 export function screenAudioCanExclude(): boolean {
   return electronBridge()?.platform === 'linux';
 }
@@ -93,7 +98,7 @@ export async function captureScreenAudio(
 ): Promise<MediaStreamTrack> {
   const electron = electronBridge();
   if (!electron) throw new Error('screen audio unsupported');
-  if (electron.platform === 'win32' || (electron.screenAudioAvailable && selection.kind === 'apps'))
+  if (electron.screenAudioAvailable && selection.kind === 'apps')
     return startScreenAudioStream(selection);
   try {
     const label = await electron.startScreenAudio(selection);
@@ -129,6 +134,5 @@ export async function stopScreenAudio(): Promise<void> {
     }
     return;
   }
-  if (electron?.platform === 'win32') return stopScreenAudioStream();
   await electron?.stopScreenAudio();
 }

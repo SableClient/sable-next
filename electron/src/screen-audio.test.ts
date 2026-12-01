@@ -6,8 +6,6 @@ const native = vi.hoisted(() => ({
   unlink: vi.fn(),
   unmute: vi.fn(),
 }));
-const windows = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn() }));
-vi.mock('./windows-screen-audio', () => windows);
 const fox = vi.hoisted(() => ({
   available: true,
   listApps: vi.fn(() => ({ apps: [], status: 'available' })),
@@ -39,14 +37,13 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-test('keeps Windows system audio on its existing backend', async () => {
+test('leaves Windows system audio to Chromium', async () => {
   vi.stubGlobal('process', { ...process, platform: 'win32' });
   const audio = await import('./screen-audio');
-  const frames = vi.fn();
-  const selection = { kind: 'system', exclude: [] };
-  await audio.startStream(selection, frames);
-  expect(windows.start).toHaveBeenCalledWith(selection, frames);
-  expect(windows.stop).toHaveBeenCalledOnce();
+  await expect(audio.startStream({ kind: 'system', exclude: [] }, vi.fn())).rejects.toThrow(
+    'Application audio sharing is unavailable'
+  );
+  expect(fox.start).not.toHaveBeenCalled();
 });
 
 test('reports Audiofox enumeration and runtime failures', async () => {

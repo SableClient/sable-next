@@ -29,6 +29,7 @@ export interface ScreenShareCandidate {
 
 export interface ElectronBridge {
   platform: string;
+  systemVersion?: string;
   screenAudioAvailable: boolean;
   autostartAvailable: boolean;
   setCallShortcuts(bindings: DesktopCallShortcut[]): Promise<void>;

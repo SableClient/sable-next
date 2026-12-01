@@ -764,7 +764,7 @@ dependencies = [
  "objc2-foundation",
  "pipewire",
  "uuid",
- "wasapi 0.24.0",
+ "wasapi",
  "windows 0.62.2",
 ]
 
@@ -8036,7 +8036,6 @@ dependencies = [
  "log",
  "pipewire",
  "sysinfo",
- "wasapi 0.27.0",
 ]
 
 [[package]]
@@ -8089,7 +8088,6 @@ dependencies = [
  "napi-build",
  "napi-derive",
  "sable-core",
- "sable-loopback",
  "serde_json",
  "tokio",
  "tracing",
@@ -11012,19 +11010,6 @@ name = "wasapi"
 version = "0.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee144c215d8d31e94c1a599fbaf540ca82a7017e4f1786816b179f334fac751d"
-dependencies = [
- "log",
- "num-integer",
- "thiserror 2.0.21",
- "windows 0.62.2",
- "windows-core 0.62.2",
-]
-
-[[package]]
-name = "wasapi"
-version = "0.27.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "58b35dbcb6fae6fbaba9f6f52a22686bb405978ee112ed6eb33d98bd63c97583"
 dependencies = [
  "log",
  "num-integer",

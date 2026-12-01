@@ -2,7 +2,6 @@ import { app } from 'electron';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import type { ScreenAudioListing } from '../../src/lib/platform/screen-audio-types';
-import * as windowsScreenAudio from './windows-screen-audio';
 import * as audiofox from './audiofox';
 
 export const SCREEN_AUDIO_LABEL = 'vencord-screen-share';
@@ -119,10 +118,6 @@ export function start(value: unknown): string {
 
 export function stop(): void {
   audiofox.stop();
-  if (process.platform === 'win32') {
-    windowsScreenAudio.stop();
-    return;
-  }
   linked = false;
   patchBay?.unlink();
 }
@@ -133,11 +128,6 @@ export function unmute(): void {
 
 export async function startStream(value: unknown, frames: (data: Buffer) => void): Promise<void> {
   const selection = parse(value);
-  if (process.platform === 'win32' && selection?.kind === 'system') {
-    stop();
-    windowsScreenAudio.start(value, frames);
-    return;
-  }
   if (!audiofox.available || selection?.kind !== 'apps')
     throw new Error('Application audio sharing is unavailable');
   stop();
