@@ -128,7 +128,8 @@
           <Tooltip label={encryptionLabel}>
             {#snippet trigger({ props })}
               <span {...props} class="encryption-state" role="img" aria-label={encryptionLabel}>
-                {#if encrypted}<LockSimpleIcon />{:else}<LockSimpleOpenIcon />{/if}
+                {#if encrypted}<LockSimpleIcon class="encrypted" />{:else}<LockSimpleOpenIcon
+                  />{/if}
               </span>
             {/snippet}
           </Tooltip>
@@ -338,6 +339,10 @@
   .encryption-state {
     color: var(--primary-main);
     display: flex;
+
+    :global(.encrypted) {
+      color: var(--success-main);
+    }
   }
 
   .voice-faces :global(.avatar-root.voice-face) {
