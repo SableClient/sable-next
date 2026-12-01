@@ -163,14 +163,16 @@
       {stage.message}
     {:else if stage.name === 'downloading'}
       {@const label = i18n.t('settings.updateBannerProgress', { percent: stage.percent })}
-      <Progress value={stage.percent} {label} />
+      <div class="update-progress">
+        <Progress value={stage.percent} {label} />
+      </div>
       {label}
     {:else}
       {i18n.t('settings.updateBannerBody', { version })}
     {/if}
   {/snippet}
   {#snippet actions()}
-    <Button variant="ghost" size="small" onclick={dismiss}>
+    <Button variant="ghost" size="small" onclick={dismiss} disabled={stage.name === 'downloading'}>
       {i18n.t('settings.updateBannerLater')}
     </Button>
     {#if !packagedVersion && stage.name === 'staged'}
@@ -189,3 +191,9 @@
     {/if}
   {/snippet}
 </AlertBanner>
+
+<style>
+  .update-progress {
+    padding-bottom: var(--space-200);
+  }
+</style>
