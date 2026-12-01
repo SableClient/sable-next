@@ -350,10 +350,10 @@
             <Avatar id={child.room_id} src={child.avatar_url} name={label(child)} size="small" />
             <div class="room-text">
               <span class="room-name">
-                {label(child)}
-                {#if entry.suggested}<span class="badge">{i18n.t('room.lobbySuggested')}</span>{/if}
+                <span class="room-label">{label(child)}</span>
               </span>
               <span class="room-meta">
+                {#if entry.suggested}<span class="badge">{i18n.t('room.lobbySuggested')}</span>{/if}
                 {#if child.num_joined_members !== null}
                   <span class="members"
                     >{i18n.t('room.lobbyMembers', { count: child.num_joined_members })}</span
@@ -658,11 +658,15 @@
   .room-name {
     align-items: center;
     display: flex;
-    flex-wrap: wrap;
     font-weight: var(--font-weight-medium);
-    gap: var(--space-050) var(--space-200);
     min-width: 0;
-    overflow-wrap: anywhere;
+  }
+
+  .room-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .room-meta {
@@ -678,6 +682,7 @@
   .divider,
   .badge {
     flex: none;
+    white-space: nowrap;
   }
 
   .divider {
