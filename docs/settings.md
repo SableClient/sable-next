@@ -308,5 +308,4 @@ accepts the same settings except those marked deployment only.
 - `soundsOutgoingCallVolume`: Number from 0 to 2. Default `1`. Deployment only.
 - `telemetryAsked`: `true` or `false`. Default `false`. Deployment only.
 - `autoUpdateCheck`: `true` or `false`. Default `true`. Deployment only.
-- `updateChannel`: One of `stable`, `nightly`. The default depends on the platform. Deployment only.
 - `askDownloadLocation`: `true` or `false`. Default `true`. Deployment only.

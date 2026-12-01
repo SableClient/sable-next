@@ -9,7 +9,6 @@ import type { MemberSort } from '#lib/rooms/member-listing.js';
 import type { RoomSort } from '#lib/rooms/room-sort.js';
 import { SYSTEM_TIME_ZONE, timeZoneValues } from '#lib/ui/time-zones.js';
 import { languageValues, SYSTEM_LANGUAGE } from '#lib/locales.js';
-import { isNightlyBuild } from '#lib/platform/build-channel.js';
 import {
   customTitleBarDefault,
   hardwareVideoEncodeDefault,
@@ -103,10 +102,8 @@ export const WEBRTC_IP_POLICIES = [
   'default_public_interface_only',
   'disable_non_proxied_udp',
 ] as const;
-export const UPDATE_CHANNELS = ['stable', 'nightly'] as const;
 export const PUSH_INACTIVE_TIMEOUTS = ['off', '1', '5', '10', '15', '30'] as const;
 export type PushInactiveTimeout = (typeof PUSH_INACTIVE_TIMEOUTS)[number];
-export type UpdateChannel = (typeof UPDATE_CHANNELS)[number];
 export type WebRtcIpPolicy = (typeof WEBRTC_IP_POLICIES)[number];
 export type CallScreenFramerate = (typeof CALL_SCREEN_FRAMERATES)[number];
 export type CallVideoResolution = (typeof CALL_VIDEO_RESOLUTIONS)[number];
@@ -558,7 +555,6 @@ const SETTINGS = {
   telemetryAsked: toggle(false, { device: true }),
 
   autoUpdateCheck: toggle(true, { device: true }),
-  updateChannel: choice(UPDATE_CHANNELS, isNightlyBuild() ? 'nightly' : 'stable', { device: true }),
   closeToTray: toggle(false, { device: true }),
   askDownloadLocation: toggle(true, { device: true }),
   minimizeToTray: toggle(false, { device: true }),

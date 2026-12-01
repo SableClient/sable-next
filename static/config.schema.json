@@ -1730,12 +1730,6 @@
           "type": "boolean",
           "default": true
         },
-        "updateChannel": {
-          "enum": [
-            "stable",
-            "nightly"
-          ]
-        },
         "closeToTray": {
           "title": "Close to the tray",
           "type": "boolean",
@@ -3324,12 +3318,6 @@
         "autoUpdateCheck": {
           "type": "boolean",
           "default": true
-        },
-        "updateChannel": {
-          "enum": [
-            "stable",
-            "nightly"
-          ]
         },
         "closeToTray": {
           "title": "Close to the tray",

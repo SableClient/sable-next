@@ -68,7 +68,7 @@ import { importTauriConfig } from './tauri-import';
 import { relaunchOptions } from './relaunch';
 import { closeAction, DesktopTray, hideToTray } from './tray';
 import { waitForTrayHost } from './tray-host';
-import { registerUpdater, setUpdateChannel, supportsAutoUpdate } from './updater';
+import { registerUpdater, supportsAutoUpdate } from './updater';
 import {
   MIN_HEIGHT,
   MIN_WIDTH,
@@ -472,7 +472,6 @@ ipcMain.on('sable-apply-settings', (event, value: unknown) => {
     });
   }
   settings = next;
-  setUpdateChannel(next.updateChannel);
   persistSettings();
   for (const contents of webContents.getAllWebContents()) {
     contents.setWebRTCIPHandlingPolicy(next.webRtcIpPolicy);
@@ -1023,7 +1022,6 @@ if (!app.requestSingleInstanceLock()) {
       if (languages.length > 0) session.defaultSession.setSpellCheckerLanguages(languages);
     }
     registerUpdater(isAppFrame);
-    setUpdateChannel(settings.updateChannel);
     mainWindow = createWindow();
   });
 }

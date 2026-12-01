@@ -26,7 +26,7 @@ const FEEDS = {
   nightly: 'https://git.sable.moe/SableClient/sable-next/releases/download/nightly/',
 };
 const builtChannel = app.getVersion().includes('-nightly.') ? 'nightly' : 'stable';
-const feedChannel = (channel: keyof typeof FEEDS) => (channel === 'stable' ? 'latest' : 'nightly');
+const feedChannel = builtChannel === 'stable' ? 'latest' : 'nightly';
 
 const { autoUpdate } = JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')) as {
   autoUpdate?: boolean;
@@ -44,24 +44,20 @@ export function supportsAutoUpdate(): boolean {
   );
 }
 
-export function setUpdateChannel(channel: keyof typeof FEEDS): void {
-  if (!supportsAutoUpdate()) return;
-  autoUpdater.setFeedURL({
-    provider: 'generic',
-    url: FEEDS[channel],
-    channel: feedChannel(channel),
-    // Forgejo serves multipart byteranges too slowly.
-    useMultipleRangeRequest: false,
-  });
-  // Moving from nightly to an older stable is a downgrade to the updater.
-  autoUpdater.allowDowngrade = channel !== builtChannel;
-}
-
 export function registerUpdater(
   isAppFrame: IsAppFrame,
   watchFlatpak: WatchFlatpakUpdates = watchFlatpakUpdates
 ): void {
   const enabled = supportsAutoUpdate();
+  if (enabled) {
+    autoUpdater.setFeedURL({
+      provider: 'generic',
+      url: FEEDS[builtChannel],
+      channel: feedChannel,
+      // Forgejo serves multipart byteranges too slowly.
+      useMultipleRangeRequest: false,
+    });
+  }
   // Flathub and the nightly Flatpak repo publish after the release feed.
   let flatpakUpdate = installMethod() !== 'flatpak';
   // A distribution's repository publishes after the release feed too.
@@ -84,7 +80,7 @@ export function registerUpdater(
   ipcMain.handle('sable-update-latest-version', async (event) => {
     if (enabled || !app.isPackaged || !flatpakUpdate || distribution) return null;
     if (!isAppFrame(event.senderFrame)) return null;
-    const feed = `${FEEDS[builtChannel]}${feedChannel(builtChannel)}-linux.yml`;
+    const feed = `${FEEDS[builtChannel]}${feedChannel}-linux.yml`;
     const response = await fetch(feed, { cache: 'no-store' });
     if (!response.ok) throw new Error(`Update feed request failed: ${String(response.status)}`);
     return /^version:\s*(\S+)$/m.exec(await response.text())?.[1] ?? null;
