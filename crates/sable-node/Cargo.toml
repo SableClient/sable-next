@@ -24,7 +24,7 @@ handy-keys = "0.3.4"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ashpd = { version = "0.14.0", default-features = false, features = [
-  "tokio",
+  "async-io",
   "global_shortcuts",
   "flatpak",
 ] }
