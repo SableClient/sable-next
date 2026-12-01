@@ -8,7 +8,7 @@ import {
 
 export class HorizontalSwipe {
   dragging = $state(false);
-  #gesture: SwipeGesture | undefined;
+  #gesture: SwipeGesture | undefined = $state();
   #position = 0;
 
   get position(): number {

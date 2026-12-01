@@ -394,11 +394,11 @@ test('is not settled on a painted snapshot', async () => {
   const roomList = new RoomList(core);
 
   const started = roomList.start();
-  expect(roomList.settled).toBe(false);
+  expect(roomList.ready).toBe(false);
 
   resolveSubscription({ subscription: 1, rooms: [room] });
   await started;
-  expect(roomList.settled).toBe(true);
+  expect(roomList.ready).toBe(true);
   roomList.stop();
 });
 

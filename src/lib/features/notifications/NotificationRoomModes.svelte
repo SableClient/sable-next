@@ -49,7 +49,7 @@
   </div>
   <p class="hint settings-description">{i18n.t('settings.notificationRoomsHint')}</p>
 
-  {#if !spaceNotifications.loaded || !roomList.settled}
+  {#if !spaceNotifications.loaded || !roomList.ready}
     <ul
       class="settings-item-list"
       aria-busy="true"
