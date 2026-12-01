@@ -20,7 +20,7 @@ finish-args:
   - --share=network
   - --socket=pulseaudio
   - --filesystem=xdg-run/pipewire-0:ro
-  - --device=all
+  - --device=dri
   - --talk-name=org.freedesktop.secrets
   - --talk-name=org.kde.StatusNotifierWatcher
   - --filesystem=xdg-download
