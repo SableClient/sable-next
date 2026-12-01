@@ -54,7 +54,13 @@ Object.assign(baseCore.rpc.calendar, {
           event_id: '$raid',
           sender: '@ana:x',
           timestamp: 1,
-          event: { uid: 'raid', title: 'Raid', start: local(soon), duration: 'PT2H' },
+          event: {
+            uid: 'raid',
+            title: 'Raid',
+            start: local(soon),
+            duration: 'PT2H',
+            description: 'Details at https://example.org/raid',
+          },
         },
       ],
       rsvps: [
@@ -103,6 +109,13 @@ test('offers room settings and members from the calendar header', async () => {
   await user.click(screen.getByRole('button', { name: 'More options' }));
   expect(screen.getByRole('menuitem', { name: 'Settings' })).toBeInTheDocument();
   expect(screen.getByRole('menuitem', { name: 'Members' })).toBeInTheDocument();
+});
+
+test('links addresses in an event description', async () => {
+  renderWithTooltips(CalendarPage, { roomId: '!cal:x' });
+
+  const link = await screen.findByRole('link', { name: 'https://example.org/raid' });
+  expect(link.getAttribute('href')).toBe('https://example.org/raid');
 });
 
 test('lists who answered each event, by name', async () => {

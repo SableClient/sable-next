@@ -23,6 +23,7 @@
   import RoomBannerStrip from '#lib/features/room/RoomBannerStrip.svelte';
   import RoomHeaderMenu from '#lib/features/room/RoomHeaderMenu.svelte';
   import RoomInviteDialog from '#lib/features/room/RoomInviteDialog.svelte';
+  import FormattedBody from '#lib/features/room/messages/FormattedBody.svelte';
   import MessageReportDialog from '#lib/features/room/messages/MessageReportDialog.svelte';
   import { sendReport } from '#lib/features/room/messages/report.js';
   import {
@@ -34,6 +35,7 @@
   import type { RoomSettingsSectionId } from '#lib/features/room/settings/room-settings-sections.js';
   import { DAY_MS, startOfDay, startOfMonth } from '#lib/day.js';
   import { firstWeekday, formatDate, formatTime } from '#lib/ui/date-time.js';
+  import { topicToHtml } from '#lib/model/model.js';
   import { currentLocale, i18n } from '#lib/i18n.js';
   import { findRoomByPathId, useRoomList } from '#lib/rooms/room-list.svelte.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
@@ -604,7 +606,7 @@
                       <p class="calendar-event-location">{item.location}</p>
                     {/if}
                     {#if item.description}
-                      <p class="calendar-event-description">{item.description}</p>
+                      <FormattedBody html={topicToHtml(item.description)} />
                     {/if}
                     {#if STATUSES.some((status) => tally.people[status].length > 0)}
                       <dl class="calendar-event-people">
@@ -927,10 +929,6 @@
   .calendar-event-location {
     color: var(--surface-var-on-container);
     font-size: var(--font-size-small);
-  }
-
-  .calendar-event-description {
-    white-space: pre-wrap;
   }
 
   .calendar-event-people {
