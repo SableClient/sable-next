@@ -4,15 +4,5 @@
       "botCommands"
     ],
     "changed": []
-  },
-  "v26.11.6": {
-    "added": [
-      "clockFormat",
-      "weekStartDay",
-      "syncOnPush",
-      "expandedMessageActions",
-      "messageActionReactions"
-    ],
-    "changed": []
   }
 }

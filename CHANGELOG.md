@@ -1,5 +1,11 @@
 # Sable Changelog
 
+## 26.12.1 (2026-12-01)
+
+### Fixes
+
+* The Linux desktop app builds again after the Secret portal change.
+
 ## 26.12.0 (2026-12-01)
 
 ### Features
