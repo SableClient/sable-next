@@ -11,6 +11,7 @@
   import { i18n } from '#lib/i18n.js';
   import { shouldReduceMotion } from '#lib/ui/motion.js';
   import { useCoreClient } from '#lib/core/context.js';
+  import type { CoreSession } from '#lib/core/client.svelte.js';
   import AuthPage from '#lib/features/auth/shared/AuthPage.svelte';
   import AuthRedirectBridge from './AuthRedirectBridge.svelte';
   import AuthRail from './AuthRail.svelte';
@@ -18,6 +19,7 @@
   import { furthestReachableStage, stageIndexForPath } from './stageRegistry';
   import { AuthFlowController, LOGGED_IN_MARKER, readReturningUser } from './auth-flow.svelte';
   import { LoginController, type LoginField } from '../login/login-controller.svelte';
+  import { bareServer, sameServer } from '../login/login-identifier';
   import LoginForm from '../login/LoginForm.svelte';
   import DeviceVerificationDialog from '#lib/features/settings/DeviceVerificationDialog.svelte';
   import {
@@ -61,12 +63,19 @@
       : []),
   ]);
 
-  function reauthAccountId(): string | undefined {
+  function reauthAccount(): CoreSession | undefined {
     const explicit = page.url.searchParams.get('reauth');
-    if (explicit) return explicit;
+    if (explicit) return core.accounts.find((account) => account.account_id === explicit);
     if (page.url.searchParams.has('addAccount')) return undefined;
     const account = core.accounts.length === 1 ? core.accounts[0] : undefined;
-    return account?.needs_reauth ? account.account_id : undefined;
+    return account?.needs_reauth ? account : undefined;
+  }
+
+  function reauthAccountId(): string | undefined {
+    const account = reauthAccount();
+    return account && sameServer(flow.homeserver, bareServer(account.homeserver))
+      ? account.account_id
+      : undefined;
   }
 
   const flow = new AuthFlowController(
@@ -150,8 +159,7 @@
   });
 
   $effect(() => {
-    const accountId = reauthAccountId();
-    const account = core.accounts.find((account) => account.account_id === accountId);
+    const account = reauthAccountId() ? reauthAccount() : undefined;
     if (account && !login.username) login.username = account.user_id;
   });
 
@@ -277,7 +285,7 @@
   $effect(() => {
     if ((!isAddingAccount && core.status !== 'signed-out') || initialized) return;
     initialized = true;
-    const reauth = core.accounts.find((account) => account.account_id === reauthAccountId());
+    const reauth = reauthAccount();
     if (reauth) flow.homeserver = reauth.homeserver;
     void untrack(() =>
       flow.validateInitialHomeserver(displayedStage).finally(() => {

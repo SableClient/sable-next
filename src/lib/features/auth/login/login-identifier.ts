@@ -13,11 +13,14 @@ export function loginIdentifier(input: string): LoginIdentifier {
   return { kind: 'user', user: value };
 }
 
-export function sameServer(homeserver: string, server: string): boolean {
-  const bare = homeserver
+export function bareServer(homeserver: string): string {
+  return homeserver
     .trim()
     .toLowerCase()
     .replace(/^https?:\/\//, '')
     .replace(/\/+$/, '');
-  return bare === server;
+}
+
+export function sameServer(homeserver: string, server: string): boolean {
+  return bareServer(homeserver) === server;
 }
