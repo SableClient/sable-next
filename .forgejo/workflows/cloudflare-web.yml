@@ -100,6 +100,10 @@ jobs:
         with:
           build: 'true'
 
+      # Before the carry-over, so retained modules keep their sidecars.
+      - name: Precompress wasm modules
+        run: node scripts/ci/precompress-web-assets.mjs dist/_app/immutable
+
       - name: Carry over the previous build's assets
         if: ${{ github.event_name != 'pull_request' }}
         env:
