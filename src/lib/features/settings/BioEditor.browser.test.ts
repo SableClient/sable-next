@@ -184,3 +184,13 @@ for (const width of [390, 1280]) {
     expect(content().formatted).toContain('mxc://example.org/biowave');
   });
 }
+
+test('mention pills keep their inline height', async () => {
+  const { editor } = await mount(
+    '<p>Hi <a href="https://matrix.to/#/@alice:example.org">Alice</a></p>'
+  );
+  await expect.element(editor).toBeVisible();
+  const pill = editor.element().querySelector('.composer-mention');
+  const lineHeight = Number.parseFloat(getComputedStyle(editor.element()).lineHeight);
+  expect(pill?.getBoundingClientRect().height).toBeLessThan(lineHeight * 2);
+});
