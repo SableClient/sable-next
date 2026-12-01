@@ -184,6 +184,7 @@ skip = [
   { crate = "windows-strings@0.5.1", reason = "paired with windows-core 0.62" },
   { crate = "zbus@5.19.0", reason = "ashpd and keyring require zbus 5 while notify-rust uses 6" },
   { crate = "zbus_macros@5.19.0", reason = "paired with zbus 5.19.0" },
+  { crate = "secret-service@5.2.0", reason = "zbus-secret-service-keyring-store requires secret-service 5 while sable-core uses 6" },
 ]
 skip-tree = []
 

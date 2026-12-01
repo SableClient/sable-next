@@ -116,7 +116,7 @@ windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Secur
 [target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))'.dependencies]
 keyring-core = "1.0.1"
 zbus-secret-service-keyring-store = { version = "1.0.1", features = ["rt-async-io-crypto-rust"] }
-secret-service = { version = "5.2.0", features = ["rt-async-io-crypto-rust"] }
+secret-service = { version = "6.0.0", features = ["crypto-rust"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 webpki-roots = "1"
