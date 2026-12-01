@@ -24,6 +24,8 @@ minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
   - '@sableclient/*'
   - electron@45.0.0
+  - '@tauri-apps/plugin-dialog@2.9.0'
+  - '@tauri-apps/plugin-fs@2.8.0'
 packageExtensions:
   # Its entry imports React without declaring it: https://github.com/storybookjs/storybook/issues/37184
   '@storybook/addon-themes':

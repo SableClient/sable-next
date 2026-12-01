@@ -1,13 +1,15 @@
-Vendored from crates.io wry 0.57.0 (Apache-2.0 OR MIT) with tauri-apps/wry#1856
+Vendored from crates.io wry 0.58.2 (Apache-2.0 OR MIT) with tauri-apps/wry#1856
 applied, fixing tauri-apps/wry#1822. Drop once a wry release includes #1856.
+
+#1856 predates upstream's `TaskKeyGuard`, so the port moves the guard into the main-thread
+response context.
 
 ## Also carried
 
-- tauri-apps/wry#1885, released in wry 0.57.1: the Activity ID extra is read only when present
-  (src/android/kotlin/WryActivity.kt).
-- Lint fixes for this workspace's warnings: a `rustc-check-cfg` line in build.rs, and unused
-  imports and `unsafe` blocks in src/wkwebview/download.rs and src/wkwebview/mod.rs.
-- Cargo.toml without the upstream examples and readme, which are not vendored.
+- Lint fixes for this workspace's warnings: a `rustc-check-cfg` line in build.rs, unused
+  imports and `unsafe` blocks in src/wkwebview/mod.rs, and an unused variable in
+  src/wkwebview/download.rs.
+- Cargo.toml without the upstream examples and readme, plus `dispatch2` for #1856.
 
 A re-vendor has to carry these and the local patches below as well as #1856.
 
