@@ -1,6 +1,8 @@
 import type { SessionInfo } from '#src/generated/protocol';
 
+import { nativeNotificationPermission } from '#lib/platform/native-notifications.js';
 import { deliversNativePush } from '#lib/platform/notifications.js';
+import { isAndroid } from '#lib/platform/os.js';
 import {
   registerNativePushConfig,
   unregisterNativePushConfig,
@@ -102,6 +104,7 @@ const RETRYABLE_STAGES = new Set(['platform', 'capabilities', 'homeserver']);
 let wanted: PushRequest | null = null;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let retryAttempt = 0;
+let awaitingPermission = false;
 
 function cancelRetry(): void {
   clearTimeout(retryTimer);
@@ -123,7 +126,9 @@ function scheduleRetry(): void {
 
 export async function retryNativePushNow(): Promise<void> {
   const failure = lastPushFailure();
-  if (!wanted || !failure || !RETRYABLE_STAGES.has(failure.stage)) return;
+  if (!wanted || (!awaitingPermission && (!failure || !RETRYABLE_STAGES.has(failure.stage)))) {
+    return;
+  }
   cancelRetry();
   await registerNativePush(wanted.override, wanted.session, wanted.accounts).catch(() => undefined);
 }
@@ -146,6 +151,9 @@ export function registerNativePush(
   if (queuedRegistration?.key === key) return queuedRegistration.result;
   const result = enqueue(async () => {
     try {
+      awaitingPermission =
+        deliversNativePush() && isAndroid() && (await nativeNotificationPermission()) !== 'granted';
+      if (awaitingPermission) return;
       await register(override, session, accounts);
       clearPushFailure();
       cancelRetry();

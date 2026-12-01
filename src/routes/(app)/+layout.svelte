@@ -742,6 +742,11 @@
     }
   });
 
+  $effect(() => {
+    if (core.status !== 'ready' || !preferences.systemNotifications) return;
+    return onPermissionGranted(() => void retryNativePushNow());
+  });
+
   onMount(() => {
     let disposed = false;
     let stop: (() => void) | undefined;
@@ -1324,16 +1329,16 @@
     'Behold, sable!',
     'Black lives matter!',
     'Cofiwch Dryweryn',
-    'Erwan\'s probably fixed it.',
+    "Erwan's probably fixed it.",
     'Free Palestine!',
     'Is presence fixed yet?',
-    'It\'s always state resets.',
-    'It\'s time to change the world!',
+    "It's always state resets.",
+    "It's time to change the world!",
     'May contain nuts!',
     'NP is not in P!',
     'Never show fear, no matter the odds!',
-    'NixOS doesn\'t fix this',
-    'Oh no! Our Sable! It\'s broken!',
+    "NixOS doesn't fix this",
+    "Oh no! Our Sable! It's broken!",
     'OwO',
     'Plural Liberation!',
     'Reticulating splines.',
@@ -1347,9 +1352,9 @@
     'Viva Cuba libre!',
     'We can send invites!',
     'We do what we must because we can.',
-    'We\'re not just a JSON debugger.',
+    "We're not just a JSON debugger.",
     'Welcome to mtarix™',
-    'You wouldn\'t download a ram stick.',
+    "You wouldn't download a ram stick.",
   ];
 
   const splashPhrase = phrases[Math.floor(Math.random() * phrases.length)];

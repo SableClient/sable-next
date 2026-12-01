@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   select: vi.fn<(name: string) => Promise<void>>(),
   config: vi.fn(),
   native: vi.fn(),
+  android: vi.fn(),
+  permission: vi.fn(),
 }));
 
 vi.mock('#lib/platform/push.js', () => ({
@@ -18,6 +20,13 @@ vi.mock('#lib/platform/push.js', () => ({
   setPushDistributor: mocks.select,
 }));
 vi.mock('#lib/platform/notifications.js', () => ({ deliversNativePush: mocks.native }));
+vi.mock('#lib/platform/os.js', async (original) => ({
+  ...(await original<typeof import('#lib/platform/os.js')>()),
+  isAndroid: mocks.android,
+}));
+vi.mock('#lib/platform/native-notifications.js', () => ({
+  nativeNotificationPermission: mocks.permission,
+}));
 const preferences = vi.hoisted(() => ({ richPushPayloads: true, pushEmbeddedServerUrl: '' }));
 vi.mock('#lib/settings/preferences.svelte.js', () => ({ preferences }));
 vi.mock('#lib/notifications/push-config.js', async (original) => ({
@@ -74,6 +83,8 @@ beforeEach(() => {
     },
   });
   mocks.native.mockReturnValue(true);
+  mocks.android.mockReturnValue(false);
+  mocks.permission.mockResolvedValue('granted');
   mocks.list.mockResolvedValue(['embedded-websocket', 'io.heckel.ntfy', 'org.example.sunup']);
   mocks.config.mockResolvedValue(config);
   mocks.register.mockResolvedValue(undefined);
@@ -295,6 +306,21 @@ test('does not register native push in the browser', async () => {
   mocks.native.mockReturnValue(false);
   await registerNativePush(override, session, accounts);
   expect(mocks.register).not.toHaveBeenCalled();
+});
+
+test('does not register on Android until notifications are allowed, then registers on retry', async () => {
+  vi.useFakeTimers();
+  mocks.android.mockReturnValue(true);
+  mocks.permission.mockResolvedValue('prompt');
+
+  await registerNativePush(override, session, accounts);
+  await vi.advanceTimersByTimeAsync(3_600_000);
+  await retryNativePushNow();
+  expect(mocks.register).not.toHaveBeenCalled();
+
+  mocks.permission.mockResolvedValue('granted');
+  await retryNativePushNow();
+  expect(mocks.register).toHaveBeenCalledOnce();
 });
 
 test('does not display a saved distributor when restoring it also fails', async () => {
