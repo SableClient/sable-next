@@ -953,10 +953,18 @@ impl BackgroundTask {
 
     /// Call on the main thread so the expiration handler cannot run before the identifier is stored.
     pub(crate) fn begin(name: &str) -> Self {
+        Self::start(name, |task| move || end_background_task(&task))
+    }
+
+    /// Ending the task on expiry would let iOS suspend the app before the stores close.
+    pub(crate) fn begin_until_dropped(name: &str, on_expiry: impl Fn() + 'static) -> Self {
+        Self::start(name, |_| on_expiry)
+    }
+
+    fn start<F: Fn() + 'static>(name: &str, on_expiry: impl FnOnce(Arc<AtomicUsize>) -> F) -> Self {
         // SAFETY: UIBackgroundTaskInvalid is an immutable constant initialized when UIKit loads
         let task = Arc::new(AtomicUsize::new(unsafe { UIBackgroundTaskInvalid }));
-        let expired = task.clone();
-        let handler = RcBlock::new(move || end_background_task(&expired));
+        let handler = RcBlock::new(on_expiry(task.clone()));
         let name = NSString::from_str(name);
         // SAFETY: beginBackgroundTaskWithName:expirationHandler: takes (NSString, void block) and returns a UIBackgroundTaskIdentifier (NSUInteger), the block is copied
         let identifier: usize = unsafe {
