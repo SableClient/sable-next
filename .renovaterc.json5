@@ -7,7 +7,8 @@
     'helpers:pinGitHubActionDigests',
   ],
   labels: ['dependencies', 'internal'],
-  minimumReleaseAge: '7 days',
+  minimumReleaseAge: '1 day',
+  internalChecksFilter: 'strict',
   prConcurrentLimit: 10,
   prHourlyLimit: 0,
   lockFileMaintenance: {
