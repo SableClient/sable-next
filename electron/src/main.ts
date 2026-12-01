@@ -153,8 +153,7 @@ function setFeatures(enable: string[], disable: string[]): void {
 }
 
 if (!settings.hardwareAcceleration) app.disableHardwareAcceleration();
-// In Flatpak a denied camera portal request leaves enumerateDevices() pending forever.
-const enabledFeatures = isFreedesktop && !process.env.FLATPAK_ID ? ['WebRtcPipeWireCamera'] : [];
+const enabledFeatures = isFreedesktop ? ['WebRtcPipeWireCamera'] : [];
 if (settings.hardwareAcceleration && settings.hardwareVideoEncode) {
   enabledFeatures.push('AcceleratedVideoEncoder');
 }

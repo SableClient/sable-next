@@ -7,12 +7,17 @@ import {
   stopScreenAudioStream,
 } from './screen-audio-stream';
 import { sleep } from '#lib/sleep.js';
+import { withTimeout } from '#lib/timeout.js';
 
 export const SCREEN_AUDIO_LABELS = ['Sable screen audio', 'vencord-screen-share'];
 
 const CHOICE_KEY = 'sable-screen-audio-choice';
 const DEVICE_ATTEMPTS = 20;
 const DEVICE_POLL_MS = 100;
+const ENUMERATE_TIMEOUT_MS = 5000;
+
+export const enumerateMediaDevices = (): Promise<MediaDeviceInfo[]> =>
+  withTimeout(navigator.mediaDevices.enumerateDevices(), ENUMERATE_TIMEOUT_MS);
 
 const names = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((name): name is string => typeof name === 'string') : [];
@@ -83,7 +88,7 @@ export function screenAudioCanExclude(): boolean {
 
 async function findInput(label: string): Promise<MediaDeviceInfo | null> {
   for (let attempt = 0; attempt < DEVICE_ATTEMPTS; attempt += 1) {
-    const devices = await navigator.mediaDevices.enumerateDevices();
+    const devices = await enumerateMediaDevices();
     const device = devices.find(
       (candidate) => candidate.kind === 'audioinput' && candidate.label.includes(label)
     );
