@@ -132,4 +132,8 @@
     line-height: var(--line-height-heading);
     margin: 0;
   }
+
+  :global(.pin-menu .pin-list) {
+    height: min(24rem, 60dvh);
+  }
 </style>

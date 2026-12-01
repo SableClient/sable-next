@@ -12,6 +12,7 @@
 
   import type { RoomWidget } from './widget-content.js';
   import IntegrationManagerDialog from './IntegrationManagerDialog.svelte';
+  import EmptyState from '#lib/ui/primitives/EmptyState.svelte';
 
   interface Props {
     roomId: string;
@@ -57,7 +58,7 @@
 
 <div class="widgets-list" {@attach scrollHint}>
   {#if widgets.length === 0}
-    <p class="widgets-empty">{i18n.t('widgets.empty')}</p>
+    <EmptyState title={i18n.t('widgets.empty')} />
   {/if}
   {#each widgets as widget (widget.id)}
     <div class="widgets-item choice">
@@ -144,11 +145,6 @@
   .widgets-add {
     display: grid;
     gap: var(--space-200);
-  }
-
-  .widgets-empty {
-    color: var(--surface-var-on-container);
-    padding: var(--space-100);
   }
 
   .widgets-list {

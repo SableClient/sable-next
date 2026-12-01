@@ -1035,14 +1035,14 @@
   });
 
   $effect(() => {
-    if (roomList.settled) spaceNotifications.apply(roomList);
+    if (roomList.ready) spaceNotifications.apply(roomList);
   });
 
   const LEFT_CONVERSATIONS_SETTLE_MS = 2_000;
 
   $effect(() => {
     void roomList.rooms;
-    if (!roomList.settled) return;
+    if (!roomList.ready) return;
     const timer = setTimeout(() => {
       forgetLeftNativeConversations().catch((error: unknown) => {
         console.debug('[sable notifications] left conversations not forgotten', error);
@@ -1058,7 +1058,7 @@
 
   $effect(() => {
     const accountId = core.session?.account_id;
-    if (core.status !== 'ready' || !accountId || !roomList.settled) return;
+    if (core.status !== 'ready' || !accountId || !roomList.ready) return;
     const room = roomList.byId(openRoomId);
     if (room?.state === 'joined' && room.room_kind !== 'space' && !room.is_tombstoned) {
       const section = page.url.pathname.startsWith('/home/')
@@ -1099,7 +1099,7 @@
   }
 
   $effect(() => {
-    if (core.status !== 'ready' || !roomList.settled) return;
+    if (core.status !== 'ready' || !roomList.ready) return;
     notifications.retireRead(roomList.rooms, roomList.notificationsFor);
   });
 
