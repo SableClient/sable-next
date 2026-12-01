@@ -1,0 +1,4 @@
+- Call diagnostics now show the step a join failed or got stuck on, its error and a timeline of the join, and a stuck join is reported.
+- Rooms inside a space can be sorted by recent activity, unread or name from the sort button in the space header, with the space order as the default.
+- Android no longer asks for notification permission unless you allow notifications.
+- "Show message text" can now be turned on for in-app banners while system alerts are off.

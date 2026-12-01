@@ -1,5 +1,39 @@
 # Sable Changelog
 
+## 26.12.0 (2026-12-01)
+
+### Features
+
+* Call diagnostics now show the step a join failed or got stuck on, its error and a timeline of the join, and a stuck join is reported.
+* Rooms inside a space can be sorted by recent activity, unread or name from the sort button in the space header, with the space order as the default.
+
+### Fixes
+
+* Android no longer asks for notification permission unless you allow notifications.
+* "Show message text" can now be turned on for in-app banners while system alerts are off.
+* Mention pills in the biography editor are no longer oversized.
+* Links in calendar event descriptions are now clickable.
+* A failed call can copy its diagnostics, and its buttons and debug panel no longer look broken.
+* The emote, sticker and GIF search is now cleared after you pick an item.
+* Server themes from the Sable well-known now apply when they are scoped to the remote theme class.
+* The desktop app no longer offers a stable or nightly update channel. Each edition updates itself, so install Sable Nightly separately to try nightly builds.
+* Link previews now follow the links in an edited message.
+* Use the camera portal in the Linux Flatpak and stop device lists from hanging when it never answers.
+* The Linux tarball now includes the desktop file, AppStream metadata and icons, and the Flatpak asks for fewer permissions.
+* The Flatpak build now keeps its login keys in the Secret portal and moves existing ones over from the host keyring so nobody has to log in again.
+* Sable releases its storage before iOS suspends it, even when the sync is slow to stop.
+* Room names in the space lobby stay on one line on narrow screens, with the Suggested label moved under the name.
+* Long homeserver addresses no longer stretch the sign-in card.
+* Switching accounts no longer occasionally crashes with "Cannot read properties of null".
+* The members invite button shows in every room you can invite to, and inviting someone to a direct message keeps it a direct message.
+* Long menus stay inside the window instead of adding a scrollbar to the page.
+* Signing in to a different server no longer sends you to the sign-in page of a signed-out account.
+* Room links in messages now open in Home when Home shows all rooms and you are browsing Home.
+* Scheduling a message is only offered when your homeserver supports scheduled sends (MSC4140), and no longer in encrypted rooms.
+* Setting names next to switches can be selected, the chat background title no longer opens the picture picker, the composer buttons row has a link, and the profile picker can be toggled with the other composer buttons.
+* Tables with emoji no longer show a vertical scrollbar in Firefox.
+* On Windows, system audio in a screen share now comes from the browser loopback that leaves Sable out, the same capture other Chromium apps use.
+
 ## 26.11.6 (2026-11-30)
 
 ### Features
