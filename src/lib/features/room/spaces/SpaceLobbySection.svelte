@@ -658,8 +658,9 @@
   .room-name {
     align-items: center;
     display: flex;
+    flex-wrap: wrap;
     font-weight: var(--font-weight-medium);
-    gap: var(--space-200);
+    gap: var(--space-050) var(--space-200);
     min-width: 0;
     overflow-wrap: anywhere;
   }
