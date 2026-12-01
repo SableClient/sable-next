@@ -19,7 +19,7 @@
 
   function select(room: RoomListItemView): void {
     // eslint-disable-next-line svelte/no-navigation-without-resolve -- jumpRoomPath() resolves the route itself
-    void goto(jumpRoomPath(roomList.rooms, room, preferences.showHome && fromHome));
+    void goto(jumpRoomPath(roomList.rooms, room.room_id, preferences.showHome && fromHome));
   }
 
   function back(): void {

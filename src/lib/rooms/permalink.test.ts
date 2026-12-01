@@ -75,10 +75,26 @@ test('a room jumped to from Home stays in Home', () => {
   });
   const inner = room('!inner:example.org');
   const rooms = [space, inner];
-  expect(jumpRoomPath(rooms, inner, true)).toBe('/home/!inner%3Aexample.org');
-  expect(jumpRoomPath(rooms, space, true)).toBe('/space/!space%3Aexample.org/lobby');
-  expect(jumpRoomPath(rooms, inner, false)).toBe(
+  expect(jumpRoomPath(rooms, inner.room_id, true)).toBe('/home/!inner%3Aexample.org');
+  expect(jumpRoomPath(rooms, space.room_id, true)).toBe('/space/!space%3Aexample.org/lobby');
+  expect(jumpRoomPath(rooms, inner.room_id, false)).toBe(
     '/space/!space%3Aexample.org/!inner%3Aexample.org'
+  );
+});
+
+test('a room link followed from Home stays in Home', () => {
+  const space = room('!space:example.org', {
+    room_kind: 'space',
+    space_children: [child('!inner:example.org')],
+  });
+  const inner = room('!inner:example.org', { canonical_alias: '#inner:example.org' });
+  const rooms = [space, inner];
+  expect(jumpRoomPath(rooms, '#inner:example.org', true)).toBe('/home/%23inner%3Aexample.org');
+  expect(jumpRoomPath(rooms, '!inner:example.org', true, '$event:example.org')).toBe(
+    '/home/%23inner%3Aexample.org?event=%24event%3Aexample.org'
+  );
+  expect(jumpRoomPath(rooms, '!unknown:example.org', true, null, ['example.org'])).toBe(
+    '/rooms/!unknown%3Aexample.org?via=example.org'
   );
 });
 

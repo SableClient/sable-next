@@ -117,13 +117,17 @@ export function roomSectionPath(
 
 export function jumpRoomPath(
   rooms: readonly RoomListItemView[],
-  room: RoomListItemView,
-  fromHome: boolean
+  roomIdOrAlias: string,
+  fromHome: boolean,
+  eventId?: string | null,
+  via: readonly string[] = []
 ): string {
-  if (fromHome && room.room_kind !== 'space') {
-    return resolve('/(app)/home/[roomId]', { roomId: roomPathParam(room, rooms) });
+  const room = findRoomByPathId(rooms, roomIdOrAlias);
+  if (fromHome && room && room.room_kind !== 'space') {
+    const base = resolve('/(app)/home/[roomId]', { roomId: roomPathParam(room, rooms) });
+    return eventId ? `${base}?${new URLSearchParams({ event: eventId })}` : base;
   }
-  return roomSectionPath(rooms, room.room_id);
+  return roomSectionPath(rooms, roomIdOrAlias, eventId, via);
 }
 
 const MAX_SERVERS = 3;

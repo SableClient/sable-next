@@ -27,7 +27,7 @@
   function select(room: RoomListItemView): void {
     open = false;
     const fromHome = preferences.showHome && (page.route.id?.startsWith('/(app)/home') ?? false);
-    const target = jumpRoomPath(roomList.rooms, room, fromHome);
+    const target = jumpRoomPath(roomList.rooms, room.room_id, fromHome);
     // eslint-disable-next-line svelte/no-navigation-without-resolve -- jumpRoomPath() resolves the route itself
     void afterOverlayPops().then(() => goto(target));
   }
