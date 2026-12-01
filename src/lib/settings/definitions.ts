@@ -6,7 +6,7 @@ import type {
 } from '#src/generated/protocol';
 import type { GifProviderSetting } from '#lib/gif/providers.js';
 import type { MemberSort } from '#lib/rooms/member-listing.js';
-import type { RoomSort } from '#lib/rooms/room-sort.js';
+import type { RoomSort, SpaceSort } from '#lib/rooms/room-sort.js';
 import { SYSTEM_TIME_ZONE, timeZoneValues } from '#lib/ui/time-zones.js';
 import { languageValues, SYSTEM_LANGUAGE } from '#lib/locales.js';
 import {
@@ -389,6 +389,11 @@ const SETTINGS = {
   directSort: choice<RoomSort>(['recent', 'unread-first', 'name-asc', 'name-desc'], 'recent', {
     account: true,
   }),
+  spaceSort: choice<SpaceSort>(
+    ['canonical', 'recent', 'unread-first', 'name-asc', 'name-desc'],
+    'canonical',
+    { account: true }
+  ),
   groupMembersByPresence: toggle(true, { account: true }),
   filterPronounsByLanguage: toggle(true, { account: true }),
   showPronouns: toggle(true, { account: true }),

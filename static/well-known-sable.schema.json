@@ -639,6 +639,16 @@
           ],
           "default": "recent"
         },
+        "spaceSort": {
+          "enum": [
+            "canonical",
+            "recent",
+            "unread-first",
+            "name-asc",
+            "name-desc"
+          ],
+          "default": "canonical"
+        },
         "groupMembersByPresence": {
           "title": "Group members by presence",
           "type": "boolean",
@@ -1562,6 +1572,16 @@
             "name-desc"
           ],
           "default": "recent"
+        },
+        "spaceSort": {
+          "enum": [
+            "canonical",
+            "recent",
+            "unread-first",
+            "name-asc",
+            "name-desc"
+          ],
+          "default": "canonical"
         },
         "groupMembersByPresence": {
           "title": "Group members by presence",

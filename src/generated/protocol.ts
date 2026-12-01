@@ -1468,6 +1468,7 @@ export type RoomListItemView = {
 export type RoomListOptionsView = {
 	room_sort: RoomSortView,
 	direct_sort: RoomSortView,
+	space_sort: SpaceSortView,
 	ungrouped_favourites: string[],
 	subspace_depth: number,
 	badge_default_direct: BadgeModeView,
@@ -2080,6 +2081,10 @@ export type SpaceRoomInput = {
 	avatar_url: string | null,
 	join_rule: RoomJoinRuleView,
 };
+
+export type SpaceSortView =
+/**  The order the space's admins set. */
+"canonical" | "recent" | "unread-first" | "name-asc" | "name-desc";
 
 export type SpaceTreeNodeView = { kind: "room"; room_id: string; key: string; depth: number } | { kind: "category"; room_id: string; key: string; depth: number; children: SpaceTreeNodeView[] } | { kind: "link"; room_id: string; key: string; depth: number };
 

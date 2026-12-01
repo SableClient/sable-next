@@ -1069,6 +1069,31 @@ pub enum RoomSortView {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[serde(rename_all = "kebab-case")]
+pub enum SpaceSortView {
+    /// The order the space's admins set.
+    #[default]
+    Canonical,
+    Recent,
+    UnreadFirst,
+    NameAsc,
+    NameDesc,
+}
+
+impl SpaceSortView {
+    pub(crate) const fn room_sort(self) -> Option<RoomSortView> {
+        match self {
+            Self::Canonical => None,
+            Self::Recent => Some(RoomSortView::Recent),
+            Self::UnreadFirst => Some(RoomSortView::UnreadFirst),
+            Self::NameAsc => Some(RoomSortView::NameAsc),
+            Self::NameDesc => Some(RoomSortView::NameDesc),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum BadgeModeView {
     #[default]
@@ -1083,6 +1108,7 @@ pub enum BadgeModeView {
 pub struct RoomListOptionsView {
     pub room_sort: RoomSortView,
     pub direct_sort: RoomSortView,
+    pub space_sort: SpaceSortView,
     pub ungrouped_favourites: Vec<String>,
     pub subspace_depth: u32,
     pub badge_default_direct: BadgeModeView,
@@ -1100,6 +1126,7 @@ impl Default for RoomListOptionsView {
         Self {
             room_sort: RoomSortView::Recent,
             direct_sort: RoomSortView::Recent,
+            space_sort: SpaceSortView::Canonical,
             ungrouped_favourites: Vec::new(),
             subspace_depth: 3,
             badge_default_direct: BadgeModeView::All,

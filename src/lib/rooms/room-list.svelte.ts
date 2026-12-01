@@ -34,6 +34,7 @@ export function roomListOptions(): RoomListOptionsView {
   return {
     room_sort: preferences.roomSort,
     direct_sort: preferences.directSort,
+    space_sort: preferences.spaceSort,
     ungrouped_favourites: ungroupedFavourites(),
     subspace_depth: Number(preferences.subspaceHierarchyLimit),
     badge_default_direct: preferences.badgeDefaultDirect,
