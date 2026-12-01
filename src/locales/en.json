@@ -521,8 +521,6 @@
     "inviteStranger": "You don’t share any rooms with {{user}}. Check the address: inviting them shares this room’s past messages.",
     "inviteNoVerifiedSessions": "{{user}} has no verified sessions, so they won’t get past messages.",
     "inviteHistoryUnknown": "Couldn’t check this room’s history setting, so this invite may also give them the keys to past messages.",
-    "inviteConvertBody": "This is a direct message. Inviting someone turns it into a group, and that cannot be undone.",
-    "inviteConvertConfirm": "Convert and invite",
     "jumpBody": "Open the room at the first message from a moment.",
     "jumpLastWeek": "A week ago",
     "jumpSubmit": "Jump",

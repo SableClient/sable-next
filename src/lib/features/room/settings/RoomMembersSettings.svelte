@@ -101,9 +101,8 @@
   // Outlives powerConfirm so the dialog keeps its wording while it closes.
   let promoted = $state<MemberView | null>(null);
   let powerResets = $state(0);
-  let isDirect = $derived(room?.is_direct ?? false);
   let canInviteInline = $derived(
-    (permissions?.can_invite ?? false) && !isDirect && tab !== 'ban' && tab !== 'knock'
+    (permissions?.can_invite ?? false) && tab !== 'ban' && tab !== 'knock'
   );
   let inviteQuery = $derived(canInviteInline ? search.trim() : '');
   let candidates = $derived.by(() => {
@@ -372,7 +371,7 @@
         ? i18n.t('room.membersSearchOrInvite')
         : i18n.t('timeline.searchMembers')}
     />
-    {#if permissions?.can_invite && isDirect}
+    {#if permissions?.can_invite}
       <Button
         variant="secondary"
         onclick={() => {
