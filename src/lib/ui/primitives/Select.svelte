@@ -192,6 +192,7 @@
     height: var(--control-height-400);
     justify-content: space-between;
     min-height: var(--control-height-400);
+    min-width: 0;
     position: relative;
     text-align: start;
     width: 100%;
