@@ -23,7 +23,7 @@
 
     requestedPath ??= takeAfterLogin('');
     const savedRoomId = preferences.restoreLastRoom ? lastRoomId(session.account_id) : null;
-    if (!requestedPath && savedRoomId && !roomList.settled) return;
+    if (!requestedPath && savedRoomId && !roomList.ready) return;
     const room = roomList.byId(savedRoomId);
     const target =
       room?.state === 'joined' && room?.room_kind !== 'space' && !room.is_tombstoned
