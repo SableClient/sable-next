@@ -4135,6 +4135,7 @@
     "join": "Join call",
     "leave": "Leave call",
     "reportProblem": "Report a problem",
+    "copyDiagnostics": "Copy diagnostics",
     "title": "Call",
     "joining": "Joining call",
     "connecting": "Connecting",
