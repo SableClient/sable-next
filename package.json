@@ -105,7 +105,7 @@
     "quick-lru": "8.0.0",
     "safe-stable-stringify": "^3.0.0",
     "semver": "^7.8.5",
-    "tauri-plugin-android-fs-api": "30.2.0",
+    "tauri-plugin-android-fs-api": "31.0.1",
     "uint8array-extras": "1.6.0",
     "valibot": "^1.0.0",
     "write-file-atomic": "^8.0.0"
