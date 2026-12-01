@@ -252,6 +252,14 @@ impl PushSession {
     }
 
     pub async fn fetch(&self, event_id: &str) -> PushFetchView {
+        self.fetch_marked(event_id, &|_| {}).await
+    }
+
+    pub async fn fetch_marked(
+        &self,
+        event_id: &str,
+        mark: &(dyn Fn(&'static str) + Sync),
+    ) -> PushFetchView {
         let Ok(event_id) = EventId::parse(event_id) else {
             return PushFetchView::Unavailable;
         };
@@ -268,10 +276,14 @@ impl PushSession {
                 setup.clone(),
                 &self.room_id,
                 &event_id,
+                mark,
             ))
         };
         let result = fetch().await;
-        if matches!(result, PushFetchView::Unavailable) && self.host.refresh().await {
+        if matches!(result, PushFetchView::Unavailable) && {
+            mark("fetch_refresh");
+            self.host.refresh().await
+        } {
             fetch().await
         } else {
             result

@@ -1,6 +1,5 @@
 //! Bounded, UI-independent notification decryption for the iOS service extension.
 
-use std::cell::Cell;
 use std::ffi::{CStr, CString, c_char};
 use std::ops::ControlFlow;
 use std::path::Path;
@@ -17,6 +16,10 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 use serde_with::{DefaultOnError, VecSkipError, serde_as};
 use tokio::time::Instant;
+
+use progress::{Progress, Snapshot};
+
+mod progress;
 
 const RENDER_TIMEOUT: Duration = Duration::from_secs(20);
 const OPTIONAL_TIMEOUT: Duration = Duration::from_secs(3);
@@ -552,7 +555,7 @@ async fn open_session(
     room_id: Option<&str>,
     payload: &Value,
     optional_deadline: Instant,
-    stage: &Cell<&'static str>,
+    stage: &Progress,
 ) -> (Option<PushSession>, Vec<String>) {
     let shown = shown_rooms(payload);
     let reconcile = shown
@@ -597,12 +600,13 @@ async fn fetch_event(
     target: &PushTarget,
     notification: &Value,
     read_rooms: &[String],
+    stage: &Progress,
 ) -> Flow<Fetched> {
     let fetched = match (target.kind.as_deref(), target.event_id.as_deref(), session) {
         (kind, Some(event_id), Some(session))
             if !event_id.is_empty() && kind.is_none_or(|kind| RING_TYPES.contains(&kind)) =>
         {
-            Box::pin(session.fetch(event_id)).await
+            Box::pin(session.fetch_marked(event_id, &|step| stage.set(step))).await
         }
         _ => PushFetchView::Unavailable,
     };
@@ -666,7 +670,7 @@ struct Alert<'a> {
     encrypted: bool,
     fetched_noisy: bool,
     optional_deadline: Instant,
-    stage: &'a Cell<&'static str>,
+    stage: &'a Progress,
 }
 
 impl Alert<'_> {
@@ -844,7 +848,7 @@ impl Alert<'_> {
     }
 }
 
-async fn render(root: &Path, payload: &Value, stage: &Cell<&'static str>) -> Outcome {
+async fn render(root: &Path, payload: &Value, stage: &Progress) -> Outcome {
     let optional_deadline = Instant::now() + RENDER_TIMEOUT - FINISH_RESERVE;
     let settings = policy(root);
     if !settings.enabled {
@@ -908,7 +912,7 @@ async fn render_enabled(
     payload: &Value,
     settings: &Policy,
     optional_deadline: Instant,
-    stage: &Cell<&'static str>,
+    stage: &Progress,
 ) -> Flow<Outcome> {
     let notification = notification(payload);
     let (target, user) = parse_target(payload, notification)?;
@@ -950,7 +954,7 @@ async fn render_enabled(
         };
     };
     stage.set("fetch_event");
-    let fetched = fetch_event(session.as_ref(), &target, notification, &read_rooms).await?;
+    let fetched = fetch_event(session.as_ref(), &target, notification, &read_rooms, stage).await?;
     if fetched.failed {
         issue = issue.or(Some(Issue::FetchFailed));
     }
@@ -1032,6 +1036,10 @@ pub unsafe extern "C" fn sable_push_render(
     let Ok(root) = unsafe { CStr::from_ptr(root) }.to_str() else {
         return std::ptr::null_mut();
     };
+    for killed in progress::take_killed(Path::new(root)) {
+        let _ = std::panic::catch_unwind(|| report(Path::new(root), Issue::Killed, Some(&killed)));
+    }
+    let stage = Progress::start(Path::new(root));
     let rendered = std::panic::catch_unwind(|| {
         // SAFETY: same contract as root above.
         let payload = unsafe { CStr::from_ptr(payload) }.to_str().ok();
@@ -1044,7 +1052,6 @@ pub unsafe extern "C" fn sable_push_render(
         else {
             return (None, Some(Issue::Runtime));
         };
-        let stage = Cell::new("start");
         runtime.block_on(async {
             sable_core::notifications::settle_refreshes(Box::pin(tokio::time::timeout(
                 RENDER_TIMEOUT,
@@ -1055,10 +1062,13 @@ pub unsafe extern "C" fn sable_push_render(
         })
     });
     let (rendered, issue) = rendered.unwrap_or((None, Some(Issue::Panic)));
+    stage.finish();
+    let snapshot = stage.snapshot();
     let reporting = issue.map(|issue| {
-        std::panic::catch_unwind(|| report(Path::new(root), issue)).unwrap_or("failed")
+        std::panic::catch_unwind(|| report(Path::new(root), issue, Some(&snapshot)))
+            .unwrap_or("failed")
     });
-    let response = render_response(rendered, issue, reporting);
+    let response = render_response(rendered, issue, reporting, Some(&snapshot));
     response
         .and_then(|response| CString::new(response.to_string()).ok())
         .map_or(std::ptr::null_mut(), CString::into_raw)
@@ -1068,6 +1078,7 @@ fn render_response(
     rendered: Option<Rendered>,
     issue: Option<Issue>,
     reporting: Option<&str>,
+    snapshot: Option<&Snapshot>,
 ) -> Option<Value> {
     let mut response = rendered.and_then(|rendered| serde_json::to_value(rendered).ok());
     if let Some(issue) = issue {
@@ -1079,6 +1090,12 @@ fn render_response(
             diagnostic.insert("stage".to_owned(), stage.into());
         }
         object.insert("diagnostic".to_owned(), diagnostic.into());
+    }
+    if let (Some(response), Some(snapshot)) = (&mut response, snapshot) {
+        response.as_object_mut()?.insert(
+            "timings".to_owned(),
+            format!("render {}: {}", snapshot.render, snapshot.timings).into(),
+        );
     }
     response
 }
@@ -1095,6 +1112,7 @@ enum Issue {
     Panic,
     Keychain,
     Expired,
+    Killed,
 }
 
 impl Issue {
@@ -1110,6 +1128,7 @@ impl Issue {
             Self::Panic => "panic",
             Self::Keychain => "keychain",
             Self::Expired => "expired",
+            Self::Killed => "killed",
         }
     }
 }
@@ -1136,13 +1155,28 @@ pub unsafe extern "C" fn sable_push_report(root: *const c_char, issue: *const c_
         let Ok(name) = (unsafe { CStr::from_ptr(issue) }).to_str() else {
             return;
         };
-        let issue = match name {
-            "payload" => Issue::Payload,
-            "keychain" => Issue::Keychain,
-            "expired" => Issue::Expired,
+        let (issue, snapshot) = match name {
+            "payload" => (Issue::Payload, None),
+            "keychain" => (Issue::Keychain, None),
+            "expired" => {
+                let progress = progress::oldest_in_flight();
+                // The render keeps running, but its process may not outlive this report.
+                if let Some(progress) = &progress {
+                    progress.finish();
+                }
+                let snapshot = progress.map_or_else(
+                    || Snapshot {
+                        stage: "outside_render".to_owned(),
+                        timings: String::new(),
+                        render: 0,
+                    },
+                    |progress| progress.snapshot(),
+                );
+                (Issue::Expired, Some(snapshot))
+            }
             _ => return,
         };
-        report(Path::new(root), issue);
+        report(Path::new(root), issue, snapshot.as_ref());
     });
 }
 
@@ -1153,7 +1187,7 @@ struct Reporting {
     release: Option<String>,
 }
 
-fn report(root: &Path, issue: Issue) -> &'static str {
+fn report(root: &Path, issue: Issue, snapshot: Option<&Snapshot>) -> &'static str {
     let Some(reporting) = std::fs::read(root.join("sentry.json"))
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Reporting>(&bytes).ok())
@@ -1168,17 +1202,14 @@ fn report(root: &Path, issue: Issue) -> &'static str {
     options.environment = reporting.environment.map(Into::into);
     options.release = reporting.release.map(Into::into);
     let guard = sentry::init(options);
-    let stage = if let Issue::Timeout(stage) = issue {
-        Some(stage)
-    } else {
-        None
-    };
     let issue = issue.as_str();
     sentry::with_scope(
         |scope| {
             scope.set_tag("push.issue", issue);
-            if let Some(stage) = stage {
-                scope.set_tag("push.stage", stage);
+            if let Some(snapshot) = snapshot {
+                scope.set_tag("push.stage", &snapshot.stage);
+                scope.set_tag("push.render", snapshot.render);
+                scope.set_extra("push.timings", snapshot.timings.clone().into());
             }
         },
         || sentry::capture_message(&format!("iOS push: {issue}"), sentry::Level::Warning),
@@ -1208,7 +1239,7 @@ mod tests {
     use super::*;
 
     async fn rendered(root: &Path, payload: &Value) -> Option<Value> {
-        let rendered = render(root, payload, &Cell::new("start")).await.0;
+        let rendered = render(root, payload, &Progress::numbered(None)).await.0;
         rendered.map(|rendered| serde_json::to_value(rendered).unwrap())
     }
 
@@ -1260,22 +1291,33 @@ mod tests {
         // SAFETY: the pointer was returned by sable_push_render and has not been freed.
         unsafe { sable_push_free(response) };
         assert_eq!(
-            value,
-            json!({"diagnostic": {"issue": "payload", "reporting": "unavailable"}})
+            value["diagnostic"],
+            json!({"issue": "payload", "reporting": "unavailable"})
         );
+        assert_eq!(value.as_object().unwrap().len(), 2);
+        assert!(value["timings"].as_str().unwrap().starts_with("render "));
     }
 
     #[test]
-    fn timeout_diagnostic_includes_stage() {
+    fn timeout_diagnostic_includes_stage_and_timings() {
+        let snapshot = Snapshot {
+            stage: "decrypt_event".to_owned(),
+            timings: "start 3ms, decrypt_event 19997ms".to_owned(),
+            render: 2,
+        };
         let value = render_response(
             None,
             Some(Issue::Timeout("decrypt_event")),
             Some("incomplete"),
+            Some(&snapshot),
         )
         .unwrap();
         assert_eq!(
             value,
-            json!({"diagnostic": {"issue": "timeout", "stage": "decrypt_event", "reporting": "incomplete"}})
+            json!({
+                "diagnostic": {"issue": "timeout", "stage": "decrypt_event", "reporting": "incomplete"},
+                "timings": "render 2: start 3ms, decrypt_event 19997ms"
+            })
         );
     }
 
@@ -1539,13 +1581,13 @@ mod tests {
             "event_id": "$e", "unread_count": 1
         });
         assert!(matches!(
-            render(&root, &sygnal_event_id_only, &Cell::new("start")).await,
+            render(&root, &sygnal_event_id_only, &Progress::numbered(None)).await,
             (None, None)
         ));
 
         std::fs::write(root.join("push-policy.json"), r#"{"enabled":true}"#).unwrap();
         assert!(matches!(
-            render(&root, &sygnal_event_id_only, &Cell::new("start")).await,
+            render(&root, &sygnal_event_id_only, &Progress::numbered(None)).await,
             (None, Some(Issue::NoAccount))
         ));
 
@@ -1559,9 +1601,9 @@ mod tests {
             .save(registry.to_string().into_bytes())
             .await
             .unwrap();
-        let (alert, issue) = render(&root, &sygnal_event_id_only, &Cell::new("start")).await;
+        let (alert, issue) = render(&root, &sygnal_event_id_only, &Progress::numbered(None)).await;
         assert_eq!(issue, Some(Issue::NoSession));
-        let response = render_response(alert, issue, Some("unavailable")).unwrap();
+        let response = render_response(alert, issue, Some("unavailable"), None).unwrap();
         assert_eq!(response["body"], json!("New message"));
         assert_eq!(response["diagnostic"]["issue"], "no_session");
         std::fs::remove_dir_all(root).unwrap();
@@ -1858,7 +1900,7 @@ mod tests {
     async fn rendered_outcomes_keep_the_native_wire_format() {
         let root = shape_root("wire").await;
         let render_wire = async |payload: Value| {
-            let (value, issue) = render(&root, &payload, &Cell::new("start")).await;
+            let (value, issue) = render(&root, &payload, &Progress::numbered(None)).await;
             (
                 value.map(|value| serde_json::to_string(&value).unwrap()),
                 issue.map(Issue::as_str),

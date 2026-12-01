@@ -27,6 +27,7 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         _ request: UNNotificationRequest,
         withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
     ) {
+        let received = Date()
         guard let content = request.content.mutableCopy() as? UNMutableNotificationContent else {
             contentHandler(request.content)
             return
@@ -79,9 +80,12 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
                     self?.finish(content)
                     return
                 }
+                let rendering = Date()
                 let result = root.path.withCString { path in
                     payload.withCString { json in sable_push_render(path, json) }
                 }
+                let waited = Int(rendering.timeIntervalSince(received) * 1000)
+                let took = Int(Date().timeIntervalSince(rendering) * 1000)
                 guard let result else {
                     Self.log.error("render failed, showing the generic alert")
                     self?.finish(content)
@@ -94,6 +98,8 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
                     self?.finish(content)
                     return
                 }
+                let timings = rendered["timings"] as? String ?? "none"
+                Self.log.info("render \(took, privacy: .public)ms after \(waited, privacy: .public)ms: \(timings, privacy: .public)")
                 if let diagnostic = rendered["diagnostic"] as? [String: String],
                    let issue = diagnostic["issue"] {
                     let stage = diagnostic["stage"] ?? "unknown"
