@@ -1942,6 +1942,15 @@ async fn scheduled_attachments_keep_the_spoiler_on_the_wire() {
         ))
         .mount(server.server())
         .await;
+    server
+        .mock_get_homeserver_capabilities()
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "capabilities": {
+                "org.matrix.msc4140.delayed_events": {"max_delay_ms": 86_400_000, "max_scheduled": 10}
+            }
+        })))
+        .mount()
+        .await;
     server.sync_joined_room(&client, room_id).await;
     server.mock_room_state_encryption().plain().mount().await;
     Mock::given(method("PUT"))

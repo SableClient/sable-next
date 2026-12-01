@@ -1056,10 +1056,6 @@
       : { body: '', formatted: null };
     if (message.body === '' && staged.length === 0) return;
     if (dueTs <= Date.now()) return;
-    if (staged.length > 0 && encrypted !== false) {
-      error = i18n.t('composer.scheduleAttachmentEncrypted');
-      return;
-    }
 
     const attachments = staged;
     const delayIds: string[] = [];
@@ -1827,8 +1823,6 @@
   <ScheduleComposer
     bind:open={scheduleOpen}
     empty={!hasContent || readOnly}
-    attachmentsBlocked={staged.length > 0 && encrypted !== false}
-    {encrypted}
     dueTs={context?.scheduled?.dueTs ?? null}
     onSchedule={(dueTs: number) => {
       void scheduleDraft(dueTs);

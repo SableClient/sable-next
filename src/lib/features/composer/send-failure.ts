@@ -22,10 +22,6 @@ export function isServerScheduleUnsupported(cause: unknown): boolean {
   return code === 'encrypted_schedule_unsupported' || code === 'delayed_events_unsupported';
 }
 
-export function isEncryptedScheduleUnsupported(cause: unknown): boolean {
-  return detailOf(cause)?.code === 'encrypted_schedule_unsupported';
-}
-
 export function sendFailure(cause: unknown): SendFailure {
   if (cause instanceof SlashError)
     return { key: cause.key, values: cause.values, retryable: false };

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { MemberView, RoomListItemView } from '#src/generated/protocol';
 
+  import { useCoreClient } from '#lib/core/context.js';
   import ScheduledMessages from '#lib/features/composer/ScheduledMessages.svelte';
 
   import ConversationComposer from './conversation/ConversationComposer.svelte';
@@ -48,6 +49,26 @@
     onReplyStep,
     onJumpToContext,
   }: Props = $props();
+
+  const core = useCoreClient();
+  let schedulingSupported = $state(false);
+
+  $effect(() => {
+    void core.accountRevision;
+    let alive = true;
+    schedulingSupported = false;
+    core.rpc.session
+      .delayedEventsSupported()
+      .then((supported) => {
+        if (alive) schedulingSupported = supported;
+      })
+      .catch((error: unknown) => {
+        console.debug('[sable composer] scheduling support unknown', error);
+      });
+    return () => {
+      alive = false;
+    };
+  });
 </script>
 
 {#if tombstoned}
@@ -78,7 +99,9 @@
       {conversation}
       {roomId}
       roomMembers={members}
-      onSchedule={conversation.schedule}
+      onSchedule={schedulingSupported && room?.encrypted === false
+        ? conversation.schedule
+        : undefined}
       {canReact}
       {roomName}
       readOnly={!canPost}

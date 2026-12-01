@@ -1817,8 +1817,6 @@
     "composerStickerButton": "Matricagomb",
     "composerEmoteButton": "Emote gomb",
     "composerVoiceButton": "Hangüzenet gomb",
-    "scheduleInEncryptedRooms": "Időzítés engedélyezése titkosított szobákban",
-    "scheduleInEncryptedRoomsHint": "Az időzített üzenetek a küldésig titkosítatlanok maradnak.",
     "sendAttachmentAsCaption": "Az üzenet szövegének használata a melléklet aláírásaként",
     "sendAttachmentsAsGallery": "Mellékletek összevonása galériává",
     "imageMetadata": "Kép metaadatai",
@@ -2867,13 +2865,10 @@
     },
     "scheduleTitle": "Az üzenet időzítése",
     "scheduleEmpty": "Először írja meg az üzenetet, majd válasszon időpontot.",
-    "scheduleEncryptedNote": "Ez a szoba titkosított, ezért az üzenet egyszerű szövegként vár a fiókadataiban, és azon az eszközén küldődik el, amelyik éppen nyitva van.",
-    "scheduleEncryptedBlocked": "Az időzítés titkosított szobákban ki van kapcsolva. Kapcsolja be a Beállítások, Szerkesztő részben.",
     "scheduleIn30Minutes": "30 perc múlva",
     "schedulePast": "Válasszon jövőbeli időpontot.",
     "scheduleConfirm": "Időzítés",
     "scheduleFailed": "Az üzenetet nem sikerült időzíteni.",
-    "scheduleAttachmentEncrypted": "A mellékleteket titkosított szobában még nem lehet időzíteni.",
     "scheduleAttachmentUnsupported": "Ez a homeserver nem tud mellékleteket időzíteni.",
     "scheduledSave": "Időzített üzenet mentése",
     "scheduledOriginalKept": "Az új változat időzítve van, de az eredetit nem sikerült visszavonni, és lehet, hogy még kimegy. Vonja vissza az időzített üzenetek listájából.",
@@ -2908,8 +2903,7 @@
     "botCommandInvalid": "Ezt a parancs nem így várja",
     "sendTooLarge": "Ez az üzenet túl nagy a küldéshez. Rövidítse le, és próbálja újra.",
     "locationDenied": "A(z) {{appName}} nem olvashatja ennek az eszköznek a helyét.",
-    "voicePermissionDenied": "A(z) {{appName}} nem fért hozzá a mikrofonjához. Ellenőrizze az oldal mikrofonengedélyét, és próbálja újra.",
-    "scheduleExplain": "A titkosítatlan szobák átadják az üzenetet a homeservernek, amely akkor is elküldi, ha a(z) {{appName}} nem fut. Titkosított szobában az üzenet az eszközein marad, és azon küldődik el, amelyik éppen nyitva van."
+    "voicePermissionDenied": "A(z) {{appName}} nem fért hozzá a mikrofonjához. Ellenőrizze az oldal mikrofonengedélyét, és próbálja újra."
   },
   "search": {
     "resize": "Keresés átméretezése",

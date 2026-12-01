@@ -5,33 +5,21 @@
   import DateTimeField from '#lib/ui/primitives/DateTimeField.svelte';
   import DialogActions from '#lib/ui/primitives/DialogActions.svelte';
   import DialogFrame from '#lib/ui/primitives/DialogFrame.svelte';
-  import { preferences } from '#lib/settings/preferences.svelte.js';
 
   import { presetOffsets, scheduleAt, scheduleInputs } from './schedule-time.js';
 
   interface Props {
     open?: boolean;
     empty: boolean;
-    attachmentsBlocked?: boolean;
-    encrypted?: boolean | null;
     dueTs?: number | null;
     onSchedule: (dueTs: number) => void;
   }
 
-  let {
-    open = $bindable(false),
-    empty,
-    attachmentsBlocked = false,
-    encrypted = null,
-    dueTs = null,
-    onSchedule,
-  }: Props = $props();
+  let { open = $bindable(false), empty, dueTs = null, onSchedule }: Props = $props();
 
   let moment = $derived(momentOf(dueTs));
 
   let chosen = $derived(scheduleAt(moment.slice(0, 10), moment.slice(11, 16), Date.now()));
-  let blocked = $derived(encrypted === true && !preferences.scheduleInEncryptedRooms);
-  let unavailable = $derived(empty || blocked || attachmentsBlocked);
 
   function momentOf(ts: number | null): string {
     const { date, time } = scheduleInputs(ts);
@@ -54,7 +42,7 @@
   }
 
   function submit(): void {
-    if (!unavailable && chosen !== null) confirm(chosen);
+    if (!empty && chosen !== null) confirm(chosen);
   }
 </script>
 
@@ -66,27 +54,17 @@
 >
   <div class="schedule">
     <h2>{i18n.t('composer.scheduleTitle')}</h2>
-    {#if encrypted !== true}
-      <p class="explain">{i18n.t('composer.scheduleExplain')}</p>
-    {/if}
+    <p class="explain">{i18n.t('composer.scheduleExplain')}</p>
 
     {#if empty}
       <Alert variant="warning">{i18n.t('composer.scheduleEmpty')}</Alert>
-    {/if}
-
-    {#if attachmentsBlocked}
-      <Alert variant="warning">{i18n.t('composer.scheduleAttachmentEncrypted')}</Alert>
-    {:else if blocked}
-      <Alert variant="warning">{i18n.t('composer.scheduleEncryptedBlocked')}</Alert>
-    {:else if encrypted === true}
-      <Alert>{i18n.t('composer.scheduleEncryptedNote')}</Alert>
     {/if}
 
     <div class="presets">
       {#each presetOffsets as preset (preset.key)}
         <Button
           variant="ghost"
-          disabled={unavailable}
+          disabled={empty}
           onclick={() => {
             confirm(preset.at(Date.now()));
           }}
@@ -106,7 +84,7 @@
       <Button type="button" variant="ghost" onclick={cancel}>
         {i18n.t('common.cancel')}
       </Button>
-      <Button type="submit" disabled={unavailable || chosen === null}>
+      <Button type="submit" disabled={empty || chosen === null}>
         {i18n.t('composer.scheduleConfirm')}
       </Button>
     </DialogActions>

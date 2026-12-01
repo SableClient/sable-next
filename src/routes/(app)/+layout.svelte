@@ -64,8 +64,6 @@
   import { rememberAfterLogin } from '#lib/auth/after-login.js';
   import { hasPendingSetup } from '#lib/features/auth/setup/setup-record.js';
   import { readText } from '#lib/platform/local-json.js';
-  import { watchScheduledQueue } from '#lib/features/composer/scheduled-sender.js';
-  import { scheduledQueue } from '#lib/composer/scheduled-queue.svelte.js';
   import { watchSearchPeers } from '#lib/search/search-peer.js';
   import { runtimeConfig } from '#lib/config/runtime-config.js';
   import {
@@ -102,7 +100,6 @@
   import { selectSettingsAccount } from '#lib/settings/account-settings.js';
   import {
     draftsDocumentFor,
-    scheduledDocumentFor,
     settingsDocument,
     workspaceDocument,
   } from '#lib/settings/sync-documents.js';
@@ -421,7 +418,6 @@
     settingsDocument,
     workspaceDocument(spaceSidebar, stickerHistory),
     draftsDocumentFor(core.session?.account_id ?? ''),
-    scheduledDocumentFor(core.session?.account_id ?? ''),
   ]);
 
   $effect(() => {
@@ -907,14 +903,6 @@
         console.warn('[sable notifications] notification not opened', error);
       }
     );
-  });
-
-  let hasScheduled = $derived(scheduledQueue(core.session?.account_id ?? '').length > 0);
-
-  $effect(() => {
-    void core.accountRevision;
-    if (core.status !== 'ready' || !hasScheduled) return;
-    return watchScheduledQueue(core);
   });
 
   $effect(() => {

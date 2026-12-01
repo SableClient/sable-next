@@ -1993,30 +1993,6 @@ function sendButton(): HTMLButtonElement {
   return button;
 }
 
-for (const encrypted of [true, null]) {
-  test(`an attachment is not scheduled, or uploaded, when the room is encrypted (${String(encrypted)})`, async () => {
-    scheduleAttachment.mockClear();
-    const schedule = vi.fn(async () => {});
-    setup({ roomId: '!room:example.org', onSchedule: schedule, encrypted });
-    await pick(new File(['image'], 'later.png', { type: 'image/png' }));
-
-    await fireEvent.contextMenu(sendButton());
-
-    expect(screen.getByRole('button', { name: 'In an hour' })).toBeDisabled();
-    const scheduleForm = screen.getByRole('button', { name: 'Schedule' }).closest('form');
-    if (!scheduleForm) throw new Error('schedule form not found');
-    await fireEvent.submit(scheduleForm);
-    await flushed();
-
-    expect(scheduleAttachment).not.toHaveBeenCalled();
-    expect(schedule).not.toHaveBeenCalled();
-    expect(stagedNames()).toEqual(['later.png']);
-    expect(document.body).toHaveTextContent(
-      'Attachments cannot be scheduled in an encrypted room yet.'
-    );
-  });
-}
-
 test('an attachment is scheduled in an unencrypted room', async () => {
   scheduleAttachment.mockClear();
   setup({ roomId: '!room:example.org', onSchedule: async () => {}, encrypted: false });
@@ -2043,7 +2019,7 @@ test('an edited scheduled message loads its text and saves through its own time'
       kind: 'schedule',
       eventId: 'delay',
       body: 'see you tomorrow',
-      scheduled: { source: 'server', dueTs },
+      scheduled: { dueTs },
     },
   });
   await flushed();

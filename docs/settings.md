@@ -156,7 +156,6 @@ accepts the same settings except those marked deployment only.
 - `composerStickerButton` (Sticker button): `true` or `false`. Default `true`.
 - `composerEmoteButton` (Emote button): `true` or `false`. Default `true`.
 - `composerVoiceButton` (Voice message button): `true` or `false`. Default `true`.
-- `scheduleInEncryptedRooms` (Allow scheduling in encrypted rooms): `true` or `false`. Default `true`. Deployment only.
 - `sendAttachmentAsCaption` (Use message text as attachment caption): `true` or `false`. Default `true`.
 - `sendAttachmentsAsGallery` (Combine attachments into a gallery): `true` or `false`. Default `false`.
 - `imageMetadata` (Image metadata): One of `location`, `all`, `keep`. Default `location`. Deployment only.

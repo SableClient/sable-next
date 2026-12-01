@@ -5,8 +5,9 @@ use std::time::Duration;
 
 use matrix_sdk::ruma::api::client::delayed_events::get_all_delayed_events;
 use matrix_sdk::ruma::api::client::delayed_events::update_delayed_event::UpdateAction;
+use matrix_sdk::ruma::api::client::discovery::get_capabilities;
 use matrix_sdk::ruma::events::room::message::RoomMessageEventContent;
-use matrix_sdk::ruma::{OwnedMxcUri, OwnedRoomId};
+use matrix_sdk::ruma::{OwnedMxcUri, OwnedRoomId, UInt};
 use mime::Mime;
 use serde::Serialize;
 
@@ -108,9 +109,24 @@ impl SignedIn {
             .or_failed(self.core(), "delayed_events_supported")
     }
 
-    /// Scheduling is offered only where the queue can also be listed and cancelled.
+    /// Scheduling needs the queue to be listable, and MSC4140 reads a missing
+    /// `m.delayed_events` capability as no support.
     pub(crate) async fn scheduling_supported(&self) -> Result<bool, RpcError> {
-        Ok(self.delayed_events_support().await?.can_list())
+        if !self.delayed_events_support().await?.can_list() {
+            return Ok(false);
+        }
+        let capabilities = self
+            .client()
+            .send(get_capabilities::v3::Request::new())
+            .await
+            .or_failed(self.core(), "delayed_events_capability")?;
+        Ok(capabilities
+            .capabilities
+            .delayed_events
+            .is_some_and(|limits| {
+                limits.max_delay_ms != Some(Duration::ZERO)
+                    && limits.max_scheduled != Some(UInt::MIN)
+            }))
     }
 
     pub(crate) async fn schedule_message(
@@ -136,10 +152,10 @@ impl SignedIn {
         content: Box<serde_json::value::RawValue>,
         delay_ms: u64,
     ) -> Result<String, RpcError> {
-        let support = self.delayed_events_support().await?;
-        if !support.can_list() {
+        if !self.scheduling_supported().await? {
             return Err(RpcCode::DelayedEventsUnsupported.into());
         }
+        let support = self.delayed_events_support().await?;
         let room = self.room(room_id)?;
         if self.core().room_is_encrypted(&room).await? {
             return Err(RpcCode::EncryptedScheduleUnsupported.into());
@@ -217,7 +233,7 @@ impl SignedIn {
         &self,
         room_id: Option<&OwnedRoomId>,
     ) -> Result<Vec<ScheduledMessageView>, RpcError> {
-        if !self.scheduling_supported().await? {
+        if !self.delayed_events_support().await?.can_list() {
             return Ok(Vec::new());
         }
         let client = self.client();

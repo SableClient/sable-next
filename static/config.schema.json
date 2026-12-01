@@ -1094,11 +1094,6 @@
             "format"
           ]
         },
-        "scheduleInEncryptedRooms": {
-          "title": "Allow scheduling in encrypted rooms",
-          "type": "boolean",
-          "default": true
-        },
         "sendAttachmentAsCaption": {
           "title": "Use message text as attachment caption",
           "type": "boolean",
@@ -2682,11 +2677,6 @@
             "persona",
             "format"
           ]
-        },
-        "scheduleInEncryptedRooms": {
-          "title": "Allow scheduling in encrypted rooms",
-          "type": "boolean",
-          "default": true
         },
         "sendAttachmentAsCaption": {
           "title": "Use message text as attachment caption",

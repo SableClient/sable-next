@@ -9,7 +9,6 @@
   import TrashIcon from 'phosphor-svelte/lib/TrashIcon';
 
   import type { ScheduledMessageView } from '#src/generated/protocol';
-  import { sendMessage } from '#lib/core/api/messages.svelte.js';
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n } from '#lib/i18n.js';
   import ActionMenu from '#lib/ui/primitives/ActionMenu.svelte';
@@ -20,12 +19,6 @@
 
   import type { ScheduledTarget } from '#lib/composer/composer-context.js';
   import { scheduledTimeLabel } from './schedule-time.js';
-  import {
-    dequeue,
-    enqueue,
-    queueFor,
-    type QueuedMessage,
-  } from '#lib/composer/scheduled-queue.svelte.js';
 
   interface Props {
     roomId: string;
@@ -45,10 +38,7 @@
   let remote = $derived(
     fetched.filter((message) => message.delay_id !== editing && !pending.includes(message.delay_id))
   );
-  let local = $derived(
-    queueFor(roomId, core.session?.account_id ?? '').filter((message) => message.id !== editing)
-  );
-  let total = $derived(remote.length + local.length);
+  let total = $derived(remote.length);
 
   $effect(() => {
     const room = roomId;
@@ -128,33 +118,6 @@
       settle(delayId);
     }
   }
-
-  async function sendLocal(message: QueuedMessage): Promise<void> {
-    failure = null;
-    const accountId = core.session?.account_id ?? '';
-    dequeue(message.id, accountId);
-    try {
-      await sendMessage(core.rpc, message.roomId, message.body, {
-        formatted: message.formatted,
-      });
-    } catch (error) {
-      console.warn('[sable composer] sending a queued message failed', error);
-      enqueue(message, accountId);
-      failure = i18n.t('composer.scheduledSendFailed');
-    }
-  }
-
-  function deleteLocal(message: QueuedMessage): void {
-    failure = null;
-    const accountId = core.session?.account_id ?? '';
-    dequeue(message.id, accountId);
-    toasts.undoable(i18n.t('composer.scheduledDeleted'), {
-      label: i18n.t('common.undo'),
-      onUndo: () => {
-        enqueue(message, accountId);
-      },
-    });
-  }
 </script>
 
 {#snippet row(
@@ -227,7 +190,6 @@
             onEdit
               ? () => {
                   onEdit(message.delay_id, message.body, message.formatted, {
-                    source: 'server',
                     dueTs: message.delivery_ts,
                   });
                 }
@@ -235,24 +197,6 @@
             () => void sendRemote(message.delay_id),
             () => {
               deleteRemote(message.delay_id);
-            }
-          )}
-        {/each}
-        {#each local as message (message.id)}
-          {@render row(
-            message.body,
-            when(message.dueTs),
-            onEdit
-              ? () => {
-                  onEdit(message.id, message.body, message.formatted, {
-                    source: 'queue',
-                    dueTs: message.dueTs,
-                  });
-                }
-              : null,
-            () => void sendLocal(message),
-            () => {
-              deleteLocal(message);
             }
           )}
         {/each}
