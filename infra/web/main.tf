@@ -29,7 +29,6 @@ resource "cloudflare_worker_version" "site" {
     directory = abspath("${path.module}/../../dist")
     config = {
       not_found_handling = "single-page-application"
-      run_worker_first   = ["/*.wasm"]
     }
   }
 }
