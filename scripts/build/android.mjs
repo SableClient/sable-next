@@ -105,6 +105,11 @@ if (ndkRevision !== ndkVersion) {
   );
 }
 
+const ndkHost = { darwin: 'darwin-x86_64', linux: 'linux-x86_64', win32: 'windows-x86_64' }[
+  process.platform
+];
+const ndkBin = join(ndkHome, 'toolchains', 'llvm', 'prebuilt', ndkHost ?? '', 'bin');
+
 const projectRoot = process.cwd();
 const cargoHome = process.env.CARGO_HOME ?? join(homedir(), '.cargo');
 const rustupHome = process.env.RUSTUP_HOME ?? join(homedir(), '.rustup');
@@ -130,6 +135,14 @@ const env = {
   ANDROID_NDK_HOME: ndkHome,
   NDK_HOME: ndkHome,
   SABLE_ANDROID_NDK_PATH: ndkHome,
+  // Tauri sets TARGET_AR but no ranlib, so cc falls back to aarch64-linux-android-ranlib,
+  // which no NDK ships, and the vendored OpenSSL build fails.
+  ...Object.fromEntries(
+    targets.map((target) => [
+      `RANLIB_${rustTargets[target].replaceAll('-', '_')}`,
+      join(ndkBin, 'llvm-ranlib'),
+    ])
+  ),
   RUSTFLAGS: [
     process.env.RUSTFLAGS,
     `--remap-path-prefix=${projectRoot}=/usr/src/sable`,
