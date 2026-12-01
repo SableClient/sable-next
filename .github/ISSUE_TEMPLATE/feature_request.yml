@@ -11,16 +11,16 @@ body:
   - type: textarea
     id: problem
     attributes:
-      label: Describe the problem
-      description: A clear description of the problem this feature would solve
-      placeholder: "I'm always frustrated when..."
+      label: "Describe the feature"
+      description: A clear description of the problem solved or addition in this new feature
+      placeholder: "I'm always frustrated when... or It would be nice if...."
     validations:
       required: true
 
   - type: textarea
     id: solution
     attributes:
-      label: "Describe the solution you'd like"
+      label: "Describe the solution/implementation you'd like"
       description: A clear description of what change you would like
       placeholder: 'I would like to...'
     validations:
