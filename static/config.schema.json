@@ -1291,6 +1291,11 @@
           "type": "boolean",
           "default": true
         },
+        "compactEmbeds": {
+          "title": "Compact embeds",
+          "type": "boolean",
+          "default": false
+        },
         "encryptedUrlPreviews": {
           "title": "Server-side embeds in encrypted rooms",
           "type": "boolean",
@@ -2884,6 +2889,11 @@
           "title": "Show install cards for theme files",
           "type": "boolean",
           "default": true
+        },
+        "compactEmbeds": {
+          "title": "Compact embeds",
+          "type": "boolean",
+          "default": false
         },
         "encryptedUrlPreviews": {
           "title": "Server-side embeds in encrypted rooms",

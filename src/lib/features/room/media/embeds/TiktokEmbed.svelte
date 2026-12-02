@@ -2,6 +2,7 @@
   import PlayIcon from 'phosphor-svelte/lib/PlayIcon';
 
   import type { UrlPreviewView } from '#src/generated/protocol';
+  import { preferences } from '#lib/settings/preferences.svelte.js';
 
   import { i18n } from '#lib/i18n.js';
 
@@ -49,7 +50,7 @@
 </script>
 
 {#if post}
-  <div class="tiktok-embed">
+  <div class={['tiktok-embed', { compact: preferences.compactEmbeds && !playing }]}>
     <a class="tiktok-header" href={url} target="_blank" rel="external noopener noreferrer">
       <span class="tiktok-site">TikTok</span>
       <span class="tiktok-title" dir="auto">{title}</span>
@@ -160,9 +161,30 @@
     width: var(--icon-size-medium);
   }
 
+  .compact .tiktok-play {
+    padding: var(--space-100);
+  }
+
   .tiktok-poster:hover .tiktok-play,
   .tiktok-poster:focus-visible .tiktok-play {
     background: var(--primary-main);
     color: var(--primary-on-main);
+  }
+
+  .tiktok-embed.compact {
+    align-items: center;
+    flex-direction: row-reverse;
+  }
+
+  .compact .tiktok-header {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .compact .tiktok-player {
+    aspect-ratio: 1;
+    border-radius: var(--radius);
+    flex: 0 0 3rem;
+    margin: var(--space-200);
   }
 </style>

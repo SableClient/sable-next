@@ -2844,6 +2844,7 @@
     "reuploadGifsHint": "For homeservers with federation disabled, which cannot load GIFs from the GIF proxy.",
     "urlPreviews": "Server-side embeds",
     "themeFileCards": "Show install cards for theme files",
+    "compactEmbeds": "Compact embeds",
     "encryptedUrlPreviews": "Server-side embeds in encrypted rooms",
     "encryptedUrlPreviewsHint": "Sends links from encrypted rooms to the homeserver to build embeds.",
     "clientEmbeds": "Client-side embeds",

@@ -475,6 +475,7 @@ const SETTINGS = {
   reuploadGifs: toggle(false, { account: true }),
   urlPreviews: toggle(false, { account: true, perAccount: true }),
   themeFileCards: toggle(true, { account: true }),
+  compactEmbeds: toggle(false, { account: true }),
   encryptedUrlPreviews: toggle(false, { perAccount: true }),
   clientEmbeds: toggle(false),
   encryptedClientEmbeds: toggle(false),

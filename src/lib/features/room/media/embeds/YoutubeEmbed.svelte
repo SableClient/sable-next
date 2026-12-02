@@ -43,7 +43,7 @@
 </script>
 
 {#if video && details}
-  <div class="youtube-embed">
+  <div class={['youtube-embed', { compact: preferences.compactEmbeds && !playing }]}>
     <a class="youtube-header" href={url} target="_blank" rel="external noopener noreferrer">
       <span class="youtube-site">{details.author ?? 'YouTube'}</span>
       <span class="youtube-title" dir="auto" title={details.title}>{details.title}</span>
@@ -164,9 +164,31 @@
     width: var(--icon-size-medium);
   }
 
+  .compact .youtube-play {
+    padding: var(--space-100);
+  }
+
   .youtube-poster:hover .youtube-play,
   .youtube-poster:focus-visible .youtube-play {
     background: var(--primary-main);
     color: var(--primary-on-main);
+  }
+
+  .youtube-embed.compact {
+    align-items: center;
+    flex-direction: row-reverse;
+  }
+
+  .compact .youtube-header {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .compact .youtube-player {
+    aspect-ratio: 16 / 9;
+    border-radius: var(--radius);
+    flex: 0 0 8rem;
+    margin: var(--space-200);
+    overflow: hidden;
   }
 </style>

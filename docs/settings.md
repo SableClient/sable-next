@@ -189,6 +189,7 @@ accepts the same settings except those marked deployment only.
 - `mediaAutoLoad` (Load media automatically): One of `on`, `private`, `off`. Default `on`.
 - `urlPreviews` (Server-side embeds): `true` or `false`. Default `false`.
 - `themeFileCards` (Show install cards for theme files): `true` or `false`. Default `true`.
+- `compactEmbeds` (Compact embeds): `true` or `false`. Default `false`.
 - `encryptedUrlPreviews` (Server-side embeds in encrypted rooms): `true` or `false`. Default `false`. Deployment only.
 - `clientEmbeds` (Client-side embeds): `true` or `false`. Default `false`. Deployment only.
 - `encryptedClientEmbeds` (Client-side embeds in encrypted rooms): `true` or `false`. Default `false`. Deployment only.

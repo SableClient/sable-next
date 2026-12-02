@@ -9,6 +9,8 @@ vi.mock('#lib/config/runtime-config.js', () => ({
   runtimeConfig: () => Promise.resolve({ embeds: { serviceUrl: 'https://embeds.test' } }),
 }));
 
+import { preferences } from '#lib/settings/preferences.svelte.js';
+
 import TiktokEmbed from './TiktokEmbed.svelte';
 
 declare const window: Window & { happyDOM: { settings: { disableIframePageLoading: boolean } } };
@@ -36,6 +38,7 @@ test('loads nothing from TikTok until the play button is pressed', async () => {
 });
 
 afterEach(() => {
+  preferences.compactEmbeds = false;
   vi.unstubAllGlobals();
 });
 
@@ -68,4 +71,20 @@ test('a short link the service cannot resolve falls back to the link card', asyn
   await vi.waitFor(() => {
     expect(screen.queryByRole('button', { name: /^Play/ })).not.toBeInTheDocument();
   });
+});
+
+test('compact embeds keep the post in a row until the play button is pressed', async () => {
+  const user = userEvent.setup();
+  preferences.compactEmbeds = true;
+  const { container } = render(TiktokEmbed, {
+    url: 'https://www.tiktok.com/@scout2015/video/6718335390845095173',
+    encrypted: false,
+  });
+
+  expect(container.querySelector('.tiktok-embed')).toHaveClass('compact');
+
+  await user.click(screen.getByRole('button', { name: 'Play @scout2015' }));
+
+  expect(container.querySelector('.tiktok-embed')).not.toHaveClass('compact');
+  expect(container.querySelector('iframe')).toBeInTheDocument();
 });
