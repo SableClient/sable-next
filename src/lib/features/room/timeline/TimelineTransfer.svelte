@@ -1,7 +1,7 @@
 <script lang="ts">
   import { i18n } from '#lib/i18n.js';
   import Progress from '#lib/ui/primitives/Progress.svelte';
-  import './text-button.css';
+  import '#lib/ui/primitives/text-button.css';
 
   interface Props {
     label: string;

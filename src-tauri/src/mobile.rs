@@ -157,6 +157,32 @@ pub(crate) extern "system" fn Java_moe_sable_client_MainActivity_nativeNetworkCh
     crate::network::set_state(available, unmetered);
 }
 
+/// Before the webview starts, so none of its requests leave without the proxy.
+#[unsafe(no_mangle)]
+#[expect(
+    unsafe_code,
+    reason = "the export symbol is fixed by the JNI naming convention"
+)]
+pub(crate) extern "system" fn Java_moe_sable_client_MainActivity_nativeProxyRelay<'frame>(
+    mut env: EnvUnowned<'frame>,
+    _this: JObject<'frame>,
+    files_dir: JString<'frame>,
+) -> JString<'frame> {
+    sable_core::network_proxy::on_webview_proxy_change(Box::new(|proxy| {
+        if let Err(error) = set_webview_proxy(proxy.as_deref()) {
+            log::error!("could not move the webview to the new proxy: {error}");
+        }
+    }));
+    env.with_env(|env| -> jni::errors::Result<JString<'frame>> {
+        let files_dir = files_dir.to_string();
+        sable_core::network_proxy::install(std::path::Path::new(&files_dir)).map_or_else(
+            || Ok(JString::default()),
+            |proxy| JString::from_str(env, proxy),
+        )
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
 #[unsafe(no_mangle)]
 #[expect(
     unsafe_code,
@@ -254,6 +280,27 @@ pub(crate) fn set_window_background(color: i32) -> Result<(), String> {
 
 pub(crate) fn set_sentry_enabled(enabled: bool) -> Result<(), String> {
     call_activity_bool("setSentryEnabledNative", enabled)
+}
+
+fn set_webview_proxy(proxy: Option<&str>) -> Result<(), String> {
+    let vm = JAVA_VM.get().ok_or("java vm not initialized")?;
+    let class = MAIN_ACTIVITY
+        .get()
+        .ok_or("activity class not initialized")?;
+    vm.attach_current_thread(|env| {
+        let proxy = match proxy {
+            Some(proxy) => JObject::from(JString::from_str(env, proxy)?),
+            None => JObject::null(),
+        };
+        let result = env.call_static_method(
+            class,
+            jni_str!("setWebViewProxyNative"),
+            jni_sig!("(Ljava/lang/String;)V"),
+            &[JValue::Object(&proxy)],
+        );
+        caught(env, result.map(|_| ()))
+    })
+    .map_err(|error| describe(&error))
 }
 
 fn call_activity_bool(method: &str, value: bool) -> Result<(), String> {

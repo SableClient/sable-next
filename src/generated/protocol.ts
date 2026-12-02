@@ -782,6 +782,14 @@ export type NDay = {
 	nth: number | null,
 };
 
+export type NetworkProxyView = {
+	saved: SavedProxyView | null,
+	/**  A saved proxy this device can no longer open, so every connection is blocked. */
+	unreadable: boolean,
+	/**  Changed while signed in: the signed-in account keeps the old proxy until the app restarts. */
+	restart_needed: boolean,
+};
+
 export type NotificationModeView = "all" | "mentions" | "mute";
 
 export type NotificationSettingsView = {
@@ -1188,6 +1196,17 @@ export type PronounView = {
 	/**  Absent when the writer did not tag the set with a language. */
 	language: string | null,
 };
+
+/**  `password` left out keeps the saved one. */
+export type ProxyInput = {
+	kind: ProxyKind,
+	host: string,
+	port: number,
+	username: string,
+	password: string | null,
+};
+
+export type ProxyKind = "http" | "socks5";
 
 export type PublicRoomView = {
 	room_id: string,
@@ -1729,6 +1748,14 @@ export type RtcPurpose = "search_sharing";
 export type RtcSignal = { kind: "open" } | { kind: "negotiate"; description: Description } | { kind: "candidate"; candidate: IceCandidate } | { kind: "close" };
 
 export type RtcTransportSource = "endpoint" | "well_known" | "none";
+
+export type SavedProxyView = {
+	kind: ProxyKind,
+	host: string,
+	port: number,
+	username: string,
+	has_password: boolean,
+};
 
 export type ScalarSchema = { schema_type: "primitive"; type: PrimitiveType } | { schema_type: "literal"; value: LiteralValue };
 
@@ -3792,6 +3819,10 @@ export type Rpc = {
 	urls: string[],
 }) => Promise<null>;
     knownRooms: (params?: Record<string, never>) => Promise<string[]>;
+    networkProxy: (params?: Record<string, never>) => Promise<NetworkProxyView>;
+    setNetworkProxy: (params: {
+	proxy: ProxyInput | null,
+}) => Promise<null>;
   };
   spaces: {
     add: (params: {
@@ -4329,6 +4360,8 @@ export type RpcMethods = {
   'session.integration_manager_terms': Rpc['session']['integrationManagerTerms'];
   'session.accept_integration_manager_terms': Rpc['session']['acceptIntegrationManagerTerms'];
   'session.known_rooms': Rpc['session']['knownRooms'];
+  'session.network_proxy': Rpc['session']['networkProxy'];
+  'session.set_network_proxy': Rpc['session']['setNetworkProxy'];
   'spaces.add': Rpc['spaces']['add'];
   'spaces.set_child_order': Rpc['spaces']['setChildOrder'];
   'spaces.set_child_suggested': Rpc['spaces']['setChildSuggested'];
@@ -4718,6 +4751,8 @@ export function createRpc(call: RpcCall): Rpc {
       integrationManagerTerms: (params = {}) => call('session.integration_manager_terms', params) as ReturnType<Rpc['session']['integrationManagerTerms']>,
       acceptIntegrationManagerTerms: (params) => call('session.accept_integration_manager_terms', params) as ReturnType<Rpc['session']['acceptIntegrationManagerTerms']>,
       knownRooms: (params = {}) => call('session.known_rooms', params) as ReturnType<Rpc['session']['knownRooms']>,
+      networkProxy: (params = {}) => call('session.network_proxy', params) as ReturnType<Rpc['session']['networkProxy']>,
+      setNetworkProxy: (params) => call('session.set_network_proxy', params) as ReturnType<Rpc['session']['setNetworkProxy']>,
     },
     spaces: {
       add: (params) => call('spaces.add', params) as ReturnType<Rpc['spaces']['add']>,

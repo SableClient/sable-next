@@ -35,6 +35,9 @@ import androidx.core.text.util.LocalePreferences.FirstDayOfWeek
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.webkit.ProxyConfig
+import androidx.webkit.ProxyController
+import androidx.webkit.WebViewFeature
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Calendar
@@ -56,6 +59,7 @@ class MainActivity : TauriActivity() {
   private external fun nativeInitSystemBars()
   private external fun nativeSentryConsent(enabled: Boolean)
   private external fun nativeNetworkChanged(available: Boolean, unmetered: Boolean)
+  private external fun nativeProxyRelay(filesDir: String): String?
   private var networkCallback: ConnectivityManager.NetworkCallback? = null
   private var fullscreenClient: FullscreenChromeClient? = null
   private var mainWebView: WebView? = null
@@ -75,6 +79,7 @@ class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     // Before Tauri starts the core, which reads saved logins.
     Secrets.install(this)
+    nativeProxyRelay(filesDir.absolutePath)?.let(::routeWebViewThrough)
     val reporting = getSharedPreferences("sentry", MODE_PRIVATE).getBoolean("enabled", false)
     NativeSentry.apply(this, reporting)
     enableEdgeToEdge()
@@ -94,6 +99,19 @@ class MainActivity : TauriActivity() {
     startNetworkMonitor()
     stageShareIntent(intent)
     heldAnswer?.let { CallAnswer.answerAfterUnlock(this, it, ::deliverIntent) }
+  }
+
+  private fun routeWebViewThrough(proxy: String?) {
+    if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+      if (proxy != null) Log.e("Sable", "This WebView cannot use a proxy, its requests connect directly")
+      return
+    }
+    val controller = ProxyController.getInstance()
+    if (proxy == null) {
+      controller.clearProxyOverride(mainExecutor) {}
+    } else {
+      controller.setProxyOverride(ProxyConfig.Builder().addProxyRule(proxy).build(), mainExecutor) {}
+    }
   }
 
   private fun unmetered(capabilities: NetworkCapabilities) =
@@ -580,6 +598,14 @@ class MainActivity : TauriActivity() {
           shownBarsBehavior = null
         }
       }
+    }
+
+    @Keep
+    @JvmStatic
+    @Suppress("unused")
+    fun setWebViewProxyNative(proxy: String?) {
+      val activity = instance ?: return
+      activity.runOnUiThread { activity.routeWebViewThrough(proxy) }
     }
 
     @Keep

@@ -40,6 +40,8 @@ mod media;
 mod media_health;
 mod member_look;
 mod messages;
+#[cfg(not(target_family = "wasm"))]
+pub mod network_proxy;
 pub mod nicknames;
 pub mod notifications;
 mod oauth_metadata;

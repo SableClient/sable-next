@@ -9,7 +9,7 @@
 
   import { i18n } from '#lib/i18n.js';
   import { motionMs, MOTION_MS } from '#lib/ui/motion.js';
-  import './text-button.css';
+  import '#lib/ui/primitives/text-button.css';
   import ResponsiveInfoDialog from '#lib/ui/primitives/ResponsiveInfoDialog.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
 

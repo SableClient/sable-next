@@ -278,6 +278,12 @@ export const settingsPanels: Record<string, SettingsPanelDefinition[]> = {
       start: true,
       targets: targets([['invite-avatars', 'settings.inviteAvatars']]),
     },
+    {
+      id: 'network-proxy',
+      section: 'network',
+      supported: isAndroid,
+      targets: targets([['network-proxy', 'settings.networkProxy', 'settings.networkProxyHint']]),
+    },
   ],
   personas: [
     {

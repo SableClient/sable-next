@@ -6,7 +6,7 @@
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
   import { toasts } from '#lib/ui/toasts.svelte.js';
   import { memberIdentity } from '../members/members.js';
-  import './text-button.css';
+  import '#lib/ui/primitives/text-button.css';
 
   interface Props {
     failure: Extract<SendStateView, { status: 'failed' }>;

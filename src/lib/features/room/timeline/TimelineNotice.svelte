@@ -20,7 +20,7 @@
   import StateContentDiff from '../messages/StateContentDiff.svelte';
   import { hasRoomRulesOpener, useRoomRulesOpener } from '../room-rules.svelte.js';
   import StateEventText from './StateEventText.svelte';
-  import './text-button.css';
+  import '#lib/ui/primitives/text-button.css';
   import { stateEventIcon } from './state-event-icon';
   import { reactionSource } from './state-event-text';
   import {

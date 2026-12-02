@@ -3,7 +3,7 @@ use crate::errors::{CoreError, ReportExt};
 use matrix_sdk::reqwest::ClientBuilder;
 
 #[cfg(not(target_family = "wasm"))]
-static PROXY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+static PROXY: parking_lot::RwLock<Option<String>> = parking_lot::RwLock::new(None);
 
 /// # Errors
 ///
@@ -11,14 +11,24 @@ static PROXY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 #[cfg(not(target_family = "wasm"))]
 pub fn set_proxy(url: String) -> Result<(), CoreError> {
     reqwest::Proxy::all(&url).backend()?;
-    PROXY
-        .set(url)
-        .map_err(|_| CoreError::invalid("the proxy is already set"))
+    let mut proxy = PROXY.write();
+    if proxy.is_some() {
+        return Err(CoreError::invalid("the proxy is already set"));
+    }
+    *proxy = Some(url);
+    Ok(())
+}
+
+/// Clients built from now on use `url`, those already built keep theirs.
+#[cfg(not(target_family = "wasm"))]
+pub(crate) fn replace_proxy(url: Option<String>) {
+    *PROXY.write() = url;
 }
 
 #[cfg(not(target_family = "wasm"))]
 fn with_proxy(builder: ClientBuilder) -> ClientBuilder {
-    match PROXY.get().map(reqwest::Proxy::all) {
+    let proxy = PROXY.read().as_deref().map(reqwest::Proxy::all);
+    match proxy {
         Some(Ok(proxy)) => builder.proxy(proxy),
         _ => builder,
     }
@@ -26,7 +36,7 @@ fn with_proxy(builder: ClientBuilder) -> ClientBuilder {
 
 #[cfg(not(target_family = "wasm"))]
 pub(crate) fn proxy_configured() -> bool {
-    PROXY.get().is_some()
+    PROXY.read().is_some()
 }
 
 #[cfg(target_family = "wasm")]
