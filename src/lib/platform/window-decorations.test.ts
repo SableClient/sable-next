@@ -34,8 +34,8 @@ test.each([
   expect(titleBarKind(false)).toBeNull();
 });
 
-test('the window controls overlay shows the desktop title bar without Electron', () => {
-  expect(titleBarKind(false, true)).toBe('desktop');
+test('the window controls overlay shows the web title bar without Electron', () => {
+  expect(titleBarKind(false, true)).toBe('web');
 });
 
 test('without the overlay the title bar follows the custom-title-bar setting', () => {

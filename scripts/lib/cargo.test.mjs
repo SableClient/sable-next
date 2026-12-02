@@ -14,7 +14,7 @@ test('Cargo flags respect target sections and TOML escaping', () => {
   assert.deepEqual(cargoRustFlags(config, 'aarch64-apple-darwin'), ['-C', 'target-cpu=native']);
   assert.deepEqual(
     cargoRustFlags(
-      '[target.wasm32-unknown-unknown]\nrustflags = ["--cfg=feature=\\\"test\\\""]',
+      '[target.wasm32-unknown-unknown]\nrustflags = ["--cfg=feature=\\"test\\""]',
       'wasm32-unknown-unknown'
     ),
     ['--cfg=feature="test"']

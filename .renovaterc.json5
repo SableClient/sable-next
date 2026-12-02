@@ -109,6 +109,12 @@
       allowedVersions: '<2.0.1',
     },
     {
+      description: '1.43 misplaces text typed on a blank line between hard breaks',
+      matchManagers: ['npm'],
+      matchPackageNames: ['prosemirror-view'],
+      allowedVersions: '<1.43',
+    },
+    {
       description: 'Match ruma-html until the Ruma pin is updated',
       matchManagers: ['cargo'],
       matchPackageNames: ['html5ever'],

@@ -1,29 +1,33 @@
 diff --git a/src/internal/client/dom/elements/transitions.js b/src/internal/client/dom/elements/transitions.js
-index 67b177841ade6faf0675c855b1ce7c2ae599472f..bc779ded700db02acc5bf37333a9a2dc2572df05 100644
+index 721888b..6ebf906 100644
 --- a/src/internal/client/dom/elements/transitions.js
 +++ b/src/internal/client/dom/elements/transitions.js
-@@ -415,6 +415,8 @@ function animate(element, options, counterpart, t2, on_begin, on_finish) {
- 		animation = element.animate(keyframes, { duration: delay, fill: 'forwards' });
+@@ -446,7 +446,10 @@ function animate(element, options, counterpart, t2, on_begin, on_finish) {
+ 		}
  
- 		animation.onfinish = () => {
-+			// WebKit keeps an animation and its target alive while a handler is set.
+ 		animation = element.animate(keyframes, { duration: d, fill: 'forwards' });
+-		animation.onfinish = finish;
++		animation.onfinish = () => {
 +			animation.onfinish = null;
- 			// remove dummy animation from the stack to prevent conflict with main animation
- 			animation.cancel();
++			finish();
++		};
+ 	}
  
-@@ -476,6 +478,7 @@ function animate(element, options, counterpart, t2, on_begin, on_finish) {
- 			animation = element.animate(keyframes, { duration, fill: 'forwards' });
+ 	if (!duration && !delay) {
+@@ -481,6 +484,8 @@ function animate(element, options, counterpart, t2, on_begin, on_finish) {
+ 			animation = element.animate(keyframes, { duration: delay, fill: 'forwards' });
  
  			animation.onfinish = () => {
++				// WebKit keeps an animation and its target alive while a handler is set.
 +				animation.onfinish = null;
- 				get_t = () => t2;
- 				tick?.(t2, 1 - t2);
- 				on_finish();
+ 				// remove dummy animation from the stack to prevent conflict with main animation
+ 				animation.cancel();
+ 				start();
 diff --git a/src/internal/client/dom/template.js b/src/internal/client/dom/template.js
-index a5d0405d0afeb5c39c250b8ae4508617e525292c..368ea42571d507e9db4563e90e208810ea5f384f 100644
+index a081656..a5575a9 100644
 --- a/src/internal/client/dom/template.js
 +++ b/src/internal/client/dom/template.js
-@@ -52,7 +52,6 @@ export function assign_nodes(start, end) {
+@@ -64,7 +64,6 @@ export function assign_nodes(start, end) {
  /*#__NO_SIDE_EFFECTS__*/
  export function from_html(content, flags) {
  	var is_fragment = (flags & TEMPLATE_FRAGMENT) !== 0;
@@ -31,15 +35,15 @@ index a5d0405d0afeb5c39c250b8ae4508617e525292c..368ea42571d507e9db4563e90e208810
  
  	/** @type {Node} */
  	var node;
-@@ -74,9 +73,8 @@ export function from_html(content, flags) {
+@@ -86,9 +85,8 @@ export function from_html(content, flags) {
  			if (!is_fragment) node = /** @type {TemplateNode} */ (get_first_child(node));
  		}
  
 -		var clone = /** @type {TemplateNode} */ (
--			use_import_node || is_firefox ? document.importNode(node, true) : node.cloneNode(true)
+-			use_import_node || is_firefox ? import_node(node, true) : clone_node(node, true)
 -		);
 +		// Keep images and their ancestors out of the inert template document.
-+		var clone = /** @type {TemplateNode} */ (document.importNode(node, true));
++		var clone = /** @type {TemplateNode} */ (import_node(node, true));
  
  		if (is_fragment) {
  			var start = /** @type {TemplateNode} */ (get_first_child(clone));
