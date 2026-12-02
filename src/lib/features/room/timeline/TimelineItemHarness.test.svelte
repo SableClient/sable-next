@@ -20,6 +20,10 @@
   import { OpenMessageMenu, provideMessageMenu } from '../messages/message-menu-open.svelte.js';
   import MessageDialogHost from '../messages/MessageDialogHost.svelte';
   import { MessageDialogs, provideMessageDialogs } from '../messages/message-dialogs.svelte.js';
+  import {
+    provideMessageSelection,
+    type MessageSelection,
+  } from '../messages/message-selection.svelte.js';
   import TimelineItem from './TimelineItem.svelte';
   import { provideSenderRoles, type SenderRole } from '../members/sender-roles.js';
   import MemberIdentityRow from '../members/MemberIdentityRow.svelte';
@@ -32,12 +36,25 @@
     roles?: Record<string, SenderRole>;
     cosmetics?: RoomCosmetics;
     memberUserId?: string;
+    selection?: MessageSelection;
   }
 
-  let { core, item, readers, showItem = true, roles, cosmetics, memberUserId }: Props = $props();
+  let {
+    core,
+    item,
+    readers,
+    showItem = true,
+    roles,
+    cosmetics,
+    memberUserId,
+    selection,
+  }: Props = $props();
 
   const roomCosmetics = untrack(() => cosmetics);
   if (roomCosmetics) provideRoomCosmetics(roomCosmetics);
+
+  const messageSelection = untrack(() => selection);
+  if (messageSelection) provideMessageSelection(messageSelection);
 
   const senderRoles = untrack(() => roles);
   if (senderRoles) provideSenderRoles((userId) => senderRoles[userId] ?? null);

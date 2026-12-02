@@ -292,6 +292,7 @@ export class TimelineRow {
     if (
       !this.selecting ||
       !this.actionable ||
+      (event.target instanceof Element && event.target.closest('.message-actions') !== null) ||
       (this.#options().editing && !fromToggle) ||
       event.button !== 0 ||
       event.defaultPrevented
