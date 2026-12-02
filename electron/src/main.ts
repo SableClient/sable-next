@@ -1,5 +1,6 @@
 import {
   app,
+  autoUpdater,
   BrowserWindow,
   desktopCapturer,
   dialog,
@@ -964,15 +965,22 @@ if (!app.requestSingleInstanceLock()) {
     showMainWindow();
   });
 
+  const beginQuit = () => {
+    if (quitting) return;
+    quitting = true;
+    callShortcuts.stop();
+    screenAudio.stop();
+    if (mainWindow && !mainWindow.isDestroyed()) rememberWindowState(mainWindow);
+    persistWindowState();
+    desktopTray.destroy();
+  };
+
+  // quitAndInstall closes the windows before `before-quit`, and the macOS close
+  // handler would otherwise hide the app instead of letting the update restart it.
+  if (process.platform === 'darwin') autoUpdater.on('before-quit-for-update', beginQuit);
+
   app.on('before-quit', (event) => {
-    if (!quitting) {
-      quitting = true;
-      callShortcuts.stop();
-      screenAudio.stop();
-      if (mainWindow && !mainWindow.isDestroyed()) rememberWindowState(mainWindow);
-      persistWindowState();
-      desktopTray.destroy();
-    }
+    beginQuit();
     flushWritesBeforeQuit(event, () => {
       app.quit();
     });
