@@ -35,10 +35,10 @@ packageExtensions:
       react:
         optional: true
 patchedDependencies:
-  '@sveltejs/kit@3.4.0': patches/@sveltejs__kit@3.4.0.patch
+  '@sveltejs/kit': patches/@sveltejs__kit.patch
   # Run RPM setup after the previous version's removal script.
-  app-builder-lib@26.18.0: patches/app-builder-lib@26.18.0.patch
-  livekit-client@2.25.0: patches/livekit-client@2.25.0.patch
+  app-builder-lib: patches/app-builder-lib.patch
+  livekit-client: patches/livekit-client.patch
   # Backport https://github.com/benjamn/recast/pull/1442 until it is released.
-  recast@0.23.21: patches/recast@0.23.21.patch
-  svelte@5.57.3: patches/svelte@5.57.3.patch
+  recast: patches/recast.patch
+  svelte: patches/svelte.patch
