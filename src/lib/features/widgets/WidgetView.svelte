@@ -51,7 +51,10 @@
     );
   }
 
-  $effect(() => () => approval?.settle({ approved: [], remember: false }));
+  $effect(() => {
+    void permissionKey;
+    return () => approval?.settle({ approved: [], remember: false });
+  });
 </script>
 
 <div class="widgets-frame">
