@@ -559,6 +559,7 @@
     <RoomListMenuItems
       {activeSpace}
       {favouriteView}
+      sortKey={collapsed ? sortKey : undefined}
       markReadDisabled={!sectionUnread}
       onMarkRead={markSectionRead}
       onInvite={(room) => {

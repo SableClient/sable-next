@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ArrowsDownUpIcon from 'phosphor-svelte/lib/ArrowsDownUpIcon';
   import ChecksIcon from 'phosphor-svelte/lib/ChecksIcon';
   import GearIcon from 'phosphor-svelte/lib/GearIcon';
   import SignOutIcon from 'phosphor-svelte/lib/SignOutIcon';
@@ -11,10 +12,15 @@
   import ActionMenuCheckItem from '#lib/ui/primitives/ActionMenuCheckItem.svelte';
   import ActionMenuItem from '#lib/ui/primitives/ActionMenuItem.svelte';
   import ActionMenuSeparator from '#lib/ui/primitives/ActionMenuSeparator.svelte';
+  import ActionMenuSub from '#lib/ui/primitives/ActionMenuSub.svelte';
+
+  import RoomSortItems from './RoomSortItems.svelte';
 
   interface Props {
     activeSpace: RoomListItemView | null;
     favouriteView: string;
+    /** Only where the header has no room for its own sort button. */
+    sortKey?: 'directSort' | 'roomSort' | 'spaceSort';
     markReadDisabled: boolean;
     onMarkRead: () => void;
     onInvite: (room: RoomListItemView) => void;
@@ -25,6 +31,7 @@
   let {
     activeSpace,
     favouriteView,
+    sortKey,
     markReadDisabled,
     onMarkRead,
     onInvite,
@@ -63,6 +70,15 @@
     setGroupsFavourites(favouriteView, !groupFavourites);
   }}
 />
+{#if sortKey}
+  <ActionMenuSub label={i18n.t('nav.sortRooms')}>
+    {#snippet trigger()}
+      <ArrowsDownUpIcon />
+      {i18n.t('nav.sortRooms')}
+    {/snippet}
+    <RoomSortItems {sortKey} />
+  </ActionMenuSub>
+{/if}
 {#if activeSpace}
   <ActionMenuSeparator />
   <ActionMenuItem
