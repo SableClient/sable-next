@@ -6,6 +6,11 @@ hoistPattern:
   - '*'
   - '!electron'
 
+# addon-docs makes Vite pre-bundle bare react from the root, but only depends on it itself.
+publicHoistPattern:
+  - react
+  - react-dom
+
 allowBuilds:
   '@sentry/cli': true
   '@vencord/venmic': false
@@ -42,3 +47,6 @@ patchedDependencies:
   # Backport https://github.com/benjamn/recast/pull/1442 until it is released.
   recast: patches/recast.patch
   svelte: patches/svelte.patch
+permissions:
+  '@sveltejs/vite-devtools-svelte':
+    skills: false

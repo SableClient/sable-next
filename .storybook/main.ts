@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import type { StorybookConfig } from '@storybook/sveltekit';
 import { mergeConfig } from 'vite';
 
-import { generatedMocks } from './generated-mocks';
+import { generatedMocks } from './generated-mocks.ts';
 
 const config: StorybookConfig = {
   framework: '@storybook/sveltekit',
