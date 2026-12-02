@@ -39,16 +39,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test('a short link shows the player once oEmbed has named the post', async () => {
+test('a short link shows the player once the service has resolved the post', async () => {
   vi.stubGlobal(
     'fetch',
     vi.fn().mockResolvedValue({
       ok: true,
       json: () =>
-        Promise.resolve({
-          html: '<blockquote data-video-id="7692330011847576865"></blockquote>',
-          author_url: 'https://www.tiktok.com/@rblxcatinho',
-        }),
+        Promise.resolve({ url: 'https://www.tiktok.com/@rblxcatinho/video/7692330011847576865' }),
     })
   );
   const { container } = render(TiktokEmbed, {
@@ -60,7 +57,7 @@ test('a short link shows the player once oEmbed has named the post', async () =>
   expect(container.querySelector('iframe')).not.toBeInTheDocument();
 });
 
-test('a short link oEmbed cannot resolve falls back to the link card', async () => {
+test('a short link the service cannot resolve falls back to the link card', async () => {
   const fetchMock = vi.fn().mockResolvedValue({ ok: false, json: () => Promise.resolve({}) });
   vi.stubGlobal('fetch', fetchMock);
   render(TiktokEmbed, { url: 'https://vm.tiktok.com/ZNembed2/', encrypted: false });
