@@ -746,7 +746,7 @@ jobs:
               *) echo 'APPLE_CERTIFICATE is required to build a stable macOS release.' >&2; exit 1 ;;
             esac
           fi
-          pnpm --dir electron package --mac "${sign_args[@]}"
+          pnpm --dir electron package --mac --payload "${sign_args[@]}"
       - name: Remove the signing keychain
         if: ${{ always() && env.APPLE_CERTIFICATE != '' }}
         run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
@@ -760,6 +760,8 @@ jobs:
       - name: Verify native core shutdown in Electron
         run: ELECTRON_RUN_AS_NODE=1 SABLE_NODE_ADDON="$PWD/electron/dist/sable_node.node" pnpm --dir electron exec electron --test "$PWD/crates/sable-node/tests/native-lifecycle.mjs"
       - name: Publish Electron bundles and update metadata
+        env:
+          ELECTRON_PAYLOAD_SIGNING_KEY: ${{ secrets.ELECTRON_PAYLOAD_SIGNING_KEY }}
         run: node electron/publish-updates.mjs
 
   ios:

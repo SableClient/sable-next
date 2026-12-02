@@ -14,14 +14,16 @@
       const { stage } = desktopUpdate;
       if (stage.name === 'downloading' || stage.name === 'staged') return;
       try {
-        if (!supportsAutoUpdate()) {
-          const found = await checkForPackagedUpdate();
-          if (found !== packagedVersion) visible = true;
-          packagedVersion = found;
+        const found = supportsAutoUpdate() ? await checkForUpdate() : null;
+        if (found) {
+          packagedVersion = null;
+          showUpdate(found);
           return;
         }
-        const found = await checkForUpdate();
-        if (found) showUpdate(found);
+        // A package install updates in the app only while the new release fits its shell.
+        const packaged = await checkForPackagedUpdate();
+        if (packaged !== packagedVersion) visible = true;
+        packagedVersion = packaged;
       } catch (error) {
         console.debug('[sable updates] check failed', error);
       }

@@ -144,6 +144,7 @@ if (failure === null) {
   const proxy = process.env.SABLE_PROXY;
   if (proxy) native.setProxy(coreProxy(proxy));
   serve(dataDir);
+  process.parentPort.postMessage({ coreReady: true });
 } else {
   process.parentPort.postMessage({ keyringUnavailable: failure });
   // The main process quits once it shows the error; this only covers a lost message.

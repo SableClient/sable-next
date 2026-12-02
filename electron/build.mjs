@@ -1,5 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -55,9 +64,12 @@ if (process.platform === 'linux') {
 const { csp } = JSON.parse(readFileSync(join(root, 'src-tauri/tauri.conf.json'), 'utf8')).app
   .security;
 const policy = browserCsp(csp);
+const payloadKeyFile = join(here, 'payload-key.pem');
+const payloadKey = existsSync(payloadKeyFile) ? readFileSync(payloadKeyFile, 'utf8') : '';
 
 await build({
   entryPoints: {
+    bootstrap: join(here, 'src/bootstrap.ts'),
     main: join(here, 'src/main.ts'),
     preload: join(here, 'src/preload.ts'),
     'core-host': join(here, 'src/core-host.ts'),
@@ -74,6 +86,7 @@ await build({
     __SABLE_CSP__: JSON.stringify(policy),
     __SABLE_IDENTIFIER__: JSON.stringify(process.env.SABLE_IDENTIFIER ?? 'moe.sable.next'),
     __SABLE_APP_VERSION__: JSON.stringify(appVersion),
+    __SABLE_PAYLOAD_KEY__: JSON.stringify(payloadKey),
     __SABLE_SENTRY__: JSON.stringify({
       dsn: process.env.VITE_SENTRY_DSN,
       environment: process.env.VITE_SENTRY_ENVIRONMENT,
@@ -82,3 +95,19 @@ await build({
   },
   sourcemap: true,
 });
+
+// Downloaded payloads only run in a shell built from the same inputs.
+const manifest = JSON.parse(readFileSync(join(here, 'package.json'), 'utf8'));
+delete manifest.devDependencies;
+delete manifest.optionalDependencies;
+const electronMajor = createRequire(import.meta.url)('electron/package.json').version.split('.')[0];
+const shell = createHash('sha256')
+  .update(`electron ${electronMajor}\n`)
+  .update(JSON.stringify(manifest))
+  .update(readFileSync(join(out, 'bootstrap.cjs')));
+for (const name of readdirSync(here).sort()) {
+  if (/^(electron-builder.*\.yml|entitlements.*\.plist|after-pack\.mjs)$/.test(name)) {
+    shell.update(readFileSync(join(here, name)));
+  }
+}
+writeFileSync(join(out, 'shell-id'), shell.digest('hex'));

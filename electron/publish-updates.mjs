@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash, createPrivateKey, sign } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { repository, server } from '../scripts/lib/forgejo.mjs';
@@ -39,6 +40,35 @@ for (const name of manifests) {
   for (const file of manifest.files) file.url = artifactUrl(file.url);
   if (manifest.path) manifest.path = artifactUrl(manifest.path);
   writeFileSync(join(directory, name), dump(manifest, { lineWidth: -1, noRefs: true }));
+}
+
+const signingKey = process.env.ELECTRON_PAYLOAD_SIGNING_KEY;
+for (const name of artifacts) {
+  const match = /^sable-(.+)-payload-([a-z0-9]+)-([a-z0-9]+)\.tar\.gz$/.exec(name);
+  if (!match) continue;
+  if (!signingKey) {
+    console.log(`::warning::ELECTRON_PAYLOAD_SIGNING_KEY is not set; ${name} has no feed entry`);
+    continue;
+  }
+  const [, payloadVersion, platform, arch] = match;
+  if (payloadVersion !== version) throw new Error(`Unexpected version in ${name}`);
+  const bytes = readFileSync(join(directory, name));
+  const payload = JSON.stringify({
+    version,
+    platform,
+    arch,
+    shell: readFileSync(join(import.meta.dirname, 'dist/shell-id'), 'utf8').trim(),
+    url: artifactUrl(name),
+    sha512: createHash('sha512').update(bytes).digest('base64'),
+    size: bytes.length,
+  });
+  const signature = sign(null, Buffer.from(payload), createPrivateKey(signingKey));
+  const manifest = `${channel}-payload-${platform}-${arch}.json`;
+  writeFileSync(
+    join(directory, manifest),
+    JSON.stringify({ payload, signature: signature.toString('base64') })
+  );
+  manifests.push(manifest);
 }
 
 const release = join(import.meta.dirname, '../scripts/ci/forgejo-release.mjs');
