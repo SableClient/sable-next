@@ -127,7 +127,7 @@ export function messageMenuRows(actions: MessageActions): MessageMenuRow[] {
     rows.push({
       key: 'href',
       label: 'timeline.copyLink',
-      icon: GlobeIcon,
+      icon: LinkSimpleIcon,
       run: actions.onCopyHref,
     });
   }
@@ -143,7 +143,7 @@ export function messageMenuRows(actions: MessageActions): MessageMenuRow[] {
     rows.push({
       key: 'matrix-link',
       label: 'timeline.copyMatrixLink',
-      icon: LinkSimpleIcon,
+      icon: LinkIcon,
       run: actions.onCopyMatrixLink,
     });
   }
@@ -151,7 +151,7 @@ export function messageMenuRows(actions: MessageActions): MessageMenuRow[] {
     rows.push({
       key: 'link',
       label: 'timeline.copyMessageLink',
-      icon: LinkIcon,
+      icon: GlobeIcon,
       run: actions.onCopyLink,
     });
   }

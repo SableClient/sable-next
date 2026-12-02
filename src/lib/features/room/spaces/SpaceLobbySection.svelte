@@ -8,6 +8,7 @@
   import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon';
   import DotsSixVerticalIcon from 'phosphor-svelte/lib/DotsSixVerticalIcon';
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon';
+  import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
   import LinkIcon from 'phosphor-svelte/lib/LinkIcon';
   import HouseIcon from 'phosphor-svelte/lib/HouseIcon';
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
@@ -243,7 +244,7 @@
             {i18n.t('timeline.copyMatrixLink')}
           </ActionMenuItem>
           <ActionMenuItem onSelect={() => onCopyLink(sectionSpace, ownerId, 'external')}>
-            <LinkIcon size={16} />
+            <GlobeIcon size={16} />
             {i18n.t('timeline.copyExternalLink')}
           </ActionMenuItem>
           {#if joinedSpace}
@@ -423,7 +424,7 @@
                     {i18n.t('timeline.copyMatrixLink')}
                   </ActionMenuItem>
                   <ActionMenuItem onSelect={() => onCopyLink(child, parentId, 'external')}>
-                    <LinkIcon size={16} />
+                    <GlobeIcon size={16} />
                     {i18n.t('timeline.copyExternalLink')}
                   </ActionMenuItem>
                   {#if editable}

@@ -5,6 +5,7 @@
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon';
   import GearIcon from 'phosphor-svelte/lib/GearIcon';
   import IconContext from 'phosphor-svelte/lib/IconContext';
+  import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
   import LinkIcon from 'phosphor-svelte/lib/LinkIcon';
   import FlagIcon from 'phosphor-svelte/lib/FlagIcon';
   import SignOutIcon from 'phosphor-svelte/lib/SignOutIcon';
@@ -197,7 +198,7 @@
       {i18n.t('timeline.copyMatrixLink')}
     </ActionMenuItem>
     <ActionMenuItem onSelect={() => copyLink('external')}>
-      <LinkIcon />
+      <GlobeIcon />
       {i18n.t('timeline.copyExternalLink')}
     </ActionMenuItem>
     <ActionMenuItem onSelect={onSettings}>

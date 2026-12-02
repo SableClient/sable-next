@@ -299,7 +299,7 @@ test('opens message actions on right click', async () => {
   await tick();
 
   expect(menuLabels()).toContain('Reply');
-  expect(menuLabels()).toContain('Copy external link');
+  expect(menuLabels()).toContain('Copy URL');
 });
 
 test('picking a quick reaction from the context menu closes it', async () => {
@@ -359,7 +359,7 @@ test('copies a message link when it is right-clicked', async () => {
   await tick();
 
   await openMenu(screen.getByRole('link', { name: 'Link' }));
-  await press(menuItem('Copy URL'));
+  await press(menuItem('Copy link address'));
 
   expect(writeText).toHaveBeenCalledWith('https://example.org/');
 });

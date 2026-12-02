@@ -14,6 +14,7 @@
   import ChatCircleIcon from 'phosphor-svelte/lib/ChatCircleIcon';
   import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon';
   import CopyIcon from 'phosphor-svelte/lib/CopyIcon';
+  import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
   import LinkIcon from 'phosphor-svelte/lib/LinkIcon';
   import LockOpenIcon from 'phosphor-svelte/lib/LockOpenIcon';
   import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
@@ -453,7 +454,7 @@
         {i18n.t('timeline.copyMatrixLink')}
       </ActionMenuItem>
       <ActionMenuItem onSelect={() => copyProfileLink('external')}>
-        <LinkIcon />
+        <GlobeIcon />
         {i18n.t('timeline.copyExternalLink')}
       </ActionMenuItem>
     </IconContext>
