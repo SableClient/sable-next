@@ -120,7 +120,6 @@
     "@sentry/sveltekit": "^11.10.0",
     "@storybook/addon-a11y": "11.0.0",
     "@storybook/addon-docs": "11.0.0",
-    "@storybook/addon-svelte-csf": "5.1.6",
     "@storybook/addon-themes": "11.0.0",
     "@storybook/addon-vitest": "11.0.0",
     "@storybook/sveltekit": "11.0.0",

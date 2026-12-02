@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/addon-svelte-csf';
+  import { defineMeta } from '@storybook/sveltekit';
   import { Dialog } from 'bits-ui';
   import { expect, fn, screen, waitFor, within } from 'storybook/test';
 

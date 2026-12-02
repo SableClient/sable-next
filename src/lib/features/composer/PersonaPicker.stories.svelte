@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/addon-svelte-csf';
+  import { defineMeta } from '@storybook/sveltekit';
   import PersonaPicker from './PersonaPicker.svelte';
   import PersonaMenu from './PersonaMenu.svelte';
   import { testPersona } from '#lib/personas/persona.ts';

@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/addon-svelte-csf';
+  import { defineMeta } from '@storybook/sveltekit';
   import ChatCircleIcon from 'phosphor-svelte/lib/ChatCircleIcon';
   import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
   import LockIcon from 'phosphor-svelte/lib/LockIcon';

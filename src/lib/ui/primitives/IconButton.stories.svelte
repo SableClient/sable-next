@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/addon-svelte-csf';
+  import { defineMeta } from '@storybook/sveltekit';
   import type { ComponentProps } from 'svelte';
   import { expect, fn } from 'storybook/test';
   import GearIcon from 'phosphor-svelte/lib/GearIcon';

@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/addon-svelte-csf';
+  import { defineMeta } from '@storybook/sveltekit';
   import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
   import IconContext from 'phosphor-svelte/lib/IconContext';
   import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon';

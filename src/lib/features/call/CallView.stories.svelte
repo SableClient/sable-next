@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/addon-svelte-csf';
+  import { defineMeta } from '@storybook/sveltekit';
   import CallView from './CallView.svelte';
   import type { CallSession } from './call-session.svelte';
   import type { MemberView } from '#src/generated/protocol';
