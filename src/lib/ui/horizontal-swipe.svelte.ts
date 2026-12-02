@@ -19,6 +19,10 @@ export class HorizontalSwipe {
     return this.#gesture !== undefined;
   }
 
+  get vertical(): boolean {
+    return this.#gesture?.mode === 'vertical';
+  }
+
   start(event: TouchEvent, startPosition = 0): boolean {
     const gesture = startSwipeGesture(event, startPosition);
     if (!gesture) return false;

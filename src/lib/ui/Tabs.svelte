@@ -188,7 +188,7 @@
         } else {
           swipeState.position = -next;
         }
-      } else if (swipeState.position === null) {
+      } else if (swipeState.position === null && swipe.vertical) {
         // We've determined that this gesture is not a valid horizontal swipe,
         // we can abort swiping.
         swipe.cancel();
@@ -360,7 +360,13 @@
         {/snippet}
       </Tabs.List>
       <div
-        class={['tabs-track', { settling }, { 'gesture-active': swipeState.state === 'gesture' }]}
+        class={[
+          'tabs-track',
+          { settling },
+          {
+            'gesture-active': swipeState.state === 'gesture' && swipeState.position !== null,
+          },
+        ]}
         style:transform={swipePosition === null
           ? undefined
           : `translate3d(${String(-swipePosition)}px, 0, 0)`}
@@ -419,6 +425,7 @@
   .tabs-content {
     height: 100%;
     overflow-y: auto;
+    overscroll-behavior: contain;
     width: 100cqw;
   }
 
@@ -442,6 +449,10 @@
     overscroll-behavior: none;
     position: relative;
     scrollbar-width: none;
+  }
+
+  .tab-scroll::-webkit-scrollbar {
+    display: none;
   }
 
   .tab-highlight {
