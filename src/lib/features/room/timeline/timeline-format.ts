@@ -370,30 +370,6 @@ export function latestEventId(items: readonly TimelineItemView[]): string | null
   return null;
 }
 
-/** Preserve the latest receipt's time, including when it has no timestamp. */
-export function cumulativeReadTimestamps(
-  items: readonly TimelineItemView[]
-): Map<string, Readonly<Record<string, number>>> {
-  const timestamps = new Map<string, Readonly<Record<string, number>>>();
-  const seen = new Set<string>();
-  let cumulative: Record<string, number> = {};
-  for (let index = items.length - 1; index >= 0; index -= 1) {
-    const item = items[index];
-    const fresh = item.read_by.filter((userId) => !seen.has(userId));
-    if (fresh.length > 0) {
-      cumulative = { ...cumulative };
-      for (const userId of fresh) {
-        seen.add(userId);
-        if (Object.hasOwn(item.read_timestamps, userId)) {
-          cumulative[userId] = item.read_timestamps[userId];
-        }
-      }
-    }
-    timestamps.set(item.id, cumulative);
-  }
-  return timestamps;
-}
-
 export type ReplyDirection = 'older' | 'newer';
 
 function isReplyTarget(item: TimelineItemView, showHiddenEvents: boolean): boolean {
