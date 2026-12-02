@@ -152,7 +152,8 @@ test('maths falls back to backticks inside the dollars', () => {
   const cases = [
     { content: [maths('a\\')], markdown: '$`a\\`$' },
     { content: [maths('x'), composerSchema.text('5')], markdown: '$`x`$5' },
-    { content: [maths('`')], markdown: '$```$' },
+    { content: [maths('`')], markdown: '$`` ` ``$' },
+    { content: [maths('(`')], markdown: '$`` (` ``$' },
   ];
   for (const { content, markdown } of cases) {
     const source = docOf(para(content));
