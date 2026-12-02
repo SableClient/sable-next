@@ -423,6 +423,16 @@ impl PushSession {
                 .map(ToOwned::to_owned)
         });
         let own_url = own.and_then(|member| member.avatar_url().map(ToOwned::to_owned));
+        let reply_as = match sender {
+            Some(_) => crate::personas::stored_reply_profile(client, &self.room_id)
+                .await
+                .inspect_err(|error| tracing::warn!("reply profile unavailable: {error}"))
+                .ok()
+                .flatten()
+                .and_then(|profile| profile.display_name)
+                .or_else(|| own_name.clone()),
+            None => None,
+        };
         let room_name = match sender {
             Some(_) => super::view::direct_name(&room)
                 .await
@@ -467,6 +477,7 @@ impl PushSession {
             room: room.map(|(path, _)| path),
             image: image.map(|(path, mimetype)| PushImage { path, mimetype }),
             own_name,
+            reply_as,
             own_avatar: own_avatar.map(|(path, _)| path),
             room_name,
             direct,

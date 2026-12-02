@@ -1042,26 +1042,38 @@ async fn proxying_enabled(client: &matrix_sdk::Client) -> bool {
 }
 
 #[cfg(not(target_family = "wasm"))]
+async fn reply_account_data(
+    client: &matrix_sdk::Client,
+    event_type: GlobalAccountDataEventType,
+    fetch: bool,
+) -> matrix_sdk::Result<Option<Value>> {
+    let raw = if fetch {
+        client.account().fetch_account_data(event_type).await?
+    } else {
+        client.account().account_data_raw(event_type).await?
+    };
+    raw.map(|raw| raw.deserialize_as::<Value>().map_err(Into::into))
+        .transpose()
+}
+
+#[cfg(not(target_family = "wasm"))]
+async fn reply_catalog(
+    client: &matrix_sdk::Client,
+    fetch: bool,
+) -> matrix_sdk::Result<Option<Value>> {
+    match reply_account_data(client, CATALOG_V3.into(), fetch).await? {
+        Some(catalog) => Ok(Some(catalog)),
+        None => reply_account_data(client, CATALOG_V2.into(), fetch).await,
+    }
+}
+
+#[cfg(not(target_family = "wasm"))]
 pub(crate) async fn notification_reply(
     client: &matrix_sdk::Client,
     room_id: &ruma::RoomId,
     body: &str,
 ) -> matrix_sdk::Result<(String, Option<PerMessageProfileView>)> {
-    async fn data(
-        client: &matrix_sdk::Client,
-        event_type: GlobalAccountDataEventType,
-    ) -> matrix_sdk::Result<Option<Value>> {
-        client
-            .account()
-            .fetch_account_data(event_type)
-            .await?
-            .map(|raw| raw.deserialize_as::<Value>().map_err(Into::into))
-            .transpose()
-    }
-    let catalog = match data(client, CATALOG_V3.into()).await? {
-        Some(catalog) => Some(catalog),
-        None => data(client, CATALOG_V2.into()).await?,
-    };
+    let catalog = reply_catalog(client, true).await?;
     let personas = catalog
         .as_ref()
         .map(personas_from_catalog)
@@ -1071,8 +1083,33 @@ pub(crate) async fn notification_reply(
     {
         return Ok((text, Some(persona_profile(persona, alternate))));
     }
+    let profile = room_profile(client, room_id, catalog.as_ref(), &personas, true).await?;
+    Ok((body.to_owned(), profile))
+}
 
-    let mut associations = data(client, selection_event("roomassociation"))
+/// What a reply without a shorthand goes out as, read from the stored account data.
+#[cfg(not(target_family = "wasm"))]
+pub(crate) async fn stored_reply_profile(
+    client: &matrix_sdk::Client,
+    room_id: &ruma::RoomId,
+) -> matrix_sdk::Result<Option<PerMessageProfileView>> {
+    let catalog = reply_catalog(client, false).await?;
+    let personas = catalog
+        .as_ref()
+        .map(personas_from_catalog)
+        .unwrap_or_default();
+    room_profile(client, room_id, catalog.as_ref(), &personas, false).await
+}
+
+#[cfg(not(target_family = "wasm"))]
+async fn room_profile(
+    client: &matrix_sdk::Client,
+    room_id: &ruma::RoomId,
+    catalog: Option<&Value>,
+    personas: &[PersonaView],
+    fetch: bool,
+) -> matrix_sdk::Result<Option<PerMessageProfileView>> {
+    let mut associations = reply_account_data(client, selection_event("roomassociation"), fetch)
         .await?
         .as_ref()
         .map(room_associations)
@@ -1095,9 +1132,9 @@ pub(crate) async fn notification_reply(
         associations.get(room_id.as_str()),
         Some(RoomAssociation::Account | RoomAssociation::Disabled)
     ) {
-        return Ok((body.to_owned(), None));
+        return Ok(None);
     }
-    let legacy_account = data(client, selection_event("globalassociation"))
+    let legacy_account = reply_account_data(client, selection_event("globalassociation"), fetch)
         .await?
         .as_ref()
         .and_then(|content| {
@@ -1106,10 +1143,7 @@ pub(crate) async fn notification_reply(
                 .association?
                 .into_view()
         });
-    let account = merged_account(
-        default_profile_id(catalog.as_ref()).as_deref(),
-        legacy_account,
-    );
+    let account = merged_account(default_profile_id(catalog).as_deref(), legacy_account);
     let mut selections = space_associations(client, room_id, &associations).await;
     selections.extend(account.map(RoomAssociation::Persona));
     let now = crate::now_ms();
@@ -1125,11 +1159,13 @@ pub(crate) async fn notification_reply(
             .iter()
             .find(|profile| profile.id == selection.persona_id)
         {
-            let profile = persona_profile(persona, selection.alternate_avatar_id.as_deref());
-            return Ok((body.to_owned(), Some(profile)));
+            return Ok(Some(persona_profile(
+                persona,
+                selection.alternate_avatar_id.as_deref(),
+            )));
         }
     }
-    Ok((body.to_owned(), None))
+    Ok(None)
 }
 
 impl SignedIn {
