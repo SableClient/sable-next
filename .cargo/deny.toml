@@ -29,16 +29,9 @@ allow = [
   "Zlib",
 ]
 exceptions = [
-  { crate = "audiofox", allow = [
-    "GPL-2.0-or-later WITH Classpath-exception-2.0",
-  ] },
-  { crate = "finl_unicode", allow = [
-    "Unicode-DFS-2016",
-  ] },
-  { crate = "sqlcipher-src", allow = [
-    "blessing",
-    "WTFPL",
-  ] },
+  { crate = "audiofox", allow = ["GPL-2.0-or-later WITH Classpath-exception-2.0"] },
+  { crate = "finl_unicode", allow = ["Unicode-DFS-2016"] },
+  { crate = "sqlcipher-src", allow = ["blessing", "WTFPL"] },
 ]
 
 [bans]
