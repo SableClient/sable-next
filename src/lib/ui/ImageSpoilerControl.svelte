@@ -155,8 +155,8 @@
     }
 
     .media-image-spoiler .media-image-spoiler-chip :global(svg) {
-      height: min(var(--icon-size-medium), 100cqmin - var(--space-100));
-      width: min(var(--icon-size-medium), 100cqmin - var(--space-100));
+      height: min(var(--icon-size-medium), 100cqmin - 3 * var(--space-100));
+      width: min(var(--icon-size-medium), 100cqmin - 3 * var(--space-100));
     }
   }
 
