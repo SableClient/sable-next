@@ -540,6 +540,23 @@
     definitionPinned = false;
   }
 
+  function dismissPinned(): () => void {
+    const offScroll = on(window, 'scroll', closeDefinition, { capture: true });
+    const offPointerDown = on(
+      document,
+      'pointerdown',
+      (event) => {
+        if (!(event.target instanceof Node && definitionAnchor?.contains(event.target)))
+          closeDefinition();
+      },
+      { capture: true }
+    );
+    return () => {
+      offScroll();
+      offPointerDown();
+    };
+  }
+
   function handleDefinitionOver(event: PointerEvent | FocusEvent): void {
     const abbr = definitionOf(event.target);
     if (event.type === 'focusin' && !(event.target as Element).matches(':focus-visible')) return;
@@ -617,6 +634,7 @@
   {@attach relabel(renderedHtml)}
   {@attach pixelateEmotes(renderedHtml)}
   {@attach holdAnimations}
+  {@attach definitionPinned && dismissPinned}
 >
   <!-- eslint-disable-next-line svelte/no-at-html-tags -->
   {@html renderedHtml}

@@ -762,6 +762,28 @@ test('leaves out the description when an emoji alt text is just its shortcode', 
   expect(document.querySelector('.emote-card-description')).toBeNull();
 });
 
+test('a tapped emoji card closes when the timeline scrolls or another spot is touched', async () => {
+  core.fetchMedia.mockResolvedValue(new Uint8Array(new ArrayBuffer(1)));
+  render(FormattedBody, {
+    props: {
+      html: '<img data-mx-emoticon src="mxc://example.org/emoji" alt=":wave:" title=":wave:" height="32">',
+    },
+  });
+  await tick();
+  const emoji = screen.getByRole('img', { name: ':wave:' });
+
+  await user.click(emoji);
+  expect(document.querySelector('.emote-card-name')).toBeInTheDocument();
+  document.body.dispatchEvent(new Event('scroll'));
+  await tick();
+  expect(document.querySelector('.emote-card-name')).toBeNull();
+
+  await user.click(emoji);
+  expect(document.querySelector('.emote-card-name')).toBeInTheDocument();
+  await user.pointer({ keys: '[TouchA]', target: document.body });
+  expect(document.querySelector('.emote-card-name')).toBeNull();
+});
+
 test.each([
   ['https://example.com/a', 'click here', 'https://example.com/a'],
   ['https://matrix.to/#/%23elsewhere:example.org', 'click here', '#elsewhere:example.org'],
