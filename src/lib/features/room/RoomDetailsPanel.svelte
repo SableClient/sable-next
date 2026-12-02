@@ -15,6 +15,7 @@
   import { roomIconComponent } from '#lib/ui/primitives/room-icon.ts';
   import StatusBadge from '#lib/ui/primitives/StatusBadge.svelte';
   import { scrollHint } from '#lib/ui/scroll-hint.ts';
+  import { isComposingKey } from '#lib/ui/shortcuts/binding.js';
   import { topicToHtml } from '#lib/model/model.ts';
   import FormattedBody from './messages/FormattedBody.svelte';
   import BottomSheet from '#lib/ui/primitives/BottomSheet.svelte';
@@ -275,17 +276,25 @@
           </div>
         </div>
         {#if room.topic}
-          <button
-            type="button"
+          <div
             class="topic-container preview"
-            onclick={() => {
+            role="button"
+            tabindex="0"
+            onclick={(event) => {
+              if (event.target instanceof Element && event.target.closest('a')) return;
+              topicExpanded = true;
+            }}
+            onkeydown={(event) => {
+              if (isComposingKey(event) || event.target !== event.currentTarget) return;
+              if (event.key !== 'Enter' && event.key !== ' ') return;
+              event.preventDefault();
               topicExpanded = true;
             }}
           >
             <div class="topic" {@attach scrollHint}>
               <FormattedBody html={room.topic_html ?? topicToHtml(room.topic)} {onMatrixLink} />
             </div>
-          </button>
+          </div>
           <BottomSheet
             contentInset={false}
             bind:open={topicExpanded}
