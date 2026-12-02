@@ -6,6 +6,13 @@
 java = "temurin-25"
 android-sdk = "22.0"
 
+[env]
+# cc-rs otherwise falls back to <target>-ranlib, which the NDK does not ship.
+RANLIB_aarch64_linux_android = '{{env.ANDROID_HOME}}/ndk/{{env.ANDROID_NDK_VERSION}}/toolchains/llvm/prebuilt/{% if os() == "macos" %}darwin{% else %}linux{% endif %}-x86_64/bin/llvm-ranlib'
+RANLIB_armv7_linux_androideabi = '{{env.ANDROID_HOME}}/ndk/{{env.ANDROID_NDK_VERSION}}/toolchains/llvm/prebuilt/{% if os() == "macos" %}darwin{% else %}linux{% endif %}-x86_64/bin/llvm-ranlib'
+RANLIB_i686_linux_android = '{{env.ANDROID_HOME}}/ndk/{{env.ANDROID_NDK_VERSION}}/toolchains/llvm/prebuilt/{% if os() == "macos" %}darwin{% else %}linux{% endif %}-x86_64/bin/llvm-ranlib'
+RANLIB_x86_64_linux_android = '{{env.ANDROID_HOME}}/ndk/{{env.ANDROID_NDK_VERSION}}/toolchains/llvm/prebuilt/{% if os() == "macos" %}darwin{% else %}linux{% endif %}-x86_64/bin/llvm-ranlib'
+
 [bootstrap.packages]
 # Debian/Ubuntu
 "apt:build-essential" = "latest"
