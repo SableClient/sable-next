@@ -568,11 +568,16 @@ mod portal {
     }
 
     pub(super) fn open(service: String) -> Result<Box<dyn SecretBackend>, StoreError> {
-        let keyring = answered(|| {
-            async_io::block_on(oo7::Keyring::sandboxed()).map_err(|error| {
-                StoreError::SecretsUnavailable(format!("the Secret portal failed: {error}"))
-            })
-        })?;
+        let keyring = match answered(|| {
+            async_io::block_on(oo7::Keyring::sandboxed()).map_err(StoreError::backend)
+        }) {
+            Ok(keyring) => keyring,
+            Err(portal) => {
+                tracing::warn!("the Secret portal failed, using the host Secret Service: {portal}");
+                return Keyring::open(service, None)
+                    .map(|keyring| -> Box<dyn SecretBackend> { Box::new(keyring) });
+            }
+        };
         Ok(Box::new(ReadThrough {
             primary: Portal {
                 keyring: Arc::new(keyring),
