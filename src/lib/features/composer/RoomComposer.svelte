@@ -333,6 +333,7 @@
   let activeFormats = $state.raw<FormatAction[]>([]);
   let activeColors = $state.raw<ActiveColors>({ fg: null, bg: null });
   let formattingOpen = $derived(preferences.formattingToolbar);
+  let formattingClosing = $state(false);
   let richText = $derived(preferences.richTextComposer);
   let richSend = $derived(richText && !sourceMode);
   let configuredRich = preferences.richTextComposer;
@@ -1610,7 +1611,10 @@
         {/if}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
         <form
-          class={['composer-row', { short: shortLayout, 'formatting-open': formattingOpen }]}
+          class={[
+            'composer-row',
+            { short: shortLayout, 'formatting-open': formattingOpen || formattingClosing },
+          ]}
           hidden={activeBotCommand !== null}
           bind:this={rowEl}
           onmousedown={focusFromRow}
@@ -1697,6 +1701,12 @@
               <div
                 class="composer-formatting"
                 transition:slide={{ duration: motionMs(MOTION_MS.quick), easing: cubicOut }}
+                onoutrostart={() => {
+                  formattingClosing = true;
+                }}
+                onoutroend={() => {
+                  formattingClosing = false;
+                }}
               >
                 <ComposerFormatting
                   active={activeFormats}

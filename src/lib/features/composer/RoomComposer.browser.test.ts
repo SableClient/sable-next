@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { commands, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
@@ -18,6 +18,14 @@ function literal(text: string): string {
   return text.replaceAll('{', '{{').replaceAll('[', '[[');
 }
 
+declare module 'vitest/browser' {
+  interface BrowserCommands {
+    emulateReducedMotion: (motion: 'reduce' | 'no-preference') => Promise<void>;
+  }
+}
+
+const originalReducedMotion = preferences.reducedMotion;
+
 afterEach(async () => {
   document.documentElement.style.removeProperty('--keyboard-height');
   document.body.removeAttribute('style');
@@ -28,6 +36,8 @@ afterEach(async () => {
   setPreference('composerStickerButton', true);
   setPreference('richTextComposer', true);
   setPreference('enterForNewline', 'adaptive');
+  setPreference('reducedMotion', originalReducedMotion);
+  await commands.emulateReducedMotion('reduce');
 });
 
 let frequentReactions: string[] = [];
@@ -325,7 +335,12 @@ test('formatting uses the footer space', async () => {
   expect(formatting.x).toBeGreaterThanOrEqual(composerBox.x);
   expect(formatting.x + formatting.width).toBeLessThanOrEqual(composerBox.x + composerBox.width);
 
+  await commands.emulateReducedMotion('no-preference');
+  setPreference('reducedMotion', false);
   await userEvent.click(screen.getByRole('button', { name: 'Formatting', exact: true }));
+  const closing = boxOf('.formatting');
+  expect(closing.y).toBeGreaterThanOrEqual(field.y + field.height);
+  expect(closing.x).toBe(formatting.x);
   await expect.poll(() => document.querySelector('.formatting')).toBeNull();
 });
 
