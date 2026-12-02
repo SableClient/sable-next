@@ -17,6 +17,7 @@ import {
   ungroupedFavourites,
 } from '#lib/rooms/favourite-grouping.svelte.js';
 import { adoptBridgedSpaces, bridgedSpaces } from '#lib/rooms/bridged-spaces.svelte.js';
+import { adoptSpaceSorts, parseSpaceSorts, spaceSorts } from '#lib/rooms/space-sorts.svelte.js';
 import {
   adoptQuietRooms,
   adoptShownRooms,
@@ -105,6 +106,7 @@ export function workspaceDocument(
         quietRooms: quietRooms(),
         shownRooms: shownRooms(),
         bridgedSpaces: bridgedSpaces(),
+        spaceSorts: spaceSorts(),
       },
     }),
 
@@ -120,7 +122,8 @@ export function workspaceDocument(
           ungroupedFavourites().length === 0 &&
           quietRooms().length === 0 &&
           shownRooms().length === 0 &&
-          bridgedSpaces().length === 0
+          bridgedSpaces().length === 0 &&
+          Object.keys(spaceSorts()).length === 0
         );
       }
 
@@ -137,6 +140,7 @@ export function workspaceDocument(
       if (has('quietRooms')) adoptQuietRooms(parseQuietRooms(body.quietRooms));
       if (has('shownRooms')) adoptShownRooms(parseQuietRooms(body.shownRooms));
       if (has('bridgedSpaces')) adoptBridgedSpaces(stringList(body.bridgedSpaces));
+      if (has('spaceSorts')) adoptSpaceSorts(parseSpaceSorts(body.spaceSorts));
       return true;
     },
   };

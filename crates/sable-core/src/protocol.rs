@@ -1109,6 +1109,8 @@ pub struct RoomListOptionsView {
     pub room_sort: RoomSortView,
     pub direct_sort: RoomSortView,
     pub space_sort: SpaceSortView,
+    /// Replaces `space_sort` in the spaces it names.
+    pub space_sorts: std::collections::HashMap<String, SpaceSortView>,
     pub ungrouped_favourites: Vec<String>,
     pub subspace_depth: u32,
     pub badge_default_direct: BadgeModeView,
@@ -1127,6 +1129,7 @@ impl Default for RoomListOptionsView {
             room_sort: RoomSortView::Recent,
             direct_sort: RoomSortView::Recent,
             space_sort: SpaceSortView::Canonical,
+            space_sorts: std::collections::HashMap::new(),
             ungrouped_favourites: Vec::new(),
             subspace_depth: 3,
             badge_default_direct: BadgeModeView::All,

@@ -7,6 +7,7 @@
   import { i18n } from '#lib/i18n.js';
   import { roomSectionPath } from '#lib/rooms/permalink.js';
   import { HOME_SECTION } from '#lib/rooms/last-room.js';
+  import type { SortKey } from '#lib/rooms/space-sorts.svelte.js';
   import { voiceChat } from '#lib/features/room/voice-chat.svelte.js';
   import {
     findRoomByPathId,
@@ -370,7 +371,7 @@
   );
   let TitleIcon = $derived(SECTION_ICONS[section]);
   let spacedRoomIds = $derived(claimedRoomIds(roomList.rooms));
-  let sortKey = $derived<'directSort' | 'roomSort' | 'spaceSort'>(
+  let sortKey = $derived<SortKey>(
     activeSpace ? 'spaceSort' : directSection ? 'directSort' : 'roomSort'
   );
   let favouriteView = $derived(activeSpaceId ?? section);
@@ -571,7 +572,7 @@
   {/snippet}
 
   {#snippet roomSortControl()}
-    <RoomListSortButton {sortKey} />
+    <RoomListSortButton {sortKey} spaceId={activeSpace?.room_id ?? null} />
   {/snippet}
 
   {#snippet optionsButton(room: RoomListItemView, parentSpaceId: string | null)}

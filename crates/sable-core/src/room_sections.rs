@@ -455,7 +455,13 @@ impl<'a> Lists<'a> {
     fn space(&self, space: &'a Row) -> RoomSectionView {
         let key = space.room_id.as_str();
         let mut tree = SpaceTree::new(self.rows, self.options.subspace_depth).build(space);
-        let sort = self.options.space_sort.room_sort();
+        let sort = self
+            .options
+            .space_sorts
+            .get(key)
+            .copied()
+            .unwrap_or(self.options.space_sort)
+            .room_sort();
         if let Some(sort) = sort {
             self.sort_tree(&mut tree, sort);
         }

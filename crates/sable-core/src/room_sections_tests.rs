@@ -325,6 +325,29 @@ fn a_space_sort_reorders_rooms_in_every_subspace_and_canonical_keeps_the_admin_o
 }
 
 #[test]
+fn a_space_with_its_own_sort_ignores_the_default() {
+    let rows = [
+        space("root", &["b", "a"]),
+        space("other", &["d", "c"]),
+        named("b", "bravo"),
+        named("a", "alpha"),
+        named("d", "delta"),
+        named("c", "charlie"),
+    ];
+    let sections = RoomSections::build(
+        &rows,
+        &RoomListOptionsView {
+            space_sort: SpaceSortView::NameAsc,
+            space_sorts: [(id("root").to_string(), SpaceSortView::Canonical)].into(),
+            ..RoomListOptionsView::default()
+        },
+    );
+
+    assert_eq!(space_section(&sections, "root").rooms, ids(&["b", "a"]));
+    assert_eq!(space_section(&sections, "other").rooms, ids(&["c", "d"]));
+}
+
+#[test]
 fn subspaces_past_the_depth_limit_become_links_and_cycles_end() {
     let options = RoomListOptionsView {
         subspace_depth: 2,

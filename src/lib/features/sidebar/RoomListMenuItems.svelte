@@ -9,6 +9,7 @@
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n } from '#lib/i18n.js';
   import { groupsFavourites, setGroupsFavourites } from '#lib/rooms/favourite-grouping.svelte.js';
+  import type { SortKey } from '#lib/rooms/space-sorts.svelte.js';
   import ActionMenuCheckItem from '#lib/ui/primitives/ActionMenuCheckItem.svelte';
   import ActionMenuItem from '#lib/ui/primitives/ActionMenuItem.svelte';
   import ActionMenuSeparator from '#lib/ui/primitives/ActionMenuSeparator.svelte';
@@ -19,8 +20,7 @@
   interface Props {
     activeSpace: RoomListItemView | null;
     favouriteView: string;
-    /** Only where the header has no room for its own sort button. */
-    sortKey?: 'directSort' | 'roomSort' | 'spaceSort';
+    sortKey?: SortKey;
     markReadDisabled: boolean;
     onMarkRead: () => void;
     onInvite: (room: RoomListItemView) => void;
@@ -76,7 +76,7 @@
       <ArrowsDownUpIcon />
       {i18n.t('nav.sortRooms')}
     {/snippet}
-    <RoomSortItems {sortKey} />
+    <RoomSortItems {sortKey} spaceId={activeSpace?.room_id ?? null} />
   </ActionMenuSub>
 {/if}
 {#if activeSpace}

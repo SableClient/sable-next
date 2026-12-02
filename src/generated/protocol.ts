@@ -1488,6 +1488,8 @@ export type RoomListOptionsView = {
 	room_sort: RoomSortView,
 	direct_sort: RoomSortView,
 	space_sort: SpaceSortView,
+	/**  Replaces `space_sort` in the spaces it names. */
+	space_sorts: { [key in string]: SpaceSortView },
 	ungrouped_favourites: string[],
 	subspace_depth: number,
 	badge_default_direct: BadgeModeView,
