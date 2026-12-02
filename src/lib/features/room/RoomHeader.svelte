@@ -257,7 +257,8 @@
     min-width: 0;
   }
 
-  .room-title :global(svg) {
+  .room-title > :global(svg),
+  .encryption-state :global(svg) {
     height: var(--size-x50);
     width: var(--size-x50);
   }
