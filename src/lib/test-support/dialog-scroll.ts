@@ -7,6 +7,7 @@ export function escapedFromScroller(root: HTMLElement): string[] {
   for (const element of root.querySelectorAll<HTMLElement>('*')) {
     if (getComputedStyle(element).position !== 'absolute') continue;
     const containingBlock = element.offsetParent;
+    if (!containingBlock) continue;
     for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
       if (ancestor === containingBlock) break;
       const style = getComputedStyle(ancestor);
