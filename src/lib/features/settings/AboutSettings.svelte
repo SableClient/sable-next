@@ -100,16 +100,16 @@
     updateCheckResult = null;
     try {
       const platform = updatePlatform();
-      if (platform === 'desktop') {
-        if (supportsAutoUpdate() && (await checkForUpdate())) {
-          updateCheckResult = 'available';
-          return;
-        }
+      if (platform === 'desktop' && !supportsAutoUpdate()) {
         updateCheckResult = (await checkForPackagedUpdate()) ? 'package-available' : 'current';
         return;
       }
       const available =
-        platform === 'web' ? await checkForWebUpdate() : await checkForMobileUpdate();
+        platform === 'desktop'
+          ? Boolean(await checkForUpdate())
+          : platform === 'web'
+            ? await checkForWebUpdate()
+            : await checkForMobileUpdate();
       updateCheckResult = available
         ? platform === 'mobile'
           ? 'mobile-available'

@@ -1,5 +1,4 @@
-import { generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -16,11 +15,7 @@ const mocks = vi.hoisted(() => ({
   checkForUpdates: vi.fn(),
 }));
 
-vi.mock('electron', () => ({
-  app: mocks.app,
-  ipcMain: { handle: mocks.handle },
-  net: { fetch: (...args: Parameters<typeof fetch>) => fetch(...args) },
-}));
+vi.mock('electron', () => ({ app: mocks.app, ipcMain: { handle: mocks.handle } }));
 vi.mock('electron-updater', () => ({ autoUpdater: mocks }));
 
 import { registerUpdater, supportsAutoUpdate } from './updater';
@@ -30,14 +25,9 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-let payloads: string;
-
 beforeEach(() => {
   vi.clearAllMocks();
   vi.unstubAllEnvs();
-  payloads = mkdtempSync(join(tmpdir(), 'sable-payloads-'));
-  vi.stubGlobal('__SABLE_APP_VERSION__', '2.0.0');
-  vi.stubGlobal('__SABLE_PAYLOAD_KEY__', '');
   vi.stubGlobal('process', {
     ...process,
     platform: 'linux',
@@ -52,7 +42,7 @@ beforeEach(() => {
 
 test('package-managed Linux installs do not configure or check the self-update feed', async () => {
   expect(supportsAutoUpdate()).toBe(false);
-  registerUpdater(() => true, payloads);
+  registerUpdater(() => true);
   expect(mocks.setFeedURL).not.toHaveBeenCalled();
   const handler = mocks.handle.mock.calls.find(([channel]) => channel === 'sable-update-check');
   expect(handler).toBeDefined();
@@ -86,7 +76,7 @@ test.each(['darwin', 'win32'])('%s retains updates without Linux metadata', (pla
 test('MAS builds do not configure or check for updates', async () => {
   vi.stubGlobal('process', { ...process, platform: 'darwin', mas: true });
   expect(supportsAutoUpdate()).toBe(false);
-  registerUpdater(() => true, payloads);
+  registerUpdater(() => true);
   expect(mocks.setFeedURL).not.toHaveBeenCalled();
   const handler = mocks.handle.mock.calls.find(([channel]) => channel === 'sable-update-check');
   expect(handler).toBeDefined();
@@ -109,7 +99,6 @@ test.each([
   const updater = await import('./updater');
   updater.registerUpdater(
     () => true,
-    payloads,
     (notify) => {
       notify();
     }
@@ -130,7 +119,6 @@ test('Flatpak waits for its remote to have the update before reporting it', asyn
   let notify = (): void => {};
   registerUpdater(
     () => true,
-    payloads,
     (callback) => {
       notify = callback;
     }
@@ -148,7 +136,7 @@ test('self-updating builds leave the latest version to the updater', async () =>
   vi.stubEnv('APPIMAGE', '/home/user/Sable.AppImage');
   const fetch = vi.fn();
   vi.stubGlobal('fetch', fetch);
-  registerUpdater(() => true, payloads);
+  registerUpdater(() => true);
   const handler = mocks.handle.mock.calls.find(
     ([channel]) => channel === 'sable-update-latest-version'
   );
@@ -161,7 +149,7 @@ test('an rpm or deb install reports the latest release instead of installing it'
     'fetch',
     vi.fn(() => Promise.resolve(new Response('version: 2.4.0\nfiles: []\n')))
   );
-  registerUpdater(() => true, payloads);
+  registerUpdater(() => true);
   const check = mocks.handle.mock.calls.find(([channel]) => channel === 'sable-update-check');
   const latest = mocks.handle.mock.calls.find(
     ([channel]) => channel === 'sable-update-latest-version'
@@ -179,7 +167,7 @@ test.each(['gentoo', 'nix'])(
     mocks.app.getAppPath = () => join(resources, 'app.asar');
     const fetch = vi.fn(() => Promise.resolve(new Response('version: 2.4.0\nfiles: []\n')));
     vi.stubGlobal('fetch', fetch);
-    registerUpdater(() => true, payloads);
+    registerUpdater(() => true);
     const latest = mocks.handle.mock.calls.find(
       ([channel]) => channel === 'sable-update-latest-version'
     );
@@ -187,83 +175,3 @@ test.each(['gentoo', 'nix'])(
     expect(fetch).not.toHaveBeenCalled();
   }
 );
-
-function signedFeed(privateKey: KeyObject, fields: Record<string, unknown>): string {
-  const payload = JSON.stringify({
-    version: '2.1.0',
-    platform: 'linux',
-    arch: process.arch,
-    shell: 'shell-a',
-    url: 'https://example.invalid/payload.tar.gz',
-    sha512: '',
-    size: 1,
-    ...fields,
-  });
-  return JSON.stringify({
-    payload,
-    signature: sign(null, Buffer.from(payload), privateKey).toString('base64'),
-  });
-}
-
-function payloadInstall(): KeyObject {
-  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
-  vi.stubGlobal('__SABLE_PAYLOAD_KEY__', publicKey.export({ type: 'spki', format: 'pem' }));
-  const appPath = join(mkdtempSync(join(tmpdir(), 'sable-shell-')), 'app.asar');
-  mkdirSync(join(appPath, 'dist'), { recursive: true });
-  writeFileSync(join(appPath, 'dist', 'shell-id'), 'shell-a\n');
-  writeFileSync(join(appPath, 'package.json'), '{}');
-  mocks.app.getAppPath = () => appPath;
-  return privateKey;
-}
-
-test('a tarball install offers a payload built for its shell', async () => {
-  const key = payloadInstall();
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(() => Promise.resolve(new Response(signedFeed(key, {}))))
-  );
-  expect(supportsAutoUpdate()).toBe(true);
-  registerUpdater(() => true, payloads);
-  const check = mocks.handle.mock.calls.find(([channel]) => channel === 'sable-update-check');
-  expect(await check?.[1]({ senderFrame: {} })).toEqual({ version: '2.1.0', notes: undefined });
-  expect(mocks.checkForUpdates).not.toHaveBeenCalled();
-});
-
-test('a payload for another shell leaves the release to the package manager', async () => {
-  const key = payloadInstall();
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((url: string) =>
-      Promise.resolve(
-        new Response(
-          url.endsWith('.json') ? signedFeed(key, { shell: 'shell-b' }) : 'version: 2.1.0\n'
-        )
-      )
-    )
-  );
-  registerUpdater(() => true, payloads);
-  const check = mocks.handle.mock.calls.find(([channel]) => channel === 'sable-update-check');
-  const latest = mocks.handle.mock.calls.find(
-    ([channel]) => channel === 'sable-update-latest-version'
-  );
-  expect(await check?.[1]({ senderFrame: {} })).toBeNull();
-  expect(await latest?.[1]({ senderFrame: {} })).toBe('2.1.0');
-});
-
-test('a payload feed signed by another key falls back to the installer update', async () => {
-  payloadInstall();
-  vi.stubGlobal('process', { ...process, platform: 'darwin' });
-  const other = generateKeyPairSync('ed25519').privateKey;
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(() => Promise.resolve(new Response(signedFeed(other, { platform: 'darwin' }))))
-  );
-  mocks.checkForUpdates.mockResolvedValue({
-    isUpdateAvailable: true,
-    updateInfo: { version: '2.1.0' },
-  });
-  registerUpdater(() => true, payloads);
-  const check = mocks.handle.mock.calls.find(([channel]) => channel === 'sable-update-check');
-  expect(await check?.[1]({ senderFrame: {} })).toEqual({ version: '2.1.0', notes: undefined });
-  expect(mocks.checkForUpdates).toHaveBeenCalled();
-});

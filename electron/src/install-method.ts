@@ -15,20 +15,3 @@ export function installMethod(): InstallMethod {
     return 'unpacked';
   }
 }
-
-export function updatesAllowed(): boolean {
-  const method = installMethod();
-  if (!app.isPackaged || process.mas || method === 'flatpak' || method === 'distribution') {
-    return false;
-  }
-  const { autoUpdate } = JSON.parse(
-    readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')
-  ) as {
-    autoUpdate?: boolean;
-  };
-  return autoUpdate !== false;
-}
-
-export function payloadUpdatesSupported(): boolean {
-  return updatesAllowed() && ['darwin', 'win32', 'linux'].includes(process.platform);
-}

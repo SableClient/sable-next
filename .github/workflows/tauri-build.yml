@@ -224,7 +224,7 @@ jobs:
             # Git Bash's perl lacks modules that OpenSSL's Configure loads.
             export OPENSSL_SRC_PERL='C:/Strawberry/perl/bin/perl.exe'
           fi
-          pnpm --dir electron package "$PLATFORM" --payload "${sign_args[@]}"
+          pnpm --dir electron package "$PLATFORM" "${sign_args[@]}"
       - name: Remove the signing keychain
         if: ${{ always() && runner.os == 'macOS' && env.APPLE_CERTIFICATE != '' }}
         run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
@@ -266,8 +266,6 @@ jobs:
         run: mv electron/release/latest-mac.yml electron/release/latest-mac-x64.yml
       - name: Publish Electron bundles and update metadata
         shell: bash
-        env:
-          ELECTRON_PAYLOAD_SIGNING_KEY: ${{ secrets.ELECTRON_PAYLOAD_SIGNING_KEY }}
         run: node electron/publish-updates.mjs
       - name: Publish deb and rpm to the package registries
         if: ${{ runner.os == 'Linux' }}

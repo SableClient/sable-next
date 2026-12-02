@@ -53,13 +53,6 @@ import {
   windowShortcut,
 } from './navigation';
 import { enforcePermissions } from './permissions';
-import {
-  confirmPayload,
-  countPayloadLaunch,
-  payloadRoot,
-  removeStalePayloads,
-  type Payload,
-} from './payload-store';
 import { flushWritesBeforeQuit, writeJson } from './persistence';
 import { spellCheckerLanguages } from './spellcheck';
 import { forgetSystemTimeFormat, systemTimeFormat } from './system-time-format';
@@ -107,17 +100,7 @@ const USER_AGENT = `Sable/${__SABLE_APP_VERSION__}`;
 app.userAgentFallback = `${USER_AGENT} ${app.userAgentFallback}`;
 
 const devUrl = process.env.SABLE_DEV_URL;
-const payload = (globalThis as { __sablePayload?: Payload }).__sablePayload;
-const payloads = payloadRoot(app.getPath('appData'), IDENTIFIER);
-const distDir = payload
-  ? join(payload.dir, 'dist')
-  : resolve(app.getAppPath(), process.env.SABLE_DIST ?? '../dist');
-// A payload is kept once it painted the window and its native core started.
-const payloadChecks = new Set(['window', 'core']);
-function payloadCheckPassed(check: string): void {
-  if (!payload || !payloadChecks.delete(check) || payloadChecks.size > 0) return;
-  confirmPayload(payloads, payload.version);
-}
+const distDir = resolve(app.getAppPath(), process.env.SABLE_DIST ?? '../dist');
 const bundleVersionFile = join(distDir, '_app', 'version.json');
 const startedBundle = readBundleVersion();
 // Not process.resourcesPath: Nix runs app.asar with the shared nixpkgs Electron.
@@ -425,10 +408,6 @@ function startCore(): UtilityProcess {
   });
 
   child.on('message', (message: unknown) => {
-    if (typeof message === 'object' && message !== null && 'coreReady' in message) {
-      payloadCheckPassed('core');
-      return;
-    }
     if (typeof message !== 'object' || message === null || !('keyringUnavailable' in message))
       return;
     quitting = true;
@@ -656,7 +635,6 @@ function createWindow(): BrowserWindow {
   window.on('resize', remember);
 
   window.once('ready-to-show', () => {
-    payloadCheckPassed('window');
     if (startHidden) {
       startHidden = false;
       if (process.platform === 'darwin' || desktopTray.available) return;
@@ -972,8 +950,6 @@ function registerDeepLinks(): void {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  if (payload) countPayloadLaunch(payloads, payload.version);
-  removeStalePayloads(payloads, payload?.version);
   app.on('second-instance', (_event, argv) => {
     deliverDeepLinks(deepLinksIn(argv, DEEP_LINK_SCHEMES));
     if (!mainWindow && app.isReady()) mainWindow = createWindow();
@@ -1052,7 +1028,7 @@ if (!app.requestSingleInstanceLock()) {
       );
       if (languages.length > 0) session.defaultSession.setSpellCheckerLanguages(languages);
     }
-    registerUpdater(isAppFrame, payloads);
+    registerUpdater(isAppFrame);
     mainWindow = createWindow();
   });
 }

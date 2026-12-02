@@ -60,17 +60,3 @@ test('automatic package checks respect the preference', async () => {
 
   expect(latestVersion).not.toHaveBeenCalled();
 });
-
-test('a package install that updates in the app still announces releases needing a new package', async () => {
-  const checkForUpdate = vi.fn(() => Promise.resolve(null));
-  vi.stubGlobal('__SABLE_AUTO_UPDATE__', true);
-  vi.stubGlobal('sableElectron', { platform: 'linux', latestVersion, checkForUpdate });
-  render(Harness);
-
-  expect(
-    await screen.findByText(
-      'A newer version is available. Update Sable through your package manager.'
-    )
-  ).toBeInTheDocument();
-  expect(checkForUpdate).toHaveBeenCalled();
-});

@@ -54,39 +54,6 @@ The main process uses `electron-updater` with the feed for the channel chosen in
 Settings → About. Stable macOS releases are signed and notarized, so they can install updates. Nightlies built without the signing secrets are unsigned and cannot.
 Pass `-c.extraMetadata.autoUpdate=false` to disable it.
 
-## Payload updates
-
-`package.json` starts `dist/bootstrap.cjs`, the shell. It runs the app code (`main.cjs`, `preload.cjs`,
-`core-host.cjs`, `audiofox-host.cjs` and the native addons) and web assets from
-`<appData>/<identifier>.electron/payloads/<version>/` when a staged payload is newer than the package and
-was built for the same shell, and the packaged copies otherwise. `build.mjs` writes the shell id to
-`dist/shell-id`, hashed from the bootstrap bundle, the Electron major version, `package.json` without its
-dependencies, the electron-builder configs, the entitlements and `after-pack.mjs`. A change to any of them
-needs a full install.
-
-`package.mjs --payload` writes `sable-<version>-payload-<platform>-<arch>.tar.gz`, with the addons that
-electron-builder signed. `publish-updates.mjs` signs a `<channel>-payload-<platform>-<arch>.json` feed entry
-with the Ed25519 key in `ELECTRON_PAYLOAD_SIGNING_KEY` and skips it when the secret is unset. The app checks
-entries against `payload-key.pem`, and builds without that file never download payloads. To set up the key:
-
-```sh
-node -e "
-const { writeFileSync } = require('node:fs');
-const { privateKey, publicKey } = require('node:crypto').generateKeyPairSync('ed25519');
-writeFileSync('payload-signing.pem', privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
-writeFileSync('electron/payload-key.pem', publicKey.export({ type: 'spki', format: 'pem' }));
-"
-```
-
-Store `payload-signing.pem` as the `ELECTRON_PAYLOAD_SIGNING_KEY` secret on Forgejo and GitHub, commit
-`electron/payload-key.pem`, then delete the private key file.
-
-A payload that does not show its window and start its core within two launches is rolled back and not
-offered again. macOS,
-Windows and Linux installs other than Flatpak and distribution packages take payload updates. When the
-latest payload needs a newer shell, AppImage, macOS and Windows fall back to `electron-updater`, and deb,
-rpm and tarball installs show the package update notice.
-
 ## Proxy
 
 Pass Chromium's `--proxy-server` switch:
