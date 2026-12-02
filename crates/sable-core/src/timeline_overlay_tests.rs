@@ -314,6 +314,7 @@ fn a_redaction_reason_fills_the_deleted_row_now_and_on_later_diffs() {
         row.content = TimelineItemContentView::Redacted {
             reason: None,
             redacted_by: None,
+            pruned: false,
         };
         row
     };
@@ -344,6 +345,7 @@ fn a_reason_never_replaces_one_the_sdk_already_knows() {
     row.content = TimelineItemContentView::Redacted {
         reason: Some("rude".to_owned()),
         redacted_by: None,
+        pruned: false,
     };
     overlay.reset(vec![row]);
 
@@ -500,7 +502,7 @@ fn a_ban_removes_only_what_was_sent_since_the_previous_member_event() {
     assert!(!hidden.redactable);
     assert!(matches!(
         &hidden.content,
-        TimelineItemContentView::Redacted { reason: Some(reason), redacted_by: Some(by) }
+        TimelineItemContentView::Redacted { reason: Some(reason), redacted_by: Some(by), .. }
             if reason == "spam" && by == MOD
     ));
     assert!(matches!(
@@ -614,6 +616,7 @@ fn state_and_already_deleted_rows_are_left_as_they_are() {
     let deleted = TimelineItemContentView::Redacted {
         reason: None,
         redacted_by: None,
+        pruned: false,
     };
     let cute = TimelineItemContentView::Unsupported {
         description: "x.event".to_owned(),

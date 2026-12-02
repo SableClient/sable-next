@@ -60,7 +60,8 @@
     const redactor = events?.redactor(item) ?? null;
     return redactedLabel(
       redactor ? memberName(members, redactor) : null,
-      item.content.kind === 'redacted' ? item.content.reason : null
+      item.content.kind === 'redacted' ? item.content.reason : null,
+      item.content.kind === 'redacted' && item.content.pruned
     );
   });
   let StateIcon = $derived(stateEventIcon(item));

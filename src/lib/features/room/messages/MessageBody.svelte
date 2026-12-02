@@ -9,6 +9,7 @@
   import Button from '#lib/ui/primitives/Button.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
   import { i18n } from '#lib/i18n.js';
+  import ProhibitIcon from 'phosphor-svelte/lib/ProhibitIcon';
   import TrashIcon from 'phosphor-svelte/lib/TrashIcon';
 
   import { preferences } from '#lib/settings/preferences.svelte.js';
@@ -116,9 +117,11 @@
   {/if}
 {:else if item.content.kind === 'redacted'}
   {@const reason = item.content.reason ?? redactionReason}
+  {@const name = redactedBy ? memberName(members, redactedBy) : null}
+  {@const Icon = item.content.pruned && !name && !reason ? ProhibitIcon : TrashIcon}
   <p class="redacted">
-    <TrashIcon size={14} aria-hidden="true" />
-    {redactedLabel(redactedBy ? memberName(members, redactedBy) : null, reason ?? null)}
+    <Icon size={14} aria-hidden="true" />
+    {redactedLabel(name, reason ?? null, item.content.pruned)}
   </p>
 {:else if item.content.kind === 'sticker'}
   {@const sticker = item.content}

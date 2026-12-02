@@ -71,7 +71,10 @@ function isVisibleEvent(
     case 'profile_change':
       return !preferences.hideProfileChanges && !memberEventsHidden;
     case 'tombstone':
-      return preferences.showTombstoneEvents;
+      return (
+        preferences.showTombstoneEvents &&
+        !(preferences.hideSentBeforeJoined && isSentBeforeJoined(item))
+      );
     case 'hidden':
       return preferences.showHiddenEvents && preferences.hiddenEventOther;
     case 'always':
@@ -84,7 +87,9 @@ function isVisibleEvent(
 
 export function isSentBeforeJoined(item: TimelineItemView): boolean {
   return (
-    item.content.kind === 'unable_to_decrypt' && item.content.reason === 'sent_before_we_joined'
+    (item.content.kind === 'unable_to_decrypt' &&
+      item.content.reason === 'sent_before_we_joined') ||
+    (item.content.kind === 'redacted' && item.content.pruned)
   );
 }
 

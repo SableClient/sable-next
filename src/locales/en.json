@@ -1702,6 +1702,7 @@
     "redactedWithReason": "Message deleted: {{reason}}",
     "redactedBy": "Message deleted by {{name}}",
     "redactedByWithReason": "Message deleted by {{name}}: {{reason}}",
+    "unavailable": "Message not available",
     "locationShowMap": "Show map",
     "locationMapAlt": "Map showing {{label}}",
     "postReplies_one": "{{count, number}} reply",

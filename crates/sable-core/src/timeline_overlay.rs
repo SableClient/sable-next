@@ -127,6 +127,7 @@ impl BanRedaction {
         let content = TimelineItemContentView::Redacted {
             reason: self.reason.clone(),
             redacted_by: Some(self.by.to_string()),
+            pruned: false,
         };
         TimelineItemView {
             row: content.row_kind(),
@@ -225,6 +226,7 @@ impl TimelineOverlay {
         if let TimelineItemContentView::Redacted {
             reason: None,
             redacted_by,
+            ..
         } = &item.content
             && let Some(reason) = item
                 .event_id
@@ -234,6 +236,7 @@ impl TimelineOverlay {
             item.content = TimelineItemContentView::Redacted {
                 reason: Some(reason.clone()),
                 redacted_by: redacted_by.clone(),
+                pruned: false,
             };
         }
         if self.bridged && mismatched_sender(&item) {

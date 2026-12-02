@@ -318,6 +318,7 @@ async fn a_message_the_server_redacted_on_ban_reads_as_deleted_by_the_moderator(
         crate::protocol::TimelineItemContentView::Redacted {
             reason: Some(ref reason),
             redacted_by: Some(ref by),
+            pruned: false,
         } if reason == "flooding" && by == "@mod:example.org"
     ));
 }

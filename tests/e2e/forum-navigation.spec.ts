@@ -134,7 +134,7 @@ for (const layout of ['list', 'gallery']) {
         index: 0,
         value: {
           ...root,
-          content: { kind: 'redacted', reason: null, redacted_by: null },
+          content: { kind: 'redacted', reason: null, redacted_by: null, pruned: false },
         },
       },
     ]);
