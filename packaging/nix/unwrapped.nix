@@ -33,7 +33,7 @@ stdenv.mkDerivation (finalAttrs: {
     inherit (finalAttrs) pname version src;
     inherit pnpm;
     fetcherVersion = 4;
-    hash = "sha256-N9S25+c93cwP8Z2wnbPZe12iegqgSm5zNKNsE4EXFlM=";
+    hash = "sha256-gKKXJtAp6mG65ZyxvZvmu/3Uk9Yjd+8eHy2SI4OZur4=";
   };
 
   nativeBuildInputs = [
