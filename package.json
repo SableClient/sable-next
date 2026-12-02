@@ -101,7 +101,7 @@
     "prosemirror-schema-list": "^1.5.1",
     "prosemirror-state": "^1.4.4",
     "prosemirror-transform": "^1.12.1",
-    "prosemirror-view": "^1.42.5",
+    "prosemirror-view": "1.42.9",
     "quick-lru": "8.0.0",
     "safe-stable-stringify": "^3.0.0",
     "semver": "^7.8.5",

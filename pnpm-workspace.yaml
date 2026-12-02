@@ -31,6 +31,9 @@ minimumReleaseAgeExclude:
   - electron@45.0.0
   - '@tauri-apps/plugin-dialog@2.9.0'
   - '@tauri-apps/plugin-fs@2.8.0'
+overrides:
+  # One editor view for the plugins too, see the prosemirror-view rule in .renovaterc.json5.
+  prosemirror-view: 1.42.9
 packageExtensions:
   # Its entry imports React without declaring it: https://github.com/storybookjs/storybook/issues/37184
   '@storybook/addon-themes':
