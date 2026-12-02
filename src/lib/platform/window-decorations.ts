@@ -1,6 +1,6 @@
 import { electronBridge, isElectron } from './electron';
 
-export type TitleBarKind = 'desktop' | 'mac';
+export type TitleBarKind = 'desktop' | 'mac' | 'web';
 
 export interface DesktopWindowSettings {
   closeToTray: boolean;
@@ -41,7 +41,11 @@ export function hardwareVideoEncodeDefault(): boolean {
   return desktopOs() !== 'linux';
 }
 
-export function titleBarKind(useCustomTitleBar: boolean): TitleBarKind | null {
+export function titleBarKind(
+  useCustomTitleBar: boolean,
+  windowControlsOverlay: boolean = false
+): TitleBarKind | null {
+  if (windowControlsOverlay) return 'web';
   if (!useCustomTitleBar || !supportsCustomTitleBar()) return null;
 
   return desktopOs() === 'macos' ? 'mac' : 'desktop';

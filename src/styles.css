@@ -627,9 +627,17 @@ body {
 }
 
 :root[data-client-decorations='desktop'],
-:root[data-client-decorations='mac'] {
+:root[data-client-decorations='mac'],
+:root[data-client-decorations='web'] {
   --titlebar-height: 2rem;
   --safe-top: calc(var(--safe-area-inset-top) + var(--titlebar-height));
+}
+
+:root[data-client-decorations='web'] {
+  --titlebar-height: env(titlebar-area-height, 2rem);
+  --titlebar-top: env(titlebar-area-y, 0px);
+  --titlebar-left: env(titlebar-area-x, 0px);
+  --titlebar-width: env(titlebar-area-width, 100%);
 }
 
 html,
