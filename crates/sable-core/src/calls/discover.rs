@@ -254,15 +254,7 @@ pub(super) async fn discover(
     } else {
         requested
     };
-    let mode = if requested.is_none()
-        && wire == membership::RtcWire::Stable
-        && sticky_sync.is_some()
-        && members.is_empty()
-    {
-        CallMode::Matrix2
-    } else {
-        select_mode(requested, &members, sticky_available)?
-    };
+    let mode = select_mode(requested, &members, sticky_available)?;
     let wire = if mode == CallMode::Matrix2 {
         wire
     } else {

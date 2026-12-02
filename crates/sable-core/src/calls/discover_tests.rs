@@ -163,6 +163,81 @@ async fn a_matrix2_join_takes_the_identity_of_the_running_call() {
 }
 
 #[tokio::test]
+async fn a_fresh_call_on_a_sticky_server_stays_compatible_with_element_call() {
+    use matrix_sdk::ruma::serde::Raw;
+    use matrix_sdk_test::{JoinedRoomBuilder, event_factory::EventFactory};
+    use serde_json::json;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, ResponseTemplate};
+
+    let server = MatrixMockServer::new().await;
+    server
+        .mock_versions()
+        .with_feature("org.matrix.msc4354", true)
+        .with_feature("org.matrix.msc4143.stable", true)
+        .ok()
+        .mount()
+        .await;
+    let client = server
+        .client_builder()
+        .no_server_versions()
+        .on_builder(|builder| builder.disable_well_known_lookup(true))
+        .build()
+        .await;
+    server.mock_room_state_encryption().plain().mount().await;
+    let own = client.user_id().unwrap().to_owned();
+    let room_id = owned_room_id!("!call:example.org");
+    let factory = EventFactory::new().room(&room_id).sender(&own);
+    server
+        .mock_sync()
+        .ok_and_run(&client, |builder| {
+            builder.add_joined_room(
+                JoinedRoomBuilder::new(&room_id)
+                    .add_state_event(
+                        Raw::new(&json!({
+                            "type": "m.room.create", "state_key": "", "event_id": "$create",
+                            "origin_server_ts": 1, "sender": own,
+                            "content": {"room_version": "10"},
+                        }))
+                        .unwrap()
+                        .cast_unchecked(),
+                    )
+                    .add_state_event(factory.power_levels().set_users([(own.clone(), 100_i8)])),
+            );
+        })
+        .await;
+    let room = client.get_room(&room_id).unwrap();
+    Mock::given(method("GET"))
+        .and(path_regex(".*rtc/transports"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "rtc_transports": [{"type": "m.livekit", "url": "wss://sfu.example.org"}]
+        })))
+        .mount(server.server())
+        .await;
+    Mock::given(method("POST"))
+        .and(path_regex(".*sync.*"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "pos": "p1",
+            "extensions": {"org.matrix.msc4354.sticky_events": {"next_batch": "s1", "rooms": {}}}
+        })))
+        .mount(server.server())
+        .await;
+    let core = crate::test_support::session_for(&server, client).await;
+
+    let discovered = discover(
+        &core,
+        &room,
+        CallSessionId(1),
+        Some("https://own.example.org".to_owned()),
+        None,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(discovered.own.mode, CallMode::Compatibility);
+}
+
+#[tokio::test]
 async fn a_requested_matrix2_join_does_not_need_the_sticky_sync() {
     use wiremock::matchers::{method, path_regex};
     use wiremock::{Mock, ResponseTemplate};
