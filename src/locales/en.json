@@ -4488,7 +4488,8 @@
   "forum": {
     "backToForum": "Back to forum",
     "deleteThread": "Delete thread",
-    "deleteThreadExplain": "This deletes all messages in this thread.",
+    "deleteThreadExplain": "This deletes the thread and all its replies for everyone.",
+    "deleteNamedThreadExplain": "This deletes “{{title}}” and all its replies for everyone.",
     "deleteThreadTitle": "Delete thread?",
     "label": "Forum",
     "threads": "Threads",

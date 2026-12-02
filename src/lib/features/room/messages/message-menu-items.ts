@@ -45,6 +45,7 @@ export type MessageActions = {
   onEdit?: () => void;
   onReproxy?: () => void;
   onDelete?: () => void;
+  deleteLabel?: string;
   onCancelSend?: () => void;
   onCopyText?: () => void;
   copyTextLabel?: string;
@@ -316,7 +317,7 @@ export function messageMenuRows(actions: MessageActions): MessageMenuRow[] {
   if (actions.onDelete) {
     rows.push({
       key: 'delete',
-      label: 'timeline.deleteMessage',
+      label: actions.deleteLabel ?? 'timeline.deleteMessage',
       icon: TrashIcon,
       run: actions.onDelete,
       destructive: true,
