@@ -1564,6 +1564,23 @@ test('a started screen share plays its sound', async () => {
   expect(sounds.played).toContain('screenshare_start');
 });
 
+test('someone else starting and stopping a screen share plays its sounds', async () => {
+  const { client, transport, emitTransportState } = harness();
+  const session = new CallSession(client, { createTransport: () => transport });
+  const viewer = { identity: '@ana:example.org:PHONE' };
+  emitTransportState({ ...transport.getState(), participants: [viewer] });
+  await session.join('!room:example.org', { microphone: true, camera: false });
+  emitTransportState({ ...transport.getState(), participants: [viewer] });
+  sounds.played.length = 0;
+
+  const screenShare = { id: 'screen', muted: false, subscribed: false };
+  emitTransportState({ ...transport.getState(), participants: [{ ...viewer, screenShare }] });
+  expect(sounds.played).toEqual(['screenshare_start']);
+
+  emitTransportState({ ...transport.getState(), participants: [viewer] });
+  expect(sounds.played).toEqual(['screenshare_start', 'screenshare_stop']);
+});
+
 const reportedCause = (): string =>
   (sentry.captureException.mock.calls[0] as [Error, { tags: Record<string, string> }])[1].tags[
     'call.error_category'
