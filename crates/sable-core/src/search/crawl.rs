@@ -694,7 +694,7 @@ impl SignedIn {
         let client = self.client();
         let session_state = self.state();
         let index = session_state.search_index.lock().await;
-        let stats = index.stats().await.unwrap_or_default();
+        let (stats, parts) = index.stats().await.unwrap_or_default();
         let disk_budget = index.disk_budget();
         let rooms_indexed = index.rooms().await.len();
         drop(index);
@@ -710,8 +710,8 @@ impl SignedIn {
             memory_bytes: stats.memory_used,
             memory_budget: stats.memory_budget,
             disk_bytes: stats.disk,
-            disk_index_bytes: stats.disk_index,
-            disk_bookkeeping_bytes: stats.disk_bookkeeping,
+            disk_index_bytes: parts.index,
+            disk_bookkeeping_bytes: stats.disk.saturating_sub(parts.index + parts.table),
             disk_budget,
             rooms_joined: rooms.len(),
             rooms_indexed,

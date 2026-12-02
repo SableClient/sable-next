@@ -99,8 +99,12 @@ pub(super) struct Stats {
     pub(super) memory_used: u64,
     pub(super) memory_budget: u64,
     pub(super) disk: u64,
-    pub(super) disk_index: u64,
-    pub(super) disk_bookkeeping: u64,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct DiskParts {
+    pub(super) index: u64,
+    pub(super) table: u64,
 }
 
 fn int(row: &[Value], column: usize) -> Option<u64> {
@@ -436,7 +440,6 @@ impl Store {
                     "SELECT (page_count - freelist_count) * page_size
                      FROM pragma_page_count, pragma_freelist_count, pragma_page_size"
                 ),
-                statement!("SELECT name, sum(pgsize) FROM dbstat GROUP BY name"),
                 statement!("SELECT count(*) FROM doc"),
             ])
             .await?;
@@ -448,19 +451,7 @@ impl Store {
         };
         let page_size = one(2).and_then(Value::as_u64).unwrap_or(0);
         let disk = one(3).and_then(Value::as_u64).unwrap_or(0);
-        let documents = one(5).and_then(Value::as_u64).unwrap_or(0);
-        let parts: &[Vec<Value>] = answers.get(4).map_or(&[], Vec::as_slice);
-        let (mut index, mut table) = (0, 0);
-        for row in parts {
-            let (Some(name), Some(bytes)) = (text(row, 0), int(row, 1)) else {
-                continue;
-            };
-            if name.starts_with("fts") {
-                index += bytes;
-            } else if name == "doc" || name.starts_with("doc_by_") {
-                table += bytes;
-            }
-        }
+        let documents = one(4).and_then(Value::as_u64).unwrap_or(0);
         Ok(Stats {
             documents: usize::try_from(documents).unwrap_or(usize::MAX),
             memory_used,
@@ -470,9 +461,28 @@ impl Store {
                 cache.unsigned_abs() * page_size
             },
             disk,
-            disk_index: index,
-            disk_bookkeeping: disk.saturating_sub(index + table),
         })
+    }
+
+    /// Reads every page of the database, so on the web it holds up the worker for seconds.
+    pub(super) async fn disk_parts(&self) -> Result<DiskParts> {
+        let rows = self
+            .rows(statement!(
+                "SELECT name, sum(pgsize) FROM dbstat GROUP BY name"
+            ))
+            .await?;
+        let mut parts = DiskParts::default();
+        for row in &rows {
+            let (Some(name), Some(bytes)) = (text(row, 0), int(row, 1)) else {
+                continue;
+            };
+            if name.starts_with("fts") {
+                parts.index += bytes;
+            } else if name == "doc" || name.starts_with("doc_by_") {
+                parts.table += bytes;
+            }
+        }
+        Ok(parts)
     }
 
     #[cfg(test)]

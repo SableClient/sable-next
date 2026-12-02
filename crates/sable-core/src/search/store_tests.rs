@@ -577,7 +577,7 @@ fn assert_stats_are_filled(index: &MessageIndex) {
         &["deploy pipeline", "another deploy note", "third message"],
     );
 
-    let stats = block_on(index.store().stats()).unwrap();
+    let (stats, parts) = block_on(index.stats()).unwrap();
 
     assert_eq!(stats.documents, 3);
     assert!(
@@ -586,9 +586,9 @@ fn assert_stats_are_filled(index: &MessageIndex) {
     );
     assert_eq!(stats.memory_budget, 64 * 1024 * 1024);
     assert!(stats.disk > 0);
-    assert!(stats.disk_index > 0, "the full-text index takes pages");
-    assert!(stats.disk_bookkeeping > 0);
-    assert!(stats.disk_index + stats.disk_bookkeeping < stats.disk);
+    assert!(parts.index > 0, "the full-text index takes pages");
+    assert!(parts.table > 0);
+    assert!(parts.index + parts.table < stats.disk);
 }
 
 #[test]
