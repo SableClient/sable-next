@@ -32,7 +32,7 @@ vi.mock('#lib/rooms/room-list.svelte.js', async (importOriginal) => ({
       { room_id: '!a:example.org', state: 'joined' },
       { room_id: '!b:example.org', state: 'joined' },
     ] as RoomListItemView[],
-    settled: true,
+    ready: true,
   }),
 }));
 vi.mock('./RoomView.svelte', () => ({

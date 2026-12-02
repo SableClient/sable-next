@@ -7,7 +7,7 @@ import { flushed } from '#lib/ui/flushed.js';
 import type { RoomListItemView } from '#src/generated/protocol';
 
 const rendered = vi.hoisted(() => [] as { kind: string; roomId: string; extra: unknown }[]);
-const roomList = vi.hoisted(() => ({ settled: true }));
+const roomList = vi.hoisted(() => ({ ready: true }));
 
 vi.mock('$app/state', () => import('#lib/test-support/app-state.js'));
 vi.mock('$app/navigation', () => import('#lib/test-support/app-navigation.js'));
@@ -18,8 +18,8 @@ vi.mock('#lib/rooms/room-list.svelte.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useRoomList: () => ({
     rooms: [],
-    get settled() {
-      return roomList.settled;
+    get ready() {
+      return roomList.ready;
     },
   }),
 }));
@@ -45,7 +45,7 @@ beforeEach(() => {
 
 afterEach(() => {
   rendered.length = 0;
-  roomList.settled = true;
+  roomList.ready = true;
   resetNavigation();
 });
 
@@ -92,7 +92,7 @@ test('a room we left goes through the join', async () => {
 
 test('an alias waits for the room list rather than opening with the alias', async () => {
   visit('/rooms/%23next:example.org', { roomId: '#next:example.org' });
-  roomList.settled = false;
+  roomList.ready = false;
   render(RoomPage);
   await settle();
 
