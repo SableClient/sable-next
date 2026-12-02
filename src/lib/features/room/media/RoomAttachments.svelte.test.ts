@@ -29,12 +29,18 @@ test('the tabs follow the arrow keys and keep one tab stop', async () => {
   const media = tab('Media');
   expect(media).toHaveAttribute('tabindex', '0');
   expect(tab('Links')).toHaveAttribute('tabindex', '-1');
-  expect(media).toHaveAttribute('aria-controls', 'attachments-panel');
+  expect(document.getElementById(media.getAttribute('aria-controls') ?? '')).toHaveAttribute(
+    'role',
+    'tabpanel'
+  );
 
   media.focus();
   await user.keyboard('{ArrowLeft}');
-  expect(tab('Links')).toHaveAttribute('aria-selected', 'true');
   expect(tab('Links')).toHaveFocus();
+  await user.keyboard('{Enter}');
+  await vi.waitFor(() => {
+    expect(tab('Links')).toHaveAttribute('aria-selected', 'true');
+  });
   expect(screen.getByRole('tabpanel', { name: 'Links' })).toBeInTheDocument();
   expect(roomAttachments).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'link' }));
 });
