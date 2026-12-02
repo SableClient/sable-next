@@ -218,16 +218,15 @@
         <BugIcon weight={preferences.showHiddenEvents ? 'fill' : 'regular'} />
       </PanelHeaderButton>
     {/if}
-    {#if phone || showMobileActions}
-      <PanelHeaderButton
-        class="search-button"
-        label={i18n.t('common.searchMessages')}
-        aria-pressed={searchOpen}
-        onclick={onSearch}
-      >
-        <MagnifyingGlassIcon weight={searchOpen ? 'fill' : 'regular'} />
-      </PanelHeaderButton>
-    {:else}
+    <PanelHeaderButton
+      class="search-button"
+      label={i18n.t('common.searchMessages')}
+      aria-pressed={searchOpen}
+      onclick={onSearch}
+    >
+      <MagnifyingGlassIcon weight={searchOpen ? 'fill' : 'regular'} />
+    </PanelHeaderButton>
+    {#if !phone && !showMobileActions}
       {@render pins?.()}
       {@render actions?.()}
       <PanelHeaderButton
