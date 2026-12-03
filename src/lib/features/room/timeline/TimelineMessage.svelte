@@ -530,7 +530,14 @@
               {onMatrixLink}
             />
             <!-- After the body, where the edit happened. -->
-            {#if item.content.edited}
+            {#if item.content.edited && row.actions.onEditHistory && !row.selecting}
+              <button
+                class="edited edited-action"
+                type="button"
+                aria-label={i18n.t('timeline.editHistory')}
+                onclick={row.actions.onEditHistory}>{i18n.t('timeline.edited')}</button
+              >
+            {:else if item.content.edited}
               <span class="edited">{i18n.t('timeline.edited')}</span>
             {/if}
             {@render inlineReceiptSlot()}
@@ -1115,7 +1122,8 @@
     flex-shrink: 0;
   }
 
-  .message-time-action {
+  .message-time-action,
+  .edited-action {
     background: none;
     border: 0;
     cursor: pointer;
@@ -1125,8 +1133,15 @@
     white-space: nowrap;
   }
 
-  .message-time-action:hover {
+  .message-time-action:hover,
+  .edited-action:hover {
     text-decoration: underline;
+  }
+
+  @media (pointer: coarse) {
+    .edited-action {
+      pointer-events: none;
+    }
   }
 
   .edited {
