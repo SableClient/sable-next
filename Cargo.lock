@@ -9871,7 +9871,7 @@ dependencies = [
 [[package]]
 name = "tauri-plugin-livekit-mobile"
 version = "0.2.0"
-source = "git+https://github.com/SableClient/tauri-plugin-livekit-mobile.git?rev=e68ad5971cbe550606dd39239c7b340720f98b91#e68ad5971cbe550606dd39239c7b340720f98b91"
+source = "git+https://github.com/SableClient/tauri-plugin-livekit-mobile.git?rev=cd99ce81c409764cc6215e05cc0c267cc1fedca0#cd99ce81c409764cc6215e05cc0c267cc1fedca0"
 dependencies = [
  "base64 0.22.1",
  "serde",
