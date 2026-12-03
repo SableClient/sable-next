@@ -292,7 +292,7 @@
   }}
   onfocusout={() => (chromeHeld = false)}
 >
-  <header class="top chrome">
+  <header class="top chrome" data-native-video-cover>
     <p class="status" role="status">
       {#if busy}
         <Spinner small />
@@ -381,7 +381,7 @@
   </header>
 
   {#if !failed}
-    <div class="dock chrome" bind:clientHeight={dockHeight}>
+    <div class="dock chrome" data-native-video-cover bind:clientHeight={dockHeight}>
       <CallControls
         microphoneEnabled={session.microphoneEnabled && !session.deafened}
         pushToTalk={session.inputMode === 'push-to-talk'}
