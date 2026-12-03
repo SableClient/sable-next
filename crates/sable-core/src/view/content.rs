@@ -373,7 +373,7 @@ fn unparsed_message_like(event_type: &str, raw: &RawFields) -> TimelineItemConte
     // MSC4075 withdraws an invite with a content that holds only its sticky key.
     let withdrawal = matches!(
         event_type,
-        "m.rtc.invite" | "m.rtc.notification" | "org.matrix.msc4075.rtc.notification"
+        "m.rtc.invite" | "org.matrix.msc4075.rtc.notification"
     ) && raw
         .content
         .as_ref()

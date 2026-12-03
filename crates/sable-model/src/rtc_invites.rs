@@ -27,10 +27,7 @@ fn kind(value: &Value) -> &str {
 }
 
 fn invite_type(value: &Value) -> bool {
-    matches!(
-        kind(value),
-        "m.rtc.invite" | "m.rtc.notification" | NOTIFICATION_EVENT_TYPE
-    )
+    matches!(kind(value), "m.rtc.invite" | NOTIFICATION_EVENT_TYPE)
 }
 
 fn decline_type(value: &Value) -> bool {
@@ -301,10 +298,7 @@ impl Invitations {
             }
             return;
         }
-        if matches!(
-            event_type,
-            "org.matrix.msc3401.call.member" | "m.call.member"
-        ) {
+        if event_type == "org.matrix.msc3401.call.member" {
             if let (Some(sender), Some(key)) =
                 (value["sender"].as_str(), value["state_key"].as_str())
             {

@@ -153,11 +153,7 @@ fn complete(notification: &Value, event: &PushEventView) -> Option<Value> {
     Some(Value::Object(completed))
 }
 
-const RING_TYPES: [&str; 3] = [
-    "m.rtc.invite",
-    "m.rtc.notification",
-    "org.matrix.msc4075.rtc.notification",
-];
+const RING_TYPES: [&str; 2] = ["m.rtc.invite", "org.matrix.msc4075.rtc.notification"];
 const DEFAULT_RING_LIFETIME_MS: u64 = 30_000;
 
 #[derive(Serialize)]
@@ -1434,11 +1430,17 @@ mod tests {
             Some(json!({"caller_name":"Bob","expires_at":32.0}))
         );
         assert!(ring(&event("m.rtc.invite", "notification"), named).is_none());
-        assert!(ring(&event("m.rtc.notification", "notification"), named).is_none());
+        assert!(
+            ring(
+                &event("org.matrix.msc4075.rtc.notification", "notification"),
+                named
+            )
+            .is_none()
+        );
         assert!(ring(&event("m.room.message", "ring"), named).is_none());
         assert_eq!(
             ring(
-                &event("m.rtc.notification", "ring"),
+                &event("org.matrix.msc4075.rtc.notification", "ring"),
                 &push_sender_name(Some("@bob:example.org"), Some("\u{200b}\u{2800}"), None)
             ),
             Some(json!({ "caller_name": "@bob:example.org", "expires_at": 32.0 }))
@@ -1469,7 +1471,7 @@ mod tests {
     fn a_fetched_event_completes_an_event_id_only_push() {
         let push = json!({"room_id":"!room:example.org","event_id":"$e","counts":{"unread":2}});
         let event = PushEventView {
-            event_type: "m.rtc.notification".to_owned(),
+            event_type: "org.matrix.msc4075.rtc.notification".to_owned(),
             content: json!({"notification_type":"ring","sender_ts":1_000}),
             sender: "@bob:example.org".to_owned(),
             sender_display_name: Some("Bob".to_owned()),
@@ -1484,7 +1486,7 @@ mod tests {
         let completed = complete(&push, &event).unwrap();
         assert_eq!(completed["event_id"], "$e");
         assert_eq!(completed["counts"]["unread"], 2);
-        assert_eq!(completed["type"], "m.rtc.notification");
+        assert_eq!(completed["type"], "org.matrix.msc4075.rtc.notification");
         assert_eq!(completed["sender_display_name"], "Bob");
         assert!(completed.get("room_avatar_url").is_none());
         assert_eq!(
@@ -1557,7 +1559,7 @@ mod tests {
         .unwrap();
         assert_eq!(body(&payload).await, Some(json!("New message")));
         let ringing = json!({"user_id":"@alice:example.org","notification":{
-            "room_id":"!room:example.org","type":"m.rtc.notification","sender":"@bob:example.org",
+            "room_id":"!room:example.org","type":"org.matrix.msc4075.rtc.notification","sender":"@bob:example.org",
             "sender_display_name":"\u{200b}\u{2800}",
             "content":{"notification_type":"ring","sender_ts":1_000,"lifetime":30_000}
         }});
@@ -1850,7 +1852,7 @@ mod tests {
     #[test]
     fn a_ring_with_wrong_typed_parts_falls_back_or_is_not_a_ring() {
         let ring_of = |content: Value, extra: Value| {
-            let mut event = json!({"type": "m.rtc.notification", "sender": "@bob:x", "origin_server_ts": 1_000, "content": content});
+            let mut event = json!({"type": "org.matrix.msc4075.rtc.notification", "sender": "@bob:x", "origin_server_ts": 1_000, "content": content});
             event
                 .as_object_mut()
                 .unwrap()
@@ -1875,7 +1877,7 @@ mod tests {
             None
         );
         let named = ring(
-            &json!({"type": "m.rtc.notification", "sender": "@bob:x", "origin_server_ts": 1_000, "content": {"notification_type": "ring"}}),
+            &json!({"type": "org.matrix.msc4075.rtc.notification", "sender": "@bob:x", "origin_server_ts": 1_000, "content": {"notification_type": "ring"}}),
             "",
         );
         assert_eq!(named, Some(json!({"caller_name": "", "expires_at": 31.0})));
@@ -2007,7 +2009,7 @@ mod tests {
             json!({"read_rooms": ["!a:example.org"], "user_id": "@alice:example.org"}).to_string()
         );
         let mut ring_value = ring(
-            &json!({"type":"m.rtc.notification","origin_server_ts":2_000,
+            &json!({"type":"org.matrix.msc4075.rtc.notification","origin_server_ts":2_000,
                 "content":{"notification_type":"ring"}}),
             "Bob",
         )

@@ -139,7 +139,6 @@ impl WatchedRoom {
     fn remove_sticky_key(&mut self, key: &StickyKey, now: u64) {
         for kind in [
             "m.rtc.invite",
-            "m.rtc.notification",
             notify::NOTIFICATION_EVENT_TYPE,
             "m.rtc.decline",
             notify::DECLINE_EVENT_TYPE,
@@ -562,10 +561,8 @@ async fn present_invite(core: &Core, room: &Room, invite: &Invite, generation: u
 
 /// Later call members arrive through `observe`.
 async fn read_call_members(room: &Room, watched: &mut WatchedRoom) {
-    for kind in ["org.matrix.msc3401.call.member", "m.call.member"] {
-        for event in cached_state(room, kind).await {
-            watched.invitations.apply(&event, crate::now_ms(), false);
-        }
+    for event in cached_state(room, "org.matrix.msc3401.call.member").await {
+        watched.invitations.apply(&event, crate::now_ms(), false);
     }
     watched.members_read = true;
 }
@@ -590,7 +587,7 @@ pub(super) async fn invite_event(room: &Room, event: &Value) -> Option<Value> {
     let mut event = event.clone();
     if !matches!(
         event["type"].as_str(),
-        Some("m.rtc.invite" | "m.rtc.notification" | notify::NOTIFICATION_EVENT_TYPE)
+        Some("m.rtc.invite" | notify::NOTIFICATION_EVENT_TYPE)
     ) || event["content"].get("slot_id").is_none()
         || event.get("sticky").is_some()
         || event.get("msc4354_sticky").is_some()
@@ -669,7 +666,6 @@ pub(super) async fn active_invite(room: &Room, event: &Value) -> Option<(Invite,
             "m.room.create",
             "m.room.power_levels",
             "org.matrix.msc3401.call.member",
-            "m.call.member",
         ] {
             values.extend(cached_state(room, event_type).await);
         }
@@ -887,8 +883,8 @@ mod tests {
         watcher.step(&core, &client, 0, None).await;
         assert_eq!(
             reads.state(),
-            2,
-            "the first pass reads both call member types"
+            1,
+            "the first pass reads the call member state"
         );
 
         reads.reset();
@@ -915,7 +911,7 @@ mod tests {
             .await;
         assert_eq!(
             reads.state(),
-            2,
+            1,
             "an update to the room reads its call state again"
         );
     }

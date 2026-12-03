@@ -87,7 +87,7 @@ mod transport_discovery {
     }
 }
 
-async fn stable_transports(client: &Client) -> Vec<String> {
+pub(crate) async fn endpoint_transports(client: &Client) -> Vec<RtcTransport> {
     let Ok(response) = client.send(transport_discovery::Request {}).await else {
         return Vec::new();
     };
@@ -96,6 +96,13 @@ async fn stable_transports(client: &Client) -> Vec<String> {
         .iter()
         .chain(&response.rtc_transports)
         .filter_map(|raw| crate::lenient::parse_or_skip(raw, "RTC transport"))
+        .collect()
+}
+
+async fn stable_transports(client: &Client) -> Vec<String> {
+    endpoint_transports(client)
+        .await
+        .into_iter()
         .filter_map(|transport| {
             (transport.transport_type() == "m.livekit")
                 .then(|| {
@@ -176,23 +183,7 @@ fn livekit_foci(transports: Vec<RtcTransport>) -> Vec<String> {
 }
 
 async fn discovered_foci(client: &Client) -> Vec<String> {
-    let mut foci = client
-        .discover_rtc_transports()
-        .await
-        .ok()
-        .flatten()
-        .map(livekit_foci)
-        .unwrap_or_default();
-    if foci.iter().all(|focus| membership::is_sfu_url(focus)) {
-        foci.extend(
-            client
-                .well_known_rtc_transports()
-                .await
-                .map(livekit_foci)
-                .unwrap_or_default(),
-        );
-    }
-    foci
+    livekit_foci(endpoint_transports(client).await)
 }
 
 const SLOT_TYPES: [&str; 2] = [crate::view::RTC_SLOT_TYPE, "m.rtc.slot"];
@@ -615,24 +606,10 @@ impl SignedIn {
             .unstable_features()
             .await
             .or_failed(self.core(), "call_compatibility")?;
-        let endpoint = (features.contains(&"org.matrix.msc4143.stable".into())
-            && !stable_transports(client).await.is_empty())
-            || client
-                .discover_rtc_transports()
-                .await
-                .ok()
-                .flatten()
-                .is_some_and(|transports| !livekit_foci(transports).is_empty());
-        let rtc_transports = if endpoint {
-            RtcTransportSource::Endpoint
-        } else if client
-            .well_known_rtc_transports()
-            .await
-            .is_ok_and(|transports| !livekit_foci(transports).is_empty())
-        {
-            RtcTransportSource::WellKnown
-        } else {
+        let rtc_transports = if endpoint_transports(client).await.is_empty() {
             RtcTransportSource::None
+        } else {
+            RtcTransportSource::Endpoint
         };
         Ok(CallCompatibilityView {
             sticky_events: features.contains(&"org.matrix.msc4354".into()),
@@ -718,19 +695,6 @@ impl SignedIn {
             .partition(|focus| membership::is_sfu_url(focus));
         // Older clients can only follow a JWT service, so an SFU URL is the last resort.
         pick_focus(&[], &services, configured).or_else(|| sfu_urls.into_iter().next())
-    }
-
-    /// The well-known fallback in `discovered_foci` retries a server name that may serve
-    /// nothing, so it is fetched here rather than on the first room header.
-    pub(crate) fn prefetch_call_well_known(&self) {
-        let client = self.client();
-        let client = client.clone();
-        self.track_session_task(
-            spawn(async move {
-                let _ = client.well_known_rtc_transports().await;
-            })
-            .abort_on_drop(),
-        );
     }
 
     async fn retract_membership(
@@ -875,9 +839,7 @@ impl SignedIn {
                     && event["content"]["slot_id"] == own.wire.slot()
                     && matches!(
                         event["type"].as_str(),
-                        Some(
-                            "m.rtc.invite" | "m.rtc.notification" | notify::NOTIFICATION_EVENT_TYPE
-                        )
+                        Some("m.rtc.invite" | notify::NOTIFICATION_EVENT_TYPE)
                     )
             })
             .map(|event| {

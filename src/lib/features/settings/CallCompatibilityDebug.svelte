@@ -13,7 +13,6 @@
 
   const TRANSPORT_LABELS = {
     endpoint: 'settings.callCompatTransportEndpoint',
-    well_known: 'settings.callCompatTransportWellKnown',
     none: 'settings.callCompatMissing',
   } as const;
 

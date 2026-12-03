@@ -300,25 +300,32 @@ async fn publish_membership(
 
 async fn retract(core: &SignedIn, room: &Room, own: &CallMember, delay: Option<String>) {
     core.withdraw_call_invite(room, own, false).await;
-    if let Some(delay) = delay
-        && core.fire_hangup(delay).await.is_ok()
-    {
+    if own.mode != CallMode::Matrix2 {
+        core.retract_membership(room, &state_key(room, own), delay)
+            .await;
         return;
     }
-    if own.mode == CallMode::Matrix2 {
-        if sticky::send_wire(
-            room,
-            sticky::LeaveOut::for_wire(own.member_id.clone(), sticky::LeaveCode::Leave, own.wire),
-            own.wire,
-        )
-        .await
-        .is_err()
-        {
+    let left = sticky::send_wire(
+        room,
+        sticky::LeaveOut::for_wire(own.member_id.clone(), sticky::LeaveCode::Leave, own.wire),
+        own.wire,
+    )
+    .await
+    .is_ok();
+    let Some(delay) = delay else {
+        if !left {
             tracing::warn!("could not retract sticky call membership");
         }
-    } else {
-        core.retract_membership(room, &state_key(room, own), None)
-            .await;
+        return;
+    };
+    if left {
+        if let Err(error) =
+            crate::delayed_events::update(core.client(), delay, UpdateAction::Cancel).await
+        {
+            tracing::debug!("could not cancel the delayed leave: {error}");
+        }
+    } else if core.fire_hangup(delay).await.is_err() {
+        tracing::warn!("could not retract sticky call membership");
     }
 }
 

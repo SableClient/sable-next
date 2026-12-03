@@ -394,7 +394,7 @@ fn view(
 pub(super) fn is_rtc_invite(event: &serde_json::Value) -> bool {
     matches!(
         event["type"].as_str(),
-        Some("m.rtc.invite" | "m.rtc.notification" | "org.matrix.msc4075.rtc.notification")
+        Some("m.rtc.invite" | "org.matrix.msc4075.rtc.notification")
     )
 }
 

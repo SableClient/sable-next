@@ -288,7 +288,7 @@ fn an_invitation_with_membership_content_says_so() {
 #[test]
 fn a_call_notification_that_does_not_ring_stays_a_plain_alert() {
     let notify = parsed(&json!({
-        "room_id": "!r:x", "type": "m.rtc.notification", "sender_display_name": "Ada",
+        "room_id": "!r:x", "type": "org.matrix.msc4075.rtc.notification", "sender_display_name": "Ada",
         "content": {"notification_type": "notification"}
     }));
     assert!(!alert(&notify, Some("Design crew"), true).unwrap().ring);

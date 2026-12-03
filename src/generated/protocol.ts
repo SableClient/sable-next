@@ -1749,7 +1749,7 @@ export type RtcPurpose = "search_sharing";
 
 export type RtcSignal = { kind: "open" } | { kind: "negotiate"; description: Description } | { kind: "candidate"; candidate: IceCandidate } | { kind: "close" };
 
-export type RtcTransportSource = "endpoint" | "well_known" | "none";
+export type RtcTransportSource = "endpoint" | "none";
 
 export type SavedProxyView = {
 	kind: ProxyKind,
