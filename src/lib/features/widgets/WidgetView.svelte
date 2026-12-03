@@ -57,35 +57,33 @@
   });
 </script>
 
-<div class="widgets-frame">
-  <PanelHeader class="widgets-header" title={widget.name}>
-    {#snippet prefix()}
-      <PanelHeaderButton label={i18n.t('widgets.back')} onclick={onClose}>
-        <BackIcon />
-      </PanelHeaderButton>
-    {/snippet}
-    {#snippet suffix()}
-      <PanelHeaderButton
-        label={i18n.t('widgets.capabilitiesForget')}
-        onclick={() => {
-          removeLocalValue(permissionKey);
-          onClose();
-        }}
-      >
-        <ShieldSlashIcon />
-      </PanelHeaderButton>
-    {/snippet}
-  </PanelHeader>
-  {#key permissionKey}
-    <WidgetFrame
-      roomId={vars.roomId}
-      widgetId={widget.id}
-      {url}
-      name={widget.name}
-      onCapabilities={requestCapabilities}
-    />
-  {/key}
-</div>
+<PanelHeader class="widgets-header" title={widget.name}>
+  {#snippet prefix()}
+    <PanelHeaderButton label={i18n.t('widgets.back')} onclick={onClose}>
+      <BackIcon />
+    </PanelHeaderButton>
+  {/snippet}
+  {#snippet suffix()}
+    <PanelHeaderButton
+      label={i18n.t('widgets.capabilitiesForget')}
+      onclick={() => {
+        removeLocalValue(permissionKey);
+        onClose();
+      }}
+    >
+      <ShieldSlashIcon />
+    </PanelHeaderButton>
+  {/snippet}
+</PanelHeader>
+{#key permissionKey}
+  <WidgetFrame
+    roomId={vars.roomId}
+    widgetId={widget.id}
+    {url}
+    name={widget.name}
+    onCapabilities={requestCapabilities}
+  />
+{/key}
 
 {#if approval}
   {@const pending = approval}
@@ -96,14 +94,3 @@
     onDecide={pending.settle}
   />
 {/if}
-
-<style>
-  .widgets-frame {
-    border: none;
-    box-sizing: border-box;
-    display: block;
-    height: 100%;
-    max-width: 100%;
-    width: 100%;
-  }
-</style>
