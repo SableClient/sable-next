@@ -28,6 +28,20 @@
   const local = new ThreadRoots(core);
   let source = $derived(threads ?? local);
   let currentUserId = $derived(core.session?.user_id ?? null);
+  let filter = $state<'all' | 'unread'>('all');
+  let unreadCount = $derived(
+    source.byActivity.filter((root) => source.activity.has(root.event_id ?? root.id)).length
+  );
+  let visible = $derived(
+    filter === 'unread'
+      ? source.byActivity.filter((root) => source.activity.has(root.event_id ?? root.id))
+      : source.byActivity
+  );
+
+  const filters = $derived([
+    { value: 'all', label: 'timeline.threadsFilterAll', count: undefined },
+    { value: 'unread', label: 'timeline.threadsFilterUnread', count: unreadCount },
+  ] as const);
 
   $effect(() => {
     if (threads) return;
@@ -38,8 +52,29 @@
 </script>
 
 {#if source.items.length > 0}
+  <div class="filters" role="group" aria-label={i18n.t('timeline.threadsFilterLabel')}>
+    {#each filters as option (option.value)}
+      <Button
+        variant="ghost"
+        size="small"
+        class="choice"
+        aria-pressed={option.value === filter}
+        onclick={() => (filter = option.value)}
+      >
+        {i18n.t(option.label)}
+        {#if option.count !== undefined}
+          <span class="filter-count" aria-hidden="true"
+            >{option.count > 99 ? '99+' : option.count}</span
+          >
+        {/if}
+      </Button>
+    {/each}
+  </div>
+{/if}
+
+{#if visible.length > 0}
   <ul>
-    {#each source.byActivity as root (root.event_id ?? root.id)}
+    {#each visible as root (root.event_id ?? root.id)}
       {@const rootId = root.event_id ?? root.id}
       {@const latestId = root.thread_summary?.latest_event_id ?? null}
       {@const latestItem = source.latestById.get(latestId)}
@@ -101,7 +136,11 @@
     {/each}
   </ul>
 {:else if !source.loading && !source.error}
-  <p class="thread-list-status">{i18n.t('timeline.threadsEmpty')}</p>
+  <p class="thread-list-status">
+    {source.items.length > 0
+      ? i18n.t('timeline.threadsUnreadEmpty')
+      : i18n.t('timeline.threadsEmpty')}
+  </p>
 {/if}
 
 {#if source.error}
@@ -122,6 +161,24 @@
 {/if}
 
 <style>
+  .filters {
+    border-bottom: var(--border-width) solid var(--bg-container-line);
+    display: flex;
+    gap: var(--space-200);
+    padding: var(--space-300);
+  }
+
+  .filter-count {
+    background: var(--primary-main);
+    border-radius: var(--radius-pill);
+    color: var(--primary-on-main);
+    font-weight: var(--font-weight-bold);
+    line-height: 1;
+    min-width: 1rem;
+    padding: var(--space-050) var(--space-100);
+    text-align: center;
+  }
+
   ul {
     list-style: none;
     margin: 0;
