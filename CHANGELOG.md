@@ -1,5 +1,61 @@
 # Sable Changelog
 
+## 26.12.2 (2026-12-03)
+
+### Features
+
+* Android can connect through an HTTP or SOCKS5 proxy with a username and password, set from the sign-in screen or Settings.
+* Calls show when another participant has deafened themselves, instead of only showing them as muted.
+* Add a compact embeds setting.
+* The desktop app can be switched to touch or mouse controls in Settings when it detects the wrong one.
+* Click "(edited)" on a message to open its version history on desktop.
+* Emoji packs can be searched: images inside a pack, and room packs by room, pack or image name.
+* A sound plays when someone else in the call starts or stops sharing their screen.
+* Each space keeps its own room sorting, synced across your devices.
+
+### Fixes
+
+* A large image shared to Sable on Android while it is already open is no longer lost.
+* In bubble layout, an edited right-to-left paragraph lines up on the right again.
+* New calls start in the mode Element Call uses by default, so Element X can join them again on servers with sticky events.
+* Collapsed room sections stay collapsed after a reload.
+* The collapsed sidebar offers room sorting in its header menu.
+* The collapsed sidebar separates the space header from the room list, and its menu is named List space options inside a space.
+* Maths that contains backticks keeps its formatting when sent from the composer.
+* The copy link menu items now say whether they copy a Matrix link or an external link.
+* The room header shows the message search button on desktop again.
+* A tapped emoji card closes when you scroll or touch elsewhere.
+* Closing the formatting toolbar no longer throws it sideways into the message box while it slides away.
+* Deleting a forum thread says so: the menu reads Delete thread and the dialog names the thread it removes with its replies.
+* Hidden events no longer squeeze their text into a narrow column on small screens.
+* The iOS app icon no longer keeps a notification badge after its messages were read elsewhere.
+* On iPad a mouse wheel or trackpad scrolls in landscape, and the iOS share sheet fills the screen width again.
+* The restart button after an update relaunches the app on macOS again.
+* Reopening a room no longer fetches its member list again when older history arrives.
+* On phones, the Messages tab is marked current again on the rooms list.
+* On phones, text rooms in spaces show the call and unread Threads buttons in the room header again.
+* The threads, mentions, media, files and links tabs of the mobile room details scroll smoothly again.
+* On Android and iOS, call video no longer draws over the call controls or past the edge of the call.
+* The Android notification reply field says which profile the reply goes out as.
+* A zoomed PDF can be dragged to pan, every part of it can be scrolled to, and zooming keeps the point under the cursor in place.
+* Messages a server stripped because the room hides history from before you joined read as not available instead of deleted, and fold into the messages sent before you joined.
+* Pressing Enter in the reaction picker reacts with the emoji or emote whose shortcode you typed, like `sob` or `:sob:`, and sends the text otherwise.
+* The read receipts dialog and bottom sheets no longer show a second scrollbar that scrolls into empty space.
+* A deleted message keeps its View content button and read receipts on the same line as the deletion notice.
+* Screen readers announce the room details drawer by the room name.
+* The presence dot in a direct message room header is back to its normal size.
+* Calls find their server through the MatrixRTC transports endpoint only, as MSC4143 now specifies, and no longer read the obsolete `.well-known` call server entry.
+* Keeping the search index metrics open in settings no longer stalls message history indexing on the web.
+* The spoiler icon fits inside narrow images again.
+* Scrolling a room diagonally on Android no longer drags the room list open.
+* Closing a thread opened from the threads panel returns the sidebar to the members panel instead of closing it.
+* TikTok short links embed again, with the post they redirect to resolved by the embed service.
+* The Select button in the message toolbar selects the message again.
+* Voice messages in narrow timelines wrap their controls instead of pushing the timeline sideways.
+* The voice room chat and options buttons no longer overlap the room name in the narrow room list.
+* The welcome screen shows a code icon for View source instead of the GitHub logo.
+* A widget that changes while its permission prompt is open dismisses the prompt instead of keeping it for the old widget.
+
 ## 26.12.1 (2026-12-01)
 
 ### Fixes

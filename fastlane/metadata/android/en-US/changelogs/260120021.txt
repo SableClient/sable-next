@@ -1,0 +1,5 @@
+- Android can connect through an HTTP or SOCKS5 proxy with a username and password, set from the sign-in screen or Settings.
+- Calls show when another participant has deafened themselves, instead of only showing them as muted.
+- Add a compact embeds setting.
+- The desktop app can be switched to touch or mouse controls in Settings when it detects the wrong one.
+- Click "(edited)" on a message to open its version history on desktop.
