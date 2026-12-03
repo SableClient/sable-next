@@ -260,7 +260,10 @@ class MainActivity : TauriActivity() {
     val action = intent?.action ?: return
     if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return
 
-    val batchDir = File(File(dataDir, "share_inbox"), "${System.currentTimeMillis()}-${UUID.randomUUID()}")
+    val batchId = "${System.currentTimeMillis()}-${UUID.randomUUID()}"
+    val stagingRoot = File(dataDir, "share_staging")
+    stagingRoot.deleteRecursively()
+    val batchDir = File(stagingRoot, batchId)
     batchDir.mkdirs()
     val items = JSONArray()
 
@@ -296,6 +299,12 @@ class MainActivity : TauriActivity() {
           ?.let { (userId, roomId) -> put("target", JSONObject().put("userId", userId).put("roomId", roomId)) }
       }.toString()
     )
+    val inbox = File(dataDir, "share_inbox").apply { mkdirs() }
+    if (!batchDir.renameTo(File(inbox, batchId))) {
+      Log.w("ShareTarget", "could not publish share batch $batchId")
+      batchDir.deleteRecursively()
+      return
+    }
     mainWebView?.evaluateJavascript("window.dispatchEvent(new Event('sable:share-received'))", null)
   }
 
