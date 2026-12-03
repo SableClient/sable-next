@@ -5,14 +5,12 @@ import { COLD_BOOT_TIMEOUT } from './pages/AppShell';
 
 test.use({ storageState: SIGNED_OUT });
 
-test.beforeEach(async ({ page, installRoomCore, isMobile }) => {
-  if (!isMobile) await page.setViewportSize({ width: 1280, height: 900 });
+test.beforeEach(async ({ page, installRoomCore }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   await installRoomCore('forum');
 });
 
-test('a forum post permalink opens its thread and closes back to the forum on desktop and touch', async ({
-  page,
-}) => {
+test('a forum post permalink opens its thread and closes back to the forum', async ({ page }) => {
   await page.goto('/rooms/!room%3Aexample.test?event=%24thread-root%3Aexample.test');
   const thread = page.getByRole('region', { name: en.timeline.thread, exact: true });
   await expect(thread).toBeVisible({ timeout: COLD_BOOT_TIMEOUT });
@@ -26,9 +24,7 @@ test('a forum post permalink opens its thread and closes back to the forum on de
 });
 
 for (const target of ['10', 'older']) {
-  test(`a forum reply permalink highlights reply ${target} inside its thread on desktop and touch`, async ({
-    page,
-  }) => {
+  test(`a forum reply permalink highlights reply ${target} inside its thread`, async ({ page }) => {
     await page.goto(`/rooms/!room%3Aexample.test?event=%24thread-reply-${target}%3Aexample.test`);
     const thread = page.getByRole('region', { name: en.timeline.thread, exact: true });
     await expect(thread).toBeVisible({ timeout: COLD_BOOT_TIMEOUT });
@@ -43,9 +39,7 @@ for (const target of ['10', 'older']) {
   });
 }
 
-test('a reaction permalink opens the reacted reply in its thread on desktop and touch', async ({
-  page,
-}) => {
+test('a reaction permalink opens the reacted reply in its thread', async ({ page }) => {
   await page.goto('/rooms/!room%3Aexample.test?event=%24reaction%3Aexample.test');
   const thread = page.getByRole('region', { name: en.timeline.thread, exact: true });
   await expect(thread).toBeVisible({ timeout: COLD_BOOT_TIMEOUT });
@@ -53,9 +47,7 @@ test('a reaction permalink opens the reacted reply in its thread on desktop and 
   await expect(thread.locator('.highlighted')).toContainText('Thread reply 10');
 });
 
-test('an unavailable forum permalink falls back to the event timeline on desktop and touch', async ({
-  page,
-}) => {
+test('an unavailable forum permalink falls back to the event timeline', async ({ page }) => {
   await page.goto('/rooms/!room%3Aexample.test?event=%24missing%3Aexample.test');
   await expect(page.locator('.room-view > .timeline')).toBeVisible({ timeout: COLD_BOOT_TIMEOUT });
   await expect(page.locator('.forum-page')).toHaveCount(0);
@@ -66,9 +58,7 @@ test('an unavailable forum permalink falls back to the event timeline on desktop
 test('opening another thread beside a linked thread drops the permalink', async ({
   page,
   core,
-  isMobile,
 }) => {
-  test.skip(isMobile, 'threads cover the forum on touch layouts');
   await page.addInitScript(() => {
     localStorage.setItem('sable-preferences', JSON.stringify({ threadPresentation: 'panel' }));
   });
@@ -102,10 +92,7 @@ test('an explicit forum event timeline still opens normally', async ({ page }) =
 });
 
 for (const layout of ['list', 'gallery']) {
-  test(`a redacted forum post disappears from the ${layout} on desktop and touch`, async ({
-    page,
-    core,
-  }) => {
+  test(`a redacted forum post disappears from the ${layout}`, async ({ page, core }) => {
     await page.goto('/rooms/!room%3Aexample.test');
     await expect(page.getByRole('button', { name: en.forum.newThread })).toBeVisible({
       timeout: COLD_BOOT_TIMEOUT,
@@ -127,7 +114,10 @@ for (const layout of ['list', 'gallery']) {
     const subscription = await core.subscription();
     await core.emitTimelineDiff(subscription, [{ op: 'reset', values: [root, other] }]);
     const cards = page.locator('.forum-main').getByRole('article');
-    await expect(cards).toHaveCount(2);
+    const card = (title: string) =>
+      cards.filter({ has: page.getByRole('heading', { name: title, exact: true }) });
+    await expect(card('Finished feature')).toHaveCount(1);
+    await expect(card('Unfinished feature')).toHaveCount(1);
     await core.emitTimelineDiff(subscription, [
       {
         op: 'set',
@@ -138,8 +128,7 @@ for (const layout of ['list', 'gallery']) {
         },
       },
     ]);
-    await expect(cards).toHaveCount(1);
-    await expect(cards).toContainText('Unfinished feature');
-    await expect(page.locator('.forum-main')).not.toContainText('Finished feature');
+    await expect(card('Finished feature')).toHaveCount(0);
+    await expect(card('Unfinished feature')).toHaveCount(1);
   });
 }

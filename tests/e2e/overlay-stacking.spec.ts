@@ -35,7 +35,7 @@ test('a menu opened inside a dialog takes the top', async ({ page, app, installR
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   const nav = page.getByRole('navigation', { name: 'Settings sections' });
   await expect(nav).toBeVisible();
-  await nav.getByText('Appearance', { exact: true }).click();
+  await nav.getByText('Language & region', { exact: true }).click();
 
   const dialog = page.locator('.dialog-content-settings');
   await dialog.locator('[aria-haspopup="listbox"]').first().click();
@@ -44,6 +44,7 @@ test('a menu opened inside a dialog takes the top', async ({ page, app, installR
   await expect(menu).toBeVisible();
   expect(await layer(menu)).toBeGreaterThan(await layer(dialog));
   await menu.locator('.menu-item').first().click();
+  await expect(menu).toBeHidden();
 });
 
 test('the pin menu is portalled onto the overlay layer', async ({ page, app, installRoomCore }) => {

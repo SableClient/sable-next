@@ -26,7 +26,7 @@ test('lists rooms that named us, and opens one', async ({ page, app, admin, gues
   const row = inbox.getByRole('listitem').filter({ hasText: roomName });
   await expect(row).toBeVisible({ timeout: 15_000 });
 
-  await row.getByRole('link').click();
+  await row.getByRole('link', { name: roomName }).click();
   await expect(page).toHaveURL((url) => url.pathname.endsWith(encodeURIComponent(roomId)));
 });
 

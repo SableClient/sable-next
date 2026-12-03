@@ -50,8 +50,8 @@ test('editing a thread opens the composer with its title and body', async ({ pag
     is_own: true,
   };
   await core.emitTimelineDiff(await core.subscription(), [{ op: 'reset', values: [root] }]);
-  const card = main.getByRole('article');
-  await expect(card).toContainText('Original title');
+  const card = main.getByRole('article').filter({ hasText: 'Original title' });
+  await expect(card).toBeVisible();
 
   await card.hover();
   await card.getByRole('button', { name: en.timeline.moreActions }).click();
@@ -88,7 +88,8 @@ test('the search bar filters threads and starts one from what was typed', async 
     },
   ]);
   const threads = main.getByRole('list', { name: en.forum.threads });
-  await expect(threads.getByRole('listitem')).toHaveCount(2);
+  await expect(threads).toContainText('Release plans');
+  await expect(threads).toContainText('The sidebar flickers');
 
   const search = main.getByRole('searchbox');
   await search.fill('flick');

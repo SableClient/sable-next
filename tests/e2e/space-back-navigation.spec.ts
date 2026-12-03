@@ -102,9 +102,17 @@ test('mobile: Back closes dialogs before returning to the list', async ({ page }
   await expect(nav.getByRole('heading', { name: 'Alpha', exact: true })).toBeVisible();
   await shareRoomsAcrossSpaces(page);
   await nav.locator(`a.room-row[href="${general('Alpha')}"]`).click();
+  await page
+    .locator('.room-header')
+    .getByRole('button', { name: /^General/ })
+    .click();
   await page.getByRole('button', { name: 'More options', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Leave room', exact: true }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(2);
+
+  await page.goBack();
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'More options', exact: true })).toBeVisible();
 
   await page.goBack();
   await expect(page.getByRole('dialog')).toHaveCount(0);

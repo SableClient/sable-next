@@ -78,7 +78,11 @@ test('reaction history follows actual additions, frequency, removal, and reload'
   ]);
 
   await firstRow.locator('article.message').click({ button: 'right' });
-  await page.locator('.quick-strip').getByRole('button', { name: 'fire', exact: true }).click();
+  await page
+    .getByRole('menu')
+    .locator('.quick-strip')
+    .getByRole('button', { name: 'fire', exact: true })
+    .click();
   await expect.poll(async () => (await history(account))[0]?.total).toBe(3);
 
   const editor = page.locator('.composer [contenteditable="true"]').first();

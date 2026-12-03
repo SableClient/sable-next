@@ -21,17 +21,18 @@ for (const mobile of [false, true]) {
       const sidebar = page.locator('.sidebar');
       const heading = sidebar.locator('.room-nav-header h2');
       await expect(heading).toHaveText(title, { timeout: 30_000 });
+      if (
+        mobile &&
+        (await page.locator('#drawer-toggle').getAttribute('aria-pressed')) === 'false'
+      ) {
+        await page.getByRole('button', { name: new RegExp(`^${en.timeline.back}`) }).click();
+        await expect(page.locator('#drawer-toggle')).toHaveAttribute('aria-pressed', 'true');
+      }
       const rooms = sidebar.locator('.room-row');
       const names = await rooms.allTextContents();
       const selected = await sidebar
         .locator('.rail [aria-current="page"], .room-nav [aria-current="page"]')
         .evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-      if (
-        mobile &&
-        (await page.locator('#drawer-toggle').getAttribute('aria-pressed')) === 'false'
-      ) {
-        await page.getByRole('button', { name: en.timeline.back, exact: true }).click();
-      }
       await sidebar.locator('a[href="/inbox"]').click();
       await expect(page).toHaveURL(/\/inbox$/);
       await expect(

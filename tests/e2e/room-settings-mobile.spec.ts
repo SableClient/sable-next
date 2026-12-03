@@ -16,6 +16,10 @@ const SECTIONS = [
 ];
 
 async function openSettings(page: Page) {
+  await page
+    .locator('.room-header')
+    .getByRole('button', { name: /^General/ })
+    .click();
   await page.getByRole('button', { name: 'More options' }).click();
   const menu = page.getByRole('dialog', { name: 'More options' });
   await expect(menu).toBeVisible();
@@ -36,6 +40,10 @@ test('mobile: the room menu hands the settings dialog its back entry', async ({
   const settings = await openSettings(page);
   await quietFor(page, NEGATIVE_SETTLE_MS);
   await expect(settings).toBeVisible();
+
+  await page.goBack();
+  await expect(settings).toBeHidden();
+  await expect(page.getByRole('button', { name: 'More options' })).toBeVisible();
 });
 
 test('mobile: no room settings section is wider than the screen', async ({

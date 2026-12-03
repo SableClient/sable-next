@@ -5,7 +5,11 @@ import { expect, test as base } from './fixtures/test';
 import { COLD_BOOT_TIMEOUT } from './pages/AppShell';
 
 const test = base.extend({
-  storageState: ({ workerSearchCorpus }, use) => use(workerSearchCorpus.statePath),
+  context: ({ workerSearchCorpus }, use) => use(workerSearchCorpus.context),
+  page: async ({ page }, use) => {
+    await use(page);
+    await page.close();
+  },
 });
 
 const SEARCH_FIELD = en.common.searchMessages;
@@ -69,7 +73,6 @@ test('the room header search button opens a search panel scoped to that room', a
   await searchField(page).fill('message');
   await expect(panel.locator('.hit-row').first()).toBeVisible(INDEXED);
   expect(page.url()).toBe(roomUrl);
-  await page.screenshot({ path: '/tmp/room-search-panel.png' });
 
   await panel.getByRole('button', { name: en.search.close }).click();
   await expect(panel).toHaveCount(0);
@@ -166,18 +169,20 @@ test('sorting by oldest puts the first message first', async ({ page }) => {
   await expect(page.locator('.hit-row').first()).toContainText('General message 1', INDEXED);
 });
 
-test('the search shortcut in a room scopes the search to it', async ({
+test('the search shortcut in a room opens a search panel scoped to it', async ({
   page,
   app,
   searchCorpus,
 }) => {
   await app.openRoom(searchCorpus.generalId);
 
+  const roomUrl = page.url();
   await page.keyboard.press('ControlOrMeta+f');
 
-  await expect(page).toHaveURL(/\/search\?q=/);
-  await expect(chips(page)).toHaveText(/in:\s*General/);
+  const panel = page.getByRole('complementary', { name: en.common.searchMessages });
+  await expect(chips(panel)).toHaveText(/in:\s*General/);
   await expect(searchField(page)).toBeFocused();
+  expect(page.url()).toBe(roomUrl);
 });
 
 test('a submitted search is offered again from an empty field', async ({ page }) => {
@@ -207,7 +212,7 @@ test('a query with no matches says so instead of staying blank', async ({ page }
 
   await searchField(page).fill('zzzznothingmatches');
 
-  await expect(page.locator('.announcement')).toHaveText(
+  await expect(page.getByRole('main').getByRole('status')).toHaveText(
     /^(No messages matched|Nothing found yet)\./
   );
   await expect(page.locator('.empty')).toBeVisible();
@@ -260,7 +265,7 @@ test('an unknown from: yields nothing rather than every message', async ({ page 
 
   await searchField(page).fill('message from:nobody');
 
-  await expect(page.locator('.announcement')).toHaveText(
+  await expect(page.getByRole('main').getByRole('status')).toHaveText(
     /^(No messages matched|Nothing found yet)\./
   );
   await expect(page.getByText(/No match for from:nobody/)).toBeVisible();
@@ -317,7 +322,7 @@ test('zero results are announced and offer a way out', async ({ page, searchCorp
 
   await searchField(page).fill(`zzznothing in:${searchCorpus.generalId}`);
 
-  await expect(page.locator('.announcement')).toHaveText(
+  await expect(page.getByRole('main').getByRole('status')).toHaveText(
     /^(No messages matched|Nothing found yet)\./
   );
   await expect(page.getByText(/Remove a filter/)).toBeVisible();

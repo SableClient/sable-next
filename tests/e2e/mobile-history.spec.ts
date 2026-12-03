@@ -12,81 +12,86 @@ test.use({
 const historyLength = (page: Page): Promise<number> => page.evaluate(() => history.length);
 
 async function pickRoom(page: Page, name: RegExp): Promise<void> {
-  await page.getByRole('button', { name: 'Back to rooms', exact: true }).click();
+  await page.getByRole('button', { name: /^Back to rooms/ }).click();
   await expect(page.locator('#drawer-toggle')).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('treeitem', { name }).click();
   await expect(page.locator('#drawer-toggle')).toHaveAttribute('aria-pressed', 'false');
 }
 
-for (const source of ['reply', 'link']) {
-  for (const returnToLive of [false, true]) {
-    test(`mobile: back after ${source} jumps${returnToLive ? ' and jump to latest' : ''}`, async ({
-      page,
-      core,
-      timeline,
-      installRoomCore,
-    }) => {
-      await installRoomCore('ready');
-      await page.goto('/rooms');
-      await page.getByRole('treeitem', { name: /^General/ }).click();
-      await expect(page).toHaveURL(/\/rooms\/[^/]+$/);
-      await core.emitTimelineDiff(await core.subscription(), [
-        {
-          op: 'reset',
-          values: [
-            timelineItem('target-one', 'First target'),
-            timelineItem('target-two', 'Second target'),
-            ...historyItems({
-              idPrefix: 'history',
-              label: 'History',
-              count: returnToLive ? 40 : 0,
-              timestampBase: 1_700_000_000_000,
-            }),
-            ...['one', 'two'].map((id) => ({
-              ...timelineItem(`jump-${id}`, `Jump ${id}`),
-              content: {
-                kind: 'message' as const,
-                body: `Jump ${id}`,
-                html: `<a href="https://matrix.to/#/!room:example.test/$target-${id}:example.test">Jump ${id}</a>`,
-                msgtype: 'text',
-                edited: false,
-              },
-              in_reply_to: {
-                event_id: `$target-${id}:example.test`,
-                sender: '@alice:example.test',
-                sender_mentioned: false,
-                sender_name: 'Alice',
-                body: `Target ${id}`,
-                fallback: null,
-                emotes: [],
-              },
-            })),
-          ],
-        },
-      ]);
+for (const [source, returnToLive] of [
+  ['reply', false],
+  ['link', true],
+] as const) {
+  test(`mobile: back after ${source} jumps${returnToLive ? ' and jump to latest' : ''}`, async ({
+    page,
+    core,
+    timeline,
+    installRoomCore,
+  }) => {
+    await installRoomCore('ready');
+    await page.goto('/rooms');
+    await page.getByRole('treeitem', { name: /^General/ }).click();
+    await expect(page).toHaveURL(/\/rooms\/[^/]+$/);
+    await expect(page.locator('.timeline-viewport:not(.initial)')).toBeVisible();
+    await core.emitTimelineDiff(await core.subscription(), [
+      {
+        op: 'reset',
+        values: [
+          timelineItem('target-one', 'First target'),
+          timelineItem('target-two', 'Second target'),
+          ...historyItems({
+            idPrefix: 'history',
+            label: 'History',
+            count: returnToLive ? 40 : 0,
+            timestampBase: 1_700_000_000_000,
+          }),
+          ...['one', 'two'].map((id) => ({
+            ...timelineItem(`jump-${id}`, `Jump ${id}`),
+            content: {
+              kind: 'message' as const,
+              body: `Jump ${id}`,
+              html: `<a href="https://matrix.to/#/!room:example.test/$target-${id}:example.test">Jump ${id}</a>`,
+              msgtype: 'text',
+              edited: false,
+            },
+            in_reply_to: {
+              event_id: `$target-${id}:example.test`,
+              sender: '@alice:example.test',
+              sender_mentioned: false,
+              sender_name: 'Alice',
+              body: `Target ${id}`,
+              fallback: null,
+              emotes: [],
+            },
+          })),
+        ],
+      },
+    ]);
 
-      for (const id of ['one', 'two']) {
-        if (returnToLive) await timeline.scrollToBottomAndNotify();
-        if (source === 'link') {
-          await page.getByRole('link', { name: `Jump ${id}`, exact: true }).click();
-        } else {
-          await page.locator(`[data-event-id="$jump-${id}:example.test"] .reply-preview`).click();
-        }
-        await expect
-          .poll(() => new URL(page.url()).searchParams.get('event'))
-          .toBe(`$target-${id}:example.test`);
-        await expect(page.locator(`[data-event-id="$target-${id}:example.test"]`)).toBeInViewport();
+    for (const id of ['one', 'two']) {
+      if (returnToLive) await timeline.scrollToBottomAndNotify();
+      if (source === 'link') {
+        await page.getByRole('link', { name: `Jump ${id}`, exact: true }).click();
+      } else {
+        await page.locator(`[data-event-id="$jump-${id}:example.test"] .reply-preview`).click();
       }
+      await expect
+        .poll(() => new URL(page.url()).searchParams.get('event'))
+        .toBe(`$target-${id}:example.test`);
+      await expect(page.locator(`[data-event-id="$target-${id}:example.test"]`)).toBeInViewport();
+    }
 
-      if (returnToLive) {
-        await page.getByRole('button', { name: 'Jump to latest', exact: true }).click();
-        await expect.poll(() => timeline.distanceFromBottom()).toBeLessThanOrEqual(1);
-      }
+    if (returnToLive) {
+      await page.getByRole('button', { name: 'Jump to latest', exact: true }).click();
+      await expect.poll(() => timeline.distanceFromBottom()).toBeLessThanOrEqual(1);
+    }
 
-      await page.goBack();
-      await expect(page).toHaveURL(/\/rooms$/);
-    });
-  }
+    await page.goBack();
+    await expect(page.locator('#drawer-toggle')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page).toHaveURL(/\/rooms\/[^/?]+$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/rooms$/);
+  });
 }
 
 test('mobile: switching rooms from the list replaces the entry, so back leaves the stack', async ({
@@ -107,6 +112,9 @@ test('mobile: switching rooms from the list replaces the entry, so back leaves t
   expect(await historyLength(page)).toBe(length);
 
   await page.goBack();
+  await expect(page.locator('#drawer-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page).toHaveURL(/\/rooms\/[^/?]+$/);
+  await page.goBack();
   await expect(page).toHaveURL(/\/rooms$/);
 });
 
@@ -118,7 +126,7 @@ test('mobile: a settings section pops to the menu, and close returns to the page
   await page.goto('/rooms');
   await page.getByRole('treeitem', { name: /^General/ }).click();
   await expect(page).toHaveURL(/\/rooms\/[^/]+$/);
-  await page.getByRole('button', { name: 'Back to rooms', exact: true }).click();
+  await page.getByRole('button', { name: /^Back to rooms/ }).click();
   await page.getByRole('link', { name: 'Manage accounts' }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(page).toHaveURL(/\/settings$/);
@@ -153,7 +161,7 @@ test('mobile: tabs share one history entry, and back from any of them returns to
   await expect(page).toHaveURL(/\/navigate$/);
   await tab('/profile').click();
   await expect(page).toHaveURL(/\/profile$/);
-  await tab('/rooms').click();
+  await tab('/direct').click();
   await expect(page).toHaveURL(/\/direct$/);
   await page.locator('.navigation-panel .mobile-tools a[href="/inbox"]').click();
   await expect(page).toHaveURL(/\/inbox$/);

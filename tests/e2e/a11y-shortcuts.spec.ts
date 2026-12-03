@@ -1,8 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { expect, test, SIGNED_OUT } from './fixtures/test';
-
-test.use({ storageState: SIGNED_OUT });
+import { expect, test } from './fixtures/test';
 
 const REGIONS = {
   spaces: '[data-focus-region="spaces"]',
@@ -17,9 +15,8 @@ async function expectFocusIn(page: Page, name: keyof typeof REGIONS): Promise<vo
   await expect(page.locator(`${selector}:has(:focus), ${selector}:focus`)).toHaveCount(1);
 }
 
-test.beforeEach(async ({ app, page, scratchRoom, signIn }) => {
+test.beforeEach(async ({ app, page, scratchRoom }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await signIn();
   await app.openRoom(scratchRoom.roomId);
   await expect(app.composer).toBeVisible({ timeout: 30_000 });
 });
@@ -73,25 +70,31 @@ test('F6 and Shift+F6 cycle the regions and wrap', async ({ app, page }) => {
   await expect(app.composer).toBeFocused();
 });
 
-test('clicking a room in the list focuses its message field', async ({ app, homeserver, page }) => {
-  const room = app.roomLink('Timeline fixture');
-  await room.click();
-  await expect(page).toHaveURL(new RegExp(encodeURIComponent(homeserver.timelineRoomId)));
+test('clicking a room in the list focuses its message field', async ({ admin, app, page }) => {
+  const name = `Other ${String(Date.now())}`;
+  const roomId = await admin.createRoom({ name });
+  await admin.sendMessage(roomId, 'Other room opened');
+  await app.roomLink(name).click();
+  await expect(page).toHaveURL(new RegExp(encodeURIComponent(roomId)));
   await expect(app.composer).toBeFocused();
 });
 
 test('opening a room from the command palette focuses its heading', async ({
+  admin,
   app,
-  homeserver,
   page,
 }) => {
+  const name = `Other ${String(Date.now())}`;
+  const roomId = await admin.createRoom({ name });
+  await admin.sendMessage(roomId, 'Other room opened');
+  await expect(app.roomLink(name)).toBeVisible({ timeout: 15_000 });
   await page.keyboard.press('ControlOrMeta+k');
   const dialog = page.getByRole('dialog', { name: 'Jump to room' });
-  await dialog.getByRole('combobox').fill('Timeline fixture');
+  await dialog.getByRole('combobox').fill(name);
   await page.keyboard.press('Enter');
 
-  await expect(page).toHaveURL(new RegExp(encodeURIComponent(homeserver.timelineRoomId)));
-  await expect(app.roomHeading('Timeline fixture')).toBeFocused();
+  await expect(page).toHaveURL(new RegExp(encodeURIComponent(roomId)));
+  await expect(app.roomHeading(name)).toBeFocused();
 });
 
 test('the profile editor tabs move and select with the arrow keys', async ({ page }) => {

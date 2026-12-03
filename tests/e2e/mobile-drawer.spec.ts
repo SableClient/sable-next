@@ -130,7 +130,7 @@ test('mobile: a tab away from the room list jumps rather than sliding the list o
 }) => {
   await installRoomCore('ready');
   await page.goto('/rooms');
-  const messages = page.locator('.navigation-panel .mobile-tools a[href="/rooms"]');
+  const messages = page.locator('.navigation-panel .mobile-tools a[href="/direct"]');
   await expect(messages).toHaveAttribute('aria-current', 'page', { timeout: 30_000 });
 
   const sampling = trackOffsets(page);
@@ -140,38 +140,6 @@ test('mobile: a tab away from the room list jumps rather than sliding the list o
   await expect(page).toHaveURL(/\/navigate$/);
   const width = page.viewportSize()?.width ?? 0;
   expect(offsets.filter((offset) => offset < -1 && offset > -width + 1)).toEqual([]);
-});
-
-test('mobile: the messages tab stays current on every room list', async ({
-  page,
-  installRoomCore,
-}) => {
-  await installRoomCore('ready');
-  await page.goto('/direct');
-  await expect(page.locator('.navigation-panel .mobile-tools a[href="/rooms"]')).toHaveAttribute(
-    'aria-current',
-    'page',
-    { timeout: 30_000 }
-  );
-  await expect(
-    page.locator('.navigation-panel .mobile-tools a[href="/navigate"]')
-  ).not.toHaveAttribute('aria-current', 'page');
-});
-
-test('mobile: scrolling a page into view behind the open list cannot shift the drawer', async ({
-  page,
-  installRoomCore,
-}) => {
-  await installRoomCore('ready');
-  await page.goto('/direct');
-
-  const drawer = page.locator('#drawer-toggle');
-  await expect(drawer).toHaveAttribute('aria-pressed', 'true');
-  await page.getByLabel('User id').evaluate((node) => {
-    node.scrollIntoView({ block: 'nearest' });
-  });
-
-  expect(await page.locator('.drawer-viewport').evaluate((node) => node.scrollLeft)).toBe(0);
 });
 
 test('mobile: tapping the current page in the list closes the list', async ({

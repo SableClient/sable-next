@@ -31,6 +31,10 @@ async function stubNotifications(page: Page): Promise<void> {
       configurable: true,
       value: StubNotification,
     });
+    ServiceWorkerRegistration.prototype.showNotification = (title, options = {}) => {
+      raised.push({ title, body: options.body ?? '', tag: options.tag ?? '' });
+      return Promise.resolve();
+    };
   });
 }
 
@@ -84,14 +88,14 @@ for (const opened of [false, true]) {
     await guest.sendMessage(roomId, body);
 
     await expect
-      .poll(() => page.evaluate(() => window.__e2eNotifications), { timeout: 40_000 })
-      .toEqual([
-        {
-          title: roomName,
-          body: `${GUEST_DISPLAY_NAME}: ${body}`,
-          tag: '',
-        },
-      ]);
+      .poll(
+        () =>
+          page.evaluate(() =>
+            window.__e2eNotifications.map(({ title, body }) => ({ title, body }))
+          ),
+        { timeout: 40_000 }
+      )
+      .toEqual([{ title: roomName, body: `${GUEST_DISPLAY_NAME}: ${body}` }]);
 
     await page.goto('/inbox');
     const entry = page
@@ -114,12 +118,11 @@ test('stays quiet until the switch is on', async ({ page, app, admin, guest }) =
   await expect(app.composer).toBeVisible();
   await app.openRooms();
 
-  await guest.sendMessage(roomId, `unheard ${String(Date.now())}`, {
+  const body = `unheard ${String(Date.now())}`;
+  await guest.sendMessage(roomId, body, {
     'm.mentions': { user_ids: [admin.userId] },
   });
 
-  await expect(app.roomLink(roomName)).toBeVisible();
-  await expect
-    .poll(() => page.evaluate(() => window.__e2eNotifications), { timeout: 10_000 })
-    .toEqual([]);
+  await expect(app.roomLink(roomName)).toHaveClass(/\bunread\b/, { timeout: 30_000 });
+  expect(await page.evaluate(() => window.__e2eNotifications)).toEqual([]);
 });

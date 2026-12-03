@@ -71,7 +71,7 @@ test('a forum topic can be deleted from its list', async ({ page, admin }) => {
   await expect(thread).toBeVisible({ timeout: 30_000 });
   await thread.hover();
   await thread.getByRole('button', { name: 'More actions' }).click();
-  await page.getByRole('menuitem', { name: 'Delete message' }).click();
+  await page.getByRole('menuitem', { name: en.forum.deleteThread }).click();
   await page.getByRole('dialog').getByRole('button', { name: en.forum.deleteThread }).click();
 
   await expect(thread).toHaveCount(0, { timeout: 30_000 });

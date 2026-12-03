@@ -267,7 +267,7 @@ test('an ordinary portrait keeps its shape on mobile', async ({
   expect(box.sideways).toBe(0);
 });
 
-test('a gallery in a bubble stacks its items on mobile', async ({
+test('a gallery in a bubble sets two pictures side by side within its row on mobile', async ({
   page,
   app,
   timeline,
@@ -323,11 +323,15 @@ test('a gallery in a bubble stacks its items on mobile', async ({
   expect(box.width).toBeLessThanOrEqual(box.row);
   expect(box.sideways).toBe(0);
 
-  const cells = await page
-    .locator('.timeline-viewport .gallery .cell')
-    .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().left));
+  const cells = await page.locator('.timeline-viewport .gallery .cell').evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const { left, right, top } = node.getBoundingClientRect();
+      return { left, right, top };
+    })
+  );
   expect(cells).toHaveLength(2);
-  expect(cells[1]).toBeCloseTo(cells[0] ?? 0, 0);
+  expect(cells[1]?.top).toBeCloseTo(cells[0]?.top ?? 0, 0);
+  expect(cells[1]?.left ?? 0).toBeGreaterThanOrEqual(cells[0]?.right ?? Infinity);
 });
 
 test('a gallery keeps two columns on desktop', async ({
@@ -459,7 +463,7 @@ test('a pdf in a gallery opens in the viewer', async ({
   await page.getByRole('button', { name: 'Open report.pdf' }).click();
 
   const viewer = page.getByRole('dialog');
-  await expect(viewer.locator('.pdf-canvas-frame')).toBeVisible();
+  await expect(viewer.getByRole('img', { name: 'report.pdf, page 1 of 1' })).toBeVisible();
   await expect(viewer.locator('.pdf-error')).toHaveCount(0);
 });
 

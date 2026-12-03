@@ -122,6 +122,41 @@ test('navigation restores focus only after a router reset', async () => {
   await expect.element(outside).toHaveFocus();
 });
 
+test('a swipe toward a step that cannot be reached yet does not move the rail', async () => {
+  await page.viewport(390, 844);
+  const screen = await render(AuthRailHarness, { locked: true });
+  const rail = screen.container.querySelector<HTMLElement>('.rail');
+  const card = screen.container.querySelector<HTMLElement>('.auth-card.active');
+  if (!rail || !card) throw new Error('the rail is not rendered');
+  await expect
+    .poll(() =>
+      Math.round(rail.scrollLeft - (card.offsetLeft - (rail.clientWidth - card.offsetWidth) / 2))
+    )
+    .toBe(0);
+  const before = rail.scrollLeft;
+  const box = card.getBoundingClientRect();
+  const touch = (x: number) =>
+    new Touch({ identifier: 1, target: card, clientX: x, clientY: box.top + 40 });
+  const start = box.left + box.width / 2;
+  card.dispatchEvent(
+    new TouchEvent('touchstart', { touches: [touch(start)], bubbles: true, cancelable: true })
+  );
+  let furthest = 0;
+  for (let step = 1; step <= 10; step += 1) {
+    card.dispatchEvent(
+      new TouchEvent('touchmove', {
+        touches: [touch(start - step * 20)],
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    furthest = Math.max(furthest, Math.abs(rail.scrollLeft - before));
+  }
+  card.dispatchEvent(new TouchEvent('touchend', { touches: [], bubbles: true }));
+  expect(furthest).toBe(0);
+});
+
 function activeCard(shell: HTMLElement): DOMRect {
   const card = shell.querySelector('.auth-card.active');
   if (!card) throw new Error('.auth-card.active is not rendered');

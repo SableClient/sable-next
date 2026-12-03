@@ -4,7 +4,11 @@
   import AuthRail from './AuthRail.svelte';
   import AuthStageCard from './AuthStageCard.svelte';
 
-  let { activeIndex = 0, booting = false }: { activeIndex?: number; booting?: boolean } = $props();
+  let {
+    activeIndex = 0,
+    booting = false,
+    locked = false,
+  }: { activeIndex?: number; booting?: boolean; locked?: boolean } = $props();
 </script>
 
 <IconContext values={{ 'aria-hidden': true }}>
@@ -13,7 +17,7 @@
       {activeIndex}
       total={2}
       canBack={activeIndex > 0}
-      canForward={activeIndex === 0}
+      canForward={!locked && activeIndex === 0}
       onBack={() => (activeIndex = 0)}
       onForward={() => (activeIndex = 1)}
     >

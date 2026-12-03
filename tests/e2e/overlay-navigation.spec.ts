@@ -23,6 +23,7 @@ test('leaving the room while a thread is open lands on the other section', async
             num_replies: 3,
             latest_body: 'a reply',
             latest_sender: '@bob:example.test',
+            latest_emotes: [],
           },
         },
       ],

@@ -1,11 +1,9 @@
 import type { BrowserContext, Page } from '@playwright/test';
 
 import { expect, test, SIGNED_OUT } from './fixtures/test';
-import { LOGIN_PASSWORD, LOGIN_USERNAME } from './fixtures/loginAccount';
+import { LOGIN_PASSWORD } from './fixtures/loginAccount';
 import { AppShell } from './pages/AppShell';
 import { AuthFlow } from './pages/AuthFlow';
-
-test.use({ storageState: SIGNED_OUT });
 
 async function syncing(context: BrowserContext): Promise<void> {
   await context.addInitScript(() => {
@@ -16,11 +14,11 @@ async function syncing(context: BrowserContext): Promise<void> {
   });
 }
 
-async function signInOn(page: Page, homeserver: string): Promise<void> {
+async function signInOn(page: Page, homeserver: string, username: string): Promise<void> {
   const auth = new AuthFlow(page);
   await auth.open(homeserver);
   await auth.revealPasswordLogin();
-  await auth.signInWithPassword(LOGIN_USERNAME, LOGIN_PASSWORD);
+  await auth.signInWithPassword(username, LOGIN_PASSWORD);
   await auth.finishSetup();
 }
 
@@ -30,17 +28,16 @@ test('an unsent draft reaches another signed-in device', async ({
   app,
   homeserver,
   scratchRoom,
-  signIn,
+  workerAccount,
 }) => {
   test.setTimeout(120_000);
   await syncing(page.context());
-  await signIn();
   await app.openRoom(scratchRoom.roomId);
 
   const other = await browser.newContext({ storageState: SIGNED_OUT });
   await syncing(other);
   const otherPage = await other.newPage();
-  await signInOn(otherPage, homeserver.baseUrl);
+  await signInOn(otherPage, homeserver.baseUrl, workerAccount.username);
   const otherApp = new AppShell(otherPage);
   await otherApp.openRoom(scratchRoom.roomId);
 

@@ -33,10 +33,13 @@ test.describe('mobile picker', () => {
       test.skip(browserName !== 'chromium');
       await page.route('**/config.json', (route) =>
         route.fulfill({
-          json: { gifs: { provider: 'tenor', tenorApiKey: 'test', proxyUrl: 'gifs.example.test' } },
+          json: {
+            gifs: { provider: 'tenor', tenorApiKey: 'test', proxyUrl: 'gifs.example.test' },
+            embeds: { serviceUrl: 'https://embeds.example.test' },
+          },
         })
       );
-      await page.route(/tenor|gifs\.sable\.moe|giphy|klipy/, (route) =>
+      await page.route(/tenor|gifs\.sable\.moe|giphy|klipy|embeds\.example\.test/, (route) =>
         route.fulfill({ json: { results: [], data: [] } })
       );
       await installRoomCore('ready');

@@ -35,37 +35,37 @@ test('the core stays within its IndexedDB and latency budget', async ({
   app,
   page,
   browser,
-  bootstrap,
+  freshLogin,
   guest,
-  scratchRoom,
-  signIn,
 }, testInfo) => {
   test.setTimeout(180_000);
-  const space = await bootstrap.createRoom({ name: 'Perf space', isSpace: true });
-  const server = bootstrap.userId.split(':').slice(1).join(':');
-  await bootstrap.addSpaceChild(space, scratchRoom.roomId);
-  await bootstrap.sendStateEvent(scratchRoom.roomId, 'm.space.parent', space, {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const account = await freshLogin();
+  const roomId = await account.createRoom({ name: 'Perf room' });
+  await account.sendMessage(roomId, 'Perf room opened');
+  const space = await account.createRoom({ name: 'Perf space', isSpace: true });
+  const server = account.userId.split(':').slice(1).join(':');
+  await account.addSpaceChild(space, roomId);
+  await account.sendStateEvent(roomId, 'm.space.parent', space, {
     via: [server],
     canonical: true,
   });
-  await bootstrap.invite(scratchRoom.roomId, guest.userId);
-  await guest.join(scratchRoom.roomId);
+  await account.invite(roomId, guest.userId);
+  await guest.join(roomId);
 
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await signIn();
-  await app.openRoom(scratchRoom.roomId);
+  await app.openRoom(roomId);
   await expect(app.composer).toBeVisible({ timeout: 30_000 });
 
   for (let index = 0; index < CHURN_MESSAGES; index += 1) {
-    await guest.sendMessage(scratchRoom.roomId, `@${bootstrap.userId} ping ${String(index)}`, {
-      'm.mentions': { user_ids: [bootstrap.userId] },
+    await guest.sendMessage(roomId, `@${account.userId} ping ${String(index)}`, {
+      'm.mentions': { user_ids: [account.userId] },
     });
   }
   await expect(page.getByRole('feed').getByText(`ping ${String(CHURN_MESSAGES - 1)}`)).toBeVisible({
     timeout: 30_000,
   });
   const beforeRename = await readCorePerf(browser);
-  await guest.sendStateEvent(scratchRoom.roomId, 'm.room.member', guest.userId, {
+  await guest.sendStateEvent(roomId, 'm.room.member', guest.userId, {
     membership: 'join',
     displayname: 'Renamed guest',
   });

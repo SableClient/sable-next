@@ -1,6 +1,4 @@
-import { expect, test, SIGNED_OUT } from './fixtures/test';
-
-test.use({ storageState: SIGNED_OUT });
+import { expect, test } from './fixtures/test';
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -10,9 +8,7 @@ test('sends a message with Enter and keeps the timeline at latest', async ({
   app,
   timeline,
   scratchRoom,
-  signIn,
 }) => {
-  await signIn();
   await app.openRoom(scratchRoom.roomId);
   await expect(app.roomHeading(scratchRoom.name)).toBeVisible();
 
@@ -25,8 +21,7 @@ test('sends a message with Enter and keeps the timeline at latest', async ({
   await expect(app.composer).toHaveText('');
 });
 
-test('sends a message with the send button', async ({ app, timeline, scratchRoom, signIn }) => {
-  await signIn();
+test('sends a message with the send button', async ({ app, timeline, scratchRoom }) => {
   await app.openRoom(scratchRoom.roomId);
   await expect(app.roomHeading(scratchRoom.name)).toBeVisible();
 
@@ -39,14 +34,7 @@ test('sends a message with the send button', async ({ app, timeline, scratchRoom
   await timeline.expectMessageSettled(body);
 });
 
-test('keeps a sent message after a reload', async ({
-  page,
-  app,
-  timeline,
-  scratchRoom,
-  signIn,
-}) => {
-  await signIn();
+test('keeps a sent message after a reload', async ({ page, app, timeline, scratchRoom }) => {
   await app.openRoom(scratchRoom.roomId);
   await expect(app.roomHeading(scratchRoom.name)).toBeVisible();
 
@@ -60,8 +48,7 @@ test('keeps a sent message after a reload', async ({
   await timeline.expectMessageSettled(body);
 });
 
-test('does not send an empty message', async ({ app, timeline, scratchRoom, signIn }) => {
-  await signIn();
+test('does not send an empty message', async ({ app, timeline, scratchRoom }) => {
   await app.openRoom(scratchRoom.roomId);
   await expect(app.roomHeading(scratchRoom.name)).toBeVisible();
   const body = `Only message ${String(Date.now())}`;

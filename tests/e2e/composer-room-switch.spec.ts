@@ -1,6 +1,4 @@
-import { expect, test, SIGNED_OUT } from './fixtures/test';
-
-test.use({ storageState: SIGNED_OUT });
+import { expect, test } from './fixtures/test';
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -8,15 +6,13 @@ test.beforeEach(async ({ page }) => {
 
 test('the composer keeps one draft per room across an in-app switch', async ({
   app,
-  bootstrap,
+  admin,
   scratchRoom,
-  signIn,
 }) => {
   const otherName = `Elsewhere ${String(Date.now())}`;
-  const otherId = await bootstrap.createRoom({ name: otherName });
-  await bootstrap.sendMessage(otherId, 'Other room opened');
+  const otherId = await admin.createRoom({ name: otherName });
+  await admin.sendMessage(otherId, 'Other room opened');
 
-  await signIn();
   await app.openRoom(scratchRoom.roomId);
   await app.composer.fill('draft in first');
 
@@ -34,15 +30,13 @@ test('the composer keeps one draft per room across an in-app switch', async ({
 
 test('undo after a room switch does not bring back the previous room text', async ({
   app,
-  bootstrap,
+  admin,
   scratchRoom,
-  signIn,
 }) => {
   const otherName = `Elsewhere ${String(Date.now())}`;
-  const otherId = await bootstrap.createRoom({ name: otherName });
-  await bootstrap.sendMessage(otherId, 'Other room opened');
+  const otherId = await admin.createRoom({ name: otherName });
+  await admin.sendMessage(otherId, 'Other room opened');
 
-  await signIn();
   await app.openRoom(scratchRoom.roomId);
   await app.composer.fill('only in first');
 

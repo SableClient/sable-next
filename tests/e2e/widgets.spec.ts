@@ -1,3 +1,4 @@
+import en from '../../src/locales/en.json' with { type: 'json' };
 import { expect, test } from './fixtures/test';
 
 const WIDGET_URL =
@@ -27,7 +28,7 @@ test('a widget renders in a sandboxed iframe with the room and user substituted'
   await expect(frame).toBeVisible();
   await expect(frame).toHaveAttribute(
     'sandbox',
-    'allow-forms allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-presentation allow-same-origin allow-scripts allow-downloads'
+    'allow-forms allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-presentation allow-same-origin allow-scripts allow-downloads allow-modals'
   );
 
   const url = new URL((await frame.getAttribute('src')) ?? '');
@@ -80,7 +81,7 @@ test('removing a widget with permission takes it out of the room state', async (
     .getByRole('button', { name: 'Remove Dashboard' })
     .click();
 
-  await expect(page.locator('.widgets-empty')).toBeVisible();
+  await expect(page.getByText(en.widgets.empty)).toBeVisible();
 
   await expect
     .poll(() =>

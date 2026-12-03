@@ -4,13 +4,22 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { createCipheriv, createHash, randomBytes } from 'node:crypto';
-import { expect, test, SIGNED_OUT } from './fixtures/test';
+import { expect, test as base, SIGNED_OUT } from './fixtures/test';
 import { LOGIN_PASSWORD, LOGIN_USERNAME } from './fixtures/loginAccount';
 import { homeserverStatePath } from './fixtures/runtime';
 import { AppShell } from './pages/AppShell';
 import { RoomTimeline } from './pages/RoomTimeline';
 import { AuthFlow } from './pages/AuthFlow';
 import { registerUser } from './fixtures/continuwuity';
+
+const test = base.extend({
+  scratchRoom: async ({ bootstrap }, use, testInfo) => {
+    const name = `Scratch ${String(testInfo.parallelIndex)} ${testInfo.testId}`;
+    const roomId = await bootstrap.createRoom({ name });
+    await bootstrap.sendMessage(roomId, 'Scratch room opened');
+    await use({ roomId, name });
+  },
+});
 
 test.use({ storageState: SIGNED_OUT });
 

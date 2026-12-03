@@ -156,10 +156,10 @@ test('back closes an overlay before it leaves the room', async ({
   await signIn();
   await app.openRoom(homeserver.timelineRoomId);
 
-  await page.getByRole('button', { name: 'More options' }).click();
-  const menu = page.getByRole('dialog', { name: 'More options' });
-  await menu.getByRole('menuitem', { name: 'Members' }).click();
-  await expect(menu).toBeHidden();
+  await page
+    .locator('.room-header')
+    .getByRole('button', { name: new RegExp(`^${TIMELINE_ROOM_NAME}`) })
+    .click();
   const drawer = page.getByRole('dialog');
   await expect(drawer).toBeVisible();
 

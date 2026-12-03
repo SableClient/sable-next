@@ -58,6 +58,7 @@ test('the thread screen keeps the timeline and the composer inside the viewport'
             num_replies: 3,
             latest_body: 'a reply',
             latest_sender: '@bob:example.test',
+            latest_emotes: [],
           },
         },
       ],
@@ -109,6 +110,7 @@ test('the formatting toolbar keeps the thread composer inside the timeline', asy
             num_replies: 3,
             latest_body: 'a reply',
             latest_sender: '@bob:example.test',
+            latest_emotes: [],
           },
         },
       ],
@@ -163,6 +165,7 @@ test.describe('on mobile', () => {
     await app.openRooms();
     await page.locator('a.room-row[href="/rooms/!room%3Aexample.test"]').click();
     await expect(page).toHaveURL(/\/rooms\/!room%3Aexample\.test$/);
+    await expect(page.locator('.timeline-viewport:not(.initial)')).toBeVisible();
     const subscription = await core.subscription();
     await core.emitTimelineDiff(subscription, [
       {
@@ -174,6 +177,7 @@ test.describe('on mobile', () => {
               num_replies: 3,
               latest_body: 'a reply',
               latest_sender: '@bob:example.test',
+              latest_emotes: [],
             },
           },
         ],
@@ -247,6 +251,7 @@ test.describe('in place of the room', () => {
               num_replies: 3,
               latest_body: 'a reply',
               latest_sender: '@bob:example.test',
+              latest_emotes: [],
             },
           },
         ],
@@ -262,223 +267,219 @@ test.describe('in place of the room', () => {
   });
 });
 
-for (const context of ['desktop', 'mobile'] as const) {
-  for (const surface of ['room', 'forum'] as const) {
-    test(`${surface} ${context} thread navigation preserves the parent view`, async ({
-      app,
-      page,
-      core,
-      installRoomCore,
-    }) => {
-      await page.setViewportSize({ width: 1400, height: 900 });
-      await installRoomCore(surface === 'forum' ? 'forum' : 'ready');
-      if (surface === 'forum') await page.goto('/rooms/!room%3Aexample.test');
-      else await app.openRoom('!room:example.test');
-      const parent = page.locator(surface === 'forum' ? '.forum-main' : '.room-view > .timeline');
-      if (surface === 'forum')
-        await parent.getByRole('button', { name: en.forum.newThread }).click();
-      const editor = parent.locator('[contenteditable="true"]').first();
-      await expect(editor).toBeVisible();
-      await page.evaluate(() => document.fonts.ready);
-      if (surface === 'room') await page.locator('.room-view .members-button').click();
-      await editor.fill('Unsent parent draft');
-      const subscription = await core.subscription();
-      await core.emitTimelineDiff(subscription, [
-        {
-          op: 'reset',
-          values: Array.from({ length: 40 }, (_, index) => ({
-            ...timelineItem(`root-${index}`, `Discussion ${index}`),
-            thread_summary: {
-              num_replies: 3,
-              latest_body: 'A reply',
-              latest_sender: '@bob:example.test',
-            },
-          })),
-        },
-      ]);
-      const opener = parent
-        .locator(surface === 'forum' ? '.forum-thread-open' : '.thread-summary')
-        .last();
+for (const surface of ['room', 'forum'] as const) {
+  test(`${surface} thread navigation preserves the parent view`, async ({
+    app,
+    page,
+    core,
+    installRoomCore,
+  }) => {
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await installRoomCore(surface === 'forum' ? 'forum' : 'ready');
+    if (surface === 'forum') await page.goto('/rooms/!room%3Aexample.test');
+    else await app.openRoom('!room:example.test');
+    const parent = page.locator(surface === 'forum' ? '.forum-main' : '.room-view > .timeline');
+    if (surface === 'forum') await parent.getByRole('button', { name: en.forum.newThread }).click();
+    const editor = parent.locator('[contenteditable="true"]').first();
+    await expect(editor).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    if (surface === 'room') await page.locator('.room-view .members-button').click();
+    await editor.fill('Unsent parent draft');
+    const subscription = await core.subscription();
+    await core.emitTimelineDiff(subscription, [
+      {
+        op: 'reset',
+        values: Array.from({ length: 40 }, (_, index) => ({
+          ...timelineItem(`root-${index}`, `Discussion ${index}`),
+          thread_summary: {
+            num_replies: 3,
+            latest_body: 'A reply',
+            latest_sender: '@bob:example.test',
+            latest_emotes: [],
+          },
+        })),
+      },
+    ]);
+    const opener = parent
+      .locator(surface === 'forum' ? '.forum-thread-open' : '.thread-summary')
+      .last();
+    await opener.scrollIntoViewIfNeeded();
+    if (surface === 'forum') {
+      await expect(parent.locator('.forum-thread-list-more')).toHaveCount(0);
       await opener.scrollIntoViewIfNeeded();
-      if (surface === 'forum') {
-        await expect(parent.locator('.forum-thread-list-more')).toHaveCount(0);
-        await opener.scrollIntoViewIfNeeded();
-      }
-      await expect(opener).toBeVisible();
-      await opener.focus();
-      const positionBefore = await opener.evaluate((node) => node.getBoundingClientRect().top);
-      await opener.press('Enter');
-      const thread = page.getByRole('region', { name: en.timeline.thread, exact: true });
-      await expect(thread).toBeVisible();
-      await expect(parent).toBeHidden();
-      await expect(thread).toBeFocused();
-      await expect(thread.locator('.subtitle')).toHaveText('General');
-      await expect(thread.locator('.resize-handle')).toHaveCount(0);
-      await core.emitTimelineDiff(await core.subscription(1), [
-        {
-          op: 'reset',
-          values: [
-            {
-              ...timelineItem('root-39', 'A place to discuss the next Sable release'),
-              thread_root: null,
-            },
-            ...Array.from({ length: 12 }, (_, index) => ({
-              ...timelineItem(`reply-${index}`, `Thread reply ${index + 1}`),
-              thread_root: '$root-39:example.test',
-            })),
-          ],
-        },
-      ]);
-      await expect(page.locator('[contenteditable="true"]:visible')).toHaveCount(1);
-      const threadEditor = thread.locator('[contenteditable="true"]').first();
-      await threadEditor.fill('Unsent thread draft');
-      await page.screenshot({ path: test.info().outputPath(`${surface}-desktop.png`) });
-      await thread
-        .getByRole('button', {
-          name: surface === 'forum' ? en.forum.backToForum : en.timeline.backToConversation,
-          exact: true,
-        })
-        .click();
-      await expect(thread).toBeHidden();
-      await expect(parent).toBeVisible();
-      await expect(editor).toHaveText('Unsent parent draft');
-      await expect(opener).toBeFocused();
-      await expect
-        .poll(() => opener.evaluate((node) => node.getBoundingClientRect().top))
-        .toBeCloseTo(positionBefore, 0);
-      await opener.click();
-      await expect(thread).toBeVisible();
-      await threadEditor.fill('Unsent thread draft');
-      const subscribeCount = await core.subscribeCount();
-      await page.setViewportSize({ width: 390, height: 844 });
-      await expect(threadEditor).toHaveText('Unsent thread draft');
-      expect(await core.subscribeCount()).toBe(subscribeCount);
-      await page.screenshot({ path: test.info().outputPath(`${surface}-mobile.png`) });
-      await page.goBack();
-      await expect(thread).toBeHidden();
-      await expect(parent).toBeVisible();
-      await expect
-        .poll(() => decodeURIComponent(new URL(page.url()).pathname))
-        .toBe('/rooms/!room:example.test');
-      await expect(editor).toHaveText('Unsent parent draft');
-      await page.setViewportSize({ width: 1400, height: 900 });
-      await opener.click();
-      await expect(thread).toBeVisible();
-      await thread.press('Escape');
-      await expect(thread).toBeHidden();
-    });
-  }
+    }
+    await expect(opener).toBeVisible();
+    await opener.focus();
+    const positionBefore = await opener.evaluate((node) => node.getBoundingClientRect().top);
+    await opener.press('Enter');
+    const thread = page.getByRole('region', { name: en.timeline.thread, exact: true });
+    await expect(thread).toBeVisible();
+    await expect(parent).toBeHidden();
+    await expect(thread).toBeFocused();
+    await expect(thread.locator('.subtitle')).toHaveText('General');
+    await expect(thread.locator('.resize-handle')).toHaveCount(0);
+    await core.emitTimelineDiff(await core.subscription(1), [
+      {
+        op: 'reset',
+        values: [
+          {
+            ...timelineItem('root-39', 'A place to discuss the next Sable release'),
+            thread_root: null,
+          },
+          ...Array.from({ length: 12 }, (_, index) => ({
+            ...timelineItem(`reply-${index}`, `Thread reply ${index + 1}`),
+            thread_root: '$root-39:example.test',
+          })),
+        ],
+      },
+    ]);
+    await expect(page.locator('[contenteditable="true"]:visible')).toHaveCount(1);
+    const threadEditor = thread.locator('[contenteditable="true"]').first();
+    await threadEditor.fill('Unsent thread draft');
+    await page.screenshot({ path: test.info().outputPath(`${surface}-desktop.png`) });
+    await thread
+      .getByRole('button', {
+        name: surface === 'forum' ? en.forum.backToForum : en.timeline.backToConversation,
+        exact: true,
+      })
+      .click();
+    await expect(thread).toBeHidden();
+    await expect(parent).toBeVisible();
+    await expect(editor).toHaveText('Unsent parent draft');
+    await expect(opener).toBeFocused();
+    await expect
+      .poll(() => opener.evaluate((node) => node.getBoundingClientRect().top))
+      .toBeCloseTo(positionBefore, 0);
+    await opener.click();
+    await expect(thread).toBeVisible();
+    await threadEditor.fill('Unsent thread draft');
+    const subscribeCount = await core.subscribeCount();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(threadEditor).toHaveText('Unsent thread draft');
+    expect(await core.subscribeCount()).toBe(subscribeCount);
+    await page.screenshot({ path: test.info().outputPath(`${surface}-mobile.png`) });
+    await page.goBack();
+    await expect(thread).toBeHidden();
+    await expect(parent).toBeVisible();
+    await expect
+      .poll(() => decodeURIComponent(new URL(page.url()).pathname))
+      .toBe('/rooms/!room:example.test');
+    await expect(editor).toHaveText('Unsent parent draft');
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await opener.click();
+    await expect(thread).toBeVisible();
+    await thread.press('Escape');
+    await expect(thread).toBeHidden();
+  });
 }
 
-for (const context of ['desktop', 'mobile'] as const) {
-  for (const surface of ['room', 'forum'] as const) {
-    test(`${surface} ${context} panel preference follows the viewport without losing the draft`, async ({
-      app,
-      page,
-      core,
-      installRoomCore,
-    }) => {
-      await page.setViewportSize({ width: 1400, height: 900 });
-      await page.addInitScript(() => {
-        localStorage.setItem('sable-preferences', JSON.stringify({ threadPresentation: 'panel' }));
-      });
-      await installRoomCore(surface === 'forum' ? 'forum' : 'ready');
-      if (surface === 'forum') await page.goto('/rooms/!room%3Aexample.test');
-      else await app.openRoom('!room:example.test');
-      const parent = page.locator(surface === 'forum' ? '.forum-main' : '.room-view > .timeline');
-      if (surface === 'room') await page.locator('.room-view .members-button').click();
-      if (surface === 'forum')
-        await parent.getByRole('button', { name: en.forum.newThread }).click();
-      await expect(parent.locator('[contenteditable="true"]').first()).toBeVisible();
-      await core.emitTimelineDiff(await core.subscription(), [
-        {
-          op: 'reset',
-          values: [
-            {
-              ...timelineItem('root', 'Discussion about the next release '.repeat(8)),
-              thread_summary: {
-                num_replies: 2,
-                latest_body: 'A reply',
-                latest_sender: '@bob:example.test',
-              },
-            },
-          ],
-        },
-      ]);
-      const opener =
-        surface === 'forum'
-          ? parent.getByRole('button', { name: /Discussion about the next release/ })
-          : parent.locator('.thread-summary');
-      await expect(opener).toHaveCount(1);
-      await opener.click();
-      const thread = page.getByRole('region', { name: en.timeline.thread, exact: true });
-      await expect(parent).toBeVisible();
-      await expect(thread).toHaveClass(/side-panel/);
-      await core.emitTimelineDiff(await core.subscription(1), [
-        {
-          op: 'reset',
-          values: [
-            {
-              ...timelineItem('root', 'Discussion about the next release '.repeat(8)),
-              thread_root: null,
-            },
-            ...Array.from({ length: 30 }, (_, index) => ({
-              ...timelineItem(`reply-${index}`, `Reply ${index + 1} to the release discussion`),
-              thread_root: '$root:example.test',
-            })),
-          ],
-        },
-      ]);
-      await expect(thread.getByRole('button', { name: en.timeline.jumpToOriginal })).toBeVisible();
-      await thread.getByRole('button', { name: en.timeline.jumpToOriginal }).click();
-      await expect(thread.locator('.thread-original')).toBeVisible();
-      await expect(thread.getByRole('slider', { name: en.timeline.resizeThread })).toBeVisible();
-      const editor = thread.locator('[contenteditable="true"]').first();
-      await editor.fill('Keep my thread draft');
-      const subscriptions = await core.subscribeCount();
-      await page.screenshot({ path: test.info().outputPath(`${surface}-panel-desktop.png`) });
-      await page.setViewportSize({ width: 320, height: 740 });
-      await expect(parent).toBeHidden();
-      await expect(thread).not.toHaveClass(/side-panel/);
-      await expect(editor).toHaveText('Keep my thread draft');
-      expect(await core.subscribeCount()).toBe(subscriptions);
-      const dimensions = await thread.evaluate((node) => {
-        const headerButton = node.querySelector('.panel-header-button');
-        if (!headerButton) throw new Error('Missing thread navigation button');
-        const composerButtons = [...node.querySelectorAll('.composer-stack .icon-button-small')];
-        return {
-          overflow: node.scrollWidth - node.clientWidth,
-          header: headerButton.getBoundingClientRect().width,
-          composer: composerButtons.map((button) => {
-            const hit = getComputedStyle(button, '::after');
-            return (
-              button.getBoundingClientRect().width - parseFloat(hit.left) - parseFloat(hit.right)
-            );
-          }),
-        };
-      });
-      expect(dimensions.overflow).toBeLessThanOrEqual(1);
-      expect(dimensions.header).toBeGreaterThanOrEqual(44);
-      expect(dimensions.composer.every((width) => width >= 44)).toBe(true);
-      await expect(thread.locator('.composer-row')).toBeVisible();
-      await page.evaluate(
-        () =>
-          new Promise<void>((resolve) =>
-            requestAnimationFrame(() => {
-              requestAnimationFrame(() => {
-                resolve();
-              });
-            })
-          )
-      );
-      await page.screenshot({ path: test.info().outputPath(`${surface}-panel-mobile.png`) });
-      await page.setViewportSize({ width: 1400, height: 900 });
-      await expect(parent).toBeVisible();
-      await expect(editor).toHaveText('Keep my thread draft');
-      await thread.getByRole('button', { name: en.timeline.threadClose, exact: true }).click();
-      await expect(thread).toBeHidden();
+for (const surface of ['room', 'forum'] as const) {
+  test(`${surface} panel preference follows the viewport without losing the draft`, async ({
+    app,
+    page,
+    core,
+    installRoomCore,
+  }) => {
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await page.addInitScript(() => {
+      localStorage.setItem('sable-preferences', JSON.stringify({ threadPresentation: 'panel' }));
     });
-  }
+    await installRoomCore(surface === 'forum' ? 'forum' : 'ready');
+    if (surface === 'forum') await page.goto('/rooms/!room%3Aexample.test');
+    else await app.openRoom('!room:example.test');
+    const parent = page.locator(surface === 'forum' ? '.forum-main' : '.room-view > .timeline');
+    if (surface === 'room') await page.locator('.room-view .members-button').click();
+    if (surface === 'forum') await parent.getByRole('button', { name: en.forum.newThread }).click();
+    await expect(parent.locator('[contenteditable="true"]').first()).toBeVisible();
+    await core.emitTimelineDiff(await core.subscription(), [
+      {
+        op: 'reset',
+        values: [
+          {
+            ...timelineItem('root', 'Discussion about the next release '.repeat(8)),
+            thread_summary: {
+              num_replies: 2,
+              latest_body: 'A reply',
+              latest_sender: '@bob:example.test',
+              latest_emotes: [],
+            },
+          },
+        ],
+      },
+    ]);
+    const opener =
+      surface === 'forum'
+        ? parent.getByRole('button', { name: /Discussion about the next release/ })
+        : parent.locator('.thread-summary');
+    await expect(opener).toHaveCount(1);
+    await opener.click();
+    const thread = page.getByRole('region', { name: en.timeline.thread, exact: true });
+    await expect(parent).toBeVisible();
+    await expect(thread).toHaveClass(/side-panel/);
+    await core.emitTimelineDiff(await core.subscription(1), [
+      {
+        op: 'reset',
+        values: [
+          {
+            ...timelineItem('root', 'Discussion about the next release '.repeat(8)),
+            thread_root: null,
+          },
+          ...Array.from({ length: 30 }, (_, index) => ({
+            ...timelineItem(`reply-${index}`, `Reply ${index + 1} to the release discussion`),
+            thread_root: '$root:example.test',
+          })),
+        ],
+      },
+    ]);
+    await expect(thread.getByRole('button', { name: en.timeline.jumpToOriginal })).toBeVisible();
+    await thread.getByRole('button', { name: en.timeline.jumpToOriginal }).click();
+    await expect(thread.locator('.thread-original')).toBeVisible();
+    await expect(thread.getByRole('slider', { name: en.timeline.resizeThread })).toBeVisible();
+    const editor = thread.locator('[contenteditable="true"]').first();
+    await editor.fill('Keep my thread draft');
+    const subscriptions = await core.subscribeCount();
+    await page.screenshot({ path: test.info().outputPath(`${surface}-panel-desktop.png`) });
+    await page.setViewportSize({ width: 320, height: 740 });
+    await expect(parent).toBeHidden();
+    await expect(thread).not.toHaveClass(/side-panel/);
+    await expect(editor).toHaveText('Keep my thread draft');
+    expect(await core.subscribeCount()).toBe(subscriptions);
+    const dimensions = await thread.evaluate((node) => {
+      const headerButton = node.querySelector('.panel-header-button');
+      if (!headerButton) throw new Error('Missing thread navigation button');
+      const composerButtons = [...node.querySelectorAll('.composer-stack .icon-button-small')];
+      return {
+        overflow: node.scrollWidth - node.clientWidth,
+        header: headerButton.getBoundingClientRect().width,
+        composer: composerButtons.map((button) => {
+          const hit = getComputedStyle(button, '::after');
+          return (
+            button.getBoundingClientRect().width - parseFloat(hit.left) - parseFloat(hit.right)
+          );
+        }),
+      };
+    });
+    expect(dimensions.overflow).toBeLessThanOrEqual(1);
+    expect(dimensions.header).toBeGreaterThanOrEqual(44);
+    expect(dimensions.composer.every((width) => width >= 44)).toBe(true);
+    await expect(thread.locator('.composer-row')).toBeVisible();
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              resolve();
+            });
+          })
+        )
+    );
+    await page.screenshot({ path: test.info().outputPath(`${surface}-panel-mobile.png`) });
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await expect(parent).toBeVisible();
+    await expect(editor).toHaveText('Keep my thread draft');
+    await thread.getByRole('button', { name: en.timeline.threadClose, exact: true }).click();
+    await expect(thread).toBeHidden();
+  });
 }
 
 for (const context of ['desktop', 'mobile'] as const) {
@@ -501,6 +502,7 @@ for (const context of ['desktop', 'mobile'] as const) {
               num_replies: 2,
               latest_body: 'A reply',
               latest_sender: '@bob:example.test',
+              latest_emotes: [],
             },
           },
         ],
@@ -543,6 +545,7 @@ for (const threadPresentation of ['timeline', 'panel']) {
         num_replies: 3,
         latest_body: 'Reply',
         latest_sender: '@alice:example.test',
+        latest_emotes: [],
       },
     });
     await page.locator('[data-item-id="general-19"] .thread-summary').click();
@@ -581,6 +584,7 @@ for (const threadPresentation of ['timeline', 'panel']) {
         num_replies: 3,
         latest_body: 'Reply',
         latest_sender: '@alice:example.test',
+        latest_emotes: [],
       },
     });
     await page.locator('[data-item-id="general-19"] .thread-summary').click();

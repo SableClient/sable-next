@@ -12,6 +12,8 @@ test('the lobby of a space we are not in offers to join instead of loading forev
 
   await page.goto(`/space/${encodeURIComponent('!elsewhere:example.test')}/lobby`);
 
-  await expect(page.getByRole('button', { name: 'Join' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('button', { name: 'Join', exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
   await expect(page.getByRole('region', { name: 'Lobby' })).toHaveCount(0);
 });
