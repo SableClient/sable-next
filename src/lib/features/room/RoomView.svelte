@@ -1053,7 +1053,7 @@
     membersOpen={desktop ? panels.desktopMembersOpen : panels.membersOpen}
     joinRequests={joinRequests.unseen(resolvedRoomId).length > 0}
     searchOpen={panels.searchOpen}
-    onCall={callOffered && !isVoiceRoom && !mobileThreads ? startCall : null}
+    onCall={callOffered && !isVoiceRoom ? startCall : null}
     onToggleChat={isVoiceRoom ? () => (voiceChat.open = !voiceChat.open) : null}
     chatOpen={voiceChat.open}
     chatBeside={desktop}
