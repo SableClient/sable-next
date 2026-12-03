@@ -204,7 +204,7 @@
   {/if}
 {/snippet}
 
-<DialogFrame bind:open variant="drawer">
+<DialogFrame bind:open variant="drawer" label={room.display_name}>
   <aside class="details">
     <PanelHeader>
       {#snippet prefix()}
