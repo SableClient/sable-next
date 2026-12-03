@@ -578,8 +578,16 @@ impl SignedIn {
                 async move {
                     // Sliding sync reads state from `required_state` only, so a member event
                     // in the timeline leaves the stored member list stale.
-                    room.mark_members_missing();
-                    core.forget_members_loaded(room.room_id());
+                    let stored = room
+                        .get_member_no_sync(&event.state_key)
+                        .await
+                        .ok()
+                        .flatten()
+                        .and_then(|member| member.event().origin_server_ts());
+                    if stored.is_none_or(|stored| stored < event.origin_server_ts) {
+                        room.mark_members_missing();
+                        core.forget_members_loaded(room.room_id());
+                    }
                     let power_levels = room.power_levels().await.ok();
                     let service = room.service_members().is_some_and(|members| {
                         members.iter().any(|id| id == event.state_key.as_str())
@@ -1225,6 +1233,50 @@ mod tests {
             None,
         );
         assert_eq!(changes(&mut events), [alice.clone(), alice]);
+    }
+
+    #[tokio::test]
+    async fn an_older_member_event_in_the_timeline_keeps_the_loaded_member_list() {
+        let server = MatrixMockServer::new().await;
+        let room_id = room_id!("!room:example.org");
+        let client = server.client_builder().build().await;
+        let (core, _events) = Core::new("watchers", Box::new(MemorySessionStore::default()));
+        crate::test_support::sign_in(&core, &server, client.clone()).await;
+        let session = core.signed_in().unwrap();
+        session.watch_profile_changes(1);
+        let joined = |event_id: &str, origin_server_ts: u64| {
+            Raw::new(&json!({
+                "type": "m.room.member",
+                "state_key": ALICE,
+                "sender": ALICE,
+                "event_id": event_id,
+                "origin_server_ts": origin_server_ts,
+                "content": { "membership": "join", "displayname": "Alice" },
+            }))
+            .unwrap()
+        };
+        server
+            .sync_room(&client, JoinedRoomBuilder::new(room_id))
+            .await;
+        server
+            .mock_get_members()
+            .ok(vec![joined("$current", 100).cast_unchecked()])
+            .mount()
+            .await;
+        let room = client.get_room(room_id).unwrap();
+        room.sync_members().await.unwrap();
+        session.note_members_loaded(room_id);
+
+        server
+            .sync_room(
+                &client,
+                JoinedRoomBuilder::new(room_id)
+                    .add_timeline_event(joined("$earlier", 50).cast_unchecked()),
+            )
+            .await;
+
+        assert!(room.are_members_synced());
+        assert!(session.members_recently_loaded(room_id));
     }
 
     #[tokio::test]
