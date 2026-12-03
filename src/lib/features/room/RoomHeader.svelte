@@ -239,6 +239,8 @@
         {#if joinRequests}<span class="request-dot"></span>{/if}
       </PanelHeaderButton>
       {@render menu?.()}
+    {:else if showMobileActions}
+      {@render actions?.()}
     {/if}
   {/snippet}
 </PanelHeader>
