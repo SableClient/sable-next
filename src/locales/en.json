@@ -181,6 +181,7 @@
     "folderRemoveSpace": "Remove from folder",
     "folderExpand": "Folder {{name}}",
     "listOptions": "List options",
+    "spaceListOptions": "List space options",
     "displayOptions": "Sidebar display options",
     "alerts": "Alerts",
     "noAlerts": "No alerts",
