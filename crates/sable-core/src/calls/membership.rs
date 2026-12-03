@@ -15,6 +15,7 @@ use crate::protocol::CallMode;
 
 pub(crate) const RTC_MEMBER_EVENT_TYPE: &str = "org.matrix.msc4143.rtc.member";
 pub(crate) const SCREEN_SHARING_FIELD: &str = "org.sable.screen_sharing";
+pub(crate) const DEAFENED_FIELD: &str = "org.sable.deafened";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum RtcWire {
@@ -43,6 +44,7 @@ pub(crate) struct StickyMember {
     pub(crate) identity: String,
     pub(crate) foci: Vec<String>,
     pub(crate) screen_sharing: bool,
+    pub(crate) deafened: bool,
     pub(crate) wire: RtcWire,
     pub(crate) focus_servers: HashMap<String, OwnedServerName>,
     slot_id: String,
@@ -88,6 +90,8 @@ struct StickyContent {
     versions: Option<serde::de::IgnoredAny>,
     #[serde(default, rename = "org.sable.screen_sharing")]
     screen_sharing: bool,
+    #[serde(default, rename = "org.sable.deafened")]
+    deafened: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -198,6 +202,7 @@ pub(crate) fn sticky_member(raw: &str) -> Option<StickyMember> {
         identity,
         foci,
         screen_sharing: event.content.screen_sharing,
+        deafened: event.content.deafened,
         wire,
         focus_servers,
         slot_id: event.content.slot_id,
@@ -233,6 +238,8 @@ pub(crate) fn sticky_identity(user_id: &UserId, device_id: &DeviceId, member_id:
     STANDARD_NO_PAD.encode(Sha256::digest(source.as_bytes()))
 }
 
+pub(crate) type MemberFlag = fn(&mut CallMember) -> &mut bool;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CallMember {
     pub(crate) user_id: OwnedUserId,
@@ -245,6 +252,7 @@ pub(crate) struct CallMember {
     pub(crate) expires_at_ms: Option<u64>,
     pub(crate) foci: Vec<String>,
     pub(crate) screen_sharing: bool,
+    pub(crate) deafened: bool,
     pub(crate) wire: RtcWire,
     pub(crate) focus_servers: HashMap<String, OwnedServerName>,
 }
@@ -311,11 +319,15 @@ pub(crate) async fn active_members(room: &Room) -> Vec<CallMember> {
             .and_then(|content| content.get("membershipID"))
             .and_then(serde_json::Value::as_str)
             .map(str::to_owned);
-        let screen_sharing = value
-            .get("content")
-            .and_then(|content| content.get(SCREEN_SHARING_FIELD))
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false);
+        let flag = |field| {
+            value
+                .get("content")
+                .and_then(|content| content.get(field))
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false)
+        };
+        let screen_sharing = flag(SCREEN_SHARING_FIELD);
+        let deafened = flag(DEAFENED_FIELD);
         alias_foci(&mut value, room.room_id().as_str());
         let Ok(event) =
             serde_json::from_value::<ruma::events::SyncStateEvent<CallMemberEventContent>>(value)
@@ -378,6 +390,7 @@ pub(crate) async fn active_members(room: &Room) -> Vec<CallMember> {
                     .map(|expires| expires.get().into()),
                 foci,
                 screen_sharing,
+                deafened,
                 wire: RtcWire::Deployed,
                 focus_servers,
             });
@@ -697,6 +710,7 @@ impl StickyMemberships {
                         expires_at_ms: Some(entry.expires_at_ms),
                         foci: member.foci.clone(),
                         screen_sharing: member.screen_sharing,
+                        deafened: member.deafened,
                         wire: member.wire,
                         focus_servers: member.focus_servers.clone(),
                     })

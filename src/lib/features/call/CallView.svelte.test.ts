@@ -83,6 +83,7 @@ function mountBothSharing(
         backend_id: null,
         joined_ts: 0,
         screen_sharing: false,
+        deafened: false,
       },
       {
         user_id: otherUserId,
@@ -91,6 +92,7 @@ function mountBothSharing(
         backend_id: null,
         joined_ts: 0,
         screen_sharing: false,
+        deafened: false,
       },
     ],
     transport: {

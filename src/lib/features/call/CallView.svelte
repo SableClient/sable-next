@@ -614,6 +614,11 @@
     unverified={session.members.some(
       (member) => member.identity === item.participant.identity && member.unverified_device
     )}
+    deafened={item.participant.local
+      ? session.deafened
+      : session.members.some(
+          (member) => member.identity === item.participant.identity && member.deafened
+        )}
     onWatchScreen={item.source === 'screen' && !item.participant.local && screenShare
       ? () => session.toggleWatchScreenShare(screenShare.id)
       : undefined}

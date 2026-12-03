@@ -160,6 +160,7 @@ test.each([false, true])(
       backend_id: null,
       joined_ts: 1,
       screen_sharing: false,
+      deafened: false,
       unverified_device: false,
     });
     const alice = member('alice');

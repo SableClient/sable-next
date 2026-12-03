@@ -60,6 +60,7 @@
     onWatchScreen?: () => void;
     onVolumeChange?: (identity: string, volume: number) => void;
     unverified?: boolean;
+    deafened?: boolean;
   }
 
   let {
@@ -78,6 +79,7 @@
     onWatchScreen,
     onVolumeChange,
     unverified = false,
+    deafened = false,
   }: Props = $props();
 
   function applyVolume(next: number): void {
@@ -382,6 +384,16 @@
     <div class="tag">
       {#if screen}
         <MonitorIcon aria-hidden="true" weight="fill" />
+      {:else if deafened}
+        {@const deafenedLabel = i18n.t('call.deafened')}
+        <Tooltip label={deafenedLabel}>
+          {#snippet trigger({ props })}
+            <span {...props} class="muted">
+              <SpeakerSlashIcon aria-hidden="true" weight="fill" />
+              <span class="screen-reader-only">{deafenedLabel}</span>
+            </span>
+          {/snippet}
+        </Tooltip>
       {:else if muted}
         {@const mutedLabel = i18n.t('call.muted')}
         <Tooltip label={mutedLabel}>

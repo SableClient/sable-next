@@ -46,6 +46,7 @@ function session(participants: CallParticipant[], withRoom = true): CallSession 
         backend_id: null,
         joined_ts: 0,
         screen_sharing: false,
+        deafened: false,
       },
     ],
     transport: { ...idleTransportState(), self: { identity: 'me:M', local: true }, participants },

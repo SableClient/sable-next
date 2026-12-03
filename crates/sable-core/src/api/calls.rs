@@ -17,6 +17,7 @@ domain! {
     support,
     leave,
     set_screen_sharing,
+    set_deafened,
     decline,
 }
 
@@ -169,6 +170,21 @@ impl SessionHandler for SetScreenSharingParams {
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
         session.set_call_screen_sharing(self)
             .await
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+pub struct SetDeafenedParams {
+    pub session: CallSessionId,
+    pub deafened: bool,
+}
+
+impl SessionHandler for SetDeafenedParams {
+    type Ok = ();
+
+    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
+        session.set_call_deafened(self).await
     }
 }
 

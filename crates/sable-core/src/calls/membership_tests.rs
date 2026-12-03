@@ -41,6 +41,7 @@ fn member(device: &str, created_ts: u64, foci: &[&str]) -> CallMember {
         expires_at_ms: None,
         foci: foci.iter().map(|url| (*url).to_owned()).collect(),
         screen_sharing: false,
+        deafened: false,
         wire: super::RtcWire::Deployed,
         focus_servers: std::collections::HashMap::default(),
     }
@@ -75,7 +76,7 @@ fn test_the_running_calls_focus_wins_and_does_not_repeat() {
 }
 
 #[test]
-fn test_a_sticky_member_reads_the_screen_share_flag() {
+fn test_a_sticky_member_reads_the_screen_share_and_deafened_flags() {
     let raw = |extra: &str| {
         format!(
             r#"{{
@@ -90,11 +91,18 @@ fn test_a_sticky_member_reads_the_screen_share_flag() {
                 }}"#
         )
     };
-    assert!(!sticky_member(&raw("")).unwrap().screen_sharing);
+    let quiet = sticky_member(&raw("")).unwrap();
+    assert!(!quiet.screen_sharing);
+    assert!(!quiet.deafened);
     assert!(
         sticky_member(&raw(r#","org.sable.screen_sharing":true"#))
             .unwrap()
             .screen_sharing
+    );
+    assert!(
+        sticky_member(&raw(r#","org.sable.deafened":true"#))
+            .unwrap()
+            .deafened
     );
 }
 
@@ -526,7 +534,8 @@ async fn state_memberships_survive_the_sdk_store_for_both_focus_modes() {
                 "application": "m.call", "call_id": "", "scope": "m.room",
                 "device_id": device, "created_ts": now, "expires": 14_400_000,
                 "focus_active": {"type":"livekit", "focus_selection": selection},
-                "foci_preferred": [{"type":"livekit", "livekit_service_url":"https://sfu.example.org", "livekit_alias":room_id}]
+                "foci_preferred": [{"type":"livekit", "livekit_service_url":"https://sfu.example.org", "livekit_alias":room_id}],
+                "org.sable.deafened": device == "COMPAT"
             }
         });
         builder = builder.add_state_event(
@@ -552,6 +561,7 @@ async fn state_memberships_survive_the_sdk_store_for_both_focus_modes() {
             })
             .unwrap();
         assert_eq!(member.mode, mode);
+        assert_eq!(member.deafened, device == "COMPAT");
         assert_eq!(member.identity, format!("@user:example.org:{device}"));
         assert_eq!(
             member.member_id.as_deref(),

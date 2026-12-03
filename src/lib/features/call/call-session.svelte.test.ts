@@ -74,6 +74,7 @@ type Harness = {
   joinCall: ReturnType<typeof vi.fn>;
   leaveCall: ReturnType<typeof vi.fn>;
   setCallScreenSharing: ReturnType<typeof vi.fn>;
+  setCallDeafened: ReturnType<typeof vi.fn>;
 };
 
 function harness(
@@ -143,9 +144,17 @@ function harness(
   });
   const leaveCall = vi.fn(() => Promise.resolve());
   const setCallScreenSharing = vi.fn(() => Promise.resolve());
+  const setCallDeafened = vi.fn(() => Promise.resolve());
 
   const client = {
-    rpc: { calls: { join: joinCall, leave: leaveCall, setScreenSharing: setCallScreenSharing } },
+    rpc: {
+      calls: {
+        join: joinCall,
+        leave: leaveCall,
+        setScreenSharing: setCallScreenSharing,
+        setDeafened: setCallDeafened,
+      },
+    },
     subscribeEvents: (listener: (event: CoreEvent) => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -169,6 +178,7 @@ function harness(
     joinCall,
     leaveCall,
     setCallScreenSharing,
+    setCallDeafened,
   };
 }
 
@@ -272,6 +282,46 @@ test('the core is told when the local screen share starts and stops', async () =
     [{ session: 7, active: true }],
     [{ session: 7, active: false }],
   ]);
+});
+
+test('the core is told the latest deafen state, including one set before joining', async () => {
+  const { client, transport, setCallDeafened } = harness();
+  const session = new CallSession(client, { createTransport: () => transport });
+  session.setDeafened(true);
+  await session.join('!room:example.org', { microphone: true, camera: false });
+  await vi.waitFor(() => {
+    expect(setCallDeafened.mock.calls).toEqual([[{ session: 7, deafened: true }]]);
+  });
+
+  session.setDeafened(false);
+  session.setDeafened(true);
+  await session.setMicrophoneEnabled(true);
+
+  await vi.waitFor(() => {
+    expect(setCallDeafened).toHaveBeenLastCalledWith({ session: 7, deafened: false });
+  });
+  expect(setCallDeafened.mock.calls.at(-2)).toEqual([{ session: 7, deafened: true }]);
+});
+
+test('a failed deafen publish is retried on the next change', async () => {
+  const { client, transport, setCallDeafened } = harness();
+  const session = new CallSession(client, { createTransport: () => transport });
+  await session.join('!room:example.org', { microphone: true, camera: false });
+  setCallDeafened.mockRejectedValueOnce(new Error('rate limited'));
+
+  session.setDeafened(true);
+  await vi.waitFor(() => {
+    expect(setCallDeafened).toHaveBeenCalledOnce();
+  });
+  session.setDeafened(false);
+  session.setDeafened(true);
+
+  await vi.waitFor(() => {
+    expect(setCallDeafened.mock.calls).toEqual([
+      [{ session: 7, deafened: true }],
+      [{ session: 7, deafened: true }],
+    ]);
+  });
 });
 
 test('a call tears down after a successful join reports disconnected', async () => {
@@ -515,6 +565,7 @@ test('a key for another session is ignored', async () => {
         backend_id: null,
         joined_ts: 0,
         screen_sharing: false,
+        deafened: false,
         unverified_device: false,
       },
     ],
@@ -535,6 +586,7 @@ test('the call is timed from the earliest member still in it', async () => {
     backend_id: null,
     joined_ts: joined,
     screen_sharing: false,
+    deafened: false,
     unverified_device: false,
   });
 
@@ -1380,6 +1432,7 @@ test('two devices of one account keep their own voice state', () => {
     backend_id: null,
     joined_ts: 0,
     screen_sharing: false,
+    deafened: false,
     unverified_device: false,
   });
   const states = voiceStates(
@@ -1393,6 +1446,30 @@ test('two devices of one account keep their own voice state', () => {
 
   expect(states.get('@me:x')?.speaking).toBe(false);
   expect(states.get('@me:x#1')?.speaking).toBe(true);
+});
+
+test('a remote device reads its deafen state from its membership', () => {
+  const member = (user: string, deafened: boolean) => ({
+    user_id: user,
+    device_id: 'DEVICE',
+    identity: `${user}:DEVICE`,
+    backend_id: null,
+    joined_ts: 0,
+    screen_sharing: false,
+    deafened,
+    unverified_device: false,
+  });
+  const states = voiceStates(
+    [member('@deaf:x', true), member('@hearing:x', false)],
+    [
+      { identity: '@deaf:x:DEVICE', microphone: { muted: true } },
+      { identity: '@hearing:x:DEVICE', microphone: { muted: true } },
+    ] as never,
+    false
+  );
+
+  expect(states.get('@deaf:x')?.deafened).toBe(true);
+  expect(states.get('@hearing:x')?.deafened).toBe(false);
 });
 
 test('a screen shared without its sound is reported as a sound failure', async () => {

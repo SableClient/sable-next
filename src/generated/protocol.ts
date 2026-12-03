@@ -181,6 +181,7 @@ export type CallMemberView = {
 	backend_id: string | null,
 	joined_ts: number,
 	screen_sharing: boolean,
+	deafened: boolean,
 	unverified_device: boolean,
 };
 
@@ -2812,6 +2813,10 @@ export type Rpc = {
 	session: CallSessionId,
 	active: boolean,
 }) => Promise<null>;
+    setDeafened: (params: {
+	session: CallSessionId,
+	deafened: boolean,
+}) => Promise<null>;
     decline: (params: {
 	room_id: string,
 	notification_event_id: string,
@@ -4135,6 +4140,7 @@ export type RpcMethods = {
   'calls.support': Rpc['calls']['support'];
   'calls.leave': Rpc['calls']['leave'];
   'calls.set_screen_sharing': Rpc['calls']['setScreenSharing'];
+  'calls.set_deafened': Rpc['calls']['setDeafened'];
   'calls.decline': Rpc['calls']['decline'];
   'encryption.status': Rpc['encryption']['status'];
   'encryption.key_backup_status': Rpc['encryption']['keyBackupStatus'];
@@ -4502,6 +4508,7 @@ export function createRpc(call: RpcCall): Rpc {
       support: (params) => call('calls.support', params) as ReturnType<Rpc['calls']['support']>,
       leave: (params) => call('calls.leave', params) as ReturnType<Rpc['calls']['leave']>,
       setScreenSharing: (params) => call('calls.set_screen_sharing', params) as ReturnType<Rpc['calls']['setScreenSharing']>,
+      setDeafened: (params) => call('calls.set_deafened', params) as ReturnType<Rpc['calls']['setDeafened']>,
       decline: (params) => call('calls.decline', params) as ReturnType<Rpc['calls']['decline']>,
     },
     encryption: {

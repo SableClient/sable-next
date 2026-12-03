@@ -25,8 +25,8 @@ mod sfu;
 pub(crate) mod sticky;
 
 use crate::api::calls::DeclineParams;
-use crate::api::calls::SetScreenSharingParams;
 use crate::api::calls::SupportParams;
+use crate::api::calls::{SetDeafenedParams, SetScreenSharingParams};
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
@@ -550,6 +550,7 @@ fn member_views(
             backend_id: None,
             joined_ts: member.joined_ts,
             screen_sharing: member.screen_sharing,
+            deafened: member.deafened,
             unverified_device: member.device_id.as_ref().is_some_and(|device| {
                 unverified.contains(&(member.user_id.clone(), device.clone()))
             }),
@@ -961,6 +962,35 @@ impl SignedIn {
         &self,
         SetScreenSharingParams { session, active }: SetScreenSharingParams,
     ) -> Result<(), RpcError> {
+        self.set_call_flag(
+            session,
+            |own| &mut own.screen_sharing,
+            active,
+            "set_call_screen_sharing",
+        )
+        .await
+    }
+
+    pub(crate) async fn set_call_deafened(
+        &self,
+        SetDeafenedParams { session, deafened }: SetDeafenedParams,
+    ) -> Result<(), RpcError> {
+        self.set_call_flag(
+            session,
+            |own| &mut own.deafened,
+            deafened,
+            "set_call_deafened",
+        )
+        .await
+    }
+
+    async fn set_call_flag(
+        &self,
+        session: CallSessionId,
+        flag: membership::MemberFlag,
+        active: bool,
+        operation: &'static str,
+    ) -> Result<(), RpcError> {
         let (room_id, state, delay) = {
             let calls = self.state().calls.lock().await;
             let call = calls.get(&session).ok_or(RpcCode::UnknownCall)?;
@@ -971,9 +1001,9 @@ impl SignedIn {
             )
         };
         let room = self.room(&room_id)?;
-        runtime::set_screen_sharing(&room, &state, &delay, active)
+        runtime::set_own_flag(&room, &state, &delay, flag, active)
             .await
-            .or_failed(self.core(), "set_call_screen_sharing")?;
+            .or_failed(self.core(), operation)?;
         Ok(())
     }
 
@@ -1497,6 +1527,7 @@ mod tests {
                 expires_at_ms: None,
                 foci: Vec::new(),
                 screen_sharing: false,
+                deafened: false,
                 wire: super::membership::RtcWire::Deployed,
                 focus_servers: std::collections::HashMap::default(),
             }],

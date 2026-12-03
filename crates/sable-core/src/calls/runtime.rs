@@ -1156,10 +1156,11 @@ async fn follow_oldest_focus(
     moved
 }
 
-pub(super) async fn set_screen_sharing(
+pub(super) async fn set_own_flag(
     room: &Room,
     state: &parking_lot::Mutex<State>,
     delay: &Mutex<super::DelayState>,
+    flag: membership::MemberFlag,
     active: bool,
 ) -> Result<(), matrix_sdk::Error> {
     // Held across the publish, so a hangup cannot leave between the check and the republish.
@@ -1169,14 +1170,14 @@ pub(super) async fn set_screen_sharing(
     }
     let (own, intent) = {
         let mut state = state.lock();
-        if state.own.screen_sharing == active {
+        if *flag(&mut state.own) == active {
             return Ok(());
         }
-        state.own.screen_sharing = active;
+        *flag(&mut state.own) = active;
         (state.own.clone(), state.intent)
     };
     if let Err(error) = publish_membership(room, &own, intent).await {
-        state.lock().own.screen_sharing = !active;
+        *flag(&mut state.lock().own) = !active;
         return Err(error);
     }
     Ok(())

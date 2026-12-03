@@ -209,24 +209,27 @@ fn the_call_intent_rides_where_each_membership_format_reads_it() {
 }
 
 #[test]
-fn a_screen_share_flag_is_top_level_and_leaves_the_membership_untouched() {
+fn sable_flags_are_top_level_and_leave_the_membership_untouched() {
     let room_id = owned_room_id!("!room:example.org");
+    let flags: [(&str, crate::calls::membership::MemberFlag); 2] = [
+        ("org.sable.screen_sharing", |own| &mut own.screen_sharing),
+        ("org.sable.deafened", |own| &mut own.deafened),
+    ];
     for mode in [CallMode::Compatibility, CallMode::Matrix2] {
-        let mut own = member(mode, 7, &["https://sfu.example.org"]);
-        own.member_id = Some("member".to_owned());
-        let quiet = content_at(&room_id, &own, None, 9_000);
-        assert!(quiet.get("org.sable.screen_sharing").is_none());
+        for (field, flag) in flags {
+            let mut own = member(mode, 7, &["https://sfu.example.org"]);
+            own.member_id = Some("member".to_owned());
+            let quiet = content_at(&room_id, &own, None, 9_000);
+            assert!(quiet.get(field).is_none());
 
-        own.screen_sharing = true;
-        let sharing = content_at(&room_id, &own, None, 9_000);
-        assert_eq!(sharing["org.sable.screen_sharing"], true);
+            *flag(&mut own) = true;
+            let flagged = content_at(&room_id, &own, None, 9_000);
+            assert_eq!(flagged[field], true);
 
-        let mut stripped = sharing;
-        stripped
-            .as_object_mut()
-            .unwrap()
-            .remove("org.sable.screen_sharing");
-        assert_eq!(stripped, quiet);
+            let mut stripped = flagged;
+            stripped.as_object_mut().unwrap().remove(field);
+            assert_eq!(stripped, quiet);
+        }
     }
 }
 

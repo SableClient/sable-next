@@ -30,6 +30,7 @@ pub(in crate::calls) fn member(mode: CallMode, created_ts: u64, foci: &[&str]) -
         expires_at_ms: None,
         foci: foci.iter().map(ToString::to_string).collect(),
         screen_sharing: false,
+        deafened: false,
         wire: super::membership::RtcWire::Deployed,
         focus_servers: HashMap::default(),
     }
@@ -945,11 +946,11 @@ async fn a_screen_share_update_after_hangup_does_not_republish_the_membership() 
         false,
     ));
     let delay = super::super::DelayState::shared(None);
-    super::set_screen_sharing(&room, &state, &delay, true)
+    super::set_own_flag(&room, &state, &delay, |own| &mut own.screen_sharing, true)
         .await
         .unwrap();
     delay.lock().await.active = false;
-    super::set_screen_sharing(&room, &state, &delay, false)
+    super::set_own_flag(&room, &state, &delay, |own| &mut own.screen_sharing, false)
         .await
         .unwrap();
 }

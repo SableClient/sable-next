@@ -572,6 +572,7 @@ mod tests {
             expires_at_ms: None,
             foci: Vec::new(),
             screen_sharing: false,
+            deafened: false,
             wire: super::super::membership::RtcWire::Deployed,
             focus_servers: std::collections::HashMap::default(),
         }
@@ -967,6 +968,7 @@ mod sdk_tests {
             expires_at_ms: None,
             foci: Vec::new(),
             screen_sharing: false,
+            deafened: false,
             wire: super::super::membership::RtcWire::Deployed,
             focus_servers: std::collections::HashMap::default(),
         }

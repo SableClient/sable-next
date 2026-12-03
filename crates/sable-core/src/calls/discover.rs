@@ -196,6 +196,7 @@ fn own_member(
         expires_at_ms: None,
         foci: vec![service.clone()],
         screen_sharing: false,
+        deafened: false,
         wire,
         focus_servers: focus_server
             .map(|server| [(service, server)].into())

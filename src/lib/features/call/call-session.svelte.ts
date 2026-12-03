@@ -95,7 +95,10 @@ export function voiceStates(
         muted: (previous?.muted ?? true) && (participant.microphone?.muted ?? true),
         camera: (previous?.camera ?? false) || cameraVisible(participant),
         screen: (previous?.screen ?? false) || screenShareVisible(participant),
-        deafened: (previous?.deafened ?? false) || (participant.local === true && deafened),
+        deafened:
+          (previous?.deafened ?? false) ||
+          member.deafened ||
+          (participant.local === true && deafened),
       },
     });
   }
@@ -161,6 +164,8 @@ export class CallSession {
   #grant: CallGrant | undefined;
   #session: number | undefined;
   #screenSharing = false;
+  #publishedDeafened = false;
+  #deafenedSync = Promise.resolve();
   #othersSharing: readonly string[] | null = null;
   #lease: CallOwnerLease | undefined;
   #unsubscribe: (() => void) | undefined;
@@ -325,6 +330,7 @@ export class CallSession {
         return;
       }
       this.#session = grant.session;
+      this.#syncDeafened();
 
       const supported =
         this.#deps.e2eeSupported ?? (await import('./key-provider')).isCallE2eeSupported;
@@ -595,6 +601,7 @@ export class CallSession {
     if (enabled && this.deafened) {
       this.deafened = false;
       void this.#media?.setDeafened?.(false).catch(ignoreError);
+      this.#syncDeafened();
     }
     setPreference('callMicrophoneMuted', !enabled);
     await this.#setMicrophone(this.#canTransmit());
@@ -692,10 +699,24 @@ export class CallSession {
     if (deafened === this.deafened) return;
     this.#clearTalking();
     this.deafened = deafened;
+    this.#syncDeafened();
     if (!this.#media) return;
     void this.#media.setDeafened?.(deafened).catch(ignoreError);
     this.#cue(deafened ? 'deafen_on' : 'deafen_off');
     if (this.microphoneEnabled) void this.#setMicrophone(this.#canTransmit());
+  }
+
+  #syncDeafened(): void {
+    this.#deafenedSync = this.#deafenedSync.then(async () => {
+      const session = this.#session;
+      const deafened = this.deafened;
+      if (session === undefined || deafened === this.#publishedDeafened) return;
+      this.#publishedDeafened = deafened;
+      await this.#client.rpc.calls.setDeafened({ session, deafened }).catch((error: unknown) => {
+        if (session === this.#session) this.#publishedDeafened = !deafened;
+        ignoreError(error);
+      });
+    });
   }
 
   async switchDevice(kind: MediaDeviceKind, deviceId: string): Promise<void> {
@@ -973,6 +994,7 @@ export class CallSession {
     this.choosingScreenAudio = false;
     this.#session = undefined;
     this.#screenSharing = false;
+    this.#publishedDeafened = false;
     this.#othersSharing = null;
     this.#buffer = [];
     this.#pendingKeys = [];
