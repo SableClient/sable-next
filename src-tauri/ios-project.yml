@@ -203,6 +203,8 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         SableKeychainGroup: $(DEVELOPMENT_TEAM).{{app.identifier}}.shared
         UILaunchStoryboardName: LaunchScreen
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
         UIBackgroundModes: [audio, voip, remote-notification]
         NSUserActivityTypes: [INSendMessageIntent]
         ITSAppUsesNonExemptEncryption: false
