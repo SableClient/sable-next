@@ -48,7 +48,10 @@
   const BLANK_INDEX_PATHS = new Set(['/home', '/rooms']);
   let pathname = $derived(page.url.pathname);
   let settledPath = $state(page.url.pathname);
-  let routeChanging = $derived(pathname !== settledPath && page.params.roomId === undefined);
+  let routeChanging = $derived(
+    pathname !== settledPath &&
+      (page.params.roomId === undefined || MOBILE_TAB_PATHS.has(settledPath))
+  );
   let spaceIndex = $derived(/^\/space\/[^/]+$/.test(pathname));
   let spaceLobbyOrRules = $derived(/^\/space\/[^/]+\/(?:lobby|rules)$/.test(pathname));
   let settingsPage = $derived(/^\/settings(\/[^/]+)?$/.test(pathname));
