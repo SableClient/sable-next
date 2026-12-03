@@ -157,14 +157,18 @@
 {/snippet}
 
 {#snippet notifications()}
-  <RoomNotificationsControls bind:filter={notificationFilter} bind:query={notificationQuery} />
-  <RoomNotifications
-    roomId={room.room_id}
-    members={drawerMembers}
-    {onJump}
-    filter={notificationFilter}
-    query={notificationQuery}
-  />
+  <div class="notifications">
+    <div class="controls">
+      <RoomNotificationsControls bind:filter={notificationFilter} bind:query={notificationQuery} />
+    </div>
+    <RoomNotifications
+      roomId={room.room_id}
+      members={drawerMembers}
+      {onJump}
+      filter={notificationFilter}
+      query={notificationQuery}
+    />
+  </div>
 {/snippet}
 
 {#snippet media()}
@@ -488,14 +492,25 @@
     flex-direction: column;
     height: 100%;
 
+    .members {
+      overflow-y: auto;
+    }
+  }
+
+  .member-list,
+  .notifications {
     .controls {
       background-color: var(--bg-container);
       border-bottom: var(--border-width) solid var(--bg-container-line);
       padding: var(--space-400);
     }
+  }
 
-    .members {
-      overflow-y: auto;
+  .notifications {
+    .controls {
+      display: flex;
+      flex-direction: column;
+      row-gap: var(--space-300);
     }
   }
 
