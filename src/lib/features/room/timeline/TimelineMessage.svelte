@@ -537,7 +537,10 @@
           </div>
         {:else if item.content.kind === 'redacted'}
           <div
-            class={{ 'content-bubble': layout === 'bubble', 'has-receipts': inlineReceipts }}
+            class={[
+              'redacted-row',
+              { 'content-bubble': layout === 'bubble', 'has-receipts': inlineReceipts },
+            ]}
             style:--receipt-reserve={inlineReceipts ? `${String(receiptWidth)}px` : undefined}
             {@attach inlineReceipts ? receiptReserve : undefined}
           >
@@ -984,6 +987,17 @@
 
   .message-content:has(> .crypto-indicators) > .receipt-slot {
     inset-inline-end: calc(var(--space-200) + var(--font-size-body));
+  }
+
+  .redacted-row {
+    align-items: center;
+    column-gap: var(--space-200);
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .redacted-row > :global(.revealed) {
+    flex-basis: 100%;
   }
 
   .receipt-space {
