@@ -61,7 +61,7 @@
     { href: resolve('/(app)/inbox'), icon: BellIcon, label: 'nav.inbox' },
   ] as const);
   const mobileSlotCount = $derived(mobileTools.length + 1 + (hasAlerts ? 1 : 0));
-  const roomListPaths = $derived([messagesHref, '/direct', '/space/']);
+  const roomListPaths = $derived([messagesHref, '/rooms', '/direct', '/space/']);
   const desktopTools = [
     { href: resolve('/(app)/inbox'), icon: BellIcon, label: 'nav.inbox' },
     { href: resolve('/(app)/settings'), icon: GearIcon, label: 'nav.settings' },

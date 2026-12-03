@@ -108,6 +108,19 @@ test('the mobile conversations tab opens Home when all rooms are shown in the si
   );
 });
 
+test.each(['/rooms', '/direct', '/space/!alpha:example.test'])(
+  'the mobile messages tab stays current on the %s room list',
+  (path) => {
+    visit(path);
+    setup();
+
+    expect(screen.getByRole('link', { name: 'nav.messages' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+  }
+);
+
 test('the mobile bar marks the profile tab as selected on the profile page', () => {
   visit('/profile');
   setup();
