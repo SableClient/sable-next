@@ -90,6 +90,11 @@ export function updateSwipeGesture(
   }
 
   if (gesture.mode === 'pending') {
+    // Chromium stops letting a page cancel touchmove once it has started scrolling.
+    if (!event.cancelable) {
+      gesture.mode = 'vertical';
+      return { distanceX, distanceY, mode: gesture.mode };
+    }
     if (Math.max(Math.abs(distanceX), Math.abs(distanceY)) < AXIS_LOCK_THRESHOLD) {
       return { distanceX, distanceY, mode: gesture.mode };
     }
