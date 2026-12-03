@@ -179,6 +179,7 @@
   .voice-message-player {
     align-items: center;
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-200);
     margin-top: var(--space-100);
     min-height: var(--control-height-medium);
