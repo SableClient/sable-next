@@ -252,6 +252,7 @@ accepts the same settings except those marked deployment only.
 - `hardwareVideoEncode` (Hardware video encoding): `true` or `false`. Default `true`. Deployment only.
 - `hardwareVideoDecode` (Hardware video decoding): `true` or `false`. Default `true`. Deployment only.
 - `smoothScrolling` (Smooth scrolling): `true` or `false`. Default `true`. Deployment only.
+- `inputMode` (Input mode): One of `auto`, `touch`, `mouse`. Default `auto`. Deployment only.
 - `launchAtLogin` (Open {{appName}} when you sign in): `true` or `false`. Default `false`. Deployment only.
 - `startMinimized` (Start hidden): `true` or `false`. Default `false`. Deployment only.
 

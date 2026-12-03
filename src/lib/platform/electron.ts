@@ -1,4 +1,4 @@
-import type { WebRtcIpPolicy } from '#lib/settings/definitions.js';
+import type { InputMode, WebRtcIpPolicy } from '#lib/settings/definitions.js';
 import type {
   PickedFile,
   PickFilesRequest,
@@ -17,6 +17,7 @@ export interface ElectronSettings {
   hardwareVideoDecode: boolean;
   smoothScrolling: boolean;
   webRtcIpPolicy: WebRtcIpPolicy;
+  inputMode: InputMode;
   launchAtLogin: boolean;
   startMinimized: boolean;
 }

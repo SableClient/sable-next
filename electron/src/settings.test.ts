@@ -9,6 +9,7 @@ test('a partial file preserves valid settings and supplies defaults', () => {
     hardwareVideoDecode: true,
     smoothScrolling: false,
     webRtcIpPolicy: 'default',
+    inputMode: 'auto',
     customTitleBar: process.platform === 'win32',
     launchAtLogin: false,
     startMinimized: false,

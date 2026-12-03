@@ -1793,6 +1793,15 @@
           ],
           "default": "default"
         },
+        "inputMode": {
+          "title": "Input mode",
+          "enum": [
+            "auto",
+            "touch",
+            "mouse"
+          ],
+          "default": "auto"
+        },
         "launchAtLogin": {
           "title": "Open {{appName}} when you sign in",
           "type": "boolean",
@@ -3391,6 +3400,15 @@
             "disable_non_proxied_udp"
           ],
           "default": "default"
+        },
+        "inputMode": {
+          "title": "Input mode",
+          "enum": [
+            "auto",
+            "touch",
+            "mouse"
+          ],
+          "default": "auto"
         },
         "launchAtLogin": {
           "title": "Open {{appName}} when you sign in",

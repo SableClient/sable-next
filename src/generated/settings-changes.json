@@ -1,6 +1,7 @@
 {
   "upcoming": {
     "added": [
+      "inputMode",
       "compactEmbeds"
     ],
     "changed": []

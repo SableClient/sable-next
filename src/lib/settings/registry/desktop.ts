@@ -1,6 +1,7 @@
 import DesktopIcon from 'phosphor-svelte/lib/DesktopIcon';
 import FilmStripIcon from 'phosphor-svelte/lib/FilmStripIcon';
 import GraphicsCardIcon from 'phosphor-svelte/lib/GraphicsCardIcon';
+import HandPointingIcon from 'phosphor-svelte/lib/HandPointingIcon';
 import MouseIcon from 'phosphor-svelte/lib/MouseIcon';
 import { electronBridge, isElectron } from '#lib/platform/electron.js';
 import {
@@ -28,6 +29,19 @@ export const desktopCategories: SettingsCategory[] = isElectron()
             name: 'settings.useCustomTitleBar',
             type: 'boolean',
             supported: supportsCustomTitleBar,
+          },
+          {
+            key: 'inputMode',
+            section: 'window',
+            icon: HandPointingIcon,
+            name: 'settings.inputMode',
+            description: 'settings.inputModeHint',
+            type: 'select',
+            options: [
+              { value: 'auto', label: 'settings.inputModeAuto' },
+              { value: 'touch', label: 'settings.inputModeTouch' },
+              { value: 'mouse', label: 'settings.inputModeMouse' },
+            ],
           },
           {
             key: 'showSystemTrayIcon',

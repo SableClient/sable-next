@@ -210,6 +210,7 @@
       hardwareVideoDecode: preferences.hardwareVideoDecode,
       smoothScrolling: preferences.smoothScrolling,
       webRtcIpPolicy: preferences.webRtcIpPolicy,
+      inputMode: preferences.inputMode,
       launchAtLogin: preferences.launchAtLogin,
       startMinimized: preferences.startMinimized,
     });

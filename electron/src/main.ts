@@ -63,7 +63,7 @@ import * as screenAudio from './screen-audio';
 import { available as screenAudioAvailable } from './audiofox';
 import { screenShareStreams } from './screen-share';
 import { initSentry, setTelemetryConsent } from './sentry';
-import { readSettings, sanitize } from './settings';
+import { inputModeBlinkSettings, readSettings, sanitize } from './settings';
 import { captureCorePanic, ignoreBrokenPipes } from './stdio';
 import { importTauriConfig } from './tauri-import';
 import { relaunchOptions } from './relaunch';
@@ -170,6 +170,8 @@ setFeatures(enabledFeatures, [
   ...(isFreedesktop ? ['WaylandWpColorManagerV1'] : []),
 ]);
 if (!settings.smoothScrolling) app.commandLine.appendSwitch('disable-smooth-scrolling');
+const blinkSettings = inputModeBlinkSettings(settings.inputMode);
+if (blinkSettings) app.commandLine.appendSwitch('blink-settings', blinkSettings);
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 if (process.platform === 'win32') app.commandLine.appendSwitch('force-color-profile', 'srgb');
 
