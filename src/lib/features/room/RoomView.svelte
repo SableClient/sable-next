@@ -289,7 +289,7 @@
   }
 
   function closeThread(): void {
-    panels.threadRootId = null;
+    panels.closeThread();
     threadEventId = null;
     openedLinkedThread = null;
     clearLinkedThread();
