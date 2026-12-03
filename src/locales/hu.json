@@ -767,7 +767,6 @@
     "copyMessage": "Üzenet másolása",
     "copySelection": "Kijelölés másolása",
     "copyLink": "Hivatkozás címének másolása",
-    "copyMessageLink": "Hivatkozás másolása az üzenetre",
     "moreActions": "További műveletek",
     "closeMenu": "Menü bezárása",
     "reactedWith": "{{people}} reagált ezzel: {{key}}",

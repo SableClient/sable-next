@@ -150,7 +150,7 @@ export function messageMenuRows(actions: MessageActions): MessageMenuRow[] {
   if (actions.onCopyLink) {
     rows.push({
       key: 'link',
-      label: 'timeline.copyMessageLink',
+      label: 'timeline.copyExternalLink',
       icon: GlobeIcon,
       run: actions.onCopyLink,
     });

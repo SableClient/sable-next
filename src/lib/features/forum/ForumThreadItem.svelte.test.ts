@@ -333,7 +333,7 @@ test('Shift expands only the hovered card toolbar', async () => {
     roomId: '!forum:example.org',
     onCopyLink: vi.fn(),
   });
-  const copyLink = () => screen.queryByRole('button', { name: 'Copy link' });
+  const copyLink = () => screen.queryByRole('button', { name: 'Copy Matrix link' });
 
   await user.keyboard('{Shift>}');
   expect(copyLink()).not.toBeInTheDocument();

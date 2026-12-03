@@ -1024,7 +1024,6 @@
     "deleteExplain": "此房间中的所有人都将看到它被移除。已持有副本的服务器会被要求将其移除，但 {{appName}} 无法保证它们会这样做。",
     "deleteReason": "原因（可选，向房间显示）",
     "copyMessage": "复制消息",
-    "copyMessageLink": "复制消息链接",
     "moreActions": "更多操作",
     "closeMenu": "关闭菜单",
     "toggleReaction_other": "{{key}}，{{count, number}} 个回应，切换你的回应。",

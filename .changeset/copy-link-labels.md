@@ -2,4 +2,4 @@
 default: patch
 ---
 
-Copy menus call the matrix: link "Copy link" and the web link "Copy URL", and a link inside a message is copied with "Copy link address".
+The copy link menu items now say whether they copy a Matrix link or an external link.
