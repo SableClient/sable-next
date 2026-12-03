@@ -25,7 +25,7 @@ test('a redacted reaction renders as removed instead of as a generic hidden even
   const container = renderWithTooltips(TimelineNotice, { item, unreadCount: 0 }).container;
 
   expect(container.querySelector('.state.redacted')).not.toBeNull();
-  expect(container.querySelector('.debug-event')).toBeNull();
+  expect(container.querySelector('.debug-peek-root')).toBeNull();
 });
 
 test.each([
