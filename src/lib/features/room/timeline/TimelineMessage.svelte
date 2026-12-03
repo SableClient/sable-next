@@ -1109,7 +1109,9 @@
   }
 
   .has-edited :global(.formatted-body),
-  .has-edited :global(.formatted-body > :is(p, sub[data-md='-#']):last-child) {
+  .message:not(.layout-bubble)
+    .has-edited
+    :global(.formatted-body > :is(p, sub[data-md='-#']):last-child) {
     display: inline;
   }
 
