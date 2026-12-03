@@ -13,6 +13,7 @@ export interface SwipeGesture {
   lastTime: number;
   velocityX: number;
   mode: SwipeMode;
+  startTime: number;
 }
 
 export interface SwipeUpdate {
@@ -43,6 +44,21 @@ export function startsInHorizontalScroller(target: EventTarget | null, root: Ele
   return false;
 }
 
+let lastScrollTime = -Infinity;
+let trackingScrolls = false;
+
+function trackScrolls(): void {
+  if (trackingScrolls) return;
+  trackingScrolls = true;
+  document.addEventListener(
+    'scroll',
+    (event) => {
+      lastScrollTime = event.timeStamp;
+    },
+    { capture: true, passive: true }
+  );
+}
+
 const NO_SWIPE =
   'input, textarea, .slider, [role="slider"], [contenteditable]:not([contenteditable="false"])';
 
@@ -59,9 +75,11 @@ export function startSwipeGesture(
     return undefined;
   }
 
+  trackScrolls();
   const touch = event.touches[0];
 
   return {
+    startTime: event.timeStamp,
     startX: touch.clientX,
     startY: touch.clientY,
     startPosition,
@@ -90,8 +108,7 @@ export function updateSwipeGesture(
   }
 
   if (gesture.mode === 'pending') {
-    // Chromium stops letting a page cancel touchmove once it has started scrolling.
-    if (!event.cancelable) {
+    if (lastScrollTime > gesture.startTime) {
       gesture.mode = 'vertical';
       return { distanceX, distanceY, mode: gesture.mode };
     }
