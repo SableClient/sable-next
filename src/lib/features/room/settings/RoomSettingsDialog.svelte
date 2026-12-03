@@ -136,7 +136,7 @@
 
 {#snippet heading()}
   <span class="room-heading">
-    <Avatar id={roomId} src={room?.avatar_url ?? null} name={roomName} size="small" />
+    <Avatar id={roomId} src={room?.display_avatar_url ?? null} name={roomName} size="small" />
     <span class="room-heading-name">{roomName}</span>
   </span>
 {/snippet}

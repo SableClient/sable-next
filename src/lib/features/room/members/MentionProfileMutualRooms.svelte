@@ -51,7 +51,7 @@
     >
       <Avatar
         id={room.room_id}
-        src={roomList.byId(room.room_id)?.avatar_url}
+        src={roomList.byId(room.room_id)?.display_avatar_url}
         name={room.name ?? room.room_id}
         size="small"
       />
