@@ -432,7 +432,7 @@ jobs:
     needs: [setup-release, build-web]
     if: ${{ needs.setup-release.outputs.skip != 'true' && needs.setup-release.outputs.nightly != 'true' }}
     runs-on: docker
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -651,34 +651,32 @@ jobs:
       - distribute-gentoo
       - distribute-playstore
     if: ${{ !cancelled() && needs.android.result == 'success' && needs.setup-release.outputs.nightly != 'true' }}
-    # The pinned image is amd64.
-    runs-on: ubuntu-latest
-    container:
-      image: ubuntu:resolute@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db
+    runs-on: docker
     timeout-minutes: 150
     env:
       TAG: ${{ needs.setup-release.outputs.tag }}
-      VERSION: ${{ needs.setup-release.outputs.version }}
+      # rbtlog runs unpinned.
+      FORGEJO_TOKEN: ''
+      MISE_GITHUB_TOKEN: ''
+      # The dind sidecar only shares /shared.
+      TMPDIR: /shared/rbtlog-tmp
     steps:
-      # Not actions/checkout: it needs Node, which the bare image lacks.
-      - name: Check out the tag
+      - name: Set up IzzyOnDroid's rbtlog
         run: |
-          # The runner mounts the host's zoneinfo read-only, so tzdata cannot unpack there.
-          echo 'path-exclude=/usr/share/zoneinfo/*' > /etc/dpkg/dpkg.cfg.d/runner-zoneinfo
-          apt-get update
-          # It also mounts the host's /etc/localtime, which tzdata's postinst cannot replace.
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tzdata || {
-            sed -i '/localtime\.dpkg-new/d' /var/lib/dpkg/info/tzdata.postinst
-            dpkg --configure tzdata
-          }
-          apt-get install -y --no-install-recommends ca-certificates clang git llvm
-          git init -q /shared/workdir/SableClient/sable-next
-          cd /shared/workdir/SableClient/sable-next
-          git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/tags/$TAG"
-          git checkout -q FETCH_HEAD
-      - name: Rebuild and compare
-        working-directory: /shared/workdir/SableClient/sable-next
-        run: scripts/ci/reproduce-android.sh "$VERSION"
+          sudo_cmd=()
+          [ "$(id -u)" -eq 0 ] || sudo_cmd=(sudo)
+          "${sudo_cmd[@]}" apt-get update
+          "${sudo_cmd[@]}" apt-get install -y --no-install-recommends git jq python3-venv
+          mkdir -p "$TMPDIR"
+          git clone --depth 1 --branch izzy/log https://codeberg.org/IzzyOnDroid/rbtlog.git rbtlog
+          python3 -m venv rbtlog/.venv
+          rbtlog/.venv/bin/pip install -r rbtlog/requirements.txt
+      - name: Rebuild with IzzyOnDroid's recipe and compare
+        working-directory: rbtlog
+        run: |
+          .venv/bin/python scripts/update-recipes.py -v recipes/moe.sable.client.yml
+          .venv/bin/python scripts/build.py -v docker "moe.sable.client:$TAG" | tee result.json
+          [ "$(jq -r '.[].reproducible' result.json)" = true ]
   electron-macos:
     name: macOS arm64 (Electron)
     needs: [setup-release, build-web]
