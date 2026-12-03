@@ -44,6 +44,7 @@
   const core = useCoreClient();
   let activeSpaceId = $derived(activeSpace?.room_id ?? null);
   let activeRoomId = $derived(activeRoom?.room_id ?? null);
+  let menuLabel = $derived(i18n.t(activeSpace ? 'nav.spaceListOptions' : 'nav.listOptions'));
 
   let spaceBanner = $state<string | null>(null);
   let roomBanner = $state<string | null>(null);
@@ -104,15 +105,15 @@
   <header class={['room-nav-header', { collapsed, 'on-banner': bannerShown }]}>
     <h2 aria-label={collapsed ? title : undefined}>
       {#if collapsed}
-        <ActionMenu label={i18n.t('nav.listOptions')} side="right" align="start">
+        <ActionMenu label={menuLabel} side="right" align="start">
           {#snippet trigger({ props: menuProps })}
-            <Tooltip label={i18n.t('nav.listOptions')} side="right">
+            <Tooltip label={menuLabel} side="right">
               {#snippet trigger({ props })}
                 <button
                   {...mergeProps(props, menuProps)}
                   type="button"
                   class="room-nav-badge selection-open"
-                  aria-label={i18n.t('nav.listOptions')}
+                  aria-label={menuLabel}
                 >
                   {#if activeSpace}
                     <Avatar
@@ -155,13 +156,9 @@
           </span>
         {/if}
         {@render actions?.()}
-        <ActionMenu label={i18n.t('nav.listOptions')}>
+        <ActionMenu label={menuLabel}>
           {#snippet trigger({ props })}
-            <PanelHeaderButton
-              {...props}
-              class="room-nav-menu selection-open"
-              label={i18n.t('nav.listOptions')}
-            >
+            <PanelHeaderButton {...props} class="room-nav-menu selection-open" label={menuLabel}>
               <DotsThreeVerticalIcon />
             </PanelHeaderButton>
           {/snippet}
@@ -298,6 +295,18 @@
   .room-nav-header.collapsed {
     justify-content: center;
     padding: 0;
+    position: relative;
+  }
+
+  .room-nav-header.collapsed::after {
+    background: var(--bg-container-line);
+    block-size: var(--border-width);
+    content: '';
+    inset-block-end: 0;
+    inset-inline: 0;
+    margin: 0 auto;
+    position: absolute;
+    width: 1.5rem;
   }
 
   .room-nav-header.collapsed h2 {

@@ -42,7 +42,7 @@
 
   let roomMounted = $derived(appLayout.current || mountedRoomId === roomId);
 
-  let listed = $derived(roomList.settled);
+  let listed = $derived(roomList.ready);
 
   let unlisted = $state.raw<RoomListItemView | null>(null);
   let unlistedRoom = $derived(

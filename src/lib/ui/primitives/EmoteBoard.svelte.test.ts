@@ -284,45 +284,54 @@ test('shift+enter picks the selected emote and keeps the board open', async () =
   editor.remove();
 });
 
-test('enter reacts with the typed text over a matching emote', async () => {
+async function mountReacting(value: string) {
   core.fetchMedia.mockResolvedValue(new Uint8Array([1]));
+  const onPick = vi.fn();
   const onPickUnicode = vi.fn();
   const view = render(EmoteBoard, {
-    props: {
-      roomId: '!room:example.org',
-      unicode: true,
-      reactions: true,
-      onPick: vi.fn(),
-      onPickUnicode,
-    },
+    props: { roomId: '!room:example.org', unicode: true, reactions: true, onPick, onPickUnicode },
   });
   const search = await view.findByRole('searchbox');
+  await view.findByRole('button', { name: ':wave:' });
   search.focus();
-  await fireEvent.input(search, { target: { value: 'smile' } });
+  await fireEvent.input(search, { target: { value } });
   await tick();
+  return { ...view, search, onPick, onPickUnicode };
+}
+
+test('enter reacts with the typed text when no shortcode matches it exactly', async () => {
+  const { search, onPickUnicode } = await mountReacting('smil');
 
   await fireEvent.keyDown(search, { key: 'Enter' });
 
-  expect(onPickUnicode).toHaveBeenCalledWith('smile', false);
+  expect(onPickUnicode).toHaveBeenCalledWith('smil', false);
+});
+
+test.each(['sob', ':sob:', 'SOB'])('enter reacts with the emoji named %s', async (value) => {
+  const { search, onPickUnicode } = await mountReacting(value);
+
+  await fireEvent.keyDown(search, { key: 'Enter' });
+
+  expect(onPickUnicode).toHaveBeenCalledWith('😭', false);
+});
+
+test('enter prefers an emote over an emoji with the same shortcode', async () => {
+  const { search, onPick, onPickUnicode } = await mountReacting('wave');
+
+  await fireEvent.keyDown(search, { key: 'Enter' });
+
+  expect(onPick).toHaveBeenCalledWith(
+    expect.objectContaining({ shortcode: 'wave' }),
+    'emoticon',
+    false
+  );
+  expect(onPickUnicode).not.toHaveBeenCalled();
 });
 
 test('announces what enter will react with', async () => {
-  core.fetchMedia.mockResolvedValue(new Uint8Array([1]));
-  const view = render(EmoteBoard, {
-    props: {
-      roomId: '!room:example.org',
-      unicode: true,
-      reactions: true,
-      onPick: vi.fn(),
-      onPickUnicode: vi.fn(),
-    },
-  });
-  const search = await view.findByRole('searchbox');
-  search.focus();
-  await fireEvent.input(search, { target: { value: 'smile' } });
-  await tick();
-  const status = view.container.querySelector('[role="status"]');
-  expect(status?.textContent).toContain('smile');
+  const { container, search } = await mountReacting('smil');
+  const status = container.querySelector('[role="status"]');
+  expect(status?.textContent).toContain('smil');
 
   await fireEvent.keyDown(search, { key: 'ArrowRight' });
 

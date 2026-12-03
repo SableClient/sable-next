@@ -338,11 +338,13 @@
     const live = core.sync?.state === 'live';
     const reconnected = live && !syncWasLive;
     syncWasLive = live;
-    if (!reconnected) return;
+    if (!reconnected || untrack(() => !failed || permanent)) return;
+    const settled = untrack(() => outcome);
+    const current = untrack(() => backoff);
     const timer = setTimeout(() => {
-      if (!failed || permanent) return;
-      const next = backoff.attempt + 1;
-      backoff = { ...backoff, attempt: next, forced: next, automatic: 0, at: 0 };
+      if (outcome !== settled) return;
+      const next = current.attempt + 1;
+      backoff = { ...current, attempt: next, forced: next, automatic: 0, at: 0 };
     }, Math.random() * RECONNECT_RETRY_SPREAD_MS);
     return () => {
       clearTimeout(timer);

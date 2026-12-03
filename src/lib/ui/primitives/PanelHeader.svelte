@@ -5,18 +5,20 @@
   import type { ClassValue } from 'svelte/elements';
 
   import { rovingFocus } from '#lib/ui/roving-focus.js';
+  import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
 
   interface Props {
     modal?: boolean;
     class?: ClassValue;
     prefix?: Snippet;
-    main?: Snippet;
+    main?: Snippet<[{ caret?: Snippet }]>;
     suffix?: Snippet;
     /** Makes the suffix a toolbar with this name: one tab stop, arrows move between its controls. */
     suffixToolbarLabel?: string;
     title?: string;
     titleSize?: 'h1' | 'h2';
     subtitle?: string;
+    onMainClick?: () => void;
   }
 
   let {
@@ -29,27 +31,48 @@
     title = '',
     titleSize = 'h2',
     subtitle = '',
+    onMainClick,
   }: Props = $props();
+
+  let mainClasses = $derived([
+    'main',
+    main || 'no-custom-content',
+    !main && subtitle && 'has-subtitle',
+  ]);
 </script>
+
+{#snippet caret()}
+  <CaretRightIcon class="caret" />
+{/snippet}
+
+{#snippet mainContent()}
+  {#if main}
+    {@render main({ caret: onMainClick ? caret : undefined })}
+  {:else if title}
+    {#if modal}
+      <Dialog.Title class="title">{title}</Dialog.Title>
+    {:else if titleSize == 'h1'}
+      <h1 class="title">{title}</h1>
+    {:else}
+      <h2 class="title">{title}</h2>
+    {/if}
+    {#if subtitle}<p class="subtitle">{subtitle}</p>{/if}
+  {/if}
+{/snippet}
 
 <header class={['panel-header', className]}>
   {#if prefix}
     <div class="prefix">{@render prefix()}</div>
   {/if}
-  <div class={['main', main || 'no-custom-content', !main && subtitle && 'has-subtitle']}>
-    {#if main}
-      {@render main()}
-    {:else if title}
-      {#if modal}
-        <Dialog.Title class="title">{title}</Dialog.Title>
-      {:else if titleSize == 'h1'}
-        <h1 class="title">{title}</h1>
-      {:else}
-        <h2 class="title">{title}</h2>
-      {/if}
-      {#if subtitle}<p class="subtitle">{subtitle}</p>{/if}
-    {/if}
-  </div>
+  {#if onMainClick}
+    <button type="button" class={mainClasses} onclick={onMainClick}>
+      {@render mainContent()}
+    </button>
+  {:else}
+    <div class={mainClasses}>
+      {@render mainContent()}
+    </div>
+  {/if}
   {#if suffix}
     <div
       class="suffix"
@@ -72,6 +95,15 @@
     gap: var(--space-300);
     min-height: calc(var(--header-height) + var(--edge-inset-top));
     padding: var(--edge-inset-top) var(--page-gutter) 0;
+    position: relative;
+  }
+
+  .panel-header:has(button.main:active) {
+    background-color: var(--surface-container-active);
+  }
+
+  .panel-header :global(.caret) {
+    color: var(--sec-main);
   }
 
   .prefix,
@@ -85,10 +117,23 @@
   .prefix,
   .suffix {
     flex: 0 0 auto;
+    z-index: 2;
   }
 
   .main {
     flex: 1;
+  }
+
+  button.main {
+    background: inherit;
+    border: none;
+    padding: 0;
+  }
+
+  button.main::after {
+    content: '';
+    inset: 0;
+    position: absolute;
   }
 
   .prefix :global(> .icon-button),

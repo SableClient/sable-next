@@ -19,7 +19,7 @@ test('filters account fields and resolves asset URLs', () => {
         settingsLocked: {
           hour24Clock: true,
           pushGatewayUrl: 'https://push.example.org',
-          updateChannel: 'nightly',
+          closeToTray: true,
         },
         disableAccountSwitcher: true,
         pushNotificationDetails: {},

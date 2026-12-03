@@ -79,6 +79,67 @@ pub(crate) async fn open_in_app_auth_url(
 }
 
 #[tauri::command]
+pub(crate) async fn top_bar_insets(
+    window: tauri::WebviewWindow,
+) -> Result<Option<[f64; 3]>, String> {
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    window
+        .with_webview(move |webview| {
+            let insets = AnyClass::get(c"SableSafeArea").and_then(|class| {
+                // SAFETY: with_webview runs on the main thread and inner() is the live WKWebView
+                let view: &AnyObject = unsafe { &*webview.inner().cast::<AnyObject>() };
+                // SAFETY: SableSafeArea declares topBarInsetsIn: as (UIView) returning a non-nil NSArray of NSNumber
+                let values: &AnyObject = unsafe { msg_send![class, topBarInsetsIn: view] };
+                // SAFETY: NSArray.count returns NSUInteger
+                let count: usize = unsafe { msg_send![values, count] };
+                (count == 3).then(|| {
+                    std::array::from_fn(|index| {
+                        // SAFETY: index is below count, so objectAtIndex: returns an NSNumber
+                        let value: &AnyObject = unsafe { msg_send![values, objectAtIndex: index] };
+                        // SAFETY: each element is an NSNumber
+                        unsafe { msg_send![value, doubleValue] }
+                    })
+                })
+            });
+            let _ = sender.send(insets);
+        })
+        .map_err(|error| error.to_string())?;
+    receiver
+        .await
+        .map_err(|_| "safe area is unavailable".into())
+}
+
+#[tauri::command]
+pub(crate) async fn share_url(window: tauri::WebviewWindow, url: String) -> Result<(), String> {
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    window
+        .with_webview(move |webview| {
+            let shown = match (
+                AnyClass::get(c"SableLinkShare"),
+                NSURL::URLWithString(&NSString::from_str(&url)),
+            ) {
+                (Some(class), Some(url)) => {
+                    // SAFETY: with_webview runs on the main thread and view_controller() is the live UIViewController owned by the webview
+                    let controller: &AnyObject =
+                        unsafe { &*webview.view_controller().cast::<AnyObject>() };
+                    // SAFETY: SableLinkShare declares presentURL:from: as (NSURL, UIViewController) returning BOOL, both arguments are live objects
+                    let shown: objc2::runtime::Bool =
+                        unsafe { msg_send![class, presentURL: &*url, from: controller] };
+                    shown.as_bool()
+                }
+                _ => false,
+            };
+            let _ = sender.send(shown);
+        })
+        .map_err(|error| error.to_string())?;
+    if receiver.await.map_err(|_| "share sheet is unavailable")? {
+        Ok(())
+    } else {
+        Err("share sheet could not be presented".into())
+    }
+}
+
+#[tauri::command]
 pub(crate) async fn close_in_app_auth_window(
     window: tauri::WebviewWindow,
     id: String,
@@ -892,10 +953,18 @@ impl BackgroundTask {
 
     /// Call on the main thread so the expiration handler cannot run before the identifier is stored.
     pub(crate) fn begin(name: &str) -> Self {
+        Self::start(name, |task| move || end_background_task(&task))
+    }
+
+    /// Ending the task on expiry would let iOS suspend the app before the stores close.
+    pub(crate) fn begin_until_dropped(name: &str, on_expiry: impl Fn() + 'static) -> Self {
+        Self::start(name, |_| on_expiry)
+    }
+
+    fn start<F: Fn() + 'static>(name: &str, on_expiry: impl FnOnce(Arc<AtomicUsize>) -> F) -> Self {
         // SAFETY: UIBackgroundTaskInvalid is an immutable constant initialized when UIKit loads
         let task = Arc::new(AtomicUsize::new(unsafe { UIBackgroundTaskInvalid }));
-        let expired = task.clone();
-        let handler = RcBlock::new(move || end_background_task(&expired));
+        let handler = RcBlock::new(on_expiry(task.clone()));
         let name = NSString::from_str(name);
         // SAFETY: beginBackgroundTaskWithName:expirationHandler: takes (NSString, void block) and returns a UIBackgroundTaskIdentifier (NSUInteger), the block is copied
         let identifier: usize = unsafe {

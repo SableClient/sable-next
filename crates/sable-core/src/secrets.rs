@@ -226,7 +226,7 @@ mod keyring {
 
     /// oo7 can lose a race and never answer, which would hang whatever waits on the key.
     #[cfg(not(any(target_os = "ios", target_os = "macos", target_os = "windows")))]
-    fn answered<T: Send + 'static>(
+    pub(super) fn answered<T: Send + 'static>(
         work: impl FnOnce() -> Result<T, StoreError> + Send + 'static,
     ) -> Result<T, StoreError> {
         answered_within(std::time::Duration::from_secs(20), work)
@@ -249,7 +249,7 @@ mod keyring {
     }
 
     #[cfg(not(any(target_os = "ios", target_os = "macos", target_os = "windows")))]
-    fn unlock_collection() {
+    pub(super) fn unlock_collection() {
         use secret_service::{EncryptionType, blocking::SecretService};
 
         let _ = answered_within(std::time::Duration::from_secs(600), || {
@@ -324,20 +324,24 @@ mod keyring {
                 let _ = access_group;
                 unlock_collection();
                 answered(move || {
-                    let store: Arc<CredentialStore> =
-                        zbus_secret_service_keyring_store::Store::new()
-                            .map_err(|error| unavailable(&error))?;
-                    let keyring = Self {
-                        store,
-                        service,
-                        collection: collection_without_default_alias(),
-                    };
+                    let keyring = Self::connect(service)?;
                     keyring.probe()?;
                     Ok(keyring)
                 })
             };
             #[cfg(any(target_os = "ios", target_os = "macos", target_os = "windows"))]
             Ok(Self { store, service })
+        }
+
+        #[cfg(not(any(target_os = "ios", target_os = "macos", target_os = "windows")))]
+        pub(super) fn connect(service: String) -> Result<Self, StoreError> {
+            let store: Arc<CredentialStore> = zbus_secret_service_keyring_store::Store::new()
+                .map_err(|error| unavailable(&error))?;
+            Ok(Self {
+                store,
+                service,
+                collection: collection_without_default_alias(),
+            })
         }
 
         /// A Secret Service can answer reads and still refuse every write, as one started without
@@ -398,6 +402,192 @@ mod keyring {
                 Err(error) => Err(failure(error)),
             })
         }
+    }
+}
+
+impl<T: SecretBackend + ?Sized> SecretBackend for Box<T> {
+    fn get(&self, name: &str) -> Result<Option<Vec<u8>>, StoreError> {
+        (**self).get(name)
+    }
+
+    fn set(&self, name: &str, secret: &[u8]) -> Result<(), StoreError> {
+        (**self).set(name, secret)
+    }
+
+    fn delete(&self, name: &str) -> Result<(), StoreError> {
+        (**self).delete(name)
+    }
+}
+
+/// Keys saved before the Flatpak moved to the Secret portal still sit in the host Secret Service.
+/// The first read of each one copies it over, and the host copy stays for a downgrade.
+#[cfg(any(
+    test,
+    all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    )
+))]
+mod migration {
+    use super::SecretBackend;
+    use crate::store::StoreError;
+
+    pub(super) struct ReadThrough<Primary, Legacy> {
+        pub(super) primary: Primary,
+        pub(super) legacy: Legacy,
+    }
+
+    impl<Primary: SecretBackend, Legacy: SecretBackend> SecretBackend for ReadThrough<Primary, Legacy> {
+        fn get(&self, name: &str) -> Result<Option<Vec<u8>>, StoreError> {
+            if let Some(secret) = self.primary.get(name)? {
+                return Ok(Some(secret));
+            }
+            let Some(secret) = self.legacy.get(name)? else {
+                return Ok(None);
+            };
+            let secret = zeroize::Zeroizing::new(secret);
+            if let Err(error) = self.primary.set(name, &secret) {
+                tracing::warn!("could not copy a key to the Secret portal: {error}");
+            }
+            Ok(Some(secret.to_vec()))
+        }
+
+        fn set(&self, name: &str, secret: &[u8]) -> Result<(), StoreError> {
+            self.primary.set(name, secret)
+        }
+
+        fn delete(&self, name: &str) -> Result<(), StoreError> {
+            self.primary.delete(name)
+        }
+    }
+}
+
+#[cfg(all(
+    unix,
+    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+))]
+mod portal {
+    use std::path::Path;
+    use std::sync::{Arc, OnceLock};
+
+    use super::SecretBackend;
+    use super::keyring::{Keyring, answered, unlock_collection};
+    use super::migration::ReadThrough;
+    use crate::store::StoreError;
+
+    pub(super) fn sandboxed() -> bool {
+        Path::new("/.flatpak-info").exists()
+    }
+
+    const fn attributes<'a>(service: &'a str, name: &'a str) -> [(&'a str, &'a str); 2] {
+        [("service", service), ("username", name)]
+    }
+
+    #[derive(Clone)]
+    struct Portal {
+        keyring: Arc<oo7::Keyring>,
+        service: String,
+    }
+
+    impl SecretBackend for Portal {
+        fn get(&self, name: &str) -> Result<Option<Vec<u8>>, StoreError> {
+            let (portal, name) = (self.clone(), name.to_owned());
+            answered(move || {
+                async_io::block_on(async {
+                    let found = portal
+                        .keyring
+                        .search_items(&attributes(&portal.service, &name))
+                        .await
+                        .map_err(StoreError::backend)?;
+                    match found.first() {
+                        Some(item) => {
+                            let secret = item.secret().await.map_err(StoreError::backend)?;
+                            Ok(Some(secret.as_bytes().to_vec()))
+                        }
+                        None => Ok(None),
+                    }
+                })
+            })
+        }
+
+        fn set(&self, name: &str, secret: &[u8]) -> Result<(), StoreError> {
+            let (portal, name) = (self.clone(), name.to_owned());
+            let secret = zeroize::Zeroizing::new(secret.to_vec());
+            answered(move || {
+                async_io::block_on(portal.keyring.create_item(
+                    &format!("keyring:{name}@{}", portal.service),
+                    &attributes(&portal.service, &name),
+                    oo7::Secret::blob(&*secret),
+                    true,
+                ))
+                .map_err(StoreError::backend)
+            })
+        }
+
+        fn delete(&self, name: &str) -> Result<(), StoreError> {
+            let (portal, name) = (self.clone(), name.to_owned());
+            answered(move || {
+                async_io::block_on(portal.keyring.delete(&attributes(&portal.service, &name)))
+                    .map_err(StoreError::backend)
+            })
+        }
+    }
+
+    /// Reads the host Secret Service, connecting on the first read that the portal could not
+    /// answer. A host that cannot be reached holds nothing to migrate.
+    struct Host {
+        service: String,
+        keyring: OnceLock<Option<Keyring>>,
+    }
+
+    impl Host {
+        fn keyring(&self) -> Result<Option<&Keyring>, StoreError> {
+            if let Some(keyring) = self.keyring.get() {
+                return Ok(keyring.as_ref());
+            }
+            unlock_collection();
+            let service = self.service.clone();
+            let connected = answered(move || Ok(Keyring::connect(service).ok()))?;
+            Ok(self.keyring.get_or_init(|| connected).as_ref())
+        }
+    }
+
+    impl SecretBackend for Host {
+        fn get(&self, name: &str) -> Result<Option<Vec<u8>>, StoreError> {
+            self.keyring()?
+                .map_or_else(|| Ok(None), |keyring| keyring.get(name))
+        }
+
+        fn set(&self, _: &str, _: &[u8]) -> Result<(), StoreError> {
+            Err(StoreError::Invalid("the host Secret Service is only read"))
+        }
+
+        fn delete(&self, _: &str) -> Result<(), StoreError> {
+            Err(StoreError::Invalid("the host Secret Service is only read"))
+        }
+    }
+
+    pub(super) fn open(service: String) -> Result<Box<dyn SecretBackend>, StoreError> {
+        let keyring = match answered(|| {
+            async_io::block_on(oo7::Keyring::sandboxed()).map_err(StoreError::backend)
+        }) {
+            Ok(keyring) => keyring,
+            Err(portal) => {
+                tracing::warn!("the Secret portal failed, using the host Secret Service: {portal}");
+                return Keyring::open(service, None)
+                    .map(|keyring| -> Box<dyn SecretBackend> { Box::new(keyring) });
+            }
+        };
+        Ok(Box::new(ReadThrough {
+            primary: Portal {
+                keyring: Arc::new(keyring),
+                service: service.clone(),
+            },
+            legacy: Host {
+                service,
+                keyring: OnceLock::new(),
+            },
+        }))
     }
 }
 
@@ -477,7 +667,22 @@ pub fn install_os_keyring_or_files(service: String, directory: &Path) -> Result<
         install(files());
         return Ok(());
     }
-    let keyring = match keyring::Keyring::open(service, None) {
+    #[cfg(all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    ))]
+    let opened = if portal::sandboxed() {
+        portal::open(service)
+    } else {
+        keyring::Keyring::open(service, None)
+            .map(|keyring| -> Box<dyn SecretBackend> { Box::new(keyring) })
+    };
+    #[cfg(not(all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    )))]
+    let opened = keyring::Keyring::open(service, None);
+    let keyring = match opened {
         Ok(keyring) => keyring,
         Err(error) if chosen.is_none() => {
             tracing::warn!("no usable system keyring, keeping keys in files instead: {error}");
@@ -650,5 +855,86 @@ mod tests {
         ));
         let key = super::load_or_create(&reference).unwrap();
         assert_eq!(super::load(&reference).unwrap(), Some(key));
+    }
+
+    struct Unreachable;
+
+    impl super::SecretBackend for Unreachable {
+        fn get(&self, _: &str) -> Result<Option<Vec<u8>>, crate::store::StoreError> {
+            Err(crate::store::StoreError::SecretsUnavailable(
+                "locked".to_owned(),
+            ))
+        }
+
+        fn set(&self, _: &str, _: &[u8]) -> Result<(), crate::store::StoreError> {
+            unreachable!()
+        }
+
+        fn delete(&self, _: &str) -> Result<(), crate::store::StoreError> {
+            unreachable!()
+        }
+    }
+
+    fn read_through() -> super::migration::ReadThrough<super::MemorySecrets, super::MemorySecrets> {
+        super::migration::ReadThrough {
+            primary: super::MemorySecrets::default(),
+            legacy: super::MemorySecrets::default(),
+        }
+    }
+
+    #[test]
+    fn a_legacy_key_is_copied_on_first_read_and_kept() {
+        use super::SecretBackend as _;
+
+        let store = read_through();
+        store.legacy.set("key", b"old").unwrap();
+
+        assert_eq!(store.get("key").unwrap(), Some(b"old".to_vec()));
+        assert_eq!(store.primary.get("key").unwrap(), Some(b"old".to_vec()));
+        assert_eq!(store.legacy.get("key").unwrap(), Some(b"old".to_vec()));
+    }
+
+    #[test]
+    fn the_primary_key_wins_over_the_legacy_one() {
+        use super::SecretBackend as _;
+
+        let store = read_through();
+        store.primary.set("key", b"new").unwrap();
+        store.legacy.set("key", b"old").unwrap();
+
+        assert_eq!(store.get("key").unwrap(), Some(b"new".to_vec()));
+    }
+
+    #[test]
+    fn a_key_in_neither_store_is_missing() {
+        use super::SecretBackend as _;
+
+        assert_eq!(read_through().get("key").unwrap(), None);
+    }
+
+    #[test]
+    fn an_unreadable_legacy_store_never_reads_as_missing() {
+        use super::SecretBackend as _;
+
+        let store = super::migration::ReadThrough {
+            primary: super::MemorySecrets::default(),
+            legacy: Unreachable,
+        };
+
+        store.get("key").unwrap_err();
+        assert_eq!(store.primary.get("key").unwrap(), None);
+    }
+
+    #[test]
+    fn writes_and_deletes_leave_the_legacy_store_alone() {
+        use super::SecretBackend as _;
+
+        let store = read_through();
+        store.legacy.set("key", b"old").unwrap();
+        store.set("key", b"new").unwrap();
+        store.delete("key").unwrap();
+
+        assert_eq!(store.primary.get("key").unwrap(), None);
+        assert_eq!(store.legacy.get("key").unwrap(), Some(b"old".to_vec()));
     }
 }

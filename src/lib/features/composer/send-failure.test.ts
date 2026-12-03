@@ -33,11 +33,11 @@ test.each([
 });
 
 test('a slash command failure keeps its own wording', () => {
-  const failure = sendFailure(new SlashError('composer.slashUnknown', { name: 'nope' }));
+  const failure = sendFailure(new SlashError('composer.sedNoMatch'));
 
   expect(failure).toEqual({
-    key: 'composer.slashUnknown',
-    values: { name: 'nope' },
+    key: 'composer.sedNoMatch',
+    values: undefined,
     retryable: false,
   });
 });

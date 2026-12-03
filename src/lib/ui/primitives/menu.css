@@ -1,6 +1,6 @@
 .menu-surface {
   --menu-min-width: 11rem;
-  --menu-max-height: 20rem;
+  --menu-max-height: min(20rem, var(--bits-floating-available-height, 20rem));
   --radius-outer: var(--radii-400);
   --radius-padding: var(--space-100);
   --menu-padding: var(--radius-padding);
@@ -31,6 +31,7 @@
   display: grid;
   gap: inherit;
   grid-auto-rows: max-content;
+  grid-template-columns: minmax(0, 1fr);
   min-height: 0;
   min-width: 0;
   overflow: auto;

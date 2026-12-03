@@ -764,6 +764,7 @@
     align-items: center;
     border-bottom: var(--border-width) solid var(--bg-container-line);
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-300);
     min-width: 0;
     padding: var(--space-400);
@@ -774,7 +775,7 @@
   }
 
   .status-copy {
-    flex: 1;
+    flex: 1 1 10rem;
     min-width: 0;
   }
 

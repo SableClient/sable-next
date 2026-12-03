@@ -571,10 +571,12 @@ html {
   --safe-left: var(--safe-area-inset-left);
   --safe-inline-start: var(--safe-left);
   --safe-inline-end: var(--safe-right);
+  --top-bar-inline-end: var(--top-bar-inset-right, 0px);
   --inline-sign: 1;
   --keyboard-overlap: var(--keyboard-height, 0px);
   --edge-inset-top: 0px;
   --edge-inset-bottom: 0px;
+  --edge-inset-inline-end: 0px;
   --sheet-inset-bottom: 0px;
 }
 
@@ -585,6 +587,7 @@ html {
 :root[dir='rtl'] {
   --safe-inline-start: var(--safe-right);
   --safe-inline-end: var(--safe-left);
+  --top-bar-inline-end: var(--top-bar-inset-left, 0px);
   --inline-sign: -1;
 }
 
@@ -624,9 +627,17 @@ body {
 }
 
 :root[data-client-decorations='desktop'],
-:root[data-client-decorations='mac'] {
+:root[data-client-decorations='mac'],
+:root[data-client-decorations='web'] {
   --titlebar-height: 2rem;
   --safe-top: calc(var(--safe-area-inset-top) + var(--titlebar-height));
+}
+
+:root[data-client-decorations='web'] {
+  --titlebar-height: env(titlebar-area-height, 2rem);
+  --titlebar-top: env(titlebar-area-y, 0px);
+  --titlebar-left: env(titlebar-area-x, 0px);
+  --titlebar-width: env(titlebar-area-width, 100%);
 }
 
 html,

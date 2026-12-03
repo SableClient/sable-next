@@ -1,0 +1,4 @@
+- Settings → About has a copy button next to the homeserver version.
+- In a call's focus view, the participant strip can be hidden so a screen share fills the space, with anyone speaking still shown over it.
+- On Android and iOS, calls can use push to talk: hold the talk button in the call to speak.
+- On Android and iOS, leaving the app while a call shows someone's video keeps that video playing in a floating window.

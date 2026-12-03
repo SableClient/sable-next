@@ -49,6 +49,7 @@ object PushNotifier {
     private const val ROOM_AVATAR_KEY = "moe.sable.room_avatar"
     private const val OWN_AVATAR_KEY = "moe.sable.own_avatar"
     private const val OWN_NAME_KEY = "moe.sable.own_name"
+    private const val REPLY_AS_KEY = "moe.sable.reply_as"
     private const val IMAGE_KEY = "moe.sable.image"
     private const val IMAGE_TYPE_KEY = "moe.sable.image_type"
     private const val RECEIVED_AT_KEY = "moe.sable.received_at"
@@ -339,6 +340,7 @@ object PushNotifier {
                 "room" to ROOM_AVATAR_KEY,
                 "own_avatar" to OWN_AVATAR_KEY,
                 "own_name" to OWN_NAME_KEY,
+                "reply_as" to REPLY_AS_KEY,
                 "room_name" to "room_name",
             )
         }
@@ -598,7 +600,9 @@ object PushNotifier {
         if (isInvite) {
             addActions(context, builder, notifId, roomId, actionEventId, userId, flags, PushActions.INVITE_TYPE, PushActions.invite)
         } else {
-            addActions(context, builder, notifId, roomId, actionEventId, userId, flags, PushActions.MESSAGE_TYPE, PushActions.message)
+            val replyAs = notification.optString(REPLY_AS_KEY).takeIf { it.isNotEmpty() }
+            addActions(context, builder, notifId, roomId, actionEventId, userId, flags, PushActions.MESSAGE_TYPE, PushActions.message,
+                replyAs?.let { "Reply as $it" })
         }
 
         val built = builder.build()
@@ -716,6 +720,7 @@ object PushNotifier {
         flags: Int,
         actionTypeId: String,
         actions: List<PushAction>,
+        inputLabel: String? = null,
     ) {
         for (action in actions) {
             val actionIntent = buildPushIntent(context, notifId, roomId, eventId, userId, action.id, actionTypeId)
@@ -741,7 +746,7 @@ object PushNotifier {
             action.semantic?.let { actionBuilder.setSemanticAction(it).setShowsUserInterface(false) }
             if (action.input) {
                 actionBuilder.addRemoteInput(
-                    RemoteInput.Builder(NotificationIntents.REMOTE_INPUT).setLabel(action.title).build()
+                    RemoteInput.Builder(NotificationIntents.REMOTE_INPUT).setLabel(inputLabel ?: action.title).build()
                 )
             }
             builder.addAction(actionBuilder.build())

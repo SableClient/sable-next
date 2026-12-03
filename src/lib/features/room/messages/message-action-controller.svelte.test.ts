@@ -181,7 +181,7 @@ test('copying message text writes to clipboard and shows confirmation toast', as
 test('a direct chat does not offer deleted content to the people in it', () => {
   const { context, deps, executor } = fixture();
   context.item.is_own = false;
-  context.item.content = { kind: 'redacted', reason: null, redacted_by: null };
+  context.item.content = { kind: 'redacted', reason: null, redacted_by: null, pruned: false };
   context.canRedactOthers = true;
   features.list = ['fi.mau.msc2815'];
   expect(executor.actions.onViewRedacted).toBeDefined();
@@ -193,7 +193,7 @@ test('a direct chat does not offer deleted content to the people in it', () => {
 test('developer tools offer deleted content without the redact level when the server supports it', () => {
   const { context, executor } = fixture();
   context.item.is_own = false;
-  context.item.content = { kind: 'redacted', reason: null, redacted_by: null };
+  context.item.content = { kind: 'redacted', reason: null, redacted_by: null, pruned: false };
   features.list = ['fi.mau.msc2815'];
   expect(executor.actions.onViewRedacted).toBeUndefined();
   preferences.developerTools = true;

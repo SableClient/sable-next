@@ -6,7 +6,7 @@ import { RuntimeSchema } from './runtime-config';
 
 type Schema = Record<string, unknown>;
 
-const PLATFORM_DEFAULTS = new Set(['reducedMotion', 'updateChannel', 'useCustomTitleBar']);
+const PLATFORM_DEFAULTS = new Set(['reducedMotion', 'useCustomTitleBar']);
 
 function translate(key: string): string {
   const value = key.split('.').reduce<unknown>((node, part) => {

@@ -2,18 +2,16 @@
   import { clamp } from '#lib/clamp.js';
   import { panelIn, panelOut, usePanelStage } from '#lib/ui/motion.js';
   import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
-  import ShieldSlashIcon from 'phosphor-svelte/lib/ShieldSlashIcon';
   import XIcon from 'phosphor-svelte/lib/XIcon';
 
   import { i18n } from '#lib/i18n.js';
-  import { readText, removeLocalValue, writeText } from '#lib/platform/local-json.js';
+  import { readText, writeText } from '#lib/platform/local-json.js';
   import PanelHeader from '#lib/ui/primitives/PanelHeader.svelte';
   import PanelHeaderButton from '#lib/ui/primitives/PanelHeaderButton.svelte';
   import ResizeHandle from '#lib/ui/primitives/ResizeHandle.svelte';
 
   import type { RoomWidget } from './widget-content.js';
-  import { widgetPermissionKey } from './capabilities.js';
-  import { templateWidgetUrl } from './widget-url.js';
+  import type { WidgetTemplateVars } from './widget-url.js';
   import WidgetList from './WidgetList.svelte';
   import WidgetView from './WidgetView.svelte';
 
@@ -62,19 +60,7 @@
   }
 
   let activeWidget = $derived(widgets.find((widget) => widget.id === activeId) ?? null);
-  let activeUrl = $derived(
-    activeWidget
-      ? templateWidgetUrl(activeWidget, {
-          roomId,
-          userId,
-          displayName,
-          avatarUrl,
-        })
-      : null
-  );
-  let activeKey = $derived(
-    activeWidget && activeUrl ? widgetPermissionKey(userId, roomId, activeWidget, activeUrl) : null
-  );
+  let vars = $derived<WidgetTemplateVars>({ roomId, userId, displayName, avatarUrl });
 </script>
 
 {#snippet widgetBack()}
@@ -104,35 +90,27 @@
       onCommit={() => writeText(WIDTH_STORAGE_KEY, String(width))}
     />
   {/if}
-  <PanelHeader
-    class="widgets-header"
-    title={activeWidget?.name || i18n.t('widgets.title')}
-    prefix={activeWidget ? widgetBack : undefined}
-  >
-    {#snippet suffix()}
-      {#if activeKey}
-        {@const key = activeKey}
-        <PanelHeaderButton
-          label={i18n.t('widgets.capabilitiesForget')}
-          onclick={() => {
-            removeLocalValue(key);
-            activeId = null;
-          }}
-        >
-          <ShieldSlashIcon />
-        </PanelHeaderButton>
-      {/if}
-      <PanelHeaderButton label={i18n.t('widgets.close')} onclick={onClose}>
-        <XIcon />
-      </PanelHeaderButton>
-    {/snippet}
-  </PanelHeader>
 
-  {#if activeWidget && activeUrl && activeKey}
-    {#key activeKey}
-      <WidgetView {roomId} widget={activeWidget} url={activeUrl} permissionKey={activeKey} />
-    {/key}
+  {#if activeWidget}
+    <WidgetView
+      widget={activeWidget}
+      {vars}
+      onClose={() => {
+        activeId = null;
+      }}
+    />
   {:else}
+    <PanelHeader
+      class="widgets-header"
+      title={i18n.t('widgets.title')}
+      prefix={activeWidget ? widgetBack : undefined}
+    >
+      {#snippet suffix()}
+        <PanelHeaderButton label={i18n.t('widgets.close')} onclick={onClose}>
+          <XIcon />
+        </PanelHeaderButton>
+      {/snippet}
+    </PanelHeader>
     <WidgetList
       {roomId}
       {widgets}

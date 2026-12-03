@@ -14,6 +14,7 @@ import { SwipeBack } from './swipe-back.svelte';
 function touch(clientX: number, timeStamp: number, stopPropagation = vi.fn()): TouchEvent {
   return {
     timeStamp,
+    cancelable: true,
     target: null,
     currentTarget: null,
     touches: [{ clientX, clientY: 100 }] as unknown as TouchList,

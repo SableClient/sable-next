@@ -2,7 +2,7 @@
 
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 
 vi.mock('#lib/core/context.js');
 
@@ -192,4 +192,22 @@ test('the toolbar can leave out recent reactions but keeps the reaction picker',
 
   expect(quickReaction()).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Add reaction' })).toBeInTheDocument();
+});
+
+test('hovering a row mounts the toolbar without forcing a layout', async () => {
+  const offsetParent = vi.fn(function (this: HTMLElement) {
+    return this.parentElement;
+  });
+  Object.defineProperty(HTMLElement.prototype, 'offsetParent', {
+    configurable: true,
+    get: offsetParent,
+  });
+  onTestFinished(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, 'offsetParent');
+  });
+  const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get');
+  await renderHovered();
+  expect(document.querySelector('.message-actions')).toBeInTheDocument();
+  expect(offsetParent).not.toHaveBeenCalled();
+  expect(width).not.toHaveBeenCalled();
 });

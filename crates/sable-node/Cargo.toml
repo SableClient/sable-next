@@ -24,14 +24,11 @@ handy-keys = "0.3.4"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ashpd = { version = "0.14.0", default-features = false, features = [
-  "tokio",
+  "async-io",
   "global_shortcuts",
   "flatpak",
 ] }
 futures-util.workspace = true
-
-[target.'cfg(windows)'.dependencies]
-sable-loopback = { path = "../sable-loopback", version = "0.1.0" }
 
 [build-dependencies]
 napi-build = "2.6.0"

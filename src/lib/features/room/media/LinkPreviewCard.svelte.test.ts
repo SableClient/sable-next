@@ -58,6 +58,7 @@ afterEach(() => {
   preferences.clientEmbeds = false;
   preferences.encryptedClientEmbeds = false;
   preferences.autoplayGifs = true;
+  preferences.compactEmbeds = false;
   vi.restoreAllMocks();
   mediaViewerState.close();
 });
@@ -690,3 +691,63 @@ test.each([
     expect(screen.queryByRole('button', { name: /Play/ })).toBeNull();
   }
 );
+
+test('compact embeds show a video preview as a row until play is pressed', async () => {
+  const user = userEvent.setup();
+  preferences.urlPreviews = true;
+  preferences.compactEmbeds = true;
+  core.rpc.messages.urlPreview.mockResolvedValue(
+    preview({
+      url: 'https://example.org/watch',
+      description: 'A clip',
+      video: {
+        source: 'mxc://example.org/clip',
+        mime: 'video/mp4',
+        width: 1280,
+        height: 720,
+        gif: false,
+      },
+    })
+  );
+  const { container } = render(LinkPreviewCard, {
+    url: 'https://example.org/watch',
+    encrypted: false,
+  });
+
+  await tick();
+  await Promise.resolve();
+  await tick();
+
+  const card = container.querySelector('.link-preview');
+  expect(card).toHaveClass('compact', 'one-line');
+  expect(container.querySelector('video')).toBeNull();
+
+  await user.click(screen.getByRole('button', { name: /Play Example/ }));
+
+  expect(card).not.toHaveClass('compact');
+  expect(card).not.toHaveClass('one-line');
+});
+
+test('compact embeds put a large image preview beside the text', async () => {
+  preferences.urlPreviews = true;
+  preferences.compactEmbeds = true;
+  core.rpc.messages.urlPreview.mockResolvedValue(
+    preview({
+      url: 'https://example.org/large',
+      image: 'mxc://example.org/large',
+      image_width: 1200,
+      image_height: 630,
+      card: 'summary_large_image',
+    })
+  );
+  const { container } = render(LinkPreviewCard, {
+    url: 'https://example.org/large',
+    encrypted: false,
+  });
+
+  await tick();
+  await Promise.resolve();
+  await tick();
+
+  expect(container.querySelector('.link-preview')).toHaveClass('compact');
+});

@@ -79,15 +79,14 @@ describe('resolveTiktokShortLink', () => {
     return fetchMock;
   }
 
-  it('reads the post id and author from oEmbed', async () => {
+  it('reads the post the short link leads to', async () => {
     const fetchMock = answer({
-      html: '<blockquote data-video-id="7692330011847576865"></blockquote>',
-      author_url: 'https://www.tiktok.com/@rblxcatinho',
+      url: 'https://www.tiktok.com/@bretoreta/photo/7711306708072533266?_r=1',
     });
 
     await expect(resolveTiktokShortLink('https://vm.tiktok.com/ZNaaaa/')).resolves.toEqual({
-      id: '7692330011847576865',
-      author: '@rblxcatinho',
+      id: '7711306708072533266',
+      author: '@bretoreta',
     });
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
       'https://embeds.test/_soliditas/embed/tiktok?url=https%3A%2F%2Fvm.tiktok.com%2FZNaaaa%2F'
@@ -95,7 +94,7 @@ describe('resolveTiktokShortLink', () => {
   });
 
   it('asks once per link', async () => {
-    const fetchMock = answer({ html: 'data-video-id="1234567890"', author_url: '' });
+    const fetchMock = answer({ url: 'https://www.tiktok.com/@a/video/1234567890' });
 
     await resolveTiktokShortLink('https://vm.tiktok.com/ZNbbbb/');
     await resolveTiktokShortLink('https://vm.tiktok.com/ZNbbbb/');
@@ -103,13 +102,13 @@ describe('resolveTiktokShortLink', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('gives up when oEmbed refuses the link', async () => {
+  it('gives up when the service refuses the link', async () => {
     answer({}, false);
     await expect(resolveTiktokShortLink('https://vm.tiktok.com/ZNcccc/')).resolves.toBeNull();
   });
 
-  it('gives up when the answer has no post id', async () => {
-    answer({ html: '<blockquote></blockquote>' });
+  it('gives up when the link leads somewhere other than a post', async () => {
+    answer({ url: 'https://www.tiktok.com/?_r=1' });
     await expect(resolveTiktokShortLink('https://vm.tiktok.com/ZNdddd/')).resolves.toBeNull();
   });
 });

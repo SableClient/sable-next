@@ -6,10 +6,9 @@
     ':gitSignOff',
     'helpers:pinGitHubActionDigests',
   ],
-  timezone: 'Europe/Paris',
-  schedule: ['* 0-3 * * 1'],
-  labels: ['dependencies'],
-  minimumReleaseAge: '7 days',
+  labels: ['dependencies', 'internal'],
+  minimumReleaseAge: '1 day',
+  internalChecksFilter: 'strict',
   prConcurrentLimit: 10,
   prHourlyLimit: 0,
   lockFileMaintenance: {
@@ -22,14 +21,6 @@
       matchStrings: [
         'datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\s*\\S+\\s*=\\s*"(?<currentValue>[^"]+)";',
       ],
-    },
-    {
-      description: 'node_sha256 on the next line is not updated, take it from SHASUMS256.txt',
-      customType: 'regex',
-      managerFilePatterns: ['/^scripts/ci/reproduce-android\\.sh$/'],
-      matchStrings: ['node_version=(?<currentValue>\\S+)'],
-      depNameTemplate: 'node',
-      datasourceTemplate: 'node-version',
     },
   ],
   packageRules: [
@@ -108,6 +99,12 @@
       matchManagers: ['npm'],
       matchPackageNames: ['mdast-util-gfm-table'],
       allowedVersions: '<2.0.1',
+    },
+    {
+      description: '1.43 misplaces text typed on a blank line between hard breaks',
+      matchManagers: ['npm'],
+      matchPackageNames: ['prosemirror-view'],
+      allowedVersions: '<1.43',
     },
     {
       description: 'Match ruma-html until the Ruma pin is updated',

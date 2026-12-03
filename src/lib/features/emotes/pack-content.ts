@@ -15,6 +15,34 @@ export {
 
 export const ALL_USAGES: ImageUsageView[] = ['emoticon', 'sticker'];
 
+export function matchingImages<Image extends Pick<PackImageDraft, 'shortcode' | 'body'>>(
+  images: Image[],
+  query: string
+): Image[] {
+  const needle = query.trim().toLocaleLowerCase();
+  if (!needle) return images;
+  return images.filter(
+    (image) =>
+      image.shortcode.toLocaleLowerCase().includes(needle) ||
+      (image.body?.toLocaleLowerCase().includes(needle) ?? false)
+  );
+}
+
+/** A room's name matching keeps all of its packs. */
+export function matchingPacks(
+  packs: ImagePackView[],
+  roomName: string,
+  query: string
+): ImagePackView[] {
+  const needle = query.trim().toLocaleLowerCase();
+  if (!needle || roomName.toLocaleLowerCase().includes(needle)) return packs;
+  return packs.filter(
+    (pack) =>
+      (pack.name ?? pack.id).toLocaleLowerCase().includes(needle) ||
+      matchingImages(pack.images, needle).length > 0
+  );
+}
+
 export type PackImageDraft = PackImageDraftView;
 
 export type PackDraft = PackDraftView;

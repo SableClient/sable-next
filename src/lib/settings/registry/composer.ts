@@ -5,13 +5,13 @@ import GifIcon from 'phosphor-svelte/lib/GifIcon';
 import KeyReturnIcon from 'phosphor-svelte/lib/KeyReturnIcon';
 import LinkSimpleIcon from 'phosphor-svelte/lib/LinkSimpleIcon';
 import MapPinIcon from 'phosphor-svelte/lib/MapPinIcon';
-import LockIcon from 'phosphor-svelte/lib/LockIcon';
 import MicrophoneIcon from 'phosphor-svelte/lib/MicrophoneIcon';
 import SquaresFourIcon from 'phosphor-svelte/lib/SquaresFourIcon';
 import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon';
 import SmileyIcon from 'phosphor-svelte/lib/SmileyIcon';
 import StickerIcon from 'phosphor-svelte/lib/StickerIcon';
 import SubtitlesIcon from 'phosphor-svelte/lib/SubtitlesIcon';
+import TerminalWindowIcon from 'phosphor-svelte/lib/TerminalWindowIcon';
 import TextAaIcon from 'phosphor-svelte/lib/TextAaIcon';
 import LinkIcon from 'phosphor-svelte/lib/LinkIcon';
 import { preferences } from '../preferences.svelte';
@@ -102,6 +102,14 @@ export const composerCategory: SettingsCategory = {
       type: 'boolean',
     },
     {
+      key: 'botCommands',
+      section: 'writing',
+      icon: TerminalWindowIcon,
+      name: 'settings.botCommands',
+      description: 'settings.botCommandsHint',
+      type: 'boolean',
+    },
+    {
       key: 'matrixLinkSelector',
       section: 'writing',
       icon: LinkIcon,
@@ -180,14 +188,6 @@ export const composerCategory: SettingsCategory = {
       section: 'sending',
       icon: BellIcon,
       name: 'settings.mentionInReplies',
-      type: 'boolean',
-    },
-    {
-      key: 'scheduleInEncryptedRooms',
-      section: 'sending',
-      icon: LockIcon,
-      name: 'settings.scheduleInEncryptedRooms',
-      description: 'settings.scheduleInEncryptedRoomsHint',
       type: 'boolean',
     },
     {

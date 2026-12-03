@@ -4,6 +4,8 @@ import type { ImagePackView } from '#src/generated/protocol';
 
 import {
   invalidShortcode,
+  matchingImages,
+  matchingPacks,
   normalizeShortcode,
   packDraft,
   setImageUsage,
@@ -139,4 +141,38 @@ test('an image set back to the pack usage follows the pack again', () => {
   const draft = setImageUsage(limited, 'wave', ['emoticon', 'sticker']);
 
   expect(draft.images[0].usage).toEqual(draft.usage);
+});
+
+test('finds images by shortcode or description, ignoring case', () => {
+  const image = (shortcode: string, body: string | null = null) => ({
+    shortcode,
+    url: `mxc://example.org/${shortcode}`,
+    body,
+    usage: [],
+    info: null,
+  });
+  const images = [image('blobcat'), image('wave', 'Waving Hand'), image('blobfox')];
+
+  expect(matchingImages(images, ' BLOB ').map((entry) => entry.shortcode)).toEqual([
+    'blobcat',
+    'blobfox',
+  ]);
+  expect(matchingImages(images, 'hand').map((entry) => entry.shortcode)).toEqual(['wave']);
+  expect(matchingImages(images, '')).toBe(images);
+});
+
+test('finds room packs by room name, pack name or an image in them', () => {
+  const packs = [
+    pack({ id: 'blobs', name: 'Blobs' }),
+    pack({
+      id: 'cats',
+      name: 'Cats',
+      images: [{ ...pack().images[0], shortcode: 'neko', body: null }],
+    }),
+  ];
+
+  expect(matchingPacks(packs, 'Emoji Hub', 'hub')).toBe(packs);
+  expect(matchingPacks(packs, 'Emoji Hub', 'blob').map((entry) => entry.id)).toEqual(['blobs']);
+  expect(matchingPacks(packs, 'Emoji Hub', 'NEKO').map((entry) => entry.id)).toEqual(['cats']);
+  expect(matchingPacks(packs, 'Emoji Hub', 'none')).toEqual([]);
 });

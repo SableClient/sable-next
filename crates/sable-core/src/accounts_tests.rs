@@ -79,6 +79,15 @@ async fn core_with_room() -> (tempfile::TempDir, MatrixMockServer, Arc<Core>, Ro
         .ok()
         .mount()
         .await;
+    server
+        .mock_get_homeserver_capabilities()
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "capabilities": {
+                "org.matrix.msc4140.delayed_events": {"max_delay_ms": 86_400_000, "max_scheduled": 10}
+            }
+        })))
+        .mount()
+        .await;
     let client = server.client_builder().no_server_versions().build().await;
     let room = server
         .sync_joined_room(&client, room_id!("!regression:example.org"))

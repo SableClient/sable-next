@@ -7,7 +7,7 @@ import type { RoomListItemView } from '#src/generated/protocol';
 
 vi.mock('$app/navigation', () => import('#lib/test-support/app-navigation.js'));
 vi.mock('#lib/core/context.js');
-const roomList = vi.hoisted(() => ({ rooms: [] as RoomListItemView[], settled: true }));
+const roomList = vi.hoisted(() => ({ rooms: [] as RoomListItemView[], ready: true }));
 vi.mock('#lib/rooms/room-list.svelte.js', async (original) => ({
   ...(await original<typeof import('#lib/rooms/room-list.svelte.js')>()),
   useRoomList: () => roomList,
@@ -23,7 +23,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   roomList.rooms = [];
-  roomList.settled = true;
+  roomList.ready = true;
   core.rpc.rooms.createDm.mockReset();
 });
 
@@ -35,7 +35,7 @@ async function cancelDialog(): Promise<void> {
 }
 
 test('waits for the room list before deciding whether to create a DM', async () => {
-  roomList.settled = false;
+  roomList.ready = false;
   render(UserLinkCard, { props: { userId: '@alice:example.org', startChat: true } });
   await screen.findByRole('heading', { name: 'Alice' });
 
@@ -91,9 +91,9 @@ test('a cancelled chat action is not asked again when the room list reconnects',
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  roomList.settled = false;
+  roomList.ready = false;
   await rerender({ userId: '@alice:example.org', startChat: true });
-  roomList.settled = true;
+  roomList.ready = true;
   await rerender({ userId: '@alice:example.org', startChat: true });
 
   expect(screen.queryByRole('dialog')).toBeNull();

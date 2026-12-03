@@ -250,7 +250,7 @@
     padding: 0;
   }
 
-  .bio-input :global([contenteditable]) {
+  .bio-input :global([contenteditable='true']) {
     min-height: 4lh;
   }
 

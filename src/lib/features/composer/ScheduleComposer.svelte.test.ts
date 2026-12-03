@@ -6,12 +6,11 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 vi.mock('#lib/i18n.js', () => import('#lib/test-support/i18n.js'));
 
-import { preferences, setPreference } from '#lib/settings/preferences.svelte.js';
+import { preferences } from '#lib/settings/preferences.svelte.js';
 
 import ScheduleComposer from './ScheduleComposer.svelte';
 
 afterEach(() => {
-  setPreference('scheduleInEncryptedRooms', true);
   preferences.dateFormat = 'auto';
   preferences.clockFormat = '12';
 });
@@ -37,21 +36,4 @@ test('a scheduled message being edited opens on its own time and can be saved as
   await user.click(confirm);
 
   expect(onSchedule).toHaveBeenCalledWith(dueTs);
-});
-
-const presetButton = () => screen.findByRole('button', { name: 'composer.scheduleIn30Minutes' });
-
-test('an encrypted room with the preference off cannot be scheduled into', async () => {
-  setPreference('scheduleInEncryptedRooms', false);
-  render(ScheduleComposer, { open: true, empty: false, encrypted: true, onSchedule: vi.fn() });
-
-  expect(await presetButton()).toBeDisabled();
-  expect(screen.getByText('composer.scheduleEncryptedBlocked')).toBeInTheDocument();
-});
-
-test('an encrypted room says where the message waits while the preference allows it', async () => {
-  render(ScheduleComposer, { open: true, empty: false, encrypted: true, onSchedule: vi.fn() });
-
-  expect(await presetButton()).toBeEnabled();
-  expect(screen.getByText('composer.scheduleEncryptedNote')).toBeInTheDocument();
 });

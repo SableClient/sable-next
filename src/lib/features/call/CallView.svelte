@@ -14,11 +14,14 @@
   import UsersThreeIcon from 'phosphor-svelte/lib/UsersThreeIcon';
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon';
   import { onDestroy, onMount } from 'svelte';
-  import { goto } from '$app/navigation';
-  import { resolve } from '$app/paths';
   import type { MemberView } from '#src/generated/protocol';
 
+  import { reportTarget } from '#lib/deployment/links.js';
+  import { reportProblem as openProblemReport } from '#lib/features/feedback/report-problem.svelte.js';
   import { memberIdentity, type MemberIdentity } from '#lib/features/room/members/members.js';
+  import { buildCallDiagnostics } from '#lib/observability/diagnostics-bundle.js';
+  import { copyText } from '#lib/platform/clipboard.js';
+  import { toasts } from '#lib/ui/toasts.svelte.js';
   import { formatClockDuration } from '#lib/ui/clock-duration.js';
   import Avatar from '#lib/ui/primitives/Avatar.svelte';
   import Alert from '#lib/ui/primitives/Alert.svelte';
@@ -46,7 +49,7 @@
     type CallTile,
   } from './call-layout';
   import type { CallSession } from './call-session.svelte.js';
-  import { collectCallSnapshot, holdCallSnapshot } from './call-snapshot';
+  import { collectCallSnapshot } from './call-snapshot';
   import { callFailureKey, callStatusKey } from './call-status';
   import { callFullscreen } from './call-fullscreen.svelte.js';
 
@@ -240,10 +243,26 @@
     onOpenSettings?.(event);
   }
 
+  const canReport = reportTarget() !== null;
+
+  async function callDiagnostics(): Promise<string> {
+    const snapshot = await collectCallSnapshot(session);
+    return buildCallDiagnostics({ ...snapshot, video: undefined });
+  }
+
   async function reportProblem(): Promise<void> {
-    holdCallSnapshot(await collectCallSnapshot(session));
+    const diagnostics = await callDiagnostics();
     fullscreen.exit();
-    await goto(resolve('bugreport'));
+    await openProblemReport(`Call diagnostics:\n\`\`\`json\n${diagnostics}\n\`\`\``);
+  }
+
+  async function copyDiagnostics(): Promise<void> {
+    try {
+      await copyText(await callDiagnostics());
+      toasts.info(i18n.t('common.copied'));
+    } catch {
+      toasts.error(i18n.t('errors.actionFailed'));
+    }
   }
 
   onDestroy(() => clearTimeout(idleTimer));
@@ -273,7 +292,7 @@
   }}
   onfocusout={() => (chromeHeld = false)}
 >
-  <header class="top chrome">
+  <header class="top chrome" data-native-video-cover>
     <p class="status" role="status">
       {#if busy}
         <Spinner small />
@@ -362,7 +381,7 @@
   </header>
 
   {#if !failed}
-    <div class="dock chrome" bind:clientHeight={dockHeight}>
+    <div class="dock chrome" data-native-video-cover bind:clientHeight={dockHeight}>
       <CallControls
         microphoneEnabled={session.microphoneEnabled && !session.deafened}
         pushToTalk={session.inputMode === 'push-to-talk'}
@@ -384,7 +403,7 @@
         audioRoutes={session.audioRoutes}
         audioInputs={session.audioInputs}
         onOpenSettings={onOpenSettings ? openCallSettings : undefined}
-        onReportProblem={() => void reportProblem()}
+        onReportProblem={canReport ? () => void reportProblem() : undefined}
       />
       {#if busy}
         <p class="securing">{i18n.t('call.controlsLocked')}</p>
@@ -464,17 +483,24 @@
       <div class="failed" role="alert">
         <EmptyState title={i18n.t('call.failed')} description={i18n.t(callFailureKey(failure))}>
           {#snippet actions()}
-            <Button variant="ghost" onclick={() => void reportProblem()}>
-              {i18n.t('call.reportProblem')}
-            </Button>
-            <Button variant="secondary" onclick={() => session.clearFailure()}>
-              {i18n.t('call.leave')}
-            </Button>
             {#if failure !== 'busy'}
               <Button variant="primary" onclick={() => void session.retry()}>
                 {i18n.t('common.tryAgain')}
               </Button>
             {/if}
+            <Button variant="secondary" onclick={() => session.clearFailure()}>
+              {i18n.t('call.leave')}
+            </Button>
+            <div class="failed-help">
+              <Button variant="ghost" size="small" onclick={() => void copyDiagnostics()}>
+                {i18n.t('call.copyDiagnostics')}
+              </Button>
+              {#if canReport}
+                <Button variant="ghost" size="small" onclick={() => void reportProblem()}>
+                  {i18n.t('call.reportProblem')}
+                </Button>
+              {/if}
+            </div>
           {/snippet}
         </EmptyState>
       </div>
@@ -796,6 +822,14 @@
 
   .failed > :global(.empty-state) {
     flex: 1;
+  }
+
+  .failed-help {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-200);
+    grid-column: 1 / -1;
+    justify-content: center;
   }
 
   .empty {

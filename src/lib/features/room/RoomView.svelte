@@ -37,7 +37,12 @@
   import { usePersonaStore } from '#lib/personas/personas.svelte.js';
   import { i18n } from '#lib/i18n.js';
   import { afterOverlayPops, holdOverlayBack } from '#lib/platform/overlay-back.svelte.js';
-  import { matrixLinkPath, copyRoomLink, roomSectionPath } from '#lib/rooms/permalink.js';
+  import {
+    matrixLinkPath,
+    copyRoomLink,
+    jumpRoomPath,
+    roomSectionPath,
+  } from '#lib/rooms/permalink.js';
   import { backToRoomList, searchInRoom, trackRoomEntry } from './room-navigation.js';
   import { isPublicRoom } from '#lib/rooms/public-room.js';
   import { findRoomByPathId, useRoomList } from '#lib/rooms/room-list.svelte.js';
@@ -99,6 +104,7 @@
   import { offersCall, RoomCallSupport } from './room-call-support.svelte.js';
   import { refreshRoomMembers } from './room-member-refresh.svelte.js';
   import { mediaViewerState } from '#lib/ui/media/media-viewer-state.svelte.js';
+  import RoomDetailsPanel from './RoomDetailsPanel.svelte';
 
   interface Props {
     roomId: string;
@@ -156,6 +162,7 @@
   let jumpOpen = $state(false);
   let leaveOpen = $state(false);
   let reportOpen = $state(false);
+  let detailsOpen = $state(false);
   let timelineAtBottom = $derived.by(() => {
     void roomId;
     return eventId === null;
@@ -282,7 +289,7 @@
   }
 
   function closeThread(): void {
-    panels.threadRootId = null;
+    panels.closeThread();
     threadEventId = null;
     openedLinkedThread = null;
     clearLinkedThread();
@@ -721,9 +728,11 @@
 
     // The href carries `?via=` inside the fragment, which the parsed link drops.
     const { via } = splitVia(anchor.href);
-    const target = roomSectionPath(
+    const fromHome = preferences.showHome && (page.route.id?.startsWith('/(app)/home') ?? false);
+    const target = jumpRoomPath(
       roomList.rooms,
       link.room_id,
+      fromHome,
       link.kind === 'event' ? link.event_id : null,
       via
     );
@@ -732,7 +741,7 @@
       return;
     }
     void afterOverlayPops().then(() =>
-      // eslint-disable-next-line svelte/no-navigation-without-resolve -- roomSectionPath() resolves the route itself
+      // eslint-disable-next-line svelte/no-navigation-without-resolve -- jumpRoomPath() resolves the route itself
       goto(target, {
         replace: phone && new URL(target, page.url.href).pathname === page.url.pathname,
       })
@@ -821,8 +830,8 @@
     return timeline.paginateBackward(count);
   }
 
-  async function requestFuture(): Promise<void> {
-    await timeline.paginateForward(25);
+  function requestFuture(): Promise<boolean> {
+    return timeline.paginateForward(25);
   }
 
   const readActions = new RoomReadActions(
@@ -1053,6 +1062,7 @@
     onMembers={toggleMembers}
     onSearch={openSearch}
     onTopic={() => (topicOpen = true)}
+    onHeaderClick={resolvedRoom ? () => (detailsOpen = true) : undefined}
     {phone}
     showMobileActions={mobileThreads}
     actions={headerActions}
@@ -1188,6 +1198,30 @@
     onMatrixLink={handleMatrixLink}
     onMemberProfile={openProfile}
   />
+
+  {#if resolvedRoom}
+    <RoomDetailsPanel
+      bind:open={detailsOpen}
+      {panels}
+      room={resolvedRoom}
+      {roomSession}
+      {memberLoader}
+      rules={rules.view}
+      {rulesSourceName}
+      onMatrixLink={handleMatrixLink}
+      onMemberProfile={openProfile}
+      onJump={jumpToEvent}
+      onMarkRead={readActions.markRoomRead}
+      onMarkUnread={readActions.markRoomUnread}
+      onInvite={() => (inviteOpen = true)}
+      onSettings={() => (settingsOpen = true)}
+      onJumpToTime={() => (jumpOpen = true)}
+      onSearch={openSearch}
+      onReport={() => (reportOpen = true)}
+      onLeave={() => (leaveOpen = true)}
+      onOpenThread={openThread}
+    />
+  {/if}
 
   <RoomDialogs
     room={resolvedRoom}

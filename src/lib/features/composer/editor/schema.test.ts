@@ -174,6 +174,14 @@ test('an ordinary link stays text, so only real mentions become atoms', () => {
   expect(doc.firstChild?.child(0).type.name).toBe('text');
 });
 
+test('a linked bare user ID parses back as plain text for edit', () => {
+  const doc = parse(
+    '<p>ask <a data-bare-user-id="" href="matrix:u/alice:example.org">@alice:example.org</a></p>'
+  );
+
+  expect(html(doc)).toBe('<p>ask @alice:example.org</p>');
+});
+
 test('underline serialises to <u> and parses back for edit', () => {
   const { underline } = composerSchema.marks;
   const doc = composerSchema.node('doc', null, [

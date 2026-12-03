@@ -69,7 +69,6 @@
   import { TimelineEventIndex } from './timeline-event-index';
   import {
     cumulativeReadBy,
-    cumulativeReadTimestamps,
     latestEventId,
     personaLookup,
     replyTarget,
@@ -105,7 +104,7 @@
     onLanded?: () => void;
     onReturnedToLatest?: () => void;
     onRequestHistory: (count?: number) => Promise<boolean>;
-    onRequestFuture: () => Promise<void>;
+    onRequestFuture: () => Promise<boolean>;
     onRetryLoad?: () => Promise<void>;
     threadRootId?: string | null;
     onRead: (eventId: string, fullyRead: boolean) => Promise<void>;
@@ -238,16 +237,11 @@
       selectionBar?.cancelOrClear();
     }
   );
-  let selectionAnnouncement = $state('');
-  let previousSelectedCount = 0;
-  $effect(() => {
-    const count = selection.count;
-    if (count === previousSelectedCount) return;
-    previousSelectedCount = count;
-    selectionAnnouncement =
-      count > 0
-        ? i18n.t('timeline.selectionAnnounce', { count })
-        : i18n.t('timeline.selectionCleared');
+  let selectionAnnouncement = $derived.by(() => {
+    if (selection.count > 0) {
+      return i18n.t('timeline.selectionAnnounce', { count: selection.count });
+    }
+    return selection.cleared ? i18n.t('timeline.selectionCleared') : '';
   });
   function entryFor(eventId: string | null): TimelineEntry<RowValue> | undefined {
     return entries.find(({ value }) => holdsEvent(value, eventId));
@@ -281,7 +275,6 @@
     )
   );
   let readersByItem = $derived(cumulativeReadBy(timeline.items));
-  let receiptTimestampsByItem = $derived(cumulativeReadTimestamps(timeline.items));
   let menuOpen = $state(false);
   const pagination = new TimelinePagination(
     () => timeline,
@@ -495,18 +488,18 @@
     const content = node.querySelector<HTMLElement>('.window-rows');
     if (!canvas || !content) throw new Error('Timeline window elements are missing');
     let column: HTMLElement | null = null;
-    const widths = new ResizeObserver(() => {
-      measureMediaColumn();
-    });
     function measureMediaColumn(): void {
-      const main = node.querySelector<HTMLElement>('.message-main');
-      if (main !== column) {
-        if (column) widths.unobserve(column);
-        column = main;
-        if (column) widths.observe(column);
-      }
-      mediaColumn = mediaColumnPx(main?.clientWidth ?? estimatedColumnPx(node.clientWidth));
+      mediaColumn = mediaColumnPx(column?.clientWidth ?? estimatedColumnPx(node.clientWidth));
     }
+    const widths = new ResizeObserver(measureMediaColumn);
+    function trackMediaColumn(): void {
+      const main = node.querySelector<HTMLElement>('.message-main');
+      if (main === column) return;
+      if (column) widths.unobserve(column);
+      column = main;
+      if (column) widths.observe(column);
+    }
+    trackMediaColumn();
     measureMediaColumn();
     widths.observe(node);
     const engine = new TimelineWindow<RowValue>({
@@ -516,7 +509,7 @@
       render: async (next) => {
         rows = next;
         await flushed();
-        if (!disposed) measureMediaColumn();
+        if (!disposed) trackMediaColumn();
       },
       onChange: windowChanged,
       onScroll: readerScrolled,
@@ -1298,7 +1291,6 @@
   {members}
   {currentUserId}
   readers={(item) => readersByItem.get(item.id) ?? item.read_by}
-  receiptTimestamps={(item) => receiptTimestampsByItem.get(item.id) ?? item.read_timestamps}
   {canRedactOwn}
   {canRedactOthers}
   onMatrixLink={callbacks.onMatrixLink}
@@ -1368,8 +1360,13 @@
           <span class="unread-action">{i18n.t('timeline.jumpToUnread')}</span>
         </Button>
         {#if onMarkRead}
-          <Button variant="ghost" loading={markingRead} onclick={() => void markAllRead()}>
-            <span>{i18n.t('common.markAsRead')}</span>
+          <Button
+            variant="ghost"
+            loading={markingRead}
+            aria-label={i18n.t('common.markAsRead')}
+            onclick={() => void markAllRead()}
+          >
+            <span class="unread-action">{i18n.t('common.markAsRead')}</span>
             <CheckIcon />
           </Button>
         {/if}

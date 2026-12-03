@@ -750,12 +750,7 @@ impl SignedIn {
     }
 
     pub(crate) async fn rtc_transports(&self) -> Result<Value, RpcError> {
-        let transports = self
-            .client()
-            .discover_rtc_transports()
-            .await
-            .or_failed(self.core(), "rtc_transports")?
-            .unwrap_or_default();
+        let transports = crate::calls::endpoint_transports(self.client()).await;
         serde_json::to_value(transports)
             .map(|transports| serde_json::json!({ "rtc_transports": transports }))
             .or_failed(self.core(), "rtc_transports")

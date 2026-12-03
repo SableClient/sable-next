@@ -68,7 +68,7 @@
         class={['menu-surface', surfaceClass]}
         {...overlayLayer()}
         sideOffset={4}
-        collisionPadding={collisionPadding()}
+        collisionPadding={collisionPadding(8)}
       >
         <div class="menu-scroll-content" {@attach scrollHint}>
           {@render children()}

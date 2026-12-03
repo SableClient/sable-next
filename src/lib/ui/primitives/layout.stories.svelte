@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/addon-svelte-csf';
+  import { defineMeta } from '@storybook/sveltekit';
   import { Dialog } from 'bits-ui';
   import ShieldWarningIcon from 'phosphor-svelte/lib/ShieldWarningIcon';
   import BellIcon from 'phosphor-svelte/lib/BellIcon';

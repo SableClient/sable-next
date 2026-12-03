@@ -10,7 +10,6 @@ import type { PersonaStore } from '#lib/personas/personas.svelte.js';
 import type { RoomTimeline } from '#lib/rooms/timeline.svelte.js';
 
 import { clearDrafts } from '#lib/composer/composer-drafts.svelte.js';
-import { adoptQueue, scheduledQueue } from '#lib/composer/scheduled-queue.svelte.js';
 import { ScheduledOriginalKept } from '#lib/features/composer/send-failure.js';
 import { setPreference } from '#lib/settings/preferences.svelte.js';
 import { composerSchema } from '#lib/features/composer/editor/schema.js';
@@ -158,7 +157,7 @@ test('quick reactions resume live before choosing the latest message', async () 
     { ...item('$pending', '@kris:example.org'), event_id: null },
     withRowFields({
       ...item('$redacted', '@ana:example.org'),
-      content: { kind: 'redacted', reason: null, redacted_by: null },
+      content: { kind: 'redacted', reason: null, redacted_by: null, pruned: false },
     }),
   ];
   live.resolve(undefined);
@@ -886,12 +885,6 @@ test('a pending edit follows its stable timeline ID after sync drops the transac
   );
 });
 
-function encryptedScheduleFailure(): Error {
-  const error = new Error('encrypted');
-  Object.assign(error, { detail: { code: 'encrypted_schedule_unsupported' } });
-  return error;
-}
-
 test('an edit that changes nothing sends no event', async () => {
   const { conversation, editMessage } = setup(
     [item('$original', '@kris:example.org')],
@@ -993,49 +986,11 @@ test('personas off in a room ignore the selection and proxy triggers', async () 
   expect(select).not.toHaveBeenCalled();
 });
 
-function scheduling() {
-  const scheduleMessage = vi.fn(() => Promise.reject(encryptedScheduleFailure()));
-  const core = {
-    session: { user_id: '@kris:example.org', device_id: 'DEV' },
-    rpc: { messages: { schedule: scheduleMessage } },
-  } as unknown as CoreClient;
-
-  return new Conversation({
-    core,
-    personas: {
-      personas: [],
-      load: () => Promise.resolve(),
-      selectionFor: () => null,
-      associationFor: () => undefined,
-    } as unknown as PersonaStore,
-    timeline: { items: [] } as unknown as RoomTimeline,
-    roomId: () => ROOM,
-    encrypted: () => true,
-  });
-}
-
 afterEach(() => {
   vi.restoreAllMocks();
-  adoptQueue([]);
   clearDrafts();
-  setPreference('scheduleInEncryptedRooms', true);
   setPreference('personaProxying', false);
   setPreference('reuploadGifs', false);
-});
-
-test('an encrypted room falls back to the local queue while the preference allows it', async () => {
-  await scheduling().schedule(ROOM, 'later', null, Date.now() + 60_000);
-
-  expect(scheduledQueue()).toHaveLength(1);
-});
-
-test('with the preference off an encrypted room refuses the schedule instead of queueing it', async () => {
-  setPreference('scheduleInEncryptedRooms', false);
-
-  await expect(scheduling().schedule(ROOM, 'later', null, Date.now() + 60_000)).rejects.toThrow(
-    'encrypted'
-  );
-  expect(scheduledQueue()).toHaveLength(0);
 });
 
 function rescheduling(
@@ -1073,7 +1028,7 @@ function rescheduling(
 test('saving an edited server-side schedule books the new one before cancelling the old', async () => {
   const { conversation, cancel, calls } = rescheduling();
   const dueTs = Date.now() + 60_000;
-  conversation.editScheduled('old', 'typo', null, { source: 'server', dueTs });
+  conversation.editScheduled('old', 'typo', null, { dueTs });
 
   await conversation.schedule(ROOM, 'fixed', null, dueTs + 60_000);
 
@@ -1085,7 +1040,7 @@ test('saving an edited server-side schedule books the new one before cancelling 
 
 test('a failed reschedule keeps the original and the edit', async () => {
   const { conversation, cancel } = rescheduling(() => Promise.reject(new Error('offline')));
-  conversation.editScheduled('old', 'typo', null, { source: 'server', dueTs: null });
+  conversation.editScheduled('old', 'typo', null, { dueTs: null });
 
   await expect(conversation.schedule(ROOM, 'fixed', null, Date.now() + 60_000)).rejects.toThrow(
     'offline'
@@ -1099,7 +1054,7 @@ test('an original that cannot be cancelled is reported, not dropped silently', a
   const { conversation, schedule } = rescheduling(undefined, () =>
     Promise.reject(new Error('gone'))
   );
-  conversation.editScheduled('old', 'typo', null, { source: 'server', dueTs: null });
+  conversation.editScheduled('old', 'typo', null, { dueTs: null });
 
   await expect(
     conversation.schedule(ROOM, 'fixed', null, Date.now() + 60_000)
@@ -1108,20 +1063,6 @@ test('an original that cannot be cancelled is reported, not dropped silently', a
   expect(schedule).toHaveBeenCalledOnce();
   expect(conversation.context).toBeNull();
   expect(conversation.scheduledRevision).toBe(1);
-});
-
-test('saving an edited queued message replaces its queue entry', async () => {
-  const conversation = scheduling();
-  const dueTs = Date.now() + 60_000;
-  adoptQueue([{ id: 'old', roomId: ROOM, body: 'typo', formatted: null, dueTs, owner: 'DEV' }]);
-  conversation.editScheduled('old', 'typo', null, { source: 'queue', dueTs });
-
-  await conversation.schedule(ROOM, 'fixed', '<b>fixed</b>', dueTs + 60_000);
-
-  expect(scheduledQueue()).toEqual([
-    expect.objectContaining({ body: 'fixed', formatted: '<b>fixed</b>', dueTs: dueTs + 60_000 }),
-  ]);
-  expect(conversation.context).toBeNull();
 });
 
 test('a reply the SDK has not filled asks the core for its details once', async () => {

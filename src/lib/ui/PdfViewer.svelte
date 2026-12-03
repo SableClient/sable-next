@@ -2,6 +2,8 @@
   import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
   import pdfWorkerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
+  import { untrack } from 'svelte';
+  import { on } from 'svelte/events';
   import { devicePixelRatio } from 'svelte/reactivity/window';
 
   import { i18n } from '#lib/i18n.js';
@@ -14,11 +16,14 @@
     name: string;
     page?: number;
     zoom?: number;
+    /** The viewport point a zoom keeps in place; the frame's centre without one. */
+    anchor?: { x: number; y: number } | null;
     onPages?: (pages: number) => void;
   }
 
-  let { src, name, page = 1, zoom = 1, onPages }: Props = $props();
+  let { src, name, page = 1, zoom = 1, anchor = null, onPages }: Props = $props();
 
+  let frame = $state<HTMLElement>();
   let canvas = $state<HTMLCanvasElement>();
   let doc = $state<PDFDocumentProxy | null>(null);
   let numPages = $state(0);
@@ -76,6 +81,7 @@
     const pageIndex = page;
     const outputScale = devicePixelRatio.current || 1;
     if (!activeDoc || !target || width <= 0) return;
+    const keep = untrack(() => keptPoint(target));
 
     let cancelled = false;
     let renderTask: RenderTask | null = null;
@@ -96,6 +102,11 @@
       target.height = Math.floor(viewport.height * outputScale);
       target.style.width = `${String(viewport.width)}px`;
       target.style.height = `${String(viewport.height)}px`;
+      if (keep && frame) {
+        const resized = target.getBoundingClientRect();
+        frame.scrollLeft += resized.left + keep.x * resized.width - keep.at.x;
+        frame.scrollTop += resized.top + keep.y * resized.height - keep.at.y;
+      }
       const transform = outputScale === 1 ? undefined : [outputScale, 0, 0, outputScale, 0, 0];
 
       renderTask = pdfPage.render({ canvas: target, canvasContext: context, viewport, transform });
@@ -112,13 +123,69 @@
     };
   });
 
+  function keptPoint(target: HTMLCanvasElement) {
+    const rect = target.getBoundingClientRect();
+    if (!frame || rect.width === 0 || rect.height === 0) return null;
+    const bounds = frame.getBoundingClientRect();
+    const at = anchor ?? {
+      x: bounds.left + bounds.width / 2,
+      y: bounds.top + bounds.height / 2,
+    };
+    return { at, x: (at.x - rect.left) / rect.width, y: (at.y - rect.top) / rect.height };
+  }
+
+  const DRAG_SLOP = 4;
+
+  function dragToPan(node: HTMLElement) {
+    let drag: { pointerId: number; x: number; y: number; moved: boolean } | null = null;
+    const offDown = on(node, 'pointerdown', (event) => {
+      if (event.pointerType !== 'mouse' || event.button !== 0) return;
+      drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+    });
+    const offMove = on(node, 'pointermove', (event) => {
+      if (drag?.pointerId !== event.pointerId) return;
+      const dx = event.clientX - drag.x;
+      const dy = event.clientY - drag.y;
+      if (!drag.moved && Math.hypot(dx, dy) < DRAG_SLOP) return;
+      if (!drag.moved) node.setPointerCapture(event.pointerId);
+      drag.moved = true;
+      node.scrollLeft -= dx;
+      node.scrollTop -= dy;
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+    });
+    const offUp = on(node, 'pointerup', (event) => {
+      if (drag?.pointerId === event.pointerId && !drag.moved) drag = null;
+    });
+    const offCancel = on(node, 'pointercancel', () => {
+      drag = null;
+    });
+    const offClick = on(
+      node,
+      'click',
+      (event) => {
+        if (!drag?.moved) return;
+        drag = null;
+        event.stopPropagation();
+      },
+      { capture: true }
+    );
+    return () => {
+      offDown();
+      offMove();
+      offUp();
+      offCancel();
+      offClick();
+    };
+  }
+
   function retry(): void {
     attempt += 1;
   }
 </script>
 
 <div class="pdf-viewer" bind:contentRect>
-  <div class="pdf-page-frame">
+  <div class="pdf-page-frame" bind:this={frame} {@attach dragToPan}>
     {#if loading}
       <Spinner label={i18n.t('a11y.loading')} />
     {:else if failed}
@@ -128,7 +195,7 @@
         <Button size="small" onclick={retry}>{i18n.t('common.retry')}</Button>
       </div>
     {:else}
-      <div class="pdf-canvas-frame" role="img" aria-label={canvasLabel}>
+      <div role="img" aria-label={canvasLabel}>
         <canvas bind:this={canvas} class="pdf-canvas"></canvas>
       </div>
     {/if}
@@ -146,18 +213,16 @@
   }
 
   .pdf-page-frame {
-    align-items: center;
     background: var(--surface-container);
     border-radius: var(--radius);
     display: flex;
     flex: 1 1 auto;
-    justify-content: center;
     min-height: 0;
     overflow: auto;
     width: 100%;
   }
 
-  .pdf-canvas-frame {
+  .pdf-page-frame > :global(*) {
     margin: auto;
   }
 

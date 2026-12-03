@@ -34,6 +34,16 @@ test.each([
   expect(titleBarKind(false)).toBeNull();
 });
 
+test('the window controls overlay shows the web title bar without Electron', () => {
+  expect(titleBarKind(false, true)).toBe('web');
+});
+
+test('without the overlay the title bar follows the custom-title-bar setting', () => {
+  installElectron('win32');
+  expect(titleBarKind(true, false)).toBe('desktop');
+  expect(titleBarKind(false, false)).toBeNull();
+});
+
 test('Electron defaults to the custom title bar only on Windows', () => {
   installElectron('win32');
   expect(customTitleBarDefault()).toBe(true);

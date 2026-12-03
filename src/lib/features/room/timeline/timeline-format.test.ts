@@ -15,9 +15,9 @@ import { stateEventSubject, stateEventText, type Translate } from './state-event
 import {
   canRedact,
   cumulativeReadBy,
-  cumulativeReadTimestamps,
   eventBefore,
   isCollapsed,
+  isSentBeforeJoined,
   mergeAggregations,
   personaLookup,
   readReceiptEventId,
@@ -60,27 +60,6 @@ test('a message keeps its own readers alongside later ones', () => {
   ] as TimelineItemView[];
 
   expect(cumulativeReadBy(timeline).get('a')).toEqual(['@bob:example.org', '@carol:example.org']);
-});
-
-test('receipt times follow the latest reader position without inventing missing times', () => {
-  const timeline: TimelineItemView[] = [
-    {
-      ...message,
-      id: 'old',
-      read_by: ['@bob:example.org', '@carol:example.org'],
-      read_timestamps: { '@bob:example.org': 100, '@carol:example.org': 200 },
-    },
-    {
-      ...message,
-      id: 'new',
-      read_by: ['@bob:example.org', '@carol:example.org'],
-      read_timestamps: { '@bob:example.org': 300 },
-    },
-  ];
-
-  const timestamps = cumulativeReadTimestamps(timeline);
-  expect(timestamps.get('new')).toEqual({ '@bob:example.org': 300 });
-  expect(timestamps.get('old')).toEqual({ '@bob:example.org': 300 });
 });
 
 test('the read marker for a marked-unread message is the event before it', () => {
@@ -206,7 +185,10 @@ function withEvent(row: TimelineItemView, eventId: string | null): TimelineItemV
 const replyRows = [
   withEvent(message, '$first'),
   withEvent(joined, '$joined'),
-  withEvent(item({ kind: 'redacted', reason: null, redacted_by: null }), '$redacted'),
+  withEvent(
+    item({ kind: 'redacted', reason: null, redacted_by: null, pruned: false }),
+    '$redacted'
+  ),
   withEvent(divider, null),
   withEvent(message, '$second'),
   withEvent(message, null),
@@ -308,7 +290,21 @@ test('can hide messages sent before the join', () => {
   ).toEqual([waiting, message]);
 });
 
-const removed = item({ kind: 'redacted', reason: null, redacted_by: null });
+test('a message a server pruned from history reads as sent before the join', () => {
+  const pruned = withEvent(
+    item({ kind: 'redacted', reason: null, redacted_by: null, pruned: true }),
+    '$pruned'
+  );
+  const shown = { ...defaults, showTombstoneEvents: true };
+
+  expect(isSentBeforeJoined(pruned)).toBe(true);
+  expect(visibleTimelineItems([pruned, message], shown)).toHaveLength(2);
+  expect(visibleTimelineItems([pruned, message], { ...shown, hideSentBeforeJoined: true })).toEqual(
+    [message]
+  );
+});
+
+const removed = item({ kind: 'redacted', reason: null, redacted_by: null, pruned: false });
 
 test('keeps tombstones out unless the preference asks for them', () => {
   expect(visibleTimelineItems([removed, message], defaults)).toEqual([message]);
@@ -768,13 +764,16 @@ test('anything you sent is yours to redact, not only your text', () => {
   expect(canRedact(own(joined.content), true, false)).toBe(true);
   expect(canRedact(theirs(joined.content), true, true)).toBe(true);
   expect(canRedact(own(divider.content), true, true)).toBe(false);
-  expect(canRedact(own({ kind: 'redacted', reason: null, redacted_by: null }), true, true)).toBe(
-    false
-  );
+  expect(
+    canRedact(own({ kind: 'redacted', reason: null, redacted_by: null, pruned: false }), true, true)
+  ).toBe(false);
 });
 
 test('a room whose every event is redacted is not blank at the shipped default', () => {
-  const deleted = item({ kind: 'redacted', reason: null, redacted_by: null }, 'gone');
+  const deleted = item(
+    { kind: 'redacted', reason: null, redacted_by: null, pruned: false },
+    'gone'
+  );
 
   // A room can be all-redacted — delete every poll in it and this is what is
   // left — and hiding those rows left nothing on screen at all.

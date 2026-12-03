@@ -1,12 +1,14 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
+  import { page } from '$app/state';
 
   import type { RoomListItemView } from '#src/generated/protocol';
   import { i18n } from '#lib/i18n.js';
   import { afterOverlayPops } from '#lib/platform/overlay-back.svelte.js';
   import { openFindOrJoin } from '#lib/ui/find-or-join-state.svelte.js';
-  import { roomSectionPath } from '#lib/rooms/permalink.js';
+  import { jumpRoomPath } from '#lib/rooms/permalink.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
+  import { preferences } from '#lib/settings/preferences.svelte.js';
   import Button from '#lib/ui/primitives/Button.svelte';
   import DialogFrame from '#lib/ui/primitives/DialogFrame.svelte';
 
@@ -24,8 +26,9 @@
 
   function select(room: RoomListItemView): void {
     open = false;
-    const target = roomSectionPath(roomList.rooms, room.room_id);
-    // eslint-disable-next-line svelte/no-navigation-without-resolve -- roomSectionPath() resolves the route itself
+    const fromHome = preferences.showHome && (page.route.id?.startsWith('/(app)/home') ?? false);
+    const target = jumpRoomPath(roomList.rooms, room.room_id, fromHome);
+    // eslint-disable-next-line svelte/no-navigation-without-resolve -- jumpRoomPath() resolves the route itself
     void afterOverlayPops().then(() => goto(target));
   }
 

@@ -320,11 +320,7 @@ test('an RTC push must identify its room and event before presentation', async (
 });
 
 test('RTC payloads request validation even when the push includes content', () => {
-  for (const type of [
-    'm.rtc.invite',
-    'm.rtc.notification',
-    'org.matrix.msc4075.rtc.notification',
-  ]) {
+  for (const type of ['m.rtc.invite', 'org.matrix.msc4075.rtc.notification']) {
     expect(isRtcInvite({ type })).toBe(true);
   }
   expect(isRtcInvite({ type: 'm.room.message' })).toBe(false);

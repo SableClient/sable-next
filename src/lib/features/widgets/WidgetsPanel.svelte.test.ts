@@ -77,7 +77,7 @@ test('shows an empty message when there are no widgets', () => {
     onClose: vi.fn(),
   });
 
-  expect(container.querySelector('.widgets-empty')).not.toBeNull();
+  expect(container.querySelector('.empty-state')).not.toBeNull();
   expect(container.querySelector('iframe')).not.toBeInTheDocument();
 });
 

@@ -20,6 +20,16 @@ test.each([true, false])('leaving a thread preserves members open=%s', (open) =>
   expect(panels.desktopMembersOpen).toBe(open);
 });
 
+test('closing a thread opened from the threads panel returns to members', () => {
+  const panels = new RoomPanels();
+  panels.desktopMembersOpen = true;
+  panels.toggleThreads();
+  panels.openThread('$root');
+  panels.closeThread();
+  expect(panels.threadRootId).toBeNull();
+  expect(panels.desktopMembersOpen).toBe(true);
+});
+
 test('only one panel is open at a time', () => {
   const panels = new RoomPanels();
   panels.openThread('$root');

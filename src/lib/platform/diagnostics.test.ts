@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { issuePlatformOption, webDeviceLabel, webPlatformLabel } from './diagnostics.js';
+import {
+  issueEnvironment,
+  issuePlatformOption,
+  webDeviceLabel,
+  webPlatformLabel,
+} from './diagnostics.js';
 
 const MAC_FIREFOX =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:142.0) Gecko/20100101 Firefox/142.0';
@@ -49,5 +54,19 @@ describe('webDeviceLabel', () => {
 
   it('falls back to Web for an unknown agent', () => {
     expect(webDeviceLabel('Mozilla/5.0 (Unknown)')).toBe('Web');
+  });
+});
+
+describe('issueEnvironment', () => {
+  it('names the OS, browser and Sable version', () => {
+    const info = issueEnvironment('linux 6.9 (x86_64)').split('\n');
+    expect(info[0]).toBe('- OS: linux 6.9 (x86_64)');
+    expect(info[1]).toBe(`- Browser: ${navigator.userAgent}`);
+    expect(info[2]).toMatch(/^- Sable: v/);
+  });
+
+  it('adds the homeserver last', () => {
+    const info = issueEnvironment('linux', 'example.org').split('\n');
+    expect(info.slice(3)).toEqual(['- Homeserver: example.org']);
   });
 });

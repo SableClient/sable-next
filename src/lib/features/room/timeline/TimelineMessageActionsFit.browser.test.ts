@@ -24,6 +24,7 @@ import { core } from '#lib/core/__mocks__/context.js';
 import { setPreference } from '#lib/settings/preferences.svelte.js';
 import { withRowFields } from '#lib/features/room/timeline/row-fixtures.js';
 
+import { MessageSelection } from '../messages/message-selection.svelte.js';
 import TimelineItemHarness from './TimelineItemHarness.test.svelte';
 import { item } from './timeline-item-fixtures';
 
@@ -34,10 +35,13 @@ afterEach(async () => {
 
 const ownMessage = withRowFields({ ...item(false), is_own: true });
 
-async function hoverToolbar(): Promise<{ row: HTMLElement; toolbar: HTMLElement }> {
+async function hoverToolbar(
+  selection?: MessageSelection
+): Promise<{ row: HTMLElement; toolbar: HTMLElement }> {
   setPreference('expandedMessageActions', true);
   await render(TimelineItemHarness, {
     core,
+    selection,
     item: {
       item: ownMessage,
       collapsed: false,
@@ -86,4 +90,16 @@ test('a narrow row keeps the toolbar on one line and moves the rest into the men
   await expect
     .poll(() => document.querySelector('[role="menuitem"]')?.closest('[role="menu"]')?.textContent)
     .toContain('Delete message');
+});
+
+test('the inline Select button selects its message', async () => {
+  await page.viewport(1280, 700);
+  const selection = new MessageSelection();
+  const { toolbar } = await hoverToolbar(selection);
+  const select = toolbar.querySelector<HTMLElement>('[aria-label="Select"]');
+  if (!select) throw new Error('the Select button is not inline');
+
+  await userEvent.click(select);
+
+  expect(selection.has(ownMessage.event_id)).toBe(true);
 });

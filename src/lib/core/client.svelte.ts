@@ -62,14 +62,14 @@ type WellKnownResponse = { 'm.homeserver'?: { base_url?: unknown } };
 export type { OutgoingMentions } from './api/messages.svelte.js';
 export type { CreateRoomOptions } from './api/rooms.js';
 
-const profileCacheFreshMs = 2 * 60 * 1000;
+const profileCacheFreshMs = 30 * 60 * 1000;
 const profileFailureRetryMs = 60 * 1000;
 const relationsCacheFreshMs = 60 * 1000;
 const SLOW_START_MS = 15_000;
 const LOCAL_NETWORK_SETTLED_MS = 30_000;
 const LOCAL_NETWORK_CONFIRM_MS = 5000;
 const LOCAL_NETWORK_REPEATS = 3;
-const MAX_PROFILE_CACHE_ENTRIES = 256;
+const MAX_PROFILE_CACHE_ENTRIES = 2000;
 const MAX_RELATIONS_CACHE_ENTRIES = 128;
 const MAX_PROFILE_LOOKUPS = 24;
 const PROFILE_RATE_LIMIT_PAUSE_MS = 1000;
@@ -222,7 +222,7 @@ export class CoreClient {
   /* eslint-disable svelte/prefer-svelte-reactivity */
   private readonly profileCache = new QuickLRU<
     string,
-    { accountId: string | null; profile: ProfileView; freshUntil: number }
+    { accountId: string | null; profile: ProfileView; fetchedAt: number }
   >({ maxSize: MAX_PROFILE_CACHE_ENTRIES });
   private readonly profileRequests = new Map<
     string,
@@ -591,15 +591,19 @@ export class CoreClient {
   cachedUserProfile(userId: string, allowStale = false): ProfileView | null {
     const cached = this.profileCache.get(userId);
     return cached?.accountId === (this.session?.account_id ?? null) &&
-      (allowStale || cached.freshUntil > Date.now())
+      (allowStale || cached.fetchedAt + profileCacheFreshMs > Date.now())
       ? cached.profile
       : null;
   }
 
-  async userProfile(userId: string, urgent = false, signal?: AbortSignal): Promise<ProfileView> {
+  async userProfile(
+    userId: string,
+    urgent = false,
+    { signal, maxAgeMs = profileCacheFreshMs }: { signal?: AbortSignal; maxAgeMs?: number } = {}
+  ): Promise<ProfileView> {
     const accountId = this.session?.account_id ?? null;
     const cached = this.profileCache.get(userId);
-    if (cached?.accountId === accountId && cached.freshUntil > Date.now()) {
+    if (cached?.accountId === accountId && cached.fetchedAt + maxAgeMs > Date.now()) {
       return cached.profile;
     }
 
@@ -621,7 +625,7 @@ export class CoreClient {
           this.profileCache.set(userId, {
             accountId,
             profile,
-            freshUntil: Date.now() + profileCacheFreshMs,
+            fetchedAt: Date.now(),
           });
         }
         return profile;
@@ -630,7 +634,11 @@ export class CoreClient {
         const rateLimited = isCoreError(error, 'rate_limited');
         const cancelled = error instanceof DOMException && error.name === 'AbortError';
         if (!rateLimited && !cancelled && this.profileRequests.get(userId)?.request === request) {
-          this.profileFailures.set(userId, { accountId, error });
+          this.profileFailures.set(
+            userId,
+            { accountId, error },
+            isCoreError(error, 'not_found') ? { maxAge: profileCacheFreshMs } : undefined
+          );
         }
         throw error;
       });
@@ -1258,7 +1266,9 @@ export class CoreClient {
     const reconnected = status.state === 'live' && this.sync?.state !== 'live';
     this.sync = status;
     if (reconnected) {
-      const retry = [...this.profileFailures.keys()];
+      const retry = [...this.profileFailures.entries()]
+        .filter(([, failure]) => !isCoreError(failure.error, 'not_found'))
+        .map(([userId]) => userId);
       const own = this.session?.user_id;
       if (own && this.cachedUserProfile(own, true) === null && !this.profileRequests.has(own)) {
         retry.push(own);

@@ -14,6 +14,7 @@
   import FlagIcon from 'phosphor-svelte/lib/FlagIcon';
   import GearIcon from 'phosphor-svelte/lib/GearIcon';
   import ImageIcon from 'phosphor-svelte/lib/ImageIcon';
+  import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
   import LinkIcon from 'phosphor-svelte/lib/LinkIcon';
   import ListBulletsIcon from 'phosphor-svelte/lib/ListBulletsIcon';
   import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon';
@@ -405,7 +406,7 @@
       {i18n.t('timeline.copyMatrixLink')}
     </ActionMenuItem>
     <ActionMenuItem onSelect={() => void copyRoomLink(core, room, null, 'external')}>
-      <LinkIcon />
+      <GlobeIcon />
       {i18n.t('timeline.copyExternalLink')}
     </ActionMenuItem>
     {#if preferences.developerTools}

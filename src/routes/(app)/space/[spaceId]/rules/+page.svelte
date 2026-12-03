@@ -20,7 +20,7 @@
 
 <main class="rules-page">
   <div class="rules-column">
-    {#if (space !== null && space.state === 'joined') || !roomList.settled}
+    {#if (space !== null && space.state === 'joined') || !roomList.ready}
       <SpaceRules {space} />
     {:else}
       <JoinBeforeNavigate

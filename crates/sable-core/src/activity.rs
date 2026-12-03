@@ -13,6 +13,9 @@ use crate::SignedIn;
 use crate::supervisor::Supervised;
 
 const PRESENCE_TIMEOUT: Duration = Duration::from_secs(5);
+/// A sync that did not stop can hold the store's write connection, which the flush waits for.
+#[cfg(not(target_family = "wasm"))]
+const INBOX_FLUSH_TIMEOUT: Duration = Duration::from_secs(1);
 #[cfg(not(target_family = "wasm"))]
 const STORE_PAUSE_TIMEOUT: Duration = Duration::from_secs(5);
 #[cfg(not(target_family = "wasm"))]
@@ -34,6 +37,7 @@ pub(crate) struct Activity {
     #[cfg(not(target_family = "wasm"))]
     reopen_failures: std::sync::atomic::AtomicU32,
     stores_open: watch::Sender<bool>,
+    background_expired: watch::Sender<bool>,
     /// Held for reading by short store reads, so closing the stores waits for them to finish.
     stores: RwLock<()>,
     pub(crate) push_sync: crate::push_sync::PushSyncHold,
@@ -54,6 +58,7 @@ impl Activity {
             #[cfg(not(target_family = "wasm"))]
             reopen_failures: std::sync::atomic::AtomicU32::new(0),
             stores_open: watch::Sender::new(true),
+            background_expired: watch::Sender::new(false),
             stores: RwLock::new(()),
             push_sync: crate::push_sync::PushSyncHold::default(),
         }
@@ -67,9 +72,18 @@ impl Activity {
         self.app_active.store(active, Ordering::Relaxed);
         let revision = self.revision.fetch_add(1, Ordering::SeqCst) + 1;
         if active {
+            self.background_expired.send_replace(false);
             self.wake.notify_waiters();
         }
         revision
+    }
+
+    async fn wait_for_background_expiry(&self) {
+        let _ = self
+            .background_expired
+            .subscribe()
+            .wait_for(|expired| *expired)
+            .await;
     }
 
     pub(crate) fn network_available(&self) -> bool {
@@ -175,6 +189,16 @@ impl Core {
     #[must_use]
     pub fn is_app_active(&self) -> bool {
         self.activity.app_active()
+    }
+
+    pub fn expire_background(&self) {
+        if !self.activity.app_active() {
+            self.activity.background_expired.send_replace(true);
+        }
+    }
+
+    pub async fn wait_for_background_expiry(&self) {
+        self.activity.wait_for_background_expiry().await;
     }
 
     /// `Suspended` found no session to stop while this one was still starting, and a retry to
@@ -327,15 +351,22 @@ impl Core {
         if let Some(search) = self.current_search_store().await {
             search.close().await;
         }
-        for client in clients {
+        let pauses = clients.iter().map(|client| async move {
             match matrix_sdk::timeout::timeout(client.pause(), STORE_PAUSE_TIMEOUT).await {
                 Ok(Ok(())) => {}
-                Ok(Err(error)) => {
-                    tracing::warn!("closing the stores before suspension failed: {error}");
+                Ok(Err(error)) => tracing::warn!(
+                    reported = true,
+                    "closing the stores before suspension failed: {error}"
+                ),
+                Err(_) => {
+                    tracing::warn!(
+                        reported = true,
+                        "closing the stores before suspension timed out"
+                    );
                 }
-                Err(_) => tracing::warn!("closing the stores before suspension timed out"),
             }
-        }
+        });
+        futures_util::future::join_all(pauses).await;
     }
 
     /// Whether every store reopened. A client whose reopen failed stays paused, so the stores
@@ -532,13 +563,22 @@ impl Core {
             signed_in
                 .set_sync_presence(ruma::presence::PresenceState::Offline)
                 .await;
-            crate::sync_support::stop(&sync_service).await;
+            tokio::select! {
+                _ = crate::sync_support::stop(&sync_service) => {}
+                () = self.activity.wait_for_background_expiry() => {}
+            }
             // After the sync stopped, so nothing it recorded is left unsaved.
-            self.flush_inbox_if_open(signed_in.session()).await;
+            let flush = Box::pin(self.flush_inbox_if_open(signed_in.session()));
             #[cfg(not(target_family = "wasm"))]
             if self.activity.closes_stores() {
+                let _ = matrix_sdk::timeout::timeout(flush, INBOX_FLUSH_TIMEOUT).await;
                 self.close_stores(supervised).await;
+            } else {
+                flush.await;
             }
+            #[cfg(target_family = "wasm")]
+            flush.await;
+            self.activity.background_expired.send_replace(false);
         }
     }
 }

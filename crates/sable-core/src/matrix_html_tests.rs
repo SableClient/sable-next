@@ -927,3 +927,43 @@ fn markup_linkifying_does_not_panic_on_unbalanced_or_truncated_markup() {
         let _ = rewrite_markup(markup);
     }
 }
+
+#[test]
+fn links_bare_user_ids() {
+    let plain = render_plain_text("share @alice:example.org, or (@bob:example.org:8448).");
+    assert!(
+        plain.contains(
+            "<a href=\"matrix:u/alice:example.org\" data-bare-user-id=\"\" rel=\"noreferrer noopener\">@alice:example.org</a>,"
+        ),
+        "{plain}"
+    );
+    assert!(plain.contains(">@bob:example.org:8448</a>)."), "{plain}");
+
+    for text in [
+        "meet at @12:30",
+        "mail bob@alice:example.org",
+        "@room: hello",
+        "https://matrix.to/#/@alice:example.org",
+    ] {
+        assert!(
+            !render_plain_text(text).contains("data-bare-user-id"),
+            "{text}"
+        );
+    }
+    assert!(render_plain_text("@room: hello").contains("data-mx-room-mention"));
+
+    let formatted = display_html(
+        "@alice:example.org",
+        Some("<p>ask @alice:example.org</p><code>@bob:example.org</code>"),
+    );
+    assert!(
+        formatted.contains(
+            "<a data-bare-user-id=\"\" href=\"matrix:u/alice:example.org\" rel=\"noreferrer noopener\">@alice:example.org</a>"
+        ),
+        "{formatted}"
+    );
+    assert!(
+        formatted.contains("<code>@bob:example.org</code>"),
+        "{formatted}"
+    );
+}

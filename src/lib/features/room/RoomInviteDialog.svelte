@@ -35,13 +35,10 @@
   let inviting = $state(false);
   let invited = $state<{ userId: string; history: InviteHistoryView } | null>(null);
   let failed = $state(false);
-  let convertPrompt = $state(false);
-  let converting = $state(false);
   const directory = new UserDirectoryLookup(core);
 
   let roomId = $derived(room?.room_id ?? null);
   let encrypted = $derived(room?.encrypted === true);
-  let isDirect = $derived(room?.is_direct ?? false);
   let history = $state<HistoryVisibilityView | 'unknown' | null>(null);
   let historyShared = $derived(history === 'shared' || history === 'world_readable');
   let noCrossSigning = $state(false);
@@ -66,8 +63,6 @@
       invalid = false;
       invited = null;
       failed = false;
-      converting = false;
-      convertPrompt = isDirect;
     });
   });
 
@@ -166,149 +161,106 @@
       inviting = false;
     }
   }
-
-  async function convertAndInvite(): Promise<void> {
-    const target = roomId;
-    if (!target || converting) return;
-
-    converting = true;
-    failed = false;
-    try {
-      await core.rpc.account.setDirect({ room_id: target, direct: false, user_id: null });
-      convertPrompt = false;
-    } catch (error) {
-      console.warn('[sable room] convert failed', error);
-      failed = true;
-    } finally {
-      converting = false;
-    }
-  }
 </script>
 
 <DialogFrame {open} {onOpenChange} variant="verification" label={i18n.t('room.inviteTitle')}>
   <div class="invite">
     <h2>{i18n.t('room.inviteTitle')}</h2>
 
-    {#if convertPrompt}
-      <p class="explain">{i18n.t('room.inviteConvertBody')}</p>
-      {#if failed}
-        <Alert variant="critical" role="alert">{i18n.t('room.inviteSendFailed')}</Alert>
-      {/if}
-      <DialogActions>
-        <Button
-          variant="ghost"
-          onclick={() => {
-            onOpenChange(false);
-          }}
-        >
-          {i18n.t('common.cancel')}
-        </Button>
-        <Button
-          loading={converting}
-          onclick={() => {
-            void convertAndInvite();
-          }}
-        >
-          {i18n.t('room.inviteConvertConfirm')}
-        </Button>
-      </DialogActions>
-    {:else}
-      <p class="explain">
-        {i18n.t('room.inviteBody', { name: room?.name ?? room?.room_id ?? '' })}
-      </p>
+    <p class="explain">
+      {i18n.t('room.inviteBody', { name: room?.name ?? room?.room_id ?? '' })}
+    </p>
 
-      <FormField fieldId="room-invite-user" label={i18n.t('common.invitePeople')}>
-        <TextInput
-          id="room-invite-user"
-          role="combobox"
-          aria-expanded={suggestions.length > 0}
-          aria-controls={suggestions.length > 0 ? 'room-invite-suggestions' : undefined}
-          aria-activedescendant={suggestionList?.activeOptionId()}
-          aria-autocomplete="list"
-          bind:value={() => draft, setDraft}
-          placeholder={i18n.t('room.createInvitePlaceholder')}
-          onkeydown={(event: KeyboardEvent) => {
-            if (isComposingKey(event) || suggestionList?.handleKey(event)) return;
-            if (event.key !== 'Enter') return;
-            event.preventDefault();
-            void invite();
-          }}
-        />
-      </FormField>
+    <FormField fieldId="room-invite-user" label={i18n.t('common.invitePeople')}>
+      <TextInput
+        id="room-invite-user"
+        role="combobox"
+        aria-expanded={suggestions.length > 0}
+        aria-controls={suggestions.length > 0 ? 'room-invite-suggestions' : undefined}
+        aria-activedescendant={suggestionList?.activeOptionId()}
+        aria-autocomplete="list"
+        bind:value={() => draft, setDraft}
+        placeholder={i18n.t('room.createInvitePlaceholder')}
+        onkeydown={(event: KeyboardEvent) => {
+          if (isComposingKey(event) || suggestionList?.handleKey(event)) return;
+          if (event.key !== 'Enter') return;
+          event.preventDefault();
+          void invite();
+        }}
+      />
+    </FormField>
 
-      {#if suggestions.length > 0}
-        <UserSuggestionList
-          bind:this={suggestionList}
-          id="room-invite-suggestions"
-          entries={suggestions}
-          onSelect={(userId) => {
-            setDraft(userId);
-            document.getElementById('room-invite-user')?.focus();
-          }}
-        />
-      {/if}
-
-      {#if invalid}
-        <Alert variant="critical" role="alert">{i18n.t('common.userIdFormatHint')}</Alert>
-      {:else if failed}
-        <Alert variant="critical" role="alert">{i18n.t('room.inviteSendFailed')}</Alert>
-      {:else if invited}
-        <Alert variant={invited.history === 'failed' ? 'warning' : 'success'} role="status">
-          {#if invited.history === 'failed'}
-            {i18n.t('room.inviteSentHistoryFailed', { user: invited.userId })}
-          {:else}
-            {i18n.t(
-              invited.history === 'shared' ? 'room.inviteSentWithHistory' : 'room.inviteSent',
-              { user: invited.userId }
-            )}
-          {/if}
-        </Alert>
-      {/if}
-
-      <p class="explain history-note" aria-live="polite" hidden={!historyNote}>{historyNote}</p>
-      {#if historyShared && noCrossSigning}
-        <Button
-          variant="secondary"
-          size="small"
-          class="history-action"
-          onclick={() => {
-            onOpenChange(false);
-            showSettingsOver(SETTINGS_DEVICES_SECTION);
-          }}
-        >
-          {i18n.t('composer.openSecuritySettings')}
-        </Button>
-      {/if}
-      {#if recipient && recipient.userId === candidate && (recipient.stranger || recipient.noVerified)}
-        <Alert variant="warning" role="status">
-          {#if recipient.stranger}
-            <p>{i18n.t('room.inviteStranger', { user: recipient.userId })}</p>
-          {/if}
-          {#if recipient.noVerified}
-            <p>{i18n.t('room.inviteNoVerifiedSessions', { user: recipient.userId })}</p>
-          {/if}
-        </Alert>
-      {/if}
-
-      <DialogActions>
-        <Button
-          variant="ghost"
-          onclick={() => {
-            onOpenChange(false);
-          }}
-        >
-          {i18n.t('common.close')}
-        </Button>
-        <Button
-          loading={inviting}
-          onclick={() => {
-            void invite();
-          }}
-        >
-          {i18n.t('room.inviteSubmit')}
-        </Button>
-      </DialogActions>
+    {#if suggestions.length > 0}
+      <UserSuggestionList
+        bind:this={suggestionList}
+        id="room-invite-suggestions"
+        entries={suggestions}
+        onSelect={(userId) => {
+          setDraft(userId);
+          document.getElementById('room-invite-user')?.focus();
+        }}
+      />
     {/if}
+
+    {#if invalid}
+      <Alert variant="critical" role="alert">{i18n.t('common.userIdFormatHint')}</Alert>
+    {:else if failed}
+      <Alert variant="critical" role="alert">{i18n.t('room.inviteSendFailed')}</Alert>
+    {:else if invited}
+      <Alert variant={invited.history === 'failed' ? 'warning' : 'success'} role="status">
+        {#if invited.history === 'failed'}
+          {i18n.t('room.inviteSentHistoryFailed', { user: invited.userId })}
+        {:else}
+          {i18n.t(invited.history === 'shared' ? 'room.inviteSentWithHistory' : 'room.inviteSent', {
+            user: invited.userId,
+          })}
+        {/if}
+      </Alert>
+    {/if}
+
+    <p class="explain history-note" aria-live="polite" hidden={!historyNote}>{historyNote}</p>
+    {#if historyShared && noCrossSigning}
+      <Button
+        variant="secondary"
+        size="small"
+        class="history-action"
+        onclick={() => {
+          onOpenChange(false);
+          showSettingsOver(SETTINGS_DEVICES_SECTION);
+        }}
+      >
+        {i18n.t('composer.openSecuritySettings')}
+      </Button>
+    {/if}
+    {#if recipient && recipient.userId === candidate && (recipient.stranger || recipient.noVerified)}
+      <Alert variant="warning" role="status">
+        {#if recipient.stranger}
+          <p>{i18n.t('room.inviteStranger', { user: recipient.userId })}</p>
+        {/if}
+        {#if recipient.noVerified}
+          <p>{i18n.t('room.inviteNoVerifiedSessions', { user: recipient.userId })}</p>
+        {/if}
+      </Alert>
+    {/if}
+
+    <DialogActions>
+      <Button
+        variant="ghost"
+        onclick={() => {
+          onOpenChange(false);
+        }}
+      >
+        {i18n.t('common.close')}
+      </Button>
+      <Button
+        loading={inviting}
+        onclick={() => {
+          void invite();
+        }}
+      >
+        {i18n.t('room.inviteSubmit')}
+      </Button>
+    </DialogActions>
   </div>
 </DialogFrame>
 

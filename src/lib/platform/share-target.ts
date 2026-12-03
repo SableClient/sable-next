@@ -45,12 +45,23 @@ export async function clearSharedBatch(batchId: string): Promise<void> {
 export async function subscribeSharedContent(onShare: () => void): Promise<() => void> {
   if (!receivesSharedContent()) return () => {};
 
+  const onStaged = (): void => {
+    onShare();
+  };
+  window.addEventListener('sable:share-received', onStaged);
+  const stopStaged = (): void => {
+    window.removeEventListener('sable:share-received', onStaged);
+  };
   try {
-    return await listen('share-received', () => {
+    const stopListening = await listen('share-received', () => {
       onShare();
     });
+    return () => {
+      stopStaged();
+      stopListening();
+    };
   } catch (error) {
     console.debug('[sable share-target] subscribe failed', error);
-    return () => {};
+    return stopStaged;
   }
 }

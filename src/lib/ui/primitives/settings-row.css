@@ -152,3 +152,10 @@
   max-width: min(100%, 11rem);
   width: auto;
 }
+
+@media (pointer: fine) {
+  .setting-row label[for],
+  .settings-heading-row label[for] {
+    user-select: text;
+  }
+}

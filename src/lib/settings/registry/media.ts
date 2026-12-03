@@ -3,6 +3,7 @@ import BrowserIcon from 'phosphor-svelte/lib/BrowserIcon';
 import ImageIcon from 'phosphor-svelte/lib/ImageIcon';
 import LinkSimpleIcon from 'phosphor-svelte/lib/LinkSimpleIcon';
 import PaletteIcon from 'phosphor-svelte/lib/PaletteIcon';
+import RowsIcon from 'phosphor-svelte/lib/RowsIcon';
 import TargetIcon from 'phosphor-svelte/lib/TargetIcon';
 import InstagramLogoIcon from 'phosphor-svelte/lib/InstagramLogoIcon';
 import TiktokLogoIcon from 'phosphor-svelte/lib/TiktokLogoIcon';
@@ -55,6 +56,13 @@ export const mediaCategory: SettingsCategory = {
       icon: LinkSimpleIcon,
       name: 'settings.encryptedUrlPreviews',
       description: 'settings.encryptedUrlPreviewsHint',
+      type: 'boolean',
+    },
+    {
+      key: 'compactEmbeds',
+      section: 'previews',
+      icon: RowsIcon,
+      name: 'settings.compactEmbeds',
       type: 'boolean',
     },
     {

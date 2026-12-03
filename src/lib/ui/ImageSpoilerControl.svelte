@@ -25,35 +25,44 @@
 
 <Tooltip label={hidden && reason ? `${reason} — ${label}` : label} multiline={hidden && !!reason}>
   {#snippet trigger({ props })}
-    <button
-      {...props}
-      type="button"
-      class={['media-image-spoiler', { hidden }]}
-      aria-label={label}
-      aria-describedby={hidden ? reasonId : undefined}
-      onclick={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        ontoggle();
-      }}
-      onpointerdown={stopPress}
-      onpointermove={stopPress}
-      onpointerup={stopPress}
-    >
-      <span class="media-image-spoiler-chip">
-        <EyeSlashIcon aria-hidden="true" />
-        {#if hidden}
-          <span class="media-image-spoiler-copy">
-            <span id={reasonId}>{reason || i18n.t('composer.spoiler')}</span>
-            <span class="media-image-spoiler-hint">{i18n.t('timeline.revealImageUnnamed')}</span>
-          </span>
-        {/if}
-      </span>
-    </button>
+    <div class="media-image-spoiler-container">
+      <button
+        {...props}
+        type="button"
+        class={['media-image-spoiler', { hidden }]}
+        aria-label={label}
+        aria-describedby={hidden ? reasonId : undefined}
+        onclick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          ontoggle();
+        }}
+        onpointerdown={stopPress}
+        onpointermove={stopPress}
+        onpointerup={stopPress}
+      >
+        <span class="media-image-spoiler-chip">
+          <EyeSlashIcon aria-hidden="true" />
+          {#if hidden}
+            <span class="media-image-spoiler-copy">
+              <span id={reasonId}>{reason || i18n.t('composer.spoiler')}</span>
+              <span class="media-image-spoiler-hint">{i18n.t('timeline.revealImageUnnamed')}</span>
+            </span>
+          {/if}
+        </span>
+      </button>
+    </div>
   {/snippet}
 </Tooltip>
 
 <style>
+  .media-image-spoiler-container {
+    container-type: size;
+    inset: 0;
+    pointer-events: none;
+    position: absolute;
+  }
+
   .media-image-spoiler {
     align-items: center;
     background: none;
@@ -65,14 +74,14 @@
     inset-block-start: 0;
     inset-inline-end: 0;
     justify-content: center;
-    min-height: var(--target-hit);
-    min-width: var(--target-hit);
+    min-height: min(var(--target-hit), 100cqh);
+    min-width: min(var(--target-hit), 100cqw);
     padding: var(--space-100);
+    pointer-events: auto;
     position: absolute;
   }
 
   .media-image-spoiler.hidden {
-    container-type: size;
     inset: 0;
     min-height: 0;
     min-width: 0;
@@ -126,7 +135,7 @@
       display: none;
     }
 
-    .hidden .media-image-spoiler-chip {
+    .media-image-spoiler .media-image-spoiler-chip {
       padding-block: var(--space-100);
     }
 
@@ -141,23 +150,23 @@
       display: none;
     }
 
-    .hidden .media-image-spoiler-chip {
+    .media-image-spoiler .media-image-spoiler-chip {
       padding: var(--space-050);
     }
 
-    .hidden .media-image-spoiler-chip :global(svg) {
-      height: min(var(--icon-size-medium), 100cqmin - var(--space-100));
-      width: min(var(--icon-size-medium), 100cqmin - var(--space-100));
+    .media-image-spoiler .media-image-spoiler-chip :global(svg) {
+      height: min(var(--icon-size-medium), 100cqmin - 3 * var(--space-100));
+      width: min(var(--icon-size-medium), 100cqmin - 3 * var(--space-100));
     }
   }
 
   @container (height < 2rem) {
-    .media-image-spoiler.hidden,
-    .hidden .media-image-spoiler-chip {
+    .media-image-spoiler,
+    .media-image-spoiler .media-image-spoiler-chip {
       padding: 0;
     }
 
-    .hidden .media-image-spoiler-chip :global(svg) {
+    .media-image-spoiler .media-image-spoiler-chip :global(svg) {
       height: min(var(--icon-size-medium), 100cqmin);
       width: min(var(--icon-size-medium), 100cqmin);
     }
@@ -169,7 +178,7 @@
     }
 
     :global(.spoilerable-media:hover) .media-image-spoiler,
-    :global(.spoilerable-media:focus-within) .media-image-spoiler {
+    :global(.spoilerable-media:focus-visible) .media-image-spoiler {
       opacity: 1;
     }
   }

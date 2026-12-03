@@ -104,7 +104,12 @@ test('policy centralizes ownership and permission gates', () => {
 });
 
 test('deleted content can be re-read only from a redacted server event', () => {
-  const redacted = { kind: 'redacted', reason: null, redacted_by: '@mod:example.org' } as const;
+  const redacted = {
+    kind: 'redacted',
+    reason: null,
+    redacted_by: '@mod:example.org',
+    pruned: false,
+  } as const;
 
   expect(policy({ content: redacted }, false, true).viewRedacted).toBe(true);
   expect(policy({ content: redacted }, false, false).viewRedacted).toBe(false);
@@ -275,7 +280,7 @@ test.each(['m.annotation', 'm.replace'])('cannot react to a %s event', (relType)
 
 test('cannot react to a redacted message', () => {
   const actions = policy({
-    content: { kind: 'redacted', reason: null, redacted_by: null },
+    content: { kind: 'redacted', reason: null, redacted_by: null, pruned: false },
     reactions: [{ key: '👍', senders: ['@alice:example.org'] }],
   });
 

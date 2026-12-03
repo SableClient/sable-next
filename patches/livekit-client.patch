@@ -1,0 +1,48 @@
+diff --git a/dist/livekit-client.esm.mjs b/dist/livekit-client.esm.mjs
+index 6978872..bd32d40 100644
+--- a/dist/livekit-client.esm.mjs
++++ b/dist/livekit-client.esm.mjs
+@@ -25267,7 +25267,7 @@ class LocalTrack extends Track {
+       if (settings.noiseSuppression) {
+         features.add(AudioTrackFeature.TF_NOISE_SUPPRESSION);
+       }
+-      if (settings.channelCount && settings.channelCount > 1) {
++      if (this.options?.forceStereo ?? (settings.channelCount ?? 0) > 1) {
+         features.add(AudioTrackFeature.TF_STEREO);
+       }
+       if (!((_a = this.options) === null || _a === void 0 ? void 0 : _a.dtx)) {
+@@ -26465,7 +26465,7 @@ class Participant extends eventsExports.EventEmitter {
+       if (settings.noiseSuppression) {
+         audioFeatures.push(AudioTrackFeature.TF_NOISE_SUPPRESSION);
+       }
+-      if (settings.channelCount && settings.channelCount > 1) {
++      if (isStereo) {
+         audioFeatures.push(AudioTrackFeature.TF_STEREO);
+       }
+       if (disableDtx) {
+diff --git a/src/room/participant/LocalParticipant.ts b/src/room/participant/LocalParticipant.ts
+index f723fe5..9ad63c9 100644
+--- a/src/room/participant/LocalParticipant.ts
++++ b/src/room/participant/LocalParticipant.ts
+@@ -911,7 +911,7 @@ export class LocalParticipant extends Participant {
+     if (settings.noiseSuppression) {
+       audioFeatures.push(AudioTrackFeature.TF_NOISE_SUPPRESSION);
+     }
+-    if (settings.channelCount && settings.channelCount > 1) {
++    if (isStereo) {
+       audioFeatures.push(AudioTrackFeature.TF_STEREO);
+     }
+     if (disableDtx) {
+diff --git a/src/room/track/LocalTrackPublication.ts b/src/room/track/LocalTrackPublication.ts
+index 3b9e3a8..29fbb95 100644
+--- a/src/room/track/LocalTrackPublication.ts
++++ b/src/room/track/LocalTrackPublication.ts
+@@ -102,7 +102,7 @@ export default class LocalTrackPublication extends TrackPublication {
+       if (settings.noiseSuppression) {
+         features.add(AudioTrackFeature.TF_NOISE_SUPPRESSION);
+       }
+-      if (settings.channelCount && settings.channelCount > 1) {
++      if (this.options?.forceStereo ?? (settings.channelCount ?? 0) > 1) {
+         features.add(AudioTrackFeature.TF_STEREO);
+       }
+       if (!this.options?.dtx) {

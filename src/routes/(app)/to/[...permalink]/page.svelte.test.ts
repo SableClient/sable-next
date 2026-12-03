@@ -18,7 +18,7 @@ vi.mock('#lib/rooms/room-list.svelte.js', async (original) => ({
   ...(await original<typeof import('#lib/rooms/room-list.svelte.js')>()),
   useRoomList: () => ({
     rooms: [],
-    settled: true,
+    ready: true,
     start: () => new Promise<void>((resolve) => setTimeout(resolve)),
   }),
 }));

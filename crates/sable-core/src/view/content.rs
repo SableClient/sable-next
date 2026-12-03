@@ -360,6 +360,7 @@ fn unparsed(event_type: &str, raw: &RawFields) -> TimelineItemContentView {
         TimelineItemContentView::Redacted {
             reason: raw.redaction_reason(),
             redacted_by: raw.redacted_by(),
+            pruned: raw.pruned(),
         }
     } else {
         TimelineItemContentView::Malformed {
@@ -372,7 +373,7 @@ fn unparsed_message_like(event_type: &str, raw: &RawFields) -> TimelineItemConte
     // MSC4075 withdraws an invite with a content that holds only its sticky key.
     let withdrawal = matches!(
         event_type,
-        "m.rtc.invite" | "m.rtc.notification" | "org.matrix.msc4075.rtc.notification"
+        "m.rtc.invite" | "org.matrix.msc4075.rtc.notification"
     ) && raw
         .content
         .as_ref()
@@ -444,6 +445,7 @@ pub(super) fn content(
             MsgLikeKind::Redacted => TimelineItemContentView::Redacted {
                 reason: raw.redaction_reason(),
                 redacted_by: raw.redacted_by(),
+                pruned: false,
             },
             MsgLikeKind::UnableToDecrypt(message) => TimelineItemContentView::UnableToDecrypt {
                 reason: utd_cause(message),
@@ -696,6 +698,28 @@ mod tests {
         let serialized = serde_json::to_value(unparsed("m.room.message", &raw)).unwrap();
         assert_eq!(serialized["kind"], "redacted");
         assert_eq!(serialized["reason"], serde_json::Value::Null);
+        assert_eq!(serialized["pruned"], true);
+    }
+
+    #[test]
+    fn a_stripped_event_with_a_redaction_behind_it_is_not_pruned() {
+        let pruned = |unsigned| {
+            let raw = serde_json::from_value::<RawFields>(json!({
+                "content": {},
+                "unsigned": unsigned,
+            }))
+            .unwrap();
+            serde_json::to_value(unparsed("m.room.message", &raw)).unwrap()["pruned"].clone()
+        };
+
+        assert_eq!(
+            pruned(json!({ "redacted_because": { "sender": "@mod:x", "content": {} } })),
+            false
+        );
+        assert_eq!(
+            pruned(json!({ "org.continuwuity.redacted_by": "$redaction" })),
+            false
+        );
     }
 
     #[test]

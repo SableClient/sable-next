@@ -27,6 +27,7 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         _ request: UNNotificationRequest,
         withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
     ) {
+        let received = Date()
         guard let content = request.content.mutableCopy() as? UNMutableNotificationContent else {
             contentHandler(request.content)
             return
@@ -79,9 +80,12 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
                     self?.finish(content)
                     return
                 }
+                let rendering = Date()
                 let result = root.path.withCString { path in
                     payload.withCString { json in sable_push_render(path, json) }
                 }
+                let waited = Int(rendering.timeIntervalSince(received) * 1000)
+                let took = Int(Date().timeIntervalSince(rendering) * 1000)
                 guard let result else {
                     Self.log.error("render failed, showing the generic alert")
                     self?.finish(content)
@@ -94,6 +98,8 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
                     self?.finish(content)
                     return
                 }
+                let timings = rendered["timings"] as? String ?? "none"
+                Self.log.info("render \(took, privacy: .public)ms after \(waited, privacy: .public)ms: \(timings, privacy: .public)")
                 if let diagnostic = rendered["diagnostic"] as? [String: String],
                    let issue = diagnostic["issue"] {
                     let stage = diagnostic["stage"] ?? "unknown"
@@ -470,7 +476,6 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
             || cooling
         // Dropping the alert needs the filtering entitlement. Without it the generic fallback stays visible.
         if activeElsewhere || cooling { updated.interruptionLevel = .passive }
-        else if important && !quiet { updated.interruptionLevel = .timeSensitive }
         updated.relevanceScore = quiet ? 0.2 : important ? 1 : 0.5
         updated.sound = !quiet && root?.withCString { sable_push_sounds($0) } == true ? sound : nil
         if let stamp = quiet ? alertedAt : Optional(now) {

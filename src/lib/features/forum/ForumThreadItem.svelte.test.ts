@@ -118,7 +118,7 @@ test('uses the timeline context menu for a forum thread', async () => {
   const onEdit = vi.fn();
   const onDelete = vi.fn();
   render(ForumThreadItemHarness, {
-    thread,
+    thread: { ...thread, title: 'Release plans' },
     onOpen,
     canDelete: true,
     onEdit,
@@ -131,12 +131,12 @@ test('uses the timeline context menu for a forum thread', async () => {
   await user.pointer({ keys: '[MouseRight]', target: card() });
 
   const menu = await screen.findByRole('menu');
-  for (const action of ['Reply in thread', 'Edit message', 'Copy message', 'Delete message']) {
+  for (const action of ['Reply in thread', 'Edit message', 'Copy message', 'Delete thread']) {
     expect(within(menu).getByRole('menuitem', { name: action })).toBeInTheDocument();
   }
 
   await user.click(within(menu).getByRole('menuitem', { name: 'Edit message' }));
-  expect(onEdit).toHaveBeenCalledWith(thread);
+  expect(onEdit).toHaveBeenCalledWith({ ...thread, title: 'Release plans' });
   await vi.waitFor(() => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     expect(document.body.style.pointerEvents).toBe('');
@@ -144,9 +144,13 @@ test('uses the timeline context menu for a forum thread', async () => {
 
   await user.pointer({ keys: '[MouseRight]', target: card() });
   await user.click(
-    within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Delete message' })
+    within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Delete thread' })
   );
-  expect(await screen.findByText('Delete thread?')).toBeInTheDocument();
+  const dialog = await screen.findByRole('dialog', { name: 'Delete thread?' });
+  expect(dialog).toHaveTextContent(
+    'This deletes “Release plans” and all its replies for everyone.'
+  );
+  expect(dialog).not.toHaveTextContent('Topic body');
 });
 
 test('shows an untitled thread by its body and author', async () => {
@@ -273,7 +277,7 @@ test.each(['list', 'gallery'] as const)(
     expect(screen.getByRole('list', { name: 'Pinned threads' })).toBeVisible();
     const redacted = {
       ...root,
-      content: { kind: 'redacted' as const, reason: null, redacted_by: null },
+      content: { kind: 'redacted' as const, reason: null, redacted_by: null, pruned: false },
     };
     await rerender({ threads: collectForumThreads([redacted, root], null) });
     expect(screen.queryByRole('article')).not.toBeInTheDocument();
@@ -329,7 +333,7 @@ test('Shift expands only the hovered card toolbar', async () => {
     roomId: '!forum:example.org',
     onCopyLink: vi.fn(),
   });
-  const copyLink = () => screen.queryByRole('button', { name: 'Copy matrix link' });
+  const copyLink = () => screen.queryByRole('button', { name: 'Copy Matrix link' });
 
   await user.keyboard('{Shift>}');
   expect(copyLink()).not.toBeInTheDocument();

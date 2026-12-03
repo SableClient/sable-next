@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/addon-svelte-csf';
+  import { defineMeta } from '@storybook/sveltekit';
   import TimelineMessage from './TimelineMessage.svelte';
   import type { TimelineItemProps } from './timeline-row.svelte';
   import type {

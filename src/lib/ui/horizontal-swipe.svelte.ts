@@ -8,7 +8,7 @@ import {
 
 export class HorizontalSwipe {
   dragging = $state(false);
-  #gesture: SwipeGesture | undefined;
+  #gesture: SwipeGesture | undefined = $state();
   #position = 0;
 
   get position(): number {
@@ -17,6 +17,10 @@ export class HorizontalSwipe {
 
   get active(): boolean {
     return this.#gesture !== undefined;
+  }
+
+  get vertical(): boolean {
+    return this.#gesture?.mode === 'vertical';
   }
 
   start(event: TouchEvent, startPosition = 0): boolean {

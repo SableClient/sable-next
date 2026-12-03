@@ -115,6 +115,22 @@ test('MessageSelection manages toggle, range selection, live lookup, and subset 
   expect(selection.active).toBe(false);
 });
 
+test('a selection counts as cleared only once it has held a message', () => {
+  const items = [msg('$a'), msg('$b')];
+  const selection = new MessageSelection(() => items);
+  expect(selection.cleared).toBe(false);
+
+  selection.toggle(items[0]);
+  expect(selection.cleared).toBe(false);
+  selection.toggle(items[0]);
+  expect(selection.cleared).toBe(true);
+
+  selection.selectAll();
+  expect(selection.cleared).toBe(false);
+  selection.clear();
+  expect(selection.cleared).toBe(true);
+});
+
 test('messageCopyText and formatCopiedMessages format single and multi-message copies', () => {
   const members = [
     { user_id: '@alice:example.org', display_name: 'Alice Display' },
@@ -142,7 +158,7 @@ test('batchCapabilities filters eligible items by permissions, ownership, and bo
   const other = msg('other', 'theirs', { is_own: false });
   const redacted = withRowFields({
     ...msg('red', '', { is_own: true }),
-    content: { kind: 'redacted', reason: null, redacted_by: null },
+    content: { kind: 'redacted', reason: null, redacted_by: null, pruned: false },
   });
   const caps = batchCapabilities([own, other, redacted, imageMsg('img', null)], {
     roomId: '!room:example.org',

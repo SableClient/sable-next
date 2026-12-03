@@ -3,6 +3,7 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
+import { setLanguage } from '#lib/i18n.js';
 import { timelineItem as item } from '#lib/features/room/timeline/test-items.js';
 import { RoomTimeline } from '#lib/rooms/timeline.svelte.js';
 
@@ -61,7 +62,7 @@ test.each(['light', 'dark'])(
         hasUnread: true,
         onLoadReadMarker: () => Promise.resolve('$old-marker'),
         onRequestHistory: () => Promise.resolve(false),
-        onRequestFuture: () => Promise.resolve(),
+        onRequestFuture: () => Promise.resolve(true),
         onRead: () => Promise.resolve(),
       },
     });
@@ -72,3 +73,30 @@ test.each(['light', 'dark'])(
     expect(getComputedStyle(banner).backgroundColor).toBe(surfaceColor());
   }
 );
+
+test('on a phone the unread count keeps its width next to mark as read', async () => {
+  await setLanguage('ru');
+  await page.viewport(360, 800);
+  const roomTimeline = new RoomTimeline({} as CoreClient);
+  roomTimeline.hasSnapshot = true;
+  roomTimeline.items = Array.from({ length: 30 }, (_, index) => item(`recent-${index}`));
+  try {
+    await render(TimelineListHarness, {
+      list: {
+        timeline: roomTimeline,
+        hasUnread: true,
+        onLoadReadMarker: () => Promise.resolve('$old-marker'),
+        onRequestHistory: () => Promise.resolve(false),
+        onRequestFuture: () => Promise.resolve(true),
+        onRead: () => Promise.resolve(),
+        onMarkRead: () => Promise.resolve(),
+      },
+    });
+
+    const jump = page.getByRole('button', { name: 'Перейти к непрочитанным' });
+    await expect.element(jump).toBeVisible();
+    expect(jump.element().getBoundingClientRect().height).toBeLessThan(64);
+  } finally {
+    await setLanguage('en');
+  }
+});

@@ -67,12 +67,15 @@ export type CallAudioRoute = {
   current: boolean;
 };
 
+export type CallVideoClip = { x: number; y: number; width: number; height: number };
+
 export type CallVideoRect = {
   x: number;
   y: number;
   width: number;
   height: number;
   devicePixelRatio: number;
+  clip?: CallVideoClip;
 };
 
 export type CallVideoOverlay = {

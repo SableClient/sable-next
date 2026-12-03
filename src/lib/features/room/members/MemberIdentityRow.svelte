@@ -134,6 +134,7 @@
     cursor: pointer;
     font: inherit;
     padding: 0;
+    position: relative;
   }
 
   .member-identity-button:hover {

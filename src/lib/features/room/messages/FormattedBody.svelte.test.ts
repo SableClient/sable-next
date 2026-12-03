@@ -37,6 +37,9 @@ import FormattedBody from './FormattedBody.svelte';
 import FormattedBodyHarness from './FormattedBodyHarness.test.svelte';
 import FormattedBodyMediaHarness from './FormattedBodyMediaHarness.test.svelte';
 import { mockStillFrames, STILL } from '#lib/test-support/still-frame.js';
+import { fakeResizeObserver } from '#lib/test-support/resize-observer.js';
+
+const resizeObserver = fakeResizeObserver();
 
 const user = userEvent.setup();
 const link = () => screen.getByRole('link');
@@ -132,6 +135,18 @@ test.each([
 ])('labels a user mention %s with the member name', async (label, expected) => {
   render(FormattedBody, {
     props: { html: `<a href="https://matrix.to/#/@casey:example.org">${label}</a>` },
+  });
+  await tick();
+
+  expect(screen.getByRole('link', { name: expected })).toHaveAttribute('data-matrix-link', 'user');
+});
+
+test.each([
+  ['@casey:example.org', '@casey:example.org'],
+  ['@mallory:example.org', '@casey'],
+])('keeps a linked bare user ID %s as written', async (label, expected) => {
+  render(FormattedBody, {
+    props: { html: `<a href="matrix:u/casey:example.org" data-bare-user-id="">${label}</a>` },
   });
   await tick();
 
@@ -378,12 +393,15 @@ test('resolves an mxc emoticon through the core media command', async () => {
   expect(core.fetchMedia).toHaveBeenCalledWith('mxc://example.org/emoji', 0, 0);
 });
 
-test('pixelates a small emote by its decoded size, following the setting', async () => {
+async function observedEmote(drawn: number) {
   core.fetchMedia.mockResolvedValue(new Uint8Array(new ArrayBuffer(1)));
   vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true);
   vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(20);
   vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(20);
   preferences.pixelatedImages = 'smart';
+  onTestFinished(() => {
+    preferences.pixelatedImages = 'smart';
+  });
   render(FormattedBody, {
     props: { html: '<img src="mxc://example.org/tiny" alt=":tiny:" data-mx-emoticon="">' },
   });
@@ -392,12 +410,31 @@ test('pixelates a small emote by its decoded size, following the setting', async
     expect(image).toHaveAttribute('src', expect.stringMatching(/^blob:/));
   });
   image.dispatchEvent(new Event('load'));
+  resizeObserver.resize(() => ({ width: drawn, height: drawn }));
+  return image;
+}
+
+test('pixelates a small emote drawn larger than its pixels, following the setting', async () => {
+  const image = await observedEmote(40);
   expect(image).toHaveClass('pixelated');
 
   preferences.pixelatedImages = 'never';
   await tick();
+  resizeObserver.resize(() => ({ width: 40, height: 40 }));
   expect(image).not.toHaveClass('pixelated');
-  preferences.pixelatedImages = 'smart';
+});
+
+test('keeps a small emote smooth when it is drawn no larger than its pixels', async () => {
+  const image = await observedEmote(16);
+  expect(image).not.toHaveClass('pixelated');
+});
+
+test('decides emote pixelation without forcing a layout', async () => {
+  const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get');
+  const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get');
+  await observedEmote(40);
+  expect(width).not.toHaveBeenCalled();
+  expect(height).not.toHaveBeenCalled();
 });
 
 test('preserves a custom emote marker', async () => {
@@ -723,6 +760,28 @@ test('leaves out the description when an emoji alt text is just its shortcode', 
 
   expect(document.querySelector('.emote-card-name')?.textContent).toBe(':wave:');
   expect(document.querySelector('.emote-card-description')).toBeNull();
+});
+
+test('a tapped emoji card closes when the timeline scrolls or another spot is touched', async () => {
+  core.fetchMedia.mockResolvedValue(new Uint8Array(new ArrayBuffer(1)));
+  render(FormattedBody, {
+    props: {
+      html: '<img data-mx-emoticon src="mxc://example.org/emoji" alt=":wave:" title=":wave:" height="32">',
+    },
+  });
+  await tick();
+  const emoji = screen.getByRole('img', { name: ':wave:' });
+
+  await user.click(emoji);
+  expect(document.querySelector('.emote-card-name')).toBeInTheDocument();
+  document.body.dispatchEvent(new Event('scroll'));
+  await tick();
+  expect(document.querySelector('.emote-card-name')).toBeNull();
+
+  await user.click(emoji);
+  expect(document.querySelector('.emote-card-name')).toBeInTheDocument();
+  await user.pointer({ keys: '[TouchA]', target: document.body });
+  expect(document.querySelector('.emote-card-name')).toBeNull();
 });
 
 test.each([

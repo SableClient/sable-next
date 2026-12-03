@@ -56,6 +56,15 @@
   </screenshots>
 
   <releases>
+    <release version="26.12.1" date="2026-12-01">
+      <url type="details">https://git.sable.moe/SableClient/sable-next/releases/tag/v26.12.1</url>
+    </release>
+    <release version="26.12.0" date="2026-12-01">
+      <url type="details">https://git.sable.moe/SableClient/sable-next/releases/tag/v26.12.0</url>
+    </release>
+    <release version="26.11.6" date="2026-11-30">
+      <url type="details">https://git.sable.moe/SableClient/sable-next/releases/tag/v26.11.6</url>
+    </release>
     <release version="26.11.5" date="2026-11-27">
       <url type="details">https://git.sable.moe/SableClient/sable-next/releases/tag/v26.11.5</url>
     </release>

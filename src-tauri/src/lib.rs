@@ -594,20 +594,23 @@ fn set_mobile_activity(core: Arc<Core>, active: bool) {
     });
     let revision = core.set_app_active(active);
     #[cfg(target_os = "ios")]
-    let background_task = (!active).then(|| ios::BackgroundTask::begin("Pause sync"));
-    let stop_delay = SYNC_STOP_DELAY;
+    let background_task = (!active).then(|| {
+        let core = core.clone();
+        ios::BackgroundTask::begin_until_dropped("Pause sync", move || core.expire_background())
+    });
     #[cfg(target_os = "ios")]
-    let stop_delay = if background_task
+    if background_task
         .as_ref()
         .is_some_and(|task| !task.is_active())
     {
-        std::time::Duration::ZERO
-    } else {
-        stop_delay
-    };
+        core.expire_background();
+    }
     tauri::async_runtime::spawn(async move {
         if !active {
-            tokio::time::sleep(stop_delay).await;
+            tokio::select! {
+                () = tokio::time::sleep(SYNC_STOP_DELAY) => {}
+                () = core.wait_for_background_expiry() => {}
+            }
         }
         core.apply_app_activity_if_current(active, revision).await;
         #[cfg(target_os = "ios")]
@@ -912,6 +915,10 @@ pub fn run() {
             ios::open_in_app_auth_url,
             #[cfg(target_os = "ios")]
             ios::close_in_app_auth_window,
+            #[cfg(target_os = "ios")]
+            ios::share_url,
+            #[cfg(target_os = "ios")]
+            ios::top_bar_insets,
             #[cfg(target_os = "android")]
             mobile::open_in_app_auth_url,
             #[cfg(target_os = "android")]

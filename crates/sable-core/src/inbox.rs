@@ -325,17 +325,22 @@ async fn write(client: &matrix_sdk::Client, bytes: Vec<u8>) -> Result<(), RpcErr
 }
 
 struct StoredReceipts {
+    key: String,
     events: BTreeMap<OwnedEventId, Option<u64>>,
     cached_ts: Option<u64>,
 }
 
-async fn stored_receipts(room: &Room) -> matrix_sdk::Result<StoredReceipts> {
+async fn stored_receipts(
+    room: &Room,
+    threads: &[ReceiptThread],
+    key: String,
+) -> matrix_sdk::Result<StoredReceipts> {
     let user_id = room.own_user_id();
     let mut receipts = BTreeMap::new();
     for receipt_type in [ReceiptType::Read, ReceiptType::ReadPrivate] {
-        for thread in [ReceiptThread::Unthreaded, ReceiptThread::Main] {
+        for thread in threads {
             if let Some((event_id, receipt)) = room
-                .load_user_receipt(receipt_type.clone(), &thread, user_id)
+                .load_user_receipt(receipt_type.clone(), thread, user_id)
                 .await?
             {
                 let ts = receipt.ts.map(|ts| u64::from(ts.get()));
@@ -348,12 +353,12 @@ async fn stored_receipts(room: &Room) -> matrix_sdk::Result<StoredReceipts> {
     }
     if receipts.is_empty() {
         return Ok(StoredReceipts {
+            key,
             events: receipts,
             cached_ts: Some(0),
         });
     }
     let targets: std::collections::BTreeSet<OwnedEventId> = receipts.keys().cloned().collect();
-    let key = format!("sable.inbox.receipt.{}", room.room_id());
     let client = room.client();
     if let Some(bytes) = client
         .state_store()
@@ -364,36 +369,41 @@ async fn stored_receipts(room: &Room) -> matrix_sdk::Result<StoredReceipts> {
         && known == targets
     {
         return Ok(StoredReceipts {
+            key,
             events: receipts,
             cached_ts: Some(ts),
         });
     }
     Ok(StoredReceipts {
+        key,
         events: receipts,
         cached_ts: None,
     })
 }
 
+async fn room_stored_receipts(room: &Room) -> matrix_sdk::Result<StoredReceipts> {
+    stored_receipts(
+        room,
+        &[ReceiptThread::Unthreaded, ReceiptThread::Main],
+        format!("sable.inbox.receipt.{}", room.room_id()),
+    )
+    .await
+}
+
 pub(crate) async fn receipt_ts(room: &Room) -> matrix_sdk::Result<u64> {
-    resolve_receipt_ts(room, stored_receipts(room).await?).await
+    resolve_receipt_ts(room, room_stored_receipts(room).await?).await
 }
 
 /// The thread's own receipts, which the room's main receipt does not cover.
 async fn thread_receipt_ts(room: &Room, thread_root: &OwnedEventId) -> u64 {
-    let thread = ReceiptThread::Thread(thread_root.clone());
-    let mut latest = 0;
-    for receipt_type in [ReceiptType::Read, ReceiptType::ReadPrivate] {
-        let Ok(Some((event_id, _))) = room
-            .load_user_receipt(receipt_type, &thread, room.own_user_id())
-            .await
-        else {
-            continue;
-        };
-        if let Ok(event) = room.load_or_fetch_event(&event_id, None).await {
-            latest = latest.max(event_ts(&event).unwrap_or(0));
-        }
-    }
-    latest
+    let thread = [ReceiptThread::Thread(thread_root.clone())];
+    let key = format!("sable.inbox.receipt.{}.{thread_root}", room.room_id());
+    let resolved =
+        async { resolve_receipt_ts(room, stored_receipts(room, &thread, key).await?).await };
+    resolved.await.unwrap_or_else(|error| {
+        warn!(room_id = %room.room_id(), %thread_root, "resolving the thread read receipt failed: {error}");
+        0
+    })
 }
 
 /// The later of the thread's receipt and the room's, which `read_state` skips for a room
@@ -448,7 +458,7 @@ async fn resolve_receipt_ts(room: &Room, stored: StoredReceipts) -> matrix_sdk::
         return Ok(ts);
     }
     let targets: std::collections::BTreeSet<OwnedEventId> = stored.events.keys().cloned().collect();
-    let key = format!("sable.inbox.receipt.{}", room.room_id());
+    let key = stored.key;
     let client = room.client();
     let store = client.state_store();
     let mut latest = 0;
@@ -458,7 +468,7 @@ async fn resolve_receipt_ts(room: &Room, stored: StoredReceipts) -> matrix_sdk::
             Ok(event) => latest = latest.max(event_ts(&event).unwrap_or(0)),
             Err(error) => {
                 warn!(room_id = %room.room_id(), %event_id, "read receipt event unavailable: {error}");
-                resolved = false;
+                resolved &= crate::media::is_not_found(&error);
                 latest = latest.max(receipt_ts.unwrap_or(0));
             }
         }
@@ -528,7 +538,7 @@ async fn read_state(core: &Core, room: &Room) -> Result<RoomReadState, RpcError>
 async fn room_receipt_ts(core: &Core, room: &Room) -> Result<u64, RpcError> {
     let receipt_ts = async {
         let stored = core
-            .with_open_stores(async || stored_receipts(room).await)
+            .with_open_stores(async || room_stored_receipts(room).await)
             .await?;
         resolve_receipt_ts(room, stored).await
     }

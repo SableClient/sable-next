@@ -245,6 +245,7 @@
   function pick(image: PackImageView, usage: ImageUsageView, keepOpen: boolean): void {
     if (!keepOpen) {
       open = false;
+      query = '';
       onPicked?.();
     }
     onPick(image, usage);
@@ -253,6 +254,7 @@
   function pickUnicode(emoji: string, keepOpen: boolean): void {
     if (!keepOpen) {
       open = false;
+      query = '';
       onPicked?.();
     }
     onPickUnicode(emoji);
@@ -260,6 +262,7 @@
 
   function pickGif(gif: GifResult): void {
     open = false;
+    query = '';
     rememberGif(gif);
     onPickGif?.(gif);
   }

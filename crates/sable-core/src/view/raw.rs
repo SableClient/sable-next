@@ -26,6 +26,8 @@ pub(super) struct RawFields {
 pub(super) struct RawUnsigned {
     prev_content: Option<serde_json::Value>,
     redacted_because: Option<RawRedaction>,
+    #[serde(rename = "org.continuwuity.redacted_by")]
+    continuwuity_redacted_by: Option<serde::de::IgnoredAny>,
 }
 
 #[derive(serde::Deserialize)]
@@ -54,6 +56,12 @@ impl RawFields {
     /// type the SDK has no typed content for.
     pub(super) fn prev_content(&self) -> Option<&serde_json::Value> {
         self.unsigned.as_ref()?.prev_content.as_ref()
+    }
+
+    pub(super) fn pruned(&self) -> bool {
+        self.unsigned.as_ref().is_none_or(|unsigned| {
+            unsigned.redacted_because.is_none() && unsigned.continuwuity_redacted_by.is_none()
+        })
     }
 
     pub(super) fn content_stripped(&self) -> bool {

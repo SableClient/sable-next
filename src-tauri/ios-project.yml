@@ -11,6 +11,12 @@ packages:
   LiveKit:
     url: https://github.com/livekit/client-sdk-swift.git
     exactVersion: 2.20.1
+  LiveKitWebRTC:
+    url: https://github.com/livekit/webrtc-xcframework.git
+    exactVersion: 150.7871.08
+  LiveKitFFI:
+    url: https://github.com/livekit/livekit-ffi-xcframework.git
+    exactVersion: 0.13.4
 configs:
   debug: debug
   release: release
@@ -153,6 +159,8 @@ targets:
       - path: ../../ios/Sentry
       - path: ../../ios/Network
       - path: ../../ios/Auth
+      - path: ../../ios/Share
+      - path: ../../ios/SafeArea
       - path: ../../ios/Conversations
       - path: ../../ios/Localization
       - path: Assets.xcassets
@@ -195,6 +203,8 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         SableKeychainGroup: $(DEVELOPMENT_TEAM).{{app.identifier}}.shared
         UILaunchStoryboardName: LaunchScreen
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
         UIBackgroundModes: [audio, voip, remote-notification]
         NSUserActivityTypes: [INSendMessageIntent]
         ITSAppUsesNonExemptEncryption: false
@@ -280,6 +290,8 @@ targets:
         embed: true
       - package: Sentry
         product: Sentry-Dynamic
+      - package: LiveKitWebRTC
+      - package: LiveKitFFI
       - framework: {{ lib-output-file-name }}
         embed: false
       {{~#each ios-libraries}}

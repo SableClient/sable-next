@@ -15,12 +15,9 @@ finish-args:
   - --share=ipc
   - --share=network
   - --socket=pulseaudio
-  - --filesystem=xdg-run/pipewire-0
-  - --device=all
-  - --system-talk-name=org.freedesktop.RealtimeKit1
-  - --talk-name=org.a11y.Bus
+  - --filesystem=xdg-run/pipewire-0:ro
+  - --device=dri
   - --talk-name=org.freedesktop.secrets
-  - --talk-name=org.freedesktop.Notifications
   - --talk-name=org.kde.StatusNotifierWatcher
   - --filesystem=xdg-download
   - --env=XCURSOR_PATH=/run/host/user-share/icons:/run/host/share/icons
@@ -50,12 +47,7 @@ modules:
       - test -x ${FLATPAK_DEST}/sable/sable
       - install -Dm755 sable.sh ${FLATPAK_DEST}/bin/sable
       - install -Dm644 LICENSE ${FLATPAK_DEST}/share/licenses/${FLATPAK_ID}/LICENSE
-      - install -Dm644 moe.sable.client.metainfo.xml ${FLATPAK_DEST}/share/metainfo/${FLATPAK_ID}.metainfo.xml
-      - install -Dm644 moe.sable.client.desktop ${FLATPAK_DEST}/share/applications/${FLATPAK_ID}.desktop
-      - install -Dm644 32x32.png ${FLATPAK_DEST}/share/icons/hicolor/32x32/apps/${FLATPAK_ID}.png
-      - install -Dm644 64x64.png ${FLATPAK_DEST}/share/icons/hicolor/64x64/apps/${FLATPAK_ID}.png
-      - install -Dm644 128x128.png ${FLATPAK_DEST}/share/icons/hicolor/128x128/apps/${FLATPAK_ID}.png
-      - install -Dm644 256x256.png ${FLATPAK_DEST}/share/icons/hicolor/256x256/apps/${FLATPAK_ID}.png
+      - cp -a sable/share/. ${FLATPAK_DEST}/share/
     sources:
       - type: archive
         dest: sable
@@ -84,19 +76,3 @@ modules:
         path: sable.sh
       - type: file
         path: ../../LICENSE
-      - type: file
-        path: moe.sable.client.desktop
-      - type: file
-        path: moe.sable.client.metainfo.xml
-      - type: file
-        path: icons/32x32.png
-        dest-filename: 32x32.png
-      - type: file
-        path: icons/64x64.png
-        dest-filename: 64x64.png
-      - type: file
-        path: icons/128x128.png
-        dest-filename: 128x128.png
-      - type: file
-        path: icons/256x256.png
-        dest-filename: 256x256.png

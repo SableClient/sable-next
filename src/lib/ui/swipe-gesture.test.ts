@@ -7,9 +7,15 @@ import {
   type SwipeGesture,
 } from './swipe-gesture';
 
-function touchEvent(clientX: number, clientY: number, timeStamp: number): TouchEvent {
+function touchEvent(
+  clientX: number,
+  clientY: number,
+  timeStamp: number,
+  cancelable = true
+): TouchEvent {
   return {
     timeStamp,
+    cancelable,
     touches: [{ clientX, clientY }] as unknown as TouchList,
   } as TouchEvent;
 }
@@ -188,4 +194,11 @@ describe('a swipe that starts inside editable text', () => {
     expect(startOn(element('span', 'false'))).toBeDefined();
     expect(startOn(element('p'))).toBeDefined();
   });
+});
+
+it('leaves a gesture the browser is already scrolling to the scroll (#2350)', () => {
+  const gesture = startSwipeGesture(touchEvent(100, 100, 0), 0);
+  if (!gesture) throw new Error('expected a gesture');
+  expect(updateSwipeGesture(gesture, touchEvent(130, 110, 50, false))?.mode).toBe('vertical');
+  expect(updateSwipeGesture(gesture, touchEvent(200, 115, 100))?.mode).toBe('vertical');
 });

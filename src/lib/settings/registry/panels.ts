@@ -75,7 +75,10 @@ export const settingsPanels: Record<string, SettingsPanelDefinition[]> = {
     {
       id: 'composer-buttons',
       section: 'composer-buttons',
-      targets: targets([['composer-separator-count', 'settings.composerSeparatorCount']]),
+      targets: targets([
+        ['composer-button-chips', 'settings.groups.buttons'],
+        ['composer-separator-count', 'settings.composerSeparatorCount'],
+      ]),
     },
   ],
   timeline: [
@@ -274,6 +277,12 @@ export const settingsPanels: Record<string, SettingsPanelDefinition[]> = {
       section: 'blurring',
       start: true,
       targets: targets([['invite-avatars', 'settings.inviteAvatars']]),
+    },
+    {
+      id: 'network-proxy',
+      section: 'network',
+      supported: isAndroid,
+      targets: targets([['network-proxy', 'settings.networkProxy', 'settings.networkProxyHint']]),
     },
   ],
   personas: [

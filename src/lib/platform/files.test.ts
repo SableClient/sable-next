@@ -12,6 +12,7 @@ import {
   saveVideoToPhotos,
   savesNatively,
   shareFile,
+  shareLink,
   sharesNatively,
   withResolvedMime,
 } from './files';
@@ -42,6 +43,7 @@ const mocks = vi.hoisted(() => ({
   fsWriteFile: vi.fn(),
   appCacheDir: vi.fn(),
   shareNative: vi.fn(),
+  shareText: vi.fn(),
 }));
 
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: mocks.isTauri, invoke: mocks.invoke }));
@@ -57,7 +59,10 @@ vi.mock('@tauri-apps/api/path', () => ({
   downloadDir: () => Promise.resolve('/dl'),
   join: (...parts: string[]) => Promise.resolve(parts.join('/')),
 }));
-vi.mock('@choochmeque/tauri-plugin-sharekit-api', () => ({ shareFile: mocks.shareNative }));
+vi.mock('@choochmeque/tauri-plugin-sharekit-api', () => ({
+  shareFile: mocks.shareNative,
+  shareText: mocks.shareText,
+}));
 vi.mock('@tauri-apps/plugin-os', () => ({ type: mocks.osType }));
 vi.mock('tauri-plugin-android-fs-api', () => mocks.androidFs);
 
@@ -91,6 +96,8 @@ beforeEach(() => {
   mocks.appCacheDir.mockResolvedValue('/cache');
   mocks.shareNative.mockReset();
   mocks.shareNative.mockResolvedValue(undefined);
+  mocks.shareText.mockReset();
+  mocks.shareText.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -689,4 +696,27 @@ test('an Electron download skips the dialog when it is not asked about', async (
   await expect(saveFile('blob:wave', 'wave.png', false)).resolves.toBe('saved');
 
   expect(save).toHaveBeenCalledWith(expect.objectContaining({ askLocation: false }));
+});
+
+test('iOS shares a link as a URL so the link share sheet opens', async () => {
+  mocks.isTauri.mockReturnValue(true);
+  mocks.osType.mockReturnValue('ios');
+  mocks.invoke.mockResolvedValue(undefined);
+
+  await shareLink('https://example.org/post');
+
+  expect(mocks.invoke).toHaveBeenCalledExactlyOnceWith('share_url', {
+    url: 'https://example.org/post',
+  });
+  expect(mocks.shareText).not.toHaveBeenCalled();
+});
+
+test('Android shares a link through the share sheet as text', async () => {
+  mocks.isTauri.mockReturnValue(true);
+  mocks.osType.mockReturnValue('android');
+
+  await shareLink('https://example.org/post');
+
+  expect(mocks.shareText).toHaveBeenCalledExactlyOnceWith('https://example.org/post');
+  expect(mocks.invoke).not.toHaveBeenCalled();
 });

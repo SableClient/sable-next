@@ -45,6 +45,7 @@ export type MessageActions = {
   onEdit?: () => void;
   onReproxy?: () => void;
   onDelete?: () => void;
+  deleteLabel?: string;
   onCancelSend?: () => void;
   onCopyText?: () => void;
   copyTextLabel?: string;
@@ -126,7 +127,7 @@ export function messageMenuRows(actions: MessageActions): MessageMenuRow[] {
     rows.push({
       key: 'href',
       label: 'timeline.copyLink',
-      icon: GlobeIcon,
+      icon: LinkSimpleIcon,
       run: actions.onCopyHref,
     });
   }
@@ -142,15 +143,15 @@ export function messageMenuRows(actions: MessageActions): MessageMenuRow[] {
     rows.push({
       key: 'matrix-link',
       label: 'timeline.copyMatrixLink',
-      icon: LinkSimpleIcon,
+      icon: LinkIcon,
       run: actions.onCopyMatrixLink,
     });
   }
   if (actions.onCopyLink) {
     rows.push({
       key: 'link',
-      label: 'timeline.copyMessageLink',
-      icon: LinkIcon,
+      label: 'timeline.copyExternalLink',
+      icon: GlobeIcon,
       run: actions.onCopyLink,
     });
   }
@@ -316,7 +317,7 @@ export function messageMenuRows(actions: MessageActions): MessageMenuRow[] {
   if (actions.onDelete) {
     rows.push({
       key: 'delete',
-      label: 'timeline.deleteMessage',
+      label: actions.deleteLabel ?? 'timeline.deleteMessage',
       icon: TrashIcon,
       run: actions.onDelete,
       destructive: true,

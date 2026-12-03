@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon';
   import ChatsIcon from 'phosphor-svelte/lib/ChatsIcon';
   import type { MutualRoomView } from '#src/generated/protocol';
 
@@ -11,13 +12,18 @@
   import ActionMenuSeparator from '#lib/ui/primitives/ActionMenuSeparator.svelte';
   import Avatar from '#lib/ui/primitives/Avatar.svelte';
   import Pill from '#lib/ui/primitives/Pill.svelte';
+  import Skeleton from '#lib/ui/primitives/Skeleton.svelte';
+
+  import type { RelationsStatus } from './member-profile-relations.svelte';
 
   interface Props {
     rooms: readonly MutualRoomView[];
+    status: RelationsStatus;
+    onRetry: () => void;
     onOpenChange?: (open: boolean) => void;
   }
 
-  let { rooms, onOpenChange }: Props = $props();
+  let { rooms, status, onRetry, onOpenChange }: Props = $props();
   const roomList = useRoomList();
 
   let sharedRooms = $derived(rooms.filter((room) => !room.is_space));
@@ -54,7 +60,14 @@
   {/each}
 {/snippet}
 
-{#if sharedRooms.length > 0 || sharedSpaces.length > 0}
+{#if status === 'loading'}
+  <Skeleton class="profile-mutual-skeleton" />
+{:else if status === 'failed'}
+  <Pill onclick={onRetry}>
+    <ArrowClockwiseIcon size={14} />
+    {i18n.t('timeline.profileMutualRoomsRetry')}
+  </Pill>
+{:else if rooms.length > 0}
   <ActionMenu {label} class="profile-mutual-menu" align="start" {onOpenChange}>
     {#snippet trigger({ props })}
       <Pill {...props}>
@@ -75,10 +88,10 @@
     {@render mutualRows(sharedDirect)}
   </ActionMenu>
 {:else}
-  <Pill>
-    <ChatsIcon size={14} />
-    {label}
-  </Pill>
+  <span class="profile-mutual-none">
+    <ChatsIcon size={14} aria-hidden="true" />
+    {i18n.t('timeline.profileNoMutualRooms')}
+  </span>
 {/if}
 
 <style>
@@ -96,6 +109,27 @@
 
   :global(.profile-mutual-menu .avatar-root) {
     --avatar-size: var(--avatar-size-200);
+  }
+
+  :global(.profile-mutual-skeleton) {
+    border-radius: var(--radius-pill);
+    height: var(--pill-size, 1.5rem);
+    width: 7.5rem;
+  }
+
+  .profile-mutual-none {
+    align-items: center;
+    color: var(--pill-ink, var(--bg-on-container));
+    display: inline-flex;
+    font-size: var(--font-size-small);
+    gap: var(--space-100);
+    min-height: var(--pill-size, 1.5rem);
+    padding: 0 var(--space-100);
+  }
+
+  .profile-mutual-none :global(svg) {
+    color: var(--pill-icon, var(--sec-main));
+    flex: none;
   }
 
   .profile-mutual-name {

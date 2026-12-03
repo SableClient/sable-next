@@ -7,12 +7,17 @@ import {
   stopScreenAudioStream,
 } from './screen-audio-stream';
 import { sleep } from '#lib/sleep.js';
+import { withTimeout } from '#lib/timeout.js';
 
 export const SCREEN_AUDIO_LABELS = ['Sable screen audio', 'vencord-screen-share'];
 
 const CHOICE_KEY = 'sable-screen-audio-choice';
 const DEVICE_ATTEMPTS = 20;
 const DEVICE_POLL_MS = 100;
+const ENUMERATE_TIMEOUT_MS = 5000;
+
+export const enumerateMediaDevices = (): Promise<MediaDeviceInfo[]> =>
+  withTimeout(navigator.mediaDevices.enumerateDevices(), ENUMERATE_TIMEOUT_MS);
 
 const names = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((name): name is string => typeof name === 'string') : [];
@@ -72,13 +77,18 @@ export function screenAudioSystemSupported(): boolean {
   return electronBridge()?.platform !== 'darwin';
 }
 
+/** Windows system audio comes from Chromium's loopback, which already leaves Sable's own audio out. */
+export function screenAudioFromDisplay(choice: ScreenAudioChoice | undefined): boolean {
+  return electronBridge()?.platform === 'win32' && choice?.kind === 'system';
+}
+
 export function screenAudioCanExclude(): boolean {
   return electronBridge()?.platform === 'linux';
 }
 
 async function findInput(label: string): Promise<MediaDeviceInfo | null> {
   for (let attempt = 0; attempt < DEVICE_ATTEMPTS; attempt += 1) {
-    const devices = await navigator.mediaDevices.enumerateDevices();
+    const devices = await enumerateMediaDevices();
     const device = devices.find(
       (candidate) => candidate.kind === 'audioinput' && candidate.label.includes(label)
     );
@@ -93,7 +103,7 @@ export async function captureScreenAudio(
 ): Promise<MediaStreamTrack> {
   const electron = electronBridge();
   if (!electron) throw new Error('screen audio unsupported');
-  if (electron.platform === 'win32' || (electron.screenAudioAvailable && selection.kind === 'apps'))
+  if (electron.screenAudioAvailable && selection.kind === 'apps')
     return startScreenAudioStream(selection);
   try {
     const label = await electron.startScreenAudio(selection);
@@ -129,6 +139,5 @@ export async function stopScreenAudio(): Promise<void> {
     }
     return;
   }
-  if (electron?.platform === 'win32') return stopScreenAudioStream();
   await electron?.stopScreenAudio();
 }

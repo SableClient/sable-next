@@ -59,7 +59,7 @@
 
   .debug.overlay {
     backdrop-filter: blur(0.5rem);
-    background: var(--tile-scrim);
+    background: var(--call-tile-scrim);
     border-radius: var(--radii-300);
     color: var(--picker-white);
     inset: calc(var(--space-200) + var(--control-height-300) + var(--space-200)) auto auto

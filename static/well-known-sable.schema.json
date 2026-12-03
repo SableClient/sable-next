@@ -639,6 +639,16 @@
           ],
           "default": "recent"
         },
+        "spaceSort": {
+          "enum": [
+            "canonical",
+            "recent",
+            "unread-first",
+            "name-asc",
+            "name-desc"
+          ],
+          "default": "canonical"
+        },
         "groupMembersByPresence": {
           "title": "Group members by presence",
           "type": "boolean",
@@ -706,6 +716,11 @@
           "title": "Edit your last message with s/old/new",
           "type": "boolean",
           "default": false
+        },
+        "botCommands": {
+          "title": "Bot commands",
+          "type": "boolean",
+          "default": true
         },
         "linkMscReferences": {
           "title": "Link MSC references",
@@ -960,6 +975,11 @@
           "title": "Show install cards for theme files",
           "type": "boolean",
           "default": true
+        },
+        "compactEmbeds": {
+          "title": "Compact embeds",
+          "type": "boolean",
+          "default": false
         },
         "badgeDefaultDirect": {
           "enum": [
@@ -1558,6 +1578,16 @@
           ],
           "default": "recent"
         },
+        "spaceSort": {
+          "enum": [
+            "canonical",
+            "recent",
+            "unread-first",
+            "name-asc",
+            "name-desc"
+          ],
+          "default": "canonical"
+        },
         "groupMembersByPresence": {
           "title": "Group members by presence",
           "type": "boolean",
@@ -1625,6 +1655,11 @@
           "title": "Edit your last message with s/old/new",
           "type": "boolean",
           "default": false
+        },
+        "botCommands": {
+          "title": "Bot commands",
+          "type": "boolean",
+          "default": true
         },
         "linkMscReferences": {
           "title": "Link MSC references",
@@ -1879,6 +1914,11 @@
           "title": "Show install cards for theme files",
           "type": "boolean",
           "default": true
+        },
+        "compactEmbeds": {
+          "title": "Compact embeds",
+          "type": "boolean",
+          "default": false
         },
         "badgeDefaultDirect": {
           "enum": [

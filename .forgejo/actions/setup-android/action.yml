@@ -30,6 +30,17 @@ runs:
         # Skip the desktop GTK/WebKit dependencies.
         mise run --skip-deps tauri:setup:android
 
+    - name: Point ranlib at the NDK
+      if: ${{ inputs.native == 'true' }}
+      shell: bash
+      run: |
+        ndk="$(mise exec -- sh -c 'echo "$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION"')"
+        ranlib="$(echo "$ndk"/toolchains/llvm/prebuilt/*/bin/llvm-ranlib)"
+        test -x "$ranlib"
+        for target in aarch64_linux_android armv7_linux_androideabi i686_linux_android x86_64_linux_android; do
+          echo "RANLIB_$target=$ranlib" >> "$GITHUB_ENV"
+        done
+
     - name: Set up signing
       shell: bash
       working-directory: ${{ github.workspace }}/src-tauri/gen/android

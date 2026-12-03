@@ -1199,6 +1199,17 @@ describe('block editing', () => {
   });
 });
 
+test('newline breaks the line without submitting', () => {
+  const submit = vi.fn();
+  const editor = openWith({ onSubmit: submit });
+  editor.setText('hi');
+
+  editor.newline();
+
+  expect(submit).not.toHaveBeenCalled();
+  expect(editor.doc()?.firstChild?.lastChild?.type.name).toBe('hard_break');
+});
+
 test('the enter key hint follows the preference', () => {
   const editor = open();
   expect(surface().getAttribute('enterkeyhint')).toBe('send');

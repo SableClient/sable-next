@@ -204,6 +204,7 @@
         <ExplorerShell
           label={i18n.t('room.devBrowserTitle')}
           groups={stateGroups}
+          startCollapsed
           selected={picked}
           bind:query={typeFilter}
           filterLabel={i18n.t('room.devBrowserFilter')}

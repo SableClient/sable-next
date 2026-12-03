@@ -20,7 +20,7 @@ const core = baseCore;
 Object.assign(baseCore.rpc.rooms, {
   invite: vi.fn<(params: { room_id: string; user_id: string }) => Promise<InviteHistoryView>>(),
 });
-Object.assign(baseCore.rpc.account, { searchUserDirectory });
+Object.assign(baseCore.rpc.account, { searchUserDirectory, setDirect: vi.fn() });
 
 import RoomInviteDialog from './RoomInviteDialog.svelte';
 
@@ -28,6 +28,14 @@ const room = { room_id: '!room:example.org', name: 'Room', is_direct: false } as
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+test('shows the invite form for a direct message without converting it', async () => {
+  const direct = { ...room, is_direct: true } as RoomListItemView;
+  render(RoomInviteDialog, { open: true, room: direct, onOpenChange: () => {} });
+
+  expect(await screen.findByRole('combobox', { name: 'Invite people' })).toBeInTheDocument();
+  expect(core.rpc.account.setDirect).not.toHaveBeenCalled();
 });
 
 test('suggests people from the directory and fills the picked one into the field before inviting', async () => {

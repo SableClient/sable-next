@@ -135,7 +135,7 @@ for (const surface of ['room', 'forum'] as const) {
         actions.getByRole('button', { name: en.timeline.addReaction, exact: true })
       ).toBeVisible();
       await expect(
-        actions.getByRole(actionRole, { name: en.timeline.copyMessageLink, exact: true })
+        actions.getByRole(actionRole, { name: en.timeline.copyExternalLink, exact: true })
       ).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(thread).toBeVisible();

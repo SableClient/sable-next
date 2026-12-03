@@ -454,7 +454,17 @@ impl<'a> Lists<'a> {
 
     fn space(&self, space: &'a Row) -> RoomSectionView {
         let key = space.room_id.as_str();
-        let tree = SpaceTree::new(self.rows, self.options.subspace_depth).build(space);
+        let mut tree = SpaceTree::new(self.rows, self.options.subspace_depth).build(space);
+        let sort = self
+            .options
+            .space_sorts
+            .get(key)
+            .copied()
+            .unwrap_or(self.options.space_sort)
+            .room_sort();
+        if let Some(sort) = sort {
+            self.sort_tree(&mut tree, sort);
+        }
         let calendars = tree
             .iter()
             .filter_map(|node| match node {
@@ -481,7 +491,7 @@ impl<'a> Lists<'a> {
                     favourites.push(*row);
                 }
             });
-            self.sort(&mut favourites, self.options.room_sort);
+            self.sort(&mut favourites, sort.unwrap_or(self.options.room_sort));
         }
         let shown = if grouped {
             self.without_favourites(tree)
@@ -516,6 +526,34 @@ impl<'a> Lists<'a> {
             unread,
             unread_rooms,
             descendants,
+        }
+    }
+
+    /// Subspaces keep their canonical place below the rooms.
+    fn sort_tree(&self, nodes: &mut [SpaceTreeNodeView], sort: RoomSortView) {
+        let mut rows: Vec<&'a Row> = nodes
+            .iter()
+            .filter_map(|node| match node {
+                SpaceTreeNodeView::Room { room_id, .. } => {
+                    self.by_id.get(room_id.as_str()).copied()
+                }
+                _ => None,
+            })
+            .collect();
+        self.sort(&mut rows, sort);
+        let rank: HashMap<&str, usize> = rows
+            .iter()
+            .enumerate()
+            .map(|(index, row)| (row.room_id.as_str(), index))
+            .collect();
+        nodes.sort_by_key(|node| match node {
+            SpaceTreeNodeView::Room { room_id, .. } => (false, rank.get(room_id.as_str()).copied()),
+            _ => (true, None),
+        });
+        for node in nodes {
+            if let SpaceTreeNodeView::Category { children, .. } = node {
+                self.sort_tree(children, sort);
+            }
         }
     }
 

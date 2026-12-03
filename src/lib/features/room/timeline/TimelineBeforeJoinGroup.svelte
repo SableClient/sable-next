@@ -9,7 +9,7 @@
 
   import { i18n } from '#lib/i18n.js';
   import { motionMs, MOTION_MS } from '#lib/ui/motion.js';
-  import './text-button.css';
+  import '#lib/ui/primitives/text-button.css';
   import ResponsiveInfoDialog from '#lib/ui/primitives/ResponsiveInfoDialog.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
 
@@ -22,6 +22,7 @@
   const eventsId = $props.id();
   let expanded = $state(false);
   let detailsOpen = $state(false);
+  let encrypted = $derived(items.some((item) => item.content.kind === 'unable_to_decrypt'));
   let toggleLabel = $derived(
     expanded
       ? i18n.t('timeline.beforeJoinGroup.hide')
@@ -88,8 +89,10 @@
 
   {#snippet body()}
     <p>{i18n.t('timeline.utd.details.sentBeforeWeJoined')}</p>
-    <h3>{i18n.t('timeline.utd.causeHeader')}</h3>
-    <p>{i18n.t('timeline.utd.cause.sentBeforeWeJoined')}</p>
+    {#if encrypted}
+      <h3>{i18n.t('timeline.utd.causeHeader')}</h3>
+      <p>{i18n.t('timeline.utd.cause.sentBeforeWeJoined')}</p>
+    {/if}
   {/snippet}
 </ResponsiveInfoDialog>
 

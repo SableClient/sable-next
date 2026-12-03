@@ -43,6 +43,8 @@ pub struct PushMedia {
     pub room: Option<String>,
     pub image: Option<PushImage>,
     pub own_name: Option<String>,
+    /// The name a notification reply goes out under, unless it starts with a profile shorthand.
+    pub reply_as: Option<String>,
     pub own_avatar: Option<String>,
     pub room_name: Option<String>,
     /// A one-to-one `m.direct` chat, which the platforms show as a conversation with one person;

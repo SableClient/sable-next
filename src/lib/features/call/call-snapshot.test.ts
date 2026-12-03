@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 vi.mock('@sentry/sveltekit', () => ({}));
 
 import type { CallSession } from './call-session.svelte.js';
-import { collectCallSnapshot, holdCallSnapshot, takeCallSnapshot } from './call-snapshot';
+import { collectCallSnapshot } from './call-snapshot';
 import { idleTransportState } from './call-transport';
 
 const session = {
@@ -54,12 +54,6 @@ test('a call snapshot carries counts and allowlisted codes, never who or where',
     quality: { poor: 1, unknown: 1 },
     video: [],
   });
-});
-
-test('a held snapshot is attached to one report only', async () => {
-  holdCallSnapshot(await collectCallSnapshot(session));
-  expect(takeCallSnapshot()).toBeDefined();
-  expect(takeCallSnapshot()).toBeUndefined();
 });
 
 test('a call snapshot counts devices without naming them', async () => {

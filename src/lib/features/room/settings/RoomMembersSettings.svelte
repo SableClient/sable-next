@@ -46,6 +46,7 @@
   import { toasts } from '#lib/ui/toasts.svelte.js';
   import ModerationDialog from '../members/ModerationDialog.svelte';
   import { deletedMessagesNotice } from '../members/member-profile-actions';
+  import { SHOWN_PROFILE_MAX_AGE_MS } from '#lib/profile/user-profile.svelte.js';
 
   import {
     FOUNDER_POWER_LEVEL,
@@ -100,9 +101,8 @@
   // Outlives powerConfirm so the dialog keeps its wording while it closes.
   let promoted = $state<MemberView | null>(null);
   let powerResets = $state(0);
-  let isDirect = $derived(room?.is_direct ?? false);
   let canInviteInline = $derived(
-    (permissions?.can_invite ?? false) && !isDirect && tab !== 'ban' && tab !== 'knock'
+    (permissions?.can_invite ?? false) && tab !== 'ban' && tab !== 'knock'
   );
   let inviteQuery = $derived(canInviteInline ? search.trim() : '');
   let candidates = $derived.by(() => {
@@ -161,10 +161,10 @@
     const request = ++profileRequest;
     profileUserId = userId;
     profileAnchor = anchor;
-    profile = null;
+    profile = core.cachedUserProfile(userId, true);
     profileFailed = false;
     try {
-      const next = await core.userProfile(userId);
+      const next = await core.userProfile(userId, false, { maxAgeMs: SHOWN_PROFILE_MAX_AGE_MS });
       if (request === profileRequest) profile = next;
     } catch (error) {
       console.warn('[sable room] loading member profile failed', error);
@@ -371,7 +371,7 @@
         ? i18n.t('room.membersSearchOrInvite')
         : i18n.t('timeline.searchMembers')}
     />
-    {#if permissions?.can_invite && isDirect}
+    {#if permissions?.can_invite}
       <Button
         variant="secondary"
         onclick={() => {

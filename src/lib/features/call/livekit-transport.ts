@@ -19,6 +19,7 @@ import {
 
 import {
   captureScreenAudio,
+  screenAudioFromDisplay,
   screenAudioSupported,
   stopScreenAudio,
   unmuteScreenAudio,
@@ -624,7 +625,13 @@ export function createLivekitTransport(options: LivekitTransportOptions): Liveki
   };
 
   const shareAudio = (choice: ScreenAudioChoice | undefined): Promise<boolean> => {
-    if (!choice || choice.kind === 'none' || !screenAudioSupported() || screenAudio)
+    if (
+      !choice ||
+      choice.kind === 'none' ||
+      !screenAudioSupported() ||
+      screenAudioFromDisplay(choice) ||
+      screenAudio
+    )
       return Promise.resolve(true);
     const generation = screenAudioGeneration;
     screenAudioTask = screenAudioTask.then(async () => {
@@ -655,6 +662,22 @@ export function createLivekitTransport(options: LivekitTransportOptions): Liveki
       }
     });
     return screenAudioTask;
+  };
+
+  const logScreenAudio = (choice: ScreenAudioChoice | undefined): void => {
+    const electron = electronBridge();
+    const track = room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio)?.track
+      ?.mediaStreamTrack;
+    console.info('[sable screen audio] sharing', {
+      platform: electron?.platform ?? 'web',
+      systemVersion: electron?.systemVersion,
+      choice: choice?.kind ?? 'browser',
+      apps: choice?.kind === 'apps' ? choice.include : undefined,
+      route: !screenAudioSupported() || screenAudioFromDisplay(choice) ? 'display' : 'native',
+      track: track
+        ? { label: track.label, state: track.readyState, settings: track.getSettings() }
+        : null,
+    });
   };
 
   const publishTrack = async (stage: string, enable: () => Promise<unknown>): Promise<void> => {
@@ -724,7 +747,7 @@ export function createLivekitTransport(options: LivekitTransportOptions): Liveki
           if (disposed || options.publishMedia === false) return;
           await step('call.screen_share.set', async () => {
             if (!enabled) return room.localParticipant.setScreenShareEnabled(false);
-            const browserAudio = !screenAudioSupported();
+            const browserAudio = !screenAudioSupported() || screenAudioFromDisplay(audio);
             return room.localParticipant.setScreenShareEnabled(
               true,
               { ...(browserAudio ? DISPLAY_AUDIO_CAPTURE : {}), ...screenCapture() },
@@ -734,6 +757,7 @@ export function createLivekitTransport(options: LivekitTransportOptions): Liveki
           const audioShared =
             enabled && room.localParticipant.isScreenShareEnabled ? await shareAudio(audio) : true;
           if (!enabled) await stopSharingAudio();
+          if (enabled && room.localParticipant.isScreenShareEnabled) logScreenAudio(audio);
           syncLocal();
           if (
             enabled &&

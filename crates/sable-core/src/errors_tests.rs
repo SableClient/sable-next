@@ -241,7 +241,7 @@ fn an_event_that_cannot_be_used_is_unsupported() {
 }
 
 #[test]
-fn a_missing_profile_is_unavailable() {
+fn a_missing_profile_is_not_found() {
     let (result, log) = capture(|core| {
         core.profile_error(&matrix_sdk::Error::Http(Box::new(api_error(
             404,
@@ -252,7 +252,7 @@ fn a_missing_profile_is_unavailable() {
     assert!(matches!(
         result,
         RpcError {
-            code: RpcCode::Unavailable,
+            code: RpcCode::NotFound,
             ..
         }
     ));
@@ -260,7 +260,7 @@ fn a_missing_profile_is_unavailable() {
 }
 
 #[test]
-fn a_profile_the_homeserver_hides_is_unavailable() {
+fn a_profile_the_homeserver_hides_is_not_found() {
     let (result, log) = capture(|core| {
         core.profile_error(&matrix_sdk::Error::Http(Box::new(api_error(
             403,
@@ -271,7 +271,7 @@ fn a_profile_the_homeserver_hides_is_unavailable() {
     assert!(matches!(
         result,
         RpcError {
-            code: RpcCode::Unavailable,
+            code: RpcCode::NotFound,
             ..
         }
     ));

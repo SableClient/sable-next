@@ -37,6 +37,10 @@
     order: 1;
   }
 
+  :global(.profile-card-heading:has(> .pill:last-child) .profile-supporter-badge) {
+    margin-inline-start: 0;
+  }
+
   :global(.profile-pronoun-pill) {
     --pronoun-pill-ground: var(--profile-pronoun-ground, var(--profile-panel-ground));
 

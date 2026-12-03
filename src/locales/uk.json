@@ -516,10 +516,7 @@
   "settings": {
     "saveBanner": "Завантажити банер",
     "status": "Статус",
-    "banner": "Банер",
-    "terms": {
-      "hour24Clock": "24-годинний і 12-годинний формат часу, am/pm"
-    }
+    "banner": "Банер"
   },
   "auth": {
     "banner": "Банер"

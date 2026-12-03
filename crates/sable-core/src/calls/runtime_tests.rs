@@ -1992,12 +1992,11 @@ async fn a_key_older_than_one_already_emitted_for_the_same_index_is_dropped() {
 #[tokio::test]
 async fn a_jwt_service_from_any_source_is_preferred_to_an_sfu_url() {
     use serde_json::json;
-    use wiremock::matchers::{method, path, path_regex};
+    use wiremock::matchers::{method, path_regex};
     use wiremock::{Mock, ResponseTemplate};
 
     let sfu = "wss://sfu.example.org";
     let listed = "https://listed.example.org";
-    let well_known = "https://well-known.example.org";
     let configured = "https://configured.example.org";
     let url_only = json!({"type": "livekit", "url": sfu});
     let cases = [
@@ -2007,45 +2006,24 @@ async fn a_jwt_service_from_any_source_is_preferred_to_an_sfu_url() {
                 {"type": "m.livekit", "url": sfu},
                 {"type": "livekit", "url": sfu, "livekit_service_url": listed},
             ]),
-            Some(well_known),
             Some(configured),
             listed,
         ),
         (
-            "the well-known",
-            json!([url_only]),
-            Some(well_known),
-            Some(configured),
-            well_known,
-        ),
-        (
             "the settings",
             json!([url_only]),
-            None,
             Some(configured),
             configured,
         ),
-        ("no JWT service", json!([url_only]), None, None, sfu),
+        ("no JWT service", json!([url_only]), None, sfu),
     ];
-    for (source, transports, announced, fallback, expected) in cases {
+    for (source, transports, fallback, expected) in cases {
         let server = MatrixMockServer::new().await;
         Mock::given(method("GET"))
             .and(path_regex(r"/rtc/transports$"))
             .respond_with(
                 ResponseTemplate::new(200).set_body_json(json!({"rtc_transports": transports})),
             )
-            .mount(server.server())
-            .await;
-        let foci: Vec<_> = announced
-            .iter()
-            .map(|service| json!({"type": "livekit", "livekit_service_url": service}))
-            .collect();
-        Mock::given(method("GET"))
-            .and(path("/.well-known/matrix/client"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                "m.homeserver": {"base_url": server.server().uri()},
-                "org.matrix.msc4143.rtc_foci": foci,
-            })))
             .mount(server.server())
             .await;
         let client = server.client_builder().build().await;
@@ -2087,49 +2065,4 @@ async fn a_malformed_rtc_transport_does_not_hide_the_valid_ones() {
         crate::calls::stable_transports(&client).await,
         ["wss://sfu.example.org"]
     );
-}
-
-#[tokio::test]
-async fn call_support_reuses_the_prefetched_well_known() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    let room_id = owned_room_id!("!call:example.org");
-    server.sync_joined_room(&client, &room_id).await;
-    let sync_service = Arc::new(SyncService::builder(client.clone()).build().await.unwrap());
-    let (core, _events) = Core::new("test", Box::new(MemorySessionStore::default()));
-    crate::test_support::set_session(
-        &core,
-        Some(Session {
-            account_id: "test".to_owned(),
-            client: client.clone(),
-            sync_service,
-            homeserver: server.server().uri(),
-            oauth: false,
-            state: Arc::default(),
-        }),
-    );
-    let session = core.signed_in().unwrap();
-    let well_known_requests = || async {
-        server
-            .server()
-            .received_requests()
-            .await
-            .unwrap()
-            .iter()
-            .filter(|request| request.url.path() == "/.well-known/matrix/client")
-            .count()
-    };
-
-    let _ = client.well_known_rtc_transports().await;
-    let prefetched = well_known_requests().await;
-    session
-        .call_support(crate::api::calls::SupportParams {
-            room_id,
-            livekit_service_url: None,
-        })
-        .await
-        .unwrap();
-
-    assert!(prefetched > 0);
-    assert_eq!(well_known_requests().await, prefetched);
 }

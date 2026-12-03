@@ -282,6 +282,13 @@ test('offers a typed user id the directory does not know', async () => {
   expect(invites()).toHaveTextContent('@carol:elsewhere.org');
 });
 
+test('shows the invite button next to the search for any room that allows inviting', async () => {
+  core.rpc.members.list.mockResolvedValue([alice]);
+  await renderMembers({ ...permissions, can_invite: true });
+
+  expect(screen.getByRole('button', { name: 'Invite' })).toBeInTheDocument();
+});
+
 test('offers no invite without the permission', async () => {
   core.rpc.members.list.mockResolvedValue([alice]);
   const user = await renderMembers();

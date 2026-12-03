@@ -27,6 +27,7 @@
     setDeploymentThemeKind,
   } from '#lib/deployment/theme.svelte.js';
   import { trackKeyboardInset } from '#lib/platform/keyboard.js';
+  import { trackTopBarInsets } from '#lib/platform/safe-area.js';
   import { blockEdgeNavigation } from '#lib/platform/edge-navigation.js';
   import { lockNativeZoom } from '#lib/platform/viewport-zoom.js';
   import { systemDark } from '#lib/platform/system-theme.js';
@@ -61,6 +62,7 @@
     isServerAuthenticationFailure,
     ServerSessionError,
   } from '#lib/notifications/room-names.js';
+  import { setPWAThemeColor, useWindowControlsOverlay } from '#lib/ui/pwa.svelte.ts';
 
   interface Props {
     children: Snippet;
@@ -74,7 +76,8 @@
   let serverAuthenticated = $state(!serverMode);
   let mounted = $state(false);
   provideCoreClient(core);
-  let titlebar = $derived(titleBarKind(preferences.useCustomTitleBar));
+  const wco = useWindowControlsOverlay();
+  let titleBar = $derived(titleBarKind(preferences.useCustomTitleBar, wco.active));
 
   onMount(watchThemeFiles);
 
@@ -107,6 +110,7 @@
     }
     lockNativeZoom();
     const stopTrackingKeyboard = trackKeyboardInset();
+    const stopTrackingSafeArea = trackTopBarInsets();
     const stopGuardingClicks = guardTouchClicks();
     const stopBlockingEdgeNavigation = blockEdgeNavigation();
     void registerServiceWorker();
@@ -138,6 +142,7 @@
     return () => {
       identityChannel?.close();
       stopTrackingKeyboard();
+      stopTrackingSafeArea();
       stopGuardingClicks();
       stopBlockingEdgeNavigation();
       stopMatrixLinks();
@@ -185,7 +190,7 @@
   });
 
   $effect(() => {
-    document.documentElement.dataset.clientDecorations = titlebar ?? 'off';
+    document.documentElement.dataset.clientDecorations = titleBar ?? 'off';
 
     void applyDesktopWindowSettings({
       closeToTray: preferences.closeToTray,
@@ -205,7 +210,7 @@
       hardwareVideoDecode: preferences.hardwareVideoDecode,
       smoothScrolling: preferences.smoothScrolling,
       webRtcIpPolicy: preferences.webRtcIpPolicy,
-      updateChannel: preferences.updateChannel,
+      inputMode: preferences.inputMode,
       launchAtLogin: preferences.launchAtLogin,
       startMinimized: preferences.startMinimized,
     });
@@ -263,6 +268,8 @@
     applyFontFamily(preferences.fontFamily);
     applyFontFamilyMono(preferences.fontFamilyMono);
   });
+
+  $effect(() => setPWAThemeColor(wco.active));
 </script>
 
 <svelte:window ononline={() => void hydrateCatalogThemes()} />
@@ -281,8 +288,8 @@
 <!-- Icons ride along with a labelled control, so `role="img"` would only add a
      nameless node to the tree. -->
 <IconContext values={{ 'aria-hidden': true }}>
-  {#if titlebar}
-    <TitleBar kind={titlebar} />
+  {#if titleBar}
+    <TitleBar kind={titleBar} />
   {/if}
 
   <TooltipProvider>

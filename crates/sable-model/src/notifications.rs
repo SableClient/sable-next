@@ -75,11 +75,7 @@ pub struct PushAlert {
     pub invite: bool,
 }
 
-const RING_EVENT_TYPES: [&str; 3] = [
-    "m.rtc.invite",
-    "m.rtc.notification",
-    "org.matrix.msc4075.rtc.notification",
-];
+const RING_EVENT_TYPES: [&str; 2] = ["m.rtc.invite", "org.matrix.msc4075.rtc.notification"];
 const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
 
 /// A string that is not blank, kept as received; anything else reads as nothing.

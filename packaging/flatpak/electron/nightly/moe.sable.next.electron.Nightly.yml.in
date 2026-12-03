@@ -19,12 +19,9 @@ finish-args:
   - --share=ipc
   - --share=network
   - --socket=pulseaudio
-  - --filesystem=xdg-run/pipewire-0
-  - --device=all
-  - --system-talk-name=org.freedesktop.RealtimeKit1
-  - --talk-name=org.a11y.Bus
+  - --filesystem=xdg-run/pipewire-0:ro
+  - --device=dri
   - --talk-name=org.freedesktop.secrets
-  - --talk-name=org.freedesktop.Notifications
   - --talk-name=org.kde.StatusNotifierWatcher
   - --filesystem=xdg-download
   - --env=XCURSOR_PATH=/run/host/user-share/icons:/run/host/share/icons

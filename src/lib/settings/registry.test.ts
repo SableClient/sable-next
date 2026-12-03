@@ -116,7 +116,7 @@ describe('notification settings', () => {
     expect([...new Set(keys)]).toEqual(keys);
   });
 
-  it('gate every alert detail on the one alert switch', { timeout: 30_000 }, async () => {
+  it('gates alert details on their switches', { timeout: 30_000 }, async () => {
     vi.resetModules();
     const { settingsCategories } = await import('./registry');
     const notifications = settingsCategories.find((category) => category.id === 'notifications');
@@ -125,7 +125,7 @@ describe('notification settings', () => {
     );
 
     expect(gates.get('notificationSounds')).toBeNull();
-    expect(gates.get('notificationContent')).toBe('systemNotifications');
+    expect(gates.get('notificationContent')).toBeNull();
     expect(gates.get('notificationEncryptedContent')).toBe('notificationContent');
     expect(gates.get('backgroundNotificationSounds')).toBe('notificationSounds');
     expect(gates.get('systemNotifications')).toBeNull();

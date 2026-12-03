@@ -2,6 +2,7 @@ import { on } from 'svelte/events';
 
 import { isEditableTarget } from '#lib/ui/shortcuts/binding.js';
 import { startSwipeGesture, updateSwipeGesture, type SwipeGesture } from '#lib/ui/swipe-gesture.js';
+import { setKeyboardInset } from '#lib/ui/titlebar-inset.svelte.js';
 
 import { hasIosKeyboardContextQuirk } from './input.js';
 
@@ -149,6 +150,7 @@ export function trackKeyboardInset(): () => void {
     const inset = keyboardInset(viewport);
     if (inset === last) return;
     last = inset;
+    setKeyboardInset(inset);
     document.documentElement.style.setProperty('--keyboard-height', `${String(inset)}px`);
   };
 
@@ -188,6 +190,7 @@ export function trackKeyboardInset(): () => void {
     stopWindowScroll();
     stopFocusIn();
     stopFocusOut();
+    setKeyboardInset(0);
     document.documentElement.style.removeProperty('--keyboard-height');
   };
 }

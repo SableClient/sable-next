@@ -160,6 +160,25 @@ async fn switching_while_the_app_suspends_and_resumes_finishes() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_expired_background_closes_the_stores_under_a_running_sync() {
+    let accounts = two_accounts().await;
+    let core = &accounts.core;
+    core.activity.close_stores_when_suspended();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    core.set_app_active(false);
+    core.expire_background();
+
+    tokio::time::timeout(Duration::from_secs(3), core.apply_app_activity(false))
+        .await
+        .expect("the stores close without waiting for the sync to stop");
+    assert!(!core.activity.stores_open());
+
+    settled(core.update_app_active(true)).await;
+    assert!(core.activity.stores_open());
+    settled(accounts.core.shutdown()).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn switching_to_an_account_a_push_is_using_shares_its_client() {
     let accounts = two_accounts().await;
     let core = &accounts.core;

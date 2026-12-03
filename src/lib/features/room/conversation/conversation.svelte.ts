@@ -10,7 +10,6 @@ import type {
 } from '#src/generated/protocol';
 
 import { goto } from '$app/navigation';
-import { resolve } from '$app/paths';
 import { embedServiceUrl } from '#lib/config/embed-service.js';
 import { runtimeConfig } from '#lib/config/runtime-config.js';
 import { t } from '#lib/i18n.js';
@@ -26,12 +25,7 @@ import {
   type ComposerContext,
   type ScheduledTarget,
 } from '#lib/composer/composer-context.js';
-import { dequeue, enqueue } from '#lib/composer/scheduled-queue.svelte.js';
-import {
-  isEncryptedScheduleUnsupported,
-  isServerScheduleUnsupported,
-  ScheduledOriginalKept,
-} from '#lib/features/composer/send-failure.js';
+import { ScheduledOriginalKept } from '#lib/features/composer/send-failure.js';
 import {
   applySed,
   applySedToHtml,
@@ -39,6 +33,7 @@ import {
   type SedEdit,
 } from '#lib/features/composer/sed-edit.js';
 import { runSlash, SlashError } from '#lib/features/composer/slash-commands.js';
+import { reportProblem } from '#lib/features/feedback/report-problem.svelte.js';
 import { knockPagePath } from '#lib/rooms/join-or-knock.js';
 import {
   gifFilename,
@@ -294,7 +289,7 @@ export class Conversation {
     }
     if (outcome.kind === 'bugReport') {
       this.context = null;
-      void goto(resolve('bugreport'));
+      void reportProblem();
       return;
     }
     if (outcome.kind === 'knock') {
@@ -509,9 +504,15 @@ export class Conversation {
     const delayMs = dueTs - Date.now();
     if (delayMs <= 0) return;
 
-    const accountId = this.#core.session?.account_id ?? '';
     const replacing = this.context?.kind === 'schedule' ? this.context : null;
-    await this.#scheduleNew(targetRoomId, body, formatted, dueTs, delayMs);
+    const outgoing = this.#personaFor(targetRoomId, body, formatted);
+    await this.#core.rpc.messages.schedule({
+      room_id: targetRoomId,
+      body: outgoing.body,
+      formatted: outgoing.formatted,
+      persona: $state.snapshot(outgoing.persona),
+      delay_ms: delayMs,
+    });
     if (replacing === null) {
       this.scheduledRevision += 1;
       return;
@@ -519,54 +520,13 @@ export class Conversation {
 
     this.context = null;
     try {
-      if (replacing.scheduled?.source === 'queue') dequeue(replacing.eventId, accountId);
-      else await this.#core.rpc.messages.cancelScheduled({ delay_id: replacing.eventId });
+      await this.#core.rpc.messages.cancelScheduled({ delay_id: replacing.eventId });
     } catch (error) {
       throw new ScheduledOriginalKept(error);
     } finally {
       this.scheduledRevision += 1;
     }
   };
-
-  async #scheduleNew(
-    targetRoomId: string,
-    body: string,
-    formatted: string | null,
-    dueTs: number,
-    delayMs: number
-  ): Promise<void> {
-    const accountId = this.#core.session?.account_id ?? '';
-    const deviceId = this.#core.session?.device_id ?? '';
-    const outgoing = this.#personaFor(targetRoomId, body, formatted);
-    try {
-      await this.#core.rpc.messages.schedule({
-        room_id: targetRoomId,
-        body: outgoing.body,
-        formatted: outgoing.formatted,
-        persona: $state.snapshot(outgoing.persona),
-        delay_ms: delayMs,
-      });
-      return;
-    } catch (error) {
-      if (!isServerScheduleUnsupported(error)) throw error;
-      if (isEncryptedScheduleUnsupported(error) && !preferences.scheduleInEncryptedRooms) {
-        throw error;
-      }
-    }
-
-    enqueue(
-      {
-        id: crypto.randomUUID(),
-        roomId: targetRoomId,
-        body: outgoing.body,
-        formatted: outgoing.formatted,
-        persona: $state.snapshot(outgoing.persona),
-        dueTs,
-        owner: deviceId,
-      },
-      accountId
-    );
-  }
 
   readonly editScheduled = (
     id: string,

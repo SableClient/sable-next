@@ -53,6 +53,7 @@ export const privacyCategory: SettingsCategory = {
     { id: 'activity', name: 'settings.groups.activity' },
     { id: 'online-status', name: 'settings.groups.presenceSharing' },
     { id: 'blurring', name: 'settings.groups.blurring' },
+    { id: 'network', name: 'settings.groups.network' },
     { id: 'diagnostics', name: 'settings.groups.diagnostics' },
   ],
   items: [

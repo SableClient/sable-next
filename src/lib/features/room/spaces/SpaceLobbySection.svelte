@@ -8,6 +8,7 @@
   import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon';
   import DotsSixVerticalIcon from 'phosphor-svelte/lib/DotsSixVerticalIcon';
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon';
+  import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
   import LinkIcon from 'phosphor-svelte/lib/LinkIcon';
   import HouseIcon from 'phosphor-svelte/lib/HouseIcon';
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
@@ -243,7 +244,7 @@
             {i18n.t('timeline.copyMatrixLink')}
           </ActionMenuItem>
           <ActionMenuItem onSelect={() => onCopyLink(sectionSpace, ownerId, 'external')}>
-            <LinkIcon size={16} />
+            <GlobeIcon size={16} />
             {i18n.t('timeline.copyExternalLink')}
           </ActionMenuItem>
           {#if joinedSpace}
@@ -350,10 +351,10 @@
             <Avatar id={child.room_id} src={child.avatar_url} name={label(child)} size="small" />
             <div class="room-text">
               <span class="room-name">
-                {label(child)}
-                {#if entry.suggested}<span class="badge">{i18n.t('room.lobbySuggested')}</span>{/if}
+                <span class="room-label">{label(child)}</span>
               </span>
               <span class="room-meta">
+                {#if entry.suggested}<span class="badge">{i18n.t('room.lobbySuggested')}</span>{/if}
                 {#if child.num_joined_members !== null}
                   <span class="members"
                     >{i18n.t('room.lobbyMembers', { count: child.num_joined_members })}</span
@@ -423,7 +424,7 @@
                     {i18n.t('timeline.copyMatrixLink')}
                   </ActionMenuItem>
                   <ActionMenuItem onSelect={() => onCopyLink(child, parentId, 'external')}>
-                    <LinkIcon size={16} />
+                    <GlobeIcon size={16} />
                     {i18n.t('timeline.copyExternalLink')}
                   </ActionMenuItem>
                   {#if editable}
@@ -535,6 +536,7 @@
   .section-header {
     align-items: center;
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-200);
     padding: 0 var(--space-200);
   }
@@ -547,7 +549,7 @@
     color: inherit;
     cursor: pointer;
     display: flex;
-    flex: 1;
+    flex: 1 1 10rem;
     font: inherit;
     gap: var(--space-300);
     min-width: 0;
@@ -607,7 +609,7 @@
   .room {
     align-items: center;
     display: flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     gap: var(--space-400);
     padding: var(--space-300) var(--space-400);
   }
@@ -648,7 +650,7 @@
 
   .room-text {
     display: grid;
-    flex: 1;
+    flex: 1 1 10rem;
     gap: var(--space-050);
     grid-template-columns: minmax(0, 1fr);
     min-width: 0;
@@ -658,9 +660,14 @@
     align-items: center;
     display: flex;
     font-weight: var(--font-weight-medium);
-    gap: var(--space-200);
     min-width: 0;
-    overflow-wrap: anywhere;
+  }
+
+  .room-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .room-meta {
@@ -676,6 +683,7 @@
   .divider,
   .badge {
     flex: none;
+    white-space: nowrap;
   }
 
   .divider {

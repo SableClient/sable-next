@@ -48,6 +48,7 @@ contextBridge.exposeInMainWorld('sableElectron', {
     };
   },
   platform: process.platform,
+  systemVersion: process.getSystemVersion(),
   screenAudioAvailable: process.argv.includes('--sable-screen-audio'),
   autostartAvailable: process.argv.includes('--sable-autostart'),
   setBadge: (count: number, overlay: string | null) =>

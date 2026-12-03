@@ -1,11 +1,10 @@
 <script lang="ts">
   import type { MemberView } from '#src/generated/protocol';
   import { i18n } from '#lib/i18n.js';
-  import Button from '#lib/ui/primitives/Button.svelte';
-  import SearchField from '#lib/ui/primitives/SearchField.svelte';
 
   import RoomNotifications from './RoomNotifications.svelte';
   import RoomSidePanel from './RoomSidePanel.svelte';
+  import RoomNotificationsControls from './RoomNotificationsControls.svelte';
 
   interface Props {
     roomId: string;
@@ -14,11 +13,6 @@
     modal?: boolean;
     onClose: () => void;
   }
-
-  const filters = [
-    { value: 'all', label: 'inbox.filterAll' },
-    { value: 'mentions', label: 'inbox.filterMentions' },
-  ] as const;
 
   let { roomId, members, onJump, modal = false, onClose }: Props = $props();
 
@@ -37,27 +31,7 @@
   {onClose}
 >
   {#snippet toolbar()}
-    <div class="filters" role="group" aria-label={i18n.t('inbox.filterLabel')}>
-      {#each filters as option (option.value)}
-        <Button
-          variant="ghost"
-          size="small"
-          class="choice"
-          aria-pressed={option.value === filter}
-          onclick={() => (filter = option.value)}
-        >
-          {i18n.t(option.label)}
-        </Button>
-      {/each}
-    </div>
-    <SearchField bind:value={query} label={i18n.t('room.notificationsSearch')} />
+    <RoomNotificationsControls bind:filter bind:query />
   {/snippet}
   <RoomNotifications {roomId} {members} {filter} {query} {onJump} />
 </RoomSidePanel>
-
-<style>
-  .filters {
-    display: flex;
-    gap: var(--space-200);
-  }
-</style>

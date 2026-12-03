@@ -85,7 +85,7 @@
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) pager.loadMore();
       },
-      { root: node.closest<HTMLElement>('.panel-body'), rootMargin: PREFETCH_BAND }
+      { root: node.closest<HTMLElement>('.panel-body, .tabs-content'), rootMargin: PREFETCH_BAND }
     );
     observer.observe(node);
     return () => {

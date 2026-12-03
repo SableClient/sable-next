@@ -77,13 +77,7 @@ pub(super) struct DeclineOut {
 pub(crate) fn is_call_event_type<T>(raw: &ruma::serde::Raw<T>) -> bool {
     matches!(
         raw.get_field::<String>("type").ok().flatten().as_deref(),
-        Some(
-            "m.rtc.invite"
-                | "m.rtc.notification"
-                | NOTIFICATION_EVENT_TYPE
-                | "m.rtc.decline"
-                | DECLINE_EVENT_TYPE
-        )
+        Some("m.rtc.invite" | NOTIFICATION_EVENT_TYPE | "m.rtc.decline" | DECLINE_EVENT_TYPE)
     )
 }
 
@@ -92,10 +86,8 @@ pub(crate) fn is_call_membership_event_type<T>(raw: &ruma::serde::Raw<T>) -> boo
         .ok()
         .flatten()
         .is_some_and(|event_type| {
-            matches!(
-                event_type.as_str(),
-                "org.matrix.msc3401.call.member" | "m.call.member"
-            ) || super::membership::is_rtc_member_type(&event_type)
+            event_type == "org.matrix.msc3401.call.member"
+                || super::membership::is_rtc_member_type(&event_type)
         })
 }
 
@@ -145,7 +137,7 @@ pub(super) async fn make_decline_event(
 pub(super) fn parse(raw: &str) -> Option<ruma::events::AnySyncMessageLikeEvent> {
     let mut event: serde_json::Value = serde_json::from_str(raw).ok()?;
     match event.get("type")?.as_str()? {
-        "m.rtc.notification" | NOTIFICATION_EVENT_TYPE => {
+        NOTIFICATION_EVENT_TYPE => {
             let content = event.get_mut("content")?.as_object_mut()?;
             if content
                 .get("notification_type")
@@ -201,7 +193,6 @@ mod tests {
     fn both_invite_names_are_call_events() {
         for event_type in [
             "m.rtc.invite",
-            "m.rtc.notification",
             super::NOTIFICATION_EVENT_TYPE,
             "m.rtc.decline",
             super::DECLINE_EVENT_TYPE,

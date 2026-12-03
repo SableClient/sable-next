@@ -7,9 +7,10 @@
 
   import { appName } from '#lib/deployment/brand.js';
   import { DEFAULT_APP_NAME } from '#lib/deployment/default-app-name.js';
-  import { donateUrl, sourceUrl } from '#lib/deployment/links.js';
+  import { donateUrl, reportTarget, sourceUrl } from '#lib/deployment/links.js';
   import { useCoreClient } from '#lib/core/context.js';
   import { restartSetup } from '#lib/features/auth/setup/setup-record.js';
+  import { reportProblem } from '#lib/features/feedback/report-problem.svelte.js';
   import { writeText } from '#lib/platform/local-json.js';
   import { i18n } from '#lib/i18n.js';
   import { desktopUpdate, installPendingUpdate } from '#lib/platform/desktop-update.svelte.js';
@@ -34,7 +35,6 @@
   import LinkButton from '#lib/ui/primitives/LinkButton.svelte';
   import SettingsRow from '#lib/ui/primitives/SettingsRow.svelte';
   import SettingsSection from '#lib/ui/primitives/SettingsSection.svelte';
-  import Select from '#lib/ui/primitives/Select.svelte';
   import Switch from '#lib/ui/primitives/Switch.svelte';
   import '#lib/ui/primitives/settings-row.css';
   import CodeIcon from 'phosphor-svelte/lib/CodeIcon';
@@ -188,11 +188,13 @@
 
   <SettingsSection title={i18n.t('settings.aboutOptions')} headingId="about-options">
     <ul class="settings">
-      <SettingsRow id="report-issue" title={i18n.t('settings.aboutReportIssue')}>
-        <LinkButton href={resolve('bugreport')} size="small">
-          {i18n.t('settings.aboutReport')}
-        </LinkButton>
-      </SettingsRow>
+      {#if reportTarget()}
+        <SettingsRow id="report-issue" title={i18n.t('settings.aboutReportIssue')}>
+          <Button size="small" onclick={() => void reportProblem()}>
+            {i18n.t('settings.aboutReport')}
+          </Button>
+        </SettingsRow>
+      {/if}
       {#await dataDir then dir}
         {#if dir}
           <SettingsRow
@@ -219,25 +221,6 @@
             checked={preferences.autoUpdateCheck}
             label={i18n.t('settings.autoUpdateCheck')}
             onCheckedChange={(checked) => setPreference('autoUpdateCheck', checked)}
-          />
-        </SettingsRow>
-      {/if}
-      {#if supportsAutoUpdate()}
-        <SettingsRow
-          id="update-channel"
-          key="updateChannel"
-          title={i18n.t('settings.updateChannel')}
-          description={i18n.t('settings.updateChannelHint')}
-        >
-          <Select
-            bind:value={
-              () => preferences.updateChannel, (value) => setPreference('updateChannel', value)
-            }
-            aria-label={i18n.t('settings.updateChannel')}
-            items={[
-              { value: 'stable', label: i18n.t('settings.updateChannelStable') },
-              { value: 'nightly', label: i18n.t('settings.updateChannelNightly') },
-            ]}
           />
         </SettingsRow>
       {/if}

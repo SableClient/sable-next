@@ -74,6 +74,10 @@
       inset: calc((var(--pill-size, 1.5rem) - var(--target-hit)) / 2) 0;
       position: absolute;
     }
+
+    .pill-icon-only::after {
+      inset: calc((var(--pill-size, 1.5rem) - var(--target-hit)) / 2);
+    }
   }
 
   .pill:focus-visible {

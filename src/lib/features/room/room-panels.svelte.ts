@@ -106,6 +106,11 @@ export class RoomPanels {
     if (this.side !== 'desktopMembers') this.side = null;
   }
 
+  closeThread(): void {
+    this.threadRootId = null;
+    if (this.side === null) this.#show(this.#home('threads'));
+  }
+
   #toggle(panel: SidePanel): boolean {
     const open = this.side !== panel;
     const leavingThread = this.threadRootId !== null;

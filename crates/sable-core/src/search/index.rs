@@ -6,7 +6,7 @@ use super::apply::{self, Item, Latest, Planned};
 use super::document::{Document, latest_content};
 #[cfg(test)]
 use super::store::RoomTx;
-use super::store::{PageStep, Removal, Result, Stats, Store};
+use super::store::{DiskParts, PageStep, Removal, Result, Stats, Store};
 use super::{DISK_BUDGET, INGEST_CHUNK, IndexFilter, is_redacted};
 use crate::protocol::RoomAttachmentKind;
 use matrix_sdk::deserialized_responses::TimelineEvent;
@@ -44,7 +44,10 @@ pub(crate) struct MessageIndex {
     store: Store,
     disk_budget: u64,
     unedited: parking_lot::Mutex<Vec<(OwnedRoomId, OwnedEventId)>>,
+    disk_parts: parking_lot::Mutex<Option<(u64, DiskParts)>>,
 }
+
+const DISK_PARTS_MAX_AGE_MS: u64 = 60_000;
 
 impl MessageIndex {
     /// An index that lives only as long as this value, until an account's own
@@ -58,11 +61,13 @@ impl MessageIndex {
             store,
             disk_budget: DISK_BUDGET,
             unedited: parking_lot::Mutex::new(Vec::new()),
+            disk_parts: parking_lot::Mutex::new(None),
         }
     }
 
     pub(super) fn replace_store(&mut self, store: Store) {
         self.store = store;
+        *self.disk_parts.get_mut() = None;
     }
 
     pub(crate) fn set_disk_budget_mb(&mut self, disk_budget_mb: u32) {
@@ -159,8 +164,21 @@ impl MessageIndex {
             .unwrap_or_default()
     }
 
-    pub(super) async fn stats(&self) -> Option<Stats> {
-        self.ok("statistics", self.store.stats().await)
+    /// The split is rescanned at most once a minute, so polling these doesn't
+    /// stall the crawler.
+    pub(super) async fn stats(&self) -> Option<(Stats, DiskParts)> {
+        let stats = self.ok("statistics", self.store.stats().await)?;
+        let now = crate::now_ms();
+        let cached = *self.disk_parts.lock();
+        let parts = match cached {
+            Some((at, parts)) if now.saturating_sub(at) < DISK_PARTS_MAX_AGE_MS => parts,
+            _ => {
+                let parts = self.ok("statistics", self.store.disk_parts().await)?;
+                *self.disk_parts.lock() = Some((now, parts));
+                parts
+            }
+        };
+        Some((stats, parts))
     }
 
     pub(crate) async fn is_full(&self) -> bool {

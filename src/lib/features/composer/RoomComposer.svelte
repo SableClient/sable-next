@@ -36,9 +36,10 @@
   import { usePersonaStore } from '#lib/personas/personas.svelte.js';
   import { outgoingPersona } from '#lib/personas/outgoing-persona.js';
   import { personaSpaces } from './persona-spaces.js';
-  import { useRoomList } from '#lib/rooms/room-list.svelte.js';
+  import { findRoomByPathId, useRoomList } from '#lib/rooms/room-list.svelte.js';
+  import { pendingReport } from '#lib/features/feedback/report-problem.svelte.js';
   import { matrixLinkHost } from '#lib/rooms/matrix-link.js';
-  import { enterInsertsNewline } from '#lib/settings/enter-key.svelte.js';
+  import { enterInsertsNewline, touchEnterSends } from '#lib/settings/enter-key.svelte.js';
   import { preferences, setPreference } from '#lib/settings/preferences.svelte.js';
   import { SETTINGS_DEVICES_SECTION } from '#lib/settings/registry.js';
   import { showSettingsOver } from '#lib/features/settings/settings-navigation.js';
@@ -62,6 +63,7 @@
   import ComposerDoor from './ComposerDoor.svelte';
   import ComposerDropZone from './ComposerDropZone.svelte';
   import ComposerField from './ComposerField.svelte';
+  import ComposerNewlineButton from './ComposerNewlineButton.svelte';
   import ComposerSendButton from './ComposerSendButton.svelte';
   import PersonaPicker from './PersonaPicker.svelte';
   import PollComposer from './PollComposer.svelte';
@@ -129,6 +131,7 @@
     draftsFromText,
     matchBotCommand,
     prefillDrafts,
+    type ArgumentDrafts,
     type BotCommand,
     type BotCommandInvocation,
   } from './bot-commands';
@@ -274,7 +277,7 @@
   const sources = new ComposerSources(core, {
     roomId: () => roomId,
     roomMembers: () => roomMembers,
-    botCommandsEnabled: () => onSendBotCommand !== undefined,
+    botCommandsEnabled: () => onSendBotCommand !== undefined && preferences.botCommands,
   });
   const typing = new TypingNotifier(
     () => roomId,
@@ -330,6 +333,7 @@
   let activeFormats = $state.raw<FormatAction[]>([]);
   let activeColors = $state.raw<ActiveColors>({ fg: null, bg: null });
   let formattingOpen = $derived(preferences.formattingToolbar);
+  let formattingClosing = $state(false);
   let richText = $derived(preferences.richTextComposer);
   let richSend = $derived(richText && !sourceMode);
   let configuredRich = preferences.richTextComposer;
@@ -420,9 +424,15 @@
         ]
       : []
   );
-  let admin = $derived(adminScope(roomId, roomList.rooms, core.session?.user_id));
+  let adminRoom = $derived(
+    preferences.botCommands ? adminScope(roomId, roomList.rooms, core.session?.user_id) : null
+  );
+  let admin = $derived(sources.continuwuity ? adminRoom : null);
   let botCommandsEnabled = $derived(
-    onSendBotCommand !== undefined && context?.kind !== 'edit' && !editingScheduled
+    onSendBotCommand !== undefined &&
+      preferences.botCommands &&
+      context?.kind !== 'edit' &&
+      !editingScheduled
   );
   let offeredBotCommands = $derived(botCommandsEnabled ? sources.botCommands : []);
   let serverBot = $derived(
@@ -473,6 +483,10 @@
       if (query?.sigil === ':' || query?.sigil === '+:') void sources.loadEmotes();
     })
   );
+
+  $effect(() => {
+    if (adminRoom) void sources.loadServerSoftware();
+  });
 
   $effect(() => {
     if (query?.sigil === '!' && admin && !sources.adminCommands) void sources.loadAdminCatalog();
@@ -684,8 +698,13 @@
     writeBotCommand(draftKey(), command, core.session?.account_id ?? '');
   }
 
-  function openBotCommand(command: BotCommand, args: string, prefix: string): void {
-    const drafts = $state(draftsFromText(command, args));
+  function openBotCommand(
+    command: BotCommand,
+    args: string,
+    prefix: string,
+    filled: ArgumentDrafts = {}
+  ): void {
+    const drafts = $state({ ...draftsFromText(command, args), ...filled });
     storeBotCommand({ command, drafts, prefix });
     void prefillDrafts(command, drafts, serverNameOf(core.session?.user_id ?? ''));
     error = null;
@@ -693,6 +712,30 @@
   }
 
   let pickedBotCommand: { key: string; command: BotCommand } | null = null;
+
+  $effect(() => {
+    const report = pendingReport.current;
+    if (!report || threadRoot !== null) return;
+    if (findRoomByPathId(roomList.rooms, report.room)?.room_id !== roomId) return;
+    pendingReport.current = null;
+    untrack(() => void openReport(report.description));
+  });
+
+  async function openReport(description: string): Promise<void> {
+    const target = roomId;
+    await sources.loadBotCommands();
+    if (roomId !== target) return;
+    const command = slashBotCommands.find((entry) => entry.command === 'issue');
+    const field = command?.parameters.find(
+      (parameter) => parameter.key === 'description' || parameter.key === 'body'
+    );
+    if (command && field) {
+      openBotCommand(command, '', '/', { [field.key]: description });
+    } else {
+      editor.setLines(`/issue \n${description}`);
+      editor.focus();
+    }
+  }
 
   function closeBotCommand(): void {
     storeBotCommand(null);
@@ -1014,10 +1057,6 @@
       : { body: '', formatted: null };
     if (message.body === '' && staged.length === 0) return;
     if (dueTs <= Date.now()) return;
-    if (staged.length > 0 && encrypted !== false) {
-      error = i18n.t('composer.scheduleAttachmentEncrypted');
-      return;
-    }
 
     const attachments = staged;
     const delayIds: string[] = [];
@@ -1572,7 +1611,10 @@
         {/if}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
         <form
-          class={['composer-row', { short: shortLayout, 'formatting-open': formattingOpen }]}
+          class={[
+            'composer-row',
+            { short: shortLayout, 'formatting-open': formattingOpen || formattingClosing },
+          ]}
           hidden={activeBotCommand !== null}
           bind:this={rowEl}
           onmousedown={focusFromRow}
@@ -1659,6 +1701,12 @@
               <div
                 class="composer-formatting"
                 transition:slide={{ duration: motionMs(MOTION_MS.quick), easing: cubicOut }}
+                onoutrostart={() => {
+                  formattingClosing = true;
+                }}
+                onoutroend={() => {
+                  formattingClosing = false;
+                }}
               >
                 <ComposerFormatting
                   active={activeFormats}
@@ -1705,6 +1753,13 @@
               />
               {#if showVoice}
                 <ComposerVoiceButton onStart={startRecording} />
+              {/if}
+              {#if touchEnterSends()}
+                <ComposerNewlineButton
+                  onNewline={() => {
+                    editor.newline();
+                  }}
+                />
               {/if}
               <ComposerSendButton
                 {context}
@@ -1778,8 +1833,6 @@
   <ScheduleComposer
     bind:open={scheduleOpen}
     empty={!hasContent || readOnly}
-    attachmentsBlocked={staged.length > 0 && encrypted !== false}
-    {encrypted}
     dueTs={context?.scheduled?.dueTs ?? null}
     onSchedule={(dueTs: number) => {
       void scheduleDraft(dueTs);

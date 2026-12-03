@@ -21,7 +21,7 @@ import ReceiptsDialog from './ReceiptsDialog.svelte';
 test('a long reader list on a short window scrolls inside the dialog, not the dialog itself', async () => {
   await page.viewport(1000, 500);
   const readers = Array.from({ length: 40 }, (_, index) => `@reader${index}:example.org`);
-  await render(ReceiptsDialog, { open: true, readers, members: [] });
+  await render(ReceiptsDialog, { open: true, readers, members: [], onMemberProfile: () => {} });
   await expect.element(page.getByRole('dialog')).toBeVisible();
 
   expectScrollsInsideFrame(page.getByRole('dialog').getByRole('list').element() as HTMLElement);

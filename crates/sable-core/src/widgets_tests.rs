@@ -118,6 +118,29 @@ async fn delayed_events_server() -> (MatrixMockServer, matrix_sdk::Client) {
 }
 
 #[tokio::test]
+async fn a_server_without_the_delayed_events_capability_offers_no_scheduling() {
+    let (server, client) = delayed_events_server().await;
+    server
+        .mock_get_homeserver_capabilities()
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"capabilities": {}})))
+        .mount()
+        .await;
+    server
+        .sync_joined_room(&client, room_id!("!nocap:example.org"))
+        .await;
+    let core = core_with(&server, client).await;
+
+    assert!(
+        !core
+            .signed_in()
+            .unwrap()
+            .scheduling_supported()
+            .await
+            .unwrap()
+    );
+}
+
+#[tokio::test]
 async fn a_stable_only_server_offers_no_user_scheduling_because_it_cannot_list() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().no_server_versions().build().await;

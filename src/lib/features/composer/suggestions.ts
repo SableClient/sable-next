@@ -8,6 +8,7 @@ import type {
 
 import { REACTION_EMOJI, searchReactionEmoji, shortcodeSearchKey } from '#lib/emoji/emoji.js';
 import { packName } from '#lib/emoji/pack-name.js';
+import { reportTarget } from '#lib/deployment/links.js';
 import type { RoomSpacesLookup } from '#lib/rooms/spaces.js';
 import { t } from '#lib/i18n.js';
 
@@ -205,16 +206,18 @@ function commandSuggestions(
 ): Suggestion[] {
   const names = slashCommandNames();
   const builtIn = new Set(names);
-  const local = names.map((name) => ({
-    name,
-    names: [name],
-    suggestion: {
-      id: name,
-      insert: `/${name}`,
-      label: `/${name}`,
-      detail: translate(descriptionKey(name)),
-    },
-  }));
+  const local = names
+    .filter((name) => name !== 'bugreport' || reportTarget() !== null)
+    .map((name) => ({
+      name,
+      names: [name],
+      suggestion: {
+        id: name,
+        insert: `/${name}`,
+        label: `/${name}`,
+        detail: translate(descriptionKey(name)),
+      },
+    }));
   const bots = botCommands
     .filter((command) => !builtIn.has(command.command.toLowerCase()))
     .map((command) => {

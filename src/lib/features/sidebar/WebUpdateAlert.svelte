@@ -53,8 +53,11 @@
   const registration = $derived(webUpdateState.registration);
 
   let { dismiss }: PriorityProvider = $props();
+  let refreshing = $state(false);
 
   function refresh(): void {
+    refreshing = true;
+
     const waiting = registration?.waiting;
     if (!waiting) {
       location.reload();
@@ -76,10 +79,10 @@
     {i18n.t('settings.webUpdateAlertBody')}
   {/snippet}
   {#snippet actions()}
-    <Button variant="ghost" size="small" onclick={() => dismiss()}>
+    <Button variant="ghost" size="small" onclick={() => dismiss()} disabled={refreshing}>
       {i18n.t('settings.updateBannerLater')}
     </Button>
-    <Button variant="success" size="small" onclick={refresh}>
+    <Button variant="success" size="small" onclick={refresh} loading={refreshing}>
       {i18n.t('common.install')}
     </Button>
   {/snippet}

@@ -205,12 +205,14 @@
   li {
     align-items: center;
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-200);
     justify-content: space-between;
     min-width: 0;
   }
 
   .name {
+    flex: 1 1 8rem;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;

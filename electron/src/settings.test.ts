@@ -3,13 +3,13 @@ import { expect, test } from 'vitest';
 import { sanitize } from './settings';
 
 test('a partial file preserves valid settings and supplies defaults', () => {
-  expect(sanitize({ hardwareAcceleration: false, updateChannel: 'nightly' })).toEqual({
+  expect(sanitize({ hardwareAcceleration: false, smoothScrolling: false })).toEqual({
     hardwareAcceleration: false,
     hardwareVideoEncode: process.platform !== 'linux',
     hardwareVideoDecode: true,
-    smoothScrolling: true,
+    smoothScrolling: false,
     webRtcIpPolicy: 'default',
-    updateChannel: 'nightly',
+    inputMode: 'auto',
     customTitleBar: process.platform === 'win32',
     launchAtLogin: false,
     startMinimized: false,
@@ -36,7 +36,7 @@ test('non-object inputs return independent default settings', () => {
 });
 
 test('an array is read as a file with no settings', () => {
-  expect(sanitize(['updateChannel'])).toEqual(sanitize({}));
+  expect(sanitize(['smoothScrolling'])).toEqual(sanitize({}));
 });
 
 test('the combined video acceleration setting carries over to encode and decode', () => {

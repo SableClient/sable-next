@@ -9,7 +9,7 @@
 
 <div class="chat-background-settings settings-form">
   <div class="settings-heading-row">
-    <label for="chat-background">{i18n.t('settings.chatBackground')}</label>
+    <span class="title">{i18n.t('settings.chatBackground')}</span>
     <SettingsAnchorLink anchor="chat-background" />
   </div>
   <p>{i18n.t('settings.chatBackgroundHint')}</p>
@@ -32,7 +32,7 @@
     gap: var(--space-150);
   }
 
-  label {
+  .title {
     font-size: var(--font-size-label);
     font-weight: var(--font-weight-medium);
   }

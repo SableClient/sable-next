@@ -12,8 +12,8 @@
   import { isPlainClick } from '#lib/ui/plain-click.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
-  import { pixelatedImage } from '#lib/ui/pixelated.js';
   import { animationsPaused, holdStillFrame } from '#lib/ui/still-frame.js';
+  import { remeasureEmote, watchEmotePixelation } from './emote-pixelation.js';
   import Button from '#lib/ui/primitives/Button.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
 
@@ -186,20 +186,23 @@
     return imageAnchor;
   }
 
-  function pixelateEmote(image: HTMLImageElement): void {
-    if (image.dataset.mxEmoticon === undefined || !image.complete) return;
-    image.classList.toggle(
-      'pixelated',
-      pixelatedImage(preferences.pixelatedImages, image.naturalWidth, image.naturalHeight, {
-        width: image.clientWidth,
-        height: image.clientHeight,
-      })
-    );
+  function pixelateEmotes(html: string) {
+    return (node: HTMLElement) => {
+      void html;
+      void preferences.pixelatedImages;
+      const releases = Array.from(
+        node.querySelectorAll<HTMLImageElement>('img[data-mx-emoticon]'),
+        watchEmotePixelation
+      );
+      return () => {
+        for (const release of releases) release();
+      };
+    };
   }
 
   function paint(image: HTMLImageElement, url: string): void {
     image.onload = () => {
-      pixelateEmote(image);
+      remeasureEmote(image);
       holdStillFrame(image, stillFor(image));
     };
     image.src = url;
@@ -357,7 +360,11 @@
       void html;
       for (const anchor of node.querySelectorAll<HTMLAnchorElement>('a[data-matrix-link="user"]')) {
         const link = parseMatrixLink(anchor.href);
-        if (link?.kind === 'user' && !keepMentionText) {
+        if (
+          link?.kind === 'user' &&
+          !keepMentionText &&
+          !(anchor.dataset.bareUserId !== undefined && anchor.textContent === link.user_id)
+        ) {
           anchor.textContent = mentionLabel(link.user_id, memberNames);
         }
       }
@@ -368,10 +375,6 @@
         time.textContent = formatMessageTimestamp(zoned.instant);
         if (chip instanceof HTMLButtonElement)
           chip.ariaLabel = formatMessageTimestamp(zoned.instant);
-      }
-
-      for (const image of node.querySelectorAll<HTMLImageElement>('img[data-mx-emoticon]')) {
-        pixelateEmote(image);
       }
 
       const pattern = abbreviations?.pattern;
@@ -537,6 +540,23 @@
     definitionPinned = false;
   }
 
+  function dismissPinned(): () => void {
+    const offScroll = on(window, 'scroll', closeDefinition, { capture: true });
+    const offPointerDown = on(
+      document,
+      'pointerdown',
+      (event) => {
+        if (!(event.target instanceof Node && definitionAnchor?.contains(event.target)))
+          closeDefinition();
+      },
+      { capture: true }
+    );
+    return () => {
+      offScroll();
+      offPointerDown();
+    };
+  }
+
   function handleDefinitionOver(event: PointerEvent | FocusEvent): void {
     const abbr = definitionOf(event.target);
     if (event.type === 'focusin' && !(event.target as Element).matches(':focus-visible')) return;
@@ -612,7 +632,9 @@
   {@attach images(renderedHtml, imagesConcealed)}
   {@attach spoilerImages(renderedHtml, imagesConcealed)}
   {@attach relabel(renderedHtml)}
+  {@attach pixelateEmotes(renderedHtml)}
   {@attach holdAnimations}
+  {@attach definitionPinned && dismissPinned}
 >
   <!-- eslint-disable-next-line svelte/no-at-html-tags -->
   {@html renderedHtml}
@@ -986,7 +1008,7 @@
   .formatted-body :global(.table-scroll) {
     margin: var(--space-100) 0;
     max-width: 100%;
-    overflow-x: auto;
+    overflow: auto hidden;
     overscroll-behavior-x: contain;
   }
 

@@ -1,5 +1,5 @@
 import { hasNativeCalls } from '#lib/platform/calls.js';
-import { SCREEN_AUDIO_LABELS } from '#lib/platform/screen-audio.js';
+import { SCREEN_AUDIO_LABELS, enumerateMediaDevices } from '#lib/platform/screen-audio.js';
 
 export type CallDevice = {
   deviceId: string;
@@ -24,7 +24,7 @@ export function supportsDeviceSelection(): boolean {
 export async function listCallDevices(): Promise<{ devices: CallDevice[]; denied: boolean }> {
   if (!supportsDeviceSelection()) return { devices: [], denied: false };
   try {
-    const all = await navigator.mediaDevices.enumerateDevices();
+    const all = await enumerateMediaDevices();
     const seen = new Set<string>();
     const devices = all
       .filter((device) => device.deviceId !== '' && !SCREEN_AUDIO_LABELS.includes(device.label))

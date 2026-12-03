@@ -1,4 +1,5 @@
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
+import { collisionPadding } from '#lib/ui/titlebar-inset.svelte.js';
 import {
   dismissKeyboardOnScroll,
   keepKeyboardOnTap,
@@ -148,14 +149,17 @@ test('iOS viewport changes update the keyboard inset for fixed surfaces', async 
   const stop = trackKeyboardInset();
   try {
     expect(document.documentElement.style.getPropertyValue('--keyboard-height')).toBe('300px');
+    expect(collisionPadding().bottom).toBe(300);
     viewport.height = 520;
     viewport.dispatchEvent(new Event('resize'));
     await vi.runAllTimersAsync();
     expect(document.documentElement.style.getPropertyValue('--keyboard-height')).toBe('280px');
+    expect(collisionPadding().bottom).toBe(280);
   } finally {
     stop();
   }
   expect(document.documentElement.style.getPropertyValue('--keyboard-height')).toBe('');
+  expect(collisionPadding().bottom).toBe(0);
 });
 
 test('a focus change keeps measuring while the keyboard opens without a resize', async () => {

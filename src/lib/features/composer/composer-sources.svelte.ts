@@ -18,6 +18,8 @@ export class ComposerSources {
   emotes = $state.raw<PackEmote[]>([]);
   botCommands = $state.raw<BotCommand[]>([]);
   adminCommands = $state.raw<readonly AdminCommand[] | null>(null);
+  continuwuity = $state(false);
+  #serverSoftwareLoaded = false;
 
   #loadedMembersFor = $state<string | null>(null);
   #loadedEmotesFor = $state<string | null>(null);
@@ -46,6 +48,18 @@ export class ComposerSources {
       this.adminCommands = await loadAdminCommands();
     } catch (error) {
       console.warn('[sable composer] loading admin commands failed', error);
+    }
+  }
+
+  async loadServerSoftware(): Promise<void> {
+    if (this.#serverSoftwareLoaded) return;
+    this.#serverSoftwareLoaded = true;
+    try {
+      const info = await this.core.rpc.session.homeserverInfo();
+      this.continuwuity = info.server?.name?.toLowerCase() === 'continuwuity';
+    } catch (error) {
+      console.debug('[sable composer] homeserver software unavailable', error);
+      this.#serverSoftwareLoaded = false;
     }
   }
 

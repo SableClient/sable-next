@@ -736,7 +736,7 @@ impl Core {
                 context = "user_profile",
                 "the homeserver does not show this profile"
             );
-            return coded("user_profile", RpcCode::Unavailable, error);
+            return coded("user_profile", RpcCode::NotFound, error);
         }
         self.rpc_error("user_profile", error)
     }

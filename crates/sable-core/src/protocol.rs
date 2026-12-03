@@ -316,6 +316,20 @@ pub enum CoreEvent {
         #[cfg_attr(feature = "typegen", specta(type = String))]
         room_id: OwnedRoomId,
     },
+    ThreadReply {
+        #[cfg_attr(feature = "typegen", specta(type = String))]
+        room_id: OwnedRoomId,
+        #[cfg_attr(feature = "typegen", specta(type = String))]
+        root_id: OwnedEventId,
+        #[cfg_attr(feature = "typegen", specta(type = String))]
+        sender: OwnedUserId,
+        #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
+        timestamp: u64,
+    },
+    TimelineGap {
+        #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
+        room_id: Option<OwnedRoomId>,
+    },
     TimelinePagination {
         subscription: SubscriptionId,
         loading: bool,
@@ -1055,6 +1069,31 @@ pub enum RoomSortView {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[serde(rename_all = "kebab-case")]
+pub enum SpaceSortView {
+    /// The order the space's admins set.
+    #[default]
+    Canonical,
+    Recent,
+    UnreadFirst,
+    NameAsc,
+    NameDesc,
+}
+
+impl SpaceSortView {
+    pub(crate) const fn room_sort(self) -> Option<RoomSortView> {
+        match self {
+            Self::Canonical => None,
+            Self::Recent => Some(RoomSortView::Recent),
+            Self::UnreadFirst => Some(RoomSortView::UnreadFirst),
+            Self::NameAsc => Some(RoomSortView::NameAsc),
+            Self::NameDesc => Some(RoomSortView::NameDesc),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum BadgeModeView {
     #[default]
@@ -1069,6 +1108,9 @@ pub enum BadgeModeView {
 pub struct RoomListOptionsView {
     pub room_sort: RoomSortView,
     pub direct_sort: RoomSortView,
+    pub space_sort: SpaceSortView,
+    /// Replaces `space_sort` in the spaces it names.
+    pub space_sorts: std::collections::HashMap<String, SpaceSortView>,
     pub ungrouped_favourites: Vec<String>,
     pub subspace_depth: u32,
     pub badge_default_direct: BadgeModeView,
@@ -1086,6 +1128,8 @@ impl Default for RoomListOptionsView {
         Self {
             room_sort: RoomSortView::Recent,
             direct_sort: RoomSortView::Recent,
+            space_sort: SpaceSortView::Canonical,
+            space_sorts: std::collections::HashMap::new(),
             ungrouped_favourites: Vec::new(),
             subspace_depth: 3,
             badge_default_direct: BadgeModeView::All,
@@ -1926,7 +1970,6 @@ pub struct CallCompatibilityView {
 #[serde(rename_all = "snake_case")]
 pub enum RtcTransportSource {
     Endpoint,
-    WellKnown,
     None,
 }
 
@@ -2381,6 +2424,9 @@ pub enum TimelineItemContentView {
         reason: Option<String>,
         #[cfg_attr(feature = "typegen", specta(optional))]
         redacted_by: Option<String>,
+        /// Stripped by a server with no redaction event behind it, as servers
+        /// do with history the room hides from before you joined.
+        pruned: bool,
     },
     UnableToDecrypt {
         reason: UtdCauseView,

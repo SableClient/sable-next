@@ -1,10 +1,13 @@
 <script lang="ts">
+  import PlayIcon from 'phosphor-svelte/lib/PlayIcon';
+
   import type { UrlPreviewView } from '#src/generated/protocol';
 
   import { useCoreClient } from '#lib/core/context.js';
   import MediaContent from '#lib/ui/MediaContent.svelte';
   import MediaImage from '#lib/ui/MediaImage.svelte';
   import { preferences } from '#lib/settings/preferences.svelte.js';
+  import { i18n } from '#lib/i18n.js';
 
   import { GIF_PLAYBACK, hasPreviewData, imageMimeFromUrl, isGifPreview } from './link-preview.js';
   import {
@@ -70,16 +73,22 @@
   let shown = $derived(preview ? [preview] : []);
   let title = $derived(preview?.title ?? preview?.site_name ?? url);
   let gif = $derived(isGifPreview(url, preview));
+  let expanded = $derived.by(() => {
+    void url;
+    return false;
+  });
+  let collapsed = $derived(preferences.compactEmbeds && !expanded);
   let compactImage = $derived(
-    !gif &&
-      (preview?.card === 'summary'
-        ? true
-        : preview?.card === 'summary_large_image'
-          ? false
-          : preview?.image_width != null &&
-            preview.image_height != null &&
-            preview.image_width > 0 &&
-            preview.image_width <= preview.image_height)
+    collapsed ||
+      (!gif &&
+        (preview?.card === 'summary'
+          ? true
+          : preview?.card === 'summary_large_image'
+            ? false
+            : preview?.image_width != null &&
+              preview.image_height != null &&
+              preview.image_width > 0 &&
+              preview.image_width <= preview.image_height))
   );
   let mediaHidden = $derived(roomMedia?.hidden ?? false);
   let Presentation = $derived(preview && findLinkPresentation(url, preview));
@@ -109,7 +118,7 @@
 
 <!-- An each block holds its item through teardown, where a getter reading `preview` would see null. -->
 {#each shown as view, index (index)}
-  {#if Presentation}
+  {#if Presentation && !(collapsed && (view.title !== null || view.description !== null))}
     <Presentation {url} preview={view} {mediaHidden} {tunnel} />
   {:else if view.video && !mediaHidden && view.title === null && view.site_name === null}
     <MediaContent
@@ -143,11 +152,39 @@
     <div
       class={[
         'link-preview',
-        { compact: compactImage && !view.video, accented: view.theme_color !== null },
+        {
+          compact: compactImage && (!view.video || collapsed),
+          'one-line': collapsed,
+          accented: view.theme_color !== null,
+        },
       ]}
       style:--link-preview-accent={view.theme_color}
     >
-      {#if view.video && !mediaHidden}
+      {#if view.video && !mediaHidden && collapsed}
+        <span class="link-preview-poster">
+          {#if view.image}
+            <MediaImage
+              class="link-preview-image"
+              source={view.image}
+              alt=""
+              width={80}
+              height={80}
+              intrinsicWidth={view.image_width}
+              intrinsicHeight={view.image_height}
+              mime={view.image_mime ?? imageMimeFromUrl(url)}
+              onclick={() => (expanded = true)}
+            />
+          {:else}
+            <button
+              type="button"
+              class="link-preview-image"
+              aria-label={i18n.t('timeline.playVideo', { name: title })}
+              onclick={() => (expanded = true)}
+            ></button>
+          {/if}
+          <span class="link-preview-play" aria-hidden="true"><PlayIcon /></span>
+        </span>
+      {:else if view.video && !mediaHidden}
         <MediaContent
           class="link-preview-video"
           source={view.video.source}
@@ -250,6 +287,40 @@
     text-decoration: none;
   }
 
+  .link-preview-poster {
+    flex: 0 0 5rem;
+    height: 5rem;
+    margin: var(--space-200);
+    position: relative;
+  }
+
+  .link-preview-poster :global(.link-preview-image) {
+    background: var(--surface-var-container);
+    border: 0;
+    cursor: pointer;
+    height: 100%;
+    margin: 0;
+    object-fit: cover;
+    padding: 0;
+    width: 100%;
+  }
+
+  .link-preview-play {
+    align-items: center;
+    background: var(--surface-container);
+    border-radius: 50%;
+    box-shadow: var(--shadow-float);
+    color: var(--surface-on-container);
+    display: flex;
+    /* stylelint-disable-next-line csstools/use-logical -- centred, so the same in both directions */
+    left: 50%;
+    padding: var(--space-100);
+    pointer-events: none;
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+  }
+
   .compact .link-preview-text {
     flex: 1;
     min-width: 0;
@@ -283,5 +354,10 @@
     -webkit-line-clamp: 2;
     line-clamp: 2;
     overflow: hidden;
+  }
+
+  .one-line .link-preview-description {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
   }
 </style>

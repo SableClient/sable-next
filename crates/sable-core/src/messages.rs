@@ -164,6 +164,7 @@ fn preview_keys(event: &serde_json::Value) -> serde_json::Map<String, serde_json
         .filter_map(|key| {
             content
                 .get(key)
+                .filter(|value| value.as_array().is_some_and(Vec::is_empty))
                 .map(|value| (key.to_owned(), value.clone()))
         })
         .collect()

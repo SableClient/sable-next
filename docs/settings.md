@@ -142,6 +142,7 @@ accepts the same settings except those marked deployment only.
 - `alwaysInlineEditor` (Always inline editor): `true` or `false`. Default `false`.
 - `enterForNewline` (Newline on touch screens, send otherwise): One of `adaptive`, `newline`, `send`. Default `adaptive`.
 - `sedEdits` (Edit your last message with s/old/new): `true` or `false`. Default `false`.
+- `botCommands` (Bot commands): `true` or `false`. Default `true`.
 - `linkMscReferences` (Link MSC references): One of `ask`, `always`, `never`. Default `ask`.
 - `inlineEditing` (Edit messages in the timeline): `true` or `false`. Default `false`.
 - `mentionInReplies` (Default reply notifications): `true` or `false`. Default `true`.
@@ -155,7 +156,6 @@ accepts the same settings except those marked deployment only.
 - `composerStickerButton` (Sticker button): `true` or `false`. Default `true`.
 - `composerEmoteButton` (Emote button): `true` or `false`. Default `true`.
 - `composerVoiceButton` (Voice message button): `true` or `false`. Default `true`.
-- `scheduleInEncryptedRooms` (Allow scheduling in encrypted rooms): `true` or `false`. Default `true`. Deployment only.
 - `sendAttachmentAsCaption` (Use message text as attachment caption): `true` or `false`. Default `true`.
 - `sendAttachmentsAsGallery` (Combine attachments into a gallery): `true` or `false`. Default `false`.
 - `imageMetadata` (Image metadata): One of `location`, `all`, `keep`. Default `location`. Deployment only.
@@ -189,6 +189,7 @@ accepts the same settings except those marked deployment only.
 - `mediaAutoLoad` (Load media automatically): One of `on`, `private`, `off`. Default `on`.
 - `urlPreviews` (Server-side embeds): `true` or `false`. Default `false`.
 - `themeFileCards` (Show install cards for theme files): `true` or `false`. Default `true`.
+- `compactEmbeds` (Compact embeds): `true` or `false`. Default `false`.
 - `encryptedUrlPreviews` (Server-side embeds in encrypted rooms): `true` or `false`. Default `false`. Deployment only.
 - `clientEmbeds` (Client-side embeds): `true` or `false`. Default `false`. Deployment only.
 - `encryptedClientEmbeds` (Client-side embeds in encrypted rooms): `true` or `false`. Default `false`. Deployment only.
@@ -251,6 +252,7 @@ accepts the same settings except those marked deployment only.
 - `hardwareVideoEncode` (Hardware video encoding): `true` or `false`. Default `true`. Deployment only.
 - `hardwareVideoDecode` (Hardware video decoding): `true` or `false`. Default `true`. Deployment only.
 - `smoothScrolling` (Smooth scrolling): `true` or `false`. Default `true`. Deployment only.
+- `inputMode` (Input mode): One of `auto`, `touch`, `mouse`. Default `auto`. Deployment only.
 - `launchAtLogin` (Open {{appName}} when you sign in): `true` or `false`. Default `false`. Deployment only.
 - `startMinimized` (Start hidden): `true` or `false`. Default `false`. Deployment only.
 
@@ -275,6 +277,7 @@ accepts the same settings except those marked deployment only.
 - `memberSort`: One of `name-asc`, `name-desc`, `newest`, `oldest`. Default `name-asc`.
 - `roomSort`: One of `recent`, `unread-first`, `name-asc`, `name-desc`. Default `recent`.
 - `directSort`: One of `recent`, `unread-first`, `name-asc`, `name-desc`. Default `recent`.
+- `spaceSort`: One of `canonical`, `recent`, `unread-first`, `name-asc`, `name-desc`. Default `canonical`.
 - `composerButtonOrder`: List of `gif`, `sticker`, `emoticon`, `persona`, `format`, `separator:0`, `separator:1`, `separator:2`, `separator:3`, `separator:4`, `separator:5`, `separator:6`, `separator:7`, `separator:8`. Default `["gif","sticker","emoticon","separator:0","persona","format"]`.
 - `personaGrid`: `true` or `false`. Default `true`.
 - `personaAlternateAvatar`: `true` or `false`. Default `false`.
@@ -307,5 +310,4 @@ accepts the same settings except those marked deployment only.
 - `soundsOutgoingCallVolume`: Number from 0 to 2. Default `1`. Deployment only.
 - `telemetryAsked`: `true` or `false`. Default `false`. Deployment only.
 - `autoUpdateCheck`: `true` or `false`. Default `true`. Deployment only.
-- `updateChannel`: One of `stable`, `nightly`. The default depends on the platform. Deployment only.
 - `askDownloadLocation`: `true` or `false`. Default `true`. Deployment only.

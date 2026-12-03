@@ -27,6 +27,7 @@ export function isSelectable(item: TimelineItemView): boolean {
 export class MessageSelection {
   readonly #items = new SvelteMap<string, TimelineItemView>();
   #anchorId = $state<string | null>(null);
+  #held = $state(false);
 
   constructor(private readonly ordered: () => readonly TimelineItemView[] = () => []) {}
 
@@ -36,6 +37,15 @@ export class MessageSelection {
 
   get count(): number {
     return this.#items.size;
+  }
+
+  get cleared(): boolean {
+    return this.#held && this.#items.size === 0;
+  }
+
+  #add(eventId: string, item: TimelineItemView): void {
+    this.#items.set(eventId, item);
+    this.#held = true;
   }
 
   get anchorId(): string | null {
@@ -48,7 +58,7 @@ export class MessageSelection {
 
   enter(item: TimelineItemView): void {
     if (!isSelectable(item) || !item.event_id) return;
-    this.#items.set(item.event_id, item);
+    this.#add(item.event_id, item);
     this.#anchorId = item.event_id;
   }
 
@@ -62,7 +72,7 @@ export class MessageSelection {
       }
       return;
     }
-    this.#items.set(eventId, item);
+    this.#add(eventId, item);
     this.#anchorId = eventId;
   }
 
@@ -85,7 +95,7 @@ export class MessageSelection {
     const end = Math.max(anchorIndex, targetIndex);
     for (let index = start; index <= end; index += 1) {
       const entry = candidates[index];
-      if (entry.event_id) this.#items.set(entry.event_id, entry);
+      if (entry.event_id) this.#add(entry.event_id, entry);
     }
     this.#anchorId = targetId;
   }
@@ -93,7 +103,7 @@ export class MessageSelection {
   selectAll(): void {
     for (const item of this.ordered()) {
       if (isSelectable(item) && item.event_id) {
-        this.#items.set(item.event_id, item);
+        this.#add(item.event_id, item);
       }
     }
   }

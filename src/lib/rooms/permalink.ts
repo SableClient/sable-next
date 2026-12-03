@@ -115,6 +115,21 @@ export function roomSectionPath(
   return search === '' ? base : `${base}?${search}`;
 }
 
+export function jumpRoomPath(
+  rooms: readonly RoomListItemView[],
+  roomIdOrAlias: string,
+  fromHome: boolean,
+  eventId?: string | null,
+  via: readonly string[] = []
+): string {
+  const room = findRoomByPathId(rooms, roomIdOrAlias);
+  if (fromHome && room && room.room_kind !== 'space') {
+    const base = resolve('/(app)/home/[roomId]', { roomId: roomPathParam(room, rooms) });
+    return eventId ? `${base}?${new URLSearchParams({ event: eventId })}` : base;
+  }
+  return roomSectionPath(rooms, roomIdOrAlias, eventId, via);
+}
+
 const MAX_SERVERS = 3;
 
 /** At least one server, as a room id cannot be reached without one. */

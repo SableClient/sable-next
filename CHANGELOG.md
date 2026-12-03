@@ -1,5 +1,117 @@
 # Sable Changelog
 
+## 26.12.1 (2026-12-01)
+
+### Fixes
+
+* The Linux desktop app builds again after the Secret portal change.
+
+## 26.12.0 (2026-12-01)
+
+### Features
+
+* Call diagnostics now show the step a join failed or got stuck on, its error and a timeline of the join, and a stuck join is reported.
+* Rooms inside a space can be sorted by recent activity, unread or name from the sort button in the space header, with the space order as the default.
+
+### Fixes
+
+* Android no longer asks for notification permission unless you allow notifications.
+* "Show message text" can now be turned on for in-app banners while system alerts are off.
+* Mention pills in the biography editor are no longer oversized.
+* Links in calendar event descriptions are now clickable.
+* A failed call can copy its diagnostics, and its buttons and debug panel no longer look broken.
+* The emote, sticker and GIF search is now cleared after you pick an item.
+* Server themes from the Sable well-known now apply when they are scoped to the remote theme class.
+* The desktop app no longer offers a stable or nightly update channel. Each edition updates itself, so install Sable Nightly separately to try nightly builds.
+* Link previews now follow the links in an edited message.
+* Use the camera portal in the Linux Flatpak and stop device lists from hanging when it never answers.
+* The Linux tarball now includes the desktop file, AppStream metadata and icons, and the Flatpak asks for fewer permissions.
+* The Flatpak build now keeps its login keys in the Secret portal and moves existing ones over from the host keyring so nobody has to log in again.
+* Sable releases its storage before iOS suspends it, even when the sync is slow to stop.
+* Room names in the space lobby stay on one line on narrow screens, with the Suggested label moved under the name.
+* Long homeserver addresses no longer stretch the sign-in card.
+* Switching accounts no longer occasionally crashes with "Cannot read properties of null".
+* The members invite button shows in every room you can invite to, and inviting someone to a direct message keeps it a direct message.
+* Long menus stay inside the window instead of adding a scrollbar to the page.
+* Signing in to a different server no longer sends you to the sign-in page of a signed-out account.
+* Room links in messages now open in Home when Home shows all rooms and you are browsing Home.
+* Scheduling a message is only offered when your homeserver supports scheduled sends (MSC4140), and no longer in encrypted rooms.
+* Setting names next to switches can be selected, the chat background title no longer opens the picture picker, the composer buttons row has a link, and the profile picker can be toggled with the other composer buttons.
+* Tables with emoji no longer show a vertical scrollbar in Firefox.
+* On Windows, system audio in a screen share now comes from the browser loopback that leaves Sable out, the same capture other Chromium apps use.
+
+## 26.11.6 (2026-11-30)
+
+### Features
+
+* Settings → About has a copy button next to the homeserver version.
+* In a call's focus view, the participant strip can be hidden so a screen share fills the space, with anyone speaking still shown over it.
+* On Android and iOS, calls can use push to talk: hold the talk button in the call to speak.
+* On Android and iOS, leaving the app while a call shows someone's video keeps that video playing in a floating window.
+* On Android and iOS, sharing your screen in a call can include the sound playing on your device, where the device supports it.
+* On Android and iOS, the camera and screen sharing quality settings are available and apply to calls.
+* A watched screen share in a call can be zoomed and panned.
+* A room's general settings can mark it as a direct message.
+* A message can be edited while it is still sending, from the hover toolbar, the context menu or a long press.
+* Emoji and emote search ignores underscores, so `neofoxbox` finds `:neofox_box:`.
+* Hold Shift while pointing at a message to show all of its actions in the hover toolbar, or turn on "Show all message actions" to always show them.
+* The message hover toolbar shows your three most recent reactions.
+* New join requests show as a dot on the members button and as a card above the member list, with approve and deny buttons. A space shows the same card in the sidebar.
+* Adds splash text to the loading screen underneath "Petting {animal}"
+* Recent reactions in the message hover toolbar grow on hover and show their name in a tooltip. A setting hides them from the toolbar.
+* The persona chosen for your account or a room is also stored as an MSC4461 default profile, so other clients that support it pick it up.
+* Report a problem now opens the issue command in the support room instead of a form that needed an account on the issue tracker.
+* Ctrl+Alt+Up and Down move to the previous or next sidebar destination: Home, Rooms, Direct messages or a space.
+* Android has a "Sync on notification" setting, off by default. When a notification arrives while Sable runs in the background, it syncs for a few seconds so the conversation is ready when you open it.
+* Sync on notification also works after Android has closed Sable.
+* The clock format and first day of the week follow the system settings by default.
+
+### Fixes
+
+* On Android, a call with video keeps playing in picture-in-picture when you leave the app.
+* On Android, sharing to Sable while it is already open in the background shows the Share to sheet instead of a black screen.
+* On iOS, the call's microphone button offers a list of microphones to pick from when the phone lists them.
+* Call media keys from devices their owner has not cross-signed are ignored.
+* A call member whose latest membership event is malformed or carries only its sticky key is treated as having left the call.
+* On Android and iOS, deafening in a call stops receiving the other people's audio instead of only silencing it, as on desktop.
+* On Android and iOS, changing echo cancellation, noise suppression, automatic gain or the microphone volume applies right away during a call, and the microphone volume setting is now shown.
+* On Android and iOS, the other people in an encrypted call keep hearing and seeing you after the call key changes, for example when someone leaves and rejoins.
+* On Android and iOS, the call highlights whoever is speaking, as on desktop.
+* On Android and iOS, a call spread over several servers reconnects to a server that drops during the call instead of losing the people on it.
+* Calls apply the same membership rules to unstable MatrixRTC events as to stable ones: a member must say it joined and its slot must be open.
+* A call participant who can't be heard because their device isn't verified is marked in the call.
+* Shift+Enter in a collapsible section's title moves to its body.
+* "Convert to group chat" is now "Convert to room", matching `/converttoroom`.
+* In the developer tools, each event type in the state, account data and push rule lists can be collapsed from its header, and the room state list starts collapsed.
+* Forum posts loaded from the server show their title instead of their text.
+* Message previews such as linked-message quotes and notification snippets no longer cut an emoji or accented letter in half before the ellipsis.
+* Deletions, reactions and edits in encrypted rooms no longer leave a stale "Encrypted message" entry in the notifications inbox.
+* On the iPhone Duo's inner screen and on tablets, the app no longer leaves empty bands at the top and bottom, and the room header stays clear of the status icons.
+* On iOS, message notifications no longer break through Focus as time sensitive. Direct messages still get through a Focus that allows their sender.
+* The header of the app installed on the iOS home screen is no longer blurred under the status bar.
+* Search results on iOS keep the matched words highlighted.
+* On iOS, sharing a link opens the share sheet for a link, with options like Safari and Reading List, instead of the one for plain text.
+* On iPad, the emoji and sticker picker opens above the composer instead of behind the keyboard.
+* Spaces in Jump to room are listed by their most recently active room instead of by name.
+* Screen shares and cameras sent with hardware H.264 encoding on Linux no longer show a black screen to viewers.
+* On narrow screens, room names in a space lobby and the unread count above the timeline no longer break one letter per line when the button next to them has a long label.
+* On narrow screens, a long button label moves under the text beside it instead of squeezing it, in the space lobby headers, the current device card, another user's device list, emote settings, the composer error, a room's parent spaces and undo toasts.
+* Notifications show the sender's avatar in group chats, and the avatar you set for someone with a nickname.
+* Custom emotes in reply previews, thread summaries, the room list and notifications appear where they were sent.
+* Custom emoji in quick reactions are centred vertically.
+* Screen share audio is sent in stereo again.
+* Copying search history from another device is fast again.
+* Settings section headings use the main text colour so they stay readable.
+* Signing in works on servers that serve Sliding Sync without advertising it, such as famedly.de, instead of stopping with "the server doesn't support Sliding Sync".
+* Per-space pronouns, names, avatars and colours in a room come from the parent space the room names, so everyone in that space sees the same ones. Adding a room to a space that isn't invite-only sets it as the room's parent when you have the rights, and removing it clears that.
+* The rules section now show the icon you set for a space on this device.
+* The New and Rules actions in a space no longer pop in late and push the room list down.
+* A picture picked for a space profile is kept and saved instead of reverting to the global one.
+* The spoiler icon doesn't overflow anymore in small images.
+* The spoiler icon doesn't stick anymore after interacting with an image.
+* Scrolling down from an old message or a long unread stretch keeps loading newer messages when a batch holds only reactions, edits or hidden events, instead of stopping until you use the jump-to-latest button.
+* A message starting with a slash that is not a Sable command, such as a bot's `/new`, is sent as typed instead of being refused.
+
 ## 26.11.5 (2026-11-27)
 
 ### Features

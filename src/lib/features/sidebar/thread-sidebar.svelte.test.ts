@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, expect, test, vi } from 'vitest';
+import type { CoreEvent } from '#src/generated/protocol';
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import { createCoreStub } from '#lib/core/__mocks__/context.js';
 import { timelineItem } from '../../../../tests/e2e/fixtures/timeline-items';
@@ -251,6 +252,303 @@ test('pinning updates optimistically without blocking other threads and rolls ba
       await expect(fail).rejects.toThrow('network error');
       expect(sidebar.hasPin(room, refA.event_id)).toBe(true);
       expect(sidebar.hasPin(room, refB.event_id)).toBe(true);
+    }
+  );
+});
+
+test('discovery asks the server once per room and follows thread replies from sync', async () => {
+  vi.useFakeTimers();
+  const now = Date.now();
+  const me = '@me:example.test';
+  const mine = {
+    ...activeThread('mine', 'My topic', now - 500),
+    thread_summary: {
+      ...activeThread('mine', 'My topic', now - 500).thread_summary,
+      latest_sender: me,
+    },
+  };
+  const other = {
+    ...activeThread('other', 'Other topic', now + 2),
+    thread_summary: {
+      ...activeThread('other', 'Other topic', now + 2).thread_summary,
+      latest_sender: me,
+    },
+  };
+  const listeners: ((event: CoreEvent) => void)[] = [];
+  const emit = (event: CoreEvent) => {
+    for (const listener of listeners) listener(event);
+  };
+  const reply = (rootId: string, sender: string, timestamp: number) => {
+    emit({ type: 'thread_reply', room_id: room, root_id: rootId, sender, timestamp });
+  };
+
+  await withSidebar(
+    (core) => {
+      core.session = { user_id: me };
+      core.subscribeEvents.mockImplementation((listener) => {
+        listeners.push(listener);
+        return () => {};
+      });
+      core.rpc.timeline.listThreads.mockResolvedValue({ roots: [mine], next_batch: null });
+    },
+    async (core, sidebar) => {
+      sidebar.discover(room, 'r1');
+      sidebar.discover(room, 'r2');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(core.rpc.timeline.listThreads).toHaveBeenCalledTimes(1);
+
+      reply('$mine:example.test', '@bob:example.test', now);
+      expect(sidebar.rows(room).map(({ id, timestamp }) => [id, timestamp])).toEqual([
+        ['$mine:example.test', now],
+      ]);
+
+      reply('$other:example.test', '@bob:example.test', now);
+      reply('$other:example.test', '@bob:example.test', now + 1);
+      await vi.advanceTimersByTimeAsync(5 * 60_000 - 1);
+      expect(core.rpc.timeline.listThreads).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(core.rpc.timeline.listThreads).toHaveBeenCalledTimes(2);
+      expect(sidebar.rows(room).map(({ id }) => id)).toEqual(['$mine:example.test']);
+
+      core.rpc.timeline.listThreads.mockResolvedValue({ roots: [mine, other], next_batch: null });
+      reply('$other:example.test', me, now + 2);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(core.rpc.timeline.listThreads).toHaveBeenCalledTimes(3);
+      expect(sidebar.rows(room).map(({ title }) => title)).toEqual(['Other topic', 'My topic']);
+    }
+  );
+});
+
+test('after a sync outage a room is checked again once it has new activity', async () => {
+  vi.useFakeTimers();
+  const listeners: ((event: CoreEvent) => void)[] = [];
+  const emit = (event: CoreEvent) => {
+    for (const listener of listeners) listener(event);
+  };
+
+  await withSidebar(
+    (core) => {
+      core.subscribeEvents.mockImplementation((listener) => {
+        listeners.push(listener);
+        return () => {};
+      });
+      core.rpc.timeline.listThreads.mockResolvedValue({ roots: [], next_batch: null });
+    },
+    async (core, sidebar) => {
+      sidebar.discover(room, 'r1');
+      await vi.advanceTimersByTimeAsync(0);
+      emit({ type: 'sync_status', state: 'offline' });
+      emit({ type: 'sync_status', state: 'live' });
+      sidebar.discover(room, 'r1');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(core.rpc.timeline.listThreads).toHaveBeenCalledTimes(1);
+
+      sidebar.discover(room, 'r2');
+      sidebar.discover(room, 'r3');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(core.rpc.timeline.listThreads).toHaveBeenCalledTimes(2);
+    }
+  );
+});
+
+test('a sync gap checks the room again at most once every five minutes', async () => {
+  vi.useFakeTimers();
+  const listeners: ((event: CoreEvent) => void)[] = [];
+  const gap = () => {
+    for (const listener of listeners) listener({ type: 'timeline_gap', room_id: room });
+  };
+
+  await withSidebar(
+    (core) => {
+      core.subscribeEvents.mockImplementation((listener) => {
+        listeners.push(listener);
+        return () => {};
+      });
+      core.rpc.timeline.listThreads.mockResolvedValue({ roots: [], next_batch: null });
+    },
+    async (core, sidebar) => {
+      sidebar.discover(room, 'r1');
+      await vi.advanceTimersByTimeAsync(0);
+      gap();
+      gap();
+      await vi.advanceTimersByTimeAsync(5 * 60_000 - 1);
+      expect(core.rpc.timeline.listThreads).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(core.rpc.timeline.listThreads).toHaveBeenCalledTimes(2);
+
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      gap();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(core.rpc.timeline.listThreads).toHaveBeenCalledTimes(3);
+    }
+  );
+});
+
+test('sync gap checks that find nothing new back off up to an hour', async () => {
+  vi.useFakeTimers();
+  const listeners: ((event: CoreEvent) => void)[] = [];
+  const gap = () => {
+    for (const listener of listeners) listener({ type: 'timeline_gap', room_id: room });
+  };
+
+  await withSidebar(
+    (core) => {
+      core.subscribeEvents.mockImplementation((listener) => {
+        listeners.push(listener);
+        return () => {};
+      });
+      core.rpc.timeline.listThreads.mockResolvedValue({ roots: [], next_batch: null });
+    },
+    async (core, sidebar) => {
+      sidebar.discover(room, 'r1');
+      await vi.advanceTimersByTimeAsync(0);
+      const checksAfter = async (minutes: number) => {
+        gap();
+        await vi.advanceTimersByTimeAsync(minutes * 60_000);
+        return core.rpc.timeline.listThreads.mock.calls.length;
+      };
+      expect(await checksAfter(5)).toBe(2);
+      expect(await checksAfter(9)).toBe(2);
+      expect(await checksAfter(1)).toBe(3);
+      expect(await checksAfter(20)).toBe(4);
+      expect(await checksAfter(40)).toBe(5);
+      expect(await checksAfter(59)).toBe(5);
+      expect(await checksAfter(1)).toBe(6);
+      expect(await checksAfter(60)).toBe(7);
+    }
+  );
+});
+
+test('a room whose thread list failed to load is checked again on its next activity', async () => {
+  vi.useFakeTimers();
+
+  await withSidebar(
+    (core) => {
+      core.rpc.timeline.listThreads
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValue({ roots: [], next_batch: null });
+    },
+    async (core, sidebar) => {
+      sidebar.discover(room, 'r1');
+      await vi.advanceTimersByTimeAsync(0);
+      sidebar.discover(room, 'r1');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(core.rpc.timeline.listThreads).toHaveBeenCalledTimes(1);
+
+      sidebar.discover(room, 'r2');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(core.rpc.timeline.listThreads).toHaveBeenCalledTimes(2);
+    }
+  );
+});
+
+test('own replies are checked once per thread and old ones are ignored', async () => {
+  vi.useFakeTimers();
+  const me = '@me:example.test';
+  const listeners: ((event: CoreEvent) => void)[] = [];
+  const reply = (rootId: string, timestamp: number) => {
+    for (const listener of listeners) {
+      listener({ type: 'thread_reply', room_id: room, root_id: rootId, sender: me, timestamp });
+    }
+  };
+
+  await withSidebar(
+    (core) => {
+      core.session = { user_id: me };
+      core.subscribeEvents.mockImplementation((listener) => {
+        listeners.push(listener);
+        return () => {};
+      });
+      core.rpc.timeline.listThreads.mockResolvedValue({ roots: [], next_batch: null });
+    },
+    async (core, sidebar) => {
+      sidebar.discover(room, 'r1');
+      await vi.advanceTimersByTimeAsync(0);
+
+      reply('$old:example.test', Date.now() - THREAD_ACTIVITY_WINDOW - 1);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(core.rpc.timeline.listThreads).toHaveBeenCalledTimes(1);
+      expect(sidebar.rows(room)).toEqual([]);
+
+      reply('$new:example.test', Date.now());
+      await vi.advanceTimersByTimeAsync(0);
+      reply('$new:example.test', Date.now());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(core.rpc.timeline.listThreads).toHaveBeenCalledTimes(2);
+    }
+  );
+});
+
+test('after an outage a room is checked again only for activity newer than it has seen', async () => {
+  vi.useFakeTimers();
+  const listeners: ((event: CoreEvent) => void)[] = [];
+
+  await withSidebar(
+    (core) => {
+      core.subscribeEvents.mockImplementation((listener) => {
+        listeners.push(listener);
+        return () => {};
+      });
+      core.rpc.timeline.listThreads.mockResolvedValue({ roots: [], next_batch: null });
+    },
+    async (core, sidebar) => {
+      sidebar.discover(room, 'r1');
+      await vi.advanceTimersByTimeAsync(0);
+      sidebar.discover(room, 'r2');
+      for (const listener of listeners) listener({ type: 'sync_status', state: 'offline' });
+      sidebar.discover(room, 'r2');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(core.rpc.timeline.listThreads).toHaveBeenCalledTimes(1);
+
+      sidebar.discover(room, 'r3');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(core.rpc.timeline.listThreads).toHaveBeenCalledTimes(2);
+    }
+  );
+});
+
+test('a quiet room whose thread list failed to load is tried again after five minutes', async () => {
+  vi.useFakeTimers();
+
+  await withSidebar(
+    (core) => {
+      core.rpc.timeline.listThreads
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValue({ roots: [], next_batch: null });
+    },
+    async (core, sidebar) => {
+      sidebar.discover(room, 'r1');
+      await vi.advanceTimersByTimeAsync(5 * 60_000 - 1);
+      expect(core.rpc.timeline.listThreads).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(core.rpc.timeline.listThreads).toHaveBeenCalledTimes(2);
+    }
+  );
+});
+
+test('a sync gap no room is named for marks every room for a check on its next activity', async () => {
+  vi.useFakeTimers();
+  const listeners: ((event: CoreEvent) => void)[] = [];
+
+  await withSidebar(
+    (core) => {
+      core.subscribeEvents.mockImplementation((listener) => {
+        listeners.push(listener);
+        return () => {};
+      });
+      core.rpc.timeline.listThreads.mockResolvedValue({ roots: [], next_batch: null });
+    },
+    async (core, sidebar) => {
+      sidebar.discover(room, 'r1');
+      await vi.advanceTimersByTimeAsync(0);
+      for (const listener of listeners) listener({ type: 'timeline_gap', room_id: null });
+      sidebar.discover(room, 'r1');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(core.rpc.timeline.listThreads).toHaveBeenCalledTimes(1);
+      sidebar.discover(room, 'r2');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(core.rpc.timeline.listThreads).toHaveBeenCalledTimes(2);
     }
   );
 });

@@ -10,6 +10,7 @@
     value?: string;
     disabled?: boolean;
     readonly?: boolean;
+    required?: boolean;
     invalid?: boolean;
     describedBy?: string;
     autocomplete?: HTMLInputAttributes['autocomplete'];
@@ -22,6 +23,7 @@
     value = $bindable(''),
     disabled = false,
     readonly = false,
+    required = true,
     invalid = false,
     describedBy,
     autocomplete = 'current-password',
@@ -36,7 +38,7 @@
     type={showPassword ? 'text' : 'password'}
     bind:value
     {autocomplete}
-    required
+    {required}
     {disabled}
     {readonly}
     aria-invalid={invalid}

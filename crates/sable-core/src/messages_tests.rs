@@ -2329,3 +2329,18 @@ async fn a_thread_timeline_is_already_at_its_end_going_forward() {
         })
     ));
 }
+
+#[test]
+fn an_edit_keeps_the_preview_opt_out_but_not_stale_bundled_previews() {
+    let bundle = json!([{ "matrix:matched_url": "https://old.example" }]);
+    let kept = super::preview_keys(&json!({
+        "type": "m.room.message",
+        "content": {
+            "body": "https://old.example",
+            super::BUNDLED_LINK_PREVIEWS: bundle,
+            super::LEGACY_BUNDLED_LINK_PREVIEWS: json!([]),
+        },
+    }));
+    assert!(!kept.contains_key(super::BUNDLED_LINK_PREVIEWS));
+    assert_eq!(kept[super::LEGACY_BUNDLED_LINK_PREVIEWS], json!([]));
+}

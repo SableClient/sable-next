@@ -120,6 +120,7 @@
     onPin: onPin ? () => onPin(thread.eventId) : undefined,
     pinned,
     onDelete: canDelete ? () => (deleteOpen = true) : undefined,
+    deleteLabel: 'forum.deleteThread',
   });
   const openMessageMenu = useMessageMenu();
   const rowPress = new LongPress({
@@ -256,9 +257,10 @@
 
 <DeleteMessageDialog
   bind:open={deleteOpen}
-  preview={thread.preview}
   title={i18n.t('forum.deleteThreadTitle')}
-  description={i18n.t('forum.deleteThreadExplain')}
+  description={thread.title
+    ? i18n.t('forum.deleteNamedThreadExplain', { title: thread.title })
+    : i18n.t('forum.deleteThreadExplain')}
   confirmLabel={i18n.t('forum.deleteThread')}
   onConfirm={(reason) => onDelete(thread.eventId, reason)}
 />

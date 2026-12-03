@@ -45,9 +45,17 @@ const THEME_STYLE_ID = 'sable-custom-theme';
 const TWEAK_STYLE_ID = 'sable-custom-tweaks';
 const QUICK_CSS_STYLE_ID = 'sable-quick-css';
 
+let customThemed = false;
+let deploymentThemed = false;
+
+function syncRemoteThemeClass(): void {
+  document.body.classList.toggle('remote-theme', customThemed || deploymentThemed);
+}
+
 export function applyCustomTheme(css: string | undefined): void {
   const existing = document.getElementById(THEME_STYLE_ID);
-  document.body.classList.toggle('remote-theme', css !== undefined);
+  customThemed = css !== undefined;
+  syncRemoteThemeClass();
   if (!css) {
     existing?.remove();
     return;
@@ -63,6 +71,8 @@ export function applyCustomTheme(css: string | undefined): void {
 }
 
 export function applyDeploymentTheme(css: string): void {
+  deploymentThemed = css !== '';
+  syncRemoteThemeClass();
   if (!css) {
     document.getElementById(DEPLOYMENT_STYLE_ID)?.remove();
     return;

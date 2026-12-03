@@ -530,14 +530,24 @@
               {onMatrixLink}
             />
             <!-- After the body, where the edit happened. -->
-            {#if item.content.edited}
+            {#if item.content.edited && row.actions.onEditHistory && !row.selecting}
+              <button
+                class="edited edited-action"
+                type="button"
+                aria-label={i18n.t('timeline.editHistory')}
+                onclick={row.actions.onEditHistory}>{i18n.t('timeline.edited')}</button
+              >
+            {:else if item.content.edited}
               <span class="edited">{i18n.t('timeline.edited')}</span>
             {/if}
             {@render inlineReceiptSlot()}
           </div>
         {:else if item.content.kind === 'redacted'}
           <div
-            class={{ 'content-bubble': layout === 'bubble', 'has-receipts': inlineReceipts }}
+            class={[
+              'redacted-row',
+              { 'content-bubble': layout === 'bubble', 'has-receipts': inlineReceipts },
+            ]}
             style:--receipt-reserve={inlineReceipts ? `${String(receiptWidth)}px` : undefined}
             {@attach inlineReceipts ? receiptReserve : undefined}
           >
@@ -986,6 +996,17 @@
     inset-inline-end: calc(var(--space-200) + var(--font-size-body));
   }
 
+  .redacted-row {
+    align-items: center;
+    column-gap: var(--space-200);
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .redacted-row > :global(.revealed) {
+    flex-basis: 100%;
+  }
+
   .receipt-space {
     display: inline-block;
     inline-size: var(--receipt-reserve);
@@ -1101,7 +1122,8 @@
     flex-shrink: 0;
   }
 
-  .message-time-action {
+  .message-time-action,
+  .edited-action {
     background: none;
     border: 0;
     cursor: pointer;
@@ -1111,8 +1133,15 @@
     white-space: nowrap;
   }
 
-  .message-time-action:hover {
+  .message-time-action:hover,
+  .edited-action:hover {
     text-decoration: underline;
+  }
+
+  @media (pointer: coarse) {
+    .edited-action {
+      pointer-events: none;
+    }
   }
 
   .edited {

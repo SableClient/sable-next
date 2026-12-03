@@ -37,6 +37,8 @@ domain! {
     integration_manager_terms,
     accept_integration_manager_terms,
     known_rooms,
+    network_proxy,
+    set_network_proxy,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -559,4 +561,143 @@ mod tests {
         assert_eq!(federation_host("[::1]", None), "[::1]:8448");
         assert_eq!(federation_host("[::1]:8008", None), "[::1]:8008");
     }
+}
+
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type))]
+pub struct SavedProxyView {
+    pub kind: ProxyKind,
+    pub host: String,
+    pub port: u16,
+    pub username: String,
+    pub has_password: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type))]
+pub struct NetworkProxyView {
+    pub saved: Option<SavedProxyView>,
+    /// A saved proxy this device can no longer open, so every connection is blocked.
+    pub unreadable: bool,
+    /// Changed while signed in: the signed-in account keeps the old proxy until the app restarts.
+    pub restart_needed: bool,
+}
+
+#[cfg(target_family = "wasm")]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum ProxyKind {
+    Http,
+    Socks5,
+}
+
+#[cfg(not(target_family = "wasm"))]
+use crate::network_proxy::ProxyKind;
+
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+pub struct NetworkProxyParams {}
+
+impl Handler for NetworkProxyParams {
+    type Ok = NetworkProxyView;
+
+    fn run(self, core: &Arc<Core>) -> impl Future<Output = Result<NetworkProxyView, RpcError>> {
+        std::future::ready(network_proxy(core))
+    }
+}
+
+#[cfg(target_family = "wasm")]
+fn network_proxy(_core: &Core) -> Result<NetworkProxyView, RpcError> {
+    Err(crate::protocol::RpcCode::Unsupported.into())
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn network_proxy(core: &Core) -> Result<NetworkProxyView, RpcError> {
+    if !crate::network_proxy::installed() {
+        return Err(crate::protocol::RpcCode::Unsupported.into());
+    }
+    let saved = crate::network_proxy::load(std::path::Path::new(&core.store_id));
+    Ok(NetworkProxyView {
+        unreadable: saved.is_err(),
+        saved: saved.ok().flatten().map(|settings| SavedProxyView {
+            kind: settings.kind,
+            host: settings.host,
+            port: settings.port,
+            username: settings.username,
+            has_password: !settings.password.is_empty(),
+        }),
+        restart_needed: crate::network_proxy::restart_needed(),
+    })
+}
+
+/// `password` left out keeps the saved one.
+#[derive(Deserialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type))]
+pub struct ProxyInput {
+    pub kind: ProxyKind,
+    pub host: String,
+    pub port: u16,
+    #[serde(default)]
+    pub username: String,
+    pub password: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+pub struct SetNetworkProxyParams {
+    pub proxy: Option<ProxyInput>,
+}
+
+impl Handler for SetNetworkProxyParams {
+    type Ok = ();
+
+    fn run(self, core: &Arc<Core>) -> impl Future<Output = Result<(), RpcError>> {
+        std::future::ready(set_network_proxy(core, self.proxy))
+    }
+}
+
+#[cfg(target_family = "wasm")]
+fn set_network_proxy(_core: &Arc<Core>, _proxy: Option<ProxyInput>) -> Result<(), RpcError> {
+    Err(crate::protocol::RpcCode::Unsupported.into())
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn set_network_proxy(core: &Arc<Core>, proxy: Option<ProxyInput>) -> Result<(), RpcError> {
+    use crate::network_proxy::ProxySettings;
+    use crate::protocol::RpcCode;
+
+    if !crate::network_proxy::installed() {
+        return Err(RpcCode::Unsupported.into());
+    }
+    let data_dir = std::path::Path::new(&core.store_id);
+    let settings = match proxy {
+        None => None,
+        Some(input) => {
+            let host = input.host.trim().trim_start_matches('[').trim_end_matches(']');
+            if host.is_empty() || input.port == 0 {
+                return Err(RpcCode::InvalidUrl.into());
+            }
+            let password = input.password.unwrap_or_else(|| {
+                crate::network_proxy::load(data_dir)
+                    .ok()
+                    .flatten()
+                    .map(|saved| saved.password)
+                    .unwrap_or_default()
+            });
+            let settings = ProxySettings {
+                kind: input.kind,
+                host: host.to_owned(),
+                port: input.port,
+                username: input.username,
+                password,
+            };
+            if settings.url().is_err() {
+                return Err(RpcCode::InvalidUrl.into());
+            }
+            Some(settings)
+        }
+    };
+    crate::network_proxy::update(data_dir, settings, core.signed_in().is_ok())
+        .or_failed(core, "save proxy")
 }

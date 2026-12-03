@@ -54,4 +54,17 @@ describe('listCallDevices', () => {
 
     expect((await listCallDevices()).denied).toBe(true);
   });
+
+  it('settles as denied when enumeration never answers', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('navigator', {
+      mediaDevices: { enumerateDevices: () => new Promise<MediaDeviceInfo[]>(() => {}) },
+    });
+
+    const result = listCallDevices();
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect(await result).toEqual({ devices: [], denied: true });
+    vi.useRealTimers();
+  });
 });

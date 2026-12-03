@@ -116,6 +116,7 @@
   }
 
   :global(.dialog-backdrop-drawer) {
+    background: none;
     border: 0;
   }
 
@@ -123,7 +124,8 @@
     border: 0;
     inset-block: var(--safe-top) var(--safe-bottom);
     inset-inline: auto var(--safe-inline-end);
-    max-width: min(22rem, 85%);
+
+    /* max-width: min(22rem, 85%); */
     padding: 0;
     width: 100%;
   }
@@ -270,13 +272,14 @@
 
   @keyframes drawer-in {
     from {
-      filter: blur(var(--blur-small));
+      opacity: 0;
       transform: translateX(calc(var(--space-400) * var(--inline-sign)));
     }
   }
 
   @keyframes drawer-out {
     to {
+      opacity: 0;
       transform: translateX(calc(var(--space-400) * var(--inline-sign)));
     }
   }

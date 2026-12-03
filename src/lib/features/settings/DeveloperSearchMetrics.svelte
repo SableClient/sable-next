@@ -20,6 +20,7 @@
     }
 
     let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = async (): Promise<void> => {
       try {
         const next = await core.rpc.search.metrics();
@@ -27,15 +28,16 @@
         metrics = next;
         unavailable = false;
       } catch {
-        if (active) unavailable = true;
+        if (!active) return;
+        unavailable = true;
       }
+      timer = setTimeout(() => void refresh(), REFRESH_MS);
     };
 
     void refresh();
-    const timer = setInterval(() => void refresh(), REFRESH_MS);
     return () => {
       active = false;
-      clearInterval(timer);
+      clearTimeout(timer);
     };
   });
 

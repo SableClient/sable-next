@@ -161,6 +161,7 @@ export class CallSession {
   #grant: CallGrant | undefined;
   #session: number | undefined;
   #screenSharing = false;
+  #othersSharing: readonly string[] | null = null;
   #lease: CallOwnerLease | undefined;
   #unsubscribe: (() => void) | undefined;
   #unsubscribeTransport: (() => void) | undefined;
@@ -408,6 +409,7 @@ export class CallSession {
       });
       this.#unsubscribeTransport = transport.subscribe((state) => {
         this.transport = state;
+        this.#cueOthersSharing(state);
         const sharing = state.connection === 'connected' && state.screenShareEnabled;
         if (sharing !== this.#screenSharing && this.#session !== undefined) {
           this.#screenSharing = sharing;
@@ -894,6 +896,23 @@ export class CallSession {
     });
   }
 
+  /** Shares already running when the call connects stay silent. */
+  #cueOthersSharing(state: CallTransportState): void {
+    const sharing =
+      state.connection === 'connected'
+        ? state.participants
+            .filter((participant) => participant.screenShare?.muted === false)
+            .map((participant) => participant.identity)
+        : null;
+    const before = this.#othersSharing;
+    if (sharing && before) {
+      if (sharing.some((identity) => !before.includes(identity))) this.#cue('screenshare_start');
+      else if (before.some((identity) => !sharing.includes(identity)))
+        this.#cue('screenshare_stop');
+    }
+    this.#othersSharing = sharing;
+  }
+
   #cue(name: Parameters<typeof playSound>[0]): void {
     void playSound(name).catch((error: unknown) => {
       console.warn('[sable call] sound not played', name, error);
@@ -954,6 +973,7 @@ export class CallSession {
     this.choosingScreenAudio = false;
     this.#session = undefined;
     this.#screenSharing = false;
+    this.#othersSharing = null;
     this.#buffer = [];
     this.#pendingKeys = [];
     this.#ownKeyPending = false;

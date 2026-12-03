@@ -123,8 +123,10 @@ impl ColdArgs {
         device_id: &JString<'_>,
         room_id: &JString<'_>,
     ) -> Self {
+        let data_dir = store_dir.to_string();
+        sable_core::network_proxy::install(Path::new(&data_dir));
         Self {
-            data_dir: store_dir.to_string(),
+            data_dir,
             user_id: user_id.to_string(),
             device_id: device_id.to_string(),
             room_id: room_id.to_string(),
@@ -471,6 +473,7 @@ pub(crate) extern "system" fn Java_moe_sable_push_PushPayloadDecryptor_nativeMai
 ) -> JString<'frame> {
     let result = unowned_env.with_env(|env: &mut Env<'frame>| -> Result<_, jni::errors::Error> {
         let root = std::path::PathBuf::from(store_dir.to_string());
+        sable_core::network_proxy::install(&root);
         let success = serde_json::from_str(&operation.to_string())
             .ok()
             .and_then(|operation| {

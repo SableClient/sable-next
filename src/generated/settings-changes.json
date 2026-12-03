@@ -1,28 +1,14 @@
 {
   "upcoming": {
     "added": [
-      "clockFormat",
-      "weekStartDay",
-      "syncOnPush",
-      "expandedMessageActions",
-      "messageActionReactions"
+      "inputMode",
+      "compactEmbeds"
     ],
     "changed": []
   },
-  "v26.11.5": {
+  "v26.12.0": {
     "added": [
-      "deploymentTheme",
-      "saturation",
-      "showEncryptionStatusIcon",
-      "matrixLinkSelector",
-      "matrixLinkCustom",
-      "showActiveThreadsInSidebar"
-    ],
-    "changed": []
-  },
-  "v26.11.4": {
-    "added": [
-      "hideSentBeforeJoined"
+      "botCommands"
     ],
     "changed": []
   }

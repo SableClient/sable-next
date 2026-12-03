@@ -45,7 +45,8 @@ vi.mock('#lib/platform/overlay-back.svelte.js', async (original) => ({
 import { goto } from '#lib/test-support/app-navigation.js';
 
 const toastError = vi.hoisted(() => vi.fn());
-vi.mock('#lib/ui/toasts.svelte.js', () => ({ toasts: { error: toastError } }));
+const toastInfo = vi.hoisted(() => vi.fn());
+vi.mock('#lib/ui/toasts.svelte.js', () => ({ toasts: { error: toastError, info: toastInfo } }));
 
 const roomList = vi.hoisted(() => ({ rooms: [] as unknown[] }));
 vi.mock('#lib/rooms/room-list.svelte.js', async () => ({
@@ -163,6 +164,16 @@ async function press(element: Element | null | undefined): Promise<void> {
 
 async function chooseAction(name: string): Promise<void> {
   await user.click(screen.getByRole('button', { name: 'More actions' }));
+  await user.click(await screen.findByRole('menuitem', { name: new RegExp(name) }));
+}
+
+async function openModerate(): Promise<void> {
+  await user.click(screen.getByRole('button', { name: 'More actions' }));
+  await user.click(await screen.findByRole('menuitem', { name: /Moderate/ }));
+}
+
+async function chooseModeration(name: string): Promise<void> {
+  await openModerate();
   await user.click(await screen.findByRole('menuitem', { name: new RegExp(name) }));
 }
 
@@ -655,7 +666,7 @@ test('collects an optional reason before kicking a member', async () => {
   });
   await tick();
 
-  await chooseAction('Remove from room');
+  await chooseModeration('Remove from room');
 
   const dialog = await screen.findByRole('dialog');
   await user.type(
@@ -712,7 +723,7 @@ test('sends no reason when the moderation reason is left blank', async () => {
   });
   await tick();
 
-  await chooseAction('Ban from room');
+  await chooseModeration('Ban from room');
 
   const dialog = await screen.findByRole('dialog');
   await user.click(within(dialog).getByRole('button', { name: 'Ban from room' }));
@@ -765,7 +776,7 @@ test("a ban can also delete the member's messages", async () => {
   });
   await tick();
 
-  await chooseAction('Ban from room');
+  await chooseModeration('Ban from room');
 
   const dialog = await screen.findByRole('dialog');
   await user.click(within(dialog).getByRole('switch', { name: 'Also delete their messages' }));
@@ -852,7 +863,7 @@ test('offers to remove a user whose pending invite is loaded from the room', asy
     },
   });
 
-  await user.click(screen.getByRole('button', { name: 'More actions' }));
+  await openModerate();
 
   expect(await screen.findByRole('menuitem', { name: /Remove from room/ })).toBeInTheDocument();
   expect(core.rpc.members.list).toHaveBeenCalledWith({
@@ -915,7 +926,7 @@ test('shows a permission message when the kick is refused', async () => {
   });
   await tick();
 
-  await chooseAction('Remove from room');
+  await chooseModeration('Remove from room');
 
   const dialog = await screen.findByRole('dialog');
   await user.click(within(dialog).getByRole('button', { name: 'Remove from room' }));
@@ -963,7 +974,7 @@ test('shows a generic message when the kick fails for another reason', async () 
   });
   await tick();
 
-  await chooseAction('Remove from room');
+  await chooseModeration('Remove from room');
 
   const dialog = await screen.findByRole('dialog');
   await user.click(within(dialog).getByRole('button', { name: 'Remove from room' }));
@@ -1154,6 +1165,47 @@ test('asks before giving someone a role equal to your own', async () => {
   });
 });
 
+test('offers Block only once relations say whether the user is already blocked', async () => {
+  let resolve: (value: { mutual_rooms: MutualRoomView[]; ignored: boolean }) => void = () => {};
+  core.userRelations.mockReturnValueOnce(
+    new Promise((done) => {
+      resolve = done;
+    })
+  );
+  render(MentionProfileCard, {
+    props: {
+      userId: '@alice:example.org',
+      roomId: '!room:example.org',
+      member: null,
+      profile: emptyProfile,
+    },
+  });
+  await user.click(screen.getByRole('button', { name: 'More actions' }));
+
+  expect(screen.queryByRole('menuitem', { name: /Block user/ })).toBeNull();
+
+  resolve({ mutual_rooms: [], ignored: true });
+
+  expect(await screen.findByRole('menuitem', { name: /Unblock user/ })).toBeInTheDocument();
+});
+
+test('offers a retry when mutual rooms fail to load', async () => {
+  core.userRelations.mockRejectedValueOnce(new Error('offline'));
+  render(MentionProfileCard, {
+    props: {
+      userId: '@alice:example.org',
+      roomId: '!room:example.org',
+      member: null,
+      profile: emptyProfile,
+    },
+  });
+
+  await user.click(await screen.findByRole('button', { name: 'Retry mutual rooms' }));
+
+  expect(await screen.findByText('No mutual rooms')).toBeInTheDocument();
+  expect(core.userRelations).toHaveBeenCalledTimes(2);
+});
+
 test('lists mutual rooms in a menu of their own, with direct messages last', async () => {
   core.userRelations.mockResolvedValueOnce({
     mutual_rooms: [
@@ -1256,7 +1308,7 @@ describe('invite and unban follow the membership', () => {
       },
     });
     await tick();
-    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    await openModerate();
   };
 
   test('offers Unban, and not Invite or Ban, for a banned member', async () => {

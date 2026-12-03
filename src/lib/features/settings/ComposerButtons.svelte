@@ -12,20 +12,30 @@
   import '#lib/ui/primitives/form-control.css';
   import '#lib/ui/primitives/settings-row.css';
 
-  const chips = (findCategory('composer')?.items ?? []).filter(
+  const chips = [
+    ...(findCategory('composer')?.items ?? []),
+    ...(findCategory('personas')?.items ?? []),
+  ].filter(
     (setting): setting is BooleanSetting =>
-      setting.section === 'composer-buttons' && setting.type === 'boolean'
+      (setting.section === 'composer-buttons' || setting.key === 'personaPicker') &&
+      setting.type === 'boolean'
   );
   const anchor = settingFocusId('composerSeparatorCount');
   const separatorCount = $derived(composerSeparatorCount(preferences.composerButtonOrder));
 </script>
 
 <ul class="settings-rows">
-  <SettingsRow title={i18n.t('settings.groups.buttons')} wide>
+  <SettingsRow
+    id="composer-button-chips"
+    data-settings-focus="composer-button-chips"
+    title={i18n.t('settings.groups.buttons')}
+    wide
+  >
     <div class="chip-wrap" role="group" aria-label={i18n.t('settings.groups.buttons')}>
       {#each chips as chip (chip.key)}
         {@const on = preferences[chip.key]}
-        {@const chipAnchor = settingFocusId(chip.key)}
+        {@const chipAnchor =
+          chip.section === 'composer-buttons' ? settingFocusId(chip.key) : undefined}
         <Pill
           onclick={() => setPreference(chip.key, !preferences[chip.key])}
           id={chipAnchor}

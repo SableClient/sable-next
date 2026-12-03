@@ -13,6 +13,7 @@
   import Alert from '#lib/ui/primitives/Alert.svelte';
   import AppPageShell from '#lib/ui/primitives/AppPageShell.svelte';
   import Button from '#lib/ui/primitives/Button.svelte';
+  import SearchField from '#lib/ui/primitives/SearchField.svelte';
   import SettingsRow from '#lib/ui/primitives/SettingsRow.svelte';
   import SettingsSection from '#lib/ui/primitives/SettingsSection.svelte';
   import Spinner from '#lib/ui/primitives/Spinner.svelte';
@@ -22,7 +23,7 @@
   import SettingsCategorySections from '#lib/features/settings/SettingsCategorySections.svelte';
 
   import ImagePackEditor from './ImagePackEditor.svelte';
-  import { packDraft } from './pack-content.js';
+  import { matchingPacks, packDraft } from './pack-content.js';
   import { exportPacks } from './pack-transfer.js';
   import PersonalPackSettings from './PersonalPackSettings.svelte';
   import { packAddressEqual, packAddressKey, type PackAddress } from './pack-address.js';
@@ -84,6 +85,15 @@
         return grouped;
       }, {})
     ).sort(([left], [right]) => roomList.labelFor(left).localeCompare(roomList.labelFor(right)))
+  );
+  let query = $state('');
+  let shownRooms = $derived(
+    byRoom
+      .map(
+        ([roomId, roomsPacks]) =>
+          [roomId, roomsPacks, matchingPacks(roomsPacks, roomList.labelFor(roomId), query)] as const
+      )
+      .filter(([, , shown]) => shown.length > 0)
   );
 
   $effect(() => {
@@ -207,7 +217,13 @@
         {:else if byRoom.length === 0}
           <p class="status settings-form">{i18n.t('emotes.noRoomPacks')}</p>
         {:else}
-          {#each byRoom as [roomId, roomsPacks] (roomId)}
+          <div class="settings-form">
+            <SearchField bind:value={query} label={i18n.t('emotes.searchPacks')} />
+          </div>
+          {#if shownRooms.length === 0}
+            <p class="status settings-form">{i18n.t('emotes.noPackMatches')}</p>
+          {/if}
+          {#each shownRooms as [roomId, roomsPacks, shownPacks] (roomId)}
             <div class="room-group">
               <div class="room-heading">
                 <span>{roomList.labelFor(roomId)}</span>
@@ -235,7 +251,7 @@
                 </div>
               </div>
               <ul class="settings-rows">
-                {#each roomsPacks as pack (pack.id)}
+                {#each shownPacks as pack (pack.id)}
                   <SettingsRow
                     title={pack.name ?? pack.id}
                     description={i18n.t('emotes.imageCount', { count: pack.images.length })}
@@ -304,14 +320,21 @@
     align-items: center;
     color: var(--surface-var-on-container);
     display: flex;
+    flex-wrap: wrap;
     font-size: var(--font-size-small);
     gap: var(--space-200);
     justify-content: space-between;
     padding: var(--space-200) var(--space-400) 0;
   }
 
+  .room-heading > span {
+    flex: 1 1 10rem;
+    min-width: 0;
+  }
+
   .room-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-200);
   }
 

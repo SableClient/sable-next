@@ -221,7 +221,7 @@ test('badges a message with its own readers, and only in that placement', async 
 test('a deleted message keeps its receipts on the tombstone line', async () => {
   const deleted = withRowFields({
     ...item(false),
-    content: { kind: 'redacted', reason: null, redacted_by: null } as const,
+    content: { kind: 'redacted', reason: null, redacted_by: null, pruned: false } as const,
     read_by: ['@bob:example.org'],
   });
   render(TimelineItemHarness, {
@@ -566,11 +566,9 @@ test.each(['connected', 'compact', 'expanded'] as const)(
     const name = document.querySelector<HTMLElement>('.reply-preview .reply-name');
     expect(name?.style.getPropertyValue('--name-color-on-light')).toBe('#2244aa');
     expect(name?.style.getPropertyValue('--name-color-on-dark')).toBe('#88aaff');
-    expect(core.userProfile).toHaveBeenCalledWith(
-      '@bob:example.org',
-      false,
-      expect.any(AbortSignal)
-    );
+    expect(core.userProfile).toHaveBeenCalledWith('@bob:example.org', false, {
+      signal: expect.any(AbortSignal) as AbortSignal,
+    });
   }
 );
 
@@ -581,7 +579,7 @@ test('a deleted message keeps its sender, its time and its menu', async () => {
       item: {
         item: withRowFields({
           ...item(false),
-          content: { kind: 'redacted', reason: null, redacted_by: null },
+          content: { kind: 'redacted', reason: null, redacted_by: null, pruned: false },
         }),
         collapsed: false,
         roomId: '!room:example.org',
@@ -604,7 +602,7 @@ test('a deleted message keeps its sender, its time and its menu', async () => {
 test('a moderator sees revealed content under the tombstone until it is hidden', async () => {
   const deleted = withRowFields({
     ...item(false),
-    content: { kind: 'redacted', reason: null, redacted_by: null },
+    content: { kind: 'redacted', reason: null, redacted_by: null, pruned: false },
     shared_by: null,
     redacted_on_ban: true,
   });
@@ -642,7 +640,7 @@ test('a moderator sees revealed content under the tombstone until it is hidden',
 test('a deleted message that cannot be shown says why next to its toggle', async () => {
   const deleted = withRowFields({
     ...item(false),
-    content: { kind: 'redacted', reason: null, redacted_by: null },
+    content: { kind: 'redacted', reason: null, redacted_by: null, pruned: false },
     shared_by: null,
     redacted_on_ban: true,
   });

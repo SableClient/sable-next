@@ -9,7 +9,7 @@ import { parseThemeFile, safeRadius, safeSwatch } from '#lib/settings/theme-file
 const PALETTE_TOKEN =
   /^--(?:(?:bg|surface|surface-var|primary|sec|success|warn|crit)-(?:on-)?(?:main|container)(?:-hover|-active|-line)?|focus-ring|shadow-color|overlay)$/;
 const RADIUS_TOKEN = /^--radius(?:-inner)?$/;
-const ROOT_SELECTORS = new Set([':root', 'html', 'body']);
+const ROOT_SELECTORS = new Set([':root', 'html', 'body', 'body.remote-theme']);
 
 function rootRules(rules: CSSRuleList): CSSStyleRule[] {
   return Array.from(rules).flatMap((rule) => {

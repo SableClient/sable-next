@@ -17,13 +17,7 @@ import type {
   Rpc,
 } from '#src/generated/protocol';
 
-import {
-  parseSlash,
-  runSlash,
-  slashCommandNames,
-  SlashError,
-  type SlashContext,
-} from './slash-commands';
+import { parseSlash, runSlash, slashCommandNames, type SlashContext } from './slash-commands';
 
 import { testPersona } from '#lib/personas/persona.ts';
 import { preferences } from '#lib/settings/preferences.svelte.js';
@@ -185,11 +179,11 @@ test('the command name is matched without regard to case', () => {
   expect(parsed).toMatchObject({ kind: 'command', name: 'me' });
 });
 
-test('an unknown command is reported rather than sent', async () => {
-  await expect(runSlash('/nope', context(fakeCommands()))).rejects.toThrow(SlashError);
-  await expect(runSlash('/nope', context(fakeCommands()))).rejects.toMatchObject({
-    key: 'composer.slashUnknown',
-    values: { name: 'nope' },
+test('an unknown command is sent as typed', async () => {
+  await expect(runSlash('/new', context(fakeCommands()))).resolves.toEqual({
+    kind: 'message',
+    body: '/new',
+    msgtype: 'text',
   });
 });
 
@@ -1006,8 +1000,10 @@ test('/colour rejects anything that is not a hex colour', async () => {
 test.each(['font', 'sfont'])('/%s is no longer supported', async (name) => {
   const rpc = fakeRpc();
 
-  await expect(runSlash(`/${name} Georgia`, context(fakeCommands(), rpc))).rejects.toMatchObject({
-    key: 'composer.slashUnknown',
+  await expect(runSlash(`/${name} Georgia`, context(fakeCommands(), rpc))).resolves.toEqual({
+    kind: 'message',
+    body: `/${name} Georgia`,
+    msgtype: 'text',
   });
   expect(rpc.room_state.sendEvent).not.toHaveBeenCalled();
 });

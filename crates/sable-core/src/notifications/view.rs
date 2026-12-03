@@ -23,7 +23,7 @@ pub async fn fetch_push_event(
     event_id: &EventId,
 ) -> PushFetchView {
     let setup = NotificationProcessSetup::SingleProcess { sync_service };
-    fetch_push_event_with(client, setup, room_id, event_id).await
+    fetch_push_event_with(client, setup, room_id, event_id, &|_| {}).await
 }
 
 pub(super) async fn fetch_push_event_with(
@@ -31,10 +31,13 @@ pub(super) async fn fetch_push_event_with(
     setup: NotificationProcessSetup,
     room_id: &RoomId,
     event_id: &EventId,
+    mark: &(dyn Fn(&'static str) + Sync),
 ) -> PushFetchView {
+    mark("fetch_client");
     let Ok(notifications) = NotificationClient::new(client.clone(), setup).await else {
         return PushFetchView::Unavailable;
     };
+    mark("fetch_context");
     match related_notification(&notifications, client, room_id, event_id).await {
         Ok(NotificationStatus::Event(item))
             if item
@@ -80,6 +83,7 @@ pub(super) async fn fetch_push_event_with(
                 apply_direct_name(&room, &mut event.room_name, is_direct).await;
             }
             if event.sender_display_name.is_none() {
+                mark("fetch_sender");
                 event.sender_display_name = Some(sender_name(client, room_id, &event.sender).await);
             }
             PushFetchView::Event {
@@ -390,7 +394,7 @@ fn view(
 pub(super) fn is_rtc_invite(event: &serde_json::Value) -> bool {
     matches!(
         event["type"].as_str(),
-        Some("m.rtc.invite" | "m.rtc.notification" | "org.matrix.msc4075.rtc.notification")
+        Some("m.rtc.invite" | "org.matrix.msc4075.rtc.notification")
     )
 }
 

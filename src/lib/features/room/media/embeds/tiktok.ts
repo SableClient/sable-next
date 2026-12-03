@@ -61,13 +61,8 @@ async function fetchShortLink(href: string): Promise<TiktokPost | null> {
   if (service === null) return null;
   const response = await fetch(embedServiceUrl(service, 'embed/tiktok', { url: href }));
   if (!response.ok) return null;
-  const body = (await response.json()) as { html?: unknown; author_url?: unknown };
-  if (typeof body.html !== 'string') return null;
-  const id = /data-video-id="(\d+)"/.exec(body.html)?.[1];
-  if (!id || !POST_ID.test(id)) return null;
-  const handle =
-    typeof body.author_url === 'string' ? (body.author_url.split('/').pop() ?? '') : '';
-  return { id, author: HANDLE.test(handle) ? handle : null };
+  const body = (await response.json()) as { url?: unknown };
+  return typeof body.url === 'string' ? parseTiktokLink(body.url) : null;
 }
 
 export function resolveTiktokShortLink(href: string): Promise<TiktokPost | null> {

@@ -10,7 +10,7 @@ vi.mock('#lib/core/context.js');
 const rooms: RoomListItemView[] = [];
 vi.mock('#lib/rooms/room-list.svelte.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('#lib/rooms/room-list.svelte.js')>()),
-  useRoomList: () => ({ rooms, settled: true }),
+  useRoomList: () => ({ rooms, ready: true }),
 }));
 
 import { core } from '#lib/core/__mocks__/context.js';

@@ -59,7 +59,7 @@ test('a live redaction removes a root while discovery still has its old content'
         index: 0,
         value: {
           ...root,
-          content: { kind: 'redacted', reason: null, redacted_by: null },
+          content: { kind: 'redacted', reason: null, redacted_by: null, pruned: false },
         },
       },
     ],
@@ -72,7 +72,7 @@ test('an older redacted thread stays hidden through discovery refresh and reopen
   vi.useFakeTimers();
   const root = {
     ...timelineItem('root'),
-    content: { kind: 'redacted' as const, reason: null, redacted_by: null },
+    content: { kind: 'redacted' as const, reason: null, redacted_by: null, pruned: false },
     thread_summary: {
       num_replies: 2,
       latest_event_id: '$reply',

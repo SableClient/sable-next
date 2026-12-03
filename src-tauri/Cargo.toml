@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "26.11.5"
+version = "26.12.1"
 description = "A Tauri App"
 authors = ["you"]
 license.workspace = true
@@ -16,13 +16,13 @@ name = "app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2.6.3", features = [] }
-tauri-codegen = "2.7.0"
+tauri-build = { version = "2.8.0", features = [] }
+tauri-codegen = "2.8.0"
 
 [dev-dependencies]
 quote = "1"
 tempfile = { workspace = true }
-tauri-codegen = "2.7.0"
+tauri-codegen = "2.8.0"
 
 [dependencies]
 base64 = "0.23"
@@ -35,15 +35,15 @@ log = "0.4"
 regex-lite = { workspace = true }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-tauri = { version = "2.11.3", default-features = false, features = [
+tauri = { version = "2.13.0", default-features = false, features = [
   "compression",
   "dynamic-acl",
   "wry",
 ] }
 tauri-plugin-opener = "2"
 tauri-plugin-deep-link = "2"
-tauri-plugin-fs = "2.5.1"
-tauri-plugin-dialog = "2.7.2"
+tauri-plugin-fs = "2.8.0"
+tauri-plugin-dialog = "2.9.0"
 tauri-plugin-os = "2.3.2"
 # WKWebView rejects `navigator.clipboard.writeText` outside a touch or click
 # handler, which a long press never is.
@@ -92,7 +92,7 @@ tauri-plugin-geolocation = { version = "2.3.3", optional = true }
 tauri-plugin-notifications = { version = "0.5.0", git = "https://github.com/SableClient/tauri-plugin-notifications.git", rev = "b97e58f58dc04dc75c9e62e95ccb04f5202d47c5", default-features = false, features = [
   "push-notifications",
 ] }
-tauri-plugin-livekit-mobile = { version = "0.2.0", git = "https://github.com/SableClient/tauri-plugin-livekit-mobile.git", rev = "e68ad5971cbe550606dd39239c7b340720f98b91" }
+tauri-plugin-livekit-mobile = { version = "0.2.0", git = "https://github.com/SableClient/tauri-plugin-livekit-mobile.git", rev = "cd99ce81c409764cc6215e05cc0c267cc1fedca0" }
 # Injects the --safe-area-inset-* custom properties: Android reports the system
 # bars to nobody, and `env()` there only covers a display cutout.
 tauri-plugin-edge-to-edge = { version = "0.3.3", git = "https://github.com/SableClient/tauri-plugin-edge-to-edge.git", rev = "45a98971fc4957db32cb5f5985a8d8687eb3dc15" }

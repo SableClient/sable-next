@@ -922,6 +922,16 @@
           ],
           "default": "recent"
         },
+        "spaceSort": {
+          "enum": [
+            "canonical",
+            "recent",
+            "unread-first",
+            "name-asc",
+            "name-desc"
+          ],
+          "default": "canonical"
+        },
         "groupMembersByPresence": {
           "title": "Group members by presence",
           "type": "boolean",
@@ -989,6 +999,11 @@
           "title": "Edit your last message with s/old/new",
           "type": "boolean",
           "default": false
+        },
+        "botCommands": {
+          "title": "Bot commands",
+          "type": "boolean",
+          "default": true
         },
         "linkMscReferences": {
           "title": "Link MSC references",
@@ -1088,11 +1103,6 @@
             "persona",
             "format"
           ]
-        },
-        "scheduleInEncryptedRooms": {
-          "title": "Allow scheduling in encrypted rooms",
-          "type": "boolean",
-          "default": true
         },
         "sendAttachmentAsCaption": {
           "title": "Use message text as attachment caption",
@@ -1280,6 +1290,11 @@
           "title": "Show install cards for theme files",
           "type": "boolean",
           "default": true
+        },
+        "compactEmbeds": {
+          "title": "Compact embeds",
+          "type": "boolean",
+          "default": false
         },
         "encryptedUrlPreviews": {
           "title": "Server-side embeds in encrypted rooms",
@@ -1725,12 +1740,6 @@
           "type": "boolean",
           "default": true
         },
-        "updateChannel": {
-          "enum": [
-            "stable",
-            "nightly"
-          ]
-        },
         "closeToTray": {
           "title": "Close to the tray",
           "type": "boolean",
@@ -1783,6 +1792,15 @@
             "disable_non_proxied_udp"
           ],
           "default": "default"
+        },
+        "inputMode": {
+          "title": "Input mode",
+          "enum": [
+            "auto",
+            "touch",
+            "mouse"
+          ],
+          "default": "auto"
         },
         "launchAtLogin": {
           "title": "Open {{appName}} when you sign in",
@@ -2512,6 +2530,16 @@
           ],
           "default": "recent"
         },
+        "spaceSort": {
+          "enum": [
+            "canonical",
+            "recent",
+            "unread-first",
+            "name-asc",
+            "name-desc"
+          ],
+          "default": "canonical"
+        },
         "groupMembersByPresence": {
           "title": "Group members by presence",
           "type": "boolean",
@@ -2579,6 +2607,11 @@
           "title": "Edit your last message with s/old/new",
           "type": "boolean",
           "default": false
+        },
+        "botCommands": {
+          "title": "Bot commands",
+          "type": "boolean",
+          "default": true
         },
         "linkMscReferences": {
           "title": "Link MSC references",
@@ -2678,11 +2711,6 @@
             "persona",
             "format"
           ]
-        },
-        "scheduleInEncryptedRooms": {
-          "title": "Allow scheduling in encrypted rooms",
-          "type": "boolean",
-          "default": true
         },
         "sendAttachmentAsCaption": {
           "title": "Use message text as attachment caption",
@@ -2870,6 +2898,11 @@
           "title": "Show install cards for theme files",
           "type": "boolean",
           "default": true
+        },
+        "compactEmbeds": {
+          "title": "Compact embeds",
+          "type": "boolean",
+          "default": false
         },
         "encryptedUrlPreviews": {
           "title": "Server-side embeds in encrypted rooms",
@@ -3315,12 +3348,6 @@
           "type": "boolean",
           "default": true
         },
-        "updateChannel": {
-          "enum": [
-            "stable",
-            "nightly"
-          ]
-        },
         "closeToTray": {
           "title": "Close to the tray",
           "type": "boolean",
@@ -3373,6 +3400,15 @@
             "disable_non_proxied_udp"
           ],
           "default": "default"
+        },
+        "inputMode": {
+          "title": "Input mode",
+          "enum": [
+            "auto",
+            "touch",
+            "mouse"
+          ],
+          "default": "auto"
         },
         "launchAtLogin": {
           "title": "Open {{appName}} when you sign in",

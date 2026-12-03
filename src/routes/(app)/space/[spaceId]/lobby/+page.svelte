@@ -16,7 +16,7 @@
 
 <main class="lobby-page">
   <div class="lobby-column">
-    {#if (space !== null && space.state === 'joined') || !roomList.settled}
+    {#if (space !== null && space.state === 'joined') || !roomList.ready}
       <SpaceLobby {space} />
     {:else}
       <JoinBeforeNavigate

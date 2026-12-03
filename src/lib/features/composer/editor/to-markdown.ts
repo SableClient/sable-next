@@ -276,11 +276,20 @@ const image: Handle = (node: Image, parent, state, info) => {
 const verbatim: Handle = (node: Verbatim) => node.value;
 
 // `$…$` cannot end in a backslash, hold a backtick or stand before a digit, so
-// those are written as `$\`…\`$`.
+// those are written as `$\`…\`$`, fenced and padded like a code span.
+function codeMath(latex: string): string {
+  const longestRun = Math.max(0, ...(latex.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(longestRun + 1);
+  const padded =
+    /^`|`$/.test(latex) || (latex.startsWith(' ') && latex.endsWith(' ') && latex.trim() !== '');
+  const body = padded ? ` ${latex} ` : latex;
+  return `$${fence}${body}${fence}$`;
+}
+
 const inlineMath: Handle = Object.assign(
   (node: InlineMath, _parent: unknown, state: State, info: Info) => {
     const fenced = node.value.includes('`') || node.value.endsWith('\\') || /^\d/.test(info.after);
-    const value = fenced ? `$\`${node.value}\`$` : `$${node.value}$`;
+    const value = fenced ? codeMath(node.value) : `$${node.value}$`;
     return state.stack.includes('tableCell') ? value.replaceAll('|', '\\|') : value;
   },
   { peek: () => '$' }

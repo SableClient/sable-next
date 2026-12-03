@@ -359,7 +359,7 @@ test('copies a message link when it is right-clicked', async () => {
   await tick();
 
   await openMenu(screen.getByRole('link', { name: 'Link' }));
-  await press(menuItem('Copy URL'));
+  await press(menuItem('Copy link address'));
 
   expect(writeText).toHaveBeenCalledWith('https://example.org/');
 });

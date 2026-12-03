@@ -93,6 +93,7 @@
     align-items: stretch;
     background: var(--bg-container);
     border-bottom: var(--border-width) solid var(--bg-container-line);
+    box-sizing: content-box;
     display: flex;
     height: var(--titlebar-height);
     inset: 0 0 auto;

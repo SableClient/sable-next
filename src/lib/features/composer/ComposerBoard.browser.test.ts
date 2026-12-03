@@ -1,0 +1,39 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { render } from 'vitest-browser-svelte';
+
+vi.mock('$app/state', () => import('#lib/test-support/app-state.js'));
+vi.mock('$app/navigation', () => import('#lib/test-support/app-navigation.js'));
+vi.mock('#lib/platform/overlay-back.svelte.js', () => ({ holdOverlayBack: () => {} }));
+vi.mock('#lib/core/context.js', async () => {
+  const mock = await import('#lib/core/__mocks__/context.js');
+  return { useCoreClient: () => mock.core, provideCoreClient: vi.fn() };
+});
+vi.mock('#lib/emoji/load-packs.js', () => ({
+  isPackChange: () => false,
+  loadPacks: (_commands: unknown, _roomId: string, apply: (packs: never[]) => void) => {
+    apply([]);
+    return Promise.resolve(true);
+  },
+}));
+
+import { setKeyboardInset } from '#lib/ui/titlebar-inset.svelte.js';
+import Harness from './ComposerBoardHarness.test.svelte';
+
+afterEach(async () => {
+  setKeyboardInset(0);
+  await page.viewport(414, 800);
+});
+
+test('the board opens above the composer and fits beside an overlaid keyboard', async () => {
+  await page.viewport(1180, 820);
+  setKeyboardInset(400);
+  const screen = await render(Harness, { top: 360 });
+
+  await screen.getByRole('button').first().click();
+  await expect.poll(() => document.querySelector('.board')).not.toBeNull();
+  const board = document.querySelector('.board') as HTMLElement;
+
+  await expect.poll(() => board.getBoundingClientRect().bottom).toBeLessThanOrEqual(360);
+  expect(board.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+});

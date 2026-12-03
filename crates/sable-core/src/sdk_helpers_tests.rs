@@ -1942,6 +1942,15 @@ async fn scheduled_attachments_keep_the_spoiler_on_the_wire() {
         ))
         .mount(server.server())
         .await;
+    server
+        .mock_get_homeserver_capabilities()
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "capabilities": {
+                "org.matrix.msc4140.delayed_events": {"max_delay_ms": 86_400_000, "max_scheduled": 10}
+            }
+        })))
+        .mount()
+        .await;
     server.sync_joined_room(&client, room_id).await;
     server.mock_room_state_encryption().plain().mount().await;
     Mock::given(method("PUT"))
@@ -4729,7 +4738,7 @@ async fn a_queued_reproxy_reaches_an_open_timeline_before_the_server_echoes_it()
 }
 
 #[tokio::test]
-async fn a_remote_profile_the_homeserver_rejects_is_unavailable() {
+async fn a_remote_profile_the_homeserver_rejects_is_not_found() {
     use crate::api::account::UserProfileParams;
 
     let server = MatrixMockServer::new().await;
@@ -4753,7 +4762,7 @@ async fn a_remote_profile_the_homeserver_rejects_is_unavailable() {
     assert!(matches!(
         result,
         Err(RpcError {
-            code: RpcCode::Unavailable,
+            code: RpcCode::NotFound,
             ..
         })
     ));

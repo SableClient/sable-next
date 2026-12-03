@@ -1,6 +1,7 @@
 import { sentrySvelteKit } from '@sentry/sveltekit/vite';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { svelteDevtools } from '@sveltejs/vite-devtools-svelte';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vite';
 import { isAbsolute, relative, resolve } from 'node:path';
@@ -75,6 +76,7 @@ export default defineConfig({
       autoUploadSourceMaps: false,
       release: { name: process.env.VITE_APP_VERSION },
     }),
+    svelteDevtools(),
     sveltekit({
       csp: serverMode ? { mode: 'hash' } : undefined,
       // Defaults to the build time, which breaks reproducible APKs.
@@ -111,7 +113,6 @@ export default defineConfig({
           await writeCspHeaders('dist', config.app.security.csp);
         },
       },
-      inspector: true,
     }),
   ],
 });

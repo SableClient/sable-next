@@ -20,7 +20,7 @@
   import StateContentDiff from '../messages/StateContentDiff.svelte';
   import { hasRoomRulesOpener, useRoomRulesOpener } from '../room-rules.svelte.js';
   import StateEventText from './StateEventText.svelte';
-  import './text-button.css';
+  import '#lib/ui/primitives/text-button.css';
   import { stateEventIcon } from './state-event-icon';
   import { reactionSource } from './state-event-text';
   import {
@@ -60,7 +60,8 @@
     const redactor = events?.redactor(item) ?? null;
     return redactedLabel(
       redactor ? memberName(members, redactor) : null,
-      item.content.kind === 'redacted' ? item.content.reason : null
+      item.content.kind === 'redacted' ? item.content.reason : null,
+      item.content.kind === 'redacted' && item.content.pruned
     );
   });
   let StateIcon = $derived(stateEventIcon(item));
@@ -223,23 +224,23 @@
   {#if !targetAbove}{@render targetDetail(hiddenTarget)}{/if}
 {:else if item.content.kind === 'hidden_event'}
   {@const raw = item.content.content}
-  <div class="debug-event">
-    <code>{item.content.event_type}</code>
-    <div class="debug-body">
-      <span><StateEventText {item} {members} {onSenderProfile} /></span>
-      {#if raw !== null}
-        <Collapsible.Root bind:open={peekOpen} class="debug-peek-root">
-          <Collapsible.Trigger class="debug-peek-trigger">
-            {peekOpen ? i18n.t('timeline.hidePeek') : i18n.t('timeline.showPeek')}
-          </Collapsible.Trigger>
-          <Collapsible.Content class="debug-peek-content">
-            <pre class="debug-peek">{JSON.stringify(raw, null, 2)}</pre>
-          </Collapsible.Content>
-        </Collapsible.Root>
-      {/if}
-    </div>
+  <p class="state">
+    {@render stateGutter()}
+    <StateEventText {item} {members} {onSenderProfile} />
     {@render stateTime()}
-  </div>
+  </p>
+  {#if raw !== null}
+    <div class="state-detail debug-peek-root">
+      <Collapsible.Root bind:open={peekOpen}>
+        <Collapsible.Trigger class="text-button debug-peek-trigger">
+          {peekOpen ? i18n.t('timeline.hidePeek') : i18n.t('timeline.showPeek')}
+        </Collapsible.Trigger>
+        <Collapsible.Content>
+          <pre class="debug-peek">{JSON.stringify(raw, null, 2)}</pre>
+        </Collapsible.Content>
+      </Collapsible.Root>
+    </div>
+  {/if}
 {:else if item.content.kind === 'call_invite' || item.content.kind === 'verification_request' || item.content.kind === 'cute' || item.content.kind === 'malformed'}
   <p class="state">
     {@render stateGutter()}
@@ -272,8 +273,7 @@
   .separator,
   .unread,
   .date-divider,
-  .state,
-  .debug-event {
+  .state {
     margin: 0;
   }
 
@@ -366,46 +366,9 @@
     padding: var(--space-050) var(--space-200);
   }
 
-  .debug-event {
-    align-items: baseline;
-    background: var(--surface-var-container);
-    border-block: var(--border-width) dashed var(--surface-var-container-line);
-    color: var(--surface-var-on-container);
-    display: flex;
-    font-size: var(--font-size-small);
-    gap: var(--space-200);
-    padding: var(--space-150) 0;
-  }
-
-  .debug-body {
-    align-items: baseline;
-    display: flex;
-    flex: 1;
-    flex-wrap: wrap;
-    gap: var(--space-050) var(--space-200);
-    min-width: 0;
-  }
-
-  .debug-body :global(.debug-peek-root) {
-    display: contents;
-  }
-
-  .debug-body :global(.debug-peek-content) {
-    flex: 0 0 100%;
-    min-width: 0;
-  }
-
-  .debug-body :global(.debug-peek-trigger) {
-    background: none;
-    border: 0;
+  .debug-peek-root :global(.debug-peek-trigger) {
     color: var(--primary-main);
-    cursor: pointer;
-    font: inherit;
     font-size: var(--font-size-small);
-    justify-self: start;
-    padding: 0;
-    text-decoration: underline;
-    text-underline-offset: 2px;
   }
 
   .debug-peek {
@@ -416,15 +379,6 @@
     max-height: 14rem;
     overflow: auto;
     padding: var(--space-200);
-  }
-
-  .debug-event code {
-    flex: 0 0 18ch;
-    font-family: var(--font-family-mono);
-    font-variant-ligatures: none;
-    margin-inline-start: calc(var(--avatar-size-small) + var(--space-250));
-    overflow-wrap: anywhere;
-    text-align: end;
   }
 
   .date-divider {

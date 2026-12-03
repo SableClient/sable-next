@@ -34,6 +34,7 @@ afterEach(() => {
   setLoginThemePreview('');
   setDeploymentThemeKind('light');
   setDeploymentThemeEnabled(true);
+  applyCustomTheme(undefined);
   document.head.replaceChildren();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -241,4 +242,19 @@ it('says whether the deployment names a theme', async () => {
     darkThemeUrl: '/dark.sable.css',
   });
   expect(hasDeploymentTheme()).toBe(true);
+});
+
+it('applies and previews themes scoped to the legacy remote theme class', async () => {
+  const legacy = '/* @sable-theme */ body.sable-remote-theme { --sable-primary-main: #bf3264; }';
+  respond(legacy);
+  await loadDeploymentTheme(theme('/brand.sable.css'));
+  expect(getComputedStyle(document.body).getPropertyValue('--primary-main').trim()).toBe('#bf3264');
+
+  setDeploymentThemeEnabled(false);
+  expect(document.body.classList.contains('remote-theme')).toBe(false);
+
+  respond(legacy);
+  expect(await loadLoginThemeColors('/brand.sable.css', new AbortController().signal)).toBe(
+    'body { --primary-main: #bf3264; }'
+  );
 });

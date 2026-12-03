@@ -1349,6 +1349,13 @@ export class ComposerEditor {
     this.replaceRange(from, to, node);
   }
 
+  newline(): void {
+    const view = this.view;
+    if (!view) return;
+    this.shiftEnter(view.state, view.dispatch, view);
+    view.focus();
+  }
+
   acceptOffer(offer: ComposerOffer): void {
     const view = this.view;
     if (!view) return;

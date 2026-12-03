@@ -2,6 +2,7 @@
   import InstagramLogoIcon from 'phosphor-svelte/lib/InstagramLogoIcon';
 
   import type { UrlPreviewView } from '#src/generated/protocol';
+  import { preferences } from '#lib/settings/preferences.svelte.js';
 
   import { i18n } from '#lib/i18n.js';
 
@@ -25,7 +26,7 @@
 </script>
 
 {#if post}
-  <div class="instagram-embed">
+  <div class={['instagram-embed', { compact: preferences.compactEmbeds && !playing }]}>
     <a class="instagram-header" href={url} target="_blank" rel="external noopener noreferrer">
       <span class="instagram-site">Instagram</span>
       <span class="instagram-title">{post.kind === 'reel' ? 'Reel' : 'Post'}</span>
@@ -140,9 +141,30 @@
     width: var(--icon-size-medium);
   }
 
+  .compact .instagram-play {
+    padding: var(--space-100);
+  }
+
   .instagram-poster:hover .instagram-play,
   .instagram-poster:focus-visible .instagram-play {
     background: var(--primary-main);
     color: var(--primary-on-main);
+  }
+
+  .instagram-embed.compact {
+    align-items: center;
+    flex-direction: row-reverse;
+  }
+
+  .compact .instagram-header {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .compact .instagram-player {
+    aspect-ratio: 1;
+    border-radius: var(--radius);
+    flex: 0 0 3rem;
+    margin: var(--space-200);
   }
 </style>
