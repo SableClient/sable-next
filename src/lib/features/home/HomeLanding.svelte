@@ -3,7 +3,7 @@
   import { resolve } from '$app/paths';
   import ChatCircleDotsIcon from 'phosphor-svelte/lib/ChatCircleDotsIcon';
   import CompassIcon from 'phosphor-svelte/lib/CompassIcon';
-  import GithubLogoIcon from 'phosphor-svelte/lib/GithubLogoIcon';
+  import CodeIcon from 'phosphor-svelte/lib/CodeIcon';
   import HeartIcon from 'phosphor-svelte/lib/HeartIcon';
   import ThumbsUpIcon from 'phosphor-svelte/lib/ThumbsUpIcon';
   import PlusCircleIcon from 'phosphor-svelte/lib/PlusCircleIcon';
@@ -84,7 +84,7 @@
         {/if}
         {#if source}
           <LinkButton href={source} target="_blank" rel="noreferrer noopener" variant="ghost">
-            <GithubLogoIcon aria-hidden="true" />
+            <CodeIcon aria-hidden="true" />
             {i18n.t('common.viewSource')}
           </LinkButton>
         {/if}
