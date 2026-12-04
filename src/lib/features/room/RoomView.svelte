@@ -10,7 +10,7 @@
   import { page } from '$app/state';
 
   import { countNotificationsElsewhere } from '#lib/features/inbox/inbox.js';
-  import { voiceChat } from '#lib/features/room/voice-chat.svelte.js';
+  import { voiceChat, voiceJoin } from '#lib/features/room/voice-chat.svelte.js';
 
   import { useCoreClient } from '#lib/core/context.js';
   import { ancestorSpaceIds } from '#lib/rooms/spaces.js';
@@ -501,6 +501,12 @@
 
   $effect(() => {
     if (online) rules.retry();
+  });
+
+  $effect(() => {
+    if (voiceJoin.roomId !== resolvedRoomId || callSupport.current === null) return;
+    voiceJoin.roomId = null;
+    if (callable) untrack(joinCall);
   });
   const mediaPreviews = new RoomMediaPreviews(() => resolvedRoom?.join_rule ?? null);
   provideRoomMediaPreviews(mediaPreviews);

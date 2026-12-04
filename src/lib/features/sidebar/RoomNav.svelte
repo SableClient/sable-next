@@ -8,7 +8,7 @@
   import { roomSectionPath } from '#lib/rooms/permalink.js';
   import { HOME_SECTION } from '#lib/rooms/last-room.js';
   import type { SortKey } from '#lib/rooms/space-sorts.svelte.js';
-  import { voiceChat } from '#lib/features/room/voice-chat.svelte.js';
+  import { voiceChat, voiceJoin } from '#lib/features/room/voice-chat.svelte.js';
   import {
     findRoomByPathId,
     roomPathParam,
@@ -643,6 +643,11 @@
           {href}
           style:--room-depth={collapsed ? 0 : item.depth}
           onclick={() => onNavigate?.(href)}
+          ondblclick={room?.room_kind === 'voice'
+            ? () => {
+                voiceJoin.roomId = room.room_id;
+              }
+            : undefined}
           aria-label={collapsed
             ? countLabel
               ? `${roomLabel}, ${countLabel}`

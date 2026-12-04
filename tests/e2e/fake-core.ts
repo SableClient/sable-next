@@ -1484,8 +1484,8 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
         rtc_transports: 'none',
       }),
       'calls.support': () => ({
-        has_focus: workerMode === 'thread_discovery',
-        can_join: workerMode === 'thread_discovery',
+        has_focus: workerMode === 'thread_discovery' || workerMode === 'voice',
+        can_join: workerMode === 'thread_discovery' || workerMode === 'voice',
       }),
       'calls.turn_server': () => ({
         username: 'e2e',
