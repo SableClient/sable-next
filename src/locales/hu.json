@@ -429,8 +429,6 @@
     "inviteBody": "Hívjon meg valakit ide: {{name}}.",
     "inviteSubmit": "Meghívás",
     "inviteSent": "{{user}} meghívva.",
-    "inviteConvertBody": "Ez egy közvetlen üzenet. Ha meghív valakit, csoporttá alakul, és ez nem vonható vissza.",
-    "inviteConvertConfirm": "Átalakítás és meghívás",
     "jumpBody": "Megnyitja a szobát egy adott időpont utáni első üzenetnél.",
     "jumpLastWeek": "Egy hete",
     "jumpSubmit": "Ugrás",

@@ -290,8 +290,6 @@
     "inviteBody": "Invitez quelqu’un à rejoindre {{name}}.",
     "inviteSubmit": "Inviter",
     "inviteSent": "{{user}} a été invité.",
-    "inviteConvertBody": "Ceci est une conversation privée. Inviter une personne la transforme en conversation de groupe ; cette opération est irréversible.",
-    "inviteConvertConfirm": "Convertir et inviter",
     "jumpBody": "Ouvrir le salon au premier message envoyé à partir d’un moment donné.",
     "jumpLastWeek": "Il y a une semaine",
     "jumpSubmit": "Aller",
