@@ -27,13 +27,14 @@ pub(crate) mod sticky;
 use crate::api::calls::DeclineParams;
 use crate::api::calls::SupportParams;
 use crate::api::calls::{SetDeafenedParams, SetScreenSharingParams};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
 use crate::tasks::JoinHandleExt;
 use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
 use matrix_sdk::executor::spawn;
+use matrix_sdk::ruma::api::FeatureFlag;
 use matrix_sdk::ruma::api::client::delayed_events::update_delayed_event::UpdateAction;
 use matrix_sdk::ruma::api::client::rtc::RtcTransport;
 use matrix_sdk::ruma::api::client::state::get_state_event_for_key;
@@ -85,6 +86,12 @@ mod transport_discovery {
         #[serde(default)]
         pub rtc_transports: Vec<Raw<ruma::api::client::rtc::RtcTransport>>,
     }
+}
+
+fn stable_transports_supported(features: &BTreeSet<FeatureFlag>) -> bool {
+    features
+        .iter()
+        .any(|feature| feature.as_str() == "org.matrix.msc4143.stable")
 }
 
 pub(crate) async fn endpoint_transports(client: &Client) -> Vec<RtcTransport> {
@@ -649,7 +656,7 @@ impl SignedIn {
             .await
             .is_some();
         let features = room.client().unstable_features().await.unwrap_or_default();
-        let stable = features.contains(&"org.matrix.msc4143.stable".into());
+        let stable = stable_transports_supported(&features);
         if !has_focus && stable {
             has_focus = !stable_transports(&room.client()).await.is_empty();
         }

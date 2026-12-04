@@ -12,9 +12,9 @@ vi.mock('#lib/platform/clipboard.js', () => ({
   copyText: (text: string) => writeClipboard(text),
 }));
 
-const features = vi.hoisted(() => ({ list: [] as string[] }));
-vi.mock('#lib/core/server-features.svelte.js', () => ({
-  serverFeatures: () => features.list,
+const server = vi.hoisted(() => ({ unredacted: false }));
+vi.mock('#lib/core/server-support.svelte.js', () => ({
+  serverSupport: () => ({ unredacted_events: server.unredacted }),
 }));
 
 function message(): TimelineItemView {
@@ -183,22 +183,22 @@ test('a direct chat does not offer deleted content to the people in it', () => {
   context.item.is_own = false;
   context.item.content = { kind: 'redacted', reason: null, redacted_by: null, pruned: false };
   context.canRedactOthers = true;
-  features.list = ['fi.mau.msc2815'];
+  server.unredacted = true;
   expect(executor.actions.onViewRedacted).toBeDefined();
   deps.isDirect.mockReturnValue(true);
   expect(executor.actions.onViewRedacted).toBeUndefined();
-  features.list = [];
+  server.unredacted = false;
 });
 
 test('developer tools offer deleted content without the redact level when the server supports it', () => {
   const { context, executor } = fixture();
   context.item.is_own = false;
   context.item.content = { kind: 'redacted', reason: null, redacted_by: null, pruned: false };
-  features.list = ['fi.mau.msc2815'];
+  server.unredacted = true;
   expect(executor.actions.onViewRedacted).toBeUndefined();
   preferences.developerTools = true;
   expect(executor.actions.onViewRedacted).toBeDefined();
-  features.list = [];
+  server.unredacted = false;
   expect(executor.actions.onViewRedacted).toBeUndefined();
   context.canRedactOthers = true;
   context.item.redacted_on_ban = true;

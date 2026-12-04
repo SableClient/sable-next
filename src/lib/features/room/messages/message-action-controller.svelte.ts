@@ -20,7 +20,7 @@ import { previewGif } from '../media/link-preview.js';
 import { pinErrorMessage, type PinnedEvents } from '../timeline/pinned-events.svelte.js';
 import type { Bookmarks } from '#lib/rooms/bookmarks.svelte.js';
 import { meowlnirFor } from '#lib/rooms/meowlnir-registry.svelte.js';
-import { serverFeatures } from '#lib/core/server-features.svelte.js';
+import { serverSupport } from '#lib/core/server-support.svelte.js';
 import { isCoreError } from '#src/transport';
 import type { MessageDialogs } from './message-dialogs.svelte.js';
 import type { ReplyVersion } from './reply-preview';
@@ -69,7 +69,6 @@ interface MessageActionDeps {
 }
 
 const SAVE_FEEDBACK_DELAY_MS = 300;
-const MSC2815 = 'fi.mau.msc2815';
 const DAY_MS = 86_400_000;
 
 export class MessageActionExecutor {
@@ -114,7 +113,7 @@ export class MessageActionExecutor {
         item.content.kind === 'redacted' &&
         ((canRedactOthers && item.redacted_on_ban === true) ||
           (((canRedactOthers && !isDirect(roomId)) || preferences.developerTools) &&
-            serverFeatures(core).includes(MSC2815))),
+            serverSupport(core)?.unredacted_events === true)),
       canToggleReaction: onToggleReaction !== undefined,
       canMarkUnread: onMarkUnread !== undefined,
       canReply: onReply !== undefined,

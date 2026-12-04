@@ -1982,6 +1982,7 @@ pub struct ServerSupportView {
     pub delayed_events: bool,
     pub sticky_events: bool,
     pub profile_propagation: bool,
+    pub unredacted_events: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

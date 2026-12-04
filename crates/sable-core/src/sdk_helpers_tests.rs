@@ -4231,12 +4231,14 @@ async fn server_support_follows_the_feature_gates() {
                 "org.matrix.msc4140.stable": true,
                 "org.matrix.msc4354": true,
                 "computer.gingershaped.msc4466": true,
+                "fi.mau.msc2815": true,
             }),
             crate::protocol::ServerSupportView {
                 sliding_sync: true,
                 delayed_events: true,
                 sticky_events: true,
                 profile_propagation: true,
+                unredacted_events: true,
             },
         ),
         (
@@ -4250,6 +4252,7 @@ async fn server_support_follows_the_feature_gates() {
                 delayed_events: true,
                 sticky_events: false,
                 profile_propagation: false,
+                unredacted_events: false,
             },
         ),
     ] {

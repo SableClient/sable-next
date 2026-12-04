@@ -2008,6 +2008,7 @@ export type ServerSupportView = {
 	delayed_events: boolean,
 	sticky_events: boolean,
 	profile_propagation: boolean,
+	unredacted_events: boolean,
 };
 
 export type SessionInfo = {

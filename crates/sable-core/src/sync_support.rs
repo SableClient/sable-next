@@ -192,6 +192,7 @@ impl SignedIn {
             delayed_events: DelayedEventsSupport::from_features(&features).any(),
             sticky_events: crate::calls::sticky::supported(&features),
             profile_propagation: crate::api::account::profile_propagation_supported(&features),
+            unredacted_events: crate::messages::unredacted_events_supported(&features),
         })
     }
 }

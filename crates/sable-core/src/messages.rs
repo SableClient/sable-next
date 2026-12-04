@@ -52,6 +52,12 @@ use crate::view::{
 use serde_with::{DefaultOnError, VecSkipError, serde_as};
 
 const MSC2815: &str = "fi.mau.msc2815";
+
+pub(crate) fn unredacted_events_supported(
+    features: &std::collections::BTreeSet<ruma::api::FeatureFlag>,
+) -> bool {
+    features.iter().any(|feature| feature.as_str() == MSC2815)
+}
 const MSC2815_CONTENT_DELETED: &str = "FI.MAU.MSC2815_UNREDACTED_CONTENT_DELETED";
 const MSC2815_CONTENT_NOT_RECEIVED: &str = "FI.MAU.MSC2815_UNREDACTED_CONTENT_NOT_RECEIVED";
 const MSC2815_CONTENT_KEEP_MS: &str = "fi.mau.msc2815.content_keep_ms";
@@ -851,13 +857,12 @@ impl SignedIn {
             });
         }
         let client = self.client();
-        if !client
-            .unstable_features()
-            .await
-            .or_failed(self.core(), LABEL)?
-            .iter()
-            .any(|feature| feature.as_str() == MSC2815)
-        {
+        if !unredacted_events_supported(
+            &client
+                .unstable_features()
+                .await
+                .or_failed(self.core(), LABEL)?,
+        ) {
             return Err(RpcCode::Unsupported.into());
         }
         let room = self.room(room_id)?;

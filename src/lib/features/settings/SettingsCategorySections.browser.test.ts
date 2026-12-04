@@ -93,7 +93,13 @@ test('mobile: a dropdown opens as a sheet of choices', async () => {
 
 test('profile change propagation is disabled when the homeserver lacks MSC4466', async () => {
   const { core } = await import('#lib/core/__mocks__/context.js');
-  vi.mocked(core.rpc.session.serverFeatures).mockResolvedValueOnce([]);
+  vi.mocked(core.rpc.session.serverSupport).mockResolvedValueOnce({
+    sliding_sync: true,
+    delayed_events: true,
+    sticky_events: true,
+    profile_propagation: false,
+    unredacted_events: true,
+  });
   const category = settingsCategories.find((entry) => entry.id === 'account');
   if (!category) throw new Error('the account category is missing');
   const screen = await render(SettingsCategorySections, { category });

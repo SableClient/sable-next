@@ -226,7 +226,7 @@ pub(super) async fn discover(
         event.apply(&mut sticky_members, encrypted, crate::now_ms());
     }
     let sticky_candidates = sticky_members.members(crate::now_ms());
-    let stable_supported = features.contains(&"org.matrix.msc4143.stable".into());
+    let stable_supported = super::stable_transports_supported(&features);
     let stable_services = if stable_supported {
         super::stable_transports(&client).await
     } else {

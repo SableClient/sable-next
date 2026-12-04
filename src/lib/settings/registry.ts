@@ -7,6 +7,7 @@ import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon';
 import SmileyIcon from 'phosphor-svelte/lib/SmileyIcon';
 import UploadSimpleIcon from 'phosphor-svelte/lib/UploadSimpleIcon';
 import UsersIcon from 'phosphor-svelte/lib/UsersIcon';
+import type { ServerSupportView } from '#src/generated/protocol';
 import type { FreeTextPreference, Preferences, RangePreference } from './definitions';
 import { accessibilityCategory } from './registry/accessibility';
 import { appearanceCategory } from './registry/appearance';
@@ -83,8 +84,8 @@ interface BaseSetting extends SettingsTargetDefinition {
   gatedBy?: BooleanPreference;
   /** The feature behind this setting does not exist yet; shown disabled. */
   unavailable?: true;
-  /** Rendered disabled unless the homeserver advertises this unstable feature. */
-  serverFeature?: string;
+  /** Rendered disabled unless the homeserver supports this. */
+  serverSupport?: keyof ServerSupportView;
   requiresReload?: true;
   panel?: string;
 }
@@ -220,7 +221,7 @@ const categories: SettingsCategory[] = [
         icon: UsersIcon,
         name: 'settings.profileChangePropagation',
         type: 'select',
-        serverFeature: 'computer.gingershaped.msc4466',
+        serverSupport: 'profile_propagation',
         options: [
           { value: 'all', label: 'settings.profileChangePropagationAll' },
           { value: 'unchanged', label: 'settings.profileChangePropagationUnchanged' },

@@ -25,6 +25,7 @@
     SettingsSectionDefinition,
   } from '#lib/settings/registry.js';
   import { SvelteSet } from 'svelte/reactivity';
+  import type { ServerSupportView } from '#src/generated/protocol';
   import type { CategoryPanel } from './category-panels.js';
   import {
     isLockedPreference,
@@ -113,30 +114,30 @@
     return supportedSettings.find((item) => item.key === setting.gatedBy)?.name ?? '';
   }
 
-  let serverFeatures = $state.raw<readonly string[] | null>(null);
-  const needsServerFeatures = $derived(items.some((setting) => setting.serverFeature));
+  let serverSupport = $state.raw<ServerSupportView | null>(null);
+  const needsServerSupport = $derived(items.some((setting) => setting.serverSupport));
 
   $effect(() => {
-    if (!needsServerFeatures) return;
+    if (!needsServerSupport) return;
     let stale = false;
     core.rpc.session
-      .serverFeatures()
-      .then((flags) => {
-        if (!stale) serverFeatures = flags;
+      .serverSupport()
+      .then((view) => {
+        if (!stale) serverSupport = view;
       })
       .catch((error: unknown) => {
-        console.warn('[sable settings] server features unavailable', error);
+        console.warn('[sable settings] server support unavailable', error);
       });
     return () => {
       stale = true;
     };
   });
 
-  function missingServerFeature(setting: SettingDefinition): boolean {
+  function missingServerSupport(setting: SettingDefinition): boolean {
     return (
-      setting.serverFeature !== undefined &&
-      serverFeatures !== null &&
-      !serverFeatures.includes(setting.serverFeature)
+      setting.serverSupport !== undefined &&
+      serverSupport !== null &&
+      !serverSupport[setting.serverSupport]
     );
   }
 
@@ -168,7 +169,7 @@
   <ul class="settings settings-rows">
     {#each rows as setting (setting.key)}
       {@const gate = gated(setting)}
-      {@const unsupported = missingServerFeature(setting)}
+      {@const unsupported = missingServerSupport(setting)}
       {@const lockedByDeployment = isLockedPreference(setting.key)}
       {@const disabled = setting.unavailable === true || gate || unsupported || lockedByDeployment}
       {@const anchor = settingFocusId(setting.key)}
