@@ -14,8 +14,10 @@ pub(crate) const SYNC_STALL: Duration = Duration::from_secs(90);
 /// The SDK waits for its sync tasks without a limit, and a lifecycle job must not.
 const SYNC_STOP_WAIT: Duration = Duration::from_secs(10);
 
-pub(crate) async fn stop(sync_service: &SyncService) -> bool {
-    let stopped = matrix_sdk::timeout::timeout(Box::pin(sync_service.stop()), SYNC_STOP_WAIT)
+pub(crate) async fn stop(sync_service: &Arc<SyncService>) -> bool {
+    let sync_service = sync_service.clone();
+    let stopping = spawn(async move { sync_service.stop().await });
+    let stopped = matrix_sdk::timeout::timeout(stopping, SYNC_STOP_WAIT)
         .await
         .is_ok();
     if !stopped {
@@ -198,6 +200,48 @@ mod tests {
         Mock, ResponseTemplate,
         matchers::{method, path},
     };
+
+    #[tokio::test]
+    async fn a_stop_that_runs_late_still_lets_the_sync_start_again() {
+        let server = MatrixMockServer::new().await;
+        let client = server.client_builder().build().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync",
+            ))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({"pos": "0"}))
+                    .set_delay(std::time::Duration::from_millis(200)),
+            )
+            .mount(server.server())
+            .await;
+        let sync_service = std::sync::Arc::new(
+            matrix_sdk_ui::sync_service::SyncService::builder(client)
+                .build()
+                .await
+                .unwrap(),
+        );
+        sync_service.start().await;
+
+        let restarted = sync_service.clone();
+        tokio::spawn(async move {
+            assert!(futures_util::FutureExt::now_or_never(super::stop(&restarted)).is_none());
+            tokio::spawn(async {}).await.unwrap();
+            restarted.start().await;
+        })
+        .await
+        .unwrap();
+
+        let mut states = sync_service.state();
+        let left_running = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            while matches!(states.get(), matrix_sdk_ui::sync_service::State::Running) {
+                states.next().await;
+            }
+        })
+        .await;
+        assert!(left_running.is_err(), "{:?}", sync_service.state().get());
+    }
 
     #[tokio::test]
     async fn support_checks_distinguish_unsupported_servers_from_failures() {
