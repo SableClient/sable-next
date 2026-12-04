@@ -1,0 +1,28 @@
+name: dind probe
+on:
+  push:
+    branches: [ci/dind-probe]
+jobs:
+  probe:
+    runs-on: docker
+    timeout-minutes: 15
+    steps:
+      - run: |
+          set -x
+          id
+          stat -c '%u:%g %a %n' /shared /shared/* || true
+          docker info 2>&1 | grep -i -e rootless -e 'root dir' -e 'security options' -A3 || true
+          docker pull -q ubuntu:resolute
+          mkdir -p /shared/probe/open
+          echo hi > /shared/probe/open/f
+          chmod 755 /shared/probe/open
+          docker run --rm -v /shared/probe/open:/m:ro ubuntu:resolute ls -la /m
+          priv="$(TMPDIR=/shared/probe mktemp -d)"
+          mkdir "$priv/scripts"
+          echo hi > "$priv/scripts/f"
+          chmod 755 "$priv/scripts"
+          stat -c '%u:%g %a %n' "$priv" "$priv/scripts"
+          docker run --rm -v "$priv/scripts:/m:ro" ubuntu:resolute ls -la /m
+          mkdir -p /tmp/probe && echo hi > /tmp/probe/f
+          docker run --rm -v /tmp/probe:/m:ro ubuntu:resolute ls -la /m
+          docker run --rm -v /shared:/m:ro ubuntu:resolute ls -la /m /m/probe
