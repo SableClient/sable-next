@@ -542,7 +542,7 @@ test.each([
 });
 
 test('no two commands claim the same name', () => {
-  const names = slashCommandNames();
+  const names = slashCommandNames(true);
 
   expect(new Set(names).size).toBe(names.length);
 });

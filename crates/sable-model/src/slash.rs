@@ -261,6 +261,14 @@ pub const SLASH_COMMANDS: [&str; 52] = [
 
 const DEVELOPER_COMMANDS: [&str; 4] = ["rawmsg", "raw", "rawacc", "delacc"];
 
+#[must_use]
+pub fn command_names(developer: bool) -> Vec<&'static str> {
+    SLASH_COMMANDS
+        .into_iter()
+        .filter(|name| developer || !DEVELOPER_COMMANDS.contains(name))
+        .collect()
+}
+
 const SHRUG: &str = "¯\\_(ツ)_/¯";
 const TABLEFLIP: &str = "(╯°□°）╯︵ ┻━┻";
 const UNFLIP: &str = "┬─┬ ノ( ゜-゜ノ)";
@@ -955,6 +963,16 @@ mod tests {
                 name: "nope".to_owned()
             }
         );
+    }
+
+    #[test]
+    fn developer_commands_are_listed_only_for_developers() {
+        assert!(
+            command_names(false)
+                .iter()
+                .all(|name| !DEVELOPER_COMMANDS.contains(name))
+        );
+        assert_eq!(command_names(true), SLASH_COMMANDS);
     }
 
     #[test]

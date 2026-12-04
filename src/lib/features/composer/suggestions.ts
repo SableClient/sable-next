@@ -11,6 +11,7 @@ import { packName } from '#lib/emoji/pack-name.js';
 import { reportTarget } from '#lib/deployment/links.js';
 import type { RoomSpacesLookup } from '#lib/rooms/spaces.js';
 import { t } from '#lib/i18n.js';
+import { preferences } from '#lib/settings/preferences.svelte.js';
 
 import { adminSuggestions, type AdminCommand, type AdminScope } from './admin-commands';
 import type { AutocompleteQuery, Suggestion } from './autocomplete';
@@ -204,8 +205,8 @@ function commandSuggestions(
   translate: Translate,
   botCommands: readonly BotCommand[]
 ): Suggestion[] {
-  const names = slashCommandNames();
-  const builtIn = new Set(names);
+  const names = slashCommandNames(preferences.developerTools);
+  const builtIn = new Set(slashCommandNames(true));
   const local = names
     .filter((name) => name !== 'bugreport' || reportTarget() !== null)
     .map((name) => ({

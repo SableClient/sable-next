@@ -226,8 +226,8 @@ export function activeElsewhere(content: unknown, ownDeviceId: string, nowMs: nu
   return wasm.activeElsewhere(JSON.stringify(content), ownDeviceId, nowMs);
 }
 
-export function slashCommandNames(): string[] {
-  return JSON.parse(wasm.slashCommandNames()) as string[];
+export function slashCommandNames(developer: boolean): string[] {
+  return JSON.parse(wasm.slashCommandNames(developer)) as string[];
 }
 
 export function parseSlash(
