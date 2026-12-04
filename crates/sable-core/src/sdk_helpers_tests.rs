@@ -4223,6 +4223,55 @@ async fn server_features_lists_only_enabled_unstable_features() {
 }
 
 #[tokio::test]
+async fn server_support_follows_the_feature_gates() {
+    for (features, expected) in [
+        (
+            json!({
+                "org.matrix.simplified_msc3575": true,
+                "org.matrix.msc4140.stable": true,
+                "org.matrix.msc4354": true,
+                "computer.gingershaped.msc4466": true,
+            }),
+            crate::protocol::ServerSupportView {
+                sliding_sync: true,
+                delayed_events: true,
+                sticky_events: true,
+                profile_propagation: true,
+            },
+        ),
+        (
+            json!({
+                "org.matrix.simplified_msc3575": false,
+                "org.matrix.msc4140": true,
+                "org.matrix.msc4354": false,
+            }),
+            crate::protocol::ServerSupportView {
+                sliding_sync: false,
+                delayed_events: true,
+                sticky_events: false,
+                profile_propagation: false,
+            },
+        ),
+    ] {
+        let server = MatrixMockServer::new().await;
+        let client = server.client_builder().no_server_versions().build().await;
+        Mock::given(method("GET"))
+            .and(path("/_matrix/client/versions"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({"versions": ["v1.19"], "unstable_features": features})),
+            )
+            .mount(server.server())
+            .await;
+        let core = core(&server, client).await;
+        let Ok(support) = core.run(crate::api::session::ServerSupportParams {}).await else {
+            panic!("server support failed");
+        };
+        assert_eq!(support, expected);
+    }
+}
+
+#[tokio::test]
 async fn qr_grant_needs_a_rendezvous_server() {
     for (features, supported) in [
         (json!({"org.matrix.msc4108": true}), true),

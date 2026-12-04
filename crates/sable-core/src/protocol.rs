@@ -1973,6 +1973,19 @@ pub struct CallCompatibilityView {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "wire type mirroring the protocol"
+)]
+pub struct ServerSupportView {
+    pub sliding_sync: bool,
+    pub delayed_events: bool,
+    pub sticky_events: bool,
+    pub profile_propagation: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum RtcTransportSource {
     Endpoint,

@@ -2003,6 +2003,13 @@ export type SenderCosmeticsView = {
 	space_avatar_url: string | null,
 };
 
+export type ServerSupportView = {
+	sliding_sync: boolean,
+	delayed_events: boolean,
+	sticky_events: boolean,
+	profile_propagation: boolean,
+};
+
 export type SessionInfo = {
 	account_id: string,
 	user_id: string,
@@ -3803,6 +3810,7 @@ export type Rpc = {
     syncStatus: (params?: Record<string, never>) => Promise<SyncStatus>;
     retrySync: (params?: Record<string, never>) => Promise<null>;
     serverFeatures: (params?: Record<string, never>) => Promise<string[]>;
+    serverSupport: (params?: Record<string, never>) => Promise<ServerSupportView>;
     delayedEventsSupported: (params?: Record<string, never>) => Promise<boolean>;
     qrGrantSupported: (params?: Record<string, never>) => Promise<boolean>;
     setSearchOptions: (params: {
@@ -4363,6 +4371,7 @@ export type RpcMethods = {
   'session.sync_status': Rpc['session']['syncStatus'];
   'session.retry_sync': Rpc['session']['retrySync'];
   'session.server_features': Rpc['session']['serverFeatures'];
+  'session.server_support': Rpc['session']['serverSupport'];
   'session.delayed_events_supported': Rpc['session']['delayedEventsSupported'];
   'session.qr_grant_supported': Rpc['session']['qrGrantSupported'];
   'session.set_search_options': Rpc['session']['setSearchOptions'];
@@ -4755,6 +4764,7 @@ export function createRpc(call: RpcCall): Rpc {
       syncStatus: (params = {}) => call('session.sync_status', params) as ReturnType<Rpc['session']['syncStatus']>,
       retrySync: (params = {}) => call('session.retry_sync', params) as ReturnType<Rpc['session']['retrySync']>,
       serverFeatures: (params = {}) => call('session.server_features', params) as ReturnType<Rpc['session']['serverFeatures']>,
+      serverSupport: (params = {}) => call('session.server_support', params) as ReturnType<Rpc['session']['serverSupport']>,
       delayedEventsSupported: (params = {}) => call('session.delayed_events_supported', params) as ReturnType<Rpc['session']['delayedEventsSupported']>,
       qrGrantSupported: (params = {}) => call('session.qr_grant_supported', params) as ReturnType<Rpc['session']['qrGrantSupported']>,
       setSearchOptions: (params) => call('session.set_search_options', params) as ReturnType<Rpc['session']['setSearchOptions']>,

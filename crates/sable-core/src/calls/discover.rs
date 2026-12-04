@@ -216,7 +216,7 @@ pub(super) async fn discover(
     let device = client.device_id().ok_or(RpcCode::NotLoggedIn)?.to_owned();
     let encrypted = core.core().room_is_encrypted(room).await?;
     let features = client.unstable_features().await.unwrap_or_default();
-    let sticky_available = features.contains(&"org.matrix.msc4354".into());
+    let sticky_available = sticky::supported(&features);
     let (mut sticky_members, sticky_sync) = if sticky_available {
         sync_sticky(room, session, encrypted).await
     } else {

@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{Handler, SessionHandler};
 use crate::protocol::{
-    HomeserverSoftwareView, OAuthMetadataView, OpenIdTokenView, RpcError, SessionInfo, SyncStatus,
-    TermsPolicyView,
+    HomeserverSoftwareView, OAuthMetadataView, OpenIdTokenView, RpcError, ServerSupportView,
+    SessionInfo, SyncStatus, TermsPolicyView,
 };
 use crate::{Core, ResultExt, SignedIn};
 
@@ -27,6 +27,7 @@ domain! {
     sync_status,
     retry_sync,
     server_features,
+    server_support,
     delayed_events_supported,
     qr_grant_supported,
     set_search_options,
@@ -345,6 +346,18 @@ impl SessionHandler for ServerFeaturesParams {
 
     async fn run(self, session: &SignedIn) -> Result<Vec<String>, RpcError> {
         session.server_features().await
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+pub struct ServerSupportParams {}
+
+impl SessionHandler for ServerSupportParams {
+    type Ok = ServerSupportView;
+
+    async fn run(self, session: &SignedIn) -> Result<ServerSupportView, RpcError> {
+        session.server_support().await
     }
 }
 

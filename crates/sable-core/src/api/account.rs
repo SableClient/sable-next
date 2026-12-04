@@ -370,14 +370,12 @@ impl SessionHandler for SetDisplayNameParams {
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
         let client = session.client();
-        if client
-            .unstable_features()
-            .await
-            .or_failed(session.core(), "set_display_name")?
-            .contains(&ruma::api::FeatureFlag::from(
-                "computer.gingershaped.msc4466",
-            ))
-        {
+        if profile_propagation_supported(
+            &client
+                .unstable_features()
+                .await
+                .or_failed(session.core(), "set_display_name")?,
+        ) {
             let value = ProfileFieldValue::new(
                 "displayname",
                 serde_json::Value::String(self.name.unwrap_or_default()),
@@ -404,6 +402,14 @@ impl SessionHandler for SetDisplayNameParams {
     }
 }
 
+const MSC4466: &str = "computer.gingershaped.msc4466";
+
+pub(crate) fn profile_propagation_supported(
+    features: &std::collections::BTreeSet<ruma::api::FeatureFlag>,
+) -> bool {
+    features.iter().any(|feature| feature.as_str() == MSC4466)
+}
+
 /// An `mxc:` URI from the carrier's `uploadMedia`. `null` clears it.
 #[derive(Debug, Deserialize)]
 #[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
@@ -423,14 +429,12 @@ impl SessionHandler for SetAvatarUrlParams {
         };
 
         let client = session.client();
-        if client
-            .unstable_features()
-            .await
-            .or_failed(session.core(), "set_avatar_url")?
-            .contains(&ruma::api::FeatureFlag::from(
-                "computer.gingershaped.msc4466",
-            ))
-        {
+        if profile_propagation_supported(
+            &client
+                .unstable_features()
+                .await
+                .or_failed(session.core(), "set_avatar_url")?,
+        ) {
             let value = ProfileFieldValue::new(
                 "avatar_url",
                 serde_json::Value::String(url.map(|url| url.to_string()).unwrap_or_default()),

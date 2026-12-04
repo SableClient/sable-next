@@ -623,7 +623,7 @@ impl SignedIn {
             RtcTransportSource::None
         };
         Ok(CallCompatibilityView {
-            sticky_events: features.contains(&"org.matrix.msc4354".into()),
+            sticky_events: sticky::supported(&features),
             delayed_events: DelayedEventsSupport::from_features(&features).any(),
             rtc_transports,
         })
@@ -655,8 +655,7 @@ impl SignedIn {
         }
         let levels = room.power_levels_or_default().await;
         let state_allowed = levels.user_can_send_state(&user_id, StateEventType::CallMember);
-        let sticky_available =
-            (!has_focus || !state_allowed) && features.contains(&"org.matrix.msc4354".into());
+        let sticky_available = (!has_focus || !state_allowed) && sticky::supported(&features);
         if !has_focus && sticky_available {
             let encrypted = self.core().room_is_encrypted(&room).await?;
             let mut sync = sticky::StickySync::new(self.core().allocate_subscription().0);

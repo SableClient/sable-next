@@ -11,20 +11,23 @@
   import CopyValue from '#lib/ui/primitives/CopyValue.svelte';
   import StatusBadge from '#lib/ui/primitives/StatusBadge.svelte';
 
+  import type { ServerSupportView } from '#src/generated/protocol';
+
   const core = useCoreClient();
   const roomList = useRoomList();
   const tokenCopied = new Copied();
   const reportCopied = new Copied();
 
   const KNOWN = [
-    { flag: 'org.matrix.simplified_msc3575', label: 'settings.serverFeatureSlidingSync' },
-    { flag: 'org.matrix.msc4140', label: 'settings.callCompatDelayed' },
-    { flag: 'org.matrix.msc4354', label: 'settings.callCompatSticky' },
-    { flag: 'computer.gingershaped.msc4466', label: 'settings.serverFeatureProfilePropagation' },
-  ] as const;
+    { key: 'sliding_sync', label: 'settings.serverFeatureSlidingSync' },
+    { key: 'delayed_events', label: 'settings.callCompatDelayed' },
+    { key: 'sticky_events', label: 'settings.callCompatSticky' },
+    { key: 'profile_propagation', label: 'settings.serverFeatureProfilePropagation' },
+  ] as const satisfies readonly { key: keyof ServerSupportView; label: string }[];
 
+  let support = $state.raw<ServerSupportView | null>(null);
+  let supportFailed = $state(false);
   let features = $state.raw<string[] | null>(null);
-  let featuresFailed = $state(false);
   let tokenFailed = $state(false);
 
   let syncState = $derived(core.sync?.state ?? 'offline');
@@ -47,12 +50,20 @@
   $effect(() => {
     let stale = false;
     core.rpc.session
+      .serverSupport()
+      .then((view) => {
+        if (!stale) support = view;
+      })
+      .catch(() => {
+        if (!stale) supportFailed = true;
+      });
+    core.rpc.session
       .serverFeatures()
       .then((flags) => {
         if (!stale) features = flags;
       })
-      .catch(() => {
-        if (!stale) featuresFailed = true;
+      .catch((error: unknown) => {
+        console.warn('[sable developer] server features unavailable', error);
       });
     return () => {
       stale = true;
@@ -86,6 +97,7 @@
         account: core.session?.account_id ?? null,
         revision: core.accountRevision,
       },
+      server_support: support,
       server_features: features,
       sentry: {
         configured: sentryConfigured,
@@ -161,12 +173,12 @@
   <table>
     <caption>{i18n.t('settings.developerServerFeaturesTitle')}</caption>
     <tbody>
-      {#if featuresFailed}
+      {#if supportFailed}
         <tr><td colspan="2" class="error">{i18n.t('settings.callCompatFailed')}</td></tr>
-      {:else if features}
-        {#each KNOWN as known (known.flag)}
-          {@const supported = features.includes(known.flag)}
-          <tr id={`server-feature-${known.flag}`}>
+      {:else if support}
+        {#each KNOWN as known (known.key)}
+          {@const supported = support[known.key]}
+          <tr id={`server-feature-${known.key}`}>
             <th scope="row">{i18n.t(known.label)}</th>
             <td>
               <StatusBadge

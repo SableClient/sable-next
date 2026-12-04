@@ -8,6 +8,8 @@ use matrix_sdk::{Client, config::RequestConfig};
 use matrix_sdk_ui::sync_service::{State, SyncService};
 
 use crate::SignedIn;
+use crate::delayed_events::DelayedEventsSupport;
+use crate::protocol::ServerSupportView;
 use crate::{Core, ResultExt, RpcError, protocol::RpcCode};
 
 pub(crate) const SYNC_STALL: Duration = Duration::from_secs(90);
@@ -178,6 +180,20 @@ impl SignedIn {
             .map(|feature| feature.as_str().to_owned())
             .collect())
     }
+
+    pub(crate) async fn server_support(&self) -> Result<ServerSupportView, RpcError> {
+        let client = self.client();
+        let features = client
+            .unstable_features()
+            .await
+            .or_failed(self.core(), "server_support")?;
+        Ok(ServerSupportView {
+            sliding_sync: self.core().sliding_sync_supported(client).await?,
+            delayed_events: DelayedEventsSupport::from_features(&features).any(),
+            sticky_events: crate::calls::sticky::supported(&features),
+            profile_propagation: crate::api::account::profile_propagation_supported(&features),
+        })
+    }
 }
 
 /// Synapse only advertises per-user Sliding Sync on an authenticated `/versions`.
@@ -208,6 +224,14 @@ async fn sliding_sync_endpoint_serves(client: &Client) -> bool {
 
 impl Core {
     pub(crate) async fn require_sliding_sync(&self, client: &Client) -> Result<(), RpcError> {
+        if self.sliding_sync_supported(client).await? {
+            Ok(())
+        } else {
+            Err(RpcCode::SlidingSyncUnsupported.into())
+        }
+    }
+
+    async fn sliding_sync_supported(&self, client: &Client) -> Result<bool, RpcError> {
         let versions = client
             .fetch_server_versions(Some(
                 RequestConfig::new()
@@ -216,16 +240,11 @@ impl Core {
             ))
             .await
             .or_failed(self, "sliding_sync_support")?;
-        if versions
+        Ok(versions
             .unstable_features
             .get("org.matrix.simplified_msc3575")
             == Some(&true)
-            || sliding_sync_endpoint_serves(client).await
-        {
-            Ok(())
-        } else {
-            Err(RpcCode::SlidingSyncUnsupported.into())
-        }
+            || sliding_sync_endpoint_serves(client).await)
     }
 }
 
