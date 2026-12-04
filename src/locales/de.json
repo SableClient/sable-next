@@ -2256,7 +2256,8 @@
     "deploymentTheme": "",
     "deploymentThemeHint": "",
     "showHome": "",
-    "bannerFit": ""
+    "bannerFit": "",
+    "timelineEmoteSizeDefault": ""
   },
   "qrLogin": {
     "scanCode": "QR-Code scannen",
