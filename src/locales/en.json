@@ -2958,6 +2958,7 @@
     "callCompatDelayed": "Delayed events (MSC4140)",
     "callCompatTransports": "RTC transports (MSC4143)",
     "callCompatTransportEndpoint": "Endpoint",
+    "callCompatTransportWellKnown": ".well-known",
     "callCompatSupported": "Supported",
     "callCompatMissing": "Missing",
     "callCompatFailed": "Could not read the homeserver’s capabilities",

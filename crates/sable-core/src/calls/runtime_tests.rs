@@ -2067,3 +2067,37 @@ async fn a_malformed_rtc_transport_does_not_hide_the_valid_ones() {
         ["wss://sfu.example.org"]
     );
 }
+
+#[tokio::test]
+async fn a_server_without_the_transports_endpoint_falls_back_to_the_well_known() {
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, ResponseTemplate};
+
+    let server = MatrixMockServer::new().await;
+    let service = "https://well-known.example.org";
+    Mock::given(method("GET"))
+        .and(path("/.well-known/matrix/client"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "m.homeserver": {"base_url": server.server().uri()},
+            "org.matrix.msc4143.rtc_foci": [{"type": "livekit", "livekit_service_url": service}],
+        })))
+        .mount(server.server())
+        .await;
+    let client = server.client_builder().build().await;
+    let room_id = owned_room_id!("!call:example.org");
+    server.sync_joined_room(&client, &room_id).await;
+    let room = client.get_room(&room_id).unwrap();
+    let (core, _events) = Core::new("test", Box::new(MemorySessionStore::default()));
+    crate::test_support::sign_in(&core, &server, client.clone()).await;
+    let session = core.signed_in().unwrap();
+
+    assert_eq!(
+        session.resolve_focus(&[], None, &room).await.as_deref(),
+        Some(service)
+    );
+    assert_eq!(
+        session.call_compatibility().await.unwrap().rtc_transports,
+        crate::protocol::RtcTransportSource::WellKnown
+    );
+}

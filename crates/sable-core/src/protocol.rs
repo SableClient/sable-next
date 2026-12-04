@@ -1971,6 +1971,7 @@ pub struct CallCompatibilityView {
 #[serde(rename_all = "snake_case")]
 pub enum RtcTransportSource {
     Endpoint,
+    WellKnown,
     None,
 }
 

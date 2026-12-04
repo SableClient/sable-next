@@ -183,7 +183,11 @@ fn livekit_foci(transports: Vec<RtcTransport>) -> Vec<String> {
 }
 
 async fn discovered_foci(client: &Client) -> Vec<String> {
-    livekit_foci(endpoint_transports(client).await)
+    let foci = livekit_foci(endpoint_transports(client).await);
+    if !foci.is_empty() {
+        return foci;
+    }
+    livekit_foci(client.well_known_rtc_transports().await.unwrap_or_default())
 }
 
 const SLOT_TYPES: [&str; 2] = [crate::view::RTC_SLOT_TYPE, "m.rtc.slot"];
@@ -607,10 +611,16 @@ impl SignedIn {
             .unstable_features()
             .await
             .or_failed(self.core(), "call_compatibility")?;
-        let rtc_transports = if endpoint_transports(client).await.is_empty() {
-            RtcTransportSource::None
-        } else {
+        let rtc_transports = if !endpoint_transports(client).await.is_empty() {
             RtcTransportSource::Endpoint
+        } else if client
+            .well_known_rtc_transports()
+            .await
+            .is_ok_and(|transports| !livekit_foci(transports).is_empty())
+        {
+            RtcTransportSource::WellKnown
+        } else {
+            RtcTransportSource::None
         };
         Ok(CallCompatibilityView {
             sticky_events: features.contains(&"org.matrix.msc4354".into()),
@@ -696,6 +706,16 @@ impl SignedIn {
             .partition(|focus| membership::is_sfu_url(focus));
         // Older clients can only follow a JWT service, so an SFU URL is the last resort.
         pick_focus(&[], &services, configured).or_else(|| sfu_urls.into_iter().next())
+    }
+
+    pub(crate) fn prefetch_call_well_known(&self) {
+        let client = self.client().clone();
+        self.track_session_task(
+            spawn(async move {
+                let _ = client.well_known_rtc_transports().await;
+            })
+            .abort_on_drop(),
+        );
     }
 
     async fn retract_membership(

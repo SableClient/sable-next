@@ -2158,6 +2158,7 @@
     "callCompatDelayed": "延迟事件（MSC4140）",
     "callCompatTransports": "RTC 传输（MSC4143）",
     "callCompatTransportEndpoint": "端点",
+    "callCompatTransportWellKnown": ".well-known",
     "callCompatSupported": "支持",
     "restoreLastRoomHint": "启动 {{appName}} 时打开你上次查看的房间。",
     "restoreLastRoom": "恢复上次查看的房间",

@@ -1938,6 +1938,7 @@
     "callCompatDelayed": "Késleltetett események (MSC4140)",
     "callCompatTransports": "RTC-átvitelek (MSC4143)",
     "callCompatTransportEndpoint": "Végpont",
+    "callCompatTransportWellKnown": ".well-known",
     "callCompatSupported": "Támogatott",
     "callCompatMissing": "Hiányzik",
     "callCompatLast": "Utolsó hívás",
