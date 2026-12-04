@@ -316,47 +316,47 @@
           bind:value={tab}
           tabs={[
             rules && {
-              label: 'Rules',
+              label: i18n.t('room.rulesTitle'),
               value: 'rules',
               body: rulesView,
             },
             {
-              label: 'Members',
+              label: i18n.t('room.detailsMembersTitle'),
               value: 'members',
               body: members,
             },
             {
-              label: 'Pins',
+              label: i18n.t('room.detailsPinsTitle'),
               value: 'pins',
               body: pins,
             },
             {
-              label: 'Threads',
+              label: i18n.t('timeline.threadsTitle'),
               value: 'threads',
               body: threads,
             },
             {
-              label: 'Mentions',
+              label: i18n.t('room.detailsNotificationsTitle'),
               value: 'notifications',
               body: notifications,
             },
             {
-              label: 'Media',
+              label: i18n.t('room.detailsMediaTitle'),
               value: 'media',
               body: media,
             },
             {
-              label: 'Files',
+              label: i18n.t('room.detailsFilesTitle'),
               value: 'files',
               body: files,
             },
             {
-              label: 'Links',
+              label: i18n.t('room.detailsLinksTitle'),
               value: 'links',
               body: links,
             },
             {
-              label: 'Widgets',
+              label: i18n.t('room.detailsWidgetsTitle'),
               value: 'widgets',
               body: widgets,
             },
