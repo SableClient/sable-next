@@ -169,3 +169,61 @@ test('a failed load retries when sync comes back', async () => {
   });
   expect(store.error).toBeNull();
 });
+
+test('a pick shows before the server confirms it', async () => {
+  const { rpc, store } = setup();
+  rpc.list.mockResolvedValue({
+    ...catalog([persona('a'), persona('b')]),
+    rooms: { '!room': sel('a'), '!space': sel('a') },
+  });
+  await store.load();
+  const pending = Promise.withResolvers<undefined>();
+  rpc.setSelection.mockReturnValue(pending.promise);
+
+  const remembering = store.remember(
+    'account',
+    '!room',
+    { target: '!space', order: ['!space'] },
+    'b'
+  );
+
+  expect(store.selectionFor(null)?.persona_id).toBe('b');
+  expect(store.associationFor('!room')).toBeUndefined();
+  expect(store.associationFor('!space')).toBeUndefined();
+  pending.resolve(undefined);
+  await remembering;
+});
+
+test('a catalog read while a pick is saving cannot revert it', async () => {
+  const { rpc, store, emit } = setup();
+  rpc.list.mockResolvedValue(catalog([persona('a'), persona('b')]));
+  await store.load();
+  const pending = Promise.withResolvers<undefined>();
+  rpc.setSelection.mockReturnValue(pending.promise);
+  const selecting = store.select(null, 'b');
+
+  emit({ type: 'personas_changed' });
+  await Promise.resolve();
+  expect(store.selectionFor(null)?.persona_id).toBe('b');
+
+  rpc.list.mockResolvedValue({ ...catalog([persona('a'), persona('b')]), account: sel('b') });
+  pending.resolve(undefined);
+  await selecting;
+  await vi.waitFor(() => {
+    expect(rpc.list).toHaveBeenCalledTimes(2);
+  });
+  expect(store.selectionFor(null)?.persona_id).toBe('b');
+});
+
+test('a failed pick rejects and returns to the server state', async () => {
+  const { rpc, store } = setup();
+  rpc.list.mockResolvedValue({ ...catalog([persona('a'), persona('b')]), account: sel('a') });
+  await store.load();
+  rpc.setSelection.mockRejectedValueOnce(new Error('server unavailable'));
+
+  await expect(store.select(null, 'b')).rejects.toThrow('server unavailable');
+
+  await vi.waitFor(() => {
+    expect(store.selectionFor(null)?.persona_id).toBe('a');
+  });
+});
