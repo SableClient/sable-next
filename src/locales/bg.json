@@ -286,7 +286,7 @@
     "directoryKind": "Покажи",
     "devDiagMembership": "Членство",
     "addToSpaceSearch": "Търси пространства",
-    "settingsGeneral": "Общи",
+    "settingsGeneral": "Главен",
     "devDiagSync": "Синхронизирай",
     "createKindForumHint": "Стая, където всяко съобщение започва своя нишка.",
     "createAccessPublicHint": "Публикувано в директорията и достъпно чрез връзка.",
@@ -315,7 +315,7 @@
     "settingsAvatarLabel": "Аватар на стаята",
     "settingsBannerLabel": "Банер",
     "settingsBannerHint": "Широко изображение, показвано над списъка на тази стая.",
-    "settingsJoinRulePublic": "Публична",
+    "settingsJoinRulePublic": "Обществен",
     "settingsJoinRulePublicHint": "Всеки, който намери стаята, може да се присъедини.",
     "settingsJoinRuleKnockHint": "Всеки може да заяви достъп. Член одобрява.",
     "settingsJoinRuleRestrictedHint": "Членовете на пространствата на тази стая могат да се присъединят.",
@@ -662,7 +662,7 @@
     "sortRecent": "Последна активност",
     "alerts": "Известия",
     "noAlerts": "Няма известия",
-    "previewSticker": ""
+    "previewSticker": "Лепенка"
   },
   "common": {
     "userIdFormatHint": "Потребителската индентификация изглежда така @someone:server.",
@@ -2421,7 +2421,7 @@
     "liveLocationEnded": "Споделянето на местоположение приключи",
     "liveLocationUpdated": "Последно обновяване {{time}}",
     "redacted": "Съобщението е изтрито",
-    "collapseCode": "Свиване",
+    "collapseCode": "Сгъни",
     "addReaction": "Добавяне на реакция",
     "searchEmoji": "Търсене на емоджи",
     "emojiMatching": "Съвпадения за „{{query}}“",
