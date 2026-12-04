@@ -40,6 +40,17 @@ impl Drop for DetachOnDrop {
     }
 }
 
+pub(crate) async fn start(sync_service: &Arc<SyncService>) {
+    let sync_service = sync_service.clone();
+    let starting = DetachOnDrop(Some(Box::pin(async move { sync_service.start().await })));
+    if matrix_sdk::timeout::timeout(starting, SYNC_STOP_WAIT)
+        .await
+        .is_err()
+    {
+        tracing::warn!(reported = true, "the sync did not start in time");
+    }
+}
+
 pub(crate) async fn stop(sync_service: &Arc<SyncService>) -> bool {
     let sync_service = sync_service.clone();
     let stopping = DetachOnDrop(Some(Box::pin(async move { sync_service.stop().await })));
@@ -99,7 +110,7 @@ impl SignedIn {
                                         "no sync response for {stall:?}, restarting sync"
                                     );
                                     if stop(&stalled).await {
-                                        stalled.start().await;
+                                        start(&stalled).await;
                                     }
                                 }
                             })

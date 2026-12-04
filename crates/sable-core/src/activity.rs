@@ -157,9 +157,9 @@ impl Activity {
 }
 
 impl Activity {
-    pub(crate) async fn start_sync(&self, _: &Supervised<'_>, sync_service: &SyncService) {
+    pub(crate) async fn start_sync(&self, _: &Supervised<'_>, sync_service: &Arc<SyncService>) {
         if self.sync_allowed() {
-            sync_service.start().await;
+            crate::sync_support::start(sync_service).await;
         }
     }
 
