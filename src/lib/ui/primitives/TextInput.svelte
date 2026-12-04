@@ -23,6 +23,8 @@
 
 <style>
   .input-field {
+    border: solid var(--border-width-300);
+    border-color: var(--surface-container-line);
     display: flex;
     width: 100%;
   }
@@ -34,13 +36,6 @@
 
   .input-field:focus-within {
     border-color: var(--primary-main);
-    box-shadow: 0 0 0 var(--focus-ring-width) var(--focus-ring);
-  }
-
-  .input-field:-webkit-autofill {
-    box-shadow:
-      inset 0 0 0 var(--form-control-ring) var(--form-control-line),
-      inset 0 0 0 1000px var(--form-control-container);
   }
 
   .text-input {
