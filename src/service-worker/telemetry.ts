@@ -30,6 +30,7 @@ export async function reportWorkerError(operation: string, error: unknown): Prom
     integrations: [],
     stackParser: defaultStackParser,
     transport: makeFetchTransport,
+    sendClientReports: false,
     dataCollection: {
       userInfo: false,
       cookies: false,
