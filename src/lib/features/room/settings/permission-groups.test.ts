@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 
 import type { RoomPowerLevelsView } from '#src/generated/protocol';
 
-import { canSendState, levelAt, permissionGroups } from './permission-groups';
+import { canSendState, effectiveLevel, permissionGroups } from './permission-groups';
 
 const levels: RoomPowerLevelsView = {
   ban: 50,
@@ -23,13 +23,21 @@ const levels: RoomPowerLevelsView = {
 };
 
 test('a listed event type answers with its own level', () => {
-  expect(levelAt(levels, { kind: 'event', event_type: 'm.reaction' })).toBe(25);
-  expect(levelAt(levels, { kind: 'state', event_type: 'm.room.name' })).toBe(75);
+  expect(effectiveLevel(levels, { kind: 'event', event_type: 'm.reaction' })).toBe(25);
+  expect(effectiveLevel(levels, { kind: 'state', event_type: 'm.room.name' })).toBe(75);
 });
 
 test('an absent type falls back to the default its kind uses', () => {
-  expect(levelAt(levels, { kind: 'event', event_type: 'm.room.message' })).toBe(0);
-  expect(levelAt(levels, { kind: 'state', event_type: 'm.room.topic' })).toBe(50);
+  expect(effectiveLevel(levels, { kind: 'event', event_type: 'm.room.message' })).toBe(0);
+  expect(effectiveLevel(levels, { kind: 'state', event_type: 'm.room.topic' })).toBe(50);
+});
+
+test('joining calls asks for the strictest level any call membership needs', () => {
+  const join = { kind: 'event', event_type: 'm.rtc.member' } as const;
+  expect(effectiveLevel(levels, join)).toBe(50);
+  expect(effectiveLevel({ ...levels, events: { 'org.matrix.msc3401.call.member': 0 } }, join)).toBe(
+    0
+  );
 });
 
 test('state-event permission respects each explicit event override', () => {
@@ -40,9 +48,9 @@ test('state-event permission respects each explicit event override', () => {
 });
 
 test('actions and the room ping read their own fields', () => {
-  expect(levelAt(levels, { kind: 'action', action: 'ban' })).toBe(50);
-  expect(levelAt(levels, { kind: 'action', action: 'invite' })).toBe(0);
-  expect(levelAt(levels, { kind: 'notification_room' })).toBe(50);
+  expect(effectiveLevel(levels, { kind: 'action', action: 'ban' })).toBe(50);
+  expect(effectiveLevel(levels, { kind: 'action', action: 'invite' })).toBe(0);
+  expect(effectiveLevel(levels, { kind: 'notification_room' })).toBe(50);
 });
 
 test('a space is offered space permissions, a room room ones', () => {

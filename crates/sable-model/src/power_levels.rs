@@ -24,6 +24,15 @@ const COMPANION_EVENTS: &[(&str, &[&str])] = &[
     ),
 ];
 
+const STATE_COMPANIONS: [&str; 1] = ["org.matrix.msc3401.call.member"];
+
+fn companions(event_type: &str) -> &'static [&'static str] {
+    COMPANION_EVENTS
+        .iter()
+        .find(|(primary, _)| *primary == event_type)
+        .map_or(&[][..], |(_, companions)| companions)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typegen", derive(specta::Type))]
 pub struct RoomPowerLevelsView {
@@ -138,6 +147,29 @@ pub fn level_at(levels: &RoomPowerLevelsView, location: &PowerLevelLocation) -> 
 }
 
 #[must_use]
+pub fn effective_level(levels: &RoomPowerLevelsView, location: &PowerLevelLocation) -> i64 {
+    let own = level_at(levels, location);
+    let (PowerLevelLocation::Event { event_type } | PowerLevelLocation::State { event_type }) =
+        location
+    else {
+        return own;
+    };
+    companions(event_type)
+        .iter()
+        .map(|companion| {
+            let wire = if STATE_COMPANIONS.contains(companion)
+                || matches!(location, PowerLevelLocation::State { .. })
+            {
+                PowerLevelLocation::state(companion)
+            } else {
+                PowerLevelLocation::event(companion)
+            };
+            level_at(levels, &wire)
+        })
+        .fold(own, i64::max)
+}
+
+#[must_use]
 pub fn with_level(
     levels: &RoomPowerLevelsView,
     location: &PowerLevelLocation,
@@ -147,11 +179,7 @@ pub fn with_level(
     match location {
         PowerLevelLocation::Event { event_type } | PowerLevelLocation::State { event_type } => {
             next.events.insert(event_type.clone(), level);
-            let companions = COMPANION_EVENTS
-                .iter()
-                .find(|(primary, _)| primary == event_type)
-                .map_or(&[][..], |(_, companions)| companions);
-            for companion in companions {
+            for companion in companions(event_type) {
                 next.events.insert((*companion).to_owned(), level);
             }
         }

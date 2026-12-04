@@ -34,7 +34,7 @@
   import { FOUNDER_POWER_LEVEL } from '../members/power-tags';
   import ReactionPicker from '../messages/ReactionPicker.svelte';
   import RoleTagIcon from '../members/RoleTagIcon.svelte';
-  import { canSendState, levelAt, permissionGroups } from './permission-groups';
+  import { canSendState, effectiveLevel, permissionGroups } from './permission-groups';
   import {
     isValidPowerLevel,
     parsePowerLevelInput,
@@ -450,7 +450,7 @@
                   <p class="peek-title">{i18n.t(group.label)}</p>
                   <ul class="peek-items">
                     {#each group.items as item (item.label)}
-                      {@const allowed = levelAt(levels, item.location) <= level}
+                      {@const allowed = effectiveLevel(levels, item.location) <= level}
                       <li class={{ denied: !allowed }}>
                         {#if allowed}<CheckIcon aria-hidden="true" />{:else}<XIcon
                             aria-hidden="true"
@@ -667,7 +667,7 @@
       <SettingsSection headingId={`room-perm-${group.label}`} title={i18n.t(group.label)}>
         <ul class="settings-rows">
           {#each group.items as item (item.label)}
-            {@const level = levelAt(levels, item.location)}
+            {@const level = effectiveLevel(levels, item.location)}
             {@const tag = tagForLevel(roleTags, level)}
             <SettingsRow title={i18n.t(item.label)}>
               {#if canEdit && level <= ownLevel}

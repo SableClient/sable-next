@@ -508,6 +508,49 @@ mod tests {
     };
     use crate::test_support::signed_in_core;
 
+    #[test]
+    fn the_join_calls_level_shown_lets_a_member_send_a_call_membership() {
+        use matrix_sdk::ruma::events::StateEventType;
+        use matrix_sdk::ruma::events::room::power_levels::{
+            RoomPowerLevels, RoomPowerLevelsEventContent,
+        };
+        use matrix_sdk::ruma::{RoomVersionId, user_id};
+        use sable_model::power_levels::effective_level;
+
+        let join = PowerLevelLocation::event("m.rtc.member");
+        let member = user_id!("@member:example.org");
+        let rules = RoomVersionId::V11.rules().unwrap();
+        let cases = [
+            room(),
+            RoomPowerLevelsView {
+                events: map(&[("m.rtc.member", 0)]),
+                ..room()
+            },
+            RoomPowerLevelsView {
+                events: map(&[("org.matrix.msc3401.call.member", 0)]),
+                ..room()
+            },
+            RoomPowerLevelsView {
+                state_default: 0,
+                ..room()
+            },
+            with_level(&room(), &join, 0),
+            with_level(&room(), &join, 100),
+        ];
+        for levels in cases {
+            for own in [0, 50, 100] {
+                let mut view = levels.clone();
+                view.users.insert(member.to_string(), own);
+                let content: RoomPowerLevelsEventContent =
+                    serde_json::from_value(to_json(power_levels_content(None, &view))).unwrap();
+                let allowed = RoomPowerLevels::new(Some(content).into(), &rules.authorization, [])
+                    .user_can_send_state(member, StateEventType::CallMember);
+                let shown = effective_level(&view, &join) <= own;
+                assert_eq!(shown, allowed, "{view:?} at {own}");
+            }
+        }
+    }
+
     #[tokio::test]
     async fn synced_power_levels_are_announced() {
         let server = MatrixMockServer::new().await;

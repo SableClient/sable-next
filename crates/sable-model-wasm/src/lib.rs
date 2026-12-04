@@ -635,9 +635,9 @@ pub fn permission_groups(is_space: bool) -> Result<String, JsError> {
     json(&power_levels::permission_groups(is_space))
 }
 
-#[wasm_bindgen(js_name = levelAt)]
-pub fn level_at(levels: &str, location: &str) -> Result<String, JsError> {
-    json(&power_levels::level_at(
+#[wasm_bindgen(js_name = effectiveLevel)]
+pub fn effective_level(levels: &str, location: &str) -> Result<String, JsError> {
+    json(&power_levels::effective_level(
         &decode::<RoomPowerLevelsView>(levels)?,
         &decode::<PowerLevelLocation>(location)?,
     ))

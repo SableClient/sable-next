@@ -164,7 +164,7 @@ export const silencedByRoomMode = () => false;
 export const webPushValidation = () => null;
 export const roomTag = () => 'foo';
 export const spaceLeaveOrder = () => undefined;
-export const levelAt = () => 0;
+export const effectiveLevel = () => 0;
 export const permissionGroups = () => [];
 export const parseSlash = () => undefined;
 export const slashCommandNames = () => [];
