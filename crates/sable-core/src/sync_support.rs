@@ -14,9 +14,35 @@ pub(crate) const SYNC_STALL: Duration = Duration::from_secs(90);
 /// The SDK waits for its sync tasks without a limit, and a lifecycle job must not.
 const SYNC_STOP_WAIT: Duration = Duration::from_secs(10);
 
+struct DetachOnDrop(Option<matrix_sdk_common::BoxFuture<'static, ()>>);
+
+impl Future for DetachOnDrop {
+    type Output = ();
+
+    fn poll(
+        mut self: std::pin::Pin<&mut Self>,
+        context: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<()> {
+        let Some(future) = self.0.as_mut() else {
+            return std::task::Poll::Ready(());
+        };
+        std::task::ready!(future.as_mut().poll(context));
+        self.0 = None;
+        std::task::Poll::Ready(())
+    }
+}
+
+impl Drop for DetachOnDrop {
+    fn drop(&mut self) {
+        if let Some(future) = self.0.take() {
+            drop(spawn(future));
+        }
+    }
+}
+
 pub(crate) async fn stop(sync_service: &Arc<SyncService>) -> bool {
     let sync_service = sync_service.clone();
-    let stopping = spawn(async move { sync_service.stop().await });
+    let stopping = DetachOnDrop(Some(Box::pin(async move { sync_service.stop().await })));
     let stopped = matrix_sdk::timeout::timeout(stopping, SYNC_STOP_WAIT)
         .await
         .is_ok();
