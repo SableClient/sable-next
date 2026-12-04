@@ -2088,7 +2088,8 @@
     "coreLogLevelHint": "Mit Debug werden die Debug-Zeilen des Kerns in der Browser-Konsole ausgegeben.",
     "developerLogsSearch": "Nachrichten suchen",
     "developerLogsShowing": "{{shown}} von {{total}} Einträgen werden angezeigt",
-    "developerLogsOff": "Debug-Protokollierung ist deaktiviert. Aktiviere es, um die Aufnahme zu beginnen."
+    "developerLogsOff": "Debug-Protokollierung ist deaktiviert. Aktiviere es, um die Aufnahme zu beginnen.",
+    "developerLogsStatus": ""
   },
   "qrLogin": {
     "scanCode": "QR-Code scannen",
