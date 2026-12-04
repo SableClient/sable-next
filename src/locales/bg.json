@@ -661,7 +661,8 @@
     "groupFavourites": "Групиране на любимите",
     "sortRecent": "Последна активност",
     "alerts": "Известия",
-    "noAlerts": "Няма известия"
+    "noAlerts": "Няма известия",
+    "previewSticker": ""
   },
   "common": {
     "userIdFormatHint": "Потребителската индентификация изглежда така @someone:server.",
