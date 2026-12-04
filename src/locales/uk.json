@@ -311,7 +311,10 @@
     "createDescription": "У кімнатах спілкуються. Простір об’єднує кімнати.",
     "createJoinRuleKnockRestricted": "Учасники простору; інші можуть подати запит",
     "createJoinRuleKnockRestrictedHint": "Будь-хто з простору {{space}} може приєднатися; інші можуть подати запит.",
-    "settingsJoinRuleKnockRestrictedHint": "Учасники простору можуть приєднатися. Інші можуть подати запит."
+    "settingsJoinRuleKnockRestrictedHint": "Учасники простору можуть приєднатися. Інші можуть подати запит.",
+    "directoryAddServer": "",
+    "directoryAddServerLabel": "",
+    "directoryRemoveServer": ""
   },
   "inbox": {
     "inviteEncrypted": "Зашифроване",
@@ -372,7 +375,8 @@
     "bookmarks": "Збережені",
     "noPreview": "Повідомлення",
     "invitesEmpty": "Немає запрошень, що очікують відповіді.",
-    "inviteOptions": "Додаткові дії для {{room}}"
+    "inviteOptions": "Додаткові дії для {{room}}",
+    "markAllRead": ""
   },
   "common": {
     "decline": "Відхилити",
@@ -455,7 +459,8 @@
     "endToEndEncryption": "Наскрізне шифрування",
     "noRoomsMatch": "Для цього пошукового запиту кімнати не знайдені.",
     "readReceipts": "Підтвердження прочитання",
-    "system": "Системна"
+    "system": "Системна",
+    "sortManual": ""
   },
   "nav": {
     "newChat": "Новий чат",
@@ -510,17 +515,35 @@
     "removeAccountFailed": "Не вдалося видалити цей обліковий запис.",
     "accountSignInAgain": "Увійти знову",
     "resizeRooms": "Змінити розмір списку кімнат",
-    "mobilePanelInstructions": "Проведіть праворуч, щоб показати список кімнат, або ліворуч, щоб показати розмову. Перемикайте панелі клавішами зі стрілками ліворуч і праворуч."
+    "mobilePanelInstructions": "Проведіть праворуч, щоб показати список кімнат, або ліворуч, щоб показати розмову. Перемикайте панелі клавішами зі стрілками ліворуч і праворуч.",
+    "alerts": "",
+    "noAlerts": ""
   },
   "settings": {
     "saveBanner": "Завантажити банер",
     "status": "Статус",
-    "banner": "Банер"
+    "banner": "Банер",
+    "unverifiedBannerBody": "",
+    "recoveryIncompleteTitle": "",
+    "recoveryIncompleteBody": ""
   },
   "auth": {
     "banner": "Банер"
   },
   "emotes": {
     "imageUsage": "Де можна використовувати :{{shortcode}}:"
+  },
+  "join": {
+    "knockSent": "",
+    "knockFailed": "",
+    "knockReason": "",
+    "withdraw": "",
+    "withdrawFailed": ""
+  },
+  "timeline": {
+    "customEmote": ""
+  },
+  "personas": {
+    "importFile": ""
   }
 }
