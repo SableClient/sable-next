@@ -77,7 +77,6 @@ function fakeRpc() {
       ),
       save: vi.fn((..._args: unknown[]) => Promise.resolve<PersonaView[]>([])),
       remove: vi.fn((..._args: unknown[]) => Promise.resolve<PersonaView[]>([])),
-      setSelection: vi.fn((..._args: unknown[]) => Promise.resolve(null)),
       disableRoom: vi.fn((..._args: unknown[]) => Promise.resolve(null)),
     },
   };
@@ -97,7 +96,8 @@ function look(fields: Partial<MemberLookEdit>): MemberLookEdit {
 
 function context(
   commands: ReturnType<typeof fakeCommands>,
-  rpc: ReturnType<typeof fakeRpc> = fakeRpc()
+  rpc: ReturnType<typeof fakeRpc> = fakeRpc(),
+  personas: SlashContext['personas'] = { select: vi.fn().mockResolvedValue(undefined) }
 ): SlashContext {
   const { joinRoom, knockRoom, previewRoom, leaveRoom, inviteUser, createDm } = commands;
   const { roomMembers, kickUser, banUser, unbanUser, setMemberLook, setPronouns } = commands;
@@ -105,6 +105,7 @@ function context(
     roomId: '!room:example.org',
     userId: '@me:example.org',
     developerTools: true,
+    personas,
     e2eePolicy: () => Promise.resolve({ defaultEncrypted: true, forceDisabled: false }),
     rpc: {
       ...rpc,
@@ -893,29 +894,18 @@ test('/delpmp removes by id but never the index', async () => {
 test('/usepmp latches a profile and resets it', async () => {
   const commands = fakeCommands();
   const rpc = fakeRpc();
+  const personas = { select: vi.fn().mockResolvedValue(undefined) };
 
-  await runSlash('/usepmp alt', context(commands, rpc));
-  expect(rpc.personas.setSelection).toHaveBeenCalledWith({
-    room_id: '!room:example.org',
-    persona_id: 'alt',
-    valid_until: null,
-  });
+  await runSlash('/usepmp alt', context(commands, rpc, personas));
+  expect(personas.select).toHaveBeenCalledWith('!room:example.org', 'alt', null);
 
-  await runSlash('/usepmp alt 1700000000000', context(commands, rpc));
-  expect(rpc.personas.setSelection).toHaveBeenLastCalledWith({
-    room_id: '!room:example.org',
-    persona_id: 'alt',
-    valid_until: 1_700_000_000_000,
-  });
+  await runSlash('/usepmp alt 1700000000000', context(commands, rpc, personas));
+  expect(personas.select).toHaveBeenLastCalledWith('!room:example.org', 'alt', 1_700_000_000_000);
 
-  await runSlash('/usepmp reset', context(commands, rpc));
-  expect(rpc.personas.setSelection).toHaveBeenLastCalledWith({
-    room_id: '!room:example.org',
-    persona_id: null,
-    valid_until: null,
-  });
+  await runSlash('/usepmp reset', context(commands, rpc, personas));
+  expect(personas.select).toHaveBeenLastCalledWith('!room:example.org', null);
 
-  await runSlash('/usepmp off', context(commands, rpc));
+  await runSlash('/usepmp off', context(commands, rpc, personas));
   expect(rpc.personas.disableRoom).toHaveBeenCalledWith({ room_id: '!room:example.org' });
 });
 

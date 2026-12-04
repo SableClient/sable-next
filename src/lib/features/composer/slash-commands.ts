@@ -10,6 +10,7 @@ import { isCoreError } from '#src/transport';
 
 import { knockRoom, openDirectMessage } from '#lib/core/api/rooms.js';
 import type { E2eePolicy } from '#lib/deployment/e2ee-policy.js';
+import type { PersonaStore } from '#lib/personas/personas.svelte.js';
 import { setMemberLook } from '#lib/core/api/members.js';
 import { joinOrOfferKnock } from '#lib/rooms/join-or-knock.js';
 import { parseSlash } from '#lib/model/model.js';
@@ -38,7 +39,7 @@ export type SlashRpc = {
     Rpc['room_state'],
     'addWidget' | 'sendEvent' | 'setName' | 'setTopic' | 'updateServerAcl'
   >;
-  personas: Pick<Rpc['personas'], 'disableRoom' | 'list' | 'remove' | 'save' | 'setSelection'>;
+  personas: Pick<Rpc['personas'], 'disableRoom' | 'list' | 'remove' | 'save'>;
 };
 
 export type SlashContext = {
@@ -47,6 +48,7 @@ export type SlashContext = {
   formatted?: string | null;
   developerTools?: boolean;
   rpc: SlashRpc;
+  personas: Pick<PersonaStore, 'select'>;
   e2eePolicy: () => Promise<E2eePolicy>;
   persona?: () => PerMessageProfileView | null;
 };
@@ -471,18 +473,10 @@ async function run(
       await rpc.personas.remove({ id: invocation.id });
       return DONE;
     case 'use_persona':
-      await rpc.personas.setSelection({
-        room_id: roomId,
-        persona_id: invocation.id,
-        valid_until: invocation.valid_until,
-      });
+      await context.personas.select(roomId, invocation.id, invocation.valid_until);
       return DONE;
     case 'reset_persona':
-      await rpc.personas.setSelection({
-        room_id: roomId,
-        persona_id: null,
-        valid_until: null,
-      });
+      await context.personas.select(roomId, null);
       return DONE;
     case 'disable_room_personas':
       await rpc.personas.disableRoom({ room_id: roomId });

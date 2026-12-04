@@ -275,6 +275,7 @@ export class Conversation {
       formatted,
       developerTools: preferences.developerTools,
       rpc: this.#core.rpc,
+      personas: this.#personas,
       e2eePolicy: () => this.#core.e2eePolicy(),
       persona: () => this.#personaFor(targetRoomId, '', null).persona,
     });
