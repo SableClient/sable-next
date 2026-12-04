@@ -735,6 +735,23 @@ describe('autolink edge cases', () => {
     expect(marksOn('https://a.b/c')).toEqual(['link']);
   });
 
+  test.each([
+    [
+      'https://en.wikipedia.org/wiki/Abigail_(name)',
+      'https://en.wikipedia.org/wiki/Abigail_(name)',
+    ],
+    ['https://a.b/c_(d)_e', 'https://a.b/c_(d)_e'],
+    ['(see https://a.b/c_(d))', 'https://a.b/c_(d)'],
+    ['https://a.b/c_(d).', 'https://a.b/c_(d)'],
+  ])('balanced parens in %j stay in the link', (text, address) => {
+    open();
+    type(`${text} ok`);
+
+    expect(links()).toEqual([`${address}=${address}`]);
+    if (!view) throw new Error('no editor');
+    expect(serializeComposer(view.state.doc).formatted).toContain(`href="${address}"`);
+  });
+
   test.each(['.', ',', '?', '!', ':', ';', '."'])('trailing %j is left out of the link', (tail) => {
     open();
     type(`go to https://a.b/c${tail} now`);

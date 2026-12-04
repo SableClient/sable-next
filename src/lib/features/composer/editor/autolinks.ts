@@ -7,7 +7,7 @@ import { composerSchema } from './schema';
 const { link, code } = composerSchema.marks;
 
 const BARE_URL =
-  /(?<![^\p{White_Space}(￼])(?:https?:\/\/|www\.)[^\p{White_Space}￼<>()]*[^\p{White_Space}￼<>().,;:!?'"]/gu;
+  /(?<![^\p{White_Space}(￼])(?:https?:\/\/|www\.)(?:[^\p{White_Space}￼<>()]|\([^\p{White_Space}￼<>()]*\))*(?:[^\p{White_Space}￼<>().,;:!?'"]|\([^\p{White_Space}￼<>()]*\))/gu;
 
 const MASK = '￼';
 
