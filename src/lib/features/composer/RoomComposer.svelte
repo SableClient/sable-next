@@ -396,8 +396,15 @@
       context?.kind !== 'edit' &&
       !editingScheduled
   );
+  let adminRoom = $derived(
+    preferences.botCommands ? adminScope(roomId, roomList.rooms, core.session?.user_id) : null
+  );
+  let admin = $derived(sources.continuwuity ? adminRoom : null);
   let panelOpen = $derived(
-    query !== null && dismissedAt !== query.start && (query.sigil !== '+:' || quickReactEnabled)
+    query !== null &&
+      dismissedAt !== query.start &&
+      (query.sigil !== '+:' || quickReactEnabled) &&
+      (query.sigil !== '!' || admin !== null)
   );
   const offerKeyOf = (current: Offer) =>
     `${current.rule.id}:${String(current.from)}:${current.text}`;
@@ -424,10 +431,6 @@
         ]
       : []
   );
-  let adminRoom = $derived(
-    preferences.botCommands ? adminScope(roomId, roomList.rooms, core.session?.user_id) : null
-  );
-  let admin = $derived(sources.continuwuity ? adminRoom : null);
   let botCommandsEnabled = $derived(
     onSendBotCommand !== undefined &&
       preferences.botCommands &&

@@ -3006,6 +3006,22 @@ test('!admin is sent as a message when bot commands are turned off', async () =>
   expect(onSendBotCommand).not.toHaveBeenCalled();
 });
 
+test.each([true, false])(
+  '!admin suggestions open only when bot commands are on (%s)',
+  async (on) => {
+    setPreference('botCommands', on);
+    draftText('!adm');
+    const client = core();
+    Object.defineProperty(client, 'session', { value: { user_id: '@me:example.org' } });
+    setup({ roomId: '!room:example.org', onSendBotCommand: vi.fn(async () => {}) }, client, [
+      { room_id: '!room:example.org', canonical_alias: '#admins:example.org' } as RoomListItemView,
+    ]);
+    await flushed();
+    if (on) expect(await screen.findByRole('listbox')).toBeTruthy();
+    else expect(screen.queryByRole('listbox')).toBeNull();
+  }
+);
+
 test('a bot command is sent as a message when bot commands are turned off', async () => {
   setPreference('botCommands', false);
   const onSend = vi.fn(async () => {});
