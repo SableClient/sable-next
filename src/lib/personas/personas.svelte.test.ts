@@ -227,3 +227,22 @@ test('a failed pick rejects and returns to the server state', async () => {
     expect(store.selectionFor(null)?.persona_id).toBe('a');
   });
 });
+
+test('a failed pick keeps the overrides it would have cleared', async () => {
+  const { rpc, store } = setup();
+  rpc.list.mockResolvedValue({
+    ...catalog([persona('a'), persona('b')]),
+    rooms: { '!room': sel('a') },
+  });
+  await store.load();
+  rpc.setSelection.mockRejectedValueOnce(new Error('server unavailable'));
+
+  await expect(
+    store.remember('account', '!room', { target: null, order: [] }, 'b')
+  ).rejects.toThrow('server unavailable');
+
+  expect(rpc.setSelection).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => {
+    expect(store.associationFor('!room')).toEqual(sel('a'));
+  });
+});

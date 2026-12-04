@@ -160,13 +160,7 @@ export class PersonaStore {
   }
 
   async useAccount(roomId: string): Promise<void> {
-    this.catalog = {
-      ...this.catalog,
-      rooms: Object.fromEntries(Object.entries(this.rooms).filter(([key]) => key !== roomId)),
-      account_rooms: [...this.accountRooms.filter((key) => key !== roomId), roomId],
-      disabled_rooms: this.disabledRooms.filter((key) => key !== roomId),
-    };
-    await this.write(this.core.rpc.personas.accountRoom({ room_id: roomId }));
+    await this.write([this.stageAccount(roomId)]);
   }
 
   async select(
@@ -175,6 +169,25 @@ export class PersonaStore {
     validUntil: number | null = null,
     alternateAvatarId: string | null = null
   ): Promise<void> {
+    await this.write([this.stageSelection(roomId, personaId, validUntil, alternateAvatarId)]);
+  }
+
+  private stageAccount(roomId: string): () => Promise<unknown> {
+    this.catalog = {
+      ...this.catalog,
+      rooms: Object.fromEntries(Object.entries(this.rooms).filter(([key]) => key !== roomId)),
+      account_rooms: [...this.accountRooms.filter((key) => key !== roomId), roomId],
+      disabled_rooms: this.disabledRooms.filter((key) => key !== roomId),
+    };
+    return () => this.core.rpc.personas.accountRoom({ room_id: roomId });
+  }
+
+  private stageSelection(
+    roomId: string | null,
+    personaId: string | null,
+    validUntil: number | null,
+    alternateAvatarId: string | null
+  ): () => Promise<unknown> {
     const selection =
       personaId === null
         ? null
@@ -195,20 +208,19 @@ export class PersonaStore {
         rooms: selection === null ? rest : { ...rest, [roomId]: selection },
       };
     }
-    await this.write(
+    return () =>
       this.core.rpc.personas.setSelection({
         room_id: roomId,
         persona_id: personaId,
         valid_until: validUntil,
         alternate_avatar_id: alternateAvatarId,
-      })
-    );
+      });
   }
 
-  private async write(request: Promise<unknown>): Promise<void> {
+  private async write(requests: (() => Promise<unknown>)[]): Promise<void> {
     this.writes++;
     try {
-      await request;
+      for (const request of requests) await request();
     } catch (cause) {
       this.refreshAfterWrites = true;
       throw cause;
@@ -249,15 +261,17 @@ export class PersonaStore {
           ? [roomId, ...spaces.order]
           : [roomId, ...spaces.order.slice(0, spaces.order.indexOf(target))];
 
-    const writes = [
+    const requests = [
       target !== null && personaId === null
-        ? this.useAccount(target)
-        : this.select(target, personaId, null, alternateAvatarId),
+        ? this.stageAccount(target)
+        : this.stageSelection(target, personaId, null, alternateAvatarId),
     ];
     for (const id of overriding) {
-      if (this.associationFor(id) !== undefined) writes.push(this.select(id, null));
+      if (this.associationFor(id) !== undefined) {
+        requests.push(this.stageSelection(id, null, null, null));
+      }
     }
-    await Promise.all(writes);
+    await this.write(requests);
   }
 
   private repoint(from: string, to: string | null): void {
