@@ -17,11 +17,15 @@ vi.mock('#lib/emoji/load-packs.js', () => ({
   },
 }));
 
+import { setPreference } from '#lib/settings/preferences.svelte.js';
 import { setKeyboardInset } from '#lib/ui/titlebar-inset.svelte.js';
 import Harness from './ComposerBoardHarness.test.svelte';
 
 afterEach(async () => {
   setKeyboardInset(0);
+  setPreference('composerGifButton', true);
+  setPreference('composerStickerButton', true);
+  setPreference('composerEmoteButton', true);
   await page.viewport(414, 800);
 });
 
@@ -36,4 +40,18 @@ test('the board opens above the composer and fits beside an overlaid keyboard', 
 
   await expect.poll(() => board.getBoundingClientRect().bottom).toBeLessThanOrEqual(360);
   expect(board.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+});
+
+test('no board button shows when the gif, sticker and emote buttons are all off', async () => {
+  await page.viewport(1180, 820);
+  setPreference('composerGifButton', false);
+  setPreference('composerStickerButton', false);
+  setPreference('composerEmoteButton', false);
+  const screen = await render(Harness, { top: 360, open: true });
+
+  expect(screen.container.querySelectorAll('button')).toHaveLength(0);
+  await expect.poll(() => document.querySelector('.board')).not.toBeNull();
+  const board = document.querySelector('.board') as HTMLElement;
+  await expect.poll(() => board.getBoundingClientRect().bottom).toBeLessThanOrEqual(360);
+  await expect.poll(() => board.getBoundingClientRect().top).toBeGreaterThan(0);
 });

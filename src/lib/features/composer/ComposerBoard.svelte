@@ -66,11 +66,12 @@
   let config = $state.raw<GifsConfig | null>(null);
   let serviceUrl = $state<string | null>(null);
   let anchor = $state<HTMLElement | null>(null);
+  let fallbackAnchor = $state<HTMLElement | null>(null);
   const triggerElements = $state<Partial<Record<BoardTab, HTMLButtonElement>>>({});
 
   $effect(() => {
-    if (open && anchor === null)
-      anchor = triggerElements[tab] ?? triggerElements[boardTriggers[0]] ?? null;
+    if (open && !anchor?.isConnected)
+      anchor = triggerElements[tab] ?? triggerElements[boardTriggers[0]] ?? fallbackAnchor;
   });
 
   $effect(() => {
@@ -94,17 +95,16 @@
       : null
   );
 
-  let boardTriggers = $derived.by((): BoardTab[] => {
-    const wanted = preferences.composerButtonOrder.filter(
+  let boardTriggers = $derived(
+    preferences.composerButtonOrder.filter(
       (id): id is BoardTab =>
         (id === 'gif' &&
           preferences.composerGifButton &&
           (ignoreGifAvailability || gifs !== null)) ||
         (id === 'sticker' && preferences.composerStickerButton) ||
         (id === 'emoticon' && preferences.composerEmoteButton)
-    );
-    return wanted.length > 0 ? wanted : ['emoticon'];
-  });
+    )
+  );
 
   let triggers = $derived(
     preferences.composerButtonOrder.filter((id) =>
@@ -342,6 +342,9 @@
   {#each triggers as id (id)}
     {@render boardSlot(id)}
   {/each}
+  {#if boardTriggers.length === 0}
+    <span class="composer-board-anchor" bind:this={fallbackAnchor}></span>
+  {/if}
   {#if reorderable}<span class="screen-reader-only" role="status">{announcement}</span>{/if}
 {/snippet}
 
@@ -432,6 +435,10 @@
   :global(.composer-board-trigger svg) {
     height: var(--icon-size-small);
     width: var(--icon-size-small);
+  }
+
+  .composer-board-anchor {
+    position: absolute;
   }
 
   :global(.composer-board) {
