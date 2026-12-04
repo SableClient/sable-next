@@ -157,6 +157,17 @@ function discardAccountStore(transport: Transport, accountId: string): void {
   });
 }
 
+function reloadOnceHidden(): void {
+  if (typeof document === 'undefined') return;
+  if (document.visibilityState === 'hidden') {
+    location.reload();
+    return;
+  }
+  on(document, 'visibilitychange', () => {
+    if (document.visibilityState === 'hidden') location.reload();
+  });
+}
+
 function describeEvent(event: CoreEvent): string {
   switch (event.type) {
     case 'sync_status':
@@ -1183,6 +1194,7 @@ export class CoreClient {
     // The closed transport stays in place so nothing reopens a worker here.
     const unsubscribeSuperseded = transport.subscribeSuperseded?.(() => {
       this.superseded = true;
+      reloadOnceHidden();
     });
     const unsubscribeStall = transport.subscribeStall((stalled) => {
       this.unresponsive = stalled;

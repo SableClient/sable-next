@@ -177,6 +177,7 @@ test('keeps a lock event that arrives before the restored session response', asy
 function fakeTransport(responses: Record<string, unknown> = {}) {
   const listeners = new Set<(event: CoreEvent) => void>();
   const storageFailureListeners = new Set<() => void>();
+  const supersededListeners = new Set<() => void>();
   const sent: { type: string }[] = [];
   const called: { method: string; params: unknown }[] = [];
   const close = vi.fn();
@@ -217,6 +218,10 @@ function fakeTransport(responses: Record<string, unknown> = {}) {
       storageFailureListeners.add(listener);
       return () => storageFailureListeners.delete(listener);
     },
+    subscribeSuperseded: (listener: () => void) => {
+      supersededListeners.add(listener);
+      return () => supersededListeners.delete(listener);
+    },
     subscribeStall: () => () => {},
     setDebugLogs: vi.fn(),
     close,
@@ -239,6 +244,9 @@ function fakeTransport(responses: Record<string, unknown> = {}) {
     },
     emitStorageFailure: () => {
       for (const listener of storageFailureListeners) listener();
+    },
+    emitSuperseded: () => {
+      for (const listener of supersededListeners) listener();
     },
   };
 }
@@ -299,6 +307,27 @@ test('an interrupted storage connection requires an explicit reload', async () =
   fake.emitStorageFailure();
 
   expect(core.storageInterrupted).toBe(true);
+});
+
+test('a superseded tab reloads into the newer core only once it is hidden', async () => {
+  const page = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  const reload = vi.fn();
+  vi.stubGlobal('document', page);
+  vi.stubGlobal('location', { reload });
+  const fake = fakeTransport({ 'session.restore': session, 'session.list_accounts': [session] });
+  const core = createCoreClient(() => fake.transport);
+
+  await core.start();
+  fake.emitSuperseded();
+
+  expect(core.superseded).toBe(true);
+  expect(reload).not.toHaveBeenCalled();
+
+  page.visibilityState = 'hidden';
+  page.dispatchEvent(new Event('visibilitychange'));
+
+  expect(reload).toHaveBeenCalledOnce();
+  vi.unstubAllGlobals();
 });
 
 test('resetting caches also drops the persisted room list snapshot', async () => {
