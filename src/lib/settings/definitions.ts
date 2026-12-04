@@ -71,6 +71,31 @@ export type PersonaSelectionScope = 'account' | 'space' | 'room' | 'picker';
 export type ReplyPreviewStyle = 'connected' | 'compact' | 'expanded';
 export type CaptionPosition = 'above' | 'below' | 'inline' | 'hidden';
 export type UsernameClick = 'mention' | 'profile';
+export const MESSAGE_GESTURE_ACTIONS = [
+  'none',
+  'react',
+  'reply',
+  'thread',
+  'edit',
+  'copy',
+  'matrix-link',
+  'link',
+  'pin',
+  'bookmark',
+  'forward',
+  'download',
+  'select',
+  'mark-unread',
+  'reactions',
+  'receipts',
+  'edit-history',
+  'source',
+  'report',
+  'delete',
+] as const;
+export type MessageGestureAction = (typeof MESSAGE_GESTURE_ACTIONS)[number];
+export const MESSAGE_SWIPE_ACTIONS = [...MESSAGE_GESTURE_ACTIONS, 'members'] as const;
+export type MessageSwipeAction = (typeof MESSAGE_SWIPE_ACTIONS)[number];
 export const CALL_MODES = ['auto', 'legacy', 'compatibility', 'matrix_2'] as const;
 export type CallModePreference = (typeof CALL_MODES)[number];
 export const CALL_INPUT_MODES = ['voice-activity', 'push-to-talk'] as const;
@@ -372,8 +397,11 @@ const SETTINGS = {
     account: true,
   }),
   usernameClick: choice<UsernameClick>(['mention', 'profile'], 'mention', { account: true }),
-  doubleTapReact: toggle(true, { account: true }),
-  messageSwipeAction: choice(['reply', 'members'], 'reply', { account: true }),
+  doubleTapAction: choice(MESSAGE_GESTURE_ACTIONS, 'react', { account: true }),
+  messageSwipeAction: choice(MESSAGE_SWIPE_ACTIONS, 'reply', { account: true }),
+  messageLongSwipeAction: choice(MESSAGE_SWIPE_ACTIONS, 'edit', { account: true }),
+  messageSwipeEndAction: choice(MESSAGE_SWIPE_ACTIONS, 'none', { account: true }),
+  messageLongSwipeEndAction: choice(MESSAGE_SWIPE_ACTIONS, 'none', { account: true }),
   showSingleReactionCount: toggle(true, { account: true }),
   showAllTimestamps: toggle(false, { account: true }),
   showRoleTooltip: toggle(false, { account: true }),

@@ -77,7 +77,7 @@ export type MessageActions = {
 export type MessageMenuRow = {
   key: string;
   label: string;
-  icon: Component<{ class?: string }>;
+  icon: Component<{ class?: string; weight?: 'regular' | 'bold' }>;
   mirrored?: boolean;
   run: () => void;
   destructive?: boolean;

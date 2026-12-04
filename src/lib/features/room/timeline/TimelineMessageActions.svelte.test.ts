@@ -576,7 +576,7 @@ test('offers to add a message inline emote to your own pack', async () => {
   expect(menuLabels()).toContain('Add emote to my pack');
 });
 
-async function swipeLeft(message: Element, distance = 400): Promise<void> {
+async function swipe(message: Element, distance: number, from = 0): Promise<void> {
   const touch = (type: string, x: number) => {
     const event = new Event(type, { bubbles: true, cancelable: true });
     Object.defineProperty(event, 'touches', {
@@ -584,10 +584,14 @@ async function swipeLeft(message: Element, distance = 400): Promise<void> {
     });
     message.dispatchEvent(event);
   };
-  touch('touchstart', 0);
-  touch('touchmove', -distance);
+  touch('touchstart', from);
+  touch('touchmove', from + distance);
   touch('touchend', 0);
   await tick();
+}
+
+async function swipeLeft(message: Element, distance = 400): Promise<void> {
+  await swipe(message, -distance);
 }
 
 test('a swipe on a message that is not the reply target replies to it', async () => {
@@ -670,6 +674,7 @@ test('a long swipe on a message that is not being edited edits it', async () => 
 
 test('a swipe opens the member list instead of replying or editing when set to', async () => {
   setPreference('messageSwipeAction', 'members');
+  setPreference('messageLongSwipeAction', 'none');
   try {
     const onReply = vi.fn();
     const onEdit = vi.fn();
@@ -697,5 +702,27 @@ test('a swipe opens the member list instead of replying or editing when set to',
     expect(onEdit).not.toHaveBeenCalled();
   } finally {
     setPreference('messageSwipeAction', 'reply');
+    setPreference('messageLongSwipeAction', 'edit');
+  }
+});
+
+test('a right swipe runs the action set for it', async () => {
+  setPreference('messageSwipeEndAction', 'thread');
+  try {
+    const onReply = vi.fn();
+    const onOpenThread = vi.fn();
+    render(TimelineItemHarness, {
+      props: { core, item: { item: item(false), collapsed: false, onReply, onOpenThread } },
+    });
+    await tick();
+    const message = document.querySelector('.message');
+    if (!message) throw new Error('message was not rendered');
+
+    await swipe(message, 400, 200);
+
+    expect(onOpenThread).toHaveBeenCalledOnce();
+    expect(onReply).not.toHaveBeenCalled();
+  } finally {
+    setPreference('messageSwipeEndAction', 'none');
   }
 });

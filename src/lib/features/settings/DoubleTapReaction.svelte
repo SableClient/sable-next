@@ -12,7 +12,6 @@
   const anchor = settingFocusId('doubleTapReaction');
   let open = $state(false);
   let trigger = $state<HTMLElement | null>(null);
-  let disabled = $derived(!preferences.doubleTapReact);
 </script>
 
 <ul class="settings-rows">
@@ -21,15 +20,9 @@
     key="doubleTapReaction"
     data-settings-focus={anchor}
     title={i18n.t('settings.doubleTapReaction')}
-    {disabled}
-    badge={disabled
-      ? i18n.t('settings.needsSetting', { name: i18n.t('settings.doubleTapReact') })
-      : undefined}
-    class="gated"
   >
     <span class="trigger" bind:this={trigger}>
       <Button
-        {disabled}
         aria-label={i18n.t('settings.doubleTapReaction')}
         onclick={() => {
           open = true;

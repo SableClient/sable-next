@@ -386,12 +386,11 @@
         </span>
       </button>
     {/if}
-    {#if row.swipe.offset > 0}
+    {#if row.swipeIndicator}
       <TimelineSwipeAction
         offset={row.swipe.offset}
         armed={row.swipe.action !== 'none'}
-        edit={row.swipe.action === 'edit'}
-        members={row.swipeOpensMembers}
+        gesture={row.swipeIndicator}
       />
     {/if}
     {#if layout !== 'compact' && !collapsed}

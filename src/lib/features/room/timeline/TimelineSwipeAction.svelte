@@ -1,31 +1,22 @@
 <script lang="ts">
-  import ReplyIcon from 'phosphor-svelte/lib/ArrowBendUpLeftIcon';
-  import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon';
-  import UsersIcon from 'phosphor-svelte/lib/UsersIcon';
+  import type { MessageGesture } from '../messages/message-gestures';
 
   interface Props {
     offset: number;
     armed: boolean;
-    edit?: boolean;
-    members?: boolean;
+    gesture: MessageGesture;
   }
 
-  let { offset, armed, edit = false, members = false }: Props = $props();
+  let { offset, armed, gesture }: Props = $props();
 </script>
 
 <div
-  class={['swipe-action', { armed }]}
+  class={['swipe-action', { armed, end: offset < 0 }]}
   aria-hidden="true"
-  style:width={`${String(offset)}px`}
+  style:width={`${String(Math.abs(offset))}px`}
   style:transform={`translateX(calc(${String(offset)}px * var(--inline-sign)))`}
 >
-  {#if edit}
-    <PencilSimpleIcon weight="bold" />
-  {:else if members}
-    <UsersIcon weight="bold" />
-  {:else}
-    <ReplyIcon weight="bold" />
-  {/if}
+  <gesture.icon class={gesture.mirrored ? 'mirror-rtl' : undefined} weight="bold" />
 </div>
 
 <style>
@@ -40,6 +31,10 @@
     pointer-events: none;
     position: absolute;
     top: 0;
+  }
+
+  .swipe-action.end {
+    inset-inline: 0 auto;
   }
 
   .swipe-action.armed {

@@ -56,6 +56,16 @@ const MIGRATIONS: readonly Migration[] = [
       };
     },
   },
+  {
+    version: 5,
+    retires: ['doubleTapReact'],
+    run(stored) {
+      const { doubleTapReact, ...rest } = stored;
+      if (doubleTapReact === false) rest.doubleTapAction ??= 'none';
+      if (rest.messageSwipeAction === 'members') rest.messageLongSwipeAction ??= 'none';
+      return doubleTapReact === undefined && rest.messageSwipeAction !== 'members' ? stored : rest;
+    },
+  },
 ];
 
 /** Fills an unset setting from the older one it replaced, which older builds keep syncing. */

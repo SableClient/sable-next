@@ -6,7 +6,8 @@ import ChecksIcon from 'phosphor-svelte/lib/ChecksIcon';
 import ClockIcon from 'phosphor-svelte/lib/ClockIcon';
 import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
 import HandSwipeLeftIcon from 'phosphor-svelte/lib/HandSwipeLeftIcon';
-import HeartIcon from 'phosphor-svelte/lib/HeartIcon';
+import HandSwipeRightIcon from 'phosphor-svelte/lib/HandSwipeRightIcon';
+import HandTapIcon from 'phosphor-svelte/lib/HandTapIcon';
 import LayoutIcon from 'phosphor-svelte/lib/LayoutIcon';
 import LockSimpleIcon from 'phosphor-svelte/lib/LockSimpleIcon';
 import MegaphoneIcon from 'phosphor-svelte/lib/MegaphoneIcon';
@@ -21,7 +22,39 @@ import TrashIcon from 'phosphor-svelte/lib/TrashIcon';
 import UserCircleIcon from 'phosphor-svelte/lib/UserCircleIcon';
 import UsersIcon from 'phosphor-svelte/lib/UsersIcon';
 import { supportsKeyboardShortcuts, supportsTouch } from '#lib/platform/os.js';
-import type { SettingsCategory } from '../registry';
+import type { SettingOption, SettingsCategory } from '../registry';
+import type { MessageGestureAction } from '../definitions';
+
+const GESTURE_LABELS: Record<MessageGestureAction, string> = {
+  none: 'settings.gestureNone',
+  react: 'settings.gestureReact',
+  reply: 'timeline.reply',
+  thread: 'timeline.replyInThread',
+  edit: 'timeline.editMessage',
+  copy: 'timeline.copyMessage',
+  'matrix-link': 'timeline.copyMatrixLink',
+  link: 'timeline.copyExternalLink',
+  pin: 'timeline.pinMessage',
+  bookmark: 'timeline.bookmarkMessage',
+  forward: 'timeline.forwardMessage',
+  download: 'common.download',
+  select: 'timeline.selectMessage',
+  'mark-unread': 'timeline.markUnread',
+  reactions: 'timeline.viewReactions',
+  receipts: 'common.readReceipts',
+  'edit-history': 'timeline.editHistory',
+  source: 'common.viewSource',
+  report: 'timeline.reportMessage',
+  delete: 'timeline.deleteMessage',
+};
+const GESTURE_OPTIONS: SettingOption[] = Object.entries(GESTURE_LABELS).map(([value, label]) => ({
+  value,
+  label,
+}));
+const SWIPE_OPTIONS: SettingOption[] = [
+  ...GESTURE_OPTIONS,
+  { value: 'members', label: 'settings.messageSwipeActionMembers' },
+];
 
 export const timelineCategory: SettingsCategory = {
   id: 'timeline',
@@ -209,18 +242,43 @@ export const timelineCategory: SettingsCategory = {
       icon: HandSwipeLeftIcon,
       name: 'settings.messageSwipeAction',
       type: 'select',
-      options: [
-        { value: 'reply', label: 'settings.messageSwipeActionReply' },
-        { value: 'members', label: 'settings.messageSwipeActionMembers' },
-      ],
+      options: SWIPE_OPTIONS,
       supported: supportsTouch,
     },
     {
-      key: 'doubleTapReact',
+      key: 'messageLongSwipeAction',
       section: 'messages',
-      icon: HeartIcon,
-      name: 'settings.doubleTapReact',
-      type: 'boolean',
+      icon: HandSwipeLeftIcon,
+      name: 'settings.messageLongSwipeAction',
+      type: 'select',
+      options: SWIPE_OPTIONS,
+      supported: supportsTouch,
+    },
+    {
+      key: 'messageSwipeEndAction',
+      section: 'messages',
+      icon: HandSwipeRightIcon,
+      name: 'settings.messageSwipeEndAction',
+      type: 'select',
+      options: SWIPE_OPTIONS,
+      supported: supportsTouch,
+    },
+    {
+      key: 'messageLongSwipeEndAction',
+      section: 'messages',
+      icon: HandSwipeRightIcon,
+      name: 'settings.messageLongSwipeEndAction',
+      type: 'select',
+      options: SWIPE_OPTIONS,
+      supported: supportsTouch,
+    },
+    {
+      key: 'doubleTapAction',
+      section: 'messages',
+      icon: HandTapIcon,
+      name: 'settings.doubleTapAction',
+      type: 'select',
+      options: GESTURE_OPTIONS,
       supported: supportsTouch,
     },
     {

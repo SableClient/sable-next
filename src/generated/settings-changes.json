@@ -1,7 +1,11 @@
 {
   "upcoming": {
     "added": [
-      "confirmCallSwitch"
+      "confirmCallSwitch",
+      "messageLongSwipeAction",
+      "messageSwipeEndAction",
+      "messageLongSwipeEndAction",
+      "doubleTapAction"
     ],
     "changed": []
   },

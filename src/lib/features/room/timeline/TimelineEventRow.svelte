@@ -106,11 +106,11 @@
       </span>
     </button>
   {/if}
-  {#if row.swipe.offset > 0}
+  {#if row.swipeIndicator}
     <TimelineSwipeAction
       offset={row.swipe.offset}
       armed={row.swipe.action !== 'none'}
-      members={row.swipeOpensMembers}
+      gesture={row.swipeIndicator}
     />
   {/if}
   {#if row.showActions}

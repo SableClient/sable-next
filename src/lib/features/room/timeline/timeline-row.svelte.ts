@@ -19,7 +19,7 @@ import { DoubleTap } from '#lib/ui/double-tap.js';
 import { hapticFeedback } from '#lib/platform/haptics.js';
 import { usePersonaStore } from '#lib/personas/personas.svelte.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
-import { type TimelineLayout } from '#lib/settings/definitions.js';
+import { type MessageSwipeAction, type TimelineLayout } from '#lib/settings/definitions.js';
 import { useBookmarks } from '#lib/rooms/bookmarks.svelte.js';
 import { useRoomCosmetics, type SenderCosmetics } from '#lib/rooms/room-cosmetics.svelte.js';
 import { matrixLinkDestination, parseMatrixLink, type MatrixLink } from '#lib/rooms/matrix-link.js';
@@ -28,6 +28,8 @@ import { useRoomList } from '#lib/rooms/room-list.svelte.js';
 import { useSenderColors } from '../members/members.js';
 import { hasSenderRoles, useSenderRoles } from '../members/sender-roles.js';
 import { MessageSwipe } from '../messages/message-swipe.svelte.js';
+import type { SwipeSide } from '../messages/message-swipe';
+import { messageGesture, type MessageGesture } from '../messages/message-gestures';
 import { useMessageMenu } from '../messages/message-menu-open.svelte.js';
 import { hasMessageSelection, useMessageSelection } from '../messages/message-selection.svelte.js';
 import type { MessageActions } from '../messages/message-menu-items';
@@ -109,6 +111,11 @@ export interface TimelineRowOptions extends MessageCallbacks {
   onCancelSend?: (transactionId: string) => void;
 }
 
+const SWIPE_SLOTS = {
+  start: { short: 'messageSwipeAction', long: 'messageLongSwipeAction' },
+  end: { short: 'messageSwipeEndAction', long: 'messageLongSwipeEndAction' },
+} as const;
+
 export class TimelineRow {
   element = $state<HTMLElement | null>(null);
   #anchor = $state.raw<CursorAnchor | null>(null);
@@ -152,25 +159,13 @@ export class TimelineRow {
       }
     );
     this.swipe = new MessageSwipe({
-      enabled: () =>
-        !this.selecting &&
-        this.actionable &&
-        (this.swipeOpensMembers || this.actions.onReply !== undefined),
-      canEdit: () =>
-        !this.selecting &&
-        this.actionable &&
-        !this.swipeOpensMembers &&
-        this.actions.onEdit !== undefined,
-      onReply: () => {
-        const { selected, onCancelContext, onSwipeMembers } = this.#options();
-        if (this.swipeOpensMembers) onSwipeMembers?.();
-        else if (selected) onCancelContext?.();
-        else this.actions.onReply?.();
-      },
-      onEdit: () => {
-        const { editing, onCancelContext } = this.#options();
-        if (editing) onCancelContext?.();
-        else this.actions.onEdit?.();
+      enabled: () => !this.selecting && this.actionable,
+      slots: (side) => ({
+        short: this.#swipeGesture(side, 'short') !== undefined,
+        long: this.#swipeGesture(side, 'long') !== undefined,
+      }),
+      onSwipe: (side, length) => {
+        this.#swipeGesture(side, length)?.run();
       },
     });
     this.press = new LongPress({
@@ -187,15 +182,10 @@ export class TimelineRow {
       },
     });
     this.#doubleTap = new DoubleTap(() => {
-      if (
-        this.selecting ||
-        !this.actionable ||
-        !preferences.doubleTapReact ||
-        !this.actions.onReact
-      )
-        return;
+      const gesture = this.#gesture(preferences.doubleTapAction);
+      if (!gesture) return;
       hapticFeedback();
-      this.actions.onReact(preferences.doubleTapReaction);
+      gesture.run();
     });
 
     $effect(() => {
@@ -234,10 +224,12 @@ export class TimelineRow {
     return send_state?.status === 'failed' ? send_state : null;
   });
   readonly pending = $derived.by(() => this.#options().item.send_state?.status === 'sending');
-  readonly swipeOpensMembers = $derived.by(
-    () =>
-      preferences.messageSwipeAction === 'members' && this.#options().onSwipeMembers !== undefined
-  );
+  readonly swipeIndicator = $derived.by(() => {
+    if (this.swipe.offset === 0) return undefined;
+    const { side, action } = this.swipe;
+    if (action === 'long') return this.#swipeGesture(side, 'long');
+    return this.#swipeGesture(side, 'short') ?? this.#swipeGesture(side, 'long');
+  });
   readonly selecting = $derived(this.selection?.active ?? false);
   readonly multiSelected = $derived.by(
     () => this.selection?.has(this.#options().item.event_id) ?? false
@@ -269,6 +261,29 @@ export class TimelineRow {
       },
     };
   });
+  readonly #gestureActions = $derived.by((): MessageActions => {
+    const { selected, editing, onCancelContext } = this.#options();
+    const { onReply, onEdit } = this.actions;
+    return {
+      ...this.actions,
+      onReply: selected && onReply && onCancelContext ? onCancelContext : onReply,
+      onEdit: editing && onEdit && onCancelContext ? onCancelContext : onEdit,
+    };
+  });
+
+  #gesture(action: MessageSwipeAction): MessageGesture | undefined {
+    if (this.selecting || !this.actionable) return undefined;
+    return messageGesture(action, {
+      actions: this.#gestureActions,
+      reaction: preferences.doubleTapReaction,
+      onMembers: this.#options().onSwipeMembers,
+    });
+  }
+
+  #swipeGesture(side: SwipeSide, length: 'short' | 'long'): MessageGesture | undefined {
+    return this.#gesture(preferences[SWIPE_SLOTS[side][length]]);
+  }
+
   readonly showActions = $derived(
     !this.selecting &&
       (this.actionable || this.canCancelSend) &&

@@ -42,3 +42,20 @@ test('splits video acceleration into encode and decode', () => {
     hardwareVideoDecode: false,
   });
 });
+
+test('an old double tap switch turned off keeps double tap doing nothing', () => {
+  expect(migrateSettings({ doubleTapReact: false }, 4)).toEqual({ doubleTapAction: 'none' });
+  expect(migrateSettings({ doubleTapReact: true }, 4)).toEqual({});
+  expect(migrateSettings({ doubleTapReact: false, doubleTapAction: 'reply' }, 4)).toEqual({
+    doubleTapAction: 'reply',
+  });
+});
+
+test('an old member list swipe keeps long swipes on the member list', () => {
+  expect(migrateSettings({ messageSwipeAction: 'members' }, 4)).toEqual({
+    messageSwipeAction: 'members',
+    messageLongSwipeAction: 'none',
+  });
+  const reply = { messageSwipeAction: 'reply' };
+  expect(migrateSettings(reply, 4)).toBe(reply);
+});
