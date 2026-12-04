@@ -227,3 +227,47 @@ test('thread previews show the sender profile color and pronouns', async () => {
     '--name-color-on-light: #2f5a1f'
   );
 });
+
+test('the unread filter shows only unread threads', async () => {
+  const user = userEvent.setup();
+  listThreads.mockResolvedValueOnce({
+    roots: [root('$a', 'First topic'), { ...root('$b', 'Boring topic;dr'), timestamp: Date.now() }],
+    next_batch: null,
+  });
+  core.rpc.timeline.unreadDiagnostics.mockResolvedValueOnce({
+    main: { unread: 0, notifying: 0, highlight: 0, receipt_event_id: null },
+    server_notifications: 0,
+    server_highlights: 0,
+    unthreaded_receipt_timestamp: null,
+    threads: [
+      { root_event_id: '$b', unread: 1, notifying: 0, highlight: 0, receipt_event_id: '$seen' },
+    ],
+  });
+  renderWithTooltips(ThreadList, {
+    roomId: '!room:example.org',
+    members: [],
+    onOpenThread: vi.fn(),
+  });
+  await vi.waitFor(() => {
+    expect(rows()).toHaveLength(2);
+  });
+
+  await user.click(screen.getByRole('button', { name: /^Unread/ }));
+  await vi.waitFor(() => {
+    expect(rows()).toHaveLength(1);
+  });
+  expect(within(rows()[0]).getByText('Boring topic;dr')).toBeInTheDocument();
+});
+
+test('says so when there are no unread threads', async () => {
+  const user = userEvent.setup();
+  listThreads.mockResolvedValueOnce({ roots: [root('$a', 'First topic')], next_batch: null });
+  renderWithTooltips(ThreadList, {
+    roomId: '!room:example.org',
+    members: [],
+    onOpenThread: vi.fn(),
+  });
+
+  await user.click(await screen.findByRole('button', { name: 'Unread' }));
+  expect(screen.getByText('No unread threads.')).toBeInTheDocument();
+});
