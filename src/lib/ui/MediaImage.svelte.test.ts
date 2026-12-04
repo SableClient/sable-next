@@ -1605,7 +1605,7 @@ test('fetches the original when the image already fits the box', async () => {
   expect(core.fetchMedia).toHaveBeenCalledWith('mxc://example.org/large', 800, 600);
 });
 
-test('keeps the original of a small file on a dense screen', async () => {
+test('keeps the original of a small file and sizes thumbnails to a dense screen', async () => {
   vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(2);
   core.fetchMedia.mockResolvedValue(new Uint8Array([1]));
   const large = { width: 800, height: 600, intrinsicWidth: 4000, intrinsicHeight: 3000 };
@@ -1624,8 +1624,8 @@ test('keeps the original of a small file on a dense screen', async () => {
   render(MediaImage, { ...large, source: 'mxc://example.org/dense-unsized', alt: 'Unsized' });
   await settle();
   expect(core.fetchMedia).toHaveBeenCalledWith('mxc://example.org/dense-light', 0, 0);
-  expect(core.fetchMedia).toHaveBeenCalledWith('mxc://example.org/dense-heavy', 800, 600);
-  expect(core.fetchMedia).toHaveBeenCalledWith('mxc://example.org/dense-unsized', 800, 600);
+  expect(core.fetchMedia).toHaveBeenCalledWith('mxc://example.org/dense-heavy', 1600, 1200);
+  expect(core.fetchMedia).toHaveBeenCalledWith('mxc://example.org/dense-unsized', 1600, 1200);
 });
 
 test('an image that finishes loading after its component is gone is ignored', async () => {

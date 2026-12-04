@@ -148,6 +148,7 @@
   let renderedHeight = $state(0);
   let sidewaysSource = $state<string | null>(null);
   let undecodableThumbnail = $state<string | null>(null);
+  let undersizedThumbnail = $state<string | null>(null);
   let eventRatio = $derived.by(() => {
     const hasIntrinsicSize =
       intrinsicWidth !== null &&
@@ -169,11 +170,12 @@
   let servedSideways = $derived(
     sidewaysSource === source || sideways(mediaAspectRatio(core, source, width, height))
   );
+  let pixelScale = $derived(Math.ceil(devicePixelRatio.current ?? 1));
   let thumbnailWorthIt = $derived(
     eventRatio === null ||
       intrinsicWidth === null ||
       intrinsicHeight === null ||
-      ((intrinsicWidth > width || intrinsicHeight > height) &&
+      ((intrinsicWidth > width * pixelScale || intrinsicHeight > height * pixelScale) &&
         ((devicePixelRatio.current ?? 1) <= 1 ||
           size === null ||
           size <= 0 ||
@@ -185,20 +187,14 @@
       mime === 'image/svg+xml' ||
       mayAnimate ||
       servedSideways ||
-      undecodableThumbnail === source
+      undecodableThumbnail === source ||
+      undersizedThumbnail === source
   );
   let requested = $derived(
-    thumbnail !== null &&
-      isEncryptedMedia(source) &&
-      !original &&
-      !mayAnimate &&
-      !servedSideways &&
-      undecodableThumbnail !== source
-      ? thumbnail
-      : source
+    thumbnail !== null && isEncryptedMedia(source) && !asIs ? thumbnail : source
   );
-  let requestedWidth = $derived(asIs ? 0 : width);
-  let requestedHeight = $derived(asIs ? 0 : height);
+  let requestedWidth = $derived(asIs ? 0 : width * pixelScale);
+  let requestedHeight = $derived(asIs ? 0 : height * pixelScale);
   let requestKey = $derived(
     `${String(attempt)}:${String(requestedWidth)}x${String(requestedHeight)}:${requested}:${String(resume.count)}`
   );
@@ -426,6 +422,29 @@
         onfailed?.(shownSource);
       });
 
+    return () => {
+      active = false;
+      release();
+    };
+  });
+
+  // Loaded before the swap so the image never blanks.
+  $effect(() => {
+    const image = imageElement;
+    if (asIs || !imageLoaded || !image || renderedWidth === 0) return;
+    if (image.naturalWidth >= renderedWidth * (devicePixelRatio.current ?? 1)) return;
+    if (intrinsicWidth !== null && intrinsicWidth <= image.naturalWidth) return;
+    let active = true;
+    const shownSource = source;
+    const release = holdMediaUrl(core, shownSource, 0, 0);
+    void loadMediaUrl(core, shownSource, 0, 0, mime).then(
+      () => {
+        if (active) undersizedThumbnail = shownSource;
+      },
+      (error: unknown) => {
+        console.debug('[sable media] the original behind a small thumbnail failed to load', error);
+      }
+    );
     return () => {
       active = false;
       release();
