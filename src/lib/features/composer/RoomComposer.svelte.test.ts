@@ -171,7 +171,8 @@ interface ComposerProps {
     body: string,
     formatted: string | null,
     mentions: { user_ids: string[]; room: boolean }
-  ) => Promise<void>;
+  ) => Promise<unknown>;
+  onSendGif?: () => Promise<void>;
   onSendBotCommand?: (
     roomId: string,
     bot: string,
@@ -3031,6 +3032,24 @@ test.each([false, true])('the command list stays closed while editing (%s)', asy
   await flushed();
   if (editing) expect(screen.queryByRole('listbox')).toBeNull();
   else expect(await screen.findByRole('listbox')).toBeTruthy();
+});
+
+test('the GIF shortcut does nothing when GIF search is unavailable', async () => {
+  setup({ roomId: '!room:example.org', onSendGif: vi.fn(async () => {}) });
+  await flushed();
+  pressInEditor({ key: 'g', ctrlKey: true });
+  await flushed();
+  expect(screen.queryByPlaceholderText('Search GIFs')).toBeNull();
+});
+
+test('/gif reports that GIF search is unavailable', async () => {
+  const onSend = vi.fn(() => Promise.resolve({ kind: 'gifSearch' as const, query: 'cats' }));
+  draftText('/gif cats');
+  setup({ roomId: '!room:example.org', onSend, onSendGif: vi.fn(async () => {}) });
+  await flushed();
+  submit();
+  expect(await screen.findByText('GIF search is not available.')).toBeInTheDocument();
+  expect(screen.queryByPlaceholderText('Search GIFs')).toBeNull();
 });
 
 test('a bot command is sent as a message when bot commands are turned off', async () => {

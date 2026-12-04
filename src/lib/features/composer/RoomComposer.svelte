@@ -55,7 +55,8 @@
   import ComposerOffer, { type OfferChoice } from './ComposerOffer.svelte';
   import { OFFER_RULES } from './editor/offer-rules';
   import type { ComposerOffer as Offer } from './editor/offers';
-  import type { GifResult } from '#lib/gif/providers.js';
+  import { gifSearchAvailable, type GifResult } from '#lib/gif/providers.js';
+  import { runtimeConfig, type RuntimeConfig } from '#lib/config/runtime-config.js';
   import ComposerBoard from './ComposerBoard.svelte';
   import ComposerContextBanner from './ComposerContextBanner.svelte';
   import ComposerLinkPreviews from './ComposerLinkPreviews.svelte';
@@ -303,6 +304,23 @@
       typeof value.query === 'string'
     );
   }
+
+  let gifConfig = $state.raw<RuntimeConfig | null>(null);
+  $effect(() => {
+    let cancelled = false;
+    void runtimeConfig().then((loaded) => {
+      if (!cancelled) gifConfig = loaded;
+    });
+    return () => {
+      cancelled = true;
+    };
+  });
+  let canSearchGifs = $derived(
+    onSendGif !== undefined &&
+      gifConfig !== null &&
+      gifConfig.embeds.serviceUrl !== null &&
+      gifSearchAvailable(gifConfig.gifs, preferences.gifProvider, preferences.reuploadGifs)
+  );
 
   let staged = $state.raw<StagedFile[]>([]);
   let inFlight = $state(0);
@@ -1033,7 +1051,9 @@
               message.imageSourcePacks
             )
           : await onSend(target, message.body, message.formatted, message.mentions);
-        if (isGifSearchAction(action)) {
+        if (isGifSearchAction(action) && !canSearchGifs) {
+          error = i18n.t('composer.gifSearchUnavailable');
+        } else if (isGifSearchAction(action)) {
           boardTab = 'gif';
           boardQuery = action.query;
           boardOpen = true;
@@ -1360,7 +1380,7 @@
     for (const [id, tab] of boardShortcuts) {
       const binding = bindingFor(id);
       if (!binding || !matchesBinding(binding, event, isMacPlatform())) continue;
-      if (tab === 'gif' && !onSendGif) return false;
+      if (tab === 'gif' && !canSearchGifs) return false;
 
       event.preventDefault();
       if (boardOpen && boardTab === tab) boardOpen = false;
