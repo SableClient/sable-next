@@ -1,5 +1,10 @@
 import { expect, test, vi } from 'vitest';
-import type { RoomOpenView, RoomStateEventView } from '#src/generated/protocol';
+import { SvelteMap } from 'svelte/reactivity';
+import type {
+  RoomOpenView,
+  RoomPermissionsView,
+  RoomStateEventView,
+} from '#src/generated/protocol';
 import { RoomSession } from './room-session.svelte.js';
 import { FOUNDER_POWER_LEVEL } from './settings/power-level-tags';
 
@@ -54,12 +59,22 @@ function fixture() {
     addWidget: vi.fn((..._args: unknown[]) => Promise.resolve('new')),
     removeWidget: vi.fn((..._args: unknown[]) => Promise.resolve(null)),
   };
+  const members = {
+    powerLevels: vi.fn(() => Promise.resolve(opened('$new').power_levels)),
+  };
   const pins = { set: vi.fn() };
+  const views = new SvelteMap<string, RoomPermissionsView>();
+  const cache = {
+    get: (roomId: string) => views.get(roomId) ?? null,
+    set: (roomId: string, view: RoomPermissionsView) => void views.set(roomId, view),
+  };
   return {
     roomState,
     rooms,
+    members,
     pins,
-    session: new RoomSession({ room_state: roomState, rooms }, pins),
+    cache,
+    session: new RoomSession({ room_state: roomState, rooms, members }, pins, cache),
   };
 }
 
@@ -84,6 +99,48 @@ test('opening a room loads the saved founder flair', async () => {
     color: '#ff0000',
     icon: '👑',
   });
+});
+
+test('a power level change reloads the levels without clearing them', async () => {
+  const { members, session } = fixture();
+  session.sync('!room', false, 0);
+  await settle();
+  const pending = deferred<ReturnType<typeof opened>['power_levels']>();
+  members.powerLevels.mockReturnValueOnce(pending.promise);
+
+  const refreshed = session.details.refreshPowerLevels();
+  expect(session.powerLevels?.users).toEqual({});
+  pending.resolve({ ...opened('$new').power_levels, users: { '@me:example.org': 100 } });
+  await refreshed;
+
+  expect(members.powerLevels).toHaveBeenCalledWith({ room_id: '!room' });
+  expect(session.powerLevels?.users).toEqual({ '@me:example.org': 100 });
+});
+
+test('a power level reload for a room that was left is dropped', async () => {
+  const { members, session } = fixture();
+  session.sync('!old', false, 0);
+  await settle();
+  const pending = deferred<ReturnType<typeof opened>['power_levels']>();
+  members.powerLevels.mockReturnValueOnce(pending.promise);
+  const refreshed = session.details.refreshPowerLevels();
+  session.sync('!new', false, 0);
+  await settle();
+  pending.resolve({ ...opened('$old').power_levels, users: { '@me:example.org': 100 } });
+  await refreshed;
+
+  expect(session.powerLevels?.users).toEqual({});
+});
+
+test('a room shows the permissions it already has while it opens', () => {
+  const { cache, rooms, session } = fixture();
+  const known = { ...opened('$new').permissions, can_pin: true };
+  cache.set('!room', known);
+  rooms.open.mockReturnValueOnce(new Promise(() => {}));
+
+  session.sync('!room', false, 0);
+
+  expect(session.permissions).toEqual(known);
 });
 
 test('room changes discard stale details and pin updates', async () => {

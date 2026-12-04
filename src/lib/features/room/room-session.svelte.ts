@@ -9,6 +9,9 @@ import type {
 import { parseRoomWidget, type RoomWidget } from '#lib/features/widgets/widget-content.js';
 import type { PowerLevelTagMap } from './settings/power-level-tags.js';
 import type { PinnedEvents } from './timeline/pinned-events.svelte.js';
+import type { RoomPermissions } from '#lib/rooms/room-permissions.svelte.js';
+
+type PermissionCache = Pick<RoomPermissions, 'get' | 'set'>;
 
 type RoomStateRpc<M extends keyof Rpc['room_state']> = {
   room_state: Pick<Rpc['room_state'], M>;
@@ -18,6 +21,7 @@ type RoomDetailRpc = RoomStateRpc<
   'memberListThreshold' | 'event' | 'events' | 'addWidget' | 'removeWidget'
 > & {
   rooms: Pick<Rpc['rooms'], 'open'>;
+  members: Pick<Rpc['members'], 'powerLevels'>;
 };
 
 function parseWidgets(events: readonly RoomStateEventView[]): RoomWidget[] {
@@ -28,23 +32,26 @@ function parseWidgets(events: readonly RoomStateEventView[]): RoomWidget[] {
 }
 
 export class RoomDetails {
-  permissions = $state<RoomPermissionsView | null>(null);
   powerLevels = $state<RoomPowerLevelsView | null>(null);
   powerTags = $state.raw<PowerLevelTagMap | null>(null);
   widgets = $state.raw<RoomWidget[]>([]);
   predecessor = $state.raw<PredecessorRoomView | null>(null);
   #generation = 0;
-  #roomId = '';
+  #roomId = $state('');
 
   constructor(
     private readonly rpc: RoomDetailRpc,
-    private readonly pins: Pick<PinnedEvents, 'set'>
+    private readonly pins: Pick<PinnedEvents, 'set'>,
+    private readonly cache: PermissionCache
   ) {}
+
+  get permissions(): RoomPermissionsView | null {
+    return this.#roomId ? this.cache.get(this.#roomId) : null;
+  }
 
   start(roomId: string): () => void {
     const generation = ++this.#generation;
     this.#roomId = roomId;
-    this.permissions = null;
     this.powerLevels = null;
     this.powerTags = null;
     this.widgets = [];
@@ -53,7 +60,7 @@ export class RoomDetails {
       .open({ room_id: roomId })
       .then((opened) => {
         if (generation !== this.#generation) return;
-        this.permissions = opened.permissions;
+        this.cache.set(roomId, opened.permissions);
         this.powerLevels = opened.power_levels;
         this.predecessor = opened.predecessor;
         this.powerTags = opened.power_level_tags;
@@ -67,6 +74,12 @@ export class RoomDetails {
     return () => {
       if (generation === this.#generation) this.#generation += 1;
     };
+  }
+
+  async refreshPowerLevels(): Promise<void> {
+    const generation = this.#generation;
+    const powerLevels = await this.rpc.members.powerLevels({ room_id: this.#roomId });
+    if (generation === this.#generation) this.powerLevels = powerLevels;
   }
 
   async addWidget(name: string, url: string): Promise<void> {
@@ -170,8 +183,8 @@ export class RoomSession {
   #stopMemberList: (() => void) | null = null;
   #stopTombstone: (() => void) | null = null;
 
-  constructor(rpc: RoomDetailRpc, pins: Pick<PinnedEvents, 'set'>) {
-    this.details = new RoomDetails(rpc, pins);
+  constructor(rpc: RoomDetailRpc, pins: Pick<PinnedEvents, 'set'>, cache: PermissionCache) {
+    this.details = new RoomDetails(rpc, pins, cache);
     this.memberList = new RoomMemberList(rpc);
     this.tombstone = new RoomTombstone(rpc);
   }

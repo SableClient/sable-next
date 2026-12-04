@@ -22,6 +22,8 @@ export function offersCall(room: {
 export class RoomCallSupport {
   current = $state<CallSupportView | null>(null);
   #deploymentFallback = $state<string | null>(null);
+  #revision = $state(0);
+  #loadedFor: string | null = null;
   fallbackUrl = $derived(callServiceUrl(preferences.callServiceUrl) ?? this.#deploymentFallback);
 
   constructor(core: Pick<CoreClient, 'rpc'>, roomId: () => string) {
@@ -34,10 +36,14 @@ export class RoomCallSupport {
     $effect(() => {
       const target = roomId();
       const fallback = this.fallbackUrl;
+      void this.#revision;
       if (!target) return;
 
       let current = true;
-      this.current = null;
+      if (target !== this.#loadedFor) {
+        this.current = null;
+        this.#loadedFor = target;
+      }
       if (typeof RTCPeerConnection === 'undefined') return;
 
       void core.rpc.calls
@@ -52,5 +58,9 @@ export class RoomCallSupport {
         current = false;
       };
     });
+  }
+
+  refresh(): void {
+    this.#revision += 1;
   }
 }

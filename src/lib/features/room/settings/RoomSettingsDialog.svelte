@@ -1,10 +1,7 @@
 <script lang="ts">
+  import { roomPermissionsFor } from '#lib/rooms/room-permissions.svelte.js';
   import { untrack } from 'svelte';
-  import type {
-    RoomPermissionsView,
-    RoomPowerLevelsView,
-    RoomListItemView,
-  } from '#src/generated/protocol';
+  import type { RoomPowerLevelsView, RoomListItemView } from '#src/generated/protocol';
 
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n } from '#lib/i18n.js';
@@ -41,8 +38,8 @@
 
   let { open, room, initialSection = null, onOpenChange }: Props = $props();
   const core = useCoreClient();
+  const roomPermissions = roomPermissionsFor(core);
 
-  let permissions = $state.raw<RoomPermissionsView | null>(null);
   let levels = $state<RoomPowerLevelsView | null>(null);
   let section = $state<RoomSettingsSectionId | null>(null);
   let moderation = $state(false);
@@ -53,6 +50,7 @@
   );
 
   let roomId = $derived(room?.room_id ?? null);
+  let permissions = $derived(roomId ? roomPermissions.get(roomId) : null);
   let roomName = $derived(room?.name ?? room?.room_id ?? '');
   let sections = $derived(
     roomSettingsSections(room?.room_kind === 'space', room?.bridge != null, moderation)
@@ -71,20 +69,14 @@
     if (!open || !target) return;
 
     let current = true;
-    permissions = null;
     levels = null;
     moderation = false;
     void isMeowlnirRoom(core, target).then((found) => {
       if (current) moderation = found;
     });
-    void core.rpc.members
-      .permissions({ room_id: target })
-      .then((next) => {
-        if (current) permissions = next;
-      })
-      .catch((error: unknown) => {
-        console.debug('[sable room] permissions unavailable', error);
-      });
+    roomPermissions.load(target).catch((error: unknown) => {
+      console.debug('[sable room] permissions unavailable', error);
+    });
     void core.rpc.members
       .powerLevels({ room_id: target })
       .then((next) => {

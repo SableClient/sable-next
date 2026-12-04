@@ -31,6 +31,13 @@ pub(crate) struct ReplacedSignIns {
     pub(crate) usable: Vec<String>,
 }
 
+fn watch_room_metadata(signed_in: &SignedIn, generation: u64) {
+    signed_in.watch_bot_commands(generation);
+    signed_in.watch_room_rules(generation);
+    signed_in.watch_power_levels(generation);
+    signed_in.watch_image_packs(generation);
+}
+
 impl Core {
     pub(crate) async fn registered_store_id(&self, account_id: &str) -> Option<String> {
         self.accounts.lock().await.as_ref().and_then(|registry| {
@@ -1532,9 +1539,7 @@ impl Core {
             })
             .abort_on_drop(),
         );
-        signed_in.watch_bot_commands(generation);
-        signed_in.watch_room_rules(generation);
-        signed_in.watch_image_packs(generation);
+        watch_room_metadata(&signed_in, generation);
         signed_in.watch_joined_invites();
         signed_in.watch_send_queue();
         signed_in.watch_presence(generation);

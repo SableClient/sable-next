@@ -19,6 +19,37 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test('a refresh reloads call support and keeps the last answer meanwhile', async () => {
+  vi.stubGlobal('RTCPeerConnection', vi.fn());
+  const support = vi.fn(() => Promise.resolve({ has_focus: true, can_join: false }));
+  const core = { rpc: { calls: { support } } } as unknown as Pick<CoreClient, 'rpc'>;
+  let callSupport: RoomCallSupport | undefined;
+  const cleanup = $effect.root(() => {
+    callSupport = new RoomCallSupport(core, () => '!room:example.org');
+  });
+  try {
+    flushSync();
+    await vi.waitFor(() => {
+      expect(callSupport?.current).toEqual({ has_focus: true, can_join: false });
+    });
+    const calls = support.mock.calls.length;
+    const pending = Promise.withResolvers<{ has_focus: boolean; can_join: boolean }>();
+    support.mockReturnValueOnce(pending.promise);
+
+    callSupport?.refresh();
+    flushSync();
+    expect(support).toHaveBeenCalledTimes(calls + 1);
+    expect(callSupport?.current).toEqual({ has_focus: true, can_join: false });
+
+    pending.resolve({ has_focus: true, can_join: true });
+    await vi.waitFor(() => {
+      expect(callSupport?.current).toEqual({ has_focus: true, can_join: true });
+    });
+  } finally {
+    cleanup();
+  }
+});
+
 test('refreshes call support when the fallback is saved or cleared', async () => {
   vi.stubGlobal('RTCPeerConnection', vi.fn());
   const support = vi.fn(() => Promise.resolve({ has_focus: true, can_join: true }));

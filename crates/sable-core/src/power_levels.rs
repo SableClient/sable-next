@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use matrix_sdk::ruma::OwnedRoomId;
+use matrix_sdk::ruma::events::AnySyncStateEvent;
+use matrix_sdk::ruma::serde::Raw;
 use sable_model::color::is_hex_color;
 pub(crate) use sable_model::power_levels::{TAGS_EVENT, level_at, with_level};
 use serde::{Deserialize, Serialize};
@@ -10,7 +12,7 @@ use serde_with::{DefaultOnError, serde_as};
 use crate::ResultExt;
 use crate::SignedIn;
 use crate::protocol::{
-    PowerLevelAction, PowerLevelLocation, PowerLevelTagView, PowerLevelTagsView,
+    CoreEvent, PowerLevelAction, PowerLevelLocation, PowerLevelTagView, PowerLevelTagsView,
     RoomPowerLevelsView, RpcCode, RpcError,
 };
 use crate::view;
@@ -287,6 +289,29 @@ pub(crate) struct ChildSync {
 }
 
 impl SignedIn {
+    pub(crate) fn watch_power_levels(&self, generation: u64) {
+        let client = self.client();
+        let handle = client.add_event_handler({
+            let core = self.clone();
+            move |raw: Raw<AnySyncStateEvent>, room: matrix_sdk::Room| {
+                let core = core.clone();
+                async move {
+                    if raw.get_field::<String>("type").ok().flatten().as_deref()
+                        == Some(POWER_LEVELS_EVENT)
+                    {
+                        core.core().emit_if_current(
+                            generation,
+                            CoreEvent::PowerLevelsChanged {
+                                room_id: room.room_id().to_owned(),
+                            },
+                        );
+                    }
+                }
+            }
+        });
+        self.track_session_handler(client, handle);
+    }
+
     async fn power_levels_view(
         &self,
         room_id: &OwnedRoomId,
@@ -468,6 +493,10 @@ impl SignedIn {
 mod tests {
     use std::collections::BTreeMap;
 
+    use matrix_sdk::ruma::serde::Raw;
+    use matrix_sdk::ruma::{OwnedRoomId, room_id};
+    use matrix_sdk::test_utils::mocks::MatrixMockServer;
+    use matrix_sdk_test::JoinedRoomBuilder;
     use serde_json::json;
 
     use super::{
@@ -475,8 +504,70 @@ mod tests {
         synced_from_space, with_level, with_tag, with_tags_from,
     };
     use crate::protocol::{
-        PowerLevelAction, PowerLevelLocation, PowerLevelTagView, RoomPowerLevelsView,
+        CoreEvent, PowerLevelAction, PowerLevelLocation, PowerLevelTagView, RoomPowerLevelsView,
     };
+    use crate::test_support::signed_in_core;
+
+    #[tokio::test]
+    async fn synced_power_levels_are_announced() {
+        let server = MatrixMockServer::new().await;
+        let client = server.client_builder().build().await;
+        let room_id = room_id!("!room:example.org");
+        let create = json!({
+            "type": "m.room.create",
+            "state_key": "",
+            "sender": "@admin:example.org",
+            "event_id": "$create",
+            "origin_server_ts": 0,
+            "content": { "room_version": "11", "creator": "@admin:example.org" },
+        });
+        server
+            .sync_room(
+                &client,
+                JoinedRoomBuilder::new(room_id)
+                    .add_state_event(Raw::new(&create).unwrap().cast_unchecked()),
+            )
+            .await;
+        let (core, mut events) = signed_in_core(&server, client.clone()).await;
+        let session = core.signed_in().unwrap();
+        session.watch_power_levels(1);
+        let own = client.user_id().unwrap().to_string();
+
+        let event = json!({
+            "type": "m.room.power_levels",
+            "state_key": "",
+            "sender": "@admin:example.org",
+            "event_id": "$levels",
+            "origin_server_ts": 1,
+            "content": { "users": { "@admin:example.org": 100, (own.clone()): 75 } },
+        });
+        let name = json!({
+            "type": "m.room.name",
+            "state_key": "",
+            "sender": "@admin:example.org",
+            "event_id": "$name",
+            "origin_server_ts": 1,
+            "content": { "name": "Renamed" },
+        });
+        server
+            .sync_room(
+                &client,
+                JoinedRoomBuilder::new(room_id)
+                    .add_timeline_event(Raw::new(&event).unwrap().cast_unchecked())
+                    .add_timeline_event(Raw::new(&name).unwrap().cast_unchecked()),
+            )
+            .await;
+
+        let announced: Vec<OwnedRoomId> = std::iter::from_fn(|| events.try_recv().ok())
+            .filter_map(|event| match event {
+                CoreEvent::PowerLevelsChanged { room_id } => Some(room_id),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(announced, [room_id.to_owned()]);
+        let permissions = session.room_permissions(&room_id.to_owned()).await.unwrap();
+        assert_eq!(permissions.own_power_level, 75);
+    }
 
     fn to_json(content: impl serde::Serialize) -> serde_json::Value {
         serde_json::to_value(content).unwrap()

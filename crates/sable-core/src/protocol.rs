@@ -422,6 +422,11 @@ pub enum CoreEvent {
         room_id: OwnedRoomId,
     },
 
+    PowerLevelsChanged {
+        #[cfg_attr(feature = "typegen", specta(type = String))]
+        room_id: OwnedRoomId,
+    },
+
     NicknamesChanged {
         #[cfg_attr(feature = "typegen", specta(type = Vec<String>))]
         user_ids: Vec<OwnedUserId>,

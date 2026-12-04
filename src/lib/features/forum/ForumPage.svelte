@@ -1,9 +1,9 @@
 <script lang="ts">
+  import { roomPermissionsFor } from '#lib/rooms/room-permissions.svelte.js';
   import { tick, untrack } from 'svelte';
   import XIcon from 'phosphor-svelte/lib/XIcon';
   import PageTitle from '#lib/ui/primitives/PageTitle.svelte';
   import { MediaQuery } from 'svelte/reactivity';
-  import type { RoomPermissionsView } from '#src/generated/protocol';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
 
@@ -74,6 +74,7 @@
   let { roomId }: Props = $props();
 
   const core = useCoreClient();
+  const roomPermissions = roomPermissionsFor(core);
   trackRoomEntry();
   const personas = usePersonaStore();
   const roomList = useRoomList();
@@ -110,7 +111,7 @@
   let threadEventId = $state<string | null>(null);
   const sidePanels = new MediaQuery(BREAKPOINTS.sidePanels);
   let threadInPanel = $derived(sidePanels.current && preferences.threadPresentation === 'panel');
-  let permissions = $state.raw<RoomPermissionsView | null>(null);
+  let permissions = $derived(roomPermissions.get(resolvedRoomId));
   let latestEventId = $derived.by(() => {
     const items = forumThreads.roomTimeline.items;
     for (let index = items.length - 1; index >= 0; index -= 1) {
@@ -272,21 +273,9 @@
   });
 
   $effect(() => {
-    const activeRoomId = resolvedRoomId;
-    let current = true;
-    permissions = null;
-    core.rpc.members
-      .permissions({ room_id: activeRoomId })
-      .then((next) => {
-        if (current) permissions = next;
-      })
-      .catch((error: unknown) => {
-        console.warn('[sable forum] loading permissions failed', error);
-        if (current) permissions = null;
-      });
-    return () => {
-      current = false;
-    };
+    roomPermissions.load(resolvedRoomId).catch((error: unknown) => {
+      console.warn('[sable forum] loading permissions failed', error);
+    });
   });
 
   async function markRead(eventId: string): Promise<void> {

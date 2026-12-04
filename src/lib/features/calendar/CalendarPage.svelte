@@ -5,6 +5,7 @@
 </script>
 
 <script lang="ts">
+  import { roomPermissionsFor } from '#lib/rooms/room-permissions.svelte.js';
   import { tick } from 'svelte';
 
   import BackIcon from 'phosphor-svelte/lib/CaretLeftIcon';
@@ -12,7 +13,7 @@
   import ListBulletsIcon from 'phosphor-svelte/lib/ListBulletsIcon';
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
 
-  import type { CalendarView, MemberView, RoomPermissionsView } from '#src/generated/protocol';
+  import type { CalendarView, MemberView } from '#src/generated/protocol';
 
   import { goto } from '$app/navigation';
   import { useCoreClient } from '#lib/core/context.js';
@@ -75,6 +76,7 @@
   let { roomId }: Props = $props();
 
   const core = useCoreClient();
+  const roomPermissions = roomPermissionsFor(core);
   trackRoomEntry();
   const roomList = useRoomList();
 
@@ -88,7 +90,7 @@
 
   let view = $state.raw<CalendarView | null>(null);
   let failed = $state(false);
-  let permissions = $state.raw<RoomPermissionsView | null>(null);
+  let permissions = $derived(roomPermissions.get(resolvedRoomId));
   let members = $state.raw<MemberView[]>([]);
   let showPast = $state(false);
   let mode = $state(remembered.mode);
@@ -159,20 +161,9 @@
   });
 
   $effect(() => {
-    const activeRoomId = resolvedRoomId;
-    let current = true;
-    core.rpc.members
-      .permissions({ room_id: activeRoomId })
-      .then((next) => {
-        if (current) permissions = next;
-      })
-      .catch((error: unknown) => {
-        console.warn('[sable calendar] loading permissions failed', error);
-        if (current) permissions = null;
-      });
-    return () => {
-      current = false;
-    };
+    roomPermissions.load(resolvedRoomId).catch((error: unknown) => {
+      console.warn('[sable calendar] loading permissions failed', error);
+    });
   });
 
   $effect(() => {

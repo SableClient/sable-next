@@ -90,6 +90,7 @@
   import { splitVia } from '#lib/rooms/join-address.js';
   import type { MatrixLink } from '#lib/rooms/matrix-link.js';
   import { RoomSession } from './room-session.svelte.js';
+  import { roomPermissionsFor } from '#lib/rooms/room-permissions.svelte.js';
   import { RoomPins, provideRoomPins } from './room-pins.svelte.js';
   import { useEventItems } from './messages/event-items.svelte.js';
   import { RoomReadActions } from './room-read-actions.svelte.js';
@@ -173,7 +174,7 @@
   let pinRevision = $derived(latestPinChange(timeline.items));
 
   const pinnedEvents = new PinnedEvents(core.rpc.timeline);
-  const roomSession = new RoomSession(core.rpc, pinnedEvents);
+  const roomSession = new RoomSession(core.rpc, pinnedEvents, roomPermissionsFor(core));
   providePinnedEvents(pinnedEvents);
   providePanelStage(() => panels.swapped);
   onDestroy(() => roomSession.dispose());
@@ -483,6 +484,18 @@
     void rules.load(target);
     return core.subscribeEvents((event) => {
       if (event.type === 'room_rules_changed') void rules.load(target);
+    });
+  });
+
+  $effect(() => {
+    const target = resolvedRoomId;
+    if (!target) return;
+    return core.subscribeEvents((event) => {
+      if (event.type !== 'power_levels_changed' || event.room_id !== target) return;
+      roomSession.details.refreshPowerLevels().catch((error: unknown) => {
+        console.debug('[sable room] power levels unavailable', error);
+      });
+      callSupport.refresh();
     });
   });
 

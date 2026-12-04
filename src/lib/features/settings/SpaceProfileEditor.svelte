@@ -1,11 +1,11 @@
 <script lang="ts">
+  import { roomPermissionsFor } from '#lib/rooms/room-permissions.svelte.js';
   import { onDestroy, untrack } from 'svelte';
 
   import type {
     FieldEdit,
     PronounView,
     ProfileView,
-    RoomPermissionsView,
     RoomPowerLevelsView,
   } from '#src/generated/protocol';
   import { useCoreClient } from '#lib/core/context.js';
@@ -50,6 +50,7 @@
 
   let { profile, userId, spaceId, tab }: Props = $props();
   const core = useCoreClient();
+  const roomPermissions = roomPermissionsFor(core);
   const roomList = useRoomList();
 
   const blank: Draft = { name: '', pronouns: '', light: '', dark: '', avatar: null };
@@ -57,7 +58,7 @@
   let base = $state.raw<Draft>({ ...blank });
   let avatarFile = $state<File | null>(null);
   let avatarPreview = $state<string | null>(null);
-  let permissions = $state.raw<RoomPermissionsView | null>(null);
+  let permissions = $derived(roomPermissions.get(spaceId));
   let levels = $state.raw<RoomPowerLevelsView | null>(null);
   let loading = $state(true);
   let saving = $state(false);
@@ -134,13 +135,12 @@
     applied = null;
     setAvatar(null);
     try {
-      const [look, nextPermissions, nextLevels] = await Promise.all([
+      const [look, , nextLevels] = await Promise.all([
         core.rpc.members.look({ room_id: target }),
-        core.rpc.members.permissions({ room_id: target }),
+        roomPermissions.load(target),
         core.rpc.members.powerLevels({ room_id: target }),
       ]);
       if (current !== run) return;
-      permissions = nextPermissions;
       levels = nextLevels;
       const next: Draft = {
         name: look.display_name === profile.display_name ? '' : (look.display_name ?? ''),
