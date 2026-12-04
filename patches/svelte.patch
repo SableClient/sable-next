@@ -1,8 +1,8 @@
 diff --git a/src/internal/client/dom/elements/transitions.js b/src/internal/client/dom/elements/transitions.js
-index 721888b..6ebf906 100644
+index 49a1457..4b10054 100644
 --- a/src/internal/client/dom/elements/transitions.js
 +++ b/src/internal/client/dom/elements/transitions.js
-@@ -446,7 +446,10 @@ function animate(element, options, counterpart, t2, on_begin, on_finish) {
+@@ -467,7 +467,10 @@ function animate(element, options, counterpart, t2, on_begin, on_finish) {
  		}
  
  		animation = element.animate(keyframes, { duration: d, fill: 'forwards' });
@@ -14,7 +14,7 @@ index 721888b..6ebf906 100644
  	}
  
  	if (!duration && !delay) {
-@@ -481,6 +484,8 @@ function animate(element, options, counterpart, t2, on_begin, on_finish) {
+@@ -502,6 +505,8 @@ function animate(element, options, counterpart, t2, on_begin, on_finish) {
  			animation = element.animate(keyframes, { duration: delay, fill: 'forwards' });
  
  			animation.onfinish = () => {

@@ -245,11 +245,13 @@
               name={room.display_name}
               size="medium"
             >
-              {const Icon = roomIconComponent({
-                roomKind: room.room_kind,
-                joinRule: room.join_rule,
-                hasParent: false,
-              })}
+              {const Icon = $derived(
+                roomIconComponent({
+                  roomKind: room.room_kind,
+                  joinRule: room.join_rule,
+                  hasParent: false,
+                })
+              )}
               <Icon />
             </Avatar>
           </div>

@@ -39,7 +39,7 @@
   const label = $derived(i18n.t(`timeline.shield.title.${KEYS[shield.code]}`));
 </script>
 
-{const Icon = ICONS[shield.code]}
+{const Icon = $derived(ICONS[shield.code])}
 
 <button
   type="button"

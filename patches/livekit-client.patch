@@ -1,8 +1,8 @@
 diff --git a/dist/livekit-client.esm.mjs b/dist/livekit-client.esm.mjs
-index 6978872..bd32d40 100644
+index 6d5ee3c..59f5a34 100644
 --- a/dist/livekit-client.esm.mjs
 +++ b/dist/livekit-client.esm.mjs
-@@ -25267,7 +25267,7 @@ class LocalTrack extends Track {
+@@ -25820,7 +25820,7 @@ class LocalTrack extends Track {
        if (settings.noiseSuppression) {
          features.add(AudioTrackFeature.TF_NOISE_SUPPRESSION);
        }
@@ -11,7 +11,7 @@ index 6978872..bd32d40 100644
          features.add(AudioTrackFeature.TF_STEREO);
        }
        if (!((_a = this.options) === null || _a === void 0 ? void 0 : _a.dtx)) {
-@@ -26465,7 +26465,7 @@ class Participant extends eventsExports.EventEmitter {
+@@ -27218,7 +27218,7 @@ class Participant extends eventsExports.EventEmitter {
        if (settings.noiseSuppression) {
          audioFeatures.push(AudioTrackFeature.TF_NOISE_SUPPRESSION);
        }
@@ -21,10 +21,10 @@ index 6978872..bd32d40 100644
        }
        if (disableDtx) {
 diff --git a/src/room/participant/LocalParticipant.ts b/src/room/participant/LocalParticipant.ts
-index f723fe5..9ad63c9 100644
+index 6c48729..ec4dad9 100644
 --- a/src/room/participant/LocalParticipant.ts
 +++ b/src/room/participant/LocalParticipant.ts
-@@ -911,7 +911,7 @@ export class LocalParticipant extends Participant {
+@@ -1199,7 +1199,7 @@ export class LocalParticipant extends Participant {
      if (settings.noiseSuppression) {
        audioFeatures.push(AudioTrackFeature.TF_NOISE_SUPPRESSION);
      }
