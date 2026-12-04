@@ -54,7 +54,7 @@
   let securityOpen = $state(false);
 </script>
 
-{const Icon = ICONS[cause]}
+{const Icon = $derived(ICONS[cause])}
 
 <button
   type="button"
