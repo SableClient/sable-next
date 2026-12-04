@@ -638,45 +638,6 @@ jobs:
             -name 'sable-*' \( -name '*.apk' -o -name '*.aab' \) -print0)
           [ "${#bundles[@]}" -gt 0 ] || { echo 'No Android bundles found' >&2; exit 1; }
           node scripts/ci/forgejo-release.mjs upload "${bundles[@]}"
-  android-reproducible:
-    name: Reproduce FOSS Android APK
-    # Runs last so the long rebuild never holds a runner other builds wait on.
-    needs:
-      - setup-release
-      - android
-      - docker-manifest
-      - publish-latest
-      - distribute-aur
-      - distribute-homebrew
-      - distribute-gentoo
-      - distribute-playstore
-    if: ${{ !cancelled() && needs.android.result == 'success' && needs.setup-release.outputs.nightly != 'true' }}
-    runs-on: docker
-    timeout-minutes: 150
-    env:
-      TAG: ${{ needs.setup-release.outputs.tag }}
-      # rbtlog runs unpinned.
-      FORGEJO_TOKEN: ''
-      MISE_GITHUB_TOKEN: ''
-      # The dind sidecar only shares /shared.
-      TMPDIR: /shared/rbtlog-tmp
-    steps:
-      - name: Set up IzzyOnDroid's rbtlog
-        run: |
-          sudo_cmd=()
-          [ "$(id -u)" -eq 0 ] || sudo_cmd=(sudo)
-          "${sudo_cmd[@]}" apt-get update
-          "${sudo_cmd[@]}" apt-get install -y --no-install-recommends git jq python3-venv
-          mkdir -p "$TMPDIR"
-          git clone --depth 1 --branch izzy/log https://codeberg.org/IzzyOnDroid/rbtlog.git rbtlog
-          python3 -m venv rbtlog/.venv
-          rbtlog/.venv/bin/pip install -r rbtlog/requirements.txt
-      - name: Rebuild with IzzyOnDroid's recipe and compare
-        working-directory: rbtlog
-        run: |
-          .venv/bin/python scripts/update-recipes.py -v recipes/moe.sable.client.yml
-          .venv/bin/python scripts/build.py -v docker "moe.sable.client:$TAG" | tee result.json
-          [ "$(jq -r '.[].reproducible' result.json)" = true ]
   electron-macos:
     name: macOS arm64 (Electron)
     needs: [setup-release, build-web]
