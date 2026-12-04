@@ -1,18 +1,21 @@
 import { Plugin, PluginKey, type EditorState } from 'prosemirror-state';
 
-import { activeQuery, type AutocompleteQuery } from '../autocomplete';
+import { activeQuery, type AutocompleteQuery, type AutocompleteSigil } from '../autocomplete';
 import { composerSchema } from './schema';
 
 export const queryKey = new PluginKey<AutocompleteQuery | null>('composer-autocomplete');
 
-function readQuery(state: EditorState): AutocompleteQuery | null {
+export function readQuery(
+  state: EditorState,
+  enabled?: ReadonlySet<AutocompleteSigil>
+): AutocompleteQuery | null {
   const { $from, empty } = state.selection;
   if (!empty || !$from.parent.isTextblock || $from.parent.type.spec.code) return null;
   if (composerSchema.marks.code.isInSet(state.storedMarks ?? $from.marks())) return null;
 
   const start = $from.start();
   const text = state.doc.textBetween(start, $from.pos, '\n', '\n');
-  const query = activeQuery(text, text.length);
+  const query = activeQuery(text, text.length, enabled);
   if (!query) return null;
   if (
     query.sigil === '+:' &&
@@ -26,12 +29,14 @@ function readQuery(state: EditorState): AutocompleteQuery | null {
   return { ...query, start: start + query.start, end: $from.pos };
 }
 
-export function queryPlugin(): Plugin<AutocompleteQuery | null> {
+export function queryPlugin(
+  enabled?: () => ReadonlySet<AutocompleteSigil> | undefined
+): Plugin<AutocompleteQuery | null> {
   return new Plugin<AutocompleteQuery | null>({
     key: queryKey,
     state: {
-      init: (_config, state) => readQuery(state),
-      apply: (_tr, _value, _old, state) => readQuery(state),
+      init: (_config, state) => readQuery(state, enabled?.()),
+      apply: (_tr, _value, _old, state) => readQuery(state, enabled?.()),
     },
   });
 }

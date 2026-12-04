@@ -76,7 +76,7 @@
   import ComposerSpoilerDialog from './ComposerSpoilerDialog.svelte';
   import LocationComposer from './LocationComposer.svelte';
   import ScheduleComposer from './ScheduleComposer.svelte';
-  import type { AutocompleteQuery, Suggestion } from './autocomplete';
+  import type { AutocompleteQuery, AutocompleteSigil, Suggestion } from './autocomplete';
   import { formattedForEditing, type ComposerContext } from '#lib/composer/composer-context.js';
   import {
     readBotCommand,
@@ -418,13 +418,17 @@
     preferences.botCommands ? adminScope(roomId, roomList.rooms, core.session?.user_id) : null
   );
   let admin = $derived(sources.continuwuity ? adminRoom : null);
-  let panelOpen = $derived(
-    query !== null &&
-      dismissedAt !== query.start &&
-      (query.sigil !== '+:' || quickReactEnabled) &&
-      (query.sigil !== '!' || admin !== null) &&
-      (query.sigil !== '/' || (context?.kind !== 'edit' && !editingScheduled))
+  let sigils = $derived(
+    new Set<AutocompleteSigil>([
+      '@',
+      '#',
+      ':',
+      ...(quickReactEnabled ? (['+:'] as const) : []),
+      ...(admin !== null ? (['!'] as const) : []),
+      ...(context?.kind !== 'edit' && !editingScheduled ? (['/'] as const) : []),
+    ])
   );
+  let panelOpen = $derived(query !== null && dismissedAt !== query.start);
   const offerKeyOf = (current: Offer) =>
     `${current.rule.id}:${String(current.from)}:${current.text}`;
   let offerOpen = $derived(
@@ -581,6 +585,7 @@
         void sources.loadBotCommands();
       }
     },
+    sigils: () => sigils,
     onNavigate: navigate,
     onFiles: stage,
     onLinkRequest: () => {
@@ -592,6 +597,10 @@
     onSourceToggle: (source: boolean) => {
       sourceMode = source;
     },
+  });
+
+  $effect(() => {
+    editor.syncSigils();
   });
 
   $effect(() => {

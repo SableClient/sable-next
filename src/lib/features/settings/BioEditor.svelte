@@ -16,7 +16,11 @@
   import ComposerLinkDialog from '#lib/features/composer/ComposerLinkDialog.svelte';
   import ComposerSpoilerDialog from '#lib/features/composer/ComposerSpoilerDialog.svelte';
   import { ComposerSources } from '#lib/features/composer/composer-sources.svelte.js';
-  import type { AutocompleteQuery, Suggestion } from '#lib/features/composer/autocomplete.js';
+  import type {
+    AutocompleteQuery,
+    AutocompleteSigil,
+    Suggestion,
+  } from '#lib/features/composer/autocomplete.js';
   import { suggestionNode } from '#lib/features/composer/suggestion-node.js';
   import { suggestionsFor } from '#lib/features/composer/suggestions.js';
   import { rememberSuggestion } from '#lib/features/composer/suggestion-usage.js';
@@ -58,6 +62,7 @@
   const uid = $props.id();
   const listboxId = `bio-suggestions-${uid}`;
   const optionId = (index: number): string => `${listboxId}-${String(index)}`;
+  const bioSigils: ReadonlySet<AutocompleteSigil> = new Set([':']);
   const sources = new ComposerSources(core, {
     roomId: () => '',
     roomMembers: () => [],
@@ -106,10 +111,11 @@
     },
     onQuery: (next) => {
       const opening = query === null && next?.sigil === ':';
-      query = next?.sigil === ':' ? next : null;
+      query = next;
       dismissed = false;
       if (opening) void sources.loadEmotes();
     },
+    sigils: () => bioSigils,
     onNavigate: (key) => {
       if (!panelOpen) return false;
       if (key === 'Escape') {

@@ -42,7 +42,7 @@ import {
 import { bindingFor } from '#lib/ui/shortcuts/bindings.svelte.js';
 import { isMacPlatform } from '#lib/ui/shortcuts/global-shortcuts.js';
 import type { ShortcutId } from '#lib/ui/shortcuts/shortcuts.js';
-import type { AutocompleteQuery } from '../autocomplete';
+import type { AutocompleteQuery, AutocompleteSigil } from '../autocomplete';
 import { filesFrom } from '#lib/composer/composer-files.js';
 import { autolinks } from './autolinks';
 import { compositionInputRules } from './composition-rules';
@@ -82,7 +82,7 @@ import {
   type ComposerOffer,
   type OfferRule,
 } from './offers';
-import { queryKey, queryPlugin } from './query-plugin';
+import { queryKey, queryPlugin, readQuery } from './query-plugin';
 import { codeLanguage, composerSchema, parseMatrixHtml } from './schema';
 import {
   composerMarkdown,
@@ -710,6 +710,7 @@ export interface ComposerEditorOptions {
   onSubmit: () => void;
   onChange: (change: ComposerChange) => void;
   onQuery: (query: AutocompleteQuery | null) => void;
+  sigils?: () => ReadonlySet<AutocompleteSigil>;
   offers?: readonly OfferRule[];
   onOffer?: (offer: ComposerOffer | null) => void;
   onNavigate: (key: NavigationKey) => boolean;
@@ -839,7 +840,7 @@ export class ComposerEditor {
             }),
           ]),
       documentEdgeGuard(),
-      queryPlugin(),
+      queryPlugin(() => untrack(() => this.options.sigils?.())),
       ...(this.options.offers
         ? [
             offersPlugin({
@@ -1149,6 +1150,16 @@ export class ComposerEditor {
   syncKeyHint(): void {
     void this.insertsNewline();
     this.view?.setProps({});
+  }
+
+  syncSigils(): void {
+    const sigils = this.options.sigils?.();
+    untrack(() => {
+      const view = this.view;
+      if (view && readQuery(view.state, sigils)?.sigil !== queryKey.getState(view.state)?.sigil) {
+        view.dispatch(view.state.tr);
+      }
+    });
   }
 
   syncActiveOption(): void {

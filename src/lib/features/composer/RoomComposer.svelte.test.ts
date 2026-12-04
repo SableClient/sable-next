@@ -3023,6 +3023,20 @@ test.each([true, false])(
   }
 );
 
+test('turning bot commands off mid-draft closes the !admin suggestions', async () => {
+  draftText('!adm');
+  const client = core();
+  Object.defineProperty(client, 'session', { value: { user_id: '@me:example.org' } });
+  setup({ roomId: '!room:example.org', onSendBotCommand: vi.fn(async () => {}) }, client, [
+    { room_id: '!room:example.org', canonical_alias: '#admins:example.org' } as RoomListItemView,
+  ]);
+  expect(await screen.findByRole('listbox')).toBeTruthy();
+  setPreference('botCommands', false);
+  await vi.waitFor(() => {
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+});
+
 test.each([false, true])('the command list stays closed while editing (%s)', async (editing) => {
   if (!editing) draftText('/me');
   setup({

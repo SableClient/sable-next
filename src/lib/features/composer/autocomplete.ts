@@ -30,24 +30,34 @@ const maxQueryLength = 32;
 /**
  * A sigil opens a query only at the start of the draft or after whitespace.
  */
-export function activeQuery(draft: string, caret: number): AutocompleteQuery | null {
+export function activeQuery(
+  draft: string,
+  caret: number,
+  enabled?: ReadonlySet<AutocompleteSigil>
+): AutocompleteQuery | null {
+  const on = (sigil: AutocompleteSigil) => !enabled || enabled.has(sigil);
   const upToCaret = draft.slice(0, caret);
   let active: AutocompleteQuery | null = null;
 
   const reaction = /^\s*\+:([^:\s]*)$/.exec(upToCaret);
-  if (reaction && reaction[1].length <= maxQueryLength && draft.slice(caret).trim() === '') {
+  if (
+    on('+:') &&
+    reaction &&
+    reaction[1].length <= maxQueryLength &&
+    draft.slice(caret).trim() === ''
+  ) {
     return { sigil: '+:', query: reaction[1], start: upToCaret.indexOf('+:'), end: caret };
   }
 
   const admin = /^\\?!([a-z]*)((?: [a-z0-9-]*)*)$/.exec(upToCaret);
-  if (admin && (admin[2] === '' ? 'admin'.startsWith(admin[1]) : admin[1] === 'admin')) {
+  if (on('!') && admin && (admin[2] === '' ? 'admin'.startsWith(admin[1]) : admin[1] === 'admin')) {
     const start = upToCaret.lastIndexOf(' ') + 1;
     return { sigil: '!', query: upToCaret, start, end: caret };
   }
 
   for (const [sigil, minQueryLength] of sigils) {
     const start = upToCaret.lastIndexOf(sigil);
-    if (start === -1) continue;
+    if (start === -1 || !on(sigil)) continue;
     if (sigil === '/' && (start !== 0 || !/^[a-z0-9_-]*$/i.test(upToCaret.slice(start + 1)))) {
       continue;
     }

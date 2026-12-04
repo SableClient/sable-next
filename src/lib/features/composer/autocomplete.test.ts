@@ -155,3 +155,23 @@ test('other text after a bang is not an admin command', () => {
     end: 23,
   });
 });
+
+test('a sigil outside the enabled set opens nothing', () => {
+  const withoutCommands = new Set(['@', '#', ':'] as const);
+  for (const draft of ['+:joy', '!adm', '\\!admin us', '/me']) {
+    expect(activeQuery(draft, draft.length, withoutCommands)).toBeNull();
+  }
+  expect(activeQuery('hi @no', 6, new Set([':'] as const))).toBeNull();
+  expect(activeQuery('#room :wav', 10, new Set(['#'] as const))).toEqual({
+    sigil: '#',
+    query: 'room :wav',
+    start: 0,
+    end: 10,
+  });
+  expect(activeQuery('+:joy', 5, new Set(['+:'] as const))).toEqual({
+    sigil: '+:',
+    query: 'joy',
+    start: 0,
+    end: 5,
+  });
+});
