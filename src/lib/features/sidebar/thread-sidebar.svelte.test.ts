@@ -110,6 +110,52 @@ test('personal pins survive the activity cutoff and only recent participation ad
   );
 });
 
+test('a thread we were mentioned in gets a row without participating', async () => {
+  vi.useFakeTimers();
+  const now = Date.now();
+  const root = activeThread('mentioned', 'Mentioned topic', now - 500, false);
+  const mention = {
+    room_id: room,
+    event_id: '$mention:example.test',
+    ts: now - 500,
+    sender: '@bob:example.test',
+    sender_name: null,
+    body: null,
+    emotes: [],
+    highlight: true,
+    is_direct: false,
+    encrypted: false,
+    read: false,
+    thread_root: root.event_id ?? '',
+    reply: false,
+  };
+  const listeners: ((event: CoreEvent) => void)[] = [];
+
+  await withSidebar(
+    (core) => {
+      core.subscribeEvents.mockImplementation((next) => {
+        listeners.push(next);
+        return () => {};
+      });
+      core.rpc.account.threadSidebar.mockResolvedValue({ pins: [], dismissed: [] });
+      core.rpc.notifications.inbox.mockResolvedValue({ items: [], has_more: false });
+      core.rpc.timeline.eventItems.mockResolvedValue([root]);
+    },
+    async (core, sidebar) => {
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sidebar.rows(room)).toEqual([]);
+
+      core.rpc.notifications.inbox.mockResolvedValue({ items: [mention], has_more: false });
+      for (const listener of listeners) listener({ type: 'inbox_changed' });
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(sidebar.rows(room).map(({ title, unread }) => [title, unread])).toEqual([
+        ['Mentioned topic', true],
+      ]);
+    }
+  );
+});
+
 test('showActiveThreadsInSidebar keeps only pins and skips active discovery until re-enabled', async () => {
   vi.useFakeTimers();
   const now = Date.now();

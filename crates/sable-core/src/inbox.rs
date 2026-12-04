@@ -394,9 +394,13 @@ pub(crate) async fn receipt_ts(room: &Room) -> matrix_sdk::Result<u64> {
     resolve_receipt_ts(room, room_stored_receipts(room).await?).await
 }
 
-/// The thread's own receipts, which the room's main receipt does not cover.
+/// The thread's own receipt and the unthreaded one. Reading the main timeline sends a main
+/// receipt, which leaves thread replies unread.
 async fn thread_receipt_ts(room: &Room, thread_root: &OwnedEventId) -> u64 {
-    let thread = [ReceiptThread::Thread(thread_root.clone())];
+    let thread = [
+        ReceiptThread::Unthreaded,
+        ReceiptThread::Thread(thread_root.clone()),
+    ];
     let key = format!("sable.inbox.receipt.{}.{thread_root}", room.room_id());
     let resolved =
         async { resolve_receipt_ts(room, stored_receipts(room, &thread, key).await?).await };
@@ -404,20 +408,6 @@ async fn thread_receipt_ts(room: &Room, thread_root: &OwnedEventId) -> u64 {
         warn!(room_id = %room.room_id(), %thread_root, "resolving the thread read receipt failed: {error}");
         0
     })
-}
-
-/// The later of the thread's receipt and the room's, which `read_state` skips for a room
-/// without notifications.
-async fn thread_read_ts(
-    core: &Core,
-    room: &Room,
-    thread_root: &OwnedEventId,
-    room_receipts: &mut HashMap<OwnedRoomId, u64>,
-) -> Result<u64, RpcError> {
-    let thread = core
-        .with_open_stores(async || thread_receipt_ts(room, thread_root).await)
-        .await;
-    Ok(thread.max(cached_room_receipt_ts(core, room, room_receipts).await?))
 }
 
 /// Continuwuity zeroes the counts on any receipt, so a mention after the receipt stays unread.
@@ -938,8 +928,11 @@ impl SignedIn {
                     } else {
                         let ts = match client.get_room(&entry.room_id) {
                             Some(room) => {
-                                thread_read_ts(self.core(), &room, thread_root, &mut room_receipts)
-                                    .await?
+                                self.core()
+                                    .with_open_stores(async || {
+                                        thread_receipt_ts(&room, thread_root).await
+                                    })
+                                    .await
                             }
                             None => 0,
                         };
