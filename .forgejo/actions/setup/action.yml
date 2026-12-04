@@ -61,18 +61,20 @@ runs:
       id: wasm-lock
       if: ${{ inputs.build == 'true' }}
       shell: bash
-      run: echo "hash=$(awk 'BEGIN { RS = "" } !/^\[\[package\]\]\nname = "app"\n/' Cargo.lock | sha256sum | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      run: |
+        echo "hash=$(awk 'BEGIN { RS = "" } !/^\[\[package\]\]\nname = "app"\n/' Cargo.lock | sha256sum | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+        echo "version=${VITE_APP_VERSION:-${TAURI_VITE_APP_VERSION:-$(node -p "require('./package.json').version")}}" >> "$GITHUB_OUTPUT"
 
-    # The bindings are a pure function of the Rust sources and the pinned
-    # toolchain, so every job that builds shares one entry and only the first
-    # miss compiles.
+    # The bindings are a pure function of the Rust sources, the app version and
+    # the pinned toolchain, so every job that builds shares one entry and only
+    # the first miss compiles.
     - name: Restore WASM bindings
       id: wasm
       if: ${{ inputs.build == 'true' }}
       uses: https://github.com/actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: src/generated/wasm
-        key: wasm-${{ runner.os }}-${{ steps.wasm-lock.outputs.hash }}-${{ hashFiles('crates/**', 'Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml', '.mise/config.toml', 'scripts/build/build-wasm.mjs', 'scripts/lib/cargo.mjs', 'scripts/lib/download.mjs', 'src/worker/wasm-debug.ts') }}
+        key: wasm-${{ runner.os }}-${{ steps.wasm-lock.outputs.version }}-${{ steps.wasm-lock.outputs.hash }}-${{ hashFiles('crates/**', 'Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml', '.mise/config.toml', 'scripts/build/build-wasm.mjs', 'scripts/lib/cargo.mjs', 'scripts/lib/download.mjs', 'src/worker/wasm-debug.ts') }}
 
     - name: Set up Rust
       if: ${{ inputs.rust == 'true' || (inputs.build == 'true' && steps.wasm.outputs.cache-hit != 'true') }}
