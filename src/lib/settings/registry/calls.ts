@@ -215,6 +215,13 @@ export const callsCategory: SettingsCategory = {
       type: 'boolean',
     },
     {
+      key: 'confirmCallSwitch',
+      section: 'call-button',
+      icon: PhoneIcon,
+      name: 'settings.confirmCallSwitch',
+      type: 'boolean',
+    },
+    {
       key: 'callScreenPreview',
       section: 'call-screens',
       icon: MonitorIcon,

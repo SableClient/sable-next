@@ -509,6 +509,7 @@ const SETTINGS = {
   faviconForMentionsOnly: toggle(false, { account: true }),
   ringForGroupCalls: toggle(false, { account: true }),
   alwaysShowCallButton: toggle(false, { account: true }),
+  confirmCallSwitch: toggle(true, { account: true }),
   callScreenPreview: toggle(true, { account: true }),
   callMode: choice(CALL_MODES, 'auto'),
   callServiceUrl: text(''),

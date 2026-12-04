@@ -200,6 +200,7 @@ beforeEach(() => {
   } as Response);
   resetCallOwner();
   setPreference('callInputMode', 'voice-activity');
+  setPreference('confirmCallSwitch', true);
 });
 
 afterEach(() => {
@@ -457,6 +458,37 @@ test('a second join is refused while a call is running', async () => {
   await second.join('!other:example.org', { microphone: true, camera: false });
 
   expect(second.failure).toBe('busy');
+});
+
+test('joining another room waits for the user to leave the current call', async () => {
+  const { client, transport, joinCall } = harness();
+  const session = new CallSession(client, { createTransport: () => transport });
+  await session.join('!room:example.org', { microphone: true, camera: false });
+
+  await session.join('!other:example.org', { microphone: false, camera: false });
+  expect(session.roomId).toBe('!room:example.org');
+  expect(session.pendingSwitch?.roomId).toBe('!other:example.org');
+
+  expect(joinCall).toHaveBeenCalledOnce();
+});
+
+test('confirming a switch leaves the current call and joins the other one', async () => {
+  const { client, transport, leaveCall } = harness();
+  const session = new CallSession(client, { createTransport: () => transport });
+  await session.join('!room:example.org', { microphone: true, camera: false });
+  await session.join('!other:example.org', { microphone: true, camera: false });
+
+  await session.confirmSwitch(true);
+
+  expect(leaveCall).toHaveBeenCalledOnce();
+  expect(session.roomId).toBe('!other:example.org');
+  expect(session.lifecycle).toBe('active');
+  expect(session.pendingSwitch).toBeNull();
+  expect(preferences.confirmCallSwitch).toBe(false);
+
+  await session.join('!third:example.org', { microphone: true, camera: false });
+  expect(session.pendingSwitch).toBeNull();
+  expect(session.roomId).toBe('!third:example.org');
 });
 
 test('an encrypted call holds until its own key arrives', async () => {

@@ -113,6 +113,8 @@ export function voiceStates(
 const isLivekit = (transport: CallTransport): transport is LivekitTransport =>
   'keyProvider' in transport;
 
+type CallJoinRequest = { roomId: string; media: CallMedia; serviceUrl: string | null };
+
 export type CallSessionDeps = {
   createTransport?: (encryptMedia: boolean) => CallTransport;
   e2eeSupported?: () => boolean;
@@ -123,6 +125,7 @@ export class CallSession {
   lifecycle = $state<CallLifecycle>('idle');
   failure = $state<CallFailure | null>(null);
   roomId = $state<string | null>(null);
+  pendingSwitch = $state<CallJoinRequest | null>(null);
   members = $state.raw<CallMemberView[]>([]);
   transport = $state.raw<CallTransportState>(idleTransportState());
   mediaReady = $state(false);
@@ -188,7 +191,7 @@ export class CallSession {
   #backendEnded = false;
   #ownKey: { resolve: () => void; reject: (error: Error) => void } | undefined;
   #telemetry: CallTelemetry | undefined;
-  #lastJoin: { roomId: string; media: CallMedia; serviceUrl: string | null } | undefined;
+  #lastJoin: CallJoinRequest | undefined;
   #talkSources = new SvelteSet<string>();
   #talkReleases = new SvelteMap<
     string,
@@ -279,8 +282,32 @@ export class CallSession {
   }
 
   async join(roomId: string, media: CallMedia, serviceUrl: string | null = null): Promise<void> {
-    if (this.active) return;
+    if (this.active && this.roomId === roomId) return;
+    if (this.active && preferences.confirmCallSwitch) {
+      this.pendingSwitch = { roomId, media, serviceUrl };
+      return;
+    }
+    await this.switchTo(roomId, media, serviceUrl);
+  }
 
+  async switchTo(
+    roomId: string,
+    media: CallMedia,
+    serviceUrl: string | null = null
+  ): Promise<void> {
+    this.pendingSwitch = null;
+    if (this.active) await this.leave();
+    await this.#start(roomId, media, serviceUrl);
+  }
+
+  async confirmSwitch(always: boolean): Promise<void> {
+    const pending = this.pendingSwitch;
+    if (!pending) return;
+    if (always) setPreference('confirmCallSwitch', false);
+    await this.switchTo(pending.roomId, pending.media, pending.serviceUrl);
+  }
+
+  async #start(roomId: string, media: CallMedia, serviceUrl: string | null): Promise<void> {
     const lease = acquireCallOwner('livekit-js', roomId);
     if (!lease) {
       this.#fail('busy');

@@ -1,4 +1,10 @@
 {
+  "upcoming": {
+    "added": [
+      "confirmCallSwitch"
+    ],
+    "changed": []
+  },
   "v26.12.2": {
     "added": [
       "inputMode",

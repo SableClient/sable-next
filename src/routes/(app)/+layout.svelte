@@ -264,7 +264,7 @@
     // eslint-disable-next-line svelte/no-navigation-without-resolve -- roomSectionPath() resolves the route itself
     void goto(roomSectionPath(roomList.rooms, roomId));
     await systemCalls.answer(uuid, callId, roomId, () =>
-      callSession.join(roomId, {
+      callSession.switchTo(roomId, {
         microphone: !preferences.callMicrophoneMuted,
         camera: hasVideo,
       })
@@ -336,7 +336,7 @@
 
   async function acceptIncoming(call: IncomingCall): Promise<void> {
     incomingCalls.accept(call);
-    void callSession.join(call.roomId, {
+    void callSession.switchTo(call.roomId, {
       microphone: !preferences.callMicrophoneMuted,
       camera: call.hasVideo,
     });
@@ -384,7 +384,10 @@
     }
     // eslint-disable-next-line svelte/no-navigation-without-resolve -- roomSectionPath() resolves the route itself
     void goto(roomSectionPath(roomList.rooms, roomId));
-    void callSession.join(roomId, { microphone: !preferences.callMicrophoneMuted, camera: false });
+    void callSession.switchTo(roomId, {
+      microphone: !preferences.callMicrophoneMuted,
+      camera: false,
+    });
   }
   const appLayout = new AppLayout();
   onNavigate((navigation) => tabTransition(navigation, !appLayout.current));
@@ -1408,6 +1411,17 @@
           }}
           onCancel={() => {
             pick.settle(null);
+          }}
+        />
+      {/await}
+    {/if}
+    {#if callSession.pendingSwitch && callSession.roomId !== null}
+      {#await import('#lib/features/call/CallSwitchDialog.svelte') then { default: CallSwitchDialog }}
+        <CallSwitchDialog
+          roomName={roomList.byId(callSession.roomId)?.name ?? callSession.roomId}
+          onConfirm={(always) => void callSession.confirmSwitch(always)}
+          onCancel={() => {
+            callSession.pendingSwitch = null;
           }}
         />
       {/await}

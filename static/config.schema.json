@@ -1447,6 +1447,11 @@
           "type": "boolean",
           "default": false
         },
+        "confirmCallSwitch": {
+          "title": "Ask before leaving a call to join another",
+          "type": "boolean",
+          "default": true
+        },
         "callScreenPreview": {
           "title": "Show a shared screen outside the call",
           "type": "boolean",
@@ -3054,6 +3059,11 @@
           "title": "Show call button in rooms with more than 10 members",
           "type": "boolean",
           "default": false
+        },
+        "confirmCallSwitch": {
+          "title": "Ask before leaving a call to join another",
+          "type": "boolean",
+          "default": true
         },
         "callScreenPreview": {
           "title": "Show a shared screen outside the call",

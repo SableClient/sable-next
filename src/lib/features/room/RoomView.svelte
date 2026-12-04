@@ -412,7 +412,7 @@
   });
   let callParticipants = $derived(resolvedRoom?.call_participants ?? []);
   let callable = $derived(
-    !call.active &&
+    !(call.active && call.roomId === resolvedRoomId) &&
       !rules.blocking &&
       callSupport.current !== null &&
       callSupport.current.can_join &&

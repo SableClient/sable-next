@@ -220,6 +220,7 @@ accepts the same settings except those marked deployment only.
 
 - `ringForGroupCalls` (Show call screen for groups and voice channels): `true` or `false`. Default `false`.
 - `alwaysShowCallButton` (Show call button in rooms with more than 10 members): `true` or `false`. Default `false`.
+- `confirmCallSwitch` (Ask before leaving a call to join another): `true` or `false`. Default `true`.
 - `callScreenPreview` (Show a shared screen outside the call): `true` or `false`. Default `true`.
 - `callMode` (Call mode): One of `auto`, `legacy`, `compatibility`, `matrix_2`. Default `auto`. Deployment only.
 - `incomingCallSound` (In-app incoming call sound): `true` or `false`. Default `true`.
