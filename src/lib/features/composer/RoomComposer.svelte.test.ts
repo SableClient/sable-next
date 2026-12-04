@@ -3022,6 +3022,17 @@ test.each([true, false])(
   }
 );
 
+test.each([false, true])('the command list stays closed while editing (%s)', async (editing) => {
+  if (!editing) draftText('/me');
+  setup({
+    roomId: '!room:example.org',
+    ...(editing && { context: { kind: 'edit', eventId: '$one:example.org', body: '/me' } }),
+  });
+  await flushed();
+  if (editing) expect(screen.queryByRole('listbox')).toBeNull();
+  else expect(await screen.findByRole('listbox')).toBeTruthy();
+});
+
 test('a bot command is sent as a message when bot commands are turned off', async () => {
   setPreference('botCommands', false);
   const onSend = vi.fn(async () => {});

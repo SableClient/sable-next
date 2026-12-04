@@ -404,7 +404,8 @@
     query !== null &&
       dismissedAt !== query.start &&
       (query.sigil !== '+:' || quickReactEnabled) &&
-      (query.sigil !== '!' || admin !== null)
+      (query.sigil !== '!' || admin !== null) &&
+      (query.sigil !== '/' || (context?.kind !== 'edit' && !editingScheduled))
   );
   const offerKeyOf = (current: Offer) =>
     `${current.rule.id}:${String(current.from)}:${current.text}`;
