@@ -662,3 +662,143 @@ fn renaming_or_deleting_a_persona_repoints_its_default() {
         None
     );
 }
+
+mod requests {
+    use matrix_sdk::test_utils::mocks::MatrixMockServer;
+    use serde_json::{Value, json};
+    use wiremock::{
+        Mock, MockGuard, ResponseTemplate,
+        matchers::{method, path_regex},
+    };
+
+    use crate::SignedIn;
+    use crate::api::personas::SetSelectionParams;
+
+    const ACCOUNT: &str = "fyi.cisnt.permessageprofile.globalassociation";
+    const ROOMS: &str = "fyi.cisnt.permessageprofile.roomassociation";
+
+    async fn session() -> (MatrixMockServer, SignedIn) {
+        let server = MatrixMockServer::new().await;
+        let client = server.client_builder().build().await;
+        let session = crate::test_support::session_for(&server, client).await;
+        (server, session)
+    }
+
+    async fn served(
+        server: &MatrixMockServer,
+        event_type: &str,
+        content: Value,
+        reads: u64,
+    ) -> MockGuard {
+        Mock::given(method("GET"))
+            .and(path_regex(format!("/account_data/{event_type}$")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(content))
+            .expect(reads)
+            .mount_as_scoped(server.server())
+            .await
+    }
+
+    async fn writes(server: &MatrixMockServer, expected: u64) -> MockGuard {
+        Mock::given(method("PUT"))
+            .and(path_regex("/account_data/"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+            .expect(expected)
+            .mount_as_scoped(server.server())
+            .await
+    }
+
+    fn catalog() -> Value {
+        json!({ "profiles": [{ "id": "kris", "displayname": "Kris" }], "default_profile_id": "kris" })
+    }
+
+    #[tokio::test]
+    async fn listing_reads_each_document_once() {
+        let (server, session) = session().await;
+        let _catalog = served(&server, super::super::CATALOG_V3, catalog(), 1).await;
+        let _account = served(
+            &server,
+            ACCOUNT,
+            json!({ "association": { "profileId": "kris" } }),
+            1,
+        )
+        .await;
+        let _rooms = served(&server, ROOMS, json!({ "associations": {} }), 1).await;
+        let _writes = writes(&server, 0).await;
+
+        let listed = session.personas().await.unwrap();
+
+        assert_eq!(listed.personas.len(), 1);
+        assert_eq!(
+            listed
+                .account
+                .map(|selection| selection.persona_id)
+                .as_deref(),
+            Some("kris")
+        );
+    }
+
+    #[tokio::test]
+    async fn saving_a_persona_reads_the_catalog_once() {
+        let (server, session) = session().await;
+        let _catalog = served(&server, super::super::CATALOG_V3, catalog(), 1).await;
+        let _writes = writes(&server, 1).await;
+        let persona = super::persona(&json!({ "id": "kris", "displayname": "Kris" }));
+
+        session
+            .save_persona(crate::api::personas::SaveParams {
+                persona: persona.clone(),
+                base_persona: persona,
+                previous_id: None,
+            })
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn picking_the_held_profile_in_a_room_writes_nothing() {
+        let (server, session) = session().await;
+        let room = "!elsewhere:example.org";
+        let _rooms = served(
+            &server,
+            ROOMS,
+            json!({ "associations": { room: { "profileId": "kris" } } }),
+            1,
+        )
+        .await;
+        let _writes = writes(&server, 0).await;
+
+        session
+            .set_persona_selection(SetSelectionParams {
+                room_id: Some(room.try_into().unwrap()),
+                persona_id: Some("kris".to_owned()),
+                alternate_avatar_id: None,
+                valid_until: None,
+            })
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn picking_the_held_profile_for_the_account_writes_nothing() {
+        let (server, session) = session().await;
+        let _catalog = served(&server, super::super::CATALOG_V3, catalog(), 1).await;
+        let _account = served(
+            &server,
+            ACCOUNT,
+            json!({ "association": { "profileId": "kris" } }),
+            1,
+        )
+        .await;
+        let _writes = writes(&server, 0).await;
+
+        session
+            .set_persona_selection(SetSelectionParams {
+                room_id: None,
+                persona_id: Some("kris".to_owned()),
+                alternate_avatar_id: None,
+                valid_until: None,
+            })
+            .await
+            .unwrap();
+    }
+}

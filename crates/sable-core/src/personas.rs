@@ -665,6 +665,19 @@ impl AssociationIn {
     }
 }
 
+fn account_selection(content: Option<&Value>) -> Option<PersonaSelectionView> {
+    AccountSelectionIn::deserialize(content?)
+        .ok()?
+        .association?
+        .into_view()
+}
+
+struct SelectionDocuments {
+    catalog: Option<Value>,
+    account: Option<Value>,
+    rooms: Option<Value>,
+}
+
 fn room_associations(content: &Value) -> BTreeMap<String, RoomAssociation> {
     #[serde_as]
     #[derive(Deserialize)]
@@ -1197,13 +1210,20 @@ impl SignedIn {
         }
     }
 
-    async fn load_personas(&self, fetch: bool) -> Result<Vec<PersonaView>, RpcError> {
-        if let Some(content) = self
-            .persona_account_data(GlobalAccountDataEventType::from(CATALOG_V3), fetch)
-            .await?
+    async fn catalog_document(&self, fetch: bool) -> Result<Option<Value>, RpcError> {
+        self.persona_account_data(GlobalAccountDataEventType::from(CATALOG_V3), fetch)
+            .await
+    }
+
+    async fn personas_in(
+        &self,
+        catalog: Option<&Value>,
+        fetch: bool,
+    ) -> Result<Vec<PersonaView>, RpcError> {
+        if let Some(content) = catalog
             && content.get("profiles").is_some()
         {
-            return Ok(personas_from_catalog(&content));
+            return Ok(personas_from_catalog(content));
         }
 
         let Some(content) = self
@@ -1218,7 +1238,7 @@ impl SignedIn {
             return Ok(personas);
         }
 
-        self.save_personas(&personas).await?;
+        self.save_personas(catalog.cloned(), &personas).await?;
         Ok(personas)
     }
 
@@ -1242,31 +1262,24 @@ impl SignedIn {
         .await
     }
 
-    async fn save_personas(&self, personas: &[PersonaView]) -> Result<(), RpcError> {
+    async fn save_personas(
+        &self,
+        catalog: Option<Value>,
+        personas: &[PersonaView],
+    ) -> Result<(), RpcError> {
         let profiles = serde_json::to_value(CatalogOut {
             profiles: personas.iter().map(Into::into).collect(),
         })
         .or_failed(self.core(), "personas")?;
-        self.update_account_data_locked(&[CATALOG_V3], "personas", async |current| {
-            let mut catalog = match current {
-                Some(Value::Object(catalog)) => catalog,
-                _ => Map::new(),
-            };
-            if let Value::Object(profiles) = profiles {
-                catalog.extend(profiles);
-            }
-            Ok(Some(Value::Object(catalog)))
-        })
-        .await
-        .map(drop)
-    }
-
-    async fn global_default(&self, fetch: bool) -> Result<Option<String>, RpcError> {
-        Ok(default_profile_id(
-            self.persona_account_data(GlobalAccountDataEventType::from(CATALOG_V3), fetch)
-                .await?
-                .as_ref(),
-        ))
+        let mut catalog = match catalog {
+            Some(Value::Object(catalog)) => catalog,
+            _ => Map::new(),
+        };
+        if let Value::Object(profiles) = profiles {
+            catalog.extend(profiles);
+        }
+        self.set_account_data(CATALOG_V3, &Value::Object(catalog))
+            .await
     }
 
     async fn set_global_default(&self, id: Option<&str>) -> Result<(), RpcError> {
@@ -1323,15 +1336,33 @@ impl SignedIn {
         Ok(defaults)
     }
 
-    async fn sync_selections(&self) -> Result<(), RpcError> {
+    async fn selection_documents(&self, fetch: bool) -> Result<SelectionDocuments, RpcError> {
+        Ok(SelectionDocuments {
+            catalog: self.catalog_document(fetch).await?,
+            account: self
+                .persona_account_data(selection_event("globalassociation"), fetch)
+                .await?,
+            rooms: self
+                .persona_account_data(selection_event("roomassociation"), fetch)
+                .await?,
+        })
+    }
+
+    async fn sync_selections(&self, documents: &mut SelectionDocuments) -> Result<(), RpcError> {
         if let Some(id) = account_default_to_write(
-            self.account_selection(true).await?.as_ref(),
-            self.global_default(true).await?.as_deref(),
-        ) {
-            self.set_global_default(Some(&id)).await?;
+            account_selection(documents.account.as_ref()).as_ref(),
+            default_profile_id(documents.catalog.as_ref()).as_deref(),
+        ) && let Some(catalog) = with_default_profile_id(documents.catalog.as_ref(), Some(&id))
+        {
+            self.set_account_data(CATALOG_V3, &catalog).await?;
+            documents.catalog = Some(catalog);
         }
 
-        let legacy = self.room_selections(true).await?;
+        let legacy = documents
+            .rooms
+            .as_ref()
+            .map(room_associations)
+            .unwrap_or_default();
         for (room_id, id) in room_defaults_to_write(&legacy, &self.room_defaults().await?) {
             if let Some(room) = self.selection_room(&room_id) {
                 self.set_room_default(&room, Some(&id)).await?;
@@ -1340,36 +1371,16 @@ impl SignedIn {
         Ok(())
     }
 
-    async fn account_selection(
+    async fn catalog_view(
         &self,
+        documents: &SelectionDocuments,
         fetch: bool,
-    ) -> Result<Option<PersonaSelectionView>, RpcError> {
-        Ok(self
-            .persona_account_data(selection_event("globalassociation"), fetch)
-            .await?
-            .as_ref()
-            .and_then(|content| {
-                AccountSelectionIn::deserialize(content)
-                    .ok()?
-                    .association?
-                    .into_view()
-            }))
-    }
-
-    async fn room_selections(
-        &self,
-        fetch: bool,
-    ) -> Result<BTreeMap<String, RoomAssociation>, RpcError> {
-        Ok(self
-            .persona_account_data(selection_event("roomassociation"), fetch)
-            .await?
+    ) -> Result<PersonaCatalogView, RpcError> {
+        let mut associations = documents
+            .rooms
             .as_ref()
             .map(room_associations)
-            .unwrap_or_default())
-    }
-
-    async fn catalog_view(&self, fetch: bool) -> Result<PersonaCatalogView, RpcError> {
-        let mut associations = self.room_selections(fetch).await?;
+            .unwrap_or_default();
         for (room_id, default) in self.room_defaults().await? {
             if let Some(default) = default {
                 associations
@@ -1392,10 +1403,10 @@ impl SignedIn {
         }
 
         Ok(PersonaCatalogView {
-            personas: self.load_personas(fetch).await?,
+            personas: self.personas_in(documents.catalog.as_ref(), fetch).await?,
             account: merged_account(
-                self.global_default(fetch).await?.as_deref(),
-                self.account_selection(fetch).await?,
+                default_profile_id(documents.catalog.as_ref()).as_deref(),
+                account_selection(documents.account.as_ref()),
             ),
             rooms,
             account_rooms,
@@ -1405,22 +1416,29 @@ impl SignedIn {
 
     pub(crate) async fn personas(&self) -> Result<PersonaCatalogView, RpcError> {
         let _guard = self.state().account_data_writes.lock().await;
-        if let Err(error) = self.sync_selections().await {
-            tracing::warn!(
-                ?error,
-                "persona selections could not be synced with MSC4461"
-            );
-        }
-        match self.catalog_view(true).await {
-            Ok(catalog) => Ok(catalog),
-            Err(error) => {
-                tracing::warn!(
-                    ?error,
-                    "using the stored persona catalog after a fetch failed"
-                );
-                self.catalog_view(false).await
+        match self.selection_documents(true).await {
+            Ok(mut documents) => {
+                if let Err(error) = self.sync_selections(&mut documents).await {
+                    tracing::warn!(
+                        ?error,
+                        "persona selections could not be synced with MSC4461"
+                    );
+                }
+                match self.catalog_view(&documents, true).await {
+                    Ok(catalog) => return Ok(catalog),
+                    Err(error) => tracing::warn!(
+                        ?error,
+                        "using the stored persona catalog after a fetch failed"
+                    ),
+                }
             }
+            Err(error) => tracing::warn!(
+                ?error,
+                "using the stored persona catalog after a fetch failed"
+            ),
         }
+        self.catalog_view(&self.selection_documents(false).await?, false)
+            .await
     }
 
     pub(crate) async fn save_persona(
@@ -1433,7 +1451,8 @@ impl SignedIn {
     ) -> Result<Vec<PersonaView>, RpcError> {
         let _guard = self.state().account_data_writes.lock().await;
         let replaced = previous_id.unwrap_or_else(|| persona.id.clone());
-        let mut personas = self.load_personas(true).await?;
+        let catalog = self.catalog_document(true).await?;
+        let mut personas = self.personas_in(catalog.as_ref(), true).await?;
 
         personas.retain(|existing| existing.id != persona.id || existing.id == replaced);
         match personas.iter_mut().find(|existing| existing.id == replaced) {
@@ -1444,7 +1463,7 @@ impl SignedIn {
             None => personas.push(persona.clone()),
         }
 
-        self.save_personas(&personas).await?;
+        self.save_personas(catalog, &personas).await?;
         if replaced != persona.id {
             self.repoint_selections(&replaced, Some(&persona.id))
                 .await?;
@@ -1455,10 +1474,11 @@ impl SignedIn {
 
     pub(crate) async fn remove_persona(&self, id: &str) -> Result<Vec<PersonaView>, RpcError> {
         let _guard = self.state().account_data_writes.lock().await;
-        let mut personas = self.load_personas(true).await?;
+        let catalog = self.catalog_document(true).await?;
+        let mut personas = self.personas_in(catalog.as_ref(), true).await?;
         personas.retain(|persona| persona.id != id);
 
-        self.save_personas(&personas).await?;
+        self.save_personas(catalog, &personas).await?;
         self.repoint_selections(id, None).await?;
 
         Ok(personas)
@@ -1469,7 +1489,8 @@ impl SignedIn {
         ReorderParams { ids }: ReorderParams,
     ) -> Result<Vec<PersonaView>, RpcError> {
         let _guard = self.state().account_data_writes.lock().await;
-        let personas = self.load_personas(true).await?;
+        let catalog = self.catalog_document(true).await?;
+        let personas = self.personas_in(catalog.as_ref(), true).await?;
         let mut reordered = Vec::with_capacity(personas.len());
         for id in ids {
             if let Some(persona) = personas.iter().find(|persona| persona.id == id)
@@ -1485,7 +1506,7 @@ impl SignedIn {
             .filter(|persona| !reordered.iter().any(|existing| existing.id == persona.id))
             .collect::<Vec<_>>();
         reordered.extend(remaining);
-        self.save_personas(&reordered).await?;
+        self.save_personas(catalog, &reordered).await?;
         Ok(reordered)
     }
 
@@ -1571,7 +1592,8 @@ impl SignedIn {
             "personas",
             async |current| {
                 let mut rooms = current.as_ref().map(room_associations).unwrap_or_default();
-                if !edit(&mut rooms) {
+                let before = serde_json::to_value(&rooms).ok();
+                if !edit(&mut rooms) || serde_json::to_value(&rooms).ok() == before {
                     return Ok(None);
                 }
                 serde_json::to_value(RoomAssociationsOut {
@@ -1607,15 +1629,26 @@ impl SignedIn {
 
         let Some(room_id) = room_id else {
             self.set_global_default(default.as_deref()).await?;
+            let content = serde_json::to_value(AccountSelectionOut {
+                association: selection.as_ref().map(Into::into),
+            })
+            .or_failed(self.core(), "personas")?;
             return self
-                .put_global_account_data(
-                    selection_event("globalassociation"),
-                    &AccountSelectionOut {
-                        association: selection.as_ref().map(Into::into),
-                    },
+                .update_account_data_locked(
+                    &[&selection_type("globalassociation")],
                     "personas",
+                    async |current| {
+                        let held = serde_json::to_value(AccountSelectionOut {
+                            association: account_selection(current.as_ref())
+                                .as_ref()
+                                .map(Into::into),
+                        })
+                        .ok();
+                        Ok((held.as_ref() != Some(&content)).then_some(content))
+                    },
                 )
-                .await;
+                .await
+                .map(drop);
         };
 
         if let Some(room) = self.selection_room(room_id.as_str()) {
