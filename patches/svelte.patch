@@ -23,27 +23,3 @@ index 49a1457..4b10054 100644
  				// remove dummy animation from the stack to prevent conflict with main animation
  				animation.cancel();
  				start();
-diff --git a/src/internal/client/dom/template.js b/src/internal/client/dom/template.js
-index a081656..a5575a9 100644
---- a/src/internal/client/dom/template.js
-+++ b/src/internal/client/dom/template.js
-@@ -64,7 +64,6 @@ export function assign_nodes(start, end) {
- /*#__NO_SIDE_EFFECTS__*/
- export function from_html(content, flags) {
- 	var is_fragment = (flags & TEMPLATE_FRAGMENT) !== 0;
--	var use_import_node = (flags & TEMPLATE_USE_IMPORT_NODE) !== 0;
- 
- 	/** @type {Node} */
- 	var node;
-@@ -86,9 +85,8 @@ export function from_html(content, flags) {
- 			if (!is_fragment) node = /** @type {TemplateNode} */ (get_first_child(node));
- 		}
- 
--		var clone = /** @type {TemplateNode} */ (
--			use_import_node || is_firefox ? import_node(node, true) : clone_node(node, true)
--		);
-+		// Keep images and their ancestors out of the inert template document.
-+		var clone = /** @type {TemplateNode} */ (import_node(node, true));
- 
- 		if (is_fragment) {
- 			var start = /** @type {TemplateNode} */ (get_first_child(clone));
