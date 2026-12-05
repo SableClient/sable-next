@@ -2,4 +2,4 @@
 default: patch
 ---
 
-# Add missing padding to room mentions controls.
+Add missing padding to the room mentions controls.

@@ -2,4 +2,4 @@
 default: patch
 ---
 
-Calls use the `.well-known` call server entry when the homeserver lists no MatrixRTC transports.
+Calls fall back to the `.well-known` call server when the homeserver lists no MatrixRTC transports.

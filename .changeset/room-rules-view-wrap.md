@@ -2,4 +2,4 @@
 default: patch
 ---
 
-The View button on a rules update no longer breaks across lines next to a long name.
+The View button on a rules update stays on one line.

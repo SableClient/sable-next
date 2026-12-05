@@ -2,4 +2,4 @@
 default: patch
 ---
 
-Developer settings show delayed events as supported on homeservers that only advertise the stable flag.
+Developer settings detect delayed events from the stable homeserver flag.
