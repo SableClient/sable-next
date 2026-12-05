@@ -1,5 +1,40 @@
 # Sable Changelog
 
+## 26.12.3 (2026-12-05)
+
+### Features
+
+* Swipes and double tap on a message can be set to any message action.
+* Double click a voice room in the room list to open it and join its call.
+* Remove the reason from a deleted message.
+* Joining a call while in another offers to leave the current one.
+* Thread list has a toggle that filters unread threads.
+
+### Fixes
+
+* Add missing padding to the room mentions controls.
+* The composer only suggests admin commands, developer commands and GIFs when they are available and enabled.
+* Close the room details drawer when jumping to a pinned message, notification or attachment.
+* Don't animate mobile drawer position when changing between its tabs.
+* An unsent edit is kept when you switch rooms.
+* Developer settings detect delayed events from the stable homeserver flag.
+* Invites in the room list show the inviter's Matrix ID under their name.
+* On iOS the room list opens from the screen edge only, so scrolling a room no longer drags it open.
+* Room permission settings show the right level for joining calls.
+* Links typed in the composer keep their parentheses.
+* On macOS the System clock format follows the 24-hour setting.
+* Permission changes apply to an open room without reopening it.
+* Mutual rooms on a profile and the room settings header show the right avatar.
+* The View button on a rules update stays on one line.
+* Reduce lag when switching rooms on slower machines.
+* Calls fall back to the `.well-known` call server when the homeserver lists no MatrixRTC transports.
+* Timeline images are sharper on high density screens.
+* On the web, tabs left open across an update reload in the background.
+* Sync no longer stalls after the app is backgrounded while the server is slow.
+* Thread mentions stay in the inbox after the main timeline is read and show under their room in the sidebar.
+* Hovering a voice room with people in the call no longer cuts its name short.
+* Widgets fill the widgets panel again.
+
 ## 26.12.2 (2026-12-03)
 
 ### Features
