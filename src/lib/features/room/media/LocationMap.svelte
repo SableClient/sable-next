@@ -120,6 +120,13 @@
     font: inherit;
   }
 
+  .location-map :global(.leaflet-control-container) {
+    inset: 0;
+    position: absolute;
+    transform: translateZ(0);
+    z-index: 500;
+  }
+
   .location-map :global(.leaflet-control-attribution) {
     background: var(--surface-container);
     color: var(--surface-on-container);
