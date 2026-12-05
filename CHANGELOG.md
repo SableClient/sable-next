@@ -1,5 +1,40 @@
 # Sable Changelog
 
+## 26.12.3 (2026-12-05)
+
+### Features
+
+* Message gestures are configurable: short and long swipes in both directions and double tap can each run any message action, such as reacting, replying, copying or pinning. The room list drawer now opens from the screen edge on every platform, so a swipe right on a message is free for its own action.
+* Double click a voice room in the room list to open it and join its call.
+* A deleted message's reason can be removed from its menu, by whoever deleted it or a moderator. Removed reasons stay gone after a restart, and in older rooms removing one no longer leaves an extra deleted message behind.
+* Joining a call while in another one now offers to leave the current call first.
+* Thread list has a toggle that filters unread threads.
+
+### Fixes
+
+* Add missing padding to room mentions controls.
+* The composer no longer opens the `!admin` list when admin commands are off or unavailable, offers developer slash commands only with developer tools on, hides the slash command list while editing, and opens the GIF picker only when GIF search is available.
+* Close the room details drawer when jumping to a pinned message, notification or attachment.
+* Don't animate mobile drawer position when changing between its tabs.
+* Outside iOS, swiping right anywhere in a room opens the room list again, unless that message has a right swipe action set.
+* Leaving a room while editing a message keeps the edit for when you come back, instead of turning its text into a new message.
+* Developer settings show delayed events as supported on homeservers that only advertise the stable flag.
+* Invites in the room list show the inviter's Matrix ID under their name.
+* On iOS, scrolling a room no longer drags the room list open: the list opens from a swipe at the screen edge, and a drawer swipe no longer scrolls the page with it.
+* Room permission settings show the level that actually lets members join calls, so a room no longer says everyone can join when only moderators can.
+* Links typed in the composer keep their parentheses, so an address such as `https://en.wikipedia.org/wiki/Abigail_(name)` is linked whole.
+* On macOS the System clock format now follows an explicit 24-hour or 12-hour choice in the region settings.
+* A room picks up permission changes right away: the call button, posting, reactions and pinning follow a new power level without reopening the room.
+* The profile mutual rooms and the header of the room settings for the spaces now use the display_avatar_url instead of avatar_url.
+* Reduce lag when switching rooms on slower machines.
+* Calls use the `.well-known` call server entry when the homeserver lists no MatrixRTC transports.
+* Timeline images no longer look blurry on high density screens or when the sender attached a small thumbnail.
+* On the web, tabs left open across an update reload into the new version once they are in the background, instead of asking for a reload.
+* Sync no longer stops until a restart when the app goes to the background while the server is slow to answer.
+* Fix thread mentions disappearing from the inbox once the main timeline was read, and list threads you were mentioned in under their room in the sidebar.
+* Hovering a voice room with people in the call no longer cuts its name short.
+* Open widgets fill the widgets panel again instead of a short box at the top.
+
 ## 26.12.2 (2026-12-03)
 
 ### Features
