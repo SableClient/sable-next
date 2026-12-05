@@ -94,6 +94,7 @@
   aria-label={onPick
     ? i18n.t('composer.locationPickerAlt')
     : i18n.t('timeline.locationMapAlt', { label })}
+  ontouchstart={(event) => event.stopPropagation()}
   {@attach leaflet}
 ></div>
 
