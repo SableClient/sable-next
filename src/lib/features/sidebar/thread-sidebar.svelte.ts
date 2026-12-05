@@ -39,13 +39,20 @@ type RoomCheck = {
 };
 export type SidebarThread = ThreadEntry & { pinned: boolean; unread: boolean };
 
+const titles = new WeakMap<TimelineItemView, string>();
+
+function threadTitle(item: TimelineItemView): string {
+  let title = titles.get(item);
+  if (title === undefined) {
+    title = (item.forum_title ?? replyPreviewBody(item.content)).replace(/\s+/g, ' ').trim();
+    titles.set(item, title);
+  }
+  return title;
+}
+
 function threadEntry(item: TimelineItemView): ThreadEntry | null {
   if (!item.event_id) return null;
-  return {
-    id: item.event_id,
-    title: (item.forum_title ?? replyPreviewBody(item.content)).replace(/\s+/g, ' ').trim(),
-    timestamp: threadActivity(item),
-  };
+  return { id: item.event_id, title: threadTitle(item), timestamp: threadActivity(item) };
 }
 
 function hasThreadRef(list: readonly ThreadRefView[], roomId: string, rootId: string): boolean {

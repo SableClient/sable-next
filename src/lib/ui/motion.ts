@@ -55,6 +55,19 @@ export function providePanelStage(swapping: () => boolean = () => false): void {
   });
 }
 
+// Svelte's scale reads the computed transform, forcing a layout per element.
+export function pop(
+  _node: Element,
+  { start = 0, duration = 0 }: { start?: number; duration?: number }
+) {
+  return {
+    duration,
+    easing: cubicOut,
+    css: (t: number, u: number) =>
+      `transform: scale(${String(1 - (1 - start) * u)}); opacity: ${String(t)}`,
+  };
+}
+
 export function usePanelStage(): PanelStage | undefined {
   return hasPanelStage() ? getPanelStage() : undefined;
 }

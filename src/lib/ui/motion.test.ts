@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 import { preferences } from '#lib/settings/preferences.svelte.js';
 
-import { motionMs, panelIn, panelOut, scrollBehavior, shouldReduceMotion } from './motion.js';
+import { motionMs, panelIn, panelOut, pop, scrollBehavior, shouldReduceMotion } from './motion.js';
 
 const systemMotionPreference = vi.hoisted(() => ({ current: false }));
 
@@ -55,4 +55,13 @@ test('a panel replacing another holds still', () => {
   const stage = { live: true, swapping: () => true };
   expect(panelIn(node, { stage }).duration).toBe(0);
   expect(panelOut(node, { stage }).duration).toBe(0);
+});
+
+test('pop does not read computed style', () => {
+  const read = vi.spyOn(window, 'getComputedStyle');
+  const { css } = pop(document.createElement('span'), { start: 0.6, duration: 150 });
+  expect(read).not.toHaveBeenCalled();
+  expect(css(0, 1)).toBe('transform: scale(0.6); opacity: 0');
+  expect(css(1, 0)).toBe('transform: scale(1); opacity: 1');
+  read.mockRestore();
 });

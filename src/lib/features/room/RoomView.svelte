@@ -224,12 +224,15 @@
   $effect(() => {
     const target = resolvedRoomId;
     const roots = threads.items;
+    if (threads.activeRoomId !== target) return;
+    untrack(() => threadSidebar?.remember(target, roots));
+  });
+
+  $effect(() => {
+    const target = resolvedRoomId;
     const activity = threads.activity;
     if (threads.activeRoomId !== target) return;
-    untrack(() => {
-      threadSidebar?.remember(target, roots);
-      threadSidebar?.publishUnread(target, activity);
-    });
+    untrack(() => threadSidebar?.publishUnread(target, activity));
   });
 
   let threadEventId = $state<string | null>(null);

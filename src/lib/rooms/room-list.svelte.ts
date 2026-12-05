@@ -1,4 +1,5 @@
 import { createContext, untrack } from 'svelte';
+import { SvelteMap } from 'svelte/reactivity';
 
 import type {
   CoreEvent,
@@ -15,6 +16,7 @@ import type {
 import { applyDiffs } from '#src/transport';
 
 import { bufferSubscription } from '#lib/core/buffered-subscription.js';
+import { shallowEqual, syncKeyedMap } from '#lib/keyed-map.js';
 import { roomSpaces as spacesOfRooms } from '#lib/model/model.js';
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
@@ -50,12 +52,12 @@ function sectionsOf(sections: readonly RoomSectionView[]): ReadonlyMap<string, R
   return new Map(sections.map((section) => [section.key, section]));
 }
 
-function badgesOf(badges: readonly RoomBadgeView[]): ReadonlyMap<string, RoomUnreadView> {
-  return new Map(badges.map((badge) => [badge.room_id, badge.counts]));
+function badgeEntries(badges: readonly RoomBadgeView[]): [string, RoomUnreadView][] {
+  return badges.map((badge) => [badge.room_id, badge.counts]);
 }
 
-function roomSpacesByRoom(spaces: readonly RoomSpacesView[]): ReadonlyMap<string, RoomSpacesView> {
-  return new Map(spaces.map((entry) => [entry.room_id, entry]));
+function roomSpaceEntries(spaces: readonly RoomSpacesView[]): [string, RoomSpacesView][] {
+  return spaces.map((entry) => [entry.room_id, entry]);
 }
 
 function quietOf(roomIds: readonly string[]): ReadonlySet<string> {
@@ -133,12 +135,11 @@ const NOBODY_TYPING: readonly string[] = [];
 export class RoomList {
   #source = $state.raw<RoomListItemView[]>([]);
   #sections = $state.raw(sectionsOf([]));
-  #badges = $state.raw(badgesOf([]));
-  /** In the core's recency order, so a filtered view needs no recency sort of its own. */
-  rooms = $derived(this.#source);
+  readonly #byId = new SvelteMap<string, RoomListItemView>();
+  readonly #badges = new SvelteMap<string, RoomUnreadView>();
   quietRoomIds = $state.raw(quietOf([]));
   appBadge = $state(0);
-  #roomSpaces = $state.raw(roomSpacesByRoom([]));
+  readonly #roomSpaces = new SvelteMap<string, RoomSpacesView>();
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   typingUsers = $state.raw<ReadonlyMap<string, readonly string[]>>(new Map());
 
@@ -159,10 +160,16 @@ export class RoomList {
   private pendingWarm: string[] = [];
   private warmTimer: ReturnType<typeof setTimeout> | undefined;
 
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt wholesale, never mutated
-  private readonly roomsById = $derived(new Map(this.rooms.map((room) => [room.room_id, room])));
-
   constructor(private readonly core: CoreClient) {}
+
+  /** In the core's recency order, so a filtered view needs no recency sort of its own. */
+  get rooms(): RoomListItemView[] {
+    return this.#source;
+  }
+
+  set rooms(rooms: RoomListItemView[]) {
+    this.#setSource(rooms);
+  }
 
   get ready(): boolean {
     return this.roomsReady;
@@ -173,7 +180,7 @@ export class RoomList {
     this.#roomSpaces.get(roomId);
 
   byId(roomId: string | null | undefined): RoomListItemView | undefined {
-    return roomId === null || roomId === undefined ? undefined : this.roomsById.get(roomId);
+    return roomId === null || roomId === undefined ? undefined : this.#byId.get(roomId);
   }
 
   whenListed(roomId: string, timeoutMs: number): Promise<void> {
@@ -279,12 +286,12 @@ export class RoomList {
     this.warmTimer = undefined;
     this.warmed = [];
     this.pendingWarm = [];
-    this.#source = [];
+    this.#setSource([]);
     this.#sections = sectionsOf([]);
-    this.#badges = badgesOf([]);
+    this.#badges.clear();
     this.quietRoomIds = quietOf([]);
     this.appBadge = 0;
-    this.#roomSpaces = roomSpacesByRoom([]);
+    this.#roomSpaces.clear();
     // eslint-disable-next-line svelte/prefer-svelte-reactivity
     this.typingUsers = new Map();
     this.unsubscribeEvents?.();
@@ -358,35 +365,35 @@ export class RoomList {
     if (accountId === null || this.rooms.length > 0) return;
     const snapshot = readRoomListSnapshot(accountId);
     if (!snapshot || snapshot.rooms.length === 0) return;
-    this.#source = snapshot.rooms;
+    this.#setSource(snapshot.rooms);
     this.#sections = sectionsOf(snapshot.sections);
-    this.#badges = badgesOf(snapshot.badges);
+    syncKeyedMap(this.#badges, badgeEntries(snapshot.badges), shallowEqual);
     this.quietRoomIds = quietOf(snapshot.quiet_rooms);
     this.appBadge = snapshot.app_badge ?? 0;
-    this.#roomSpaces = roomSpacesByRoom(spacesOfRooms(snapshot.rooms));
+    syncKeyedMap(this.#roomSpaces, roomSpaceEntries(spacesOfRooms(snapshot.rooms)));
   }
 
   /** A painted snapshot is replaced, not patched, by the first live batch. */
   private applyBatches(batches: readonly RoomListBatch[], initial: RoomListItemView[]): void {
     const fresh = !this.roomsReady;
     let sections = fresh ? sectionsOf([]) : this.#sections;
-    let badges = fresh ? badgesOf([]) : this.#badges;
+    let badges: readonly RoomBadgeView[] | null = fresh ? [] : null;
     let quiet = fresh ? quietOf([]) : this.quietRoomIds;
     let appBadge = fresh ? 0 : this.appBadge;
-    let spaces = fresh ? roomSpacesByRoom([]) : this.#roomSpaces;
+    let spaces: readonly RoomSpacesView[] | null = fresh ? [] : null;
     for (const { sections: update } of batches) {
       if (!update) continue;
       sections = applySections(sections, update);
-      if (update.badges) badges = badgesOf(update.badges);
+      if (update.badges) badges = update.badges;
       if (update.quiet_rooms) quiet = quietOf(update.quiet_rooms);
       if (update.app_badge !== null) appBadge = update.app_badge;
-      if (update.room_spaces) spaces = roomSpacesByRoom(update.room_spaces);
+      if (update.room_spaces) spaces = update.room_spaces;
     }
     this.#sections = sections;
-    this.#badges = badges;
+    if (badges) syncKeyedMap(this.#badges, badgeEntries(badges), shallowEqual);
     this.quietRoomIds = quiet;
     this.appBadge = appBadge;
-    this.#roomSpaces = spaces;
+    if (spaces) syncKeyedMap(this.#roomSpaces, roomSpaceEntries(spaces));
     const diffs = batches.flatMap((batch) => batch.diffs);
     if (!fresh && diffs.length === 0) {
       this.scheduleSnapshotWrite();
@@ -464,10 +471,18 @@ export class RoomList {
       this.typingUsers = typing;
   }
 
+  #setSource(rooms: RoomListItemView[]): void {
+    this.#source = rooms;
+    syncKeyedMap(
+      this.#byId,
+      rooms.map((room) => [room.room_id, room])
+    );
+  }
+
   private setRooms(rooms: RoomListItemView[]): void {
     this.roomsReady = true;
     this.stopTypingForNewMessages(rooms);
-    this.#source = rooms;
+    this.#setSource(rooms);
     for (const waiter of this.listedWaiters) {
       if (rooms.some((room) => room.room_id === waiter.roomId)) waiter.resolve();
     }

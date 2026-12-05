@@ -1,11 +1,9 @@
 <script lang="ts">
   import { MediaQuery } from 'svelte/reactivity';
-  import { cubicOut } from 'svelte/easing';
-  import { scale } from 'svelte/transition';
   import type { MemberView } from '#src/generated/protocol';
 
   import { currentLocale, i18n } from '#lib/i18n.js';
-  import { MOTION_MS, motionMs, shouldReduceMotion } from '#lib/ui/motion.js';
+  import { MOTION_MS, motionMs, pop, shouldReduceMotion } from '#lib/ui/motion.js';
   import Avatar from '#lib/ui/primitives/Avatar.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
 
@@ -68,10 +66,7 @@
 
 {#snippet faceRow(interactive: boolean)}
   {#each faces as reader, index (reader.userId)}
-    <span
-      class="face-slot"
-      transition:scale={{ duration: motionMs(MOTION_MS.fast), start: 0.96, easing: cubicOut }}
-    >
+    <span class="face-slot" transition:pop={{ duration: motionMs(MOTION_MS.fast), start: 0.96 }}>
       {#if interactive}
         <ReadReceiptFace
           userId={reader.userId}
