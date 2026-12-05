@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FlagIcon from 'phosphor-svelte/lib/FlagIcon';
   import { roomPermissionsFor } from '#lib/rooms/room-permissions.svelte.js';
   import { matrixLinkAction } from '#lib/rooms/matrix-link.js';
   import { CoreError } from '#src/transport';
@@ -851,7 +852,11 @@
     </div>
   {:else if phase === 'empty'}
     {#if canManage}
-      <EmptyState title={i18n.t('room.lobbyEmpty')} description={i18n.t('room.lobbyEmptyManage')}>
+      <EmptyState
+        icon={FlagIcon}
+        title={i18n.t('room.lobbyEmpty')}
+        description={i18n.t('room.lobbyEmptyManage')}
+      >
         {#snippet actions()}
           <Button
             onclick={() => {
@@ -862,7 +867,7 @@
         {/snippet}
       </EmptyState>
     {:else}
-      <p class="empty">{i18n.t('room.lobbyEmpty')}</p>
+      <EmptyState icon={FlagIcon} title={i18n.t('room.lobbyEmpty')} />
     {/if}
   {:else}
     {#each sections as section (section.key)}
@@ -1165,10 +1170,5 @@
     border-radius: var(--radius);
     color: var(--bg-on-container);
     overflow: hidden;
-  }
-
-  .empty {
-    color: var(--surface-var-on-container);
-    margin: 0;
   }
 </style>

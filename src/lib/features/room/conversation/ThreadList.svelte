@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import YarnIcon from 'phosphor-svelte/lib/YarnIcon';
   import { ThreadRoots } from '#lib/rooms/thread-roots.svelte.js';
   import type { MemberView } from '#src/generated/protocol';
 
@@ -14,6 +15,7 @@
   import TimelineThreadSummary from '../timeline/TimelineThreadSummary.svelte';
   import ThreadReactionPreview from './ThreadReactionPreview.svelte';
   import ThreadSidebarActions from './ThreadSidebarActions.svelte';
+  import EmptyState from '#lib/ui/primitives/EmptyState.svelte';
 
   interface Props {
     roomId: string;
@@ -136,11 +138,13 @@
     {/each}
   </ul>
 {:else if !source.loading && !source.error}
-  <p class="thread-list-status">
-    {source.items.length > 0
+  <EmptyState
+    icon={YarnIcon}
+    title={source.items.length > 0
       ? i18n.t('timeline.threadsUnreadEmpty')
       : i18n.t('timeline.threadsEmpty')}
-  </p>
+    compact
+  />
 {/if}
 
 {#if source.error}

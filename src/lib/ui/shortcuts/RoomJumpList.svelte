@@ -1,4 +1,6 @@
 <script lang="ts">
+  import EmptyState from '#lib/ui/primitives/EmptyState.svelte';
+  import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon';
   import type { RoomListItemView } from '#src/generated/protocol';
   import LinkIcon from 'phosphor-svelte/lib/LinkIcon';
   import { i18n } from '#lib/i18n.js';
@@ -90,7 +92,7 @@
       </span>
     </button>
   {:else if results.length === 0}
-    <p class="empty-text empty">{i18n.t('shortcuts.paletteEmpty')}</p>
+    <EmptyState icon={MagnifyingGlassIcon} title={i18n.t('shortcuts.paletteEmpty')} compact />
   {:else}
     {#if heading}<p class="heading">{heading}</p>{/if}
     <ul
@@ -211,10 +213,5 @@
     color: var(--surface-var-on-container);
     font-size: var(--font-size-small);
     margin: 0;
-  }
-
-  .empty {
-    margin-top: var(--space-400);
-    text-align: center;
   }
 </style>

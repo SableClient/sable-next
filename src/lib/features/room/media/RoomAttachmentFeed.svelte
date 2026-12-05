@@ -11,6 +11,7 @@
   import { groupByMonth } from './attachment-groups';
   import { attachmentKey, type RoomAttachmentOf, type TileProps } from './room-attachments';
   import type { RoomAttachmentsPager } from './room-attachments-pager.svelte';
+  import EmptyState from '#lib/ui/primitives/EmptyState.svelte';
 
   interface Props {
     pager: RoomAttachmentsPager<K>;
@@ -134,7 +135,7 @@
       </div>
     {/if}
   {:else if showEmpty}
-    <p class="attachments-status">{i18n.t(empty)}</p>
+    <EmptyState title={i18n.t(empty)} />
   {/if}
 
   {#if pager.failed}
@@ -231,12 +232,6 @@
 
   .row-skeleton :global(.row-skeleton-line.short) {
     width: 40%;
-  }
-
-  .attachments-status {
-    color: var(--surface-var-on-container);
-    margin: 0;
-    padding: var(--space-400);
   }
 
   .attachments-failure {
