@@ -54,12 +54,10 @@
               {/snippet}
             </Tooltip>
             {#if from}
-              {@const invitedBy = i18n.t('inbox.invitedBy', { name: names.name(from) })}
-              <Tooltip label={from}>
-                {#snippet trigger({ props })}
-                  <span {...props} class="invite-from">{invitedBy}</span>
-                {/snippet}
-              </Tooltip>
+              <span class="invite-from">
+                {i18n.t('inbox.invitedBy', { name: names.name(from) })}
+              </span>
+              <span class="invite-from">{from}</span>
             {/if}
           </span>
           <div class="invite-actions">
