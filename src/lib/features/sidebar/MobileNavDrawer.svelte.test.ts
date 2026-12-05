@@ -13,6 +13,11 @@ vi.mock('#lib/core/context.js');
 vi.mock('./SidebarNav.svelte', () => import('./PreventedLinkHarness.test.svelte'));
 vi.mock('./UserQuickTools.svelte', () => ({ default: () => {} }));
 vi.mock('#lib/ui/CoreHealthBanner.svelte', () => ({ default: () => {} }));
+const os = vi.hoisted(() => ({ ios: false }));
+vi.mock('#lib/platform/os.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#lib/platform/os.js')>()),
+  hasIosUserAgent: () => os.ios,
+}));
 
 import { goto } from '#lib/test-support/app-navigation.js';
 import { setCurrentLanguage } from '#lib/language.svelte.js';
@@ -70,7 +75,11 @@ function renderRoom(drawer: 'open' | 'closed') {
 test.each([
   { dir: 'ltr' as const, edge: 10, toward: 100 },
   { dir: 'rtl' as const, edge: 380, toward: -100 },
-])('$dir opens the closed drawer only from its edge', ({ dir, edge, toward }) => {
+])('$dir on iOS opens the closed drawer only from its edge', ({ dir, edge, toward }) => {
+  os.ios = true;
+  onTestFinished(() => {
+    os.ios = false;
+  });
   setCurrentLanguage(dir === 'rtl' ? 'ar' : 'en', dir);
   const { track, fire } = renderRoom('closed');
 
@@ -81,6 +90,15 @@ test.each([
 
   fire('touchstart', edge);
   fire('touchmove', edge + toward);
+  expect(track.style.transform).not.toBe('');
+});
+
+test('outside iOS the closed drawer still opens from mid-screen', () => {
+  const { track, fire } = renderRoom('closed');
+
+  fire('touchstart', 200);
+  fire('touchmove', 300);
+
   expect(track.style.transform).not.toBe('');
 });
 

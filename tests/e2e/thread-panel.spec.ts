@@ -223,7 +223,7 @@ test.describe('on mobile', () => {
     await expect(drawer).toHaveAttribute('aria-pressed', 'false');
     await expect(page).toHaveURL(/\/space\/!alpha%3Aexample\.test\/!room%3Aexample\.test$/);
 
-    await swipe(page, 5, 320);
+    await swipe(page, 40, 320);
     await expect(drawer).toHaveAttribute('aria-pressed', 'true');
     await expect(panel).toBeHidden();
   });

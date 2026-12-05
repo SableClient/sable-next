@@ -82,7 +82,7 @@ test.beforeEach(({ browserName }) => {
   test.skip(browserName !== 'chromium', 'touch is driven over CDP');
 });
 
-test('default gestures reply on a left swipe, react on a double tap and leave right swipes alone', async ({
+test('default gestures reply on a left swipe, react on a double tap and leave right swipes to the drawer', async ({
   page,
   app,
   core,
@@ -93,17 +93,13 @@ test('default gestures reply on a left swipe, react on a double tap and leave ri
   const replying = page.getByRole('button', { name: en.composer.muteReply, exact: true });
   const drawer = page.locator('#drawer-toggle');
 
-  await swipe(page, message, 200, 340);
-  await expect(drawer).toHaveAttribute('aria-pressed', 'false');
-  await expect(replying).toHaveCount(0);
-
   await swipe(page, message, 340, 220);
   await expect(replying).toBeVisible();
 
   await doubleTap(page, message);
   await expect.poll(() => reactions(page)).toEqual(['❤️']);
 
-  await swipe(page, message, 5, 340);
+  await swipe(page, message, 200, 340);
   await expect(drawer).toHaveAttribute('aria-pressed', 'true');
 });
 

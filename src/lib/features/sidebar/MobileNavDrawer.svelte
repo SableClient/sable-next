@@ -15,6 +15,7 @@
   import { HorizontalSwipe } from '#lib/ui/horizontal-swipe.svelte.js';
   import { inlineSign } from '#lib/language.svelte.js';
   import { EDGE } from '#lib/platform/edge-navigation.js';
+  import { hasIosUserAgent } from '#lib/platform/os.js';
   import { AppLayout } from '#lib/ui/app-layout.svelte.js';
   import {
     backToRoomList,
@@ -163,7 +164,7 @@
 
     const width = target.clientWidth;
     if (width === 0 || pinnedClosed) return;
-    if (!open) {
+    if (!open && hasIosUserAgent()) {
       const { left, right } = target.getBoundingClientRect();
       const x = event.touches[0].clientX;
       if ((sign > 0 ? x - left : right - x) > EDGE) return;
