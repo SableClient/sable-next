@@ -293,8 +293,9 @@
   }
 
   .room-nav-header.collapsed {
+    align-items: flex-start;
     justify-content: center;
-    padding: 0;
+    padding: var(--space-300) 0 0;
     position: relative;
   }
 
@@ -310,6 +311,8 @@
   }
 
   .room-nav-header.collapsed h2 {
+    align-items: center;
     display: flex;
+    height: var(--avatar-size-400);
   }
 </style>
