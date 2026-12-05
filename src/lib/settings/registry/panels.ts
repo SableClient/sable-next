@@ -82,7 +82,7 @@ export const settingsPanels: Record<string, SettingsPanelDefinition[]> = {
     },
   ],
   timeline: [
-    { id: 'double-tap-reaction', section: 'messages', supported: supportsTouch },
+    { id: 'double-tap-reaction', section: 'gestures', supported: supportsTouch },
     {
       id: 'matrix-link-handler',
       section: 'messages',
