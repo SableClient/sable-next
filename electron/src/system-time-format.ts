@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { app, systemPreferences } from 'electron';
+import { app } from 'electron';
 
 import type { NativeTimeFormat } from '../../src/lib/platform/time-format-types';
 
@@ -35,19 +36,11 @@ export function windowsTimeFormat(exported: string): NativeTimeFormat {
   };
 }
 
-/** `AppleFirstWeekday` holds a 1-based weekday from Sunday per calendar. */
-export function macFirstDay(firstWeekday: Record<string, unknown> | undefined): number | null {
-  const day = firstWeekday?.gregorian;
-  return typeof day === 'number' && day >= 1 && day <= 7 ? day - 1 : null;
-}
-
 function macTimeFormat(): NativeTimeFormat {
-  const read = (key: string) => systemPreferences.getUserDefault(key, 'boolean');
-  return {
-    locale: app.getSystemLocale(),
-    hour12: read('AppleICUForce24HourTime') ? false : read('AppleICUForce12HourTime') ? true : null,
-    firstDay: macFirstDay(systemPreferences.getUserDefault('AppleFirstWeekday', 'dictionary')),
+  const native = createRequire(join(__dirname, 'main.cjs'))(join(__dirname, 'sable_node.node')) as {
+    systemTimeFormat(): { hour12?: boolean; firstDay?: number };
   };
+  return { locale: app.getSystemLocale(), ...native.systemTimeFormat() };
 }
 
 // `reg export` writes UTF-16, where `reg query` prints in the console's OEM code page.

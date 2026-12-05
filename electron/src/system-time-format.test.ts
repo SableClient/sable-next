@@ -1,14 +1,13 @@
 import { expect, test, vi } from 'vitest';
 
-const electron = vi.hoisted(() => ({
-  app: { getSystemLocale: () => 'en-US' },
-  systemPreferences: { getUserDefault: vi.fn((): unknown => undefined) },
+const native = vi.hoisted(() => ({
+  systemTimeFormat: vi.fn(() => ({ hour12: false, firstDay: 1 })),
 }));
-vi.mock('electron', () => electron);
+vi.mock('electron', () => ({ app: { getSystemLocale: () => 'en-US' } }));
+vi.mock('node:module', () => ({ createRequire: () => () => native }));
 
 import {
   forgetSystemTimeFormat,
-  macFirstDay,
   patternUses12Hour,
   posixLocaleTag,
   systemTimeFormat,
@@ -41,12 +40,6 @@ test('reads the Windows regional overrides from a reg export', () => {
   });
 });
 
-test('reads the macOS first weekday', () => {
-  expect(macFirstDay({ gregorian: 2 })).toBe(1);
-  expect(macFirstDay({ gregorian: 1 })).toBe(0);
-  expect(macFirstDay(undefined)).toBe(null);
-});
-
 test('turns a POSIX locale into a language tag', () => {
   expect(posixLocaleTag('en_GB.UTF-8')).toBe('en-GB');
   expect(posixLocaleTag('sr_RS@latin')).toBe('sr-RS');
@@ -57,14 +50,12 @@ test('turns a POSIX locale into a language tag', () => {
 test.runIf(process.platform === 'darwin')(
   'reads the OS once until it reports a change',
   async () => {
-    const read = electron.systemPreferences.getUserDefault;
+    expect(await systemTimeFormat()).toEqual({ locale: 'en-US', hour12: false, firstDay: 1 });
     await systemTimeFormat();
-    await systemTimeFormat();
-    const once = read.mock.calls.length;
-    expect(once).toBeGreaterThan(0);
+    expect(native.systemTimeFormat).toHaveBeenCalledTimes(1);
 
     forgetSystemTimeFormat();
     await systemTimeFormat();
-    expect(read.mock.calls.length).toBe(once * 2);
+    expect(native.systemTimeFormat).toHaveBeenCalledTimes(2);
   }
 );

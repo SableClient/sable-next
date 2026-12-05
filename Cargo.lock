@@ -388,6 +388,7 @@ dependencies = [
  "quote",
  "regex-lite",
  "sable-core",
+ "sable-time-format",
  "sentry",
  "serde",
  "serde_json",
@@ -8162,6 +8163,7 @@ dependencies = [
  "napi-build",
  "napi-derive",
  "sable-core",
+ "sable-time-format",
  "serde_json",
  "tokio",
  "tracing",
@@ -8252,6 +8254,13 @@ dependencies = [
  "rusqlite",
  "serde",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "sable-time-format"
+version = "0.1.0"
+dependencies = [
+ "objc2-foundation",
 ]
 
 [[package]]

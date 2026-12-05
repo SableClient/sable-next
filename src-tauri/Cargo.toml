@@ -103,6 +103,7 @@ tauri-plugin-sharekit = "=0.4.0-rc.8"
 tauri-plugin-native-audio = { version = "1.0.5", git = "https://github.com/SableClient/tauri-plugin-native-audio.git", rev = "1bbab74ed550b8395fdd287a25542c2b99624597" }
 
 [target."cfg(target_os = \"ios\")".dependencies]
+sable-time-format = { path = "../crates/sable-time-format", version = "0.1.0" }
 # backtrace 0.3.76 needs dyld bindings that libc 0.2.190 removed on iOS.
 libc = "=0.2.191"
 tauri-plugin-auth-session = { version = "0.2.2", git = "https://github.com/yanqianglu/tauri-plugin-auth-session", rev = "b335cfff0662d04e468df8e32869c047e6400135" }
