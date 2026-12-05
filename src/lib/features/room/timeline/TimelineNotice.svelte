@@ -169,7 +169,7 @@
     {@render stateGutter()}
     <StateEventText {item} {members} {onSenderProfile} />
     {#if openRules && item.content.kind === 'state_event' && item.content.change?.kind === 'room_rules' && !item.content.change.removed}
-      <button type="button" class="text-button" onclick={openRules}
+      <button type="button" class="text-button rules-view" onclick={openRules}
         >{i18n.t('timeline.roomRulesView')}</button
       >
     {/if}
@@ -316,6 +316,10 @@
   .state-icon :global(svg) {
     height: var(--icon-size-small);
     width: var(--icon-size-small);
+  }
+
+  .rules-view {
+    flex: none;
   }
 
   .state-time {
