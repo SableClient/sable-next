@@ -81,6 +81,7 @@
   import {
     readBotCommand,
     readDraft,
+    readEdit,
     writeBotCommand,
     writeDraft,
     type BotCommandDraft,
@@ -273,6 +274,7 @@
   const draftKey = (): string => (threadRoot === null ? roomId : `${roomId}/${threadRoot}`);
 
   let prefilledFor: string | null = null;
+  let editing: ComposerContext | null = null;
   let nextStagedId = 0;
   let prefilledDoc: ProseMirrorNode | undefined;
   const sources = new ComposerSources(core, {
@@ -651,6 +653,7 @@
   const draft = new DraftSync({
     editor,
     files: () => ({ staged, nextStagedId }),
+    editing: () => editing,
     setFiles: (files) => {
       staged = files.staged;
       nextStagedId = files.nextStagedId;
@@ -687,6 +690,7 @@
   });
 
   $effect(() => {
+    editing = context?.kind === 'edit' || context?.kind === 'schedule' ? context : null;
     if (
       (context?.kind === 'edit' || context?.kind === 'schedule') &&
       prefilledFor !== context.eventId
@@ -698,9 +702,14 @@
       else if (richText) editor.setHtml(formatted);
       else editor.setDoc(plainEditDoc(context.body, formatted));
       prefilledDoc = editor.doc();
+      const saved = untrack(() => readEdit(draftKey(), core.session?.account_id ?? ''));
+      if (saved?.doc && saved.context.eventId === context.eventId) {
+        editor.setDoc(composerSchema.nodeFromJSON(saved.doc));
+      }
     } else if (context === null) {
       const wasEditing = prefilledFor !== null;
       prefilledFor = null;
+      editing = null;
       prefilledDoc = undefined;
       if (draft.preEdit) {
         editor.setDoc(draft.preEdit);

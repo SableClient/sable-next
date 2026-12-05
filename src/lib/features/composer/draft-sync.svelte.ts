@@ -1,11 +1,13 @@
 import type { Node as ProseMirrorNode } from 'prosemirror-model';
 import { untrack } from 'svelte';
 
+import type { ComposerContext } from '#lib/composer/composer-context.js';
 import {
   clearDraft,
   readDraft,
   remoteRevision,
   writeDraft,
+  writeEdit,
   type ComposerDraft,
 } from '#lib/composer/composer-drafts.svelte.js';
 
@@ -19,6 +21,8 @@ type DraftFiles = Pick<ComposerDraft, 'staged' | 'nextStagedId'>;
 interface DraftOptions {
   editor: ComposerEditor;
   files: () => DraftFiles;
+  /** The edit the editor holds, which belongs to the room being left even after the context moved on. */
+  editing: () => ComposerContext | null;
   setFiles: (files: DraftFiles) => void;
   onLeave: (roomId: string) => void;
 }
@@ -35,8 +39,14 @@ export class DraftSync {
   constructor(private readonly options: DraftOptions) {}
 
   persist(key: string): void {
-    const { editor, files } = this.options;
-    const doc = this.preEdit ?? (editor.isEmpty() ? undefined : editor.doc());
+    const { editor, files, editing } = this.options;
+    const edit = editing();
+    const doc = edit ? this.preEdit : editor.isEmpty() ? undefined : editor.doc();
+    writeEdit(
+      key,
+      edit ? { context: edit, doc: editor.doc()?.toJSON() ?? null } : null,
+      this.#account
+    );
     const { staged, nextStagedId } = files();
     if (!doc && staged.length === 0) clearDraft(key, this.#account);
     else writeDraft(key, { doc: doc?.toJSON() ?? null, staged, nextStagedId }, this.#account);

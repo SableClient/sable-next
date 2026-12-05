@@ -17,7 +17,12 @@ import type { CoreClient, OutgoingMentions } from '#lib/core/client.svelte.js';
 import type { SendAttachmentOptions, SendGalleryOptions } from '#lib/core/media.svelte.js';
 import { editMessage, sendMessage } from '#lib/core/api/messages.svelte.js';
 import type { BotCommandInvocation } from '#lib/features/composer/bot-commands.js';
-import { readReply, writeReply } from '#lib/composer/composer-drafts.svelte.js';
+import {
+  readEdit,
+  readReply,
+  writeEdit,
+  writeReply,
+} from '#lib/composer/composer-drafts.svelte.js';
 import type { Node as ProseMirrorNode } from 'prosemirror-model';
 
 import {
@@ -140,7 +145,7 @@ export class Conversation {
     this.#findItem = findItem;
     this.#beforeSend = beforeSend;
     this.#afterSend = afterSend;
-    this.restored = readReply(this.#replyKey(), this.#accountId()) ?? null;
+    this.restored = this.#savedContext();
     this.#context = this.restored;
   }
 
@@ -149,7 +154,7 @@ export class Conversation {
   }
 
   followRoom(): void {
-    this.#context = readReply(this.#replyKey(), this.#accountId()) ?? null;
+    this.#context = this.#savedContext();
     this.forumTitle = '';
     this.dismissedPreviews = [];
   }
@@ -157,6 +162,14 @@ export class Conversation {
   set context(value: ComposerContext | null) {
     this.#context = value;
     writeReply(this.#replyKey(), value?.kind === 'reply' ? value : null, this.#accountId());
+    if (value?.kind !== 'edit' && value?.kind !== 'schedule') {
+      writeEdit(this.#replyKey(), null, this.#accountId());
+    }
+  }
+
+  #savedContext(): ComposerContext | null {
+    const key = this.#replyKey();
+    return readEdit(key, this.#accountId())?.context ?? readReply(key, this.#accountId()) ?? null;
   }
 
   #replyKey(): string {

@@ -9,7 +9,7 @@ import type { CoreClient } from '#lib/core/client.svelte.js';
 import type { PersonaStore } from '#lib/personas/personas.svelte.js';
 import type { RoomTimeline } from '#lib/rooms/timeline.svelte.js';
 
-import { clearDrafts } from '#lib/composer/composer-drafts.svelte.js';
+import { clearDrafts, writeEdit } from '#lib/composer/composer-drafts.svelte.js';
 import { ScheduledOriginalKept } from '#lib/features/composer/send-failure.js';
 import { setPreference } from '#lib/settings/preferences.svelte.js';
 import { composerSchema } from '#lib/features/composer/editor/schema.js';
@@ -360,6 +360,21 @@ test('a reply survives leaving the room and coming back', () => {
 
   const returned = setup(items, '@kris:example.org');
   expect(returned.conversation.context?.eventId).toBe('$one:example.org');
+
+  returned.conversation.clearContext();
+  expect(setup(items, '@kris:example.org').conversation.context).toBeNull();
+});
+
+test('a saved edit comes back ahead of a reply and ends with the edit', () => {
+  const items = [item('$one:example.org', '@ana:example.org')];
+  setup(items, '@kris:example.org').conversation.reply('$one:example.org');
+  writeEdit(ROOM, {
+    context: { kind: 'edit', eventId: '$mine:example.org', body: 'x' },
+    doc: null,
+  });
+
+  const returned = setup(items, '@kris:example.org');
+  expect(returned.conversation.context?.kind).toBe('edit');
 
   returned.conversation.clearContext();
   expect(setup(items, '@kris:example.org').conversation.context).toBeNull();

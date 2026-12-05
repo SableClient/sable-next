@@ -12,6 +12,11 @@ export interface ComposerDraft {
   nextStagedId: number;
 }
 
+export interface EditDraft {
+  context: ComposerContext;
+  doc: unknown;
+}
+
 export interface BotCommandDraft {
   command: BotCommand;
   drafts: ArgumentDrafts;
@@ -36,6 +41,7 @@ function docFingerprint(doc: unknown): string {
 interface ComposerRoom {
   draft?: ComposerDraft;
   reply?: ComposerContext;
+  edit?: EditDraft;
   botCommand?: BotCommandDraft;
 }
 
@@ -125,6 +131,14 @@ export function readReply(key: string, accountId = ''): ComposerContext | undefi
 
 export function writeReply(key: string, reply: ComposerContext | null, accountId = ''): void {
   update(stateFor(accountId).rooms, key, 'reply', reply ?? undefined);
+}
+
+export function readEdit(key: string, accountId = ''): EditDraft | undefined {
+  return stateFor(accountId).rooms.get(key)?.edit;
+}
+
+export function writeEdit(key: string, edit: EditDraft | null, accountId = ''): void {
+  update(stateFor(accountId).rooms, key, 'edit', edit ?? undefined);
 }
 
 export function readBotCommand(key: string, accountId = ''): BotCommandDraft | undefined {

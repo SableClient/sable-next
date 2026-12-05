@@ -34,7 +34,9 @@ import {
   clearDraft,
   clearDrafts,
   readDraft,
+  readEdit,
   writeDraft,
+  writeEdit,
 } from '#lib/composer/composer-drafts.svelte.js';
 import { ComposerEditor } from './editor/composer-editor';
 import { composerSchema } from './editor/schema';
@@ -1375,6 +1377,41 @@ test('switching rooms saves the active draft under its original room', async () 
   await flushed();
 
   expect(editorText()).toBe('half a thought');
+});
+
+test('leaving a room mid-edit keeps the edit apart from the draft and brings it back (#2407)', async () => {
+  const edit: ComposerContext = { kind: 'edit', eventId: '$one:example.org', body: 'original' };
+  let setContext: ((next: ComposerContext | null) => void) | undefined;
+  let switchRoom: ((roomId: string) => void) | undefined;
+  setup({
+    roomId: '!first:example.org',
+    context: edit,
+    registerContext: (set) => {
+      setContext = set;
+    },
+    registerRoom: (set) => {
+      switchRoom = set;
+    },
+  });
+  await flushed();
+
+  setContext?.(null);
+  switchRoom?.('!second:example.org');
+  await flushed();
+
+  expect(readDraft('!first:example.org')).toBeUndefined();
+  expect(readEdit('!first:example.org')?.context.eventId).toBe('$one:example.org');
+  expect(editorText()).toBe('');
+
+  const changed = composerSchema.node('doc', null, [
+    composerSchema.node('paragraph', null, [composerSchema.text('changed')]),
+  ]);
+  writeEdit('!first:example.org', { context: edit, doc: changed.toJSON() });
+  setContext?.(edit);
+  switchRoom?.('!first:example.org');
+  await flushed();
+
+  expect(editorText()).toBe('changed');
 });
 
 test('an unmount keeps the typed draft for the next mount', async () => {
