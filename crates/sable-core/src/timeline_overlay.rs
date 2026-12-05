@@ -1,11 +1,11 @@
 //! What a subscription lays over the SDK's items: newer sender profiles, replied-to fallbacks and
 //! redaction reasons, sent as `Set` diffs.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use matrix_sdk::ruma::events::room::member::{MembershipState, RoomMemberEventContent};
 use matrix_sdk::ruma::events::room::power_levels::RoomPowerLevels;
-use matrix_sdk::ruma::{OwnedEventId, OwnedUserId, UserId};
+use matrix_sdk::ruma::{EventId, OwnedEventId, OwnedUserId, UserId};
 use sable_model::event_preview::event_preview;
 use serde_json::Value;
 
@@ -127,6 +127,7 @@ impl BanRedaction {
         let content = TimelineItemContentView::Redacted {
             reason: self.reason.clone(),
             redacted_by: Some(self.by.to_string()),
+            redaction_id: None,
             pruned: false,
         };
         TimelineItemView {
@@ -149,6 +150,13 @@ impl BanRedaction {
     }
 }
 
+#[derive(Debug, Clone)]
+pub(crate) struct LiveRedaction {
+    pub(crate) id: OwnedEventId,
+    pub(crate) sender: OwnedUserId,
+    pub(crate) reason: String,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct TimelineOverlay {
     items: Vec<TimelineItemView>,
@@ -163,7 +171,9 @@ pub(crate) struct TimelineOverlay {
     hidden: HashMap<String, TimelineItemView>,
     profiles: HashMap<OwnedUserId, SenderProfile>,
     replies: HashMap<OwnedEventId, ReplyFallback>,
-    redactions: HashMap<OwnedEventId, String>,
+    /// A deleted row's redaction, by the deleted event.
+    redactions: HashMap<OwnedEventId, LiveRedaction>,
+    scrubbed: HashSet<String>,
     bridged: bool,
     nicknames: Nicknames,
     real_names: HashMap<String, RealNames>,
@@ -224,20 +234,31 @@ impl TimelineOverlay {
             reply.sender_name.clone_from(&profile.name);
         }
         if let TimelineItemContentView::Redacted {
-            reason: None,
+            reason,
             redacted_by,
-            ..
-        } = &item.content
-            && let Some(reason) = item
-                .event_id
-                .as_ref()
-                .and_then(|event_id| self.redactions.get(event_id))
+            redaction_id,
+            pruned,
+        } = &mut item.content
         {
-            item.content = TimelineItemContentView::Redacted {
-                reason: Some(reason.clone()),
-                redacted_by: redacted_by.clone(),
-                pruned: false,
-            };
+            if reason.is_none()
+                && let Some(live) = item
+                    .event_id
+                    .as_ref()
+                    .and_then(|event_id| self.redactions.get(event_id))
+            {
+                *reason = Some(live.reason.clone());
+                *redaction_id = Some(live.id.to_string());
+                if redacted_by.is_none() && item.sender.as_ref() != Some(&live.sender) {
+                    *redacted_by = Some(live.sender.to_string());
+                }
+                *pruned = false;
+            }
+            if redaction_id
+                .as_ref()
+                .is_some_and(|id| self.scrubbed.contains(id))
+            {
+                *reason = None;
+            }
         }
         if self.bridged && mismatched_sender(&item) {
             item.shield = None;
@@ -307,8 +328,7 @@ impl TimelineOverlay {
         );
         apply_diff(&mut self.items, &diff);
         if removes {
-            let held: std::collections::HashSet<&str> =
-                self.items.iter().map(|item| item.id.as_str()).collect();
+            let held: HashSet<&str> = self.items.iter().map(|item| item.id.as_str()).collect();
             self.real_names.retain(|id, _| held.contains(id.as_str()));
             self.hidden.retain(|id, _| held.contains(id.as_str()));
         }
@@ -555,11 +575,27 @@ impl TimelineOverlay {
     pub(crate) fn set_redaction_reason(
         &mut self,
         event_id: OwnedEventId,
-        reason: String,
+        redaction: LiveRedaction,
     ) -> Vec<VectorDiff<TimelineItemView>> {
         let touched = event_id.clone();
-        self.redactions.insert(event_id, reason);
+        self.redactions.insert(event_id, redaction);
         self.refresh(|item| item.event_id.as_ref() == Some(&touched))
+    }
+
+    /// The `Set` diffs that drop the reason of each redaction that was itself redacted.
+    pub(crate) fn scrub_redaction_reasons<'a>(
+        &mut self,
+        redaction_ids: impl IntoIterator<Item = &'a EventId>,
+    ) -> Vec<VectorDiff<TimelineItemView>> {
+        let added: HashSet<String> = redaction_ids
+            .into_iter()
+            .map(ToString::to_string)
+            .filter(|id| self.scrubbed.insert(id.clone()))
+            .collect();
+        if added.is_empty() {
+            return Vec::new();
+        }
+        self.refresh(|item| redaction_id(item).is_some_and(|id| added.contains(id)))
     }
 
     /// The `Set` diffs that fill in replies to `event_id`.
@@ -659,6 +695,13 @@ fn subject_name(item: &TimelineItemView) -> Option<&str> {
             display_name: Some(change),
             ..
         } => change.old.as_deref(),
+        _ => None,
+    }
+}
+
+fn redaction_id(item: &TimelineItemView) -> Option<&str> {
+    match &item.content {
+        TimelineItemContentView::Redacted { redaction_id, .. } => redaction_id.as_deref(),
         _ => None,
     }
 }

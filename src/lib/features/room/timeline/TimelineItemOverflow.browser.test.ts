@@ -265,7 +265,13 @@ const cases: Record<string, TimelineItemView> = {
   },
   redaction: {
     ...message(''),
-    content: { kind: 'redacted', reason: long, redacted_by: null, pruned: false },
+    content: {
+      kind: 'redacted',
+      reason: long,
+      redacted_by: null,
+      redaction_id: null,
+      pruned: false,
+    },
   },
   'raw state': {
     ...message(''),

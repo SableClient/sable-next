@@ -550,7 +550,13 @@ test('live location expires without another SDK update and keeps its last known 
 
 test('a deleted message keeps its reason', async () => {
   render(MessageBody, {
-    item: item({ kind: 'redacted', reason: 'spam', redacted_by: null, pruned: false }),
+    item: item({
+      kind: 'redacted',
+      reason: 'spam',
+      redacted_by: null,
+      redaction_id: null,
+      pruned: false,
+    }),
     canRedactOthers: false,
   });
   await tick();
@@ -560,7 +566,13 @@ test('a deleted message keeps its reason', async () => {
 
 test('a message a server pruned reads as not available rather than deleted', async () => {
   render(MessageBody, {
-    item: item({ kind: 'redacted', reason: null, redacted_by: null, pruned: true }),
+    item: item({
+      kind: 'redacted',
+      reason: null,
+      redacted_by: null,
+      redaction_id: null,
+      pruned: true,
+    }),
     canRedactOthers: false,
   });
   await tick();
@@ -570,7 +582,13 @@ test('a message a server pruned reads as not available rather than deleted', asy
 
 test('a message deleted by someone else names them', async () => {
   render(MessageBody, {
-    item: item({ kind: 'redacted', reason: 'spam', redacted_by: null, pruned: false }),
+    item: item({
+      kind: 'redacted',
+      reason: 'spam',
+      redacted_by: null,
+      redaction_id: null,
+      pruned: false,
+    }),
     canRedactOthers: false,
     redactedBy: '@mod:x',
   });

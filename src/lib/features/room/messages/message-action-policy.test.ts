@@ -54,6 +54,7 @@ function policy(
     canRedactOwn: true,
     canRedactOthers: false,
     canViewRedacted,
+    canRemoveRedactionReason: false,
     canToggleReaction: true,
     canMarkUnread: true,
     canReply: true,
@@ -108,6 +109,7 @@ test('deleted content can be re-read only from a redacted server event', () => {
     kind: 'redacted',
     reason: null,
     redacted_by: '@mod:example.org',
+    redaction_id: null,
     pruned: false,
   } as const;
 
@@ -280,7 +282,13 @@ test.each(['m.annotation', 'm.replace'])('cannot react to a %s event', (relType)
 
 test('cannot react to a redacted message', () => {
   const actions = policy({
-    content: { kind: 'redacted', reason: null, redacted_by: null, pruned: false },
+    content: {
+      kind: 'redacted',
+      reason: null,
+      redacted_by: null,
+      redaction_id: null,
+      pruned: false,
+    },
     reactions: [{ key: '👍', senders: ['@alice:example.org'] }],
   });
 

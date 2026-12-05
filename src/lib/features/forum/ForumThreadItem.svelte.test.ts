@@ -277,7 +277,13 @@ test.each(['list', 'gallery'] as const)(
     expect(screen.getByRole('list', { name: 'Pinned threads' })).toBeVisible();
     const redacted = {
       ...root,
-      content: { kind: 'redacted' as const, reason: null, redacted_by: null, pruned: false },
+      content: {
+        kind: 'redacted' as const,
+        reason: null,
+        redacted_by: null,
+        redaction_id: null,
+        pruned: false,
+      },
     };
     await rerender({ threads: collectForumThreads([redacted, root], null) });
     expect(screen.queryByRole('article')).not.toBeInTheDocument();

@@ -2445,6 +2445,8 @@ pub enum TimelineItemContentView {
         reason: Option<String>,
         #[cfg_attr(feature = "typegen", specta(optional))]
         redacted_by: Option<String>,
+        #[cfg_attr(feature = "typegen", specta(optional))]
+        redaction_id: Option<String>,
         /// Stripped by a server with no redaction event behind it, as servers
         /// do with history the room hides from before you joined.
         pruned: bool,

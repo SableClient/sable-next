@@ -186,7 +186,7 @@ const replyRows = [
   withEvent(message, '$first'),
   withEvent(joined, '$joined'),
   withEvent(
-    item({ kind: 'redacted', reason: null, redacted_by: null, pruned: false }),
+    item({ kind: 'redacted', reason: null, redacted_by: null, redaction_id: null, pruned: false }),
     '$redacted'
   ),
   withEvent(divider, null),
@@ -292,7 +292,7 @@ test('can hide messages sent before the join', () => {
 
 test('a message a server pruned from history reads as sent before the join', () => {
   const pruned = withEvent(
-    item({ kind: 'redacted', reason: null, redacted_by: null, pruned: true }),
+    item({ kind: 'redacted', reason: null, redacted_by: null, redaction_id: null, pruned: true }),
     '$pruned'
   );
   const shown = { ...defaults, showTombstoneEvents: true };
@@ -304,7 +304,13 @@ test('a message a server pruned from history reads as sent before the join', () 
   );
 });
 
-const removed = item({ kind: 'redacted', reason: null, redacted_by: null, pruned: false });
+const removed = item({
+  kind: 'redacted',
+  reason: null,
+  redacted_by: null,
+  redaction_id: null,
+  pruned: false,
+});
 
 test('keeps tombstones out unless the preference asks for them', () => {
   expect(visibleTimelineItems([removed, message], defaults)).toEqual([message]);
@@ -765,13 +771,17 @@ test('anything you sent is yours to redact, not only your text', () => {
   expect(canRedact(theirs(joined.content), true, true)).toBe(true);
   expect(canRedact(own(divider.content), true, true)).toBe(false);
   expect(
-    canRedact(own({ kind: 'redacted', reason: null, redacted_by: null, pruned: false }), true, true)
+    canRedact(
+      own({ kind: 'redacted', reason: null, redacted_by: null, redaction_id: null, pruned: false }),
+      true,
+      true
+    )
   ).toBe(false);
 });
 
 test('a room whose every event is redacted is not blank at the shipped default', () => {
   const deleted = item(
-    { kind: 'redacted', reason: null, redacted_by: null, pruned: false },
+    { kind: 'redacted', reason: null, redacted_by: null, redaction_id: null, pruned: false },
     'gone'
   );
 

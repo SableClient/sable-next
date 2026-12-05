@@ -770,6 +770,9 @@ impl SignedIn {
                     let SyncRoomRedactionEvent::Original(event) = event else {
                         return;
                     };
+                    let rules = room.clone_info().room_version_rules_or_default();
+                    let redacted = event.redacts(&rules.redaction);
+                    core.overlay_scrubbed_redaction(room.room_id(), redacted);
                     let Some(reason) = event
                         .content
                         .reason
@@ -778,8 +781,12 @@ impl SignedIn {
                     else {
                         return;
                     };
-                    let rules = room.clone_info().room_version_rules_or_default();
-                    core.overlay_redaction(room.room_id(), event.redacts(&rules.redaction), reason);
+                    let redaction = crate::timeline_overlay::LiveRedaction {
+                        id: event.event_id.clone(),
+                        sender: event.sender.clone(),
+                        reason: reason.to_owned(),
+                    };
+                    core.overlay_redaction(room.room_id(), redacted, &redaction);
                 }
             }
         });

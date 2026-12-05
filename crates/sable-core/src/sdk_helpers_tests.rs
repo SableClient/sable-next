@@ -4706,6 +4706,160 @@ async fn a_live_redaction_shows_its_reason_in_an_open_timeline() {
 }
 
 #[tokio::test]
+async fn redacting_a_redaction_takes_its_reason_off_an_open_timeline() {
+    use matrix_sdk::ruma::event_id;
+    use matrix_sdk_test::{User, event_factory::EventFactory};
+
+    use crate::protocol::TimelineItemContentView;
+    use crate::view::apply_diff;
+
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room_id = room_id!("!scrub:example.org");
+    let target = event_id!("$target");
+    let factory = EventFactory::new().room(room_id).sender(User::Alice);
+    server.mock_room_state_encryption().plain().mount().await;
+    server
+        .sync_room(
+            &client,
+            JoinedRoomBuilder::new(room_id)
+                .add_timeline_event(factory.text_msg("hey").event_id(target)),
+        )
+        .await;
+    let (core, mut events) = core_with_events(&server, client.clone()).await;
+    let session = core.signed_in().unwrap();
+    session.watch_redactions();
+    let SubscribeOk {
+        subscription,
+        mut items,
+        ..
+    } = core
+        .run(SubscribeParams {
+            room_id: room_id.to_owned(),
+            focus: TimelineFocusView::Live,
+            hidden_events: false,
+        })
+        .await
+        .unwrap();
+
+    let reason = |items: &[crate::protocol::TimelineItemView]| {
+        items.iter().find_map(|item| match &item.content {
+            TimelineItemContentView::Redacted { reason, .. } => Some(reason.clone()),
+            _ => None,
+        })
+    };
+    let redactions = [
+        json!({
+            "type": "m.room.redaction",
+            "sender": User::Alice.to_string(),
+            "event_id": "$redaction",
+            "origin_server_ts": 1_000_000,
+            "redacts": target,
+            "content": { "redacts": target, "reason": "rude" },
+        }),
+        json!({
+            "type": "m.room.redaction",
+            "sender": User::Alice.to_string(),
+            "event_id": "$scrub",
+            "origin_server_ts": 1_000_001,
+            "redacts": "$redaction",
+            "content": { "redacts": "$redaction" },
+        }),
+    ];
+    for (redaction, shown) in redactions.iter().zip([Some("rude".to_owned()), None]) {
+        server
+            .sync_room(
+                &client,
+                JoinedRoomBuilder::new(room_id)
+                    .add_timeline_event(Raw::new(redaction).unwrap().cast_unchecked()),
+            )
+            .await;
+        tokio::time::timeout(std::time::Duration::from_secs(3), async {
+            while reason(&items) != Some(shown.clone()) {
+                let Some(event) = events.recv().await else {
+                    break;
+                };
+                if let CoreEvent::TimelineDiff {
+                    subscription: from,
+                    diffs,
+                } = event
+                    && from == subscription
+                {
+                    for diff in &diffs {
+                        apply_diff(&mut items, diff);
+                    }
+                }
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(reason(&items), Some(shown));
+    }
+}
+
+#[tokio::test]
+async fn a_stored_reason_whose_redaction_was_redacted_is_not_shown() {
+    use matrix_sdk::ruma::event_id;
+    use matrix_sdk_test::{User, event_factory::EventFactory};
+
+    use crate::protocol::TimelineItemContentView;
+
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room_id = room_id!("!stored:example.org");
+    let target = event_id!("$target");
+    let factory = EventFactory::new().room(room_id).sender(User::Alice);
+    server.mock_room_state_encryption().plain().mount().await;
+    let (core, _events) = core_with_events(&server, client.clone()).await;
+    let redaction = json!({
+        "type": "m.room.redaction",
+        "sender": User::Alice.to_string(),
+        "event_id": "$redaction",
+        "origin_server_ts": 1_000_000,
+        "redacts": target,
+        "content": { "redacts": target, "reason": "rude" },
+    });
+    let scrub = json!({
+        "type": "m.room.redaction",
+        "sender": User::Alice.to_string(),
+        "event_id": "$scrub",
+        "origin_server_ts": 1_000_001,
+        "redacts": "$redaction",
+        "content": { "redacts": "$redaction" },
+    });
+    let message = factory.text_msg("hey").event_id(target).into_raw_sync();
+    for event in [
+        message,
+        Raw::new(&redaction).unwrap().cast_unchecked(),
+        Raw::new(&scrub).unwrap().cast_unchecked(),
+    ] {
+        server
+            .sync_room(
+                &client,
+                JoinedRoomBuilder::new(room_id).add_timeline_event(event),
+            )
+            .await;
+    }
+    let SubscribeOk { items, .. } = core
+        .run(SubscribeParams {
+            room_id: room_id.to_owned(),
+            focus: TimelineFocusView::Live,
+            hidden_events: false,
+        })
+        .await
+        .unwrap();
+
+    let reasons: Vec<_> = items
+        .iter()
+        .filter_map(|item| match &item.content {
+            TimelineItemContentView::Redacted { reason, .. } => Some(reason.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(reasons, vec![None]);
+}
+
+#[tokio::test]
 async fn a_queued_reproxy_reaches_an_open_timeline_before_the_server_echoes_it() {
     use matrix_sdk::ruma::{
         event_id,

@@ -70,7 +70,13 @@ test('collects an item with a thread summary as a root', () => {
 test('hides a redacted post even when its thread summary remains', () => {
   const root = item({
     id: 'root',
-    content: { kind: 'redacted', reason: null, redacted_by: null, pruned: false },
+    content: {
+      kind: 'redacted',
+      reason: null,
+      redacted_by: null,
+      redaction_id: null,
+      pruned: false,
+    },
     thread_summary: {
       num_replies: 2,
       latest_event_id: '$reply',
@@ -96,7 +102,13 @@ test.each([false, true])(
     const listed = item({ id: 'root' });
     const redacted = item({
       id: 'root',
-      content: { kind: 'redacted', reason: null, redacted_by: null, pruned: false },
+      content: {
+        kind: 'redacted',
+        reason: null,
+        redacted_by: null,
+        redaction_id: null,
+        pruned: false,
+      },
     });
     const items = listedFirst ? [listed, redacted] : [redacted, listed];
 
@@ -528,7 +540,13 @@ test('a deleted latest reply falls back to the previous reply', () => {
     id: 'deleted',
     thread_root: '$root',
     timestamp: 9,
-    content: { kind: 'redacted', reason: null, redacted_by: null, pruned: false },
+    content: {
+      kind: 'redacted',
+      reason: null,
+      redacted_by: null,
+      redaction_id: null,
+      pruned: false,
+    },
   });
 
   const threads = collectForumThreads([root, earlier, deleted], null);
@@ -553,7 +571,13 @@ test.each(['timeline', 'hydrated'])('a deleted latest reply from %s is not previ
   const reply = item({
     id: 'reply',
     thread_root: '$root',
-    content: { kind: 'redacted', reason: null, redacted_by: null, pruned: false },
+    content: {
+      kind: 'redacted',
+      reason: null,
+      redacted_by: null,
+      redaction_id: null,
+      pruned: false,
+    },
   });
   const threads =
     source === 'timeline'

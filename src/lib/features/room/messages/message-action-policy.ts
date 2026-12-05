@@ -12,6 +12,7 @@ export type MessageActionPolicyInput = {
   canRedactOthers: boolean;
   /** This user may re-read the content: through MSC2815, or held here after a ban hid it. */
   canViewRedacted: boolean;
+  canRemoveRedactionReason: boolean;
   canToggleReaction: boolean;
   canMarkUnread: boolean;
   canReply: boolean;
@@ -56,6 +57,7 @@ export type MessageActionPolicy = {
   editHistory: boolean;
   viewSource: boolean;
   viewRedacted: boolean;
+  removeRedactionReason: string | null;
   report: boolean;
 };
 
@@ -66,6 +68,7 @@ export function messageActionPolicy({
   canRedactOwn,
   canRedactOthers,
   canViewRedacted,
+  canRemoveRedactionReason,
   canToggleReaction,
   canMarkUnread,
   canReply,
@@ -140,6 +143,10 @@ export function messageActionPolicy({
     editHistory: hasRoomEvent && item.content.kind === 'message' && item.content.edited,
     viewSource: hasRoomEvent,
     viewRedacted: hasRoomEvent && redacted && canViewRedacted,
+    removeRedactionReason:
+      hasRoomEvent && canRemoveRedactionReason && item.content.kind === 'redacted'
+        ? item.content.redaction_id
+        : null,
     report: hasRoomEvent && !item.is_own,
   };
 }

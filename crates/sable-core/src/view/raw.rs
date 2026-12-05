@@ -10,6 +10,8 @@ use super::media::spoiler_reason;
 #[derive(Default, serde::Deserialize)]
 pub(super) struct RawFields {
     pub(super) sender: Option<String>,
+    #[serde(rename = "type")]
+    pub(super) event_type: Option<String>,
     pub(super) content: Option<serde_json::Value>,
     pub(super) unsigned: Option<RawUnsigned>,
     #[serde(skip)]
@@ -32,6 +34,7 @@ pub(super) struct RawUnsigned {
 
 #[derive(serde::Deserialize)]
 pub(super) struct RawRedaction {
+    event_id: Option<String>,
     sender: Option<String>,
     content: Option<RawRedactionContent>,
 }
@@ -121,6 +124,15 @@ impl RawFields {
             .as_deref()
             .is_some_and(|author| author != redactor)
             .then(|| redactor.to_owned())
+    }
+
+    pub(super) fn redaction_id(&self) -> Option<String> {
+        self.unsigned
+            .as_ref()?
+            .redacted_because
+            .as_ref()?
+            .event_id
+            .clone()
     }
 
     pub(super) fn redaction_reason(&self) -> Option<String> {

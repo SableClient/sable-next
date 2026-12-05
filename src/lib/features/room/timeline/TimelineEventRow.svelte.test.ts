@@ -31,7 +31,13 @@ afterEach(resetTimelineItemTest);
 
 test('renders a redacted row and a worded state change without throwing', async () => {
   for (const content of [
-    { kind: 'redacted', reason: null, redacted_by: null, pruned: false } as const,
+    {
+      kind: 'redacted',
+      reason: null,
+      redacted_by: null,
+      redaction_id: null,
+      pruned: false,
+    } as const,
     {
       kind: 'state_event',
       event_type: 'm.room.topic',

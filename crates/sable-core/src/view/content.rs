@@ -360,6 +360,7 @@ fn unparsed(event_type: &str, raw: &RawFields) -> TimelineItemContentView {
         TimelineItemContentView::Redacted {
             reason: raw.redaction_reason(),
             redacted_by: raw.redacted_by(),
+            redaction_id: raw.redaction_id(),
             pruned: raw.pruned(),
         }
     } else {
@@ -442,9 +443,19 @@ pub(super) fn content(
                         message_type_content(&msgtype, false, None, &forwarded_raw)
                     },
                 ),
+            // Room versions before 11 prune `redacts` off a redacted redaction, so the SDK
+            // shows it as a deleted message of its own.
+            MsgLikeKind::Redacted if raw.event_type.as_deref() == Some("m.room.redaction") => {
+                TimelineItemContentView::HiddenEvent {
+                    event_type: "m.room.redaction".to_owned(),
+                    content: raw.content.clone(),
+                    redacts: None,
+                }
+            }
             MsgLikeKind::Redacted => TimelineItemContentView::Redacted {
                 reason: raw.redaction_reason(),
                 redacted_by: raw.redacted_by(),
+                redaction_id: raw.redaction_id(),
                 pruned: false,
             },
             MsgLikeKind::UnableToDecrypt(message) => TimelineItemContentView::UnableToDecrypt {
@@ -736,6 +747,24 @@ mod tests {
 
         assert_eq!(redacted("@mod:x")["redacted_by"], "@mod:x");
         assert_eq!(redacted("@alice:x")["redacted_by"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn a_deletion_carries_its_redaction_for_the_reason_to_be_removed() {
+        let raw = serde_json::from_value::<RawFields>(json!({
+            "sender": "@alice:x",
+            "content": {},
+            "unsigned": { "redacted_because": {
+                "event_id": "$redaction",
+                "sender": "@alice:x",
+                "content": { "reason": "oops" },
+            } },
+        }))
+        .unwrap();
+        let view = serde_json::to_value(unparsed("m.room.message", &raw)).unwrap();
+
+        assert_eq!(view["redaction_id"], "$redaction");
+        assert_eq!(view["reason"], "oops");
     }
 
     #[test]

@@ -1670,6 +1670,7 @@
     "sourceEncrypted": "This event was end-to-end encrypted. Showing the decrypted content.",
     "viewRedacted": "View content",
     "hideRedacted": "Hide content",
+    "removeDeletionReason": "Remove deletion reason",
     "redactedRevealedCaption": "Deleted content, shown only to you",
     "redactedShowMedia": "Show deleted media",
     "redactedUndecryptable": "This message was encrypted and this device has no key for it.",

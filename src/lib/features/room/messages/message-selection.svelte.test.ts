@@ -158,7 +158,13 @@ test('batchCapabilities filters eligible items by permissions, ownership, and bo
   const other = msg('other', 'theirs', { is_own: false });
   const redacted = withRowFields({
     ...msg('red', '', { is_own: true }),
-    content: { kind: 'redacted', reason: null, redacted_by: null, pruned: false },
+    content: {
+      kind: 'redacted',
+      reason: null,
+      redacted_by: null,
+      redaction_id: null,
+      pruned: false,
+    },
   });
   const caps = batchCapabilities([own, other, redacted, imageMsg('img', null)], {
     roomId: '!room:example.org',

@@ -157,7 +157,13 @@ test('quick reactions resume live before choosing the latest message', async () 
     { ...item('$pending', '@kris:example.org'), event_id: null },
     withRowFields({
       ...item('$redacted', '@ana:example.org'),
-      content: { kind: 'redacted', reason: null, redacted_by: null, pruned: false },
+      content: {
+        kind: 'redacted',
+        reason: null,
+        redacted_by: null,
+        redaction_id: null,
+        pruned: false,
+      },
     }),
   ];
   live.resolve(undefined);

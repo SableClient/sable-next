@@ -42,7 +42,7 @@ use crate::room_list_batch::DiffBatch;
 use crate::room_list_rows::{DmSpaceLinks, RoomListRows};
 use crate::room_sections::RoomSections;
 use crate::space_parents::{ParentResult, ParentTracker};
-use crate::timeline_overlay::{BanRedaction, ReplyFallback, TimelineOverlay};
+use crate::timeline_overlay::{BanRedaction, LiveRedaction, ReplyFallback, TimelineOverlay};
 use crate::timelines::{
     AggregationScope, aggregation_items, build_room_timeline, fill_sender_profiles,
 };
@@ -680,13 +680,14 @@ impl TimelineWorker {
                 })
             })
             .collect();
+        let reasons = redactions_with_reason(diffs.iter().flat_map(diff_values));
+        let scrubbed = scrubbed_redactions(&self.room, reasons).await;
         let mut overlay = self.overlay.lock();
+        let mut sent = overlay.scrub_redaction_reasons(scrubbed.iter().map(AsRef::as_ref));
+        sent.extend(diffs.into_iter().flat_map(|diff| overlay.apply(diff)));
         self.core.core().emit(CoreEvent::TimelineDiff {
             subscription: self.subscription,
-            diffs: diffs
-                .into_iter()
-                .flat_map(|diff| overlay.apply(diff))
-                .collect(),
+            diffs: sent,
         });
     }
 }
@@ -833,7 +834,7 @@ impl SignedIn {
         let (bans, redactors) = BanRedaction::in_room(&room).await;
         overlay.lock().seed_ban_redactions(bans, redactors);
         // Seeded before the stream starts, so its diffs apply to this snapshot.
-        let items = overlay.lock().reset(items);
+        let items = reset_overlay(&room, &overlay, items).await;
         let task = spawn(
             TimelineWorker {
                 core: self.clone(),
@@ -1064,9 +1065,22 @@ impl SignedIn {
     }
 
     /// Shows why `redacted` was deleted in every open timeline of the room.
-    pub(crate) fn overlay_redaction(&self, room_id: &RoomId, redacted: &EventId, reason: &str) {
+    pub(crate) fn overlay_redaction(
+        &self,
+        room_id: &RoomId,
+        redacted: &EventId,
+        redaction: &LiveRedaction,
+    ) {
         self.overlay_room(room_id, |overlay| {
-            overlay.set_redaction_reason(redacted.to_owned(), reason.to_owned())
+            overlay.set_redaction_reason(redacted.to_owned(), redaction.clone())
+        });
+    }
+
+    /// Drops the reason of `redacted` from every open timeline of the room, should it be a
+    /// redaction.
+    pub(crate) fn overlay_scrubbed_redaction(&self, room_id: &RoomId, redacted: &EventId) {
+        self.overlay_room(room_id, |overlay| {
+            overlay.scrub_redaction_reasons([redacted])
         });
     }
 
@@ -1514,6 +1528,81 @@ impl Core {
             self.nicknames(),
         )))
     }
+}
+
+fn diff_values(
+    diff: &crate::protocol::VectorDiff<TimelineItemView>,
+) -> Box<dyn Iterator<Item = &TimelineItemView> + '_> {
+    use crate::protocol::VectorDiff as Diff;
+    match diff {
+        Diff::Append { values } | Diff::Reset { values } => Box::new(values.iter()),
+        Diff::PushFront { value }
+        | Diff::PushBack { value }
+        | Diff::Insert { value, .. }
+        | Diff::Set { value, .. } => Box::new(std::iter::once(value)),
+        _ => Box::new(std::iter::empty()),
+    }
+}
+
+async fn reset_overlay(
+    room: &matrix_sdk::Room,
+    overlay: &parking_lot::Mutex<TimelineOverlay>,
+    items: Vec<TimelineItemView>,
+) -> Vec<TimelineItemView> {
+    let scrubbed = scrubbed_redactions(room, redactions_with_reason(items.iter())).await;
+    let mut overlay = overlay.lock();
+    overlay.scrub_redaction_reasons(scrubbed.iter().map(AsRef::as_ref));
+    overlay.reset(items)
+}
+
+fn redactions_with_reason<'a>(
+    items: impl Iterator<Item = &'a TimelineItemView>,
+) -> Vec<OwnedEventId> {
+    items
+        .filter_map(|item| match &item.content {
+            crate::protocol::TimelineItemContentView::Redacted {
+                reason: Some(_),
+                redaction_id: Some(id),
+                ..
+            } => OwnedEventId::try_from(id.as_str()).ok(),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Which of these redactions were redacted in turn. A deleted event is stored with the
+/// redaction that deleted it, reason included, and only the redaction event itself loses its
+/// reason when it is redacted.
+async fn scrubbed_redactions(
+    room: &matrix_sdk::Room,
+    candidates: Vec<OwnedEventId>,
+) -> Vec<OwnedEventId> {
+    if candidates.is_empty() {
+        return Vec::new();
+    }
+    let client = room.client();
+    let Some(event_cache) = client.event_cache() else {
+        return Vec::new();
+    };
+    let Ok((cache, _drop)) = event_cache.room(room.room_id()).await else {
+        return Vec::new();
+    };
+    let mut scrubbed = Vec::new();
+    for id in candidates {
+        let Ok(Some(redaction)) = cache.find_event(&id).await else {
+            continue;
+        };
+        let reason = redaction
+            .raw()
+            .get_field::<serde_json::Value>("content")
+            .ok()
+            .flatten()
+            .and_then(|content| content.get("reason")?.as_str().map(str::to_owned));
+        if reason.is_none_or(|reason| reason.trim().is_empty()) {
+            scrubbed.push(id);
+        }
+    }
+    scrubbed
 }
 
 fn replied_to(content: &TimelineItemContent) -> Option<(OwnedEventId, bool)> {

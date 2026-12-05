@@ -306,6 +306,45 @@ fn an_encrypted_stand_in_is_replaced_once_its_key_arrives() {
     );
 }
 
+fn live(id: &str, sender: &str, reason: &str) -> LiveRedaction {
+    LiveRedaction {
+        id: OwnedEventId::try_from(id).unwrap(),
+        sender: OwnedUserId::try_from(sender).unwrap(),
+        reason: reason.to_owned(),
+    }
+}
+
+#[test]
+fn a_live_redaction_names_who_deleted_the_row_unless_it_was_its_author() {
+    let mut overlay = TimelineOverlay::default();
+    let deleted = |id: &str| {
+        let mut row = item(id, "@alice:x", None);
+        row.content = TimelineItemContentView::Redacted {
+            reason: None,
+            redacted_by: None,
+            redaction_id: None,
+            pruned: false,
+        };
+        row
+    };
+    overlay.reset(vec![deleted("own"), deleted("modded")]);
+    overlay.set_redaction_reason(
+        event_id!("$own").to_owned(),
+        live("$r1", "@alice:x", "oops"),
+    );
+    overlay.set_redaction_reason(
+        event_id!("$modded").to_owned(),
+        live("$r2", "@mod:x", "spam"),
+    );
+
+    let redactor = |item: &TimelineItemView| match &item.content {
+        TimelineItemContentView::Redacted { redacted_by, .. } => redacted_by.clone(),
+        _ => None,
+    };
+    assert_eq!(redactor(&overlay.items[0]), None);
+    assert_eq!(redactor(&overlay.items[1]).as_deref(), Some("@mod:x"));
+}
+
 #[test]
 fn a_redaction_reason_fills_the_deleted_row_now_and_on_later_diffs() {
     let mut overlay = TimelineOverlay::default();
@@ -314,18 +353,20 @@ fn a_redaction_reason_fills_the_deleted_row_now_and_on_later_diffs() {
         row.content = TimelineItemContentView::Redacted {
             reason: None,
             redacted_by: None,
+            redaction_id: None,
             pruned: false,
         };
         row
     };
     overlay.reset(vec![item("a", "@alice:x", None), deleted("b")]);
 
-    let diffs = overlay.set_redaction_reason(event_id!("$b").to_owned(), "spam".to_owned());
+    let diffs =
+        overlay.set_redaction_reason(event_id!("$b").to_owned(), live("$r", "@alice:x", "spam"));
     assert_eq!(diffs.len(), 1);
     assert_eq!(redaction_reason(&overlay.items[1]), Some("spam"));
     assert!(
         overlay
-            .set_redaction_reason(event_id!("$b").to_owned(), "spam".to_owned())
+            .set_redaction_reason(event_id!("$b").to_owned(), live("$r", "@alice:x", "spam"))
             .is_empty()
     );
 
@@ -345,16 +386,53 @@ fn a_reason_never_replaces_one_the_sdk_already_knows() {
     row.content = TimelineItemContentView::Redacted {
         reason: Some("rude".to_owned()),
         redacted_by: None,
+        redaction_id: None,
         pruned: false,
     };
     overlay.reset(vec![row]);
 
     assert!(
         overlay
-            .set_redaction_reason(event_id!("$b").to_owned(), "spam".to_owned())
+            .set_redaction_reason(event_id!("$b").to_owned(), live("$r", "@alice:x", "spam"))
             .is_empty()
     );
     assert_eq!(redaction_reason(&overlay.items[0]), Some("rude"));
+}
+
+#[test]
+fn a_redacted_redaction_takes_its_reason_off_the_deleted_row() {
+    let mut overlay = TimelineOverlay::default();
+    let deleted = |id: &str, reason: Option<&str>, redaction: Option<&str>| {
+        let mut row = item(id, "@alice:x", None);
+        row.content = TimelineItemContentView::Redacted {
+            reason: reason.map(ToOwned::to_owned),
+            redacted_by: None,
+            redaction_id: redaction.map(ToOwned::to_owned),
+            pruned: false,
+        };
+        row
+    };
+    overlay.reset(vec![
+        deleted("stored", Some("rude"), Some("$r1")),
+        deleted("live", None, None),
+    ]);
+    overlay.set_redaction_reason(
+        event_id!("$live").to_owned(),
+        live("$r2", "@alice:x", "spam"),
+    );
+
+    let diffs = overlay.scrub_redaction_reasons([event_id!("$r1"), event_id!("$r2")]);
+    assert_eq!(diffs.len(), 2);
+    assert_eq!(redaction_reason(&overlay.items[0]), None);
+    assert_eq!(redaction_reason(&overlay.items[1]), None);
+
+    let [VectorDiff::Set { value, .. }] = &overlay.apply(VectorDiff::Set {
+        index: 0,
+        value: deleted("stored", Some("rude"), Some("$r1")),
+    })[..] else {
+        panic!("a set");
+    };
+    assert_eq!(redaction_reason(value), None);
 }
 
 fn levels(levels: Value) -> RoomPowerLevels {
@@ -616,6 +694,7 @@ fn state_and_already_deleted_rows_are_left_as_they_are() {
     let deleted = TimelineItemContentView::Redacted {
         reason: None,
         redacted_by: None,
+        redaction_id: None,
         pruned: false,
     };
     let cute = TimelineItemContentView::Unsupported {

@@ -19,6 +19,7 @@ import EditIcon from 'phosphor-svelte/lib/PencilSimpleIcon';
 import EyeSlashIcon from 'phosphor-svelte/lib/EyeSlashIcon';
 import EyeIcon from 'phosphor-svelte/lib/EyeIcon';
 import EmojiIcon from 'phosphor-svelte/lib/SmileyIcon';
+import EraserIcon from 'phosphor-svelte/lib/EraserIcon';
 import MarkUnreadIcon from 'phosphor-svelte/lib/CircleDashedIcon';
 import LinkIcon from 'phosphor-svelte/lib/LinkIcon';
 import LinkSimpleIcon from 'phosphor-svelte/lib/LinkSimpleIcon';
@@ -70,6 +71,7 @@ export type MessageActions = {
   onViewSource?: () => void;
   onViewRedacted?: () => void;
   redactedRevealed?: boolean;
+  onRemoveRedactionReason?: () => void;
   pinned?: boolean;
   bookmarked?: boolean;
 };
@@ -284,6 +286,14 @@ export function messageMenuRows(actions: MessageActions): MessageMenuRow[] {
       label: actions.redactedRevealed ? 'timeline.hideRedacted' : 'timeline.viewRedacted',
       icon: actions.redactedRevealed ? EyeSlashIcon : EyeIcon,
       run: actions.onViewRedacted,
+    });
+  }
+  if (actions.onRemoveRedactionReason) {
+    rows.push({
+      key: 'remove-redaction-reason',
+      label: 'timeline.removeDeletionReason',
+      icon: EraserIcon,
+      run: actions.onRemoveRedactionReason,
     });
   }
   if (actions.onReport) {

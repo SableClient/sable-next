@@ -77,13 +77,15 @@ function fixture() {
     encryption: string | null;
   }>();
   const removeLinkPreviews = vi.fn(() => Promise.resolve());
+  const sendRedaction = vi.fn(() => Promise.resolve('$redaction'));
   const deps = {
     core: {
+      session: { user_id: '@mod:example.org' },
       commands: {
         imagePacks: vi.fn(),
       },
       rpc: {
-        messages: { removeLinkPreviews },
+        messages: { removeLinkPreviews, sendRedaction },
         timeline: { eventSource: vi.fn(() => source.promise) },
       },
     } as unknown as CoreClient,
@@ -98,6 +100,7 @@ function fixture() {
     deps,
     source,
     removeLinkPreviews,
+    sendRedaction,
     executor: new MessageActionExecutor(() => context, deps),
   };
 }
@@ -181,7 +184,13 @@ test('copying message text writes to clipboard and shows confirmation toast', as
 test('a direct chat does not offer deleted content to the people in it', () => {
   const { context, deps, executor } = fixture();
   context.item.is_own = false;
-  context.item.content = { kind: 'redacted', reason: null, redacted_by: null, pruned: false };
+  context.item.content = {
+    kind: 'redacted',
+    reason: null,
+    redacted_by: null,
+    redaction_id: null,
+    pruned: false,
+  };
   context.canRedactOthers = true;
   server.unredacted = true;
   expect(executor.actions.onViewRedacted).toBeDefined();
@@ -193,7 +202,13 @@ test('a direct chat does not offer deleted content to the people in it', () => {
 test('developer tools offer deleted content without the redact level when the server supports it', () => {
   const { context, executor } = fixture();
   context.item.is_own = false;
-  context.item.content = { kind: 'redacted', reason: null, redacted_by: null, pruned: false };
+  context.item.content = {
+    kind: 'redacted',
+    reason: null,
+    redacted_by: null,
+    redaction_id: null,
+    pruned: false,
+  };
   server.unredacted = true;
   expect(executor.actions.onViewRedacted).toBeUndefined();
   preferences.developerTools = true;
@@ -204,4 +219,26 @@ test('developer tools offer deleted content without the redact level when the se
   context.item.redacted_on_ban = true;
   expect(executor.actions.onViewRedacted).toBeDefined();
   preferences.developerTools = false;
+});
+
+test('a deletion reason is removed by redacting its redaction, by whoever may redact it', () => {
+  const { context, sendRedaction, executor } = fixture();
+  context.item.is_own = false;
+  context.item.content = {
+    kind: 'redacted',
+    reason: 'rude',
+    redacted_by: '@mod:example.org',
+    redaction_id: '$redaction',
+    pruned: false,
+  };
+  executor.actions.onRemoveRedactionReason?.();
+  expect(sendRedaction).toHaveBeenCalledWith({ room_id: '!room', event_id: '$redaction' });
+
+  context.item.content.redacted_by = null;
+  expect(executor.actions.onRemoveRedactionReason).toBeUndefined();
+  context.canRedactOthers = true;
+  expect(executor.actions.onRemoveRedactionReason).toBeDefined();
+
+  context.item.content.reason = null;
+  expect(executor.actions.onRemoveRedactionReason).toBeUndefined();
 });

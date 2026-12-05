@@ -319,7 +319,58 @@ async fn a_message_the_server_redacted_on_ban_reads_as_deleted_by_the_moderator(
             reason: Some(ref reason),
             redacted_by: Some(ref by),
             pruned: false,
+            ..
         } if reason == "flooding" && by == "@mod:example.org"
+    ));
+}
+
+#[tokio::test]
+async fn a_redacted_redaction_that_lost_its_target_is_not_a_deleted_message() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room_id = room_id!("!scrubbed:example.org");
+    let event_id = event_id!("$redaction");
+    let event = json!({
+        "type": "m.room.redaction",
+        "event_id": event_id,
+        "sender": User::Alice.to_string(),
+        "origin_server_ts": 1_700_000_000_000_u64,
+        "content": {},
+        "unsigned": { "redacted_because": {
+            "type": "m.room.redaction",
+            "event_id": "$scrub",
+            "sender": User::Alice.to_string(),
+            "origin_server_ts": 1_700_000_000_001_u64,
+            "redacts": event_id,
+            "content": {},
+        } },
+    });
+    let room = server
+        .sync_room(
+            &client,
+            JoinedRoomBuilder::new(room_id)
+                .add_timeline_event(ruma::serde::Raw::new(&event).unwrap().cast_unchecked()),
+        )
+        .await;
+    let timeline = build_room_timeline(&room, &TimelineFocusView::Live, false)
+        .await
+        .unwrap();
+    let items = timeline.items().await;
+    let item = items
+        .iter()
+        .find(|item| item.as_event().and_then(|event| event.event_id()) == Some(event_id))
+        .unwrap();
+    let view = crate::view::timeline_item(
+        item,
+        client.user_id(),
+        &crate::view::Highlights::default(),
+        &crate::view::LocalContent::default(),
+    );
+
+    assert!(matches!(
+        view.content,
+        crate::protocol::TimelineItemContentView::HiddenEvent { ref event_type, .. }
+            if event_type == "m.room.redaction"
     ));
 }
 

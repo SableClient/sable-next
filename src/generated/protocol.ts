@@ -2241,7 +2241,7 @@ body: string;
 /**  Sanitised display HTML, safe to inject as-is. */
 html: string; items: GalleryItemView[] } |
 /**  MSC3381, with the responses and the end event already folded in. */
-{ kind: "poll"; poll: PollView } | { kind: "redacted"; reason: string | null; redacted_by: string | null;
+{ kind: "poll"; poll: PollView } | { kind: "redacted"; reason: string | null; redacted_by: string | null; redaction_id: string | null;
 /**
  *  Stripped by a server with no redaction event behind it, as servers
  *  do with history the room hides from before you joined.
