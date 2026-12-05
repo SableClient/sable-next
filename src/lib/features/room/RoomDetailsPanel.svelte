@@ -109,6 +109,11 @@
   let activeWidget = $derived(
     roomSession.widgets.find((widget) => widget.id === activeWidgetId) ?? null
   );
+
+  function jump(eventId: string): void {
+    open = false;
+    onJump(eventId);
+  }
 </script>
 
 {#snippet rulesView()}
@@ -149,7 +154,7 @@
 {/snippet}
 
 {#snippet pins()}
-  <RoomPinList roomId={room.room_id} members={drawerMembers} canPin={false} {onJump} />
+  <RoomPinList roomId={room.room_id} members={drawerMembers} canPin={false} onJump={jump} />
 {/snippet}
 
 {#snippet threads()}
@@ -164,7 +169,7 @@
     <RoomNotifications
       roomId={room.room_id}
       members={drawerMembers}
-      {onJump}
+      onJump={jump}
       filter={notificationFilter}
       query={notificationQuery}
     />
@@ -172,15 +177,15 @@
 {/snippet}
 
 {#snippet media()}
-  <RoomMediaAttachments roomId={room.room_id} members={drawerMembers} {onJump} />
+  <RoomMediaAttachments roomId={room.room_id} members={drawerMembers} onJump={jump} />
 {/snippet}
 
 {#snippet files()}
-  <RoomFileAttachments roomId={room.room_id} members={drawerMembers} {onJump} />
+  <RoomFileAttachments roomId={room.room_id} members={drawerMembers} onJump={jump} />
 {/snippet}
 
 {#snippet links()}
-  <RoomLinkAttachments roomId={room.room_id} members={drawerMembers} {onJump} />
+  <RoomLinkAttachments roomId={room.room_id} members={drawerMembers} onJump={jump} />
 {/snippet}
 
 {#snippet widgets()}
