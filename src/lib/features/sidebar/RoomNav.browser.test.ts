@@ -134,6 +134,28 @@ test('hovering a collapsed room keeps its avatar inside the row', async () => {
   expect(after.right).toBeLessThanOrEqual(box.right);
 });
 
+test('hovering a live voice room gives its name the space beside the row buttons (#2408)', async () => {
+  roomsFixture.rooms = [
+    room({
+      room_id: '!voice:example.org',
+      name: 'A voice room with a name long enough to be cut',
+      room_kind: 'voice',
+      call_participants: ['@a:example.org', '@b:example.org', '@c:example.org'],
+    }),
+  ];
+  await mountNav();
+  await expect.poll(() => document.querySelector('.voice-live')).not.toBeNull();
+  const wrap = document.querySelector<HTMLElement>('.room-row-wrap');
+  const name = wrap?.querySelector('.room-name');
+  const slot = wrap?.querySelector('.room-options-slot');
+  if (!wrap || !name || !slot) throw new Error('the voice row is not rendered');
+
+  await userEvent.hover(wrap);
+  await expect
+    .poll(() => slot.getBoundingClientRect().left - name.getBoundingClientRect().right)
+    .toBeLessThan(16);
+});
+
 test('the row options button toggles the shared menu and returns focus', async () => {
   roomsFixture.rooms = [room({ room_id: '!a:example.org', name: 'General' })];
   const screen = await mountNav();
