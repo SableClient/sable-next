@@ -1,5 +1,12 @@
 # Sable Changelog
 
+## 26.12.4 (2026-12-06)
+
+### Fixes
+
+* Location map controls and footer are displayed correctly on Safari
+* On touch screens, interacting with the location map no longer triggers message swipe actions.
+
 ## 26.12.3 (2026-12-05)
 
 ### Features
