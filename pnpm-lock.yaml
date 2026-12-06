@@ -424,8 +424,8 @@ importers:
         specifier: ^1.64.0
         version: 1.65.2
       '@sentry/cli':
-        specifier: 3.8.2
-        version: 3.8.2
+        specifier: 4.2.0
+        version: 4.2.0
       '@sentry/sveltekit':
         specifier: ^11.10.0
         version: 11.23.0(@sveltejs/kit@3.4.1(patch_hash=6589fb8ecd1177fe34954a01735f3a86ea8c7c2e478a3937cfef8697fffd94b7)(@opentelemetry/api@1.10.0)(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.1(patch_hash=0bdf3391238c0bbe40a75ab8ffbb3959e285f2169a358af71d565a40f7578abe)(@typescript-eslint/types@8.74.0))(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))(svelte@5.60.1(patch_hash=0bdf3391238c0bbe40a75ab8ffbb3959e285f2169a358af71d565a40f7578abe)(@typescript-eslint/types@8.74.0))(typescript@6.0.3)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))(svelte@5.60.1(patch_hash=0bdf3391238c0bbe40a75ab8ffbb3959e285f2169a358af71d565a40f7578abe)(@typescript-eslint/types@8.74.0))(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(wrangler@4.171.0(@types/node@26.6.11)(vitest@5.1.2))
@@ -550,8 +550,8 @@ importers:
         specifier: ^4.1.2
         version: 4.1.2
       sentry:
-        specifier: 0.51.0
-        version: 0.51.0
+        specifier: 4.2.0
+        version: 4.2.0
       smol-toml:
         specifier: ^1.9.0
         version: 1.9.1
@@ -2604,56 +2604,9 @@ packages:
       webpack:
         optional: true
 
-  '@sentry/cli-darwin@3.8.2':
-    resolution: {integrity: sha512-S9xIhtpPk5uU0J0dMLz5VCtlBn+OHjG7En8HkZNGYsleNACQOwcG5wcfAnGuq+7x643KrEOubtd1VPtGfrBHsQ==}
-    engines: {node: '>=18'}
-    os: [darwin]
-
-  '@sentry/cli-linux-arm64@3.8.2':
-    resolution: {integrity: sha512-sWKkGTSOqRmGW8d2Q6ir1gBEkvfXWNbDxcf/dF0MJt8q9p594k+04GOm5mZ/VAePKGzs9W8fXE1xfmZ/UNCLcQ==}
-    engines: {node: '>=18'}
-    cpu: [arm64]
-    os: [linux, freebsd, android]
-
-  '@sentry/cli-linux-arm@3.8.2':
-    resolution: {integrity: sha512-maj9TXsnyWqNKs+UTHc+/gpsvXPVlCbheH+QHaBx8FD9u0B56REVDfxKUSCzeC9eTGDf0eKAFxbxWiMXKG4B5Q==}
-    engines: {node: '>=18'}
-    cpu: [arm]
-    os: [linux, freebsd, android]
-
-  '@sentry/cli-linux-i686@3.8.2':
-    resolution: {integrity: sha512-6aOKjTWGl5XEYCOOha4GO3aq5C7ISmYB8QECec8mFLWx0L3QoXdKtaNQoLUYslsSN0jEmFeOgA0U27Tp5OEBww==}
-    engines: {node: '>=18'}
-    cpu: [x86, ia32]
-    os: [linux, freebsd, android]
-
-  '@sentry/cli-linux-x64@3.8.2':
-    resolution: {integrity: sha512-icx2NoqaxuE4H5khIoRCB/MDX76/kKbDZFvJe/UYloGp9aucxi6c7mk8oDxFvskMFqLfbprQ6RzKH7iILmODQg==}
-    engines: {node: '>=18'}
-    cpu: [x64]
-    os: [linux, freebsd, android]
-
-  '@sentry/cli-win32-arm64@3.8.2':
-    resolution: {integrity: sha512-lSzj1ywih1madjyMrTHSjJKPhvErozSsSrG7QF6yIt7dMLYX4Qh9X3puVReh1YB5mOPCX8MJPtur67YJmR1S+w==}
-    engines: {node: '>=18'}
-    cpu: [arm64]
-    os: [win32]
-
-  '@sentry/cli-win32-i686@3.8.2':
-    resolution: {integrity: sha512-k4dPGNNliNY46G/4hSeJygHlMoyMoL292IO+YP3MasBqyqPEy9hz6Py3FjUVW/Ckso52eoAVtGgb6DntFBjIWA==}
-    engines: {node: '>=18'}
-    cpu: [x86, ia32]
-    os: [win32]
-
-  '@sentry/cli-win32-x64@3.8.2':
-    resolution: {integrity: sha512-IBX5W2M3Zckpg3zOXfnNoayWTKhVlZN/b7ifO7dRArkOsNRzVa2lNB5M7L28O0/ZYu/8V+SnzCoHVGN9bxRdwg==}
-    engines: {node: '>=18'}
-    cpu: [x64]
-    os: [win32]
-
-  '@sentry/cli@3.8.2':
-    resolution: {integrity: sha512-JbB/UTBPRQREkI6CaxD8Cs0ppNc3YT8CROgRV7WeaqPn7mZOAgTYqtcxiW/OF7OquOIHUd0u6gu2vL+g5ITdHQ==}
-    engines: {node: '>= 18'}
+  '@sentry/cli@4.2.0':
+    resolution: {integrity: sha512-7lon6j4e0OABAnBdzJMwcDwOmfDv/rfexLvMIsDhlgQ5gPzPdjyi4svtIjtOEQcP1HAXCW8/9GN7qys2y/lbzQ==}
+    engines: {node: '>=20.0'}
     hasBin: true
 
   '@sentry/cloudflare@11.23.0':
@@ -5551,9 +5504,6 @@ packages:
     resolution: {integrity: sha512-dYDWdjSl5RNb7SgPxGQcRU+GtvP7s2fpkrY0r432PcOIaZ0/rBcxEZnQN67iJhFuQiVw754JDoPruPCNdGsbjg==}
     engines: {node: '>=12.0.0'}
 
-  proxy-from-env@1.1.0:
-    resolution: {integrity: sha512-D+zkORCbA9f1tdWRK0RaCR3GPv50cMxcrz4X8k5LTSUD1Dkw47mKJEZQNunItRTkWwgtaUSo1RVFRIG9ZXiFYg==}
-
   proxy-from-env@2.1.0:
     resolution: {integrity: sha512-cJ+oHTW1VAEa8cJslgmUZrc+sjRKgAKl3Zyse6+PV38hZe/V6Z14TbCuXcan9F9ghlz4QrFr2c92TNF82UkYHA==}
     engines: {node: '>=10'}
@@ -5779,8 +5729,8 @@ packages:
     engines: {node: '>=20.0'}
     hasBin: true
 
-  sentry@0.51.0:
-    resolution: {integrity: sha512-yN0YWR+16DgMpBcJgTQmdEXl+/fn++m19TV7ONBUwWIHsy5BsMLH7bjwa3N5dBSPOqfsjV8lq67cPMjxISNPYg==}
+  sentry@4.2.0:
+    resolution: {integrity: sha512-1ze/Jdq2ZiV/OmTnR561kWhL8afGeVaIKJrfDDYVOxk964L2Osidi+4Qed0bxbAETTSXhaXQ7qcRuyeRsRaqhQ==}
     engines: {node: '>=20.0'}
     hasBin: true
 
@@ -7883,45 +7833,7 @@ snapshots:
       oxc-parser: 0.152.0
       sentry: 0.50.0
 
-  '@sentry/cli-darwin@3.8.2':
-    optional: true
-
-  '@sentry/cli-linux-arm64@3.8.2':
-    optional: true
-
-  '@sentry/cli-linux-arm@3.8.2':
-    optional: true
-
-  '@sentry/cli-linux-i686@3.8.2':
-    optional: true
-
-  '@sentry/cli-linux-x64@3.8.2':
-    optional: true
-
-  '@sentry/cli-win32-arm64@3.8.2':
-    optional: true
-
-  '@sentry/cli-win32-i686@3.8.2':
-    optional: true
-
-  '@sentry/cli-win32-x64@3.8.2':
-    optional: true
-
-  '@sentry/cli@3.8.2':
-    dependencies:
-      progress: 2.0.3
-      proxy-from-env: 1.1.0
-      undici: 6.29.1
-      which: 2.0.2
-    optionalDependencies:
-      '@sentry/cli-darwin': 3.8.2
-      '@sentry/cli-linux-arm': 3.8.2
-      '@sentry/cli-linux-arm64': 3.8.2
-      '@sentry/cli-linux-i686': 3.8.2
-      '@sentry/cli-linux-x64': 3.8.2
-      '@sentry/cli-win32-arm64': 3.8.2
-      '@sentry/cli-win32-i686': 3.8.2
-      '@sentry/cli-win32-x64': 3.8.2
+  '@sentry/cli@4.2.0': {}
 
   '@sentry/cloudflare@11.23.0(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(wrangler@4.171.0(@types/node@26.6.11)(vitest@5.1.2))':
     dependencies:
@@ -11248,8 +11160,6 @@ snapshots:
       '@types/node': 26.6.11
       long: 5.3.2
 
-  proxy-from-env@1.1.0: {}
-
   proxy-from-env@2.1.0:
     optional: true
 
@@ -11468,7 +11378,7 @@ snapshots:
 
   sentry@0.50.0: {}
 
-  sentry@0.51.0: {}
+  sentry@4.2.0: {}
 
   serialize-error@7.0.1:
     dependencies:
