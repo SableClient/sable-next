@@ -82,7 +82,7 @@ paranoid-android = "0.2.2"
 android_system_properties = "0.1.6"
 jni = "0.22"
 libc = "=0.2.191"
-tauri-plugin-android-fs = "=30.2.0"
+tauri-plugin-android-fs = "=31.0.1"
 tauri-plugin-sable-push = { path = "../plugins/tauri-plugin-sable-push", version = "0.1.0" }
 
 # Push drags in Firebase and APNs, which only these two builds should carry.
