@@ -73,9 +73,9 @@ function renderRoom(drawer: 'open' | 'closed') {
 }
 
 test.each([
-  { dir: 'ltr' as const, edge: 10, toward: 100 },
-  { dir: 'rtl' as const, edge: 380, toward: -100 },
-])('$dir on iOS opens the closed drawer only from its edge', ({ dir, edge, toward }) => {
+  { dir: 'ltr' as const, toward: 100 },
+  { dir: 'rtl' as const, toward: -100 },
+])('$dir on iOS opens the closed drawer from mid-screen', ({ dir, toward }) => {
   os.ios = true;
   onTestFinished(() => {
     os.ios = false;
@@ -85,11 +85,6 @@ test.each([
 
   fire('touchstart', 200);
   fire('touchmove', 200 + toward);
-  expect(track.style.transform).toBe('');
-  fire('touchend', 200 + toward);
-
-  fire('touchstart', edge);
-  fire('touchmove', edge + toward);
   expect(track.style.transform).not.toBe('');
 });
 
