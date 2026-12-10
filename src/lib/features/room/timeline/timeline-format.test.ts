@@ -356,6 +356,10 @@ test.each(['m.room.server_acl', 'com.example.custom_state'])(
       change: null,
     });
 
+    expect(
+      visibleTimelineItems([state], { ...defaults, showHiddenEvents: true }, { readOnly: true })
+    ).toEqual(eventType === 'm.room.server_acl' ? [] : [state]);
+
     for (const showHiddenEvents of [false, true]) {
       for (const hiddenEventOther of [false, true]) {
         expect(

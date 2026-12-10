@@ -60,23 +60,28 @@ function isVisibleEvent(
   preferences: TimelinePreferences,
   context: TimelineFilterContext
 ): boolean {
-  const memberEventsHidden = Boolean(context.readOnly) && preferences.hideMemberInReadOnly;
-  switch (item.visibility) {
+  const hideInReadOnly = Boolean(context.readOnly) && preferences.hideMemberInReadOnly;
+  const { content, visibility } = item;
+  switch (visibility) {
     case 'membership':
-      return !preferences.hideMembershipEvents && !memberEventsHidden;
+      return !preferences.hideMembershipEvents && !hideInReadOnly;
     case 'membership_other':
-      return (
-        !preferences.hideMembershipEvents && !memberEventsHidden && preferences.showHiddenEvents
-      );
+      return !preferences.hideMembershipEvents && !hideInReadOnly && preferences.showHiddenEvents;
     case 'profile_change':
-      return !preferences.hideProfileChanges && !memberEventsHidden;
+      return !preferences.hideProfileChanges && !hideInReadOnly;
     case 'tombstone':
       return (
         preferences.showTombstoneEvents &&
         !(preferences.hideSentBeforeJoined && isSentBeforeJoined(item))
       );
     case 'hidden':
-      return preferences.showHiddenEvents && preferences.hiddenEventOther;
+      return (
+        preferences.showHiddenEvents &&
+        preferences.hiddenEventOther &&
+        (!hideInReadOnly ||
+          content.kind !== 'state_event' ||
+          content.event_type !== 'm.room.server_acl')
+      );
     case 'always':
       return (
         !(preferences.hideTopicChanges && isTopicChange(item)) &&
