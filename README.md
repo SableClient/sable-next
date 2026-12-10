@@ -282,6 +282,10 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 Help translate Sable on [Weblate](https://translate.ow-ops.eu/projects/sable-next/). Translations sync back to this repository, so don't edit the locale files directly.
 
+## Other notes
+
+Sable v2.0/Sable Next is a rewrite of the original Sable Legacy Codebase, which can be found [here](https://github.com/SableClient/Sable-Legacy).
+
 ## License
 
 AGPL-3.0-or-later, with an additional permission for App Store executables under MPL 2.0 (See [`LICENSE`](LICENSE)). The Sable name and logo are covered by [`TRADEMARKS.md`](TRADEMARKS.md).
