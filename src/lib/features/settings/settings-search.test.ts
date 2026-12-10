@@ -87,6 +87,14 @@ describe('searchSettings', () => {
     const hits = searchSettings('hidden', categories, translate, context);
     expect(hits).toEqual([]);
   });
+
+  it('ranks localized matches first and lists each setting once', () => {
+    const localized = (key: string) => (key === 'setting.autoplayGifs' ? 'GIF notifications' : '');
+    const english = (key: string) =>
+      key === 'setting.autoplayGifs' ? 'GIF notifications' : translate(key);
+    const hits = searchSettings('notifications', categories, localized, context, english);
+    expect(hits.map((hit) => hit.setting.key)).toEqual(['autoplayGifs', 'systemNotifications']);
+  });
 });
 
 const enterCopy: Record<string, string> = {

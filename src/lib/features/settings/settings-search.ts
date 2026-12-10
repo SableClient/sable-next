@@ -13,39 +13,54 @@ export interface SettingsSearchHit {
   setting: SettingsTargetDefinition;
 }
 
+type Translate = (key: string) => string;
+
+function matchesSetting(
+  term: string,
+  categoryName: string,
+  setting: SettingsTargetDefinition,
+  translate: Translate
+): boolean {
+  const matches = (text: string) => text.toLowerCase().includes(term);
+  return (
+    matches(categoryName) ||
+    matches(translate(setting.name)) ||
+    (setting.description !== undefined && matches(translate(setting.description))) ||
+    (setting.terms?.some((key) => matches(translate(key))) ?? false) ||
+    ('options' in setting &&
+      (setting.options as SettingOption[]).some((option) =>
+        matches(option.literal ? option.label : translate(option.label))
+      ))
+  );
+}
+
 export function searchSettings(
   query: string,
   categories: readonly SettingsCategory[],
-  translate: (key: string) => string,
-  context: SettingsContext
+  translate: Translate,
+  context: SettingsContext,
+  translateFallback?: Translate
 ): SettingsSearchHit[] {
   const term = query.trim().toLowerCase();
   if (!term) return [];
 
   const hits: SettingsSearchHit[] = [];
+  const fallbackHits: SettingsSearchHit[] = [];
   for (const category of categories) {
-    const categoryName = translate(category.name).toLowerCase();
+    const categoryName = translate(category.name);
+    const fallbackCategoryName = translateFallback?.(category.name) ?? '';
     for (const setting of settingsTargets(category)) {
       if (setting.supported?.(context) === false || !settingShown(setting, preferences)) continue;
 
-      const name = translate(setting.name).toLowerCase();
-      const description = setting.description ? translate(setting.description).toLowerCase() : '';
-      const terms = setting.terms?.map((key) => translate(key).toLowerCase()) ?? [];
-      if ('options' in setting) {
-        for (const option of setting.options as SettingOption[]) {
-          terms.push((option.literal ? option.label : translate(option.label)).toLowerCase());
-        }
-      }
-
-      if (
-        name.includes(term) ||
-        description.includes(term) ||
-        categoryName.includes(term) ||
-        terms.some((entry) => entry.includes(term))
-      ) {
+      if (matchesSetting(term, categoryName, setting, translate)) {
         hits.push({ category, setting });
+      } else if (
+        translateFallback &&
+        matchesSetting(term, fallbackCategoryName, setting, translateFallback)
+      ) {
+        fallbackHits.push({ category, setting });
       }
     }
   }
-  return hits;
+  return hits.concat(fallbackHits);
 }

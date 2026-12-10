@@ -107,6 +107,8 @@ export function currentLocale(): string {
   return currentLanguage() || (i18next.resolvedLanguage ?? i18next.language);
 }
 
+export const tEnglish = i18next.getFixedT('en');
+
 export function t(key: string, options?: Record<string, unknown>): string {
   trackTranslations();
   return i18next.t(key, options);

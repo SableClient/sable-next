@@ -9,7 +9,7 @@
   import { logoutWithPush } from '#lib/features/notifications/web-push.js';
   import SignOutWarningDialog from '#lib/features/sidebar/SignOutWarningDialog.svelte';
   import { SignOutGuard } from '#lib/features/sidebar/sign-out-guard.svelte.js';
-  import { i18n } from '#lib/i18n.js';
+  import { currentLocale, i18n, tEnglish } from '#lib/i18n.js';
   import {
     canonicalSection,
     findCategory,
@@ -50,7 +50,13 @@
   let trimmedQuery = $derived(query.trim());
   let results = $derived(
     trimmedQuery
-      ? searchSettings(trimmedQuery, settingsCategories, i18n.t, settingsContext(core))
+      ? searchSettings(
+          trimmedQuery,
+          settingsCategories,
+          i18n.t,
+          settingsContext(core),
+          currentLocale() === 'en' ? undefined : tEnglish
+        )
       : []
   );
 
