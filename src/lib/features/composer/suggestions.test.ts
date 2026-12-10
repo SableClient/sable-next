@@ -170,8 +170,9 @@ test('slash commands are filtered by their name', () => {
   ]);
 });
 
-test('gif is available as a slash command', () => {
-  expect(suggestionsFor(commandQuery('gif'), [], [], []).map((item) => item.id)).toEqual(['gif']);
+test('a bare slash lists the GIF command', () => {
+  const ids = suggestionsFor(commandQuery(''), [], [], []).map((item) => item.id);
+  expect(ids).toContain('gif');
 });
 
 test('developer commands are offered only with developer tools on', () => {

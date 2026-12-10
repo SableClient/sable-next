@@ -250,7 +250,6 @@ function commandSuggestions(
         left.name.localeCompare(right.name)
       );
     })
-    .slice(0, limit)
     .map(({ suggestion }) => suggestion);
 }
 
