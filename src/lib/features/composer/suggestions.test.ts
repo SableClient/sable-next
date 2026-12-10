@@ -1,8 +1,6 @@
 import type { ImagePackView, MemberView, RoomListItemView } from '#src/generated/protocol';
 import { expect, test } from 'vitest';
 
-import { parseRuntimeConfig } from '#lib/config/runtime-config.js';
-import { configuration } from '#lib/deployment/configuration.svelte.js';
 import { roomSpaces } from '#lib/model/model.js';
 import { preferences, setPreference } from '#lib/settings/preferences.svelte.js';
 
@@ -194,18 +192,6 @@ test('developer commands are offered only with developer tools on', () => {
     expect(ids()).toEqual(expect.arrayContaining(['raw', 'rawmsg', 'rawacc']));
   } finally {
     setPreference('developerTools', developerTools);
-  }
-});
-
-test('/bugreport is only offered where a problem can be reported', () => {
-  const ids = () => suggestionsFor(commandQuery('bugrep'), [], [], []).map((item) => item.id);
-  const account = configuration.account;
-  expect(ids()).toEqual(['bugreport']);
-  configuration.account = parseRuntimeConfig({ hideCommunityLinks: true });
-  try {
-    expect(ids()).toEqual([]);
-  } finally {
-    configuration.account = account;
   }
 });
 

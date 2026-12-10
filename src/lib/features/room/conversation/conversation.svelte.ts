@@ -38,7 +38,6 @@ import {
   type SedEdit,
 } from '#lib/features/composer/sed-edit.js';
 import { runSlash, SlashError } from '#lib/features/composer/slash-commands.js';
-import { reportProblem } from '#lib/features/feedback/report-problem.svelte.js';
 import { knockPagePath } from '#lib/rooms/join-or-knock.js';
 import {
   gifFilename,
@@ -300,11 +299,6 @@ export class Conversation {
     if (outcome.kind === 'gifSearch') {
       this.context = null;
       return outcome;
-    }
-    if (outcome.kind === 'bugReport') {
-      this.context = null;
-      void reportProblem();
-      return;
     }
     if (outcome.kind === 'knock') {
       this.context = null;

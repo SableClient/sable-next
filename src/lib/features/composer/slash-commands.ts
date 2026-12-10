@@ -62,7 +62,6 @@ export type SlashOutcome =
       verbatim?: boolean;
     }
   | { kind: 'gifSearch'; query: string }
-  | { kind: 'bugReport' }
   | { kind: 'knock'; address: string; via: string[] }
   | { kind: 'done'; notice?: { key: string; values?: Record<string, string> } }
   | { kind: 'error'; key: string; values?: Record<string, string> };
@@ -333,8 +332,6 @@ async function run(
 ): Promise<SlashOutcome> {
   const { roomId, userId, rpc, e2eePolicy } = context;
   switch (invocation.command) {
-    case 'bug_report':
-      return { kind: 'bugReport' };
     case 'gif_search':
       return { kind: 'gifSearch', query: invocation.query };
     case 'gesture':

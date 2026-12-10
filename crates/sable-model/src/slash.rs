@@ -32,7 +32,6 @@ pub enum GestureView {
 #[cfg_attr(feature = "typegen", derive(specta::Type))]
 #[serde(tag = "command", rename_all = "snake_case")]
 pub enum SlashInvocation {
-    BugReport,
     GifSearch {
         query: String,
     },
@@ -204,8 +203,7 @@ pub enum SlashParse {
     },
 }
 
-pub const SLASH_COMMANDS: [&str; 52] = [
-    "bugreport",
+pub const SLASH_COMMANDS: [&str; 51] = [
     "gif",
     "hug",
     "cuddle",
@@ -772,7 +770,6 @@ fn invocation(
 ) -> Option<SlashInvocation> {
     use SlashInvocation as I;
     match name {
-        "bugreport" => no_arguments(args, I::BugReport),
         "gif" => Some(I::GifSearch {
             query: trim(args).to_owned(),
         }),

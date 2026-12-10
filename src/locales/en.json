@@ -3771,10 +3771,6 @@
         "description": "Search and send a GIF",
         "usage": "/gif [search]"
       },
-      "bugreport": {
-        "description": "Report a problem",
-        "usage": "/bugreport"
-      },
       "hug": {
         "description": "Send a hug",
         "usage": "/hug [@user:server]"
