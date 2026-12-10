@@ -25,6 +25,7 @@
   import { ownPresence } from '#lib/rooms/presence-override.svelte.js';
   import { resolveUserStatus } from '#lib/rooms/user-status.js';
   import ProfileCard from '#lib/ui/primitives/ProfileCard.svelte';
+  import StatusEmoji from '#lib/ui/primitives/StatusEmoji.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
   import { toasts } from '#lib/ui/toasts.svelte.js';
   import AccountMenuItems from './AccountMenuItems.svelte';
@@ -214,9 +215,7 @@
             aria-label={i18n.t('nav.editStatus')}
           >
             <p class="account-profile-status-text explicit-scrollbar" role="region">
-              {#if userStatus?.emoji}<span class="account-profile-status-emoji"
-                  >{userStatus?.emoji}</span
-                >{/if}
+              <StatusEmoji emoji={userStatus?.emoji} />
               {#if userStatus?.text}{userStatus?.text}{:else}<span
                   class="account-profile-status-placeholder"
                   >{i18n.t('common.statusPlaceholder')}</span

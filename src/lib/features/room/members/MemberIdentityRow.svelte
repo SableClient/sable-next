@@ -10,6 +10,7 @@
   import { resolveUserStatus } from '#lib/rooms/user-status.js';
   import Avatar from '#lib/ui/primitives/Avatar.svelte';
   import PresenceDot from '#lib/ui/primitives/PresenceDot.svelte';
+  import StatusEmoji from '#lib/ui/primitives/StatusEmoji.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
 
   import { findMember, useSenderColors } from './members.js';
@@ -84,9 +85,7 @@
         <Tooltip label={statusLabel}>
           {#snippet trigger({ props })}
             <span {...props} class="member-identity-status">
-              {#if userStatus?.emoji}<span class="member-identity-status-emoji"
-                  >{userStatus.emoji}</span
-                >{/if}{userStatus?.text}
+              <StatusEmoji emoji={userStatus.emoji} />{userStatus.text}
             </span>
           {/snippet}
         </Tooltip>
@@ -180,10 +179,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .member-identity-status-emoji {
-    margin-inline-end: var(--space-050);
   }
 
   .member-identity-trailing {

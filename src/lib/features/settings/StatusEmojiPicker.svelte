@@ -49,7 +49,7 @@
 
 <style>
   .status-emoji {
-    font-size: var(--font-size-heading);
+    font-size: max(var(--font-size-label), var(--font-size-input-min));
     line-height: 1;
   }
 </style>

@@ -453,6 +453,7 @@
         >
           {#snippet statusField()}
             <div class="status-input">
+              <StatusEmojiPicker bind:value={draft.statusEmoji} />
               <TextInput
                 id="account-status"
                 class="inline-edit"
@@ -462,7 +463,6 @@
                 placeholder={i18n.t('common.statusPlaceholder')}
                 maxlength={MAX_STATUS_TEXT_BYTES}
               />
-              <StatusEmojiPicker bind:value={draft.statusEmoji} />
             </div>
           {/snippet}
           {#snippet nameField()}

@@ -15,6 +15,7 @@
   import { mediaPreviewSettings } from '#lib/settings/media-previews.svelte.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import CalendarRowEvent from '#lib/features/calendar/CalendarRowEvent.svelte';
+  import StatusEmoji from '#lib/ui/primitives/StatusEmoji.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
   import { i18n } from '#lib/i18n.js';
 
@@ -51,8 +52,7 @@
     <Tooltip label={peerStatusLabel}>
       {#snippet trigger({ props })}
         <span {...props} class="room-topic">
-          {#if peerStatus.emoji}<span class="room-status-emoji">{peerStatus.emoji}</span
-            >{/if}{peerStatus.text}
+          <StatusEmoji emoji={peerStatus.emoji} />{peerStatus.text}
         </span>
       {/snippet}
     </Tooltip>
@@ -79,10 +79,6 @@
 
   .room-preview-sender {
     font-weight: var(--font-weight-600);
-    margin-inline-end: var(--space-050);
-  }
-
-  .room-status-emoji {
     margin-inline-end: var(--space-050);
   }
 

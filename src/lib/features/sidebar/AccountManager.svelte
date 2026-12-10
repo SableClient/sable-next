@@ -26,6 +26,7 @@
   import DialogFrame from '#lib/ui/primitives/DialogFrame.svelte';
   import IconButton from '#lib/ui/primitives/IconButton.svelte';
   import OptionCards from '#lib/ui/primitives/OptionCards.svelte';
+  import StatusEmoji from '#lib/ui/primitives/StatusEmoji.svelte';
   import type { OptionCard } from '#lib/ui/primitives/option-card.js';
   import PresenceDot from '#lib/ui/primitives/PresenceDot.svelte';
   import StatusBadge from '#lib/ui/primitives/StatusBadge.svelte';
@@ -207,10 +208,9 @@
       <PresenceDot {presence} label="" size="medium" />
       {i18n.t(`presence.${presence}`)}
     </span>
-    <span class={['status-bubble-text', { placeholder: !ownStatus }]}
-      >{#if userStatus?.emoji}<span>{userStatus.emoji}</span>
-      {/if}{ownStatus || i18n.t('common.statusPlaceholder')}</span
-    >
+    <span class={['status-bubble-text', { placeholder: !ownStatus }]}>
+      <StatusEmoji emoji={userStatus?.emoji} />{ownStatus || i18n.t('common.statusPlaceholder')}
+    </span>
   </button>
 {/snippet}
 
@@ -388,6 +388,7 @@
     />
     <FormField fieldId="presence-status-message" label={i18n.t('presence.statusMessage')}>
       <div class="status-message-input">
+        <StatusEmojiPicker bind:value={statusEmojiDraft} disabled={statusSaving} />
         <TextInput
           id="presence-status-message"
           bind:value={statusDraft}
@@ -395,7 +396,6 @@
           maxlength={MAX_STATUS_TEXT_BYTES}
           placeholder={i18n.t('common.statusPlaceholder')}
         />
-        <StatusEmojiPicker bind:value={statusEmojiDraft} disabled={statusSaving} />
       </div>
     </FormField>
     {#if statusError}<Alert variant="critical" role="alert">{statusError}</Alert>{/if}
