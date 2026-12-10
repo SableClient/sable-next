@@ -690,7 +690,7 @@ async fn the_integration_manager_page_carries_a_scalar_token_from_the_openid_exc
         .and(path("/.well-known/matrix/client"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "m.integrations": {"managers": [
-                {"api_url": format!("{uri}/scalar/api"), "ui_url": format!("{uri}/scalar")}
+                {"api_url": format!("{uri}/scalar/api"), "ui_url": format!("{uri}/scalar?theme=dark")}
             ]}
         })))
         .mount(server.server())
@@ -735,7 +735,7 @@ async fn the_integration_manager_page_carries_a_scalar_token_from_the_openid_exc
 
     assert_eq!(
         url,
-        format!("{uri}/index.html?scalar_token=s3&room_id=%21room%3Aexample.org")
+        format!("{uri}/scalar?theme=dark&scalar_token=s3&room_id=%21room%3Aexample.org")
     );
 }
 

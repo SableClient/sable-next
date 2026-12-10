@@ -241,7 +241,6 @@ fn integration_manager_page(
     room_id: &ruma::RoomId,
 ) -> Option<String> {
     let mut url = url::Url::parse(ui_url).ok()?;
-    url.set_path("/index.html");
     {
         let mut query = url.query_pairs_mut();
         if let Some(token) = scalar_token {
