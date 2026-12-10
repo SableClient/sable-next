@@ -433,8 +433,8 @@
       "private": "private",
       "unknown": "a rule this client does not recognise"
     },
-    "menuConvertToRoom": "Convert to room",
-    "menuConvertToDirect": "Convert to direct message",
+    "menuConvertToRoom": "Mark as room",
+    "menuConvertToDirect": "Mark as direct message",
     "lobbyJoinAll_one": "Join {{count, number}} room",
     "lobbyJoinAll_other": "Join all {{count, number}} rooms",
     "lobbyJoinProgress": "Joined {{done, number}} of {{total, number}}…",
