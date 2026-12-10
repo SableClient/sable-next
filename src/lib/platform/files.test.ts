@@ -669,16 +669,18 @@ test('a refused Electron pick reports the failure rather than throwing', async (
   expect(onFailure).toHaveBeenCalled();
 });
 
-test('Electron saves through the native dialog', async () => {
-  const save = vi.fn().mockResolvedValue({ path: '/tmp/wave.png' });
+test.each([
+  ['wave.png', 'image/png', filtersFor('image/png')],
+  ['modpack.mrpack', 'application/octet-stream', []],
+  ['modpack.mrpack', 'application/zip', []],
+] as const)('Electron saves %s (%s) through the native dialog', async (name, type, filters) => {
+  const save = vi.fn().mockResolvedValue({ path: '/tmp/download' });
   stubElectron({ saveFile: save });
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new Uint8Array([1, 2, 3]))));
+  const response = new Response('attachment', { headers: { 'Content-Type': type } });
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
 
-  await expect(saveFile('blob:wave', 'wave.png')).resolves.toBe('saved');
-
-  expect(save).toHaveBeenCalledWith(
-    expect.objectContaining({ name: 'wave.png', askLocation: true })
-  );
+  await expect(saveFile('blob:attachment', name)).resolves.toBe('saved');
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ name, filters, askLocation: true }));
 });
 
 test('a cancelled Electron save is not reported as a failure', async () => {

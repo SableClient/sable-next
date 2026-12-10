@@ -43,14 +43,15 @@ export async function saveFile(
       [mimeFromName(filename), blob.type, sniffImageMime(bytes) ?? ''].find(
         (candidate) => candidate !== '' && candidate !== 'application/octet-stream'
       ) ?? 'application/octet-stream';
-    const name = withExtension(safeFileName(filename), mime);
+    const safeName = safeFileName(filename);
+    const name = /\.[^.]+$/u.test(safeName) ? safeName : withExtension(safeName, mime);
 
     const electron = electronBridge();
     if (electron) {
       const saved = await electron.saveFile({
         name,
         bytes,
-        filters: filtersFor(mime) ?? [],
+        filters: mimeFromName(name) === 'application/octet-stream' ? [] : (filtersFor(mime) ?? []),
         askLocation,
       });
       return saved === null ? 'cancelled' : 'saved';
