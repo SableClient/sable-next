@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
 vi.mock('./call-telemetry', () => ({ CallTelemetry: vi.fn() }));
@@ -100,26 +100,39 @@ test.each([
   [390, 844],
   [360, 800],
 ])(
-  'waking the resting stage at %ix%i leaves stop watching clear of the status',
+  'waking the resting stage at %ix%i leaves stop watching clear of the status without firing hidden controls',
   async (width, height) => {
     await page.viewport(width, height);
-    const container = await renderCall(
-      activeCall({
+    const toggleMicrophone = vi.fn();
+    const container = await renderCall({
+      ...activeCall({
         participants: [{ identity: 'bob', camera: track, microphone: track, screenShare: share }],
         watchedScreenShareIds: [share.id],
-      })
-    );
+      }),
+      toggleMicrophone,
+    });
     const stage = container.querySelector<HTMLElement>('.stage');
     const status = container.querySelector<HTMLElement>('.status');
     const stop = container.querySelector<HTMLElement>('.stop-watching button');
     if (!stage || !status || !stop) throw new Error('call not rendered');
+    const mute = page.getByRole('button', { name: 'Mute microphone', exact: true });
+    const touch = cdp();
+
+    async function tapMute(): Promise<void> {
+      const box = mute.element().getBoundingClientRect();
+      const { left = 0, top = 0 } = window.frameElement?.getBoundingClientRect() ?? {};
+      const point = { x: left + box.left + box.width / 2, y: top + box.top + box.height / 2 };
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    }
 
     stage.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
     await expect.poll(() => stage.classList.contains('resting')).toBe(true);
     const resting = stop.getBoundingClientRect();
 
-    stop.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+    await tapMute();
     await expect.poll(() => stage.classList.contains('resting')).toBe(false);
+    expect(toggleMicrophone).not.toHaveBeenCalled();
 
     const statusBox = status.getBoundingClientRect();
     const stopBox = stop.getBoundingClientRect();
@@ -135,6 +148,9 @@ test.each([
         statusBox.right <= stopBox.left ||
         stopBox.right <= statusBox.left
     ).toBe(true);
+
+    await tapMute();
+    expect(toggleMicrophone).toHaveBeenCalledOnce();
   }
 );
 

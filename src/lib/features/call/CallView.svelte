@@ -214,6 +214,7 @@
   });
   let chromeHeld = $state(false);
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  let pressRevealedChrome = false;
 
   function wake(): void {
     chromeVisible = true;
@@ -281,7 +282,21 @@
   aria-label={i18n.t('call.title')}
   bind:this={stage}
   onpointermove={wake}
-  onpointerdown={wake}
+  onpointerdowncapture={() => {
+    pressRevealedChrome = !chromeVisible;
+    wake();
+  }}
+  onclickcapture={(event) => {
+    if (
+      pressRevealedChrome &&
+      event.detail > 0 &&
+      event.target instanceof Element &&
+      event.target.closest('.chrome')
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }}
   onpointerleave={(event) => {
     if (event.pointerType === 'mouse') rest();
   }}
@@ -668,6 +683,10 @@
     pointer-events: none;
   }
 
+  .stage:not(.resting) .chrome > :global(*) {
+    pointer-events: auto;
+  }
+
   .top {
     align-items: center;
     display: flex;
@@ -682,10 +701,6 @@
 
   .expanded .top {
     inset: var(--safe-top) var(--safe-right) auto var(--safe-left);
-  }
-
-  .top > * {
-    pointer-events: auto;
   }
 
   .status {
@@ -1050,10 +1065,6 @@
 
   .expanded .dock {
     margin-block-end: var(--safe-bottom);
-  }
-
-  .dock > :global(*) {
-    pointer-events: auto;
   }
 
   .resting .top {
