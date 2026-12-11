@@ -203,7 +203,7 @@ pub enum SlashParse {
     },
 }
 
-pub const SLASH_COMMANDS: [&str; 51] = [
+pub const SLASH_COMMANDS: [&str; 53] = [
     "gif",
     "hug",
     "cuddle",
@@ -236,6 +236,8 @@ pub const SLASH_COMMANDS: [&str; 51] = [
     "startdm",
     "converttodm",
     "converttoroom",
+    "markasdm",
+    "markasroom",
     "discardsession",
     "acl",
     "addwidget",
@@ -812,14 +814,14 @@ fn invocation(
         "ignore" => user_ids(args).map(|user_ids| I::Ignore { user_ids }),
         "unignore" => user_ids(args).map(|user_ids| I::Unignore { user_ids }),
         "startdm" => user_ids(args).map(|user_ids| I::StartDm { user_ids }),
-        "converttodm" => match words(args).as_slice() {
+        "converttodm" | "markasdm" => match words(args).as_slice() {
             [] => Some(I::ConvertToDm { user_id: None }),
             [user_id] if is_user_id(user_id) => Some(I::ConvertToDm {
                 user_id: Some((*user_id).to_owned()),
             }),
             _ => None,
         },
-        "converttoroom" => no_arguments(args, I::ConvertToRoom),
+        "converttoroom" | "markasroom" => no_arguments(args, I::ConvertToRoom),
         "discardsession" => no_arguments(args, I::DiscardSession),
         "acl" => acl(args),
         "addwidget" => add_widget(args),

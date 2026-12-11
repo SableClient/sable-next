@@ -3891,6 +3891,14 @@
         "description": "Mark this direct message as an ordinary room",
         "usage": "/converttoroom"
       },
+      "markasdm": {
+        "description": "Mark this room as a direct message",
+        "usage": "/markasdm [@user:server]"
+      },
+      "markasroom": {
+        "description": "Mark this direct message as an ordinary room",
+        "usage": "/markasroom"
+      },
       "sharehistory": {
         "description": "Share this room’s encrypted history with someone you invited",
         "usage": "/sharehistory <@user:server>"
