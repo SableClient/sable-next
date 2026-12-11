@@ -1523,6 +1523,7 @@ test('the preview sender is set apart from the message', async () => {
 
   const sender = document.querySelector('.room-row .room-topic strong');
   expect(sender?.textContent).toBe('nav.previewSender:Bob');
+  expect(sender?.querySelector('bdi')?.textContent).toBe('Bob');
 });
 
 test('hovering a collapsed room row shows its full name in a tooltip', async () => {

@@ -28,6 +28,7 @@
 
   let { name, room, preview = null, peerStatus = null }: Props = $props();
 
+  const SENDER_MARKER = '\uFFFC';
   let emotesShown = $derived(mediaPreviewSettings.shownIn(room));
 </script>
 
@@ -36,9 +37,10 @@
   {#if preview}
     <span class="room-topic">
       {#if preview.sender}
-        <strong class="room-preview-sender"
-          >{i18n.t('nav.previewSender', { name: preview.sender })}</strong
-        >
+        {@const [before, after] = i18n
+          .t('nav.previewSender', { name: SENDER_MARKER })
+          .split(SENDER_MARKER)}
+        <strong class="room-preview-sender">{before}<bdi>{preview.sender}</bdi>{after}</strong>
       {/if}<bdi
         ><PreviewSegments
           segments={previewSegments(preview.text, emotesShown ? preview.emotes : [])}
