@@ -210,18 +210,23 @@
     {@render stateTime()}
   </p>
 {:else if hiddenTarget !== null}
-  {#if targetAbove}{@render targetDetail(hiddenTarget)}{/if}
-  <p class="state">
-    {@render stateGutter()}
-    <StateEventText
-      {item}
-      {members}
-      {onSenderProfile}
-      reaction={customReaction ? reactionImageContent : undefined}
-    />
-    {@render stateTime()}
-  </p>
-  {#if !targetAbove}{@render targetDetail(hiddenTarget)}{/if}
+  {@const centerIcon =
+    preferences.layout !== 'compact' && preferences.replyPreviewStyle === 'compact'}
+  <div class:center-icon={centerIcon}>
+    {#if centerIcon}{@render stateGutter()}{/if}
+    {#if targetAbove}{@render targetDetail(hiddenTarget)}{/if}
+    <p class="state">
+      {#if !centerIcon}{@render stateGutter()}{/if}
+      <StateEventText
+        {item}
+        {members}
+        {onSenderProfile}
+        reaction={customReaction ? reactionImageContent : undefined}
+      />
+      {@render stateTime()}
+    </p>
+    {#if !targetAbove}{@render targetDetail(hiddenTarget)}{/if}
+  </div>
 {:else if item.content.kind === 'hidden_event'}
   {@const raw = item.content.content}
   <p class="state">
@@ -351,6 +356,22 @@
   .state-detail.target-above,
   .state-detail:has(:global(.target-connected)) {
     padding-block: 0;
+  }
+
+  .center-icon {
+    column-gap: var(--timeline-row-gap);
+    display: grid;
+    grid-template-columns: var(--avatar-size-small) minmax(0, 1fr);
+  }
+
+  .center-icon > .state-icon {
+    align-self: center;
+    grid-row: span 2;
+    translate: none;
+  }
+
+  .center-icon > .state-detail {
+    margin-inline-start: 0;
   }
 
   .state :global(.state-emote) {
