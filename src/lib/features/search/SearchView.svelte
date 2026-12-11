@@ -491,7 +491,7 @@
 {#if panel}
   {@render content()}
 {:else}
-  <AppPageShell title={i18n.t('common.searchMessages')} density="compact">
+  <AppPageShell title={i18n.t('common.searchMessages')} density="compact" showHeader={false}>
     {@render content()}
   </AppPageShell>
 {/if}

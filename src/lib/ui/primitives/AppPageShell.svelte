@@ -6,6 +6,7 @@
 
   type Props = {
     title: string;
+    showHeader?: boolean;
     description?: string;
     eyebrow?: string;
     titleId?: string;
@@ -19,6 +20,7 @@
   const uid = $props.id();
   let {
     title,
+    showHeader = true,
     description,
     eyebrow,
     titleId = uid,
@@ -42,14 +44,16 @@
   class={['app-page-shell', `app-page-shell-${density}`, className]}
   style:--page-max-width={maxWidth}
 >
-  <header class="app-page-header">
-    <div>
-      {#if eyebrow}<p class="app-page-eyebrow">{eyebrow}</p>{/if}
-      <h1 id={titleId}>{title}</h1>
-      {#if description}<p>{description}</p>{/if}
-    </div>
-    {#if actions}<div class="app-page-actions">{@render actions()}</div>{/if}
-  </header>
+  {#if showHeader}
+    <header class="app-page-header">
+      <div>
+        {#if eyebrow}<p class="app-page-eyebrow">{eyebrow}</p>{/if}
+        <h1 id={titleId}>{title}</h1>
+        {#if description}<p>{description}</p>{/if}
+      </div>
+      {#if actions}<div class="app-page-actions">{@render actions()}</div>{/if}
+    </header>
+  {/if}
   {@render children?.()}
 </main>
 
