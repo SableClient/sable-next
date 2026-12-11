@@ -1244,10 +1244,6 @@
     gap: var(--space-100);
   }
 
-  .message.layout-bubble {
-    padding-bottom: var(--space-050);
-  }
-
   .message.layout-bubble .message-main {
     align-items: flex-start;
     display: flex;
