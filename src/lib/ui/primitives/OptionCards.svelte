@@ -2,6 +2,7 @@
   import { RadioGroup } from 'bits-ui';
 
   import type { OptionCard } from './option-card';
+  import StatusBadge from './StatusBadge.svelte';
 
   interface Props {
     label: string;
@@ -35,7 +36,10 @@
     >
       {#if Icon}<span class="option-card-icon" aria-hidden="true"><Icon /></span>{/if}
       <span class="option-card-text">
-        <span class="option-card-label">{option.label}</span>
+        <span class="option-card-label">
+          {option.label}
+          {#if option.badge}<StatusBadge {...option.badge} />{/if}
+        </span>
         {#if option.hint}<span class="option-card-hint">{option.hint}</span>{/if}
       </span>
     </RadioGroup.Item>
@@ -95,7 +99,11 @@
   }
 
   :global(.option-card-label) {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
     font-weight: var(--font-weight-600);
+    gap: var(--space-100);
   }
 
   :global(.option-card-hint) {

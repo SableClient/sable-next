@@ -301,6 +301,7 @@
           {
             value: 'forum',
             label: i18n.t('room.createKindForum'),
+            badge: { label: i18n.t('common.experimental'), variant: 'warning' },
             hint: i18n.t('room.createKindForumHint'),
             icon: ChatsTeardropIcon,
           },

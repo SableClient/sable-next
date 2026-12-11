@@ -264,8 +264,11 @@
         <li class="room">
           <Avatar id={room.room_id} src={room.avatar_url} name={label(room)} size="small" />
           <div class="room-text">
-            <span class="room-name">
-              {label(room)}
+            <span class="room-name" class:forum={room.room_kind === 'forum'}>
+              <span class="room-label">{label(room)}</span>
+              {#if room.room_kind === 'forum'}<span class="badge"
+                  >{i18n.t('forum.experimentalLabel')}</span
+                >{/if}
               {#if room.room_kind === 'space'}<span class="badge">{i18n.t('nav.space')}</span>{/if}
               {#if room.room_kind === 'voice'}<span class="badge">{i18n.t('common.voiceRoom')}</span
                 >{/if}
@@ -417,6 +420,16 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .room-name.forum {
+    flex-wrap: wrap;
+    row-gap: var(--space-050);
+  }
+
+  .room-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .room-meta,
