@@ -1,0 +1,9 @@
+- Open devices list directly from the related button
+- Made / show all available commands.
+- Fixed message spacing in the bubble layout.
+- Centered event icons beside compact reply previews.
+- Made status emoji sizing consistent and moved the picker before the status input.
+- Marked forums as experimental.
+- Large images now fit in the viewer.
+- Fixed the integration manager 404.
+- Long reactions now show more text on hover and full text in the reactions dialog.

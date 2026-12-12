@@ -1,5 +1,34 @@
 # Sable Changelog
 
+## 26.12.4 (2026-12-12)
+
+### Features
+
+* Open devices list directly from the related button
+
+### Fixes
+
+* Made / show all available commands.
+* Fixed message spacing in the bubble layout.
+* Centered event icons beside compact reply previews.
+* Made status emoji sizing consistent and moved the picker before the status input.
+* Marked forums as experimental.
+* Large images now fit in the viewer.
+* Fixed the integration manager 404.
+* Long reactions now show more text on hover and full text in the reactions dialog.
+* Hid server ACL events in read-only rooms.
+* Fixed hidden call controls responding to taps.
+* Restored mid-screen swipes to open the room list on iOS.
+* Location map controls and footer are displayed correctly on Safari
+* On touch screens, interacting with the location map no longer triggers message swipe actions.
+* Added `/markasdm` and `/markasroom` aliases.
+* Bumped message grouping time limit to 5 minutes.
+* Kept uncommon file extensions when saving attachments.
+* Removed the `/bugreport` command.
+* Settings search now accepts English names in any language.
+* Fixed sender names reordering message text in sidebar previews.
+* Removed the redundant message search heading.
+
 ## 26.12.3 (2026-12-05)
 
 ### Features

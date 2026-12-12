@@ -8,12 +8,5 @@
       "doubleTapAction"
     ],
     "changed": []
-  },
-  "v26.12.2": {
-    "added": [
-      "inputMode",
-      "compactEmbeds"
-    ],
-    "changed": []
   }
 }
