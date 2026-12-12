@@ -35,6 +35,9 @@
   import PersonaMenu from './PersonaMenu.svelte';
   import { personaSpaces } from './persona-spaces.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
+  import { PickerSwipe } from '../room/messages/picker-swipe.svelte.js';
+  import PersonaSwipeMenu from './PersonaSwipeMenu.svelte';
+  import type { SvelteComponent } from 'svelte';
 
   interface Props {
     roomId: string;
@@ -58,9 +61,31 @@
   });
   const roomList = useRoomList();
   const appLayout = new AppLayout();
-
   let desktop = $derived(appLayout.current);
+
+  let firstTouch = $state<Touch | undefined>(undefined);
   let open = $state(false);
+
+  let swipeMenu = $state.raw<SvelteComponent | undefined>();
+  let swipeMenuOpen = $state(false);
+  const pickerSwipe = new PickerSwipe({
+    enabled: () => true,
+    onSwipe: (arg, act) => {
+      if (act === 'activate') {
+        onBeforeOpen?.();
+        swipeMenuOpen = true;
+        scope = personas.scopeFor(preferences.personaSelectionScope, roomId, spaces);
+        void personas.load();
+      }
+      if (act === 'activatedrelease') {
+        swipeMenu?.onSwipeRelease();
+      }
+    },
+    onHover: (evt) => {
+      firstTouch = evt.touches.item(0) ?? undefined;
+    },
+  });
+
   let spaces = $derived(personaSpaces(roomList, roomId, page.params.spaceId));
   let hasSpace = $derived(spaces.target !== null);
 
@@ -120,6 +145,7 @@
 
   function remember(personaId: string | null, alternateAvatarId: string | null = null): void {
     open = false;
+    swipeMenuOpen = false;
     personas
       .remember(scope, roomId, spaces, personaId, alternateAvatarId)
       .catch((cause: unknown) => {
@@ -247,6 +273,7 @@
     aria-expanded={open}
     data-state={open ? 'open' : 'closed'}
     onclick={openSheet}
+    {@attach pickerSwipe.attach}
   >
     {@render buttonContent(active, activeAvatarUrl)}
   </IconButton>
@@ -264,6 +291,31 @@
       {hasSpace}
       variant="sheet"
       onScope={setScope}
+      onChoose={choose}
+      onAlternateAvatarChoose={alternateAvatarChoose}
+      {account}
+    />
+  </BottomSheet>
+  <BottomSheet
+    bind:open={swipeMenuOpen}
+    label={i18n.t('personas.pickerLabel')}
+    closeLabel={i18n.t('common.cancel')}
+    transparent={true}
+    onOpenChange={(open) => {
+      if (open) {
+        swipeMenuOpen = open;
+      } else {
+        swipeMenuOpen = open;
+        handleOpenChange(false);
+      }
+    }}
+  >
+    <PersonaSwipeMenu
+      bind:this={swipeMenu}
+      touchEvt={firstTouch}
+      personas={sortedPersonas}
+      {selected}
+      variant="sheet"
       onChoose={choose}
       onAlternateAvatarChoose={alternateAvatarChoose}
       {account}
