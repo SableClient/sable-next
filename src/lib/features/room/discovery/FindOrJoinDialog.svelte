@@ -229,17 +229,8 @@
         <Alert variant="critical" role="alert">{failed}</Alert>
       {/if}
 
-      <footer>
-        <Button
-          variant="ghost"
-          size="small"
-          onclick={() => {
-            void leaveTo(resolve('explore'));
-          }}
-        >
-          {i18n.t('findOrJoin.explore')}
-        </Button>
-        {#if room}
+      {#if room}
+        <footer>
           <Button
             variant="primary"
             loading={busy}
@@ -250,8 +241,8 @@
           >
             {actionLabel}
           </Button>
-        {/if}
-      </footer>
+        </footer>
+      {/if}
     </div>
   {/snippet}
 </ResponsiveDialog>
@@ -315,9 +306,6 @@
   }
 
   footer {
-    align-items: center;
-    display: flex;
-    gap: var(--space-200);
-    justify-content: space-between;
+    align-self: flex-end;
   }
 </style>
