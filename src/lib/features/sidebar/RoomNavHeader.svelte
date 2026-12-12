@@ -266,13 +266,15 @@
     color: inherit;
     cursor: pointer;
     display: inline-flex;
+    height: var(--avatar-size-small);
     justify-content: center;
     padding: 0;
+    width: var(--avatar-size-small);
   }
 
-  :global(.room-nav-badge svg) {
-    height: var(--icon-size-medium);
-    width: var(--icon-size-medium);
+  :global(.room-nav-badge > svg) {
+    height: var(--icon-size-large);
+    width: var(--icon-size-large);
   }
 
   :global(.room-nav-badge:focus-visible) {
@@ -314,5 +316,6 @@
     align-items: center;
     display: flex;
     height: var(--avatar-size-400);
+    overflow: visible;
   }
 </style>
