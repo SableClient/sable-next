@@ -141,11 +141,11 @@ test('signs out the selected devices in one batch', async () => {
 });
 
 test('the server devices dashboard is a plain external link, not an auth popup', async () => {
-  const url = 'https://id.example.org/account?action=org.matrix.devices_list';
-  await renderDevices([own, other1], url);
+  const accountUrl = 'https://id.example.org/account';
+  await renderDevices([own, other1], accountUrl);
 
   const dashboard = screen.getByRole('link', { name: 'Devices dashboard' });
-  expect(dashboard).toHaveAttribute('href', url);
+  expect(dashboard).toHaveAttribute('href', `${accountUrl}?action=org.matrix.devices_list`);
   expect(dashboard).toHaveAttribute('target', '_blank');
   dashboard.addEventListener(
     'click',
