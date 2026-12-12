@@ -466,7 +466,11 @@
     >
       {#snippet actions()}
         {#if accountManagementUrl}
-          <LinkButton href={accountManagementUrl} target="_blank" rel="noopener noreferrer">
+          <LinkButton
+            href="{accountManagementUrl}?action=org.matrix.devices_list"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             {i18n.t('settings.devicesDashboard')}
           </LinkButton>
         {/if}

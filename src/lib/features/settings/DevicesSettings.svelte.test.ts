@@ -141,7 +141,7 @@ test('signs out the selected devices in one batch', async () => {
 });
 
 test('the server devices dashboard is a plain external link, not an auth popup', async () => {
-  const url = 'https://id.example.org/account?action=org.matrix.sessions_list';
+  const url = 'https://id.example.org/account?action=org.matrix.devices_list';
   await renderDevices([own, other1], url);
 
   const dashboard = screen.getByRole('link', { name: 'Devices dashboard' });
