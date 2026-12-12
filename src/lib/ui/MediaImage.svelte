@@ -1064,13 +1064,15 @@
     }
   }
 
+  @container (height < 5.5rem) or (width < 6rem) {
+    .media-image-unavailable:has(:global(.retry-media)) > span {
+      display: none;
+    }
+  }
+
   @container (height < 5.5rem) {
     .media-image-unavailable {
       padding: var(--space-050);
-    }
-
-    .media-image-unavailable:has(:global(.retry-media)) > span {
-      display: none;
     }
 
     .media-image-unavailable :global(button.retry-media) {

@@ -8,6 +8,16 @@ import test from 'node:test';
 
 const builder = new URL('./build-wasm.mjs', import.meta.url);
 
+test('a missing wasm-bindgen CLI reports a PATH problem, not a version mismatch', () => {
+  const result = spawnSync(process.execPath, [builder.pathname], {
+    cwd: new URL('../../', import.meta.url),
+    env: { ...process.env, PATH: '' },
+    encoding: 'utf8',
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /wasm-bindgen not found on PATH/);
+});
+
 test(
   'bindgen locking stays fresh during child processes and releases on failure',
   { timeout: 20_000 },

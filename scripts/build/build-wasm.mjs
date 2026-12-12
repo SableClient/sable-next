@@ -65,10 +65,17 @@ async function targetDirectory() {
 
 const lockfile = readFileSync('Cargo.lock', 'utf8');
 const version = cargoPackageVersion(lockfile, 'wasm-bindgen');
-const cli = await capture('wasm-bindgen', ['--version']).catch(() => '');
+if (!version) throw new Error('Could not find wasm-bindgen in Cargo.lock');
+const cli = await capture('wasm-bindgen', ['--version']).catch((cause) => {
+  if (cause.code !== 'ENOENT') throw cause;
+  throw new Error(
+    `wasm-bindgen not found on PATH. Run the command with mise exec -- or install wasm-bindgen-cli ${version}.`,
+    { cause }
+  );
+});
 
-if (!version || cli.trim() !== `wasm-bindgen ${version}`) {
-  throw new Error(`wasm-bindgen-cli must match Cargo.lock's wasm-bindgen ${version ?? 'version'}`);
+if (cli.trim() !== `wasm-bindgen ${version}`) {
+  throw new Error(`Expected wasm-bindgen ${version} from Cargo.lock, found ${cli.trim()}`);
 }
 
 await run('cargo', cargoArgs, release ? await releaseEnvironment() : undefined);

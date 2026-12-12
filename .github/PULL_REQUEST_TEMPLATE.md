@@ -14,7 +14,7 @@ Fixes #
 
 ### Checklist
 
-- [ ] `mise run ci` and `pnpm test:e2e` pass locally
+- [ ] `mise run ci` and `mise exec -- pnpm test:e2e` pass locally
 - [ ] Tests cover the changed behavior
 - [ ] Documentation updated where it applies
 - [ ] Any change to storage, authentication, or native capabilities is explained above

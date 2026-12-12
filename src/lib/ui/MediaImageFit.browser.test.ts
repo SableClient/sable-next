@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
 vi.mock('#lib/core/context.js', async () => {
@@ -79,7 +80,7 @@ for (const zoom of [1, 1.5]) {
 
     test(`a failed image keeps its retry inside a ${size} box`, async () => {
       const box = await mountBox(width, height, true, zoom);
-      await expect.poll(() => box.querySelector('.retry-media')).not.toBeNull();
+      await expect.element(page.getByRole('button', { name: /Retry/ })).toBeVisible();
       expect(box.getBoundingClientRect().height).toBeCloseTo(height, 0);
       const cover = box.querySelector('.media-image-unavailable');
       if (!cover) throw new Error('missing unavailable cover');

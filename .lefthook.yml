@@ -1,3 +1,5 @@
+lefthook: mise exec -- lefthook
+
 pre-commit:
   parallel: true
   skip:
@@ -51,7 +53,7 @@ pre-commit:
       stage_fixed: true
 
     - name: typos
-      run: mise exec -- typos --force-exclude {staged_files}
+      run: typos --force-exclude {staged_files}
 
     - name: settings-changes
       glob:

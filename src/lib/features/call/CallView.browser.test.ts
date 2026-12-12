@@ -1,3 +1,4 @@
+import type { CDPSession } from '@vitest/browser-playwright';
 import { afterEach, expect, test, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
@@ -103,20 +104,19 @@ test.each([
   'waking the resting stage at %ix%i leaves stop watching clear of the status without firing hidden controls',
   async (width, height) => {
     await page.viewport(width, height);
-    const toggleMicrophone = vi.fn();
-    const container = await renderCall({
-      ...activeCall({
-        participants: [{ identity: 'bob', camera: track, microphone: track, screenShare: share }],
-        watchedScreenShareIds: [share.id],
-      }),
-      toggleMicrophone,
+    const session = activeCall({
+      participants: [{ identity: 'bob', camera: track, microphone: track, screenShare: share }],
+      watchedScreenShareIds: [share.id],
     });
+    const toggleMicrophone = vi.fn(() => Promise.resolve());
+    session.toggleMicrophone = toggleMicrophone;
+    const container = await renderCall(session);
     const stage = container.querySelector<HTMLElement>('.stage');
     const status = container.querySelector<HTMLElement>('.status');
     const stop = container.querySelector<HTMLElement>('.stop-watching button');
     if (!stage || !status || !stop) throw new Error('call not rendered');
     const mute = page.getByRole('button', { name: 'Mute microphone', exact: true });
-    const touch = cdp();
+    const touch: CDPSession = cdp();
 
     async function tapMute(): Promise<void> {
       const box = mute.element().getBoundingClientRect();

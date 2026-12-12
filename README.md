@@ -216,7 +216,8 @@ If your platform is not listed or you would like to download packages directly, 
 Clone the repository  
 `git clone https://git.sable.moe/SableClient/sable-next.git`
 
-Node, pnpm, Rust, and other tooling are managed by [mise](https://mise.jdx.dev). After [installing it on your system](https://mise.jdx.dev/installing-mise.html), enter the directory and run the following commands to set up the project:
+[mise](https://mise.jdx.dev) manages Node, pnpm, and Rust. The WASM build also
+needs `clang` and `llvm-ar` on your `PATH`. After [installing mise](https://mise.jdx.dev/installing-mise.html), run:
 
 ```bash
 mise install
@@ -228,15 +229,15 @@ mise run dev      # SvelteKit on http://localhost:3000
 another terminal, run `mise run wasm:watch`; Vite reloads after each regenerated
 bundle. Production builds generate the optimised WASM bundle automatically.
 
-`pnpm test:e2e` generates its WASM bundle in `src/generated/wasm-e2e/`, so it
-can run while the development server is using `src/generated/wasm/`.
+`mise exec -- pnpm test:e2e` builds WASM in `src/generated/wasm-e2e/`, so you
+can leave the dev server running.
 
 Run `mise tasks` for the full list.
 
 ## Building without mise
 
 Put Node, pnpm, Rust (with the `wasm32-unknown-unknown` target),
-`wasm-bindgen-cli` (the version in `Cargo.lock`), and binaryen
+`wasm-bindgen-cli` (the version in `Cargo.lock`), `clang`, `llvm-ar`, and binaryen
 on your `PATH`, then run `pnpm install` and `pnpm build`.
 
 ## Self-hosting

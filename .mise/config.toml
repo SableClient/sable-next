@@ -31,7 +31,14 @@ node = "26.14.0"
 [tasks.setup]
 description = "Install mise tools and pnpm dependencies (pnpm installs the git hooks)"
 run = ["mise install", "pnpm install"]
-sources = ['.mise/config.toml', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml']
+sources = [
+  '.mise/config.toml',
+  '.lefthook.yml',
+  'scripts/dev/install-git-hooks.mjs',
+  'package.json',
+  'pnpm-lock.yaml',
+  'pnpm-workspace.yaml',
+]
 outputs = ['node_modules/.pnpm/lock.yaml']
 
 [tasks.knope]

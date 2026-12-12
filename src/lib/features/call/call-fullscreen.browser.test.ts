@@ -94,6 +94,7 @@ test('both fullscreen controls resize native video', async () => {
   }
   expect(request).not.toHaveBeenCalled();
 
+  await page.elementLocator(tile).hover();
   await page.elementLocator(top).getByRole('button', { name: 'Full screen', exact: true }).click();
   await page.elementLocator(tile).hover();
   await page.elementLocator(tile).getByRole('button', { name: 'Full screen', exact: true }).click();
