@@ -15,6 +15,8 @@
   import { memberName } from '../members/members.js';
   import type { MessageCallbacks } from './message-action-controller.svelte.js';
 
+  const TAB_GRAPHEMES = 20;
+
   interface Props {
     open?: boolean;
     reactions: readonly ReactionGroup[];
@@ -118,7 +120,14 @@
         emoticon
       />
     {:else}
-      <em>{reactionText(reaction.key)}</em>
+      <em>{reactionText(reaction.key, TAB_GRAPHEMES)}</em>
+    {/if}
+  {/snippet}
+  {#snippet tabDetail(reaction)}
+    {#if !isCustomReaction(reaction.key) && reactionText(reaction.key, TAB_GRAPHEMES) !== reaction.key}
+      {#key reaction.key}
+        <p class="reaction-text" dir="auto">{reaction.key}</p>
+      {/key}
     {/if}
   {/snippet}
   {#snippet memberAction(reaction, sender)}
@@ -158,6 +167,18 @@
 </TabbedMemberListDialog>
 
 <style>
+  .reaction-text {
+    background: var(--surface-var-container);
+    border-radius: var(--radius-inner);
+    margin: 0;
+    max-height: min(12rem, 30dvh);
+    overflow: auto;
+    overflow-wrap: anywhere;
+    padding: var(--space-300);
+    user-select: text;
+    white-space: pre-wrap;
+  }
+
   :global(.member-list-dialog .reaction-delete) {
     color: var(--crit-main);
     flex-shrink: 0;

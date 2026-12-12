@@ -19,6 +19,7 @@
     active?: string;
     onMemberProfile?: (userId: string, anchor: HTMLElement) => void;
     tab: Snippet<[T]>;
+    tabDetail?: Snippet<[T]>;
     memberAction?: Snippet<[T, string]>;
   }
 
@@ -32,6 +33,7 @@
     active = $bindable(),
     onMemberProfile,
     tab,
+    tabDetail,
     memberAction,
   }: Props = $props();
   let selected = $derived<T | undefined>(tabs.find((item) => tabKey(item) === active) ?? tabs[0]);
@@ -59,6 +61,7 @@
         {/each}
       </div>
       {#if selected !== undefined}
+        {@render tabDetail?.(selected)}
         <ul>
           {#each userIds(selected) as userId (userId)}
             <li>

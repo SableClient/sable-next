@@ -12,14 +12,12 @@ export function isCustomReaction(key: string): boolean {
   return key.startsWith('mxc://');
 }
 
-const MAX_REACTION_GRAPHEMES = 64;
-
-export function reactionText(key: string): string {
-  if (key.length <= MAX_REACTION_GRAPHEMES) return key;
+export function reactionText(key: string, maxGraphemes = 64): string {
+  if (key.length <= maxGraphemes) return key;
   let out = '';
   let count = 0;
   for (const { segment } of graphemes.segment(key)) {
-    if (count === MAX_REACTION_GRAPHEMES) return `${out}…`;
+    if (count === maxGraphemes) return `${out}…`;
     out += segment;
     count += 1;
   }

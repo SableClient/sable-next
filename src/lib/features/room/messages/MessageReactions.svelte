@@ -29,6 +29,7 @@
     loadReactionShortcodes,
     reactionEmoteLabel,
     reactionShortcode,
+    reactionText,
   } from './reaction-emote-label.js';
 
   interface Props {
@@ -194,9 +195,10 @@
       </button>
     {/snippet}
     {@const emojiShortcode = isCustomReaction(reaction.key) ? null : shortcodeFor(reaction.key)}
+    {@const tooltipLabel = isCustomReaction(reaction.key) ? label : reactionText(reaction.key, 256)}
     {@const summary = reactionSummary(
       reaction.senders,
-      emojiShortcode ? `:${emojiShortcode}:` : label,
+      emojiShortcode ? `:${emojiShortcode}:` : tooltipLabel,
       members,
       i18n.t
     )}
