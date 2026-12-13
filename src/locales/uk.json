@@ -314,7 +314,8 @@
     "settingsJoinRuleKnockRestrictedHint": "Учасники простору можуть приєднатися. Інші можуть подати запит.",
     "directoryAddServer": "",
     "directoryAddServerLabel": "",
-    "directoryRemoveServer": ""
+    "directoryRemoveServer": "",
+    "createKindCalendarHint": ""
   },
   "inbox": {
     "inviteEncrypted": "Зашифроване",
@@ -460,7 +461,8 @@
     "noRoomsMatch": "Для цього пошукового запиту кімнати не знайдені.",
     "readReceipts": "Підтвердження прочитання",
     "system": "Системна",
-    "sortManual": ""
+    "sortManual": "",
+    "stateEventRejected": ""
   },
   "nav": {
     "newChat": "Новий чат",
@@ -525,7 +527,11 @@
     "banner": "Банер",
     "unverifiedBannerBody": "",
     "recoveryIncompleteTitle": "",
-    "recoveryIncompleteBody": ""
+    "recoveryIncompleteBody": "",
+    "unverifiedOthersBody": "",
+    "appIcons": {
+      "primary": ""
+    }
   },
   "auth": {
     "banner": "Банер"
