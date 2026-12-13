@@ -315,8 +315,6 @@
     "permName": "Name ändern",
     "permFounders": "Gründer",
     "inviteSent": "{{user}} wurde eingeladen.",
-    "inviteConvertBody": "Dies ist eine Direktnachricht. Wenn jemand eingeladen wird, wird daraus eine Gruppe. Das kann nicht rückgängig gemacht werden.",
-    "inviteConvertConfirm": "Umwandeln und einladen",
     "jumpBody": "Öffnet den Raum bei der ersten Nachricht an diesem Zeitpunkt.",
     "jumpLastWeek": "Vor einer Woche",
     "jumpSubmit": "Springen",
