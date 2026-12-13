@@ -59,9 +59,9 @@ tracing = { version = "0.1", features = ["release_max_level_debug"] }
 url = "2"
 thiserror = "2"
 parking_lot = "0.13"
-specta = { version = "=2.0.0-rc.28", features = ["derive"] }
-specta-serde = "=0.0.15"
-specta-typescript = "=0.0.15"
+specta = { version = "=2.0.0-rc.29", features = ["derive"] }
+specta-serde = "=0.0.16"
+specta-typescript = "=0.0.16"
 comrak = { version = "1.1", default-features = false }
 regex-lite = "0.1"
 unicode-segmentation = "1.13"
