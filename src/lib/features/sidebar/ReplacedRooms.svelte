@@ -166,7 +166,7 @@
     font-size: var(--font-size-label);
     font-weight: var(--font-weight-500);
     gap: var(--space-200);
-    height: var(--control-height-medium);
+    height: var(--control-height-small);
     opacity: var(--opacity-p300);
     padding: 0 var(--space-200);
     text-align: start;
@@ -222,7 +222,6 @@
 
   ul {
     display: grid;
-    gap: var(--space-100);
     list-style: none;
     margin: var(--space-100) 0 0;
     padding: 0;
@@ -233,7 +232,7 @@
     border-radius: var(--radius);
     display: flex;
     gap: var(--space-200);
-    min-height: var(--control-height-medium);
+    min-height: 2.25rem;
     min-width: 0;
     padding: 0 var(--space-100) 0 var(--space-200);
   }
