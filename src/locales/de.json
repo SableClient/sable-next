@@ -2089,7 +2089,27 @@
     "developerLogsSearch": "Nachrichten suchen",
     "developerLogsShowing": "{{shown}} von {{total}} Einträgen werden angezeigt",
     "developerLogsOff": "Debug-Protokollierung ist deaktiviert. Aktiviere es, um die Aufnahme zu beginnen.",
-    "developerLogsStatus": ""
+    "developerLogsStatus": "Interne Debug-Protokollierung",
+    "developerLogLevels": {
+      "all": "Alle Level",
+      "debug": "Debug",
+      "info": "Info",
+      "warn": "Warnung",
+      "error": "Fehler"
+    },
+    "developerLogCategories": {
+      "all": "Alle Kategorien",
+      "sync": "Synchronisierung",
+      "network": "Netzwerk",
+      "notification": "Benachrichtigungen",
+      "message": "Nachrichten",
+      "media": "Medien",
+      "call": "Anrufe",
+      "ui": "Oberfläche",
+      "timeline": "Nachrichtenverlauf",
+      "error": "Fehler",
+      "general": "Allgemein"
+    }
   },
   "qrLogin": {
     "scanCode": "QR-Code scannen",
