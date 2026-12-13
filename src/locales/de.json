@@ -702,7 +702,7 @@
     "moderationUnwatchConfirmHint": "Falls die Liste einen Bann zurücknimmt, wird jeder davon Betroffene entbannt.",
     "moderationShortcode": "Kurzname",
     "moderationShortcodePlaceholder": "Spam",
-    "moderationWatch": "Liste befolgen",
+    "moderationWatch": "Liste folgen",
     "moderationFlag": {
       "dont_apply": "Banne anwenden",
       "dont_apply_acl": "Server-Banne anwenden",
@@ -1982,7 +1982,7 @@
     "developerPushHistoryFilter": "Nach Ergebnis filtern",
     "developerSearchDisk": "Speicher",
     "developerSearchPhaseYielding": "Für den Nachrichtenverlauf pausiert",
-    "developerSearchRunning": "Indexierung läuft für",
+    "developerSearchRunning": "Indizierung läuft für",
     "developerSearchRate": "Indizierungsrate",
     "developerSearchTitle": "Suchindex",
     "developerTitle": "Entwickler",
