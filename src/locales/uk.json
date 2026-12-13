@@ -312,10 +312,10 @@
     "createJoinRuleKnockRestricted": "Учасники простору; інші можуть подати запит",
     "createJoinRuleKnockRestrictedHint": "Будь-хто з простору {{space}} може приєднатися; інші можуть подати запит.",
     "settingsJoinRuleKnockRestrictedHint": "Учасники простору можуть приєднатися. Інші можуть подати запит.",
-    "directoryAddServer": "",
-    "directoryAddServerLabel": "",
-    "directoryRemoveServer": "",
-    "createKindCalendarHint": ""
+    "directoryAddServer": "Додати сервер",
+    "directoryAddServerLabel": "Ім'я серверу",
+    "directoryRemoveServer": "видалити {{server}}",
+    "createKindCalendarHint": "Спільний календар подій, на які можна відповідати."
   },
   "inbox": {
     "inviteEncrypted": "Зашифрована",
@@ -377,7 +377,11 @@
     "noPreview": "Повідомлення",
     "invitesEmpty": "Немає запрошень, що очікують відповіді.",
     "inviteOptions": "Додаткові дії для {{room}}",
-    "markAllRead": ""
+    "markAllRead": "Позначити все як прочитане",
+    "unlistedNotifications_one": "{{count, number}} непрочитане сповіщення",
+    "unlistedNotifications_other": "{{count, number}} unread notifications",
+    "unlistedNotifications_few": "{{count, number}} непрочитаних сповіщення",
+    "unlistedNotifications_many": "{{count, number}} непрочитаних сповіщень"
   },
   "common": {
     "decline": "Відхилити",
@@ -437,7 +441,7 @@
     "unsavedChangesNotice": "Ви маєте не збережені зміни.",
     "createSpace": "Створити простір",
     "developerTools": "Інструменти розробника",
-    "homeserverUnavailable": "Сервер тимчасово недоступний. Спробуйте ще раз.",
+    "homeserverUnavailable": "Сервер тимчасово недоступній. Спробуйте ще раз.",
     "roomJoinFailed": "Не вдалося приєднатися до кімнати.",
     "mapLoadFailed": "Не вдалося завантажити мапу.",
     "dark": "Темна",
@@ -447,13 +451,13 @@
     "import": "Імпортувати",
     "join": "Приєднатися",
     "jumpToMessage": "Перейти до повідомлення",
-    "confirmIrreversible": "Я розумію, що цю дію неможливо скасувати",
+    "confirmIrreversible": "Я розумію що це не можливо відмінити",
     "light": "Світла",
     "loadMore": "Завантажити ще",
     "askToJoin": "Надіслати запит на приєднання",
     "changeAvatar": "Змінити аватар",
     "changeBanner": "Змінити банер",
-    "pronounsPlaceholder": "вони/їх, ua:вона/її",
+    "pronounsPlaceholder": "укр:вони/їх, укр:вона/її",
     "removeAvatar": "Прибрати аватар",
     "removeBanner": "Прибрати банер",
     "statusPlaceholder": "Чим займаєтеся?",
@@ -461,8 +465,8 @@
     "noRoomsMatch": "Для цього пошукового запиту кімнати не знайдені.",
     "readReceipts": "Підтвердження прочитання",
     "system": "Системна",
-    "sortManual": "",
-    "stateEventRejected": ""
+    "sortManual": "Інструкції",
+    "stateEventRejected": "Подія стану була відхилена."
   },
   "nav": {
     "newChat": "Новий чат",
@@ -518,8 +522,16 @@
     "accountSignInAgain": "Увійти знову",
     "resizeRooms": "Змінити розмір списку кімнат",
     "mobilePanelInstructions": "Проведіть праворуч, щоб показати список кімнат, або ліворуч, щоб показати розмову. Перемикайте панелі клавішами зі стрілками ліворуч і праворуч.",
-    "alerts": "",
-    "noAlerts": ""
+    "alerts": "Сповіщення",
+    "noAlerts": "Сповіщень немає",
+    "unreadMentions_one": "{{count, number}} згадка",
+    "unreadMentions_other": "{{count, number}} mentions",
+    "unreadMentions_few": "{{count, number}} згадкі",
+    "unreadMentions_many": "{{count, number}} згадок",
+    "unreadMessages_one": "{{count, number}} непрочитане повідомлення",
+    "unreadMessages_other": "{{count, number}} unread messages",
+    "unreadMessages_few": "{{count, number}} непрочитані повідомлення",
+    "unreadMessages_many": "{{count, number}} непрочитаних повідомлень"
   },
   "settings": {
     "saveBanner": "Завантажити банер",
