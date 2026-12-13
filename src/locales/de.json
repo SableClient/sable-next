@@ -1508,7 +1508,11 @@
     "threadDismissSidebar": "",
     "threadRestoreSidebar": "",
     "threadDismissFailed": "",
-    "linkDestination": ""
+    "linkDestination": "",
+    "mediaUnavailable": "",
+    "powerTagDerived": "",
+    "powerTagTeam": "",
+    "liveLocationUpdated": ""
   },
   "shortcuts": {
     "paletteEmpty": "Keine Räume für diese Suche gefunden.",
