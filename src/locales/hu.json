@@ -2653,10 +2653,6 @@
         "description": "GIF keresése és küldése",
         "usage": "/gif [keresés]"
       },
-      "bugreport": {
-        "description": "A hibajelentő űrlap megnyitása",
-        "usage": "/bugreport"
-      },
       "hug": {
         "description": "Ölelés küldése",
         "usage": "/hug [@felhasznalo:szerver]"

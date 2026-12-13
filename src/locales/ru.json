@@ -2528,9 +2528,6 @@
         "description": "Найти и отправить GIF",
         "usage": "/gif [запрос]"
       },
-      "bugreport": {
-        "description": "Открыть форму сообщения об ошибке"
-      },
       "hug": {
         "usage": "/hug [@пользователь:сервер]",
         "description": "Обнять"

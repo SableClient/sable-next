@@ -1791,10 +1791,6 @@
         "description": "Rechercher et envoyer un GIF",
         "usage": "/gif [recherche]"
       },
-      "bugreport": {
-        "description": "Ouvrir le formulaire de signalement de bogue",
-        "usage": "/bugreport"
-      },
       "hug": {
         "description": "Envoyer un câlin",
         "usage": "/hug [@utilisateur:serveur]"

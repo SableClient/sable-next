@@ -2012,10 +2012,6 @@
         "description": "Caută și trimite un GIF",
         "usage": "/gif [caută]"
       },
-      "bugreport": {
-        "description": "Deschide formularul de trimitere de erori",
-        "usage": "/bugreport"
-      },
       "hug": {
         "description": "Îmbrațișează pe cineva",
         "usage": "/hug [@cineva:server]"

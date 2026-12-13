@@ -2860,10 +2860,6 @@
         "description": "搜索并发送 GIF",
         "usage": "/gif [搜索]"
       },
-      "bugreport": {
-        "usage": "/bugreport",
-        "description": "打开缺陷报告表单"
-      },
       "poke": {
         "usage": "/poke [@user:server]",
         "description": "发送一个戳"
