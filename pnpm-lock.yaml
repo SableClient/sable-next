@@ -396,8 +396,8 @@ importers:
         specifier: ^7.8.5
         version: 7.8.6
       tauri-plugin-android-fs-api:
-        specifier: 30.2.0
-        version: 30.2.0
+        specifier: 31.0.1
+        version: 31.0.1
       uint8array-extras:
         specifier: 1.6.0
         version: 1.6.0
@@ -6044,8 +6044,8 @@ packages:
     resolution: {integrity: sha512-lkukzdoGngZHJZXxW4S/E4Fp9ghTDlyZXrQGRNoJ/LXvDKcXUTq2sg5yQe74po7Voea6n/IN09+wE/QvJMiifA==}
     engines: {node: '>=18'}
 
-  tauri-plugin-android-fs-api@30.2.0:
-    resolution: {integrity: sha512-TV44CpJzYbLbHx1UySp0Fvq9so4o1EMQj8E4GnKVkigOpAui46/aNiBbzXmPiwuzdH6fhKs4ew1vTqDZAKzR4g==}
+  tauri-plugin-android-fs-api@31.0.1:
+    resolution: {integrity: sha512-3UQDcpQnLAaLcGAKmLjYaqZz/bxI2JtmVUXmllypCPUXj/WkR6sRTZ9FtbTMXisA0lHRgCpGm19CePON1zBAIQ==}
 
   teex@1.0.1:
     resolution: {integrity: sha512-eYE6iEI62Ni1H8oIa7KlDU6uQBtqr4Eajni3wX7rpfXD8ysFx8z0+dri+KWEPWpBsxXfxu58x/0jvTVT1ekOSg==}
@@ -11823,7 +11823,7 @@ snapshots:
       minizlib: 3.1.0
       yallist: 5.0.0
 
-  tauri-plugin-android-fs-api@30.2.0:
+  tauri-plugin-android-fs-api@31.0.1:
     dependencies:
       '@tauri-apps/api': 2.13.0
       create-web-stream: 1.1.3
