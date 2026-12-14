@@ -43,17 +43,16 @@ export class PickerSwipe {
     };
 
     const move = (event: TouchEvent): void => {
-      if (!this.#gesture) return;
-
       // Keeps the UI from reading a delayed drag as a swipe back.
       event.stopPropagation();
+
+      if (!this.#gesture) return;
 
       const update = updateSwipeGesture(this.#gesture, event);
       if (!update) {
         this.#release(false);
         return;
       }
-      if (update.mode !== 'vertical') return;
 
       const towardStart = -inlineSign() * update.distanceY;
 
