@@ -1770,7 +1770,7 @@ describe('rich formatting shortcuts', () => {
     const onSpoilerRequest = vi.fn();
     const editor = openWith({ onSpoilerRequest });
 
-    press(editor, 'h', { mod: true });
+    press(editor, 'l', { mod: true });
 
     expect(onSpoilerRequest).toHaveBeenCalledOnce();
   });
@@ -1797,7 +1797,7 @@ test('markdown spoiler shortcut inserts syntax without requesting a reason', () 
   const target = view(editor);
   target.dispatch(target.state.tr.setSelection(new AllSelection(target.state.doc)));
 
-  press(editor, 'h', { mod: true });
+  press(editor, 'l', { mod: true });
 
   expect(editor.text()).toBe('||secret||');
   expect(onSpoilerRequest).not.toHaveBeenCalled();
@@ -1824,7 +1824,7 @@ test('source spoiler shortcut inserts syntax without requesting a reason', () =>
   const target = view(editor);
   target.dispatch(target.state.tr.setSelection(new AllSelection(target.state.doc)));
 
-  press(editor, 'h', { mod: true });
+  press(editor, 'l', { mod: true });
 
   expect(editor.text()).toBe('||secret||');
   expect(onSpoilerRequest).not.toHaveBeenCalled();

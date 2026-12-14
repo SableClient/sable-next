@@ -350,7 +350,7 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
     id: 'composer.spoiler',
     labelKey: 'composer.spoiler',
     category: 'composer',
-    binding: 'mod+h',
+    binding: 'mod+l',
     allowInEditable: true,
   },
   {
