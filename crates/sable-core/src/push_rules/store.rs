@@ -6,12 +6,54 @@ use matrix_sdk::ruma::api::client::push::{
     delete_pushrule, set_pushrule, set_pushrule_actions, set_pushrule_enabled,
 };
 use matrix_sdk::ruma::api::error::ErrorKind;
-use matrix_sdk::ruma::events::push_rules::PushRulesEvent;
+use matrix_sdk::ruma::events::GlobalAccountDataEventType;
+use matrix_sdk::ruma::events::push_rules::{PushRulesEvent, PushRulesEventContent};
 use matrix_sdk::ruma::push::{Action, NewPushRule, RuleKind, Ruleset};
+use matrix_sdk::ruma::serde::Raw;
 use tokio::sync::broadcast;
 
 use super::pushes_every_encrypted_event;
 use crate::errors::{CoreError, ReportExt};
+
+const FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+
+async fn stored_ruleset(client: &Client) -> Option<Ruleset> {
+    let account = client.account();
+    let raw: Raw<PushRulesEventContent> = match account.account_data().await {
+        Ok(Some(raw)) => raw,
+        _ => tokio::time::timeout(
+            FETCH_TIMEOUT,
+            account.fetch_account_data(GlobalAccountDataEventType::PushRules),
+        )
+        .await
+        .ok()?
+        .ok()??
+        .cast_unchecked(),
+    };
+    lenient_ruleset(raw.deserialize_as_unchecked().ok()?)
+}
+
+pub(super) fn lenient_ruleset(mut content: serde_json::Value) -> Option<Ruleset> {
+    let conditions = content
+        .get_mut("global")?
+        .as_object_mut()?
+        .values_mut()
+        .filter_map(serde_json::Value::as_array_mut)
+        .flatten()
+        .filter_map(|rule| rule.get_mut("conditions")?.as_array_mut())
+        .flatten()
+        .filter_map(serde_json::Value::as_object_mut);
+    for condition in conditions {
+        if condition.get("kind").and_then(serde_json::Value::as_str) == Some("event_match") {
+            condition
+                .entry("pattern")
+                .or_insert_with(|| serde_json::Value::String(String::new()));
+        }
+    }
+    serde_json::from_value::<PushRulesEventContent>(content)
+        .ok()
+        .map(|parsed| parsed.global)
+}
 
 pub struct PushRules {
     client: Client,
@@ -29,21 +71,29 @@ impl PushRules {
         )
     )]
     pub async fn load(client: &Client) -> Arc<Self> {
-        let initial = client
-            .account()
-            .push_rules()
-            .await
-            .unwrap_or_else(|_| Ruleset::new());
+        let initial = stored_ruleset(client).await.unwrap_or_else(|| {
+            client
+                .user_id()
+                .map_or_else(Ruleset::new, Ruleset::server_default)
+        });
         let rules = Arc::new(parking_lot::RwLock::new(initial));
         let changes = broadcast::Sender::new(16);
         let handle = client.add_event_handler({
             let rules = rules.clone();
             let changes = changes.clone();
-            move |event: PushRulesEvent| {
+            move |event: Raw<PushRulesEvent>| {
                 let rules = rules.clone();
                 let changes = changes.clone();
                 async move {
-                    *rules.write() = event.content.global;
+                    let Some(global) = event
+                        .get_field::<serde_json::Value>("content")
+                        .ok()
+                        .flatten()
+                        .and_then(lenient_ruleset)
+                    else {
+                        return;
+                    };
+                    *rules.write() = global;
                     let _ = changes.send(());
                 }
             }

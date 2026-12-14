@@ -1169,3 +1169,31 @@ async fn a_room_set_to_all_messages_rings_for_messages_and_not_for_bridge_or_roo
         assert_eq!(super::notifies(actions), rings, "{event_type}");
     }
 }
+
+#[test]
+fn a_ruleset_with_a_patternless_event_match_keeps_its_keywords() {
+    let content = json!({
+        "global": {
+            "override": [{
+                "rule_id": ".m.rule.tombstone",
+                "default": true,
+                "enabled": true,
+                "conditions": [
+                    {"kind": "event_match", "key": "type", "pattern": "m.room.tombstone"},
+                    {"kind": "event_match", "key": "state_key"}
+                ],
+                "actions": ["notify"]
+            }],
+            "content": [{
+                "rule_id": "flann",
+                "default": false,
+                "enabled": true,
+                "pattern": "flann",
+                "actions": ["notify"]
+            }]
+        }
+    });
+    let rules = super::store::lenient_ruleset(content).unwrap();
+    assert!(rules.content.get("flann").is_some());
+    assert!(rules.override_.get(".m.rule.tombstone").is_some());
+}
