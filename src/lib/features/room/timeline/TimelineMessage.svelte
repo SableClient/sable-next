@@ -1275,7 +1275,7 @@
   }
 
   .message.layout-bubble .content-bubble,
-  .message.layout-bubble :global(.formatted-body) {
+  .message.layout-bubble :global(.formatted-body:not(.emote > *)) {
     background: var(--surface-var-container);
     border: var(--border-width) solid transparent;
     border-radius: var(--radius);
@@ -1299,7 +1299,7 @@
   }
 
   .message.layout-bubble.own .content-bubble,
-  .message.layout-bubble.own :global(.formatted-body) {
+  .message.layout-bubble.own :global(.formatted-body:not(.emote > *)) {
     background: var(--primary-container);
     color: var(--primary-on-container);
   }
@@ -1355,7 +1355,7 @@
     display: inline-block;
   }
 
-  .message.layout-bubble .has-receipts :global(.formatted-body),
+  .message.layout-bubble .has-receipts:not(.emote) :global(.formatted-body),
   .message.layout-bubble .has-edited :global(.formatted-body) {
     unicode-bidi: plaintext;
   }

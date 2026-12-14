@@ -118,7 +118,7 @@ function replyToAlice(id: string, sender: string, senderName: string): TimelineI
 
 function mountItem(
   item: TimelineItemView,
-  layout: 'modern' | 'compact' = 'modern',
+  layout: 'modern' | 'compact' | 'bubble' = 'modern',
   extra: Record<string, unknown> = {}
 ) {
   core.userProfile.mockImplementation((userId: string) =>
@@ -465,6 +465,19 @@ for (const [name, width] of [
     expect(gallery.y).toBeGreaterThanOrEqual(label.y + label.height);
   });
 }
+
+test('an emote in the bubble layout has no bubble around its text', async () => {
+  const emote = message('bubble-emote', '@alice:example.test', 'Alice');
+  if (emote.content.kind !== 'message') throw new Error('expected a message');
+  emote.content = { ...emote.content, msgtype: 'emote', html: 'waves' };
+  await mountItem(emote, 'bubble');
+
+  const body = document.querySelector('.emote .formatted-body');
+  if (!body) throw new Error('the emote body is not rendered');
+  const style = getComputedStyle(body);
+  expect(style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+  expect(style.display).toBe('inline');
+});
 
 test('an edited message keeps its marker on the body line', async () => {
   await page.viewport(1280, 900);
