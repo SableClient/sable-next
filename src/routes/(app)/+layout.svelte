@@ -40,6 +40,7 @@
     backToRoomList,
     contextSearchPath,
     createRoomPath,
+    revealRoomListOnBack,
     trackRouteFocus,
   } from '#lib/features/room/room-navigation.js';
   import { MESSAGE_SEARCH_FIELD_ID } from '#lib/features/search/message-search.svelte.js';
@@ -531,6 +532,7 @@
       pathname: () => page.url.pathname,
       homePath: resolve('/(app)/rooms'),
       goHome: () => void goto(resolve('/(app)/rooms'), { replace: true }),
+      goUp: revealRoomListOnBack,
     })
   );
 

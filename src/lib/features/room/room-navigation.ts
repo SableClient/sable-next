@@ -1,5 +1,5 @@
 import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
-import { afterOverlayPops } from '#lib/platform/overlay-back.svelte.js';
+import { afterOverlayPops, overlayBackDepth } from '#lib/platform/overlay-back.svelte.js';
 import { supportsKeyboardShortcuts } from '#lib/platform/os.js';
 import { resolve } from '$app/paths';
 import { page } from '$app/state';
@@ -54,6 +54,17 @@ export function backToRoomList(): void {
     return;
   }
   setMobileDrawerOpen(true);
+}
+
+export function revealRoomListOnBack(): boolean {
+  const revealable =
+    !matchesAppLayout() &&
+    ROOM_PATH.test(page.url.pathname) &&
+    overlayBackDepth(page.state) === 0 &&
+    !page.state.settings &&
+    page.state.mobileDrawer !== 'open';
+  if (revealable) setMobileDrawerOpen(true);
+  return revealable;
 }
 
 export function setMobileDrawerOpen(open: boolean): void {

@@ -25,6 +25,7 @@ export function installAndroidBack(options: {
   pathname: () => string;
   homePath: string;
   goHome: () => void;
+  goUp?: () => boolean;
 }): () => void {
   if (!isAndroid()) return () => {};
 
@@ -34,7 +35,7 @@ export function installAndroidBack(options: {
       options.pathname(),
       options.homePath
     );
-    if (action === 'back') history.back();
+    if (action === 'back' && !options.goUp?.()) history.back();
     if (action === 'home') options.goHome();
     return action !== 'exit';
   };
