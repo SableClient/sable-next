@@ -17,11 +17,14 @@
   import { nameColorOnDark, nameColorOnLight } from '#lib/ui/primitives/readable-color.js';
 
   import '#lib/features/room/members/sender-identity.css';
+    import { hover } from '@testing-library/user-event/dist/cjs/setup/directApi.js';
+    import { onMount } from 'svelte';
+    import { CaretUpIcon, CaretDownIcon } from 'phosphor-svelte';
 
   type SwipeButtonVariants = {
     type: 'persona';
     personaId: string | null;
-  };
+  } | { type: 'scrollUp' } | { type: 'scrollDown' };
 
   interface Props {
     personas: readonly PersonaView[];
@@ -53,7 +56,7 @@
       : i18n.t('personas.pickerOffGlobal')
   );
   const query = $state('');
-  let grid = $derived(preferences.personaGrid && !query);
+  let grid = true;
   let alternateAvatarAvailable = $derived(
     selected !== null &&
       (personas.find((persona) => persona.id === selected.persona_id)?.alternate_avatars ?? [])
@@ -67,6 +70,28 @@
   );
 
   let menuEl = $state.raw<HTMLDivElement | undefined>(undefined);
+  let scrollEl = $state.raw<HTMLUListElement | undefined>(undefined);
+  let scrollEnd = $state.raw<HTMLDivElement | undefined>(undefined);
+
+  let scrollTop = $state<number>(0);
+  let scrollPosition = $state<'bottom' | 'top' | number | null>('bottom');
+
+  $effect(() => {
+    if (!scrollEl) {scrollPosition = null; return;}
+
+    if (Math.abs(scrollEl.scrollHeight - scrollEl.clientHeight + scrollTop) <= 5) {
+      scrollPosition = 'top';
+    } else if (Math.abs(scrollTop) < 1.0) {
+      scrollPosition = 'bottom';
+    } else {
+      scrollPosition = scrollTop;
+    }
+    scrollEl
+scrollPosition === 'bottom' ? 'top' : 'bottom'  })
+
+  $effect(() => {
+    scrollEnd?.scrollIntoView({ behavior: "instant", block: "end" });
+  })
 
   const getButtons = (element: Element) => {
     const el = element as HTMLElement;
@@ -77,10 +102,35 @@
     if (el.dataset.swipeButtonVariant === 'persona') {
       return { type: 'persona', personaId: el.dataset.personaId ?? null };
     }
+    else if (el.dataset.swipeButtonVariant === 'scrollUp') {
+      return { type: 'scrollUp' };
+    }
+    else if (el.dataset.swipeButtonVariant === 'scrollDown') {
+      return { type: 'scrollDown' };
+    }
     return null;
   }
 
   let hoveredSwipeButton = $state<SwipeButtonVariants | null>(null);
+
+  let interval = null;
+  let dwellTime = 0;
+
+  onMount(() => {
+    interval = setInterval(() => {
+      if (hoveredSwipeButton?.type !== 'scrollUp' && hoveredSwipeButton?.type !== 'scrollDown') {
+        dwellTime = 0;
+        return;
+      }
+      dwellTime++;
+      scrollTop = scrollEl?.scrollTop ?? 0;
+
+      const direction = hoveredSwipeButton.type === 'scrollUp' ? -1.0 : 1.0;
+
+      scrollEl?.scrollBy({top: direction * (10 + (2.0 * Math.min(dwellTime, 1000))), behavior: "smooth"})
+    }, 100)
+
+  })
 
   $effect(() => {
     if (touchEvt) {
@@ -99,49 +149,21 @@
         onCancel();
       }
 
-      if (hoveredSwipeButton !== null && hoveredSwipeButton?.type === 'persona') {
+      if (hoveredSwipeButton === null) {
+        return;
+      }
+
+      if (hoveredSwipeButton.type === 'persona') {
+        const pid = hoveredSwipeButton.personaId;
         onChoose(
-          hoveredSwipeButton.personaId
-            ? (personas.find((p) => p.id === hoveredSwipeButton?.personaId) ?? null)
+          pid
+            ? (personas.find((p) => p.id === pid) ?? null)
             : null
         );
       }
     }
   };
 </script>
-
-{#snippet listItem(persona: PersonaView | null)}
-  <li>
-    <button
-      type="button"
-      class="persona-option"
-      onclick={() => {
-        onChoose(persona);
-      }}
-    >
-      {#if persona}
-        {@const light = persona.color_on_light ?? persona.color_on_dark}
-        {@const dark = persona.color_on_dark ?? persona.color_on_light}
-        <Avatar id={persona.id} src={persona.avatar_url} name={persona.display_name} size="small" />
-        <span
-          class={['persona-option-name sender-identity-name', { tinted: light !== null }]}
-          style:--name-color-on-light={nameColorOnLight(light) ?? undefined}
-          style:--name-color-on-dark={nameColorOnDark(dark) ?? undefined}
-          >{persona.display_name}</span
-        >
-        {#if selected?.persona_id === persona.id}<CheckIcon />{/if}
-      {:else}
-        {#if account}
-          <Avatar id={account.id} src={account.avatarUrl} name={account.name} size="small" />
-        {:else}
-          <Avatar size="small"><ProhibitIcon /></Avatar>
-        {/if}
-        <span class="persona-option-name">{accountLabel}</span>
-        {#if !selected}<CheckIcon />{/if}
-      {/if}
-    </button>
-  </li>
-{/snippet}
 
 {#snippet gridItem(persona: PersonaView | null)}
   {@const label = persona ? persona.display_name : accountLabel}
@@ -156,9 +178,9 @@
         'persona-grid-option',
         { selected: persona ? selected?.persona_id === persona.id : !selected },
         {
-          hovered: persona
+          hovered: hoveredSwipeButton?.type === 'persona' && (persona
             ? hoveredSwipeButton?.personaId === persona.id
-            : hoveredSwipeButton?.personaId === null,
+            : hoveredSwipeButton?.personaId === null),
         },
       ]}
       onclick={() => {
@@ -235,24 +257,28 @@
 {/snippet}
 
 <div class={['persona-menu', { sheet: variant === 'sheet' }]} bind:this={menuEl}>
-  {#if alternateAvatarMode && !!selected}
-    {@const current = personas.find((persona) => persona.id === selected.persona_id)}
-    {#if current}
-      <ul class="persona-options grid" {@attach scrollHint}>
-        {@render alternateAvatarItem({ kind: 'main', view: current })}
-        {#each current.alternate_avatars as avatar (avatar.id)}
-          {@render alternateAvatarItem({ kind: 'alternate', view: avatar, persona: current })}
-        {/each}
-      </ul>
-    {/if}
-  {:else}
-    <ul class={['persona-options', { grid }]} {@attach scrollHint}>
-      {@render (grid ? gridItem : listItem)(null)}
-      {#each filteredPersonas as persona, index (`${index}:${persona.id}`)}
-        {@render (grid ? gridItem : listItem)(persona)}
-      {/each}
-    </ul>
-  {/if}
+  <div
+      data-swipe-button="true"
+      data-swipe-button-variant="scrollUp"
+      class="scrollBtn"
+      class:hidden={scrollPosition === 'top'}
+  >
+      <CaretUpIcon weight="fill"/>
+  </div>
+  <ul bind:this={scrollEl} class="persona-options grid">
+    <scroll-mark aria-hidden="true" bind:this={scrollEnd}></scroll-mark>
+    {@render gridItem(null)}
+    {#each filteredPersonas as persona, index (`${index}:${persona.id}`)}
+    {@render gridItem(persona)}
+    {/each}
+  </ul>
+  <div
+      data-swipe-button="true"
+      data-swipe-button-variant="scrollDown"
+      class="scrollBtn"
+      class:hidden={scrollPosition === 'bottom'}>
+        <CaretDownIcon weight="fill"/>
+  </div>
 </div>
 
 <style>
@@ -260,7 +286,15 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-200);
-    margin-bottom: var(--space-800);
+    padding-bottom: var(--space-800);
+    position: relative;
+    height: min(24rem, 60dvh);
+  }
+
+  scroll-mark {
+      position: absolute;
+      bottom: 0;
+      border: 1px solid transparent;
   }
 
   .persona-menu.sheet {
@@ -289,8 +323,7 @@
   .persona-options {
     display: flex;
     flex-flow: column nowrap;
-    flex-grow: 1;
-    height: fit-content;
+    height: auto;
     list-style: none;
     margin: 0;
     min-height: 0;
@@ -381,5 +414,22 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .scrollBtn {
+    background: var(--overlay);
+    border-radius: var(--radius-pill);
+    color: white;
+    height: 4rem;
+    display: flex;
+    flex-flow: column nowrap;
+    justify-content: center;
+    align-items: center;
+    opacity: 1;
+    transition-property: opacity;
+    transition-duration: 100ms;
+  }
+  .scrollBtn.hidden {
+      opacity: 0;
   }
 </style>
