@@ -1378,6 +1378,7 @@ pub enum VerificationView {
     Cancelled {
         reason: String,
     },
+    AcceptedElsewhere,
 }
 
 /// A square of `width` rows, `modules` holding `1` for a dark module.

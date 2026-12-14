@@ -1375,6 +1375,30 @@ test('a cancellation for an unknown verification flow does not open the verifica
   unsubscribe();
 });
 
+test('a request answered by another session closes without a cancellation', async () => {
+  const fake = fakeTransport({ 'session.restore': session, 'session.list_accounts': [session] });
+  const core = createCoreClient(() => fake.transport);
+
+  await core.start();
+  const unsubscribe = core.subscribeEvents(() => {});
+
+  fake.emit({
+    type: 'verification',
+    user_id: session.user_id,
+    flow_id: 'active-flow',
+    state: { phase: 'requested', is_self: true, initiated_by_us: false },
+  });
+  fake.emit({
+    type: 'verification',
+    user_id: session.user_id,
+    flow_id: 'active-flow',
+    state: { phase: 'accepted_elsewhere' },
+  });
+
+  expect(core.verification).toBeNull();
+  unsubscribe();
+});
+
 test('verifying while another device is asking accepts its request instead of crossing it', async () => {
   const fake = fakeTransport({ 'session.restore': session, 'session.list_accounts': [session] });
   const core = createCoreClient(() => fake.transport);

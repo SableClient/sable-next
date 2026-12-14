@@ -1009,8 +1009,11 @@ export class CoreClient {
   subscribeEvents(onEvent: (event: CoreEvent) => void): () => void {
     return this.ensureTransport().subscribe((event) => {
       if (event.type === 'verification') {
-        const isTerminal = event.state.phase === 'done' || event.state.phase === 'cancelled';
-        if (!isTerminal || this.verification?.flowId === event.flow_id) {
+        const { phase } = event.state;
+        const current = this.verification?.flowId === event.flow_id;
+        if (phase === 'accepted_elsewhere') {
+          if (current) this.verification = null;
+        } else if (current || (phase !== 'done' && phase !== 'cancelled')) {
           this.verification = {
             userId: event.user_id,
             flowId: event.flow_id,

@@ -2487,7 +2487,7 @@ initiated_by_us: boolean } |
 /**  `decimals` is the fallback when the other side refused emoji. */
 { phase: "compare"; emojis: EmojiView[]; decimals: [number, number, number] } |
 /**  We said they match, but the other side has not. */
-{ phase: "confirmed" } | { phase: "done" } | { phase: "cancelled"; reason: string };
+{ phase: "confirmed" } | { phase: "done" } | { phase: "cancelled"; reason: string } | { phase: "accepted_elsewhere" };
 
 export type ViaSplit = {
 	href: string,
