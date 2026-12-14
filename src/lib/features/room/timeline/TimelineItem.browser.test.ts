@@ -233,6 +233,15 @@ test('a mobile connected reply aligns its preview text with the sender name', as
   expect(Math.abs(nameTop - range.getBoundingClientRect().top)).toBeLessThanOrEqual(1);
 });
 
+test('a connected reply dims its text without filtering inline images', async () => {
+  setPreference('replyPreviewStyle', 'connected');
+  await mountItem(replyToAlice('undimmed-reply', '@bob:example.test', 'Bob'));
+
+  const body = document.querySelector('.reply-connected .reply-body');
+  if (!body) throw new Error('Missing reply text');
+  expect(getComputedStyle(body).filter).toBe('none');
+});
+
 async function parkPointer(): Promise<void> {
   const spot = document.createElement('div');
   Object.assign(spot.style, {
