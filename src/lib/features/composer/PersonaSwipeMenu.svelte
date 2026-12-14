@@ -62,11 +62,8 @@
   let alternateAvatarMode = $derived(
     preferences.personaAlternateAvatar && alternateAvatarAvailable
   );
-  let prefilteredPersonas = $derived(
-    personas.filter((persona) => persona.id == selected?.persona_id || !persona.sort_flags?.hidden)
-  );
   let filteredPersonas = $derived(
-    filterPersonas(query == '' ? prefilteredPersonas : personas, query)
+    personas.filter((persona) => persona.id !== selected?.persona_id)
   );
 
   let menuEl = $state.raw<HTMLDivElement | undefined>(undefined);
