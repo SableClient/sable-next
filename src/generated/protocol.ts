@@ -607,7 +607,7 @@ export type JoinRequestRoomView = {
  *  not settable here.
  */
 export type JoinRuleView = "public" | "invite" |
-/**  Anyone may ask. A member approves. */
+/**  Anyone may ask. Someone who can invite approves. */
 "knock" | "restricted" | "knock_restricted";
 
 export type KeyBackupDownloadState = "downloading" | "importing" | "complete" | "failed";

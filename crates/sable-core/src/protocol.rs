@@ -1448,7 +1448,7 @@ pub struct UserDeviceView {
 pub enum JoinRuleView {
     Public,
     Invite,
-    /// Anyone may ask. A member approves.
+    /// Anyone may ask. Someone who can invite approves.
     Knock,
     Restricted,
     KnockRestricted,
