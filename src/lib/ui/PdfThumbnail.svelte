@@ -3,6 +3,8 @@
 
   import { i18n } from '#lib/i18n.js';
 
+  const MAX_HEIGHT = 480;
+
   interface Props {
     src: string;
     name: string;
@@ -38,7 +40,9 @@
         if (!active) return;
 
         const unscaled = page.getViewport({ scale: 1 });
-        const viewport = page.getViewport({ scale: width / unscaled.width });
+        const viewport = page.getViewport({
+          scale: Math.min(width / unscaled.width, MAX_HEIGHT / unscaled.height),
+        });
         const context = target.getContext('2d');
         if (!context) return;
 
