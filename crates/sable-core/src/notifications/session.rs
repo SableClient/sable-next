@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use matrix_sdk::ruma::api::client::sync::sync_events;
+use matrix_sdk::ruma::events::StateEventType;
 use matrix_sdk::ruma::presence::PresenceState;
 use matrix_sdk::ruma::{EventId, RoomId};
 use matrix_sdk::store::RoomLoadSettings;
@@ -78,6 +79,13 @@ const READ_ROOMS_TIMELINE: u32 = 1;
 /// MSC4186 has no notification counts (Synapse always sent zero), so a room is
 /// read when its latest event carries the user's own receipt or is the user's
 /// own. A room missing from the response proves nothing, so it stays unread.
+fn read_rooms_subscription() -> sync_events::msc4186::request::RoomSubscription {
+    let mut subscription = sync_events::msc4186::request::RoomSubscription::default();
+    subscription.timeline_limit = READ_ROOMS_TIMELINE.into();
+    subscription.required_state = vec![(StateEventType::RoomCreate, String::new())];
+    subscription
+}
+
 fn read_rooms_from_sync(
     response: &sync_events::msc4186::Response,
     own_user: &ruma::UserId,
@@ -331,11 +339,7 @@ impl PushSession {
         let own_user = self.host.client().user_id()?.to_owned();
         let subscriptions: std::collections::BTreeMap<_, _> = room_ids
             .iter()
-            .map(|room_id| {
-                let mut subscription = sync_events::msc4186::request::RoomSubscription::default();
-                subscription.timeline_limit = READ_ROOMS_TIMELINE.into();
-                (room_id.clone(), subscription)
-            })
+            .map(|room_id| (room_id.clone(), read_rooms_subscription()))
             .collect();
 
         let response = tokio::time::timeout(
@@ -687,7 +691,13 @@ mod tests {
     use matrix_sdk::ruma::{RoomId, user_id};
     use serde_json::json;
 
-    use super::read_rooms_from_sync;
+    use super::{read_rooms_from_sync, read_rooms_subscription};
+
+    #[test]
+    fn read_rooms_subscription_sends_required_state() {
+        let json = serde_json::to_value(read_rooms_subscription()).unwrap();
+        assert_eq!(json["required_state"], json!([["m.room.create", ""]]));
+    }
 
     fn event(id: &str, sender: &str) -> Raw<AnySyncTimelineEvent> {
         Raw::from_json_string(
