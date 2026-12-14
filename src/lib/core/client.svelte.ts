@@ -54,6 +54,7 @@ import {
   androidLocalNetworkUnasked,
   declineAndroidLocalNetwork,
   localNetworkDenied,
+  isLocalNetworkHost,
   LocalNetworkBlockedError,
 } from '#lib/platform/local-network.js';
 import { sleep } from '#lib/sleep.js';
@@ -254,7 +255,7 @@ export class CoreClient {
   private localNetworkClearTimer: ReturnType<typeof setTimeout> | null = null;
   private offlineSpell = 0;
   private reachableOfflineSpells: number[] = [];
-  private pageProbe: { at: number; reachable: Promise<boolean> } | null = null;
+  private pageProbe: { spell: number; reachable: Promise<boolean> } | null = null;
   private profileLookups = 0;
   private readonly profileLookupQueue: {
     resolve: () => void;
@@ -1336,10 +1337,12 @@ export class CoreClient {
   private async checkLocalNetwork(): Promise<void> {
     const session = this.session;
     if (!session) return;
+    const host = homeserverUrl(session.homeserver).hostname;
+    if (!isLocalNetworkHost(host)) return;
     const revision = this.accountRevision;
     const spell = this.offlineSpell;
     const blocked =
-      (await this.probeHomeserver(session.homeserver)) ||
+      (await this.probeHomeserver(session.homeserver, spell)) ||
       (navigator.onLine && (await localNetworkDenied()));
     if (!blocked) return;
     const now = Date.now();
@@ -1356,13 +1359,12 @@ export class CoreClient {
     ) {
       return;
     }
-    this.localNetworkBlocked = homeserverUrl(session.homeserver).hostname;
+    this.localNetworkBlocked = host;
   }
 
-  private probeHomeserver(homeserver: string): Promise<boolean> {
-    const now = Date.now();
-    if (this.pageProbe === null || now - this.pageProbe.at >= LOCAL_NETWORK_SETTLED_MS) {
-      this.pageProbe = { at: now, reachable: grantLocalNetworkAccess(homeserver) };
+  private probeHomeserver(homeserver: string, spell: number): Promise<boolean> {
+    if (this.pageProbe?.spell !== spell) {
+      this.pageProbe = { spell, reachable: grantLocalNetworkAccess(homeserver) };
     }
     return this.pageProbe.reachable;
   }

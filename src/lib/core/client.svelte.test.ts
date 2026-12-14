@@ -1206,12 +1206,14 @@ test('a failed own-profile load does not block the first timeline lookup', async
   await expect(core.userProfile(session.user_id)).resolves.toEqual(next);
 });
 
-async function startGated(fetch: () => Promise<unknown>) {
+const lanSession: SessionInfo = { ...session, homeserver: 'http://192.168.1.10:8008' };
+
+async function startGated(fetch: () => Promise<unknown>, restored = lanSession) {
   localNetwork.gated = true;
   const fetchMock = vi.fn(fetch);
   vi.stubGlobal('fetch', fetchMock);
   vi.stubGlobal('navigator', { onLine: true });
-  const fake = fakeTransport({ 'session.restore': session, 'session.list_accounts': [session] });
+  const fake = fakeTransport({ 'session.restore': restored, 'session.list_accounts': [restored] });
   const core = createCoreClient(() => fake.transport);
   await core.start();
   return { core, fake, fetchMock };
@@ -1225,7 +1227,7 @@ afterEach(() => {
 });
 
 test('a restored session asks for local network access from the page', async () => {
-  const { fetchMock } = await startGated(() => Promise.resolve(new Response('{}')));
+  const { fetchMock } = await startGated(() => Promise.resolve(new Response('{}')), session);
 
   expect(fetchMock).toHaveBeenCalledWith(new URL('https://example.org/_matrix/client/versions'), {
     mode: 'cors',
@@ -1238,13 +1240,13 @@ test('an offline core with a homeserver the page reaches reports the browser blo
   vi.useFakeTimers();
   fake.emit({ type: 'sync_status', state: 'offline' });
   await vi.advanceTimersByTimeAsync(5000);
-  expect(core.localNetworkBlocked).toBe('example.org');
+  expect(core.localNetworkBlocked).toBe('192.168.1.10');
 
   fake.emit({ type: 'sync_status', state: 'live' });
   fake.emit({ type: 'sync_status', state: 'offline' });
   await vi.advanceTimersByTimeAsync(5000);
-  expect(fetchMock).toHaveBeenCalledTimes(2);
-  expect(core.localNetworkBlocked).toBe('example.org');
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(core.localNetworkBlocked).toBe('192.168.1.10');
 
   fake.emit({ type: 'sync_status', state: 'live' });
   vi.advanceTimersByTime(30_000);
@@ -1264,7 +1266,7 @@ test('a short offline spell with a homeserver the page reaches is not blamed on 
   expect(core.localNetworkBlocked).toBeNull();
 
   await vi.advanceTimersByTimeAsync(1000);
-  expect(core.localNetworkBlocked).toBe('example.org');
+  expect(core.localNetworkBlocked).toBe('192.168.1.10');
   vi.useRealTimers();
 });
 
@@ -1281,7 +1283,7 @@ test('a homeserver the page reaches that keeps dropping sync reports the browser
 
   fake.emit({ type: 'sync_status', state: 'offline' });
   await vi.advanceTimersByTimeAsync(100);
-  expect(core.localNetworkBlocked).toBe('example.org');
+  expect(core.localNetworkBlocked).toBe('192.168.1.10');
   vi.useRealTimers();
 });
 
@@ -1293,7 +1295,7 @@ test('an offline core reports the browser blocking it when the permission was de
   fake.emit({ type: 'sync_status', state: 'offline' });
   await vi.advanceTimersByTimeAsync(5000);
 
-  expect(core.localNetworkBlocked).toBe('example.org');
+  expect(core.localNetworkBlocked).toBe('192.168.1.10');
   vi.useRealTimers();
 });
 
@@ -1309,6 +1311,37 @@ test('an offline core the page cannot reach either is just offline', async () =>
   await new Promise((resolve) => setTimeout(resolve, 0));
 
   expect(core.localNetworkBlocked).toBeNull();
+});
+
+test('an offline public homeserver is never blamed on the browser blocking local network access', async () => {
+  localNetwork.denied = true;
+  const { core, fake, fetchMock } = await startGated(
+    () => Promise.resolve(new Response('{}')),
+    session
+  );
+
+  vi.useFakeTimers();
+  fake.emit({ type: 'sync_status', state: 'offline' });
+  await vi.advanceTimersByTimeAsync(5000);
+
+  expect(fetchMock).toHaveBeenCalledOnce();
+  expect(core.localNetworkBlocked).toBeNull();
+  vi.useRealTimers();
+});
+
+test('a page probe from an earlier offline spell is not reused once the homeserver goes down', async () => {
+  const { core, fake, fetchMock } = await startGated(() => Promise.resolve(new Response('{}')));
+
+  vi.useFakeTimers();
+  fake.emit({ type: 'sync_status', state: 'offline' });
+  await vi.advanceTimersByTimeAsync(100);
+  fake.emit({ type: 'sync_status', state: 'live' });
+  fetchMock.mockImplementation(() => Promise.reject(new TypeError('refused')));
+  fake.emit({ type: 'sync_status', state: 'offline' });
+  await vi.advanceTimersByTimeAsync(5000);
+
+  expect(core.localNetworkBlocked).toBeNull();
+  vi.useRealTimers();
 });
 
 test('an offline native core offers Android local network access instead of asking outright', async () => {
