@@ -40,3 +40,9 @@ test('plain preview text is escaped and an empty bio clears the preview', () => 
 test('line breaks survive the preview', () => {
   expect(bioHtml(bioContent('<p>first<br>second</p>'))).toBe('<p>first<br>second</p>');
 });
+
+test('line breaks in a plain bio survive loading', () => {
+  const bio = bioContent('<span data-plain-body>first\nsecond</span>');
+  expect(bio.body).toBe('first\nsecond');
+  expect(bioHtml(bio)).toBe('<p>first<br>second</p>');
+});
