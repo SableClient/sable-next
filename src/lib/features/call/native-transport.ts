@@ -20,7 +20,7 @@ import type {
   CallTransportState,
 } from './call-transport';
 import { idleTransportState, ignoreError } from './call-transport';
-import { followNativeAudioProcessing, nativeAudioProcessing } from './microphone-volume.svelte';
+import { followSetting, nativeAudioProcessing } from './microphone-volume.svelte';
 import { nativeVideoEncoding } from './video-quality';
 
 type Plugin = NonNullable<Awaited<ReturnType<typeof loadNativeCalls>>>;
@@ -251,7 +251,7 @@ export async function createNativeTransport(
       const publisher = options.backends?.find(({ id }) => id === options.publisherId);
       const audioProcessing = nativeAudioProcessing();
       let applied = JSON.stringify(audioProcessing);
-      stopAudioProcessing = followNativeAudioProcessing((processing) => {
+      stopAudioProcessing = followSetting(nativeAudioProcessing, (processing) => {
         const next = JSON.stringify(processing);
         if (next === applied || !connected || disposed) return;
         applied = next;

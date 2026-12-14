@@ -41,8 +41,12 @@ import type {
 } from './call-transport';
 import { idleTransportState, ignoreError, ScreenAudioError } from './call-transport';
 import { MatrixKeyProvider } from './key-provider';
-import { followMicrophoneVolume } from './microphone-volume.svelte';
-import { createMicrophoneProcessor, microphoneProcessing } from './voice-filter';
+import { followMicrophoneVolume, followSetting } from './microphone-volume.svelte';
+import {
+  createMicrophoneProcessor,
+  microphoneProcessing,
+  type MicrophoneProcessing,
+} from './voice-filter';
 import { createVoiceActivity } from './voice-activity';
 import {
   resolveVideoCodec,
@@ -167,7 +171,11 @@ export function createLivekitTransport(options: LivekitTransportOptions): Liveki
     });
     track.sender.transform = new RTCRtpScriptTransform(videoWorker);
   };
-  const { filter: filterMicrophone, constraints: microphoneConstraints } = microphoneProcessing();
+  let microphone = microphoneProcessing();
+  const microphoneCapture = ({ constraints }: MicrophoneProcessing) => ({
+    ...constraints,
+    ...(preferences.audioInputDevice ? { deviceId: preferences.audioInputDevice } : {}),
+  });
   const cameraCapture = () => ({
     ...(preferences.videoInputDevice ? { deviceId: preferences.videoInputDevice } : {}),
     ...(preferences.callCameraResolution !== 'auto'
@@ -203,10 +211,7 @@ export function createLivekitTransport(options: LivekitTransportOptions): Liveki
   const room = (options.createRoom ?? ((config) => new LivekitRoom(config)))({
     adaptiveStream: true,
     dynacast: false,
-    audioCaptureDefaults: {
-      ...microphoneConstraints,
-      ...(preferences.audioInputDevice ? { deviceId: preferences.audioInputDevice } : {}),
-    },
+    audioCaptureDefaults: microphoneCapture(microphone),
     videoCaptureDefaults: cameraCapture(),
     ...(preferences.audioOutputDevice
       ? { audioOutput: { deviceId: preferences.audioOutputDevice } }
@@ -414,6 +419,26 @@ export function createLivekitTransport(options: LivekitTransportOptions): Liveki
   const stopMicrophoneVolume = followMicrophoneVolume((volume) => {
     if (volume !== 1 && microphoneTrack) void attachMicrophone(microphoneTrack, false);
   });
+  const processMicrophone = async (track: LocalAudioTrack): Promise<void> => {
+    if (microphone.filter || preferences.microphoneVolume !== 1)
+      await attachMicrophone(track, microphone.filter);
+  };
+  const reprocessMicrophone = async (track: LocalAudioTrack): Promise<void> => {
+    await step('call.microphone.reprocess', async () => {
+      if (track.getProcessor()) await track.stopProcessor();
+      await track.restartTrack(microphoneCapture(microphone));
+    });
+    if (track === microphoneTrack) await processMicrophone(track);
+  };
+  let reprocessing = Promise.resolve();
+  const stopMicrophoneProcessing = followSetting(microphoneProcessing, (next) => {
+    if (JSON.stringify(next) === JSON.stringify(microphone)) return;
+    microphone = next;
+    room.options.audioCaptureDefaults = microphoneCapture(next);
+    const track = microphoneTrack;
+    if (track)
+      reprocessing = reprocessing.then(() => reprocessMicrophone(track)).catch(ignoreError);
+  });
 
   const syncLocal = (): void => {
     publish({
@@ -519,8 +544,7 @@ export function createLivekitTransport(options: LivekitTransportOptions): Liveki
       if (publication.source !== Track.Source.Microphone) return;
       microphoneTrack = track;
       voiceActivity.watch(room.localParticipant.identity, track);
-      if (filterMicrophone || preferences.microphoneVolume !== 1)
-        void attachMicrophone(track, filterMicrophone);
+      void processMicrophone(track);
     })
     .on(RoomEvent.LocalAudioSilenceDetected, () => {
       event('call.media.local_audio_silence');
@@ -704,6 +728,7 @@ export function createLivekitTransport(options: LivekitTransportOptions): Liveki
     disconnect: async () => {
       disposed = true;
       stopMicrophoneVolume();
+      stopMicrophoneProcessing();
       voiceActivity.dispose();
       healthGeneration += 1;
       if (healthTimer) clearTimeout(healthTimer);

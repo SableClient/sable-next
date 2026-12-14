@@ -9,19 +9,17 @@ export function followMicrophoneVolume(apply: (volume: number) => void): () => v
   });
 }
 
+export function followSetting<T>(read: () => T, apply: (value: T) => void): () => void {
+  return $effect.root(() => {
+    $effect(() => {
+      apply(read());
+    });
+  });
+}
+
 export const nativeAudioProcessing = () => ({
   echoCancellation: preferences.echoCancellation,
   noiseSuppression: preferences.noiseSuppression,
   autoGainControl: preferences.autoGainControl,
   microphoneGain: preferences.microphoneVolume,
 });
-
-export function followNativeAudioProcessing(
-  apply: (processing: ReturnType<typeof nativeAudioProcessing>) => void
-): () => void {
-  return $effect.root(() => {
-    $effect(() => {
-      apply(nativeAudioProcessing());
-    });
-  });
-}
