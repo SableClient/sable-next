@@ -317,8 +317,7 @@
       {selected}
       variant="sheet"
       onChoose={choose}
-      onCancel={() => swipeMenuOpen = false}
-      onAlternateAvatarChoose={alternateAvatarChoose}
+      onCancel={() => (swipeMenuOpen = false)}
       {account}
     />
   </BottomSheet>
