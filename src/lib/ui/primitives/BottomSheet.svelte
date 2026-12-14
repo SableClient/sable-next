@@ -14,6 +14,7 @@
     closeLabel: string;
     handleColor?: string;
     handleOpacity?: number;
+    transparent?: boolean;
     background?: string;
     contentInset?: boolean;
     fullHeight?: boolean;
@@ -26,6 +27,7 @@
 
   let {
     open = $bindable(false),
+    transparent,
     label,
     closeLabel,
     handleColor = 'var(--surface-on-container)',
@@ -259,7 +261,7 @@
     : dismissing
       ? 'sheet-dismissing'
       : 'sheet-settling'}
-  contentStyle={`${background ? `background: ${background};` : ''} ${fullHeight || expanded ? 'height: calc(100dvh - var(--safe-top) - var(--keyboard-overlap) - var(--space-300) * 2);' : liftedHeight !== null ? `height: ${String(liftedHeight)}px;` : ''} transform: translateY(${dismissing ? '100%' : `${String(dragOffset)}px`})`}
+  contentStyle={`${transparent ? 'border-color: transparent; box-shadow: none;' : ''} ${background || transparent ? `background: ${transparent ? 'transparent' : background};` : ''} ${fullHeight || expanded ? 'height: calc(100dvh - var(--safe-top) - var(--keyboard-overlap) - var(--space-300) * 2);' : liftedHeight !== null ? `height: ${String(liftedHeight)}px;` : ''} transform: translateY(${dismissing ? '100%' : `${String(dragOffset)}px`})`}
   {onOpenChange}
   {onOpenAutoFocus}
 >
@@ -291,7 +293,7 @@
       <span
         class="bottom-sheet-pill"
         aria-hidden="true"
-        style:background={handleColor}
+        style:background={transparent ? 'transparent' : handleColor}
         style:opacity={handleOpacity}
       ></span>
     </button>
