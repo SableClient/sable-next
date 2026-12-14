@@ -1,6 +1,7 @@
 extends: file:./electron-builder.yml
 productName: Sable Nightly
 extraMetadata:
+  productName: Sable Nightly
   desktopName: moe.sable.next.electron.Nightly.desktop
 protocols:
   - name: Sable Nightly

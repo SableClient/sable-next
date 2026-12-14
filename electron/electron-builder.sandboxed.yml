@@ -1,6 +1,8 @@
 extends: file:./electron-builder.stable.yml
 appId: moe.sable.client.sandboxed
 productName: Sable Sandboxed
+extraMetadata:
+  productName: Sable Sandboxed
 directories:
   output: release/sandboxed
 electronDownload:
