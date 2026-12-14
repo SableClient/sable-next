@@ -368,7 +368,7 @@
     "settingsJoinRulePublic": "Public",
     "settingsJoinRulePublicHint": "Anyone who finds the room can join.",
     "settingsJoinRuleInviteHint": "Only invited people can join.",
-    "settingsJoinRuleKnockHint": "Anyone may ask. A member approves.",
+    "settingsJoinRuleKnockHint": "Anyone may ask. Someone who can invite approves.",
     "settingsJoinRuleRestrictedHint": "Members of this room’s spaces can join.",
     "settingsJoinRuleKnockRestricted": "Space members or ask to join",
     "settingsJoinRuleKnockRestrictedHint": "Space members can join. Anyone else may ask.",
