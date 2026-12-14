@@ -246,6 +246,17 @@ test('does not re-request media that the homeserver cannot provide', async () =>
   expect(core.fetchMedia).toHaveBeenCalledTimes(1);
 });
 
+test('an empty source shows the placeholder without fetching', async () => {
+  core.fetchMedia.mockRejectedValue(new Error('media unavailable'));
+  render(MediaImage, { props: { source: '', alt: '', width: 56, height: 56, original: true } });
+
+  await settle();
+
+  expect(core.fetchMedia).not.toHaveBeenCalled();
+  expect(document.querySelector('.media-image-placeholder')).not.toBeNull();
+  expect(document.querySelector('.media-image-unavailable')).toBeNull();
+});
+
 test('shows an unavailable state instead of a blank image', async () => {
   core.fetchMedia
     .mockRejectedValueOnce(new Error('media unavailable'))

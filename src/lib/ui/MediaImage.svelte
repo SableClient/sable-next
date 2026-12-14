@@ -377,6 +377,7 @@
     const requestSource = requested;
     const requestWidth = requestedWidth;
     const requestHeight = requestedHeight;
+    if (requestSource === '') return;
     const release = holdMediaUrl(core, requestSource, requestWidth, requestHeight);
     if (
       outcome?.key === key ||
