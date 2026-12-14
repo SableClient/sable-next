@@ -1,5 +1,6 @@
 import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 import { afterOverlayPops } from '#lib/platform/overlay-back.svelte.js';
+import { supportsKeyboardShortcuts } from '#lib/platform/os.js';
 import { resolve } from '$app/paths';
 import { page } from '$app/state';
 
@@ -95,7 +96,13 @@ export function trackRouteFocus(): (href: string) => Promise<void> {
     const fromTree = from?.isConnected && from.closest(TREE_REGIONS);
     const to = navigation.to?.url;
     const shortcut = navigation.type === 'goto' && to?.href === composerNavigation?.href;
-    if (to && ROOM_PATH.test(to.pathname) && (fromTree || shortcut) && matchesAppLayout()) {
+    if (
+      to &&
+      ROOM_PATH.test(to.pathname) &&
+      (fromTree || shortcut) &&
+      matchesAppLayout() &&
+      supportsKeyboardShortcuts()
+    ) {
       const focusComposer = () => {
         if (
           (document.activeElement !== document.body && document.activeElement !== from) ||
