@@ -35,11 +35,11 @@ export class PickerSwipe {
       this.#height = node.clientHeight;
 
       // dwell is disabled because buggy (can cause loss of TouchEvent)
-      // setTimeout(() => {
-      //   if (this.#gesture !== undefined) {
-      //     this.#activate();
-      //   }
-      // }, 250);
+      setTimeout(() => {
+        if (this.#gesture !== undefined) {
+          this.#activate();
+        }
+      }, 250);
     };
 
     const move = (event: TouchEvent): void => {

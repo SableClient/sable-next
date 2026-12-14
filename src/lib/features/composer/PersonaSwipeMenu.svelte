@@ -28,6 +28,7 @@
     selected: PersonaSelectionView | null;
     variant?: 'popover' | 'sheet';
     onChoose: (persona: PersonaView | null) => void;
+    onCancel: () => void;
     touchEvt: Touch | undefined;
     onAlternateAvatarChoose: (
       alternateAvatar: PersonaAlternateAvatarView | null,
@@ -41,6 +42,7 @@
     selected,
     variant,
     onChoose,
+    onCancel,
     onAlternateAvatarChoose,
     touchEvt = undefined,
     account = null,
@@ -95,7 +97,11 @@
 
   export const onSwipeRelease = () => {
     if (touchEvt) {
-      // const el = document.elementsFromPoint(touchEvt.clientX, touchEvt.clientY)?.filter(getButtons).at(0) as  HTMLButtonElement | undefined;
+      const el = document.elementsFromPoint(touchEvt.clientX, touchEvt.clientY)?.filter(getButtons).at(0) as  HTMLButtonElement | undefined;
+      if (el === undefined || classifyButton(el) === null) {
+        onCancel();
+      }
+
       if (hoveredSwipeButton !== null && hoveredSwipeButton?.type === 'persona') {
         onChoose(
           hoveredSwipeButton.personaId
