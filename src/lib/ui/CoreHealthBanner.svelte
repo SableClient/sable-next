@@ -1,18 +1,26 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
+
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n } from '#lib/i18n.js';
   import Button from './primitives/Button.svelte';
 
   const core = useCoreClient();
 
-  let offlineSettled = $state(false);
+  let settledState = $state<'offline' | 'syncing' | null>(null);
+  const offlineSettled = $derived(settledState === 'offline');
 
   $effect(() => {
-    if (core.sync?.state !== 'offline') {
-      offlineSettled = false;
+    const state = core.sync?.state;
+    if (state !== 'offline' && state !== 'syncing') {
+      settledState = null;
       return;
     }
-    const timer = setTimeout(() => (offlineSettled = true), 3000);
+    if (untrack(() => settledState) !== null) {
+      settledState = state;
+      return;
+    }
+    const timer = setTimeout(() => (settledState = state), 5000);
     return () => clearTimeout(timer);
   });
 
@@ -49,6 +57,9 @@
     }
     if (offlineSettled) {
       return { kind: 'retry' as const, text: i18n.t('errors.offline') };
+    }
+    if (settledState === 'syncing' && !core.accountLocked) {
+      return { kind: 'warn' as const, text: i18n.t('errors.connecting') };
     }
     return null;
   });

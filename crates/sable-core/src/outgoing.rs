@@ -8,7 +8,7 @@ use matrix_sdk::ruma::events::relation::{Reply, Thread};
 use matrix_sdk::ruma::events::room::ImageInfo;
 use matrix_sdk::ruma::events::room::message::{
     AddMentions, ImageMessageEventContent, LocationMessageEventContent, MessageType, Relation,
-    ReplyWithinThread, RoomMessageEventContent,
+    ReplyWithinThread, RoomMessageEventContent, RoomMessageEventContentWithoutRelation,
 };
 use matrix_sdk::ruma::{OwnedEventId, OwnedMxcUri, OwnedRoomId};
 
@@ -60,31 +60,68 @@ impl SignedIn {
         let Some(reply) = reply else {
             return Ok(content);
         };
-        let event_id = reply.event_id.clone();
-        match self
-            .room(room_id)?
-            .make_reply_event(content.clone().into(), reply)
-            .await
-        {
-            Ok(replied) => Ok(replied),
-            Err(ReplyError::StateEvent) => {
-                Ok(reply_relation_fallback(content, event_id, thread_root))
+        let fallback = reply_relation(&reply, thread_root);
+        let room = self.room(room_id)?;
+        if crate::event_lookup::cached(&room, &reply.event_id).await {
+            match Box::pin(room.make_reply_event(content.clone().into(), reply)).await {
+                Ok(replied) => return Ok(replied),
+                Err(ReplyError::StateEvent) => {}
+                Err(error) => {
+                    tracing::warn!(label, %error, "replying without the replied-to event");
+                }
             }
-            Err(error) => Err(self.core().failed_with(label, &error)),
         }
+        let mut content = content;
+        content.relates_to = Some(fallback);
+        Ok(content)
     }
 }
 
-pub(crate) fn reply_relation_fallback(
-    mut content: RoomMessageEventContent,
-    event_id: OwnedEventId,
+pub(crate) async fn cached_reply(
+    room: &matrix_sdk::Room,
+    reply: Option<SdkReply>,
     thread_root: Option<OwnedEventId>,
-) -> RoomMessageEventContent {
-    content.relates_to = Some(match thread_root {
+) -> (Option<SdkReply>, Option<ReplyRelation>) {
+    let Some(reply) = reply else {
+        return (None, None);
+    };
+    if crate::event_lookup::cached(room, &reply.event_id).await {
+        return (Some(reply), None);
+    }
+    let relation = reply_relation(&reply, thread_root);
+    (None, Some(relation))
+}
+
+pub(crate) fn with_relation(
+    mut extra: Option<serde_json::Map<String, serde_json::Value>>,
+    relation: Option<ReplyRelation>,
+) -> Option<serde_json::Map<String, serde_json::Value>> {
+    if let Some(serde_json::Value::Object(relation)) =
+        relation.and_then(|relation| serde_json::to_value(relation).ok())
+    {
+        extra
+            .get_or_insert_with(serde_json::Map::new)
+            .extend(relation);
+    }
+    extra
+}
+
+pub(crate) type ReplyRelation = Relation<RoomMessageEventContentWithoutRelation>;
+
+pub(crate) fn reply_relation(reply: &SdkReply, thread_root: Option<OwnedEventId>) -> ReplyRelation {
+    let event_id = reply.event_id.clone();
+    match thread_root {
+        Some(root)
+            if matches!(
+                reply.enforce_thread,
+                EnforceThread::Threaded(ReplyWithinThread::Yes)
+            ) =>
+        {
+            Relation::Thread(Thread::reply(root, event_id))
+        }
         Some(root) => Relation::Thread(Thread::plain(root, event_id)),
         None => Relation::Reply(Reply::with_event_id(event_id)),
-    });
-    content
+    }
 }
 
 pub(crate) fn message_content(
@@ -223,11 +260,11 @@ mod tests {
 
     use crate::messages::edit_content;
     use crate::outgoing::{
-        gif_content, location_content, message_content, reply_relation_fallback, thread_reply,
+        gif_content, location_content, message_content, reply_relation, reply_to, thread_reply,
     };
     use crate::protocol::MessageKind;
     use crate::view;
-    use matrix_sdk::ruma::events::relation::Reply;
+    use matrix_sdk::ruma::events::relation::{Reply, Thread};
     use matrix_sdk::ruma::events::room::message::{AddMentions, Relation};
     use matrix_sdk::ruma::owned_user_id;
 
@@ -285,19 +322,31 @@ mod tests {
         let event_id = <&ruma::EventId>::try_from("$state:example.org")
             .expect("an event id")
             .to_owned();
-        let content = message_content(
-            "reply".to_owned(),
-            None,
-            MessageKind::Text,
-            Vec::new(),
-            false,
-        );
-
-        let content = reply_relation_fallback(content, event_id.clone(), None);
+        let relation = reply_relation(&reply_to(event_id.clone(), false, false), None);
         assert!(matches!(
-            content.relates_to,
-            Some(Relation::Reply(Reply { in_reply_to, .. }))
+            relation,
+            Relation::Reply(Reply { in_reply_to, .. })
                 if in_reply_to.event_id == event_id
+        ));
+    }
+
+    #[test]
+    fn a_fallback_reply_in_a_thread_stays_a_reply() {
+        let root = <&ruma::EventId>::try_from("$root:example.org")
+            .expect("an event id")
+            .to_owned();
+        let target = <&ruma::EventId>::try_from("$target:example.org")
+            .expect("an event id")
+            .to_owned();
+        let relation = reply_relation(&reply_to(target.clone(), true, false), Some(root));
+        assert!(matches!(
+            relation,
+            Relation::Thread(Thread {
+                in_reply_to: Some(reply),
+                is_falling_back: false,
+                ..
+            })
+                if reply.event_id == target
         ));
     }
 

@@ -27,7 +27,7 @@ vi.mock('#src/generated/wasm/sable_wasm_build_id.js', () => ({
 vi.mock('#lib/platform/session-storage.js', () => ({}));
 vi.mock('./store-ownership', () => ({ claimStore: () => Promise.resolve() }));
 vi.mock('./adaptive-fetch', () => ({ installFirefoxFetchLimit: vi.fn() }));
-vi.mock('./upload-deadline', () => ({ installUploadDeadline: vi.fn() }));
+vi.mock('./request-deadline', () => ({ installRequestDeadline: vi.fn() }));
 
 afterEach(() => {
   vi.unstubAllGlobals();

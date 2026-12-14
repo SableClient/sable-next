@@ -2264,7 +2264,7 @@ async fn media_config_is_cached_per_account_and_supports_legacy_servers() {
                 .run(crate::api::messages::MediaConfigParams {})
                 .await
                 .unwrap();
-            assert_eq!(response.upload_size, upload_size);
+            assert_eq!(response.upload_size, Some(upload_size));
         }
     }
 }

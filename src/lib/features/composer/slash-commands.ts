@@ -235,7 +235,7 @@ async function addPersona(
   { rpc }: SlashContext
 ): Promise<SlashOutcome> {
   const { id } = persona;
-  const existing = (await rpc.personas.list()).personas.find((entry) => entry.id === id);
+  const existing = (await rpc.personas.list({})).personas.find((entry) => entry.id === id);
   const avatar = persona.avatar ?? existing?.avatar_url ?? null;
   if (avatar !== null && !MXC_URI.test(avatar)) return usageError(name);
 
@@ -270,7 +270,7 @@ async function addPersonaProxy(
   proxy: { id: string; prefix: string | null; suffix: string | null },
   { rpc }: SlashContext
 ): Promise<SlashOutcome> {
-  const persona = (await rpc.personas.list()).personas.find((entry) => entry.id === proxy.id);
+  const persona = (await rpc.personas.list({})).personas.find((entry) => entry.id === proxy.id);
   if (persona === undefined) return usageError(name);
 
   await rpc.personas.save({

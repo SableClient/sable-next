@@ -20,6 +20,7 @@ mod dehydrated_device;
 mod delayed_events;
 mod encryption_details;
 mod errors;
+mod event_lookup;
 mod gestures;
 pub use errors::CoreError;
 pub(crate) use errors::ResultExt;
@@ -214,6 +215,7 @@ pub struct Core {
     session_step: parking_lot::Mutex<&'static str>,
     supervisor: supervisor::Supervisor,
     foreground_paginations: AtomicU32,
+    sync_fresh: AtomicBool,
 }
 
 struct CallSession {
@@ -436,6 +438,7 @@ impl Core {
             activity: activity::Activity::new(),
             next_subscription: AtomicU32::new(1),
             foreground_paginations: AtomicU32::new(0),
+            sync_fresh: AtomicBool::new(false),
             next_log_id: AtomicU64::new(1),
             next_registration_attempt: AtomicU64::new(1),
             lifecycle: lifecycle::Lifecycle::new(),

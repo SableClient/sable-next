@@ -96,7 +96,7 @@ function setup(
     disabledIn: () => false,
     select: () => Promise.resolve(),
     save: () => Promise.resolve(),
-    load: () => Promise.resolve(),
+    ready: () => Promise.resolve(),
     ...store,
   };
   const personas = {
@@ -355,7 +355,11 @@ test('a reply notifies the author it answers', async () => {
   expect(sendMessage).toHaveBeenCalledWith(
     ROOM,
     'sure',
-    expect.objectContaining({ in_reply_to: '$one:example.org', silent_reply: false })
+    expect.objectContaining({
+      in_reply_to: '$one:example.org',
+      silent_reply: false,
+      mentions: ['@ana:example.org'],
+    })
   );
 });
 
@@ -451,6 +455,9 @@ test.each([
     const { conversation } = fixture;
     const file = new File(['picture'], 'picture.png', { type: 'image/png' });
     const mentions = { user_ids: ['@bea:example.org'], room: false };
+    const sentMentions = silentReply
+      ? mentions
+      : { ...mentions, user_ids: [...mentions.user_ids, '@ana:example.org'] };
 
     for (const kind of ['attachment', 'gallery', 'gif', 'location'] as const) {
       conversation.reply('$one:example.org');
@@ -463,7 +470,7 @@ test.each([
           expect.objectContaining({
             inReplyTo: '$one:example.org',
             silentReply,
-            mentions,
+            mentions: sentMentions,
             threadRoot,
           })
         );
@@ -475,7 +482,7 @@ test.each([
           expect.objectContaining({
             inReplyTo: '$one:example.org',
             silentReply,
-            mentions,
+            mentions: sentMentions,
             threadRoot,
           })
         );
@@ -546,9 +553,11 @@ test('a picked GIF is uploaded instead of linked when reuploading is on', async 
   };
 
   await fixture.conversation.sendGif(ROOM, gif);
-  expect(fetched).toHaveBeenCalledWith(
+  const [url, init] = fetched.mock.lastCall ?? [];
+  expect(url).toBe(
     'https://embeds.test/_soliditas/gifs/media?url=https%3A%2F%2Fmedia.tenor.com%2Fabc123%2Fcat.gif'
   );
+  expect(init?.signal).toBeInstanceOf(AbortSignal);
   expect(fixture.sendGif).not.toHaveBeenCalled();
   const [, file] = fixture.sendAttachment.mock.lastCall as unknown as [string, File];
   expect([file.name, file.type, file.size]).toEqual(['cat.gif', 'image/gif', 3]);
@@ -1035,7 +1044,7 @@ function rescheduling(
     core,
     personas: {
       personas: [],
-      load: () => Promise.resolve(),
+      ready: () => Promise.resolve(),
       selectionFor: () => null,
       associationFor: () => undefined,
     } as unknown as PersonaStore,

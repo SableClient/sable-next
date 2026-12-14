@@ -72,11 +72,9 @@ impl SignedIn {
         room_id: &OwnedRoomId,
         event_id: &OwnedEventId,
     ) -> Result<(), RpcError> {
-        let event = self
-            .room(room_id)?
-            .load_or_fetch_event(event_id, None)
-            .await
-            .or_failed(self.core(), "reaction_target")?;
+        let Some(event) = crate::event_lookup::event(&self.room(room_id)?, event_id).await else {
+            return Ok(());
+        };
         if can_annotate(event.raw()) && !is_redacted(event.raw()) {
             Ok(())
         } else {

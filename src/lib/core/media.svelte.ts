@@ -51,7 +51,7 @@ export function createMedia(transport: () => Transport) {
 
   async function validateAttachments(files: readonly File[]): Promise<void> {
     const upload_size = await rpc.messages.mediaConfig().then((config) => config.upload_size);
-    if (files.some((file) => file.size > upload_size)) {
+    if (upload_size !== null && files.some((file) => file.size > upload_size)) {
       throw new Error(`Attachment exceeds the ${formatByteSize(upload_size)} limit`);
     }
   }

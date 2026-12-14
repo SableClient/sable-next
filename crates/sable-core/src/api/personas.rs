@@ -24,13 +24,20 @@ domain! {
 
 #[derive(Debug, Deserialize)]
 #[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct ListParams {}
+pub struct ListParams {
+    #[serde(default)]
+    pub stored: bool,
+}
 
 impl SessionHandler for ListParams {
     type Ok = PersonaCatalogView;
 
     async fn run(self, session: &SignedIn) -> Result<PersonaCatalogView, RpcError> {
-        session.personas().await
+        if self.stored {
+            session.stored_personas().await
+        } else {
+            session.personas().await
+        }
     }
 }
 

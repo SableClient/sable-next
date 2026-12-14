@@ -2421,3 +2421,22 @@ async fn a_call_still_running_when_its_session_ends_stops_with_not_logged_in() {
         })
     ));
 }
+
+#[tokio::test]
+async fn a_running_sync_reads_as_live_only_after_a_response() {
+    use crate::protocol::SyncStatus;
+    use matrix_sdk_ui::sync_service::State;
+
+    let (_store, _server, core, _room) = core_with_room().await;
+
+    assert!(matches!(
+        core.shown_sync_status(State::Running),
+        SyncStatus::Syncing
+    ));
+    core.sync_fresh
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    assert!(matches!(
+        core.shown_sync_status(State::Running),
+        SyncStatus::Live
+    ));
+}

@@ -3,6 +3,7 @@ use crate::protocol::{
     PostAuthorView, PostMediaKindView, PostMediaView, PostSensitivityView, PostStatsView, PostView,
     RpcError, UrlPreviewVideoView, UrlPreviewView,
 };
+use matrix_sdk::EncryptionState;
 use matrix_sdk::media::{MediaFormat, MediaRequestParameters};
 use matrix_sdk::ruma::events::room::{EncryptedFile, MediaSource};
 use matrix_sdk::ruma::{OwnedMxcUri, OwnedRoomId};
@@ -429,6 +430,32 @@ impl SignedIn {
             }
         }
         images
+    }
+
+    pub(crate) fn ready_preview_images(
+        &self,
+        room_id: &OwnedRoomId,
+        previews: &[UrlPreviewView],
+    ) -> HashMap<String, PreviewImage> {
+        let Ok(room) = self.room(room_id) else {
+            return HashMap::new();
+        };
+        let encrypted = match room.encryption_state() {
+            EncryptionState::Encrypted => true,
+            EncryptionState::NotEncrypted => false,
+            EncryptionState::Unknown => return HashMap::new(),
+        };
+        let state = self.state();
+        let mut prepared = state.preview_images.lock();
+        previews
+            .iter()
+            .flat_map(preview_images)
+            .filter_map(|wanted| {
+                let key = (room_id.clone(), encrypted, wanted.source.to_owned());
+                let image = prepared.get(&key)?.get()?.clone();
+                Some((wanted.source.to_owned(), image))
+            })
+            .collect()
     }
 
     /// Shared by the composer's early preparation and the send, so an image uploads once.

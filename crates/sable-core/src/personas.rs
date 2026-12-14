@@ -1414,6 +1414,11 @@ impl SignedIn {
         })
     }
 
+    pub(crate) async fn stored_personas(&self) -> Result<PersonaCatalogView, RpcError> {
+        self.catalog_view(&self.selection_documents(false).await?, false)
+            .await
+    }
+
     pub(crate) async fn personas(&self) -> Result<PersonaCatalogView, RpcError> {
         let _guard = self.state().account_data_writes.lock().await;
         match self.selection_documents(true).await {

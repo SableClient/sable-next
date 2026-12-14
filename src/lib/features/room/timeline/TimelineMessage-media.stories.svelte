@@ -32,7 +32,7 @@
     visibility: 'always',
     event_id: id,
     transaction_id: id,
-    send_state: { status: 'sent' },
+    send_state: null,
     sender: '@alice:matrix.org',
     sender_name: 'Alice',
     sender_avatar: null,

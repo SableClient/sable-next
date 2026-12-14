@@ -262,6 +262,14 @@ test('reports the media limit under the MSC4039 key', async () => {
   await expect(driver.getMediaConfig()).resolves.toEqual({ 'm.upload.size': 1024 });
 });
 
+test('omits the media limit when the server limit is unknown', async () => {
+  const driver = driverWith({}, undefined, {
+    messages: { mediaConfig: vi.fn().mockResolvedValue({ upload_size: null }) },
+  });
+
+  await expect(driver.getMediaConfig()).resolves.toEqual({});
+});
+
 test('uploads a blob with its type and refuses a body it cannot read', async () => {
   const uploadMedia = vi.fn().mockResolvedValue('mxc://example.org/abc');
   const driver = driverWith({ uploadMedia });

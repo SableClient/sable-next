@@ -38,6 +38,8 @@ export class PersonaStore {
 
   private loaded = false;
   private inFlight: Promise<void> | null = null;
+  private stored: Promise<void> | null = null;
+  private edits = 0;
   private refreshAfterFlight = false;
   private revision: number | null = null;
   private writes = 0;
@@ -70,6 +72,31 @@ export class PersonaStore {
     await this.inFlight;
   }
 
+  async ready(): Promise<void> {
+    if (this.revision !== this.core.accountRevision) this.reset();
+    if (this.loaded) return;
+    void this.load();
+    this.stored ??= this.readStored();
+    await this.stored;
+  }
+
+  private async readStored(): Promise<void> {
+    const revision = this.revision;
+    const edits = this.edits;
+    try {
+      const catalog = await this.core.rpc.personas.list({ stored: true });
+      if (revision !== this.revision || edits !== this.edits || this.loaded) return;
+      this.catalog = catalog;
+    } catch (cause) {
+      console.warn('[sable personas] reading the stored catalog failed', cause);
+    }
+  }
+
+  private edit(catalog: PersonaCatalogView): void {
+    this.edits++;
+    this.catalog = catalog;
+  }
+
   private reset(): void {
     this.revision = this.core.accountRevision;
     this.catalog = {
@@ -82,21 +109,22 @@ export class PersonaStore {
     this.error = null;
     this.loaded = false;
     this.inFlight = null;
+    this.stored = null;
     this.refreshAfterFlight = false;
   }
 
   private async fetch(): Promise<void> {
     const revision = this.revision;
-    const previous = this.catalog;
+    const edits = this.edits;
     this.loading = true;
     try {
-      const catalog = await this.core.rpc.personas.list();
-      if (revision !== this.revision || previous !== this.catalog) return;
+      const catalog = await this.core.rpc.personas.list({});
+      if (revision !== this.revision || edits !== this.edits) return;
       this.catalog = catalog;
       this.loaded = true;
       this.error = null;
     } catch (cause) {
-      if (revision !== this.revision || previous !== this.catalog) return;
+      if (revision !== this.revision || edits !== this.edits) return;
       console.warn('[sable personas] loading the catalog failed', cause);
       this.error = 'personas.loadFailed';
     } finally {
@@ -124,13 +152,13 @@ export class PersonaStore {
       base_persona: $state.snapshot(base),
       previous_id: previousId,
     });
-    this.catalog = { ...this.catalog, personas };
+    this.edit({ ...this.catalog, personas });
     if (previousId !== null && previousId !== persona.id) this.repoint(previousId, persona.id);
   }
 
   async remove(id: string): Promise<void> {
     const personas = await this.core.rpc.personas.remove({ id });
-    this.catalog = { ...this.catalog, personas };
+    this.edit({ ...this.catalog, personas });
     this.repoint(id, null);
   }
 
@@ -142,7 +170,7 @@ export class PersonaStore {
     if (to < 0 || to >= this.personas.length || from === to) return;
     const ids = reorderPersonas(this.personas, from, to).map((persona) => persona.id);
     const personas = await this.core.rpc.personas.reorder({ ids });
-    this.catalog = { ...this.catalog, personas };
+    this.edit({ ...this.catalog, personas });
   }
 
   selectionFor(roomId: string | null): PersonaSelectionView | null {
@@ -173,12 +201,12 @@ export class PersonaStore {
   }
 
   private stageAccount(roomId: string): () => Promise<unknown> {
-    this.catalog = {
+    this.edit({
       ...this.catalog,
       rooms: Object.fromEntries(Object.entries(this.rooms).filter(([key]) => key !== roomId)),
       account_rooms: [...this.accountRooms.filter((key) => key !== roomId), roomId],
       disabled_rooms: this.disabledRooms.filter((key) => key !== roomId),
-    };
+    });
     return () => this.core.rpc.personas.accountRoom({ room_id: roomId });
   }
 
@@ -198,15 +226,15 @@ export class PersonaStore {
           };
 
     if (roomId === null) {
-      this.catalog = { ...this.catalog, account: selection };
+      this.edit({ ...this.catalog, account: selection });
     } else {
       const rest = Object.fromEntries(Object.entries(this.rooms).filter(([key]) => key !== roomId));
-      this.catalog = {
+      this.edit({
         ...this.catalog,
         account_rooms: this.accountRooms.filter((key) => key !== roomId),
         disabled_rooms: this.disabledRooms.filter((key) => key !== roomId),
         rooms: selection === null ? rest : { ...rest, [roomId]: selection },
-      };
+      });
     }
     return () =>
       this.core.rpc.personas.setSelection({
@@ -287,7 +315,7 @@ export class PersonaStore {
         return to === null ? [] : [[roomId, { ...selection, persona_id: to }]];
       })
     );
-    this.catalog = { ...this.catalog, account, rooms };
+    this.edit({ ...this.catalog, account, rooms });
   }
 }
 

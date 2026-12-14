@@ -9,6 +9,7 @@ export interface ComposerContext {
   eventId: string;
   timelineItemId?: string;
   sender?: string | null;
+  senderId?: string;
   silentReply?: boolean;
   body: string;
   html?: string | null;

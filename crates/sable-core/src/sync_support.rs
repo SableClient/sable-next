@@ -13,6 +13,7 @@ use crate::protocol::ServerSupportView;
 use crate::{Core, ResultExt, RpcError, protocol::RpcCode};
 
 pub(crate) const SYNC_STALL: Duration = Duration::from_secs(90);
+const SYNC_QUIET: Duration = Duration::from_secs(45);
 /// The SDK waits for its sync tasks without a limit, and a lifecycle job must not.
 const SYNC_STOP_WAIT: Duration = Duration::from_secs(10);
 
@@ -78,6 +79,8 @@ impl SignedIn {
         self.track_session_task(
             spawn(async move {
                 let mut states = sync_service.state();
+                let quiet = SYNC_QUIET.min(stall);
+                let mut silent = Duration::ZERO;
                 loop {
                     // Nothing to catch while paused. A resume the OS-reported outage refused changes
                     // no state, and it is the one the probe below is for.
@@ -86,10 +89,25 @@ impl SignedIn {
                     // charged for the time it was stopped.
                     let beat = std::pin::pin!(client.wait_for_sync());
                     let changed = std::pin::pin!(states.next());
-                    match matrix_sdk::timeout::timeout(select(beat, changed), stall).await {
+                    match matrix_sdk::timeout::timeout(select(beat, changed), quiet).await {
                         Ok(Either::Right((None, _))) => break,
-                        Ok(_) => continue,
-                        Err(_) => {}
+                        Ok(Either::Left(_)) => {
+                            silent = Duration::ZERO;
+                            session.set_sync_fresh(true);
+                            continue;
+                        }
+                        Ok(_) => {
+                            silent = Duration::ZERO;
+                            continue;
+                        }
+                        Err(_) => {
+                            session.set_sync_fresh(false);
+                            silent += quiet;
+                            if silent < stall {
+                                continue;
+                            }
+                            silent = Duration::ZERO;
+                        }
                     }
                     if !session.core().activity.network_available()
                         && !session.core().sync_paused()

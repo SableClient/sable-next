@@ -2,7 +2,7 @@ use sable_model::text::visible_name;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::tasks::JoinHandleExt;
 use futures_util::{StreamExt, pin_mut};
@@ -75,6 +75,13 @@ fn redecrypted_notification(
 }
 
 impl SignedIn {
+    pub(crate) fn set_sync_fresh(&self, fresh: bool) {
+        if self.core().sync_fresh.swap(fresh, Ordering::Relaxed) != fresh {
+            self.core()
+                .emit_sync_status(self.generation(), self.sync_service().state().get());
+        }
+    }
+
     /// Restarts a stalled sync with backoff and reports each state change.
     pub(crate) fn watch_sync_state(
         &self,
@@ -250,7 +257,14 @@ impl SignedIn {
                             Err(RecvError::Closed) => break,
                         },
                         error = errors.recv() => match error {
-                            Ok(error) => error.is_recoverable,
+                            Ok(error) => {
+                                if matches!(&*error.error, matrix_sdk::Error::Http(http)
+                                    if matches!(**http, matrix_sdk::HttpError::Reqwest(_)))
+                                {
+                                    core.set_sync_fresh(false);
+                                }
+                                error.is_recoverable
+                            }
                             Err(RecvError::Lagged(_)) => true,
                             Err(RecvError::Closed) => break,
                         },
@@ -1027,10 +1041,16 @@ impl Core {
         {
             return SyncStatus::Offline;
         }
+        if matches!(state, SyncState::Running) && !self.sync_fresh.load(Ordering::Relaxed) {
+            return SyncStatus::Syncing;
+        }
         sync_status(state)
     }
 
-    fn emit_sync_status(&self, generation: u64, state: SyncState) {
+    pub(crate) fn emit_sync_status(&self, generation: u64, state: SyncState) {
+        if !matches!(state, SyncState::Running) {
+            self.sync_fresh.store(false, Ordering::Relaxed);
+        }
         self.emit_if_current(
             generation,
             CoreEvent::SyncStatus(self.shown_sync_status(state)),

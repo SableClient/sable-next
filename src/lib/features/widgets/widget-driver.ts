@@ -351,7 +351,7 @@ export class SableWidgetDriver extends WidgetDriver {
 
   override async getMediaConfig(): Promise<IGetMediaConfigResult> {
     const { upload_size } = await this.#core.rpc.messages.mediaConfig();
-    return { 'm.upload.size': upload_size };
+    return upload_size === null ? {} : { 'm.upload.size': upload_size };
   }
 
   override async uploadFile(file: XMLHttpRequestBodyInit): Promise<{ contentUri: string }> {

@@ -43,6 +43,7 @@ import type { TimelineEventIndex } from './timeline-event-index';
 import { TimelineItemProfiles } from './timeline-item-profiles.svelte';
 import { TimelineItemEngagement } from './timeline-item-engagement.svelte';
 import { selectedText, withSelectedText } from './timeline-item-selection';
+import { sendStatus } from './send-status';
 
 export interface TimelineCallbacks extends MessageCallbacks {
   onMatrixLink?: (link: MatrixLink, anchor: HTMLAnchorElement) => void;
@@ -219,11 +220,14 @@ export class TimelineRow {
       roleColor: this.senderRole?.color,
     });
   });
+  readonly sendStatus = $derived.by(() =>
+    sendStatus(this.#options().item.send_state, this.core.accountLocked)
+  );
   readonly stalled = $derived.by(() => {
     const { send_state } = this.#options().item;
-    return send_state?.status === 'failed' ? send_state : null;
+    return this.sendStatus === 'failed' && send_state?.status === 'failed' ? send_state : null;
   });
-  readonly pending = $derived.by(() => this.#options().item.send_state?.status === 'sending');
+  readonly pending = $derived(this.sendStatus === 'sending' || this.sendStatus === 'retrying');
   readonly swipeIndicator = $derived.by(() => {
     if (this.swipe.offset === 0) return undefined;
     const { side, action } = this.swipe;

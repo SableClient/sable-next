@@ -372,6 +372,7 @@ impl SignedIn {
                 self.resubscribe_timeline_rooms().await;
                 self.reconcile_memberships().await;
                 self.fill_own_members().await;
+                let _ = self.client().load_or_fetch_max_upload_size().await;
                 if !rules_cleaned.load(Ordering::SeqCst) {
                     self.retry_rule_cleanup(generation, rules_cleaned).await;
                 }

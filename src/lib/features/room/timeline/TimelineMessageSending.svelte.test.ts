@@ -2,7 +2,7 @@
 
 import { render, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 
 import type { TimelineItemView } from '#src/generated/protocol';
 
@@ -66,6 +66,74 @@ test('a message waiting for the server shows a sending status until it is sent',
 
   expect(screen.queryByRole('status')).toBeNull();
   expect(screen.queryByRole('menuitem', { name: 'Cancel sending' })).toBeNull();
+});
+
+function failedEcho(recoverable: boolean): TimelineItemView {
+  return {
+    ...item(false),
+    event_id: null,
+    transaction_id: 'txn-text',
+    is_own: true,
+    send_state: { status: 'failed', error: 'connection reset', recoverable, blocked: null },
+  };
+}
+
+function lockAccount(): void {
+  Object.assign(core, { accountLocked: true });
+  onTestFinished(() => {
+    Object.assign(core, { accountLocked: false });
+  });
+}
+
+test('a recoverable failure the core will retry shows a retrying status and can be cancelled', async () => {
+  const onCancelSend = vi.fn();
+  render(TimelineItemHarness, {
+    props: { core, item: { item: failedEcho(true), collapsed: false, onCancelSend } },
+  });
+  await tick();
+
+  expect(screen.getByRole('status')).toHaveTextContent('Retrying…');
+  expect(screen.queryByText('Failed to send')).toBeNull();
+  await openMenu(document.querySelector('.message'));
+  await user.click(menuItem('Cancel sending'));
+  expect(onCancelSend).toHaveBeenCalledWith('txn-text');
+});
+
+test('a recoverable failure offers retry while the account is locked', async () => {
+  lockAccount();
+  render(TimelineItemHarness, {
+    props: { core, item: { item: failedEcho(true), collapsed: false } },
+  });
+  await tick();
+
+  expect(screen.queryByRole('status')).toBeNull();
+  expect(screen.getByText('Failed to send')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+});
+
+test('an unrecoverable failure offers retry', async () => {
+  render(TimelineItemHarness, {
+    props: { core, item: { item: failedEcho(false), collapsed: false } },
+  });
+  await tick();
+
+  expect(screen.getByText('Failed to send')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+});
+
+test('a message the server accepted shows a sent check beside its time', async () => {
+  const sent: TimelineItemView = {
+    ...item(false),
+    event_id: '$sent',
+    transaction_id: 'txn-text',
+    is_own: true,
+    send_state: { status: 'sent' },
+  };
+  render(TimelineItemHarness, { props: { core, item: { item: sent, collapsed: false } } });
+  await tick();
+
+  expect(screen.queryByRole('status')).toBeNull();
+  expect(document.querySelector('time')?.querySelector('[aria-label="Sent"]')).not.toBeNull();
 });
 
 test('a message still sending can be edited', async () => {

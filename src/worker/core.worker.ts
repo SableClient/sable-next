@@ -13,7 +13,7 @@ import { installFirefoxFetchLimit } from './adaptive-fetch';
 import { createCoreWorkerBoundary } from './core-worker-boundary';
 import { PerfStats } from './perf-stats';
 import { claimStore } from './store-ownership';
-import { installUploadDeadline } from './upload-deadline';
+import { installRequestDeadline } from './request-deadline';
 import type { WasmDebugImage } from './protocol';
 import wasmDebug from '#src/generated/wasm/sable_wasm_build_id.js';
 import wasmUrl from '#src/generated/wasm/sable_wasm_bg.wasm?url';
@@ -23,7 +23,7 @@ declare const self: SharedWorkerGlobalScope;
 
 const SHUTDOWN_LIMIT_MS = 5_000;
 
-installUploadDeadline(self);
+installRequestDeadline(self);
 installFirefoxFetchLimit(self);
 const perf = new PerfStats();
 perf.instrument(globalThis);

@@ -159,7 +159,7 @@ impl SessionHandler for SendParams {
             .collect();
         let opt_out = (self.no_link_previews || (had_previews && link_previews.is_empty()))
             .then(|| serde_json::Value::Array(Vec::new()));
-        let images = session.prepare_preview_images(&room_id, &link_previews).await;
+        let images = session.ready_preview_images(&room_id, &link_previews);
         let mut bot_command = self.bot_command;
         if let Some(command) = &mut bot_command {
             crate::bot_commands::route_rooms(session.client(), command).await;
@@ -494,8 +494,6 @@ impl SessionHandler for RedactParams {
     type Ok = ();
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.redact_edits(&self.room_id, &self.event_id, self.reason.as_deref())
-            .await?;
         let redacted = session
             .timeline_for(&self.room_id, self.thread_root.as_ref())
             .await?
@@ -514,6 +512,12 @@ impl SessionHandler for RedactParams {
             other => other.or_failed(session.core(), "redact")?,
         }
 
+        if let Err(error) = session
+            .redact_edits(&self.room_id, &self.event_id, self.reason.as_deref())
+            .await
+        {
+            tracing::warn!(?error, "edits of a deleted message were not redacted");
+        }
         Ok(())
     }
 }
@@ -1347,8 +1351,8 @@ pub struct MediaConfigParams {}
 #[derive(Debug, Serialize)]
 #[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
 pub struct MediaConfigOk {
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
-    pub upload_size: u64,
+    #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Number>))]
+    pub upload_size: Option<u64>,
 }
 
 impl SessionHandler for MediaConfigParams {

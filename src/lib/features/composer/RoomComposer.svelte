@@ -1242,7 +1242,7 @@
     try {
       const { upload_size } = await core.rpc.messages.mediaConfig();
       if (!current() || readOnly) return;
-      const tooLarge = files.find((file) => file.size > upload_size);
+      const tooLarge = upload_size !== null && files.find((file) => file.size > upload_size);
       if (tooLarge) {
         error = i18n.t('composer.tooLarge', {
           name: tooLarge.name,

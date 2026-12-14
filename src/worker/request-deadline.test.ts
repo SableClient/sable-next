@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { uploadTimeoutMs, withUploadDeadline } from './upload-deadline';
+import { uploadTimeoutMs, withRequestDeadline } from './request-deadline';
 
 const HOST = 'https://hs.example';
 
@@ -31,7 +31,7 @@ test('aborts an upload that outlives its deadline', async () => {
   const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
   const { base, seen } = capturing();
 
-  await withUploadDeadline(base)(upload(125_000 * 400));
+  await withRequestDeadline(base)(upload(125_000 * 400));
 
   expect(timeout).toHaveBeenCalledWith(400_000);
   expect(seen[0]?.signal.aborted).toBe(false);
@@ -44,7 +44,7 @@ test('keeps the caller able to abort the upload', async () => {
   const caller = new AbortController();
   const { base, seen } = capturing();
 
-  await withUploadDeadline(base)(upload(10, caller.signal));
+  await withRequestDeadline(base)(upload(10, caller.signal));
   caller.abort();
 
   expect(seen[0]?.signal.aborted).toBe(true);
@@ -54,7 +54,7 @@ test('sends the upload body unchanged', async () => {
   vi.spyOn(AbortSignal, 'timeout').mockReturnValue(new AbortController().signal);
   const { base, seen } = capturing();
 
-  await withUploadDeadline(base)(
+  await withRequestDeadline(base)(
     upload(1234, undefined, '/_matrix/media/v3/upload/hs.example/abc')
   );
 
@@ -63,15 +63,29 @@ test('sends the upload body unchanged', async () => {
   expect((await sent.arrayBuffer()).byteLength).toBe(1234);
 });
 
-test.each([
-  ['a download', new Request(`${HOST}/_matrix/client/v1/media/download/hs.example/abc`)],
-  ['a sync', new Request(`${HOST}/_matrix/client/unstable/org.matrix.simplified_msc3575/sync`)],
-])('leaves %s alone', async (_name, request) => {
+test('leaves a media download alone', async () => {
   const timeout = vi.spyOn(AbortSignal, 'timeout');
   const { base, calls } = capturing();
+  const request = new Request(`${HOST}/_matrix/client/v1/media/download/hs.example/abc`);
 
-  await withUploadDeadline(base)(request);
+  await withRequestDeadline(base)(request);
 
   expect(calls[0]?.[0]).toBe(request);
   expect(timeout).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['an ordinary request', '/_matrix/client/v3/rooms/!r:hs.example/receipt/m.read/$e', 120_000],
+  [
+    'a sync long-poll',
+    '/_matrix/client/unstable/org.matrix.simplified_msc3575/sync?timeout=30000',
+    150_000,
+  ],
+])('gives %s a deadline', async (_name, path, expected) => {
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(new AbortController().signal);
+  const { base } = capturing();
+
+  await withRequestDeadline(base)(new Request(`${HOST}${path}`, { method: 'POST' }));
+
+  expect(timeout).toHaveBeenCalledWith(expected);
 });

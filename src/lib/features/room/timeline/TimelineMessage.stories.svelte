@@ -28,7 +28,7 @@
     visibility: 'always',
     event_id: id,
     transaction_id: id,
-    send_state: { status: 'sent' },
+    send_state: null,
     sender: '@alice:matrix.org',
     sender_name: 'Alice',
     sender_avatar: null,
@@ -552,6 +552,9 @@
         total: 1000,
       },
     },
+  })}
+  {@render message({
+    send_state: { status: 'sent' },
   })}
   {@render message({
     send_state: { status: 'failed', error: 'Example error', recoverable: false, blocked: null },

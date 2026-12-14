@@ -1351,6 +1351,22 @@ async fn redacting_edits_redacts_each_valid_edit() {
         .redact_edits(&room.to_owned(), &event_id!("$original").to_owned(), None)
         .await
         .unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let requests = server.server().received_requests().await.unwrap();
+            if requests
+                .iter()
+                .filter(|request| request.url.path().contains("/redact/"))
+                .count()
+                == 2
+            {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
 }
 
 #[tokio::test]
@@ -2343,4 +2359,70 @@ fn an_edit_keeps_the_preview_opt_out_but_not_stale_bundled_previews() {
     }));
     assert!(!kept.contains_key(super::BUNDLED_LINK_PREVIEWS));
     assert_eq!(kept[super::LEGACY_BUNDLED_LINK_PREVIEWS], json!([]));
+}
+
+#[tokio::test]
+async fn reply_to_an_unloadable_event_falls_back_to_a_plain_relation() {
+    use matrix_sdk::ruma::events::room::message::{Relation, RoomMessageEventContent};
+
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room = room_id!("!reply:example.org");
+    server.sync_joined_room(&client, room).await;
+    Mock::given(method("GET"))
+        .and(path(format!("/_matrix/client/v3/rooms/{room}/event/$gone")))
+        .respond_with(ResponseTemplate::new(404).set_body_json(json!({
+            "errcode": "M_NOT_FOUND", "error": "gone"
+        })))
+        .mount(server.server())
+        .await;
+    let core = core(&server, client).await;
+    let session = core.signed_in().unwrap();
+    let content = session
+        .with_reply(
+            &room.to_owned(),
+            RoomMessageEventContent::text_plain("hi"),
+            crate::outgoing::thread_reply(Some(event_id!("$gone").to_owned()), None, false),
+            None,
+            "test",
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        content.relates_to,
+        Some(Relation::Reply(reply))
+            if reply.in_reply_to.event_id == event_id!("$gone")
+    ));
+}
+
+#[tokio::test]
+async fn an_uncached_reply_target_becomes_a_plain_relation_without_a_fetch() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room_id = room_id!("!media:example.org");
+    let room = server.sync_joined_room(&client, room_id).await;
+
+    let (reply, relation) = crate::outgoing::cached_reply(
+        &room,
+        crate::outgoing::thread_reply(Some(event_id!("$gone").to_owned()), None, false),
+        None,
+    )
+    .await;
+
+    assert!(reply.is_none());
+    assert_eq!(
+        crate::outgoing::with_relation(None, relation),
+        json!({ "m.relates_to": { "m.in_reply_to": { "event_id": "$gone" } } })
+            .as_object()
+            .cloned()
+    );
+    assert!(
+        server
+            .server()
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .all(|request| !request.url.path().contains("/event/"))
+    );
 }
