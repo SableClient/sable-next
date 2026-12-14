@@ -634,6 +634,7 @@ impl SessionHandler for CreateDmParams {
         let client = session.client();
         let existing = client.get_dm_rooms(&user_id).find(|room| {
             !room.is_tombstoned()
+                && room.direct_targets_length() <= 1
                 && encrypted.is_none_or(|wanted| room.encryption_state().is_encrypted() == wanted)
         });
         let room = if let Some(room) = existing {
