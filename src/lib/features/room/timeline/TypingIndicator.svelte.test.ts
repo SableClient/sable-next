@@ -70,7 +70,7 @@ test('renders no indicator without typing users', () => {
 });
 
 test('colours typing names like their messages when asked to', async () => {
-  core.userProfile.mockResolvedValue({
+  core.profile.mockReturnValue({
     user_id: '@alice:example.org',
     display_name: 'Alice',
     avatar_url: null,
@@ -89,8 +89,8 @@ test('colours typing names like their messages when asked to', async () => {
   preferences.nameColorsEverywhere = true;
   onTestFinished(() => {
     preferences.nameColorsEverywhere = false;
-    core.userProfile.mockReset();
-    core.userProfile.mockRejectedValue(new Error('profile unavailable'));
+    core.profile.mockReset();
+    core.profile.mockReturnValue(null);
   });
   const user = userEvent.setup();
   const onProfile = vi.fn();

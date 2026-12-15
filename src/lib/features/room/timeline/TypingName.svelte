@@ -1,6 +1,5 @@
 <script lang="ts">
   import { useCoreClient } from '#lib/core/context.js';
-  import { UserProfile } from '#lib/profile/user-profile.svelte.js';
 
   import SenderName from '../members/SenderName.svelte';
   import { useSenderColors } from '../members/members.js';
@@ -15,8 +14,8 @@
 
   const core = useCoreClient();
   const senderColors = useSenderColors();
-  const profile = new UserProfile(core, () => userId);
-  let colors = $derived(senderColors(userId, profile.current));
+  let profile = $derived(core.profile(userId));
+  let colors = $derived(senderColors(userId, profile));
 </script>
 
 <SenderName
