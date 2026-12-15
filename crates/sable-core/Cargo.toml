@@ -113,7 +113,7 @@ rusqlite = { version = "0.41.1", default-features = false, features = [
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring-core = "1.0.1"
 windows-native-keyring-store = "1.1.0"
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 
 [target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))'.dependencies]
 keyring-core = "1.0.1"
