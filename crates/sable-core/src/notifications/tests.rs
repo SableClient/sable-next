@@ -1104,9 +1104,9 @@ async fn read_rooms_asks_only_for_the_rooms_still_shown() {
         .and(body_json(json!({
             "conn_id": "read-rooms",
             "room_subscriptions": {
-                "!read:example.org": {"timeline_limit": 1},
-                "!unread:example.org": {"timeline_limit": 1},
-                "!left:example.org": {"timeline_limit": 1},
+                "!read:example.org": {"timeline_limit": 1, "required_state": [["m.room.create", ""]]},
+                "!unread:example.org": {"timeline_limit": 1, "required_state": [["m.room.create", ""]]},
+                "!left:example.org": {"timeline_limit": 1, "required_state": [["m.room.create", ""]]},
             },
             "extensions": {"receipts": {"enabled": true, "rooms": ["*"]}},
         })))
