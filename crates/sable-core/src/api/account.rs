@@ -53,7 +53,6 @@ domain! {
     search_user_directory,
     dismissed_invites,
     set_invite_dismissed,
-    thread_sidebar,
     set_thread_pin,
     set_thread_dismissed,
     bookmarks,
@@ -1141,18 +1140,6 @@ impl SessionHandler for SetPresenceOverrideParams {
 
     async fn run(self, session: &SignedIn) -> Result<PresenceOverrideView, RpcError> {
         session.set_presence_override(&self.presence_override).await
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct ThreadSidebarParams {}
-
-impl SessionHandler for ThreadSidebarParams {
-    type Ok = ThreadSidebarView;
-
-    async fn run(self, session: &SignedIn) -> Result<ThreadSidebarView, RpcError> {
-        session.thread_sidebar().await
     }
 }
 
