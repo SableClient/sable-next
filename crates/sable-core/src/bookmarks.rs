@@ -135,9 +135,8 @@ impl SignedIn {
     /// list the homeserver could not be asked for.
     async fn bookmark_index(&self) -> Result<IndexIn, RpcError> {
         Ok(self
-            .global_account_data(GlobalAccountDataEventType::from(INDEX_EVENT), "bookmarks")
+            .bookmark_account_data(GlobalAccountDataEventType::from(INDEX_EVENT))
             .await?
-            .and_then(|raw| raw.deserialize_as_unchecked::<IndexIn>().ok())
             .unwrap_or_default())
     }
 

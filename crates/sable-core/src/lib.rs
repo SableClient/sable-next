@@ -727,6 +727,18 @@ impl SignedIn {
         );
     }
 
+    pub(crate) fn on_event<Ev, Ctx, H>(&self, handler: H)
+    where
+        Ev: matrix_sdk::event_handler::SyncEvent
+            + serde::de::DeserializeOwned
+            + matrix_sdk::SendOutsideWasm
+            + 'static,
+        H: matrix_sdk::event_handler::EventHandler<Ev, Ctx>,
+    {
+        let handle = self.client().add_event_handler(handler);
+        self.track_session_handler(self.client(), handle);
+    }
+
     pub(crate) fn track_session_handler(
         &self,
         client: &matrix_sdk::Client,
@@ -833,6 +845,22 @@ impl SignedIn {
             .await
             .or_failed(self.core(), label)?;
 
+        Ok(())
+    }
+
+    pub(crate) async fn put_room_account_data(
+        &self,
+        room: &matrix_sdk::Room,
+        event_type: &str,
+        content: &impl serde::Serialize,
+        label: &str,
+    ) -> Result<(), RpcError> {
+        let raw = Raw::new(content)
+            .or_failed(self.core(), label)?
+            .cast_unchecked();
+        room.set_account_data_raw(event_type.into(), raw)
+            .await
+            .or_failed(self.core(), label)?;
         Ok(())
     }
 

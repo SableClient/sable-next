@@ -463,8 +463,7 @@ impl SignedIn {
     }
 
     pub(crate) fn watch_cosmetics(&self) {
-        let client = self.client();
-        let handle = client.add_event_handler({
+        self.on_event({
             let core = self.clone();
             move |raw: Raw<AnySyncStateEvent>, room: matrix_sdk::Room| {
                 let core = core.clone();
@@ -526,7 +525,6 @@ impl SignedIn {
                 }
             }
         });
-        self.track_session_handler(client, handle);
     }
 }
 

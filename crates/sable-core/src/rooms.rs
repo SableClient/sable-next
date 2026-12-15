@@ -278,12 +278,13 @@ impl SignedIn {
                 || serde_json::json!({}),
                 |user_id| serde_json::json!({ "user_id": user_id }),
             );
-            let raw = ruma::serde::Raw::new(&content)
-                .or_failed(self.core(), "set_direct_partner")?
-                .cast_unchecked();
-            room.set_account_data_raw(view::DIRECT_PARTNER_EVENT.into(), raw)
-                .await
-                .or_failed(self.core(), "set_direct_partner")?;
+            self.put_room_account_data(
+                &room,
+                view::DIRECT_PARTNER_EVENT,
+                &content,
+                "set_direct_partner",
+            )
+            .await?;
         }
 
         if direct {

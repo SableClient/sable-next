@@ -367,7 +367,7 @@ impl SignedIn {
     pub(crate) fn watch_account_data_key_sharing(&self) {
         let client = self.client();
         let weak = self.downgrade();
-        let handle = client.add_event_handler(
+        self.on_event(
             move |event: ToDeviceAccountDataKeyRequestEvent,
                   encryption: Option<EncryptionInfo>,
                   client: matrix_sdk::Client| {
@@ -393,10 +393,9 @@ impl SignedIn {
                 }
             },
         );
-        self.track_session_handler(client, handle);
 
         let core = self.clone();
-        let handle = client.add_event_handler(
+        self.on_event(
             move |event: ToDeviceAccountDataKeySendEvent,
                   encryption: Option<EncryptionInfo>,
                   client: matrix_sdk::Client| {
@@ -426,7 +425,6 @@ impl SignedIn {
                 }
             },
         );
-        self.track_session_handler(client, handle);
 
         let mut verification = client.encryption().verification_state();
         let watched = client.clone();

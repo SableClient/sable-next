@@ -201,8 +201,7 @@ impl SignedIn {
     }
 
     pub(crate) fn watch_account_data(&self) {
-        let client = self.client();
-        let handle = client.add_event_handler({
+        self.on_event({
             let core = self.clone();
             move |event: AnyGlobalAccountDataEvent, client: matrix_sdk::Client| {
                 let core = core.clone();
@@ -220,9 +219,8 @@ impl SignedIn {
                 }
             }
         });
-        self.track_session_handler(client, handle);
 
-        let handle = client.add_event_handler({
+        self.on_event({
             let core = self.clone();
             move |raw: Raw<AnyRoomAccountDataEvent>| {
                 let core = core.clone();
@@ -236,7 +234,6 @@ impl SignedIn {
                 }
             }
         });
-        self.track_session_handler(client, handle);
     }
 
     pub(crate) fn watch_send_queue(&self) {
@@ -552,8 +549,7 @@ impl SignedIn {
     }
 
     pub(crate) fn watch_profile_changes(&self) {
-        let client = self.client();
-        let handle = client.add_event_handler({
+        self.on_event({
             let core = self.clone();
             move |event: OriginalSyncRoomMemberEvent, room: matrix_sdk::Room| {
                 let core = core.clone();
@@ -571,9 +567,8 @@ impl SignedIn {
                 }
             }
         });
-        self.track_session_handler(client, handle);
 
-        let handle = client.add_event_handler({
+        self.on_event({
             let core = self.clone();
             move |event: OriginalSyncRoomMemberEvent, room: matrix_sdk::Room| {
                 let core = core.clone();
@@ -607,9 +602,8 @@ impl SignedIn {
                 }
             }
         });
-        self.track_session_handler(client, handle);
 
-        let handle = client.add_event_handler({
+        self.on_event({
             let core = self.clone();
             move |raw: Raw<AnySyncTimelineEvent>, room: matrix_sdk::Room| {
                 let core = core.clone();
@@ -645,7 +639,6 @@ impl SignedIn {
                 }
             }
         });
-        self.track_session_handler(client, handle);
     }
 
     fn emit_profile_changed(&self, room: &matrix_sdk::Room, event: &OriginalSyncRoomMemberEvent) {
@@ -672,8 +665,7 @@ impl SignedIn {
     }
 
     pub(crate) fn watch_space_sidebar(&self) {
-        let client = self.client();
-        let handle = client.add_event_handler({
+        self.on_event({
             let core = self.clone();
             move |event: SidebarSpacesEvent| {
                 let core = core.clone();
@@ -685,12 +677,10 @@ impl SignedIn {
                 }
             }
         });
-        self.track_session_handler(client, handle);
     }
 
     pub(crate) fn watch_thread_replies(&self) {
-        let client = self.client();
-        let handle = client.add_event_handler({
+        self.on_event({
             let core = self.clone();
             move |raw: Raw<AnySyncTimelineEvent>, room: matrix_sdk::Room| {
                 let core = core.clone();
@@ -713,7 +703,6 @@ impl SignedIn {
                 }
             }
         });
-        self.track_session_handler(client, handle);
     }
 
     pub(crate) fn watch_timeline_gaps(&self) {
@@ -745,8 +734,7 @@ impl SignedIn {
     /// The SDK drops a redaction's reason from an item it redacts live, so the reason is
     /// read off the redaction event and laid over the open timelines.
     pub(crate) fn watch_redactions(&self) {
-        let client = self.client();
-        let handle = client.add_event_handler({
+        self.on_event({
             let core = self.clone();
             move |event: SyncRoomRedactionEvent, room: matrix_sdk::Room| {
                 let core = core.clone();
@@ -774,7 +762,6 @@ impl SignedIn {
                 }
             }
         });
-        self.track_session_handler(client, handle);
     }
 
     /// Ordinary sync events: one handler covers every room, including ones the UI has shut.
@@ -782,7 +769,7 @@ impl SignedIn {
         let client = self.client();
         let own_user_id = client.user_id().map(ToOwned::to_owned);
 
-        let handle = client.add_event_handler({
+        self.on_event({
             let core = self.clone();
             move |event: SyncTypingEvent, room: matrix_sdk::Room| {
                 let core = core.clone();
@@ -805,7 +792,6 @@ impl SignedIn {
                 }
             }
         });
-        self.track_session_handler(client, handle);
     }
 }
 

@@ -3,7 +3,6 @@ use matrix_sdk::ruma::OwnedRoomId;
 use matrix_sdk::ruma::api::client::state::get_state_events;
 use matrix_sdk::ruma::events::room::avatar::RoomAvatarEventContent;
 use matrix_sdk::ruma::events::room::topic::RoomTopicEventContent;
-use matrix_sdk::ruma::serde::Raw;
 use serde::{Deserialize, Serialize};
 use sable_model::bot_commands::BotCommand;
 
@@ -606,14 +605,14 @@ impl SessionHandler for SetAccountDataParams {
     type Ok = ();
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        let raw = Raw::new(&self.content)
-            .or_failed(session.core(), "set_room_account_data")?
-            .cast_unchecked();
-        session.room(&self.room_id)?
-            .set_account_data_raw(self.event_type.into(), raw)
+        session
+            .put_room_account_data(
+                &session.room(&self.room_id)?,
+                &self.event_type,
+                &self.content,
+                "set_room_account_data",
+            )
             .await
-            .or_failed(session.core(), "set_room_account_data")?;
-        Ok(())
     }
 }
 

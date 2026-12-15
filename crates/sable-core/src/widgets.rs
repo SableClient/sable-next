@@ -978,8 +978,7 @@ impl SignedIn {
     }
 
     pub(crate) fn watch_room_widgets(&self) {
-        let client = self.client();
-        let handle = client.add_event_handler({
+        self.on_event({
             let core = self.clone();
             move |raw: Raw<AnySyncStateEvent>, room: matrix_sdk::Room| {
                 let core = core.clone();
@@ -993,12 +992,11 @@ impl SignedIn {
                 }
             }
         });
-        self.track_session_handler(client, handle);
     }
 
     pub(crate) fn watch_widget_feed(&self) {
         let client = self.client();
-        let handle = client.add_event_handler({
+        self.on_event({
             let core = self.clone();
             move |raw: Raw<AnySyncTimelineEvent>, room: matrix_sdk::Room| {
                 let core = core.clone();
@@ -1018,7 +1016,6 @@ impl SignedIn {
                 }
             }
         });
-        self.track_session_handler(client, handle);
 
         let core = self.clone();
         let messages = client.subscribe_to_custom_to_device_messages(Vec::new());

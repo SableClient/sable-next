@@ -752,8 +752,7 @@ impl SignedIn {
 
     /// A redaction arrives as its own event naming the one it deletes, which leaves the inbox.
     pub(crate) fn watch_inbox_redactions(&self) {
-        let client = self.client();
-        let handle = client.add_event_handler({
+        self.on_event({
             let session = self.clone();
             move |event: SyncRoomRedactionEvent, room: Room| {
                 let session = session.clone();
@@ -769,7 +768,6 @@ impl SignedIn {
                 }
             }
         });
-        self.track_session_handler(client, handle);
     }
 
     async fn stored_inbox(&self) -> Result<Stored, RpcError> {

@@ -153,8 +153,7 @@ impl SignedIn {
     /// Self-verification travels to-device, verifying someone else as a DM
     /// message, so both need a handler or one direction never prompts.
     pub(crate) fn watch_incoming_verifications(&self) {
-        let client = self.client();
-        let handle = client.add_event_handler({
+        self.on_event({
             let core = self.clone();
             move |event: ToDeviceKeyVerificationRequestEvent, client: matrix_sdk::Client| {
                 let core = core.clone();
@@ -180,9 +179,8 @@ impl SignedIn {
                 }
             }
         });
-        self.track_session_handler(client, handle);
 
-        let handle = client.add_event_handler({
+        self.on_event({
             let core = self.clone();
             move |event: OriginalSyncRoomMessageEvent, client: matrix_sdk::Client| {
                 let core = core.clone();
@@ -202,7 +200,6 @@ impl SignedIn {
                 }
             }
         });
-        self.track_session_handler(client, handle);
     }
 
     fn receive_verification_request(&self, request: VerificationRequest) {
