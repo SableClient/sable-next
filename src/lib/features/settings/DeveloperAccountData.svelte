@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { setSealedAccountData } from '#lib/core/api/account.svelte.js';
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n } from '#lib/i18n.js';
   import AccountDataExplorer, { type AccountDataSource } from './AccountDataExplorer.svelte';
@@ -21,7 +20,11 @@
         return { content: await core.rpc.account.data({ event_type: type }), seal: 'plain' };
       },
       async write(type, content, seal) {
-        if (seal === 'sealed') await setSealedAccountData(core.rpc, type, content);
+        if (seal === 'sealed')
+          await core.rpc.account.setSealedData({
+            event_type: type,
+            content: $state.snapshot(content),
+          });
         else await core.rpc.account.setData({ event_type: type, content });
       },
       serverManaged: ['m.push_rules', 'm.fully_read'],
