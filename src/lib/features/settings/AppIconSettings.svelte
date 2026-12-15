@@ -4,6 +4,7 @@
   import { loadAppIcons, setAppIcon } from '#lib/platform/app-icon.js';
   import { isAndroid } from '#lib/platform/os.js';
   import Alert from '#lib/ui/primitives/Alert.svelte';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import Select from '#lib/ui/primitives/Select.svelte';
   import SettingsRow from '#lib/ui/primitives/SettingsRow.svelte';
 
@@ -39,24 +40,21 @@
     palestine,
     cuba,
   };
-  let icons = $state.raw<string[]>([]);
   let selected = $state('primary');
   let changing = $state(false);
   let failed = $state(false);
   let android = $state(false);
+  const iconLoader = new Loader(loadAppIcons, {
+    onLoad: (loaded) => {
+      if (!loaded) return;
+      selected =
+        loaded.current && loaded.available.includes(loaded.current) ? loaded.current : 'primary';
+    },
+  });
+  let icons = $derived(iconLoader.data?.available ?? []);
 
   onMount(() => {
     android = isAndroid();
-    let cancelled = false;
-    void loadAppIcons().then((loaded) => {
-      if (cancelled || !loaded) return;
-      icons = loaded.available;
-      selected =
-        loaded.current && loaded.available.includes(loaded.current) ? loaded.current : 'primary';
-    });
-    return () => {
-      cancelled = true;
-    };
   });
 
   async function select(icon: string): Promise<void> {

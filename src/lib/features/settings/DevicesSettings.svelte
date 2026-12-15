@@ -28,6 +28,7 @@
   import LinkButton from '#lib/ui/primitives/LinkButton.svelte';
   import SettingsSection from '#lib/ui/primitives/SettingsSection.svelte';
   import Spinner from '#lib/ui/primitives/Spinner.svelte';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import StatusBadge from '#lib/ui/primitives/StatusBadge.svelte';
   import TextInput from '#lib/ui/primitives/TextInput.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
@@ -41,10 +42,22 @@
 
   const core = useCoreClient();
   const accountManagementUrl = core.oauthMetadata?.account_management_uri;
-  let devices = $state.raw<DeviceView[]>([]);
-  let status = $state<EncryptionStatusView | null>(null);
-  let loading = $state(true);
-  let error = $state<string | null>(null);
+  const statusLoader = new Loader(() => core.rpc.encryption.status());
+  const devicesLoader = new Loader(async () => (await core.rpc.encryption.devices()).devices);
+  let status = $derived(statusLoader.data);
+  let devices = $derived(devicesLoader.data ?? []);
+  let statusLoading = $derived(statusLoader.loading);
+  let loading = $derived(devicesLoader.loading);
+  let refreshing = $derived(statusLoader.refreshing || devicesLoader.refreshing);
+  let actionError = $state<string | null>(null);
+  let error = $derived(
+    actionError ??
+      (statusLoader.failed
+        ? messageFor(statusLoader.error)
+        : devicesLoader.failed
+          ? messageFor(devicesLoader.error)
+          : null)
+  );
   let editing = $state<string | null>(null);
   let displayName = $state('');
   let password = $state('');
@@ -59,9 +72,6 @@
   let resettingIdentity = $state(false);
   let verifying = $state<string | null>(null);
   let currentDevice = $derived(devices.find((device) => device.is_own));
-  let cancelled = false;
-  let statusRevision = 0;
-  let devicesRevision = 0;
 
   const bulkSelected = new SvelteSet<string>();
   let bulkRemoving = $state(false);
@@ -106,34 +116,19 @@
   }
 
   async function refresh(): Promise<void> {
-    const requestedStatus = statusRevision;
-    const requestedDevices = devicesRevision;
-    loading = true;
-    error = null;
-    try {
-      const [nextStatus, nextDevices] = await Promise.all([
-        core.rpc.encryption.status(),
-        core.rpc.encryption.devices(),
-      ]);
-      if (cancelled) return;
-      if (requestedStatus === statusRevision) status = nextStatus;
-      if (requestedDevices === devicesRevision) devices = nextDevices.devices;
-    } catch (cause) {
-      if (!cancelled) error = messageFor(cause);
-    } finally {
-      if (!cancelled) loading = false;
-    }
+    actionError = null;
+    await Promise.all([statusLoader.load(), devicesLoader.load()]);
   }
 
   async function verifyDevice(deviceId: string): Promise<void> {
     if (verifying !== null) return;
 
     verifying = deviceId;
-    error = null;
+    actionError = null;
     try {
       await core.requestVerification(core.session?.user_id ?? '', deviceId);
     } catch (cause) {
-      error = messageFor(cause);
+      actionError = messageFor(cause);
     } finally {
       verifying = null;
     }
@@ -163,7 +158,7 @@
       cancelRename();
       await refresh();
     } catch (cause) {
-      error = recoveryMessageFor(cause);
+      actionError = recoveryMessageFor(cause);
     }
   }
 
@@ -173,7 +168,7 @@
   ): Promise<void> {
     if (removing !== null) return;
     removing = deviceId;
-    error = null;
+    actionError = null;
     try {
       const managementUrl = await core.rpc.encryption.deleteDevice({
         device_id: deviceId,
@@ -188,7 +183,7 @@
       cancelRemoval();
     } catch (cause) {
       authWindow?.close();
-      error = messageFor(cause);
+      actionError = messageFor(cause);
     } finally {
       removing = null;
     }
@@ -217,7 +212,7 @@
     if (ids.length === 0 || bulkBusy) return;
 
     bulkBusy = true;
-    error = null;
+    actionError = null;
     const failed: string[] = [];
     for (const deviceId of ids) {
       try {
@@ -238,7 +233,7 @@
     bulkSelected.clear();
     await refresh();
     if (failed.length > 0) {
-      error = t('settings.bulkRemoveDevicesFailed', { names: failed.join(', ') });
+      actionError = t('settings.bulkRemoveDevicesFailed', { names: failed.join(', ') });
     }
   }
 
@@ -254,7 +249,7 @@
 
     const authWindow = openExternalAuthWindow(`sable-device-${crypto.randomUUID()}`);
     if (!authWindow) {
-      error = t('settings.actionFailed');
+      actionError = t('settings.actionFailed');
       return;
     }
     void removeDevice(deviceId, authWindow);
@@ -266,7 +261,7 @@
     resumeBackup = false
   ): Promise<void> {
     managingRecovery = true;
-    error = null;
+    actionError = null;
     try {
       newRecoveryKey = reset
         ? await core.rpc.encryption.resetRecoveryKey({ passphrase: null })
@@ -284,7 +279,7 @@
       } else if (isCoreError(cause, 'backup_paused')) {
         confirmingResumeBackup = true;
       } else {
-        error = messageFor(cause);
+        actionError = messageFor(cause);
       }
     } finally {
       managingRecovery = false;
@@ -296,23 +291,12 @@
     confirmingReset = false;
   }
 
-  $effect(() => {
-    void refresh();
-    const unsubscribe = core.subscribeEvents((event) => {
-      if (event.type === 'encryption_status') {
-        statusRevision += 1;
-        status = event.status;
-      }
-      if (event.type === 'devices_changed') {
-        devicesRevision += 1;
-        devices = event.devices;
-      }
-    });
-    return () => {
-      cancelled = true;
-      unsubscribe();
-    };
-  });
+  $effect(() =>
+    core.subscribeEvents((event) => {
+      if (event.type === 'encryption_status') statusLoader.set(event.status);
+      if (event.type === 'devices_changed') devicesLoader.set(event.devices);
+    })
+  );
 </script>
 
 {#snippet refreshAction()}
@@ -321,7 +305,7 @@
     size="small"
     label={i18n.t('common.refresh')}
     onclick={refresh}
-    disabled={loading}
+    disabled={loading || refreshing}
   >
     <ArrowClockwiseIcon />
   </IconButton>
@@ -349,7 +333,7 @@
     </Alert>
   {/if}
 
-  <div class="settings-stack" aria-busy={loading}>
+  <div class="settings-stack" aria-busy={loading || refreshing}>
     <SettingsSection headingId="encryption-heading" title={i18n.t('settings.encryption')}>
       {#if status}
         <div class="status-grid">
@@ -450,7 +434,7 @@
             {i18n.t('settings.resetIdentity')}
           </Button>
         </div>
-      {:else if loading}
+      {:else if statusLoading}
         <div class="settings-form loading-state" role="status">
           <Spinner /><span>{i18n.t('settings.loadingEncryption')}</span>
         </div>

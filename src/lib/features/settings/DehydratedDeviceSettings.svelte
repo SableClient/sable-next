@@ -1,49 +1,34 @@
 <script lang="ts">
-  import type { DehydratedDeviceView } from '#src/generated/protocol';
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n, t } from '#lib/i18n.js';
   import Alert from '#lib/ui/primitives/Alert.svelte';
   import SettingsRow from '#lib/ui/primitives/SettingsRow.svelte';
   import Switch from '#lib/ui/primitives/Switch.svelte';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import '#lib/ui/primitives/settings-row.css';
   import RecoveryKeyUnlock from './RecoveryKeyUnlock.svelte';
 
   const core = useCoreClient();
-  let status = $state<DehydratedDeviceView | null>(null);
-  let saving = $state(false);
-  let error = $state<string | null>(null);
-
-  let generation = 0;
-  function refresh(): void {
-    const current = ++generation;
-    error = null;
-    core.rpc.encryption
-      .dehydratedDevice()
-      .then((next) => {
-        if (current === generation) status = next;
-      })
-      .catch(() => {
-        if (current === generation) error = t('settings.dehydratedDeviceFailed');
-      });
-  }
-
-  $effect(() => {
-    void core.session?.account_id;
-    void core.encryption?.recovery;
-    status = null;
-    refresh();
-    return () => {
-      generation += 1;
-    };
+  const loader = new Loader(() => core.rpc.encryption.dehydratedDevice(), {
+    resetOn: () => `${core.session?.account_id}/${core.encryption?.recovery}`,
   });
+  let status = $derived(loader.data);
+  let saving = $state(false);
+  let failed = $state(false);
+  let error = $derived(failed || loader.failed ? t('settings.dehydratedDeviceFailed') : null);
+
+  function refresh(): void {
+    failed = false;
+    void loader.load();
+  }
 
   async function setEnabled(enabled: boolean): Promise<void> {
     saving = true;
-    error = null;
+    failed = false;
     try {
-      status = await core.rpc.encryption.setDehydratedDevice({ enabled });
+      loader.set(await core.rpc.encryption.setDehydratedDevice({ enabled }));
     } catch {
-      error = t('settings.dehydratedDeviceFailed');
+      failed = true;
     } finally {
       saving = false;
     }

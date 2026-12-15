@@ -6,6 +6,7 @@
   import { i18n } from '#lib/i18n.js';
   import Alert from '#lib/ui/primitives/Alert.svelte';
   import Button from '#lib/ui/primitives/Button.svelte';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import FormField from '#lib/ui/primitives/FormField.svelte';
   import Select from '#lib/ui/primitives/Select.svelte';
   import TextInput from '#lib/ui/primitives/TextInput.svelte';
@@ -16,7 +17,6 @@
   const core = useCoreClient();
   const id = $props.id();
 
-  let view = $state.raw<NetworkProxyView | null>(null);
   let kind = $state<Choice>('none');
   let host = $state('');
   let port = $state('');
@@ -25,8 +25,7 @@
   let saving = $state(false);
   let error = $state<'invalid' | 'failed' | null>(null);
 
-  function load(next: NetworkProxyView): void {
-    view = next;
+  function seed(next: NetworkProxyView): void {
     kind = next.saved?.kind ?? 'none';
     host = next.saved?.host ?? '';
     port = next.saved ? String(next.saved.port) : '';
@@ -34,22 +33,15 @@
     password = '';
   }
 
-  $effect(() => {
-    let cancelled = false;
-    core.rpc.session
-      .networkProxy()
-      .then((next) => {
-        if (!cancelled) load(next);
-      })
-      .catch((reason: unknown) => {
-        if (!isCoreError(reason, 'unsupported')) {
-          console.warn('[sable settings] network proxy not read', reason);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
+  const proxyLoader = new Loader(() => core.rpc.session.networkProxy(), {
+    onLoad: seed,
+    onError: (reason) => {
+      if (!isCoreError(reason, 'unsupported')) {
+        console.warn('[sable settings] network proxy not read', reason);
+      }
+    },
   });
+  let view = $derived(proxyLoader.data);
 
   const portNumber = $derived(/^\d+$/.test(port.trim()) ? Number(port) : 0);
   const complete = $derived(
@@ -74,7 +66,9 @@
           };
     try {
       await core.rpc.session.setNetworkProxy({ proxy });
-      load(await core.rpc.session.networkProxy());
+      const next = await core.rpc.session.networkProxy();
+      proxyLoader.set(next);
+      seed(next);
     } catch (reason) {
       error = isCoreError(reason, 'invalid_url') ? 'invalid' : 'failed';
       if (error === 'failed') console.warn('[sable settings] network proxy not saved', reason);

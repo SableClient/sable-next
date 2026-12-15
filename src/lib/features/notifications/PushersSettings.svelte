@@ -22,15 +22,20 @@
   import StatusBadge from '#lib/ui/primitives/StatusBadge.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
 
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import { currentPushKey, SERVER_PUSHER_KIND, WEBPUSH_APP_ID } from './web-push';
   import '#lib/ui/primitives/settings-row.css';
 
   const core = useCoreClient();
 
   let alive = true;
-  let pushers = $state.raw<RegisteredPusherView[]>([]);
-  let loading = $state(true);
-  let error = $state<string | null>(null);
+  const pusherLoader = new Loader(() => core.rpc.push.webPushers(), {
+    onError: (cause) => console.warn('[sable notifications] loading pushers failed', cause),
+  });
+  let pushers = $derived(pusherLoader.data ?? []);
+  let loading = $derived(pusherLoader.loading);
+  let actionError = $state<string | null>(null);
+  let error = $derived(actionError ?? (pusherLoader.failed ? 'settings.pushersLoadFailed' : null));
   let confirming = $state<string | null>(null);
   let removing = $state<string | null>(null);
   const copied = new Copied<string>();
@@ -84,21 +89,10 @@
   }
 
   async function reload(): Promise<void> {
-    try {
-      const next = await core.rpc.push.webPushers();
-      if (!alive) return;
-      pushers = next;
-      error = null;
-    } catch (cause) {
-      console.warn('[sable notifications] loading pushers failed', cause);
-      if (alive) error = 'settings.pushersLoadFailed';
-    }
+    await pusherLoader.load();
   }
 
   onMount(() => {
-    void reload().finally(() => {
-      if (alive) loading = false;
-    });
     void refreshIdentity();
 
     return () => {
@@ -131,7 +125,7 @@
     if (removing !== null) return;
     const key = keyOf(pusher);
     removing = key;
-    error = null;
+    actionError = null;
     try {
       await core.rpc.push.removePusher({ pushkey: pusher.pushkey, app_id: pusher.app_id });
       if (!alive) return;
@@ -140,7 +134,7 @@
       await reload();
     } catch (cause) {
       console.warn('[sable notifications] removing a pusher failed', cause);
-      if (alive) error = 'settings.pushersRemoveFailed';
+      if (alive) actionError = 'settings.pushersRemoveFailed';
     } finally {
       if (alive) removing = null;
     }
@@ -149,7 +143,7 @@
   async function removeAll(): Promise<void> {
     if (removing !== null || pushers.length === 0) return;
     removing = 'all';
-    error = null;
+    actionError = null;
     const removed: string[] = [];
     let failed = false;
     for (const pusher of [...pushers]) {
@@ -164,10 +158,10 @@
     if (!alive) return;
     section?.focus({ preventScroll: true });
     confirming = null;
-    pushers = pushers.filter((pusher) => !removed.includes(keyOf(pusher)));
+    pusherLoader.set(pushers.filter((pusher) => !removed.includes(keyOf(pusher))));
     await reload();
     if (alive) {
-      if (failed) error = 'settings.pushersRemoveAllFailed';
+      if (failed) actionError = 'settings.pushersRemoveAllFailed';
       removing = null;
     }
   }

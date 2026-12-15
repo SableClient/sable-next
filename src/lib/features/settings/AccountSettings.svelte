@@ -1,11 +1,10 @@
 <script lang="ts">
-  import type { ProfileView } from '#src/generated/protocol';
-
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n } from '#lib/i18n.js';
   import Alert from '#lib/ui/primitives/Alert.svelte';
   import AppPageShell from '#lib/ui/primitives/AppPageShell.svelte';
   import Spinner from '#lib/ui/primitives/Spinner.svelte';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import '#lib/ui/primitives/settings-row.css';
   import { findCategory, SETTINGS_ACCOUNT_SECTION } from '#lib/settings/registry.js';
   import ExtendedProfileSettings from './ExtendedProfileSettings.svelte';
@@ -19,43 +18,21 @@
   const category = findCategory(SETTINGS_ACCOUNT_SECTION);
 
   const core = useCoreClient();
-  let profile = $state.raw<ProfileView | null>(null);
-  let loading = $state(true);
-  let error = $state<string | null>(null);
-  let badge = $derived(supporter.badge);
-
   let userId = $derived(core.session?.user_id ?? '');
-
-  $effect(() => {
-    if (!userId) return;
-
-    let cancelled = false;
-    loading = true;
-    error = null;
-    void core
-      .userProfile(userId)
-      .then(
-        (next) => {
-          if (cancelled) return;
-          profile = next;
-        },
-        () => {
-          if (!cancelled) error = i18n.t('settings.profileSaveFailed');
-        }
-      )
-      .finally(() => {
-        if (!cancelled) loading = false;
-      });
-    return () => {
-      cancelled = true;
-    };
+  const profileLoader = new Loader(() => core.userProfile(userId), {
+    resetOn: () => userId,
+    enabled: () => !!userId,
   });
+  let profile = $derived(profileLoader.data);
+  let loading = $derived(profileLoader.loading);
+  let error = $derived(profileLoader.failed ? i18n.t('settings.profileSaveFailed') : null);
+  let badge = $derived(supporter.badge);
 
   function refreshProfile(): void {
     if (!userId) return;
     void core.refreshUserProfile(userId).then(
       (next) => {
-        profile = next;
+        profileLoader.set(next);
       },
       (cause: unknown) => {
         console.warn('[sable settings] profile refresh failed', cause);
