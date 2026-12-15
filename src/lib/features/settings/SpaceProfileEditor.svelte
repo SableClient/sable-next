@@ -1,6 +1,6 @@
 <script lang="ts">
   import { roomPermissionsFor } from '#lib/rooms/room-permissions.svelte.js';
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy } from 'svelte';
 
   import type {
     FieldEdit,
@@ -28,6 +28,7 @@
   import { previewMessage } from '#lib/features/room/timeline/preview-message.js';
   import { requestCrop } from '#lib/ui/image-crop/crop-request.svelte.js';
   import { uprightImageBytes } from '#lib/ui/upright-jpeg.js';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import ColorSetting from '#lib/ui/ColorSetting.svelte';
   import { hexColorOrEmpty } from '#lib/ui/hex-color.js';
   import { type SenderCosmetics } from '#lib/rooms/room-cosmetics.svelte.js';
@@ -59,12 +60,43 @@
   let avatarFile = $state<File | null>(null);
   let avatarPreview = $state<string | null>(null);
   let permissions = $derived(roomPermissions.get(spaceId));
-  let levels = $state.raw<RoomPowerLevelsView | null>(null);
-  let loading = $state(true);
   let saving = $state(false);
-  let error = $state<string | null>(null);
+  let actionError = $state<string | null>(null);
   let applied = $state<{ done: number; failed: number; total: number } | null>(null);
-  let run = 0;
+
+  const profileLoader = new Loader(
+    async () => {
+      const target = spaceId;
+      applied = null;
+      setAvatar(null);
+      const [look, , levels] = await Promise.all([
+        core.rpc.members.look({ room_id: target }),
+        roomPermissions.load(target),
+        core.rpc.members.powerLevels({ room_id: target }),
+      ]);
+      const next: Draft = {
+        name: look.display_name === profile.display_name ? '' : (look.display_name ?? ''),
+        pronouns: look.pronouns
+          .map((set) => `${set.language ? `${set.language}:` : ''}${set.summary}`)
+          .join(', '),
+        light: look.color_on_light ?? '',
+        dark: look.color_on_dark ?? '',
+        avatar: look.avatar_url === profile.avatar_url ? null : look.avatar_url,
+      };
+      return { next, levels };
+    },
+    {
+      resetOn: () => spaceId,
+      onLoad: ({ next }) => {
+        draft = { ...next };
+        base = { ...next };
+      },
+      onError: (failure) => console.warn('[sable space] profile unavailable', failure),
+    }
+  );
+  let levels = $derived<RoomPowerLevelsView | null>(profileLoader.data?.levels ?? null);
+  let loading = $derived(profileLoader.loading);
+  let error = $derived(actionError ?? (profileLoader.failed ? t('room.settingsFailed') : null));
 
   let space = $derived(roomList.byId(spaceId));
   let ownLevel = $derived(permissions?.own_power_level ?? 0);
@@ -113,11 +145,6 @@
     })
   );
 
-  $effect(() => {
-    const target = spaceId;
-    untrack(() => void load(target));
-  });
-
   onDestroy(() => {
     if (avatarPreview) URL.revokeObjectURL(avatarPreview);
   });
@@ -128,41 +155,6 @@
     avatarPreview = file ? URL.createObjectURL(file) : null;
   }
 
-  async function load(target: string): Promise<void> {
-    const current = ++run;
-    loading = true;
-    error = null;
-    applied = null;
-    setAvatar(null);
-    try {
-      const [look, , nextLevels] = await Promise.all([
-        core.rpc.members.look({ room_id: target }),
-        roomPermissions.load(target),
-        core.rpc.members.powerLevels({ room_id: target }),
-      ]);
-      if (current !== run) return;
-      levels = nextLevels;
-      const next: Draft = {
-        name: look.display_name === profile.display_name ? '' : (look.display_name ?? ''),
-        pronouns: look.pronouns
-          .map((set) => `${set.language ? `${set.language}:` : ''}${set.summary}`)
-          .join(', '),
-        light: look.color_on_light ?? '',
-        dark: look.color_on_dark ?? '',
-        avatar: look.avatar_url === profile.avatar_url ? null : look.avatar_url,
-      };
-      draft = { ...next };
-      base = { ...next };
-    } catch (failure) {
-      if (current === run) {
-        console.warn('[sable space] profile unavailable', failure);
-        error = t('room.settingsFailed');
-      }
-    } finally {
-      if (current === run) loading = false;
-    }
-  }
-
   function field(value: string | null | undefined): FieldEdit {
     return value ? { kind: 'set', value } : { kind: 'clear' };
   }
@@ -170,7 +162,7 @@
   async function save(): Promise<void> {
     if (!dirty || saving) return;
     saving = true;
-    error = null;
+    actionError = null;
     try {
       let avatar = draft.avatar;
       if (avatarFile) {
@@ -203,7 +195,7 @@
       setAvatar(null);
     } catch (failure) {
       console.warn('[sable space] profile not saved', failure);
-      error = t('room.settingsFailed');
+      actionError = t('room.settingsFailed');
     } finally {
       saving = false;
     }
@@ -212,13 +204,13 @@
   function cancel(): void {
     draft = { ...base };
     setAvatar(null);
-    error = null;
+    actionError = null;
   }
 
   async function applyToRooms(): Promise<void> {
     if (saving) return;
     saving = true;
-    error = null;
+    actionError = null;
     let progress = { done: 0, failed: 0, total: applyTargets.length };
     applied = progress;
     for (const child of applyTargets) {

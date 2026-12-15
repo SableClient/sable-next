@@ -1,5 +1,6 @@
 <script lang="ts">
   import { useCoreClient } from '#lib/core/context.js';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import { settingsChanges } from '#lib/features/notifications/notifications.svelte.js';
   import { i18n } from '#lib/i18n.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
@@ -38,7 +39,6 @@
   const core = useCoreClient();
   const roomList = useRoomList();
   let query = $state('');
-  let entries = $state.raw<Entry[]>([]);
   let selected = $state<{ kind: string; ruleId: string } | null>(null);
   let actions = $state('[]');
   let busy = $state(false);
@@ -47,7 +47,22 @@
   let saved = $state(false);
   let confirmingDelete = $state(false);
   let draft = $state<{ kind: string; rule: string } | null>(null);
-  let loaded = $state(false);
+
+  const rules = new Loader(
+    async () => {
+      const ruleset = (await core.rpc.notifications.pushRules()) as Record<
+        string,
+        Rule[] | undefined
+      >;
+      return KINDS.flatMap((kind) => (ruleset[kind] ?? []).map((rule) => ({ kind, rule })));
+    },
+    {
+      resetOn: () => core.session?.account_id,
+      reloadOn: () => settingsChanges.version,
+      enabled: () => core.session?.account_id !== undefined,
+    }
+  );
+  const entries = $derived<Entry[]>(rules.data ?? []);
 
   const current = $derived(
     selected === null
@@ -86,31 +101,6 @@
     if (entry.kind !== 'room') return null;
     return roomList.rooms.find((room) => room.room_id === entry.rule.rule_id)?.display_name ?? null;
   }
-
-  async function refresh(): Promise<void> {
-    if (!core.session) return;
-    try {
-      const ruleset = (await core.rpc.notifications.pushRules()) as Record<
-        string,
-        Rule[] | undefined
-      >;
-      entries = KINDS.flatMap((kind) => (ruleset[kind] ?? []).map((rule) => ({ kind, rule })));
-    } catch {
-      entries = [];
-    } finally {
-      loaded = true;
-    }
-  }
-
-  $effect(() => {
-    void settingsChanges.version;
-    if (core.session?.account_id === undefined) {
-      entries = [];
-      selected = null;
-      return;
-    }
-    void refresh();
-  });
 
   function template(kind: string): string {
     return JSON.stringify(NEW_RULE_TEMPLATES[kind], null, 2);
@@ -162,7 +152,7 @@
     try {
       await core.rpc.notifications.addPushRule({ kind, rule });
       draft = null;
-      await refresh();
+      await rules.load();
       const ruleId = (rule as { rule_id?: unknown }).rule_id;
       if (typeof ruleId === 'string') selected = { kind, ruleId };
       saved = true;
@@ -243,7 +233,7 @@
     empty={i18n.t('settings.developerPushRulesEmpty')}
     noMatches={i18n.t('common.noMatches')}
     placeholder={i18n.t('settings.developerPushRulesPick')}
-    loading={!loaded}
+    loading={rules.loading}
     onSelect={(id) => {
       const entry = entries.find((item) => `${item.kind}/${item.rule.rule_id}` === id);
       if (entry) open(entry);

@@ -17,13 +17,13 @@
   import Select from '#lib/ui/primitives/Select.svelte';
   import Spinner from '#lib/ui/primitives/Spinner.svelte';
   import TextInput from '#lib/ui/primitives/TextInput.svelte';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import { settingsChanges } from '#lib/features/notifications/notifications.svelte.js';
   import '#lib/ui/primitives/settings-row.css';
 
   const core = useCoreClient();
 
   let alive = true;
-  let version = 0;
   const modes: MentionNotificationModeView[] = ['off', 'notify', 'loud'];
   const modeLabels: Record<MentionNotificationModeView, string> = {
     off: 'settings.mentionsOff',
@@ -31,13 +31,23 @@
     loud: 'settings.mentionsLoud',
   };
 
-  let keywords = $state.raw<KeywordNotificationView[]>([]);
-  let loading = $state(true);
+  const keywordLoader = new Loader(
+    async () => uniqueKeywords(await core.rpc.notifications.keywords()),
+    {
+      reloadOn: () => settingsChanges.version,
+      onError: (cause) => console.warn('[sable notifications] loading keywords failed', cause),
+    }
+  );
+  let keywords = $derived(keywordLoader.data ?? []);
+  let loading = $derived(keywordLoader.loading);
   let draft = $state('');
   let adding = $state(false);
   let removingKeyword = $state<string | null>(null);
   let pendingRemoval = $state<string | null>(null);
-  let error = $state<string | null>(null);
+  let actionError = $state<string | null>(null);
+  let error = $derived(
+    actionError ?? (keywordLoader.failed ? 'settings.notificationKeywordsLoadFailed' : null)
+  );
 
   const trimmedDraft = $derived(draft.trim());
   const canAdd = $derived(
@@ -54,29 +64,12 @@
   }
 
   function commit(next: KeywordNotificationView[]): void {
-    version += 1;
-    keywords = uniqueKeywords(next);
+    keywordLoader.set(uniqueKeywords(next));
   }
 
   async function reload(): Promise<void> {
-    const token = version;
-    try {
-      const result = await core.rpc.notifications.keywords();
-      if (!alive || token !== version) return;
-      keywords = uniqueKeywords(result);
-      error = null;
-    } catch (cause) {
-      console.warn('[sable notifications] loading keywords failed', cause);
-      if (alive && token === version) error = 'settings.notificationKeywordsLoadFailed';
-    }
+    await keywordLoader.load();
   }
-
-  $effect(() => {
-    void settingsChanges.version;
-    void reload().finally(() => {
-      if (alive) loading = false;
-    });
-  });
 
   $effect(() => () => {
     alive = false;
@@ -87,7 +80,7 @@
     if (keyword === '' || keywords.some((entry) => entry.keyword === keyword)) return;
 
     adding = true;
-    error = null;
+    actionError = null;
     try {
       await core.rpc.notifications.addKeyword({ keyword });
       if (!alive) return;
@@ -99,7 +92,7 @@
       );
     } catch (cause) {
       console.warn('[sable notifications] adding a keyword failed', cause);
-      if (alive) error = 'settings.notificationKeywordsAddFailed';
+      if (alive) actionError = 'settings.notificationKeywordsAddFailed';
     } finally {
       if (alive) adding = false;
     }
@@ -107,28 +100,28 @@
 
   async function removeKeyword(keyword: string): Promise<void> {
     removingKeyword = keyword;
-    error = null;
+    actionError = null;
     try {
       await core.rpc.notifications.removeKeyword({ keyword });
       if (!alive) return;
       commit(keywords.filter((existing) => existing.keyword !== keyword));
     } catch (cause) {
       console.warn('[sable notifications] removing a keyword failed', cause);
-      if (alive) error = 'settings.notificationKeywordsRemoveFailed';
+      if (alive) actionError = 'settings.notificationKeywordsRemoveFailed';
     } finally {
       if (alive) removingKeyword = null;
     }
   }
 
   async function setMode(keyword: string, mode: MentionNotificationModeView): Promise<void> {
-    error = null;
+    actionError = null;
     commit(keywords.map((entry) => (entry.keyword === keyword ? { keyword, mode } : entry)));
     try {
       await core.rpc.notifications.setKeywordMode({ keyword, mode });
     } catch (cause) {
       console.warn('[sable notifications] changing a keyword failed', cause);
       if (!alive) return;
-      error = 'settings.notificationKeywordsModeFailed';
+      actionError = 'settings.notificationKeywordsModeFailed';
       await reload();
     }
   }

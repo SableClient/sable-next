@@ -1,23 +1,71 @@
 <script lang="ts">
   import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon';
 
-  import type { KeyBackupDownloadView, KeyBackupStatusView } from '#src/generated/protocol';
+  import type { KeyBackupDownloadView } from '#src/generated/protocol';
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n, t } from '#lib/i18n.js';
   import Alert from '#lib/ui/primitives/Alert.svelte';
   import Button from '#lib/ui/primitives/Button.svelte';
   import IconButton from '#lib/ui/primitives/IconButton.svelte';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import Progress from '#lib/ui/primitives/Progress.svelte';
   import SettingsSection from '#lib/ui/primitives/SettingsSection.svelte';
 
   let { onUnlock }: { onUnlock: () => void } = $props();
   const core = useCoreClient();
-  let status = $state<KeyBackupStatusView | null>(null);
   let download = $state<KeyBackupDownloadView | null>(null);
-  let loading = $state(true);
-  let error = $state<string | null>(null);
+  let downloadFailed = $state(false);
   let requesting = $state(false);
-  let refresh: () => Promise<void> = async () => {};
+  let downloadUpdates = 0;
+
+  $effect(() => {
+    const accountId = core.session?.account_id;
+    void core.encryption?.backup_unlocked;
+    downloadUpdates = 0;
+    download = null;
+    downloadFailed = false;
+    requesting = false;
+    const unsubscribe = core.subscribeEvents((event) => {
+      if (event.type !== 'key_backup_download' || event.download.account_id !== accountId) return;
+      downloadUpdates += 1;
+      download = event.download;
+      if (download.state === 'failed') downloadFailed = true;
+      if (download.state === 'complete' || download.state === 'failed') void refresh();
+    });
+    const timer = setInterval(() => void refresh(), 15_000);
+    return () => {
+      clearInterval(timer);
+      unsubscribe();
+    };
+  });
+
+  const backup = new Loader(
+    async () => {
+      const updates = downloadUpdates;
+      return { view: await core.rpc.encryption.keyBackupStatus(), updates };
+    },
+    {
+      resetOn: () => `${core.session?.account_id}/${core.encryption?.backup_unlocked}`,
+      onLoad: ({ view, updates }) => {
+        if (updates === downloadUpdates && !requesting) download = view.download;
+        if (download?.state !== 'failed') downloadFailed = false;
+      },
+    }
+  );
+  let status = $derived(backup.data?.view ?? null);
+  let loading = $derived(backup.loading);
+  let error = $derived(
+    downloadFailed
+      ? t('settings.keyBackupDownloadFailed')
+      : backup.failed
+        ? t('settings.keyBackupStatusFailed')
+        : null
+  );
+
+  async function refresh(): Promise<void> {
+    await backup.load();
+  }
+
   let busy = $derived(
     requesting || download?.state === 'downloading' || download?.state === 'importing'
   );
@@ -31,61 +79,12 @@
         })
   );
 
-  $effect(() => {
-    const accountId = core.session?.account_id;
-    void core.encryption?.backup_unlocked;
-    let active = true;
-    let fetching = false;
-    let downloadUpdates = 0;
-    status = null;
-    download = null;
-    error = null;
-    loading = true;
-    requesting = false;
-    refresh = async () => {
-      if (fetching) return;
-      fetching = true;
-      const updates = downloadUpdates;
-      try {
-        const next = await core.rpc.encryption.keyBackupStatus();
-        if (!active) return;
-        status = next;
-        if (updates === downloadUpdates && !requesting) download = next.download;
-        if (!download || download.state !== 'failed') error = null;
-      } catch {
-        if (active) error = t('settings.keyBackupStatusFailed');
-      } finally {
-        fetching = false;
-        if (active) loading = false;
-      }
-    };
-    const unsubscribe = core.subscribeEvents((event) => {
-      if (
-        !active ||
-        event.type !== 'key_backup_download' ||
-        event.download.account_id !== accountId
-      )
-        return;
-      downloadUpdates += 1;
-      download = event.download;
-      if (download.state === 'failed') error = t('settings.keyBackupDownloadFailed');
-      if (download.state === 'complete' || download.state === 'failed') void refresh();
-    });
-    void refresh();
-    const timer = setInterval(() => void refresh(), 15_000);
-    return () => {
-      active = false;
-      clearInterval(timer);
-      unsubscribe();
-    };
-  });
-
   async function restore(): Promise<void> {
     if (busy || !status?.can_restore) return;
     const accountId = core.session?.account_id;
     const requestId = crypto.randomUUID();
     requesting = true;
-    error = null;
+    downloadFailed = false;
     download = {
       account_id: accountId ?? '',
       request_id: requestId,
@@ -103,7 +102,7 @@
     } catch {
       if (core.session?.account_id !== accountId) return;
       if (download?.request_id === requestId) download = { ...download, state: 'failed' };
-      error = t('settings.keyBackupDownloadFailed');
+      downloadFailed = true;
     } finally {
       if (core.session?.account_id === accountId) requesting = false;
     }

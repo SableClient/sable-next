@@ -1,9 +1,5 @@
 <script lang="ts">
-  import type {
-    SearchPeerCandidateStatus,
-    SearchPeerOutcome,
-    SearchSharingView,
-  } from '#src/generated/protocol';
+  import type { SearchPeerCandidateStatus, SearchPeerOutcome } from '#src/generated/protocol';
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n } from '#lib/i18n.js';
   import {
@@ -13,39 +9,32 @@
   import { searchPeerPauseKey } from '#lib/search/search-peer-pause.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import { formatDate, formatTime } from '#lib/ui/date-time.js';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import Button from '#lib/ui/primitives/Button.svelte';
   import StatusBadge from '#lib/ui/primitives/StatusBadge.svelte';
   import SettingsRow from '#lib/ui/primitives/SettingsRow.svelte';
   import '#lib/ui/primitives/settings-row.css';
 
   const core = useCoreClient();
-  let sharing = $state<SearchSharingView | null>(null);
+  const sharingLoader = new Loader(async () => (await core.rpc.search.metrics()).sharing, {
+    resetOn: () => core.session?.account_id,
+    enabled: () => core.session?.account_id !== undefined,
+  });
+  let sharing = $derived(sharingLoader.data);
   let finding = $state(false);
   let resetting = $state(false);
   let connections = $state<SearchPeerConnection[]>([]);
 
   $effect(() => {
-    if (core.session?.account_id === undefined) {
-      sharing = null;
-      return;
-    }
+    if (core.session?.account_id === undefined) return;
 
-    sharing = null;
-    let active = true;
     const unsubscribe = core.subscribeEvents((event) => {
-      if (event.type === 'search_sharing') sharing = event.sharing;
+      if (event.type === 'search_sharing') sharingLoader.set(event.sharing);
     });
     const unwatch = watchSearchPeerConnections((next) => {
       connections = next;
     });
-    core.rpc.search.metrics().then(
-      (metrics) => {
-        if (active && sharing === null) sharing = metrics.sharing;
-      },
-      () => {}
-    );
     return () => {
-      active = false;
       unsubscribe();
       unwatch();
     };

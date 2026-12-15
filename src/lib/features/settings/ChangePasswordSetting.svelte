@@ -10,6 +10,7 @@
   import SettingsRow from '#lib/ui/primitives/SettingsRow.svelte';
   import SettingsSection from '#lib/ui/primitives/SettingsSection.svelte';
   import Switch from '#lib/ui/primitives/Switch.svelte';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import '#lib/ui/primitives/settings-row.css';
 
   type Field = 'current' | 'new' | 'confirm';
@@ -17,7 +18,6 @@
   const core = useCoreClient();
   let accountManagementUrl = $derived(core.oauthMetadata?.account_management_uri ?? null);
 
-  let enabled = $state(false);
   let currentPassword = $state('');
   let newPassword = $state('');
   let confirmPassword = $state('');
@@ -26,17 +26,11 @@
   let done = $state(false);
   let failure = $state<{ field: Field | null; message: string } | null>(null);
 
-  $effect(() => {
-    if (core.oauthMetadata !== null) return;
-    let cancelled = false;
-    core.rpc.account.passwordChangeEnabled().then(
-      (value) => !cancelled && (enabled = value),
-      () => !cancelled && (enabled = true)
-    );
-    return () => {
-      cancelled = true;
-    };
-  });
+  const passwordChange = new Loader(
+    () => core.rpc.account.passwordChangeEnabled().catch(() => true),
+    { enabled: () => core.oauthMetadata === null }
+  );
+  let enabled = $derived(passwordChange.data ?? false);
 
   function failureFor(cause: unknown): NonNullable<typeof failure> {
     if (isCoreError(cause, 'denied'))
