@@ -12,7 +12,7 @@ accepts the same settings except those marked deployment only.
 
 ## Language & region
 
-- `language` (Language): One of `system`, `ar`, `bg`, `ca`, `cs`, `de`, `en`, `es`, `fi`, `fr`, `hu`, `it`, `mi`, `nl`, `pl`, `pt`, `pt-BR`, `ro`, `ru`, `th`, `tok`, `tr`, `uk`, `zh-Hans`. Default `system`.
+- `language` (Language): One of `system`, `ar`, `bg`, `ca`, `cs`, `de`, `en`, `es`, `fi`, `fr`, `hu`, `it`, `ja`, `mi`, `nl`, `pl`, `pt`, `pt-BR`, `ro`, `ru`, `th`, `tok`, `tr`, `uk`, `zh-Hans`. Default `system`.
 - `clockFormat` (Clock format): One of `system`, `12`, `24`. Default `system`.
 - `dateFormat` (Date format): One of `auto`, `dmy`, `mdy`, `ymd`. Default `auto`.
 - `timeZone` (Time zone): An IANA time zone name or `auto`. Default `auto`.
