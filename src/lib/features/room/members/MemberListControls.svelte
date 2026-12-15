@@ -22,6 +22,10 @@
     membership: boolean;
   }
 
+  type OpenMenu = 'filter' | 'sort' | null;
+
+  let openMenu = $state<OpenMenu>(null);
+
   let { search = $bindable(), filter = $bindable(), membership }: Props = $props();
 
   let sort = $derived(preferences.memberSort);
@@ -36,7 +40,13 @@
   />
   <div class="member-search-buttons">
     {#if membership}
-      <ActionMenu label={i18n.t('timeline.memberFilter')} align="start">
+      <ActionMenu
+        label={i18n.t('timeline.memberFilter')}
+        align="start"
+        open={openMenu === 'filter'}
+        onOpenChange={(value) => {
+          openMenu = value ? 'filter' : null;
+        }}>
         {#snippet trigger({ props })}
           <PanelHeaderButton
             {...props}
@@ -60,7 +70,13 @@
         {/each}
       </ActionMenu>
     {/if}
-    <ActionMenu label={i18n.t('timeline.memberSort')}>
+    <ActionMenu
+      label={i18n.t('timeline.memberSort')}
+      align="start"
+      open={openMenu === 'sort'}
+      onOpenChange={(value) => {
+        openMenu = value ? 'sort' : null;
+      }}>
       {#snippet trigger({ props })}
         <PanelHeaderButton
           {...props}
