@@ -225,10 +225,6 @@ export function gifProvider(
   return picked?.apiKey(config) ? picked : configuredProvider(config);
 }
 
-export function gifProviderLabel(config: GifsConfig, id: GifProviderSetting): string {
-  return id === 'default' ? configuredProvider(config).label : gifProviders[id].label;
-}
-
 export function gifSearchAvailable(
   config: GifsConfig,
   override: GifProviderSetting = 'default',

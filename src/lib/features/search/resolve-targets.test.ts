@@ -3,7 +3,6 @@ import { expect, test } from 'vitest';
 import type { RoomListItemView, SpaceChildEdge } from '#src/generated/protocol';
 
 import {
-  parentSpaceOf,
   resolveRoomTarget,
   resolveSpaceTarget,
   searchRooms,
@@ -146,21 +145,6 @@ test('a space resolves to every non-space room in its subtree', () => {
 
 test('an unknown space resolves to nothing', () => {
   expect(spaceRoomsOf('nowhere')).toBeUndefined();
-});
-
-test('a room resolves to the space that lists it as a child', () => {
-  expect(parentSpaceOf(spaceRooms, '!dev:example.org')).toBe('!eng:example.org');
-  expect(parentSpaceOf(spaceRooms, '!ops:example.org')).toBe('!subteam:example.org');
-});
-
-test('a room outside every joined space has no parent space', () => {
-  expect(parentSpaceOf(spaceRooms, '!unrelated:example.org')).toBeUndefined();
-  expect(
-    parentSpaceOf(
-      spaceRooms.map((entry) => ({ ...entry, state: 'left' as const })),
-      '!dev:example.org'
-    )
-  ).toBeUndefined();
 });
 
 const directRooms = searchRooms([

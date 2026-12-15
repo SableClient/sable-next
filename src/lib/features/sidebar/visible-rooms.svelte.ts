@@ -6,10 +6,6 @@ export function publishVisibleRoomOrder(roomIds: readonly string[], section: str
   shownSection = section;
 }
 
-export function visibleRoomOrder(): readonly string[] {
-  return order;
-}
-
 /** The section the room list shows, which it keeps on pages such as Inbox or Search. */
 export function visibleRoomSection(): string | null {
   return shownSection;

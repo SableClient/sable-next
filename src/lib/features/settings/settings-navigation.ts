@@ -26,19 +26,6 @@ export function showSettingsOver(section: string): void {
   void goto(resolve(`settings/${section}`), { shallow: true, state: settingsState(section) });
 }
 
-/** Section-to-section moves replace, so closing returns to the opening page. */
-export function selectSettingsSection(event: MouseEvent, section: string): void {
-  if (!isPlainClick(event)) return;
-
-  event.preventDefault();
-
-  void goto(resolve(`settings/${section}`), {
-    shallow: true,
-    replace: true,
-    state: settingsState(section),
-  });
-}
-
 /** Follows a settings link posted in a room. Phones navigate instead. */
 export function followSettingsLink(
   event: MouseEvent,

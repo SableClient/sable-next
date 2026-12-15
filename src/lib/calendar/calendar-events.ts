@@ -6,7 +6,6 @@ import { buildCalendarEvent, calendarWallTimes } from '#lib/model/model.js';
 export type { CalendarItem, Frequency } from '#src/generated/protocol';
 export { readCalendarEntries as readEntries, tallyRsvps } from '#lib/model/model.js';
 
-export const CALENDAR_ROOM_TYPE = 'chat.commet.calendar';
 export const RSVP_EVENT = 'moe.sable.calendar.rsvp';
 
 export type RsvpStatus = RsvpStatusView;

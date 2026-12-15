@@ -68,11 +68,6 @@ contextBridge.exposeInMainWorld('sableElectron', {
       ipcRenderer.removeListener('sable-system-time-format-changed', listener);
     };
   },
-  gpuVideoStatus: () =>
-    ipcRenderer.invoke('sable-gpu-video-status') as Promise<{
-      encode: string;
-      decode: string;
-    } | null>,
   applyWindowSettings: (settings: unknown) =>
     ipcRenderer.invoke('sable-apply-window-settings', settings) as Promise<{
       trayAvailable: boolean;
