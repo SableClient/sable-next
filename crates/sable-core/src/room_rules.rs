@@ -8,11 +8,14 @@ use serde_json::{Map, Value, json};
 use serde_with::{DefaultOnError, serde_as};
 
 use crate::SignedIn;
+use crate::pin_marker::PIN_MARKER_EVENT;
+use crate::pin_view::PinSignal;
 use crate::protocol::{CoreEvent, RoomRulesSettingsView, RoomRulesView, RpcError};
+use crate::rules_view::RulesSignal;
 
 /// MSC4534 is unmerged, so the unstable type is the one written. Both are read.
 pub(crate) const RULES_EVENTS: [&str; 2] = ["computer.gingershaped.msc4534.rules", "m.room.rules"];
-const ACCEPTED_EVENTS: [&str; 2] = [
+pub(crate) const ACCEPTED_EVENTS: [&str; 2] = [
     "computer.gingershaped.msc4534.rules.accepted",
     "m.room.rules.accepted",
 ];
@@ -239,6 +242,7 @@ impl SignedIn {
             .await?
             .is_some_and(|accepted| accepted >= version)
         {
+            self.signal_rules(RulesSignal::Accepted { room_id, version });
             return Ok(());
         }
         self.put_room_account_data(
@@ -248,7 +252,11 @@ impl SignedIn {
             LABEL,
         )
         .await?;
-        self.state().accepted_rules.lock().insert(room_id, version);
+        self.state()
+            .accepted_rules
+            .lock()
+            .insert(room_id.clone(), version);
+        self.signal_rules(RulesSignal::Accepted { room_id, version });
         Ok(())
     }
 
@@ -292,6 +300,9 @@ impl SignedIn {
             }
         }
         self.copy_rules_to_delegates(&room_id, &content).await;
+        self.signal_rules(RulesSignal::Changed {
+            room_id: room_id.clone(),
+        });
         self.core().emit(CoreEvent::RoomRulesChanged { room_id });
         Ok(())
     }
@@ -352,6 +363,9 @@ impl SignedIn {
                 let core = core.clone();
                 async move {
                     if event_type(&raw).is_some_and(|kind| RULES_EVENTS.contains(&kind.as_str())) {
+                        core.signal_rules(RulesSignal::Changed {
+                            room_id: room.room_id().to_owned(),
+                        });
                         core.emit_if_current(CoreEvent::RoomRulesChanged {
                             room_id: room.room_id().to_owned(),
                         });
@@ -365,9 +379,18 @@ impl SignedIn {
             move |raw: Raw<AnyRoomAccountDataEvent>, room: matrix_sdk::Room| {
                 let core = core.clone();
                 async move {
-                    if event_type(&raw).is_some_and(|kind| ACCEPTED_EVENTS.contains(&kind.as_str()))
-                    {
+                    let Some(kind) = event_type(&raw) else {
+                        return;
+                    };
+                    if ACCEPTED_EVENTS.contains(&kind.as_str()) {
+                        core.signal_rules(RulesSignal::Changed {
+                            room_id: room.room_id().to_owned(),
+                        });
                         core.emit_if_current(CoreEvent::RoomRulesChanged {
+                            room_id: room.room_id().to_owned(),
+                        });
+                    } else if kind == PIN_MARKER_EVENT {
+                        core.signal_pins(PinSignal::Marker {
                             room_id: room.room_id().to_owned(),
                         });
                     }

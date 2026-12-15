@@ -44,9 +44,8 @@
     });
   });
   $effect(() => {
-    const target = roomId;
-    if (!target) return;
-    untrack(() => void pins.load(target));
+    if (pins.roomId !== roomId || (pins.unread === 0 && pins.fresh.size === 0)) return;
+    untrack(() => pins.markSeen());
   });
 
   function onUnpin(eventId: string): void {

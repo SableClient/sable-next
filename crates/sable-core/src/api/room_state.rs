@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use sable_model::bot_commands::BotCommand;
 
 use super::{SessionHandler, Json};
-use crate::protocol::{AbbreviationView, RpcError, HistoryVisibilityView, PresenceHintView, JoinRuleView, RoomRulesSettingsView, RoomRulesView, RoomStateEventView};
+use crate::protocol::{AbbreviationView, RpcError, SubscriptionId, HistoryVisibilityView, PresenceHintView, JoinRuleView, RoomRulesSettingsView, RoomRulesView, RoomStateEventView};
 use crate::{ResultExt, account_data, SignedIn};
 use crate::media::mxc_uri;
 use crate::room_rules::RulesEdit;
@@ -31,6 +31,7 @@ domain! {
     abbreviations,
     set_abbreviations,
     rules,
+    subscribe_rules,
     accept_rules,
     own_rules,
     set_rules,
@@ -454,6 +455,30 @@ impl SessionHandler for RulesParams {
 
     async fn run(self, session: &SignedIn) -> Result<Option<RoomRulesView>, RpcError> {
         session.room_rules(&self.room_id).await
+    }
+}
+
+/// Closed with `timeline.unsubscribe`.
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+pub struct SubscribeRulesParams {
+    #[cfg_attr(feature = "typegen", specta(type = String))]
+    pub room_id: OwnedRoomId,
+}
+
+/// Later changes arrive as `room_rules_view` events for `subscription`.
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+pub struct SubscribeRulesOk {
+    pub subscription: SubscriptionId,
+    pub rules: Option<RoomRulesView>,
+}
+
+impl SessionHandler for SubscribeRulesParams {
+    type Ok = SubscribeRulesOk;
+
+    async fn run(self, session: &SignedIn) -> Result<SubscribeRulesOk, RpcError> {
+        session.subscribe_rules(self.room_id).await
     }
 }
 

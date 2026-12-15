@@ -51,6 +51,8 @@ domain! {
     set_pinned,
     pin_read_state,
     mark_pins_seen,
+    subscribe_pins,
+    resolve_pins,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -960,6 +962,53 @@ impl SessionHandler for PinReadStateParams {
 
     async fn run(self, session: &SignedIn) -> Result<PinReadStateView, RpcError> {
         session.pin_read_state(&self.room_id).await
+    }
+}
+
+/// Closed with `timeline.unsubscribe`.
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+pub struct SubscribePinsParams {
+    #[cfg_attr(feature = "typegen", specta(type = String))]
+    pub room_id: OwnedRoomId,
+}
+
+/// Later changes arrive as `pinned_view_diff` events for `subscription`. No pin is
+/// resolved until `resolve_pins` asks for it.
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+pub struct SubscribePinsOk {
+    pub subscription: SubscriptionId,
+    pub pins: PinReadStateView,
+}
+
+impl SessionHandler for SubscribePinsParams {
+    type Ok = SubscribePinsOk;
+
+    async fn run(self, session: &SignedIn) -> Result<SubscribePinsOk, RpcError> {
+        session.subscribe_pins(self.room_id).await
+    }
+}
+
+/// Resolves the pins at `start..=stop` of the list, newest first. Ones already
+/// resolved or on their way are skipped.
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+pub struct ResolvePinsParams {
+    pub subscription: SubscriptionId,
+    pub start: u32,
+    pub stop: u32,
+}
+
+impl SessionHandler for ResolvePinsParams {
+    type Ok = ();
+
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "the handler trait is async and this one only signals the view"
+    )]
+    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
+        session.resolve_pins(self.subscription, self.start as usize, self.stop as usize)
     }
 }
 

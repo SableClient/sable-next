@@ -12,19 +12,14 @@
   import { RoomPins, provideRoomPins } from './room-pins.svelte.js';
   import { mediaViewerState } from '#lib/ui/media/media-viewer-state.svelte.js';
 
-  let { menu, revision }: { menu: ComponentProps<typeof RoomPinMenu>; revision?: string | null } =
-    $props();
+  let { menu }: { menu: ComponentProps<typeof RoomPinMenu> } = $props();
   let open = $state(false);
   const menuProps = $derived(menu);
   const core = useCoreClient();
   const eventItems = new EventItems(core.rpc.timeline, () => core.session?.account_id ?? null);
   provideEventItems(eventItems);
-  const pins = new RoomPins(core.rpc.timeline, eventItems);
+  const pins = new RoomPins(core, eventItems, () => menuProps.roomId);
   provideRoomPins(pins);
-  $effect(() => {
-    void revision;
-    void pins.refresh(menuProps.roomId);
-  });
   provideRoomScopes(new RoomScopes(core));
   provideBookmarks(new Bookmarks(core.rpc.account));
 </script>

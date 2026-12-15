@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 
-import type { TimelineItemView } from '#src/generated/protocol';
+import type { CoreEvent, PinnedViewChange, TimelineItemView } from '#src/generated/protocol';
 
 vi.mock('#lib/core/context.js');
 vi.mock('$app/state', () => import('#lib/test-support/app-state.js'));
@@ -24,16 +24,36 @@ const core = baseCore;
 Object.assign(core.rpc.rooms, {
   cosmetics: vi.fn(() => Promise.resolve({ users: [], space_id: null })),
 });
+
+const SUBSCRIPTION = 7;
+let listeners: ((event: CoreEvent) => void)[] = [];
+function push(...changes: PinnedViewChange[]) {
+  for (const listener of listeners) {
+    listener({ type: 'pinned_view_diff', subscription: SUBSCRIPTION, changes });
+  }
+}
+function opened(pinned_ids: string[], unread: number) {
+  return { subscription: SUBSCRIPTION, pins: { pinned_ids, unread, fresh_ids: [] } };
+}
+
 const timeline = Object.assign(baseCore.rpc.timeline, {
-  pinnedEvents: vi.fn(() => Promise.resolve(['$image', '$second'])),
-  eventItems: vi.fn(() => Promise.resolve([image, secondImage])),
-  pinReadState: vi.fn(() =>
-    Promise.resolve({ pinned_ids: ['$image', '$second'], unread: 2, fresh_ids: [] })
-  ),
-  markPinsSeen: vi.fn(({ pinned_ids }: { room_id: string; pinned_ids: string[] }) =>
-    Promise.resolve({ pinned_ids, unread: 0, fresh_ids: [] })
-  ),
+  subscribePins: vi.fn(() => Promise.resolve(opened(['$image', '$second'], 2))),
+  resolvePins: vi.fn(() => {
+    push({ op: 'resolved', items: [image, secondImage], settled: ['$image', '$second'] });
+    return Promise.resolve(null);
+  }),
+  markPinsSeen: vi.fn(({ pinned_ids }: { room_id: string; pinned_ids: string[] }) => {
+    push({ op: 'pins', pins: { pinned_ids, unread: 0, fresh_ids: [] } });
+    return Promise.resolve({ pinned_ids, unread: 0, fresh_ids: [] });
+  }),
+  unsubscribe: vi.fn(() => Promise.resolve(null)),
   rpc: { account: {} },
+});
+core.subscribeEvents.mockImplementation((listener) => {
+  listeners.push(listener);
+  return () => {
+    listeners = listeners.filter((known) => known !== listener);
+  };
 });
 
 const image = {
@@ -91,6 +111,11 @@ const secondImage = withRowFields({
 });
 
 afterEach(() => {
+  listeners = [];
+  timeline.subscribePins.mockClear();
+  timeline.resolvePins.mockClear();
+  timeline.markPinsSeen.mockClear();
+  timeline.unsubscribe.mockClear();
   vi.unstubAllGlobals();
   core.fetchMedia.mockClear();
   core.session = null;
@@ -150,19 +175,8 @@ test.each([
 });
 
 test('shows the total pin count on the button, even once the pins are read', async () => {
-  timeline.pinReadState.mockResolvedValueOnce({
-    pinned_ids: ['$image', '$second'],
-    unread: 0,
-    fresh_ids: [],
-  });
-  render(RoomPinMenuHarness, {
-    menu: {
-      roomId: '!room:example.org',
-      members: [],
-      canPin: false,
-      onJump: vi.fn(),
-    },
-  });
+  timeline.subscribePins.mockResolvedValueOnce(opened(['$image', '$second'], 0));
+  render(RoomPinMenuHarness, { menu: menuFor('!count:example.org') });
 
   const button = screen.getByRole('button', { name: 'Pinned messages' });
   await vi.waitFor(() => {
@@ -172,14 +186,7 @@ test('shows the total pin count on the button, even once the pins are read', asy
 
 test('reports the unread pin count and clears it once the pins are seen', async () => {
   const user = userEvent.setup({ delay: null });
-  render(RoomPinMenuHarness, {
-    menu: {
-      roomId: '!room:example.org',
-      members: [],
-      canPin: false,
-      onJump: vi.fn(),
-    },
-  });
+  render(RoomPinMenuHarness, { menu: menuFor('!unread:example.org') });
 
   const unread = screen.getByTestId('pins-unread');
   await vi.waitFor(() => {
@@ -189,66 +196,36 @@ test('reports the unread pin count and clears it once the pins are seen', async 
   await vi.waitFor(() => {
     expect(unread).toHaveTextContent('0');
   });
+  expect(timeline.markPinsSeen).toHaveBeenCalledExactlyOnceWith({
+    room_id: '!unread:example.org',
+    pinned_ids: ['$image', '$second'],
+  });
 });
 
-function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
-
-function menuFor(roomId: string) {
-  return { roomId, members: [], canPin: false, onJump: vi.fn() };
-}
-
-function countRefreshes(roomId: string): number {
-  return timeline.pinReadState.mock.calls.filter(([request]) => request.room_id === roomId).length;
-}
-
-test('a pin count refresh while the list loads still shows the pins', async () => {
+test('an opened list resolves only what it shows, newest first', async () => {
   const user = userEvent.setup({ delay: null });
-  const ids = deferred<string[]>();
-  timeline.pinnedEvents.mockImplementationOnce(() => ids.promise);
-  const menu = menuFor('!refresh-during-load:example.org');
-  const { rerender } = render(RoomPinMenuHarness, { menu });
+  render(RoomPinMenuHarness, { menu: menuFor('!resolve:example.org') });
 
+  expect(timeline.resolvePins).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'Pinned messages' }));
-  await vi.waitFor(() => {
-    expect(timeline.pinnedEvents).toHaveBeenLastCalledWith({ room_id: menu.roomId });
-  });
-  await rerender({ revision: '$pin' });
-  await vi.waitFor(() => {
-    expect(countRefreshes(menu.roomId)).toBe(2);
-  });
-  ids.resolve(['$image', '$second']);
+  await screen.findByRole('button', { name: 'Open photo.png' });
 
-  expect(await screen.findByRole('button', { name: 'Open photo.png' })).toBeInTheDocument();
-  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  expect(timeline.resolvePins).toHaveBeenCalledWith(
+    expect.objectContaining({ subscription: SUBSCRIPTION, start: 0 })
+  );
 });
 
-test('a pin count refresh while pins resolve still fills their rows', async () => {
+test('a pin dropped by the core leaves the list', async () => {
   const user = userEvent.setup({ delay: null });
-  const items = deferred<TimelineItemView[]>();
-  timeline.eventItems.mockImplementationOnce(() => items.promise);
-  const menu = menuFor('!refresh-during-resolve:example.org');
-  const { rerender } = render(RoomPinMenuHarness, { menu });
+  render(RoomPinMenuHarness, { menu: menuFor('!dropped:example.org') });
 
   await user.click(screen.getByRole('button', { name: 'Pinned messages' }));
-  await vi.waitFor(() => {
-    expect(timeline.eventItems).toHaveBeenLastCalledWith({
-      room_id: menu.roomId,
-      event_ids: ['$second', '$image'],
-    });
-  });
-  await rerender({ revision: '$pin' });
-  await vi.waitFor(() => {
-    expect(countRefreshes(menu.roomId)).toBe(2);
-  });
-  items.resolve([image, secondImage]);
+  await screen.findByRole('button', { name: 'Open second.png' });
+  push({ op: 'pins', pins: { pinned_ids: ['$second'], unread: 0, fresh_ids: [] } });
 
-  expect(await screen.findByRole('button', { name: 'Open photo.png' })).toBeInTheDocument();
+  await vi.waitFor(() => {
+    expect(screen.queryByRole('button', { name: 'Open photo.png' })).not.toBeInTheDocument();
+  });
   expect(screen.getByRole('button', { name: 'Open second.png' })).toBeInTheDocument();
 });
 
@@ -259,48 +236,15 @@ test('switching rooms while open drops the previous room pins', async () => {
 
   await user.click(screen.getByRole('button', { name: 'Pinned messages' }));
   await screen.findByRole('button', { name: 'Open photo.png' });
-  const next = deferred<string[]>();
-  timeline.pinnedEvents.mockImplementationOnce(() => next.promise);
+  timeline.subscribePins.mockImplementationOnce(() => new Promise(() => {}));
   await rerender({ menu: { ...menu, roomId: '!switch-to:example.org' } });
 
   await vi.waitFor(() => {
     expect(screen.queryByRole('button', { name: 'Open photo.png' })).not.toBeInTheDocument();
   });
-  next.resolve([]);
+  expect(timeline.unsubscribe).toHaveBeenCalledWith({ subscription: SUBSCRIPTION });
 });
 
-test('ignores a late pins-seen reply from the previous room', async () => {
-  const user = userEvent.setup({ delay: null });
-  const seen = deferred<{ pinned_ids: string[]; unread: number; fresh_ids: string[] }>();
-  timeline.markPinsSeen.mockImplementationOnce(() => seen.promise);
-  const menu = menuFor('!late-from:example.org');
-  const { rerender } = render(RoomPinMenuHarness, { menu });
-
-  await user.click(screen.getByRole('button', { name: 'Pinned messages' }));
-  await vi.waitFor(() => {
-    expect(timeline.markPinsSeen).toHaveBeenLastCalledWith({
-      room_id: menu.roomId,
-      pinned_ids: ['$image', '$second'],
-    });
-  });
-  const nextIds = ['$image', '$second', '$third'];
-  timeline.pinReadState.mockResolvedValueOnce({ pinned_ids: nextIds, unread: 3, fresh_ids: [] });
-  timeline.pinnedEvents.mockResolvedValueOnce(nextIds);
-  await rerender({ menu: { ...menu, roomId: '!late-to:example.org' } });
-  const button = screen.getByRole('button', { name: 'Pinned messages' });
-  await vi.waitFor(() => {
-    expect(timeline.markPinsSeen).toHaveBeenLastCalledWith({
-      room_id: '!late-to:example.org',
-      pinned_ids: nextIds,
-    });
-    expect(button).toHaveTextContent('3');
-    expect(screen.getByTestId('pins-unread')).toHaveTextContent('0');
-  });
-
-  seen.resolve({ pinned_ids: ['$image'], unread: 4, fresh_ids: [] });
-  await seen.promise;
-  await Promise.resolve();
-
-  expect(button).toHaveTextContent('3');
-  expect(screen.getByTestId('pins-unread')).toHaveTextContent('0');
-});
+function menuFor(roomId: string) {
+  return { roomId, members: [], canPin: false, onJump: vi.fn() };
+}

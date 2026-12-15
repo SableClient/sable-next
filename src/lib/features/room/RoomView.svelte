@@ -22,11 +22,7 @@
   import { memberName } from './members/members.js';
   import { provideRoomMemberNames } from './members/room-member-names.js';
   import { notifiedRelation } from './messages/notified-relation.js';
-  import {
-    latestPinChange,
-    PinnedEvents,
-    providePinnedEvents,
-  } from './timeline/pinned-events.svelte.js';
+  import { PinnedEvents, providePinnedEvents } from './timeline/pinned-events.svelte.js';
   import { useBookmarks } from '#lib/rooms/bookmarks.svelte.js';
   import type ConversationComposer from './conversation/ConversationComposer.svelte';
   import RoomComposerArea from './RoomComposerArea.svelte';
@@ -173,8 +169,6 @@
 
   const callSupport = new RoomCallSupport(core, () => resolvedRoomId);
 
-  let pinRevision = $derived(latestPinChange(timeline.items));
-
   const pinnedEvents = new PinnedEvents(core.rpc.timeline);
   const roomSession = new RoomSession(core.rpc, pinnedEvents, roomPermissionsFor(core));
   providePinnedEvents(pinnedEvents);
@@ -188,13 +182,10 @@
     roomSession
   );
 
-  const roomPins = new RoomPins(core.rpc.timeline, useEventItems());
+  const roomPins = new RoomPins(core, useEventItems(), () => resolvedRoomId);
   provideRoomPins(roomPins);
   $effect(() => {
-    const target = resolvedRoomId;
-    if (!target) return;
-    void roomPins.refresh(target);
-    if (pinRevision !== null) void pinnedEvents.load(target);
+    if (roomPins.roomId !== null) pinnedEvents.set(roomPins.roomId, roomPins.pinnedIds);
   });
 
   const bookmarks = useBookmarks();
