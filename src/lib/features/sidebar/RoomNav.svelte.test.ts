@@ -1786,12 +1786,8 @@ test('bridge badges leave the room icons when the preference is off', async () =
 
 test('a space can hide bridge badges on its rooms for every member', async () => {
   visit('/space/!root%3Aexample.org', { spaceId: '!root:example.org' });
-  core.rpc.room_state.event.mockImplementation(({ room_id, event_type }) =>
-    Promise.resolve(
-      room_id === '!root:example.org' && event_type === 'moe.sable.space.bridge_badges'
-        ? { hidden: true }
-        : null
-    )
+  core.rpc.room_state.subscribeBridgeBadges.mockImplementation(({ room_id }) =>
+    Promise.resolve({ subscription: 1, hidden: room_id === '!root:example.org' })
   );
   roomsFixture.rooms = [
     makeRoom({
@@ -1821,6 +1817,5 @@ test('a space can hide bridge badges on its rooms for every member', async () =>
 
   expect(screen.getByText('Leaf')).toBeInTheDocument();
   expect(screen.queryByRole('img', { name: 'nav.bridgedFrom:Discord' })).toBeNull();
-  core.rpc.room_state.event.mockReset();
-  core.rpc.room_state.event.mockResolvedValue(null);
+  core.rpc.room_state.subscribeBridgeBadges.mockImplementation(() => new Promise(() => {}));
 });

@@ -25,8 +25,8 @@
   import { roomIconOverride, setRoomIconOverride } from '#lib/rooms/room-appearance.svelte.js';
   import {
     SPACE_BRIDGE_BADGES_EVENT,
+    SpaceBridgeBadges,
     setSpaceHidesBridgeBadges,
-    spaceHidesBridgeBadges,
   } from '#lib/rooms/space-bridge-badges.svelte.js';
 
   import { canSendState } from './permission-groups';
@@ -109,28 +109,16 @@
   let canHideBadges = $derived(
     canSendState(levels, permissions?.own_power_level ?? 0, SPACE_BRIDGE_BADGES_EVENT)
   );
-  let badgesHidden = $state(false);
-
-  $effect(() => {
-    const target = roomId;
-    badgesHidden = false;
-    if (!target) return;
-    let current = true;
-    void spaceHidesBridgeBadges(core, target).then((hidden) => {
-      if (current) badgesHidden = hidden;
-    });
-    return () => {
-      current = false;
-    };
-  });
+  const spaceBadges = new SpaceBridgeBadges();
+  spaceBadges.follow(core, () => roomId);
 
   function setBadgesHidden(hidden: boolean): void {
     const target = roomId;
     if (!target) return;
-    badgesHidden = hidden;
+    spaceBadges.hidden = hidden;
     setSpaceHidesBridgeBadges(core, target, hidden).catch((error: unknown) => {
       console.warn('[sable room] changing the space bridge badges failed', error);
-      badgesHidden = !hidden;
+      spaceBadges.hidden = !hidden;
       toasts.error(i18n.t('errors.actionFailed'));
     });
   }
@@ -189,7 +177,7 @@
           description={i18n.t('room.appearanceHideBridgesHint')}
         >
           <Switch
-            checked={badgesHidden}
+            checked={spaceBadges.hidden}
             label={i18n.t('room.appearanceHideBridgesTitle')}
             onCheckedChange={setBadgesHidden}
           />

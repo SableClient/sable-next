@@ -625,6 +625,12 @@ impl SignedIn {
                 room_id: room_id.clone(),
             });
         }
+        if event_type == crate::bridge_badges_view::BRIDGE_BADGES_EVENT && state_key.is_empty() {
+            self.signal_bridge_badges(crate::bridge_badges_view::BridgeBadgesSignal::Set {
+                room_id: room_id.clone(),
+                hidden: crate::bridge_badges_view::hides_badges(Some(content)),
+            });
+        }
         if event_type == "m.room.member"
             && content.get("membership").and_then(|value| value.as_str()) == Some("join")
             && let Ok(user_id) = ruma::OwnedUserId::try_from(state_key)

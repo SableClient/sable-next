@@ -326,6 +326,11 @@ pub enum CoreEvent {
         subscription: SubscriptionId,
         rules: Option<RoomRulesView>,
     },
+    /// Whether the space the subscription opened on hides bridge badges for everyone.
+    SpaceBridgeBadgesView {
+        subscription: SubscriptionId,
+        hidden: bool,
+    },
     ThreadsChanged {
         #[cfg_attr(feature = "typegen", specta(type = String))]
         room_id: OwnedRoomId,

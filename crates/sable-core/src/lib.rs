@@ -11,6 +11,7 @@ mod auth;
 pub mod binding;
 mod bookmarks;
 mod bot_commands;
+mod bridge_badges_view;
 mod calendar;
 mod calls;
 mod cosmetics;
@@ -310,6 +311,7 @@ pub(crate) struct SessionState {
     member_signals: tokio::sync::broadcast::Sender<member_view::MemberSignal>,
     pin_signals: tokio::sync::broadcast::Sender<pin_view::PinSignal>,
     rules_signals: tokio::sync::broadcast::Sender<rules_view::RulesSignal>,
+    bridge_badges_signals: tokio::sync::broadcast::Sender<bridge_badges_view::BridgeBadgesSignal>,
 }
 
 impl Default for SessionState {
@@ -366,6 +368,7 @@ impl Default for SessionState {
             member_signals: tokio::sync::broadcast::channel(256).0,
             pin_signals: tokio::sync::broadcast::channel(256).0,
             rules_signals: tokio::sync::broadcast::channel(64).0,
+            bridge_badges_signals: tokio::sync::broadcast::channel(64).0,
         }
     }
 }
