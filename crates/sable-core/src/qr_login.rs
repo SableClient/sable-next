@@ -272,10 +272,7 @@ impl Core {
                 watch.drain().await;
                 result
             } else {
-                let mut login = builder.generate();
-                if msc_4388_supported(&oauth).await {
-                    login.with_msc4388_support();
-                }
+                let login = builder.generate();
                 let watch = core.watch(false, login.subscribe_to_progress(), move |update| {
                     login_view(update, |state| generated(&flow_slots, state))
                 });
@@ -411,10 +408,7 @@ impl SignedIn {
                 watch.drain().await;
                 result
             } else {
-                let mut grant = oauth.grant_login_with_qr_code().generate();
-                if msc_4388_supported(&oauth).await {
-                    grant.with_msc4388_support();
-                }
+                let grant = oauth.grant_login_with_qr_code().generate();
                 let watch = core.watch(true, grant.subscribe_to_progress(), move |update| {
                     grant_view(&flow_slots, update, |state| generated(&flow_slots, state))
                 });

@@ -11,7 +11,7 @@ crate-type = ["cdylib", "rlib"]
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 sable-sql = { path = "../sable-sql", version = "0.1.0", features = ["engine"] }
-rusqlite = { version = "0.41.1", default-features = false, features = [
+rusqlite = { version = "0.43.0", default-features = false, features = [
   "ffi-sqlite-wasm-rs",
   "cache",
 ] }
