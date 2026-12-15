@@ -320,8 +320,6 @@
     "inviteBody": "Invită pe cineva în {{name}}.",
     "inviteSubmit": "Invită",
     "inviteSent": "{{user}} a primit o invitație.",
-    "inviteConvertBody": "Aceasta este o conversație directă. Invitând pe cineva se transformă într-un grup. Această acțiune nu va putea fi anulată.",
-    "inviteConvertConfirm": "Transformă și invită",
     "jumpBody": "Deschide camera la primul mesaj dintr-un moment.",
     "jumpLastWeek": "Acum o săptămână",
     "jumpSubmit": "Du-te",
@@ -2013,10 +2011,6 @@
       "gif": {
         "description": "Caută și trimite un GIF",
         "usage": "/gif [caută]"
-      },
-      "bugreport": {
-        "description": "Deschide formularul de trimitere de erori",
-        "usage": "/bugreport"
       },
       "hug": {
         "description": "Îmbrațișează pe cineva",

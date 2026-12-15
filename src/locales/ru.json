@@ -79,8 +79,6 @@
     "pinsUnreadable": "Не удалось загрузить это сообщение.",
     "pinDenied": "У вас нет прав на закрепление сообщений в этой комнате.",
     "menuMarkUnread": "Пометить как непрочитанное",
-    "inviteConvertBody": "Это личное сообщение. Приглашение превратит его в группу, и это действие нельзя отменить.",
-    "inviteConvertConfirm": "Преобразовать и пригласить",
     "jumpSubmit": "Перейти",
     "jumpMissing": "В этот момент или позже ничего не отправлялось.",
     "inviteSendFailed": "Не удалось отправить приглашение.",
@@ -1146,7 +1144,6 @@
     "captionPositionBelow": "Снизу",
     "captionPositionInline": "Рядом",
     "captionPositionHidden": "Скрыто",
-    "doubleTapReact": "Двойное нажатие для реакции",
     "showRoleTooltip": "Название роли при наведении",
     "hideTypingIndicators": "Скрыть индикаторы набора текста",
     "groupMembersByPresence": "Группировать участников по статусу сети",
@@ -2530,9 +2527,6 @@
       "gif": {
         "description": "Найти и отправить GIF",
         "usage": "/gif [запрос]"
-      },
-      "bugreport": {
-        "description": "Открыть форму сообщения об ошибке"
       },
       "hug": {
         "usage": "/hug [@пользователь:сервер]",
