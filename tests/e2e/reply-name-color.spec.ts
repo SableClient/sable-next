@@ -48,7 +48,8 @@ for (const scheme of ['light', 'dark'] as const) {
     const header = page.locator('.sender-identity-name.tinted', { hasText: 'Alice' }).first();
     const colour = (locator: typeof target) =>
       locator.evaluate((node) => getComputedStyle(node).color);
-    expect(await colour(target)).toBe(await colour(header));
+    const headerColour = await colour(header);
+    await expect.poll(() => colour(target)).toBe(headerColour);
   });
 }
 
