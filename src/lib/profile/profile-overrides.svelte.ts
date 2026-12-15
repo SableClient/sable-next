@@ -9,7 +9,6 @@ import type {
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import { AccountDataSync } from '#lib/core/account-data-sync.js';
 import { ACCOUNT_DATA_KEY_TYPE } from '#lib/settings/account-sync.svelte.js';
-import { setProfileOverride } from '#lib/core/api/account.svelte.js';
 
 export const PROFILE_OVERRIDES_EVENT = 'm.profile_overrides';
 export const UNSTABLE_PROFILE_OVERRIDES_EVENT = 'org.matrix.msc4529.profile_overrides';
@@ -58,7 +57,10 @@ class ProfileOverrides {
     const core = this.sync.core;
     if (core === null) return;
     const generation = this.sync.generation;
-    const view = await setProfileOverride(core.rpc, userId, edit);
+    const view = await core.rpc.account.setProfileOverride({
+      user_id: userId,
+      ...$state.snapshot(edit),
+    });
     if (generation === this.sync.generation) this.apply(view);
   }
 

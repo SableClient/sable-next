@@ -6,7 +6,6 @@ import { isRecord } from '#lib/guards.js';
 import { readJson, removeLocalValue, writeJson } from '#lib/platform/local-json.js';
 
 import { fingerprint } from './fingerprint.js';
-import { setAccountData, setSealedAccountData } from '#lib/core/api/account.svelte.js';
 
 export const ACCOUNT_DATA_KEY_TYPE = 'dev.zirco.msc4483.account_data.key';
 
@@ -354,9 +353,10 @@ export class AccountSync {
     state.status = 'syncing';
     this.#refresh();
     try {
+      const params = { event_type: document.eventType, content: $state.snapshot(sent.content) };
       await (document.sealed
-        ? setSealedAccountData(core.rpc, document.eventType, sent.content)
-        : setAccountData(core.rpc, document.eventType, sent.content));
+        ? core.rpc.account.setSealedData(params)
+        : core.rpc.account.setData(params));
     } catch (error) {
       if (generation !== this.#generation) return;
       state.status = 'error';
