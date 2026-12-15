@@ -101,23 +101,36 @@ fn pushback(error: &matrix_sdk::Error) -> Pushback {
 }
 
 #[derive(Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent per-room crawl flags"
+)]
+struct RoomCrawl {
+    reached_start: bool,
+    exhausted: bool,
+    failed: bool,
+    visits: usize,
+    #[expect(
+        clippy::option_option,
+        reason = "Some(None) means the room was paginated and the server returned no further token"
+    )]
+    token: Option<Option<String>>,
+    frontier: Option<u64>,
+    resumed: bool,
+    gapped: bool,
+    hole: Option<Hole>,
+    cover: Option<Cover>,
+    anchored: bool,
+    probed: bool,
+    blind: usize,
+    stalled: u32,
+}
+
+#[derive(Default)]
 pub(crate) struct CrawlProgress {
-    reached_start: HashSet<OwnedRoomId>,
-    exhausted: HashSet<OwnedRoomId>,
-    failed: HashSet<OwnedRoomId>,
+    rooms: HashMap<OwnedRoomId, RoomCrawl>,
     ingesting: Option<OwnedRoomId>,
-    visits: HashMap<OwnedRoomId, usize>,
-    tokens: HashMap<OwnedRoomId, Option<String>>,
-    frontiers: HashMap<OwnedRoomId, u64>,
-    resumed: HashSet<OwnedRoomId>,
-    gapped: HashSet<OwnedRoomId>,
-    pub(super) holes: HashMap<OwnedRoomId, Hole>,
-    covered: HashMap<OwnedRoomId, Cover>,
-    anchored: HashSet<OwnedRoomId>,
-    probed: HashSet<OwnedRoomId>,
-    blind: HashMap<OwnedRoomId, usize>,
     lost_sessions: HashSet<(OwnedRoomId, String)>,
-    stalled: HashMap<OwnedRoomId, u32>,
     saved: BTreeMap<OwnedRoomId, StoredCrawlRoom>,
     /// When the checkpoints were last written, so a busy crawl saves them in batches.
     checkpointed: Option<web_time::Instant>,
@@ -166,10 +179,37 @@ fn decrypted_or_utd(
     })
 }
 
+impl RoomCrawl {
+    fn stored(&self) -> Option<StoredCrawlRoom> {
+        (self.exhausted || self.token.is_some() || self.cover.is_some() || self.hole.is_some())
+            .then(|| StoredCrawlRoom {
+                shared_resume: self.resumed,
+                frontier: self.frontier,
+                gapped: self.gapped,
+                token: self.token.clone().flatten().filter(|_| !self.exhausted),
+                reached_start: self.exhausted,
+                cover: self.cover.clone(),
+                hole: self.hole.clone(),
+            })
+    }
+}
+
 impl CrawlProgress {
+    fn room(&self, room_id: &RoomId) -> Option<&RoomCrawl> {
+        self.rooms.get(room_id)
+    }
+
+    fn room_mut(&mut self, room_id: &RoomId) -> &mut RoomCrawl {
+        self.rooms.entry(room_id.to_owned()).or_default()
+    }
+
     fn skips(&self, room_id: &RoomId) -> bool {
-        (self.reached_start.contains(room_id) && !self.holes.contains_key(room_id))
-            || self.failed.contains(room_id)
+        self.room(room_id)
+            .is_some_and(|room| (room.reached_start && room.hole.is_none()) || room.failed)
+    }
+
+    pub(super) fn hole(&self, room_id: &RoomId) -> Option<&Hole> {
+        self.room(room_id)?.hole.as_ref()
     }
 
     /// Notes that events after `anchor` and before `until` were never seen.
@@ -180,14 +220,17 @@ impl CrawlProgress {
         until: OwnedEventId,
     ) {
         self.changed = true;
-        self.holes
-            .entry(room_id.clone())
-            .and_modify(|hole| hole.until.clone_from(&until))
-            .or_insert(Hole {
-                anchor,
-                until,
-                token: None,
-            });
+        let room = self.room_mut(room_id);
+        match &mut room.hole {
+            Some(hole) => hole.until = until,
+            None => {
+                room.hole = Some(Hole {
+                    anchor,
+                    until,
+                    token: None,
+                });
+            }
+        }
     }
 
     const fn spent(&self) -> bool {
@@ -218,89 +261,71 @@ impl CrawlProgress {
     }
 
     fn visit(&mut self, room_id: &OwnedRoomId) {
-        *self.visits.entry(room_id.clone()).or_default() += 1;
+        self.room_mut(room_id).visits += 1;
     }
 
     pub(super) fn settle(&mut self, room_id: OwnedRoomId, exhausted: bool) {
         self.changed = true;
-        self.tokens.remove(&room_id);
-        if exhausted {
-            self.exhausted.insert(room_id.clone());
-        }
-        self.reached_start.insert(room_id);
+        let room = self.rooms.entry(room_id).or_default();
+        room.token = None;
+        room.exhausted |= exhausted;
+        room.reached_start = true;
     }
 
     fn blinded(&mut self, room_id: &OwnedRoomId, undecryptable: usize) -> bool {
+        let room = self.room_mut(room_id);
         if undecryptable == 0 {
-            self.blind.remove(room_id);
+            room.blind = 0;
             return false;
         }
 
-        let seen = self.blind.entry(room_id.clone()).or_default();
-        *seen = seen.saturating_add(undecryptable);
-        *seen >= BLIND_EVENTS_BEFORE_SKIP
+        room.blind = room.blind.saturating_add(undecryptable);
+        room.blind >= BLIND_EVENTS_BEFORE_SKIP
+    }
+
+    fn count(&self, matches: impl Fn(&RoomCrawl) -> bool) -> usize {
+        self.rooms.values().filter(|room| matches(room)).count()
     }
 
     pub(super) fn complete_rooms(&self) -> usize {
-        self.reached_start.len()
+        self.count(|room| room.reached_start)
     }
 
     fn blind_rooms(&self) -> usize {
-        self.blind
-            .values()
-            .filter(|seen| **seen >= BLIND_EVENTS_BEFORE_SKIP)
-            .count()
+        self.count(|room| room.blind >= BLIND_EVENTS_BEFORE_SKIP)
     }
 
     fn token_or(&self, room_id: &OwnedRoomId, fresh: Option<String>) -> Option<String> {
-        self.tokens.get(room_id).map_or(fresh, Clone::clone)
+        self.room(room_id)
+            .and_then(|room| room.token.clone())
+            .unwrap_or(fresh)
     }
 
     pub(super) fn advance(&mut self, room_id: &OwnedRoomId, token: Option<String>) {
         self.changed = true;
-        self.tokens.insert(room_id.clone(), token);
+        self.room_mut(room_id).token = Some(token);
     }
 
     pub(super) fn checkpoints(&self) -> BTreeMap<OwnedRoomId, StoredCrawlRoom> {
-        let stored =
-            |room_id: &OwnedRoomId, token: Option<String>, reached_start: bool| StoredCrawlRoom {
-                shared_resume: self.resumed.contains(room_id),
-                frontier: self.frontiers.get(room_id).copied(),
-                gapped: self.gapped.contains(room_id),
-                token,
-                reached_start,
-                cover: self.covered.get(room_id).cloned(),
-                hole: self.holes.get(room_id).cloned(),
-            };
-        let mut rooms: BTreeMap<OwnedRoomId, StoredCrawlRoom> = self
-            .tokens
-            .keys()
-            .chain(self.covered.keys())
-            .chain(self.holes.keys())
-            .map(|room_id| {
-                let token = self.tokens.get(room_id).cloned().flatten();
-                (room_id.clone(), stored(room_id, token, false))
-            })
-            .collect();
-        for room_id in &self.exhausted {
-            rooms.insert(room_id.clone(), stored(room_id, None, true));
-        }
-        rooms
+        self.rooms
+            .iter()
+            .filter_map(|(room_id, room)| Some((room_id.clone(), room.stored()?)))
+            .collect()
     }
 
     pub(super) fn cover_of(&self, room_id: &RoomId) -> Option<&Cover> {
-        self.covered.get(room_id)
+        self.room(room_id)?.cover.as_ref()
     }
 
     fn stop_at(&self, room_id: &RoomId) -> u64 {
-        self.covered
-            .get(room_id)
+        self.cover_of(room_id)
             .filter(|cover| cover.stops)
             .map_or(0, |cover| cover.until)
     }
 
     pub(super) fn has_token(&self, room_id: &RoomId) -> bool {
-        self.tokens.get(room_id).is_some_and(Option::is_some)
+        self.room(room_id)
+            .is_some_and(|room| matches!(room.token, Some(Some(_))))
     }
 
     pub(super) fn share_boundary(&self, room_id: &RoomId) -> (Option<u64>, Option<String>) {
@@ -319,8 +344,9 @@ impl CrawlProgress {
 
     fn jump(&mut self, room_id: &OwnedRoomId) -> bool {
         let Some(token) = self
-            .covered
+            .rooms
             .get_mut(room_id)
+            .and_then(|room| room.cover.as_mut())
             .filter(|cover| cover.stops)
             .and_then(|cover| {
                 cover.stops = false;
@@ -329,30 +355,34 @@ impl CrawlProgress {
         else {
             return false;
         };
-        self.advance(room_id, Some(token));
-        self.resumed.insert(room_id.clone());
+        let room = self.room_mut(room_id);
+        room.token = Some(Some(token));
+        room.resumed = true;
+        self.changed = true;
         true
     }
 
     fn reject_shared_resume(&mut self, room_id: &RoomId) -> bool {
-        if !self.resumed.remove(room_id) {
+        let Some(room) = self.rooms.get_mut(room_id).filter(|room| room.resumed) else {
             return false;
-        }
-        self.tokens.remove(room_id);
-        self.covered.remove(room_id);
-        self.anchored.remove(room_id);
-        self.frontiers.remove(room_id);
-        self.exhausted.remove(room_id);
-        self.reached_start.remove(room_id);
+        };
+        room.resumed = false;
+        room.token = None;
+        room.cover = None;
+        room.anchored = false;
+        room.frontier = None;
+        room.exhausted = false;
+        room.reached_start = false;
         self.saved.remove(room_id);
         self.changed = true;
         true
     }
 
     pub(super) fn cover(&mut self, room_id: &OwnedRoomId, cover: Cover) {
-        if self.covered.get(room_id) != Some(&cover) {
-            self.covered.insert(room_id.clone(), cover);
-            self.anchored.remove(room_id);
+        let room = self.room_mut(room_id);
+        if room.cover.as_ref() != Some(&cover) {
+            room.cover = Some(cover);
+            room.anchored = false;
             self.changed = true;
         }
     }
@@ -369,36 +399,27 @@ impl CrawlProgress {
         self.changed = false;
         self.saved.clone_from(&rooms);
         for (room_id, room) in rooms {
-            if room.shared_resume {
-                self.resumed.insert(room_id.clone());
-            }
-            if let Some(frontier) = room.frontier {
-                self.frontiers.insert(room_id.clone(), frontier);
-            }
-            if room.gapped {
-                self.gapped.insert(room_id.clone());
-            }
-            if let Some(cover) = room.cover {
-                self.covered.insert(room_id.clone(), cover);
-            }
-            if let Some(hole) = room.hole {
-                self.holes.insert(room_id.clone(), hole);
-            }
-            if room.reached_start {
-                self.exhausted.insert(room_id.clone());
-                self.reached_start.insert(room_id);
-            } else if room.token.is_some() {
-                self.tokens.insert(room_id, room.token);
-            }
+            let crawl = RoomCrawl {
+                resumed: room.shared_resume,
+                frontier: room.frontier,
+                gapped: room.gapped,
+                reached_start: room.reached_start,
+                exhausted: room.reached_start,
+                token: room.token.filter(|_| !room.reached_start).map(Some),
+                cover: room.cover,
+                hole: room.hole,
+                ..RoomCrawl::default()
+            };
+            self.rooms.insert(room_id, crawl);
         }
     }
 
     pub(super) fn fail(&mut self, room_id: OwnedRoomId) {
-        self.failed.insert(room_id);
+        self.rooms.entry(room_id).or_default().failed = true;
     }
 
     fn stall(&mut self, room_id: &OwnedRoomId, retry_after: Option<Duration>) -> Option<Duration> {
-        let attempts = self.stalled.entry(room_id.clone()).or_default();
+        let attempts = &mut self.room_mut(room_id).stalled;
         *attempts += 1;
         if *attempts > PUSHBACKS_BEFORE_SKIP {
             return None;
@@ -408,24 +429,11 @@ impl CrawlProgress {
     }
 
     fn steady(&mut self, room_id: &OwnedRoomId) {
-        self.stalled.remove(room_id);
+        self.room_mut(room_id).stalled = 0;
     }
 
     pub(super) fn forget(&mut self, room_id: &RoomId) {
-        self.reached_start.remove(room_id);
-        self.exhausted.remove(room_id);
-        self.failed.remove(room_id);
-        self.visits.remove(room_id);
-        self.tokens.remove(room_id);
-        self.frontiers.remove(room_id);
-        self.resumed.remove(room_id);
-        self.gapped.remove(room_id);
-        self.holes.remove(room_id);
-        self.anchored.remove(room_id);
-        self.covered.remove(room_id);
-        self.probed.remove(room_id);
-        self.blind.remove(room_id);
-        self.stalled.remove(room_id);
+        self.rooms.remove(room_id);
         self.changed = true;
     }
 
@@ -661,7 +669,7 @@ impl SignedIn {
             .iter()
             .filter(|room| !progress.skips(room.room_id()))
             .count();
-        let rooms_failed = progress.failed.len();
+        let rooms_failed = progress.count(|room| room.failed);
         let rooms_blind = progress.blind_rooms();
         let stopped = full
             || progress.spent()
@@ -719,8 +727,8 @@ impl SignedIn {
                 .iter()
                 .filter(|room| !progress.skips(room.room_id()))
                 .count(),
-            rooms_exhausted: progress.exhausted.len(),
-            rooms_failed: progress.failed.len(),
+            rooms_exhausted: progress.count(|room| room.exhausted),
+            rooms_failed: progress.count(|room| room.failed),
             rooms_blind: progress.blind_rooms(),
             events_crawled: progress.events,
             event_budget: progress.tuning.max_events as usize,
@@ -743,7 +751,10 @@ impl SignedIn {
         let candidates: Vec<(&RoomId, bool, usize, bool)> = {
             let progress = self.state().search_crawl.lock();
             let tiered = rooms.iter().all(|room| {
-                !room.encryption_state().is_unknown() || progress.probed.contains(room.room_id())
+                !room.encryption_state().is_unknown()
+                    || progress
+                        .room(room.room_id())
+                        .is_some_and(|room| room.probed)
             });
 
             rooms
@@ -756,8 +767,8 @@ impl SignedIn {
                     (
                         room.room_id(),
                         tiered && crawls_first(room),
-                        progress.visits.get(room.room_id()).copied().unwrap_or(0),
-                        progress.holes.contains_key(room.room_id()),
+                        progress.room(room.room_id()).map_or(0, |room| room.visits),
+                        progress.hole(room.room_id()).is_some(),
                     )
                 })
                 .collect()
@@ -804,7 +815,7 @@ impl SignedIn {
         room_id: &OwnedRoomId,
     ) -> matrix_sdk::Result<CrawlOutcome> {
         let client = self.client();
-        let hole = self.state().search_crawl.lock().holes.get(room_id).cloned();
+        let hole = self.state().search_crawl.lock().hole(room_id).cloned();
         let Some(hole) = hole else {
             return self.crawl_back(room_id).await;
         };
@@ -901,17 +912,16 @@ impl SignedIn {
             {
                 let mut progress = self.state().search_crawl.lock();
                 progress.advance(room_id, messages.end);
-                if gap {
-                    progress.gapped.insert(room_id.clone());
-                }
-                if !progress.gapped.contains(room_id)
+                let crawl = progress.room_mut(room_id);
+                crawl.gapped |= gap;
+                if !crawl.gapped
                     && let Some(frontier) = frontier
                 {
-                    progress
-                        .frontiers
-                        .entry(room_id.clone())
-                        .and_modify(|previous| *previous = (*previous).min(frontier))
-                        .or_insert(frontier);
+                    crawl.frontier = Some(
+                        crawl
+                            .frontier
+                            .map_or(frontier, |previous| previous.min(frontier)),
+                    );
                 }
                 progress.events = progress.events.saturating_add(fresh);
             }
@@ -953,7 +963,7 @@ impl SignedIn {
             .and_then(|cover| cover.anchor.clone());
         if let Some(anchor) = anchor {
             let mut progress = self.state().search_crawl.lock();
-            if progress.anchored.contains(room_id) {
+            if progress.room(room_id).is_some_and(|room| room.anchored) {
                 let jumped = progress.jump(room_id);
                 return Some(CrawlOutcome::Batch(CrawlBatch {
                     reached_start: !jumped,
@@ -966,7 +976,7 @@ impl SignedIn {
                 .iter()
                 .any(|event| event.event_id() == Some(anchor.as_ref()))
             {
-                progress.anchored.insert(room_id.clone());
+                progress.room_mut(room_id).anchored = true;
             }
             return below(floor).then_some(CrawlOutcome::Batch(CrawlBatch {
                 reached_start: true,
@@ -1024,7 +1034,7 @@ impl SignedIn {
 
     fn close_hole(&self, room_id: &OwnedRoomId) -> CrawlOutcome {
         let mut progress = self.state().search_crawl.lock();
-        progress.holes.remove(room_id);
+        progress.room_mut(room_id).hole = None;
         progress.changed = true;
         CrawlOutcome::Batch(CrawlBatch {
             reached_start: false,
@@ -1079,7 +1089,9 @@ impl SignedIn {
                 .iter()
                 .find(|room| {
                     room.encryption_state().is_unknown()
-                        && !progress.probed.contains(room.room_id())
+                        && !progress
+                            .room(room.room_id())
+                            .is_some_and(|room| room.probed)
                 })
                 .cloned()
         };
@@ -1098,8 +1110,8 @@ impl SignedIn {
         self.state()
             .search_crawl
             .lock()
-            .probed
-            .insert(room.room_id().to_owned());
+            .room_mut(room.room_id())
+            .probed = true;
 
         if let Err(error) = result {
             warn!(room_id = %room.room_id(), "could not settle a room's encryption state: {error}");
@@ -1218,14 +1230,13 @@ impl SignedIn {
         };
         {
             let mut progress = self.state().search_crawl.lock();
-            if gap {
-                progress.gapped.insert(room_id.clone());
-            }
             progress.events = progress.events.saturating_add(fresh);
             progress.changed = true;
+            let crawl = progress.room_mut(&room_id);
+            crawl.gapped |= gap;
             if closed {
-                progress.holes.remove(&room_id);
-            } else if let Some(open) = progress.holes.get_mut(&room_id) {
+                crawl.hole = None;
+            } else if let Some(open) = &mut crawl.hole {
                 open.token = messages.end;
             }
         }
@@ -1304,7 +1315,6 @@ fn megolm_session(event: &Raw<AnyTimelineEvent>) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
     use std::sync::atomic::Ordering;
     use std::time::Duration;
 
@@ -1617,7 +1627,7 @@ mod tests {
         core.search_network.set_unmetered(false);
         session.crawl_once(&room_id).await.expect("paused crawl");
         assert_eq!(session.state().search_crawl.lock().metrics.batches, 0);
-        assert!(session.state().search_crawl.lock().tokens.is_empty());
+        assert!(!session.state().search_crawl.lock().has_token(&room_id));
 
         core.search_network.set_unmetered(true);
         session.crawl_once(&room_id).await.expect("resumed crawl");
@@ -1635,7 +1645,12 @@ mod tests {
         assert!(matches!(outcome, CrawlOutcome::Paused));
         assert_eq!(session.state().search_crawl.lock().metrics.batches, 1);
         assert_eq!(
-            session.state().search_crawl.lock().tokens[&room_id].as_deref(),
+            session
+                .state()
+                .search_crawl
+                .lock()
+                .token_or(&room_id, None)
+                .as_deref(),
             Some("older")
         );
 
@@ -1643,7 +1658,12 @@ mod tests {
         session.crawl_once(&room_id).await.expect("opted out");
         assert_eq!(session.state().search_crawl.lock().metrics.batches, 2);
         assert_eq!(
-            session.state().search_crawl.lock().tokens[&room_id].as_deref(),
+            session
+                .state()
+                .search_crawl
+                .lock()
+                .token_or(&room_id, None)
+                .as_deref(),
             Some("oldest")
         );
     }
@@ -1698,9 +1718,12 @@ mod tests {
         ));
         let progress = session.state().search_crawl.lock();
         assert_eq!(progress.metrics.batches, 0);
-        assert!(progress.tokens.is_empty());
-        assert!(progress.failed.is_empty());
-        assert!(progress.stalled.is_empty());
+        assert!(
+            progress
+                .rooms
+                .get(&room_id)
+                .is_none_or(|room| { room.token.is_none() && !room.failed && room.stalled == 0 })
+        );
     }
 
     #[async_test]
@@ -1739,10 +1762,8 @@ mod tests {
 
     #[test]
     fn test_a_failed_room_is_skipped_so_the_crawl_moves_on() {
-        let progress = CrawlProgress {
-            failed: HashSet::from([room()]),
-            ..CrawlProgress::default()
-        };
+        let mut progress = CrawlProgress::default();
+        progress.fail(room());
 
         assert!(progress.skips(&room()));
     }
@@ -1858,11 +1879,11 @@ mod tests {
     #[test]
     fn test_a_reset_clears_finished_and_failed_rooms() {
         let mut progress = CrawlProgress {
-            reached_start: HashSet::from([room()]),
-            failed: HashSet::from([room_id!("!other:localhost").to_owned()]),
             events: 500,
             ..CrawlProgress::default()
         };
+        progress.settle(room(), false);
+        progress.fail(room_id!("!other:localhost").to_owned());
 
         progress.reset();
 
