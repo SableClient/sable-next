@@ -75,10 +75,22 @@ fn redecrypted_notification(
 }
 
 impl SignedIn {
+    pub(crate) fn emit_sync_status(&self, state: SyncState) {
+        if !matches!(state, SyncState::Running) {
+            self.core().sync_fresh.store(false, Ordering::Relaxed);
+        }
+        self.emit_if_current(CoreEvent::SyncStatus(self.core().shown_sync_status(state)));
+    }
+
+    pub(crate) async fn emit_devices(&self, client: &matrix_sdk::Client) {
+        self.emit_if_current(CoreEvent::DevicesChanged {
+            devices: crate::verification::own_devices(client).await,
+        });
+    }
+
     pub(crate) fn set_sync_fresh(&self, fresh: bool) {
         if self.core().sync_fresh.swap(fresh, Ordering::Relaxed) != fresh {
-            self.core()
-                .emit_sync_status(self.generation(), self.sync_service().state().get());
+            self.emit_sync_status(self.sync_service().state().get());
         }
     }
 
@@ -86,7 +98,6 @@ impl SignedIn {
     pub(crate) fn watch_sync_state(
         &self,
         sync_service: &Arc<matrix_sdk_ui::sync_service::SyncService>,
-        generation: u64,
     ) {
         let client = self.client();
         let session = self.clone();
@@ -94,7 +105,7 @@ impl SignedIn {
         let restarted = sync_service.clone();
         let support_client = client.clone();
         // `Subscriber::next` yields only on *change*, so emit the first by hand.
-        session.core().emit_sync_status(generation, states.get());
+        session.emit_sync_status(states.get());
         self.track_session_task(
             spawn(async move {
                 let mut failures = 0u32;
@@ -134,14 +145,14 @@ impl SignedIn {
                             .take()
                             .is_some_and(|since| since.elapsed() >= SYNC_BACKOFF_RESET)
                     };
-                    session.core().emit_sync_status(generation, state);
+                    session.emit_sync_status(state);
                     if running {
                         let session = session.clone();
                         let rules_cleaned = rules_cleaned.clone();
                         after_running = Some(
                             spawn(
                                 async move {
-                                    session.after_sync_running(generation, &rules_cleaned).await;
+                                    session.after_sync_running(&rules_cleaned).await;
                                 }
                                 .instrument(tracing::info_span!(
                                     target: "sable_core::tasks",
@@ -159,7 +170,7 @@ impl SignedIn {
                         session.core().resume_sync(&restarted).await;
                     } else if failed {
                         after_running.take();
-                        if session.detect_account_lock(generation).await {
+                        if session.detect_account_lock().await {
                             continue;
                         }
                         if matches!(
@@ -170,13 +181,10 @@ impl SignedIn {
                             })
                         ) {
                             restarted.stop().await;
-                            session.core().emit_if_current(
-                                generation,
-                                CoreEvent::SyncStatus(SyncStatus::Error {
-                                    message: "This homeserver does not support Sliding Sync."
-                                        .to_owned(),
-                                }),
-                            );
+                            session.emit_if_current(CoreEvent::SyncStatus(SyncStatus::Error {
+                                message: "This homeserver does not support Sliding Sync."
+                                    .to_owned(),
+                            }));
                             return;
                         }
                         if steady {
@@ -192,14 +200,14 @@ impl SignedIn {
         );
     }
 
-    pub(crate) fn watch_account_data(&self, generation: u64) {
+    pub(crate) fn watch_account_data(&self) {
         let client = self.client();
         let handle = client.add_event_handler({
             let core = self.clone();
             move |event: AnyGlobalAccountDataEvent, client: matrix_sdk::Client| {
                 let core = core.clone();
                 async move {
-                    if core.core().is_current(generation) {
+                    if core.is_current() {
                         let event_type = event.event_type().to_string();
                         crate::dehydrated_device::on_account_data(&client, &event).await;
                         core.remember_account_data_type(event_type.clone()).await;
@@ -219,7 +227,7 @@ impl SignedIn {
             move |raw: Raw<AnyRoomAccountDataEvent>| {
                 let core = core.clone();
                 async move {
-                    if core.core().is_current(generation)
+                    if core.is_current()
                         && raw.get_field::<String>("type").ok().flatten().as_deref()
                             == Some(crate::personas::CATALOG_V3)
                     {
@@ -289,7 +297,7 @@ impl SignedIn {
         );
     }
 
-    pub(crate) async fn watch_notifications(&self, generation: u64) {
+    pub(crate) async fn watch_notifications(&self) {
         let client = self.client();
         let (sender, mut pending) = tokio::sync::mpsc::unbounded_channel();
         let account_id = &self.session().account_id;
@@ -303,15 +311,14 @@ impl SignedIn {
         *route.lock() = Some(sender.clone());
         let redecrypted = sender.clone();
         let route_guard = NotificationWorkerRoute { route, sender };
-        self.watch_redecrypted_notifications(redecrypted, generation);
+        self.watch_redecrypted_notifications(redecrypted);
 
         let core = self.clone();
         let client = client.clone();
         self.track_session_task(
             spawn(async move {
                 let _route_guard = route_guard;
-                let Some(mut notifier) = ForegroundNotifier::new(core, client, generation).await
-                else {
+                let Some(mut notifier) = ForegroundNotifier::new(core, client).await else {
                     return;
                 };
                 while let Some((notification, room)) = pending.recv().await {
@@ -322,7 +329,7 @@ impl SignedIn {
         );
     }
 
-    fn watch_redecrypted_notifications(&self, notifications: NotificationSender, generation: u64) {
+    fn watch_redecrypted_notifications(&self, notifications: NotificationSender) {
         let client = self.client();
         let Some(event_cache) = client.event_cache() else {
             return;
@@ -360,7 +367,7 @@ impl SignedIn {
                         };
                         let actions =
                             crate::push_rules::related_actions(&room, event.raw(), actions).await;
-                        core.refresh_undecryptable_inbox_entry(&room, &event, &actions, generation)
+                        core.refresh_undecryptable_inbox_entry(&room, &event, &actions)
                             .await;
                         if let Some(notification) = redecrypted_notification(
                             &event,
@@ -377,7 +384,7 @@ impl SignedIn {
         );
     }
 
-    pub(crate) fn watch_notification_settings(&self, generation: u64) {
+    pub(crate) fn watch_notification_settings(&self) {
         let core = self.clone();
         self.track_session_task(
             spawn(async move {
@@ -388,8 +395,7 @@ impl SignedIn {
                 while let Ok(()) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) =
                     changes.recv().await
                 {
-                    core.core()
-                        .emit_if_current(generation, CoreEvent::NotificationSettingsChanged);
+                    core.emit_if_current(CoreEvent::NotificationSettingsChanged);
                 }
             })
             .abort_on_drop(),
@@ -446,7 +452,7 @@ impl SignedIn {
     }
 
     /// Re-read the full status when verification, recovery, or backup changes.
-    pub(crate) fn watch_encryption(&self, generation: u64) {
+    pub(crate) fn watch_encryption(&self) {
         let client = self.client();
         let mut verification = client.encryption().verification_state();
         let recovery = client.encryption().recovery().state_stream();
@@ -456,12 +462,9 @@ impl SignedIn {
         let watched = client.clone();
         self.track_session_task(
             spawn(async move {
-                core.core().emit_if_current(
-                    generation,
-                    CoreEvent::EncryptionStatus {
-                        status: crate::verification::encryption_status(&watched).await,
-                    },
-                );
+                core.emit_if_current(CoreEvent::EncryptionStatus {
+                    status: crate::verification::encryption_status(&watched).await,
+                });
             })
             .abort_on_drop(),
         );
@@ -471,12 +474,9 @@ impl SignedIn {
         self.track_session_task(
             spawn(async move {
                 while verification.next().await.is_some() {
-                    core.core().emit_if_current(
-                        generation,
-                        CoreEvent::EncryptionStatus {
-                            status: crate::verification::encryption_status(&watched).await,
-                        },
-                    );
+                    core.emit_if_current(CoreEvent::EncryptionStatus {
+                        status: crate::verification::encryption_status(&watched).await,
+                    });
                 }
             })
             .abort_on_drop(),
@@ -488,12 +488,9 @@ impl SignedIn {
             spawn(async move {
                 pin_mut!(recovery);
                 while recovery.next().await.is_some() {
-                    core.core().emit_if_current(
-                        generation,
-                        CoreEvent::EncryptionStatus {
-                            status: crate::verification::encryption_status(&watched).await,
-                        },
-                    );
+                    core.emit_if_current(CoreEvent::EncryptionStatus {
+                        status: crate::verification::encryption_status(&watched).await,
+                    });
                 }
             })
             .abort_on_drop(),
@@ -505,19 +502,16 @@ impl SignedIn {
             spawn(async move {
                 pin_mut!(backups);
                 while backups.next().await.is_some() {
-                    core.core().emit_if_current(
-                        generation,
-                        CoreEvent::EncryptionStatus {
-                            status: crate::verification::encryption_status(&watched).await,
-                        },
-                    );
+                    core.emit_if_current(CoreEvent::EncryptionStatus {
+                        status: crate::verification::encryption_status(&watched).await,
+                    });
                 }
             })
             .abort_on_drop(),
         );
     }
 
-    pub(crate) fn watch_devices(&self, generation: u64) {
+    pub(crate) fn watch_devices(&self) {
         let client = self.client();
         let core = self.clone();
         let watched = client.clone();
@@ -529,18 +523,12 @@ impl SignedIn {
                     loop {
                         let devices = crate::verification::local_own_devices(&watched).await;
                         if known.as_ref().is_some_and(|known| *known != devices) {
-                            core.core().emit_if_current(
-                                generation,
-                                CoreEvent::EncryptionStatus {
-                                    status: crate::verification::encryption_status(&watched).await,
-                                },
-                            );
-                            core.core().emit_if_current(
-                                generation,
-                                CoreEvent::DevicesChanged {
-                                    devices: devices.clone(),
-                                },
-                            );
+                            core.emit_if_current(CoreEvent::EncryptionStatus {
+                                status: crate::verification::encryption_status(&watched).await,
+                            });
+                            core.emit_if_current(CoreEvent::DevicesChanged {
+                                devices: devices.clone(),
+                            });
                         }
                         known = Some(devices);
                         if updates.next().await.is_none() {
@@ -563,7 +551,7 @@ impl SignedIn {
         );
     }
 
-    pub(crate) fn watch_profile_changes(&self, generation: u64) {
+    pub(crate) fn watch_profile_changes(&self) {
         let client = self.client();
         let handle = client.add_event_handler({
             let core = self.clone();
@@ -579,7 +567,7 @@ impl SignedIn {
                     {
                         return;
                     }
-                    core.emit_profile_changed(generation, &room, &event);
+                    core.emit_profile_changed(&room, &event);
                 }
             }
         });
@@ -612,13 +600,10 @@ impl SignedIn {
                         service,
                         &core.core().nicknames(),
                     );
-                    core.core().emit_if_current(
-                        generation,
-                        CoreEvent::MembersChanged {
-                            room_id: room.room_id().to_owned(),
-                            member,
-                        },
-                    );
+                    core.emit_if_current(CoreEvent::MembersChanged {
+                        room_id: room.room_id().to_owned(),
+                        member,
+                    });
                 }
             }
         });
@@ -639,7 +624,7 @@ impl SignedIn {
                         return;
                     };
                     if event.prev_content().is_none() {
-                        core.emit_profile_changed(generation, &room, &event);
+                        core.emit_profile_changed(&room, &event);
                     }
                     let power_levels = room.power_levels().await.ok();
                     let ban = power_levels.as_ref().and_then(|power_levels| {
@@ -663,12 +648,7 @@ impl SignedIn {
         self.track_session_handler(client, handle);
     }
 
-    fn emit_profile_changed(
-        &self,
-        generation: u64,
-        room: &matrix_sdk::Room,
-        event: &OriginalSyncRoomMemberEvent,
-    ) {
+    fn emit_profile_changed(&self, room: &matrix_sdk::Room, event: &OriginalSyncRoomMemberEvent) {
         if event.content.membership != MembershipState::Join {
             return;
         }
@@ -683,18 +663,15 @@ impl SignedIn {
             display_name.as_deref(),
             avatar_url.as_deref(),
         );
-        self.core().emit_if_current(
-            generation,
-            CoreEvent::ProfileChanged {
-                room_id: room.room_id().to_owned(),
-                user_id,
-                display_name,
-                avatar_url,
-            },
-        );
+        self.emit_if_current(CoreEvent::ProfileChanged {
+            room_id: room.room_id().to_owned(),
+            user_id,
+            display_name,
+            avatar_url,
+        });
     }
 
-    pub(crate) fn watch_space_sidebar(&self, generation: u64) {
+    pub(crate) fn watch_space_sidebar(&self) {
         let client = self.client();
         let handle = client.add_event_handler({
             let core = self.clone();
@@ -702,19 +679,16 @@ impl SignedIn {
                 let core = core.clone();
 
                 async move {
-                    core.core().emit_if_current(
-                        generation,
-                        CoreEvent::SpaceSidebarChanged {
-                            items: spaces::items(&event.content),
-                        },
-                    );
+                    core.emit_if_current(CoreEvent::SpaceSidebarChanged {
+                        items: spaces::items(&event.content),
+                    });
                 }
             }
         });
         self.track_session_handler(client, handle);
     }
 
-    pub(crate) fn watch_thread_replies(&self, generation: u64) {
+    pub(crate) fn watch_thread_replies(&self) {
         let client = self.client();
         let handle = client.add_event_handler({
             let core = self.clone();
@@ -730,22 +704,19 @@ impl SignedIn {
                     ) else {
                         return;
                     };
-                    core.core().emit_if_current(
-                        generation,
-                        CoreEvent::ThreadReply {
-                            room_id: room.room_id().to_owned(),
-                            root_id,
-                            sender,
-                            timestamp: timestamp.0.into(),
-                        },
-                    );
+                    core.emit_if_current(CoreEvent::ThreadReply {
+                        room_id: room.room_id().to_owned(),
+                        root_id,
+                        sender,
+                        timestamp: timestamp.0.into(),
+                    });
                 }
             }
         });
         self.track_session_handler(client, handle);
     }
 
-    pub(crate) fn watch_timeline_gaps(&self, generation: u64) {
+    pub(crate) fn watch_timeline_gaps(&self) {
         let core = self.clone();
         let mut updates = self.client().subscribe_to_all_room_updates();
         self.track_session_task(
@@ -763,8 +734,7 @@ impl SignedIn {
                         Err(RecvError::Closed) => break,
                     };
                     for room_id in gaps {
-                        core.core()
-                            .emit_if_current(generation, CoreEvent::TimelineGap { room_id });
+                        core.emit_if_current(CoreEvent::TimelineGap { room_id });
                     }
                 }
             })
@@ -808,7 +778,7 @@ impl SignedIn {
     }
 
     /// Ordinary sync events: one handler covers every room, including ones the UI has shut.
-    pub(crate) fn watch_ephemeral(&self, generation: u64) {
+    pub(crate) fn watch_ephemeral(&self) {
         let client = self.client();
         let own_user_id = client.user_id().map(ToOwned::to_owned);
 
@@ -828,13 +798,10 @@ impl SignedIn {
                         .filter(|id| Some(id) != own_user_id.as_ref() && !ignored.contains(id))
                         .collect();
 
-                    core.core().emit_if_current(
-                        generation,
-                        CoreEvent::Typing {
-                            room_id: room.room_id().to_owned(),
-                            user_ids,
-                        },
-                    );
+                    core.emit_if_current(CoreEvent::Typing {
+                        room_id: room.room_id().to_owned(),
+                        user_ids,
+                    });
                 }
             }
         });
@@ -901,13 +868,12 @@ struct ForegroundNotifier {
     core: SignedIn,
     client: matrix_sdk::Client,
     notifications: NotificationClient,
-    generation: u64,
     alerted_invites: std::collections::HashSet<ruma::OwnedRoomId>,
     alerted_events: std::collections::HashMap<OwnedEventId, MilliSecondsSinceUnixEpoch>,
 }
 
 impl ForegroundNotifier {
-    async fn new(core: SignedIn, client: matrix_sdk::Client, generation: u64) -> Option<Self> {
+    async fn new(core: SignedIn, client: matrix_sdk::Client) -> Option<Self> {
         let sync_service = core.sync_service();
         let setup = NotificationProcessSetup::SingleProcess { sync_service };
         let notifications = NotificationClient::new(client.clone(), setup).await.ok()?;
@@ -920,7 +886,6 @@ impl ForegroundNotifier {
             core,
             client,
             notifications,
-            generation,
             alerted_invites,
             alerted_events: std::collections::HashMap::new(),
         })
@@ -938,9 +903,7 @@ impl ForegroundNotifier {
         if let RawAnySyncOrStrippedTimelineEvent::Sync(raw) = &event
             && !(every_encrypted && notifications::raw_is_encrypted(raw))
         {
-            self.core
-                .record_live_inbox(room, raw, &actions, self.generation)
-                .await;
+            self.core.record_live_inbox(room, raw, &actions).await;
         }
         if !notifications::notifies(&actions) || self.core.is_read_room(room.room_id()) {
             return;
@@ -989,8 +952,7 @@ impl ForegroundNotifier {
             && !read
         {
             self.core
-                .core()
-                .emit_if_current(self.generation, CoreEvent::Notification { notification });
+                .emit_if_current(CoreEvent::Notification { notification });
         }
     }
 
@@ -1045,25 +1007,6 @@ impl Core {
             return SyncStatus::Syncing;
         }
         sync_status(state)
-    }
-
-    pub(crate) fn emit_sync_status(&self, generation: u64, state: SyncState) {
-        if !matches!(state, SyncState::Running) {
-            self.sync_fresh.store(false, Ordering::Relaxed);
-        }
-        self.emit_if_current(
-            generation,
-            CoreEvent::SyncStatus(self.shown_sync_status(state)),
-        );
-    }
-
-    pub(crate) async fn emit_devices(&self, generation: u64, client: &matrix_sdk::Client) {
-        self.emit_if_current(
-            generation,
-            CoreEvent::DevicesChanged {
-                devices: crate::verification::own_devices(client).await,
-            },
-        );
     }
 }
 
@@ -1196,7 +1139,7 @@ mod tests {
         let (core, mut events) = Core::new("watchers", Box::new(MemorySessionStore::default()));
         crate::test_support::sign_in(&core, &server, client.clone()).await;
         let session = core.signed_in().unwrap();
-        session.watch_profile_changes(1);
+        session.watch_profile_changes();
         let old = json!({ "membership": "join", "displayname": "Alice" });
         let new = json!({
             "membership": "join",
@@ -1238,7 +1181,7 @@ mod tests {
         let (core, mut events) = Core::new("watchers", Box::new(MemorySessionStore::default()));
         crate::test_support::sign_in(&core, &server, client.clone()).await;
         let session = core.signed_in().unwrap();
-        session.watch_profile_changes(1);
+        session.watch_profile_changes();
         let invited = json!({ "membership": "invite", "displayname": "Alice" });
         let joined = json!({ "membership": "join", "displayname": "Alice" });
         let left = json!({ "membership": "leave", "displayname": "Alice" });
@@ -1270,7 +1213,7 @@ mod tests {
         let (core, _events) = Core::new("watchers", Box::new(MemorySessionStore::default()));
         crate::test_support::sign_in(&core, &server, client.clone()).await;
         let session = core.signed_in().unwrap();
-        session.watch_profile_changes(1);
+        session.watch_profile_changes();
         let joined = |event_id: &str, origin_server_ts: u64| {
             Raw::new(&json!({
                 "type": "m.room.member",
@@ -1314,7 +1257,7 @@ mod tests {
         let (core, mut events) = Core::new("watchers", Box::new(MemorySessionStore::default()));
         crate::test_support::sign_in(&core, &server, client.clone()).await;
         let session = core.signed_in().unwrap();
-        session.watch_profile_changes(1);
+        session.watch_profile_changes();
         let state = |membership: &str| json!({ "membership": membership });
         let (invite, join, leave, ban) =
             (state("invite"), state("join"), state("leave"), state("ban"));
@@ -1365,7 +1308,7 @@ mod tests {
         let (core, mut events) = Core::new("watchers", Box::new(MemorySessionStore::default()));
         crate::test_support::sign_in(&core, &server, client.clone()).await;
         let session = core.signed_in().unwrap();
-        session.watch_profile_changes(1);
+        session.watch_profile_changes();
         let bob = json!({ "membership": "join", "displayname": "Bob" });
         let alicia = json!({ "membership": "join", "displayname": "Alicia" });
 
@@ -1397,7 +1340,7 @@ mod tests {
         let (core, mut events) = Core::new("watchers", Box::new(MemorySessionStore::default()));
         crate::test_support::sign_in(&core, &server, client.clone()).await;
         let session = core.signed_in().unwrap();
-        session.watch_ephemeral(1);
+        session.watch_ephemeral();
         let factory = EventFactory::new();
         let troll = user_id!("@troll:example.org");
         let bob = user_id!("@bob:example.org");
@@ -1429,7 +1372,7 @@ mod tests {
         let (core, mut events) = Core::new("watchers", Box::new(MemorySessionStore::default()));
         crate::test_support::sign_in(&core, &server, client.clone()).await;
         let session = core.signed_in().unwrap();
-        session.watch_thread_replies(1);
+        session.watch_thread_replies();
         let message = |event_id: &str, relation: Value| -> Raw<super::AnySyncTimelineEvent> {
             Raw::new(&json!({
                 "type": "m.room.message",
@@ -1490,7 +1433,7 @@ mod tests {
         let (core, mut events) = Core::new("watchers", Box::new(MemorySessionStore::default()));
         crate::test_support::sign_in(&core, &server, client.clone()).await;
         let session = core.signed_in().unwrap();
-        session.watch_timeline_gaps(1);
+        session.watch_timeline_gaps();
 
         server
             .mock_sync()

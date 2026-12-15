@@ -1234,9 +1234,9 @@ impl SignedIn {
         runtime::join(self, room_id, livekit_service_url, mode, intent).await
     }
 
-    pub(crate) fn watch_incoming_calls(&self, generation: u64) {
+    pub(crate) fn watch_incoming_calls(&self) {
         let client = self.client();
-        invite_service::watch(self, client, generation);
+        invite_service::watch(self, client);
     }
 }
 

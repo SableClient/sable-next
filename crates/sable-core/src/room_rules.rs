@@ -346,7 +346,7 @@ impl SignedIn {
         }
     }
 
-    pub(crate) fn watch_room_rules(&self, generation: u64) {
+    pub(crate) fn watch_room_rules(&self) {
         let client = self.client();
         let rules = client.add_event_handler({
             let core = self.clone();
@@ -354,12 +354,9 @@ impl SignedIn {
                 let core = core.clone();
                 async move {
                     if event_type(&raw).is_some_and(|kind| RULES_EVENTS.contains(&kind.as_str())) {
-                        core.core().emit_if_current(
-                            generation,
-                            CoreEvent::RoomRulesChanged {
-                                room_id: room.room_id().to_owned(),
-                            },
-                        );
+                        core.emit_if_current(CoreEvent::RoomRulesChanged {
+                            room_id: room.room_id().to_owned(),
+                        });
                     }
                 }
             }
@@ -373,12 +370,9 @@ impl SignedIn {
                 async move {
                     if event_type(&raw).is_some_and(|kind| ACCEPTED_EVENTS.contains(&kind.as_str()))
                     {
-                        core.core().emit_if_current(
-                            generation,
-                            CoreEvent::RoomRulesChanged {
-                                room_id: room.room_id().to_owned(),
-                            },
-                        );
+                        core.emit_if_current(CoreEvent::RoomRulesChanged {
+                            room_id: room.room_id().to_owned(),
+                        });
                     }
                 }
             }
@@ -477,7 +471,7 @@ mod tests {
         server.sync_joined_room(&client, room_id).await;
         let (core, mut events) = signed_in_core(&server, client.clone()).await;
         let session = core.signed_in().unwrap();
-        session.watch_room_rules(1);
+        session.watch_room_rules();
 
         server
             .sync_room(

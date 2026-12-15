@@ -188,8 +188,8 @@ impl SignedIn {
         })
     }
 
-    pub(crate) fn watch_rtc(&self, generation: u64) {
-        self.watch_rtc_event(generation, |event: NegotiateEvent| {
+    pub(crate) fn watch_rtc(&self) {
+        self.watch_rtc_event(|event: NegotiateEvent| {
             let content = event.content;
             Incoming {
                 sender: event.sender,
@@ -200,7 +200,7 @@ impl SignedIn {
                 },
             }
         });
-        self.watch_rtc_event(generation, |event: CandidateEvent| {
+        self.watch_rtc_event(|event: CandidateEvent| {
             let content = event.content;
             Incoming {
                 sender: event.sender,
@@ -213,7 +213,7 @@ impl SignedIn {
         });
     }
 
-    fn watch_rtc_event<E>(&self, generation: u64, incoming: fn(E) -> Incoming)
+    fn watch_rtc_event<E>(&self, incoming: fn(E) -> Incoming)
     where
         E: matrix_sdk::event_handler::SyncEvent + serde::de::DeserializeOwned + Send + 'static,
     {
@@ -227,7 +227,7 @@ impl SignedIn {
                     if let Some(core) = weak.upgrade() {
                         let deferred = core.clone();
                         core.defer_to_device(Box::pin(async move {
-                            deferred.receive_rtc(generation, encryption, incoming).await;
+                            deferred.receive_rtc(encryption, incoming).await;
                         }));
                     }
                 }
@@ -287,7 +287,6 @@ impl SignedIn {
 
     async fn receive_rtc(
         &self,
-        generation: u64,
         encryption: Option<EncryptionInfo>,
         Incoming {
             sender,
@@ -297,7 +296,7 @@ impl SignedIn {
         }: Incoming,
     ) {
         let client = self.client();
-        if !self.core().is_current(generation)
+        if !self.is_current()
             || timestamp.is_some_and(|ts| now_ms().abs_diff(ts) > SESSION_MS)
             || !self.state().rtc.0.lock().contains_key(&session)
         {
@@ -332,15 +331,12 @@ impl SignedIn {
             entry.touched = now_ms();
             (entry.purpose, entry.sender)
         };
-        self.core().emit_if_current(
-            generation,
-            CoreEvent::Rtc {
-                session_id: session,
-                purpose,
-                sender: local_sender,
-                signal,
-            },
-        );
+        self.emit_if_current(CoreEvent::Rtc {
+            session_id: session,
+            purpose,
+            sender: local_sender,
+            signal,
+        });
     }
 
     pub(crate) fn rtc_device(&self, session: &str) -> Option<(OwnedDeviceId, bool)> {

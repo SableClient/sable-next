@@ -4,7 +4,6 @@
 )]
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
 use std::time::Duration;
 
 use crate::tasks::JoinHandleExt as _;
@@ -30,7 +29,7 @@ use super::{
     notify, sticky,
 };
 use crate::SignedIn;
-use crate::{Core, protocol::CoreEvent};
+use crate::protocol::CoreEvent;
 
 type Event = (Room, Value, Instant);
 
@@ -185,7 +184,7 @@ async fn enqueue<T>(send: &UnboundedSender<Event>, room: Room, raw: &Raw<T>) {
     }
 }
 
-pub(super) fn watch(core: &SignedIn, client: &Client, generation: u64) {
+pub(super) fn watch(core: &SignedIn, client: &Client) {
     let (send, receive) = unbounded_channel();
     let messages = send.clone();
     let handler = client.add_event_handler(move |raw: Raw<AnySyncMessageLikeEvent>, room: Room| {
@@ -202,34 +201,16 @@ pub(super) fn watch(core: &SignedIn, client: &Client, generation: u64) {
         }
     });
     core.track_session_handler(client, handler);
-    core.track_session_task(
-        spawn(run(
-            Arc::clone(core.core()),
-            client.clone(),
-            generation,
-            receive,
-        ))
-        .abort_on_drop(),
-    );
+    core.track_session_task(spawn(run(core.clone(), client.clone(), receive)).abort_on_drop());
 }
 
-async fn run(
-    core: Arc<Core>,
-    client: Client,
-    generation: u64,
-    mut receive: UnboundedReceiver<Event>,
-) {
+async fn run(core: SignedIn, client: Client, mut receive: UnboundedReceiver<Event>) {
     let mut watcher = Watcher::default();
     loop {
-        core.wait_for_stores().await;
+        core.core().wait_for_stores().await;
         let done = core
-            .until_stores_close(serve(
-                &core,
-                &client,
-                generation,
-                &mut watcher,
-                &mut receive,
-            ))
+            .core()
+            .until_stores_close(serve(&core, &client, &mut watcher, &mut receive))
             .await;
         if done.is_some() {
             break;
@@ -240,9 +221,8 @@ async fn run(
 /// Steps on events and room updates, and while an invitation is live until it lapses, so an idle
 /// account never wakes. Returns once the channels close.
 async fn serve(
-    core: &Core,
+    core: &SignedIn,
     client: &Client,
-    generation: u64,
     watcher: &mut Watcher,
     receive: &mut UnboundedReceiver<Event>,
 ) {
@@ -252,7 +232,7 @@ async fn serve(
         StreamMap::new();
     listen_to_sticky(&mut sticky, client);
     // Every joined room, once: sticky events may have arrived while nothing was listening.
-    watcher.step(core, client, generation, None).await;
+    watcher.step(core, client, None).await;
     loop {
         let wake = watcher.next_wake(crate::now_ms());
         let mut touched = HashSet::new();
@@ -281,9 +261,7 @@ async fn serve(
                 }
             } => {}
         }
-        watcher
-            .step(core, client, generation, (!all).then_some(&touched))
-            .await;
+        watcher.step(core, client, (!all).then_some(&touched)).await;
     }
 }
 
@@ -351,9 +329,8 @@ impl Watcher {
     #[tracing::instrument(skip_all, target = "sable_core::tasks", name = "calls.invite.step")]
     async fn step(
         &mut self,
-        core: &Core,
+        core: &SignedIn,
         client: &Client,
-        generation: u64,
         changed: Option<&HashSet<ruma::OwnedRoomId>>,
     ) {
         let live = self.stepped;
@@ -395,7 +372,7 @@ impl Watcher {
             if reread {
                 read_call_members(&room, watched).await;
             }
-            reconcile_room(core, &room, watched, generation).await;
+            reconcile_room(core, &room, watched).await;
         }
         let left: Vec<_> = self
             .rooms
@@ -409,7 +386,7 @@ impl Watcher {
             .collect();
         for id in left {
             if let Some(mut watched) = self.rooms.remove(&id) {
-                emit_ended(core, generation, watched.invitations.clear());
+                emit_ended(core, watched.invitations.clear());
             }
         }
     }
@@ -500,18 +477,15 @@ async fn withdraw_closed(room: &Room, watched: &mut WatchedRoom) {
     }
 }
 
-fn emit_ended(core: &Core, generation: u64, ids: Vec<String>) {
+fn emit_ended(core: &SignedIn, ids: Vec<String>) {
     for id in ids {
-        core.emit_if_current(
-            generation,
-            CoreEvent::IncomingCallEnded {
-                notification_event_id: id,
-            },
-        );
+        core.emit_if_current(CoreEvent::IncomingCallEnded {
+            notification_event_id: id,
+        });
     }
 }
 
-async fn present_invite(core: &Core, room: &Room, invite: &Invite, generation: u64) -> bool {
+async fn present_invite(core: &SignedIn, room: &Room, invite: &Invite) -> bool {
     let Ok(raw) = Raw::new(&invite.event) else {
         return true;
     };
@@ -543,19 +517,19 @@ async fn present_invite(core: &Core, room: &Room, invite: &Invite, generation: u
         .map(sticky::Event::into_value)
         .collect();
     let has_video = invite.has_video(&events);
-    core.emit_if_current(
-        generation,
-        CoreEvent::IncomingCall {
-            room_id: room.room_id().to_owned(),
-            notification_event_id: invite.id.clone(),
-            sender_name: core.nicknames().name(&sender, sender_name.as_deref()),
-            sender,
-            room_name: room.cached_display_name().map(|name| name.to_string()),
-            ring,
-            has_video,
-            expires_at_ms: invite.expires,
-        },
-    );
+    core.emit_if_current(CoreEvent::IncomingCall {
+        room_id: room.room_id().to_owned(),
+        notification_event_id: invite.id.clone(),
+        sender_name: core
+            .core()
+            .nicknames()
+            .name(&sender, sender_name.as_deref()),
+        sender,
+        room_name: room.cached_display_name().map(|name| name.to_string()),
+        ring,
+        has_video,
+        expires_at_ms: invite.expires,
+    });
     true
 }
 
@@ -567,15 +541,15 @@ async fn read_call_members(room: &Room, watched: &mut WatchedRoom) {
     watched.members_read = true;
 }
 
-async fn reconcile_room(core: &Core, room: &Room, watched: &mut WatchedRoom, generation: u64) {
+async fn reconcile_room(core: &SignedIn, room: &Room, watched: &mut WatchedRoom) {
     refresh_slots(room, watched).await;
     withdraw_closed(room, watched).await;
     let (starts, ends) = watched
         .invitations
         .reconcile(room.own_user_id().as_str(), crate::now_ms());
-    emit_ended(core, generation, ends);
+    emit_ended(core, ends);
     for invite in starts {
-        if !present_invite(core, room, &invite, generation).await {
+        if !present_invite(core, room, &invite).await {
             watched.invitations.retry(&invite.id);
         }
     }
@@ -869,6 +843,7 @@ mod tests {
         let server = MatrixMockServer::new().await;
         let (client, reads) = counting_client(&server).await;
         let (core, _events) = crate::test_support::signed_in_core(&server, client.clone()).await;
+        let session = core.signed_in().unwrap();
         let room = watched_call_room(&server, &client).await;
         let mut watcher = Watcher::default();
         watcher
@@ -880,7 +855,7 @@ mod tests {
             .await;
 
         reads.reset();
-        watcher.step(&core, &client, 0, None).await;
+        watcher.step(&session, &client, None).await;
         assert_eq!(
             reads.state(),
             1,
@@ -889,11 +864,11 @@ mod tests {
 
         reads.reset();
         for _ in 0..10 {
-            watcher.step(&core, &client, 0, Some(&HashSet::new())).await;
+            watcher.step(&session, &client, Some(&HashSet::new())).await;
         }
         let other = room_id!("!other:example.org").to_owned();
         watcher
-            .step(&core, &client, 0, Some(&HashSet::from([other])))
+            .step(&session, &client, Some(&HashSet::from([other])))
             .await;
         assert_eq!(
             reads.state(),
@@ -903,9 +878,8 @@ mod tests {
 
         watcher
             .step(
-                &core,
+                &session,
                 &client,
-                0,
                 Some(&HashSet::from([room.room_id().to_owned()])),
             )
             .await;
@@ -926,6 +900,7 @@ mod tests {
         let server = MatrixMockServer::new().await;
         let (client, reads) = counting_client(&server).await;
         let (core, _events) = crate::test_support::signed_in_core(&server, client.clone()).await;
+        let session = core.signed_in().unwrap();
         let room = server
             .sync_joined_room(&client, room_id!("!quiet:example.org"))
             .await;
@@ -939,7 +914,7 @@ mod tests {
             .await;
 
         reads.reset();
-        watcher.step(&core, &client, 0, None).await;
+        watcher.step(&session, &client, None).await;
         assert_eq!(reads.state(), 0);
     }
 

@@ -603,7 +603,7 @@ async fn the_feed_forwards_synced_events_only_while_it_is_on() {
     let (core, mut events) = Core::new("widgets", Box::new(MemorySessionStore::default()));
     crate::test_support::sign_in(&core, &server, client.clone()).await;
     let session = core.signed_in().unwrap();
-    session.watch_widget_feed(1);
+    session.watch_widget_feed();
     let room_id = room_id!("!feed:example.org");
     let event = |id: &str| {
         ruma::serde::Raw::new(&json!({
@@ -651,7 +651,7 @@ async fn a_widget_state_change_tells_the_room_to_reload_its_widgets() {
     let (core, mut events) = Core::new("widgets", Box::new(MemorySessionStore::default()));
     crate::test_support::sign_in(&core, &server, client.clone()).await;
     let session = core.signed_in().unwrap();
-    session.watch_room_widgets(1);
+    session.watch_room_widgets();
     let room_id = room_id!("!widgetstate:example.org");
 
     server

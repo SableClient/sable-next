@@ -31,11 +31,11 @@ pub(crate) struct ReplacedSignIns {
     pub(crate) usable: Vec<String>,
 }
 
-fn watch_room_metadata(signed_in: &SignedIn, generation: u64) {
-    signed_in.watch_bot_commands(generation);
-    signed_in.watch_room_rules(generation);
-    signed_in.watch_power_levels(generation);
-    signed_in.watch_image_packs(generation);
+fn watch_room_metadata(signed_in: &SignedIn) {
+    signed_in.watch_bot_commands();
+    signed_in.watch_room_rules();
+    signed_in.watch_power_levels();
+    signed_in.watch_image_packs();
 }
 
 impl Core {
@@ -1503,31 +1503,31 @@ impl Core {
         let tuning = *self.settings.search_tuning.lock();
         signed_in.state().search_crawl.lock().tuning = tuning;
 
-        signed_in.watch_ephemeral(generation);
-        signed_in.watch_account_data(generation);
-        signed_in.watch_incoming_calls(generation);
+        signed_in.watch_ephemeral();
+        signed_in.watch_account_data();
+        signed_in.watch_incoming_calls();
         signed_in.watch_incoming_verifications();
 
-        signed_in.watch_session_changes(session_changes, generation);
-        signed_in.watch_encryption(generation);
+        signed_in.watch_session_changes(session_changes);
+        signed_in.watch_encryption();
         signed_in.watch_room_keys();
-        signed_in.watch_account_data_key_sharing(generation);
-        signed_in.watch_search_peers(generation);
-        signed_in.watch_rtc(generation);
+        signed_in.watch_account_data_key_sharing();
+        signed_in.watch_search_peers();
+        signed_in.watch_rtc();
         signed_in.resume_dehydrated_device();
-        signed_in.watch_devices(generation);
-        signed_in.watch_oauth_metadata(generation);
-        signed_in.watch_notifications(generation).await;
-        signed_in.watch_notification_settings(generation);
-        signed_in.watch_space_sidebar(generation);
-        signed_in.watch_calendars(generation);
-        signed_in.watch_widget_feed(generation);
-        signed_in.watch_room_widgets(generation);
+        signed_in.watch_devices();
+        signed_in.watch_oauth_metadata();
+        signed_in.watch_notifications().await;
+        signed_in.watch_notification_settings();
+        signed_in.watch_space_sidebar();
+        signed_in.watch_calendars();
+        signed_in.watch_widget_feed();
+        signed_in.watch_room_widgets();
         signed_in.watch_room_state();
-        signed_in.watch_cosmetics(generation);
-        signed_in.watch_profile_changes(generation);
-        signed_in.watch_thread_replies(generation);
-        signed_in.watch_timeline_gaps(generation);
+        signed_in.watch_cosmetics();
+        signed_in.watch_profile_changes();
+        signed_in.watch_thread_replies();
+        signed_in.watch_timeline_gaps();
         signed_in.watch_nicknames();
         signed_in.watch_redactions();
         let repair_client = client.clone();
@@ -1539,12 +1539,12 @@ impl Core {
             })
             .abort_on_drop(),
         );
-        watch_room_metadata(&signed_in, generation);
+        watch_room_metadata(&signed_in);
         signed_in.watch_joined_invites();
         signed_in.watch_send_queue();
-        signed_in.watch_presence(generation);
+        signed_in.watch_presence();
         signed_in.watch_inbox_persist();
-        signed_in.watch_inbox_redactions(generation);
+        signed_in.watch_inbox_redactions();
         signed_in.prefetch_call_well_known();
         let store_id = signed_in
             .core()
@@ -1557,7 +1557,7 @@ impl Core {
         signed_in.watch_sync_stall(&sync_service, crate::sync_support::SYNC_STALL);
         signed_in.watch_backup_preference();
         // Before the start: the subscriber yields only changes, so it would miss the first `Running`.
-        signed_in.watch_sync_state(&sync_service, generation);
+        signed_in.watch_sync_state(&sync_service);
         signed_in.run_started_session(supervised).await;
         Ok(signed_in)
     }
@@ -2031,7 +2031,6 @@ impl SignedIn {
     pub(crate) fn watch_session_changes(
         &self,
         mut changes: tokio::sync::broadcast::Receiver<matrix_sdk::SessionChange>,
-        generation: u64,
     ) {
         let session = self.clone();
         self.track_session_task(
@@ -2039,7 +2038,10 @@ impl SignedIn {
                 loop {
                     match changes.recv().await {
                         Ok(change) => {
-                            if session.core().handle_session_change(&change, generation) {
+                            if session
+                                .core()
+                                .handle_session_change(&change, session.generation())
+                            {
                                 return;
                             }
                             session.retry_unsaved_tokens().await;

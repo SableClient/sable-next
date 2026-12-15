@@ -332,7 +332,7 @@ impl SignedIn {
         Ok(None)
     }
 
-    pub(crate) fn watch_presence(&self, generation: u64) {
+    pub(crate) fn watch_presence(&self) {
         let client = self.client();
         let core = self.clone();
         let client = client.clone();
@@ -367,8 +367,7 @@ impl SignedIn {
                                 let Ok(event) = raw.deserialize() else {
                                     continue;
                                 };
-                                core.core()
-                                    .emit_if_current(generation, presence_event(&event));
+                                core.emit_if_current(presence_event(&event));
                             }
                             if since.as_deref() != Some(response.next_batch.as_str()) {
                                 store_since(core.core(), &client, &response.next_batch).await;
@@ -388,7 +387,7 @@ impl SignedIn {
                         }
                     }
 
-                    if !core.core().is_current(generation) {
+                    if !core.is_current() {
                         break;
                     }
 
@@ -404,7 +403,6 @@ impl SignedIn {
 
     pub(crate) async fn fetch_presence(&self, user_ids: Vec<OwnedUserId>) {
         let client = self.client();
-        let generation = self.generation();
 
         stream::iter(user_ids)
             .for_each_concurrent(FETCH_CONCURRENCY, |user_id| {
@@ -419,17 +417,14 @@ impl SignedIn {
                         return;
                     };
 
-                    core.core().emit_if_current(
-                        generation,
-                        CoreEvent::Presence {
-                            user_id,
-                            presence: view(&response.presence, legacy_active(&response)),
-                            status_message: response.status.msg,
-                            last_active_ago: response
-                                .last_active_ago
-                                .map(|ago| u64::try_from(ago.as_millis()).unwrap_or(u64::MAX)),
-                        },
-                    );
+                    core.emit_if_current(CoreEvent::Presence {
+                        user_id,
+                        presence: view(&response.presence, legacy_active(&response)),
+                        status_message: response.status.msg,
+                        last_active_ago: response
+                            .last_active_ago
+                            .map(|ago| u64::try_from(ago.as_millis()).unwrap_or(u64::MAX)),
+                    });
                 }
             })
             .await;

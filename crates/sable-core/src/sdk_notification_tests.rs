@@ -57,7 +57,7 @@ async fn watching(
         }),
     );
     let session = core.signed_in().unwrap();
-    session.watch_notifications(core.lifecycle.current()).await;
+    session.watch_notifications().await;
     (core, events)
 }
 async fn next_notification(events: &mut UnboundedReceiver<CoreEvent>) -> NotificationView {
@@ -106,7 +106,7 @@ async fn stripped_invite_notifies_without_an_invented_event_id() {
         assert_eq!(view.body, "invited you");
         assert!(view.is_direct);
         session.state().session_tasks.lock().clear();
-        session.watch_notifications(core.lifecycle.current()).await;
+        session.watch_notifications().await;
     }
     session.state().session_tasks.lock().clear();
 }
@@ -869,9 +869,7 @@ async fn notification_cleanup_reads_the_server_and_retries_a_partial_failure() {
         .mount(server.server())
         .await;
     let completed = std::sync::atomic::AtomicBool::new(false);
-    session
-        .retry_rule_cleanup(core.lifecycle.current(), &completed)
-        .await;
+    session.retry_rule_cleanup(&completed).await;
     assert!(completed.load(std::sync::atomic::Ordering::SeqCst));
     assert!(
         server
@@ -945,9 +943,8 @@ async fn notification_cleanup_does_not_succeed_when_rules_cannot_be_fetched() {
         .await;
     assert!(!session.cleanup_notification_rules().await);
     let completed = std::sync::atomic::AtomicBool::new(false);
-    session
-        .retry_rule_cleanup(core.lifecycle.current() + 1, &completed)
-        .await;
+    core.lifecycle.set_current(core.lifecycle.current() + 1);
+    session.retry_rule_cleanup(&completed).await;
     assert!(!completed.load(std::sync::atomic::Ordering::SeqCst));
     assert!(
         server

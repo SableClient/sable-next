@@ -364,7 +364,7 @@ impl SignedIn {
         });
     }
 
-    pub(crate) fn watch_account_data_key_sharing(&self, generation: u64) {
+    pub(crate) fn watch_account_data_key_sharing(&self) {
         let client = self.client();
         let weak = self.downgrade();
         let handle = client.add_event_handler(
@@ -416,18 +416,12 @@ impl SignedIn {
                             return;
                         };
                         cache_key(&client, &key).await;
-                        core.core().emit_if_current(
-                            generation,
-                            CoreEvent::AccountDataChanged {
-                                event_type: ADK_SECRET.to_owned(),
-                            },
-                        );
-                        core.core().emit_if_current(
-                            generation,
-                            CoreEvent::EncryptionStatus {
-                                status: crate::verification::encryption_status(&client).await,
-                            },
-                        );
+                        core.emit_if_current(CoreEvent::AccountDataChanged {
+                            event_type: ADK_SECRET.to_owned(),
+                        });
+                        core.emit_if_current(CoreEvent::EncryptionStatus {
+                            status: crate::verification::encryption_status(&client).await,
+                        });
                     }));
                 }
             },

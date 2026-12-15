@@ -438,7 +438,7 @@ impl SignedIn {
         is_cosmetic(event_type) && cache.apply(room_id, event_type, state_key, content)
     }
 
-    async fn refresh_member(&self, layers: Vec<OwnedRoomId>, user_id: &UserId, generation: u64) {
+    async fn refresh_member(&self, layers: Vec<OwnedRoomId>, user_id: &UserId) {
         let client = self.client();
         for room_id in layers {
             let request = get_state_event_for_key::v3::Request::new(
@@ -457,13 +457,12 @@ impl SignedIn {
                 }
             };
             if self.note_cosmetic_state(&room_id, MEMBER_EVENT, user_id.as_str(), &content) {
-                self.core()
-                    .emit_if_current(generation, CoreEvent::RoomCosmeticsChanged { room_id });
+                self.emit_if_current(CoreEvent::RoomCosmeticsChanged { room_id });
             }
         }
     }
 
-    pub(crate) fn watch_cosmetics(&self, generation: u64) {
+    pub(crate) fn watch_cosmetics(&self) {
         let client = self.client();
         let handle = client.add_event_handler({
             let core = self.clone();
@@ -477,10 +476,9 @@ impl SignedIn {
                         if let Some(Ok(child)) = fields.state_key.as_deref().map(RoomId::parse)
                             && core.cosmetics_cache().contains(&child)
                         {
-                            core.core().emit_if_current(
-                                generation,
-                                CoreEvent::RoomCosmeticsChanged { room_id: child },
-                            );
+                            core.emit_if_current(CoreEvent::RoomCosmeticsChanged {
+                                room_id: child,
+                            });
                         }
                         return;
                     }
@@ -497,12 +495,9 @@ impl SignedIn {
                         fields.state_key.as_deref().unwrap_or_default(),
                         &content,
                     ) {
-                        core.core().emit_if_current(
-                            generation,
-                            CoreEvent::RoomCosmeticsChanged {
-                                room_id: room.room_id().to_owned(),
-                            },
-                        );
+                        core.emit_if_current(CoreEvent::RoomCosmeticsChanged {
+                            room_id: room.room_id().to_owned(),
+                        });
                     }
                     if fields.event_type != MEMBER_EVENT
                         || content.get("membership").and_then(Value::as_str) != Some("join")
@@ -525,7 +520,7 @@ impl SignedIn {
                     );
                     if !outdated.is_empty() {
                         spawn(async move {
-                            core.refresh_member(outdated, &user_id, generation).await;
+                            core.refresh_member(outdated, &user_id).await;
                         });
                     }
                 }

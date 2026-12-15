@@ -297,16 +297,9 @@ async fn one_device_is_served_at_a_time() {
     let (core, mut events) =
         crate::test_support::signed_in_core(&server, server.client_builder().build().await).await;
     let session = core.signed_in().unwrap();
-    let generation = core.lifecycle.current();
-    session
-        .serve_search_peer(generation, "a1".into(), "A".into())
-        .await;
-    session
-        .serve_search_peer(generation, "a2".into(), "A".into())
-        .await;
-    session
-        .serve_search_peer(generation, "b1".into(), "B".into())
-        .await;
+    session.serve_search_peer("a1".into(), "A".into()).await;
+    session.serve_search_peer("a2".into(), "A".into()).await;
+    session.serve_search_peer("b1".into(), "B".into()).await;
     assert_eq!(sending_to(&core), Some(("a2".into(), "A".into())));
     assert_eq!(
         rtc_signals(&mut events),
@@ -317,9 +310,7 @@ async fn one_device_is_served_at_a_time() {
         ]
     );
     session.close_search_peer("a2").await;
-    session
-        .serve_search_peer(generation, "b2".into(), "B".into())
-        .await;
+    session.serve_search_peer("b2".into(), "B".into()).await;
     assert_eq!(sending_to(&core), Some(("b2".into(), "B".into())));
 }
 
@@ -529,9 +520,8 @@ async fn live_core(
         }),
     );
     let session = core.signed_in().unwrap();
-    let generation = core.lifecycle.current();
-    session.watch_search_peers(generation);
-    session.watch_rtc(generation);
+    session.watch_search_peers();
+    session.watch_rtc();
     (core, events)
 }
 

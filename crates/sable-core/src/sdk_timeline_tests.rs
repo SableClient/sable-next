@@ -5567,7 +5567,7 @@ async fn a_synced_calendar_entry_tells_the_page_to_reload() {
     let (core, mut events) = Core::new("test", Box::new(MemorySessionStore::default()));
     crate::test_support::sign_in(&core, &server, client.clone()).await;
     let session = core.signed_in().unwrap();
-    session.watch_calendars(1);
+    session.watch_calendars();
 
     let room_id = room_id!("!calendar:example.org");
     let state = |event: serde_json::Value| ruma::serde::Raw::new(&event).unwrap().cast_unchecked();

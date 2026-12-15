@@ -1,6 +1,6 @@
 use std::sync::{Arc, Weak};
 
-use crate::protocol::{RpcCode, RpcError};
+use crate::protocol::{CoreEvent, RpcCode, RpcError};
 use crate::session::Session;
 use crate::{Core, SessionState};
 
@@ -39,6 +39,14 @@ impl SignedIn {
         self.state()
             .generation
             .load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    pub(crate) fn is_current(&self) -> bool {
+        self.core.is_current(self.generation())
+    }
+
+    pub(crate) fn emit_if_current(&self, event: CoreEvent) {
+        self.core.emit_if_current(self.generation(), event);
     }
 
     /// `None` when the session ends before `work` finishes, which is then dropped.

@@ -1140,7 +1140,7 @@ mod tests {
                 ruma::api::error::UnknownTokenErrorData::new(),
             ))
             .unwrap();
-        session.watch_session_changes(receiver, 1);
+        session.watch_session_changes(receiver);
 
         assert_eq!(
             ended_reason(&mut events).await.as_deref(),
@@ -1161,7 +1161,7 @@ mod tests {
         changes
             .send(matrix_sdk::SessionChange::UnknownToken(data))
             .unwrap();
-        session.watch_session_changes(receiver, 1);
+        session.watch_session_changes(receiver);
 
         assert_eq!(
             ended_reason(&mut events).await.as_deref(),

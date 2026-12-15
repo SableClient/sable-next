@@ -19,10 +19,9 @@ use crate::protocol::{
 };
 
 impl SignedIn {
-    fn report_key_backup_download(&self, generation: u64, download: KeyBackupDownloadView) {
+    fn report_key_backup_download(&self, download: KeyBackupDownloadView) {
         *self.state().key_backup_download.lock() = Some(download.clone());
-        self.core()
-            .emit_if_current(generation, CoreEvent::KeyBackupDownload { download });
+        self.emit_if_current(CoreEvent::KeyBackupDownload { download });
     }
 
     pub(crate) async fn key_backup_status(&self) -> Result<KeyBackupStatusView, RpcError> {
@@ -53,7 +52,6 @@ impl SignedIn {
             .try_acquire()
             .map_err(|_| RpcCode::Unavailable)?;
         let account_id = self.session().account_id.clone();
-        let generation = self.generation();
         let initial = KeyBackupDownloadView {
             account_id,
             request_id,
@@ -63,21 +61,18 @@ impl SignedIn {
             imported: 0,
             failed: 0,
         };
-        self.report_key_backup_download(generation, initial.clone());
+        self.report_key_backup_download(initial.clone());
         let base = self.base_client().await?;
         let result = self
             .download_all_room_keys(&base, |progress| {
-                self.report_key_backup_download(
-                    generation,
-                    KeyBackupDownloadView {
-                        state: KeyBackupDownloadState::Importing,
-                        total: Some(progress.total as u64),
-                        processed: progress.processed as u64,
-                        imported: progress.imported as u64,
-                        failed: progress.failed as u64,
-                        ..initial.clone()
-                    },
-                );
+                self.report_key_backup_download(KeyBackupDownloadView {
+                    state: KeyBackupDownloadState::Importing,
+                    total: Some(progress.total as u64),
+                    processed: progress.processed as u64,
+                    imported: progress.imported as u64,
+                    failed: progress.failed as u64,
+                    ..initial.clone()
+                });
             })
             .await;
         let mut download = self
@@ -91,7 +86,7 @@ impl SignedIn {
         } else {
             KeyBackupDownloadState::Failed
         };
-        self.report_key_backup_download(generation, download.clone());
+        self.report_key_backup_download(download.clone());
         result.or_report(self.core(), "download_key_backup")?;
         Ok(download)
     }

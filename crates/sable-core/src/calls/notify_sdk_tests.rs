@@ -139,7 +139,7 @@ async fn deployed_non_sticky_invites_reach_the_call_handler_and_push_validation(
         }),
     );
     let session = core.signed_in().unwrap();
-    session.watch_incoming_calls(core.lifecycle.current());
+    session.watch_incoming_calls();
     let now = crate::now_ms();
     let event = json!({
         "type":"org.matrix.msc4075.rtc.notification", "event_id":"$fallback",
@@ -227,7 +227,7 @@ async fn sticky_only_invites_are_cancelled_by_withdrawals_and_cross_device_actio
     let (core, mut events) = Core::new("invites", Box::new(MemorySessionStore::default()));
     crate::test_support::sign_in(&core, &server, client.clone()).await;
     let session = core.signed_in().unwrap();
-    session.watch_incoming_calls(core.lifecycle.current());
+    session.watch_incoming_calls();
     let now = crate::now_ms();
     for (index, action) in ["withdraw", "join", "leave", "decline", "close"]
         .into_iter()
