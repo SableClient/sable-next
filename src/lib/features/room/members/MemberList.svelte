@@ -1,4 +1,6 @@
 <script lang="ts">
+  import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon';
+  import UsersIcon from 'phosphor-svelte/lib/UsersIcon';
   import type { MemberView } from '#src/generated/protocol';
 
   import { useCoreClient } from '#lib/core/context.js';
@@ -25,6 +27,7 @@
   } from '#lib/rooms/member-listing.js';
   import { powerTag } from './power-tags';
   import type { PowerLevelTagMap } from '../settings/power-level-tags';
+  import EmptyState from '#lib/ui/primitives/EmptyState.svelte';
 
   interface Props {
     roomId?: string;
@@ -192,11 +195,9 @@
     {/if}
   </div>
 {:else if search.trim() !== ''}
-  <p class="status">{i18n.t('timeline.noMembersFound')}</p>
+  <EmptyState icon={MagnifyingGlassIcon} title={i18n.t('timeline.noMembersFound')} compact />
 {:else}
-  <p class="status">
-    {i18n.t(MEMBERSHIP_FILTER_EMPTY_MESSAGES[filter])}
-  </p>
+  <EmptyState icon={UsersIcon} title={i18n.t(MEMBERSHIP_FILTER_EMPTY_MESSAGES[filter])} compact />
 {/if}
 
 <style>

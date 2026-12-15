@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { BookmarkView } from '#src/generated/protocol';
   import { tick } from 'svelte';
+  import BookmarkSimpleIcon from 'phosphor-svelte/lib/BookmarkSimpleIcon';
+  import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon';
   import XIcon from 'phosphor-svelte/lib/XIcon';
 
   import { i18n } from '#lib/i18n.js';
@@ -18,6 +20,7 @@
   import InboxSectionHeader from './InboxSectionHeader.svelte';
   import Skeleton from '#lib/ui/primitives/Skeleton.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
+  import EmptyState from '#lib/ui/primitives/EmptyState.svelte';
 
   let { standalone = false }: { standalone?: boolean } = $props();
   const bookmarks = useBookmarks();
@@ -90,9 +93,13 @@
   {/if}
 
   {#if bookmarks.entries.length === 0}
-    <p class="empty">{i18n.t('inbox.bookmarksEmpty')}</p>
+    <EmptyState icon={BookmarkSimpleIcon} title={i18n.t('inbox.bookmarksEmpty')} compact />
   {:else if visible.length === 0}
-    <p class="empty">{i18n.t('inbox.bookmarksNoResults', { query })}</p>
+    <EmptyState
+      icon={MagnifyingGlassIcon}
+      title={i18n.t('inbox.bookmarksNoResults', { query })}
+      compact
+    />
   {:else}
     <ul class="feed">
       {#each visible as bookmark (bookmark.bookmark_id)}
@@ -204,11 +211,5 @@
 
   .sender {
     font-weight: var(--font-weight-medium);
-  }
-
-  .empty {
-    color: var(--surface-var-on-container);
-    margin: 0;
-    text-align: center;
   }
 </style>

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import EmptyState from '#lib/ui/primitives/EmptyState.svelte';
+  import BellSlashIcon from 'phosphor-svelte/lib/BellSlashIcon';
   import { onDestroy, untrack } from 'svelte';
   import type { MemberView } from '#src/generated/protocol';
 
@@ -75,13 +77,13 @@
       </MessageScope>
     </div>
   {:else if feed.items.length === 0}
-    <p class="status">
-      {#if query.trim() !== ''}
-        {i18n.t('room.notificationsNoResults', { query: query.trim() })}
-      {:else}
-        {i18n.t('room.notificationsEmpty')}
-      {/if}
-    </p>
+    <EmptyState
+      icon={BellSlashIcon}
+      title={query.trim() !== ''
+        ? i18n.t('room.notificationsNoResults', { query: query.trim() })
+        : i18n.t('room.notificationsEmpty')}
+      compact
+    />
   {:else}
     <ul>
       {#each feed.items as item, index (item.event_id)}

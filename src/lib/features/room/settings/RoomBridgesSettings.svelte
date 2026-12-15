@@ -1,4 +1,6 @@
 <script lang="ts">
+  import EmptyState from '#lib/ui/primitives/EmptyState.svelte';
+  import PlugsConnectedIcon from 'phosphor-svelte/lib/PlugsConnectedIcon';
   import type { RoomListItemView } from '#src/generated/protocol';
 
   import { useCoreClient } from '#lib/core/context.js';
@@ -40,7 +42,7 @@
 <div class="section">
   <p class="settings-note">{i18n.t('room.bridgesHint')}</p>
   {#if bridges.length === 0}
-    <p class="settings-status">{i18n.t('room.bridgesEmpty')}</p>
+    <EmptyState icon={PlugsConnectedIcon} title={i18n.t('room.bridgesEmpty')} compact />
   {/if}
   {#each bridges as bridge, index (bridge.key)}
     <SettingsSection headingId="room-settings-bridge-{index}" title={bridge.protocol.name}>

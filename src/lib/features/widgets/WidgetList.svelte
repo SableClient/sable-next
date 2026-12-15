@@ -58,7 +58,7 @@
 
 <div class="widgets-list" {@attach scrollHint}>
   {#if widgets.length === 0}
-    <EmptyState title={i18n.t('widgets.empty')} />
+    <EmptyState icon={GridFourIcon} title={i18n.t('widgets.empty')} />
   {/if}
   {#each widgets as widget (widget.id)}
     <div class="widgets-item choice">

@@ -5,6 +5,7 @@
 </script>
 
 <script lang="ts">
+  import BellSlashIcon from 'phosphor-svelte/lib/BellSlashIcon';
   import { i18n } from '#lib/i18n.js';
   import EmptyState from '#lib/ui/primitives/EmptyState.svelte';
   import SableBrandMark from '#lib/ui/SableBrandMark.svelte';
@@ -45,7 +46,7 @@
     {#each activeAlerts as { module, provider } (module.default)}
       <module.default {...provider} />
     {:else}
-      <EmptyState title={i18n.t('nav.noAlerts')} />
+      <EmptyState icon={BellSlashIcon} title={i18n.t('nav.noAlerts')} />
     {/each}
   </div>
 </div>

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import EmptyState from '#lib/ui/primitives/EmptyState.svelte';
+  import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon';
   import { i18n } from '#lib/i18n.js';
   import { isRoomId } from '#lib/rooms/meowlnir-config.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
@@ -73,7 +75,7 @@
         {i18n.t('room.moderationProtectId', { id: typedId })}
       </Button>
     {:else if matches.length === 0}
-      <p class="empty">{i18n.t('common.noRoomsMatch')}</p>
+      <EmptyState icon={MagnifyingGlassIcon} title={i18n.t('common.noRoomsMatch')} compact />
     {:else}
       <RoomChecklist
         class="targets"
@@ -103,12 +105,6 @@
   h2 {
     font-size: var(--font-size-heading);
     line-height: var(--line-height-heading);
-    margin: 0;
-  }
-
-  .empty {
-    color: var(--surface-var-on-container);
-    font-size: var(--font-size-small);
     margin: 0;
   }
 

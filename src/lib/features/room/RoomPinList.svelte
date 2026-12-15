@@ -15,6 +15,7 @@
   import { useRoomPins } from './room-pins.svelte.js';
   import { pinErrorMessage } from './timeline/pinned-events.svelte.js';
   import RoomPinItem from './RoomPinItem.svelte';
+  import EmptyState from '#lib/ui/primitives/EmptyState.svelte';
 
   const ESTIMATED_ROW = 120;
   const OVERSCAN_ROWS = 4;
@@ -71,11 +72,12 @@
   {#if pins.loading && pins.ordered.length === 0}
     <p class="pin-status" role="status"><Spinner small /></p>
   {:else if pins.ordered.length === 0}
-    <div class="pin-empty">
-      <PushPinIcon />
-      <p class="pin-empty-title">{i18n.t('room.pinsEmpty')}</p>
-      <p class="pin-empty-hint">{i18n.t('room.pinsEmptyHint')}</p>
-    </div>
+    <EmptyState
+      icon={PushPinIcon}
+      title={i18n.t('room.pinsEmpty')}
+      description={i18n.t('room.pinsEmptyHint')}
+      compact
+    />
   {:else}
     <div class="pin-list" {@attach pinWindow.scroller}>
       <div aria-hidden="true" style:height="{pinWindow.spaceBefore}px"></div>
@@ -107,31 +109,6 @@
     justify-content: center;
     margin: 0;
     padding: var(--space-500);
-  }
-
-  .pin-empty {
-    display: grid;
-    gap: var(--space-200);
-    justify-items: center;
-    padding: var(--space-500) var(--space-400);
-    text-align: center;
-  }
-
-  .pin-empty :global(svg) {
-    color: var(--surface-var-on-container);
-    height: var(--icon-size-large);
-    width: var(--icon-size-large);
-  }
-
-  .pin-empty-title {
-    font-weight: var(--font-weight-500);
-    margin: 0;
-  }
-
-  .pin-empty-hint {
-    color: var(--surface-var-on-container);
-    font-size: var(--font-size-small);
-    margin: 0;
   }
 
   .pin-list {

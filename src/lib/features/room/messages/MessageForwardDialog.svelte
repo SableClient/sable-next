@@ -1,4 +1,6 @@
 <script lang="ts">
+  import EmptyState from '#lib/ui/primitives/EmptyState.svelte';
+  import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon';
   import { i18n } from '#lib/i18n.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
   import Button from '#lib/ui/primitives/Button.svelte';
@@ -59,7 +61,7 @@
       aria-label={i18n.t('common.searchRooms')}
     />
     {#if targets.length === 0}
-      <p class="empty-text">{i18n.t('common.noRoomsMatch')}</p>
+      <EmptyState icon={MagnifyingGlassIcon} title={i18n.t('common.noRoomsMatch')} compact />
     {:else}
       <RoomChecklist
         class="targets"

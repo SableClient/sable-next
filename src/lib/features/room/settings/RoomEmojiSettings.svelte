@@ -1,4 +1,6 @@
 <script lang="ts">
+  import EmptyState from '#lib/ui/primitives/EmptyState.svelte';
+  import SmileyIcon from 'phosphor-svelte/lib/SmileyIcon';
   import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
   import TrashIcon from 'phosphor-svelte/lib/TrashIcon';
 
@@ -232,7 +234,7 @@
     {#if loading && packs.length === 0}
       <p class="settings-status" role="status"><Spinner small /></p>
     {:else if roomPacks.length === 0}
-      <p class="settings-status">{i18n.t('room.emojisEmpty')}</p>
+      <EmptyState icon={SmileyIcon} title={i18n.t('room.emojisEmpty')} compact />
     {:else}
       <SettingsSection headingId="room-emojis-packs" title={i18n.t('room.emojisPacks')}>
         <ul class="settings-rows">

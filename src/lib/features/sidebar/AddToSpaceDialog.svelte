@@ -1,4 +1,6 @@
 <script lang="ts">
+  import EmptyState from '#lib/ui/primitives/EmptyState.svelte';
+  import FlagIcon from 'phosphor-svelte/lib/FlagIcon';
   import type { RoomListItemView } from '#src/generated/protocol';
   import { i18n } from '#lib/i18n.js';
   import Avatar from '#lib/ui/primitives/Avatar.svelte';
@@ -62,7 +64,7 @@
     aria-label={i18n.t('room.addToSpaceSearch')}
   />
   {#if targets.length === 0}
-    <p class="empty-text empty">{i18n.t('room.addToSpaceEmpty')}</p>
+    <EmptyState icon={FlagIcon} title={i18n.t('room.addToSpaceEmpty')} compact />
   {:else}
     <ul class="targets" {@attach scrollHint}>
       {#each targets as space (space.room_id)}
@@ -119,10 +121,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .empty {
-    margin-top: var(--space-400);
   }
 
   .actions {
