@@ -25,9 +25,6 @@ fn select_mode(
             Ok(mode)
         };
     }
-    if members.iter().any(|member| member.mode == CallMode::Legacy) {
-        return Ok(CallMode::Legacy);
-    }
     if members
         .iter()
         .any(|member| member.mode == CallMode::Matrix2)
@@ -48,8 +45,6 @@ fn mode_reason(
         CallModeReason::StickyOnly
     } else if requested.is_some() {
         CallModeReason::Requested
-    } else if members.iter().any(|member| member.mode == CallMode::Legacy) {
-        CallModeReason::LegacyPeer
     } else if sticky_available
         && members
             .iter()

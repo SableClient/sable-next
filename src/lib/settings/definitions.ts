@@ -96,7 +96,7 @@ export const MESSAGE_GESTURE_ACTIONS = [
 export type MessageGestureAction = (typeof MESSAGE_GESTURE_ACTIONS)[number];
 export const MESSAGE_SWIPE_ACTIONS = [...MESSAGE_GESTURE_ACTIONS, 'members'] as const;
 export type MessageSwipeAction = (typeof MESSAGE_SWIPE_ACTIONS)[number];
-export const CALL_MODES = ['auto', 'legacy', 'compatibility', 'matrix_2'] as const;
+export const CALL_MODES = ['auto', 'compatibility', 'matrix_2'] as const;
 export type CallModePreference = (typeof CALL_MODES)[number];
 export const CALL_INPUT_MODES = ['voice-activity', 'push-to-talk'] as const;
 export type CallInputMode = (typeof CALL_INPUT_MODES)[number];
@@ -696,9 +696,6 @@ export function sanitize(stored: Record<string, unknown>, base: Preferences): Pr
   for (const key of PREFERENCE_KEYS) {
     let value = key === 'enterForNewline' ? legacyEnterKey(stored[key]) : stored[key];
     if (key === 'mediaAutoLoad' && typeof value === 'boolean') value = value ? 'on' : 'off';
-    if (key === 'callMode' && value === undefined && stored.forceLegacyCalls === true) {
-      value = 'legacy';
-    }
     const setting = SETTINGS[key];
     switch (setting.type) {
       case 'enum':

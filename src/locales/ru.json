@@ -1223,7 +1223,6 @@
     "dearrowThumbnailRandom": "Случайная",
     "notificationBadges": "Бейджи в списке комнат",
     "notificationEdits": "Редактирование сообщений",
-    "callModeLegacy": "Устаревший",
     "callCompatMissing": "Отсутствует",
     "notificationReactions": "Реакции",
     "mentions": "Упоминания",
@@ -3058,7 +3057,6 @@
     "debugReasons": {
       "requested": "Запрошено в настройках",
       "sticky_only": "Можно отправлять только липкие события",
-      "legacy_peer": "В звонке есть пир с устаревшим режимом",
       "fresh": "Новый звонок",
       "sticky_peer": "В звонке есть пир с Matrix 2.0"
     },
@@ -3167,7 +3165,6 @@
     "debugBackends": "Бэкенды",
     "debugEncrypted": "Зашифровано",
     "debugModes": {
-      "legacy": "Устаревший (старейший участник)",
       "compatibility": "Совместимость (multi-SFU)",
       "matrix_2": "Matrix 2.0 (липкие события MSC4354)"
     },

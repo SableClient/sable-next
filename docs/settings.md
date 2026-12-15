@@ -226,7 +226,7 @@ accepts the same settings except those marked deployment only.
 - `alwaysShowCallButton` (Show call button in rooms with more than 10 members): `true` or `false`. Default `false`.
 - `confirmCallSwitch` (Ask before leaving a call to join another): `true` or `false`. Default `true`.
 - `callScreenPreview` (Show a shared screen outside the call): `true` or `false`. Default `true`.
-- `callMode` (Call mode): One of `auto`, `legacy`, `compatibility`, `matrix_2`. Default `auto`. Deployment only.
+- `callMode` (Call mode): One of `auto`, `compatibility`, `matrix_2`. Default `auto`. Deployment only.
 - `incomingCallSound` (In-app incoming call sound): `true` or `false`. Default `true`.
 - `outgoingRingback` (Play a ringing tone while calling): `true` or `false`. Default `true`.
 - `callInputMode` (Input mode): One of `voice-activity`, `push-to-talk`. Default `voice-activity`. Deployment only.

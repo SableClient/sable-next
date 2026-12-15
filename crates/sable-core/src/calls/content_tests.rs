@@ -105,17 +105,17 @@ fn an_sfu_url_is_published_as_an_msc4195_transport() {
 }
 
 #[test]
-fn legacy_content_uses_the_room_call_shape_with_an_empty_call_id() {
-    let legacy = content(
+fn state_event_content_uses_the_room_call_shape_with_an_empty_call_id() {
+    let compatibility = content(
         &"!room:example.org".try_into().unwrap(),
-        &member(CallMode::Legacy, 7, &["https://sfu.example.org"]),
+        &member(CallMode::Compatibility, 7, &["https://sfu.example.org"]),
         None,
     );
-    assert_eq!(legacy["application"], "m.call");
-    assert_eq!(legacy["call_id"], "");
+    assert_eq!(compatibility["application"], "m.call");
+    assert_eq!(compatibility["call_id"], "");
     assert_eq!(
-        legacy["focus_active"]["focus_selection"],
-        "oldest_membership"
+        compatibility["focus_active"]["focus_selection"],
+        "multi_sfu"
     );
 }
 
@@ -173,22 +173,24 @@ fn matrix2_and_legacy_membership_content_differ_in_shape() {
 fn renewal_extends_membership_beyond_four_hours_without_changing_session_identity() {
     let created = 1_000;
     let now = created + 5 * 60 * 60 * 1000;
-    for mode in [CallMode::Legacy, CallMode::Compatibility] {
-        let member = member(mode, created, &["https://sfu.example.org"]);
-        let body = content_at(&owned_room_id!("!room:example.org"), &member, None, now);
-        assert_eq!(body["created_ts"], created);
-        assert_eq!(body["membershipID"], member.identity);
-        assert_eq!(
-            body["expires"].as_u64().unwrap() + created,
-            now + 14_400_000
-        );
-        let membership: ruma::events::call::member::CallMemberEventContent =
-            serde_json::from_value(body).unwrap();
-        assert_eq!(
-            serde_json::to_value(membership).unwrap()["created_ts"],
-            created
-        );
-    }
+    let member = member(
+        CallMode::Compatibility,
+        created,
+        &["https://sfu.example.org"],
+    );
+    let body = content_at(&owned_room_id!("!room:example.org"), &member, None, now);
+    assert_eq!(body["created_ts"], created);
+    assert_eq!(body["membershipID"], member.identity);
+    assert_eq!(
+        body["expires"].as_u64().unwrap() + created,
+        now + 14_400_000
+    );
+    let membership: ruma::events::call::member::CallMemberEventContent =
+        serde_json::from_value(body).unwrap();
+    assert_eq!(
+        serde_json::to_value(membership).unwrap()["created_ts"],
+        created
+    );
 }
 
 #[test]

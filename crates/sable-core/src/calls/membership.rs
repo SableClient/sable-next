@@ -353,8 +353,7 @@ pub(crate) async fn active_members(room: &Room) -> Vec<CallMember> {
                 continue;
             };
             let mode = match focus.focus_selection.as_str() {
-                "oldest_membership" => CallMode::Legacy,
-                "multi_sfu" => CallMode::Compatibility,
+                "oldest_membership" | "multi_sfu" => CallMode::Compatibility,
                 _ => continue,
             };
             let created_ts = membership

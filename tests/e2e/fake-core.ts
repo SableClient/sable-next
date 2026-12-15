@@ -1463,7 +1463,7 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
         jwt: 'e2e-jwt',
         identity: `${session.user_id}:${session.device_id}`,
         encrypt_media: false,
-        mode: 'legacy',
+        mode: 'compatibility',
         mode_reason: 'fresh',
         sticky_available: false,
         peer_modes: [],

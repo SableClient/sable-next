@@ -37,7 +37,6 @@ const SILENT_MEMBER_REPORT_MS: u64 = 10_000;
 const RENEW_INTERVAL_MS: u64 = 600_000;
 const STICKY_RENEW_INTERVAL_MS: u64 = 3_300_000;
 const SLOT_CHECK_INTERVAL_MS: u64 = 5_000;
-const PUBLISHER_RETRY_MS: u64 = 30_000;
 
 struct PendingKey {
     sender: OwnedUserId,
@@ -68,7 +67,6 @@ pub(crate) struct State {
     slot_closed: bool,
     slot_closed_midcall: bool,
     slot_checked_ms: u64,
-    publisher_attempt_ms: u64,
 }
 
 impl State {
@@ -125,7 +123,6 @@ impl State {
             slot_closed,
             slot_closed_midcall: false,
             slot_checked_ms: crate::now_ms(),
-            publisher_attempt_ms: 0,
         }
     }
 
@@ -145,7 +142,7 @@ impl State {
         id: &'a str,
     ) -> impl Iterator<Item = (&'a CallMember, &'a str)> {
         self.members.iter().filter_map(move |member| {
-            let focus = member_service(member, &self.members)?;
+            let focus = member_service(member)?;
             (focus_backend_id(room_id, &self.own, member, focus) == id).then_some((member, focus))
         })
     }
@@ -230,27 +227,8 @@ fn hashed_id(parts: &[&str]) -> String {
     STANDARD_NO_PAD.encode(Sha256::digest(Value::from(parts).to_string().as_bytes()))
 }
 
-fn member_service<'a>(member: &'a CallMember, members: &'a [CallMember]) -> Option<&'a str> {
-    // Only JWT services follow the oldest membership.
-    if member.mode != CallMode::Legacy
-        || member
-            .foci
-            .first()
-            .is_some_and(|focus| membership::is_sfu_url(focus))
-    {
-        return member.foci.first().map(String::as_str);
-    }
-    let mut owners: Vec<&CallMember> = members.iter().collect();
-    owners.sort_by_key(|entry| entry.created_ts);
-    owners
-        .iter()
-        .find_map(|entry| {
-            entry
-                .foci
-                .first()
-                .filter(|focus| !membership::is_sfu_url(focus))
-        })
-        .map(String::as_str)
+fn member_service(member: &CallMember) -> Option<&str> {
+    member.foci.first().map(String::as_str)
 }
 
 async fn provision_focus(
@@ -452,11 +430,6 @@ async fn publish_elsewhere(
         return None;
     }
     let moved = CallMember {
-        mode: if own.mode == CallMode::Legacy {
-            CallMode::Compatibility
-        } else {
-            own.mode
-        },
         foci: vec![service.clone()],
         identity: if membership::is_sfu_url(&service) {
             membership::stable_identity(
@@ -856,7 +829,7 @@ fn wanted_backends(
 ) -> BTreeMap<String, (String, Option<OwnedServerName>)> {
     let mut wanted = BTreeMap::new();
     for member in verified {
-        if let Some(service) = member_service(member, verified) {
+        if let Some(service) = member_service(member) {
             wanted.insert(
                 focus_backend_id(&room.room_id().to_owned(), own, member, service),
                 (
@@ -892,19 +865,7 @@ async fn refresh(
         Ok(current) => current,
         Err(outcome) => return outcome,
     };
-    let mut verified = verified_members(room, members, &own).await;
-    let own = if own.mode == CallMode::Legacy {
-        let own = follow_oldest_focus(room, shared, own, &verified).await;
-        if let Some(entry) = verified
-            .iter_mut()
-            .find(|member| member.is_own(&own.user_id, own.own_device_id()))
-        {
-            entry.clone_from(&own);
-        }
-        own
-    } else {
-        own
-    };
+    let verified = verified_members(room, members, &own).await;
     let wanted = wanted_backends(room, &verified, &own);
     let missing = {
         let mut state = shared.lock();
@@ -958,7 +919,7 @@ fn set_members(
         }) else {
             continue;
         };
-        let Some(service) = member_service(member, &state.members) else {
+        let Some(service) = member_service(member) else {
             continue;
         };
         let backend_id = state.connected_backend_id(room_id, member, service);
@@ -1067,65 +1028,6 @@ async fn provision_missing(
     }
 }
 
-async fn follow_oldest_focus(
-    room: &Room,
-    shared: &parking_lot::Mutex<State>,
-    own: CallMember,
-    members: &[CallMember],
-) -> CallMember {
-    let Some(target) = member_service(&own, members).map(ToOwned::to_owned) else {
-        return own;
-    };
-    if own
-        .foci
-        .first()
-        .is_some_and(|current| same_service(current, &target))
-    {
-        return own;
-    }
-    let now = crate::now_ms();
-    let intent = {
-        let mut state = shared.lock();
-        if now.saturating_sub(state.publisher_attempt_ms) < PUBLISHER_RETRY_MS {
-            return own;
-        }
-        state.publisher_attempt_ms = now;
-        state.intent
-    };
-    let provision = match sfu::provision(room, &target, own.own_device_id()).await {
-        Ok(provision) if provision.identity == own.identity && provision.can_publish => provision,
-        Ok(_) => {
-            tracing::warn!("the oldest member's focus will not let this device publish");
-            return own;
-        }
-        Err(error) => {
-            tracing::warn!(%error, "could not provision the oldest member's focus");
-            return own;
-        }
-    };
-    let moved = CallMember {
-        foci: vec![target.clone()],
-        ..own.clone()
-    };
-    if let Err(error) = publish_membership(room, &moved, intent).await {
-        tracing::warn!(%error, "could not move the call membership to the oldest member's focus");
-        return own;
-    }
-    let id = backend_id(&room.room_id().to_owned(), &target);
-    let mut state = shared.lock();
-    state.own.foci.clone_from(&moved.foci);
-    state.backends.insert(
-        id.clone(),
-        CallBackendView {
-            id,
-            url: provision.url,
-            jwt: provision.jwt,
-            identity: provision.identity,
-        },
-    );
-    moved
-}
-
 pub(super) async fn confirm_own_key(state: &parking_lot::Mutex<State>, key_index: u8) {
     let distributor = state.lock().distributor.clone();
     if let Some(distributor) = distributor {
@@ -1163,7 +1065,7 @@ pub(super) async fn set_own_flag(
 fn emit_members(core: &SignedIn, session: CallSessionId, room_id: &OwnedRoomId, state: &mut State) {
     let mut views = super::member_views(&state.members, &state.unverified_devices);
     for (view, member) in views.iter_mut().zip(&state.members) {
-        view.backend_id = member_service(member, &state.members)
+        view.backend_id = member_service(member)
             .map(|service| state.connected_backend_id(room_id, member, service));
     }
     if state.emitted_members.as_ref() != Some(&views) {
@@ -1303,7 +1205,7 @@ fn emit_pending(core: &SignedIn, session: CallSessionId, room_id: &OwnedRoomId, 
                         && member.member_id.as_deref() == pending.content.member_id()))
         });
         if let Some(member) = member
-            && let Some(service) = member_service(member, &state.members)
+            && let Some(service) = member_service(member)
             && let Some(payload) = pending.content.key()
         {
             let slot = (member.identity.clone(), payload.index);
@@ -1407,7 +1309,7 @@ fn unresolved_reason(pending: &PendingKey, members: &[CallMember]) -> &'static s
     }) else {
         return "the member id does not match the sticky membership";
     };
-    if member_service(member, members).is_none() {
+    if member_service(member).is_none() {
         return "the member has no focus";
     }
     "unknown"

@@ -11,7 +11,6 @@
 
   const REQUESTED_LABELS = {
     auto: 'settings.callModeAuto',
-    legacy: 'settings.callModeLegacy',
     compatibility: 'settings.callModeCompatibility',
     matrix_2: 'settings.callModeMatrix2',
   } as const;

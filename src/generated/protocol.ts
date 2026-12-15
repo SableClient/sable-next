@@ -185,9 +185,9 @@ export type CallMemberView = {
 	unverified_device: boolean,
 };
 
-export type CallMode = "legacy" | "compatibility" | "matrix_2";
+export type CallMode = "compatibility" | "matrix_2";
 
-export type CallModeReason = "requested" | "sticky_only" | "legacy_peer" | "sticky_peer" | "fresh";
+export type CallModeReason = "requested" | "sticky_only" | "sticky_peer" | "fresh";
 
 export type CallSessionId = number;
 

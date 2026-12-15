@@ -285,14 +285,12 @@
     "debugBackends": "后端",
     "debugEncrypted": "已加密",
     "debugModes": {
-      "legacy": "旧版（最旧成员）",
       "compatibility": "兼容（多 SFU）",
       "matrix_2": "Matrix 2.0（MSC4354 粘性）"
     },
     "debugReasons": {
       "requested": "在设置中请求",
       "sticky_only": "只能发送粘性事件",
-      "legacy_peer": "通话中有旧版对端",
       "sticky_peer": "通话中有 Matrix 2.0 对端",
       "fresh": "新通话"
     },
@@ -2148,7 +2146,6 @@
     "callMode": "通话模式",
     "callModeHint": "加入通话时使用的 MatrixRTC 成员身份格式。自动模式会跟随通话中已有的人。",
     "callModeAuto": "自动",
-    "callModeLegacy": "旧版",
     "callModeCompatibility": "兼容",
     "callModeMatrix2": "Matrix 2.0",
     "callCompatSticky": "粘性事件（MSC4354）",
