@@ -215,3 +215,16 @@ test('a long name with an account name never runs into the timestamp', async () 
     ).toBeLessThanOrEqual(time.getBoundingClientRect().left);
   }
 });
+
+test('brings the pills back when a long name gets room again', async () => {
+  const container = await mount(600, { displayName: 'A persona name that is very long' });
+  await settle();
+  const wide = pillTexts(container);
+  container.style.width = `${name(container).offsetWidth}px`;
+  await settle();
+  expect(visiblePills(container)).toHaveLength(0);
+
+  container.style.width = '600px';
+  await settle();
+  expect(pillTexts(container)).toEqual(wide);
+});

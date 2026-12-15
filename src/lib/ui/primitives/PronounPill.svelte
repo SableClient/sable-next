@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { currentLocale, i18n } from '#lib/i18n.js';
   import {
     fittingPillCount,
@@ -41,6 +42,7 @@
   const pillWidths = $state<(number | undefined)[]>([]);
   let probeWidth = $state<number>();
   let room = $state.raw<{ width: number; gap: number }>();
+  let measuredBox: Box;
 
   let fitted = $derived.by(() => {
     if (showAll || !room || probeWidth === undefined) return Number.POSITIVE_INFINITY;
@@ -60,6 +62,7 @@
   });
   let total = $derived(splitPronouns.visible.length + splitPronouns.overflow.length);
   let shown = $derived(Math.min(fitted, splitPronouns.visible.length));
+  let empty = $derived(shown === 0);
   let hidden = $derived([...splitPronouns.visible.slice(shown), ...splitPronouns.overflow]);
   let probeLabel = $derived(i18n.t('timeline.morePronouns', { count: total }));
 
@@ -70,6 +73,7 @@
   }
 
   function measureRoom(box: Box): void {
+    measuredBox = box;
     if (!container) return;
     const pulledIn = Math.min(
       0,
@@ -80,12 +84,17 @@
       gap: sizer ? Number.parseFloat(getComputedStyle(sizer).columnGap) || 0 : 0,
     };
   }
+
+  $effect(() => {
+    void empty;
+    untrack(() => measureRoom(measuredBox));
+  });
 </script>
 
 {#if splitPronouns.visible.length > 0}
   <span
     {...rest}
-    class={['pronoun-pill-container', { empty: shown === 0, all: showAll }, className]}
+    class={['pronoun-pill-container', { empty, all: showAll }, className]}
     bind:this={container}
     bind:borderBoxSize={null, measureRoom}
   >
