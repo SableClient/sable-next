@@ -25,12 +25,16 @@
     type MessageSelection,
   } from '../messages/message-selection.svelte.js';
   import TimelineItem from './TimelineItem.svelte';
+  import { provideTimelineRoom, type TimelineRoom } from './timeline-room';
+  import type { TimelineCallbacks } from './timeline-row.svelte';
   import { provideSenderRoles, type SenderRole } from '../members/sender-roles.js';
   import MemberIdentityRow from '../members/MemberIdentityRow.svelte';
 
+  type RoomProps = Partial<Omit<TimelineRoom, 'callbacks'>> & TimelineCallbacks;
+
   interface Props {
     core: PinnedEventCommands & BookmarkCommands;
-    item: ComponentProps<typeof TimelineItem>;
+    item: ComponentProps<typeof TimelineItem> & RoomProps;
     readers?: readonly string[];
     showItem?: boolean;
     roles?: Record<string, SenderRole>;
@@ -64,6 +68,18 @@
   provideBookmarks(new Bookmarks(untrack(() => core)));
   const dialogs = provideMessageDialogs(new MessageDialogs());
   const messageMenu = provideMessageMenu(new OpenMessageMenu());
+  provideTimelineRoom({
+    roomId: () => item.roomId ?? '',
+    currentUserId: () => item.currentUserId ?? null,
+    canRedactOwn: () => item.canRedactOwn ?? true,
+    canRedactOthers: () => item.canRedactOthers ?? false,
+    canPin: () => item.canPin ?? true,
+    encrypted: () => item.encrypted ?? null,
+    members: () => item.members ?? [],
+    events: () => item.events,
+    callbacks: () => item,
+    onMenuOpenChange: () => item.onMenuOpenChange,
+  });
   let events = $derived({
     get: (eventId: string) => (item.item.event_id === eventId ? item.item : null),
   });

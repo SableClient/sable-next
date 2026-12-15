@@ -34,6 +34,7 @@
   import { MessageSender } from './message-sender.svelte';
   import { MessageTransfer } from './message-transfer.svelte';
   import { TimelineRow, type TimelineItemProps } from './timeline-row.svelte';
+  import { useTimelineRoom } from './timeline-room';
   import TimelineReplyPreview from './TimelineReplyPreview.svelte';
   import TimelineSendFailure from './TimelineSendFailure.svelte';
   import TimelineSwipeAction from './TimelineSwipeAction.svelte';
@@ -49,50 +50,42 @@
     collapsed,
     replyPersona = null,
     threadPersona = null,
-    roomId = '',
     highlighted = false,
-    onMatrixLink,
-    onSenderProfile,
-    onMentionUser,
-    onRetrySend,
-    onCancelSend,
-    currentUserId = null,
-    onToggleReaction,
-    onReply,
-    onCancelContext,
-    onOpenThread,
-    onEdit,
-    onDelete,
-    onCopyLink,
-    onMarkUnread,
-    canRedactOwn = true,
-    canRedactOthers = false,
-    canPin = true,
-    encrypted = null,
     selected = false,
     editing = false,
     editor,
-    layout = 'modern',
+    layout: layoutOverride,
     preview = false,
     loadPreviewProfile = false,
     timeAction,
     headerAction,
-    alignOwn = true,
-    avatarsInHeaders = true,
-    members = [],
+    alignOwn: alignOwnOverride,
     onJumpToEvent,
-    onOpenMedia,
-    onVotePoll,
-    onEndPoll,
-    events,
-    onMenuOpenChange,
     placeholder = false,
     placeholderCharacters = 35,
     overrideCosmetics = null,
-    onSwipeMembers,
   }: TimelineItemProps = $props();
 
   const labelId = $props.id();
+  const room = useTimelineRoom();
+  const roomId = $derived(room.roomId);
+  const currentUserId = $derived(room.currentUserId);
+  const canRedactOthers = $derived(room.canRedactOthers);
+  const encrypted = $derived(room.encrypted);
+  const members = $derived(room.members);
+  const events = $derived(room.events);
+  const layout = $derived(layoutOverride ?? preferences.layout);
+  const alignOwn = $derived(alignOwnOverride ?? preferences.alignOwnMessages);
+  const avatarsInHeaders = $derived(preferences.avatarsInMessageHeaders);
+  const onMatrixLink = $derived(room.callbacks.onMatrixLink);
+  const onSenderProfile = $derived(room.callbacks.onSenderProfile);
+  const onToggleReaction = $derived(room.callbacks.onToggleReaction);
+  const onOpenThread = $derived(room.callbacks.onOpenThread);
+  const onOpenMedia = $derived(room.callbacks.onOpenMedia);
+  const onVotePoll = $derived(room.callbacks.onVotePoll);
+  const onEndPoll = $derived(room.callbacks.onEndPoll);
+  const onRetrySend = $derived(room.callbacks.onRetrySend);
+  const onCancelSend = $derived(room.callbacks.onCancelSend);
   const reveal = $derived(revealState(roomId, item.event_id));
   const named = $derived(layout === 'compact' || !collapsed);
   const ownBubble = $derived(layout === 'bubble' && item.is_own && alignOwn);
@@ -100,10 +93,6 @@
   const linkPreviews = new MessageLinkPreviews(() => item);
   const row = new TimelineRow(() => ({
     item,
-    roomId,
-    canPin,
-    canRedactOwn,
-    canRedactOthers,
     preview,
     loadPreviewProfile,
     selected,
@@ -112,17 +101,6 @@
     replySender,
     hasLinkPreviews: linkPreviews.any,
     linkPreviews: linkPreviews.shown,
-    onToggleReaction,
-    onMarkUnread,
-    onReply,
-    onCancelContext,
-    onEdit,
-    onDelete,
-    onOpenThread,
-    onCopyLink,
-    onMenuOpenChange,
-    onSwipeMembers,
-    onCancelSend,
   }));
 
   let defaultEmoteSize = $derived(preferences.timelineEmoteSize === 'default');
@@ -133,7 +111,7 @@
     profile: row.profile,
     cosmetics: row.senderCosmetics,
     onSenderProfile,
-    onMentionUser,
+    onMentionUser: room.callbacks.onMentionUser,
   }));
   let replyTarget = $derived(
     item.in_reply_to ? (events?.get(item.in_reply_to.event_id) ?? null) : null

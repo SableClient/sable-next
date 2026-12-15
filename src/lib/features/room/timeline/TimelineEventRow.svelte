@@ -13,39 +13,17 @@
   let {
     item,
     unreadCount = 0,
-    roomId = '',
     highlighted = false,
-    onSenderProfile,
-    currentUserId = null,
-    onToggleReaction,
-    onReply,
-    onCancelContext,
-    onOpenThread,
-    onEdit,
-    onDelete,
-    onCopyLink,
-    onMarkUnread,
-    canRedactOwn = true,
-    canRedactOthers = false,
-    canPin = true,
     selected = false,
     editing = false,
     preview = false,
     loadPreviewProfile = false,
-    members = [],
     onJumpToEvent,
-    events,
-    onMenuOpenChange,
     overrideCosmetics = null,
-    onSwipeMembers,
   }: TimelineItemProps = $props();
 
   const row = new TimelineRow(() => ({
     item,
-    roomId,
-    canPin,
-    canRedactOwn,
-    canRedactOthers,
     preview,
     loadPreviewProfile,
     selected,
@@ -54,17 +32,8 @@
     replySender: null,
     hasLinkPreviews: item.link_previews_removed !== true && item.bundled_link_previews.length > 0,
     linkPreviews: [],
-    onToggleReaction,
-    onMarkUnread,
-    onReply,
-    onCancelContext,
-    onEdit,
-    onDelete,
-    onOpenThread,
-    onCopyLink,
-    onMenuOpenChange,
-    onSwipeMembers,
   }));
+  const { room } = row;
 </script>
 
 <article
@@ -120,28 +89,19 @@
       {...row.actions}
     />
   {/if}
-  <TimelineNotice
-    {item}
-    {unreadCount}
-    {roomId}
-    {events}
-    {members}
-    {currentUserId}
-    {onSenderProfile}
-    {onJumpToEvent}
-  />
+  <TimelineNotice {item} {unreadCount} {onJumpToEvent} />
   {#if item.reactions.length > 0}
     <div class="event-reactions">
       <span class="event-rail" aria-hidden="true"></span>
       <MessageReactions
         reactions={item.reactions}
         eventId={item.event_id}
-        {currentUserId}
-        {members}
-        {roomId}
+        currentUserId={room.currentUserId}
+        members={room.members}
+        roomId={room.roomId}
         actionable={row.actionable}
         onReact={row.actions.onReact}
-        {onToggleReaction}
+        onToggleReaction={room.callbacks.onToggleReaction}
         onViewReactions={(key: string) => {
           row.dialogs.open(item, { kind: 'reactions', active: key });
         }}

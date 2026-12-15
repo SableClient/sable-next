@@ -3,7 +3,7 @@
   import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon';
   import PushPinSlashIcon from 'phosphor-svelte/lib/PushPinSlashIcon';
 
-  import type { MemberView, TimelineItemView } from '#src/generated/protocol';
+  import type { TimelineItemView } from '#src/generated/protocol';
 
   import { i18n } from '#lib/i18n.js';
   import { reactionKey } from '#lib/model/model.js';
@@ -23,12 +23,8 @@
   import '#lib/ui/primitives/text-button.css';
   import { stateEventIcon } from './state-event-icon';
   import { reactionSource } from './state-event-text';
-  import {
-    isEditEvent,
-    redactionTarget,
-    relationOf,
-    type TimelineEventIndex,
-  } from './timeline-event-index';
+  import { isEditEvent, redactionTarget, relationOf } from './timeline-event-index';
+  import { useTimelineRoom } from './timeline-room';
   import { formatDate, formatFullTimestamp, formatMessageTimestamp } from '#lib/ui/date-time.js';
 
   const MAX_PIN_PREVIEWS = 4;
@@ -36,24 +32,16 @@
   interface Props {
     item: TimelineItemView;
     unreadCount: number;
-    roomId?: string;
-    events?: TimelineEventIndex;
-    members?: readonly MemberView[];
-    currentUserId?: string | null;
-    onSenderProfile?: (userId: string, anchor: HTMLElement) => void;
     onJumpToEvent?: (eventId: string) => void;
   }
 
-  let {
-    item,
-    unreadCount,
-    roomId = '',
-    events,
-    members = [],
-    currentUserId = null,
-    onSenderProfile,
-    onJumpToEvent,
-  }: Props = $props();
+  let { item, unreadCount, onJumpToEvent }: Props = $props();
+  const room = useTimelineRoom();
+  const roomId = $derived(room.roomId);
+  const events = $derived(room.events);
+  const members = $derived(room.members);
+  const currentUserId = $derived(room.currentUserId);
+  const onSenderProfile = $derived(room.callbacks.onSenderProfile);
   const openRules = hasRoomRulesOpener() ? useRoomRulesOpener() : null;
   let peekOpen = $state(false);
   let redactedText = $derived.by(() => {
