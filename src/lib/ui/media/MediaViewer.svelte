@@ -70,6 +70,7 @@
   const items = $derived(mediaViewerState.items);
   const selectedEventId = $derived(mediaViewerState.eventId);
   const onClose = () => mediaViewerState.close();
+  let opener: { element: HTMLElement; focusVisible: boolean } | undefined;
   const onJump = $derived(
     mediaViewerState.onJump ? (eventId: string) => mediaViewerState.jump(eventId) : undefined
   );
@@ -615,6 +616,18 @@
         {...overlayLayer()}
         style={`height: calc(100dvh - var(--titlebar-height)); inset: var(--titlebar-height) 0 0; opacity: ${String(1 - Math.min(0.75, Math.abs(swipeY) / 400))}; position: fixed; width: 100vw;`}
         aria-label={i18n.t('viewer.title')}
+        onOpenAutoFocus={() => {
+          const active = document.activeElement;
+          opener =
+            active instanceof HTMLElement
+              ? { element: active, focusVisible: active.matches(':focus-visible') }
+              : undefined;
+        }}
+        onCloseAutoFocus={(event: Event) => {
+          if (!opener?.element.isConnected) return;
+          event.preventDefault();
+          opener.element.focus({ preventScroll: true, focusVisible: opener.focusVisible });
+        }}
         onEscapeKeydown={(event: KeyboardEvent) => {
           if (!view.editingZoom) return;
           event.preventDefault();

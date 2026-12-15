@@ -746,7 +746,7 @@ code {
 }
 
 :root[data-blur-media='on'] .privacy-media:hover,
-:root[data-blur-media='on'] .privacy-media:focus-within,
+:root[data-blur-media='on'] .privacy-media:is(:focus-visible, :has(:focus-visible)),
 :root[data-blur-avatars='on'] .avatar-root:hover,
 :root[data-blur-emotes='on'] img[data-mx-emoticon]:hover,
 :root[data-blur-emotes='on'] .reaction-image:hover {

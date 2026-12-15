@@ -336,3 +336,36 @@ test('timeline media opens after a standalone image closed from the backdrop', a
     .element(screen.getByRole('dialog', { name: 'Media viewer', exact: true }))
     .toBeVisible();
 });
+
+async function closeWithEscape(open: (opener: HTMLButtonElement) => Promise<void>) {
+  await page.viewport(1280, 900);
+  const screen = await render(MediaViewerHostHarness);
+  const opener = document.createElement('button');
+  opener.textContent = 'Open image';
+  opener.addEventListener('click', () => {
+    mediaViewerState.open('$item', () => [imageItem()]);
+  });
+  document.body.append(opener);
+  await open(opener);
+  await expect
+    .element(screen.getByRole('dialog', { name: 'Media viewer', exact: true }))
+    .toBeVisible();
+  await userEvent.keyboard('{Escape}');
+  await expect.poll(() => document.activeElement).toBe(opener);
+  const visible = opener.matches(':focus-visible');
+  opener.remove();
+  return visible;
+}
+
+test('closing with Escape keeps the focus ring off an opener that was clicked', async () => {
+  expect(await closeWithEscape((opener) => userEvent.click(opener))).toBe(false);
+});
+
+test('closing with Escape keeps the focus ring on an opener reached by keyboard', async () => {
+  expect(
+    await closeWithEscape(async (opener) => {
+      opener.focus({ focusVisible: true });
+      await userEvent.keyboard('{Enter}');
+    })
+  ).toBe(true);
+});
