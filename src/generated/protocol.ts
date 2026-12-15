@@ -2669,7 +2669,6 @@ export type Rpc = {
 	room_id: string,
 	dismissed: boolean,
 }) => Promise<string[]>;
-    threadSidebar: (params?: Record<string, never>) => Promise<ThreadSidebarView>;
     setThreadPin: (params: {
 	room_id: string,
 	event_id: string,
@@ -4196,7 +4195,6 @@ export type RpcMethods = {
   'account.search_user_directory': Rpc['account']['searchUserDirectory'];
   'account.dismissed_invites': Rpc['account']['dismissedInvites'];
   'account.set_invite_dismissed': Rpc['account']['setInviteDismissed'];
-  'account.thread_sidebar': Rpc['account']['threadSidebar'];
   'account.set_thread_pin': Rpc['account']['setThreadPin'];
   'account.set_thread_dismissed': Rpc['account']['setThreadDismissed'];
   'account.bookmarks': Rpc['account']['bookmarks'];
@@ -4568,7 +4566,6 @@ export function createRpc(call: RpcCall): Rpc {
       searchUserDirectory: (params) => call('account.search_user_directory', params) as ReturnType<Rpc['account']['searchUserDirectory']>,
       dismissedInvites: (params = {}) => call('account.dismissed_invites', params) as ReturnType<Rpc['account']['dismissedInvites']>,
       setInviteDismissed: (params) => call('account.set_invite_dismissed', params) as ReturnType<Rpc['account']['setInviteDismissed']>,
-      threadSidebar: (params = {}) => call('account.thread_sidebar', params) as ReturnType<Rpc['account']['threadSidebar']>,
       setThreadPin: (params) => call('account.set_thread_pin', params) as ReturnType<Rpc['account']['setThreadPin']>,
       setThreadDismissed: (params) => call('account.set_thread_dismissed', params) as ReturnType<Rpc['account']['setThreadDismissed']>,
       bookmarks: (params = {}) => call('account.bookmarks', params) as ReturnType<Rpc['account']['bookmarks']>,
