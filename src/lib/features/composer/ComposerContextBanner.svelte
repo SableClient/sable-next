@@ -4,6 +4,7 @@
   import ReplyIcon from 'phosphor-svelte/lib/ArrowBendUpRightIcon';
   import XIcon from 'phosphor-svelte/lib/XIcon';
   import { cubicOut } from 'svelte/easing';
+  import { untrack } from 'svelte';
   import { slide } from 'svelte/transition';
 
   import { i18n } from '#lib/i18n.js';
@@ -19,7 +20,12 @@
     onJump?: (eventId: string) => void;
   }
 
-  let { context, onCancel, onToggleSilentReply, onJump }: Props = $props();
+  let { context: current, onCancel, onToggleSilentReply, onJump }: Props = $props();
+  let shown = untrack(() => current);
+  let context = $derived.by(() => {
+    shown = (current as ComposerContext | null) ?? shown;
+    return shown;
+  });
   let silent = $derived(context.silentReply === true);
 </script>
 
