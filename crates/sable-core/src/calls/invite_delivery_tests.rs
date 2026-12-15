@@ -210,7 +210,7 @@ async fn draft_invitations_are_sent_sticky_in_both_wire_formats() {
                     .contains("/send/org.matrix.msc4075.rtc.notification/")
             );
             assert_eq!(content["msc4354_sticky_key"], wire.slot());
-            assert!(content.get("sticky_key").is_none());
+            assert_eq!(content["sticky_key"], wire.slot());
             assert_eq!(
                 content["notification_type"],
                 if direct { "ring" } else { "notification" }
@@ -359,7 +359,10 @@ async fn withdrawal_keeps_other_participants_invited_until_the_slot_closes() {
         assert_eq!(requests.len(), 1);
         assert_sticky(&requests[0]);
         let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
-        assert_eq!(body, json!({"msc4354_sticky_key":wire.slot()}));
+        assert_eq!(
+            body,
+            json!({"msc4354_sticky_key":wire.slot(), "sticky_key":wire.slot()})
+        );
     }
 }
 
@@ -374,7 +377,10 @@ async fn the_last_participant_withdraws_their_invitation_on_leave() {
         assert_eq!(requests.len(), 1);
         assert_sticky(&requests[0]);
         let content: Value = serde_json::from_slice(&requests[0].body).unwrap();
-        assert_eq!(content, json!({"msc4354_sticky_key":wire.slot()}));
+        assert_eq!(
+            content,
+            json!({"msc4354_sticky_key":wire.slot(), "sticky_key":wire.slot()})
+        );
     }
 }
 
@@ -412,7 +418,10 @@ async fn withdrawal_preserves_the_current_invitation_sticky_duration() {
                 .contains("/send/org.matrix.msc4075.rtc.notification/")
         );
         let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
-        assert_eq!(body, json!({"msc4354_sticky_key":wire.slot()}));
+        assert_eq!(
+            body,
+            json!({"msc4354_sticky_key":wire.slot(), "sticky_key":wire.slot()})
+        );
     }
 }
 

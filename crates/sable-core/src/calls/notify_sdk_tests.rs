@@ -351,7 +351,7 @@ async fn declining_a_draft_invite_sends_a_sticky_reference_without_a_local_echo(
             "300000",
         ))
         .and(body_json(
-            json!({"msc4354_sticky_key":"$invite", "m.mentions":{},
+            json!({"msc4354_sticky_key":"$invite", "sticky_key":"$invite", "m.mentions":{},
             "m.relates_to":{"rel_type":"m.reference", "event_id":"$invite"}}),
         ))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"event_id":"$declined"})))

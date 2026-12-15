@@ -14,6 +14,7 @@ pub(super) fn content(slot: &str, direct: bool, users: &[String], membership: &s
         "slot_id": slot, "sender_ts": crate::now_ms(), "lifetime": LIFETIME_MS,
         "m.mentions": mentions,
         "msc4354_sticky_key": slot,
+        "sticky_key": slot,
         "notification_type": if direct { "ring" } else { "notification" },
         "m.relates_to": {"rel_type":"m.reference", "event_id":membership},
         "m.text": [{"body":"Call started"}],

@@ -452,8 +452,8 @@ async fn withdraw_closed(room: &Room, watched: &mut WatchedRoom) {
         {
             continue;
         }
-        let stable = invite.event["content"].get("sticky_key").is_some();
-        let content = serde_json::json!({if stable { "sticky_key" } else { "msc4354_sticky_key" }: invite.slot});
+        let content =
+            serde_json::json!({"msc4354_sticky_key": invite.slot, "sticky_key": invite.slot});
         let duration = invite
             .event
             .get("sticky")

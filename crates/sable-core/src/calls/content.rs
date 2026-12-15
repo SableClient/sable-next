@@ -112,6 +112,7 @@ pub(super) fn content_at(
             },
             versions: own.uses_sticky_identity().then_some([]),
             msc4354_sticky_key: own.member_id.clone(),
+            sticky_key: own.member_id.clone(),
             flags,
         })
     } else {
@@ -276,6 +277,7 @@ pub(super) struct Matrix2Out {
     #[serde(skip_serializing_if = "Option::is_none")]
     versions: Option<[(); 0]>,
     msc4354_sticky_key: Option<String>,
+    sticky_key: Option<String>,
     #[serde(flatten)]
     flags: SableFlags,
 }

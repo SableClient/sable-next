@@ -56,6 +56,7 @@ fn test_a_leave_names_the_member_and_why_it_left() {
             "member": {"id": "member", "membership": "leave"},
             "leave_reason": {"code": "leave"},
             "msc4354_sticky_key": "member",
+            "sticky_key": "member",
         })
     );
     assert_eq!(

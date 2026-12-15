@@ -880,7 +880,10 @@ impl SignedIn {
             return;
         };
         let duration = duration.clamp(invites::STICKY_MS, 3_600_000);
-        let content = serde_json::json!({"msc4354_sticky_key": own.wire.slot()});
+        let content = serde_json::json!({
+            "msc4354_sticky_key": own.wire.slot(),
+            "sticky_key": own.wire.slot(),
+        });
         if let Err(error) = room
             .send_raw(notify::NOTIFICATION_EVENT_TYPE, content)
             .with_sticky_duration(Duration::from_millis(duration))
@@ -937,6 +940,7 @@ impl SignedIn {
                 "m.relates_to": {"rel_type": "m.reference", "event_id": event_id},
                 "m.mentions": {},
                 "msc4354_sticky_key": invite.id,
+                "sticky_key": invite.id,
             });
             let sticky_duration = value
                 .get("sticky")

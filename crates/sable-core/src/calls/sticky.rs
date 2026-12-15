@@ -398,9 +398,7 @@ impl LeaveOut {
             msc4354_sticky_key: (wire == super::membership::RtcWire::Deployed)
                 .then(|| member_id.clone())
                 .flatten(),
-            sticky_key: (wire == super::membership::RtcWire::Stable)
-                .then_some(member_id)
-                .flatten(),
+            sticky_key: member_id,
         }
     }
 }

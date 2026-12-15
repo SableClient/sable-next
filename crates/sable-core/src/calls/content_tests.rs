@@ -139,6 +139,7 @@ fn matrix2_and_legacy_membership_content_differ_in_shape() {
             },
             "versions": [],
             "msc4354_sticky_key": "m1",
+            "sticky_key": "m1",
             "org.sable.screen_sharing": true,
         })
     );
