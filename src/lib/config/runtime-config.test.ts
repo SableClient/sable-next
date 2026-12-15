@@ -363,3 +363,18 @@ test('auth policy falls back field by field', () => {
     deviceDisplayName: 'Acme web',
   });
 });
+
+test('code highlighting grammars come from jsDelivr unless a deployment mirrors or disables them', () => {
+  expect(parseRuntimeConfig({}).codeHighlight.grammarsUrl).toBe('https://cdn.jsdelivr.net/npm');
+  expect(
+    parseRuntimeConfig({ codeHighlight: { grammarsUrl: 'https://mirror.example/npm/' } })
+      .codeHighlight.grammarsUrl
+  ).toBe('https://mirror.example/npm');
+  expect(
+    parseRuntimeConfig({ codeHighlight: { grammarsUrl: null } }).codeHighlight.grammarsUrl
+  ).toBeNull();
+  expect(
+    parseRuntimeConfig({ codeHighlight: { grammarsUrl: 'ftp://mirror.example' } }).codeHighlight
+      .grammarsUrl
+  ).toBe('https://cdn.jsdelivr.net/npm');
+});

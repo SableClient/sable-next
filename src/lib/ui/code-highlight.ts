@@ -1,10 +1,13 @@
 /**
- * Grammar wasm loads from arborium's CDN on first use; unknown or unreachable languages fall back to plain text.
+ * Grammar wasm loads from `codeHighlight.grammarsUrl` on first use; unknown or unreachable languages fall back to plain text.
  */
 // Bundled: base carries the light/dark switch and themes are ~2 KB.
 import '@arborium/arborium/themes/base.css';
 import '@arborium/arborium/themes/github-light.css';
 import '@arborium/arborium/themes/dracula.css';
+import hostWasm from '@arborium/arborium/arborium_host_bg.wasm?url';
+
+import { runtimeConfig } from '#lib/config/runtime-config.js';
 
 type ArboriumModule = typeof import('@arborium/arborium');
 
@@ -17,10 +20,21 @@ const LANGUAGE_ALIASES: Record<string, string> = {
 let modulePromise: Promise<ArboriumModule | null> | null = null;
 
 async function loadArborium(): Promise<ArboriumModule | null> {
-  modulePromise ??= import('@arborium/arborium').catch((error: unknown) => {
-    console.debug('[sable code] highlighter unavailable', error);
-    return null;
-  });
+  modulePromise ??= Promise.all([import('@arborium/arborium'), runtimeConfig()])
+    .then(([arborium, config]) => {
+      const cdn = config.codeHighlight.grammarsUrl;
+      if (cdn === null) return null;
+      arborium.setConfig({
+        cdn,
+        resolveHostJs: () => import('@arborium/arborium/arborium_host.js'),
+        resolveHostWasm: () => fetch(hostWasm),
+      });
+      return arborium;
+    })
+    .catch((error: unknown) => {
+      console.debug('[sable code] highlighter unavailable', error);
+      return null;
+    });
   return modulePromise;
 }
 

@@ -153,6 +153,20 @@
         }
       }
     },
+    "codeHighlight": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "grammarsUrl": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^https?://",
+          "default": "https://cdn.jsdelivr.net/npm"
+        }
+      }
+    },
     "searchSharing": {
       "type": "object",
       "additionalProperties": false,
