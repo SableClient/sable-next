@@ -1,6 +1,7 @@
 import { createContext } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 
+import type { CoreClient } from '#lib/core/client.svelte.js';
 import type { Rpc, RoomRulesView } from '#src/generated/protocol';
 
 export const ROOM_RULES_EVENT_TYPE = 'computer.gingershaped.msc4534.rules';
@@ -82,6 +83,20 @@ export class RoomRules {
       if (generation === this.#generation) this.#failed = true;
       console.debug('[sable room] rules unavailable', error);
     }
+  }
+
+  follow(core: Pick<CoreClient, 'subscribeEvents' | 'sync'>, roomId: () => string): void {
+    $effect(() => {
+      const target = roomId();
+      if (!target) return;
+      void this.load(target);
+      return core.subscribeEvents((event) => {
+        if (event.type === 'room_rules_changed') void this.load(target);
+      });
+    });
+    $effect(() => {
+      if (core.sync?.state === 'live') this.retry();
+    });
   }
 
   retry(): void {

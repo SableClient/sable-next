@@ -81,10 +81,15 @@
   const messageMenu = provideMessageMenu(new OpenMessageMenu());
   const forumThreads = new ForumThreads(core);
   const appLayout = new AppLayout();
-  const memberLoader = new RoomMemberLoader();
+  const memberLoader = new RoomMemberLoader(
+    core,
+    () => resolvedRoomId,
+    () => threadRootId !== null
+  );
   const pinnedEvents = new PinnedEvents(core.rpc.timeline);
   providePinnedEvents(pinnedEvents);
   const rules = new RoomRules(core.rpc);
+  rules.follow(core, () => resolvedRoomId);
   provideRoomRulesOpener(() => {
     if (rules.view) rules.open = true;
   });
@@ -137,7 +142,6 @@
     if (!source || source === resolvedRoomId) return null;
     return roomList.byId(source)?.name ?? source;
   });
-  let online = $derived(core.sync?.state === 'live');
 
   const conversation = new Conversation({
     core,
@@ -177,7 +181,6 @@
 
   $effect(() => {
     void resolvedRoomId;
-    memberLoader.reset();
     untrack(() => conversation.followRoom());
     composing = false;
     query = '';
@@ -187,18 +190,6 @@
 
   $effect(() => {
     void pinnedEvents.load(resolvedRoomId);
-  });
-
-  $effect(() => {
-    const target = resolvedRoomId;
-    void rules.load(target);
-    return core.subscribeEvents((event) => {
-      if (event.type === 'room_rules_changed') void rules.load(target);
-    });
-  });
-
-  $effect(() => {
-    if (online) rules.retry();
   });
 
   $effect(() => {
@@ -262,14 +253,6 @@
     const editing = conversation.context?.kind === 'edit';
     if (wasEditing && !editing) conversation.forumTitle = '';
     wasEditing = editing;
-  });
-
-  $effect(() => {
-    if (threadRootId === null) return;
-    const activeRoomId = resolvedRoomId;
-    void memberLoader.load(activeRoomId, (id) =>
-      core.rpc.members.list({ room_id: id, memberships: [] })
-    );
   });
 
   $effect(() => {
