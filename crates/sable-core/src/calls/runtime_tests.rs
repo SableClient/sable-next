@@ -859,18 +859,15 @@ async fn renewal_checks_that_the_delayed_leave_is_still_pending() {
         .expect(1)
         .mount(server.server())
         .await;
-    let delay = Mutex::new(super::super::DelayState {
-        id: Some("fired".to_owned()),
-        active: true,
-        lost: false,
-    });
+    let delay = Mutex::new(super::super::DelayState::Armed("fired".to_owned()));
     assert_eq!(
         super::protect_membership_renewal(&session, &delay).await,
         super::super::Postponed::Gone
     );
-    let delay = delay.lock().await;
-    assert!(delay.lost);
-    assert!(delay.id.is_none());
+    assert!(matches!(
+        *delay.lock().await,
+        super::super::DelayState::Lost
+    ));
 }
 
 #[tokio::test]
@@ -891,18 +888,12 @@ async fn a_lost_delayed_leave_is_scheduled_again_once() {
         .await;
     let mut own = member(CallMode::Matrix2, 1, &[]);
     own.member_id = Some("member".to_owned());
-    let delay = Mutex::new(super::super::DelayState {
-        id: None,
-        active: true,
-        lost: true,
-    });
+    let delay = Mutex::new(super::super::DelayState::Lost);
 
     super::restore_hangup(&session, &room, &own, &delay).await;
     super::restore_hangup(&session, &room, &own, &delay).await;
 
-    let delay = delay.lock().await;
-    assert_eq!(delay.id.as_deref(), Some("new"));
-    assert!(!delay.lost);
+    assert!(matches!(&*delay.lock().await, super::super::DelayState::Armed(id) if id == "new"));
 }
 
 #[tokio::test]
@@ -934,10 +925,13 @@ async fn refreshing_a_delayed_leave_cancels_the_old_event_and_respects_hangup() 
     let delay = super::super::DelayState::shared(Some("old".to_owned()));
     super::refresh_encrypted_hangup(session.clone(), room.clone(), own.clone(), delay.clone())
         .await;
-    assert_eq!(delay.lock().await.id.as_deref(), Some("new"));
-    delay.lock().await.active = false;
+    assert!(matches!(&*delay.lock().await, super::super::DelayState::Armed(id) if id == "new"));
+    *delay.lock().await = super::super::DelayState::Left;
     super::refresh_encrypted_hangup(session, room, own, delay.clone()).await;
-    assert_eq!(delay.lock().await.id.as_deref(), Some("new"));
+    assert!(matches!(
+        *delay.lock().await,
+        super::super::DelayState::Left
+    ));
 }
 
 #[tokio::test]
@@ -967,7 +961,7 @@ async fn a_screen_share_update_after_hangup_does_not_republish_the_membership() 
     super::set_own_flag(&room, &state, &delay, |own| &mut own.screen_sharing, true)
         .await
         .unwrap();
-    delay.lock().await.active = false;
+    *delay.lock().await = super::super::DelayState::Left;
     super::set_own_flag(&room, &state, &delay, |own| &mut own.screen_sharing, false)
         .await
         .unwrap();

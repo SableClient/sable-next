@@ -1142,7 +1142,7 @@ pub(super) async fn set_own_flag(
 ) -> Result<(), matrix_sdk::Error> {
     // Held across the publish, so a hangup cannot leave between the check and the republish.
     let delay = delay.lock().await;
-    if !delay.active {
+    if matches!(*delay, super::DelayState::Left) {
         return Ok(());
     }
     let (own, intent) = {
@@ -1648,23 +1648,21 @@ async fn refresh_encrypted_hangup(
         return;
     }
     let mut delay = delay.lock().await;
-    if !delay.active {
-        return;
-    }
-    if let Some(id) = delay.id.as_ref() {
-        let result =
-            crate::delayed_events::update(&room.client(), id.clone(), UpdateAction::Cancel).await;
-        if result.is_err() {
-            return;
+    match &*delay {
+        super::DelayState::Left => return,
+        super::DelayState::Armed(id) => {
+            let result =
+                crate::delayed_events::update(&room.client(), id.clone(), UpdateAction::Cancel)
+                    .await;
+            if result.is_err() {
+                return;
+            }
         }
-        delay.id = None;
+        super::DelayState::Unscheduled | super::DelayState::Lost => {}
     }
-    delay.lost = true;
+    *delay = super::DelayState::Lost;
     match send_delayed_leave(&room, support, &own).await {
-        Ok(id) => {
-            delay.id = Some(id);
-            delay.lost = false;
-        }
+        Ok(id) => *delay = super::DelayState::Armed(id),
         Err(error) => tracing::warn!(?error, "could not refresh the delayed call leave"),
     }
 }
@@ -1676,7 +1674,7 @@ async fn restore_hangup(
     delay: &Mutex<super::DelayState>,
 ) {
     let mut delay = delay.lock().await;
-    if !delay.active || !delay.lost {
+    if !matches!(*delay, super::DelayState::Lost) {
         return;
     }
     let id = if own.mode == CallMode::Matrix2 {
@@ -1692,8 +1690,7 @@ async fn restore_hangup(
             .await
     };
     if let Some(id) = id {
-        delay.id = Some(id);
-        delay.lost = false;
+        *delay = super::DelayState::Armed(id);
     }
 }
 
@@ -1702,20 +1699,15 @@ async fn protect_membership_renewal(
     delay: &Mutex<super::DelayState>,
 ) -> super::Postponed {
     let mut delay = delay.lock().await;
-    if !delay.active {
-        return super::Postponed::Gone;
-    }
-    let Some(id) = delay.id.as_deref() else {
-        return if delay.lost {
-            super::Postponed::Unreachable
-        } else {
-            super::Postponed::Restarted
-        };
+    let id = match &*delay {
+        super::DelayState::Left => return super::Postponed::Gone,
+        super::DelayState::Lost => return super::Postponed::Unreachable,
+        super::DelayState::Unscheduled => return super::Postponed::Restarted,
+        super::DelayState::Armed(id) => id.clone(),
     };
-    let result = core.postpone_hangup(id).await;
+    let result = core.postpone_hangup(&id).await;
     if result == super::Postponed::Gone {
-        delay.id = None;
-        delay.lost = true;
+        *delay = super::DelayState::Lost;
     }
     result
 }
@@ -1839,7 +1831,7 @@ impl UpdateContext {
             *delay_roster = roster;
             (state.own.clone(), state.intent, changed)
         };
-        if absent && self.delay.lock().await.lost {
+        if absent && matches!(*self.delay.lock().await, super::DelayState::Lost) {
             self.terminate_membership();
             return;
         }

@@ -128,19 +128,18 @@ async fn stable_transports(client: &Client) -> Vec<String> {
 const HANGUP_DELAY: Duration = Duration::from_secs(20);
 const HANGUP_POSTPONE_INTERVAL: Duration = Duration::from_secs(5);
 
-pub(crate) struct DelayState {
-    id: Option<String>,
-    active: bool,
-    lost: bool,
+pub(crate) enum DelayState {
+    Armed(String),
+    Unscheduled,
+    Lost,
+    Left,
 }
 
 impl DelayState {
     fn shared(id: Option<String>) -> Arc<tokio::sync::Mutex<Self>> {
-        Arc::new(tokio::sync::Mutex::new(Self {
-            id,
-            active: true,
-            lost: false,
-        }))
+        Arc::new(tokio::sync::Mutex::new(
+            id.map_or(Self::Unscheduled, Self::Armed),
+        ))
     }
 }
 const HANGUP_RETRY_BACKOFF: Duration = Duration::from_secs(1);
@@ -1063,10 +1062,10 @@ impl SignedIn {
         if let Ok(room) = self.room(&call.room_id) {
             self.withdraw_call_invite(&room, &own, slot_closed).await;
         }
-        let delay_id = {
-            let mut delay = call.delay_id.lock().await;
-            delay.active = false;
-            delay.id.take()
+        let previous = std::mem::replace(&mut *call.delay_id.lock().await, DelayState::Left);
+        let delay_id = match previous {
+            DelayState::Armed(id) => Some(id),
+            _ => None,
         };
         let Some(delay_id) = delay_id else {
             return self.send_left_membership(call, slot_closed).await;
@@ -1203,19 +1202,15 @@ impl SignedIn {
         spawn(async move {
             loop {
                 matrix_sdk::sleep::sleep(HANGUP_POSTPONE_INTERVAL).await;
-                let id = {
-                    let delay = delay.lock().await;
-                    if !delay.active {
-                        return;
-                    }
-                    delay.id.clone()
+                let id = match &*delay.lock().await {
+                    DelayState::Left => return,
+                    DelayState::Armed(id) => id.clone(),
+                    DelayState::Unscheduled | DelayState::Lost => continue,
                 };
-                let Some(id) = id else { continue };
                 if core.postpone_hangup(&id).await == Postponed::Gone {
                     let mut delay = delay.lock().await;
-                    if delay.id.as_deref() == Some(id.as_str()) {
-                        delay.id = None;
-                        delay.lost = true;
+                    if matches!(&*delay, DelayState::Armed(current) if *current == id) {
+                        *delay = DelayState::Lost;
                         wake.notify_one();
                     }
                 }
