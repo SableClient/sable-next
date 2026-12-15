@@ -122,10 +122,13 @@ impl RoomListWorker {
         mpsc::UnboundedReceiver<ParentStateChange>,
     ) {
         let (sender, receiver) = mpsc::unbounded_channel();
+        // Sliding sync sends a room's state again whenever its subscription changes.
+        let seen = Arc::new(parking_lot::Mutex::new(HashSet::new()));
         let handle = self.client.add_event_handler(
             move |raw: ruma::serde::Raw<ruma::events::AnySyncStateEvent>,
                   room: matrix_sdk::Room| {
                 let sender = sender.clone();
+                let seen = seen.clone();
                 async move {
                     let Ok(event) = raw.deserialize_as_unchecked::<serde_json::Value>() else {
                         return;
@@ -149,7 +152,11 @@ impl RoomListWorker {
                     } else {
                         None
                     };
-                    if let Some(change) = change {
+                    let fresh = event
+                        .get("event_id")
+                        .and_then(serde_json::Value::as_str)
+                        .is_none_or(|id| seen.lock().insert(id.to_owned()));
+                    if let Some(change) = change.filter(|_| fresh) {
                         let _ = sender.send(change);
                     }
                 }
