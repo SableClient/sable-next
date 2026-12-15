@@ -43,9 +43,7 @@ use crate::room_list_rows::{DmSpaceLinks, RoomListRows};
 use crate::room_sections::RoomSections;
 use crate::space_parents::{ParentResult, ParentTracker};
 use crate::timeline_overlay::{BanRedaction, LiveRedaction, ReplyFallback, TimelineOverlay};
-use crate::timelines::{
-    AggregationScope, aggregation_items, build_room_timeline, fill_sender_profiles,
-};
+use crate::timelines::{AggregationScope, aggregation_items, build_room_timeline};
 use crate::view;
 use crate::{Core, SignedIn, Subscription, SubscriptionKind, Task};
 
@@ -804,7 +802,7 @@ impl SignedIn {
         let timeline = self
             .open_timeline(&room, &room_id, &focus, hidden_events)
             .await?;
-        fill_sender_profiles(&room, &timeline);
+        self.fill_sender_profiles(&room, &timeline);
         let overlay = core.new_overlay();
 
         let _subscribed = self

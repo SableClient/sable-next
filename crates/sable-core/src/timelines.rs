@@ -378,6 +378,15 @@ impl SignedIn {
     }
 }
 
+impl SignedIn {
+    /// Subscribing the room marks its members missing, so a reopen would refetch them.
+    pub(crate) fn fill_sender_profiles(&self, room: &Room, timeline: &Arc<Timeline>) {
+        if !self.members_recently_loaded(room.room_id()) {
+            fill_sender_profiles(room, timeline);
+        }
+    }
+}
+
 /// Every timeline asks, since the fetch only fills the profiles of the timeline it is called on.
 /// The SDK shares one request between the timelines of a room.
 pub(crate) fn fill_sender_profiles(room: &Room, timeline: &Arc<Timeline>) {
