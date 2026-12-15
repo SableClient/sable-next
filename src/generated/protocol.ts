@@ -3457,6 +3457,9 @@ export type Rpc = {
     setPusher: (params: {
 	pusher: PusherView,
 }) => Promise<null>;
+    setEmailPusher: (params: {
+	address: string,
+}) => Promise<null>;
     removePusher: (params: {
 	pushkey: string,
 	app_id: string,
@@ -4284,6 +4287,7 @@ export type RpcMethods = {
   'personas.check_backup': Rpc['personas']['checkBackup'];
   'personas.restore_backup': Rpc['personas']['restoreBackup'];
   'push.set_pusher': Rpc['push']['setPusher'];
+  'push.set_email_pusher': Rpc['push']['setEmailPusher'];
   'push.remove_pusher': Rpc['push']['removePusher'];
   'push.web_pusher_support': Rpc['push']['webPusherSupport'];
   'push.set_web_pusher': Rpc['push']['setWebPusher'];
@@ -4667,6 +4671,7 @@ export function createRpc(call: RpcCall): Rpc {
     },
     push: {
       setPusher: (params) => call('push.set_pusher', params) as ReturnType<Rpc['push']['setPusher']>,
+      setEmailPusher: (params) => call('push.set_email_pusher', params) as ReturnType<Rpc['push']['setEmailPusher']>,
       removePusher: (params) => call('push.remove_pusher', params) as ReturnType<Rpc['push']['removePusher']>,
       webPusherSupport: (params = {}) => call('push.web_pusher_support', params) as ReturnType<Rpc['push']['webPusherSupport']>,
       setWebPusher: (params) => call('push.set_web_pusher', params) as ReturnType<Rpc['push']['setWebPusher']>,

@@ -9,6 +9,7 @@ use crate::{Core, notifications, push_check, webpush, SignedIn};
 
 domain! {
     set_pusher,
+    set_email_pusher,
     remove_pusher,
     web_pusher_support,
     set_web_pusher,
@@ -60,6 +61,22 @@ impl SessionHandler for SetPusherParams {
         notifications::set_pusher(session.client(), self.pusher)
             .await
             .or_report(session.core(), "set_pusher")
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+pub struct SetEmailPusherParams {
+    pub address: String,
+}
+
+impl SessionHandler for SetEmailPusherParams {
+    type Ok = ();
+
+    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
+        notifications::set_email_pusher(session.client(), self.address)
+            .await
+            .or_report(session.core(), "set_email_pusher")
     }
 }
 

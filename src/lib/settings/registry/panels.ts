@@ -173,6 +173,12 @@ export const settingsPanels: Record<string, SettingsPanelDefinition[]> = {
         ['notification-rooms', 'settings.notificationRooms', 'settings.notificationRoomsHint'],
       ]),
     },
+    {
+      id: 'email-notifications',
+      targets: targets([
+        ['email-notifications', 'settings.emailNotifications', 'settings.emailNotificationsHint'],
+      ]),
+    },
     { id: 'pushers', targets: targets([['pushers-heading', 'settings.pushers']]) },
     {
       id: 'push-gateway',

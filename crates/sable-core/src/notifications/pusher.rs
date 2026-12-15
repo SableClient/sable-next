@@ -1,4 +1,5 @@
 use matrix_sdk::Client;
+use matrix_sdk::ruma::api::client::push::EmailPusherData;
 use matrix_sdk::ruma::api::client::push::{PusherIds, PusherInit, PusherKind};
 use matrix_sdk::ruma::push::{HttpPusherData, PushFormat};
 use url::Url;
@@ -133,6 +134,30 @@ pub async fn set_pusher(client: &Client, pusher: PusherView) -> Result<(), CoreE
         .backend()
 }
 
+pub(crate) const EMAIL_APP_ID: &str = "m.email";
+
+/// # Errors
+///
+/// When the server rejects the registration, as one without email support does.
+pub async fn set_email_pusher(client: &Client, address: String) -> Result<(), CoreError> {
+    client
+        .pusher()
+        .set(
+            PusherInit {
+                ids: PusherIds::new(address.clone(), EMAIL_APP_ID.to_owned()),
+                kind: PusherKind::Email(EmailPusherData::new()),
+                app_display_name: "Sable".to_owned(),
+                device_display_name: address,
+                profile_tag: None,
+                lang: "en".to_owned(),
+            }
+            .into(),
+            true,
+        )
+        .await
+        .backend()
+}
+
 /// # Errors
 ///
 /// When the server rejects the removal.
@@ -155,7 +180,8 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        DefaultPayloadOut, PusherDataOut, default_payload, gateway, pusher_display_name, set_pusher,
+        DefaultPayloadOut, PusherDataOut, default_payload, gateway, pusher_display_name,
+        set_email_pusher, set_pusher,
     };
     use crate::api::push::{PusherView, WebPusherView};
 
@@ -326,5 +352,42 @@ mod tests {
         .collect();
 
         assert!(accepted.is_empty(), "these are not gateways: {accepted:?}");
+    }
+
+    #[tokio::test]
+    async fn an_email_pusher_registers_the_address_under_m_email() {
+        use matrix_sdk::test_utils::client::MockClientBuilder;
+        use wiremock::matchers::{body_json, method, path};
+        use wiremock::{Mock, ResponseTemplate};
+
+        let server = MatrixMockServer::new().await;
+        let client = MockClientBuilder::new(Some(&server.uri()))
+            .logged_in_with_token(
+                "token".to_owned(),
+                user_id!("@alice:example.org").to_owned(),
+                owned_device_id!("PHONE"),
+            )
+            .build()
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/_matrix/client/v3/pushers/set"))
+            .and(body_json(json!({
+                "kind": "email",
+                "app_id": "m.email",
+                "pushkey": "alice@example.org",
+                "app_display_name": "Sable",
+                "device_display_name": "alice@example.org",
+                "lang": "en",
+                "data": {},
+                "append": true,
+            })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+            .expect(1)
+            .mount(server.server())
+            .await;
+
+        set_email_pusher(&client, "alice@example.org".to_owned())
+            .await
+            .unwrap();
     }
 }

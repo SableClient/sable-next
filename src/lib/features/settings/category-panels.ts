@@ -29,6 +29,7 @@ import NotificationKeywords from '#lib/features/settings/NotificationKeywords.sv
 import NotificationRoomModes from '#lib/features/notifications/NotificationRoomModes.svelte';
 import PersonaSettings from '#lib/features/settings/PersonaSettings.svelte';
 import PushGateway from '#lib/features/notifications/PushGateway.svelte';
+import EmailNotifications from '#lib/features/notifications/EmailNotifications.svelte';
 import PushersSettings from '#lib/features/notifications/PushersSettings.svelte';
 import SettingsFile from '#lib/features/settings/SettingsFile.svelte';
 import SettingsSyncStatus from '#lib/features/settings/SettingsSyncStatus.svelte';
@@ -67,6 +68,7 @@ export const panelComponents: Partial<Record<string, Component>> = {
   'mention-notifications': MentionNotifications,
   'notification-keywords': NotificationKeywords,
   'notification-rooms': NotificationRoomModes,
+  'email-notifications': EmailNotifications,
   pushers: PushersSettings,
   'push-gateway': PushGateway,
   'notification-troubleshoot': NotificationTroubleshooter,

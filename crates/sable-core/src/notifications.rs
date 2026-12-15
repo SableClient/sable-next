@@ -26,7 +26,7 @@ pub use push_cache::evict as evict_push_cache;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) use pusher::GATEWAY_PATH;
 pub(crate) use pusher::{gateway, pusher_display_name};
-pub use pusher::{remove_pusher, set_pusher};
+pub use pusher::{remove_pusher, set_email_pusher, set_pusher};
 #[cfg(not(target_family = "wasm"))]
 pub use session::{
     PushSession, SentProfile, SentReply, cold_push_active_elsewhere, cold_push_media,
