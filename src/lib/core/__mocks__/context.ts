@@ -62,7 +62,6 @@ export function createCoreStub<T extends Record<string, unknown> & { rpc?: RpcOv
     oauthMetadata: null as OAuthMetadataView | null,
     rpc: mockRpc(
       {
-        account: { threadSidebar: vi.fn(() => Promise.resolve({ pins: [], dismissed: [] })) },
         members: {
           powerLevelTags: vi.fn(() => Promise.resolve({})),
           member: vi.fn(() => Promise.resolve(null)),
@@ -93,6 +92,10 @@ export function createCoreStub<T extends Record<string, unknown> & { rpc?: RpcOv
         timeline: {
           markRead: vi.fn(() => Promise.resolve(null)),
           threadReplies: vi.fn(() => Promise.resolve([])),
+          subscribeThreadSidebar: vi.fn(() =>
+            Promise.resolve({ subscription: 1, sidebar: { pins: [], dismissed: [] } })
+          ),
+          discoverThreads: vi.fn(() => Promise.resolve(null)),
         },
       },
       rpcOverrides

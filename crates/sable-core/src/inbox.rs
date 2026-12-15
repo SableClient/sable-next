@@ -28,6 +28,7 @@ use crate::preview;
 use crate::protocol::{CoreEvent, InboxItemView, PreviewEmote, RpcCode, RpcError};
 use crate::push_rules;
 use crate::session::Session;
+use crate::thread_sidebar_view::ThreadSidebarSignal;
 
 const SCHEMA: u32 = 1;
 const KEY: &[u8] = b"sable.inbox.notifications";
@@ -821,6 +822,7 @@ impl SignedIn {
             .await
         {
             Ok(changed) if changed > 0 => {
+                self.signal_thread_sidebar(ThreadSidebarSignal::Inbox);
                 self.emit_if_current(CoreEvent::InboxChanged);
             }
             Err(error) => warn!(?error, "recording an inbox notification failed"),
@@ -1056,6 +1058,7 @@ impl SignedIn {
 
         let added = self.record_inbox(updates, cursors, unread_scans).await?;
         if added > 0 {
+            self.signal_thread_sidebar(ThreadSidebarSignal::Inbox);
             self.core().emit(CoreEvent::InboxChanged);
         }
         if added > 0 || failure.is_some() {

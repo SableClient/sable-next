@@ -74,6 +74,12 @@ impl Deadline {
         self.0 = None;
     }
 
+    /// `None` while no deadline is set, zero once it has passed.
+    pub(crate) fn remaining(&self) -> Option<Duration> {
+        self.0
+            .map(|at| at.saturating_duration_since(Instant::now()))
+    }
+
     /// Pends forever while no deadline is set.
     pub(crate) async fn due(&self) {
         due(self

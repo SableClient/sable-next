@@ -10,6 +10,7 @@ use crate::protocol::{
     InviteAvatarsView, MediaPreviewConfigView, MediaPreviewsView, NotificationModeView, RpcError,
     ThreadRefView, ThreadSidebarView,
 };
+use crate::thread_sidebar_view::ThreadSidebarSignal;
 use crate::{Core, ResultExt, SignedIn};
 
 const MEDIA_PREVIEW_EVENT: &str = "m.media_preview_config";
@@ -310,7 +311,7 @@ fn remove_thread_ref(
     items.retain(|entry| entry.room_id != *room_id || entry.event_id != *event_id);
 }
 
-fn apply_thread_sidebar_flag(
+pub(crate) fn apply_thread_sidebar_flag(
     sidebar: &mut ThreadSidebarView,
     room_id: OwnedRoomId,
     event_id: OwnedEventId,
@@ -551,10 +552,8 @@ impl SignedIn {
         event_id: OwnedEventId,
         pinned: bool,
     ) -> Result<ThreadSidebarView, RpcError> {
-        self.update_thread_sidebar("set_thread_pin", |sidebar| {
-            apply_thread_sidebar_flag(sidebar, room_id, event_id, true, pinned);
-        })
-        .await
+        self.write_thread_sidebar("set_thread_pin", room_id, event_id, true, pinned)
+            .await
     }
 
     pub(crate) async fn set_thread_dismissed(
@@ -563,10 +562,34 @@ impl SignedIn {
         event_id: OwnedEventId,
         dismissed: bool,
     ) -> Result<ThreadSidebarView, RpcError> {
-        self.update_thread_sidebar("set_thread_dismissed", |sidebar| {
-            apply_thread_sidebar_flag(sidebar, room_id, event_id, false, dismissed);
-        })
-        .await
+        self.write_thread_sidebar("set_thread_dismissed", room_id, event_id, false, dismissed)
+            .await
+    }
+
+    /// The open sidebar shows the change before the write completes.
+    async fn write_thread_sidebar(
+        &self,
+        operation: &'static str,
+        room_id: OwnedRoomId,
+        event_id: OwnedEventId,
+        pin: bool,
+        enabled: bool,
+    ) -> Result<ThreadSidebarView, RpcError> {
+        self.signal_thread_sidebar(ThreadSidebarSignal::Write {
+            room_id: room_id.clone(),
+            event_id: event_id.clone(),
+            pin,
+            enabled,
+        });
+        let written = self
+            .update_thread_sidebar(operation, |sidebar| {
+                apply_thread_sidebar_flag(sidebar, room_id, event_id, pin, enabled);
+            })
+            .await;
+        self.signal_thread_sidebar(ThreadSidebarSignal::Written {
+            result: written.as_ref().ok().cloned(),
+        });
+        written
     }
 }
 

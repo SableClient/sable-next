@@ -33,6 +33,7 @@ use crate::SignedIn;
 use crate::notifications;
 use crate::search::ignored_user_ids;
 use crate::spaces::{self, SidebarSpacesEvent};
+use crate::thread_sidebar_view::ThreadSidebarSignal;
 use crate::timeline_overlay::BanRedaction;
 
 type NotificationSender = tokio::sync::mpsc::UnboundedSender<(Notification, matrix_sdk::Room)>;
@@ -212,6 +213,9 @@ impl SignedIn {
                         core.remember_account_data_type(event_type.clone()).await;
                         if crate::personas::is_persona_event(&event_type) {
                             core.core().emit(CoreEvent::PersonasChanged);
+                        }
+                        if event_type == crate::account_documents::THREAD_SIDEBAR_EVENT {
+                            core.signal_thread_sidebar(ThreadSidebarSignal::Document);
                         }
                         core.core()
                             .emit(CoreEvent::AccountDataChanged { event_type });
@@ -698,6 +702,12 @@ impl SignedIn {
                     ) else {
                         return;
                     };
+                    core.signal_thread_sidebar(ThreadSidebarSignal::Reply {
+                        room_id: room.room_id().to_owned(),
+                        root_id: root_id.clone(),
+                        sender: sender.clone(),
+                        timestamp: timestamp.0.into(),
+                    });
                     core.emit_if_current(CoreEvent::ThreadReply {
                         room_id: room.room_id().to_owned(),
                         root_id,
@@ -727,6 +737,9 @@ impl SignedIn {
                         Err(RecvError::Closed) => break,
                     };
                     for room_id in gaps {
+                        core.signal_thread_sidebar(ThreadSidebarSignal::Gap {
+                            room_id: room_id.clone(),
+                        });
                         core.emit_if_current(CoreEvent::TimelineGap { room_id });
                     }
                 }
