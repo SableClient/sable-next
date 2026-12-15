@@ -1085,7 +1085,7 @@
     line-height: var(--line-height-body);
   }
 
-  .emote .sender {
+  .emote :global(.sender) {
     font-style: normal;
   }
 
