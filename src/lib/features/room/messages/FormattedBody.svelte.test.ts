@@ -154,7 +154,7 @@ test.each([
 });
 
 test('colours a user mention with the name colour only when asked to', async () => {
-  core.userProfile.mockResolvedValue({
+  core.profile.mockReturnValue({
     user_id: '@casey:example.org',
     display_name: 'Casey',
     avatar_url: null,
@@ -172,8 +172,8 @@ test('colours a user mention with the name colour only when asked to', async () 
   });
   onTestFinished(() => {
     preferences.nameColorsEverywhere = false;
-    core.userProfile.mockReset();
-    core.userProfile.mockRejectedValue(new Error('profile unavailable'));
+    core.profile.mockReset();
+    core.profile.mockReturnValue(null);
   });
   const html = '<a href="https://matrix.to/#/@casey:example.org">@casey</a>';
   const view = render(FormattedBody, { props: { html } });
