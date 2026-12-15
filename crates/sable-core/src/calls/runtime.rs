@@ -1156,6 +1156,13 @@ async fn follow_oldest_focus(
     moved
 }
 
+pub(super) async fn confirm_own_key(state: &parking_lot::Mutex<State>, key_index: u8) {
+    let distributor = state.lock().distributor.clone();
+    if let Some(distributor) = distributor {
+        distributor.lock().await.confirm_in_use(key_index);
+    }
+}
+
 pub(super) async fn set_own_flag(
     room: &Room,
     state: &parking_lot::Mutex<State>,

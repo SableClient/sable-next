@@ -176,6 +176,7 @@ export class CallSession {
   #unsubscribeKeys: (() => void) | undefined;
   #buffer: PendingEvent[] = [];
   #pendingKeys: { key: CallEncryptionKey; backendId?: string }[] = [];
+  #pendingOwnKeyIndex: number | undefined;
   #ownKeyPending = false;
   #keysAccepted = false;
   #connected = false;
@@ -533,6 +534,7 @@ export class CallSession {
       }
       this.#connected = true;
       if (attempt !== this.#attemptGeneration) return;
+      if (this.#pendingOwnKeyIndex !== undefined) this.#confirmOwnKey(this.#pendingOwnKeyIndex);
       if (this.#latestBackends && this.#latestBackends.revision > this.#backendsRevision) {
         const snapshot = this.#latestBackends;
         this.#backendsRevision = snapshot.revision;
@@ -882,15 +884,21 @@ export class CallSession {
 
     const provider = this.#livekit?.keyProvider;
     if (provider) {
-      void provider.setKey(entry, event.own).catch((error: unknown) => {
-        this.#telemetry?.failure('call.encryption.key', error);
-      });
+      provider.setKey(entry, event.own).then(
+        () => {
+          if (event.own) this.#confirmOwnKey(event.key_index);
+        },
+        (error: unknown) => {
+          this.#telemetry?.failure('call.encryption.key', error);
+        }
+      );
       return;
     }
 
     if (!this.#keysAccepted) {
       this.#pendingKeys.push({ key: entry });
       if (event.own) {
+        this.#pendingOwnKeyIndex = event.key_index;
         this.#ownKeyPending = true;
         this.#ownKey?.resolve();
         this.#ownKey = undefined;
@@ -900,7 +908,9 @@ export class CallSession {
 
     void this.#media?.setEncryptionKey(entry, backendId).then(
       () => {
-        if (event.own) this.#markReady();
+        if (!event.own) return;
+        this.#confirmOwnKey(event.key_index);
+        this.#markReady();
       },
       (error: unknown) => {
         this.#telemetry?.failure('call.encryption.key_import', error);
@@ -908,6 +918,12 @@ export class CallSession {
         this.#ownKey = undefined;
       }
     );
+  }
+
+  #confirmOwnKey(keyIndex: number): void {
+    const session = this.#session;
+    if (session === undefined) return;
+    this.#client.rpc.calls.ownKeyInUse({ session, key_index: keyIndex }).catch(ignoreError);
   }
 
   #markReady(): void {
@@ -1025,6 +1041,7 @@ export class CallSession {
     this.#othersSharing = null;
     this.#buffer = [];
     this.#pendingKeys = [];
+    this.#pendingOwnKeyIndex = undefined;
     this.#ownKeyPending = false;
     this.#keyCount = 0;
     this.#backendsRevision = -1;

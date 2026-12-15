@@ -18,6 +18,7 @@ domain! {
     leave,
     set_screen_sharing,
     set_deafened,
+    own_key_in_use,
     decline,
 }
 
@@ -185,6 +186,21 @@ impl SessionHandler for SetDeafenedParams {
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
         session.set_call_deafened(self).await
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+pub struct OwnKeyInUseParams {
+    pub session: CallSessionId,
+    pub key_index: u8,
+}
+
+impl SessionHandler for OwnKeyInUseParams {
+    type Ok = ();
+
+    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
+        session.confirm_own_call_key(self).await
     }
 }
 

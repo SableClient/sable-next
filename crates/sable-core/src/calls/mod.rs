@@ -26,7 +26,7 @@ pub(crate) mod sticky;
 
 use crate::api::calls::DeclineParams;
 use crate::api::calls::SupportParams;
-use crate::api::calls::{SetDeafenedParams, SetScreenSharingParams};
+use crate::api::calls::{OwnKeyInUseParams, SetDeafenedParams, SetScreenSharingParams};
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
@@ -1008,6 +1008,22 @@ impl SignedIn {
             "set_call_deafened",
         )
         .await
+    }
+
+    pub(crate) async fn confirm_own_call_key(
+        &self,
+        OwnKeyInUseParams { session, key_index }: OwnKeyInUseParams,
+    ) -> Result<(), RpcError> {
+        let state = {
+            let calls = self.state().calls.lock().await;
+            calls
+                .get(&session)
+                .ok_or(RpcCode::UnknownCall)?
+                .state
+                .clone()
+        };
+        runtime::confirm_own_key(&state, key_index).await;
+        Ok(())
     }
 
     async fn set_call_flag(

@@ -18,6 +18,7 @@ pub(crate) const ROTATION_GRACE_MS: u64 = 10_000;
 pub(crate) const USE_KEY_DELAY_MS: u64 = 5_000;
 pub(crate) const RESHARE_INTERVAL_MS: u64 = 60_000;
 const KEY_ROTATION_INTERVAL_MS: u64 = 3_600_000;
+const UNCONFIRMED_KEYS: usize = 16;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(crate) struct KeyPayload {
@@ -243,6 +244,8 @@ pub(crate) struct KeyDistributor {
     member_id: String,
     identity: String,
     outbound: Option<OutboundKey>,
+    in_use: Option<OutboundKey>,
+    unconfirmed: Vec<OutboundKey>,
     last_sent_ms: u64,
     /// Paces the server query for a device that stays unknown across roster refreshes.
     device_queries: BTreeMap<OwnedUserId, u64>,
@@ -264,6 +267,8 @@ impl KeyDistributor {
             member_id,
             identity,
             outbound: None,
+            in_use: None,
+            unconfirmed: Vec::new(),
             last_sent_ms: 0,
             device_queries: BTreeMap::new(),
             wire: super::membership::RtcWire::Deployed,
@@ -277,6 +282,26 @@ impl KeyDistributor {
 
     pub(crate) fn set_identity(&mut self, identity: String) {
         self.identity = identity;
+    }
+
+    pub(crate) fn confirm_in_use(&mut self, index: u8) {
+        let Some(position) = self.unconfirmed.iter().position(|key| key.index == index) else {
+            return;
+        };
+        self.in_use = Some(self.unconfirmed.remove(position));
+        self.unconfirmed.drain(..position);
+    }
+
+    fn superseded_in_use(&self) -> Option<OutboundKey> {
+        let in_use = self.in_use.as_ref()?;
+        let outbound = self.outbound.as_ref()?;
+        (in_use.key != outbound.key).then(|| in_use.clone())
+    }
+
+    async fn share_in_use(&mut self, room: &Room, targets: &[CallMember]) {
+        if let Some(in_use) = self.superseded_in_use() {
+            self.send(room, &in_use, targets).await;
+        }
     }
 
     pub(crate) const fn set_wire(&mut self, wire: super::membership::RtcWire) {
@@ -316,6 +341,14 @@ impl KeyDistributor {
                 let reached = self.send(room, &key, &targets).await;
                 self.last_sent_ms = now_ms();
                 key.created_ts = self.last_sent_ms;
+                self.unconfirmed.push(OutboundKey {
+                    shared_with: Vec::new(),
+                    failed: Vec::new(),
+                    ..key.clone()
+                });
+                if self.unconfirmed.len() > UNCONFIRMED_KEYS {
+                    self.unconfirmed.remove(0);
+                }
 
                 let announcement = Announcement {
                     identity: self.identity.clone(),
@@ -329,6 +362,7 @@ impl KeyDistributor {
                     shared_with: reached,
                     ..key
                 });
+                self.share_in_use(room, &targets).await;
                 Rolled::Rotated {
                     announcement,
                     first,
@@ -357,6 +391,7 @@ impl KeyDistributor {
             return;
         }
         let reached = self.send(room, &key, targets).await;
+        self.share_in_use(room, targets).await;
         self.last_sent_ms = now_ms();
         if let Some(outbound) = self.outbound.as_mut() {
             let unreached = unreached(targets, &reached);
@@ -1032,6 +1067,81 @@ mod sdk_tests {
             Rolled::Rotated { .. }
         ));
         assert!(distributor.outbound.as_ref().unwrap().created_ts >= start + 250);
+    }
+
+    #[tokio::test]
+    async fn a_newcomer_also_gets_the_key_still_in_use_after_unconfirmed_rotations() {
+        let server = MatrixMockServer::new().await;
+        server.mock_crypto_endpoints_preset().await;
+        let alice = server
+            .client_builder_for_crypto_end_to_end(
+                user_id!("@alice:example.org"),
+                device_id!("ALICE"),
+            )
+            .build()
+            .await;
+        let bob = server
+            .client_builder_for_crypto_end_to_end(user_id!("@bob:example.org"), device_id!("BOB"))
+            .build()
+            .await;
+        server.mock_sync().ok_and_run(&bob, |_| {}).await;
+        let room = server
+            .sync_joined_room(&alice, room_id!("!call:example.org"))
+            .await;
+        Mock::given(method("PUT"))
+            .and(path_regex(r"/sendToDevice/m\.room\.encrypted/"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+            .expect(2)
+            .mount(server.server())
+            .await;
+
+        let me = member("@alice:example.org", "ALICE");
+        let mut distributor = KeyDistributor::new(
+            owned_room_id!("!call:example.org"),
+            owned_user_id!("@alice:example.org"),
+            "ALICE".into(),
+            me.identity.clone(),
+            me.identity.clone(),
+        );
+        let in_use = OutboundKey::generate(5, 0).unwrap();
+        let rotated = OutboundKey::generate(15, now_ms()).unwrap();
+        distributor.unconfirmed = vec![in_use.clone(), rotated.clone()];
+        distributor.confirm_in_use(5);
+        distributor.outbound = Some(OutboundKey {
+            shared_with: vec![me.clone()],
+            ..rotated
+        });
+
+        let rolled = distributor
+            .roll(&room, &[me, member("@bob:example.org", "BOB")])
+            .await;
+
+        assert!(matches!(rolled, Rolled::Shared));
+        assert_eq!(distributor.in_use, Some(in_use));
+    }
+
+    #[test]
+    fn confirming_the_newest_key_stops_sharing_older_ones() {
+        let mut distributor = KeyDistributor::new(
+            owned_room_id!("!call:example.org"),
+            owned_user_id!("@alice:example.org"),
+            "ALICE".into(),
+            "@alice:example.org:ALICE".to_owned(),
+            "@alice:example.org:ALICE".to_owned(),
+        );
+        let newest = OutboundKey::generate(7, 0).unwrap();
+        distributor.unconfirmed = vec![
+            OutboundKey::generate(5, 0).unwrap(),
+            OutboundKey::generate(6, 0).unwrap(),
+            newest.clone(),
+        ];
+        distributor.outbound = Some(newest.clone());
+
+        distributor.confirm_in_use(7);
+
+        assert_eq!(distributor.unconfirmed, Vec::new());
+        assert_eq!(distributor.in_use, Some(newest));
+        assert!(distributor.superseded_in_use().is_none());
     }
 
     #[test]

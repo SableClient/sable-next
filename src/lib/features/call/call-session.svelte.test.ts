@@ -75,6 +75,7 @@ type Harness = {
   leaveCall: ReturnType<typeof vi.fn>;
   setCallScreenSharing: ReturnType<typeof vi.fn>;
   setCallDeafened: ReturnType<typeof vi.fn>;
+  ownKeyInUse: ReturnType<typeof vi.fn>;
 };
 
 function harness(
@@ -145,6 +146,7 @@ function harness(
   const leaveCall = vi.fn(() => Promise.resolve());
   const setCallScreenSharing = vi.fn(() => Promise.resolve());
   const setCallDeafened = vi.fn(() => Promise.resolve());
+  const ownKeyInUse = vi.fn(() => Promise.resolve());
 
   const client = {
     rpc: {
@@ -153,6 +155,7 @@ function harness(
         leave: leaveCall,
         setScreenSharing: setCallScreenSharing,
         setDeafened: setCallDeafened,
+        ownKeyInUse,
       },
     },
     subscribeEvents: (listener: (event: CoreEvent) => void) => {
@@ -179,14 +182,15 @@ function harness(
     leaveCall,
     setCallScreenSharing,
     setCallDeafened,
+    ownKeyInUse,
   };
 }
 
-const ownKey = (session = 7): CoreEvent => ({
+const ownKey = (session = 7, keyIndex = 0): CoreEvent => ({
   type: 'call_encryption_key',
   session,
   identity: '@kris:example.org:LAPTOP',
-  key_index: 0,
+  key_index: keyIndex,
   key: 'AAAAAAAAAAAAAAAAAAAAAA==',
   own: true,
   backend_id: null,
@@ -511,6 +515,28 @@ test('an encrypted call holds until its own key arrives', async () => {
   expect(session.lifecycle).toBe('active');
 });
 
+test('the core is told which of its own keys the media is encrypted with', async () => {
+  const { client, transport, emit, ownKeyInUse } = harness({ encryptMedia: true });
+  const session = new CallSession(client, {
+    createTransport: () => transport,
+    e2eeSupported: () => true,
+  });
+
+  const joining = session.join('!room:example.org', { microphone: true, camera: false });
+  await vi.waitFor(() => {
+    expect(session.lifecycle).toBe('joining');
+  });
+  emit(ownKey());
+  await joining;
+
+  expect(ownKeyInUse).toHaveBeenCalledWith({ session: 7, key_index: 0 });
+
+  emit(ownKey(7, 1));
+  await vi.waitFor(() => {
+    expect(ownKeyInUse).toHaveBeenLastCalledWith({ session: 7, key_index: 1 });
+  });
+});
+
 test('a key emitted during the join is not lost', async () => {
   const listeners = new Set<(event: CoreEvent) => void>();
   const transport = harness({ encryptMedia: true }).transport;
@@ -538,6 +564,7 @@ test('a key emitted during the join is not lost', async () => {
           });
         }),
         leave: vi.fn(() => Promise.resolve()),
+        ownKeyInUse: vi.fn(() => Promise.resolve()),
       },
     },
     subscribeEvents: (listener: (event: CoreEvent) => void) => {
@@ -673,6 +700,7 @@ test('a key arriving while the transport is still being built is not lost', asyn
           })
         ),
         leave: vi.fn(() => Promise.resolve()),
+        ownKeyInUse: vi.fn(() => Promise.resolve()),
       },
     },
     subscribeEvents: (listener: (event: CoreEvent) => void) => {
@@ -762,6 +790,7 @@ function livekitHarness() {
           })
         ),
         leave: vi.fn(() => Promise.resolve()),
+        ownKeyInUse: vi.fn(() => Promise.resolve()),
       },
     },
     subscribeEvents: (listener: (event: CoreEvent) => void) => {
