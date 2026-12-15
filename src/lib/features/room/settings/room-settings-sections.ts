@@ -65,5 +65,3 @@ export function roomSettingsSections(
       (!section.moderationOnly || moderation)
   );
 }
-
-export const DEFAULT_ROOM_SETTINGS_SECTION: RoomSettingsSectionId = 'general';

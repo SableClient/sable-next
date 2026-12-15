@@ -534,12 +534,6 @@ function settingChanged(): void {
   settingChangeTimer = setTimeout(systemTimeFormatChanged, 500);
 }
 
-ipcMain.handle('sable-gpu-video-status', (event) => {
-  if (!isAppFrame(event.senderFrame)) return null;
-  const status = app.getGPUFeatureStatus();
-  return { encode: status.video_encode, decode: status.video_decode };
-});
-
 ipcMain.handle('sable-call-shortcuts', (event, bindings: unknown) => {
   if (
     !isAppFrame(event.senderFrame) ||

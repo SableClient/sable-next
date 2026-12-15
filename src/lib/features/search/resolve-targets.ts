@@ -21,15 +21,3 @@ export function searchRooms(rooms: readonly RoomListItemView[]): SearchRoom[] {
     space_children: room.space_children,
   }));
 }
-
-export function parentSpaceOf(
-  rooms: readonly RoomListItemView[],
-  roomId: string
-): string | undefined {
-  return rooms.find(
-    (room) =>
-      room.room_kind === 'space' &&
-      room.state === 'joined' &&
-      room.space_children.some((child) => child.room_id === roomId)
-  )?.room_id;
-}

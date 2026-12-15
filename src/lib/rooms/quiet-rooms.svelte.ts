@@ -25,10 +25,6 @@ export function shownRooms(): string[] {
   return [...shown];
 }
 
-export function quietTargets(): ReadonlySet<string> {
-  return quiet;
-}
-
 export function adoptQuietRooms(roomIds: string[]): void {
   quiet.clear();
   for (const roomId of roomIds) quiet.add(roomId);

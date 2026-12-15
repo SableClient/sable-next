@@ -39,7 +39,6 @@ export interface ElectronBridge {
   requestAttention(): void;
   clearWebCaches(): Promise<void>;
   dataDir(): Promise<string | null>;
-  gpuVideoStatus(): Promise<{ encode: string; decode: string } | null>;
   systemTimeFormat(): Promise<NativeTimeFormat>;
   onSystemTimeFormatChanged(callback: () => void): () => void;
   applyWindowSettings(settings: DesktopWindowSettings): Promise<DesktopWindowState | null>;
