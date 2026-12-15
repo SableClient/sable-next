@@ -559,6 +559,7 @@ struct TimelineWorker {
 impl TimelineWorker {
     async fn run(mut self, stream: impl Stream<Item = Vec<VectorDiff<Arc<TimelineItem>>>>) {
         pin_mut!(stream);
+        let mut highlights = view::KnownHighlights::default();
         loop {
             let wake = {
                 let update = next_queue_update(&mut self.queue_updates);
@@ -569,7 +570,7 @@ impl TimelineWorker {
                 }
             };
             match wake {
-                Wake::Diffs(Some(diffs)) => self.on_diffs(diffs).await,
+                Wake::Diffs(Some(diffs)) => self.on_diffs(diffs, &mut highlights).await,
                 Wake::Diffs(None) => break,
                 Wake::Queue(Ok(update)) => self.on_queue_update(&update).await,
                 Wake::Queue(Err(RecvError::Lagged(_))) => self.resync_queue().await,
@@ -640,7 +641,11 @@ impl TimelineWorker {
         }
     }
 
-    async fn on_diffs(&mut self, diffs: Vec<VectorDiff<Arc<TimelineItem>>>) {
+    async fn on_diffs(
+        &mut self,
+        diffs: Vec<VectorDiff<Arc<TimelineItem>>>,
+        highlights: &mut view::KnownHighlights,
+    ) {
         let mut lagged = false;
         if let Some(updates) = self.queue_updates.as_mut() {
             loop {
@@ -657,8 +662,7 @@ impl TimelineWorker {
         if lagged {
             self.resync_queue().await;
         }
-        let push = self.room.push_context().await.ok().flatten();
-        let highlights = view::Highlights::for_diffs(push.as_ref(), &diffs).await;
+        let highlights = highlights.for_diffs(&self.room, &diffs).await;
         let diffs: Vec<_> = diffs
             .into_iter()
             .map(|diff| {

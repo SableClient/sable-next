@@ -20,7 +20,9 @@ pub use directory::{public_room, room_preview_from_stripped_state, room_preview_
 pub(crate) use item::forged_state;
 pub(crate) use item::forged_state_event;
 pub(crate) use item::standalone_item;
-pub use item::{Highlights, LocalContent, aggregation_item, latest_edit_id, timeline_item};
+pub use item::{
+    Highlights, KnownHighlights, LocalContent, aggregation_item, latest_edit_id, timeline_item,
+};
 pub use member::{member_event_view, member_view, room_permissions, room_power_levels};
 #[cfg(not(target_family = "wasm"))]
 pub(crate) use room::room_avatar_url;
