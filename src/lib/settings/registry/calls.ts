@@ -237,7 +237,6 @@ export const callsCategory: SettingsCategory = {
       type: 'select',
       options: [
         { value: 'auto', label: 'settings.callModeAuto' },
-        { value: 'legacy', label: 'settings.callModeLegacy' },
         { value: 'compatibility', label: 'settings.callModeCompatibility' },
         { value: 'matrix_2', label: 'settings.callModeMatrix2' },
       ],

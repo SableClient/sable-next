@@ -1446,7 +1446,6 @@
     "alwaysShowCallButton": "Показване на бутона за обаждане в стаи с повече от 10 членове",
     "callScreenPreview": "Показване на споделен екран извън обаждането",
     "callModeHint": "С какъв MatrixRTC формат на членство да се присъединява към обаждания. „Автоматично“ следва хората, които вече са в обаждането.",
-    "callModeLegacy": "Остарял",
     "callCompatTransportEndpoint": "Крайна точка",
     "callCompatFailed": "Възможностите на homeserver-а не можаха да бъдат прочетени",
     "incomingCallSound": "Звук за входящо обаждане в приложението",
@@ -3003,13 +3002,11 @@
     "debugBackends": "Бекенди",
     "debugEncrypted": "Криптирано",
     "debugModes": {
-      "legacy": "Остарял (най-стар член)",
       "compatibility": "Съвместимост (multi-SFU)"
     },
     "debugReasons": {
       "requested": "Заявено в настройките",
       "sticky_only": "Могат да се изпращат само sticky събития",
-      "legacy_peer": "В обаждането има участник с остаряла версия",
       "sticky_peer": "В обаждането има участник с Matrix 2.0",
       "fresh": "Ново обаждане"
     },

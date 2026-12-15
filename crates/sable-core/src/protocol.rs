@@ -903,7 +903,6 @@ pub struct CallMemberView {
 #[cfg_attr(feature = "typegen", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum CallMode {
-    Legacy,
     Compatibility,
     #[serde(rename = "matrix_2")]
     Matrix2,
@@ -915,7 +914,6 @@ pub enum CallMode {
 pub enum CallModeReason {
     Requested,
     StickyOnly,
-    LegacyPeer,
     StickyPeer,
     Fresh,
 }

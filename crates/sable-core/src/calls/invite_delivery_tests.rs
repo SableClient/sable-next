@@ -221,10 +221,10 @@ async fn draft_invitations_are_sent_sticky_in_both_wire_formats() {
 }
 
 #[tokio::test]
-async fn legacy_calls_keep_the_deployed_fallback_without_sticky_support() {
+async fn compatibility_calls_announce_without_sticky_support() {
     let (server, core, room, mut own) = setup(RtcWire::Deployed, false, false).await;
     let session = core.signed_in().unwrap();
-    own.mode = CallMode::Legacy;
+    own.mode = CallMode::Compatibility;
     session
         .announce_call(&room, event_id!("$membership"), &own)
         .await;
@@ -241,21 +241,6 @@ async fn legacy_calls_keep_the_deployed_fallback_without_sticky_support() {
     assert!(content.get("slot_id").is_none());
     assert_eq!(content["notification_type"], "notification");
     assert_eq!(content["m.mentions"], json!({"room":true}));
-    assert_eq!(content["m.relates_to"]["event_id"], "$membership");
-}
-
-#[tokio::test]
-async fn compatibility_calls_announce_without_sticky_support() {
-    let (server, core, room, mut own) = setup(RtcWire::Deployed, false, false).await;
-    let session = core.signed_in().unwrap();
-    own.mode = CallMode::Compatibility;
-    session
-        .announce_call(&room, event_id!("$membership"), &own)
-        .await;
-    let requests = sends(&server).await;
-    assert_eq!(requests.len(), 1);
-    let content: Value = serde_json::from_slice(&requests[0].body).unwrap();
-    assert!(content.get("slot_id").is_none());
     assert_eq!(content["m.relates_to"]["event_id"], "$membership");
 }
 

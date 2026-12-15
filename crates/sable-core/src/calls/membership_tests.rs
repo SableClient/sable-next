@@ -35,7 +35,7 @@ fn member(device: &str, created_ts: u64, foci: &[&str]) -> CallMember {
         device_id: Some(device.into()),
         member_id: None,
         identity: format!("@kris:localhost:{device}"),
-        mode: CallMode::Legacy,
+        mode: CallMode::Compatibility,
         created_ts,
         joined_ts: created_ts,
         expires_at_ms: None,
@@ -548,7 +548,7 @@ async fn state_memberships_survive_the_sdk_store_for_both_focus_modes() {
     let members = super::active_members(&room).await;
     assert_eq!(members.len(), 2);
     for (device, mode) in [
-        ("LEGACY", CallMode::Legacy),
+        ("LEGACY", CallMode::Compatibility),
         ("COMPAT", CallMode::Compatibility),
     ] {
         let member = members

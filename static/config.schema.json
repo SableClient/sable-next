@@ -1602,7 +1602,6 @@
           "title": "Call mode",
           "enum": [
             "auto",
-            "legacy",
             "compatibility",
             "matrix_2"
           ],
@@ -3342,7 +3341,6 @@
           "title": "Call mode",
           "enum": [
             "auto",
-            "legacy",
             "compatibility",
             "matrix_2"
           ],

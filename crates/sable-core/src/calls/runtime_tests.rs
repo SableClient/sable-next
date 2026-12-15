@@ -247,43 +247,18 @@ async fn joining_an_unsupported_slot_does_not_publish_membership() {
 }
 
 #[test]
-fn legacy_mode_uses_the_oldest_state_membership_focus() {
+fn every_member_publishes_on_its_own_focus() {
     let oldest = member(CallMode::Compatibility, 1, &["https://old.example.org"]);
-    let later = member(CallMode::Legacy, 2, &["https://later.example.org"]);
-    let compatibility = member(CallMode::Compatibility, 3, &["https://remote.example.org"]);
-    let members = vec![later.clone(), compatibility.clone(), oldest];
+    let later = member(CallMode::Compatibility, 2, &["https://later.example.org"]);
+    let unfocused = member(CallMode::Compatibility, 3, &[]);
 
-    assert_eq!(
-        member_service(&later, &members),
-        Some("https://old.example.org")
-    );
-    assert_eq!(
-        member_service(&compatibility, &members),
-        Some("https://remote.example.org")
-    );
-}
-
-#[test]
-fn legacy_mode_skips_an_oldest_member_that_advertises_no_focus() {
-    let mut oldest = member(CallMode::Legacy, 1, &[]);
-    oldest.device_id = Some(device_id!("PEER").to_owned());
-    let own = member(CallMode::Legacy, 2, &["https://own.example.org"]);
-    let members = vec![own.clone(), oldest.clone()];
-
-    assert_eq!(
-        member_service(&oldest, &members),
-        Some("https://own.example.org")
-    );
-    assert_eq!(
-        member_service(&own, &members),
-        Some("https://own.example.org")
-    );
-    assert_eq!(member_service(&oldest, &[oldest.clone()]), None);
+    assert_eq!(member_service(&oldest), Some("https://old.example.org"));
+    assert_eq!(member_service(&later), Some("https://later.example.org"));
+    assert_eq!(member_service(&unfocused), None);
 }
 
 #[test]
 fn call_modes_serialize_to_the_protocol_values() {
-    assert_eq!(serde_json::to_value(CallMode::Legacy).unwrap(), "legacy");
     assert_eq!(
         serde_json::to_value(CallMode::Compatibility).unwrap(),
         "compatibility"
@@ -424,7 +399,7 @@ async fn pending_key_with_a_custom_membership_id_is_emitted() {
 }
 
 #[tokio::test]
-async fn an_element_call_peers_key_is_emitted_on_the_oldest_members_focus() {
+async fn an_oldest_membership_peers_key_is_emitted_on_its_own_focus() {
     use matrix_sdk::ruma::{events::AnySyncStateEvent, serde::Raw};
     use matrix_sdk_test::JoinedRoomBuilder;
     use serde_json::json;
@@ -500,7 +475,6 @@ async fn an_element_call_peers_key_is_emitted_on_the_oldest_members_focus() {
         slot_closed: false,
         slot_closed_midcall: false,
         slot_checked_ms: 0,
-        publisher_attempt_ms: 0,
     };
 
     super::emit_pending(&core, CallSessionId(1), &room_id, &mut state);
@@ -660,7 +634,6 @@ async fn refresh_fixture(
             slot_closed: false,
             slot_closed_midcall: false,
             slot_checked_ms: 0,
-            publisher_attempt_ms: 0,
         }),
     )
 }
@@ -949,7 +922,7 @@ async fn a_screen_share_update_after_hangup_does_not_republish_the_membership() 
         .mount(server.server())
         .await;
     let state = parking_lot::Mutex::new(State::new(
-        member(CallMode::Legacy, 1, &["https://focus.example.org"]),
+        member(CallMode::Compatibility, 1, &["https://focus.example.org"]),
         Vec::new(),
         super::StickyMemberships::default(),
         &room.room_id().to_owned(),
@@ -967,7 +940,7 @@ async fn a_screen_share_update_after_hangup_does_not_republish_the_membership() 
         .unwrap();
 }
 
-async fn legacy_move_fixture(
+async fn focus_fixture(
     can_publish: bool,
 ) -> (
     MatrixMockServer,
@@ -1004,7 +977,7 @@ async fn legacy_move_fixture(
         .mount(server.server())
         .await;
 
-    let mut own = member(CallMode::Legacy, 5, &["https://old.example.org"]);
+    let mut own = member(CallMode::Compatibility, 5, &["https://old.example.org"]);
     own.user_id = client.user_id().unwrap().to_owned();
     own.device_id = Some(client.device_id().unwrap().to_owned());
     own.identity = format!("{}:{}", own.user_id, own.own_device_id());
@@ -1030,7 +1003,7 @@ async fn legacy_move_fixture(
     let oldest = CallMember {
         user_id: owned_user_id!("@oldest:example.org"),
         identity: "@oldest:example.org:DEVICE".to_owned(),
-        ..member(CallMode::Legacy, 1, &[&sfu.uri()])
+        ..member(CallMode::Compatibility, 1, &[&sfu.uri()])
     };
     let state = parking_lot::Mutex::new(State::new(
         own.clone(),
@@ -1049,7 +1022,7 @@ async fn rejoining_a_call_resumes_sync_after_a_background_leave() {
     use matrix_sdk_ui::sync_service::State as SyncState;
     use std::time::Duration;
 
-    let (server, sfu, room, _, _, _) = legacy_move_fixture(true).await;
+    let (server, sfu, room, _, _, _) = focus_fixture(true).await;
     server
         .mock_sliding_sync()
         .with_delay(Duration::from_secs(1))
@@ -1081,7 +1054,7 @@ async fn rejoining_a_call_resumes_sync_after_a_background_leave() {
         .join_call(
             room.room_id().to_owned(),
             Some(sfu.uri()),
-            Some(CallMode::Legacy),
+            Some(CallMode::Compatibility),
             None,
         )
         .await
@@ -1097,7 +1070,7 @@ async fn rejoining_a_call_resumes_sync_after_a_background_leave() {
         .join_call(
             room.room_id().to_owned(),
             Some(sfu.uri()),
-            Some(CallMode::Legacy),
+            Some(CallMode::Compatibility),
             None,
         )
         .await
@@ -1128,7 +1101,7 @@ async fn join_on_an_sfu_url_only_homeserver(
     use wiremock::matchers::{body_partial_json, method, path, path_regex};
     use wiremock::{Mock, ResponseTemplate};
 
-    let (server, _sfu, room, _, _, _) = legacy_move_fixture(true).await;
+    let (server, _sfu, room, _, _, _) = focus_fixture(true).await;
     server
         .mock_sliding_sync()
         .with_delay(Duration::from_secs(1))
@@ -1218,43 +1191,12 @@ async fn an_sfu_token_for_another_identity_aborts_the_join() {
 }
 
 #[tokio::test]
-async fn a_legacy_publisher_follows_the_oldest_members_focus() {
-    let (_homeserver, sfu, room, own, oldest, state) = legacy_move_fixture(true).await;
-
-    let moved =
-        super::follow_oldest_focus(&room, &state, own.clone(), &[oldest, own.clone()]).await;
-
-    assert_eq!(moved.foci, vec![sfu.uri()]);
-    let state = state.lock();
-    assert_eq!(state.own.foci, vec![sfu.uri()]);
-    let backend = &state.backends[&backend_id(&room.room_id().to_owned(), &sfu.uri())];
-    assert_eq!(backend.url, "wss://oldest.example.org");
-    assert_eq!(backend.identity, own.identity);
-}
-
-#[tokio::test]
-async fn a_legacy_publisher_stays_put_when_the_oldest_focus_will_not_let_it_publish() {
-    let (_homeserver, _sfu, room, own, oldest, state) = legacy_move_fixture(false).await;
-
-    let kept = super::follow_oldest_focus(&room, &state, own.clone(), &[oldest, own.clone()]).await;
-
-    assert_eq!(kept.foci, own.foci);
-    let state = state.lock();
-    assert_eq!(state.own.foci, own.foci);
-    assert!(state.backends.is_empty());
-}
-
-#[tokio::test]
 async fn a_publisher_refused_on_the_calls_focus_moves_to_its_own_in_every_mode() {
     use wiremock::matchers::{method, path, path_regex};
     use wiremock::{Mock, ResponseTemplate};
 
-    for (mode, moved_mode) in [
-        (CallMode::Legacy, CallMode::Compatibility),
-        (CallMode::Compatibility, CallMode::Compatibility),
-        (CallMode::Matrix2, CallMode::Matrix2),
-    ] {
-        let (homeserver, sfu, room, mut own, _oldest, _state) = legacy_move_fixture(true).await;
+    for mode in [CallMode::Compatibility, CallMode::Matrix2] {
+        let (homeserver, sfu, room, mut own, _oldest, _state) = focus_fixture(true).await;
         own.mode = mode;
         let claims = serde_json::json!({
             "sub": own.identity, "video": {"room": "r", "canPublish": true},
@@ -1285,7 +1227,7 @@ async fn a_publisher_refused_on_the_calls_focus_moves_to_its_own_in_every_mode()
                 .await
                 .unwrap_or_else(|| panic!("{mode:?} did not move"));
 
-        assert_eq!(moved.mode, moved_mode, "{mode:?}");
+        assert_eq!(moved.mode, mode, "{mode:?}");
         assert_eq!(moved.foci, vec![sfu.uri()], "{mode:?}");
         assert!(provision.can_publish, "{mode:?}");
         assert_eq!(provision.identity, own.identity, "{mode:?}");
@@ -1294,8 +1236,8 @@ async fn a_publisher_refused_on_the_calls_focus_moves_to_its_own_in_every_mode()
 
 #[tokio::test]
 async fn an_unusable_focus_is_not_advertised() {
-    for mode in [CallMode::Legacy, CallMode::Compatibility, CallMode::Matrix2] {
-        let (homeserver, sfu, room, mut own, _oldest, _state) = legacy_move_fixture(false).await;
+    for mode in [CallMode::Compatibility, CallMode::Matrix2] {
+        let (homeserver, sfu, room, mut own, _oldest, _state) = focus_fixture(false).await;
         own.mode = mode;
         let session = crate::test_support::session_for(&homeserver, room.client()).await;
 
@@ -1321,7 +1263,7 @@ async fn a_stable_focus_token_is_requested_from_the_homeserver() {
     use wiremock::matchers::{body_partial_json, method, path};
     use wiremock::{Mock, ResponseTemplate};
 
-    let (homeserver, _sfu, room, _own, _oldest, _state) = legacy_move_fixture(true).await;
+    let (homeserver, _sfu, room, _own, _oldest, _state) = focus_fixture(true).await;
     let claims = serde_json::json!({"sub":"participant", "video":{"room":"room"}});
     let jwt = format!(
         "x.{}.x",
@@ -1353,11 +1295,11 @@ async fn a_stable_focus_token_is_requested_from_the_homeserver() {
 }
 
 #[tokio::test]
-async fn a_legacy_call_subscribes_to_another_focus_under_its_publishing_identity() {
+async fn a_state_event_call_subscribes_to_another_focus_under_its_publishing_identity() {
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
-    let (_homeserver, _sfu, room, own, _oldest, _state) = legacy_move_fixture(true).await;
+    let (_homeserver, _sfu, room, own, _oldest, _state) = focus_fixture(true).await;
     let jwt = |sub: &str| {
         let claims = serde_json::json!({"sub": sub, "video": {"room": "r"}});
         format!(
@@ -1400,7 +1342,7 @@ async fn a_remote_focus_cannot_change_the_participant_identity() {
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
-    let (_homeserver, _sfu, room, own, _oldest, state) = legacy_move_fixture(true).await;
+    let (_homeserver, _sfu, room, own, _oldest, state) = focus_fixture(true).await;
     let claims = serde_json::json!({"sub": "different", "video": {"room": "r"}});
     let jwt = format!(
         "x.{}.x",
@@ -1434,7 +1376,7 @@ async fn a_matrix2_token_comes_from_the_endpoint_that_grants_the_members_identit
     use wiremock::{Mock, ResponseTemplate};
 
     for (older, endpoint) in [(false, "/sfu/get"), (true, "/get_token")] {
-        let (_homeserver, _sfu, room, mut own, _oldest, _state) = legacy_move_fixture(true).await;
+        let (_homeserver, _sfu, room, mut own, _oldest, _state) = focus_fixture(true).await;
         own.mode = CallMode::Matrix2;
         own.member_id = Some("member".to_owned());
         if older {
@@ -1460,26 +1402,12 @@ async fn a_matrix2_token_comes_from_the_endpoint_that_grants_the_members_identit
     }
 }
 
-#[test]
-fn legacy_mode_follows_only_jwt_services() {
-    let first = member(CallMode::Legacy, 1, &["wss://sfu.example.org"]);
-    let second = member(CallMode::Legacy, 2, &["wss://other.example.org"]);
-    let third = member(CallMode::Legacy, 3, &["https://focus.example.org"]);
-    let members = [first, second, third];
-    for member in &members {
-        assert_eq!(
-            member_service(member, &members),
-            member.foci.first().map(String::as_str)
-        );
-    }
-}
-
 #[tokio::test]
 async fn an_sfu_focus_token_comes_from_the_homeserver_and_a_shared_room_is_not_joined_twice() {
     use wiremock::matchers::{body_partial_json, method, path};
     use wiremock::{Mock, ResponseTemplate};
 
-    let (homeserver, _sfu, room, mut own, _oldest, state) = legacy_move_fixture(true).await;
+    let (homeserver, _sfu, room, mut own, _oldest, state) = focus_fixture(true).await;
     own.mode = CallMode::Compatibility;
     let member_id = own.member_id.clone().unwrap();
     let hashed = super::membership::stable_identity(&own.user_id, &member_id);
@@ -1528,7 +1456,7 @@ async fn an_sfu_focus_token_comes_from_the_homeserver_and_a_shared_room_is_not_j
 
 #[tokio::test]
 async fn a_member_cannot_redirect_the_token_request_for_another_members_sfu() {
-    let (_homeserver, _sfu, room, own, _oldest, _state) = legacy_move_fixture(true).await;
+    let (_homeserver, _sfu, room, own, _oldest, _state) = focus_fixture(true).await;
     let url = "wss://sfu.remote.example";
     let on_server = |user: ruma::OwnedUserId, server: ruma::OwnedServerName| CallMember {
         user_id: user,
@@ -1562,7 +1490,7 @@ async fn a_focus_cannot_capture_another_members_backend() {
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, ResponseTemplate};
 
-    let (_homeserver, _sfu, room, own, _oldest, state) = legacy_move_fixture(true).await;
+    let (_homeserver, _sfu, room, own, _oldest, state) = focus_fixture(true).await;
     let jwt = token(&own.identity, "r");
     let focus = wiremock::MockServer::start().await;
     Mock::given(method("POST"))
@@ -1607,7 +1535,7 @@ async fn a_remote_sfu_is_joined_once_for_its_homeservers_url_and_service_members
         (true, "@service:stranger.example", 2),
         (false, "@service:stranger.example", 2),
     ] {
-        let (homeserver, _sfu, room, mut own, _oldest, state) = legacy_move_fixture(true).await;
+        let (homeserver, _sfu, room, mut own, _oldest, state) = focus_fixture(true).await;
         own.mode = CallMode::Compatibility;
         let url = "wss://sfu.remote.example";
         let hashed =
@@ -1669,7 +1597,7 @@ async fn a_publisher_refused_on_the_calls_focus_moves_to_its_homeservers_sfu_url
     use wiremock::matchers::{method, path, path_regex};
     use wiremock::{Mock, ResponseTemplate};
 
-    let (homeserver, refusing, room, mut own, _oldest, _state) = legacy_move_fixture(false).await;
+    let (homeserver, refusing, room, mut own, _oldest, _state) = focus_fixture(false).await;
     own.mode = CallMode::Compatibility;
     own.foci = vec![refusing.uri()];
     let hashed =

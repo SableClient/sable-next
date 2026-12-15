@@ -1558,7 +1558,7 @@ mod tests {
                 device_id: Some("LAPTOP".into()),
                 member_id: None,
                 identity: "@kris:localhost:LAPTOP".to_owned(),
-                mode: crate::protocol::CallMode::Legacy,
+                mode: crate::protocol::CallMode::Compatibility,
                 created_ts: 0,
                 joined_ts: 0,
                 expires_at_ms: None,

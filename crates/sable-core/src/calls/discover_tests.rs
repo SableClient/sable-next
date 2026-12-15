@@ -117,7 +117,7 @@ const PEERS: [(u64, &str); 2] = [
 
 #[tokio::test]
 async fn joining_an_existing_call_uses_the_oldest_focus_in_every_mode() {
-    for mode in [CallMode::Legacy, CallMode::Compatibility, CallMode::Matrix2] {
+    for mode in [CallMode::Compatibility, CallMode::Matrix2] {
         let discovered =
             discover_with_peers(mode, &PEERS, false, Some("https://own.example.org")).await;
         assert_eq!(
@@ -130,7 +130,7 @@ async fn joining_an_existing_call_uses_the_oldest_focus_in_every_mode() {
 
 #[tokio::test]
 async fn joining_a_call_without_a_focus_uses_the_configured_fallback() {
-    for mode in [CallMode::Legacy, CallMode::Compatibility, CallMode::Matrix2] {
+    for mode in [CallMode::Compatibility, CallMode::Matrix2] {
         let discovered =
             discover_with_peers(mode, &[], false, Some("https://own.example.org")).await;
         assert_eq!(discovered.own.foci, vec!["https://own.example.org"]);
@@ -281,10 +281,10 @@ async fn a_requested_matrix2_join_does_not_need_the_sticky_sync() {
 }
 
 #[test]
-fn mode_selection_preserves_legacy_and_selects_sticky_only_when_available() {
+fn mode_selection_joins_state_event_peers_and_selects_sticky_only_when_available() {
     assert!(matches!(
-        select_mode(None, &[member(CallMode::Legacy, 1, &[])], true),
-        Ok(CallMode::Legacy)
+        select_mode(None, &[member(CallMode::Compatibility, 1, &[])], true),
+        Ok(CallMode::Compatibility)
     ));
     assert!(matches!(
         select_mode(Some(CallMode::Matrix2), &[], false),
@@ -301,15 +301,15 @@ fn mode_selection_preserves_legacy_and_selects_sticky_only_when_available() {
 
 #[test]
 fn mode_reason_names_what_pinned_the_mode() {
-    use crate::protocol::CallModeReason::{Fresh, LegacyPeer, Requested, StickyOnly, StickyPeer};
-    let legacy = [member(CallMode::Legacy, 1, &[])];
+    use crate::protocol::CallModeReason::{Fresh, Requested, StickyOnly, StickyPeer};
+    let compatibility = [member(CallMode::Compatibility, 1, &[])];
     let sticky = [member(CallMode::Matrix2, 1, &[])];
     assert_eq!(mode_reason(None, true, &[], true), StickyOnly);
     assert_eq!(
-        mode_reason(Some(CallMode::Legacy), false, &legacy, true),
+        mode_reason(Some(CallMode::Compatibility), false, &compatibility, true),
         Requested
     );
-    assert_eq!(mode_reason(None, false, &legacy, true), LegacyPeer);
+    assert_eq!(mode_reason(None, false, &compatibility, true), Fresh);
     assert_eq!(mode_reason(None, false, &sticky, true), StickyPeer);
     assert_eq!(mode_reason(None, false, &sticky, false), Fresh);
     assert_eq!(mode_reason(None, false, &[], true), Fresh);

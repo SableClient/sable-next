@@ -98,7 +98,7 @@ export function migrateSettings(
   return fillReplacedSettings(next);
 }
 
-/** Keys older builds wrote that this one drops or only reads (`forceLegacyCalls`, via `sanitize`). */
+/** Keys older builds wrote that this one drops. */
 export const RETIRED_SETTINGS: ReadonlySet<string> = new Set([
   ...MIGRATIONS.flatMap((migration) => migration.retires),
   'forceLegacyCalls',

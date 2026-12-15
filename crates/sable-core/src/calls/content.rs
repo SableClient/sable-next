@@ -121,9 +121,7 @@ pub(super) fn content_at(
             CallIntent::Video => RumaCallIntent::Video,
         });
         let mut focus_active = ActiveLivekitFocus::new();
-        if own.mode == CallMode::Compatibility {
-            focus_active.focus_selection = FocusSelection::from("multi_sfu");
-        }
+        focus_active.focus_selection = FocusSelection::from("multi_sfu");
         MembershipContent::Legacy(LegacyOut {
             session: CallMemberEventContent::new(
                 Application::Call(application),

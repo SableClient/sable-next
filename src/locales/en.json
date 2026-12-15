@@ -2962,7 +2962,6 @@
     "callMode": "Call mode",
     "callModeHint": "Which MatrixRTC membership format to join calls with. Auto follows the people already in the call.",
     "callModeAuto": "Auto",
-    "callModeLegacy": "Legacy",
     "callModeCompatibility": "Compatibility",
     "callModeMatrix2": "Matrix 2.0",
     "callCompatSticky": "Sticky events (MSC4354)",
@@ -4337,14 +4336,12 @@
     "debugBackends": "Backends",
     "debugEncrypted": "Encrypted",
     "debugModes": {
-      "legacy": "Legacy (oldest member)",
       "compatibility": "Compatibility (multi-SFU)",
       "matrix_2": "Matrix 2.0 (MSC4354 sticky)"
     },
     "debugReasons": {
       "requested": "Requested in settings",
       "sticky_only": "Only sticky events can be sent",
-      "legacy_peer": "A legacy peer is in the call",
       "sticky_peer": "A Matrix 2.0 peer is in the call",
       "fresh": "New call"
     },

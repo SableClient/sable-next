@@ -134,7 +134,7 @@ function harness(
       jwt: 'jwt',
       identity: '@kris:example.org:LAPTOP',
       encrypt_media: options.encryptMedia ?? false,
-      mode: 'legacy',
+      mode: 'compatibility',
       mode_reason: 'fresh',
       sticky_available: false,
       peer_modes: [],
