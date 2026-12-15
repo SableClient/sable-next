@@ -779,9 +779,7 @@ export class ComposerEditor {
     chainCommands(openFence, openHorizontalRule, closeFence)(state, dispatch, view);
 
   private shiftEnter: Command = (state, dispatch, view) =>
-    !this.options.multiline && this.insertsNewline()
-      ? this.submit()
-      : this.blockBreak(state, dispatch, view) || softBreak(state, dispatch, view);
+    this.blockBreak(state, dispatch, view) || softBreak(state, dispatch, view);
 
   private enter: Command = (state, dispatch, view) => {
     const iosEnter = this.iosEnter;

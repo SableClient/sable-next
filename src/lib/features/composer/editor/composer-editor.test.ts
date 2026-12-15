@@ -625,7 +625,7 @@ describe('Android enter', () => {
     expect(editor.doc()?.firstChild?.lastChild?.type.name).toBe('hard_break');
   });
 
-  test('submits on insertLineBreak when Enter makes newlines', () => {
+  test('breaks the line on insertLineBreak when Enter makes newlines too', () => {
     setUserAgent(androidUserAgent);
     preferences.enterForNewline = 'newline';
     const submit = vi.fn();
@@ -634,9 +634,9 @@ describe('Android enter', () => {
 
     const event = beforeInput(surface(), 'insertLineBreak');
 
-    expect(submit).toHaveBeenCalledTimes(1);
+    expect(submit).not.toHaveBeenCalled();
     expect(event.defaultPrevented).toBe(true);
-    expect(editor.doc()?.textContent).toBe('hi');
+    expect(editor.doc()?.firstChild?.lastChild?.type.name).toBe('hard_break');
   });
 
   test('leaves the paragraph to ProseMirror off Android', () => {
@@ -1209,6 +1209,21 @@ test('newline breaks the line without submitting', () => {
   expect(submit).not.toHaveBeenCalled();
   expect(editor.doc()?.firstChild?.lastChild?.type.name).toBe('hard_break');
 });
+
+test.each(['send', 'newline'] as const)(
+  'shift+enter breaks the line when enter is set to %s',
+  (setting) => {
+    preferences.enterForNewline = setting;
+    const submit = vi.fn();
+    const editor = openWith({ onSubmit: submit });
+    editor.setText('hi');
+
+    press(editor, 'Enter', true);
+
+    expect(submit).not.toHaveBeenCalled();
+    expect(editor.doc()?.firstChild?.lastChild?.type.name).toBe('hard_break');
+  }
+);
 
 test('the enter key hint follows the preference', () => {
   const editor = open();

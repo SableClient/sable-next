@@ -63,7 +63,7 @@ test.each([
   ['sends', false, false, 1, 'paragraph("hi")'],
   ['breaks the line', true, false, 0, 'paragraph("hi", hard_break)'],
   ['breaks the line', false, true, 0, 'paragraph("hi", hard_break)'],
-  ['sends', true, true, 1, 'paragraph("hi")'],
+  ['breaks the line', true, true, 0, 'paragraph("hi", hard_break)'],
 ])(
   'on iOS the Enter key %s (shift %s, enter for newline %s)',
   (_, shiftKey, enterForNewline, submits, doc) => {
