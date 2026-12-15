@@ -840,26 +840,23 @@
     const restore = () => restoreUnsent(targetKey, accountId, doc, []);
     editor.clear();
     expanded = false;
-    if (matched.command.parameters.length === 0 && matched.args !== '') {
-      const body = `${typed.prefix}${matched.command.command}${matched.raw_args}`;
-      if (
-        !(await sendBotCommand(matched.command, body, {
-          command: matched.command.command,
-          arguments: {},
-        }))
-      ) {
-        restore();
-      }
-      return true;
-    }
-    const drafts = draftsFromText(matched.command, matched.args);
-    const result = buildInvocation(matched.command, drafts, typed.prefix, matrixLinkHost());
-    if (result.kind === 'built') {
-      if (!(await sendBotCommand(matched.command, result.body, result.invocation))) {
-        restore();
-      }
-    } else {
+    const built =
+      matched.command.parameters.length === 0 && matched.args !== ''
+        ? {
+            kind: 'built' as const,
+            body: `${typed.prefix}${matched.command.command}${matched.raw_args}`,
+            invocation: { command: matched.command.command, arguments: {} },
+          }
+        : buildInvocation(
+            matched.command,
+            draftsFromText(matched.command, matched.args),
+            typed.prefix,
+            matrixLinkHost()
+          );
+    if (built.kind !== 'built') {
       openBotCommand(matched.command, matched.args, typed.prefix);
+    } else if (!(await sendBotCommand(matched.command, built.body, built.invocation))) {
+      restore();
     }
     return true;
   }
@@ -962,6 +959,18 @@
     retry = failure.retryable ? { text: error, run } : null;
   }
 
+  function serializeDraft(doc: ProseMirrorNode | undefined, rich: boolean) {
+    if (!doc) {
+      return {
+        body: '',
+        formatted: null,
+        mentions: { user_ids: [], room: false },
+        imageSourcePacks: [],
+      };
+    }
+    return rich ? serializeComposer(doc) : serializePlain(doc);
+  }
+
   async function send(): Promise<void> {
     if (readOnly) return;
     if (editingScheduled) {
@@ -1007,16 +1016,7 @@
 
     try {
       await queue.enqueue(async () => {
-        const serialized = doc
-          ? rich
-            ? serializeComposer(doc)
-            : serializePlain(doc)
-          : {
-              body: '',
-              formatted: null,
-              mentions: { user_ids: [], room: false },
-              imageSourcePacks: [],
-            };
+        const serialized = serializeDraft(doc, rich);
         const message = attachmentsCancelEdit
           ? { ...serialized, body: '', formatted: null, mentions: { user_ids: [], room: false } }
           : untouched
@@ -1092,11 +1092,7 @@
     if (!onSchedule || !hasContent || readOnly) return;
 
     const doc = editor.doc();
-    const message = doc
-      ? richSend
-        ? serializeComposer(doc)
-        : serializePlain(doc)
-      : { body: '', formatted: null };
+    const message = serializeDraft(doc, richSend);
     if (message.body === '' && staged.length === 0) return;
     if (dueTs <= Date.now()) return;
 
