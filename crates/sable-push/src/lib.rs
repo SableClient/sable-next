@@ -89,14 +89,11 @@ fn policy(root: &Path) -> Policy {
 )]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sable_push_sounds(root: *const c_char) -> bool {
-    if root.is_null() {
+    // SAFETY: the caller guarantees a valid C string for this call.
+    let Some(root) = (unsafe { c_str(root) }) else {
         return false;
-    }
+    };
     std::panic::catch_unwind(|| {
-        // SAFETY: the caller guarantees a valid C string for this call.
-        let Ok(root) = (unsafe { CStr::from_ptr(root) }).to_str() else {
-            return false;
-        };
         let settings = policy(Path::new(root));
         settings.enabled && settings.sounds
     })
@@ -111,17 +108,25 @@ pub unsafe extern "C" fn sable_push_sounds(root: *const c_char) -> bool {
 )]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sable_push_notify_once(root: *const c_char) -> bool {
-    if root.is_null() {
+    // SAFETY: the caller guarantees a valid C string for this call.
+    let Some(root) = (unsafe { c_str(root) }) else {
         return false;
+    };
+    std::panic::catch_unwind(|| policy(Path::new(root)).notify_once).unwrap_or(false)
+}
+
+/// # Safety
+/// `ptr` must be null or a valid NUL-terminated string that outlives the returned slice.
+#[expect(
+    unsafe_code,
+    reason = "reads strings passed by the notification service extension"
+)]
+unsafe fn c_str<'a>(ptr: *const c_char) -> Option<&'a str> {
+    if ptr.is_null() {
+        return None;
     }
-    std::panic::catch_unwind(|| {
-        // SAFETY: the caller guarantees a valid C string for this call.
-        let Ok(root) = (unsafe { CStr::from_ptr(root) }).to_str() else {
-            return false;
-        };
-        policy(Path::new(root)).notify_once
-    })
-    .unwrap_or(false)
+    // SAFETY: the caller guarantees a valid C string.
+    unsafe { CStr::from_ptr(ptr) }.to_str().ok()
 }
 
 fn notification(payload: &Value) -> &Value {
@@ -1003,11 +1008,8 @@ async fn render_enabled(
 )]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sable_push_install_keychain(group: *const c_char) -> bool {
-    if group.is_null() {
-        return false;
-    }
     // SAFETY: the caller guarantees a valid C string for the duration of this call.
-    let Ok(group) = unsafe { CStr::from_ptr(group) }.to_str() else {
+    let Some(group) = (unsafe { c_str(group) }) else {
         return false;
     };
     sable_core::secrets::install_os_keyring(group.to_owned(), Some(group)).is_ok()
@@ -1025,11 +1027,11 @@ pub unsafe extern "C" fn sable_push_render(
     root: *const c_char,
     payload: *const c_char,
 ) -> *mut c_char {
-    if root.is_null() || payload.is_null() {
+    if payload.is_null() {
         return std::ptr::null_mut();
     }
     // SAFETY: the caller guarantees valid C strings for the duration of this call.
-    let Ok(root) = unsafe { CStr::from_ptr(root) }.to_str() else {
+    let Some(root) = (unsafe { c_str(root) }) else {
         return std::ptr::null_mut();
     };
     for killed in progress::take_killed(Path::new(root)) {
@@ -1038,7 +1040,7 @@ pub unsafe extern "C" fn sable_push_render(
     let stage = Progress::start(Path::new(root));
     let rendered = std::panic::catch_unwind(|| {
         // SAFETY: same contract as root above.
-        let payload = unsafe { CStr::from_ptr(payload) }.to_str().ok();
+        let payload = unsafe { c_str(payload) };
         let Some(payload) = payload.and_then(|payload| serde_json::from_str(payload).ok()) else {
             return (None, Some(Issue::Payload));
         };
@@ -1139,18 +1141,11 @@ impl Issue {
 )]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sable_push_report(root: *const c_char, issue: *const c_char) {
-    if root.is_null() || issue.is_null() {
+    // SAFETY: the caller guarantees valid C strings for this call.
+    let (Some(root), Some(name)) = (unsafe { c_str(root) }, unsafe { c_str(issue) }) else {
         return;
-    }
+    };
     let _ = std::panic::catch_unwind(|| {
-        // SAFETY: the caller guarantees valid C strings for this call.
-        let Ok(root) = (unsafe { CStr::from_ptr(root) }).to_str() else {
-            return;
-        };
-        // SAFETY: same contract as root above.
-        let Ok(name) = (unsafe { CStr::from_ptr(issue) }).to_str() else {
-            return;
-        };
         let (issue, snapshot) = match name {
             "payload" => (Issue::Payload, None),
             "keychain" => (Issue::Keychain, None),
