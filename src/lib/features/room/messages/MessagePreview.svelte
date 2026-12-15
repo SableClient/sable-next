@@ -62,6 +62,12 @@
     const fetched = eventItems.get(roomId, eventId) ?? null;
     return undecrypted(fetched) ? null : fetched;
   });
+  let lastShown: TimelineItemView | null = null;
+  function keepShown(current: TimelineItemView | null): TimelineItemView | null {
+    if (current) lastShown = current;
+    return lastShown;
+  }
+  let rendered = $derived(keepShown(shown));
   let previous = $derived(previousEventId ? eventItems.get(roomId, previousEventId) : null);
   let collapsed = $derived(
     shown && previous ? isCollapsed([previous, shown], 1, preferences.replyPreviewStyle) : false
@@ -88,11 +94,11 @@
   style={timeline ? timelineLayoutStyle(preferences.messageSpacing) : TIMELINE_LAYOUT_STYLE}
   {@attach timeline && onJumpToEvent ? openMessage : undefined}
 >
-  {#if shown}
+  {#if shown && rendered}
     {#key roomId}
       <MessageScope {roomId}>
         <TimelineItem
-          item={shown}
+          item={rendered}
           {collapsed}
           preview
           {headerAction}
