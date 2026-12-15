@@ -127,7 +127,7 @@
     "@sveltejs/kit": "3.4.1",
     "@sveltejs/vite-devtools-svelte": "0.11.1",
     "@sveltejs/vite-plugin-svelte": "7.3.3",
-    "@tauri-apps/cli": "2.13.0",
+    "@tauri-apps/cli": "2.13.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/svelte": "^5.4.2",
