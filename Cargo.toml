@@ -41,6 +41,7 @@ ruma-html = { version = "0.10", git = "https://github.com/ruma/ruma", rev = "6a7
 ruma-common = { version = "0.21", git = "https://github.com/ruma/ruma", rev = "6a7c905090556524c34a13302d491398aca0790f", default-features = false }
 ruma = { version = "0.18", git = "https://github.com/ruma/ruma", rev = "6a7c905090556524c34a13302d491398aca0790f", features = [
   "client-api-c",
+  "compat-push-unicode-word-boundaries",
   "unstable-msc4143",
   "unstable-msc4195",
   "unstable-msc4293",

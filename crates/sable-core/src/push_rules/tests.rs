@@ -1,3 +1,4 @@
+use matrix_sdk::ruma::events::AnySyncTimelineEvent;
 use matrix_sdk::ruma::push::{
     ConditionalPushRule, NewPushRule, PredefinedOverrideRuleId, PredefinedUnderrideRuleId,
     RuleKind, Ruleset,
@@ -1196,4 +1197,36 @@ fn a_ruleset_with_a_patternless_event_match_keeps_its_keywords() {
     let rules = super::store::lenient_ruleset(content).unwrap();
     assert!(rules.content.get("flann").is_some());
     assert!(rules.override_.get(".m.rule.tombstone").is_some());
+}
+
+#[tokio::test]
+async fn a_keyword_matches_only_whole_words_in_any_script() {
+    use matrix_sdk::ruma::push::PushConditionRoomCtx;
+    use matrix_sdk::ruma::serde::Raw;
+
+    let rules = Ruleset::server_default(me());
+    let rules = applied(rules.clone(), plan_add_keyword(&rules, "lq").unwrap());
+    let context = PushConditionRoomCtx::new(
+        room_id!("!r:example.org").to_owned(),
+        5_u8.into(),
+        me().to_owned(),
+        "me".to_owned(),
+    );
+    let matches = async |body: &str| {
+        let event = Raw::new(&json!({
+            "type": "m.room.message", "event_id": "$message", "sender": "@other:example.org",
+            "room_id": "!r:example.org", "origin_server_ts": 1000,
+            "content": {"msgtype": "m.text", "body": body},
+        }))
+        .unwrap()
+        .cast_unchecked::<AnySyncTimelineEvent>();
+        rules
+            .get_match(&event, &context)
+            .await
+            .is_some_and(|rule| rule.rule_id().starts_with("moe.sable.keyword."))
+    };
+
+    assert!(matches("lq is here").await);
+    assert!(!matches("ǝlqɐʇ").await);
+    assert!(!matches("çlqé").await);
 }
