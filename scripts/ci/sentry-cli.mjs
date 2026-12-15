@@ -2,8 +2,13 @@ import { execFileSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { getPath } from '@sentry/cli';
 
+// getPath() points at a JS entry, which Windows cannot spawn on its own.
+export function execSentryCli(args, options) {
+  return execFileSync(process.execPath, [getPath(), ...args], options);
+}
+
 function exec(args) {
-  execFileSync(getPath(), args, {
+  execSentryCli(args, {
     stdio: 'inherit',
     env: { ...process.env, SENTRY_FORCE_ENV_TOKEN: '1' },
   });

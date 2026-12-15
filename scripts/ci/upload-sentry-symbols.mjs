@@ -6,8 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { parseArgs } from 'node:util';
-import { getPath } from '@sentry/cli';
-import { runSentryCli } from './sentry-cli.mjs';
+import { execSentryCli, runSentryCli } from './sentry-cli.mjs';
 
 const binaries = ['app', 'sable'];
 const addons = ['sable_node.node', 'sable_audiofox.node'];
@@ -54,7 +53,7 @@ export async function collectSymbols(root) {
 function inspectFile(path) {
   try {
     return JSON.parse(
-      execFileSync(getPath(), ['debug-files', 'check', '--json', path], {
+      execSentryCli(['debug-files', 'check', '--json', path], {
         encoding: 'utf8',
       })
     );
