@@ -317,6 +317,15 @@ pub enum CoreEvent {
         subscription: SubscriptionId,
         changes: Vec<MemberListChange>,
     },
+    PinnedViewDiff {
+        subscription: SubscriptionId,
+        changes: Vec<PinnedViewChange>,
+    },
+    /// The rules in force for the room the subscription opened on, `None` when there are none.
+    RoomRulesView {
+        subscription: SubscriptionId,
+        rules: Option<RoomRulesView>,
+    },
     ThreadsChanged {
         #[cfg_attr(feature = "typegen", specta(type = String))]
         room_id: OwnedRoomId,
@@ -3220,6 +3229,20 @@ pub struct PinReadStateView {
     /// Pins added since this account last looked.
     #[cfg_attr(feature = "typegen", specta(type = Vec<String>))]
     pub fresh_ids: Vec<OwnedEventId>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum PinnedViewChange {
+    /// The pinned list or the read state changed. Items of pins no longer listed are dropped.
+    Pins { pins: PinReadStateView },
+    /// `settled` lists every id asked for, including those no item could be found for.
+    Resolved {
+        items: Vec<TimelineItemView>,
+        #[cfg_attr(feature = "typegen", specta(type = Vec<String>))]
+        settled: Vec<OwnedEventId>,
+    },
 }
 
 /// MSC4529 keeps three states apart: no override, an override that removes

@@ -2,11 +2,12 @@ import { createContext } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
+import { openView } from '#lib/core/view-subscription.js';
 import type { Rpc, RoomRulesView } from '#src/generated/protocol';
 
 export const ROOM_RULES_EVENT_TYPE = 'computer.gingershaped.msc4534.rules';
 
-type RulesRpc = { room_state: Pick<Rpc['room_state'], 'rules' | 'acceptRules'> };
+type RulesRpc = { room_state: Pick<Rpc['room_state'], 'acceptRules'> };
 
 /** Dismissed prompts by the room the rules come from, kept until the app restarts. */
 const dismissed = new SvelteMap<string, number>();
@@ -28,10 +29,6 @@ export class RoomRules {
   shown = $state.raw<RoomRulesView | null>(null);
   open = $state(false);
   accepting = $state(false);
-  #roomId: string | null = null;
-  #generation = 0;
-  #failed = false;
-  #accepted: { roomId: string; version: number } | null = null;
 
   constructor(private readonly rpc: RulesRpc) {}
 
@@ -66,41 +63,30 @@ export class RoomRules {
     this.shown = this.view;
   }
 
-  async load(roomId: string): Promise<void> {
-    const generation = ++this.#generation;
-    if (this.#roomId !== roomId) {
-      this.#roomId = roomId;
+  follow(core: Pick<CoreClient, 'rpc' | 'subscribeEvents'>, roomId: () => string): void {
+    $effect(() => {
+      const target = roomId();
       this.view = null;
       this.shown = null;
       this.open = false;
-    }
-    try {
-      const view = await this.rpc.room_state.rules({ room_id: roomId });
-      if (generation !== this.#generation) return;
-      this.#failed = false;
-      this.#apply(view);
-    } catch (error) {
-      if (generation === this.#generation) this.#failed = true;
-      console.debug('[sable room] rules unavailable', error);
-    }
-  }
-
-  follow(core: Pick<CoreClient, 'subscribeEvents' | 'sync'>, roomId: () => string): void {
-    $effect(() => {
-      const target = roomId();
       if (!target) return;
-      void this.load(target);
-      return core.subscribeEvents((event) => {
-        if (event.type === 'room_rules_changed') void this.load(target);
+      return openView(core, {
+        open: () => core.rpc.room_state.subscribeRules({ room_id: target }),
+        select: (event) =>
+          event.type === 'room_rules_view'
+            ? { subscription: event.subscription, diffs: [event.rules] }
+            : null,
+        opened: (opened, held) => {
+          this.#apply(held.length > 0 ? held[held.length - 1] : opened.rules);
+        },
+        update: (changes) => {
+          this.#apply(changes[changes.length - 1]);
+        },
+        failed: (error) => {
+          console.debug('[sable room] rules unavailable', error);
+        },
       });
     });
-    $effect(() => {
-      if (core.sync?.state === 'live') this.retry();
-    });
-  }
-
-  retry(): void {
-    if (this.#failed && this.#roomId !== null) void this.load(this.#roomId);
   }
 
   async accept(): Promise<void> {
@@ -112,30 +98,21 @@ export class RoomRules {
         room_id: view.source_room_id,
         version: view.version,
       });
-      this.#accepted = { roomId: view.source_room_id, version: view.version };
       this.open = false;
-      if (this.view !== null) this.#apply(this.view);
-    } finally {
+    } catch (error) {
       this.accepting = false;
+      throw error;
     }
   }
 
-  #apply(next: RoomRulesView | null): void {
-    // The account data echo lags the write, so a reload in between would lock the room again.
-    const accepted = this.#accepted;
-    const view =
-      next !== null &&
-      !next.accepted &&
-      accepted?.roomId === next.source_room_id &&
-      accepted.version >= next.version
-        ? { ...next, accepted: true }
-        : next;
+  #apply(view: RoomRulesView | null): void {
     const keep =
       this.visible && this.shown !== null && (view === null || !sameRules(this.shown, view));
     // A prompt would close with the rules it was asking about, without a word.
     if (keep && view === null) this.open = true;
     this.view = view;
     if (!keep) this.shown = view;
+    if (view === null || view.accepted) this.accepting = false;
   }
 }
 

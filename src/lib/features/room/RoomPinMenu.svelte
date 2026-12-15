@@ -51,9 +51,6 @@
   align="center"
   sideOffset={4}
   trigger={triggerHidden ? undefined : pinTrigger}
-  onOpenChange={(next) => {
-    if (!next && roomId) void pins.refresh(roomId);
-  }}
 >
   <header class="pin-header">
     <h2>{i18n.t('room.pinsTitle')}</h2>

@@ -295,13 +295,16 @@ impl SignedIn {
             move |raw: Raw<AnySyncStateEvent>, room: matrix_sdk::Room| {
                 let core = core.clone();
                 async move {
-                    if raw.get_field::<String>("type").ok().flatten().as_deref()
-                        == Some(POWER_LEVELS_EVENT)
-                    {
+                    let kind = raw.get_field::<String>("type").ok().flatten();
+                    if kind.as_deref() == Some(POWER_LEVELS_EVENT) {
                         core.signal_members(crate::member_view::MemberSignal::PowerLevels {
                             room_id: room.room_id().to_owned(),
                         });
                         core.emit_if_current(CoreEvent::PowerLevelsChanged {
+                            room_id: room.room_id().to_owned(),
+                        });
+                    } else if kind.as_deref() == Some(crate::pin_view::PINNED_EVENTS) {
+                        core.signal_pins(crate::pin_view::PinSignal::Pinned {
                             room_id: room.room_id().to_owned(),
                         });
                     }

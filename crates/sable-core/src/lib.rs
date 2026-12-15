@@ -52,6 +52,7 @@ mod pack_edits;
 mod password_reset;
 mod personas;
 mod pin_marker;
+mod pin_view;
 pub mod polls;
 mod power_levels;
 mod presence;
@@ -78,6 +79,7 @@ mod room_widgets;
 mod rooms;
 mod routing;
 mod rtc;
+mod rules_view;
 mod scheduled;
 mod sealed_account_data;
 pub mod search;
@@ -110,6 +112,7 @@ mod usage_history;
 mod utd;
 mod verification;
 pub mod view;
+mod view_task;
 mod watchers;
 pub mod webpush;
 
@@ -305,6 +308,8 @@ pub(crate) struct SessionState {
     operations_done: tokio::sync::Notify,
     tasks_stopped: AtomicBool,
     member_signals: tokio::sync::broadcast::Sender<member_view::MemberSignal>,
+    pin_signals: tokio::sync::broadcast::Sender<pin_view::PinSignal>,
+    rules_signals: tokio::sync::broadcast::Sender<rules_view::RulesSignal>,
 }
 
 impl Default for SessionState {
@@ -359,6 +364,8 @@ impl Default for SessionState {
             operations_done: tokio::sync::Notify::new(),
             tasks_stopped: AtomicBool::new(false),
             member_signals: tokio::sync::broadcast::channel(256).0,
+            pin_signals: tokio::sync::broadcast::channel(256).0,
+            rules_signals: tokio::sync::broadcast::channel(64).0,
         }
     }
 }

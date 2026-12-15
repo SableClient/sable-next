@@ -8,10 +8,11 @@ use sha2::{Digest, Sha256};
 
 use crate::ResultExt;
 use crate::SignedIn;
+use crate::pin_view::PinSignal;
 use crate::protocol::{PinReadStateView, RpcError};
 
 /// Which pins this account has seen, per room. Not specced; v1 wrote it too.
-const PIN_MARKER_EVENT: &str = "moe.sable.app.pins_read_marker";
+pub(crate) const PIN_MARKER_EVENT: &str = "moe.sable.app.pins_read_marker";
 const HASH_LENGTH: usize = 10;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,7 +93,7 @@ pub(crate) fn is_new_pin(
     )
 }
 
-fn marker_for(pinned: &[OwnedEventId]) -> Option<PinMarker> {
+pub(crate) fn marker_for(pinned: &[OwnedEventId]) -> Option<PinMarker> {
     Some(PinMarker {
         hash: pins_hash(pinned),
         count: pinned.len(),
@@ -115,7 +116,10 @@ fn marker_content(marker: &PinMarker) -> MarkerOut {
     }
 }
 
-fn read_state(pinned: Vec<OwnedEventId>, marker: Option<&PinMarker>) -> PinReadStateView {
+pub(crate) fn read_state(
+    pinned: Vec<OwnedEventId>,
+    marker: Option<&PinMarker>,
+) -> PinReadStateView {
     PinReadStateView {
         unread: u32::try_from(unread_pins(&pinned, marker)).unwrap_or(u32::MAX),
         fresh_ids: pinned
@@ -128,7 +132,7 @@ fn read_state(pinned: Vec<OwnedEventId>, marker: Option<&PinMarker>) -> PinReadS
 }
 
 impl SignedIn {
-    async fn stored_pin_marker(
+    pub(crate) async fn stored_pin_marker(
         &self,
         room_id: &OwnedRoomId,
     ) -> Result<Option<PinMarker>, RpcError> {
@@ -160,9 +164,17 @@ impl SignedIn {
         &self,
         room_id: &OwnedRoomId,
     ) -> Result<PinReadStateView, RpcError> {
+        let (pinned, marker) = self.pin_state(room_id).await?;
+        Ok(read_state(pinned, marker.as_ref()))
+    }
+
+    pub(crate) async fn pin_state(
+        &self,
+        room_id: &OwnedRoomId,
+    ) -> Result<(Vec<OwnedEventId>, Option<PinMarker>), RpcError> {
         let pinned = self.pinned_events(room_id).await?;
         let marker = self.stored_pin_marker(room_id).await?;
-        Ok(read_state(pinned, marker.as_ref()))
+        Ok((pinned, marker))
     }
 
     pub(crate) async fn mark_pins_seen(
@@ -173,6 +185,11 @@ impl SignedIn {
         let marker = marker_for(&pinned);
         if let Some(marker) = &marker {
             self.write_pin_marker(room_id, marker).await?;
+            self.signal_pins(PinSignal::Set {
+                room_id: room_id.clone(),
+                pinned: None,
+                marker: Some(marker.clone()),
+            });
         }
         Ok(read_state(pinned, marker.as_ref()))
     }
@@ -191,7 +208,14 @@ impl SignedIn {
             None
         };
         match self.set_pinned(room_id, event_id, pinned).await {
-            Ok(events) => Ok(events),
+            Ok(events) => {
+                self.signal_pins(PinSignal::Set {
+                    room_id: room_id.clone(),
+                    marker: previous_marker.and_then(|_| marker_for(&events)),
+                    pinned: Some(events.clone()),
+                });
+                Ok(events)
+            }
             Err(error) => {
                 if let Some(Some(previous)) = previous_marker
                     && let Err(restore) = self.write_pin_marker(room_id, &previous).await

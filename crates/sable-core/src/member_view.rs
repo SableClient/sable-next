@@ -4,19 +4,16 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::{OwnedRoomId, OwnedUserId};
 use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::watch;
-use web_time::Instant;
 
+use crate::SignedIn;
 use crate::api::SessionHandler;
 use crate::api::members::{ListParams, SubscribeOk};
 use crate::nicknames::Nicknames;
-use crate::protocol::{CoreEvent, MemberListChange, MemberView, RpcCode, RpcError, SubscriptionId};
-use crate::subscriptions::due;
-use crate::tasks::JoinHandleExt;
-use crate::{SignedIn, Subscription, SubscriptionKind};
+use crate::protocol::{CoreEvent, MemberListChange, MemberView, RpcError, SubscriptionId};
+use crate::view_task::{Deadline, RELOAD_DELAY};
 
 /// A just-joined room has no members until sync catches up, so an empty list is retried.
 const RETRY_DELAYS: [Duration; 3] = [
@@ -24,9 +21,6 @@ const RETRY_DELAYS: [Duration; 3] = [
     Duration::from_secs(5),
     Duration::from_secs(15),
 ];
-
-/// Each reload reads every member from the store, so a burst of changes reloads once.
-const RELOAD_DELAY: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Clone)]
 pub(crate) enum MemberSignal {
@@ -61,39 +55,13 @@ impl SignedIn {
         let subscription = self.core().allocate_subscription();
         let members = self.list_members(&room_id).await.unwrap_or_default();
 
-        let task = spawn({
-            let session = self.clone();
+        self.register_view(subscription, |session| {
             let room_id = room_id.clone();
             let members = members.clone();
             async move {
-                session
-                    .until_ended(run(
-                        &session,
-                        room_id,
-                        subscription,
-                        signals,
-                        nicknames,
-                        members,
-                    ))
-                    .await;
+                run(&session, room_id, subscription, signals, nicknames, members).await;
             }
-        })
-        .abort_on_drop();
-
-        let mut subscriptions = self.state().subscriptions.lock();
-        if self.has_ended() {
-            return Err(RpcCode::NotLoggedIn.into());
-        }
-        subscriptions.insert(
-            subscription,
-            Subscription {
-                tasks: vec![task],
-                timeline: None,
-                overlay: None,
-                thread_root: None,
-                kind: SubscriptionKind::Other,
-            },
-        );
+        })?;
         Ok(SubscribeOk {
             subscription,
             members,
@@ -121,7 +89,7 @@ async fn run(
     let mut listed = by_user(&initial);
     let mut seen_nicknames = nicknames.borrow_and_update().clone();
     let mut retries = initial.is_empty().then_some(0);
-    let mut reload_at = retries.map(|_| Instant::now() + RETRY_DELAYS[0]);
+    let mut reload_at = retries.map_or_else(Deadline::default, |_| Deadline::at(RETRY_DELAYS[0]));
     let emit = |changes| {
         session.emit_if_current(CoreEvent::MemberListDiff {
             subscription,
@@ -165,8 +133,8 @@ async fn run(
                 seen_nicknames = next;
                 reload = changed.iter().any(|id| listed.contains_key(id));
             }
-            () = due(reload_at.map(|at| at.saturating_duration_since(Instant::now()))) => {
-                reload_at = None;
+            () = reload_at.due() => {
+                reload_at.clear();
                 let members = match session.list_members(&room_id).await {
                     Ok(members) => Some(members),
                     Err(error) => {
@@ -180,7 +148,7 @@ async fn run(
                     let empty = members.as_ref().is_none_or(Vec::is_empty);
                     if let Some(delay) = RETRY_DELAYS.get(attempt).filter(|_| empty) {
                         retries = Some(attempt);
-                        reload_at = Some(Instant::now() + *delay);
+                        reload_at.set(*delay);
                         continue;
                     }
                     retries = None;
@@ -194,8 +162,8 @@ async fn run(
                 emit(vec![MemberListChange::Reset { members }]);
             }
         }
-        if reload && reload_at.is_none() {
-            reload_at = Some(Instant::now() + RELOAD_DELAY);
+        if reload {
+            reload_at.request(RELOAD_DELAY);
         }
     }
 }
@@ -211,6 +179,7 @@ fn by_user(members: &[MemberView]) -> HashMap<OwnedUserId, MemberView> {
 mod tests {
     use std::time::Duration;
 
+    use matrix_sdk::executor::spawn;
     use matrix_sdk::ruma::serde::Raw;
     use matrix_sdk::ruma::{OwnedRoomId, room_id};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;

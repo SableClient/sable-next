@@ -1,6 +1,9 @@
+// @vitest-environment happy-dom
+
+import { flushSync } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { RoomRulesView } from '#src/generated/protocol';
+import type { CoreEvent, RoomRulesView } from '#src/generated/protocol';
 
 import { RoomRules } from './room-rules.svelte';
 
@@ -23,14 +26,55 @@ beforeEach(() => {
   spaces += 1;
 });
 
-function rulesFor(...views: (RoomRulesView | null | Error)[]) {
-  const rules = vi.fn();
-  for (const next of views) {
-    if (next instanceof Error) rules.mockRejectedValueOnce(next);
-    else rules.mockResolvedValueOnce(next);
-  }
+const SUBSCRIPTION = 4;
+
+function setup(opened: RoomRulesView | null, { room = '!room:example.org' } = {}) {
+  let emit!: (event: CoreEvent) => void;
+  const subscribeRules = vi.fn(() =>
+    Promise.resolve({ subscription: SUBSCRIPTION, rules: opened })
+  );
   const acceptRules = vi.fn().mockResolvedValue(null);
-  return { store: new RoomRules({ room_state: { rules, acceptRules } }), rules, acceptRules };
+  const core = {
+    rpc: {
+      room_state: { subscribeRules, acceptRules },
+      timeline: { unsubscribe: vi.fn(() => Promise.resolve()) },
+    },
+    subscribeEvents: (listener: (event: CoreEvent) => void) => {
+      emit = listener;
+      return () => {};
+    },
+  };
+  let target = $state(room);
+  const store = new RoomRules(core.rpc);
+  const cleanup = $effect.root(() => {
+    store.follow(core as never, () => target);
+  });
+  flushSync();
+  return {
+    store,
+    subscribeRules,
+    acceptRules,
+    cleanup,
+    push: (rules: RoomRulesView | null) => {
+      emit({ type: 'room_rules_view', subscription: SUBSCRIPTION, rules });
+    },
+    switchTo: (next: string) => {
+      target = next;
+      flushSync();
+    },
+    settled: () =>
+      vi.waitFor(() => {
+        expect(subscribeRules).toHaveBeenCalled();
+      }),
+  };
+}
+
+async function opened(first: RoomRulesView | null) {
+  const f = setup(first);
+  await f.settled();
+  await Promise.resolve();
+  await Promise.resolve();
+  return f;
 }
 
 describe('RoomRules', () => {
@@ -38,117 +82,98 @@ describe('RoomRules', () => {
     const cases = [view(), view({ accepted: true }), view({ require_acceptance: false }), null];
     const locked = [];
     for (const next of cases) {
-      const { store } = rulesFor(next);
-      await store.load('!room:example.org');
-      locked.push(store.blocking);
+      const f = await opened(next);
+      locked.push(f.store.blocking);
+      f.cleanup();
     }
 
     expect(locked).toEqual([true, false, false, false]);
   });
 
-  it('records acceptance on the room the rules come from', async () => {
-    const { store, acceptRules } = rulesFor(view());
-    await store.load('!room:example.org');
+  it('records acceptance on the room the rules come from and unlocks when the core says so', async () => {
+    const f = await opened(view());
 
-    await store.accept();
+    const accepting = f.store.accept();
+    await accepting;
+    expect(f.acceptRules).toHaveBeenCalledWith({ room_id: view().source_room_id, version: 2 });
+    expect(f.store.accepting).toBe(true);
 
-    expect(acceptRules).toHaveBeenCalledWith({ room_id: view().source_room_id, version: 2 });
-    expect(store.blocking).toBe(false);
-    expect(store.visible).toBe(false);
-  });
+    f.push(view({ accepted: true }));
 
-  it('stays unlocked when a reload beats the acceptance echo', async () => {
-    const { store } = rulesFor(view(), view());
-    await store.load('!room:example.org');
-    await store.accept();
-
-    await store.load('!room:example.org');
-
-    expect(store.blocking).toBe(false);
+    expect(f.store.blocking).toBe(false);
+    expect(f.store.accepting).toBe(false);
+    expect(f.store.visible).toBe(false);
   });
 
   it('keeps the rules as read when they change under the reader, and accepts nothing until reviewed', async () => {
-    const { store, acceptRules } = rulesFor(view(), view({ version: 3, html: 'Be kinder' }));
-    await store.load('!room:example.org');
-    await store.load('!room:example.org');
+    const f = await opened(view());
+    f.store.open = true;
 
-    expect(store.shown?.html).toBe('Be kind');
-    expect(store.stale).toBe(true);
-    await store.accept();
-    expect(acceptRules).not.toHaveBeenCalled();
+    f.push(view({ version: 3, html: 'Be kinder' }));
 
-    store.review();
-    expect(store.shown?.html).toBe('Be kinder');
-    await store.accept();
-    expect(acceptRules).toHaveBeenCalledWith({ room_id: view().source_room_id, version: 3 });
+    expect(f.store.shown?.html).toBe('Be kind');
+    expect(f.store.stale).toBe(true);
+    await f.store.accept();
+    expect(f.acceptRules).not.toHaveBeenCalled();
+
+    f.store.review();
+    expect(f.store.shown?.html).toBe('Be kinder');
+    await f.store.accept();
+    expect(f.acceptRules).toHaveBeenCalledWith({ room_id: view().source_room_id, version: 3 });
   });
 
   it('says so when the rules on screen are removed, instead of closing', async () => {
-    const { store, acceptRules } = rulesFor(view(), null);
-    await store.load('!room:example.org');
-    await store.load('!room:example.org');
+    const f = await opened(view());
 
-    expect(store.visible).toBe(true);
-    expect(store.removed).toBe(true);
-    expect(store.blocking).toBe(false);
-    await store.accept();
-    expect(acceptRules).not.toHaveBeenCalled();
+    f.push(null);
 
-    store.dismiss();
-    expect(store.visible).toBe(false);
-    expect(store.shown).toBeNull();
+    expect(f.store.visible).toBe(true);
+    expect(f.store.removed).toBe(true);
+    expect(f.store.blocking).toBe(false);
+    await f.store.accept();
+    expect(f.acceptRules).not.toHaveBeenCalled();
+
+    f.store.dismiss();
+    expect(f.store.visible).toBe(false);
+    expect(f.store.shown).toBeNull();
   });
 
   it('follows the latest rules while nothing is on screen', async () => {
-    const { store } = rulesFor(
-      view({ accepted: true }),
-      view({ accepted: true, version: 3, html: 'Be kinder' })
-    );
-    await store.load('!room:example.org');
-    await store.load('!room:example.org');
+    const f = await opened(view({ accepted: true }));
 
-    expect(store.shown?.html).toBe('Be kinder');
-    expect(store.stale).toBe(false);
+    f.push(view({ accepted: true, version: 3, html: 'Be kinder' }));
+
+    expect(f.store.shown?.html).toBe('Be kinder');
+    expect(f.store.stale).toBe(false);
   });
 
   it('prompts once per session for a version, across the rooms that share the rules', async () => {
-    const { store } = rulesFor(view(), view(), view({ version: 3 }));
-    await store.load('!room:example.org');
-    expect(store.prompting).toBe(true);
+    const f = await opened(view());
+    expect(f.store.prompting).toBe(true);
 
-    store.dismiss();
-    expect(store.visible).toBe(false);
-    expect(store.blocking).toBe(true);
+    f.store.dismiss();
+    expect(f.store.visible).toBe(false);
+    expect(f.store.blocking).toBe(true);
 
-    await store.load('!other:example.org');
-    expect(store.prompting).toBe(false);
-
-    await store.load('!other:example.org');
-    expect(store.prompting).toBe(true);
+    f.push(view({ version: 3 }));
+    expect(f.store.prompting).toBe(true);
   });
 
   it('opens on demand after a dismissal', async () => {
-    const { store } = rulesFor(view());
-    await store.load('!room:example.org');
-    store.dismiss();
+    const f = await opened(view());
+    f.store.dismiss();
 
-    store.open = true;
+    f.store.open = true;
 
-    expect(store.visible).toBe(true);
+    expect(f.store.visible).toBe(true);
   });
 
-  it('retries a failed load only', async () => {
-    const { store, rules } = rulesFor(new Error('offline'), view(), view());
-    vi.spyOn(console, 'debug').mockImplementation(() => {});
-    await store.load('!room:example.org');
-    expect(store.blocking).toBe(false);
+  it('forgets the rules of the room it leaves', async () => {
+    const f = await opened(view());
 
-    store.retry();
-    await vi.waitFor(() => {
-      expect(store.blocking).toBe(true);
-    });
+    f.switchTo('!other:example.org');
 
-    store.retry();
-    expect(rules).toHaveBeenCalledTimes(2);
+    expect(f.store.view).toBeNull();
+    expect(f.store.shown).toBeNull();
   });
 });
