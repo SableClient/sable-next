@@ -204,13 +204,13 @@ impl SignedIn {
             || serde_json::json!({}),
             |url| serde_json::json!({ "url": url }),
         );
-        let raw = Raw::new(&content)
-            .or_failed(self.core(), "set_avatar_override")?
-            .cast_unchecked();
-        room.set_account_data_raw(AVATAR_OVERRIDE_EVENT.into(), raw)
-            .await
-            .or_failed(self.core(), "set_avatar_override")?;
-        Ok(())
+        self.put_room_account_data(
+            &room,
+            AVATAR_OVERRIDE_EVENT,
+            &content,
+            "set_avatar_override",
+        )
+        .await
     }
 }
 

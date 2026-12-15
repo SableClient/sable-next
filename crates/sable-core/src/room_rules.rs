@@ -7,7 +7,6 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use serde_with::{DefaultOnError, serde_as};
 
-use crate::ResultExt;
 use crate::SignedIn;
 use crate::protocol::{CoreEvent, RoomRulesSettingsView, RoomRulesView, RpcError};
 
@@ -242,13 +241,13 @@ impl SignedIn {
         {
             return Ok(());
         }
-        let raw = Raw::new(&json!({ "last_accepted_version": version }))
-            .or_failed(self.core(), LABEL)?
-            .cast_unchecked();
-        self.room(&room_id)?
-            .set_account_data_raw(ACCEPTED_EVENTS[0].into(), raw)
-            .await
-            .or_failed(self.core(), LABEL)?;
+        self.put_room_account_data(
+            &self.room(&room_id)?,
+            ACCEPTED_EVENTS[0],
+            &json!({ "last_accepted_version": version }),
+            LABEL,
+        )
+        .await?;
         self.state().accepted_rules.lock().insert(room_id, version);
         Ok(())
     }
@@ -347,8 +346,7 @@ impl SignedIn {
     }
 
     pub(crate) fn watch_room_rules(&self) {
-        let client = self.client();
-        let rules = client.add_event_handler({
+        self.on_event({
             let core = self.clone();
             move |raw: Raw<AnySyncStateEvent>, room: matrix_sdk::Room| {
                 let core = core.clone();
@@ -361,9 +359,8 @@ impl SignedIn {
                 }
             }
         });
-        self.track_session_handler(client, rules);
 
-        let accepted = client.add_event_handler({
+        self.on_event({
             let core = self.clone();
             move |raw: Raw<AnyRoomAccountDataEvent>, room: matrix_sdk::Room| {
                 let core = core.clone();
@@ -377,7 +374,6 @@ impl SignedIn {
                 }
             }
         });
-        self.track_session_handler(client, accepted);
     }
 }
 

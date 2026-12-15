@@ -147,14 +147,13 @@ impl SignedIn {
         room_id: &OwnedRoomId,
         marker: &PinMarker,
     ) -> Result<(), RpcError> {
-        let raw = ruma::serde::Raw::new(&marker_content(marker))
-            .or_failed(self.core(), "pin_marker")?
-            .cast_unchecked();
-        self.room(room_id)?
-            .set_account_data_raw(PIN_MARKER_EVENT.into(), raw)
-            .await
-            .or_failed(self.core(), "pin_marker")?;
-        Ok(())
+        self.put_room_account_data(
+            &self.room(room_id)?,
+            PIN_MARKER_EVENT,
+            &marker_content(marker),
+            "pin_marker",
+        )
+        .await
     }
 
     pub(crate) async fn pin_read_state(
