@@ -73,3 +73,16 @@ test('a scheduled message context has nothing to jump to', () => {
 
   expect(screen.queryByRole('button', { name: 'later' })).not.toBeInTheDocument();
 });
+
+test('the reply banner keeps its last context while it slides out', async () => {
+  const { container, rerender } = render(ComposerContextBanner, {
+    props: {
+      context: { kind: 'reply', eventId: '$one:example.org', sender: 'Alice', body: 'Hello' },
+    },
+  });
+
+  await rerender({ context: null as never });
+
+  expect(container.querySelector('.context-sender')).toHaveTextContent('Alice');
+  expect(screen.getByRole('button', { name: 'Mute reply notification' })).toBeInTheDocument();
+});
