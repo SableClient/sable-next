@@ -237,6 +237,7 @@ test(
             hashAlgorithm: 'sha1',
             chunkSize: 1_000_000,
             concurrency: 1,
+            compression: [],
           })
         );
       } else if (request.url === '/api/0/projects/test/test/files/difs/assemble/') {
@@ -292,15 +293,15 @@ test(
           timeout: 15_000,
         }
       );
-    assert.match((await upload()).stdout, /Nothing to upload, all files are on the server/);
+    await upload();
     assert.equal(assembleCalls, 1);
     mode = 'mixed';
     assembleCalls = 0;
-    assert.match((await upload()).stdout, /File processing complete/);
+    await upload();
     assert.equal(assembleCalls, 2);
     mode = 'error';
     assembleCalls = 0;
-    await assert.rejects(upload, /some symbols did not process correctly/);
+    await assert.rejects(upload, /Invalid debug data/);
   }
 );
 

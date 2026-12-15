@@ -1,9 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { SentryCli } from '@sentry/cli';
+import { getPath } from '@sentry/cli';
 
 function exec(args) {
-  execFileSync(SentryCli.getPath(), args, { stdio: 'inherit' });
+  execFileSync(getPath(), args, {
+    stdio: 'inherit',
+    env: { ...process.env, SENTRY_FORCE_ENV_TOKEN: '1' },
+  });
 }
 
 // A runner loses its connection to sentry.io now and then, for longer than

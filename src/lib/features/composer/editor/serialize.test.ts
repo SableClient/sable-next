@@ -1133,3 +1133,12 @@ test('a non-breaking space after a list dash still starts a list', () => {
   expect(message.body).toBe('- test\n- test');
   expect(message.formatted).toBe('<ul><li>test</li><li>test</li></ul>');
 });
+
+test('a line break inside a quote or list keeps one prefix per line', () => {
+  expect(serializeComposer(parseMatrixHtml('<blockquote><p>a<br>b</p></blockquote>')).body).toBe(
+    '> a\n> b'
+  );
+  expect(
+    serializeComposer(parseMatrixHtml('<blockquote><ul><li>a<br>b</li></ul></blockquote>')).body
+  ).toBe('> * a\n>   b');
+});
