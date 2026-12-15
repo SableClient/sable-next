@@ -12,7 +12,7 @@ type Mode = MentionNotificationModeView;
 
 const core = Object.assign(baseCore, {
   session: { user_id: '@kris:example.org' },
-  userProfile: vi.fn(() => Promise.resolve({ display_name: 'Kris' })),
+  profile: vi.fn(() => ({ display_name: 'Kris' })),
 });
 Object.assign(core.rpc.notifications, {
   mentionNotifications: vi.fn<() => Promise<Record<string, Mode | null>>>(),

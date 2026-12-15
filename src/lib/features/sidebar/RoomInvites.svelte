@@ -6,8 +6,7 @@
   import type { RoomListItemView } from '#src/generated/protocol';
 
   import { useCoreClient } from '#lib/core/context.js';
-  import { DisplayNames } from '#lib/features/inbox/display-names.svelte.js';
-  import { inviter } from '#lib/features/inbox/inbox.js';
+  import { inviter, profileName } from '#lib/features/inbox/inbox.js';
   import { i18n } from '#lib/i18n.js';
   import { InviteActions } from '#lib/rooms/invites.svelte.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
@@ -24,8 +23,6 @@
   const core = useCoreClient();
   const roomList = useRoomList();
   const answers = new InviteActions(core, roomList);
-  const names = new DisplayNames(core);
-  $effect(() => core.onProfileChanged(names.forget));
   const headingId = $props.id();
 </script>
 
@@ -55,7 +52,7 @@
             </Tooltip>
             {#if from}
               <span class="invite-from">
-                {i18n.t('inbox.invitedBy', { name: names.name(from) })}
+                {i18n.t('inbox.invitedBy', { name: profileName(core, from) })}
               </span>
               <span class="invite-from">{from}</span>
             {/if}

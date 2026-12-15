@@ -14,8 +14,8 @@ import StateEventText from './StateEventText.svelte';
 import { withRowFields } from '#lib/features/room/timeline/row-fixtures.js';
 
 afterEach(() => {
-  core.userProfile.mockReset();
-  core.userProfile.mockRejectedValue(new Error('profile unavailable'));
+  core.profile.mockReset();
+  core.profile.mockReturnValue(null);
 });
 
 function membership(change: 'left' | 'joined', userId: string, name: string): TimelineItemView {
@@ -71,7 +71,7 @@ test.each([
 );
 
 test('tints a clickable state-event name from the sender profile', async () => {
-  core.userProfile.mockResolvedValue({
+  core.profile.mockReturnValue({
     user_id: '@bob:example.org',
     display_name: 'Bob',
     avatar_url: null,

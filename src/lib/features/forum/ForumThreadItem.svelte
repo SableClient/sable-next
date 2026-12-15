@@ -3,7 +3,6 @@
   import { onDestroy, untrack } from 'svelte';
 
   import { useCoreClient } from '#lib/core/context.js';
-  import { UserProfile } from '#lib/profile/user-profile.svelte.js';
   import Avatar from '#lib/ui/primitives/Avatar.svelte';
   import { useSenderColors } from '#lib/features/room/members/members.js';
   import SenderName from '#lib/features/room/members/SenderName.svelte';
@@ -58,15 +57,16 @@
   const scope = useRoomScopes().acquire(untrack(() => roomId));
   onDestroy(scope.release);
   const colorsFor = useSenderColors();
-  const profile = new UserProfile(useCoreClient(), () => thread.sender);
+  const core = useCoreClient();
+  let profile = $derived(core.profile(thread.sender));
   const sender = new MessageSender(() => ({
     item: thread.item,
     members: [],
-    profile: profile.current,
+    profile: profile,
     cosmetics: scope.cosmetics.for(thread.sender),
   }));
   let senderColors = $derived(
-    colorsFor(thread.sender, profile.current, {
+    colorsFor(thread.sender, profile, {
       persona: sender.persona,
       isOwn: thread.isOwn,
       cosmetics: scope.cosmetics.for(thread.sender),

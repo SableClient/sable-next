@@ -84,7 +84,6 @@
   import { claimedRoomIds, markRoomsRead } from './nav-rooms.js';
   import { sectionClosed, toggleSection } from './closed-sections.svelte.js';
   import { roomRow, type RoomNavRow } from './nav-rows.js';
-  import { PeerProfiles } from './peer-profiles.svelte.js';
   import { VirtualWindow } from '#lib/ui/virtual-window.svelte.js';
   import { publishVisibleRoomOrder } from './visible-rooms.svelte.js';
   import { navSectionKind, navSectionLabels, type NavSectionKind } from './nav-section.js';
@@ -216,7 +215,9 @@
     if (!(event.currentTarget instanceof HTMLElement)) return;
     menu = { kind: 'participant', userId, roomId, anchor: event.currentTarget };
     menuOpen = true;
-    peerProfiles.refresh(userId);
+    core.shownProfile(userId).catch((error: unknown) => {
+      console.debug('[sable nav] peer profile unavailable', error);
+    });
   }
   const roomList = useRoomList();
   const threadSidebar = useThreadSidebar();
@@ -259,7 +260,6 @@
     return { sender, text, emotes: event.emotes };
   }
 
-  const peerProfiles = new PeerProfiles(core);
   let settingsRoomId = $state<string | null>(null);
   let leaveRoomId = $state<string | null>(null);
   let inviteRoomId = $state<string | null>(null);
@@ -588,7 +588,7 @@
       !marked}
     {@const peerId = room?.is_direct ? dmPeerId(room) : null}
     {@const peerPresence = peerId ? presenceStore.peek(peerId) : null}
-    {@const peerStatus = peerId ? resolveUserStatus(peerProfiles.get(peerId), peerPresence) : null}
+    {@const peerStatus = peerId ? resolveUserStatus(core.profile(peerId), peerPresence) : null}
     {@const preview = room ? messagePreview(room) : null}
     {@const closed = sectionClosed && !(room !== undefined && (active || hasUnread(counts)))}
     {@const sidebarThreads = !collapsed && !closed ? (threadSidebar?.rows(item.roomId) ?? []) : []}
@@ -634,11 +634,6 @@
           aria-current={active && !selectedThread ? 'page' : undefined}
           {@attach threadSidebar && room?.state === 'joined' && !collapsed && !closed
             ? threadDiscovery(item.roomId, revision, preferences.showActiveThreadsInSidebar)
-            : undefined}
-          {@attach peerId !== null && !collapsed
-            ? whenVisible(() => {
-                peerProfiles.request(peerId);
-              })
             : undefined}
           {@attach whenVisible(
             () => {
@@ -719,7 +714,6 @@
               {participants}
               showFaces={voicePlacement !== 'below'}
               showCount={!collapsed}
-              profiles={peerProfiles}
             />
           {/if}
           <RoomRowStatus
@@ -838,7 +832,6 @@
         {collapsed}
         {closed}
         voiceStates={room.room_id === callRoomId ? callVoiceStates : undefined}
-        profiles={peerProfiles}
         onVolume={openCallVolume}
         onParticipant={(event, userId) => {
           openParticipant(event, room.room_id, userId);
@@ -1061,7 +1054,7 @@
     userId={menu.userId}
     member={null}
     roomId={menu.roomId}
-    profile={peerProfiles.get(menu.userId) ?? null}
+    profile={core.profile(menu.userId)}
     anchor={menu.anchor}
   />
 {/if}

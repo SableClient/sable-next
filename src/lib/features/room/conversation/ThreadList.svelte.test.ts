@@ -56,6 +56,7 @@ Object.assign(core.rpc.timeline, { listThreads });
 
 afterEach(() => {
   clearThreadRepliesCache();
+  core.profile.mockReturnValue(null);
   listThreads.mockReset();
   core.rpc.messages.eventReactions.mockReset();
   core.rpc.messages.eventReactions.mockResolvedValue([]);
@@ -205,7 +206,7 @@ test('a root shows its reply count and latest reply instead of an open button', 
 });
 
 test('thread previews show the sender profile color and pronouns', async () => {
-  core.userProfile.mockResolvedValue({
+  core.profile.mockReturnValue({
     name_color_light: '#2f5a1f',
     name_color_dark: '#9fd07c',
     pronouns: [{ summary: 'they/them', language: null }],
@@ -218,9 +219,7 @@ test('thread previews show the sender profile color and pronouns', async () => {
   });
 
   await vi.waitFor(() => {
-    expect(core.userProfile).toHaveBeenCalledWith('@ana:example.org', false, {
-      signal: expect.any(AbortSignal) as AbortSignal,
-    });
+    expect(core.profile).toHaveBeenCalledWith('@ana:example.org');
     expect(screen.getByText('they/them')).toBeInTheDocument();
   });
   expect(document.querySelector('.message')?.getAttribute('style')).toContain(

@@ -9,7 +9,6 @@
 
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n } from '#lib/i18n.js';
-  import { UserProfile } from '#lib/profile/user-profile.svelte.js';
   import SettingsAnchorLink from '#lib/ui/primitives/SettingsAnchorLink.svelte';
   import Alert from '#lib/ui/primitives/Alert.svelte';
   import Select from '#lib/ui/primitives/Select.svelte';
@@ -29,8 +28,8 @@
   let failed = $state(false);
 
   let userId = $derived(core.session?.user_id ?? '');
-  const ownProfile = new UserProfile(core, () => userId || null);
-  let displayName = $derived(ownProfile.current?.display_name ?? '');
+  let ownProfile = $derived(core.profile(userId || null));
+  let displayName = $derived(ownProfile?.display_name ?? '');
   let username = $derived(localpartOf(userId));
   let rules = $derived<
     { rule: MentionRuleView; key: keyof MentionNotificationsView; label: string; hint?: string }[]

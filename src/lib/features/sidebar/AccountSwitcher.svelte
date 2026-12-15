@@ -13,7 +13,6 @@
   import { pushOverride } from '#lib/notifications/push-config.js';
   import { logoutWithPush } from '#lib/features/notifications/web-push.js';
   import { i18n } from '#lib/i18n.js';
-  import { UserProfile } from '#lib/profile/user-profile.svelte.js';
   import ActionMenu from '#lib/ui/primitives/ActionMenu.svelte';
   import Avatar from '#lib/ui/primitives/Avatar.svelte';
   import Button from '#lib/ui/primitives/Button.svelte';
@@ -29,7 +28,6 @@
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
   import { toasts } from '#lib/ui/toasts.svelte.js';
   import AccountMenuItems from './AccountMenuItems.svelte';
-  import { AccountDirectory } from './account-directory.svelte.js';
   import { SignOutGuard } from './sign-out-guard.svelte.js';
   import SignOutWarningDialog from './SignOutWarningDialog.svelte';
   import '#lib/ui/primitives/nav-tab.css';
@@ -45,7 +43,6 @@
   let { mode }: Props = $props();
   const core = useCoreClient();
   const presenceStore = usePresenceStore();
-  const accountProfiles = new AccountDirectory(core);
   const signOut = new SignOutGuard(core);
   let switching = $state(false);
   let accountSwitching = $state(true);
@@ -54,8 +51,7 @@
   let accountToLogout = $derived(
     core.accounts.find((account) => account.account_id === logoutAccountId) ?? null
   );
-  const ownProfile = new UserProfile(core, () => core.session?.user_id);
-  let activeProfile = $derived(ownProfile.current);
+  let activeProfile = $derived(core.profile(core.session?.user_id));
   let displayName = $derived(activeProfile?.display_name ?? core.session?.user_id ?? '?');
   let userStatus = $derived(
     resolveUserStatus(activeProfile, presenceStore.get(core.session?.user_id ?? ''))
@@ -226,7 +222,6 @@
       </ProfileCard>
       <AccountMenuItems
         accounts={core.accounts}
-        profiles={accountProfiles}
         currentAccountId={core.session?.account_id}
         {switching}
         onSwitch={switchAccount}

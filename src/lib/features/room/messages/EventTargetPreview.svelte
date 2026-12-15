@@ -6,7 +6,6 @@
 
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n } from '#lib/i18n.js';
-  import { UserProfile } from '#lib/profile/user-profile.svelte.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
 
   import { readEventSource } from './event-source-cache';
@@ -64,9 +63,9 @@
     );
   });
   let sender = $derived(preview?.sender ?? null);
-  const profile = new UserProfile(core, () => sender);
+  let profile = $derived(core.profile(sender));
   let colors = $derived(
-    senderColors(sender, profile.current, {
+    senderColors(sender, profile, {
       persona,
       isOwn: currentUserId !== null && sender === currentUserId,
     })

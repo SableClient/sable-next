@@ -182,7 +182,7 @@ test.each([
   ['common.viewBanner:Current', 'mxc://example.org/banner'],
 ])('opens own profile image %s', async (label, source) => {
   Object.assign(core, {
-    cachedUserProfile: () => ({
+    profile: () => ({
       user_id: current.user_id,
       display_name: 'Current',
       avatar_url: 'mxc://example.org/avatar',

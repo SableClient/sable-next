@@ -53,14 +53,12 @@
     presenceChoices,
     setOwnPresence,
   } from '#lib/rooms/presence-override.svelte.js';
-  import { AccountDirectory } from './account-directory.svelte.js';
   import { scrollHint } from '#lib/ui/scroll-hint.js';
   import QrCodeIcon from 'phosphor-svelte/lib/QrCodeIcon';
   import QrLinkDialog from '../qr-login/QrLinkDialog.svelte';
 
   const core = useCoreClient();
   const presenceStore = usePresenceStore();
-  const accountProfiles = new AccountDirectory(core);
   const signOut = new SignOutGuard(core);
   let switchingAccountId = $state<string | null>(null);
   let accountSwitching = $state(true);
@@ -282,14 +280,15 @@
     <ul class="account-rows">
       {#each listedAccounts as account (account.account_id)}
         {@const active = account.account_id === activeAccountId}
-        {@const identity = accountProfiles.identity(account.user_id)}
+        {@const accountProfile = core.profile(account.user_id)}
+        {@const displayName = accountProfile?.display_name ?? account.user_id}
         <li class="account-row">
           <Button
             variant="ghost"
             class="account-select"
             aria-pressed={active}
             aria-busy={switchingAccountId === account.account_id}
-            aria-label={`${i18n.t(active ? 'nav.activeAccount' : account.needs_reauth ? 'nav.accountSignInAgain' : 'nav.switchAccount')}: ${identity.displayName}, ${account.user_id}`}
+            aria-label={`${i18n.t(active ? 'nav.activeAccount' : account.needs_reauth ? 'nav.accountSignInAgain' : 'nav.switchAccount')}: ${displayName}, ${account.user_id}`}
             disabled={active || switchingAccountId !== null}
             onclick={() =>
               void (account.needs_reauth
@@ -299,11 +298,11 @@
             <Avatar
               size="medium"
               id={account.user_id}
-              name={identity.displayName}
-              src={identity.avatarUrl}
+              name={displayName}
+              src={accountProfile?.avatar_url ?? null}
             />
             <span class="account-copy">
-              <span class="account-name">{identity.displayName}</span>
+              <span class="account-name">{displayName}</span>
               <span class="account-id">{account.user_id}</span>
               {#if active}
                 <StatusBadge variant="success" label={i18n.t('nav.activeAccount')} />
@@ -430,7 +429,9 @@
     <h2>{i18n.t('nav.removeAccountConfirm')}</h2>
     {#if accountToRemove}
       <p class="remove-account-identity">
-        <strong>{accountProfiles.identity(accountToRemove.user_id).displayName}</strong>
+        <strong
+          >{core.profile(accountToRemove.user_id)?.display_name ?? accountToRemove.user_id}</strong
+        >
         <span>{accountToRemove.user_id}</span>
       </p>
     {/if}

@@ -40,7 +40,6 @@ import {
 } from '../messages/message-action-controller.svelte.js';
 import { usePinnedEvents } from './pinned-events.svelte.js';
 import type { TimelineEventIndex } from './timeline-event-index';
-import { TimelineItemProfiles } from './timeline-item-profiles.svelte';
 import { TimelineItemEngagement } from './timeline-item-engagement.svelte';
 import { selectedText, withSelectedText } from './timeline-item-selection';
 import { sendStatus } from './send-status';
@@ -126,7 +125,6 @@ export class TimelineRow {
   readonly dialogs = useMessageDialogs();
   readonly menu = useMessageMenu();
   readonly selection = hasMessageSelection() ? useMessageSelection() : null;
-  readonly profiles = new TimelineItemProfiles(this.core);
   readonly engagement = new TimelineItemEngagement(() => this.element);
   readonly actionExecutor: MessageActionExecutor;
   readonly swipe: MessageSwipe;
@@ -189,19 +187,22 @@ export class TimelineRow {
       gesture.run();
     });
 
-    $effect(() => {
-      const { item, replySender, preview, loadPreviewProfile } = this.#options();
-      this.profiles.sync(item.sender, replySender, preview && !loadPreviewProfile);
-    });
-
     // A virtualised row can unmount mid-press, so the pending timer has to go.
     onDestroy(() => {
       this.press.cancel();
-      this.profiles.dispose();
     });
   }
 
-  readonly profile = $derived(this.profiles.sender);
+  readonly #lookUpProfiles = $derived.by(() => {
+    const { preview, loadPreviewProfile } = this.#options();
+    return !preview || loadPreviewProfile;
+  });
+  readonly profile = $derived.by(() =>
+    this.core.profile(this.#lookUpProfiles ? this.#options().item.sender : null)
+  );
+  readonly replyProfile = $derived.by(() =>
+    this.core.profile(this.#lookUpProfiles ? this.#options().replySender : null)
+  );
   readonly senderTimezone = $derived(this.profile?.timezone ?? null);
   readonly senderCosmetics = $derived.by(() => {
     const { item, overrideCosmetics } = this.#options();

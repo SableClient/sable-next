@@ -4,12 +4,10 @@
   import MicrophoneSlashIcon from 'phosphor-svelte/lib/MicrophoneSlashIcon';
   import SpeakerSlashIcon from 'phosphor-svelte/lib/SpeakerSlashIcon';
   import VideoCameraIcon from 'phosphor-svelte/lib/VideoCameraIcon';
-  import { whenVisible } from '#lib/ui/when-visible.js';
   import Avatar from '#lib/ui/primitives/Avatar.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
   import type { CallVoiceState } from '#lib/features/call/call-session.svelte.js';
   import { byName, numberedName, participantKeys } from '#lib/features/call/participant-keys.js';
-  import type { PeerProfiles } from './peer-profiles.svelte.js';
 
   interface Props {
     participants: readonly string[];
@@ -17,7 +15,6 @@
     collapsed: boolean;
     closed: boolean;
     voiceStates?: ReadonlyMap<string, CallVoiceState>;
-    profiles: PeerProfiles;
     onVolume: (event: MouseEvent, userId: string, name: string) => void;
     onParticipant: (event: MouseEvent, userId: string) => void;
   }
@@ -28,14 +25,13 @@
     collapsed,
     closed,
     voiceStates,
-    profiles,
     onVolume,
     onParticipant,
   }: Props = $props();
 
   const core = useCoreClient();
   let participants = $derived(
-    byName(participantIds, (userId) => profiles.get(userId)?.display_name)
+    byName(participantIds, (userId) => core.profile(userId)?.display_name)
   );
   let rowKeys = $derived(participantKeys(participants));
 </script>
@@ -45,7 +41,7 @@
   aria-label={i18n.t('nav.voiceLive', { count: participants.length })}
 >
   {#each participants as userId, index (rowKeys[index])}
-    {@const profile = profiles.get(userId)}
+    {@const profile = core.profile(userId)}
     {@const voice = voiceStates?.get(rowKeys[index] ?? userId)}
     {@const sharing = voice ? voice.screen : screenSharers.includes(userId)}
     {@const name = profile?.display_name ?? userId}
@@ -55,9 +51,6 @@
       oncontextmenu={voice && userId !== core.session?.user_id
         ? (event) => onVolume(event, userId, displayName)
         : undefined}
-      {@attach whenVisible(() => {
-        profiles.request(userId);
-      })}
     >
       <button
         type="button"

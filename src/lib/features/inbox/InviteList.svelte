@@ -7,7 +7,6 @@
   import { useCoreClient } from '#lib/core/context.js';
   import MentionProfile from '#lib/features/room/members/MentionProfile.svelte';
   import { i18n } from '#lib/i18n.js';
-  import { UserProfile } from '#lib/profile/user-profile.svelte.js';
   import { dismissedInvites } from '#lib/rooms/dismissed-invites.svelte.js';
   import { InviteActions, isDeclining } from '#lib/rooms/invites.svelte.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
@@ -21,9 +20,8 @@
   import StatusBadge from '#lib/ui/primitives/StatusBadge.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
   import { toasts } from '#lib/ui/toasts.svelte.js';
-  import { DisplayNames } from './display-names.svelte';
   import InboxSectionHeader from './InboxSectionHeader.svelte';
-  import { pendingInvites } from './inbox';
+  import { pendingInvites, profileName } from './inbox';
   import {
     INVITE_GROUPS,
     type InviteGroup,
@@ -41,8 +39,6 @@
   const roomList = useRoomList();
   const core = useCoreClient();
   const answers = new InviteActions(core, roomList);
-  const names = new DisplayNames(core);
-  $effect(() => core.onProfileChanged(names.forget));
   const triage = new InviteTriage(core);
   const headingId = $props.id();
 
@@ -57,7 +53,7 @@
   );
   let groups = $derived.by(() => {
     const triaged = invites.map((room) =>
-      triageInvite(room, triage.get(room.room_id), (userId) => names.name(userId))
+      triageInvite(room, triage.get(room.room_id), (userId) => profileName(core, userId))
     );
     return INVITE_GROUPS.map((group) => ({
       group,
@@ -76,7 +72,7 @@
 
   let profileOpen = $state(false);
   let profileTarget = $state.raw<{ userId: string; anchor: HTMLElement } | null>(null);
-  const profile = new UserProfile(core, () => profileTarget?.userId);
+  let profile = $derived(core.profile(profileTarget?.userId));
 
   function openProfile(userId: string, anchor: HTMLElement): void {
     profileTarget = { userId, anchor };
@@ -230,7 +226,7 @@
     <ul class="senders">
       {#each blockSenders as sender (sender)}
         <li>
-          <span class="sender-name">{names.name(sender)}</span>
+          <span class="sender-name">{profileName(core, sender)}</span>
           <span class="sender-id">{sender}</span>
         </li>
       {/each}
@@ -244,7 +240,7 @@
     userId={profileTarget.userId}
     member={null}
     roomId=""
-    profile={profile.current}
+    {profile}
     anchor={profileTarget.anchor}
   />
 {/if}
@@ -253,7 +249,7 @@
   {@const room = invite.room}
   {@const name = room.display_name}
   {@const from = invite.inviter}
-  {@const fromName = from ? names.name(from) : null}
+  {@const fromName = from ? profileName(core, from) : null}
   {@const busy = answers.isAnswering(room.room_id)}
   <li class="card">
     <div class="head">

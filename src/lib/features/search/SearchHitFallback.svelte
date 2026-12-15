@@ -10,6 +10,7 @@
   import SenderName from '../room/members/SenderName.svelte';
   import { senderDisplayColors } from '../room/members/members';
   import { snippetAround } from './highlight';
+  import { useCoreClient } from '#lib/core/context.js';
   import type { SenderDirectory } from './sender-directory.svelte.js';
 
   interface Props {
@@ -22,11 +23,12 @@
   }
 
   let { hit, terms, openLabel, senders, userId, onOpen }: Props = $props();
+  const core = useCoreClient();
 
   let snippet = $derived(snippetAround(hit.body, terms));
   let fullTimestamp = $derived(formatFullTimestamp(hit.origin_server_ts));
   let sender = $derived(senders.identity(hit.sender));
-  let profile = $derived(senders.profile(hit.sender));
+  let profile = $derived(core.profile(hit.sender));
   let name = $derived(sender.displayName);
   let parsedName = $derived(
     preferences.showPronouns && preferences.showPronounPills

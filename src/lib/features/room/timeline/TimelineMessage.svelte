@@ -248,7 +248,7 @@
     target={replyTarget}
     sender={replySender}
     persona={replyPersona}
-    profile={row.profiles.reply}
+    profile={row.replyProfile}
     {currentUserId}
     {members}
     {onJumpToEvent}

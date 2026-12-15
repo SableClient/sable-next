@@ -63,7 +63,7 @@ async function mount() {
         onEvent = undefined;
       };
     }),
-    userProfile: vi.fn().mockResolvedValue({ display_name: 'Alice', avatar_url: null }),
+    profile: vi.fn(() => ({ display_name: 'Alice', avatar_url: null })),
     rpc: {
       account: { searchUserDirectory: vi.fn().mockResolvedValue([]) },
       search: { messages },

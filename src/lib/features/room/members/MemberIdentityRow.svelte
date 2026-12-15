@@ -5,7 +5,6 @@
 
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n } from '#lib/i18n.js';
-  import { UserProfile } from '#lib/profile/user-profile.svelte.js';
   import { usePresenceStore } from '#lib/rooms/presence.svelte.js';
   import { resolveUserStatus } from '#lib/rooms/user-status.js';
   import Avatar from '#lib/ui/primitives/Avatar.svelte';
@@ -42,15 +41,15 @@
   const profileDescriptionId = $props.id();
   const presenceStore = usePresenceStore();
   const senderColors = useSenderColors();
-  const profile = new UserProfile(core, () => userId);
+  let profile = $derived(core.profile(userId));
   let member = $derived(findMember(members, userId));
-  let shown = $derived(member ?? profile.current);
+  let shown = $derived(member ?? profile);
   let displayName = $derived(shown?.display_name ?? userId);
   let avatarUrl = $derived(shown?.avatar_url ?? null);
-  let colors = $derived(senderColors(userId, profile.current, { roleColor: powerTag?.color }));
+  let colors = $derived(senderColors(userId, profile, { roleColor: powerTag?.color }));
   let profileLabel = $derived(i18n.t('timeline.senderProfile', { name: displayName }));
   let presence = $derived(presenceStore.peek(userId));
-  let userStatus = $derived(showStatus ? resolveUserStatus(profile.current, presence) : null);
+  let userStatus = $derived(showStatus ? resolveUserStatus(profile, presence) : null);
 
   function openProfile(event: MouseEvent & { currentTarget: HTMLButtonElement }): void {
     onProfile?.(userId, event.currentTarget);

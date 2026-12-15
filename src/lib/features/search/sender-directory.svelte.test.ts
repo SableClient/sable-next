@@ -7,7 +7,7 @@ import { SenderDirectory } from './sender-directory.svelte.js';
 function coreWithDirectory(searchUserDirectory: ReturnType<typeof vi.fn>): CoreClient {
   return {
     rpc: { account: { searchUserDirectory } },
-    userProfile: vi.fn().mockResolvedValue({ display_name: null, avatar_url: null }),
+    profile: vi.fn().mockReturnValue(null),
   } as unknown as CoreClient;
 }
 
@@ -37,14 +37,8 @@ test('the same term is only looked up once, and a failure finds nobody', async (
   expect(senders.known()).toEqual([]);
 });
 
-test('a directory result loads its profile for search result styling', async () => {
-  const userProfile = vi.fn().mockResolvedValue({
-    display_name: 'Bob',
-    avatar_url: null,
-    name_color_light: '#2f5a1f',
-    name_color_dark: '#9fd07c',
-    pronouns: [{ summary: 'they/them', language: null }],
-  });
+test('a known profile takes over from the directory entry', async () => {
+  const profile = vi.fn().mockReturnValue(null);
   const core = {
     rpc: {
       account: {
@@ -54,14 +48,16 @@ test('a directory result loads its profile for search result styling', async () 
         }),
       },
     },
-    userProfile,
+    profile,
   } as unknown as CoreClient;
   const senders = new SenderDirectory(core);
   await senders.lookup('bob');
 
-  expect(senders.profile('@bob:example.org')).toBeNull();
-  await vi.waitFor(() => {
-    expect(senders.profile('@bob:example.org')?.pronouns[0]?.summary).toBe('they/them');
+  expect(senders.identity('@bob:example.org').displayName).toBe('Bob');
+  profile.mockReturnValue({ display_name: 'Robert', avatar_url: 'mxc://pic' });
+  expect(senders.identity('@bob:example.org')).toEqual({
+    userId: '@bob:example.org',
+    displayName: 'Robert',
+    avatarUrl: 'mxc://pic',
   });
-  expect(userProfile).toHaveBeenCalledTimes(1);
 });

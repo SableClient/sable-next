@@ -2,11 +2,9 @@
   import type { SessionInfo } from '#src/generated/protocol';
   import ActionMenu from '#lib/ui/primitives/ActionMenu.svelte';
   import AccountMenuItems from './AccountMenuItems.svelte';
-  import { AccountDirectory } from './account-directory.svelte.js';
 
   interface Props {
     accounts: SessionInfo[];
-    profiles: AccountDirectory;
     onSwitch: (accountId: string) => void;
     onLogoutAccount: (accountId: string) => void;
     onReauth?: (account: SessionInfo) => void;
@@ -15,7 +13,6 @@
 
   let {
     accounts,
-    profiles,
     onSwitch,
     onLogoutAccount,
     onReauth = () => {},
@@ -29,7 +26,6 @@
   {/snippet}
   <AccountMenuItems
     {accounts}
-    {profiles}
     currentAccountId="current"
     switching={false}
     {onSwitch}
