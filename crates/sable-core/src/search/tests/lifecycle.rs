@@ -559,14 +559,7 @@ async fn test_a_limited_sync_leaves_a_hole_the_crawler_fills_forward() {
     session.index_room_search(&room).await;
     assert_eq!(hits(&core, &room_id, "live50"), 1);
     assert_eq!(hits(&core, &room_id, "gapped"), 0);
-    assert!(
-        session
-            .state()
-            .search_crawl
-            .lock()
-            .holes
-            .contains_key(&room_id)
-    );
+    assert!(session.state().search_crawl.lock().hole(&room_id).is_some());
 
     server
         .mock_room_event_context()
@@ -593,14 +586,7 @@ async fn test_a_limited_sync_leaves_a_hole_the_crawler_fills_forward() {
 
     assert_eq!(hits(&core, &room_id, "gapped"), 2);
     assert_eq!(hits(&core, &room_id, "live50"), 1);
-    assert!(
-        !session
-            .state()
-            .search_crawl
-            .lock()
-            .holes
-            .contains_key(&room_id)
-    );
+    assert!(session.state().search_crawl.lock().hole(&room_id).is_none());
 }
 
 fn event_builder(
