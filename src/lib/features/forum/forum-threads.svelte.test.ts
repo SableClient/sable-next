@@ -99,7 +99,11 @@ test('an older redacted thread stays hidden through discovery refresh and reopen
   const other = timelineItem('other');
   const { forum, core, emit } = fixture([other], [root]);
   core.rpc.timeline.listThreads.mockResolvedValueOnce({ roots: [root], next_batch: 'older' });
-  core.rpc.timeline.paginate.mockResolvedValue({ direction: 'backward', reached_end: true });
+  core.rpc.timeline.paginate.mockResolvedValue({
+    direction: 'backward',
+    reached_end: true,
+    added: false,
+  });
   await forum.start('!forum:example.org');
   expect(forum.threads.map((thread) => thread.eventId)).toEqual(['$other']);
   await forum.paginateBackward();
@@ -119,7 +123,7 @@ test('a failed page is retried so a search can still reach older threads', async
   const { forum, core } = fixture([timelineItem('newest')], []);
   core.rpc.timeline.paginate
     .mockRejectedValueOnce(new Error('connection reset'))
-    .mockResolvedValue({ direction: 'backward', reached_end: false });
+    .mockResolvedValue({ direction: 'backward', reached_end: false, added: false });
   await forum.start('!forum:example.org');
 
   const page = forum.paginateBackward();

@@ -198,6 +198,9 @@ pub struct PaginateParams {
 pub struct PaginateOk {
     pub direction: PaginationDirection,
     pub reached_end: bool,
+    /// The page added items, so a timeline diff carrying them follows. It can arrive after
+    /// this reply.
+    pub added: bool,
 }
 
 impl SessionHandler for PaginateParams {
@@ -231,9 +234,11 @@ impl SessionHandler for PaginateParams {
             return Ok(PaginateOk {
                 direction,
                 reached_end: true,
+                added: false,
             });
         }
         let _foreground = session.core().begin_foreground_pagination();
+        let before = timeline.items().await.len();
         let reached_end = match direction {
             PaginationDirection::Backward => timeline.paginate_backwards(count).await,
             PaginationDirection::Forward => timeline.paginate_forwards(count).await,
@@ -243,6 +248,7 @@ impl SessionHandler for PaginateParams {
         Ok(PaginateOk {
             direction,
             reached_end,
+            added: timeline.items().await.len() > before,
         })
     }
 }
