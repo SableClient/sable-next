@@ -15,8 +15,8 @@
 
   let addresses = $state.raw<string[] | null>(null);
   let pushers = $state.raw<RegisteredPusherView[]>([]);
-  let busy = $state<string | null>(null);
-  let failed = $state(false);
+  let busy = $state(false);
+  let failure = $state<'load' | 'change' | null>(null);
   let alive = true;
 
   async function reload(): Promise<void> {
@@ -32,7 +32,7 @@
   onMount(() => {
     reload().catch((error: unknown) => {
       console.warn('[sable notifications] loading email notifications failed', error);
-      if (alive) failed = true;
+      if (alive) failure = 'load';
     });
     return () => {
       alive = false;
@@ -44,17 +44,17 @@
   }
 
   async function toggle(address: string, on: boolean): Promise<void> {
-    busy = address;
-    failed = false;
+    busy = true;
+    failure = null;
     try {
       if (on) await core.rpc.push.setEmailPusher({ address });
       else await core.rpc.push.removePusher({ pushkey: address, app_id: EMAIL_APP_ID });
       await reload();
     } catch (error) {
       console.warn('[sable notifications] changing email notifications failed', error);
-      if (alive) failed = true;
+      if (alive) failure = 'change';
     } finally {
-      if (alive) busy = null;
+      if (alive) busy = false;
     }
   }
 </script>
@@ -72,9 +72,13 @@
       : i18n.t('settings.emailNotificationsHint')}
   </p>
 
-  {#if failed}
+  {#if failure}
     <Alert variant="warning" role="status">
-      <p>{i18n.t('settings.emailNotificationsFailed')}</p>
+      <p>
+        {failure === 'load'
+          ? i18n.t('settings.emailNotificationsLoadFailed')
+          : i18n.t('settings.emailNotificationsFailed')}
+      </p>
     </Alert>
   {/if}
 
@@ -89,7 +93,7 @@
           <Switch
             id={`email-notifications-${String(index)}-switch`}
             checked={enabled(address)}
-            disabled={busy !== null}
+            disabled={busy}
             label={i18n.t('settings.emailNotificationsFor', { address })}
             onCheckedChange={(on) => void toggle(address, on)}
           />

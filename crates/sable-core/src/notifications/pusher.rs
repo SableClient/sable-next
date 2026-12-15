@@ -134,8 +134,6 @@ pub async fn set_pusher(client: &Client, pusher: PusherView) -> Result<(), CoreE
         .backend()
 }
 
-pub(crate) const EMAIL_APP_ID: &str = "m.email";
-
 /// # Errors
 ///
 /// When the server rejects the registration, as one without email support does.
@@ -144,7 +142,7 @@ pub async fn set_email_pusher(client: &Client, address: String) -> Result<(), Co
         .pusher()
         .set(
             PusherInit {
-                ids: PusherIds::new(address.clone(), EMAIL_APP_ID.to_owned()),
+                ids: PusherIds::new(address.clone(), "m.email".to_owned()),
                 kind: PusherKind::Email(EmailPusherData::new()),
                 app_display_name: "Sable".to_owned(),
                 device_display_name: address,

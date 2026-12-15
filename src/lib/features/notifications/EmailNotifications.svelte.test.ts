@@ -95,3 +95,12 @@ test('a homeserver that refuses email pushers says so', async () => {
     )
   ).toBeInTheDocument();
 });
+
+test('a failed load says so instead of offering switches', async () => {
+  account.contacts.mockRejectedValue(new Error('offline'));
+  push.webPushers.mockResolvedValue([]);
+  render(EmailNotifications);
+
+  expect(await screen.findByText('Email notifications could not be loaded.')).toBeInTheDocument();
+  expect(screen.queryByRole('switch')).toBeNull();
+});
