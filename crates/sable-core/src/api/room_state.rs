@@ -32,6 +32,7 @@ domain! {
     set_abbreviations,
     rules,
     subscribe_rules,
+    subscribe_bridge_badges,
     accept_rules,
     own_rules,
     set_rules,
@@ -479,6 +480,30 @@ impl SessionHandler for SubscribeRulesParams {
 
     async fn run(self, session: &SignedIn) -> Result<SubscribeRulesOk, RpcError> {
         session.subscribe_rules(self.room_id).await
+    }
+}
+
+/// Closed with `timeline.unsubscribe`.
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+pub struct SubscribeBridgeBadgesParams {
+    #[cfg_attr(feature = "typegen", specta(type = String))]
+    pub room_id: OwnedRoomId,
+}
+
+/// Later changes arrive as `space_bridge_badges_view` events for `subscription`.
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+pub struct SubscribeBridgeBadgesOk {
+    pub subscription: SubscriptionId,
+    pub hidden: bool,
+}
+
+impl SessionHandler for SubscribeBridgeBadgesParams {
+    type Ok = SubscribeBridgeBadgesOk;
+
+    async fn run(self, session: &SignedIn) -> Result<SubscribeBridgeBadgesOk, RpcError> {
+        session.subscribe_bridge_badges(self.room_id).await
     }
 }
 

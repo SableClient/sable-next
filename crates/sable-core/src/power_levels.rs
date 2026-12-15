@@ -307,6 +307,14 @@ impl SignedIn {
                         core.signal_pins(crate::pin_view::PinSignal::Pinned {
                             room_id: room.room_id().to_owned(),
                         });
+                    } else if kind.as_deref()
+                        == Some(crate::bridge_badges_view::BRIDGE_BADGES_EVENT)
+                    {
+                        core.signal_bridge_badges(
+                            crate::bridge_badges_view::BridgeBadgesSignal::Changed {
+                                room_id: room.room_id().to_owned(),
+                            },
+                        );
                     }
                 }
             }
