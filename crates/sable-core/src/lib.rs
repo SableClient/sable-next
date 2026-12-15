@@ -105,6 +105,7 @@ mod tasks;
 #[cfg(test)]
 mod test_support;
 mod thread_receipts;
+mod thread_sidebar_view;
 mod timeline_overlay;
 mod timelines;
 pub mod tls;
@@ -312,6 +313,8 @@ pub(crate) struct SessionState {
     pin_signals: tokio::sync::broadcast::Sender<pin_view::PinSignal>,
     rules_signals: tokio::sync::broadcast::Sender<rules_view::RulesSignal>,
     bridge_badges_signals: tokio::sync::broadcast::Sender<bridge_badges_view::BridgeBadgesSignal>,
+    thread_sidebar_signals:
+        tokio::sync::broadcast::Sender<thread_sidebar_view::ThreadSidebarSignal>,
 }
 
 impl Default for SessionState {
@@ -369,6 +372,7 @@ impl Default for SessionState {
             pin_signals: tokio::sync::broadcast::channel(256).0,
             rules_signals: tokio::sync::broadcast::channel(64).0,
             bridge_badges_signals: tokio::sync::broadcast::channel(64).0,
+            thread_sidebar_signals: tokio::sync::broadcast::channel(256).0,
         }
     }
 }

@@ -326,6 +326,10 @@ pub enum CoreEvent {
         subscription: SubscriptionId,
         rules: Option<RoomRulesView>,
     },
+    ThreadSidebarViewDiff {
+        subscription: SubscriptionId,
+        changes: Vec<ThreadSidebarChange>,
+    },
     /// Whether the space the subscription opened on hides bridge badges for everyone.
     SpaceBridgeBadgesView {
         subscription: SubscriptionId,
@@ -3541,6 +3545,51 @@ pub struct ThreadRefView {
     pub room_id: OwnedRoomId,
     #[cfg_attr(feature = "typegen", specta(type = String))]
     pub event_id: OwnedEventId,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type))]
+pub struct ThreadMentionView {
+    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
+    pub timestamp: u64,
+    pub unread: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum ThreadSidebarChange {
+    /// The pinned and dismissed threads, as this account has them.
+    Document {
+        pins: Vec<ThreadRefView>,
+        dismissed: Vec<ThreadRefView>,
+    },
+    /// A thread the sidebar may list. `active` is set when the account took part in it or was
+    /// mentioned in it and has not dismissed it, and `timestamp` is then that activity.
+    /// `root` is only sent when it changed.
+    Thread {
+        #[cfg_attr(feature = "typegen", specta(type = String))]
+        room_id: OwnedRoomId,
+        #[cfg_attr(feature = "typegen", specta(type = String))]
+        root_id: OwnedEventId,
+        #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
+        timestamp: u64,
+        active: bool,
+        mention: Option<ThreadMentionView>,
+        root: Option<Box<TimelineItemView>>,
+    },
+    Removed {
+        #[cfg_attr(feature = "typegen", specta(type = String))]
+        room_id: OwnedRoomId,
+        #[cfg_attr(feature = "typegen", specta(type = String))]
+        root_id: OwnedEventId,
+    },
+    /// Discovery for these rooms, or for every room when `room_ids` is `None`, may have missed
+    /// activity, so the next `discover_threads` for them loads again.
+    Stale {
+        #[cfg_attr(feature = "typegen", specta(type = Option<Vec<String>>))]
+        room_ids: Option<Vec<OwnedRoomId>>,
+    },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
