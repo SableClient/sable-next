@@ -12,12 +12,13 @@ use super::SessionHandler;
 use crate::protocol::{
     FieldEdit, JoinRequestRoomView, MemberLookView, MemberView, MembershipView, PowerLevelLocation,
     PowerLevelTagView, PowerLevelTagsView, PronounView, RoomPermissionsView, RoomPowerLevelsView,
-    RpcError,
+    RpcError, SubscriptionId,
 };
 use crate::{ResultExt, view, SignedIn};
 
 domain! {
     list,
+    subscribe,
     join_requests,
     member,
     permissions,
@@ -131,6 +132,30 @@ impl SessionHandler for ListParams {
                 member
             })
             .collect())
+    }
+}
+
+/// Closed with `timeline.unsubscribe`.
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+pub struct SubscribeParams {
+    #[cfg_attr(feature = "typegen", specta(type = String))]
+    pub room_id: OwnedRoomId,
+}
+
+/// Later changes arrive as `member_list_diff` events for `subscription`.
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+pub struct SubscribeOk {
+    pub subscription: SubscriptionId,
+    pub members: Vec<MemberView>,
+}
+
+impl SessionHandler for SubscribeParams {
+    type Ok = SubscribeOk;
+
+    async fn run(self, session: &SignedIn) -> Result<SubscribeOk, RpcError> {
+        session.subscribe_members(self.room_id).await
     }
 }
 
@@ -362,6 +387,11 @@ impl SessionHandler for SetUserPowerLevelParams {
             .update_power_levels(vec![(&self.user_id, self.power_level.into())])
             .await
             .or_failed(session.core(), "set_user_power_level")?;
+        session.signal_members(crate::member_view::MemberSignal::PowerLevelSet {
+            room_id: self.room_id,
+            user_id: self.user_id,
+            level: self.power_level.into(),
+        });
 
         Ok(())
     }

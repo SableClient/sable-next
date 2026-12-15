@@ -40,6 +40,7 @@ pub mod matrix_html;
 mod media;
 mod media_health;
 mod member_look;
+mod member_view;
 mod messages;
 #[cfg(not(target_family = "wasm"))]
 pub mod network_proxy;
@@ -303,6 +304,7 @@ pub(crate) struct SessionState {
     operations: std::sync::atomic::AtomicUsize,
     operations_done: tokio::sync::Notify,
     tasks_stopped: AtomicBool,
+    member_signals: tokio::sync::broadcast::Sender<member_view::MemberSignal>,
 }
 
 impl Default for SessionState {
@@ -356,6 +358,7 @@ impl Default for SessionState {
             operations: std::sync::atomic::AtomicUsize::new(0),
             operations_done: tokio::sync::Notify::new(),
             tasks_stopped: AtomicBool::new(false),
+            member_signals: tokio::sync::broadcast::channel(256).0,
         }
     }
 }

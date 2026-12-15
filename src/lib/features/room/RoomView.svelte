@@ -1252,9 +1252,6 @@
     pmp={memberProfile.pmp}
     failed={memberProfile.failed}
     onMatrixLink={handleProfileLink}
-    onPowerLevelChange={(target, userId, level) => {
-      memberLoader.setPowerLevel(target, userId, level);
-    }}
     onOpenMainAccount={() => {
       if (memberProfile.userId && memberProfile.anchor) {
         openProfile(memberProfile.userId, memberProfile.anchor);

@@ -298,6 +298,9 @@ impl SignedIn {
                     if raw.get_field::<String>("type").ok().flatten().as_deref()
                         == Some(POWER_LEVELS_EVENT)
                     {
+                        core.signal_members(crate::member_view::MemberSignal::PowerLevels {
+                            room_id: room.room_id().to_owned(),
+                        });
                         core.emit_if_current(CoreEvent::PowerLevelsChanged {
                             room_id: room.room_id().to_owned(),
                         });

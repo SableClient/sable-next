@@ -312,6 +312,11 @@ pub enum CoreEvent {
         subscription: SubscriptionId,
         diffs: Vec<VectorDiff<TimelineItemView>>,
     },
+    /// Changes apply in order to the list the subscription opened with.
+    MemberListDiff {
+        subscription: SubscriptionId,
+        changes: Vec<MemberListChange>,
+    },
     ThreadsChanged {
         #[cfg_attr(feature = "typegen", specta(type = String))]
         room_id: OwnedRoomId,
@@ -3016,6 +3021,19 @@ pub struct MemberView {
     pub member_ts: Option<u64>,
     pub kicked: bool,
     pub service: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum MemberListChange {
+    Upsert {
+        member: MemberView,
+    },
+    /// The core reloaded the whole list.
+    Reset {
+        members: Vec<MemberView>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize)]

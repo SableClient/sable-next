@@ -1465,7 +1465,7 @@ async fn snapshot_items(
         .collect()
 }
 
-async fn due(wait: Option<Duration>) {
+pub(crate) async fn due(wait: Option<Duration>) {
     match wait {
         Some(wait) => matrix_sdk::sleep::sleep(wait).await,
         None => std::future::pending().await,
