@@ -595,6 +595,10 @@ impl SignedIn {
                         service,
                         &core.core().nicknames(),
                     );
+                    core.signal_members(crate::member_view::MemberSignal::Member {
+                        room_id: room.room_id().to_owned(),
+                        member: member.clone(),
+                    });
                     core.emit_if_current(CoreEvent::MembersChanged {
                         room_id: room.room_id().to_owned(),
                         member,

@@ -1,122 +1,63 @@
-import { untrack } from 'svelte';
-
 import type { CoreClient } from '#lib/core/client.svelte.js';
-import type { MemberView } from '#src/generated/protocol';
-import { sleep } from '#lib/sleep.js';
+import { openView } from '#lib/core/view-subscription.js';
+import type { MemberListChange, MemberView } from '#src/generated/protocol';
 
-export const MEMBER_RETRY_DELAYS_MS = [2000, 5000, 15_000];
-
-/** Each refresh reads every member from the store, so a burst of changes refreshes once. */
-const MEMBER_REFRESH_DELAY_MS = 500;
+function applyChanges(
+  members: readonly MemberView[],
+  changes: readonly MemberListChange[]
+): MemberView[] {
+  let next = [...members];
+  for (const change of changes) {
+    if (change.op === 'reset') {
+      next = [...change.members];
+      continue;
+    }
+    const at = next.findIndex((known) => known.user_id === change.member.user_id);
+    if (at === -1) next.push(change.member);
+    else next[at] = change.member;
+  }
+  return next;
+}
 
 export class RoomMemberLoader {
   members = $state.raw<MemberView[]>([]);
+  /** Until the core has the list, which for a room still syncing can take a while. */
   loading = $state(false);
   roomId = $state<string | null>(null);
 
-  private generation = 0;
-  private refreshes = 0;
-
   constructor(
-    private readonly core: Pick<CoreClient, 'rpc' | 'subscribeEvents'>,
+    core: Pick<CoreClient, 'rpc' | 'subscribeEvents'>,
     target: () => string,
     active: () => boolean = () => true
   ) {
     $effect(() => {
-      void target();
-      this.generation += 1;
+      const roomId = target();
       this.members = [];
       this.loading = false;
       this.roomId = null;
-    });
-
-    $effect(() => {
-      const roomId = target();
       if (!active()) return;
-      untrack(() => void this.load(roomId));
 
-      let timer: ReturnType<typeof setTimeout> | null = null;
-      const refresh = () => {
-        timer ??= setTimeout(() => {
-          timer = null;
-          void this.refresh(roomId);
-        }, MEMBER_REFRESH_DELAY_MS);
-      };
-      const stop = core.subscribeEvents((event) => {
-        if (event.type === 'nicknames_changed') {
-          if (event.user_ids.some((id) => this.members.some((member) => member.user_id === id))) {
-            refresh();
-          }
-        } else if (event.type === 'members_changed' && event.room_id === roomId) {
-          if (event.member) this.upsert(roomId, event.member);
-          else refresh();
-        }
-      });
-      return () => {
-        stop();
-        if (timer !== null) clearTimeout(timer);
-      };
-    });
-  }
-
-  private list(roomId: string): Promise<MemberView[]> {
-    return this.core.rpc.members.list({ room_id: roomId, memberships: [] });
-  }
-
-  async load(roomId: string): Promise<void> {
-    if (this.loading || this.roomId === roomId) return;
-
-    const generation = this.generation;
-    this.roomId = roomId;
-    this.loading = true;
-
-    try {
-      for (let attempt = 0; ; attempt += 1) {
-        const last = attempt >= MEMBER_RETRY_DELAYS_MS.length;
-        try {
-          const members = await this.list(roomId);
-          if (generation !== this.generation) return;
-          if (members.length > 0 || last) {
-            this.members = members;
-            return;
-          }
-        } catch (error) {
+      this.roomId = roomId;
+      this.loading = true;
+      return openView(core, {
+        open: () => core.rpc.members.subscribe({ room_id: roomId }),
+        select: (event) =>
+          event.type === 'member_list_diff'
+            ? { subscription: event.subscription, diffs: event.changes }
+            : null,
+        opened: (opened, held) => {
+          this.members = applyChanges(opened.members, held);
+          this.loading = this.members.length === 0 && held.length === 0;
+        },
+        update: (changes) => {
+          this.members = applyChanges(this.members, changes);
+          this.loading = false;
+        },
+        failed: (error) => {
           console.debug('[sable room] members unavailable', error);
-          if (last) return;
-        }
-        await sleep(MEMBER_RETRY_DELAYS_MS[attempt]);
-        if (generation !== this.generation) return;
-      }
-    } finally {
-      if (generation === this.generation) this.loading = false;
-    }
-  }
-
-  private async refresh(roomId: string): Promise<void> {
-    if (this.roomId !== roomId) return;
-    const generation = this.generation;
-    const refresh = ++this.refreshes;
-    try {
-      const members = await this.list(roomId);
-      if (generation === this.generation && refresh === this.refreshes) this.members = members;
-    } catch (error) {
-      console.debug('[sable room] members unavailable', error);
-    }
-  }
-
-  upsert(roomId: string, member: MemberView): void {
-    if (this.roomId !== roomId) return;
-    const at = this.members.findIndex((known) => known.user_id === member.user_id);
-    this.members =
-      at === -1
-        ? [...this.members, member]
-        : this.members.map((known, index) => (index === at ? member : known));
-  }
-
-  setPowerLevel(roomId: string, userId: string, level: number): void {
-    if (this.roomId !== roomId) return;
-    this.members = this.members.map((member) =>
-      member.user_id === userId ? { ...member, power_level: level } : member
-    );
+          this.loading = false;
+        },
+      });
+    });
   }
 }

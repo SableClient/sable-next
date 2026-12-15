@@ -1,152 +1,179 @@
 // @vitest-environment happy-dom
 
 import { flushSync } from 'svelte';
-import { afterEach, expect, test, vi } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
-import type { CoreEvent, MemberView } from '#src/generated/protocol';
+import type { CoreEvent, MemberListChange, MemberView } from '#src/generated/protocol';
 
 import { memberView } from '#lib/test-support/room-views.js';
 
-import { MEMBER_RETRY_DELAYS_MS, RoomMemberLoader } from './room-members.svelte';
+import { RoomMemberLoader } from './room-members.svelte';
 
 const ROOM = '!room:example.org';
-
-afterEach(() => vi.useRealTimers());
 
 function member(userId: string, displayName: string | null = null): MemberView {
   return memberView({ user_id: userId, display_name: displayName, real_name: displayName });
 }
 
-function setup(list: (roomId: string) => Promise<MemberView[]>, initialRoom = ROOM) {
+function setup(
+  subscribe: (roomId: string) => Promise<{ subscription: number; members: MemberView[] }>,
+  { initialRoom = ROOM, initiallyActive = true } = {}
+) {
   let emit!: (event: CoreEvent) => void;
-  const fetchMembers = vi.fn(({ room_id }: { room_id: string }) => list(room_id));
+  const subscribeMembers = vi.fn(({ room_id }: { room_id: string }) => subscribe(room_id));
+  const unsubscribe = vi.fn(() => Promise.resolve());
   const core = {
-    rpc: { members: { list: fetchMembers } },
+    rpc: { members: { subscribe: subscribeMembers }, timeline: { unsubscribe } },
     subscribeEvents: (listener: (event: CoreEvent) => void) => {
       emit = listener;
       return () => {};
     },
   };
   let room = $state(initialRoom);
+  let active = $state(initiallyActive);
   let loader!: RoomMemberLoader;
   const cleanup = $effect.root(() => {
-    loader = new RoomMemberLoader(core as never, () => room);
+    loader = new RoomMemberLoader(
+      core as never,
+      () => room,
+      () => active
+    );
   });
   flushSync();
   return {
     loader,
-    fetchMembers,
-    emit: (event: CoreEvent) => {
-      emit(event);
+    subscribeMembers,
+    unsubscribe,
+    diff: (subscription: number, ...changes: MemberListChange[]) => {
+      emit({ type: 'member_list_diff', subscription, changes });
     },
     switchTo: (next: string) => {
       room = next;
+      flushSync();
+    },
+    setActive: (next: boolean) => {
+      active = next;
       flushSync();
     },
     cleanup,
   };
 }
 
-test('loads the room members and retries failed and empty reads', async () => {
-  vi.useFakeTimers();
-  const results = [new Error('failed'), [], [member('@a:b')]];
-  const { loader, fetchMembers, cleanup } = setup(() => {
-    const next = results.shift();
-    return next instanceof Error ? Promise.reject(next) : Promise.resolve(next as MemberView[]);
-  });
+const opened = (...members: MemberView[]) => Promise.resolve({ subscription: 7, members });
+const ids = (loader: RoomMemberLoader) => loader.members.map((entry) => entry.user_id);
+
+test('shows the snapshot the subscription opens with', async () => {
+  const { loader, cleanup } = setup(() => opened(member('@a:b')));
   expect(loader.loading).toBe(true);
-  await vi.runAllTimersAsync();
-  expect(fetchMembers).toHaveBeenCalledTimes(3);
-  expect(loader.loading).toBe(false);
-  expect(loader.members.map((entry) => entry.user_id)).toEqual(['@a:b']);
-  cleanup();
-});
-
-test('stops after the last retry', async () => {
-  vi.useFakeTimers();
-  const { loader, fetchMembers, cleanup } = setup(() => Promise.reject(new Error('failed')));
-  await vi.runAllTimersAsync();
-  expect(fetchMembers).toHaveBeenCalledTimes(MEMBER_RETRY_DELAYS_MS.length + 1);
-  expect(loader.loading).toBe(false);
-  expect(loader.members).toEqual([]);
-  cleanup();
-});
-
-test('a pending member load cannot block or replace the next room', async () => {
-  const pending = {
-    '!first:example.org': Promise.withResolvers<MemberView[]>(),
-    '!second:example.org': Promise.withResolvers<MemberView[]>(),
-  } as Record<string, PromiseWithResolvers<MemberView[]>>;
-  const { loader, switchTo, cleanup } = setup(
-    (roomId) => pending[roomId].promise,
-    '!first:example.org'
-  );
-  expect(loader.roomId).toBe('!first:example.org');
-
-  switchTo('!second:example.org');
-  pending['!first:example.org'].resolve([member('@first:example.org')]);
-  await Promise.resolve();
-  expect(loader.roomId).toBe('!second:example.org');
-  expect(loader.members).toEqual([]);
-  expect(loader.loading).toBe(true);
-
-  pending['!second:example.org'].resolve([member('@second:example.org')]);
   await vi.waitFor(() => {
-    expect(loader.members.map((entry) => entry.user_id)).toEqual(['@second:example.org']);
+    expect(ids(loader)).toEqual(['@a:b']);
   });
   expect(loader.loading).toBe(false);
   cleanup();
 });
 
-test('applies the member carried by a membership change without reloading the list', async () => {
-  const { loader, fetchMembers, emit, cleanup } = setup(() =>
-    Promise.resolve([member('@a:b'), member('@c:d')])
-  );
+test('an empty snapshot keeps loading until the core pushes the list', async () => {
+  const { loader, diff, cleanup } = setup(() => opened());
+  await vi.waitFor(() => {
+    expect(loader.roomId).toBe(ROOM);
+  });
+  await Promise.resolve();
+  expect(loader.loading).toBe(true);
+
+  diff(7, { op: 'reset', members: [member('@a:b')] });
+  expect(ids(loader)).toEqual(['@a:b']);
+  expect(loader.loading).toBe(false);
+  cleanup();
+});
+
+test('applies upserts and resets pushed for its own subscription only', async () => {
+  const { loader, diff, cleanup } = setup(() => opened(member('@a:b'), member('@c:d')));
   await vi.waitFor(() => {
     expect(loader.members).toHaveLength(2);
   });
-  emit({ type: 'members_changed', room_id: '!other:example.org', member: member('@a:b', 'X') });
-  emit({ type: 'members_changed', room_id: ROOM, member: member('@a:b', 'Renamed') });
-  emit({ type: 'members_changed', room_id: ROOM, member: member('@e:f', 'Joined') });
-
+  diff(8, { op: 'upsert', member: member('@a:b', 'Other') });
+  diff(
+    7,
+    { op: 'upsert', member: member('@a:b', 'Renamed') },
+    { op: 'upsert', member: member('@e:f', 'Joined') }
+  );
   expect(loader.members.map((entry) => [entry.user_id, entry.display_name])).toEqual([
     ['@a:b', 'Renamed'],
     ['@c:d', null],
     ['@e:f', 'Joined'],
   ]);
-  expect(fetchMembers).toHaveBeenCalledOnce();
+
+  diff(7, { op: 'reset', members: [member('@g:h')] });
+  expect(ids(loader)).toEqual(['@g:h']);
   cleanup();
 });
 
-test('reloads the members once per burst when a change carries no member', async () => {
-  const { loader, fetchMembers, emit, cleanup } = setup(() => Promise.resolve([member('@a:b')]));
+test('keeps diffs that arrive before the subscription resolves', async () => {
+  const pending = Promise.withResolvers<{ subscription: number; members: MemberView[] }>();
+  const { loader, diff, cleanup } = setup(() => pending.promise);
+  diff(7, { op: 'upsert', member: member('@e:f') });
+  expect(loader.members).toEqual([]);
+
+  pending.resolve({ subscription: 7, members: [member('@a:b')] });
   await vi.waitFor(() => {
-    expect(loader.members).toHaveLength(1);
+    expect(ids(loader)).toEqual(['@a:b', '@e:f']);
   });
-  vi.useFakeTimers();
-  for (let i = 0; i < 5; i += 1) emit({ type: 'members_changed', room_id: ROOM, member: null });
-  await vi.runAllTimersAsync();
-  expect(fetchMembers).toHaveBeenCalledTimes(2);
-
-  emit({ type: 'nicknames_changed', user_ids: ['@stranger:example.org'] });
-  await vi.runAllTimersAsync();
-  expect(fetchMembers).toHaveBeenCalledTimes(2);
-
-  emit({ type: 'nicknames_changed', user_ids: ['@a:b'] });
-  await vi.runAllTimersAsync();
-  expect(fetchMembers).toHaveBeenCalledTimes(3);
   cleanup();
 });
 
-test('a power level change patches the loaded members', async () => {
-  const { loader, cleanup } = setup(() => Promise.resolve([member('@a:b'), member('@c:d')]));
-  await vi.waitFor(() => {
-    expect(loader.members).toHaveLength(2);
-  });
-  loader.setPowerLevel('!other:example.org', '@a:b', 50);
-  expect(loader.members.map((entry) => entry.power_level)).toEqual([0, 0]);
+test('a pending subscription cannot block or replace the next room', async () => {
+  const pending = {
+    '!first:example.org': Promise.withResolvers<{ subscription: number; members: MemberView[] }>(),
+    '!second:example.org': Promise.withResolvers<{ subscription: number; members: MemberView[] }>(),
+  };
+  const { loader, switchTo, unsubscribe, cleanup } = setup(
+    (roomId) => pending[roomId as keyof typeof pending].promise,
+    { initialRoom: '!first:example.org' }
+  );
+  expect(loader.roomId).toBe('!first:example.org');
 
-  loader.setPowerLevel(ROOM, '@a:b', 50);
-  expect(loader.members.map((entry) => entry.power_level)).toEqual([50, 0]);
+  switchTo('!second:example.org');
+  pending['!first:example.org'].resolve({ subscription: 1, members: [member('@first:b')] });
+  await Promise.resolve();
+  expect(loader.roomId).toBe('!second:example.org');
+  expect(loader.members).toEqual([]);
+  expect(loader.loading).toBe(true);
+  await vi.waitFor(() => {
+    expect(unsubscribe).toHaveBeenCalledWith({ subscription: 1 });
+  });
+
+  pending['!second:example.org'].resolve({ subscription: 2, members: [member('@second:b')] });
+  await vi.waitFor(() => {
+    expect(ids(loader)).toEqual(['@second:b']);
+  });
+  expect(loader.loading).toBe(false);
+  cleanup();
+});
+
+test('subscribes only while active and unsubscribes when it stops', async () => {
+  const { loader, subscribeMembers, unsubscribe, setActive, cleanup } = setup(
+    () => opened(member('@a:b')),
+    { initiallyActive: false }
+  );
+  expect(subscribeMembers).not.toHaveBeenCalled();
+  expect(loader.roomId).toBeNull();
+
+  setActive(true);
+  await vi.waitFor(() => {
+    expect(ids(loader)).toEqual(['@a:b']);
+  });
+
+  setActive(false);
+  expect(unsubscribe).toHaveBeenCalledWith({ subscription: 7 });
+  expect(loader.members).toEqual([]);
+  cleanup();
+});
+
+test('stops loading when the subscription fails', async () => {
+  const { loader, cleanup } = setup(() => Promise.reject(new Error('failed')));
+  await vi.waitFor(() => {
+    expect(loader.loading).toBe(false);
+  });
+  expect(loader.members).toEqual([]);
   cleanup();
 });
