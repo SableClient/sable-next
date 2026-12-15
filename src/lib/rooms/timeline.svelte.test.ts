@@ -511,26 +511,36 @@ test('paginates a focused timeline forwards independently', async () => {
   expect(timeline.forwardPagination).toBe('end');
 });
 
-test('a forward page is done when its command replies and its messages land after', async () => {
+test('a forward page whose messages land after its reply finishes once they land', async () => {
   const core = new FakeCore();
   const timeline = new RoomTimeline(core as unknown as CoreClient);
   await timeline.start('!room:example.org', '$initial');
-  const reply = deferred<{ direction: 'forward' | 'backward'; reached_end: boolean }>();
+  const reply = deferred<{
+    direction: 'forward' | 'backward';
+    reached_end: boolean;
+    added: boolean;
+  }>();
   const paginate = vi.spyOn(core, 'paginate').mockReturnValue(reply.promise);
-  const page = timeline.paginateForward(25);
+  let finished = false;
+  const page = timeline.paginateForward(25).then(() => {
+    finished = true;
+  });
   expect(timeline.forwardPagination).toBe('loading');
   await timeline.paginateForward(25);
   expect(paginate).toHaveBeenCalledTimes(1);
 
-  reply.resolve({ direction: 'forward', reached_end: false });
-  await page;
-  expect(timeline.forwardPagination).toBe('idle');
+  reply.resolve({ direction: 'forward', reached_end: false, added: true });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(finished).toBe(false);
+  expect(timeline.forwardPagination).toBe('loading');
   core.emit({
     type: 'timeline_diff',
     subscription: 1,
     diffs: [{ op: 'push_back', value: item('newer') }],
   });
+  await page;
   expect(timeline.items.at(-1)?.id).toBe('newer');
+  expect(timeline.forwardPagination).toBe('idle');
   await timeline.stop();
 });
 

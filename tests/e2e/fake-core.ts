@@ -1691,7 +1691,7 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
               ],
             });
           }, 750);
-          return { direction: params.direction, reached_end: true };
+          return { direction: params.direction, reached_end: true, added: true };
         }
         if (workerMode === 'unread_catchup') {
           const items = timelineItems(roomName);
@@ -1708,6 +1708,7 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
             return {
               direction: params.direction,
               reached_end: state.oldest === 0,
+              added: state.oldest < previous,
             };
           }
           state.page += 1;
@@ -1728,7 +1729,7 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
               ],
             });
           }, 50);
-          return { direction: params.direction, reached_end: state.page >= 3 };
+          return { direction: params.direction, reached_end: state.page >= 3, added: true };
         }
         if (workerMode === 'unread_history' || workerMode === 'unread_context_error') {
           if (params.direction === 'backward') {
@@ -1741,11 +1742,11 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
             subscription: params.subscription,
             diffs: [{ op: 'append', values }],
           });
-          return { direction: params.direction, reached_end: false };
+          return { direction: params.direction, reached_end: false, added: values.length > 0 };
         }
         if (workerMode === 'forward_history') {
           if (params.direction === 'backward') {
-            return { direction: params.direction, reached_end: true };
+            return { direction: params.direction, reached_end: true, added: false };
           }
           state.page += 1;
           const page = state.page;
@@ -1777,10 +1778,11 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
               diffs: values.map((value) => ({ op: 'push_back' as const, value })),
             });
           }, 250);
-          return { direction: params.direction, reached_end: page >= 16 };
+          return { direction: params.direction, reached_end: page >= 16, added: true };
         }
         state.page += 1;
         const page = state.page;
+        const diffs = paginationDiffs(roomName, page);
         const reachedEnd =
           workerMode === 'endless_history'
             ? false
@@ -1795,7 +1797,7 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
           port.emit({
             type: 'timeline_diff',
             subscription: params.subscription,
-            diffs: paginationDiffs(roomName, page),
+            diffs,
           });
           port.emit({
             type: 'timeline_pagination',
@@ -1804,7 +1806,7 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
             reached_start: reachedEnd,
           });
         }, paginationDelay());
-        return { direction: params.direction, reached_end: reachedEnd };
+        return { direction: params.direction, reached_end: reachedEnd, added: diffs.length > 0 };
       },
       'timeline.event_items': (params) => {
         const candidateRoom = rooms.get(params.room_id);

@@ -3990,6 +3990,11 @@ export type Rpc = {
 }) => Promise<{
 	direction: PaginationDirection,
 	reached_end: boolean,
+	/**
+	 *  The page added items, so a timeline diff carrying them follows. It can arrive after
+	 *  this reply.
+	 */
+	added: boolean,
 }>;
     fetchEventDetails: (params: {
 	room_id: string,

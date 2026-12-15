@@ -22,6 +22,7 @@ export type TimelineMode =
 type TimelineSnapshot = Pick<RoomTimeline, 'items' | 'aggregations' | 'readMarkerEventId'>;
 
 const RPC_TIMEOUT_MS = 30_000;
+const PAGE_ITEMS_WAIT_MS = 2_000;
 
 const sharedTimelines = new WeakMap<CoreClient, ActiveRoomTimeline>();
 
@@ -105,6 +106,7 @@ export class RoomTimeline {
   loading = $state(false);
   resumingLive = $state(false);
   private failedPagination: 'backward' | 'forward' | null = null;
+  private itemsWaiters: (() => void)[] = [];
   hasSnapshot = $state(false);
   readMarkerEventId = $state<string | null>(null);
   forwardPagination = $state<ForwardPaginationState>('idle');
@@ -298,8 +300,10 @@ export class RoomTimeline {
       subscription === this.subscription &&
       generation === this.paginationGeneration;
     this[state] = 'loading';
+    const before = this.items;
     try {
       const response = await this.core.rpc.timeline.paginate({ subscription, direction, count });
+      if (response.added && current() && this.items === before) await this.itemsChanged();
       if (current()) {
         this.error = null;
         this.failedPagination = null;
@@ -318,6 +322,22 @@ export class RoomTimeline {
 
   stop(): Promise<void> {
     return this.stopCurrent();
+  }
+
+  private itemsChanged(): Promise<void> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(resolve, PAGE_ITEMS_WAIT_MS);
+      this.itemsWaiters.push(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+  }
+
+  private releaseItemsWaiters(): void {
+    const waiters = this.itemsWaiters;
+    this.itemsWaiters = [];
+    for (const release of waiters) release();
   }
 
   private clearContent(): void {
@@ -345,6 +365,7 @@ export class RoomTimeline {
       if (this.snapshots.size > 8 && oldest !== undefined) this.snapshots.delete(oldest);
     }
     this.session += 1;
+    this.releaseItemsWaiters();
     this.startPromise = null;
     if (!keepContent) this.clearContent();
     this.readMarkerEventId = null;
@@ -397,6 +418,7 @@ export class RoomTimeline {
         const before = this.items;
         const items = applyDiffs(before, event.diffs);
         this.items = items;
+        this.releaseItemsWaiters();
         if (event.diffs.some((diff) => diff.op === 'clear' || diff.op === 'reset')) {
           const oldest = items.find((item) => item.event_id !== null)?.timestamp ?? Infinity;
           this.aggregations = this.aggregations.filter((item) => item.timestamp >= oldest);

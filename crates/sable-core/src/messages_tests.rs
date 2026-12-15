@@ -2342,6 +2342,7 @@ async fn a_thread_timeline_is_already_at_its_end_going_forward() {
         Ok(PaginateOk {
             direction: PaginationDirection::Forward,
             reached_end: true,
+            added: false,
         })
     ));
 }
