@@ -917,6 +917,7 @@ mod tests {
                 ruma::MilliSecondsSinceUnixEpoch::now(),
                 QueuedRequestKind::Event {
                     content: SerializableEventContent::new(&content).unwrap(),
+                    extra_content: None,
                     sticky_duration: None,
                 },
                 0,

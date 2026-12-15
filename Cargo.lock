@@ -493,7 +493,7 @@ checksum = "b60a01f4fbcba6a522ec4d285893bd0ce36f5987a8b3bf636e6aeb2d2acdf8ac"
 dependencies = [
  "bitflags",
  "futures-util",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "serde",
  "serde_repr",
  "zbus 6.6.0",
@@ -1591,7 +1591,7 @@ version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d66bb491e9fc48cb3fed9d57df886880a751d540d645ebc86b6d9d35b8fa8457"
 dependencies = [
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "tiny-keccak",
 ]
 
@@ -1822,7 +1822,7 @@ checksum = "914c195c4d7fbc5ed7f88d14cbf85914d5c664967658d43404b263913a477e82"
 dependencies = [
  "cpubits",
  "ctutils",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "hybrid-array",
  "num-traits",
  "rand_core 0.10.1",
@@ -1846,7 +1846,7 @@ version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
 dependencies = [
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "hybrid-array",
  "rand_core 0.10.1",
 ]
@@ -2863,6 +2863,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fs4"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77ef21c1191fc66f6f0b6d38ce4b22d589e42980abb4e27bb6c94e4ff4076d5a"
+dependencies = [
+ "rustix",
+ "windows-sys 0.101.0",
+]
+
+[[package]]
 name = "fs_extra"
 version = "1.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3171,14 +3181,14 @@ dependencies = [
 
 [[package]]
 name = "getrandom"
-version = "0.4.3"
+version = "0.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "300e883d756b2e4ec94e02791f39b04b522276138852cfc41d9fb7e904106099"
+checksum = "5f75376cdd048a779756122d303fbc591883b726d51683b0d6f681990d188f3f"
 dependencies = [
  "cfg-if",
  "js-sys",
  "libc",
- "r-efi 6.0.0",
+ "r-efi 7.2.0",
  "rand_core 0.10.1",
  "wasm-bindgen",
 ]
@@ -3637,13 +3647,14 @@ dependencies = [
 
 [[package]]
 name = "hpke"
-version = "0.14.1"
+version = "0.15.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a5324110b02044183df000f0bd7d2d7e61f1000631508627e77f63983b6fdffb"
+checksum = "3b4701beb608543585b5bfe6bb8e8b3cad9ed9164146917f438d40bd02878b38"
 dependencies = [
  "aead",
  "chacha20poly1305",
- "getrandom 0.4.3",
+ "curve25519-dalek",
+ "getrandom 0.4.4",
  "hkdf",
  "hybrid-array",
  "rand_core 0.10.1",
@@ -4392,7 +4403,7 @@ version = "0.1.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c00acbd29eabad4a2392fa0e921c874934dbbf4194312ad20f04a0ed67a3cb3"
 dependencies = [
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "libc",
 ]
 
@@ -4590,9 +4601,9 @@ dependencies = [
 
 [[package]]
 name = "libsqlite3-sys"
-version = "0.39.1"
+version = "0.40.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "14a5f01b87b92705d07b433c06f96cbc764637d81a0bffb5734ce17cf0f9a2b3"
+checksum = "b06e69070b7e12262b0cd90832f0a7396f142a2b330181255562decf9f0c6215"
 dependencies = [
  "cc",
  "openssl-sys",
@@ -4889,7 +4900,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk"
 version = "0.20.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=1a20e6c360de1ec6ed9cb4ec8cbc7a9cb82aeb07#1a20e6c360de1ec6ed9cb4ec8cbc7a9cb82aeb07"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=df79b3a6d9381c011565eeb44e0740ffaf27042f#df79b3a6d9381c011565eeb44e0740ffaf27042f"
 dependencies = [
  "anymap3",
  "as_variant",
@@ -4945,7 +4956,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-base"
 version = "0.20.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=1a20e6c360de1ec6ed9cb4ec8cbc7a9cb82aeb07#1a20e6c360de1ec6ed9cb4ec8cbc7a9cb82aeb07"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=df79b3a6d9381c011565eeb44e0740ffaf27042f#df79b3a6d9381c011565eeb44e0740ffaf27042f"
 dependencies = [
  "as_variant",
  "assert_matches",
@@ -4977,7 +4988,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-common"
 version = "0.20.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=1a20e6c360de1ec6ed9cb4ec8cbc7a9cb82aeb07#1a20e6c360de1ec6ed9cb4ec8cbc7a9cb82aeb07"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=df79b3a6d9381c011565eeb44e0740ffaf27042f#df79b3a6d9381c011565eeb44e0740ffaf27042f"
 dependencies = [
  "eyeball-im",
  "futures-core",
@@ -5000,7 +5011,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-crypto"
 version = "0.20.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=1a20e6c360de1ec6ed9cb4ec8cbc7a9cb82aeb07#1a20e6c360de1ec6ed9cb4ec8cbc7a9cb82aeb07"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=df79b3a6d9381c011565eeb44e0740ffaf27042f#df79b3a6d9381c011565eeb44e0740ffaf27042f"
 dependencies = [
  "aes",
  "as_variant",
@@ -5040,15 +5051,16 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-indexeddb"
 version = "0.20.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=1a20e6c360de1ec6ed9cb4ec8cbc7a9cb82aeb07#1a20e6c360de1ec6ed9cb4ec8cbc7a9cb82aeb07"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=df79b3a6d9381c011565eeb44e0740ffaf27042f#df79b3a6d9381c011565eeb44e0740ffaf27042f"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
  "futures-util",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "gloo-utils",
  "growable-bloom-filter",
  "hkdf",
+ "itertools 0.15.0",
  "js-sys",
  "matrix-sdk-base",
  "matrix-sdk-crypto",
@@ -5073,10 +5085,10 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-qrcode"
 version = "0.20.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=1a20e6c360de1ec6ed9cb4ec8cbc7a9cb82aeb07#1a20e6c360de1ec6ed9cb4ec8cbc7a9cb82aeb07"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=df79b3a6d9381c011565eeb44e0740ffaf27042f#df79b3a6d9381c011565eeb44e0740ffaf27042f"
 dependencies = [
  "byteorder",
- "qrcode",
+ "qrcode 0.15.0",
  "ruma",
  "thiserror 2.0.21",
  "vodozemac",
@@ -5085,13 +5097,14 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-sqlite"
 version = "0.20.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=1a20e6c360de1ec6ed9cb4ec8cbc7a9cb82aeb07#1a20e6c360de1ec6ed9cb4ec8cbc7a9cb82aeb07"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=df79b3a6d9381c011565eeb44e0740ffaf27042f#df79b3a6d9381c011565eeb44e0740ffaf27042f"
 dependencies = [
  "as_variant",
  "async-trait",
  "base64 0.23.1",
  "deadpool 0.13.1",
  "deadpool-sync",
+ "fs4",
  "itertools 0.15.0",
  "matrix-sdk-base",
  "matrix-sdk-crypto",
@@ -5113,12 +5126,12 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-store-encryption"
 version = "0.20.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=1a20e6c360de1ec6ed9cb4ec8cbc7a9cb82aeb07#1a20e6c360de1ec6ed9cb4ec8cbc7a9cb82aeb07"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=df79b3a6d9381c011565eeb44e0740ffaf27042f#df79b3a6d9381c011565eeb44e0740ffaf27042f"
 dependencies = [
  "base64 0.23.1",
  "blake3",
  "chacha20poly1305",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "hkdf",
  "hmac 0.13.0",
  "pbkdf2",
@@ -5135,11 +5148,10 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-test"
 version = "0.20.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=1a20e6c360de1ec6ed9cb4ec8cbc7a9cb82aeb07#1a20e6c360de1ec6ed9cb4ec8cbc7a9cb82aeb07"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=df79b3a6d9381c011565eeb44e0740ffaf27042f#df79b3a6d9381c011565eeb44e0740ffaf27042f"
 dependencies = [
  "as_variant",
- "ctor",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "http 1.6.0",
  "indexmap 2.14.2",
  "matrix-sdk-common",
@@ -5149,16 +5161,14 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "tokio",
- "tracing-subscriber",
  "vodozemac",
  "wasm-bindgen-test",
- "wiremock",
 ]
 
 [[package]]
 name = "matrix-sdk-test-macros"
 version = "0.20.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=1a20e6c360de1ec6ed9cb4ec8cbc7a9cb82aeb07#1a20e6c360de1ec6ed9cb4ec8cbc7a9cb82aeb07"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=df79b3a6d9381c011565eeb44e0740ffaf27042f#df79b3a6d9381c011565eeb44e0740ffaf27042f"
 dependencies = [
  "quote",
  "syn 3.0.10",
@@ -5167,7 +5177,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-test-utils"
 version = "0.20.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=1a20e6c360de1ec6ed9cb4ec8cbc7a9cb82aeb07#1a20e6c360de1ec6ed9cb4ec8cbc7a9cb82aeb07"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=df79b3a6d9381c011565eeb44e0740ffaf27042f#df79b3a6d9381c011565eeb44e0740ffaf27042f"
 dependencies = [
  "ctor",
  "tracing-subscriber",
@@ -5176,7 +5186,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-ui"
 version = "0.20.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=1a20e6c360de1ec6ed9cb4ec8cbc7a9cb82aeb07#1a20e6c360de1ec6ed9cb4ec8cbc7a9cb82aeb07"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=df79b3a6d9381c011565eeb44e0740ffaf27042f#df79b3a6d9381c011565eeb44e0740ffaf27042f"
 dependencies = [
  "as_variant",
  "async-rx",
@@ -6282,7 +6292,7 @@ dependencies = [
  "endi",
  "futures-lite",
  "futures-util",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "hex",
  "hkdf",
  "md-5",
@@ -6325,7 +6335,7 @@ dependencies = [
  "chrono",
  "dyn-clone",
  "ed25519-dalek",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "hmac 0.12.1",
  "http 1.6.0",
  "itertools 0.14.0",
@@ -6569,7 +6579,7 @@ version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aab41826031698d6ffcd9cff78ef56ef998e39dc7e5067cdfebe373842d4723b"
 dependencies = [
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "phc",
 ]
 
@@ -6656,7 +6666,7 @@ checksum = "44dc769b75f93afdddd8c7fa12d685292ddeff1e66f7f0f3a234cf1818afe892"
 dependencies = [
  "base64ct",
  "ctutils",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
 ]
 
 [[package]]
@@ -7081,6 +7091,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d68782463e408eb1e668cf6152704bd856c78c5b6417adaee3203d8f4c1fc9ec"
 
 [[package]]
+name = "qrcode"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ace1a365f55004297f2cf24acfd96d02966246ca423385273b58a7dc873ee14d"
+
+[[package]]
 name = "quanta"
 version = "0.12.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7147,7 +7163,7 @@ checksum = "0e750cca55fe4f0439a15d0bb529da9651e79993e8e72c61a899a36d462befbe"
 dependencies = [
  "aws-lc-rs",
  "bytes",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "lru-slab",
  "rand 0.10.4",
  "rand_pcg",
@@ -7193,9 +7209,9 @@ checksum = "69cdb34c158ceb288df11e18b4bd39de994f6657d83847bdffdbd7f346754b0f"
 
 [[package]]
 name = "r-efi"
-version = "6.0.0"
+version = "7.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
+checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "radium"
@@ -7231,7 +7247,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f6fa277c67e6ea590466f04c3fe82cb509f0864fe470643e5570de9514a9b11"
 dependencies = [
  "chacha20",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "rand_core 0.10.1",
 ]
 
@@ -7622,7 +7638,7 @@ dependencies = [
 [[package]]
 name = "ruma"
 version = "0.18.0"
-source = "git+https://github.com/ruma/ruma?rev=decdf3f6c5160e1db595d4edb4d65d5de935e13c#decdf3f6c5160e1db595d4edb4d65d5de935e13c"
+source = "git+https://github.com/ruma/ruma?rev=6a7c905090556524c34a13302d491398aca0790f#6a7c905090556524c34a13302d491398aca0790f"
 dependencies = [
  "assign",
  "js_int",
@@ -7640,7 +7656,7 @@ dependencies = [
 [[package]]
 name = "ruma-appservice-api"
 version = "0.18.0"
-source = "git+https://github.com/ruma/ruma?rev=decdf3f6c5160e1db595d4edb4d65d5de935e13c#decdf3f6c5160e1db595d4edb4d65d5de935e13c"
+source = "git+https://github.com/ruma/ruma?rev=6a7c905090556524c34a13302d491398aca0790f#6a7c905090556524c34a13302d491398aca0790f"
 dependencies = [
  "http 1.6.0",
  "js_int",
@@ -7653,7 +7669,7 @@ dependencies = [
 [[package]]
 name = "ruma-client-api"
 version = "0.26.0"
-source = "git+https://github.com/ruma/ruma?rev=decdf3f6c5160e1db595d4edb4d65d5de935e13c#decdf3f6c5160e1db595d4edb4d65d5de935e13c"
+source = "git+https://github.com/ruma/ruma?rev=6a7c905090556524c34a13302d491398aca0790f#6a7c905090556524c34a13302d491398aca0790f"
 dependencies = [
  "as_variant",
  "assign",
@@ -7675,14 +7691,14 @@ dependencies = [
 [[package]]
 name = "ruma-common"
 version = "0.21.0"
-source = "git+https://github.com/ruma/ruma?rev=decdf3f6c5160e1db595d4edb4d65d5de935e13c#decdf3f6c5160e1db595d4edb4d65d5de935e13c"
+source = "git+https://github.com/ruma/ruma?rev=6a7c905090556524c34a13302d491398aca0790f#6a7c905090556524c34a13302d491398aca0790f"
 dependencies = [
  "as_variant",
  "base64 0.23.1",
  "bytes",
  "date_header",
  "form_urlencoded",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "http 1.6.0",
  "indexmap 2.14.2",
  "js_int",
@@ -7708,7 +7724,7 @@ dependencies = [
 [[package]]
 name = "ruma-events"
 version = "0.36.0"
-source = "git+https://github.com/ruma/ruma?rev=decdf3f6c5160e1db595d4edb4d65d5de935e13c#decdf3f6c5160e1db595d4edb4d65d5de935e13c"
+source = "git+https://github.com/ruma/ruma?rev=6a7c905090556524c34a13302d491398aca0790f#6a7c905090556524c34a13302d491398aca0790f"
 dependencies = [
  "as_variant",
  "indexmap 2.14.2",
@@ -7729,7 +7745,7 @@ dependencies = [
 [[package]]
 name = "ruma-federation-api"
 version = "0.17.0"
-source = "git+https://github.com/ruma/ruma?rev=decdf3f6c5160e1db595d4edb4d65d5de935e13c#decdf3f6c5160e1db595d4edb4d65d5de935e13c"
+source = "git+https://github.com/ruma/ruma?rev=6a7c905090556524c34a13302d491398aca0790f#6a7c905090556524c34a13302d491398aca0790f"
 dependencies = [
  "http 1.6.0",
  "http-auth",
@@ -7749,7 +7765,7 @@ dependencies = [
 [[package]]
 name = "ruma-html"
 version = "0.10.0"
-source = "git+https://github.com/ruma/ruma?rev=decdf3f6c5160e1db595d4edb4d65d5de935e13c#decdf3f6c5160e1db595d4edb4d65d5de935e13c"
+source = "git+https://github.com/ruma/ruma?rev=6a7c905090556524c34a13302d491398aca0790f#6a7c905090556524c34a13302d491398aca0790f"
 dependencies = [
  "as_variant",
  "html5ever 0.39.0",
@@ -7760,7 +7776,7 @@ dependencies = [
 [[package]]
 name = "ruma-identifiers-validation"
 version = "0.14.1"
-source = "git+https://github.com/ruma/ruma?rev=decdf3f6c5160e1db595d4edb4d65d5de935e13c#decdf3f6c5160e1db595d4edb4d65d5de935e13c"
+source = "git+https://github.com/ruma/ruma?rev=6a7c905090556524c34a13302d491398aca0790f#6a7c905090556524c34a13302d491398aca0790f"
 dependencies = [
  "js_int",
  "thiserror 2.0.21",
@@ -7769,7 +7785,7 @@ dependencies = [
 [[package]]
 name = "ruma-macros"
 version = "0.20.3"
-source = "git+https://github.com/ruma/ruma?rev=decdf3f6c5160e1db595d4edb4d65d5de935e13c#decdf3f6c5160e1db595d4edb4d65d5de935e13c"
+source = "git+https://github.com/ruma/ruma?rev=6a7c905090556524c34a13302d491398aca0790f#6a7c905090556524c34a13302d491398aca0790f"
 dependencies = [
  "as_variant",
  "cfg-if",
@@ -7785,7 +7801,7 @@ dependencies = [
 [[package]]
 name = "ruma-signatures"
 version = "0.23.0"
-source = "git+https://github.com/ruma/ruma?rev=decdf3f6c5160e1db595d4edb4d65d5de935e13c#decdf3f6c5160e1db595d4edb4d65d5de935e13c"
+source = "git+https://github.com/ruma/ruma?rev=6a7c905090556524c34a13302d491398aca0790f#6a7c905090556524c34a13302d491398aca0790f"
 dependencies = [
  "base64 0.23.1",
  "ed25519-dalek",
@@ -7800,9 +7816,9 @@ dependencies = [
 
 [[package]]
 name = "rusqlite"
-version = "0.41.1"
+version = "0.43.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "da9bba6f3506135e120a6586df05be18b48d18896600646a4bec8f993d91a594"
+checksum = "f172c4812a19b26d1c23cdb0070e69db335503dfa378b910eb857386e5b8beba"
 dependencies = [
  "bitflags",
  "fallible-iterator",
@@ -7983,7 +7999,7 @@ dependencies = [
  "ctr",
  "error-stack",
  "futures-util",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "hashlink",
  "hkdf",
  "hmac 0.13.0",
@@ -8010,7 +8026,7 @@ dependencies = [
  "parking_lot 0.13.0",
  "pastey",
  "percent-encoding",
- "qrcode",
+ "qrcode 0.14.1",
  "regex-lite",
  "reqwest 0.13.5",
  "rmp-serde",
@@ -8429,7 +8445,7 @@ dependencies = [
  "aes",
  "cbc",
  "futures-util",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "hkdf",
  "hybrid-array",
  "num",
@@ -8448,7 +8464,7 @@ dependencies = [
  "aes",
  "cbc",
  "futures-util",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "hkdf",
  "hybrid-array",
  "num",
@@ -8781,9 +8797,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.156"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5ff6772e1658675ee7446b4443a9723add91340a1081c4e31432767c910f7cc3"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "foldhash 0.2.0",
  "indexmap 2.14.2",
@@ -9224,9 +9240,9 @@ dependencies = [
 
 [[package]]
 name = "sqlcipher-src"
-version = "419.0.6+sqlcipher-4.19.0-sqlite-3.53.4-libtomcrypt-1.18.2"
+version = "420.0.0+sqlcipher-4.20.0-sqlite-3.54.1-libtomcrypt-1.18.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ab732d48ebf2a1449e94d071b26544f99845834c75c3c210e927ace097b49aa4"
+checksum = "fd6b5280ed2593d07b2816ec531821c15c306903bcca224716f1fbcc2bbfedfe"
 
 [[package]]
 name = "sqlite-wasm-rs"
@@ -9237,6 +9253,7 @@ dependencies = [
  "cc",
  "js-sys",
  "rsqlite-vfs",
+ "sqlcipher-src",
  "wasm-bindgen",
 ]
 
@@ -9700,7 +9717,7 @@ checksum = "f034d6ec203c7dc5117ac885648c06c7a6fbaf56569a5b4d464f92137c758e25"
 dependencies = [
  "base64 0.23.1",
  "bytemuck",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "glob",
  "jni 0.21.1",
  "libc",
@@ -10103,7 +10120,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -10961,7 +10978,7 @@ version = "1.29.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"
 dependencies = [
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "js-sys",
  "rand 0.10.4",
  "serde_core",
@@ -10995,9 +11012,9 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vodozemac"
-version = "0.11.2"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cafdb6875115a436251b280d741286a9cec7fc4daab0588ea26481dd8e2bab2f"
+checksum = "141746cd3ef502533da3937f1cab5290e88f3c7331d195da8f222ccf5e2dc6ce"
 dependencies = [
  "aes",
  "arrayvec",
@@ -11008,7 +11025,7 @@ dependencies = [
  "cipher",
  "curve25519-dalek",
  "ed25519-dalek",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "hkdf",
  "hmac 0.13.0",
  "hpke",

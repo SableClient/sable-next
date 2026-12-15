@@ -411,12 +411,10 @@ pub(super) fn latest_event(item: &RoomListItem) -> Option<LatestEventView> {
             event.event_id().map(ToOwned::to_owned),
         )),
 
-        LatestEventValue::RemoteInvite {
-            timestamp, inviter, ..
-        } => Some(view(
+        LatestEventValue::RemoteInvite { inviter, .. } => Some(view(
             inviter,
             Some(Preview::text("invited you")),
-            Some(timestamp.0.into()),
+            None,
             false,
             None,
         )),
