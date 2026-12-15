@@ -70,6 +70,7 @@ accepts the same settings except those marked deployment only.
 - `underlineLinks` (Always underline links): `true` or `false`. Default `true`.
 - `renderRoomColors` (Use room colours instead of profile colours): `true` or `false`. Default `true`.
 - `renderProfileColors` (Show profile name colours): `true` or `false`. Default `true`.
+- `nameColorsEverywhere` (Colour names in mentions and typing): `true` or `false`. Default `false`.
 - `reducedMotion` (Reduce motion): `true` or `false`. The default depends on the platform.
 - `pageZoom` (Interface scale): Number from 0.75 to 1.5. Default `1`.
 - `textScale` (Text size): Number from 0.75 to 1.5. Default `1`.

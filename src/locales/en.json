@@ -2671,6 +2671,8 @@
     "renderRoomColors": "Use room colours instead of profile colours",
     "renderProfileColors": "Show profile name colours",
     "renderProfileColorsHint": "Colours people choose for their name in their profile. When off, names take their room or role colour instead.",
+    "nameColorsEverywhere": "Colour names in mentions and typing",
+    "nameColorsEverywhereHint": "Mentions in messages and the typing indicator use the same name colour as the person's messages.",
     "accessibilityTitle": "Accessibility",
     "languageRegionTitle": "Language & region",
     "searchTitle": "Search",

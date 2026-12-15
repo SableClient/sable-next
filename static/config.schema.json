@@ -433,6 +433,11 @@
           "type": "boolean",
           "default": true
         },
+        "nameColorsEverywhere": {
+          "title": "Colour names in mentions and typing",
+          "type": "boolean",
+          "default": false
+        },
         "reducedMotion": {
           "title": "Reduce motion",
           "type": "boolean"
@@ -2167,6 +2172,11 @@
           "title": "Show profile name colours",
           "type": "boolean",
           "default": true
+        },
+        "nameColorsEverywhere": {
+          "title": "Colour names in mentions and typing",
+          "type": "boolean",
+          "default": false
         },
         "reducedMotion": {
           "title": "Reduce motion",

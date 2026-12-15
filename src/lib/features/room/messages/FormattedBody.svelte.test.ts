@@ -153,6 +153,44 @@ test.each([
   expect(screen.getByRole('link', { name: expected })).toHaveAttribute('data-matrix-link', 'user');
 });
 
+test('colours a user mention with the name colour only when asked to', async () => {
+  core.userProfile.mockResolvedValue({
+    user_id: '@casey:example.org',
+    display_name: 'Casey',
+    avatar_url: null,
+    bio: null,
+    hero_color: null,
+    hero_brightness: null,
+    banner_url: null,
+    status: null,
+    pronouns: [],
+    timezone: null,
+    name_color_light: '#4f7a3a',
+    name_color_dark: '#9fd07c',
+    animal: null,
+    extra: [],
+  });
+  onTestFinished(() => {
+    preferences.nameColorsEverywhere = false;
+    core.userProfile.mockReset();
+    core.userProfile.mockRejectedValue(new Error('profile unavailable'));
+  });
+  const html = '<a href="https://matrix.to/#/@casey:example.org">@casey</a>';
+  const view = render(FormattedBody, { props: { html } });
+  await tick();
+  expect(screen.getByRole('link', { name: '@casey' })).not.toHaveClass('tinted');
+  view.unmount();
+
+  preferences.nameColorsEverywhere = true;
+  render(FormattedBody, { props: { html } });
+
+  const mention = screen.getByRole('link', { name: '@casey' });
+  await vi.waitFor(() => {
+    expect(mention).toHaveClass('mention-name', 'tinted');
+  });
+  expect(mention.style.getPropertyValue('--name-color-on-light')).not.toBe('');
+});
+
 test('keeps the author text on a user mention when asked to', async () => {
   render(FormattedBody, {
     props: {

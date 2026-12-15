@@ -47,6 +47,7 @@
   import { FormattedBodyImages } from './formatted-body-images';
   import CodeBlockHeader from './CodeBlockHeader.svelte';
   import EmoteCard from './EmoteCard.svelte';
+  import MentionTint from './MentionTint.svelte';
   import ImageSpoilerControl from '#lib/ui/ImageSpoilerControl.svelte';
   import { splitCodeLines } from '#lib/ui/code-lines.js';
 
@@ -355,11 +356,15 @@
     };
   }
 
+  let mentions = $state.raw<{ anchor: HTMLAnchorElement; userId: string }[]>([]);
+
   function relabel(html: string) {
     return (node: HTMLElement) => {
       void html;
+      const found: { anchor: HTMLAnchorElement; userId: string }[] = [];
       for (const anchor of node.querySelectorAll<HTMLAnchorElement>('a[data-matrix-link="user"]')) {
         const link = parseMatrixLink(anchor.href);
+        if (link?.kind === 'user') found.push({ anchor, userId: link.user_id });
         if (
           link?.kind === 'user' &&
           !keepMentionText &&
@@ -379,6 +384,7 @@
 
       const pattern = abbreviations?.pattern;
       if (pattern) markAbbreviations(node, abbreviations.map, pattern);
+      mentions = found;
     };
   }
 
@@ -639,6 +645,12 @@
   <!-- eslint-disable-next-line svelte/no-at-html-tags -->
   {@html renderedHtml}
 </div>
+
+{#if preferences.nameColorsEverywhere}
+  {#each mentions as { anchor, userId } (anchor)}
+    <MentionTint {anchor} {userId} />
+  {/each}
+{/if}
 
 {#if imagesConcealed}
   <Button

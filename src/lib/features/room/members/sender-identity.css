@@ -89,7 +89,7 @@
   }
 }
 
-:is(.sender-identity-name, .sender-identity-via, .sender-identity-pronouns, .group-label).tinted,
+:is(.sender-identity-name, .sender-identity-via, .sender-identity-pronouns, .group-label, .mention-name).tinted,
 .message.persona {
   --ink: var(--ink-on-light);
 
@@ -104,7 +104,7 @@
   }
 }
 
-:is(.sender-identity-name, .sender-identity-via, .sender-identity-pronouns, .group-label).tinted {
+:is(.sender-identity-name, .sender-identity-via, .sender-identity-pronouns, .group-label, .mention-name).tinted {
   --ink-on-light: var(--name-color-on-light);
   --ink-on-dark: var(--name-color-on-dark);
 }

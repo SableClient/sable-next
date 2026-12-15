@@ -90,6 +90,14 @@ export const accessibilityCategory: SettingsCategory = {
       type: 'boolean',
     },
     {
+      key: 'nameColorsEverywhere',
+      section: 'name-colors',
+      icon: PaletteIcon,
+      name: 'settings.nameColorsEverywhere',
+      description: 'settings.nameColorsEverywhereHint',
+      type: 'boolean',
+    },
+    {
       key: 'reducedMotion',
       section: 'motion',
       icon: WheelchairMotionIcon,
