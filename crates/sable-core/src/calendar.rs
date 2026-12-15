@@ -173,7 +173,7 @@ impl SignedIn {
         Ok(view)
     }
 
-    pub(crate) fn watch_calendars(&self, generation: u64) {
+    pub(crate) fn watch_calendars(&self) {
         let client = self.client();
         let handle = client.add_event_handler({
             let core = self.clone();
@@ -188,12 +188,9 @@ impl SignedIn {
                         kind.as_deref(),
                         Some(CALENDAR_EVENTS | RSVP_EVENT | REDACTION | ENCRYPTED)
                     ) {
-                        core.core().emit_if_current(
-                            generation,
-                            CoreEvent::CalendarChanged {
-                                room_id: room.room_id().to_owned(),
-                            },
-                        );
+                        core.emit_if_current(CoreEvent::CalendarChanged {
+                            room_id: room.room_id().to_owned(),
+                        });
                     }
                 }
             }

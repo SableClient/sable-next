@@ -103,8 +103,8 @@ async fn device(server: &MatrixMockServer, id: &str) -> Device {
     );
     let session = core.signed_in().unwrap();
     session.watch_incoming_verifications();
-    session.watch_encryption(1);
-    session.watch_devices(1);
+    session.watch_encryption();
+    session.watch_devices();
     Device {
         client,
         core,
@@ -810,8 +810,7 @@ async fn the_account_data_key_is_shared_only_with_a_verified_own_device() {
                     .await
                     .unwrap();
             }
-            let generation = device.core.lifecycle.current();
-            device.session.watch_account_data_key_sharing(generation);
+            device.session.watch_account_data_key_sharing();
         }
 
         request_account_data_key(&new.client).await;

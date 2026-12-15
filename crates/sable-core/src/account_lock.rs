@@ -14,8 +14,8 @@ use matrix_sdk::{
 use crate::{SignedIn, protocol::CoreEvent};
 
 impl SignedIn {
-    pub(crate) fn lock_account(&self, generation: u64) {
-        if !self.core().is_current(generation) || self.core().activity.lock_account(generation) {
+    pub(crate) fn lock_account(&self) {
+        if !self.is_current() || self.core().activity.lock_account(self.generation()) {
             return;
         }
         let session = self.clone();
@@ -24,21 +24,19 @@ impl SignedIn {
                 let client = session.client().clone();
                 let sync = session.sync_service();
                 let account_id = session.session().account_id.clone();
-                if !session.core().is_current(generation) {
+                if !session.is_current() {
                     return;
                 }
                 client.send_queue().set_enabled(false).await;
-                session.core().emit_if_current(
-                    generation,
-                    CoreEvent::AccountLockChanged {
-                        account_id: account_id.clone(),
-                        locked: true,
-                    },
-                );
+                session.emit_if_current(CoreEvent::AccountLockChanged {
+                    account_id: account_id.clone(),
+                    locked: true,
+                });
                 if session
                     .core()
                     .supervise("pause locked account", {
                         let sync = sync.clone();
+                        let generation = session.generation();
                         move |core, _| {
                             Box::pin(async move {
                                 if core.is_current(generation) {
@@ -55,19 +53,21 @@ impl SignedIn {
                 let mut delay = Duration::from_secs(30);
                 loop {
                     matrix_sdk::sleep::sleep(delay).await;
-                    if !session.core().is_current(generation) {
+                    if !session.is_current() {
                         return;
                     }
                     let outcome = probe(&client).await;
                     if matches!(outcome, Ok(false)) {
                         let mut data = UnknownTokenErrorData::new();
                         data.soft_logout = true;
-                        session
-                            .core()
-                            .handle_session_change(&SessionChange::UnknownToken(data), generation);
+                        session.core().handle_session_change(
+                            &SessionChange::UnknownToken(data),
+                            session.generation(),
+                        );
                         return;
                     }
                     if matches!(outcome, Ok(true)) {
+                        let generation = session.generation();
                         let _ = session
                             .core()
                             .supervise("resume unlocked account", move |core, supervised| {
@@ -103,13 +103,13 @@ impl SignedIn {
         );
     }
 
-    pub(crate) async fn detect_account_lock(&self, generation: u64) -> bool {
+    pub(crate) async fn detect_account_lock(&self) -> bool {
         let client = self.client();
         let locked = probe(client)
             .await
             .is_err_and(|error| error.client_api_error_kind() == Some(&ErrorKind::UserLocked));
         if locked {
-            self.lock_account(generation);
+            self.lock_account();
         }
         locked
     }
@@ -179,7 +179,7 @@ mod tests {
         );
         let session = core.signed_in().unwrap();
         core.lifecycle.set_current(1);
-        assert!(session.detect_account_lock(1).await);
+        assert!(session.detect_account_lock().await);
         assert_eq!(client.session_tokens().unwrap(), tokens);
         assert!(core.activity.account_locked());
         assert!(matches!(
@@ -187,7 +187,7 @@ mod tests {
             Some(crate::protocol::CoreEvent::AccountLockChanged { locked: true, .. })
         ));
         changes.try_recv().unwrap_err();
-        assert!(session.detect_account_lock(1).await);
+        assert!(session.detect_account_lock().await);
         events.try_recv().unwrap_err();
         tokio::time::timeout(std::time::Duration::from_secs(2), async {
             while client.send_queue().is_enabled() {

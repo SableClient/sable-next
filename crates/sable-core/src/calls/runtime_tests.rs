@@ -12,10 +12,10 @@ use matrix_sdk_ui::sync_service::SyncService;
 use tokio::sync::Mutex;
 
 use super::{
-    CallMember, CallMode, CallSessionId, Core, Refreshed, State, backend_id, member_service,
+    CallMember, CallMode, CallSessionId, Refreshed, State, backend_id, member_service,
     own_is_present, refresh,
 };
-use crate::SignedIn;
+use crate::{Core, SignedIn};
 use crate::{protocol::CallBackendView, session::Session, store::MemorySessionStore};
 
 pub(in crate::calls) fn member(mode: CallMode, created_ts: u64, foci: &[&str]) -> CallMember {
@@ -46,14 +46,24 @@ fn token(sub: &str, room: &str) -> String {
     )
 }
 
+async fn test_session() -> (
+    SignedIn,
+    tokio::sync::mpsc::UnboundedReceiver<crate::protocol::CoreEvent>,
+) {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let (core, events) = crate::test_support::signed_in_core(&server, client).await;
+    (core.signed_in().unwrap(), events)
+}
+
 async fn provision_backend(
     room: &matrix_sdk::Room,
     state: &parking_lot::Mutex<State>,
     own: &CallMember,
     backend: (String, String, Option<ruma::OwnedServerName>),
 ) {
-    let (core, _events) = Core::new("test", Box::new(MemorySessionStore::default()));
-    super::provision_missing(&core, 1, CallSessionId(1), room, state, own, vec![backend]).await;
+    let (core, _events) = test_session().await;
+    super::provision_missing(&core, CallSessionId(1), room, state, own, vec![backend]).await;
 }
 
 async fn key_delivery_events(cross_signed: bool) -> Vec<crate::protocol::CoreEvent> {
@@ -92,7 +102,6 @@ async fn key_delivery_events(cross_signed: bool) -> Vec<crate::protocol::CoreEve
     receiver.user_id = bob.user_id().unwrap().to_owned();
     receiver.device_id = Some(bob.device_id().unwrap().to_owned());
     receiver.member_id = Some("bob-member".to_owned());
-    let (core, mut events) = Core::new("test", Box::new(MemorySessionStore::default()));
     let state = Arc::new(parking_lot::Mutex::new(State::new(
         receiver.clone(),
         vec![sender.clone(), receiver.clone()],
@@ -102,7 +111,16 @@ async fn key_delivery_events(cross_signed: bool) -> Vec<crate::protocol::CoreEve
         None,
         false,
     )));
-    let _guards = super::watch_keys(&core, &bob, 1, CallSessionId(1), room_id.clone(), state);
+    let (_guards, mut events) = {
+        let (core, events) =
+            crate::test_support::signed_in_core(&server, server.client_builder().build().await)
+                .await;
+        let core = core.signed_in().unwrap();
+        (
+            super::watch_keys(&core, &bob, CallSessionId(1), room_id.clone(), state),
+            events,
+        )
+    };
     let synced = server
         .mock_capture_put_to_device_then_sync_back(alice.user_id().unwrap(), &bob)
         .await;
@@ -329,7 +347,7 @@ async fn pending_key_with_a_custom_membership_id_is_emitted() {
     assert_eq!(members.len(), 1);
     assert_eq!(members[0].member_id.as_deref(), Some("custom-membership"));
 
-    let (core, mut events) = Core::new("test", Box::new(MemorySessionStore::default()));
+    let (core, mut events) = test_session().await;
     let room_id = owned_room_id!("!call:example.org");
     let pending = |index, id: Option<&str>| super::PendingKey {
         sender: owned_user_id!("@user:example.org"),
@@ -363,7 +381,7 @@ async fn pending_key_with_a_custom_membership_id_is_emitted() {
     );
     state.pending_keys = vec![pending(3, Some("custom-membership"))];
 
-    super::emit_pending(&core, 1, CallSessionId(1), &room_id, &mut state);
+    super::emit_pending(&core, CallSessionId(1), &room_id, &mut state);
 
     assert!(matches!(
         events.try_recv(),
@@ -373,7 +391,7 @@ async fn pending_key_with_a_custom_membership_id_is_emitted() {
     assert!(state.pending_keys.is_empty());
 
     state.pending_keys.push(pending(4, Some("a-random-uuid")));
-    super::emit_pending(&core, 1, CallSessionId(1), &room_id, &mut state);
+    super::emit_pending(&core, CallSessionId(1), &room_id, &mut state);
     assert!(
         matches!(
             events.try_recv(),
@@ -384,7 +402,7 @@ async fn pending_key_with_a_custom_membership_id_is_emitted() {
     assert!(state.pending_keys.is_empty());
 
     state.pending_keys.push(pending(5, None));
-    super::emit_pending(&core, 1, CallSessionId(1), &room_id, &mut state);
+    super::emit_pending(&core, CallSessionId(1), &room_id, &mut state);
     assert!(matches!(
         events.try_recv(),
         Ok(crate::protocol::CoreEvent::CallEncryptionKey {
@@ -398,7 +416,7 @@ async fn pending_key_with_a_custom_membership_id_is_emitted() {
     sticky.member_id = Some("sticky-member".to_owned());
     state.members = vec![sticky];
     state.pending_keys.push(pending(6, None));
-    super::emit_pending(&core, 1, CallSessionId(1), &room_id, &mut state);
+    super::emit_pending(&core, CallSessionId(1), &room_id, &mut state);
     assert_eq!(
         events.try_recv().unwrap_err(),
         tokio::sync::mpsc::error::TryRecvError::Empty
@@ -446,7 +464,7 @@ async fn an_element_call_peers_key_is_emitted_on_the_oldest_members_focus() {
         &["https://sfu.example.org"],
     ));
 
-    let (core, mut events) = Core::new("test", Box::new(MemorySessionStore::default()));
+    let (core, mut events) = test_session().await;
     let room_id = owned_room_id!("!call:example.org");
     let content: super::keys::ToDeviceCallEncryptionKeysEventContent = serde_json::from_value(json!({
         "keys": {"index": 1, "key": "ag8zYq5ohmf0xrnZrzJ2Bw=="},
@@ -485,7 +503,7 @@ async fn an_element_call_peers_key_is_emitted_on_the_oldest_members_focus() {
         publisher_attempt_ms: 0,
     };
 
-    super::emit_pending(&core, 1, CallSessionId(1), &room_id, &mut state);
+    super::emit_pending(&core, CallSessionId(1), &room_id, &mut state);
 
     let expected = backend_id(&room_id, "https://sfu.remote.example.org");
     assert!(matches!(
@@ -500,7 +518,7 @@ async fn an_element_call_peers_key_is_emitted_on_the_oldest_members_focus() {
 async fn a_key_whose_member_has_not_resolved_waits_for_the_roster() {
     use serde_json::json;
 
-    let (core, mut events) = Core::new("test", Box::new(MemorySessionStore::default()));
+    let (core, mut events) = test_session().await;
     let room_id = owned_room_id!("!call:example.org");
     let content: super::keys::ToDeviceCallEncryptionKeysEventContent =
         serde_json::from_value(json!({
@@ -528,7 +546,7 @@ async fn a_key_whose_member_has_not_resolved_waits_for_the_roster() {
         reported: false,
     }];
 
-    super::emit_pending(&core, 1, CallSessionId(1), &room_id, &mut state);
+    super::emit_pending(&core, CallSessionId(1), &room_id, &mut state);
 
     assert_eq!(state.pending_keys.len(), 1);
     assert!(state.pending_keys[0].reported);
@@ -651,7 +669,7 @@ async fn refresh_fixture(
 async fn refresh_rejoins_when_an_observed_membership_disappears() {
     let (core, _events, room, state) = refresh_fixture(crate::now_ms(), true).await;
     assert_eq!(
-        refresh(&core, 0, CallSessionId(1), &room, &state).await,
+        refresh(&core, CallSessionId(1), &room, &state).await,
         Refreshed::Absent
     );
 }
@@ -706,7 +724,7 @@ async fn sdk_redaction_removes_sticky_membership_and_wakes_the_call() {
 async fn refresh_allows_a_recent_unobserved_membership() {
     let (core, _events, room, state) = refresh_fixture(crate::now_ms(), false).await;
     assert_eq!(
-        refresh(&core, 0, CallSessionId(1), &room, &state).await,
+        refresh(&core, CallSessionId(1), &room, &state).await,
         Refreshed::Current
     );
 }
@@ -715,11 +733,11 @@ async fn refresh_allows_a_recent_unobserved_membership() {
 async fn an_unchanged_roster_is_emitted_once() {
     let (core, mut events, room, state) = refresh_fixture(crate::now_ms(), false).await;
     assert_eq!(
-        refresh(&core, 1, CallSessionId(1), &room, &state).await,
+        refresh(&core, CallSessionId(1), &room, &state).await,
         Refreshed::Current
     );
     assert_eq!(
-        refresh(&core, 1, CallSessionId(1), &room, &state).await,
+        refresh(&core, CallSessionId(1), &room, &state).await,
         Refreshed::Current
     );
     let mut rosters = 0;
@@ -736,7 +754,7 @@ async fn refresh_stops_when_an_unobserved_membership_is_old() {
     let (core, _events, room, state) =
         refresh_fixture(crate::now_ms().saturating_sub(30_001), false).await;
     assert_eq!(
-        refresh(&core, 0, CallSessionId(1), &room, &state).await,
+        refresh(&core, CallSessionId(1), &room, &state).await,
         Refreshed::Ended
     );
 }
@@ -841,18 +859,15 @@ async fn renewal_checks_that_the_delayed_leave_is_still_pending() {
         .expect(1)
         .mount(server.server())
         .await;
-    let delay = Mutex::new(super::super::DelayState {
-        id: Some("fired".to_owned()),
-        active: true,
-        lost: false,
-    });
+    let delay = Mutex::new(super::super::DelayState::Armed("fired".to_owned()));
     assert_eq!(
         super::protect_membership_renewal(&session, &delay).await,
         super::super::Postponed::Gone
     );
-    let delay = delay.lock().await;
-    assert!(delay.lost);
-    assert!(delay.id.is_none());
+    assert!(matches!(
+        *delay.lock().await,
+        super::super::DelayState::Lost
+    ));
 }
 
 #[tokio::test]
@@ -873,18 +888,12 @@ async fn a_lost_delayed_leave_is_scheduled_again_once() {
         .await;
     let mut own = member(CallMode::Matrix2, 1, &[]);
     own.member_id = Some("member".to_owned());
-    let delay = Mutex::new(super::super::DelayState {
-        id: None,
-        active: true,
-        lost: true,
-    });
+    let delay = Mutex::new(super::super::DelayState::Lost);
 
     super::restore_hangup(&session, &room, &own, &delay).await;
     super::restore_hangup(&session, &room, &own, &delay).await;
 
-    let delay = delay.lock().await;
-    assert_eq!(delay.id.as_deref(), Some("new"));
-    assert!(!delay.lost);
+    assert!(matches!(&*delay.lock().await, super::super::DelayState::Armed(id) if id == "new"));
 }
 
 #[tokio::test]
@@ -916,10 +925,13 @@ async fn refreshing_a_delayed_leave_cancels_the_old_event_and_respects_hangup() 
     let delay = super::super::DelayState::shared(Some("old".to_owned()));
     super::refresh_encrypted_hangup(session.clone(), room.clone(), own.clone(), delay.clone())
         .await;
-    assert_eq!(delay.lock().await.id.as_deref(), Some("new"));
-    delay.lock().await.active = false;
+    assert!(matches!(&*delay.lock().await, super::super::DelayState::Armed(id) if id == "new"));
+    *delay.lock().await = super::super::DelayState::Left;
     super::refresh_encrypted_hangup(session, room, own, delay.clone()).await;
-    assert_eq!(delay.lock().await.id.as_deref(), Some("new"));
+    assert!(matches!(
+        *delay.lock().await,
+        super::super::DelayState::Left
+    ));
 }
 
 #[tokio::test]
@@ -949,7 +961,7 @@ async fn a_screen_share_update_after_hangup_does_not_republish_the_membership() 
     super::set_own_flag(&room, &state, &delay, |own| &mut own.screen_sharing, true)
         .await
         .unwrap();
-    delay.lock().await.active = false;
+    *delay.lock().await = super::super::DelayState::Left;
     super::set_own_flag(&room, &state, &delay, |own| &mut own.screen_sharing, false)
         .await
         .unwrap();
@@ -1403,10 +1415,9 @@ async fn a_remote_focus_cannot_change_the_participant_identity() {
         )
         .mount(&focus)
         .await;
-    let (core, _events) = Core::new("test", Box::new(MemorySessionStore::default()));
+    let (core, _events) = test_session().await;
     super::provision_missing(
         &core,
-        1,
         CallSessionId(1),
         &room,
         &state,
@@ -1700,7 +1711,7 @@ async fn a_publisher_refused_on_the_calls_focus_moves_to_its_homeservers_sfu_url
 
 #[tokio::test]
 async fn a_key_from_a_member_on_an_aliased_focus_names_the_connected_backend() {
-    let (core, mut events) = Core::new("test", Box::new(MemorySessionStore::default()));
+    let (core, mut events) = test_session().await;
     let room_id = owned_room_id!("!call:example.org");
     let mut element = member(CallMode::Compatibility, 1, &["wss://sfu.example.org"]);
     element.user_id = owned_user_id!("@element:example.org");
@@ -1739,7 +1750,7 @@ async fn a_key_from_a_member_on_an_aliased_focus_names_the_connected_backend() {
         reported: false,
     });
 
-    super::emit_pending(&core, 1, CallSessionId(1), &room_id, &mut state);
+    super::emit_pending(&core, CallSessionId(1), &room_id, &mut state);
 
     assert!(matches!(
         events.try_recv(),
@@ -1750,7 +1761,7 @@ async fn a_key_from_a_member_on_an_aliased_focus_names_the_connected_backend() {
 
 #[tokio::test]
 async fn a_key_without_a_sent_timestamp_is_accepted() {
-    let (core, mut events) = Core::new("test", Box::new(MemorySessionStore::default()));
+    let (core, mut events) = test_session().await;
     let room_id = owned_room_id!("!call:example.org");
     let content = serde_json::from_value(serde_json::json!({
         "room_id": room_id,
@@ -1783,7 +1794,7 @@ async fn a_key_without_a_sent_timestamp_is_accepted() {
         reported: false,
     }];
 
-    super::emit_pending(&core, 1, CallSessionId(1), &room_id, &mut state);
+    super::emit_pending(&core, CallSessionId(1), &room_id, &mut state);
 
     assert!(matches!(
         events.try_recv(),
@@ -1824,7 +1835,7 @@ fn a_member_that_sends_no_key_is_reported_once_after_a_wait() {
 
 #[tokio::test]
 async fn a_key_follows_a_member_that_moves_to_an_sfu_url() {
-    let (core, mut events) = Core::new("test", Box::new(MemorySessionStore::default()));
+    let (core, mut events) = test_session().await;
     let room_id = owned_room_id!("!call:example.org");
     let mut before = member(CallMode::Compatibility, 1, &["https://focus.example.org"]);
     before.user_id = owned_user_id!("@peer:example.org");
@@ -1848,14 +1859,7 @@ async fn a_key_follows_a_member_that_moves_to_an_sfu_url() {
         ..before
     };
 
-    super::set_members(
-        &core,
-        1,
-        CallSessionId(1),
-        &room_id,
-        &mut state,
-        vec![moved],
-    );
+    super::set_members(&core, CallSessionId(1), &room_id, &mut state, vec![moved]);
 
     assert!(matches!(
         events.try_recv(),
@@ -1867,7 +1871,7 @@ async fn a_key_follows_a_member_that_moves_to_an_sfu_url() {
 
 #[tokio::test]
 async fn a_key_sent_again_unchanged_is_not_applied_twice() {
-    let (core, mut events) = Core::new("test", Box::new(MemorySessionStore::default()));
+    let (core, mut events) = test_session().await;
     let room_id = owned_room_id!("!call:example.org");
     let pending = |sent_ts, fill: u8| super::PendingKey {
         sender: owned_user_id!("@user:example.org"),
@@ -1902,14 +1906,14 @@ async fn a_key_sent_again_unchanged_is_not_applied_twice() {
     );
 
     state.pending_keys = vec![pending(100, 1)];
-    super::emit_pending(&core, 1, CallSessionId(1), &room_id, &mut state);
+    super::emit_pending(&core, CallSessionId(1), &room_id, &mut state);
     assert!(matches!(
         events.try_recv(),
         Ok(crate::protocol::CoreEvent::CallEncryptionKey { .. })
     ));
 
     state.pending_keys = vec![pending(200, 1)];
-    super::emit_pending(&core, 1, CallSessionId(1), &room_id, &mut state);
+    super::emit_pending(&core, CallSessionId(1), &room_id, &mut state);
     assert_eq!(
         events.try_recv().unwrap_err(),
         tokio::sync::mpsc::error::TryRecvError::Empty,
@@ -1917,7 +1921,7 @@ async fn a_key_sent_again_unchanged_is_not_applied_twice() {
     );
 
     state.pending_keys = vec![pending(300, 2)];
-    super::emit_pending(&core, 1, CallSessionId(1), &room_id, &mut state);
+    super::emit_pending(&core, CallSessionId(1), &room_id, &mut state);
     assert!(
         matches!(
             events.try_recv(),
@@ -1929,7 +1933,7 @@ async fn a_key_sent_again_unchanged_is_not_applied_twice() {
 
 #[tokio::test]
 async fn a_key_older_than_one_already_emitted_for_the_same_index_is_dropped() {
-    let (core, mut events) = Core::new("test", Box::new(MemorySessionStore::default()));
+    let (core, mut events) = test_session().await;
     let room_id = owned_room_id!("!call:example.org");
     let pending = |sent_ts, fill: u8| super::PendingKey {
         sender: owned_user_id!("@user:example.org"),
@@ -1967,7 +1971,7 @@ async fn a_key_older_than_one_already_emitted_for_the_same_index_is_dropped() {
     );
 
     state.pending_keys = vec![pending(200, 2), pending(100, 1)];
-    super::emit_pending(&core, 1, CallSessionId(1), &room_id, &mut state);
+    super::emit_pending(&core, CallSessionId(1), &room_id, &mut state);
 
     let Ok(crate::protocol::CoreEvent::CallEncryptionKey { key, .. }) = events.try_recv() else {
         panic!("the newer key is emitted");
@@ -1983,7 +1987,7 @@ async fn a_key_older_than_one_already_emitted_for_the_same_index_is_dropped() {
     );
 
     state.pending_keys.push(pending(300, 3));
-    super::emit_pending(&core, 1, CallSessionId(1), &room_id, &mut state);
+    super::emit_pending(&core, CallSessionId(1), &room_id, &mut state);
     assert!(matches!(
         events.try_recv(),
         Ok(crate::protocol::CoreEvent::CallEncryptionKey { .. })

@@ -366,7 +366,7 @@ impl SignedIn {
         }
     }
 
-    pub(crate) async fn after_sync_running(&self, generation: u64, rules_cleaned: &AtomicBool) {
+    pub(crate) async fn after_sync_running(&self, rules_cleaned: &AtomicBool) {
         self.core()
             .until_stores_close(async {
                 self.resubscribe_timeline_rooms().await;
@@ -374,14 +374,14 @@ impl SignedIn {
                 self.fill_own_members().await;
                 let _ = self.client().load_or_fetch_max_upload_size().await;
                 if !rules_cleaned.load(Ordering::SeqCst) {
-                    self.retry_rule_cleanup(generation, rules_cleaned).await;
+                    self.retry_rule_cleanup(rules_cleaned).await;
                 }
             })
             .await;
     }
 
-    pub(crate) async fn retry_rule_cleanup(&self, generation: u64, completed: &AtomicBool) {
-        while self.core().is_current(generation) && !self.core().sync_paused() {
+    pub(crate) async fn retry_rule_cleanup(&self, completed: &AtomicBool) {
+        while self.is_current() && !self.core().sync_paused() {
             if self.cleanup_notification_rules().await {
                 completed.store(true, Ordering::SeqCst);
                 return;

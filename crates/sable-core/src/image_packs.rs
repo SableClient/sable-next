@@ -362,7 +362,7 @@ fn push_canonical(parents: &mut Vec<SpaceParentEvent>, event: &SpaceParentEvent)
 }
 
 impl SignedIn {
-    pub(crate) fn watch_image_packs(&self, generation: u64) {
+    pub(crate) fn watch_image_packs(&self) {
         let client = self.client();
         let handle = client.add_event_handler({
             let core = self.clone();
@@ -391,12 +391,9 @@ impl SignedIn {
                         );
                     }
                     if matches!(kind.as_deref(), Some(ROOM_EMOTES | ROOM_IMAGE_PACK)) {
-                        core.core().emit_if_current(
-                            generation,
-                            CoreEvent::ImagePacksChanged {
-                                room_id: room.room_id().to_owned(),
-                            },
-                        );
+                        core.emit_if_current(CoreEvent::ImagePacksChanged {
+                            room_id: room.room_id().to_owned(),
+                        });
                     }
                 }
             }
@@ -1597,7 +1594,7 @@ mod server_tests {
         let (core, mut events) = Core::new("image-packs", Box::new(MemorySessionStore::default()));
         crate::test_support::sign_in(&core, &server, client.clone()).await;
         let session = core.signed_in().unwrap();
-        session.watch_image_packs(1);
+        session.watch_image_packs();
 
         server
             .sync_room(

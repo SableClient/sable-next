@@ -751,7 +751,7 @@ impl SignedIn {
     }
 
     /// A redaction arrives as its own event naming the one it deletes, which leaves the inbox.
-    pub(crate) fn watch_inbox_redactions(&self, generation: u64) {
+    pub(crate) fn watch_inbox_redactions(&self) {
         let client = self.client();
         let handle = client.add_event_handler({
             let session = self.clone();
@@ -764,7 +764,7 @@ impl SignedIn {
                     let rules = room.clone_info().room_version_rules_or_default();
                     let redacts = event.redacts(&rules.redaction).to_owned();
                     session
-                        .record_live_update(InboxUpdate::Redacted(redacts), generation)
+                        .record_live_update(InboxUpdate::Redacted(redacts))
                         .await;
                 }
             }
@@ -811,22 +811,19 @@ impl SignedIn {
         room: &Room,
         raw: &Raw<AnySyncTimelineEvent>,
         actions: &[Action],
-        generation: u64,
     ) {
         if let Some(entry) = self.core().inbox_entry(room, raw, actions).await {
-            self.record_live_update(InboxUpdate::Notifies(entry), generation)
-                .await;
+            self.record_live_update(InboxUpdate::Notifies(entry)).await;
         }
     }
 
-    async fn record_live_update(&self, update: InboxUpdate, generation: u64) {
+    async fn record_live_update(&self, update: InboxUpdate) {
         match self
             .record_inbox(vec![update], BTreeMap::new(), BTreeMap::new())
             .await
         {
             Ok(changed) if changed > 0 => {
-                self.core()
-                    .emit_if_current(generation, CoreEvent::InboxChanged);
+                self.emit_if_current(CoreEvent::InboxChanged);
             }
             Err(error) => warn!(?error, "recording an inbox notification failed"),
             _ => {}
@@ -838,7 +835,6 @@ impl SignedIn {
         room: &Room,
         event: &TimelineEvent,
         actions: &[Action],
-        generation: u64,
     ) {
         let Some(event_id) = event.event_id() else {
             return;
@@ -861,7 +857,7 @@ impl SignedIn {
             return;
         }
         if let Some(update) = self.core().inbox_update(room, event.raw(), actions).await {
-            self.record_live_update(update, generation).await;
+            self.record_live_update(update).await;
         }
     }
 

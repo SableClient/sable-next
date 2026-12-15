@@ -977,7 +977,7 @@ impl SignedIn {
             .collect()
     }
 
-    pub(crate) fn watch_room_widgets(&self, generation: u64) {
+    pub(crate) fn watch_room_widgets(&self) {
         let client = self.client();
         let handle = client.add_event_handler({
             let core = self.clone();
@@ -986,12 +986,9 @@ impl SignedIn {
                 async move {
                     let kind = raw.get_field::<String>("type").ok().flatten();
                     if matches!(kind.as_deref(), Some(WIDGET_STATE_TYPE | "m.widget")) {
-                        core.core().emit_if_current(
-                            generation,
-                            CoreEvent::RoomWidgetsChanged {
-                                room_id: room.room_id().to_owned(),
-                            },
-                        );
+                        core.emit_if_current(CoreEvent::RoomWidgetsChanged {
+                            room_id: room.room_id().to_owned(),
+                        });
                     }
                 }
             }
@@ -999,7 +996,7 @@ impl SignedIn {
         self.track_session_handler(client, handle);
     }
 
-    pub(crate) fn watch_widget_feed(&self, generation: u64) {
+    pub(crate) fn watch_widget_feed(&self) {
         let client = self.client();
         let handle = client.add_event_handler({
             let core = self.clone();
@@ -1015,12 +1012,9 @@ impl SignedIn {
                     if event.get("type").and_then(Value::as_str) == Some("m.room.encrypted") {
                         return;
                     }
-                    core.core().emit_if_current(
-                        generation,
-                        CoreEvent::WidgetRoomEvent {
-                            event: with_room_id(event, room.room_id()),
-                        },
-                    );
+                    core.emit_if_current(CoreEvent::WidgetRoomEvent {
+                        event: with_room_id(event, room.room_id()),
+                    });
                 }
             }
         });
@@ -1038,13 +1032,10 @@ impl SignedIn {
                     let Ok(event) = serde_json::from_str::<Value>(message.raw.json().get()) else {
                         continue;
                     };
-                    core.core().emit_if_current(
-                        generation,
-                        CoreEvent::WidgetToDevice {
-                            event,
-                            encrypted: message.encryption_info.is_some(),
-                        },
-                    );
+                    core.emit_if_current(CoreEvent::WidgetToDevice {
+                        event,
+                        encrypted: message.encryption_info.is_some(),
+                    });
                 }
             })
             .abort_on_drop(),

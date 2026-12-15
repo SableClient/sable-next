@@ -732,7 +732,7 @@ async fn unlocking_an_account_keeps_a_background_sync_paused() {
         .ok_json(serde_json::json!({"pos": "p", "lists": {}, "rooms": {}}))
         .mount()
         .await;
-    session.lock_account(core.lifecycle.current());
+    session.lock_account();
     core.update_app_active(false).await;
 
     tokio::time::timeout(Duration::from_secs(35), async {

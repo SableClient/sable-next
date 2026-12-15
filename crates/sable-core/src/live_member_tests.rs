@@ -154,7 +154,7 @@ async fn every_transition_reaches_the_member_list() {
         .unwrap();
     let (core, mut events) = Core::new("live", Box::new(MemorySessionStore::default()));
     let session = core.signed_in().unwrap();
-    session.watch_profile_changes(1);
+    session.watch_profile_changes();
     let sync = SyncService::builder(client.clone())
         .with_offline_mode()
         .build()

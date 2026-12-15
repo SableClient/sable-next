@@ -40,7 +40,7 @@ impl Core {
 }
 
 impl SignedIn {
-    pub(crate) fn watch_oauth_metadata(&self, generation: u64) {
+    pub(crate) fn watch_oauth_metadata(&self) {
         let core = self.clone();
         let client = self.client().clone();
         self.track_session_task(
@@ -63,8 +63,7 @@ impl SignedIn {
                         }
                     }
                 };
-                core.core()
-                    .emit_if_current(generation, CoreEvent::OAuthMetadata { metadata });
+                core.emit_if_current(CoreEvent::OAuthMetadata { metadata });
             })
             .abort_on_drop(),
         );
@@ -88,7 +87,7 @@ mod tests {
         let client = server.client_builder().no_server_versions().build().await;
         let (core, mut events) = signed_in_core(server, client.clone()).await;
         let session = core.signed_in().unwrap();
-        session.watch_oauth_metadata(core.lifecycle.current());
+        session.watch_oauth_metadata();
         let metadata = tokio::time::timeout(std::time::Duration::from_secs(10), async {
             loop {
                 if let CoreEvent::OAuthMetadata { metadata } = events.recv().await.unwrap() {

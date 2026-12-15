@@ -359,12 +359,11 @@ impl SessionHandler for RenameDeviceParams {
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
         let client = session.client();
-        let generation = session.generation();
         client
             .rename_device(&self.device_id, &self.display_name)
             .await
             .or_failed(session.core(), "rename_device")?;
-        session.core().emit_devices(generation, client).await;
+        session.emit_devices(client).await;
         Ok(())
     }
 }

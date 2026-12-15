@@ -559,7 +559,7 @@ async fn a_space_dropping_a_viewed_room_is_announced_for_that_room() {
     let (core, mut events) = Core::new("cosmetics", Box::new(MemorySessionStore::default()));
     crate::test_support::sign_in(&core, &server, client.clone()).await;
     let session = core.signed_in().unwrap();
-    session.watch_cosmetics(1);
+    session.watch_cosmetics();
     serve_state(&server, room_id, json!([]), 1).await;
     session
         .cosmetics_for(&client.get_room(room_id).unwrap(), None)
@@ -593,7 +593,7 @@ async fn a_synced_change_updates_the_cache_and_is_announced() {
     let (core, mut events) = Core::new("cosmetics", Box::new(MemorySessionStore::default()));
     crate::test_support::sign_in(&core, &server, client.clone()).await;
     let session = core.signed_in().unwrap();
-    session.watch_cosmetics(1);
+    session.watch_cosmetics();
     serve_state(&server, room_id, json!([]), 1).await;
     let room = client.get_room(room_id).unwrap();
     assert_eq!(
@@ -632,7 +632,7 @@ async fn a_rename_in_one_room_refreshes_the_cached_space() {
     let (core, mut events) = Core::new("cosmetics", Box::new(MemorySessionStore::default()));
     crate::test_support::sign_in(&core, &server, client.clone()).await;
     let session = core.signed_in().unwrap();
-    session.watch_cosmetics(1);
+    session.watch_cosmetics();
     let old = json!({ "membership": "join", "displayname": "Old Alice" });
     let new = json!({ "membership": "join", "displayname": "New Alice" });
     serve_state(
@@ -685,7 +685,7 @@ async fn a_resent_member_state_re_reads_a_differing_layer_once() {
     let (core, _events) = Core::new("cosmetics", Box::new(MemorySessionStore::default()));
     crate::test_support::sign_in(&core, &server, client.clone()).await;
     let session = core.signed_in().unwrap();
-    session.watch_cosmetics(1);
+    session.watch_cosmetics();
     let member = json!({ "membership": "join", "displayname": "Alice" });
     let space = json!({ "membership": "join", "displayname": "Space Alice" });
     serve_state(
@@ -732,7 +732,7 @@ async fn a_rename_leaves_a_space_name_set_on_purpose() {
     let (core, _events) = Core::new("cosmetics", Box::new(MemorySessionStore::default()));
     crate::test_support::sign_in(&core, &server, client.clone()).await;
     let session = core.signed_in().unwrap();
-    session.watch_cosmetics(1);
+    session.watch_cosmetics();
     let old = json!({ "membership": "join", "displayname": "Alice" });
     let new = json!({ "membership": "join", "displayname": "New Alice" });
     let space = json!({ "membership": "join", "displayname": "Space Alice" });

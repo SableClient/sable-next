@@ -964,7 +964,7 @@ async fn a_key_received_after_the_machine_is_rebuilt_redecrypts() {
         }),
     );
     let session = core.signed_in().unwrap();
-    session.watch_devices(1);
+    session.watch_devices();
     session.watch_room_keys();
     let room_id = room_id!("!rebuilt:example.org");
     let outbound = outbound_session(room_id);

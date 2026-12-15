@@ -412,7 +412,7 @@ impl SignedIn {
             && self.state().search_peers.discovering()
     }
 
-    pub(crate) fn watch_search_peers(&self, generation: u64) {
+    pub(crate) fn watch_search_peers(&self) {
         let client = self.client();
         let weak = self.downgrade();
         let handle = client.add_event_handler(
@@ -422,9 +422,7 @@ impl SignedIn {
                     if let Some(core) = weak.upgrade() {
                         let deferred = core.clone();
                         core.defer_to_device(Box::pin(async move {
-                            deferred
-                                .receive_search_peer(generation, event, encryption)
-                                .await;
+                            deferred.receive_search_peer(event, encryption).await;
                         }));
                     }
                 }
@@ -439,10 +437,10 @@ impl SignedIn {
                     matrix_sdk::sleep::sleep(Duration::from_secs(1)).await;
                     let Some(core) = weak.upgrade() else { return };
                     core.core().wait_until_active().await;
-                    if !core.core().is_current(generation) {
+                    if !core.is_current() {
                         return;
                     }
-                    core.tick_search_peers(generation).await;
+                    core.tick_search_peers().await;
                 }
             })
             .abort_on_drop(),
@@ -468,13 +466,12 @@ impl SignedIn {
 
     async fn receive_search_peer(
         &self,
-        generation: u64,
         event: ToDeviceSearchPeerEvent,
         encryption: Option<EncryptionInfo>,
     ) {
         let client = self.client();
         let content = event.content;
-        if !self.core().is_current(generation)
+        if !self.is_current()
             || !self.core().peers_allowed()
             || !self.state().search_peers.state.lock().available
             || content.version != PROTOCOL_VERSION
@@ -486,7 +483,7 @@ impl SignedIn {
         let Some(device) = verified_own_sender(client, &event.sender, encryption).await else {
             return;
         };
-        if !self.core().is_current(generation) {
+        if !self.is_current() {
             return;
         }
         let id = device.device_id().to_owned();
@@ -517,7 +514,7 @@ impl SignedIn {
                 }
             }
             Discovery::Request => {
-                self.serve_search_peer(generation, session, id).await;
+                self.serve_search_peer(session, id).await;
             }
         }
     }
@@ -544,7 +541,7 @@ impl SignedIn {
 
     /// Two devices that request each other at once would both refuse, so the
     /// one with the smaller device ID gives up its own attempt and serves.
-    async fn serve_search_peer(&self, generation: u64, session: String, device: OwnedDeviceId) {
+    async fn serve_search_peer(&self, session: String, device: OwnedDeviceId) {
         let client = self.client();
         let now = Instant::now();
         let yields = client.device_id().is_some_and(|own| *own < *device);
@@ -576,21 +573,18 @@ impl SignedIn {
             return;
         };
         if let Some((session_id, sender)) = replaced {
-            self.end_rtc(generation, session_id, sender);
+            self.end_rtc(session_id, sender);
         }
         if !self.open_rtc(RtcPurpose::SearchSharing, session.clone(), device, true) {
             self.close_search_peer(&session).await;
             return;
         }
-        self.core().emit_if_current(
-            generation,
-            CoreEvent::Rtc {
-                session_id: session,
-                purpose: RtcPurpose::SearchSharing,
-                sender: true,
-                signal: RtcSignal::Open,
-            },
-        );
+        self.emit_if_current(CoreEvent::Rtc {
+            session_id: session,
+            purpose: RtcPurpose::SearchSharing,
+            sender: true,
+            signal: RtcSignal::Open,
+        });
     }
 
     pub(crate) async fn start_search_peers(&self) -> Result<(), RpcError> {
@@ -629,7 +623,7 @@ impl SignedIn {
         self.discover_search_peers().await
     }
 
-    async fn tick_search_peers(&self, generation: u64) {
+    async fn tick_search_peers(&self) {
         let overdue = self
             .state()
             .search_peers
@@ -649,7 +643,7 @@ impl SignedIn {
                 }
             }
             Some(Overdue::Session { id, sender }) => {
-                self.end_rtc(generation, id.clone(), sender);
+                self.end_rtc(id.clone(), sender);
                 self.close_search_peer(&id).await;
             }
         }
@@ -660,17 +654,14 @@ impl SignedIn {
         self.close_rtc_purpose(RtcPurpose::SearchSharing);
     }
 
-    fn end_rtc(&self, generation: u64, session_id: String, sender: bool) {
+    fn end_rtc(&self, session_id: String, sender: bool) {
         self.close_rtc(&session_id);
-        self.core().emit_if_current(
-            generation,
-            CoreEvent::Rtc {
-                session_id,
-                purpose: RtcPurpose::SearchSharing,
-                sender,
-                signal: RtcSignal::Close,
-            },
-        );
+        self.emit_if_current(CoreEvent::Rtc {
+            session_id,
+            purpose: RtcPurpose::SearchSharing,
+            sender,
+            signal: RtcSignal::Close,
+        });
     }
 
     async fn next_search_peer(&self, mut failed: Option<String>) {

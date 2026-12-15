@@ -1108,7 +1108,7 @@ async fn a_decrypted_event_that_no_longer_notifies_leaves_the_inbox() {
         TimelineEvent::from_plaintext(Raw::from_json_string(redaction().to_string()).unwrap());
 
     session
-        .refresh_undecryptable_inbox_entry(&room, &redaction, &[], core.lifecycle.current())
+        .refresh_undecryptable_inbox_entry(&room, &redaction, &[])
         .await;
 
     assert_eq!(session.stored_inbox().await.unwrap().entries, []);
@@ -1134,12 +1134,7 @@ async fn a_decrypted_event_that_still_notifies_replaces_its_placeholder() {
     );
 
     session
-        .refresh_undecryptable_inbox_entry(
-            &room,
-            &decrypted,
-            &[Action::Notify],
-            core.lifecycle.current(),
-        )
+        .refresh_undecryptable_inbox_entry(&room, &decrypted, &[Action::Notify])
         .await;
 
     let entries = session.stored_inbox().await.unwrap().entries;
@@ -1276,7 +1271,7 @@ async fn a_decrypted_event_that_does_not_parse_keeps_its_placeholder() {
         TimelineEvent::from_plaintext(Raw::from_json_string(malformed.to_string()).unwrap());
 
     session
-        .refresh_undecryptable_inbox_entry(&room, &malformed, &[], core.lifecycle.current())
+        .refresh_undecryptable_inbox_entry(&room, &malformed, &[])
         .await;
 
     assert_eq!(
@@ -1366,7 +1361,7 @@ async fn a_live_redaction_removes_the_entry_it_deletes() {
         )
         .await
         .unwrap();
-    session.watch_inbox_redactions(core.lifecycle.current());
+    session.watch_inbox_redactions();
 
     server
         .sync_room(
