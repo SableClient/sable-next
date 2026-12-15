@@ -247,6 +247,9 @@ test('the reveal switches to live before sending from unread context', async ({
   core,
   installRoomCore,
 }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('sable-preferences', JSON.stringify({ jumpToLatestOnSend: true }));
+  });
   await installRoomCore('unread_catchup');
   await app.openRoom(room);
   await timeline.expectRevealed();
@@ -259,6 +262,25 @@ test('the reveal switches to live before sending from unread context', async ({
   expect(commands.lastIndexOf('timeline.subscribe')).toBeLessThan(
     commands.indexOf('messages.send')
   );
+});
+
+test('sending from unread context keeps the reader in place', async ({
+  app,
+  page,
+  timeline,
+  core,
+  installRoomCore,
+}) => {
+  await installRoomCore('unread_catchup');
+  await app.openRoom(room);
+  await timeline.expectRevealed();
+  await expect(timeline.message('General message 5')).toBeInViewport();
+  const composer = page.locator('[contenteditable="true"]');
+  await composer.fill('Sent from unread context');
+  await composer.press('Enter');
+  await expect.poll(() => core.commands()).toContain('messages.send');
+  await expect(timeline.message('General message 5')).toBeInViewport();
+  await expect(timeline.message('Sent from unread context')).not.toBeInViewport();
 });
 
 test('a notification for an unloaded event opens its context without marking the room read', async ({

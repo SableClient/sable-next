@@ -154,7 +154,10 @@
     encrypted: () => resolvedRoom?.encrypted ?? null,
     publicRoom: () => resolvedRoom?.join_rule === 'public',
     canRedactOwn: () => roomSession.permissions?.can_redact_own ?? true,
-    beforeSend: () => timelineList?.resumeLive() ?? resumeLive(),
+    beforeSend: () =>
+      preferences.jumpToLatestOnSend
+        ? (timelineList?.resumeLive() ?? resumeLive())
+        : Promise.resolve(),
     afterSend: (id) => donateSentMessage(core, roomList.byId(id)),
   });
   let settingsOpen = $state(false);
