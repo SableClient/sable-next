@@ -14,11 +14,6 @@
   <TimelineNotice
     item={props.item}
     unreadCount={props.unreadCount ?? 0}
-    roomId={props.roomId}
-    events={props.events}
-    members={props.members}
-    currentUserId={props.currentUserId}
-    onSenderProfile={props.onSenderProfile}
     onJumpToEvent={props.onJumpToEvent}
   />
 {:else}

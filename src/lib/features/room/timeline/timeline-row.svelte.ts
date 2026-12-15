@@ -2,7 +2,6 @@ import { onDestroy, type Snippet } from 'svelte';
 import { on } from 'svelte/events';
 
 import type {
-  MemberView,
   PerMessageProfileView,
   TimelineItemView,
   UrlPreviewView,
@@ -39,7 +38,7 @@ import {
   type MessageCallbacks,
 } from '../messages/message-action-controller.svelte.js';
 import { usePinnedEvents } from './pinned-events.svelte.js';
-import type { TimelineEventIndex } from './timeline-event-index';
+import { useTimelineRoom } from './timeline-room';
 import { TimelineItemEngagement } from './timeline-item-engagement.svelte';
 import { selectedText, withSelectedText } from './timeline-item-selection';
 import { sendStatus } from './send-status';
@@ -60,44 +59,30 @@ export interface TimelineCallbacks extends MessageCallbacks {
   onSwipeMembers?: () => void;
 }
 
-export interface TimelineItemProps extends TimelineCallbacks {
+export interface TimelineItemProps {
   item: TimelineItemView;
   collapsed: boolean;
   unreadCount?: number;
   replyPersona?: PerMessageProfileView | null;
   threadPersona?: PerMessageProfileView | null;
-  roomId?: string;
   highlighted?: boolean;
-  currentUserId?: string | null;
-  canRedactOwn?: boolean;
-  canRedactOthers?: boolean;
-  canPin?: boolean;
-  encrypted?: boolean | null;
   selected?: boolean;
   editing?: boolean;
   editor?: Snippet;
   layout?: TimelineLayout;
+  alignOwn?: boolean;
   preview?: boolean;
   loadPreviewProfile?: boolean;
   timeAction?: { label: string; run: () => void };
   headerAction?: Snippet;
-  alignOwn?: boolean;
-  avatarsInHeaders?: boolean;
-  members?: readonly MemberView[];
   onJumpToEvent?: (eventId: string) => void;
-  events?: TimelineEventIndex;
-  onMenuOpenChange?: (open: boolean) => void;
   placeholder?: boolean;
   placeholderCharacters?: number;
   overrideCosmetics?: SenderCosmetics | null;
 }
 
-export interface TimelineRowOptions extends MessageCallbacks {
+export interface TimelineRowOptions {
   item: TimelineItemView;
-  roomId: string;
-  canPin: boolean;
-  canRedactOwn: boolean;
-  canRedactOthers: boolean;
   preview: boolean;
   loadPreviewProfile: boolean;
   selected: boolean;
@@ -106,9 +91,6 @@ export interface TimelineRowOptions extends MessageCallbacks {
   replySender: string | null;
   hasLinkPreviews: boolean;
   linkPreviews: readonly UrlPreviewView[];
-  onMenuOpenChange?: (open: boolean) => void;
-  onSwipeMembers?: () => void;
-  onCancelSend?: (transactionId: string) => void;
 }
 
 const SWIPE_SLOTS = {
@@ -122,6 +104,7 @@ export class TimelineRow {
   actionsPinned = $state(false);
 
   readonly core = useCoreClient();
+  readonly room = useTimelineRoom();
   readonly dialogs = useMessageDialogs();
   readonly menu = useMessageMenu();
   readonly selection = hasMessageSelection() ? useMessageSelection() : null;
@@ -141,11 +124,23 @@ export class TimelineRow {
     this.actionExecutor = new MessageActionExecutor(
       () => {
         const options = this.#options();
+        const { roomId, canPin, canRedactOwn, canRedactOthers, callbacks } = this.room;
         return {
           ...options,
+          roomId,
+          canPin,
+          canRedactOwn,
+          canRedactOthers,
+          onToggleReaction: callbacks.onToggleReaction,
+          onMarkUnread: callbacks.onMarkUnread,
+          onReply: callbacks.onReply,
+          onCancelContext: callbacks.onCancelContext,
+          onDelete: callbacks.onDelete,
+          onOpenThread: callbacks.onOpenThread,
+          onCopyLink: callbacks.onCopyLink,
           senderTimezone: this.senderTimezone,
           anchor: this.#anchor ?? this.element,
-          onEdit: options.item.forwarded ? undefined : options.onEdit,
+          onEdit: options.item.forwarded ? undefined : callbacks.onEdit,
         };
       },
       {
@@ -244,7 +239,8 @@ export class TimelineRow {
     return !preview && item.event_id !== null && this.stalled === null && !this.pending;
   });
   readonly canCancelSend = $derived.by(() => {
-    const { item, preview, onCancelSend } = this.#options();
+    const { item, preview } = this.#options();
+    const { onCancelSend } = this.room.callbacks;
     return !preview && this.pending && item.transaction_id !== null && onCancelSend !== undefined;
   });
   readonly actions = $derived.by((): MessageActions => {
@@ -261,13 +257,15 @@ export class TimelineRow {
     return {
       onEdit: this.actionExecutor.actions.onEdit,
       onCancelSend: () => {
-        const { item, onCancelSend } = this.#options();
-        if (this.pending && item.transaction_id) onCancelSend?.(item.transaction_id);
+        const { item } = this.#options();
+        if (this.pending && item.transaction_id)
+          this.room.callbacks.onCancelSend?.(item.transaction_id);
       },
     };
   });
   readonly #gestureActions = $derived.by((): MessageActions => {
-    const { selected, editing, onCancelContext } = this.#options();
+    const { selected, editing } = this.#options();
+    const { onCancelContext } = this.room.callbacks;
     const { onReply, onEdit } = this.actions;
     return {
       ...this.actions,
@@ -281,7 +279,7 @@ export class TimelineRow {
     return messageGesture(action, {
       actions: this.#gestureActions,
       reaction: preferences.doubleTapReaction,
-      onMembers: this.#options().onSwipeMembers,
+      onMembers: this.room.callbacks.onSwipeMembers,
     });
   }
 
@@ -332,7 +330,7 @@ export class TimelineRow {
   pinActions = (open: boolean): void => {
     if (open) this.#anchor = null;
     this.actionsPinned = open;
-    this.#options().onMenuOpenChange?.(open);
+    this.room.onMenuOpenChange?.(open);
   };
 
   pointerDown = (event: PointerEvent): void => {

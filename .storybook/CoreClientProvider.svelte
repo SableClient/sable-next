@@ -17,6 +17,7 @@
     provideBookmarks,
     type BookmarkCommands,
   } from '#lib/rooms/bookmarks.svelte.ts';
+  import { provideTimelineRoom } from '#lib/features/room/timeline/timeline-room.ts';
   import {
     MessageDialogs,
     provideMessageDialogs,
@@ -79,6 +80,36 @@
   provideBookmarks(new Bookmarks(mockRpc as unknown as BookmarkCommands));
   provideMessageDialogs(new MessageDialogs());
   provideMessageMenu(new OpenMessageMenu());
+  provideTimelineRoom({
+    roomId: () => '',
+    currentUserId: () => null,
+    canRedactOwn: () => false,
+    canRedactOthers: () => false,
+    canPin: () => true,
+    encrypted: () => null,
+    members: () => [],
+    events: () => undefined,
+    callbacks: () => ({
+      onMatrixLink: noop,
+      onSenderProfile: noop,
+      onMentionUser: noop,
+      onRetrySend: noop,
+      onCancelSend: noop,
+      onToggleReaction: noop,
+      onReply: noop,
+      onCancelContext: noop,
+      onOpenThread: noop,
+      onEdit: noop,
+      onDelete: noop,
+      onCopyLink: noop,
+      onMarkUnread: noop,
+      onOpenMedia: noop,
+      onVotePoll: noop,
+      onEndPoll: noop,
+      onSwipeMembers: noop,
+    }),
+    onMenuOpenChange: () => noop,
+  });
   providePersonaStore(new PersonaStore(mockCore));
   provideRoomList(new RoomList(mockCore));
   provideSpaceSidebar(new SpaceSidebar());

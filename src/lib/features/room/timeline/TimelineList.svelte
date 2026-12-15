@@ -92,6 +92,7 @@
   } from './timeline-layout';
 
   import type { TimelineCallbacks } from './timeline-row.svelte.js';
+  import { provideTimelineRoom } from './timeline-room';
 
   interface Props {
     timeline: RoomTimeline;
@@ -184,6 +185,18 @@
 
   const dialogs = provideMessageDialogs(new MessageDialogs());
   const messageMenu = provideMessageMenu(new OpenMessageMenu());
+  provideTimelineRoom({
+    roomId: () => roomId ?? '',
+    currentUserId: () => currentUserId ?? null,
+    canRedactOwn: () => canRedactOwn,
+    canRedactOthers: () => canRedactOthers,
+    canPin: () => canPin,
+    encrypted: () => encrypted,
+    members: () => members,
+    events: () => events,
+    callbacks: () => callbacks,
+    onMenuOpenChange: () => setMenuOpen,
+  });
 
   const unread = new TimelineUnread();
   const appLayout = new AppLayout();
@@ -1247,20 +1260,7 @@
     selected={replyEventId !== null && item.event_id === replyEventId}
     editing={edited}
     editor={edited ? inlineEditor : undefined}
-    {...callbacks}
-    {currentUserId}
-    {canRedactOwn}
-    {canRedactOthers}
-    {canPin}
-    {encrypted}
-    {members}
-    layout={preferences.layout}
-    alignOwn={preferences.alignOwnMessages}
-    avatarsInHeaders={preferences.avatarsInMessageHeaders}
     onJumpToEvent={onJumpToEvent && ((target: string) => jumpFrom(item.event_id, target))}
-    {events}
-    onMenuOpenChange={setMenuOpen}
-    {roomId}
   />
 {/snippet}
 

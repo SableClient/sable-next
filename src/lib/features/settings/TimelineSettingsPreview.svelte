@@ -16,6 +16,7 @@
     PinnedEvents,
     providePinnedEvents,
   } from '#lib/features/room/timeline/pinned-events.svelte.js';
+  import { provideTimelineRoom } from '#lib/features/room/timeline/timeline-room.js';
   import { i18n } from '#lib/i18n.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
 
@@ -77,6 +78,19 @@
     is_own: true,
   });
 
+  provideTimelineRoom({
+    roomId: () => previewRoomId,
+    currentUserId: () => previewUserId,
+    canRedactOwn: () => true,
+    canRedactOthers: () => false,
+    canPin: () => true,
+    encrypted: () => null,
+    members: () => previewMembers,
+    events: () => undefined,
+    callbacks: () => ({}),
+    onMenuOpenChange: () => undefined,
+  });
+
   let layout = $derived(preferences.layout);
 
   let alignOwn = $derived(preferences.layout === 'bubble' && preferences.alignOwnMessages);
@@ -90,16 +104,7 @@
     aria-hidden="true"
   >
     {#each [incoming, ownReply, ownFollowUp] as item (item.id)}
-      <TimelineItem
-        {item}
-        collapsed={item === ownFollowUp}
-        {layout}
-        {alignOwn}
-        roomId={previewRoomId}
-        members={previewMembers}
-        currentUserId={previewUserId}
-        preview
-      />
+      <TimelineItem {item} collapsed={item === ownFollowUp} {layout} {alignOwn} preview />
     {/each}
   </div>
 </aside>
