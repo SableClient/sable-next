@@ -411,6 +411,19 @@ mod tests {
     }
 
     #[wasm_bindgen_test]
+    async fn push_rules_load_when_none_are_stored() {
+        let client = sable_core::MatrixClient::builder()
+            .homeserver_url("http://127.0.0.1:9")
+            .build()
+            .await
+            .expect("client");
+
+        let rules = sable_core::push_rules::PushRules::load(&client).await;
+
+        assert!(rules.snapshot().override_.is_empty());
+    }
+
+    #[wasm_bindgen_test]
     fn unmatched_end_tags_cannot_nest_markup_past_the_stack() {
         let formatted = "<b></i>".repeat(20_000);
 

@@ -21,9 +21,9 @@ async fn stored_ruleset(client: &Client) -> Option<Ruleset> {
     let account = client.account();
     let raw: Raw<PushRulesEventContent> = match account.account_data().await {
         Ok(Some(raw)) => raw,
-        _ => tokio::time::timeout(
-            FETCH_TIMEOUT,
+        _ => matrix_sdk::timeout::timeout(
             account.fetch_account_data(GlobalAccountDataEventType::PushRules),
+            FETCH_TIMEOUT,
         )
         .await
         .ok()?
