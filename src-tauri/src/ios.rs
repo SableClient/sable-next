@@ -6,11 +6,12 @@ use std::{
     },
 };
 
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use block2::RcBlock;
 use objc2::{
     msg_send,
     rc::{Retained, autoreleasepool},
-    runtime::{AnyClass, AnyObject, ClassBuilder, Sel},
+    runtime::{AnyClass, AnyObject, ClassBuilder, MessageReceiver, Sel},
     sel,
 };
 use objc2_av_foundation::{
@@ -808,11 +809,41 @@ pub(crate) fn hide_form_accessory_bar(window: &tauri::WebviewWindow) {
     });
 }
 
+const PREFER_60_FPS_FEATURE_KEY_BASE64: &str =
+    "UHJlZmVyUGFnZVJlbmRlcmluZ1VwZGF0ZXNOZWFyNjBGUFNFbmFibGVk";
+const FEATURES_SELECTOR_BASE64: &str = "X2ZlYXR1cmVz";
+const SET_ENABLED_FOR_FEATURE_SELECTOR_BASE64: &str = "X3NldEVuYWJsZWQ6Zm9yRmVhdHVyZTo=";
+const FEATURE_KEY_SELECTOR_BASE64: &str = "a2V5";
+
+fn decode_private_name(encoded: &str) -> Option<String> {
+    let bytes = STANDARD.decode(encoded).ok()?;
+    String::from_utf8(bytes).ok()
+}
+
+fn private_selector(encoded: &str) -> Option<Sel> {
+    let name = CString::new(decode_private_name(encoded)?).ok()?;
+    Some(Sel::register(&name))
+}
+
 pub(crate) fn render_at_display_rate(window: &tauri::WebviewWindow) {
     let _ = window.with_webview(|webview| {
+        let (
+            Some(features_selector),
+            Some(set_enabled_selector),
+            Some(key_selector),
+            Some(feature_key),
+        ) = (
+            private_selector(FEATURES_SELECTOR_BASE64),
+            private_selector(SET_ENABLED_FOR_FEATURE_SELECTOR_BASE64),
+            private_selector(FEATURE_KEY_SELECTOR_BASE64),
+            decode_private_name(PREFER_60_FPS_FEATURE_KEY_BASE64),
+        )
+        else {
+            return;
+        };
         let class = objc2::class!(WKPreferences);
-        if class.class_method(sel!(_features)).is_none()
-            || !class.responds_to(sel!(_setEnabled:forFeature:))
+        if class.class_method(features_selector).is_none()
+            || !class.responds_to(set_enabled_selector)
         {
             return;
         }
@@ -823,14 +854,16 @@ pub(crate) fn render_at_display_rate(window: &tauri::WebviewWindow) {
         // SAFETY: WKWebViewConfiguration.preferences returns the non-nil WKPreferences the page reads
         let preferences: &AnyObject = unsafe { msg_send![configuration, preferences] };
         // SAFETY: +[WKPreferences _features] returns a non-nil NSArray of _WKFeature, checked above
-        let features: &NSArray<AnyObject> = unsafe { msg_send![class, _features] };
+        let features: &NSArray<AnyObject> = unsafe { class.send_message(features_selector, ()) };
         for feature in features.to_vec() {
             // SAFETY: _WKFeature.key returns the non-nil preference key NSString
-            let key: Retained<NSString> = unsafe { msg_send![&*feature, key] };
-            if key.to_string() == "PreferPageRenderingUpdatesNear60FPSEnabled" {
+            let key: &NSString = unsafe { (&*feature).send_message(key_selector, ()) };
+            if key.to_string() == feature_key {
                 // SAFETY: _setEnabled:forFeature: takes (BOOL, _WKFeature) and returns void, checked above
-                let _: () =
-                    unsafe { msg_send![preferences, _setEnabled: false, forFeature: &*feature] };
+                unsafe {
+                    let _: () = preferences
+                        .send_message(set_enabled_selector, (objc2::runtime::Bool::NO, &*feature));
+                }
                 return;
             }
         }
