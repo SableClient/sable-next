@@ -808,6 +808,35 @@ pub(crate) fn hide_form_accessory_bar(window: &tauri::WebviewWindow) {
     });
 }
 
+pub(crate) fn render_at_display_rate(window: &tauri::WebviewWindow) {
+    let _ = window.with_webview(|webview| {
+        let class = objc2::class!(WKPreferences);
+        if class.class_method(sel!(_features)).is_none()
+            || !class.responds_to(sel!(_setEnabled:forFeature:))
+        {
+            return;
+        }
+        // SAFETY: with_webview runs on the main thread and inner() is the live WKWebView
+        let webview: &AnyObject = unsafe { &*webview.inner().cast::<AnyObject>() };
+        // SAFETY: WKWebView.configuration returns a non-nil WKWebViewConfiguration
+        let configuration: &AnyObject = unsafe { msg_send![webview, configuration] };
+        // SAFETY: WKWebViewConfiguration.preferences returns the non-nil WKPreferences the page reads
+        let preferences: &AnyObject = unsafe { msg_send![configuration, preferences] };
+        // SAFETY: +[WKPreferences _features] returns a non-nil NSArray of _WKFeature, checked above
+        let features: &NSArray<AnyObject> = unsafe { msg_send![class, _features] };
+        for feature in features.to_vec() {
+            // SAFETY: _WKFeature.key returns the non-nil preference key NSString
+            let key: Retained<NSString> = unsafe { msg_send![&*feature, key] };
+            if key.to_string() == "PreferPageRenderingUpdatesNear60FPSEnabled" {
+                // SAFETY: _setEnabled:forFeature: takes (BOOL, _WKFeature) and returns void, checked above
+                let _: () =
+                    unsafe { msg_send![preferences, _setEnabled: false, forFeature: &*feature] };
+                return;
+            }
+        }
+    });
+}
+
 /// `WKWebView` can leave part of the page unpainted after the keyboard hides until it is laid out again.
 pub(crate) fn relayout_on_keyboard_hide(window: &tauri::WebviewWindow) {
     let window = window.clone();

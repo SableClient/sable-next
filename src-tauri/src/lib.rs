@@ -541,6 +541,7 @@ fn setup(app: &mut tauri::App<tauri::Wry>) -> Result<(), Box<dyn std::error::Err
     if let Some(window) = app.get_webview_window("main") {
         ios::hide_form_accessory_bar(&window);
         ios::relayout_on_keyboard_hide(&window);
+        ios::render_at_display_rate(&window);
     }
 
     map_tiles::cleanup_cache(app.handle());
