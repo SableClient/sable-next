@@ -1,4 +1,5 @@
 import { localpartOf } from '#lib/matrix-id.js';
+import type { CoreClient } from '#lib/core/client.svelte.js';
 import type {
   BookmarkView,
   InboxFilter,
@@ -168,6 +169,10 @@ export function timelineMentions(items: readonly InboxItemView[]): string[] {
 
 export function senderName(userId: string): string {
   return userId.startsWith('@') ? localpartOf(userId) : userId;
+}
+
+export function profileName(core: Pick<CoreClient, 'profile'>, userId: string): string {
+  return core.profile(userId)?.display_name || senderName(userId);
 }
 
 function matchesBookmarkQuery(bookmark: BookmarkView, needle: string): boolean {

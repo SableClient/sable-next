@@ -143,8 +143,8 @@ beforeEach(() => {
   roomsFixture.sections = new Map();
   roomsFixture.badges = new Map();
   presenceFixture.entry = null;
-  core.userProfile.mockReset();
-  core.userProfile.mockRejectedValue(new Error('no profile'));
+  core.profile.mockReset();
+  core.profile.mockReturnValue(null);
   core.rpc.members.permissions.mockReset();
   core.rpc.members.permissions.mockResolvedValue({
     can_invite: false,
@@ -1060,13 +1060,11 @@ test('an active call in a text room shows its participants and count in the room
 test('a live voice room shows each participant avatar once in the list beneath it', async () => {
   setPreference('voiceParticipantPlacement', 'below');
   observeImmediately();
-  core.userProfile.mockImplementation((userId: string) =>
-    Promise.resolve({
-      user_id: userId,
-      display_name: userId === '@alice:example.org' ? 'Alice' : 'Bob',
-      avatar_url: `blob:avatar-${userId}`,
-    })
-  );
+  core.profile.mockImplementation((userId: string) => ({
+    user_id: userId,
+    display_name: userId === '@alice:example.org' ? 'Alice' : 'Bob',
+    avatar_url: `blob:avatar-${userId}`,
+  }));
   roomsFixture.rooms = [
     makeRoom({
       room_id: '!voice:example.org',
@@ -1128,12 +1126,10 @@ test('switching the voice participant layout moves the avatars and keeps the ful
 
 test('a participant sharing their screen is tagged live to people outside the call', async () => {
   observeImmediately();
-  core.userProfile.mockImplementation((userId: string) =>
-    Promise.resolve({
-      display_name: userId === '@bob:example.org' ? 'Bob' : 'Alice',
-      avatar_url: null,
-    })
-  );
+  core.profile.mockImplementation((userId: string) => ({
+    display_name: userId === '@bob:example.org' ? 'Bob' : 'Alice',
+    avatar_url: null,
+  }));
   roomsFixture.rooms = [
     makeRoom({
       room_id: '!voice:example.org',
@@ -1158,7 +1154,7 @@ test('a participant sharing their screen is tagged live to people outside the ca
 
 test('a collapsed live voice room keeps participants visible in all layouts', async () => {
   observeImmediately();
-  core.userProfile.mockResolvedValue({ display_name: 'Alice', avatar_url: null });
+  core.profile.mockReturnValue({ display_name: 'Alice', avatar_url: null });
   roomsFixture.rooms = [
     makeRoom({
       room_id: '!voice:example.org',
@@ -1190,7 +1186,7 @@ test('a collapsed live voice room keeps participants visible in all layouts', as
 
 test('a user in a voice room on two devices is listed once per device', async () => {
   observeImmediately();
-  core.userProfile.mockResolvedValue({ display_name: 'Alice', avatar_url: null });
+  core.profile.mockReturnValue({ display_name: 'Alice', avatar_url: null });
   roomsFixture.rooms = [
     makeRoom({
       room_id: '!voice:example.org',
@@ -1233,7 +1229,7 @@ function roomTopics(): (string | null)[] {
 test('a DM row shows the peer status once its profile arrives', async () => {
   visit('/direct');
   observeImmediately();
-  core.userProfile.mockResolvedValue({ status: { text: 'Shipping', emoji: '\u{1F680}' } });
+  core.profile.mockReturnValue({ status: { text: 'Shipping', emoji: '\u{1F680}' } });
   roomsFixture.rooms = [
     makeRoom({
       room_id: '!dm:example.org',
@@ -1246,7 +1242,7 @@ test('a DM row shows the peer status once its profile arrives', async () => {
   await tick();
   await tick();
 
-  expect(core.userProfile).toHaveBeenCalledWith('@bob:example.org');
+  expect(core.profile).toHaveBeenCalledWith('@bob:example.org');
   expect(roomTopics()).toEqual(['\u{1F680}Shipping']);
 });
 

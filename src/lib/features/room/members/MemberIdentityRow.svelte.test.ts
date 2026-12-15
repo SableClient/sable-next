@@ -2,7 +2,7 @@
 
 import { render, screen, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, expect, test, vi, type Mock } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 const presence = vi.hoisted(() => ({
   entry: null as {
@@ -64,14 +64,13 @@ function profileFor(userId: string) {
 }
 
 afterEach(() => {
-  core.userProfile.mockReset();
-  core.userProfile.mockRejectedValue(new Error('profile unavailable'));
-  core.onProfileChanged.mockImplementation(() => () => {});
+  core.profile.mockReset();
+  core.profile.mockReturnValue(null);
   presence.entry = null;
 });
 
 test('tints the name from the profile and opens the profile card from the row', async () => {
-  core.userProfile.mockResolvedValue({
+  core.profile.mockReturnValue({
     user_id: '@bob:example.org',
     display_name: 'Bob',
     avatar_url: null,
@@ -105,14 +104,14 @@ async function mountRow(props: Record<string, unknown>) {
     props: { userId: '@bob:example.org', members, ...props },
   });
   await vi.waitFor(() => {
-    expect(core.userProfile).toHaveBeenCalled();
+    expect(core.profile).toHaveBeenCalled();
   });
   await Promise.resolve();
   return instance;
 }
 
 test('shows the profile status, emoji first', async () => {
-  core.userProfile.mockResolvedValue({
+  core.profile.mockReturnValue({
     ...profileFor('@bob:example.org'),
     status: { text: 'Shipping', emoji: '\u{1F680}' },
   });
@@ -122,25 +121,15 @@ test('shows the profile status, emoji first', async () => {
 });
 
 test('follows profile changes for the shown user', async () => {
-  const listeners: ((userId: string) => void)[] = [];
-  (
-    core.onProfileChanged as Mock<(listener: (userId: string) => void) => () => void>
-  ).mockImplementation((listener) => {
-    listeners.push(listener);
-    return () => {};
-  });
-  core.userProfile.mockResolvedValue({
+  let current = $state.raw({
     ...profileFor('@bob:example.org'),
     status: { text: 'Shipping', emoji: null },
   });
+  core.profile.mockImplementation(() => current);
   await mountRow({ showStatus: true });
   expect(await screen.findByText('Shipping')).toBeInTheDocument();
 
-  core.userProfile.mockResolvedValue({
-    ...profileFor('@bob:example.org'),
-    status: { text: 'On holiday', emoji: null },
-  });
-  for (const listener of listeners) listener('@bob:example.org');
+  current = { ...current, status: { text: 'On holiday', emoji: null } };
 
   expect(await screen.findByText('On holiday')).toBeInTheDocument();
   expect(screen.queryByText('Shipping')).not.toBeInTheDocument();
@@ -148,7 +137,7 @@ test('follows profile changes for the shown user', async () => {
 
 test('offers the whole status on hover, since the row truncates it', async () => {
   const text = 'Shipping the release candidate before the weekend, back on Monday';
-  core.userProfile.mockResolvedValue({
+  core.profile.mockReturnValue({
     ...profileFor('@bob:example.org'),
     status: { text, emoji: '\u{1F680}' },
   });
@@ -168,7 +157,7 @@ test('renders a medium presence marker', async () => {
 });
 
 test('falls back to the presence message when the profile has no status', async () => {
-  core.userProfile.mockResolvedValue({ ...profileFor('@bob:example.org'), status: null });
+  core.profile.mockReturnValue({ ...profileFor('@bob:example.org'), status: null });
   presence.entry = { presence: 'online', statusMessage: 'In a meeting' };
   await mountRow({ showStatus: true });
 
@@ -176,7 +165,7 @@ test('falls back to the presence message when the profile has no status', async 
 });
 
 test('leaves the status out unless the row asks for it', async () => {
-  core.userProfile.mockResolvedValue({
+  core.profile.mockReturnValue({
     ...profileFor('@bob:example.org'),
     status: { text: 'Shipping', emoji: null },
   });

@@ -161,16 +161,14 @@ test('an invite from someone you know has neither badge', async () => {
 test('clicking the inviter opens their profile', async () => {
   rooms.push(invite('!a:example.org', 'Alpha'));
   triaged([['!a:example.org', '@stranger:elsewhere.org', false]]);
-  const userProfile = vi.fn(() =>
-    Promise.resolve({ user_id: '@stranger:elsewhere.org', display_name: 'Stranger' })
-  );
-  Object.assign(core, { userProfile, userRelations: vi.fn(() => new Promise(() => undefined)) });
+  const profile = vi.fn(() => ({ user_id: '@stranger:elsewhere.org', display_name: 'Stranger' }));
+  Object.assign(core, { profile, userRelations: vi.fn(() => new Promise(() => undefined)) });
   dismissedInvites.start(core as unknown as CoreClient);
   render(InviteList);
   await vi.waitFor(() => {
     expect(names()).toEqual(['Alpha']);
   });
   await userEvent.click(screen.getByRole('button', { name: /@stranger:elsewhere.org/ }));
-  expect(userProfile).toHaveBeenCalledWith('@stranger:elsewhere.org');
+  expect(profile).toHaveBeenCalledWith('@stranger:elsewhere.org');
   expect(await screen.findByText('Stranger')).toBeTruthy();
 });

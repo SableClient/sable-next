@@ -2,7 +2,7 @@
 
 import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import type { TimelineItemView } from '#src/generated/protocol';
 
@@ -13,10 +13,12 @@ import { core } from '#lib/core/__mocks__/context.js';
 import EventTargetPreview from './EventTargetPreview.svelte';
 import { TimelineEventIndex } from '../timeline/timeline-event-index';
 
+afterEach(() => {
+  core.profile.mockReturnValue(null);
+});
+
 test('a target names its sender in the colour of their profile', async () => {
-  core.userProfile.mockImplementation(() =>
-    Promise.resolve({ name_color_light: '#2244aa', name_color_dark: '#88aaff' })
-  );
+  core.profile.mockReturnValue({ name_color_light: '#2244aa', name_color_dark: '#88aaff' });
   const target = {
     id: 'pinned',
     event_id: '$pinned:example.org',
@@ -32,9 +34,7 @@ test('a target names its sender in the colour of their profile', async () => {
   await tick();
 
   const name = container.querySelector<HTMLElement>('.target-preview .target-name');
-  expect(core.userProfile).toHaveBeenCalledWith('@bob:example.org', false, {
-    signal: expect.any(AbortSignal) as AbortSignal,
-  });
+  expect(core.profile).toHaveBeenCalledWith('@bob:example.org');
   expect(name?.classList.contains('sender-identity-name')).toBe(true);
   expect(name?.classList.contains('tinted')).toBe(true);
   expect(name?.style.getPropertyValue('--name-color-on-light')).toBe('#2244aa');

@@ -13,9 +13,7 @@ vi.mock('#lib/settings/preferences.svelte.js', () => ({
 }));
 
 import AccountMenuItemsHarness from './AccountMenuItemsHarness.test.svelte';
-import { AccountDirectory } from './account-directory.svelte.js';
-
-import type { CoreClient } from '#lib/core/client.svelte.js';
+import { core } from '#lib/core/__mocks__/context.js';
 
 const accounts = [
   {
@@ -58,20 +56,11 @@ function accountRow(userId: string) {
   return within(row);
 }
 
-function directoryWith(userProfile: (userId: string) => Promise<unknown>): AccountDirectory {
-  const core = {
-    session: { account_id: 'current' },
-    userProfile: vi.fn(userProfile),
-  } as unknown as CoreClient;
-  return new AccountDirectory(core);
-}
-
 test('opens account choices in the switch-account submenu', async () => {
   const onSwitch = vi.fn();
   const onLogoutAccount = vi.fn();
   render(AccountMenuItemsHarness, {
     accounts,
-    profiles: directoryWith(() => Promise.reject(new Error('profile unavailable'))),
     onSwitch,
     onLogoutAccount,
   });
@@ -91,37 +80,26 @@ test('opens account choices in the switch-account submenu', async () => {
   expect(onSwitch).toHaveBeenCalledWith('other');
 });
 
-test('loads the profile avatar of every account', async () => {
-  const userProfile = vi.fn((userId: string) => {
-    if (userId === '@other:example.net') {
-      return Promise.resolve({ display_name: 'Zed', avatar_url: 'https://example.net/pic.png' });
-    }
-    return Promise.resolve({ display_name: null, avatar_url: null });
-  });
-  const profiles = directoryWith(userProfile);
-  render(AccountMenuItemsHarness, {
-    accounts,
-    profiles,
-    onSwitch: vi.fn(),
-    onLogoutAccount: vi.fn(),
-  });
+test('shows the profile avatar of every account', async () => {
+  core.profile.mockImplementation((userId: string) =>
+    userId === '@other:example.net'
+      ? { display_name: 'Zed', avatar_url: 'https://example.net/pic.png' }
+      : null
+  );
+  try {
+    render(AccountMenuItemsHarness, { accounts, onSwitch: vi.fn(), onLogoutAccount: vi.fn() });
 
-  await openSwitcher();
+    await openSwitcher();
 
-  await vi.waitFor(() => {
-    expect(userProfile.mock.calls.map(([userId]) => userId)).toEqual(
-      expect.arrayContaining(['@current:example.org', '@other:example.net'])
-    );
-  });
-  await vi.waitFor(() => {
     expect(account('@other:example.net').querySelector('.avatar-fallback')).toHaveTextContent('Z');
-  });
+  } finally {
+    core.profile.mockImplementation(() => null);
+  }
 });
 
 test('a deployment without account switching offers neither switching nor adding', async () => {
   render(AccountMenuItemsHarness, {
     accounts,
-    profiles: directoryWith(() => Promise.reject(new Error('profile unavailable'))),
     onSwitch: vi.fn(),
     onLogoutAccount: vi.fn(),
     accountSwitching: false,
@@ -140,7 +118,6 @@ test('a signed-out account says so and offers to sign in again', async () => {
   const signedOut = { ...accounts[1], needs_reauth: true };
   render(AccountMenuItemsHarness, {
     accounts: [accounts[0], signedOut],
-    profiles: directoryWith(() => Promise.reject(new Error('profile unavailable'))),
     onSwitch,
     onLogoutAccount: vi.fn(),
     onReauth,
@@ -165,7 +142,6 @@ test('server sign-out sends the bound server identity', async () => {
   try {
     render(AccountMenuItemsHarness, {
       accounts,
-      profiles: directoryWith(() => Promise.reject(new Error('profile unavailable'))),
       onSwitch: vi.fn(),
       onLogoutAccount: vi.fn(),
     });

@@ -21,7 +21,7 @@ beforeEach(() => {
   track.attach.mockClear();
   track.detach.mockClear();
   Object.assign(core, {
-    userProfile: vi.fn(() => Promise.resolve({ display_name: 'Alice' })),
+    profile: vi.fn(() => ({ display_name: 'Alice' })),
   });
   dismissedPreview.key = null;
 });

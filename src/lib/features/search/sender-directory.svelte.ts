@@ -1,5 +1,4 @@
 import { SvelteMap } from 'svelte/reactivity';
-import type { ProfileView } from '#src/generated/protocol';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
 
@@ -9,15 +8,11 @@ export interface SenderIdentity {
   userId: string;
   displayName: string;
   avatarUrl: string | null;
-  profile?: ProfileView | null;
 }
 
 export class SenderDirectory {
   #core: CoreClient;
-  #identities = new SvelteMap<string, SenderIdentity>();
-  // Nothing renders from this; it only stops a second request in flight.
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity
-  #requested = new Set<string>();
+  #found = new SvelteMap<string, SenderIdentity>();
   // Nothing renders from this; it only stops a term being looked up twice.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   #searched = new Set<string>();
@@ -27,20 +22,19 @@ export class SenderDirectory {
   }
 
   identity(userId: string): SenderIdentity {
-    const known = this.#identities.get(userId);
-    if (known) return known;
-
-    this.#request(userId);
-    return { userId, displayName: userId, avatarUrl: null };
+    const profile = this.#core.profile(userId);
+    if (profile) {
+      return {
+        userId,
+        displayName: profile.display_name ?? userId,
+        avatarUrl: profile.avatar_url,
+      };
+    }
+    return this.#found.get(userId) ?? { userId, displayName: userId, avatarUrl: null };
   }
 
   known(): SenderIdentity[] {
-    return [...this.#identities.values()];
-  }
-
-  profile(userId: string): ProfileView | null {
-    this.#request(userId);
-    return this.#identities.get(userId)?.profile ?? null;
+    return [...this.#found.values()];
   }
 
   async lookup(term: string): Promise<boolean> {
@@ -53,9 +47,9 @@ export class SenderDirectory {
         term: folded,
         limit: DIRECTORY_LIMIT,
       });
-      const fresh = results.filter((entry) => !this.#identities.has(entry.user_id));
+      const fresh = results.filter((entry) => !this.#found.has(entry.user_id));
       for (const entry of fresh) {
-        this.#identities.set(entry.user_id, {
+        this.#found.set(entry.user_id, {
           userId: entry.user_id,
           displayName: entry.display_name ?? entry.user_id,
           avatarUrl: entry.avatar_url,
@@ -66,25 +60,5 @@ export class SenderDirectory {
       console.debug('[sable search] the user directory lookup failed', error);
       return false;
     }
-  }
-
-  #request(userId: string): void {
-    if (this.#requested.has(userId)) return;
-    this.#requested.add(userId);
-
-    void this.#core
-      .userProfile(userId)
-      .then((profile) => {
-        this.#identities.set(userId, {
-          userId,
-          displayName: profile.display_name ?? userId,
-          avatarUrl: profile.avatar_url,
-          profile,
-        });
-      })
-      .catch((error: unknown) => {
-        console.debug('[sable search] the sender profile could not be read', error);
-        this.#identities.set(userId, { userId, displayName: userId, avatarUrl: null });
-      });
   }
 }

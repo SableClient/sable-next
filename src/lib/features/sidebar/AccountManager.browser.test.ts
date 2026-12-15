@@ -95,6 +95,11 @@ async function mount(initial: ProfileView, options: { saveFails?: () => boolean 
     setProfileField,
     switchAccount: vi.fn().mockResolvedValue(undefined),
     removeAccount: vi.fn().mockResolvedValue(undefined),
+    profile: vi.fn((userId: string) =>
+      userId === '@second:example.test'
+        ? profileWith({ user_id: userId, display_name: 'Second' })
+        : initial
+    ),
     cachedUserProfile: vi.fn(() => null),
   });
   core.commands = core;
@@ -417,6 +422,7 @@ test('the own profile loads once the core reports it changed after a failed firs
       notify = listener;
       return () => {};
     }),
+    profile: vi.fn(() => null),
     cachedUserProfile: vi.fn(() => null),
   });
   core.commands = core;

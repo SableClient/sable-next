@@ -24,7 +24,7 @@ import BookmarkListHarness from './BookmarkListHarness.test.svelte';
 
 test('a cold bookmark preview keeps its room sender and loads global colors without revisiting', async () => {
   const event = Promise.withResolvers<TimelineItemView[]>();
-  const profile = Promise.withResolvers<unknown>();
+  let profile = $state.raw<Record<string, unknown> | null>(null);
   core.rpc.account.bookmarks.mockResolvedValue([
     {
       bookmark_id: 'saved',
@@ -38,7 +38,7 @@ test('a cold bookmark preview keeps its room sender and loads global colors with
     } satisfies BookmarkView,
   ]);
   core.rpc.timeline.eventItems.mockReturnValue(event.promise);
-  core.userProfile.mockReturnValue(profile.promise);
+  core.profile.mockImplementation(() => profile);
   core.rpc.rooms.cosmetics.mockResolvedValue({ users: [], space_id: null });
   render(BookmarkListHarness);
 
@@ -49,7 +49,7 @@ test('a cold bookmark preview keeps its room sender and loads global colors with
   event.resolve([{ ...item(false), sender_name: 'Room Alice' }]);
   await screen.findByText('waves');
   await screen.findByText('Room Alice');
-  profile.resolve({ display_name: 'Alice on the bridge', name_color_light: '#2244aa' });
+  profile = { display_name: 'Alice on the bridge', name_color_light: '#2244aa' };
 
   await vi.waitFor(() => {
     const name = document.querySelector<HTMLElement>('.message .sender-identity-name');

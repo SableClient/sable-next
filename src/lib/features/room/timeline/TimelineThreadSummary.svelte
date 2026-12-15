@@ -11,7 +11,6 @@
   import { useCoreClient } from '#lib/core/context.js';
   import { useThreadSidebar } from '#lib/features/sidebar/thread-sidebar.svelte.js';
   import { i18n } from '#lib/i18n.js';
-  import { UserProfile } from '#lib/profile/user-profile.svelte.js';
   import type { ThreadUnread } from '#lib/rooms/thread-roots.svelte.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import { formatMessageTimestamp } from '#lib/ui/date-time.js';
@@ -89,22 +88,19 @@
   let latest = $derived(stripReplyFallback(latestFull, persona));
   let latestSender = $derived(summary?.latest_sender ?? null);
   let latestTimestamp = $derived(summary?.latest_timestamp ?? null);
-  const latestProfile = new UserProfile(core, () => (preview ? null : latestSender));
+  let latestProfile = $derived(core.profile(preview ? null : latestSender));
   let latestSenderMember = $derived(latestSender ? findMember(members, latestSender) : null);
   let latestSenderName = $derived(
     persona?.display_name ??
       latestSenderMember?.display_name ??
-      latestProfile.current?.display_name ??
+      latestProfile?.display_name ??
       latestSender
   );
   let latestSenderAvatar = $derived(
-    persona?.avatar_url ??
-      latestSenderMember?.avatar_url ??
-      latestProfile.current?.avatar_url ??
-      null
+    persona?.avatar_url ?? latestSenderMember?.avatar_url ?? latestProfile?.avatar_url ?? null
   );
   let latestSenderColors = $derived(
-    senderColors(latestSender, latestProfile.current, {
+    senderColors(latestSender, latestProfile, {
       persona,
       isOwn: currentUserId !== null && latestSender === currentUserId,
     })

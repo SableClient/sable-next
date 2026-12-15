@@ -1761,7 +1761,7 @@ test('an own profile that failed to load offline is reloaded when sync goes live
   core.stop();
 });
 
-test('a profile change drops the cached profile and tells listeners once', async () => {
+test('a profile change expires the cached profile and tells listeners once', async () => {
   vi.useFakeTimers();
   const fake = fakeTransport();
   const core = createCoreClient(() => fake.transport);
@@ -1830,7 +1830,8 @@ test('expired profiles remain available for display while a fresh lookup is pend
       display_name: null,
       avatar_url: null,
     });
-    expect(core.cachedUserProfile('@remote:example.org', true)).toBeNull();
+    expect(core.cachedUserProfile('@remote:example.org')).toBeNull();
+    expect(core.cachedUserProfile('@remote:example.org', true)).toEqual(fresh);
   } finally {
     now.mockRestore();
     core.stop();

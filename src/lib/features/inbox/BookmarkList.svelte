@@ -13,8 +13,7 @@
   import SearchField from '#lib/ui/primitives/SearchField.svelte';
   import { toasts } from '#lib/ui/toasts.svelte.js';
   import { useCoreClient } from '#lib/core/context.js';
-  import { DisplayNames } from './display-names.svelte';
-  import { filteredBookmarks, focusRowAt, formatCompactTimestamp } from './inbox';
+  import { filteredBookmarks, focusRowAt, formatCompactTimestamp, profileName } from './inbox';
   import InboxFeedRow from './InboxFeedRow.svelte';
   import MessagePreview from '#lib/features/room/messages/MessagePreview.svelte';
   import InboxSectionHeader from './InboxSectionHeader.svelte';
@@ -26,8 +25,6 @@
   const bookmarks = useBookmarks();
   const roomList = useRoomList();
   const core = useCoreClient();
-  const names = new DisplayNames(core);
-  $effect(() => core.onProfileChanged(names.forget));
   const headingId = $props.id();
 
   let query = $state('');
@@ -104,7 +101,7 @@
     <ul class="feed">
       {#each visible as bookmark (bookmark.bookmark_id)}
         {@const name = roomName(bookmark.room_id, bookmark.room_name)}
-        {@const from = bookmark.sender ? names.name(bookmark.sender) : null}
+        {@const from = bookmark.sender ? profileName(core, bookmark.sender) : null}
         {@const timestampLabel = formatMessageTimestamp(bookmark.bookmarked_ts)}
         <InboxFeedRow roomId={bookmark.room_id} eventId={bookmark.event_id} {name}>
           <span class="head">

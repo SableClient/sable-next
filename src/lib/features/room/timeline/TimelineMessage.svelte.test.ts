@@ -48,6 +48,7 @@ import { clearThreadRepliesCache } from '#lib/rooms/thread-replies.js';
 afterEach(() => {
   clearThreadRepliesCache();
   resetTimelineItemTest();
+  core.profile.mockReturnValue(null);
 });
 
 test('places a connected reply preview above the sender header', async () => {
@@ -506,7 +507,7 @@ test('wraps non-text messages in a bubble in bubble layout', async () => {
 });
 
 test('uses the sender profile name color in every message layout', async () => {
-  core.userProfile.mockResolvedValue({
+  core.profile.mockReturnValue({
     name_color_light: '#2f5a1f',
     name_color_dark: '#9fd07c',
   });
@@ -525,7 +526,7 @@ test('uses the sender profile name color in every message layout', async () => {
 });
 
 test('exposes the default sender colour on the whole message for themes', async () => {
-  core.userProfile.mockResolvedValue({ name_color_light: null, name_color_dark: null });
+  core.profile.mockReturnValue({ name_color_light: null, name_color_dark: null });
   render(TimelineItemHarness, { props: { core, item: { item: item(false), collapsed: false } } });
   await tick();
 
@@ -534,7 +535,7 @@ test('exposes the default sender colour on the whole message for themes', async 
 });
 
 test('falls back to the role colour when the sender profile has none', async () => {
-  core.userProfile.mockResolvedValue({ name_color_light: null, name_color_dark: null });
+  core.profile.mockReturnValue({ name_color_light: null, name_color_dark: null });
   render(TimelineItemHarness, {
     props: {
       core,
@@ -554,12 +555,10 @@ test.each(['connected', 'compact', 'expanded'] as const)(
   'colours a %s reply name from the replied-to sender profile',
   async (replyPreviewStyle) => {
     setPreference('replyPreviewStyle', replyPreviewStyle);
-    core.userProfile.mockImplementation((userId: string) =>
-      Promise.resolve(
-        userId === '@bob:example.org'
-          ? { name_color_light: '#2244aa', name_color_dark: '#88aaff' }
-          : { name_color_light: null, name_color_dark: null }
-      )
+    core.profile.mockImplementation((userId: string) =>
+      userId === '@bob:example.org'
+        ? { name_color_light: '#2244aa', name_color_dark: '#88aaff' }
+        : { name_color_light: null, name_color_dark: null }
     );
     render(TimelineItemHarness, {
       props: { core, item: { item: replyItem(), collapsed: false } },
@@ -572,9 +571,7 @@ test.each(['connected', 'compact', 'expanded'] as const)(
     const name = document.querySelector<HTMLElement>('.reply-preview .reply-name');
     expect(name?.style.getPropertyValue('--name-color-on-light')).toBe('#2244aa');
     expect(name?.style.getPropertyValue('--name-color-on-dark')).toBe('#88aaff');
-    expect(core.userProfile).toHaveBeenCalledWith('@bob:example.org', false, {
-      signal: expect.any(AbortSignal) as AbortSignal,
-    });
+    expect(core.profile).toHaveBeenCalledWith('@bob:example.org');
   }
 );
 

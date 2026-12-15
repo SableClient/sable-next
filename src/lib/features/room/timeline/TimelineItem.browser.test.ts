@@ -121,8 +121,8 @@ function mountItem(
   layout: 'modern' | 'compact' | 'bubble' = 'modern',
   extra: Record<string, unknown> = {}
 ) {
-  core.userProfile.mockImplementation((userId: string) =>
-    Promise.resolve(userId === profile.user_id ? profile : { ...profile, user_id: userId })
+  core.profile.mockImplementation((userId: string) =>
+    userId === profile.user_id ? profile : { ...profile, user_id: userId }
   );
   return render(TimelineItemHarness, {
     core,

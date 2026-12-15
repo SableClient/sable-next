@@ -1,11 +1,6 @@
 <script lang="ts">
   import ArrowsDownUpIcon from 'phosphor-svelte/lib/ArrowsDownUpIcon';
-  import type {
-    MemberView,
-    ProfileView,
-    RoomPermissionsView,
-    RoomListItemView,
-  } from '#src/generated/protocol';
+  import type { MemberView, RoomPermissionsView, RoomListItemView } from '#src/generated/protocol';
 
   import { isCoreError } from '#src/transport';
 
@@ -46,7 +41,7 @@
   import { toasts } from '#lib/ui/toasts.svelte.js';
   import ModerationDialog from '../members/ModerationDialog.svelte';
   import { deletedMessagesNotice } from '../members/member-profile-actions';
-  import { SHOWN_PROFILE_MAX_AGE_MS } from '#lib/profile/user-profile.svelte.js';
+  import { MemberProfile } from '../members/member-profile.svelte.js';
 
   import {
     FOUNDER_POWER_LEVEL,
@@ -86,12 +81,8 @@
   let invitedIds = $state.raw<string[]>([]);
   let inviteFailed = $state(false);
   let powerTags = $state.raw<PowerLevelTagMap>({});
-  let profileUserId = $state<string | null>(null);
-  let profileAnchor = $state<HTMLElement | null>(null);
-  let profile = $state.raw<ProfileView | null>(null);
-  let profileFailed = $state(false);
+  const memberProfile = new MemberProfile(core);
   let run = 0;
-  let profileRequest = 0;
 
   let roomId = $derived(room?.room_id ?? null);
   let ownPowerLevel = $derived(permissions?.own_power_level ?? 0);
@@ -156,27 +147,6 @@
       current = false;
     };
   });
-
-  async function openProfile(userId: string, anchor: HTMLElement): Promise<void> {
-    const request = ++profileRequest;
-    profileUserId = userId;
-    profileAnchor = anchor;
-    profile = core.cachedUserProfile(userId, true);
-    profileFailed = false;
-    try {
-      const next = await core.userProfile(userId, false, { maxAgeMs: SHOWN_PROFILE_MAX_AGE_MS });
-      if (request === profileRequest) profile = next;
-    } catch (error) {
-      console.warn('[sable room] loading member profile failed', error);
-      if (request === profileRequest) profileFailed = true;
-    }
-  }
-
-  function closeProfile(): void {
-    profileRequest += 1;
-    profileUserId = null;
-    profileAnchor = null;
-  }
 
   $effect(() => {
     directory.search(inviteQuery);
@@ -423,7 +393,7 @@
                   userId={member.user_id}
                   members={shown}
                   powerTag={tag}
-                  onProfile={openProfile}
+                  onProfile={(userId, anchor) => void memberProfile.show(userId, anchor)}
                 >
                   {#snippet trailing()}
                     <span class="user-id">{member.user_id}</span>
@@ -604,19 +574,19 @@
 
 {#if roomId}
   <MentionProfile
-    open={profileUserId !== null}
+    open={memberProfile.open}
     onOpenChange={(open: boolean) => {
-      if (!open) closeProfile();
+      if (!open) memberProfile.close();
     }}
-    userId={profileUserId}
-    anchor={profileAnchor}
-    member={members.find((member) => member.user_id === profileUserId) ?? null}
+    userId={memberProfile.userId}
+    anchor={memberProfile.anchor}
+    member={members.find((member) => member.user_id === memberProfile.userId) ?? null}
     {roomId}
     {ownPowerLevel}
     {permissions}
     {powerTags}
-    {profile}
-    failed={profileFailed}
+    profile={memberProfile.profile}
+    failed={memberProfile.failed}
     onPowerLevelChange={() => void load()}
   />
 {/if}

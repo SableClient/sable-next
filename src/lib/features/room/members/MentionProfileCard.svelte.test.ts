@@ -36,6 +36,7 @@ vi.mock('$app/navigation', () => import('#lib/test-support/app-navigation.js'));
 const afterOverlayPops = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 afterEach(() => {
   afterOverlayPops.mockImplementation(() => Promise.resolve());
+  core.profile.mockReturnValue(null);
 });
 vi.mock('#lib/platform/overlay-back.svelte.js', async (original) => ({
   ...(await original<typeof import('#lib/platform/overlay-back.svelte.js')>()),
@@ -109,7 +110,7 @@ test('shows pronouns on the profile card but not in the member list', async () =
     display_name: 'Alice',
     pronouns: [{ summary: 'they/them', language: null }],
   };
-  core.userProfile.mockResolvedValueOnce(profile);
+  core.profile.mockReturnValue(profile);
   render(MemberIdentityRow, { userId: profile.user_id, members: [] });
   render(MentionProfileCard, {
     userId: profile.user_id,
@@ -222,8 +223,8 @@ test.each(['New Alice', null])(
       kicked: false,
       service: false,
     };
-    const request = Promise.withResolvers<ProfileView>();
-    core.userProfile.mockReturnValueOnce(request.promise);
+    let loaded = $state.raw<ProfileView | null>(null);
+    core.profile.mockImplementation(() => loaded);
     render(MemberIdentityRow, { userId: member.user_id, members: [member] });
     const props = { userId: member.user_id, roomId: '!room:example.org', member, profile: null };
     const card = render(MentionProfileCard, props);
@@ -241,7 +242,7 @@ test.each(['New Alice', null])(
       bio: '<strong>Global bio</strong>',
       pronouns: [{ summary: 'they/them', language: null }],
     };
-    request.resolve(stale);
+    loaded = stale;
     await card.rerender({ ...props, profile: stale });
     await vi.waitFor(() => {
       expect(document.querySelector('.member-identity-row')).toHaveTextContent(name);

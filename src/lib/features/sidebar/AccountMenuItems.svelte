@@ -2,7 +2,6 @@
   import type { SessionInfo } from '#src/generated/protocol';
   import { signOutServer } from '#lib/platform/server-session.js';
   import { i18n } from '#lib/i18n.js';
-  import type { AccountDirectory } from './account-directory.svelte.js';
   import ActionMenuItem from '#lib/ui/primitives/ActionMenuItem.svelte';
   import ActionMenuSeparator from '#lib/ui/primitives/ActionMenuSeparator.svelte';
   import ActionMenuSub from '#lib/ui/primitives/ActionMenuSub.svelte';
@@ -26,7 +25,6 @@
 
   interface Props {
     accounts: readonly SessionInfo[];
-    profiles: AccountDirectory;
     currentAccountId?: string;
     switching: boolean;
     onSwitch: (accountId: string) => void;
@@ -41,7 +39,6 @@
 
   let {
     accounts,
-    profiles,
     currentAccountId,
     switching,
     onSwitch,
@@ -110,7 +107,8 @@
     <div class="account-list" role="group">
       {#each accounts as account (account.account_id)}
         {@const active = account.account_id === currentAccountId}
-        {@const identity = profiles.identity(account.user_id)}
+        {@const profile = core.profile(account.user_id)}
+        {@const displayName = profile?.display_name ?? account.user_id}
         <div
           class="account-row menu-item"
           aria-checked={active ? 'true' : undefined}
@@ -131,8 +129,8 @@
             <Avatar
               size="small"
               id={account.user_id}
-              name={identity.displayName}
-              src={identity.avatarUrl}
+              name={displayName}
+              src={profile?.avatar_url ?? null}
             />
             <span class="account-identity">
               <strong>{account.user_id}</strong>

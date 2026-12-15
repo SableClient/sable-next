@@ -4,7 +4,6 @@
   import { page } from '$app/state';
   import type { RoomListItemView } from '#src/generated/protocol';
   import { useCoreClient } from '#lib/core/context.js';
-  import { SHOWN_PROFILE_MAX_AGE_MS } from '#lib/core/client.svelte.js';
   import { i18n } from '#lib/i18n.js';
   import { roomSectionPath } from '#lib/rooms/permalink.js';
   import { HOME_SECTION } from '#lib/rooms/last-room.js';
@@ -216,11 +215,9 @@
     if (!(event.currentTarget instanceof HTMLElement)) return;
     menu = { kind: 'participant', userId, roomId, anchor: event.currentTarget };
     menuOpen = true;
-    core
-      .userProfile(userId, false, { maxAgeMs: SHOWN_PROFILE_MAX_AGE_MS })
-      .catch((error: unknown) => {
-        console.debug('[sable nav] peer profile unavailable', error);
-      });
+    core.shownProfile(userId).catch((error: unknown) => {
+      console.debug('[sable nav] peer profile unavailable', error);
+    });
   }
   const roomList = useRoomList();
   const threadSidebar = useThreadSidebar();
