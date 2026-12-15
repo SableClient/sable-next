@@ -174,10 +174,9 @@ async function renderWatchedScreen(width = 1200, height = 800) {
 }
 
 function transformOf(video: HTMLElement) {
-  const match = /translate\((-?[\d.]+)px, (-?[\d.]+)px\) scale\(([\d.]+)\)/.exec(
-    video.style.transform
-  );
-  return match ? { x: Number(match[1]), y: Number(match[2]), zoom: Number(match[3]) } : null;
+  const match = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(video.style.transform);
+  const zoom = video.style.getPropertyValue('--zoom');
+  return match && zoom ? { x: Number(match[1]), y: Number(match[2]), zoom: Number(zoom) } : null;
 }
 
 function pointer(
@@ -220,6 +219,21 @@ test('the wheel zooms a watched screen towards the pointer and a double click re
     new MouseEvent('dblclick', { clientX: at.x, clientY: at.y, button: 0, bubbles: true })
   );
   await expect.poll(() => video.style.transform).toBe('');
+});
+
+test('a zoomed screen grows the video itself so adaptive stream asks for a sharper layer', async () => {
+  const { frame, video } = await renderWatchedScreen();
+  const box = frame.getBoundingClientRect();
+  frame.dispatchEvent(
+    new MouseEvent('dblclick', {
+      clientX: box.left + box.width / 2,
+      clientY: box.top + box.height / 2,
+      button: 0,
+      bubbles: true,
+    })
+  );
+  await expect.poll(() => video.clientWidth).toBeCloseTo(frame.clientWidth * 2, 0);
+  expect(video.clientHeight).toBeCloseTo(frame.clientHeight * 2, 0);
 });
 
 test('dragging pans a zoomed screen within its edges', async () => {

@@ -244,8 +244,9 @@
         autoplay
         muted
         playsinline
+        style:--zoom={screenZoom.zoomed ? screenZoom.zoom : undefined}
         style:transform={screenZoom.zoomed
-          ? `translate(${String(screenZoom.pan.x)}px, ${String(screenZoom.pan.y)}px) scale(${String(screenZoom.zoom)})`
+          ? `translate(${String(screenZoom.pan.x)}px, ${String(screenZoom.pan.y)}px)`
           : undefined}
         {@attach attachVideo}
       ></video>
@@ -542,6 +543,17 @@
     block-size: 100%;
     inline-size: 100%;
     overflow: hidden;
+    position: relative;
+  }
+
+  .zoom-frame .video {
+    block-size: calc(100% * var(--zoom, 1));
+    inline-size: calc(100% * var(--zoom, 1));
+    /* stylelint-disable-next-line csstools/use-logical -- centred, so the same in both directions */
+    left: 50%;
+    position: absolute;
+    top: 50%;
+    translate: -50% -50%;
   }
 
   .zoom-frame.zoomable {
@@ -563,7 +575,9 @@
 
   @media (prefers-reduced-motion: no-preference) {
     .zoom-frame .video {
-      transition: transform var(--motion-normal) var(--motion-easing-standard);
+      transition-duration: var(--motion-normal);
+      transition-property: block-size, inline-size, transform;
+      transition-timing-function: var(--motion-easing-standard);
     }
 
     .zoom-frame.dragging .video {
