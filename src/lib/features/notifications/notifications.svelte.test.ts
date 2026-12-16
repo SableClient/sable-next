@@ -21,6 +21,7 @@ vi.mock('#lib/platform/native-notifications.js', () => ({
 vi.mock('./retire', () => ({
   retireRoomAlerts: mocks.retire,
   retireReadAlerts: mocks.retireRead,
+  UNLISTED_GRACE_MS: 60_000,
 }));
 vi.mock('#lib/deployment/brand.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('#lib/deployment/brand.js')>()),
@@ -61,6 +62,7 @@ function room(unread: number, roomId = '!room:example.org'): RoomListItemView {
     notifying: unread,
     highlight: 0,
     marked_unread: false,
+    latest_event: null,
   } as RoomListItemView);
 }
 
@@ -184,10 +186,13 @@ test('batched posted alerts retain rooms read before the timer fires', () => {
 
   vi.advanceTimersByTime(1000);
 
-  expect(mocks.retireRead).toHaveBeenCalledExactlyOnceWith('@me:example.org', [
-    '!one:example.org',
-    '!two:example.org',
-  ]);
+  expect(mocks.retireRead).toHaveBeenCalledExactlyOnceWith(
+    '@me:example.org',
+    new Map([
+      ['!one:example.org', null],
+      ['!two:example.org', null],
+    ])
+  );
 });
 
 test('opening a room retires its alerts and tells the core to skip it', () => {
@@ -464,7 +469,12 @@ test('a browser without the Notification constructor shows through the service w
     expect(showNotification).toHaveBeenCalledWith(
       'General',
       expect.objectContaining({
-        data: { roomId: '!room:example.org', userId: '@me:example.org', eventId: '$message' },
+        data: {
+          roomId: '!room:example.org',
+          userId: '@me:example.org',
+          eventId: '$message',
+          postedAt: expect.any(Number) as number,
+        },
       })
     );
   });
@@ -623,9 +633,10 @@ test('alerts posted while the app was away are retired once their room reads as 
   expect(mocks.retireRead).not.toHaveBeenCalled();
 
   vi.advanceTimersByTime(1000);
-  expect(mocks.retireRead).toHaveBeenCalledExactlyOnceWith('@me:example.org', [
-    '!room:example.org',
-  ]);
+  expect(mocks.retireRead).toHaveBeenCalledExactlyOnceWith(
+    '@me:example.org',
+    new Map([['!room:example.org', null]])
+  );
 });
 
 test('posted alerts are left alone while read alerts stay standing', () => {

@@ -1,6 +1,8 @@
 export interface PresentedAlertData {
   roomId?: unknown;
   userId?: unknown;
+  eventId?: unknown;
+  postedAt?: unknown;
   call?: boolean;
   callExpiresAtMs?: number;
 }

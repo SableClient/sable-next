@@ -17,7 +17,7 @@ import { isRingingCall, type PresentedAlertData } from './call-alert';
 import { InAppBanners, showsBanner, type Banner } from './in-app-banners.svelte';
 import { performNotificationAction } from './native-actions';
 import { body, enabled, title } from './present';
-import { retireReadAlerts, retireRoomAlerts } from './retire';
+import { type ListedLatest, retireReadAlerts, retireRoomAlerts, UNLISTED_GRACE_MS } from './retire';
 import { playNotificationSound } from './sound';
 import { roomTag } from './tag';
 
@@ -29,8 +29,6 @@ export const [useNotificationCenter, provideNotificationCenter] =
 const AVATAR_SIZE = 96;
 const POSTED_RETIRE_DELAY_MS = 1000;
 type OpenRoom = (roomId: string, eventId: string | null) => void;
-
-const UNLISTED_GRACE_MS = 60_000;
 
 export class NotificationCenter {
   readonly banners = new InAppBanners();
@@ -264,7 +262,11 @@ export class NotificationCenter {
     for (const roomId of roomIds) this.readRooms.add(roomId);
     this.retirePosted ??= setTimeout(() => {
       this.retirePosted = undefined;
-      const readRooms = [...this.readRooms];
+      // eslint-disable-next-line svelte/prefer-svelte-reactivity -- handed to one retire, never rendered
+      const readRooms = new Map<string, ListedLatest>([...this.readRooms].map((id) => [id, null]));
+      for (const room of this.rooms) {
+        if (readRooms.has(room.room_id)) readRooms.set(room.room_id, room.latest_event);
+      }
       this.readRooms.clear();
       const userId = this.client?.session?.user_id;
       if (userId === undefined) return;
@@ -391,7 +393,12 @@ export class NotificationCenter {
     const fromWorker = () =>
       showFromWorker(title(view), {
         ...options,
-        data: { roomId: view.room_id, userId: view.user_id, eventId: view.event_id },
+        data: {
+          roomId: view.room_id,
+          userId: view.user_id,
+          eventId: view.event_id,
+          postedAt: Date.now(),
+        },
       });
     if (deliversWebPush()) {
       await fromWorker();

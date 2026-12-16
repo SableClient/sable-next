@@ -393,6 +393,7 @@ async function present(
       roomId: showing.room_id,
       userId: payload.user_id ?? undefined,
       eventId: showing.event_id,
+      postedAt: now,
       invite: showing.invite,
       call: isRtcInvite(payload),
       callEventId: isRtcInvite(payload) ? showing.event_id : undefined,
