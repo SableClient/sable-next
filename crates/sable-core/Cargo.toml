@@ -34,7 +34,7 @@ sable-search = { path = "../sable-search", version = "0.1.0" }
 sable-sql = { path = "../sable-sql", version = "0.1.0" }
 sable-link-preview = { workspace = true, features = ["tunnel"] }
 matrix-sdk = { workspace = true, features = ["qrcode", "unstable-msc3814", "unstable-msc4388"] }
-qrcode = { version = "0.14.1", default-features = false }
+qrcode = { version = "0.15.0", default-features = false }
 matrix-sdk-ui = { workspace = true }
 matrix-sdk-base = { workspace = true }
 matrix-sdk-common = { workspace = true }
