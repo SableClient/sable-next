@@ -757,14 +757,12 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 [[package]]
 name = "audiofox"
 version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cc43f2863de5b42b963f2f6260ed4909ebe12e4a7198da8202c11b92ef39b0da"
+source = "git+https://codeberg.org/foxberries/audiofox?rev=29b61da616c5d5d2148555bb4103b51592bd90a7#29b61da616c5d5d2148555bb4103b51592bd90a7"
 dependencies = [
  "anyhow",
  "block2",
  "cfg-if",
  "dispatch2",
- "hashbrown 0.17.2",
  "indexmap 2.14.2",
  "log",
  "objc2",
