@@ -257,26 +257,27 @@ export class Conversation {
         this.context = null;
         return;
       }
-      await this.#beforeSend();
-      await editMessage(
-        this.#core.rpc,
-        targetRoomId,
-        edited?.event_id ?? (pending.eventId.startsWith('$') ? pending.eventId : null),
-        body,
-        {
-          transaction_id: edited?.event_id ? null : edited?.transaction_id,
-          formatted,
-          mentions: [...mentions.user_ids],
-          mentions_room: mentions.room,
-          kind: editedKind(edited),
-          media_caption: pending.mediaCaption,
-          thread_root: this.#threadRoot,
-          persona: pending.persona ?? null,
-          forum_title: this.forumTitle,
-        }
-      );
-      this.forumTitle = '';
-      this.context = null;
+      await this.#sendingFrom(pending, async () => {
+        await this.#beforeSend();
+        await editMessage(
+          this.#core.rpc,
+          targetRoomId,
+          edited?.event_id ?? (pending.eventId.startsWith('$') ? pending.eventId : null),
+          body,
+          {
+            transaction_id: edited?.event_id ? null : edited?.transaction_id,
+            formatted,
+            mentions: [...mentions.user_ids],
+            mentions_room: mentions.room,
+            kind: editedKind(edited),
+            media_caption: pending.mediaCaption,
+            thread_root: this.#threadRoot,
+            persona: pending.persona ?? null,
+            forum_title: this.forumTitle,
+          }
+        );
+        this.forumTitle = '';
+      });
       return;
     }
 
@@ -322,34 +323,50 @@ export class Conversation {
       untouched ? (outcome.formatted ?? formatted) : (outcome.formatted ?? null)
     );
     if (outgoing.body === '') return;
-    const dismissed = this.dismissedPreviews;
-    this.dismissedPreviews = [];
-    const { previews: linkPreviews, suppressed } = await this.#bundledLinkPreviews(
-      outgoing.formatted,
-      outgoing.body,
-      dismissed
-    );
-    await sendMessage(this.#core.rpc, targetRoomId, outgoing.body, {
-      in_reply_to: pending?.eventId ?? null,
-      thread_root: this.#threadRoot,
-      formatted: outgoing.formatted,
-      mentions: withReplyAuthor(
-        untouched || outcome.verbatim === true ? mentions.user_ids : [],
-        pending?.kind === 'reply' ? pending : null
-      ),
-      mentions_room: untouched || outcome.verbatim === true ? mentions.room : false,
-      silent_reply: pending?.silentReply ?? false,
-      kind: outcome.msgtype,
-      persona: outgoing.persona,
-      link_previews: linkPreviews,
-      no_link_previews: suppressed,
-      image_source_packs: imageSourcePacks,
-      forum_title: this.#threadRoot === null && !pending?.eventId ? this.forumTitle : null,
+    await this.#sendingFrom(pending, async () => {
+      const dismissed = this.dismissedPreviews;
+      this.dismissedPreviews = [];
+      const { previews: linkPreviews, suppressed } = await this.#bundledLinkPreviews(
+        outgoing.formatted,
+        outgoing.body,
+        dismissed
+      );
+      await sendMessage(this.#core.rpc, targetRoomId, outgoing.body, {
+        in_reply_to: pending?.eventId ?? null,
+        thread_root: this.#threadRoot,
+        formatted: outgoing.formatted,
+        mentions: withReplyAuthor(
+          untouched || outcome.verbatim === true ? mentions.user_ids : [],
+          pending?.kind === 'reply' ? pending : null
+        ),
+        mentions_room: untouched || outcome.verbatim === true ? mentions.room : false,
+        silent_reply: pending?.silentReply ?? false,
+        kind: outcome.msgtype,
+        persona: outgoing.persona,
+        link_previews: linkPreviews,
+        no_link_previews: suppressed,
+        image_source_packs: imageSourcePacks,
+        forum_title: this.#threadRoot === null && !pending?.eventId ? this.forumTitle : null,
+      });
+      this.#afterSend(targetRoomId);
+      this.forumTitle = '';
     });
-    this.#afterSend(targetRoomId);
-    this.forumTitle = '';
-    this.context = null;
   };
+
+  async #sendingFrom(pending: ComposerContext | null, send: () => Promise<void>): Promise<void> {
+    if (this.inlineEdit) {
+      await send();
+      this.context = null;
+      return;
+    }
+    this.context = null;
+    try {
+      await send();
+    } catch (error) {
+      if (this.#context === null) this.context = pending;
+      throw error;
+    }
+  }
 
   readonly sendBotCommand = async (
     targetRoomId: string,

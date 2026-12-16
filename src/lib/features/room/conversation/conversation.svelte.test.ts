@@ -1295,3 +1295,61 @@ test.each([false, true])(
     expect(h.schedule).toHaveBeenCalledWith(expect.objectContaining({ persona: profile }));
   }
 );
+
+test('a sent edit leaves the composer before the server answers', async () => {
+  const fixture = setup([item('$mine', '@kris:example.org')], '@kris:example.org');
+  const answered = Promise.withResolvers<undefined>();
+  fixture.editMessage.mockReturnValueOnce(answered.promise);
+  fixture.conversation.edit('$mine', 'typo');
+
+  const sending = fixture.conversation.sendMessage(ROOM, 'fixed');
+  expect(fixture.conversation.context).toBeNull();
+
+  answered.resolve(undefined);
+  await sending;
+  expect(fixture.conversation.context).toBeNull();
+});
+
+test('a failed edit comes back to the composer', async () => {
+  const fixture = setup([item('$mine', '@kris:example.org')], '@kris:example.org');
+  fixture.editMessage.mockRejectedValueOnce(new Error('offline'));
+  fixture.conversation.edit('$mine', 'typo');
+
+  await expect(fixture.conversation.sendMessage(ROOM, 'fixed')).rejects.toThrow('offline');
+  expect(fixture.conversation.context).toMatchObject({ kind: 'edit', eventId: '$mine' });
+});
+
+test('a reply started while the last one sends is kept', async () => {
+  const items = [item('$one', '@ana:example.org'), item('$two', '@ana:example.org')];
+  const fixture = setup(items, '@kris:example.org');
+  const answered = Promise.withResolvers<undefined>();
+  fixture.sendMessage.mockReturnValueOnce(answered.promise);
+  fixture.conversation.reply('$one');
+
+  const sending = fixture.conversation.sendMessage(ROOM, 'first');
+  await vi.waitFor(() => {
+    expect(fixture.sendMessage).toHaveBeenCalled();
+  });
+  expect(fixture.conversation.context).toBeNull();
+  fixture.conversation.reply('$two');
+
+  answered.resolve(undefined);
+  await sending;
+  expect(fixture.conversation.context?.eventId).toBe('$two');
+});
+
+test('an inline edit stays open until it is saved', async () => {
+  setPreference('inlineEditing', true);
+  const fixture = setup([item('$mine', '@kris:example.org')], '@kris:example.org');
+  const answered = Promise.withResolvers<undefined>();
+  fixture.editMessage.mockReturnValueOnce(answered.promise);
+  fixture.conversation.edit('$mine', 'typo');
+
+  const sending = fixture.conversation.sendMessage(ROOM, 'fixed');
+  expect(fixture.conversation.context?.kind).toBe('edit');
+
+  answered.resolve(undefined);
+  await sending;
+  expect(fixture.conversation.context).toBeNull();
+  setPreference('inlineEditing', false);
+});

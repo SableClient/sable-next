@@ -998,6 +998,7 @@
     const doc = untouched ? typed : editor.linkStandingOffers();
     const rich = richSend;
     const attachmentsCancelEdit = context?.kind === 'edit' && staged.length > 0;
+    const sentEdit = context?.kind === 'edit' && !attachmentsCancelEdit ? context.eventId : null;
     const captionEdit = editingCaption && !attachmentsCancelEdit;
     const asCaption = preferences.sendAttachmentAsCaption;
     let unsent = staged;
@@ -1080,6 +1081,11 @@
       editor.clearHistory();
     } catch (cause) {
       console.debug('[sable composer] send failed', cause);
+      if (sentEdit !== null) {
+        // The restored edit refills its original text.
+        await tick();
+        if (context?.kind === 'edit' && context.eventId === sentEdit) editor.clear();
+      }
       if (restoreUnsent(targetKey, accountId, doc, unsent)) {
         failRetryably(cause, () => void send());
       }
