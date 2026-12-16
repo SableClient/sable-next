@@ -766,11 +766,11 @@ ipcMain.handle('sable-screen-audio-start', (event, selection: unknown) => {
 });
 
 ipcMain.handle('sable-screen-audio-stream-start', (event, selection: unknown) => {
-  if (!isAppFrame(event.senderFrame) || !screenAudioAvailable)
+  const frame = event.senderFrame;
+  if (!frame || !isAppFrame(frame) || !screenAudioAvailable)
     throw new Error('screen audio is unavailable');
   return screenAudio.startStream(selection, (data) => {
-    if (!event.sender.isDestroyed() && isAppFrame(event.senderFrame))
-      event.sender.send('sable-screen-audio-frames', data);
+    if (!frame.isDestroyed() && !frame.detached) frame.send('sable-screen-audio-frames', data);
   });
 });
 
