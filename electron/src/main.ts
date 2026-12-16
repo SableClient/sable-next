@@ -154,7 +154,7 @@ function setFeatures(enable: string[], disable: string[]): void {
 }
 
 if (!settings.hardwareAcceleration) app.disableHardwareAcceleration();
-const enabledFeatures = isFreedesktop ? ['WebRtcPipeWireCamera'] : [];
+const enabledFeatures = process.env.FLATPAK_ID ? ['WebRtcPipeWireCamera'] : [];
 if (settings.hardwareAcceleration && settings.hardwareVideoEncode) {
   enabledFeatures.push('AcceleratedVideoEncoder');
 }
