@@ -16,6 +16,7 @@ const failureKeys: Record<CallFailure, string> = {
   'e2ee-unsupported': 'call.errorE2eeUnsupported',
   'e2ee-failed': 'call.errorE2eeFailed',
   'local-network-blocked': 'call.errorLocalNetworkBlocked',
+  'not-allowed': 'call.errorNotAllowed',
   'setup-failed': 'call.errorSetupFailed',
 };
 

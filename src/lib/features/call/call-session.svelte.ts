@@ -47,6 +47,7 @@ export type CallFailure =
   | 'e2ee-unsupported'
   | 'e2ee-failed'
   | 'local-network-blocked'
+  | 'not-allowed'
   | 'setup-failed';
 
 export type CallMedia = { microphone: boolean; camera: boolean };
@@ -797,7 +798,9 @@ export class CallSession {
   #classify(error: unknown): CallFailure {
     if (error instanceof Error && error.message === 'own-key-timeout') return 'e2ee-failed';
     if (error instanceof LocalNetworkBlockedError) return 'local-network-blocked';
-    return commandErrorCode(error) === 'no_call_focus' ? 'no-focus' : 'setup-failed';
+    const code = commandErrorCode(error);
+    if (code === 'no_call_focus') return 'no-focus';
+    return code === 'denied' ? 'not-allowed' : 'setup-failed';
   }
 
   #fail(failure: CallFailure): void {

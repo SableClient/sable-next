@@ -396,21 +396,31 @@ impl OpenSlot {
     }
 }
 
+pub(super) enum SlotBlocked {
+    Unsupported,
+    Unknown,
+    NotAllowed,
+    Send(matrix_sdk::Error),
+}
+
 pub(super) async fn ensure_open_slot(
     room: &Room,
     encrypted: bool,
     wire: membership::RtcWire,
-) -> bool {
+) -> Result<(), SlotBlocked> {
     let lookup = look_up_slot(room, encrypted, wire).await;
     if lookup.open {
-        return true;
+        return Ok(());
     }
-    if lookup.unsupported || lookup.unknown {
-        return false;
+    if lookup.unsupported {
+        return Err(SlotBlocked::Unsupported);
+    }
+    if lookup.unknown {
+        return Err(SlotBlocked::Unknown);
     }
     let client = room.client();
     let Some(user_id) = client.user_id() else {
-        return false;
+        return Err(SlotBlocked::NotAllowed);
     };
     let event_type = if wire == membership::RtcWire::Stable {
         "m.rtc.slot"
@@ -422,19 +432,19 @@ pub(super) async fn ensure_open_slot(
         .await
         .user_can_send_state(user_id, event_type.into())
     {
-        return false;
+        return Err(SlotBlocked::NotAllowed);
     }
     let mut slot = OpenSlot::new(encrypted);
     if encrypted && wire == membership::RtcWire::Stable {
         slot.encryption = Some(SlotEncryption::StablePerMember);
     }
     let Ok(raw) = Raw::new(&slot) else {
-        return false;
+        return Err(SlotBlocked::Unsupported);
     };
     room.send_state_event_raw(event_type, wire.slot(), raw.cast_unchecked())
         .await
-        .inspect_err(|error| tracing::warn!(?error, "could not open the call slot"))
-        .is_ok()
+        .map(|_| ())
+        .map_err(SlotBlocked::Send)
 }
 
 const fn can_join_call(state_allowed: bool, sticky_available: bool, message_allowed: bool) -> bool {
@@ -573,6 +583,10 @@ impl Core {
         match error {
             ProvisionError::NotLoggedIn => RpcCode::NotLoggedIn.into(),
             ProvisionError::Unreachable | ProvisionError::OpenIdUnavailable => {
+                tracing::warn!(service_url, "{error}");
+                RpcCode::Unavailable.into()
+            }
+            ProvisionError::Refused(status) if *status == 429 || *status >= 500 => {
                 tracing::warn!(service_url, "{error}");
                 RpcCode::Unavailable.into()
             }
@@ -783,6 +797,12 @@ impl SignedIn {
                 own.wire,
             )
             .await
+            .inspect_err(|blocked| {
+                if let SlotBlocked::Send(error) = blocked {
+                    tracing::warn!(?error, "could not open the call slot");
+                }
+            })
+            .is_ok()
         {
             let content = invites::content(slot, direct, &users, membership_event_id.as_str());
             let mut current = invites::Invitations::default();

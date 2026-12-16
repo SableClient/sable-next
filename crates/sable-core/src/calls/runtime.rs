@@ -339,6 +339,31 @@ async fn send_delayed_leave(
     .await
 }
 
+fn slot_error(core: &crate::Core, blocked: super::SlotBlocked) -> RpcError {
+    use crate::protocol::RpcCode;
+    match blocked {
+        super::SlotBlocked::NotAllowed => {
+            tracing::info!(
+                context = "join_call",
+                "no open call slot and no permission to open one"
+            );
+            RpcCode::Denied.into()
+        }
+        super::SlotBlocked::Unsupported => {
+            tracing::info!(
+                context = "join_call",
+                "the open call slot uses an unknown encryption"
+            );
+            RpcCode::Unsupported.into()
+        }
+        super::SlotBlocked::Unknown => {
+            tracing::warn!(context = "join_call", "the call slot could not be read");
+            RpcCode::Unavailable.into()
+        }
+        super::SlotBlocked::Send(error) => core.rpc_error("join_call", &error),
+    }
+}
+
 async fn publish(
     signed_in: &SignedIn,
     room: &Room,
@@ -350,8 +375,8 @@ async fn publish(
     let core = signed_in.core();
     let state_key = state_key(room, own);
     let delay = if own.mode == CallMode::Matrix2 {
-        if !super::ensure_open_slot(room, encrypted, own.wire).await {
-            return Err(core.failed("join_call", "no compatible open RTC slot"));
+        if let Err(blocked) = super::ensure_open_slot(room, encrypted, own.wire).await {
+            return Err(slot_error(core, blocked));
         }
         let support = signed_in.delayed_events_support().await.unwrap_or_default();
         if support.any() {

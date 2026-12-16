@@ -189,13 +189,18 @@ async fn a_member_whose_key_was_ignored_is_flagged_as_unverified() {
     assert_eq!(unverified(true).await, Vec::<String>::new());
 }
 
-#[tokio::test]
-async fn joining_an_unsupported_slot_does_not_publish_membership() {
+async fn join_without_an_open_slot(
+    users_default: u8,
+    slot: wiremock::ResponseTemplate,
+) -> (
+    MatrixMockServer,
+    Result<super::Published, crate::protocol::RpcError>,
+) {
     use matrix_sdk::ruma::{events::AnySyncStateEvent, serde::Raw};
     use matrix_sdk_test::JoinedRoomBuilder;
     use serde_json::json;
     use wiremock::{
-        Mock, ResponseTemplate,
+        Mock,
         matchers::{method, path_regex},
     };
 
@@ -205,7 +210,7 @@ async fn joining_an_unsupported_slot_does_not_publish_membership() {
     let power = json!({
         "type": "m.room.power_levels", "state_key": "", "event_id": "$power",
         "sender": client.user_id().unwrap(), "origin_server_ts": 1,
-        "content": {"users_default": 100, "state_default": 50}
+        "content": {"users_default": users_default, "state_default": 50}
     });
     let room = server
         .sync_room(
@@ -218,11 +223,10 @@ async fn joining_an_unsupported_slot_does_not_publish_membership() {
         )
         .await;
     Mock::given(method("GET"))
-        .and(path_regex(r"/state/org\.matrix\.msc4143\.rtc\.slot/.*"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "status": "open", "application": {"type": "m.call"},
-            "encryption": {"type": "example.unsupported"}
-        })))
+        .and(path_regex(
+            r"/state/(org\.matrix\.msc4143\.rtc|m\.rtc)\.slot/.*",
+        ))
+        .respond_with(slot)
         .mount(server.server())
         .await;
 
@@ -231,19 +235,56 @@ async fn joining_an_unsupported_slot_does_not_publish_membership() {
     own.user_id = client.user_id().unwrap().to_owned();
     own.device_id = Some(client.device_id().unwrap().to_owned());
     own.member_id = Some("member".to_owned());
-    assert!(
-        super::publish(&session, &room, &own, "https://sfu.example.org", true, None)
-            .await
-            .is_err()
-    );
-    let requests = server.received_requests().await.unwrap();
-    assert!(
-        !requests
-            .iter()
-            .any(|request| request.method.as_str() == "PUT"
-                && (request.url.path().contains("/send/")
-                    || request.url.path().contains("/state/")))
-    );
+    let published =
+        super::publish(&session, &room, &own, "https://sfu.example.org", true, None).await;
+    (server, published)
+}
+
+async fn published_nothing(server: &MatrixMockServer) -> bool {
+    !server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .any(|request| {
+            request.method.as_str() == "PUT"
+                && (request.url.path().contains("/send/") || request.url.path().contains("/state/"))
+        })
+}
+
+#[tokio::test]
+async fn joining_an_unsupported_slot_does_not_publish_membership() {
+    let slot = wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+        "status": "open", "application": {"type": "m.call"},
+        "encryption": {"type": "example.unsupported"}
+    }));
+    let (server, published) = join_without_an_open_slot(100, slot).await;
+
+    assert!(matches!(
+        published,
+        Err(crate::protocol::RpcError {
+            code: crate::protocol::RpcCode::Unsupported,
+            ..
+        })
+    ));
+    assert!(published_nothing(&server).await);
+}
+
+#[tokio::test]
+async fn a_member_who_cannot_open_the_slot_is_denied() {
+    let slot = wiremock::ResponseTemplate::new(404).set_body_json(serde_json::json!({
+        "errcode": "M_NOT_FOUND", "error": "not found"
+    }));
+    let (server, published) = join_without_an_open_slot(0, slot).await;
+
+    assert!(matches!(
+        published,
+        Err(crate::protocol::RpcError {
+            code: crate::protocol::RpcCode::Denied,
+            ..
+        })
+    ));
+    assert!(published_nothing(&server).await);
 }
 
 #[test]
