@@ -76,13 +76,19 @@ runs:
         path: src/generated/wasm
         key: wasm-${{ runner.os }}-${{ steps.wasm-lock.outputs.version }}-${{ steps.wasm-lock.outputs.hash }}-${{ hashFiles('crates/**', 'Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml', '.mise/config.toml', 'scripts/build/build-wasm.mjs', 'scripts/lib/cargo.mjs', 'scripts/lib/download.mjs', 'src/worker/wasm-debug.ts') }}
 
+    # dtolnay/rust-toolchain ran `rustup toolchain install ''` in this action,
+    # while the same pin works in the rust action.
     - name: Set up Rust
       if: ${{ inputs.rust == 'true' || (inputs.build == 'true' && steps.wasm.outputs.cache-hit != 'true') }}
-      uses: https://github.com/dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-      with:
-        toolchain: 1.100.1
-        targets: wasm32-unknown-unknown
-        components: llvm-tools
+      shell: bash
+      run: |
+        if ! command -v rustup >/dev/null; then
+          curl --proto '=https' --tlsv1.2 --retry 10 --retry-connrefused --location --silent --show-error --fail https://sh.rustup.rs | sh -s -- --default-toolchain none -y
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
+        fi
+        rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown --component llvm-tools --no-self-update
+        rustup default 1.100.1
 
     - name: Install sccache
       if: ${{ inputs.rust == 'true' || (inputs.build == 'true' && steps.wasm.outputs.cache-hit != 'true') }}
