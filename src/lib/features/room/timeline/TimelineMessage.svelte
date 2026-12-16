@@ -1410,7 +1410,6 @@
 
   .message.layout-bubble.own.align-own .message-main {
     align-items: flex-end;
-    grid-column: 1 / -1;
   }
 
   .message.layout-bubble.own.align-own header {
