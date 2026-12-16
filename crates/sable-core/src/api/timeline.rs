@@ -577,7 +577,7 @@ fn receipt_sent<T>(core: &Core, result: matrix_sdk::Result<T>) -> Result<(), Rpc
             tracing::info!(context = "mark_read", "the receipt target is gone");
             Ok(())
         }
-        Err(error) => Err(core.failed_with("mark_read", &error)),
+        Err(error) => Err(core.rpc_error("mark_read", &error)),
     }
 }
 

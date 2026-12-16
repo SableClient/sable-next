@@ -992,7 +992,7 @@ impl SignedIn {
         'rooms: for (room, mut scan) in candidates {
             if let Err(error) = crate::rooms::fill_own_member(&room).await {
                 warn!(room_id = %room.room_id(), "inbox memberships failed: {error}");
-                failure = Some(self.core().failed_with("inbox_memberships", &error));
+                failure = Some(self.core().rpc_error("inbox_memberships", &error));
                 continue;
             }
             loop {
@@ -1007,7 +1007,7 @@ impl SignedIn {
                     Ok(messages) => messages,
                     Err(error) => {
                         warn!(room_id = %room.room_id(), "inbox backfill failed: {error}");
-                        failure = Some(self.core().failed_with("inbox_backfill", &error));
+                        failure = Some(self.core().rpc_error("inbox_backfill", &error));
                         continue 'rooms;
                     }
                 };
