@@ -93,6 +93,16 @@
         }
       }
     },
+    "geocoding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "serviceUrl": {
+          "type": "string",
+          "pattern": "^https?://"
+        }
+      }
+    },
     "supporterAwards": {
       "type": [
         "object",

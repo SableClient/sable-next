@@ -1859,6 +1859,7 @@
 {#if onSendLocation}
   <LocationComposer
     bind:open={locationOpen}
+    {roomName}
     onSend={(body: string, geoUri: string) => {
       void queue.enqueue(async () => {
         try {

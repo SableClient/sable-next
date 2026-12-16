@@ -116,6 +116,7 @@
 
   function startContentDrag(event: PointerEvent): void {
     if (event.pointerType === 'touch') return;
+    if (event.target instanceof Element && event.target.closest(NO_DRAG)) return;
     startDrag(event);
   }
 

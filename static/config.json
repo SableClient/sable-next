@@ -25,6 +25,9 @@
   "embeds": {
     "serviceUrl": "https://preview.sable.moe"
   },
+  "geocoding": {
+    "serviceUrl": "https://preview.sable.moe/_soliditas/geocode"
+  },
   "supporterAwards": {
     "serviceUrl": "https://awards.sable.moe",
     "keys": {

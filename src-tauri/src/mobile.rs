@@ -98,6 +98,64 @@ pub(crate) async fn open_in_app_auth_url(
 }
 
 #[tauri::command]
+pub(crate) async fn reverse_geocode(
+    latitude: f64,
+    longitude: f64,
+) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let vm = JAVA_VM.get().ok_or("java vm not initialized")?;
+        let class = MAIN_ACTIVITY
+            .get()
+            .ok_or("activity class not initialized")?;
+        vm.attach_current_thread(|env| {
+            let result = env.call_static_method(
+                class,
+                jni_str!("reverseGeocodeNative"),
+                jni_sig!("(DD)Ljava/lang/String;"),
+                &[JValue::Double(latitude), JValue::Double(longitude)],
+            );
+            let label = caught(env, result)?.l()?;
+            if label.is_null() {
+                return Ok(None);
+            }
+            env.cast_local::<JString<'_>>(label)?
+                .try_to_string(env)
+                .map(Some)
+        })
+        .map_err(|error| describe(&error))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// Places the system geocoder knows by that name, as JSON from `searchPlacesNative`.
+#[tauri::command]
+pub(crate) async fn search_places(query: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let vm = JAVA_VM.get().ok_or("java vm not initialized")?;
+        let class = MAIN_ACTIVITY
+            .get()
+            .ok_or("activity class not initialized")?;
+        let listed = vm
+            .attach_current_thread(|env| {
+                let query = env.new_string(query)?;
+                let result = env.call_static_method(
+                    class,
+                    jni_str!("searchPlacesNative"),
+                    jni_sig!("(Ljava/lang/String;)Ljava/lang/String;"),
+                    &[JValue::Object(&query)],
+                );
+                let listed = caught(env, result)?.l()?;
+                env.cast_local::<JString<'_>>(listed)?.try_to_string(env)
+            })
+            .map_err(|error| describe(&error))?;
+        serde_json::from_str(&listed).map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 pub(crate) async fn close_in_app_auth_window(id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let vm = JAVA_VM.get().ok_or("java vm not initialized")?;

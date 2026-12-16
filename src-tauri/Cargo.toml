@@ -136,6 +136,13 @@ objc2-core-foundation = { version = "0.3.2", default-features = false, features 
   "CFCGTypes",
   "objc2",
 ] }
+objc2-core-location = { version = "0.3.2", default-features = false, features = [
+  "std",
+  "CLGeocoder",
+  "CLLocation",
+  "CLPlacemark",
+  "block2",
+] }
 objc2-photos = { version = "0.3.2", default-features = false, features = [
   "std",
   "PHPhotoLibrary",

@@ -1139,3 +1139,137 @@ pub(crate) fn set_badge_count(app: tauri::AppHandle, count: isize) -> Result<(),
     })
     .map_err(|error| error.to_string())
 }
+
+#[tauri::command]
+#[expect(
+    deprecated,
+    reason = "MKReverseGeocodingRequest needs iOS 26 and the app supports 15.4"
+)]
+pub(crate) async fn reverse_geocode(
+    app: tauri::AppHandle,
+    latitude: f64,
+    longitude: f64,
+) -> Result<Option<String>, String> {
+    use objc2::AllocAnyThread;
+    use objc2_core_location::{CLGeocoder, CLLocation, CLPlacemark};
+
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || {
+        // SAFETY: +new takes no arguments
+        let geocoder = unsafe { CLGeocoder::new() };
+        // SAFETY: the allocation is fresh and initialized once with two scalars
+        let location = unsafe {
+            CLLocation::initWithLatitude_longitude(CLLocation::alloc(), latitude, longitude)
+        };
+        let sender = Mutex::new(Some(sender));
+        // Keeps the geocoder alive until CoreLocation answers.
+        let keep = geocoder.clone();
+        let completion = RcBlock::new(
+            move |placemarks: *mut NSArray<CLPlacemark>, _error: *mut NSError| {
+                let _ = &keep;
+                // SAFETY: CoreLocation hands a valid array or nil, alive for the handler's duration
+                let label = unsafe { placemarks.as_ref() }
+                    .and_then(NSArray::firstObject)
+                    .and_then(|placemark| placemark_label(&placemark));
+                if let Ok(mut sender) = sender.lock()
+                    && let Some(sender) = sender.take()
+                {
+                    let _ = sender.send(label);
+                }
+            },
+        );
+        // SAFETY: the block matches CLGeocodeCompletionHandler and CoreLocation copies it
+        unsafe {
+            geocoder
+                .reverseGeocodeLocation_completionHandler(&location, RcBlock::as_ptr(&completion));
+        }
+    })
+    .map_err(|error| error.to_string())?;
+    receiver
+        .await
+        .map_err(|_| "geocoder dropped the request".into())
+}
+
+#[expect(deprecated, reason = "CLPlacemark is what CLGeocoder returns")]
+fn placemark_label(placemark: &objc2_core_location::CLPlacemark) -> Option<String> {
+    // SAFETY: plain property getters on a live placemark
+    let place = unsafe { placemark.areasOfInterest() }.and_then(|areas| areas.firstObject());
+    // SAFETY: as above
+    let name = unsafe { placemark.name() };
+    // SAFETY: as above
+    let locality = unsafe { placemark.locality() };
+    let primary = place.or(name).map(|text| text.to_string())?;
+    Some(match locality.map(|text| text.to_string()) {
+        Some(locality) if !primary.contains(&locality) => format!("{primary}, {locality}"),
+        _ => primary,
+    })
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct Place {
+    label: String,
+    latitude: f64,
+    longitude: f64,
+}
+
+#[tauri::command]
+#[expect(
+    deprecated,
+    reason = "MKLocalSearch would need MapKit bindings and the app supports 15.4"
+)]
+pub(crate) async fn search_places(
+    app: tauri::AppHandle,
+    query: String,
+) -> Result<Vec<Place>, String> {
+    use objc2_core_location::{CLGeocoder, CLPlacemark};
+
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || {
+        // SAFETY: +new takes no arguments
+        let geocoder = unsafe { CLGeocoder::new() };
+        let sender = Mutex::new(Some(sender));
+        // Keeps the geocoder alive until CoreLocation answers.
+        let keep = geocoder.clone();
+        let completion = RcBlock::new(
+            move |placemarks: *mut NSArray<CLPlacemark>, _error: *mut NSError| {
+                let _ = &keep;
+                // SAFETY: CoreLocation hands a valid array or nil, alive for the handler's duration
+                let places = unsafe { placemarks.as_ref() }
+                    .map(|placemarks| {
+                        placemarks
+                            .iter()
+                            .filter_map(|placemark| place(&placemark))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if let Ok(mut sender) = sender.lock()
+                    && let Some(sender) = sender.take()
+                {
+                    let _ = sender.send(places);
+                }
+            },
+        );
+        let query = NSString::from_str(&query);
+        // SAFETY: the block matches CLGeocodeCompletionHandler and CoreLocation copies it
+        unsafe {
+            geocoder.geocodeAddressString_completionHandler(&query, RcBlock::as_ptr(&completion));
+        }
+    })
+    .map_err(|error| error.to_string())?;
+    receiver
+        .await
+        .map_err(|_| "geocoder dropped the request".into())
+}
+
+#[expect(deprecated, reason = "CLPlacemark is what CLGeocoder returns")]
+fn place(placemark: &objc2_core_location::CLPlacemark) -> Option<Place> {
+    // SAFETY: plain property getter on a live placemark
+    let location = unsafe { placemark.location() }?;
+    // SAFETY: plain property getter on a live location
+    let coordinate = unsafe { location.coordinate() };
+    Some(Place {
+        label: placemark_label(placemark)?,
+        latitude: coordinate.latitude,
+        longitude: coordinate.longitude,
+    })
+}

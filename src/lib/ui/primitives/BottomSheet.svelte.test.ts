@@ -90,3 +90,31 @@ test('ignores an upward swipe when not expandable', async () => {
   await swipe(200, 100);
   expect(content.style.height).toBe('');
 });
+
+test.each([
+  { where: 'content', markup: '<span>Map</span>', moved: 'translateY(100px)' },
+  {
+    where: 'content that opts out',
+    markup: '<div data-sheet-no-drag><span>Map</span></div>',
+    moved: 'translateY(0px)',
+  },
+])('a mouse drag on $where moves the sheet to $moved', async ({ markup, moved }) => {
+  render(BottomSheet, {
+    open: true,
+    label: 'Sheet',
+    closeLabel: 'Close',
+    children: createRawSnippet(() => ({ render: () => `<div>${markup}</div>` })),
+  });
+  const map = await screen.findByText('Map');
+  const content = map.closest('.dialog-content') as HTMLElement;
+  const pointer = (type: string, clientY: number) =>
+    map.dispatchEvent(
+      new PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: 'mouse', clientY })
+    );
+
+  pointer('pointerdown', 100);
+  pointer('pointermove', 200);
+  await tick();
+
+  expect(content.style.transform).toBe(moved);
+});

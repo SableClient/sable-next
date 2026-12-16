@@ -920,6 +920,14 @@ pub fn run() {
             ios::share_url,
             #[cfg(target_os = "ios")]
             ios::top_bar_insets,
+            #[cfg(target_os = "ios")]
+            ios::reverse_geocode,
+            #[cfg(target_os = "ios")]
+            ios::search_places,
+            #[cfg(target_os = "android")]
+            mobile::reverse_geocode,
+            #[cfg(target_os = "android")]
+            mobile::search_places,
             #[cfg(target_os = "android")]
             mobile::open_in_app_auth_url,
             #[cfg(target_os = "android")]

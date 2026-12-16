@@ -206,6 +206,7 @@ function configSchema(settings: Settings): Schema {
         )
       ),
       embeds: strict({ serviceUrl: httpUrl }),
+      geocoding: strict({ serviceUrl: httpUrl }),
       supporterAwards: nullable(
         strict(
           {

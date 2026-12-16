@@ -77,6 +77,12 @@
       Shared locations are shown with map tiles from OpenStreetMap, which sees your IP address when
       it serves them.
     </p>
+    <p>
+      Opening the share location dialog loads OpenStreetMap tiles. The point under the pin goes to
+      your phone's maps service (Apple or Google) to look up its address, or, where that is
+      unavailable, to the geocoding service this deployment configures, which answers from
+      OpenStreetMap data. A place you search for goes the same way, only once you submit it.
+    </p>
 
     <h2>Device permissions</h2>
     <p>

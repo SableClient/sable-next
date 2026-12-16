@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.res.Configuration
+import android.location.Geocoder
 import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.Network
@@ -40,6 +41,7 @@ import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.util.Calendar
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
@@ -545,6 +547,47 @@ class MainActivity : TauriActivity() {
         file.delete()
         throw error
       }
+    }
+
+    @Keep
+    @JvmStatic
+    @Suppress("unused", "DEPRECATION")
+    fun reverseGeocodeNative(latitude: Double, longitude: Double): String? {
+      val activity = checkNotNull(instance) { "Activity is unavailable" }
+      if (!Geocoder.isPresent()) return null
+      val address = try {
+        Geocoder(activity.applicationContext).getFromLocation(latitude, longitude, 1)?.firstOrNull()
+      } catch (error: IOException) {
+        Log.w("SableGeocode", "the system geocoder failed", error)
+        null
+      }
+      return address?.getAddressLine(0)?.takeIf { it.isNotBlank() }
+    }
+
+    @Keep
+    @JvmStatic
+    @Suppress("unused", "DEPRECATION")
+    fun searchPlacesNative(query: String): String {
+      val activity = checkNotNull(instance) { "Activity is unavailable" }
+      val places = JSONArray()
+      if (!Geocoder.isPresent()) return places.toString()
+      val found = try {
+        Geocoder(activity.applicationContext).getFromLocationName(query, 5).orEmpty()
+      } catch (error: IOException) {
+        Log.w("SableGeocode", "the system geocoder failed", error)
+        emptyList()
+      }
+      for (address in found) {
+        if (!address.hasLatitude() || !address.hasLongitude()) continue
+        val label = address.getAddressLine(0)?.takeIf { it.isNotBlank() } ?: continue
+        places.put(
+          JSONObject()
+            .put("label", label)
+            .put("latitude", address.latitude)
+            .put("longitude", address.longitude),
+        )
+      }
+      return places.toString()
     }
 
     @Keep

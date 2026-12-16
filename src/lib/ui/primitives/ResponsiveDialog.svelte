@@ -11,21 +11,29 @@
     label: string;
     closeLabel: string;
     expandable?: boolean;
+    onOpenAutoFocus?: (event: Event) => void;
     children: Snippet<[boolean]>;
   }
 
-  let { open = $bindable(false), label, closeLabel, expandable, children }: Props = $props();
+  let {
+    open = $bindable(false),
+    label,
+    closeLabel,
+    expandable,
+    onOpenAutoFocus,
+    children,
+  }: Props = $props();
 
   const appLayout = new AppLayout();
   let desktop = $derived(appLayout.current);
 </script>
 
 {#if desktop}
-  <DialogFrame bind:open variant="verification" {label}>
+  <DialogFrame bind:open variant="verification" {label} {onOpenAutoFocus}>
     {@render children(true)}
   </DialogFrame>
 {:else}
-  <BottomSheet bind:open {label} {closeLabel} {expandable}>
+  <BottomSheet bind:open {label} {closeLabel} {expandable} {onOpenAutoFocus}>
     {@render children(false)}
   </BottomSheet>
 {/if}
