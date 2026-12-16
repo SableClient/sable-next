@@ -46,10 +46,10 @@ read" is on.
    entitlement (rings, read updates and pushes the rules silence are dropped with
    empty content) and enable
    Communication Notifications for both App IDs. Without filtering, the system
-   shows the generic alert instead. `src-tauri/ios-project.yml` leaves it out until
-   Apple grants it: signing fails while the profile lacks a requested entitlement.
+   shows the generic alert instead. Enable the capability on the extension's App ID:
+   signing fails while the profile lacks a requested entitlement.
 5. Calls ring from the extension through `CXProvider.reportNewIncomingVoIPPushPayload`,
-   which needs the filtering entitlement; until Apple grants it, a ring is a
+   which needs the filtering entitlement. Without it, or in China, a ring is a
    "<caller> is calling" alert. There is no PushKit pusher: the homeserver sends every
    notification to every pusher, and iOS must show each VoIP push as a call. The app
    removes the one older builds registered.

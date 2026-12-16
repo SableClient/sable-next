@@ -61,6 +61,7 @@ targets:
         keychain-access-groups: [$(AppIdentifierPrefix){{app.identifier}}.shared]
         com.apple.developer.default-data-protection: NSFileProtectionCompleteUntilFirstUserAuthentication
         com.apple.developer.usernotifications.communication: true
+        com.apple.developer.usernotifications.filtering: true
         com.apple.developer.usernotifications.time-sensitive: true
     settings:
       groups: [app]

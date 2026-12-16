@@ -471,11 +471,8 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         } else {
             cooling = false
         }
-        let quiet = !duplicates.isEmpty
-            || activeElsewhere
-            || cooling
-        // Dropping the alert needs the filtering entitlement. Without it the generic fallback stays visible.
-        if activeElsewhere || cooling { updated.interruptionLevel = .passive }
+        let quiet = !duplicates.isEmpty || cooling
+        if cooling { updated.interruptionLevel = .passive }
         updated.relevanceScore = quiet ? 0.2 : important ? 1 : 0.5
         updated.sound = !quiet && root?.withCString { sable_push_sounds($0) } == true ? sound : nil
         if let stamp = quiet ? alertedAt : Optional(now) {
@@ -483,6 +480,12 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         }
         if !duplicates.isEmpty {
             UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: duplicates)
+        }
+        if activeElsewhere {
+            let dropped = UNMutableNotificationContent()
+            dropped.badge = updated.badge
+            handler(dropped)
+            return
         }
         handler(intent.flatMap { intent in
             do {
