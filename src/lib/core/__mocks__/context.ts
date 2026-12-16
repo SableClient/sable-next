@@ -7,6 +7,7 @@ import {
   type OAuthMetadataView,
   type RecentUse,
   type Rpc,
+  type TaskView,
 } from '#src/generated/protocol';
 
 const pending = () => new Promise<never>(() => {});
@@ -60,6 +61,7 @@ export function createCoreStub<T extends Record<string, unknown> & { rpc?: RpcOv
     subscribeEvents: vi.fn<(listener: (event: CoreEvent) => void) => () => void>(() => () => {}),
     onProfileChanged: vi.fn(() => () => {}),
     oauthMetadata: null as OAuthMetadataView | null,
+    tasks: [] as TaskView[],
     rpc: mockRpc(
       {
         members: {

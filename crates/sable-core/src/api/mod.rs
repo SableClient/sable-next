@@ -80,6 +80,7 @@ domains! {
     search,
     session,
     spaces,
+    tasks,
     timeline,
     widgets,
 }

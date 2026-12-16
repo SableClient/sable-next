@@ -4,6 +4,7 @@ import {
   type DeviceView,
   type EncryptionStatusView,
   type SearchCoverageView,
+  type TaskView,
   type AuthIntent,
   type LoginFlowsView,
   type LoginIdentifier,
@@ -222,6 +223,7 @@ export class CoreClient {
   searchCoverageUnavailable = $state(false);
   /** Every device on this account, replaced whole on change. */
   deviceList = $state.raw<DeviceView[]>([]);
+  tasks = $state.raw<TaskView[]>([]);
   /** The homeserver's OAuth metadata: `undefined` until known, `null` when it has no OAuth. */
   oauthMetadata = $state.raw<OAuthMetadataView | null | undefined>(undefined);
   qrGrantSupported = $state(false);
@@ -237,6 +239,7 @@ export class CoreClient {
   private generation = 0;
   private encryptionEvents = 0;
   private deviceEvents = 0;
+  private taskEvents = 0;
   private readonly accountChannel =
     typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('sable-active-account');
   /* Nothing renders from these, and a reactive map would make every mounted
@@ -1135,6 +1138,7 @@ export class CoreClient {
     this.profileChangeTimer = null;
     this.relationsCache.clear();
     this.sync = null;
+    this.tasks = [];
     this.crashed = null;
     this.unresponsive = false;
     this.encryption = null;
@@ -1187,6 +1191,7 @@ export class CoreClient {
     if (changed && session) {
       void this.primeEncryptionStatus();
       void this.primeSyncStatus();
+      void this.primeTasks();
       void this.primeOAuthMetadata();
       void this.primeQrGrantSupport();
       void this.primeOwnProfile(session.user_id);
@@ -1333,6 +1338,20 @@ export class CoreClient {
     } catch (error) {
       this.forgetProfileFailure(userId);
       console.debug('[sable core] own profile unavailable', error);
+    }
+  }
+
+  /** A reloaded page would otherwise miss tasks the core listed before it. */
+  private async primeTasks(): Promise<void> {
+    const revision = this.accountRevision;
+    const reported = this.taskEvents;
+    try {
+      const tasks = await this.rpc.tasks.list();
+      if (revision === this.accountRevision && reported === this.taskEvents) {
+        this.tasks = tasks;
+      }
+    } catch (error) {
+      console.debug('[sable core] tasks unavailable', error);
     }
   }
 
@@ -1486,6 +1505,10 @@ export class CoreClient {
       case 'devices_changed':
         this.deviceEvents += 1;
         this.deviceList = event.devices;
+        return;
+      case 'tasks_changed':
+        this.taskEvents += 1;
+        this.tasks = event.tasks;
         return;
       case 'oauth_metadata':
         this.oauthMetadata = event.metadata;

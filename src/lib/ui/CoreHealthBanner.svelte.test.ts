@@ -29,7 +29,11 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
-  Object.assign(offer, { localNetworkOffer: 'matrix.home.example', sync: { state: 'offline' } });
+  Object.assign(offer, {
+    localNetworkOffer: 'matrix.home.example',
+    sync: { state: 'offline' },
+    tasks: [],
+  });
   vi.clearAllMocks();
 });
 
@@ -75,4 +79,15 @@ test('a sync without responses says it is connecting after five seconds', async 
 
   await vi.advanceTimersByTimeAsync(1000);
   expect(screen.getByRole('alert')).toHaveTextContent('Connecting…');
+});
+
+test('a first sync listed in the alert list does not also read as connecting', async () => {
+  Object.assign(offer, {
+    sync: { state: 'syncing' },
+    accountLocked: false,
+    tasks: [{ id: 1, kind: { type: 'first_sync' }, failure: null }],
+  });
+  render(CoreHealthBanner);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(screen.queryByRole('alert')).toBeNull();
 });

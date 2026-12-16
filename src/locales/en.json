@@ -186,6 +186,14 @@
     "displayOptions": "Sidebar display options",
     "alerts": "Alerts",
     "noAlerts": "No alerts",
+    "tasksAlert": {
+      "title": "In progress",
+      "failedTitle": "Something didn't finish",
+      "failed": "This didn't finish. Try again.",
+      "firstSync": "Loading your account",
+      "firstSyncStatus": "Waiting for your homeserver to send your rooms.",
+      "joinStatus": "Joining, waiting for the homeserver…"
+    },
     "voiceActive": "Someone is in a voice channel"
   },
   "inbox": {

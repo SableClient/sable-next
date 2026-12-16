@@ -31,7 +31,7 @@ use crate::search::MAX_SEARCH_RESULTS;
 use crate::room_settings::StateEventOut;
 use crate::room_settings::join_rule_content;
 use crate::room_settings::voice_power_level_override;
-use crate::protocol::{RpcError, CreateJoinRuleView, InviteHistoryView, ShareHistoryView, PresenceHintView, PresencePromptView, PublicRoomView, RoomAttachmentKind, RoomAttachmentView, RoomCosmeticsView, RoomOpenView, RoomPreviewView, RoomListItemView, RoomTag, RoomVersionView, RoomVersionsView};
+use crate::protocol::{RpcError, CreateJoinRuleView, InviteHistoryView, ShareHistoryView, PresenceHintView, PresencePromptView, PublicRoomView, RoomAttachmentKind, RoomAttachmentView, RoomCosmeticsView, RoomOpenView, RoomPreviewView, RoomListItemView, RoomTag, RoomVersionView, RoomVersionsView, TaskKind};
 use crate::view::FORUM_ROOM_TYPE;
 use crate::{Core, ResultExt, power_levels, view, SignedIn};
 
@@ -236,7 +236,13 @@ impl SessionHandler for JoinParams {
     type Ok = String;
 
     async fn run(self, session: &SignedIn) -> Result<String, RpcError> {
-        let room_id = session.join_room(&self.address, &self.via).await?;
+        let kind = TaskKind::Join {
+            address: self.address.clone(),
+        };
+        let room_id = session
+            .task_list()
+            .track(kind, session.join_room(&self.address, &self.via))
+            .await?;
         session.follow_presence_upgrade(&room_id).await;
         Ok(room_id.to_string())
     }

@@ -101,6 +101,7 @@ mod store_reads;
 mod subscriptions;
 mod supervisor;
 mod sync_support;
+mod task_list;
 mod tasks;
 #[cfg(test)]
 mod test_support;
@@ -315,6 +316,7 @@ pub(crate) struct SessionState {
     bridge_badges_signals: tokio::sync::broadcast::Sender<bridge_badges_view::BridgeBadgesSignal>,
     thread_sidebar_signals:
         tokio::sync::broadcast::Sender<thread_sidebar_view::ThreadSidebarSignal>,
+    task_list: task_list::TaskList,
 }
 
 impl Default for SessionState {
@@ -373,6 +375,7 @@ impl Default for SessionState {
             rules_signals: tokio::sync::broadcast::channel(64).0,
             bridge_badges_signals: tokio::sync::broadcast::channel(64).0,
             thread_sidebar_signals: tokio::sync::broadcast::channel(256).0,
+            task_list: task_list::TaskList::default(),
         }
     }
 }

@@ -19,11 +19,12 @@ use matrix_sdk::ruma::push::Action;
 use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{EventId, MilliSecondsSinceUnixEpoch, OwnedEventId, OwnedUserId, RoomId};
 use matrix_sdk_common::serde_helpers::extract_thread_root;
+use matrix_sdk_ui::room_list_service::RoomListLoadingState;
 use matrix_sdk_ui::sync_service::State as SyncState;
 use tracing::Instrument as _;
 use web_time::Instant;
 
-use crate::protocol::{CoreEvent, RpcCode, RpcError, SyncStatus};
+use crate::protocol::{CoreEvent, RpcCode, RpcError, SyncStatus, TaskKind};
 use matrix_sdk_base::deserialized_responses::RawAnySyncOrStrippedTimelineEvent;
 use matrix_sdk_base::sync::Notification;
 use matrix_sdk_ui::notification_client::{NotificationClient, NotificationProcessSetup};
@@ -93,6 +94,53 @@ impl SignedIn {
         if self.core().sync_fresh.swap(fresh, Ordering::Relaxed) != fresh {
             self.emit_sync_status(self.sync_service().state().get());
         }
+    }
+
+    /// Listed only while the sync runs, so an offline or paused start is left to the sync
+    /// status. The room list keeps growing in the background on every start, so the task ends
+    /// once it has rooms to show rather than once all of them are in.
+    pub(crate) fn track_first_sync(
+        &self,
+        sync_service: &Arc<matrix_sdk_ui::sync_service::SyncService>,
+    ) {
+        let session = self.clone();
+        let room_list_service = sync_service.room_list_service();
+        let mut sync_states = sync_service.state();
+        self.track_session_task(
+            spawn(async move {
+                let all_rooms = match room_list_service.all_rooms().await {
+                    Ok(all_rooms) => all_rooms,
+                    Err(error) => {
+                        tracing::warn!(?error, "room list loading state unavailable");
+                        return;
+                    }
+                };
+                let mut loading = all_rooms.loading_state();
+                let loaded = |state: &RoomListLoadingState| {
+                    matches!(state, RoomListLoadingState::Loaded { .. })
+                };
+                let running = |state: &SyncState| matches!(state, SyncState::Running);
+                while !loaded(&loading.get()) {
+                    while !running(&sync_states.get()) {
+                        if sync_states.next().await.is_none() {
+                            return;
+                        }
+                    }
+                    let attempt = async {
+                        tokio::select! {
+                            () = first_match(&mut loading, loaded) => {}
+                            () = first_match(&mut sync_states, |state| !running(state)) => {}
+                        }
+                        Ok::<_, RpcError>(())
+                    };
+                    let _ = session
+                        .task_list()
+                        .track(TaskKind::FirstSync, attempt)
+                        .await;
+                }
+            })
+            .abort_on_drop(),
+        );
     }
 
     /// Restarts a stalled sync with backoff and reports each state change.
@@ -810,6 +858,19 @@ impl SignedIn {
             }
         });
     }
+}
+
+/// Never resolves once the subscriber ends, so a closed stream cannot read as a match.
+async fn first_match<T>(
+    stream: &mut (impl futures_util::Stream<Item = T> + Unpin),
+    matches: impl Fn(&T) -> bool,
+) {
+    while let Some(value) = stream.next().await {
+        if matches(&value) {
+            return;
+        }
+    }
+    std::future::pending::<()>().await;
 }
 
 pub(crate) fn sync_status(state: SyncState) -> SyncStatus {

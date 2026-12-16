@@ -9,6 +9,10 @@
 
   let settledState = $state<'offline' | 'syncing' | null>(null);
   const offlineSettled = $derived(settledState === 'offline');
+  // The alert list reports a first sync as a task. The core lists it after 3 s, before this banner's 5 s.
+  const firstSyncListed = $derived(
+    core.tasks.some((task) => task.kind.type === 'first_sync' && task.failure === null)
+  );
 
   $effect(() => {
     const state = core.sync?.state;
@@ -58,7 +62,7 @@
     if (offlineSettled) {
       return { kind: 'retry' as const, text: i18n.t('errors.offline') };
     }
-    if (settledState === 'syncing' && !core.accountLocked) {
+    if (settledState === 'syncing' && !firstSyncListed && !core.accountLocked) {
       return { kind: 'warn' as const, text: i18n.t('errors.connecting') };
     }
     return null;

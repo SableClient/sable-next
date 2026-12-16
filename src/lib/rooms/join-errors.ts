@@ -1,3 +1,4 @@
+import type { RpcCode } from '#src/generated/protocol';
 import { CoreError, isCoreError } from '#src/transport';
 import { t } from '#lib/i18n.js';
 
@@ -10,21 +11,22 @@ export function isBanned(cause: unknown): boolean {
 }
 
 export function joinErrorMessage(cause: unknown): string {
-  if (cause instanceof CoreError) {
-    switch (cause.detail.code) {
-      case 'denied':
-        return t('room.joinDenied');
-      case 'banned':
-        return bannedMessage(cause.detail.reason);
-      case 'unknown_room':
-        return t('room.joinUnknownRoom');
-      case 'rate_limited':
-        return t('room.joinRateLimited');
-      case 'unavailable':
-        return t('common.homeserverUnavailable');
-      default:
-        break;
-    }
+  return cause instanceof CoreError ? joinFailureMessage(cause.detail) : t('common.roomJoinFailed');
+}
+
+export function joinFailureMessage(failure: RpcCode): string {
+  switch (failure.code) {
+    case 'denied':
+      return t('room.joinDenied');
+    case 'banned':
+      return bannedMessage(failure.reason);
+    case 'unknown_room':
+      return t('room.joinUnknownRoom');
+    case 'rate_limited':
+      return t('room.joinRateLimited');
+    case 'unavailable':
+      return t('common.homeserverUnavailable');
+    default:
+      return t('common.roomJoinFailed');
   }
-  return t('common.roomJoinFailed');
 }

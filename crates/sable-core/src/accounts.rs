@@ -1556,6 +1556,8 @@ impl Core {
         signed_in.watch_ignored_history(&sync_service);
         signed_in.watch_sync_stall(&sync_service, crate::sync_support::SYNC_STALL);
         signed_in.watch_backup_preference();
+        signed_in.watch_task_list();
+        signed_in.track_first_sync(&sync_service);
         // Before the start: the subscriber yields only changes, so it would miss the first `Running`.
         signed_in.watch_sync_state(&sync_service);
         signed_in.run_started_session(supervised).await;

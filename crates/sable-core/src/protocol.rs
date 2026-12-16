@@ -384,6 +384,11 @@ pub enum CoreEvent {
         devices: Vec<DeviceView>,
     },
 
+    /// Every listed task of this session, replaced whole on change.
+    TasksChanged {
+        tasks: Vec<TaskView>,
+    },
+
     /// Fetched once per session start. `None` when the homeserver has no OAuth.
     #[serde(rename = "oauth_metadata")]
     OAuthMetadata {
@@ -3492,6 +3497,31 @@ pub struct OAuthMetadataView {
 pub struct HomeserverSoftwareView {
     pub name: Option<String>,
     pub version: Option<String>,
+}
+
+/// A long operation listed for the user once it turned out slow.
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type))]
+pub struct TaskView {
+    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
+    pub id: u64,
+    pub kind: TaskKind,
+    /// `None` while the task runs.
+    pub failure: Option<RpcCode>,
+}
+
+/// Two tasks of the same kind are attempts at the same thing, so a success clears the
+/// failure an earlier attempt left.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum TaskKind {
+    /// The room list has nothing to show yet.
+    FirstSync,
+    Join {
+        /// As the caller gave it, a room id or an alias.
+        address: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize)]
