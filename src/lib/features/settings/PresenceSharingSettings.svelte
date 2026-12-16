@@ -147,33 +147,35 @@
       {:else}
         <ul class="settings-item-list">
           {#each people as { id, sharing } (id)}
-            <li>
+            <li class="person">
               <span class="settings-item-text">{id}</span>
-              <Select
-                class="settings-item-control"
-                aria-label={i18n.t('settings.presenceSharingUserFor', { name: id })}
-                value={sharing}
-                disabled={busy}
-                items={userChoices}
-                onValueChange={(value) => {
-                  if (value !== sharing) {
-                    void apply({
-                      kind: 'user',
-                      user_id: id,
-                      sharing: value === 'deny' ? 'deny' : 'allow',
-                    });
-                  }
-                }}
-              />
-              <IconButton
-                variant="subtle"
-                size="large"
-                disabled={busy}
-                label={i18n.t('settings.presenceSharingRemove', { name: id })}
-                onclick={() => void apply({ kind: 'user', user_id: id, sharing: null })}
-              >
-                <TrashIcon />
-              </IconButton>
+              <div class="controls">
+                <Select
+                  class="settings-item-control"
+                  aria-label={i18n.t('settings.presenceSharingUserFor', { name: id })}
+                  value={sharing}
+                  disabled={busy}
+                  items={userChoices}
+                  onValueChange={(value) => {
+                    if (value !== sharing) {
+                      void apply({
+                        kind: 'user',
+                        user_id: id,
+                        sharing: value === 'deny' ? 'deny' : 'allow',
+                      });
+                    }
+                  }}
+                />
+                <IconButton
+                  variant="subtle"
+                  size="large"
+                  disabled={busy}
+                  label={i18n.t('settings.presenceSharingRemove', { name: id })}
+                  onclick={() => void apply({ kind: 'user', user_id: id, sharing: null })}
+                >
+                  <TrashIcon />
+                </IconButton>
+              </div>
             </li>
           {/each}
         </ul>
@@ -192,18 +194,20 @@
           autocomplete="off"
           spellcheck="false"
         />
-        <Select
-          value={userChoice}
-          aria-label={i18n.t('settings.presenceSharingUserChoice')}
-          items={userChoices}
-          onValueChange={(value) => {
-            userChoice = value === 'deny' ? 'deny' : 'allow';
-          }}
-        />
-        <Button type="submit" size="small" disabled={!validUser || busy}>
-          <PlusIcon />
-          {i18n.t('common.add')}
-        </Button>
+        <div class="controls">
+          <Select
+            value={userChoice}
+            aria-label={i18n.t('settings.presenceSharingUserChoice')}
+            items={userChoices}
+            onValueChange={(value) => {
+              userChoice = value === 'deny' ? 'deny' : 'allow';
+            }}
+          />
+          <Button type="submit" size="small" disabled={!validUser || busy}>
+            <PlusIcon />
+            {i18n.t('common.add')}
+          </Button>
+        </div>
       </form>
     </section>
 
@@ -264,6 +268,21 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-300);
+  }
+
+  .person {
+    flex-wrap: wrap;
+  }
+
+  .person .settings-item-text {
+    flex-basis: 12rem;
+  }
+
+  .controls {
+    align-items: center;
+    display: flex;
+    gap: var(--space-300);
+    max-width: 100%;
   }
 
   @media (width >= 32rem) {
