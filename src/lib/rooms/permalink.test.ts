@@ -183,6 +183,24 @@ test('an unknown room still resolves, so the timeline can report the failure', (
   expect(roomSectionPath([], '!missing:example.org')).toBe('/rooms/!missing%3Aexample.org');
 });
 
+test('an unjoined room listed by a joined space lands under that space', () => {
+  const rooms = [
+    room('!space:example.org', {
+      room_kind: 'space',
+      space_children: [child('!offtopic:example.org')],
+    }),
+  ];
+  expect(roomSectionPath(rooms, '!offtopic:example.org')).toBe(
+    '/space/!space%3Aexample.org/!offtopic%3Aexample.org'
+  );
+});
+
+test('an unknown room followed from a space stays in that space', () => {
+  expect(jumpRoomPath([], '#offtopic:example.org', false, null, [], '!space%3Aexample.org')).toBe(
+    '/space/!space%3Aexample.org/%23offtopic%3Aexample.org'
+  );
+});
+
 test('a focused event rides along as a query param', () => {
   const rooms = [room('!general:example.org')];
   expect(roomSectionPath(rooms, '!general:example.org', '$abc')).toBe(

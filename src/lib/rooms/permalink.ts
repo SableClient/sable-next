@@ -70,19 +70,25 @@ function rootSpaceOf(
 function sectionPath(
   rooms: readonly RoomListItemView[],
   room: RoomListItemView | undefined,
+  roomIdOrAlias: string,
   roomParam: string,
-  spaceOrder: readonly string[]
+  spaceOrder: readonly string[],
+  fromSpace: string | null
 ): string {
   if (room?.room_kind === 'space')
     return resolve('/(app)/space/[spaceId]/lobby', { spaceId: roomParam });
   if (room?.is_direct) return resolve('/(app)/direct/[roomId]', { roomId: roomParam });
 
-  const parentSpace = room ? rootSpaceOf(rooms, room.room_id, spaceOrder) : undefined;
+  // An unjoined room is missing from the list, but its space still names it.
+  const parentSpace = rootSpaceOf(rooms, room?.room_id ?? roomIdOrAlias, spaceOrder);
   if (parentSpace) {
     return resolve('/(app)/space/[spaceId]/[roomId]', {
       spaceId: roomPathParam(parentSpace, rooms),
       roomId: roomParam,
     });
+  }
+  if (room === undefined && fromSpace !== null) {
+    return resolve('/(app)/space/[spaceId]/[roomId]', { spaceId: fromSpace, roomId: roomParam });
   }
 
   // An unknown room still resolves: the timeline reports the failure with more
@@ -94,14 +100,17 @@ export function roomSectionPath(
   rooms: readonly RoomListItemView[],
   roomIdOrAlias: string,
   eventId?: string | null,
-  via: readonly string[] = []
+  via: readonly string[] = [],
+  fromSpace: string | null = null
 ): string {
   const room = findRoomByPathId(rooms, roomIdOrAlias);
   const base = sectionPath(
     rooms,
     room,
+    roomIdOrAlias,
     room ? roomPathParam(room, rooms) : roomPathParamFromId(roomIdOrAlias),
-    sidebarOrder
+    sidebarOrder,
+    fromSpace
   );
 
   const query = new URLSearchParams();
@@ -120,14 +129,15 @@ export function jumpRoomPath(
   roomIdOrAlias: string,
   fromHome: boolean,
   eventId?: string | null,
-  via: readonly string[] = []
+  via: readonly string[] = [],
+  fromSpace: string | null = null
 ): string {
   const room = findRoomByPathId(rooms, roomIdOrAlias);
   if (fromHome && room && room.room_kind !== 'space') {
     const base = resolve('/(app)/home/[roomId]', { roomId: roomPathParam(room, rooms) });
     return eventId ? `${base}?${new URLSearchParams({ event: eventId })}` : base;
   }
-  return roomSectionPath(rooms, roomIdOrAlias, eventId, via);
+  return roomSectionPath(rooms, roomIdOrAlias, eventId, via, fromSpace);
 }
 
 const MAX_SERVERS = 3;

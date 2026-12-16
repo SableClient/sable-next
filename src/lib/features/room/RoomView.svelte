@@ -41,7 +41,11 @@
   } from '#lib/rooms/permalink.js';
   import { backToRoomList, searchInRoom, trackRoomEntry } from './room-navigation.js';
   import { isPublicRoom } from '#lib/rooms/public-room.js';
-  import { findRoomByPathId, useRoomList } from '#lib/rooms/room-list.svelte.js';
+  import {
+    findRoomByPathId,
+    roomPathParamFromId,
+    useRoomList,
+  } from '#lib/rooms/room-list.svelte.js';
   import { useJoinRequests } from '#lib/rooms/join-requests.svelte.js';
   import { ThreadRoots } from '#lib/rooms/thread-roots.svelte.js';
   import { useThreadSidebar } from '#lib/features/sidebar/thread-sidebar.svelte.js';
@@ -712,7 +716,8 @@
       link.room_id,
       fromHome,
       link.kind === 'event' ? link.event_id : null,
-      via
+      via,
+      page.params.spaceId ? roomPathParamFromId(page.params.spaceId) : null
     );
     if (link.kind === 'event' && target === `${page.url.pathname}${page.url.search}`) {
       jumpToEvent(link.event_id);
