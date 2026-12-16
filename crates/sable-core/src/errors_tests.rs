@@ -329,6 +329,45 @@ fn a_jump_to_a_missing_event_is_not_found() {
 }
 
 #[test]
+fn a_jump_that_loses_the_connection_is_unavailable() {
+    let transport = reqwest::Client::new().get("not a url").build().unwrap_err();
+    let failed = super::TimelineError::from(matrix_sdk_ui::timeline::PaginationError::from(
+        matrix_sdk::paginators::PaginatorError::SdkError(Arc::new(matrix_sdk::Error::Http(
+            Box::new(HttpError::Reqwest(transport)),
+        ))),
+    ));
+    let (result, log) =
+        capture(|core| Err::<(), _>(failed).or_failed(core, "build_focused_timeline"));
+
+    assert!(matches!(
+        result,
+        Err(RpcError {
+            code: RpcCode::Unavailable,
+            ..
+        })
+    ));
+    assert!(!log.contains("ERROR"), "{log}");
+}
+
+#[test]
+fn oauth_discovery_that_loses_the_connection_is_unavailable() {
+    let transport = reqwest::Client::new().get("not a url").build().unwrap_err();
+    let failed = matrix_sdk::authentication::oauth::error::OAuthDiscoveryError::Http(
+        HttpError::Reqwest(transport),
+    );
+    let (result, log) = capture(|core| Err::<(), _>(failed).or_failed(core, "oauth_metadata"));
+
+    assert!(matches!(
+        result,
+        Err(RpcError {
+            code: RpcCode::Unavailable,
+            ..
+        })
+    ));
+    assert!(!log.contains("ERROR"), "{log}");
+}
+
+#[test]
 fn retry_after_reads_a_delay() {
     assert_eq!(
         retry_delay_ms(&RetryAfter::Delay(Duration::from_secs(2))),

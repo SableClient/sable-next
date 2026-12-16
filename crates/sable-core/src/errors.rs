@@ -2,7 +2,7 @@ use std::{error::Error, fmt::Display, panic::Location, sync::atomic::Ordering};
 
 use error_stack::Report;
 use matrix_sdk::authentication::oauth::error::{
-    OAuthClientRegistrationError, OAuthError, RequestTokenError,
+    OAuthClientRegistrationError, OAuthDiscoveryError, OAuthError, RequestTokenError,
 };
 use matrix_sdk::encryption::{recovery::RecoveryError, secret_storage::SecretStorageError};
 use matrix_sdk::ruma::api::error::{ErrorBody, ErrorKind, RetryAfter};
@@ -302,6 +302,14 @@ fn next_cause<'a>(error: &'a (dyn Error + 'static)) -> Option<&'a (dyn Error + '
     } else if let Some(RoomSendQueueError::StorageError(inner)) =
         error.downcast_ref::<RoomSendQueueError>()
     {
+        Some(inner)
+    } else if let Some(inner) = error.downcast_ref::<std::sync::Arc<matrix_sdk::Error>>() {
+        // Paginators share the SDK error behind an Arc, which hides its type from downcasts.
+        Some(&**inner)
+    } else if let Some(OAuthDiscoveryError::Http(inner)) =
+        error.downcast_ref::<OAuthDiscoveryError>()
+    {
+        // A transparent variant, so `source` skips the transport error.
         Some(inner)
     } else {
         error.source()
