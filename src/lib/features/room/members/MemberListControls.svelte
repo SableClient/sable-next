@@ -46,7 +46,8 @@
         open={openMenu === 'filter'}
         onOpenChange={(value) => {
           openMenu = value ? 'filter' : null;
-        }}>
+        }}
+      >
         {#snippet trigger({ props })}
           <PanelHeaderButton
             {...props}
@@ -76,7 +77,8 @@
       open={openMenu === 'sort'}
       onOpenChange={(value) => {
         openMenu = value ? 'sort' : null;
-      }}>
+      }}
+    >
       {#snippet trigger({ props })}
         <PanelHeaderButton
           {...props}
