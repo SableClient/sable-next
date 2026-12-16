@@ -33,9 +33,10 @@
     item: TimelineItemView;
     unreadCount: number;
     onJumpToEvent?: (eventId: string) => void;
+    alignEnd?: boolean;
   }
 
-  let { item, unreadCount, onJumpToEvent }: Props = $props();
+  let { item, unreadCount, onJumpToEvent, alignEnd = false }: Props = $props();
   const room = useTimelineRoom();
   const roomId = $derived(room.roomId);
   const events = $derived(room.events);
@@ -235,7 +236,7 @@
     </div>
   {/if}
 {:else if item.content.kind === 'call_invite' || item.content.kind === 'verification_request' || item.content.kind === 'cute' || item.content.kind === 'malformed'}
-  <p class="state">
+  <p class={['state', { 'align-end': alignEnd }]}>
     {@render stateGutter()}
     <StateEventText {item} {members} {onSenderProfile} />
     {@render stateTime()}
@@ -321,6 +322,14 @@
     font-size: var(--font-size-small);
     margin-inline-start: auto;
     white-space: nowrap;
+  }
+
+  .state.align-end {
+    flex-direction: row-reverse;
+  }
+
+  .state.align-end .state-time {
+    margin-inline: 0 auto;
   }
 
   .state :global(.state-event-text),

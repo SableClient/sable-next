@@ -479,6 +479,24 @@ test('an emote in the bubble layout has no bubble around its text', async () => 
   expect(style.display).toBe('inline');
 });
 
+test('your own action in the bubble layout sits on the right', async () => {
+  await page.viewport(1280, 900);
+  const poke = withRowFields({
+    ...message('bubble-poke', '@e2e:example.test', 'E2E User'),
+    content: { kind: 'cute', cute_type: 'poke', body: '👉' },
+    is_own: true,
+  });
+  await mountItem(poke, 'bubble');
+
+  const row = document.querySelector('.state');
+  const icon = row?.querySelector('.state-icon');
+  const time = row?.querySelector('.state-time');
+  if (!row || !icon || !time) throw new Error('the action row is not rendered');
+  const bounds = row.getBoundingClientRect();
+  expect(icon.getBoundingClientRect().right).toBeCloseTo(bounds.right, 0);
+  expect(time.getBoundingClientRect().left).toBeCloseTo(bounds.left, 0);
+});
+
 test('an edited message keeps its marker on the body line', async () => {
   await page.viewport(1280, 900);
   const plain = message('marker-plain', '@alice:example.test', 'Alice');

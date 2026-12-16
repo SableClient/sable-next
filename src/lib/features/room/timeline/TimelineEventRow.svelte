@@ -2,6 +2,7 @@
   import CheckIcon from 'phosphor-svelte/lib/CheckIcon';
 
   import { i18n } from '#lib/i18n.js';
+  import { preferences } from '#lib/settings/preferences.svelte.js';
   import '#lib/ui/primitives/menu.css';
   import './timeline-highlight.css';
   import MessageActions from '../messages/MessageActions.svelte';
@@ -20,7 +21,16 @@
     loadPreviewProfile = false,
     onJumpToEvent,
     overrideCosmetics = null,
+    layout,
+    alignOwn,
   }: TimelineItemProps = $props();
+
+  const alignEnd = $derived(
+    item.content.kind === 'cute' &&
+      item.is_own &&
+      (layout ?? preferences.layout) === 'bubble' &&
+      (alignOwn ?? preferences.alignOwnMessages)
+  );
 
   const row = new TimelineRow(() => ({
     item,
@@ -40,7 +50,12 @@
   class={[
     'message',
     'event-row',
-    { highlighted, selecting: row.selecting, 'multi-selected': row.multiSelected },
+    {
+      highlighted,
+      selecting: row.selecting,
+      'multi-selected': row.multiSelected,
+      'align-end': alignEnd,
+    },
   ]}
   data-selected={selected ? 'true' : undefined}
   data-multi-selected={row.multiSelected ? 'true' : undefined}
@@ -89,7 +104,7 @@
       {...row.actions}
     />
   {/if}
-  <TimelineNotice {item} {unreadCount} {onJumpToEvent} />
+  <TimelineNotice {item} {unreadCount} {onJumpToEvent} {alignEnd} />
   {#if item.reactions.length > 0}
     <div class="event-reactions">
       <span class="event-rail" aria-hidden="true"></span>
@@ -152,6 +167,10 @@
 
   .event-rail {
     flex: 0 0 var(--avatar-size-small);
+  }
+
+  .align-end .event-reactions {
+    flex-direction: row-reverse;
   }
 
   .message:focus-within :global(.message-actions) {
