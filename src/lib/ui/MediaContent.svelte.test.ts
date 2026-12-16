@@ -13,7 +13,7 @@ import { core } from '#lib/core/__mocks__/context.js';
 import { WAVEFORM_BUCKETS } from '#lib/ui/voice-waveform.js';
 vi.mock('$app/state', () => import('#lib/test-support/app-state.js'));
 vi.mock('$app/navigation', () => import('#lib/test-support/app-navigation.js'));
-vi.mock('pdfjs-dist', () => ({
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
   GlobalWorkerOptions: {},
   getDocument: () => ({ promise: new Promise(() => {}), destroy: () => Promise.resolve() }),
 }));

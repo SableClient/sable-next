@@ -1,5 +1,5 @@
 <script lang="ts">
-  import pdfWorkerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+  import pdfWorkerSrc from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 
   import { i18n } from '#lib/i18n.js';
 
@@ -26,7 +26,7 @@
     ready = false;
     failed = false;
 
-    const pdfjsLibPromise = import('pdfjs-dist');
+    const pdfjsLibPromise = import('pdfjs-dist/legacy/build/pdf.mjs');
     const loadingTask = pdfjsLibPromise.then((pdfjsLib) => {
       pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerSrc;
       return pdfjsLib.getDocument({ url: src });

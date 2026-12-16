@@ -16,7 +16,7 @@ core.fetchMedia.mockResolvedValue(new Uint8Array(new ArrayBuffer(1)));
 vi.mock('#lib/rooms/room-list.svelte.js', () => ({
   useRoomList: () => ({ rooms: [] }),
 }));
-vi.mock('pdfjs-dist', () => ({
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
   GlobalWorkerOptions: {},
   getDocument: () => ({ promise: new Promise(() => {}), destroy: () => Promise.resolve() }),
 }));

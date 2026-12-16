@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
-  import pdfWorkerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+  import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
+  import pdfWorkerSrc from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 
   import { untrack } from 'svelte';
   import { on } from 'svelte/events';
@@ -44,7 +44,7 @@
     doc = null;
     numPages = 0;
 
-    const pdfjsLibPromise = import('pdfjs-dist');
+    const pdfjsLibPromise = import('pdfjs-dist/legacy/build/pdf.mjs');
     const loadingTask = pdfjsLibPromise.then((pdfjsLib) => {
       pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerSrc;
       return pdfjsLib.getDocument({ url: src });
