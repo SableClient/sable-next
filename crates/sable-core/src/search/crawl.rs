@@ -36,7 +36,7 @@ const CHECKPOINT_INTERVAL: Duration = Duration::from_secs(30);
 const COVERAGE_PROGRESS_INTERVAL: Duration = Duration::from_secs(10);
 const CRAWL_BASE_EVENTS: usize = 20_000;
 const MAX_CRAWLED_EVENTS: usize = 50_000;
-const CRAWL_LATENCY_FACTOR: u32 = 10;
+const CRAWL_LATENCY_FACTOR: u32 = 3;
 const CRAWL_TRICKLE_PAUSE: Duration = Duration::from_secs(10);
 const BLIND_EVENTS_BEFORE_SKIP: usize = 200;
 const CRAWL_BACKOFF_CAP: Duration = Duration::from_mins(5);
@@ -1425,8 +1425,8 @@ mod tests {
         let mut progress = CrawlProgress::default();
         assert_eq!(progress.paced(CRAWL_READABLE_PAUSE), CRAWL_READABLE_PAUSE);
 
-        progress.metrics.last_request_ms = Some(800);
-        assert_eq!(progress.paced(CRAWL_READABLE_PAUSE), Duration::from_secs(8));
+        progress.metrics.last_request_ms = Some(2_000);
+        assert_eq!(progress.paced(CRAWL_READABLE_PAUSE), Duration::from_secs(6));
 
         progress.metrics.last_request_ms = Some(u64::MAX / 100);
         assert_eq!(progress.paced(CRAWL_READABLE_PAUSE), CRAWL_BACKOFF_CAP);
