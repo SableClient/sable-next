@@ -782,6 +782,7 @@ enum Refreshed {
     Current,
     Absent,
     Ended,
+    SlotClosed,
 }
 
 async fn current_members(
@@ -884,7 +885,7 @@ async fn refresh(
 ) -> Refreshed {
     recheck_slot(room, shared).await;
     if shared.lock().slot_closed_midcall {
-        return Refreshed::Ended;
+        return Refreshed::SlotClosed;
     }
     let (members, own) = match current_members(room, shared).await {
         Ok(current) => current,
@@ -1203,17 +1204,25 @@ pub(super) fn terminate(
     session: CallSessionId,
     stage: crate::protocol::CallSignalingStage,
 ) {
+    leave_then_emit(
+        core,
+        session,
+        CoreEvent::CallSignalingError {
+            session,
+            stage,
+            fatal: true,
+        },
+    );
+}
+
+fn leave_then_emit(core: &SignedIn, session: CallSessionId, event: CoreEvent) {
     let core = core.clone();
     core.clone().track_session_task(
         spawn(async move {
             if let Err(error) = core.leave_call(session).await {
-                tracing::warn!("could not leave the call after a signaling error: {error:?}");
+                tracing::warn!("could not leave the call: {error:?}");
             }
-            core.emit_if_current(CoreEvent::CallSignalingError {
-                session,
-                stage,
-                fatal: true,
-            });
+            core.emit_if_current(event);
         })
         .abort_on_drop(),
     );
@@ -1829,6 +1838,16 @@ impl UpdateContext {
                 Refreshed::Absent => true,
                 Refreshed::Ended => {
                     self.terminate_membership();
+                    return;
+                }
+                Refreshed::SlotClosed => {
+                    leave_then_emit(
+                        &self.core,
+                        self.session,
+                        CoreEvent::CallEnded {
+                            session: self.session,
+                        },
+                    );
                     return;
                 }
             };

@@ -518,6 +518,10 @@ pub enum CoreEvent {
         fatal: bool,
     },
 
+    CallEnded {
+        session: CallSessionId,
+    },
+
     CallMembers {
         session: CallSessionId,
         members: Vec<CallMemberView>,

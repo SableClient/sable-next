@@ -5,7 +5,7 @@ import { TransportDisconnectError } from './call-transport';
 
 type Attribute = string | number | boolean;
 type Attributes = Record<string, Attribute>;
-type Outcome = 'connected' | 'failed' | 'cancelled';
+type Outcome = 'connected' | 'failed' | 'cancelled' | 'ended';
 
 const safeErrorNames = new Set([
   'AbortError',

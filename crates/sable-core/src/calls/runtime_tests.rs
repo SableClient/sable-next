@@ -774,6 +774,16 @@ async fn refresh_stops_when_an_unobserved_membership_is_old() {
 }
 
 #[tokio::test]
+async fn a_slot_closed_midcall_ends_the_call_instead_of_failing_it() {
+    let (core, _events, room, state) = refresh_fixture(crate::now_ms(), false).await;
+    state.lock().slot_closed_midcall = true;
+    assert_eq!(
+        refresh(&core, CallSessionId(1), &room, &state).await,
+        Refreshed::SlotClosed
+    );
+}
+
+#[tokio::test]
 async fn schedule_hangup_does_not_write_when_delayed_events_are_unsupported() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;

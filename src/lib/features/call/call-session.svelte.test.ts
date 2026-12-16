@@ -920,6 +920,21 @@ test('a fatal signaling event cancels the current attempt before media starts', 
   expect(h.leaveCall).not.toHaveBeenCalled();
 });
 
+test('a call whose slot closed ends without a failure', async () => {
+  const h = harness();
+  const session = new CallSession(h.client, { createTransport: () => h.transport });
+  await session.join('!room:example.org', { microphone: true, camera: false });
+  expect(session.lifecycle).toBe('active');
+  h.emit({ type: 'call_ended', session: 7 });
+  await vi.waitFor(() => {
+    expect(session.lifecycle).toBe('idle');
+  });
+  expect(session.failure).toBeNull();
+  expect(h.transport.disconnect).toHaveBeenCalledOnce();
+  expect(h.leaveCall).not.toHaveBeenCalled();
+  expect(sentry.captureException).not.toHaveBeenCalled();
+});
+
 test('canceling while transport connect is pending never activates the stale attempt', async () => {
   const h = harness();
   let releaseConnect!: () => void;

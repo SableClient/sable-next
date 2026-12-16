@@ -68,14 +68,22 @@ export const TALK_RELEASE_DELAY_MS = 150;
 
 type PendingEvent = Extract<
   CoreEvent,
-  { type: 'call_encryption_key' | 'call_members' | 'call_backends' | 'call_signaling_error' }
+  {
+    type:
+      | 'call_encryption_key'
+      | 'call_members'
+      | 'call_backends'
+      | 'call_signaling_error'
+      | 'call_ended';
+  }
 >;
 
 const isCallEvent = (event: CoreEvent): event is PendingEvent =>
   event.type === 'call_encryption_key' ||
   event.type === 'call_members' ||
   event.type === 'call_backends' ||
-  event.type === 'call_signaling_error';
+  event.type === 'call_signaling_error' ||
+  event.type === 'call_ended';
 
 export function voiceStates(
   members: readonly CallMemberView[],
@@ -571,6 +579,10 @@ export class CallSession {
     this.lifecycle = 'leaving';
     await this.#teardown();
     this.#telemetry?.finish('cancelled');
+    this.#settle();
+  }
+
+  #settle(): void {
     this.lifecycle = 'idle';
     this.failure = null;
     this.roomId = null;
@@ -844,6 +856,19 @@ export class CallSession {
           this.#fail('setup-failed');
           this.#telemetry?.finish('failed');
         }
+      });
+      return;
+    }
+
+    if (event.type === 'call_ended') {
+      if (this.lifecycle === 'idle' || this.lifecycle === 'leaving') return;
+      ++this.#attemptGeneration;
+      this.#backendEnded = true;
+      this.lifecycle = 'leaving';
+      void this.#teardown().then(() => {
+        if (this.lifecycle !== 'leaving') return;
+        this.#telemetry?.finish('ended');
+        this.#settle();
       });
       return;
     }
