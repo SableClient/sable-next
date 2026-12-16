@@ -61,6 +61,7 @@ const HAPPY_DOM_TESTS = [
   'src/lib/ui/shortcuts/global-shortcuts.test.ts',
   'src/lib/ui/shortcuts/focus-regions.test.ts',
   'src/lib/ui/swipe-gesture.test.ts',
+  'src/lib/ui/swipe-menu.svelte.test.ts',
   'src/lib/ui/swipe-back.svelte.test.ts',
   'src/lib/ui/double-tap.test.ts',
   'src/lib/ui/trailing-click.test.ts',

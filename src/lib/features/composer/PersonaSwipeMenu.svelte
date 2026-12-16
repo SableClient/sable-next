@@ -1,42 +1,27 @@
+<script lang="ts" module>
+  export const ACCOUNT_ITEM = '';
+</script>
+
 <script lang="ts">
   import type { PersonaSelectionView, PersonaView } from '#src/generated/protocol';
 
-  import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
   import ProhibitIcon from 'phosphor-svelte/lib/ProhibitIcon';
-  import { i18n } from '#lib/i18n.js';
-  import Avatar from '#lib/ui/primitives/Avatar.svelte';
-  import '#lib/features/room/members/sender-identity.css';
-  import { onMount } from 'svelte';
-  import CaretUpIcon from 'phosphor-svelte/lib/CaretUpIcon';
-  import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon';
 
-  type SwipeButtonVariants =
-    | {
-        type: 'persona';
-        personaId: string | null;
-      }
-    | { type: 'scrollUp' }
-    | { type: 'scrollDown' };
+  import { i18n } from '#lib/i18n.js';
+  import '#lib/features/room/members/sender-identity.css';
+  import Avatar from '#lib/ui/primitives/Avatar.svelte';
+  import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
+  import SwipeMenuSheet from '#lib/ui/SwipeMenuSheet.svelte';
+  import type { SwipeMenu } from '#lib/ui/swipe-menu.svelte.js';
 
   interface Props {
+    menu: SwipeMenu;
     personas: readonly PersonaView[];
     selected: PersonaSelectionView | null;
-    variant?: 'popover' | 'sheet';
-    onChoose: (persona: PersonaView | null) => void;
-    onCancel: () => void;
-    touchEvt: Touch | undefined;
     account?: { id: string; name: string; avatarUrl: string | null } | null;
   }
 
-  let {
-    personas,
-    selected,
-    variant,
-    onChoose,
-    onCancel,
-    touchEvt = undefined,
-    account = null,
-  }: Props = $props();
+  let { menu, personas, selected, account = null }: Props = $props();
   let accountLabel = $derived(
     account
       ? i18n.t('personas.pickerAccount', { name: account.name })
@@ -45,127 +30,23 @@
   let filteredPersonas = $derived(
     personas.filter((persona) => persona.id !== selected?.persona_id)
   );
-
-  let scrollEl = $state.raw<HTMLUListElement | undefined>(undefined);
-  let scrollEnd = $state.raw<HTMLDivElement | undefined>(undefined);
-
-  let scrollTop = $state<number>(0);
-  let scrollPosition = $state<'bottom' | 'top' | number | null>('bottom');
-
-  $effect(() => {
-    if (!scrollEl) {
-      scrollPosition = null;
-      return;
-    }
-
-    if (Math.abs(scrollEl.scrollHeight - scrollEl.clientHeight + scrollTop) <= 5) {
-      scrollPosition = 'top';
-    } else if (Math.abs(scrollTop) < 1.0) {
-      scrollPosition = 'bottom';
-    } else {
-      scrollPosition = scrollTop;
-    }
-  });
-
-  $effect(() => {
-    scrollEnd?.scrollIntoView({ behavior: 'instant', block: 'end' });
-  });
-
-  const getButtons = (element: Element) => {
-    const el = element as HTMLElement;
-    return el.dataset.swipeButton !== undefined;
-  };
-  function classifyButton(element: Element): SwipeButtonVariants | null {
-    const el = element as HTMLElement;
-    if (el.dataset.swipeButtonVariant === 'persona') {
-      return { type: 'persona', personaId: el.dataset.personaId ?? null };
-    } else if (el.dataset.swipeButtonVariant === 'scrollUp') {
-      return { type: 'scrollUp' };
-    } else if (el.dataset.swipeButtonVariant === 'scrollDown') {
-      return { type: 'scrollDown' };
-    }
-    return null;
-  }
-
-  let hoveredSwipeButton = $state<SwipeButtonVariants | null>(null);
-
-  let interval: ReturnType<typeof setInterval> | null = null;
-  let dwellTime = 0;
-
-  onMount(() => {
-    interval = setInterval(() => {
-      if (hoveredSwipeButton?.type !== 'scrollUp' && hoveredSwipeButton?.type !== 'scrollDown') {
-        dwellTime = 0;
-        return;
-      }
-      dwellTime++;
-      scrollTop = scrollEl?.scrollTop ?? 0;
-
-      const direction = hoveredSwipeButton.type === 'scrollUp' ? -1.0 : 1.0;
-
-      scrollEl?.scrollBy({
-        top: direction * (10 + 2.0 * Math.min(dwellTime, 1000)),
-        behavior: 'smooth',
-      });
-    }, 100);
-
-    return () => interval && clearInterval(interval);
-  });
-
-  $effect(() => {
-    if (touchEvt) {
-      const el = document
-        .elementsFromPoint(touchEvt.clientX, touchEvt.clientY)
-        ?.filter(getButtons)
-        .at(0);
-      hoveredSwipeButton = el ? classifyButton(el) : null;
-    }
-  });
-
-  export const onSwipeRelease = () => {
-    if (touchEvt) {
-      const el = document
-        .elementsFromPoint(touchEvt.clientX, touchEvt.clientY)
-        ?.filter(getButtons)
-        .at(0) as HTMLButtonElement | undefined;
-      if (el === undefined || classifyButton(el) === null) {
-        onCancel();
-      }
-
-      if (hoveredSwipeButton === null) {
-        return;
-      }
-
-      if (hoveredSwipeButton.type === 'persona') {
-        const pid = hoveredSwipeButton.personaId;
-        onChoose(pid ? (personas.find((p) => p.id === pid) ?? null) : null);
-      }
-    }
-  };
 </script>
 
-{#snippet gridItem(persona: PersonaView | null)}
+{#snippet gridItem(persona: PersonaView | null, hovered: string | null)}
   {@const label = persona ? persona.display_name : accountLabel}
+  {@const id = persona ? persona.id : ACCOUNT_ITEM}
 
   <li>
     <button
       type="button"
-      data-swipe-button="true"
-      data-swipe-button-variant="persona"
-      data-persona-id={persona ? persona.id : null}
+      data-swipe-item={id}
       class={[
         'persona-grid-option',
         { selected: persona ? selected?.persona_id === persona.id : !selected },
-        {
-          hovered:
-            hoveredSwipeButton?.type === 'persona' &&
-            (persona
-              ? hoveredSwipeButton?.personaId === persona.id
-              : hoveredSwipeButton?.personaId === null),
-        },
+        { hovered: hovered === id },
       ]}
       onclick={() => {
-        onChoose(persona);
+        menu.choose(id);
       }}
       aria-label={label}
     >
@@ -191,110 +72,16 @@
   </li>
 {/snippet}
 
-<div class={['persona-menu', { sheet: variant === 'sheet' }]}>
-  <div
-    data-swipe-button="true"
-    data-swipe-button-variant="scrollUp"
-    class="scroll-button"
-    class:hidden={scrollPosition === 'top'}
-  >
-    <CaretUpIcon weight="fill" />
-  </div>
-  <ul bind:this={scrollEl} class="persona-options grid">
-    <scroll-mark aria-hidden="true" bind:this={scrollEnd}></scroll-mark>
-    {@render gridItem(null)}
+<SwipeMenuSheet {menu} label={i18n.t('personas.pickerLabel')} closeLabel={i18n.t('common.cancel')}>
+  {#snippet children(hovered)}
+    {@render gridItem(null, hovered)}
     {#each filteredPersonas as persona, index (`${index}:${persona.id}`)}
-      {@render gridItem(persona)}
+      {@render gridItem(persona, hovered)}
     {/each}
-  </ul>
-  <div
-    data-swipe-button="true"
-    data-swipe-button-variant="scrollDown"
-    class="scroll-button"
-    class:hidden={scrollPosition === 'bottom'}
-  >
-    <CaretDownIcon weight="fill" />
-  </div>
-</div>
+  {/snippet}
+</SwipeMenuSheet>
 
 <style>
-  .persona-menu {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-200);
-    height: min(24rem, 60dvh);
-    padding-bottom: var(--space-800);
-    position: relative;
-  }
-
-  scroll-mark {
-    border: 1px solid transparent;
-    bottom: 0;
-    position: absolute;
-  }
-
-  .persona-menu.sheet {
-    padding: var(--space-050);
-  }
-
-  .persona-toolbar {
-    display: flex;
-    gap: var(--space-200);
-  }
-
-  .persona-menu.sheet .persona-toolbar {
-    padding: 0 var(--space-250);
-  }
-
-  .persona-toolbar :global(> button) {
-    flex: 0 0 auto;
-
-    --button-height: var(--control-height-400);
-  }
-
-  .persona-toolbar.alternate-avatar {
-    justify-content: end;
-  }
-
-  .persona-options {
-    display: flex;
-    flex-flow: column nowrap;
-    height: auto;
-    list-style: none;
-    margin: 0;
-    min-height: 0;
-    overflow-y: auto;
-    padding: 0;
-  }
-
-  .persona-options.grid {
-    align-content: flex-start;
-    display: flex;
-    flex-flow: row wrap-reverse;
-    gap: var(--space-200);
-    padding: var(--space-200);
-    padding-block: var(--space-200);
-
-    > * {
-      display: flex;
-      flex: 1;
-      flex-direction: row;
-      justify-content: center;
-    }
-  }
-
-  :global(#persona-search) {
-    --form-control-container: var(--surface-container);
-    --form-control-container-line: var(--surface-container-line);
-    --form-control-color: var(--surface-on-container);
-
-    border: var(--border-width) solid var(--surface-container-line);
-    border-radius: var(--radius);
-    font: inherit;
-    margin-inline: 0;
-    padding-block: var(--space-200);
-  }
-
   .persona-grid-option {
     background: none;
     border: 0;
@@ -321,52 +108,5 @@
   .persona-grid-option:focus-visible {
     outline: var(--focus-ring-width) solid var(--focus-ring);
     outline-offset: var(--focus-ring-offset);
-  }
-
-  .persona-option {
-    align-items: center;
-    background: none;
-    border: 0;
-    border-radius: var(--radius);
-    color: inherit;
-    cursor: pointer;
-    display: flex;
-    font: inherit;
-    gap: var(--space-300);
-    padding: var(--space-200) var(--space-300);
-    text-align: start;
-    width: 100%;
-  }
-
-  .persona-option:hover,
-  .persona-option:focus-visible {
-    background: var(--surface-var-container);
-    color: var(--surface-on-container);
-  }
-
-  .persona-option-name {
-    flex: 1;
-    max-width: none;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .scroll-button {
-    align-items: center;
-    background: var(--overlay);
-    border-radius: var(--radius-pill);
-    color: white;
-    display: flex;
-    flex-flow: column nowrap;
-    height: 4rem;
-    justify-content: center;
-    opacity: 1;
-    transition-duration: 100ms;
-    transition-property: opacity;
-  }
-
-  .scroll-button.hidden {
-    opacity: 0;
   }
 </style>
