@@ -70,7 +70,7 @@ test('read room reconciliation uses filtered sync counts and fails closed', asyn
       '!left:example.org',
       '!missing-count:example.org',
     ])
-  ).resolves.toEqual(['!read:example.org', '!left:example.org', '!missing-count:example.org']);
+  ).resolves.toEqual(['!read:example.org', '!missing-count:example.org']);
   expect(source.fetch.mock.calls[0]?.[0]).toContain('set_presence=offline');
   expect(source.fetch.mock.calls[0]?.[0]).toContain('timeout=0');
 

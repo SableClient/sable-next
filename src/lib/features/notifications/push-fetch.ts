@@ -264,7 +264,8 @@ export async function readPushRooms(
   if (!isRecord(join)) return null;
   return roomIds.filter((roomId) => {
     const room = join[roomId];
-    if (!isRecord(room)) return room === undefined;
+    // Synapse leaves out a joined room with nothing to report, read or not.
+    if (!isRecord(room)) return false;
     const unread = room.unread_notifications;
     const count = isRecord(unread) ? unread.notification_count : undefined;
     return count === undefined || count === 0;
