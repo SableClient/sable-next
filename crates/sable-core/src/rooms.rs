@@ -1142,6 +1142,7 @@ impl Core {
         let mut seen = std::collections::HashSet::new();
         servers.retain(|server| seen.insert(server.clone()));
         servers.truncate(MAX_JOIN_SERVERS);
+        tracing::info!(context, room = %room_id, via = ?servers, "joining through");
         Ok((room_id, servers))
     }
 }

@@ -14,6 +14,8 @@ import type { CoreClient } from '#lib/core/client.svelte.js';
 import { roomView, spaceChild } from '#lib/test-support/room-views.js';
 import { InviteActions, isDeclining } from './invites.svelte.js';
 import { toasts } from '#lib/ui/toasts.svelte.js';
+import { t } from '#lib/i18n.js';
+import { CoreError } from '#src/transport';
 
 afterEach(() => {
   for (const toast of [...toasts.items]) toasts.dismiss(toast.id);
@@ -41,6 +43,24 @@ test('a join the server rejects raises a toast and releases the room', async () 
 
   expect(toasts.items).toHaveLength(1);
   expect(answers.isAnswering(room.room_id)).toBe(false);
+});
+
+test('a join no server could help with says so instead of a generic failure', async () => {
+  const unreachable = new CoreError({ code: 'unavailable' }, 'rooms.join');
+  const answers = actions({ join: vi.fn(() => Promise.reject(unreachable)) });
+
+  await answers.accept(room);
+
+  expect(toasts.items.map((toast) => toast.message)).toEqual([t('inbox.inviteUnreachable')]);
+});
+
+test('any other failed join keeps the generic failure', async () => {
+  const denied = new CoreError({ code: 'denied' }, 'rooms.join');
+  const answers = actions({ join: vi.fn(() => Promise.reject(denied)) });
+
+  await answers.accept(room);
+
+  expect(toasts.items.map((toast) => toast.message)).toEqual([t('errors.actionFailed')]);
 });
 
 test('a decline waits for its undo toast to close before leaving', async () => {

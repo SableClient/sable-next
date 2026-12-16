@@ -242,6 +242,7 @@
     "bookmarkPreviewEmpty": "No preview available",
     "removeBookmark": "Remove bookmark in {{room}}",
     "inviteDeclined": "Declined the invite to {{room}}",
+    "inviteUnreachable": "Couldn't reach the server hosting this invite. Try again later, or decline it.",
     "inviteHide": "Hide",
     "invitesShowHidden_one": "{{count, number}} hidden",
     "invitesShowHidden_other": "{{count, number}} hidden",
