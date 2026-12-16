@@ -79,7 +79,7 @@ test('records a safe native command code without its private detail', () => {
   const telemetry = new CallTelemetry();
   const privateDetail = 'https://sfu.example.org/provision?token=super-secret';
   const error = Object.assign(new Error(privateDetail), {
-    detail: { code: 'unavailable' },
+    detail: { code: 'connect_failed' },
   });
 
   telemetry.terminal('call.signaling.join', error);
@@ -90,9 +90,22 @@ test('records a safe native command code without its private detail', () => {
   ];
   expect(context.contexts.call).toMatchObject({
     'call.stage': 'call.signaling.join',
-    'call.error_category': 'code.unavailable',
+    'call.error_category': 'code.connect_failed',
   });
   expect(JSON.stringify(telemetryMock.captureException.mock.calls)).not.toContain(privateDetail);
+});
+
+test('leaves a join the core refused for a known reason out of Sentry', () => {
+  for (const code of ['denied', 'unavailable', 'unsupported']) {
+    const telemetry = new CallTelemetry();
+    telemetry.terminal('call.signaling.join', Object.assign(new Error(code), { detail: { code } }));
+    telemetry.finish('failed');
+  }
+
+  expect(telemetryMock.captureException).not.toHaveBeenCalled();
+  expect(telemetryMock.addBreadcrumb).toHaveBeenCalledWith(
+    expect.objectContaining({ level: 'info', message: 'call.signaling.join failed' })
+  );
 });
 
 test('keeps matching failures from separate backends distinct', () => {

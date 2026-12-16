@@ -28,6 +28,17 @@ const expectedDisconnectReasons = new Set([
   'ROOM_DELETED',
 ]);
 
+// Codes the core or the native plugin already classified as an outcome the
+// homeserver, the room or the device caused.
+const expectedCommandCodes = new Set([
+  'denied',
+  'no_call_focus',
+  'not_logged_in',
+  'rate_limited',
+  'unavailable',
+  'unsupported',
+]);
+
 export const isExpectedDeviceError = (name: string): boolean => expectedDeviceErrors.has(name);
 
 const safeCodes = new Set([
@@ -127,6 +138,8 @@ const STALL_MS = 20_000;
 
 const isExpected = (error: unknown): boolean => {
   if (error instanceof TransportDisconnectError) return expectedDisconnectReasons.has(error.reason);
+  const code = commandErrorCode(error);
+  if (code !== null && expectedCommandCodes.has(code)) return true;
   return error instanceof Error && expectedDeviceErrors.has(error.name);
 };
 
