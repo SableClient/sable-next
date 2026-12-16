@@ -21,6 +21,13 @@ pub(crate) fn view(metadata: &AuthorizationServerMetadata) -> OAuthMetadataView 
     }
 }
 
+/// Some homeservers answer the metadata endpoint with 200 and a Matrix error body.
+/// Partial metadata still names its issuer, and stays an error so device deletion
+/// never falls back to the legacy endpoint.
+fn is_not_metadata(error: &serde_json::Error) -> bool {
+    error.to_string().starts_with("missing field `issuer`")
+}
+
 impl Core {
     /// The client only caches a successful answer, so a homeserver without OAuth is
     /// asked again on every call.
@@ -34,7 +41,12 @@ impl Core {
             Err(OAuthDiscoveryError::NotSupported) if client.oauth().full_session().is_none() => {
                 Ok(None)
             }
-            Err(error) => Err(self.failed_with(operation, &error)),
+            Err(OAuthDiscoveryError::Json(error))
+                if is_not_metadata(&error) && client.oauth().full_session().is_none() =>
+            {
+                Ok(None)
+            }
+            Err(error) => Err(self.rpc_error(operation, &error)),
         }
     }
 }
@@ -136,6 +148,25 @@ mod tests {
         let (core, metadata) = pushed(&server).await;
 
         assert!(metadata.is_none());
+        assert!(OauthMetadataParams {}.run(&core).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_matrix_error_body_with_status_200_reads_as_no_oauth() {
+        let server = MatrixMockServer::new().await;
+        server.mock_versions().ok().mount().await;
+        server
+            .oauth()
+            .mock_server_metadata()
+            .respond_with_code_and_json(
+                200,
+                serde_json::json!({"errcode": "M_UNRECOGNIZED", "error": "Unrecognized request"}),
+            )
+            .mount()
+            .await;
+        let client = server.client_builder().no_server_versions().build().await;
+        let (core, _events) = signed_in_core(&server, client).await;
+
         assert!(OauthMetadataParams {}.run(&core).await.unwrap().is_none());
     }
 }
