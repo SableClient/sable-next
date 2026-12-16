@@ -113,6 +113,8 @@ export async function captureScreenAudio(
       audio: {
         deviceId: { exact: device.deviceId },
         channelCount: 2,
+        sampleRate: 48000,
+        sampleSize: 16,
         echoCancellation: false,
         noiseSuppression: false,
         autoGainControl: false,
