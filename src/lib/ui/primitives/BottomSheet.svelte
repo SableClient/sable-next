@@ -270,7 +270,11 @@
     bind:this={body}
     class={[
       'sheet-body',
-      { 'content-inset': contentInset, expanded: expanded || liftedHeight !== null },
+      {
+        'content-inset': contentInset,
+        expanded: expanded || liftedHeight !== null,
+        collapsed: expandable && !expanded,
+      },
     ]}
     role="presentation"
     onclickcapture={contentClick}

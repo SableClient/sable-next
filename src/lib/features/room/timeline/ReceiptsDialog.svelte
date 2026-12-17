@@ -66,6 +66,15 @@
     width: auto;
   }
 
+  /* Dragging a collapsed sheet expands it instead of scrolling, so a scrollbar would look usable. */
+  :global(.sheet-body.collapsed) .receipts-dialog :global(*) {
+    scrollbar-width: none;
+  }
+
+  :global(.sheet-body.collapsed) .receipts-dialog :global(*::-webkit-scrollbar) {
+    display: none;
+  }
+
   h2 {
     font-size: var(--font-size-heading);
     margin: 0;
