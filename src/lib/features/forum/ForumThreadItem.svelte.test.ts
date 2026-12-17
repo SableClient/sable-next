@@ -153,6 +153,34 @@ test('uses the timeline context menu for a forum thread', async () => {
   expect(dialog).not.toHaveTextContent('Topic body');
 });
 
+test('offers the link of a post that carries exactly one', async () => {
+  const user = userEvent.setup();
+  const props = {
+    onOpen: vi.fn(),
+    canDelete: false,
+    onDelete: vi.fn(),
+    roomId: '!forum:example.org',
+    onCopyLink: vi.fn(),
+  };
+  const linked = '<a href="https://example.org/doc">the doc</a>';
+  const view = render(ForumThreadItemHarness, { ...props, thread: { ...thread, html: linked } });
+
+  await user.pointer({ keys: '[MouseRight]', target: card() });
+  const menu = await screen.findByRole('menu');
+  expect(within(menu).getByRole('menuitem', { name: 'Copy link address' })).toBeInTheDocument();
+  await user.keyboard('{Escape}');
+  view.unmount();
+
+  render(ForumThreadItemHarness, {
+    ...props,
+    thread: { ...thread, html: `${linked} and <a href="https://example.org/other">another</a>` },
+  });
+  await user.pointer({ keys: '[MouseRight]', target: card() });
+  expect(
+    within(await screen.findByRole('menu')).queryByRole('menuitem', { name: 'Copy link address' })
+  ).toBeNull();
+});
+
 test('shows an untitled thread by its body and author', async () => {
   const user = userEvent.setup();
   const onOpen = vi.fn();

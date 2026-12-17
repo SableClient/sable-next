@@ -7,10 +7,6 @@ import type {
   UrlPreviewView,
 } from '#src/generated/protocol';
 
-import { copyText } from '#lib/platform/clipboard.js';
-import { shareLink, sharesLinks } from '#lib/platform/files.js';
-import { i18n } from '#lib/i18n.js';
-import { toasts } from '#lib/ui/toasts.svelte.js';
 import { useCoreClient } from '#lib/core/context.js';
 import { cursorAnchor, type CursorAnchor } from '#lib/ui/cursor-anchor.js';
 import { LongPress, touchContextMenu } from '#lib/ui/long-press.svelte.js';
@@ -21,7 +17,7 @@ import { preferences } from '#lib/settings/preferences.svelte.js';
 import { type MessageSwipeAction, type TimelineLayout } from '#lib/settings/definitions.js';
 import { useBookmarks } from '#lib/rooms/bookmarks.svelte.js';
 import { useRoomCosmetics, type SenderCosmetics } from '#lib/rooms/room-cosmetics.svelte.js';
-import { matrixLinkDestination, parseMatrixLink, type MatrixLink } from '#lib/rooms/matrix-link.js';
+import type { MatrixLink } from '#lib/rooms/matrix-link.js';
 import { useRoomList } from '#lib/rooms/room-list.svelte.js';
 
 import { useSenderColors } from '../members/members.js';
@@ -29,6 +25,7 @@ import { hasSenderRoles, useSenderRoles } from '../members/sender-roles.js';
 import { MessageSwipe } from '../messages/message-swipe.svelte.js';
 import type { SwipeSide } from '../messages/message-swipe';
 import { messageGesture, type MessageGesture } from '../messages/message-gestures';
+import { linkActions, type LinkActions } from '../messages/link-actions';
 import { useMessageMenu } from '../messages/message-menu-open.svelte.js';
 import { hasMessageSelection, useMessageSelection } from '../messages/message-selection.svelte.js';
 import type { MessageActions } from '../messages/message-menu-items';
@@ -384,28 +381,13 @@ export class TimelineRow {
     }));
   };
 
-  #linkActions(
-    event: Event
-  ): Pick<MessageActions, 'linkDestination' | 'onCopyHref' | 'onShareHref'> {
+  #linkActions(event: Event): LinkActions {
     const target = event.target instanceof Element ? event.target : null;
     const link = target?.closest<HTMLAnchorElement>('a[href]')?.href;
     if (!link || !this.actionable) return {};
-    const concealed = target.closest('[data-mx-spoiler]:not([aria-pressed="false"])');
-    const matrix = concealed ? null : parseMatrixLink(link);
-    return {
-      linkDestination: matrix ? matrixLinkDestination(matrix) : undefined,
-      onCopyHref: () => {
-        void copyText(link)
-          .then(() => toasts.info(i18n.t('timeline.linkCopied')))
-          .catch(() => toasts.error(i18n.t('errors.copyFailed')));
-      },
-      onShareHref: sharesLinks()
-        ? () => {
-            void shareLink(link).catch((error: unknown) => {
-              console.debug('[sable timeline] share dismissed', error);
-            });
-          }
-        : undefined,
-    };
+    return linkActions(
+      link,
+      target.closest('[data-mx-spoiler]:not([aria-pressed="false"])') !== null
+    );
   }
 }

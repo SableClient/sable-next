@@ -18,6 +18,8 @@
   import { toasts } from '#lib/ui/toasts.svelte.js';
   import { LongPress, touchContextMenu } from '#lib/ui/long-press.svelte.js';
   import { opensFrom } from '#lib/features/room/messages/message-preview.js';
+  import { linkActions } from '#lib/features/room/messages/link-actions.js';
+  import { previewableLinks } from '#lib/features/room/media/link-preview.js';
   import { replyPreviewBody } from '#lib/features/room/messages/reply-preview.js';
   import {
     hasRoomMediaPreviews,
@@ -102,7 +104,9 @@
     };
     return thread.unread ? i18n.t('forum.threadUnread', values) : i18n.t('forum.thread', values);
   });
+  let links = $derived(thread.html ? previewableLinks(thread.html) : []);
   let actions = $derived({
+    ...(links.length === 1 ? linkActions(links[0]) : {}),
     roomId,
     onReact: onReact ? (key: string) => onReact(thread.eventId, key) : undefined,
     onOpenThread: () => onOpen(thread.eventId),
@@ -327,16 +331,16 @@
   }
 
   .forum-thread-title {
-    font-size: var(--font-size-subheading);
-    font-weight: var(--font-weight-500);
+    color: var(--surface-on-container);
+    font-size: var(--font-size-heading);
+    font-weight: var(--font-weight-600);
     -webkit-line-clamp: 2;
     line-clamp: 2;
     line-height: var(--line-height-heading);
   }
 
   .forum-thread-card.unread .forum-thread-title {
-    color: var(--surface-on-container);
-    font-weight: var(--font-weight-600);
+    font-weight: var(--font-weight-700);
   }
 
   .forum-thread-title :global(svg) {
