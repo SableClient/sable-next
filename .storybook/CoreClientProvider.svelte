@@ -66,6 +66,7 @@
     onProfileChanged: () => noop,
     subscribeEvents: () => noop,
     cachedUserProfile: noop,
+    profile: () => null,
     media: {
       fetchMedia: mockFetchMedia,
     },
