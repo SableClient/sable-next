@@ -10,6 +10,7 @@ import type { ScreenAudioListing } from './screen-audio-types';
 import type { DesktopWindowSettings, DesktopWindowState } from './window-decorations';
 import type { DesktopCallShortcut, DesktopCallShortcutEvent } from './call-shortcut-types';
 import type { NativeTimeFormat } from './time-format-types';
+import type { ShellMenuEntry } from './shell-action-types';
 
 export interface ElectronSettings {
   hardwareAcceleration: boolean;
@@ -39,6 +40,7 @@ export interface ElectronBridge {
   setBadge(count: number, overlay: string | null): Promise<void>;
   setTaskbarProgress(progress: number, mode: 'normal' | 'error'): void;
   keepDisplayAwake(on: boolean): void;
+  setShellMenu(entries: ShellMenuEntry[]): Promise<void>;
   requestAttention(): void;
   clearWebCaches(): Promise<void>;
   dataDir(): Promise<string | null>;

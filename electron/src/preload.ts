@@ -60,6 +60,8 @@ contextBridge.exposeInMainWorld('sableElectron', {
   keepDisplayAwake: (on: boolean) => {
     ipcRenderer.send('sable-keep-display-awake', on);
   },
+  setShellMenu: (entries: unknown) =>
+    ipcRenderer.invoke('sable-shell-menu', entries) as Promise<void>,
   requestAttention: () => {
     ipcRenderer.send('sable-request-attention');
   },

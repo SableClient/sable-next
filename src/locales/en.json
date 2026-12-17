@@ -129,6 +129,7 @@
     "switchAccount": "Switch account",
     "switchingAccount": "Switching…",
     "switchAccountFailed": "Could not switch accounts. Try again.",
+    "switchToAccount": "Switch to {{account}}",
     "notificationAccountMissing": "This notification is for an account that is no longer signed in.",
     "switch": "Switch",
     "manageAccounts": "Manage accounts",

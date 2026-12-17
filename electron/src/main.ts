@@ -42,6 +42,8 @@ import type {
 import { deepLinksIn, deepLinkSchemes } from './deep-links';
 import { DisplayAwake } from './display-awake';
 import { parseTaskbarProgress } from './progress';
+import { parseShellMenu } from './shell-menu';
+import { shellActionUrl, type ShellMenuEntry } from '../../src/lib/platform/shell-action-types';
 import { AuthLoopback } from './auth-loopback';
 import { CallShortcuts, validBindings } from './call-shortcuts';
 import { autostartAvailable, setLaunchAtLogin } from './autostart';
@@ -514,6 +516,40 @@ const displayAwake = new DisplayAwake(powerSaveBlocker);
 
 ipcMain.on('sable-keep-display-awake', (event, on: unknown) => {
   if (isAppFrame(event.senderFrame) && typeof on === 'boolean') displayAwake.set(on);
+});
+
+function applyShellMenu(entries: ShellMenuEntry[]): void {
+  const [scheme] = DEEP_LINK_SCHEMES;
+  if (!scheme) return;
+  if (process.platform === 'win32' && app.isPackaged) {
+    app.setUserTasks(
+      entries.map((entry) => ({
+        program: process.execPath,
+        arguments: shellActionUrl(scheme, entry),
+        iconPath: process.execPath,
+        iconIndex: 0,
+        title: entry.label,
+        description: entry.label,
+      }))
+    );
+  } else if (process.platform === 'darwin') {
+    app.dock?.setMenu(
+      Menu.buildFromTemplate(
+        entries.map((entry) => ({
+          label: entry.label,
+          click: () => {
+            deliverDeepLinks([shellActionUrl(scheme, entry)]);
+            showMainWindow();
+          },
+        }))
+      )
+    );
+  }
+}
+
+ipcMain.handle('sable-shell-menu', (event, value: unknown) => {
+  const entries = isAppFrame(event.senderFrame) ? parseShellMenu(value) : null;
+  if (entries) applyShellMenu(entries);
 });
 
 ipcMain.on('sable-request-attention', (event) => {

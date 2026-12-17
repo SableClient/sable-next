@@ -85,6 +85,8 @@
   import { isNativeMobile } from '#lib/platform/os.js';
   import { setUnreadBadge } from '#lib/platform/badge.js';
   import { holdDisplayAwake } from '#lib/platform/display-awake.js';
+  import { setShellMenu, watchShellActions } from '#lib/platform/shell-actions.js';
+  import type { ShellAction, ShellMenuEntry } from '#lib/platform/shell-action-types.js';
   import { keepStorage } from '#lib/platform/persistent-storage.js';
   import { electronBridge, type ScreenShareCandidate } from '#lib/platform/electron.js';
   import { type FaviconState, faviconState, setFavicon } from '#lib/ui/favicon.js';
@@ -401,6 +403,48 @@
   }
   const appLayout = new AppLayout();
   onNavigate((navigation) => tabTransition(navigation, !appLayout.current));
+
+  let accountSwitching = $state(false);
+  onMount(() => {
+    void runtimeConfig().then((config) => {
+      accountSwitching = !config.disableAccountSwitcher;
+    });
+  });
+
+  function runShellAction(action: ShellAction): void {
+    if (action.kind === 'search') {
+      paletteState.open = true;
+    } else if (action.kind === 'settings') {
+      if (appLayout.current) showSettingsOver(defaultSettingsSection());
+      else void goto(resolve('/(app)/settings'));
+    } else if (accountSwitching && action.accountId !== core.session?.account_id) {
+      core
+        .switchAccount(action.accountId)
+        .then(() => goto(resolve('/(app)/rooms')))
+        .catch((cause: unknown) => {
+          console.warn('[sable nav] switching account failed', cause);
+          toasts.error(i18n.t('nav.switchAccountFailed'));
+        });
+    }
+  }
+  onMount(() => watchShellActions(runShellAction));
+  $effect(() => {
+    const entries: ShellMenuEntry[] = [
+      { kind: 'settings', label: i18n.t('shortcuts.openSettings') },
+      { kind: 'search', label: i18n.t('shortcuts.paletteTitle') },
+    ];
+    if (accountSwitching) {
+      for (const account of core.accounts) {
+        if (account.account_id === core.session?.account_id || entries.length >= 8) continue;
+        entries.push({
+          kind: 'account',
+          accountId: account.account_id,
+          label: i18n.t('nav.switchToAccount', { account: account.user_id }),
+        });
+      }
+    }
+    setShellMenu(entries);
+  });
 
   let wasSignedIn = false;
 
