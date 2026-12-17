@@ -374,7 +374,7 @@ test('/shrug appends to what was typed, or stands alone', async () => {
   });
 });
 
-test('/join takes an address and its routing servers', async () => {
+test('/join hands the address and its routing servers over for a preview', async () => {
   const commands = fakeCommands();
 
   await expect(
@@ -382,11 +382,8 @@ test('/join takes an address and its routing servers', async () => {
       '/join https://link.sable.moe/#/%23room%3Aexample.org?via=other.org',
       context(commands)
     )
-  ).resolves.toEqual({ kind: 'done' });
-  expect(commands.joinRoom).toHaveBeenCalledWith({
-    address: '#room:example.org',
-    via: ['other.org'],
-  });
+  ).resolves.toEqual({ kind: 'join', address: '#room:example.org', via: ['other.org'] });
+  expect(commands.joinRoom).not.toHaveBeenCalled();
 });
 
 test('/join takes a link on the custom link host', async () => {
@@ -396,32 +393,13 @@ test('/join takes a link on the custom link host', async () => {
     preferences.matrixLinkSelector = 'sable';
     preferences.matrixLinkCustom = '';
   });
-  const commands = fakeCommands();
-
-  await expect(
-    runSlash('/join https://links.example.org/#/!abc:example.org?via=one.org', context(commands))
-  ).resolves.toEqual({ kind: 'done' });
-  expect(commands.joinRoom).toHaveBeenCalledWith({ address: '!abc:example.org', via: ['one.org'] });
-});
-
-test('/join hands a knock room over to the ask to join page', async () => {
-  const commands = fakeCommands();
-  commands.joinRoom.mockRejectedValue(new Error('forbidden'));
-  commands.previewRoom.mockResolvedValue({ join_rule: 'knock' } as RoomPreviewView);
 
   await expect(
     runSlash(
-      '/join https://link.sable.moe/#/%23room%3Aexample.org?via=other.org',
-      context(commands)
+      '/join https://links.example.org/#/!abc:example.org?via=one.org',
+      context(fakeCommands())
     )
-  ).resolves.toEqual({ kind: 'knock', address: '#room:example.org', via: ['other.org'] });
-});
-
-test('/join still fails when the room cannot be knocked on', async () => {
-  const commands = fakeCommands();
-  commands.joinRoom.mockRejectedValue(new Error('forbidden'));
-
-  await expect(runSlash('/join #room:example.org', context(commands))).rejects.toThrow('forbidden');
+  ).resolves.toEqual({ kind: 'join', address: '!abc:example.org', via: ['one.org'] });
 });
 
 test('/join rejects something that is not an address', async () => {

@@ -12,7 +12,6 @@ import { knockRoom, openDirectMessage } from '#lib/core/api/rooms.js';
 import type { E2eePolicy } from '#lib/deployment/e2ee-policy.js';
 import type { PersonaStore } from '#lib/personas/personas.svelte.js';
 import { setMemberLook } from '#lib/core/api/members.js';
-import { joinOrOfferKnock } from '#lib/rooms/join-or-knock.js';
 import { parseSlash } from '#lib/model/model.js';
 import { matrixLinkHost, parseMatrixLink } from '#lib/rooms/matrix-link.js';
 import { currentFix } from '#lib/platform/geolocation.js';
@@ -62,7 +61,7 @@ export type SlashOutcome =
       verbatim?: boolean;
     }
   | { kind: 'gifSearch'; query: string }
-  | { kind: 'knock'; address: string; via: string[] }
+  | { kind: 'join'; address: string; via: string[] }
   | { kind: 'done'; notice?: { key: string; values?: Record<string, string> } }
   | { kind: 'error'; key: string; values?: Record<string, string> };
 
@@ -359,9 +358,7 @@ async function run(
     case 'html':
       return message(plainTextFrom(invocation.html), 'text', invocation.html);
     case 'join':
-      return (await joinOrOfferKnock(rpc, invocation.address, invocation.via)).kind === 'knock'
-        ? { kind: 'knock', address: invocation.address, via: invocation.via }
-        : DONE;
+      return { kind: 'join', address: invocation.address, via: invocation.via };
     case 'knock':
       await knockRoom(rpc, invocation.address, invocation.via, invocation.reason ?? undefined);
       return DONE;

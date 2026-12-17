@@ -14,6 +14,8 @@ import { ScheduledOriginalKept } from '#lib/features/composer/send-failure.js';
 import { setPreference } from '#lib/settings/preferences.svelte.js';
 import { composerSchema } from '#lib/features/composer/editor/schema.js';
 import { SlashError } from '#lib/features/composer/slash-commands.js';
+import { parseJoinAddress } from '#lib/rooms/join-address.js';
+import { findOrJoinState } from '#lib/ui/find-or-join-state.svelte.js';
 import * as runtime from '#lib/config/runtime-config.js';
 
 import * as messagesApi from '#lib/core/api/messages.svelte.js';
@@ -404,6 +406,22 @@ test('a sent reply is not restored', async () => {
   await conversation.sendMessage(ROOM, 'sure');
 
   expect(setup(items, '@kris:example.org').conversation.context).toBeNull();
+});
+
+test('/join opens the room preview instead of joining', async () => {
+  const { conversation, sendMessage } = setup([], '@kris:example.org');
+
+  await conversation.sendMessage(
+    ROOM,
+    '/join https://link.sable.moe/#/!abc:example.org?via=one.org'
+  );
+
+  expect(findOrJoinState.open).toBe(true);
+  expect(parseJoinAddress(findOrJoinState.initial)).toEqual({
+    address: '!abc:example.org',
+    via: ['one.org'],
+  });
+  expect(sendMessage).not.toHaveBeenCalled();
 });
 
 test('muting the reply stops the mention', async () => {

@@ -9,7 +9,6 @@ import type {
   UrlPreviewView,
 } from '#src/generated/protocol';
 
-import { goto } from '$app/navigation';
 import { embedServiceUrl } from '#lib/config/embed-service.js';
 import { runtimeConfig } from '#lib/config/runtime-config.js';
 import { t } from '#lib/i18n.js';
@@ -38,7 +37,8 @@ import {
   type SedEdit,
 } from '#lib/features/composer/sed-edit.js';
 import { runSlash, SlashError } from '#lib/features/composer/slash-commands.js';
-import { knockPagePath } from '#lib/rooms/join-or-knock.js';
+import { matrixToUrl, toRoute } from '#lib/rooms/permalink.js';
+import { openFindOrJoin } from '#lib/ui/find-or-join-state.svelte.js';
 import {
   gifFilename,
   isAllowedGifMediaUrl,
@@ -308,10 +308,12 @@ export class Conversation {
       this.context = null;
       return outcome;
     }
-    if (outcome.kind === 'knock') {
+    if (outcome.kind === 'join') {
       this.context = null;
-      // eslint-disable-next-line svelte/no-navigation-without-resolve -- knockPagePath() resolves the route itself
-      void goto(knockPagePath(outcome.address, outcome.via));
+      const route = outcome.address.startsWith('!') ? toRoute(outcome.via) : null;
+      openFindOrJoin(
+        route ? matrixToUrl({ roomId: outcome.address, via: route }) : outcome.address
+      );
       return;
     }
 
