@@ -58,3 +58,25 @@ test('the matched letters are split out for highlighting', () => {
   ]);
   expect(fuzzyMatchParts('Sable', 'xyz')).toEqual([{ text: 'Sable', match: false }]);
 });
+
+test('a Cyrillic look-alike matches the plain Latin query', () => {
+  expect(match('pаypal', 'paypal')).toHaveLength(1);
+  expect(match('PАYPAL', 'paypal')).toHaveLength(1);
+});
+
+test('a Latin query matches fullwidth and mathematical alphanumerics', () => {
+  expect(match('ｓａｂｌｅ', 'sable')).toHaveLength(1);
+  expect(match('𝐬𝐚𝐛𝐥𝐞', 'sable')).toHaveLength(1);
+});
+
+test('a Greek look-alike matches the plain Latin query', () => {
+  expect(match('Νοte', 'note')).toHaveLength(1);
+});
+
+test('highlight ranges point into the original text after folding', () => {
+  expect(fuzzyMatchParts('x𝐬𝐚𝐛𝐥𝐞y', 'sab')).toEqual([
+    { text: 'x', match: false },
+    { text: '𝐬𝐚𝐛', match: true },
+    { text: '𝐥𝐞y', match: false },
+  ]);
+});

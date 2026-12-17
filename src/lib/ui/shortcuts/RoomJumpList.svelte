@@ -13,7 +13,7 @@
   import '#lib/ui/primitives/menu.css';
 
   import { fuzzyMatchParts } from './fuzzy.js';
-  import { filterRoomsByQuery, parentSpaceNames, parseJumpQuery } from './room-jump.js';
+  import { jumpSections, parentSpaceNames, parseJumpQuery } from './room-jump.js';
   import { scrollHint } from '#lib/ui/scroll-hint.js';
   import { keepInView } from '#lib/ui/keep-in-view.js';
   import '#lib/ui/primitives/dialog-body.css';
@@ -34,10 +34,24 @@
   let query = $state('');
   let activeIndex = $state(0);
   let parsed = $derived(parseJumpQuery(query));
-  let results = $derived(filterRoomsByQuery(roomList.rooms, query));
+  let entries = $derived(
+    jumpSections(roomList.rooms, query, (room) => roomList.badgeUnreadFor(room)).flatMap(
+      ({ heading, rooms }) =>
+        rooms.map((room, index) => ({ room, heading: index === 0 ? heading : null }))
+    )
+  );
   let parents = $derived(parentSpaceNames(roomList.rooms));
+  let results = $derived(entries.map(({ room }) => room));
   let active = $derived(Math.min(activeIndex, Math.max(0, results.length - 1)));
-  let heading = $derived(parsed.text === '' ? i18n.t('shortcuts.paletteRecents') : null);
+
+  function headingLabel(heading: 'unread' | 'recent' | 'matches'): string | null {
+    if (heading === 'unread') return i18n.t('shortcuts.paletteUnread');
+    if (heading === 'recent') return i18n.t('shortcuts.paletteRecents');
+    if (parsed.kind === 'space') return i18n.t('shortcuts.paletteScopeSpaces');
+    if (parsed.kind === 'direct') return i18n.t('shortcuts.paletteScopeDirect');
+    if (parsed.kind === 'room') return i18n.t('shortcuts.paletteScopeRooms');
+    return null;
+  }
   let fallback = $derived(
     onFindOrJoin !== undefined && results.length === 0 && query.trim() !== ''
   );
@@ -94,7 +108,6 @@
   {:else if results.length === 0}
     <EmptyState icon={MagnifyingGlassIcon} title={i18n.t('shortcuts.paletteEmpty')} compact />
   {:else}
-    {#if heading}<p class="heading">{heading}</p>{/if}
     <ul
       id={listboxId}
       role="listbox"
@@ -102,10 +115,12 @@
       {@attach keepInView(() => active)}
       {@attach scrollHint}
     >
-      {#each results as room, index (room.room_id)}
+      {#each entries as { room, heading }, index (room.room_id)}
         {@const name = room.display_name}
         {@const avatar = room.display_avatar_url}
         {@const parent = parents.get(room.room_id)}
+        {@const label = heading && headingLabel(heading)}
+        {#if label}<li role="presentation" class="heading">{label}</li>{/if}
         <li role="presentation">
           <button
             type="button"
@@ -206,6 +221,10 @@
     background: none;
     color: var(--primary-main);
     font-weight: var(--font-weight-bold);
+  }
+
+  .heading {
+    padding-block-start: var(--space-100);
   }
 
   .heading,

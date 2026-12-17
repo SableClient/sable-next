@@ -4,6 +4,7 @@ import { hasUnread, type RoomUnread } from '#lib/rooms/unread.js';
 import { fuzzyFilter } from './fuzzy.js';
 
 const MAX_RESULTS = 20;
+const MAX_UNREAD = 5;
 
 export type JumpKind = 'room' | 'space' | 'direct';
 
@@ -121,4 +122,32 @@ export function unreadRoomAtOffset(
     }
   }
   return null;
+}
+
+export interface JumpSection {
+  heading: 'unread' | 'recent' | 'matches';
+  rooms: RoomListItemView[];
+}
+
+export function jumpSections(
+  rooms: readonly RoomListItemView[],
+  query: string,
+  unreadFor: RoomUnread,
+  limit: number = MAX_RESULTS
+): JumpSection[] {
+  const { kind, text } = parseJumpQuery(query);
+
+  if (kind !== null || text !== '') {
+    return [{ heading: 'matches', rooms: filterRoomsByQuery(rooms, query, limit) }];
+  }
+
+  const all = filterRoomsByQuery(rooms, query, Infinity);
+  const unread = unreadRoomsByPriority(all, null, unreadFor).slice(0, MAX_UNREAD);
+  const shown = new Set(unread.map((room) => room.room_id));
+  const recent = all.filter((room) => !shown.has(room.room_id)).slice(0, limit - unread.length);
+
+  return [
+    { heading: 'unread', rooms: unread },
+    { heading: 'recent', rooms: recent },
+  ].filter((section): section is JumpSection => section.rooms.length > 0);
 }

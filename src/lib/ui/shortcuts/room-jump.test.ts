@@ -4,6 +4,7 @@ import type { RoomListItemView } from '#src/generated/protocol';
 
 import {
   filterRoomsByQuery,
+  jumpSections,
   parentSpaceNames,
   parseJumpQuery,
   unreadRoomAtOffset,
@@ -277,4 +278,37 @@ test('parentSpaceNames names a room after the first space that lists it', () => 
   ];
 
   expect(parentSpaceNames(rooms).get('!a:example.org')).toBe('Engineering');
+});
+
+test('parseJumpQuery reads each scope prefix and trims the text', () => {
+  expect(parseJumpQuery('# dev')).toEqual({ kind: 'room', text: 'dev' });
+  expect(parseJumpQuery(' *ops')).toEqual({ kind: 'space', text: 'ops' });
+  expect(parseJumpQuery('@alice ')).toEqual({ kind: 'direct', text: 'alice' });
+  expect(parseJumpQuery('dev')).toEqual({ kind: null, text: 'dev' });
+});
+
+test('jumpSections puts unread rooms ahead of recent ones for an empty query', () => {
+  const rooms = [
+    room({ room_id: '!a:example.org', name: 'Quiet' }),
+    room({ room_id: '!b:example.org', name: 'Busy' }),
+  ];
+  const unreadFor = (r: RoomListItemView) =>
+    roomUnread({ ...r, counts: { ...r.counts, unread: r.room_id === '!b:example.org' ? 3 : 0 } });
+
+  expect(
+    jumpSections(rooms, '', unreadFor).map(({ heading, rooms: list }) => [
+      heading,
+      list.map((r) => r.room_id),
+    ])
+  ).toEqual([
+    ['unread', ['!b:example.org']],
+    ['recent', ['!a:example.org']],
+  ]);
+});
+
+test('jumpSections returns a single matches section for a scoped or typed query', () => {
+  const rooms = [room({ room_id: '!a:example.org', name: 'Engineering' })];
+
+  expect(jumpSections(rooms, 'eng', roomUnread).map((s) => s.heading)).toEqual(['matches']);
+  expect(jumpSections(rooms, '#', roomUnread).map((s) => s.heading)).toEqual(['matches']);
 });
