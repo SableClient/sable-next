@@ -12,6 +12,7 @@
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import { paletteState } from '#lib/ui/shortcuts/palette-state.svelte.js';
+  import { raiseKeyboardForNextField } from '#lib/ui/keyboard-reset.js';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
   import UnreadBadge from '#lib/ui/primitives/UnreadBadge.svelte';
   import BellIcon from 'phosphor-svelte/lib/BellIcon';
@@ -109,7 +110,10 @@
       type="button"
       class="quick-tool {toolClass} nav-tab nav-tab-outlined selection-layer"
       aria-label={i18n.t('shortcuts.paletteTitle')}
-      onclick={() => (paletteState.open = true)}
+      onclick={() => {
+        raiseKeyboardForNextField();
+        paletteState.open = true;
+      }}
     >
       <span class="nav-tab-hit-area" aria-hidden="true"></span>
       <span class="tool-icon" aria-hidden="true"><ListMagnifyingGlassIcon /></span>
