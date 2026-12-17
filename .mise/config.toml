@@ -96,6 +96,11 @@ description = "Check the dependency policy with cargo-deny"
 run = "cargo-deny --config .cargo/deny.toml check"
 tools = { "aqua:EmbarkStudios/cargo-deny" = "0.22.3" }
 
+[tasks."check:advisories"]
+description = "Check the Rust lockfile against the RustSec advisory database"
+run = "cargo-deny --config .cargo/deny.toml check advisories"
+tools = { "aqua:EmbarkStudios/cargo-deny" = "0.22.3" }
+
 [tasks."check:android"]
 description = "Lint the app crate for Android, with the NDK from tauri:setup:android"
 run = """
