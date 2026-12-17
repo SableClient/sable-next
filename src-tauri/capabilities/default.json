@@ -5,6 +5,7 @@
   "windows": ["main"],
   "permissions": [
     "core:default",
+    "core:window:allow-set-progress-bar",
     "opener:allow-open-url",
     "deep-link:default",
     "os:allow-platform",

@@ -292,6 +292,7 @@ impl SignedIn {
         use matrix_sdk::send_queue::RoomSendQueueUpdate;
         use tokio::sync::broadcast::error::RecvError;
 
+        self.watch_upload_progress();
         let client = self.client();
         let queue = client.send_queue();
         let mut errors = queue.subscribe_errors();

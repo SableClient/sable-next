@@ -41,6 +41,7 @@ import type {
 
 import { deepLinksIn, deepLinkSchemes } from './deep-links';
 import { DisplayAwake } from './display-awake';
+import { parseTaskbarProgress } from './progress';
 import { AuthLoopback } from './auth-loopback';
 import { CallShortcuts, validBindings } from './call-shortcuts';
 import { autostartAvailable, setLaunchAtLogin } from './autostart';
@@ -504,6 +505,11 @@ ipcMain.handle('sable-badge', (event, count: unknown, overlay: unknown) => {
   }
 });
 
+ipcMain.on('sable-taskbar-progress', (event, progress: unknown, mode: unknown) => {
+  const value = isAppFrame(event.senderFrame) ? parseTaskbarProgress(progress, mode) : null;
+  if (value) windowOf(event)?.setProgressBar(value.progress, { mode: value.mode });
+});
+
 const displayAwake = new DisplayAwake(powerSaveBlocker);
 
 ipcMain.on('sable-keep-display-awake', (event, on: unknown) => {
@@ -735,6 +741,7 @@ function createWindow(): BrowserWindow {
     screenAudio.stop();
     callShortcuts.stop();
     displayAwake.set(false);
+    window.setProgressBar(-1);
   });
   window.webContents.on('render-process-gone', (_event, details) => {
     screenAudio.stop();

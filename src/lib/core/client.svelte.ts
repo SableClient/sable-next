@@ -5,6 +5,7 @@ import {
   type EncryptionStatusView,
   type SearchCoverageView,
   type TaskView,
+  type UploadsView,
   type AuthIntent,
   type LoginFlowsView,
   type LoginIdentifier,
@@ -224,6 +225,8 @@ export class CoreClient {
   /** Every device on this account, replaced whole on change. */
   deviceList = $state.raw<DeviceView[]>([]);
   tasks = $state.raw<TaskView[]>([]);
+  /** Media uploads in flight across every room, `null` until the first change. */
+  uploads = $state.raw<UploadsView | null>(null);
   /** The homeserver's OAuth metadata: `undefined` until known, `null` when it has no OAuth. */
   oauthMetadata = $state.raw<OAuthMetadataView | null | undefined>(undefined);
   qrGrantSupported = $state(false);
@@ -1139,6 +1142,7 @@ export class CoreClient {
     this.relationsCache.clear();
     this.sync = null;
     this.tasks = [];
+    this.uploads = null;
     this.crashed = null;
     this.unresponsive = false;
     this.encryption = null;
@@ -1509,6 +1513,9 @@ export class CoreClient {
       case 'tasks_changed':
         this.taskEvents += 1;
         this.tasks = event.tasks;
+        return;
+      case 'uploads_changed':
+        this.uploads = event.uploads;
         return;
       case 'oauth_metadata':
         this.oauthMetadata = event.metadata;

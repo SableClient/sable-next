@@ -384,6 +384,11 @@ pub enum CoreEvent {
         devices: Vec<DeviceView>,
     },
 
+    /// Every media upload in flight in this session, replaced whole on change.
+    UploadsChanged {
+        uploads: UploadsView,
+    },
+
     /// Every listed task of this session, replaced whole on change.
     TasksChanged {
         tasks: Vec<TaskView>,
@@ -3508,6 +3513,17 @@ pub struct OAuthMetadataView {
 pub struct HomeserverSoftwareView {
     pub name: Option<String>,
     pub version: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type))]
+pub struct UploadsView {
+    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
+    pub loaded: u64,
+    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
+    pub total: u64,
+    /// Set on the one update that follows an upload failing for good.
+    pub failed: bool,
 }
 
 /// A long operation listed for the user once it turned out slow.

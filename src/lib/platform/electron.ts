@@ -37,6 +37,7 @@ export interface ElectronBridge {
   setCallShortcuts(bindings: DesktopCallShortcut[]): Promise<void>;
   onCallShortcut(callback: (event: DesktopCallShortcutEvent) => void): () => void;
   setBadge(count: number, overlay: string | null): Promise<void>;
+  setTaskbarProgress(progress: number, mode: 'normal' | 'error'): void;
   keepDisplayAwake(on: boolean): void;
   requestAttention(): void;
   clearWebCaches(): Promise<void>;

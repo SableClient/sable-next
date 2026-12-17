@@ -54,6 +54,7 @@
   import { supporter } from '#lib/supporter/supporter.svelte.js';
   import { PresenceStore, providePresenceStore } from '#lib/rooms/presence.svelte.js';
   import { afterNavigate, goto, onNavigate } from '$app/navigation';
+  import { uploadProgress } from '#lib/platform/upload-progress.js';
   import { tabTransition } from '#lib/ui/tab-transition.js';
   import { afterOverlayPops } from '#lib/platform/overlay-back.svelte.js';
   import { resolve } from '$app/paths';
@@ -194,6 +195,9 @@
   provideThreadSidebar(threadSidebar);
   $effect(() => {
     roomList.setOptions(roomListOptions());
+  });
+  $effect(() => {
+    uploadProgress.report(core.uploads ?? { loaded: 0, total: 0, failed: false });
   });
   const spaceSidebar = new SpaceSidebar();
   provideSpaceSidebar(spaceSidebar);
