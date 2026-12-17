@@ -3266,3 +3266,37 @@ test.each([
     );
   });
 });
+
+test('unticking the matrix: link conversion sends the link as written, and the popup goes with the draft', async () => {
+  setPreference('richTextComposer', false);
+  const onSend = vi.fn(async () => {});
+  const link = 'https://link.sable.moe/#/#lobby:example.org';
+  draftText(`see ${link}`);
+  setup({ roomId: '!room:example.org', onSend });
+
+  const box = await screen.findByRole('checkbox', { name: 'Convert to matrix: link' });
+  expect(box).toBeChecked();
+  await press(box);
+  submit();
+  await vi.waitFor(() => {
+    expect(onSend).toHaveBeenCalledWith(
+      '!room:example.org',
+      `see ${link}`,
+      null,
+      expect.anything()
+    );
+  });
+
+  await vi.waitFor(() => {
+    expect(screen.queryByRole('checkbox', { name: 'Convert to matrix: link' })).toBeNull();
+  });
+});
+
+test('the matrix: link conversion popup is absent without a convertible link', async () => {
+  setPreference('richTextComposer', false);
+  draftText('see https://example.org');
+  setup({ roomId: '!room:example.org' });
+  await flushed();
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  expect(screen.queryByRole('checkbox', { name: 'Convert to matrix: link' })).toBeNull();
+});

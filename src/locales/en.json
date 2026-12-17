@@ -3820,6 +3820,7 @@
     "roomMentionConfirmDescription_one": "@room notifies {{count, number}} member.",
     "roomMentionConfirmDescription_other": "@room notifies {{count, number}} members.",
     "roomMentionConfirm": "Send and notify",
+    "convertMatrixLinks": "Convert to matrix: link",
     "replyingTo": "Replying to {{name}}",
     "editing": "Editing",
     "saveChanges": "Save changes",

@@ -445,16 +445,19 @@ pub(super) fn html(
     pills: &[ComposerPill],
     receiver_formats: impl Fn(&str) -> bool,
     link_host: Option<&str>,
+    convert_matrix_links: bool,
 ) -> String {
     let mut nodes = block_nodes(blocks, pills);
-    prefer_matrix_uris(&mut nodes, link_host);
-    each_text(&mut nodes, false, false, &mut |text, _, quoted| {
-        if quoted {
-            None
-        } else {
-            link_bare_matrix_uris(text, link_host)
-        }
-    });
+    if convert_matrix_links {
+        prefer_matrix_uris(&mut nodes, link_host);
+        each_text(&mut nodes, false, false, &mut |text, _, quoted| {
+            if quoted {
+                None
+            } else {
+                link_bare_matrix_uris(text, link_host)
+            }
+        });
+    }
     drop_redundant_link_markers(&mut nodes, link_host);
     each_text(&mut nodes, false, false, &mut |text, pre, _| {
         if pre || !text.contains("  ") {

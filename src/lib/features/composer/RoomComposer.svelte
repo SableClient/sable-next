@@ -53,6 +53,7 @@
   import BotCommandForm from './BotCommandForm.svelte';
   import ComposerAttachments from './ComposerAttachments.svelte';
   import ComposerAutocomplete from './ComposerAutocomplete.svelte';
+  import ComposerLinkConversion from './ComposerLinkConversion.svelte';
   import ComposerOffer, { type OfferChoice } from './ComposerOffer.svelte';
   import { OFFER_RULES } from './editor/offer-rules';
   import type { ComposerOffer as Offer } from './editor/offers';
@@ -341,6 +342,8 @@
   let deleteEditOpen = $state(false);
   let roomMentionConfirm = $state<number | null>(null);
   let roomMentionConfirmed = false;
+  let convertibleLinks = $state(false);
+  let convertMatrixLinks = $state(true);
   let fileInput = $state<HTMLInputElement | null>(null);
   let rowEl = $state<HTMLElement>();
   let beforeEl = $state<HTMLElement>();
@@ -906,8 +909,12 @@
     if (draftLinksTimeout) clearTimeout(draftLinksTimeout);
     draftLinksTimeout = setTimeout(() => {
       const doc = editor.doc();
-      const message = doc ? (richSend ? serializeComposer(doc) : serializePlain(doc)) : null;
+      const message = doc ? serializeDraft(doc, richSend, convertMatrixLinks) : null;
       draftLinks = message ? outgoingPreviewableLinks(message.formatted, message.body) : [];
+      convertibleLinks =
+        serializeDraft(doc, richSend, true).formatted !==
+        serializeDraft(doc, richSend, false).formatted;
+      if (!convertibleLinks) convertMatrixLinks = true;
     }, 300);
   }
 
@@ -965,7 +972,7 @@
     retry = failure.retryable ? { text: error, run } : null;
   }
 
-  function serializeDraft(doc: ProseMirrorNode | undefined, rich: boolean) {
+  function serializeDraft(doc: ProseMirrorNode | undefined, rich: boolean, convertLinks: boolean) {
     if (!doc) {
       return {
         body: '',
@@ -974,7 +981,7 @@
         imageSourcePacks: [],
       };
     }
-    return rich ? serializeComposer(doc) : serializePlain(doc);
+    return rich ? serializeComposer(doc, convertLinks) : serializePlain(doc, convertLinks);
   }
 
   async function send(): Promise<void> {
@@ -997,7 +1004,7 @@
     if (
       roomMentionAudience !== null &&
       !roomMentionConfirmed &&
-      serializeDraft(typed, richSend).mentions.room
+      serializeDraft(typed, richSend, convertMatrixLinks).mentions.room
     ) {
       roomMentionConfirm = roomMentionAudience;
       return;
@@ -1011,6 +1018,7 @@
         : null;
     const doc = untouched ? typed : editor.linkStandingOffers();
     const rich = richSend;
+    const convertLinks = convertMatrixLinks;
     const attachmentsCancelEdit = context?.kind === 'edit' && staged.length > 0;
     const sentEdit = context?.kind === 'edit' && !attachmentsCancelEdit ? context.eventId : null;
     const captionEdit = editingCaption && !attachmentsCancelEdit;
@@ -1024,6 +1032,8 @@
     error = null;
     editor.clear();
     draftLinks = [];
+    convertibleLinks = false;
+    convertMatrixLinks = true;
     expanded = false;
     sourceMode = editor.leaveSource();
     staged = [];
@@ -1031,7 +1041,7 @@
 
     try {
       await queue.enqueue(async () => {
-        const serialized = serializeDraft(doc, rich);
+        const serialized = serializeDraft(doc, rich, convertLinks);
         const message = attachmentsCancelEdit
           ? { ...serialized, body: '', formatted: null, mentions: { user_ids: [], room: false } }
           : untouched
@@ -1112,7 +1122,7 @@
     if (!onSchedule || !hasContent || readOnly) return;
 
     const doc = editor.doc();
-    const message = serializeDraft(doc, richSend);
+    const message = serializeDraft(doc, richSend, convertMatrixLinks);
     if (message.body === '' && staged.length === 0) return;
     if (dueTs <= Date.now()) return;
 
@@ -1866,6 +1876,8 @@
             active={offerIndex}
             onChoose={chooseOffer}
           />
+        {:else if convertibleLinks}
+          <ComposerLinkConversion bind:checked={convertMatrixLinks} />
         {/if}
         <div class="composer-measurer" bind:this={measurerEl} aria-hidden="true"></div>
         <p class="screen-reader-only" id={hintId}>{keyboardHint}</p>

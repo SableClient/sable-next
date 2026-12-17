@@ -140,7 +140,7 @@ fn typed_markdown_renders_as_the_composer_did() {
         ("> quote", Some("<blockquote><p>quote</p></blockquote>")),
     ];
     for &(markdown, formatted) in cases {
-        let content = markdown_to_content(markdown, &[], None);
+        let content = markdown_to_content(markdown, &[], None, true);
         assert_eq!(content.body, markdown);
         assert_eq!(content.formatted_body.as_deref(), formatted, "{markdown}");
     }
@@ -163,7 +163,7 @@ fn formatting_inside_a_spoiler_keeps_one_span_and_preview_placeholder() {
         ),
     ] {
         let source = format!("||this is a {markdown} spoiler||");
-        let content = markdown_to_content(&source, &[], None);
+        let content = markdown_to_content(&source, &[], None, true);
         assert_eq!(
             content.formatted_body,
             Some(format!(
@@ -177,13 +177,13 @@ fn formatting_inside_a_spoiler_keeps_one_span_and_preview_placeholder() {
 
 #[test]
 fn a_spoiler_is_hidden_from_the_plain_body_and_other_text_kept() {
-    let content = markdown_to_content("the ||butler **did**|| it", &[], None);
+    let content = markdown_to_content("the ||butler **did**|| it", &[], None, true);
     assert_eq!(content.body, "the [Spoiler] it");
     assert_eq!(
         content.formatted_body.as_deref(),
         Some("the <span data-mx-spoiler=\"\">butler <strong>did</strong></span> it")
     );
-    let plain = markdown_to_content("no **secret** here", &[], None);
+    let plain = markdown_to_content("no **secret** here", &[], None, true);
     assert_eq!(plain.body, "no **secret** here");
 }
 
@@ -209,7 +209,7 @@ fn a_spoiler_runs_across_paragraphs() {
             format!("<blockquote>{}{}</blockquote>", p(&s("one")), p(&s("two"))),
         ),
     ] {
-        let content = markdown_to_content(markdown, &[], None);
+        let content = markdown_to_content(markdown, &[], None, true);
         assert_eq!(content.formatted_body, Some(formatted), "{markdown}");
         assert!(
             !content.body.contains("one"),
@@ -223,7 +223,7 @@ fn a_spoiler_runs_across_paragraphs() {
         "||one\n\ntwo ||",
         "||one\n\n# two||",
     ] {
-        let html = markdown_to_content(markdown, &[], None)
+        let html = markdown_to_content(markdown, &[], None, true)
             .formatted_body
             .unwrap_or_default();
         assert!(!html.contains("data-mx-spoiler"), "{markdown}: {html}");
@@ -233,7 +233,7 @@ fn a_spoiler_runs_across_paragraphs() {
 #[test]
 fn a_table_can_end_a_paragraph() {
     for markdown in ["a | b\n|-|-|", "a | b\\\n|-|-|", "text\n| a |\n|---|"] {
-        let html = markdown_to_content(markdown, &[], None)
+        let html = markdown_to_content(markdown, &[], None, true)
             .formatted_body
             .unwrap_or_default();
         assert!(html.contains("<table>"), "{markdown}: {html}");
@@ -246,7 +246,7 @@ fn a_table_inside_a_quote_or_list_stays_a_table() {
         "> | a |\n> | - |\n> | b |",
         "* * x\n\n    | a |\n    | - |\n    | b |",
     ] {
-        let html = markdown_to_content(markdown, &[], None).formatted_body;
+        let html = markdown_to_content(markdown, &[], None, true).formatted_body;
         assert!(html.unwrap_or_default().contains("<table>"), "{markdown}");
     }
 }
@@ -254,13 +254,13 @@ fn a_table_inside_a_quote_or_list_stays_a_table() {
 #[test]
 fn an_escaped_ampersand_in_a_title_keeps_its_entity() {
     assert_eq!(
-        markdown_to_content("![a](mxc://a.b/c \"\\&amp; \\\\\")", &[], None)
+        markdown_to_content("![a](mxc://a.b/c \"\\&amp; \\\\\")", &[], None, true)
             .formatted_body
             .as_deref(),
         Some("<img src=\"mxc://a.b/c\" alt=\"a\" title=\"&amp;amp; \\\">")
     );
     assert_eq!(
-        markdown_to_content("[a](javascript:\\&amp;)", &[], None).body,
+        markdown_to_content("[a](javascript:\\&amp;)", &[], None, true).body,
         "[a](javascript:\\&amp;)"
     );
 }
@@ -268,13 +268,13 @@ fn an_escaped_ampersand_in_a_title_keeps_its_entity() {
 #[test]
 fn a_backslash_before_a_pipe_stays_in_its_cell() {
     assert_eq!(
-        markdown_to_content("| `\\\\|!` |\n| - |", &[], None)
+        markdown_to_content("| `\\\\|!` |\n| - |", &[], None, true)
             .formatted_body
             .as_deref(),
         Some("<table><tbody><tr><th><code>\\|!</code></th></tr></tbody></table>")
     );
     assert_eq!(
-        markdown_to_content("`a\\\\|b` c", &[], None)
+        markdown_to_content("`a\\\\|b` c", &[], None, true)
             .formatted_body
             .as_deref(),
         Some("<code>a\\\\|b</code> c")
@@ -287,6 +287,7 @@ fn a_title_that_is_a_backslash_ends_at_its_quote() {
         "![a](mxc://a.b/c \"\\\\\") ![b](mxc://a.b/d \"e\")",
         &[],
         None,
+        true,
     )
     .formatted_body
     .unwrap_or_default();
@@ -299,13 +300,13 @@ fn a_title_that_is_a_backslash_ends_at_its_quote() {
 #[test]
 fn a_list_marker_alone_is_an_empty_item() {
     assert_eq!(
-        markdown_to_content("1.", &[], None)
+        markdown_to_content("1.", &[], None, true)
             .formatted_body
             .as_deref(),
         Some("<ol><li></li></ol>")
     );
     assert_eq!(
-        markdown_to_content("-", &[], None)
+        markdown_to_content("-", &[], None, true)
             .formatted_body
             .as_deref(),
         Some("<ul><li></li></ul>")
@@ -315,12 +316,12 @@ fn a_list_marker_alone_is_an_empty_item() {
 #[test]
 fn an_entity_inside_a_spoiler_keeps_the_spoiler() {
     assert_eq!(
-        markdown_to_content("||a &amp; b||", &[], None)
+        markdown_to_content("||a &amp; b||", &[], None, true)
             .formatted_body
             .as_deref(),
         Some("<span data-mx-spoiler=\"\">a &amp; b</span>")
     );
-    let written = markdown_to_content("&#124;&#124;a&#124;&#124;", &[], None).formatted_body;
+    let written = markdown_to_content("&#124;&#124;a&#124;&#124;", &[], None, true).formatted_body;
     assert!(!written.unwrap_or_default().contains("data-mx-spoiler"));
 }
 
@@ -331,7 +332,7 @@ fn a_tilde_run_opens_a_fence_whatever_follows() {
         "* ~~~\n\n  x",
         "> > * ]\n> >   ~~~) a~~",
     ] {
-        let html = markdown_to_content(markdown, &[], None)
+        let html = markdown_to_content(markdown, &[], None, true)
             .formatted_body
             .unwrap_or_default();
         assert!(html.contains("<pre>"), "{markdown}: {html}");
@@ -345,7 +346,7 @@ fn an_emote_pill_is_an_image() {
         url: "mxc://example.org/wave".to_owned(),
         body: None,
     }];
-    let content = markdown_to_content("**hey** \u{fffc}", &pills, None);
+    let content = markdown_to_content("**hey** \u{fffc}", &pills, None, true);
     assert_eq!(content.body, "**hey** :wave:");
     assert_eq!(
         content.formatted_body.as_deref(),
@@ -363,7 +364,7 @@ fn an_emote_keeps_italics_in_html_and_the_editor_doc() {
         body: None,
     }];
     for source in ["*\u{fffc}*", "_\u{fffc}_", "***\u{fffc}***"] {
-        let content = markdown_to_content(source, &pills, None);
+        let content = markdown_to_content(source, &pills, None, true);
         assert_eq!(
             content.formatted_body.as_deref(),
             Some(
@@ -383,13 +384,13 @@ fn an_emote_keeps_italics_in_html_and_the_editor_doc() {
 #[test]
 fn a_mention_in_code_is_text_and_does_not_notify() {
     let pills = [mention("@a:b")];
-    let content = markdown_to_content("`\u{fffc}` x", &pills, None);
+    let content = markdown_to_content("`\u{fffc}` x", &pills, None, true);
     assert_eq!(
         content.formatted_body.as_deref(),
         Some("<code>@a:b</code> x")
     );
     assert_eq!(content.mentions.user_ids, Vec::<String>::new());
-    let content = markdown_to_content("```\n\u{fffc}\n```", &pills, None);
+    let content = markdown_to_content("```\n\u{fffc}\n```", &pills, None, true);
     assert_eq!(content.mentions.user_ids, Vec::<String>::new());
 }
 
@@ -400,7 +401,7 @@ fn an_image_pill_is_an_image_in_the_text() {
         alt: "cat".to_owned(),
         title: String::new(),
     }];
-    let content = markdown_to_content("see \u{fffc}", &pills, None);
+    let content = markdown_to_content("see \u{fffc}", &pills, None, true);
     assert_eq!(content.body, "see cat");
     assert_eq!(
         content.formatted_body.as_deref(),
@@ -410,12 +411,17 @@ fn an_image_pill_is_an_image_in_the_text() {
 
 #[test]
 fn a_placeholder_without_a_pill_stays_text_in_both_bodies() {
-    let plain = markdown_to_content("a\u{fffc}b", &[], None);
+    let plain = markdown_to_content("a\u{fffc}b", &[], None, true);
     assert_eq!(
         (plain.body.as_str(), plain.formatted_body),
         ("a\u{fffc}b", None)
     );
-    let marked = markdown_to_content("**a**\u{fffc}`\u{fffc}`\n```\n\u{fffc}\n```", &[], None);
+    let marked = markdown_to_content(
+        "**a**\u{fffc}`\u{fffc}`\n```\n\u{fffc}\n```",
+        &[],
+        None,
+        true,
+    );
     assert_eq!(
         marked.formatted_body.as_deref(),
         Some(
@@ -427,19 +433,19 @@ fn a_placeholder_without_a_pill_stays_text_in_both_bodies() {
 #[test]
 fn math_is_data_mx_maths() {
     assert_eq!(
-        markdown_to_content("so $x^2$ holds", &[], None)
+        markdown_to_content("so $x^2$ holds", &[], None, true)
             .formatted_body
             .as_deref(),
         Some("so <span data-mx-maths=\"x^2\"><code>x^2</code></span> holds")
     );
     assert_eq!(
-        markdown_to_content("$$\\int f\n$$", &[], None)
+        markdown_to_content("$$\\int f\n$$", &[], None, true)
             .formatted_body
             .as_deref(),
         Some("<div data-mx-maths=\"\\int f\"><code>\\int f</code></div>")
     );
     assert_eq!(
-        markdown_to_content("costs $5 and $6", &[], None).formatted_body,
+        markdown_to_content("costs $5 and $6", &[], None, true).formatted_body,
         None
     );
 }
@@ -448,7 +454,7 @@ fn math_is_data_mx_maths() {
 fn prices_code_and_escapes_are_not_math() {
     for text in ["costs $5 and $6", "`$x$`", "\\$x$", "$ x$", "$x $", "$$x"] {
         assert!(
-            !markdown_to_content(text, &[], None)
+            !markdown_to_content(text, &[], None, true)
                 .formatted_body
                 .is_some_and(|html| html.contains("data-mx-maths")),
             "{text}"
@@ -462,7 +468,8 @@ fn a_link_wraps_its_coloured_letters_once() {
         markdown_to_content(
             "[$[fg.color=f00 a]$[fg.color=0f0 b]c](https://example.org)",
             &[],
-            None
+            None,
+            true,
         )
         .formatted_body
         .as_deref(),
@@ -474,7 +481,7 @@ fn a_link_wraps_its_coloured_letters_once() {
 
 #[test]
 fn a_function_and_math_share_a_message() {
-    let content = markdown_to_content("$[fg.color=f00 a]$[bg.color=000 b] $x$", &[], None);
+    let content = markdown_to_content("$[fg.color=f00 a]$[bg.color=000 b] $x$", &[], None, true);
     assert_eq!(
         content.formatted_body.as_deref(),
         Some(
@@ -487,7 +494,7 @@ fn a_function_and_math_share_a_message() {
 #[test]
 fn math_in_backticks_is_read() {
     for (markdown, latex) in [("$`a\\`$", "a\\"), ("$`x`$5", "x"), ("$`a~b`$", "a~b")] {
-        let html = markdown_to_content(markdown, &[], None)
+        let html = markdown_to_content(markdown, &[], None, true)
             .formatted_body
             .unwrap_or_default();
         assert!(
@@ -495,14 +502,14 @@ fn math_in_backticks_is_read() {
             "{markdown}: {html}"
         );
     }
-    let cell = markdown_to_content("| $a\\|b$ |\n| - |", &[], None).formatted_body;
+    let cell = markdown_to_content("| $a\\|b$ |\n| - |", &[], None, true).formatted_body;
     assert!(cell.unwrap_or_default().contains("data-mx-maths=\"a|b\""));
 }
 
 #[test]
 fn math_holds_any_character() {
     assert_eq!(
-        markdown_to_content("so $😀 + \u{1d7d8}$ holds", &[], None)
+        markdown_to_content("so $😀 + \u{1d7d8}$ holds", &[], None, true)
             .formatted_body
             .as_deref(),
         Some("so <span data-mx-maths=\"😀 + \u{1d7d8}\"><code>😀 + \u{1d7d8}</code></span> holds")
@@ -512,7 +519,7 @@ fn math_holds_any_character() {
 #[test]
 fn typed_private_use_characters_are_never_markers() {
     let typed = "a\u{E000}b\u{E001}c\u{E002}d $x$ e\u{E000}1;\u{E002}";
-    let content = markdown_to_content(typed, &[], None);
+    let content = markdown_to_content(typed, &[], None, true);
     assert_eq!(content.body, typed);
     assert_eq!(
         content.formatted_body.as_deref(),
@@ -521,7 +528,7 @@ fn typed_private_use_characters_are_never_markers() {
         )
     );
     assert_eq!(
-        markdown_to_content("\u{E000}", &[], None).formatted_body,
+        markdown_to_content("\u{E000}", &[], None, true).formatted_body,
         None
     );
 }
@@ -531,8 +538,14 @@ fn unclosed_math_and_code_runs_are_read_in_linear_time() {
     let runs: String = (1..280).map(|run| "`".repeat(run) + " ").collect();
     let lines = format!("$$\n{}", "x\n".repeat(200_000));
     let started = std::time::Instant::now();
-    assert_eq!(markdown_to_content(&runs, &[], None).body, runs.trim());
-    assert_eq!(markdown_to_content(&lines, &[], None).body, lines.trim());
+    assert_eq!(
+        markdown_to_content(&runs, &[], None, true).body,
+        runs.trim()
+    );
+    assert_eq!(
+        markdown_to_content(&lines, &[], None, true).body,
+        lines.trim()
+    );
     assert!(started.elapsed() < std::time::Duration::from_secs(5));
 }
 
@@ -561,14 +574,14 @@ fn a_bare_address_keeps_its_underscores_and_asterisks() {
         "HTTPS://example.org/a_b_c",
         "été https://example.org/a_b_c",
     ] {
-        let content = markdown_to_content(typed, &[], None);
+        let content = markdown_to_content(typed, &[], None, true);
         assert_eq!(content.body, typed);
         let html = content.formatted_body.unwrap_or_default();
         assert!(!html.contains("<em>"), "{html}");
         assert!(!html.contains('\\'), "{html}");
     }
     assert_eq!(
-        markdown_to_content("`https://example.org/a_b_c`", &[], None).formatted_body,
+        markdown_to_content("`https://example.org/a_b_c`", &[], None, true).formatted_body,
         Some("<code>https://example.org/a_b_c</code>".to_owned())
     );
 }
@@ -580,6 +593,7 @@ fn a_labelled_link_on_the_picked_link_host_is_marked_as_a_link() {
             "[Alice](https://links.example.org/#/@alice:example.org)",
             &[],
             link_host,
+            true,
         )
         .formatted_body
         .unwrap_or_default()
@@ -591,7 +605,7 @@ fn a_labelled_link_on_the_picked_link_host_is_marked_as_a_link() {
 #[test]
 fn matrix_links_are_sent_as_matrix_uris() {
     let html = |typed| {
-        markdown_to_content(typed, &[], Some("links.example.org"))
+        markdown_to_content(typed, &[], Some("links.example.org"), true)
             .formatted_body
             .unwrap_or_default()
     };
@@ -603,7 +617,12 @@ fn matrix_links_are_sent_as_matrix_uris() {
         html("[Alice](https://links.example.org/#/@alice:example.org)")
             .contains(r#"href="matrix:u/alice:example.org""#)
     );
-    let bare = markdown_to_content("see https://link.sable.moe/#/#lobby:example.org", &[], None);
+    let bare = markdown_to_content(
+        "see https://link.sable.moe/#/#lobby:example.org",
+        &[],
+        None,
+        true,
+    );
     assert_eq!(bare.body, "see https://link.sable.moe/#/#lobby:example.org");
     assert_eq!(
         bare.formatted_body.as_deref(),
@@ -618,6 +637,34 @@ fn matrix_links_are_sent_as_matrix_uris() {
 }
 
 #[test]
+fn matrix_links_are_left_as_written_when_conversion_is_off() {
+    let typed =
+        "[room](https://matrix.to/#/#room:example.org) https://link.sable.moe/#/#lobby:example.org";
+    let kept = markdown_to_content(typed, &[], None, false);
+    let converted = markdown_to_content(typed, &[], None, true);
+    let html = kept.formatted_body.unwrap_or_default();
+    assert!(!html.contains("matrix:"), "{html}");
+    assert!(html.contains(r#"href="https://matrix.to/#/#room:example.org""#));
+    assert!(
+        converted
+            .formatted_body
+            .unwrap_or_default()
+            .contains("matrix:r/room:example.org")
+    );
+
+    let bare = "see https://link.sable.moe/#/#lobby:example.org";
+    assert_eq!(
+        markdown_to_content(bare, &[], None, false).formatted_body,
+        None
+    );
+    assert!(
+        markdown_to_content(bare, &[], None, true)
+            .formatted_body
+            .is_some()
+    );
+}
+
+#[test]
 fn receivers_format_emphasis_only() {
     assert!(receiver_formats("*a*"));
     assert!(!receiver_formats("a * b"));
@@ -629,7 +676,7 @@ fn matches_the_composer_on_the_shared_corpus() {
         serde_json::from_str(include_str!("../fixtures/markdown.json")).expect("the corpus");
     let mut failures = Vec::new();
     for case in &cases {
-        let content = markdown_to_content(&case.markdown, &case.pills, None);
+        let content = markdown_to_content(&case.markdown, &case.pills, None, true);
         let expected = ComposerContent {
             body: case.body.clone(),
             formatted_body: case.formatted_body.clone(),

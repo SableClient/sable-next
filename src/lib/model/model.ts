@@ -643,10 +643,11 @@ export function reactionKey(content: unknown): string | null {
 export function markdownToContent(
   markdown: string,
   pills: readonly ComposerPill[],
-  linkHost: string
+  linkHost: string,
+  convertMatrixLinks = true
 ): ComposerContent {
   return JSON.parse(
-    wasm.markdownToContent(markdown, JSON.stringify(pills), linkHost)
+    wasm.markdownToContent(markdown, JSON.stringify(pills), linkHost, convertMatrixLinks)
   ) as ComposerContent;
 }
 

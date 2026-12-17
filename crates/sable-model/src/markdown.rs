@@ -394,6 +394,7 @@ pub fn markdown_to_content(
     markdown: &str,
     pills: &[ComposerPill],
     link_host: Option<&str>,
+    convert_matrix_links: bool,
 ) -> ComposerContent {
     let typed = line_feeds(markdown);
     let body =
@@ -413,8 +414,16 @@ pub fn markdown_to_content(
 
     let plain = plain_text(&linked).is_some_and(|text| text == body)
         && !receiver_formats(&body)
-        && !html::has_bare_matrix_link(&body, link_host);
-    let formatted_body = (!plain).then(|| html::html(&linked, pills, receiver_formats, link_host));
+        && !(convert_matrix_links && html::has_bare_matrix_link(&body, link_host));
+    let formatted_body = (!plain).then(|| {
+        html::html(
+            &linked,
+            pills,
+            receiver_formats,
+            link_host,
+            convert_matrix_links,
+        )
+    });
     let body = match formatted_body.as_deref() {
         Some(formatted) if formatted.contains("data-mx-spoiler") => {
             crate::html::preview_body(&body, Some(formatted))
@@ -442,6 +451,7 @@ pub fn topic_to_html(topic: &str) -> String {
         &[],
         receiver_formats,
         None,
+        true,
     )
 }
 

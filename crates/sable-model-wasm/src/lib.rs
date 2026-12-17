@@ -284,11 +284,13 @@ pub fn markdown_to_content(
     markdown: &str,
     pills: &str,
     link_host: Option<String>,
+    convert_matrix_links: bool,
 ) -> Result<String, JsError> {
     json(&markdown::markdown_to_content(
         markdown,
         &decode::<Vec<ComposerPill>>(pills)?,
         link_host.as_deref(),
+        convert_matrix_links,
     ))
 }
 

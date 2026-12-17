@@ -64,6 +64,17 @@ test('a bare link to one event is sent as its matrix: URI and not marked explici
   );
 });
 
+test('matrix links are sent as written when conversion is off', () => {
+  const href = 'https://link.sable.moe/#/!room:example.org/$event';
+  const written = `<a href="${href}">${href}</a>`;
+
+  expect(serializeComposer(parseMatrixHtml(`<a href="${href}">${href}</a>`), false).formatted).toBe(
+    written
+  );
+  expect(serializePlain(textDoc(`see ${href}`), false).formatted).toBeNull();
+  expect(serializePlain(textDoc(`see ${href}`)).formatted).toContain('matrix:roomid/');
+});
+
 test('a code block containing backticks keeps a valid body fence', () => {
   const source = docOf(
     para(composerSchema.text('code')),
