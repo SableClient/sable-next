@@ -651,8 +651,9 @@ describe('Android enter', () => {
   });
 });
 
-describe('iOS keyboard context', () => {
+describe('mobile keyboard context', () => {
   const iosUserAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)';
+  const androidUserAgent = 'Mozilla/5.0 (Linux; Android 14; Pixel 8)';
   let frames: FrameRequestCallback[] = [];
 
   beforeEach(() => {
@@ -675,21 +676,24 @@ describe('iOS keyboard context', () => {
     return element;
   }
 
-  test('clearing a focused composer hands focus to another element for a frame', () => {
-    setUserAgent(iosUserAgent);
-    const editor = open();
-    editor.setText('hello');
-    editor.focus();
+  test.each([iosUserAgent, androidUserAgent])(
+    'clearing a focused composer hands focus to another element for a frame on %s',
+    (userAgent) => {
+      setUserAgent(userAgent);
+      const editor = open();
+      editor.setText('hello');
+      editor.focus();
 
-    editor.clear();
-    expect(document.activeElement).toBe(proxy());
+      editor.clear();
+      expect(document.activeElement).toBe(proxy());
 
-    nextFrame();
-    expect(document.activeElement).toBe(proxy());
+      nextFrame();
+      expect(document.activeElement).toBe(proxy());
 
-    nextFrame();
-    expect(document.activeElement).toBe(surface());
-  });
+      nextFrame();
+      expect(document.activeElement).toBe(surface());
+    }
+  );
 
   test('keeps what was typed while focus was away', () => {
     setUserAgent(iosUserAgent);
@@ -706,7 +710,7 @@ describe('iOS keyboard context', () => {
     expect(proxy().value).toBe('');
   });
 
-  test('leaves focus alone off iOS', () => {
+  test('leaves focus alone on desktop', () => {
     setUserAgent(defaultUserAgent);
     const editor = open();
     editor.setText('hello');

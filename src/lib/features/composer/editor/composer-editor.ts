@@ -1110,7 +1110,7 @@ export class ComposerEditor {
     }
     const stopTrace = traceComposerInput(view.dom);
 
-    if (hasIosKeyboardContextQuirk()) {
+    if (hasIosKeyboardContextQuirk() || hasAndroidCompositionQuirk()) {
       const proxy = document.createElement('textarea');
       proxy.className = 'keyboard-reset';
       proxy.tabIndex = -1;
