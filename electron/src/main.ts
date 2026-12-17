@@ -9,6 +9,7 @@ import {
   nativeImage,
   protocol,
   powerMonitor,
+  powerSaveBlocker,
   screen,
   session,
   shell,
@@ -39,6 +40,7 @@ import type {
 } from '../../src/lib/platform/file-dialog-types';
 
 import { deepLinksIn, deepLinkSchemes } from './deep-links';
+import { DisplayAwake } from './display-awake';
 import { AuthLoopback } from './auth-loopback';
 import { CallShortcuts, validBindings } from './call-shortcuts';
 import { autostartAvailable, setLaunchAtLogin } from './autostart';
@@ -502,6 +504,12 @@ ipcMain.handle('sable-badge', (event, count: unknown, overlay: unknown) => {
   }
 });
 
+const displayAwake = new DisplayAwake(powerSaveBlocker);
+
+ipcMain.on('sable-keep-display-awake', (event, on: unknown) => {
+  if (isAppFrame(event.senderFrame) && typeof on === 'boolean') displayAwake.set(on);
+});
+
 ipcMain.on('sable-request-attention', (event) => {
   const window = windowOf(event);
   if (window && !window.isFocused()) window.flashFrame(true);
@@ -726,10 +734,12 @@ function createWindow(): BrowserWindow {
     cancelPicks();
     screenAudio.stop();
     callShortcuts.stop();
+    displayAwake.set(false);
   });
   window.webContents.on('render-process-gone', (_event, details) => {
     screenAudio.stop();
     callShortcuts.stop();
+    displayAwake.set(false);
     if (details.reason === 'clean-exit' || quitting) return;
     const now = Date.now();
     if (now - lastCrashReload < CRASH_RELOAD_INTERVAL_MS) return;
@@ -969,6 +979,7 @@ if (!app.requestSingleInstanceLock()) {
     quitting = true;
     callShortcuts.stop();
     screenAudio.stop();
+    displayAwake.set(false);
     if (mainWindow && !mainWindow.isDestroyed()) rememberWindowState(mainWindow);
     persistWindowState();
     desktopTray.destroy();

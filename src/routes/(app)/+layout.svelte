@@ -83,6 +83,7 @@
   import { watchNetworkConditions } from '#lib/platform/network-conditions.js';
   import { isNativeMobile } from '#lib/platform/os.js';
   import { setUnreadBadge } from '#lib/platform/badge.js';
+  import { holdDisplayAwake } from '#lib/platform/display-awake.js';
   import { keepStorage } from '#lib/platform/persistent-storage.js';
   import { electronBridge, type ScreenShareCandidate } from '#lib/platform/electron.js';
   import { type FaviconState, faviconState, setFavicon } from '#lib/ui/favicon.js';
@@ -221,7 +222,11 @@
   $effect(() => {
     if (!callSession.active) return;
     setKeepScreenOn(true);
-    return () => setKeepScreenOn(false);
+    const releaseDisplay = holdDisplayAwake();
+    return () => {
+      setKeepScreenOn(false);
+      releaseDisplay();
+    };
   });
   $effect(() => {
     void callSession.setPictureInPicture(callSession.pictureInPicture);
