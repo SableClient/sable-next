@@ -32,6 +32,7 @@
   import { formatFullTimestamp, formatMessageTimestamp, formatTime } from '#lib/ui/date-time.js';
 
   import { MessageLinkPreviews } from './message-link-previews.svelte';
+  import { messageSummary } from './message-summary.js';
   import { MessageSender } from './message-sender.svelte';
   import { MessageTransfer } from './message-transfer.svelte';
   import { TimelineRow, type TimelineItemProps } from './timeline-row.svelte';
@@ -120,6 +121,19 @@
   let replySender = $derived(item.in_reply_to?.sender ?? replyTarget?.sender ?? null);
   let shieldShown = $derived(
     item.shield !== null && (item.shield.critical || !preferences.hideMessageShields)
+  );
+  let summary = $derived(
+    messageSummary(
+      {
+        item,
+        replySender,
+        linkPreviewTitles: linkPreviews.shown.map(
+          (preview) => preview.title ?? preview.site_name ?? preview.url
+        ),
+        shieldShown,
+      },
+      i18n.t
+    )
   );
   let emote = $derived(item.content.kind === 'message' && item.content.msgtype === 'emote');
   let notice = $derived(item.content.kind === 'message' && item.content.msgtype === 'notice');
@@ -349,7 +363,7 @@
     data-selected={selected ? 'true' : undefined}
     data-multi-selected={row.multiSelected ? 'true' : undefined}
     aria-labelledby={named ? `${labelId}-head` : undefined}
-    aria-describedby={`${labelId}-body`}
+    aria-describedby={summary === '' ? `${labelId}-body` : `${labelId}-body ${labelId}-summary`}
     style:--pmp-on-light={nameColorOnLight(sender.tint?.color_on_light) ?? undefined}
     style:--pmp-on-dark={nameColorOnDark(sender.tint?.color_on_dark) ?? undefined}
     style:--sender-name-color={row.senderColors.nameColor}
@@ -372,6 +386,9 @@
     oncontextmenu={row.openContextMenu}
     {@attach row.attach}
   >
+    {#if summary !== ''}
+      <span hidden id={`${labelId}-summary`}>{summary}</span>
+    {/if}
     {#if row.selecting && row.actionable}
       <button
         type="button"

@@ -298,7 +298,9 @@ test('announces new arrivals separately from virtualized history', async () => {
   expect(announcement()).toBe('');
   roomTimeline.items = [...roomTimeline.items, item('new')];
   await runAnimationFrames();
-  expect(announcement()).toBe('Alice: new');
+  await vi.waitFor(() => {
+    expect(announcement()).toBe('Alice: new');
+  });
   roomTimeline.items = [...roomTimeline.items, { ...item('own'), is_own: true }];
   await runAnimationFrames();
   expect(announcement()).toBe('Alice: new');

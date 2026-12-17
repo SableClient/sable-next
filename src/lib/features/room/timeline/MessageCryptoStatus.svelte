@@ -1,6 +1,7 @@
 <script lang="ts">
   import { i18n } from '#lib/i18n.ts';
   import ResponsiveInfoDialog from '#lib/ui/primitives/ResponsiveInfoDialog.svelte';
+  import { SHIELD_KEYS } from './message-summary.js';
   import type { MessageShieldCode, MessageShieldView } from '#src/generated/protocol';
   import KeyIcon from 'phosphor-svelte/lib/KeyIcon';
   import LockSimpleOpenIcon from 'phosphor-svelte/lib/LockSimpleOpenIcon';
@@ -19,16 +20,6 @@
     verification_violation: ShieldWarningIcon,
   };
 
-  const KEYS: Record<MessageShieldCode, string> = {
-    authenticity_not_guaranteed: 'authenticityNotGuaranteed',
-    unknown_device: 'unknownDevice',
-    unsigned_device: 'unsignedDevice',
-    unverified_identity: 'unverifiedIdentity',
-    verification_violation: 'verificationViolation',
-    mismatched_sender: 'mismatchedSender',
-    sent_in_clear: 'sentInClear',
-  };
-
   interface Props {
     shield: MessageShieldView;
   }
@@ -36,7 +27,7 @@
   const { shield }: Props = $props();
 
   let detailsOpen = $state(false);
-  const label = $derived(i18n.t(`timeline.shield.title.${KEYS[shield.code]}`));
+  const label = $derived(i18n.t(`timeline.shield.title.${SHIELD_KEYS[shield.code]}`));
 </script>
 
 {const Icon = $derived(ICONS[shield.code])}
@@ -59,7 +50,7 @@
   {/snippet}
 
   {#snippet body()}
-    <p>{i18n.t(`timeline.shield.body.${KEYS[shield.code]}`)}</p>
+    <p>{i18n.t(`timeline.shield.body.${SHIELD_KEYS[shield.code]}`)}</p>
   {/snippet}
 </ResponsiveInfoDialog>
 
