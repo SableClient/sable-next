@@ -4,7 +4,9 @@
 use super::ComposerPill;
 use super::blocks::Block;
 use super::inline::{Inline, Mark};
-use crate::matrix_link::{mention_uri, parse_matrix_link};
+use linkify::LinkFinder;
+
+use crate::matrix_link::{mention_uri, native_matrix_uri, parse_matrix_link};
 use crate::mfm::{parse_mfm_color, parse_mfm_unixtime};
 use crate::text::{span, tail};
 
@@ -250,6 +252,61 @@ fn text_content(nodes: &[Node], out: &mut String) {
     }
 }
 
+fn prefer_matrix_uris(nodes: &mut [Node], link_host: Option<&str>) {
+    for node in nodes {
+        let Node::Element(element) = node else {
+            continue;
+        };
+        prefer_matrix_uris(&mut element.children, link_host);
+        if element.tag != "a" {
+            continue;
+        }
+        let Some((_, href)) = element.attrs.iter_mut().find(|(name, _)| *name == "href") else {
+            continue;
+        };
+        let Some(uri) = native_matrix_uri(href, link_host) else {
+            continue;
+        };
+        if let [Node::Text(text)] = element.children.as_mut_slice()
+            && text == href
+        {
+            text.clone_from(&uri);
+        }
+        *href = uri;
+    }
+}
+
+fn bare_matrix_uris<'a>(
+    text: &'a str,
+    link_host: Option<&'a str>,
+) -> impl Iterator<Item = (&'a str, Option<String>)> {
+    LinkFinder::new().spans(text).map(move |piece| {
+        let uri = piece
+            .kind()
+            .and_then(|_| native_matrix_uri(piece.as_str(), link_host));
+        (piece.as_str(), uri)
+    })
+}
+
+pub(super) fn has_bare_matrix_link(text: &str, link_host: Option<&str>) -> bool {
+    bare_matrix_uris(text, link_host).any(|(_, uri)| uri.is_some())
+}
+
+fn link_bare_matrix_uris(text: &str, link_host: Option<&str>) -> Option<Vec<Node>> {
+    let pieces: Vec<_> = bare_matrix_uris(text, link_host).collect();
+    pieces.iter().any(|(_, uri)| uri.is_some()).then(|| {
+        pieces
+            .into_iter()
+            .map(|(piece, uri)| {
+                uri.map_or_else(
+                    || Node::Text(piece.to_owned()),
+                    |uri| element("a", vec![("href", uri.clone())], vec![Node::Text(uri)]),
+                )
+            })
+            .collect()
+    })
+}
+
 /// Only a Matrix link labelled with something other than its own address is
 /// marked as a link rather than a pill.
 fn drop_redundant_link_markers(nodes: &mut [Node], link_host: Option<&str>) {
@@ -390,6 +447,14 @@ pub(super) fn html(
     link_host: Option<&str>,
 ) -> String {
     let mut nodes = block_nodes(blocks, pills);
+    prefer_matrix_uris(&mut nodes, link_host);
+    each_text(&mut nodes, false, false, &mut |text, _, quoted| {
+        if quoted {
+            None
+        } else {
+            link_bare_matrix_uris(text, link_host)
+        }
+    });
     drop_redundant_link_markers(&mut nodes, link_host);
     each_text(&mut nodes, false, false, &mut |text, pre, _| {
         if pre || !text.contains("  ") {

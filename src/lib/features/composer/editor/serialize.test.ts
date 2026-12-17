@@ -52,16 +52,15 @@ test('a labelled link on the custom link host stays a link in plain mode', () =>
 
   expect(
     serializePlain(textDoc('[Alice](https://links.example.org/#/@alice:example.org)')).formatted
-  ).toBe(
-    '<a href="https://links.example.org/#/@alice:example.org" data-org.matrix.msc4550.link="">Alice</a>'
-  );
+  ).toBe('<a href="matrix:u/alice:example.org" data-org.matrix.msc4550.link="">Alice</a>');
 });
 
-test('a bare link to one event is sent as written and not marked explicit', () => {
+test('a bare link to one event is sent as its matrix: URI and not marked explicit', () => {
   const href = 'https://link.sable.moe/#/!room:example.org/$event';
+  const uri = 'matrix:roomid/room:example.org/e/event';
 
   expect(serializeComposer(parseMatrixHtml(`<a href="${href}">${href}</a>`)).formatted).toBe(
-    `<a href="${href}">${href}</a>`
+    `<a href="${uri}">${uri}</a>`
   );
 });
 

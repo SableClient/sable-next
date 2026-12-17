@@ -12,7 +12,12 @@ import {
 } from 'prosemirror-model';
 
 import type { OutgoingMentions } from '#lib/core/client.svelte.js';
-import { markdownToContent, markdownToDoc, receiverFormats } from '#lib/model/model.js';
+import {
+  markdownToContent,
+  markdownToDoc,
+  nativeMatrixUri,
+  receiverFormats,
+} from '#lib/model/model.js';
 import { matrixLinkHost } from '#lib/rooms/matrix-link.js';
 import type {
   ComposerContent,
@@ -369,6 +374,13 @@ function html(doc: ProseMirrorNode): string {
   );
   for (const paragraph of holder.querySelectorAll('li > p:only-child, dd > p:only-child')) {
     paragraph.replaceWith(...paragraph.childNodes);
+  }
+  for (const anchor of holder.querySelectorAll('a[href]')) {
+    const href = anchor.getAttribute('href') ?? '';
+    const uri = nativeMatrixUri(href, matrixLinkHost());
+    if (uri === null) continue;
+    if (anchor.textContent === href) anchor.textContent = uri;
+    anchor.setAttribute('href', uri);
   }
   for (const anchor of holder.querySelectorAll('a[data-org\\.matrix\\.msc4550\\.link]')) {
     if (anchor.textContent === anchor.getAttribute('href')) {

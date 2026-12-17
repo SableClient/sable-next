@@ -115,6 +115,12 @@ pub fn parse_matrix_link(href: &str, link_host: Option<String>) -> Result<String
     json(&matrix_link::parse_matrix_link(href, link_host.as_deref()))
 }
 
+#[wasm_bindgen(js_name = nativeMatrixUri)]
+#[must_use]
+pub fn native_matrix_uri(href: &str, link_host: Option<String>) -> Option<String> {
+    matrix_link::native_matrix_uri(href, link_host.as_deref())
+}
+
 #[wasm_bindgen(js_name = parseJoinAddress)]
 pub fn parse_join_address(input: &str, link_host: Option<String>) -> Result<String, JsError> {
     json(&matrix_link::parse_join_address(

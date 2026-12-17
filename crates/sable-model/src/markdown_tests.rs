@@ -575,6 +575,35 @@ fn a_labelled_link_on_the_picked_link_host_is_marked_as_a_link() {
 }
 
 #[test]
+fn matrix_links_are_sent_as_matrix_uris() {
+    let html = |typed| {
+        markdown_to_content(typed, &[], Some("links.example.org"))
+            .formatted_body
+            .unwrap_or_default()
+    };
+    assert!(
+        html("[room](https://matrix.to/#/!abc:example.org?via=example.org)")
+            .contains(r#"href="matrix:roomid/abc:example.org?via=example.org""#)
+    );
+    assert!(
+        html("[Alice](https://links.example.org/#/@alice:example.org)")
+            .contains(r#"href="matrix:u/alice:example.org""#)
+    );
+    let bare = markdown_to_content("see https://link.sable.moe/#/#lobby:example.org", &[], None);
+    assert_eq!(bare.body, "see https://link.sable.moe/#/#lobby:example.org");
+    assert_eq!(
+        bare.formatted_body.as_deref(),
+        Some(r#"see <a href="matrix:r/lobby:example.org">matrix:r/lobby:example.org</a>"#)
+    );
+    for kept in [
+        "[join](https://matrix.to/#/#lobby:example.org?action=join)",
+        "[event](https://matrix.to/#/#lobby:example.org/$event)",
+    ] {
+        assert!(html(kept).contains(r#"href="https://"#), "{kept}");
+    }
+}
+
+#[test]
 fn receivers_format_emphasis_only() {
     assert!(receiver_formats("*a*"));
     assert!(!receiver_formats("a * b"));

@@ -523,7 +523,7 @@
     "markdown": "[room](https://matrix.to/#/#room:example.org)",
     "pills": [],
     "body": "[room](https://matrix.to/#/#room:example.org)",
-    "formatted_body": "<a href=\"https://matrix.to/#/#room:example.org\" data-org.matrix.msc4550.link=\"\">room</a>",
+    "formatted_body": "<a href=\"matrix:r/room:example.org\" data-org.matrix.msc4550.link=\"\">room</a>",
     "mentions": {
       "user_ids": [],
       "room": false
@@ -533,7 +533,7 @@
     "markdown": "[https://matrix.to/#/#r:x.org](https://matrix.to/#/#r:x.org)",
     "pills": [],
     "body": "[https://matrix.to/#/#r:x.org](https://matrix.to/#/#r:x.org)",
-    "formatted_body": "<a href=\"https://matrix.to/#/#r:x.org\">https://matrix.to/#/#r:x.org</a>",
+    "formatted_body": "<a href=\"matrix:r/r:x.org\">matrix:r/r:x.org</a>",
     "mentions": {
       "user_ids": [],
       "room": false

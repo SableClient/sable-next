@@ -134,6 +134,10 @@ export function parseMatrixLink(href: string, linkHost: string): MatrixLink | nu
   return JSON.parse(wasm.parseMatrixLink(href, linkHost)) as MatrixLink | null;
 }
 
+export function nativeMatrixUri(href: string, linkHost: string): string | null {
+  return wasm.nativeMatrixUri(href, linkHost) ?? null;
+}
+
 export function parseJoinAddress(input: string, linkHost: string): JoinAddress | null {
   return JSON.parse(wasm.parseJoinAddress(input, linkHost)) as JoinAddress | null;
 }

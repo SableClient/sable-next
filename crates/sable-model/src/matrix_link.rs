@@ -69,6 +69,37 @@ pub fn parse_matrix_link(href: &str, link_host: Option<&str>) -> Option<MatrixLi
     })
 }
 
+/// The `matrix:` URI for a matrix.to style link, or `None` when the link is not one, carries
+/// parameters a `matrix:` URI would drop, or names an event through an alias, which the spec
+/// deprecates.
+#[must_use]
+pub fn native_matrix_uri(href: &str, link_host: Option<&str>) -> Option<String> {
+    let fragment = ["matrix.to", "link.sable.moe"]
+        .into_iter()
+        .chain(link_host)
+        .find_map(|host| {
+            href.strip_prefix("https://")?
+                .strip_prefix(host)?
+                .strip_prefix("/#/")
+        })?;
+    let query = fragment.split_once('?').map_or("", |(_, query)| query);
+    if form_urlencoded::parse(query.as_bytes()).any(|(key, _)| key != "via") {
+        return None;
+    }
+    let link = MatrixToUri::parse(&format!("https://matrix.to/#/{fragment}")).ok()?;
+    let via = link.via().to_vec();
+    let uri = match link.id() {
+        MatrixId::User(user_id) => user_id.matrix_uri(false),
+        MatrixId::Room(room_id) => room_id.matrix_uri_via(via, false),
+        MatrixId::RoomAlias(alias) => alias.matrix_uri(false),
+        MatrixId::Event(room, event_id) => <&RoomId>::try_from(&**room)
+            .ok()?
+            .matrix_event_uri_via(event_id.clone(), via),
+        _ => return None,
+    };
+    Some(uri.to_string())
+}
+
 /// The spec's recommended cap on routing servers in a link.
 const MAX_VIA: usize = 3;
 
