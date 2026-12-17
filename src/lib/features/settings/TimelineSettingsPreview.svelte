@@ -16,6 +16,7 @@
     PinnedEvents,
     providePinnedEvents,
   } from '#lib/features/room/timeline/pinned-events.svelte.js';
+  import { timelineLayoutStyle } from '#lib/features/room/timeline/timeline-layout.js';
   import { provideTimelineRoom } from '#lib/features/room/timeline/timeline-room.js';
   import { i18n } from '#lib/i18n.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
@@ -94,17 +95,19 @@
   let layout = $derived(preferences.layout);
 
   let alignOwn = $derived(preferences.layout === 'bubble' && preferences.alignOwnMessages);
-  let spacing = $derived(preferences.messageSpacing);
 </script>
 
 <aside class="timeline-preview" aria-label={i18n.t('settings.timelinePreview')}>
   <div
-    class={['timeline-preview-sample', `spacing-${spacing}`, `layout-${layout}`]}
+    class={['timeline-preview-sample', `layout-${layout}`]}
+    style={timelineLayoutStyle(preferences.messageSpacing)}
     inert
     aria-hidden="true"
   >
     {#each [incoming, ownReply, ownFollowUp] as item (item.id)}
-      <TimelineItem {item} collapsed={item === ownFollowUp} {layout} {alignOwn} preview />
+      <div class={['item', { collapsed: item === ownFollowUp, 'group-start': item === ownReply }]}>
+        <TimelineItem {item} collapsed={item === ownFollowUp} {layout} {alignOwn} preview />
+      </div>
     {/each}
   </div>
 </aside>
@@ -121,8 +124,6 @@
   .timeline-preview-sample {
     --page-gutter: 0;
     --timeline-bubble-width: 100%;
-    --timeline-row-gap: var(--space-300);
-    --timeline-row-padding: var(--space-100);
 
     box-sizing: border-box;
     display: flex;
@@ -134,16 +135,24 @@
     padding-inline: var(--space-200);
   }
 
-  .timeline-preview-sample.spacing-none {
-    --timeline-row-padding: 0;
+  .item {
+    padding: var(--timeline-row-padding) var(--page-gutter);
   }
 
-  .timeline-preview-sample.spacing-compact {
-    --timeline-row-padding: var(--space-050);
+  .item.collapsed {
+    padding-top: 0;
   }
 
-  .timeline-preview-sample.spacing-roomy {
-    --timeline-row-padding: var(--space-200);
+  .item.group-start {
+    padding-top: calc(var(--timeline-row-padding) + var(--timeline-group-gap));
+  }
+
+  .layout-compact .item {
+    padding-top: 0;
+  }
+
+  .layout-bubble .item {
+    padding-bottom: 0;
   }
 
   .timeline-preview-sample
