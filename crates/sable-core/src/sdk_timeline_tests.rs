@@ -3704,6 +3704,77 @@ async fn a_renamed_room_carries_both_names_and_a_new_topic_carries_its_text() {
 }
 
 #[tokio::test]
+async fn access_changes_show_only_when_the_value_changes() {
+    use matrix_sdk::ruma::events::room::guest_access::{GuestAccess, RoomGuestAccessEventContent};
+    use matrix_sdk::ruma::events::room::history_visibility::{
+        HistoryVisibility, RoomHistoryVisibilityEventContent,
+    };
+    use matrix_sdk::ruma::events::room::join_rules::{JoinRule, RoomJoinRulesEventContent};
+
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room_id = room_id!("!access:example.org");
+    let factory = EventFactory::new().room(room_id).sender(User::Alice);
+
+    server.mock_room_state_encryption().plain().mount().await;
+    let room = server
+        .sync_room(
+            &client,
+            JoinedRoomBuilder::new(room_id)
+                .add_timeline_event(
+                    factory
+                        .event(RoomGuestAccessEventContent::new(GuestAccess::CanJoin))
+                        .state_key("")
+                        .event_id(event_id!("$initial")),
+                )
+                .add_timeline_event(
+                    factory
+                        .event(RoomGuestAccessEventContent::new(GuestAccess::Forbidden))
+                        .prev_content(RoomGuestAccessEventContent::new(GuestAccess::CanJoin))
+                        .state_key("")
+                        .event_id(event_id!("$guests")),
+                )
+                .add_timeline_event(
+                    factory
+                        .event(RoomJoinRulesEventContent::new(JoinRule::Knock))
+                        .prev_content(RoomJoinRulesEventContent::new(JoinRule::Invite))
+                        .state_key("")
+                        .event_id(event_id!("$join")),
+                )
+                .add_timeline_event(
+                    factory
+                        .event(RoomHistoryVisibilityEventContent::new(
+                            HistoryVisibility::Joined,
+                        ))
+                        .prev_content(RoomHistoryVisibilityEventContent::new(
+                            HistoryVisibility::Joined,
+                        ))
+                        .state_key("")
+                        .event_id(event_id!("$history")),
+                ),
+        )
+        .await;
+
+    let changes = state_changes(
+        &timeline_views(&client, &room, false)
+            .await
+            .expect("a timeline for a joined room"),
+    );
+
+    assert!(matches!(
+        changes.as_slice(),
+        [
+            None,
+            Some(crate::protocol::StateChangeView::GuestAccess { allowed: false }),
+            Some(crate::protocol::StateChangeView::JoinRule {
+                rule: crate::protocol::RoomJoinRuleView::Knock
+            }),
+            None,
+        ]
+    ));
+}
+
+#[tokio::test]
 async fn a_pin_change_reports_what_was_added_and_dropped() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;

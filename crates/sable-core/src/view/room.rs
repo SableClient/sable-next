@@ -262,7 +262,7 @@ pub(crate) fn notifying_count(
     }
 }
 
-const fn join_rule_view(rule: Option<&JoinRule>) -> RoomJoinRuleView {
+pub(super) const fn join_rule_view(rule: Option<&JoinRule>) -> RoomJoinRuleView {
     match rule {
         Some(JoinRule::Public) => RoomJoinRuleView::Public,
         Some(JoinRule::Invite) => RoomJoinRuleView::Invite,

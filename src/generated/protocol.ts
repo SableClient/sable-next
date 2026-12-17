@@ -2153,7 +2153,7 @@ export type SsoIdentityProviderView = {
 
 export type StateChangeView = { kind: "room_name"; name: string | null; previous: string | null } | { kind: "room_topic"; topic: string | null } | { kind: "room_avatar"; removed: boolean } | { kind: "pinned_events"; added: string[]; removed: string[]; total: number } |
 /**  MSC3401. An update that neither joins nor leaves carries no change. */
-{ kind: "call_membership"; joined: boolean } | { kind: "room_rules"; removed: boolean };
+{ kind: "call_membership"; joined: boolean } | { kind: "room_rules"; removed: boolean } | { kind: "guest_access"; allowed: boolean } | { kind: "join_rule"; rule: RoomJoinRuleView } | { kind: "history_visibility"; visibility: HistoryVisibilityView };
 
 /**
  *  MSC4426 status. The emoji is optional here even though the MSC requires

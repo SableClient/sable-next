@@ -1,15 +1,18 @@
 use std::collections::BTreeSet;
 
 use matrix_sdk::ruma::events::StateEventContentChange;
+use matrix_sdk::ruma::events::room::guest_access::GuestAccess;
+use matrix_sdk::ruma::events::room::history_visibility::HistoryVisibility;
 use matrix_sdk::ruma::events::room::member::{MembershipState, RoomMemberEventContent};
 use matrix_sdk_ui::timeline::{AnyOtherStateEventContentChange, MembershipChange, OtherState};
 use serde::Deserialize as _;
 use serde_with::{DefaultOnError, serde_as};
 
 use crate::messages::LenientPins;
-use crate::protocol::{MembershipChangeView, StateChangeView};
+use crate::protocol::{HistoryVisibilityView, MembershipChangeView, StateChangeView};
 
 use super::raw::present;
+use super::room::join_rule_view;
 
 pub(super) fn membership_reason(
     content: &StateEventContentChange<RoomMemberEventContent>,
@@ -101,6 +104,32 @@ pub(super) fn state_change(
             StateEventContentChange::Original { .. } => Some(pinned_change(content, prev_content)),
             StateEventContentChange::Redacted(_) => None,
         },
+        AnyOtherStateEventContentChange::RoomGuestAccess(StateEventContentChange::Original {
+            content,
+            prev_content: Some(prev),
+        }) => {
+            let allowed = content.guest_access == GuestAccess::CanJoin;
+            (allowed != (prev.guest_access == Some(GuestAccess::CanJoin)))
+                .then_some(StateChangeView::GuestAccess { allowed })
+        }
+        AnyOtherStateEventContentChange::RoomJoinRules(StateEventContentChange::Original {
+            content,
+            prev_content: Some(prev),
+        }) => {
+            let rule = join_rule_view(Some(&content.join_rule));
+            (rule != join_rule_view(Some(&prev.join_rule)))
+                .then_some(StateChangeView::JoinRule { rule })
+        }
+        AnyOtherStateEventContentChange::RoomHistoryVisibility(
+            StateEventContentChange::Original {
+                content,
+                prev_content: Some(prev),
+            },
+        ) => {
+            let visibility = history_visibility_view(&content.history_visibility);
+            (visibility != history_visibility_view(&prev.history_visibility))
+                .then_some(StateChangeView::HistoryVisibility { visibility })
+        }
         // MSC3401 is unstable, so there is no typed content to read.
         AnyOtherStateEventContentChange::_Custom { event_type }
             if event_type == CALL_MEMBER_TYPE =>
@@ -199,6 +228,16 @@ pub(crate) const CALL_SLOT_ID: &str = "m.call#ROOM";
 pub(super) fn forum_title(content: Option<&serde_json::Value>) -> Option<String> {
     let title = content?.get(FORUM_TITLE)?.as_str()?.trim();
     (!title.is_empty()).then(|| title.to_owned())
+}
+
+/// The spec reads an unknown value as `shared`.
+const fn history_visibility_view(visibility: &HistoryVisibility) -> HistoryVisibilityView {
+    match visibility {
+        HistoryVisibility::Invited => HistoryVisibilityView::Invited,
+        HistoryVisibility::Joined => HistoryVisibilityView::Joined,
+        HistoryVisibility::WorldReadable => HistoryVisibilityView::WorldReadable,
+        _ => HistoryVisibilityView::Shared,
+    }
 }
 
 #[cfg(test)]

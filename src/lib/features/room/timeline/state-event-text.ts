@@ -49,6 +49,19 @@ function stateChangeText(change: StateChangeView, user: string, t: Translate): s
       return change.removed
         ? t('timeline.roomRulesRemoved', { user })
         : t('timeline.roomRulesChanged', { user });
+    case 'guest_access':
+      return t(change.allowed ? 'timeline.guestAccessAllowed' : 'timeline.guestAccessForbidden', {
+        user,
+      });
+    case 'join_rule':
+      return change.rule === 'unknown'
+        ? t('timeline.joinRuleChangedUnknown', { user })
+        : t('timeline.joinRuleChanged', { user, rule: t(`room.joinRule.${change.rule}`) });
+    case 'history_visibility':
+      return t('timeline.historyVisibilityChanged', {
+        user,
+        visibility: t(`room.historyVisibility.${change.visibility}`),
+      });
   }
 }
 

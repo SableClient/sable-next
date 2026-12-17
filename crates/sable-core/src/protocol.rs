@@ -2580,6 +2580,15 @@ pub enum StateChangeView {
     RoomRules {
         removed: bool,
     },
+    GuestAccess {
+        allowed: bool,
+    },
+    JoinRule {
+        rule: RoomJoinRuleView,
+    },
+    HistoryVisibility {
+        visibility: HistoryVisibilityView,
+    },
 }
 
 #[derive(Debug, Clone, Serialize)]

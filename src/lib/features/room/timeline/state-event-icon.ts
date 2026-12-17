@@ -7,6 +7,8 @@ import type {
 } from '#src/generated/protocol';
 
 import AtIcon from 'phosphor-svelte/lib/AtIcon';
+import ClockCounterClockwiseIcon from 'phosphor-svelte/lib/ClockCounterClockwiseIcon';
+import DoorOpenIcon from 'phosphor-svelte/lib/DoorOpenIcon';
 import EnvelopeSimpleIcon from 'phosphor-svelte/lib/EnvelopeSimpleIcon';
 import HashIcon from 'phosphor-svelte/lib/HashIcon';
 import CodeIcon from 'phosphor-svelte/lib/CodeIcon';
@@ -20,6 +22,7 @@ import SignInIcon from 'phosphor-svelte/lib/SignInIcon';
 import SmileyIcon from 'phosphor-svelte/lib/SmileyIcon';
 import SignOutIcon from 'phosphor-svelte/lib/SignOutIcon';
 import TrashIcon from 'phosphor-svelte/lib/TrashIcon';
+import UserCircleDashedIcon from 'phosphor-svelte/lib/UserCircleDashedIcon';
 import UserIcon from 'phosphor-svelte/lib/UserIcon';
 import UserMinusIcon from 'phosphor-svelte/lib/UserMinusIcon';
 import UserPlusIcon from 'phosphor-svelte/lib/UserPlusIcon';
@@ -57,6 +60,12 @@ function stateChangeIcon(change: StateChangeView): Component {
       return change.joined ? PhoneIcon : PhoneDisconnectIcon;
     case 'room_rules':
       return ScrollIcon;
+    case 'guest_access':
+      return UserCircleDashedIcon;
+    case 'join_rule':
+      return DoorOpenIcon;
+    case 'history_visibility':
+      return ClockCounterClockwiseIcon;
   }
 }
 
