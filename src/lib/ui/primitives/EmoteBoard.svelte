@@ -631,21 +631,21 @@
 
   const MIN_BOARD_WIDTH = 250;
   const MIN_BOARD_HEIGHT = 250;
-  const DEFAULT_BOARD_WIDTH = 550;
-  const DEFAULT_BOARD_HEIGHT = 457;
+  let boardWidth = $state(0);
+  let boardHeight = $state(0);
   let maxBoardWidth = $derived(Math.max(MIN_BOARD_WIDTH, (innerWidth.current ?? 0) - 32));
   let maxBoardHeight = $derived(Math.max(MIN_BOARD_HEIGHT, (innerHeight.current ?? 0) - 32));
 
   function resizeBoard(width: number): void {
     writeBoardSize({
       width: clamp(width, MIN_BOARD_WIDTH, maxBoardWidth),
-      height: readBoardSize()?.height ?? DEFAULT_BOARD_HEIGHT,
+      height: readBoardSize()?.height ?? boardHeight,
     });
   }
 
   function resizeBoardHeight(height: number): void {
     writeBoardSize({
-      width: readBoardSize()?.width ?? DEFAULT_BOARD_WIDTH,
+      width: readBoardSize()?.width ?? boardWidth,
       height: clamp(height, MIN_BOARD_HEIGHT, maxBoardHeight),
     });
   }
@@ -655,11 +655,13 @@
   class={['board', { sheet: variant === 'sheet', resizable }]}
   data-sable="emote-board"
   style={boardStyle}
+  bind:clientWidth={boardWidth}
+  bind:clientHeight={boardHeight}
   {@attach attachSize}
 >
   {#if resizable}
     <ResizeHandle
-      value={readBoardSize()?.width ?? DEFAULT_BOARD_WIDTH}
+      value={readBoardSize()?.width ?? boardWidth}
       min={MIN_BOARD_WIDTH}
       max={maxBoardWidth}
       label={i18n.t('composer.resizeBoard')}
@@ -669,7 +671,7 @@
       onResize={resizeBoard}
     />
     <ResizeHandle
-      value={readBoardSize()?.height ?? DEFAULT_BOARD_HEIGHT}
+      value={readBoardSize()?.height ?? boardHeight}
       min={MIN_BOARD_HEIGHT}
       max={maxBoardHeight}
       label={i18n.t('composer.resizeBoardHeight')}
