@@ -39,6 +39,20 @@ fn a_topic_links_only_web_schemes() {
 }
 
 #[test]
+fn a_topic_links_room_aliases() {
+    assert_eq!(
+        topic_to_html("join #lobby:example.org, or (#help:example.org:8448)."),
+        concat!(
+            r#"join <a href="matrix:r/lobby:example.org" data-org.matrix.msc4550.link="">#lobby:example.org</a>, "#,
+            r#"or (<a href="matrix:r/help:example.org:8448" data-org.matrix.msc4550.link="">#help:example.org:8448</a>)."#
+        )
+    );
+    for kept in ["issue#12:3", "#tag", "a #b:"] {
+        assert!(!topic_to_html(kept).contains("<a"), "{kept}");
+    }
+}
+
+#[test]
 fn a_topic_links_bare_domains_with_a_known_top_level_domain() {
     assert_eq!(
         topic_to_html("see example.com and matrix.org/foo"),

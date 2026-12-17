@@ -602,7 +602,9 @@
                   <div class="calendar-event-body">
                     <h3>{item.title || i18n.t('calendar.untitled')}</h3>
                     {#if item.location}
-                      <p class="calendar-event-location">{item.location}</p>
+                      <div class="calendar-event-location">
+                        <FormattedBody html={topicToHtml(item.location)} />
+                      </div>
                     {/if}
                     {#if item.description}
                       <FormattedBody html={topicToHtml(item.description)} />
@@ -920,14 +922,10 @@
     overflow-wrap: anywhere;
   }
 
-  .calendar-event p {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-
   .calendar-event-location {
     color: var(--surface-var-on-container);
     font-size: var(--font-size-small);
+    overflow-wrap: anywhere;
   }
 
   .calendar-event-people {
