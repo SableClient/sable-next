@@ -5,6 +5,7 @@ export type AbbreviationView = {
 	term: string,
 	definition: string,
 	cased: boolean,
+	link: string | null,
 };
 
 export type AnimalIdentityView = {

@@ -2,6 +2,8 @@ import escapeStringRegexp from 'escape-string-regexp';
 
 import type { AbbreviationView } from '#src/generated/protocol';
 
+import { isWebProtocol } from '#lib/platform/link-schemes.js';
+
 import type { AbbreviationEntry } from './settings/abbreviations';
 
 const SKIP_SELECTOR = 'a, abbr, code, pre, time, .code-head, [data-mx-maths], [data-mx-spoiler]';
@@ -21,6 +23,7 @@ export function buildAbbreviationMap(
       term,
       definition: entry.definition,
       cased: entry.cased,
+      link: entry.link,
     };
     const key = term.toLowerCase();
     const bucket = map.get(key);
@@ -28,6 +31,13 @@ export function buildAbbreviationMap(
     else map.set(key, [match]);
   }
   return map;
+}
+
+export function abbreviationHref(link: string | null): string | null {
+  const trimmed = link?.trim() ?? '';
+  if (!URL.canParse(trimmed)) return null;
+  const url = new URL(trimmed);
+  return isWebProtocol(url.protocol) || url.protocol === 'matrix:' ? url.href : null;
 }
 
 export function abbreviationPattern(map: AbbreviationMap): RegExp | null {
@@ -74,9 +84,19 @@ function markText(text: string, map: AbbreviationMap, pattern: RegExp): Document
     if (match.index > last) fragment.append(text.slice(last, match.index));
     const abbr = document.createElement('abbr');
     abbr.dataset.abbrDefinition = resolved.definition;
-    abbr.tabIndex = 0;
     abbr.textContent = match[0];
-    fragment.append(abbr);
+    const href = abbreviationHref(resolved.link);
+    if (href === null) {
+      abbr.tabIndex = 0;
+      fragment.append(abbr);
+    } else {
+      const anchor = document.createElement('a');
+      anchor.href = href;
+      anchor.target = '_blank';
+      anchor.rel = 'noopener noreferrer';
+      anchor.append(abbr);
+      fragment.append(anchor);
+    }
     last = match.index + match[0].length;
   }
 

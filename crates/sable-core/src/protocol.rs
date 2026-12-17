@@ -3377,6 +3377,8 @@ pub struct AbbreviationView {
     pub definition: String,
     #[serde(default)]
     pub cased: bool,
+    #[serde(default)]
+    pub link: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

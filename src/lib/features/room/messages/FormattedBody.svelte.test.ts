@@ -751,7 +751,9 @@ test('shows a room abbreviation definition in a tooltip on hover', async () => {
   render(FormattedBodyHarness, {
     props: {
       html: '<p>a foss build</p>',
-      entries: [{ term: 'FOSS', definition: 'Free and open source software', cased: false }],
+      entries: [
+        { term: 'FOSS', definition: 'Free and open source software', cased: false, link: null },
+      ],
     },
   });
   await tick();
@@ -761,6 +763,32 @@ test('shows a room abbreviation definition in a tooltip on hover', async () => {
   expect(abbr.tagName).toBe('ABBR');
 
   await user.hover(abbr);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  expect(document.querySelector('.tooltip')?.textContent.trim()).toBe(
+    'Free and open source software'
+  );
+});
+
+test('keyboard focus on a linked abbreviation shows its definition', async () => {
+  render(FormattedBodyHarness, {
+    props: {
+      html: '<p>a foss build</p>',
+      entries: [
+        {
+          term: 'FOSS',
+          definition: 'Free and open source software',
+          cased: false,
+          link: 'https://fsfe.org',
+        },
+      ],
+    },
+  });
+  await tick();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  await user.tab();
+  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'foss' }));
   await new Promise((resolve) => setTimeout(resolve, 0));
 
   expect(document.querySelector('.tooltip')?.textContent.trim()).toBe(

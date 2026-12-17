@@ -235,6 +235,9 @@ struct AbbreviationIn {
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[serde(default)]
     cased: Option<bool>,
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[serde(default)]
+    link: Option<String>,
 }
 
 pub(crate) fn abbreviations(content: Option<&Value>) -> Vec<AbbreviationView> {
@@ -247,6 +250,7 @@ pub(crate) fn abbreviations(content: Option<&Value>) -> Vec<AbbreviationView> {
                 term,
                 definition,
                 cased: entry.cased == Some(true),
+                link: entry.link.filter(|link| !link.trim().is_empty()),
             })
         })
         .collect()
@@ -258,6 +262,8 @@ struct AbbreviationOut {
     definition: String,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     cased: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    link: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -265,7 +271,7 @@ pub(crate) struct AbbreviationsOut {
     entries: Vec<AbbreviationOut>,
 }
 
-/// `cased` is written only when set, as other writers of the event expect.
+/// `cased` and `link` are written only when set, as other writers of the event expect.
 pub(crate) fn abbreviations_content(entries: &[AbbreviationView]) -> AbbreviationsOut {
     AbbreviationsOut {
         entries: entries
@@ -274,6 +280,7 @@ pub(crate) fn abbreviations_content(entries: &[AbbreviationView]) -> Abbreviatio
                 term: entry.term.clone(),
                 definition: entry.definition.clone(),
                 cased: entry.cased,
+                link: entry.link.clone(),
             })
             .collect(),
     }
@@ -901,6 +908,7 @@ mod tests {
             term: term.to_owned(),
             definition: definition.to_owned(),
             cased,
+            link: None,
         }
     }
 
@@ -939,6 +947,37 @@ mod tests {
             json!({ "entries": [
                 { "term": "MSC", "definition": "Spec change" },
                 { "term": "DO", "definition": "Ocean", "cased": true },
+            ]})
+        );
+    }
+
+    #[test]
+    fn abbreviation_links_round_trip_and_blank_ones_drop() {
+        let content = json!({ "entries": [
+            { "term": "MSC", "definition": "Spec change", "link": "https://spec.matrix.org" },
+            { "term": "PR", "definition": "Pull request", "link": " " },
+            { "term": "DO", "definition": "Ocean", "link": 7 },
+        ]});
+        let read = abbreviations(Some(&content));
+        let linked = AbbreviationView {
+            link: Some("https://spec.matrix.org".to_owned()),
+            ..entry("MSC", "Spec change", false)
+        };
+
+        assert_eq!(
+            read,
+            vec![
+                linked,
+                entry("PR", "Pull request", false),
+                entry("DO", "Ocean", false)
+            ]
+        );
+        assert_eq!(
+            to_json(abbreviations_content(&read)),
+            json!({ "entries": [
+                { "term": "MSC", "definition": "Spec change", "link": "https://spec.matrix.org" },
+                { "term": "PR", "definition": "Pull request" },
+                { "term": "DO", "definition": "Ocean" },
             ]})
         );
     }

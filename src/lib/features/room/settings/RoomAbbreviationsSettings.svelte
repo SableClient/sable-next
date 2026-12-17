@@ -20,6 +20,7 @@
   import SettingsSection from '#lib/ui/primitives/SettingsSection.svelte';
   import TextInput from '#lib/ui/primitives/TextInput.svelte';
 
+  import { abbreviationHref } from '../abbreviations';
   import { abbreviationsChanged, abbreviationChanges } from '../room-abbreviations.svelte.js';
   import { ancestorSpaceIds } from '#lib/rooms/spaces.js';
   import { canSendState } from './permission-groups';
@@ -49,6 +50,8 @@
   let term = $state('');
   let definition = $state('');
   let cased = $state(false);
+  let link = $state('');
+  let linkInvalid = $derived(link.trim() !== '' && abbreviationHref(link) === null);
   let editingKey = $state<string | null>(null);
   let duplicate = $derived.by(() => {
     void term;
@@ -137,6 +140,7 @@
     term = '';
     definition = '';
     cased = false;
+    link = '';
     editingKey = null;
     duplicate = false;
     failed = false;
@@ -153,6 +157,7 @@
       term: nextTerm,
       definition: nextDefinition,
       cased,
+      link: abbreviationHref(link),
     }));
     const unique = drafted.filter(
       (entry, index) =>
@@ -218,6 +223,7 @@
     term = entry.term;
     definition = entry.definition;
     cased = entry.cased === true;
+    link = entry.link ?? '';
     editingKey = abbreviationKey(entry);
     failed = false;
   }
@@ -264,6 +270,18 @@
             placeholder={i18n.t('room.abbreviationsDefinitionPlaceholder')}
           />
         </FormField>
+        <FormField
+          fieldId="room-abbr-link"
+          label={i18n.t('room.abbreviationsLink')}
+          error={linkInvalid ? i18n.t('room.abbreviationsLinkInvalid') : null}
+        >
+          <TextInput
+            id="room-abbr-link"
+            type="url"
+            bind:value={link}
+            placeholder={i18n.t('room.abbreviationsLinkPlaceholder')}
+          />
+        </FormField>
         <label class="cased-option">
           <input type="checkbox" bind:checked={cased} />
           {i18n.t('room.abbreviationsCased')}
@@ -272,7 +290,7 @@
           <Button
             type="submit"
             loading={busy}
-            disabled={term.trim() === '' || definition.trim() === ''}
+            disabled={term.trim() === '' || definition.trim() === '' || linkInvalid}
           >
             {i18n.t('room.abbreviationsAdd')}
           </Button>
@@ -322,6 +340,18 @@
                       placeholder={i18n.t('room.abbreviationsDefinitionPlaceholder')}
                     />
                   </FormField>
+                  <FormField
+                    fieldId="room-abbr-edit-link"
+                    label={i18n.t('room.abbreviationsLink')}
+                    error={linkInvalid ? i18n.t('room.abbreviationsLinkInvalid') : null}
+                  >
+                    <TextInput
+                      id="room-abbr-edit-link"
+                      type="url"
+                      bind:value={link}
+                      placeholder={i18n.t('room.abbreviationsLinkPlaceholder')}
+                    />
+                  </FormField>
                   <label class="cased-option">
                     <input type="checkbox" bind:checked={cased} />
                     {i18n.t('room.abbreviationsCased')}
@@ -330,7 +360,7 @@
                     <Button
                       type="submit"
                       loading={busy}
-                      disabled={term.trim() === '' || definition.trim() === ''}
+                      disabled={term.trim() === '' || definition.trim() === '' || linkInvalid}
                     >
                       {i18n.t('room.abbreviationsSave')}
                     </Button>

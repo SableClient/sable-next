@@ -267,7 +267,7 @@ test('abbreviations wait for the room entries, and fall back to none when they f
   await tick();
 
   expect(screen.queryByText('room.abbreviationsEmpty')).not.toBeInTheDocument();
-  answer([{ term: 'MSC', definition: 'Matrix Spec Change', cased: false }]);
+  answer([{ term: 'MSC', definition: 'Matrix Spec Change', cased: false, link: null }]);
   expect(await screen.findByText('MSC')).toBeInTheDocument();
   expect(screen.getByText('Matrix Spec Change')).toBeInTheDocument();
   view.unmount();
@@ -280,6 +280,34 @@ test('abbreviations wait for the room entries, and fall back to none when they f
   expect(await screen.findByText('room.abbreviationsEmpty')).toBeInTheDocument();
   expect(debug).toHaveBeenCalledWith('[sable room] abbreviations unavailable', failure);
   debug.mockRestore();
+});
+
+test('an abbreviation saves its link and refuses one with an unsafe scheme', async () => {
+  const user = userEvent.setup();
+  core.rpc.room_state.abbreviations.mockResolvedValueOnce([]);
+  core.rpc.members.permissions.mockResolvedValue(permissions(true));
+  render(RoomSettingsDialog, {
+    props: { open: true, room, initialSection: 'abbreviations', onOpenChange: () => {} },
+  });
+
+  await user.type(await screen.findByLabelText('room.abbreviationsTerm'), 'MSC');
+  await user.type(screen.getByLabelText('room.abbreviationsDefinition'), 'Spec change');
+  const link = screen.getByLabelText('room.abbreviationsLink');
+  const add = screen.getByRole('button', { name: 'room.abbreviationsAdd' });
+  await user.type(link, 'javascript:alert(1)');
+  expect(screen.getByText('room.abbreviationsLinkInvalid')).toBeInTheDocument();
+  expect(add).toBeDisabled();
+
+  await user.clear(link);
+  await user.type(link, 'https://spec.matrix.org');
+  await user.click(add);
+
+  expect(core.rpc.room_state.setAbbreviations).toHaveBeenCalledWith({
+    room_id: room.room_id,
+    entries: [
+      { term: 'MSC', definition: 'Spec change', cased: false, link: 'https://spec.matrix.org/' },
+    ],
+  });
 });
 
 test('rules that keep acceptance after their text was removed open without unsaved changes', async () => {

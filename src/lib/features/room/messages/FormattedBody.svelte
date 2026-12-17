@@ -544,6 +544,10 @@
     );
     if (found?.matches('[data-emoji]') && found.closest('a[href]'))
       return definitionOf(found.parentElement);
+    const linkedAbbreviation = found?.querySelector<HTMLElement>(
+      ':scope > abbr[data-abbr-definition]'
+    );
+    if (linkedAbbreviation) return linkedAbbreviation;
     return found instanceof HTMLAnchorElement && !linkTarget(found) ? null : found;
   }
 
