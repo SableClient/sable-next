@@ -1,5 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="search"
+        android:icon="@drawable/ic_shortcut_search"
+        android:shortcutShortLabel="@string/shortcut_search">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="moe.sable.next://action/search"
+            android:targetPackage="@string/shortcut_target_package"
+            android:targetClass="moe.sable.client.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="settings"
+        android:icon="@drawable/ic_shortcut_settings"
+        android:shortcutShortLabel="@string/shortcut_settings">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="moe.sable.next://action/settings"
+            android:targetPackage="@string/shortcut_target_package"
+            android:targetClass="moe.sable.client.MainActivity" />
+    </shortcut>
     <share-target android:targetClass="moe.sable.client.MainActivity">
         <data android:mimeType="*/*" />
         <category android:name="moe.sable.category.SHARE_TARGET" />
