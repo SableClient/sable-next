@@ -121,6 +121,7 @@
 </script>
 
 <section
+  data-sable="profile-card"
   ondragstart={(event) => {
     event.preventDefault();
   }}

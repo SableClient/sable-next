@@ -114,6 +114,7 @@
   <div
     {@attach playOnHover}
     class={['avatar-root', `avatar-${size}`, className]}
+    data-sable="avatar"
     aria-hidden={decorative ? 'true' : undefined}
     role={decorative ? undefined : 'img'}
     aria-label={decorative ? undefined : accessibleLabel}

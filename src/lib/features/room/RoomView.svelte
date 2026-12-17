@@ -1094,6 +1094,7 @@
 
 <main
   class="room-view"
+  data-sable="room-view"
   aria-label={i18n.t('timeline.label')}
   data-inset-owner={voiceView ? 'top' : 'top bottom'}
 >

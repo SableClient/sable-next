@@ -653,6 +653,7 @@
 
 <div
   class={['board', { sheet: variant === 'sheet', resizable }]}
+  data-sable="emote-board"
   style={boardStyle}
   {@attach attachSize}
 >

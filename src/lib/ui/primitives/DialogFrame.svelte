@@ -75,9 +75,14 @@
 
 <Dialog.Root bind:open={() => open, setOpen}>
   <Dialog.Portal>
-    <Dialog.Overlay class={['dialog-backdrop', `dialog-backdrop-${variant}`]} {...overlayLayer()} />
+    <Dialog.Overlay
+      class={['dialog-backdrop', `dialog-backdrop-${variant}`]}
+      data-sable="dialog-backdrop"
+      {...overlayLayer()}
+    />
     <Dialog.Content
       class={['dialog-content', `dialog-content-${variant}`, contentClass]}
+      data-sable="dialog"
       {...overlayLayer()}
       style={contentStyle}
       aria-label={label}

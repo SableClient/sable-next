@@ -49,13 +49,21 @@
 </script>
 
 {#if surface.sheet}
-  <button type="button" {role} class={classes} {disabled} aria-checked={checked} onclick={select}>
+  <button
+    type="button"
+    {role}
+    class={classes}
+    data-sable="menu-item"
+    {disabled}
+    aria-checked={checked}
+    onclick={select}
+  >
     {@render children()}
   </button>
 {:else}
   <DropdownMenu.Item class={classes} {disabled} {closeOnSelect} onSelect={select}>
     {#snippet child({ props })}
-      <div {...props} {role} aria-checked={checked}>
+      <div {...props} {role} data-sable="menu-item" aria-checked={checked}>
         {@render children()}
       </div>
     {/snippet}

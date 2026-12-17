@@ -83,6 +83,7 @@
       <DropdownMenu.Content
         dir={currentDirection()}
         class={['menu-surface', surfaceClass]}
+        data-sable="menu"
         {...overlayLayer()}
         customAnchor={anchor}
         aria-label={label}

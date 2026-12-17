@@ -97,12 +97,13 @@
   {/if}
 {/snippet}
 
-<div class={['settings-shell', { paged: !pages.desktop }]}>
+<div class={['settings-shell', { paged: !pages.desktop }]} data-sable="settings">
   <Dialog.Description class="screen-reader-only">{description}</Dialog.Description>
 
   {#if pages.showList || revealed}
     <aside
       class={['settings-nav', { 'settings-nav-paged': !pages.desktop, swiping: listSwipe.swiping }]}
+      data-sable="settings-nav"
       aria-label={label}
       style:transform={listSwipe.transform}
       bind:this={list}
@@ -130,6 +131,7 @@
   {#if pages.showContent && pages.openSection}
     <section
       class={['settings-content', { swiping: pageSwipe.swiping, swiped: revealed, entering }]}
+      data-sable="settings-content"
       aria-label={activeLabel}
       style:transform={pageSwipe.transform}
       bind:this={content}

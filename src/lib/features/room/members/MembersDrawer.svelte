@@ -75,6 +75,7 @@
   in:panelIn|global={{ modal, stage }}
   out:panelOut|global={{ modal, stage }}
   class={['members-drawer', { compact }]}
+  data-sable="member-list"
   aria-label={title}
   data-focus-region="panel"
   style:width={width === null ? undefined : `${width}px`}

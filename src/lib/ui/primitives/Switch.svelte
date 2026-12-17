@@ -18,7 +18,15 @@
   }: Props = $props();
 </script>
 
-<Switch.Root {id} bind:checked {disabled} {onCheckedChange} class="switch-root" aria-label={label}>
+<Switch.Root
+  {id}
+  bind:checked
+  {disabled}
+  {onCheckedChange}
+  class="switch-root"
+  data-sable="switch"
+  aria-label={label}
+>
   <Switch.Thumb class="switch-thumb" />
 </Switch.Root>
 

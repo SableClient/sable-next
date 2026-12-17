@@ -150,6 +150,7 @@
 
 <div
   class="message-actions"
+  data-sable="message-actions"
   {@attach measure}
   {@attach trackFocus}
   {@attach () => messageMenu.onOpen(closePopups)}

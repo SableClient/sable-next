@@ -3359,7 +3359,7 @@
     "themeRemoved": "{{name}} removed",
     "customThemesRemove": "Remove {{name}}",
     "quickCss": "Quick CSS",
-    "quickCssHint": "Add CSS that applies immediately and overrides your theme and tweaks.",
+    "quickCssHint": "Add CSS that applies immediately and overrides your theme and tweaks. Target stable hooks like [data-sable=\"composer\"] instead of class names, which change between releases. docs/theming.md in the Sable repository lists them all.",
     "chatBackground": "Chat background",
     "chatBackgroundHint": "A picture or colour behind the messages in every room. The picture is uploaded to your homeserver unencrypted so your other devices can show it.",
     "chatBackgroundChoose": "Choose picture",

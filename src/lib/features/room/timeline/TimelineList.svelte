@@ -1326,6 +1326,7 @@
 
 <div
   class={['timeline-content', `spacing-${preferences.messageSpacing}`]}
+  data-sable="timeline"
   style={timelineLayoutStyle(preferences.messageSpacing)}
   {@attach attachTimelineKeys}
 >

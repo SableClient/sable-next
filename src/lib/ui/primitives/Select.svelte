@@ -105,6 +105,7 @@
     type="button"
     {id}
     class={['form-control', 'select', className]}
+    data-sable="select"
     aria-label={ariaLabel}
     aria-haspopup="dialog"
     aria-expanded={sheetOpen}

@@ -118,7 +118,7 @@
   let mediaHidden = $derived((roomMedia?.hidden ?? false) && !revealedImages);
 </script>
 
-<div class="reactions" aria-label={i18n.t('timeline.reactions')}>
+<div class="reactions" data-sable="message-reactions" aria-label={i18n.t('timeline.reactions')}>
   {#each reactions as reaction (reaction.key)}
     {@const mine = currentUserId !== null && reaction.senders.includes(currentUserId)}
     {@const label = reactionEmoteLabel(

@@ -18,7 +18,7 @@
   }: Props = $props();
 </script>
 
-<span class={['search-field', className]}>
+<span class={['search-field', className]} data-sable="search-field">
   <MagnifyingGlassIcon aria-hidden="true" />
   <TextInput
     bind:value

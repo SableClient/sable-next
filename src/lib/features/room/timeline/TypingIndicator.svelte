@@ -33,7 +33,7 @@
   let parts = $derived(label?.split('\u0000') ?? []);
 </script>
 
-<div class="typing" aria-live="polite" role="status">
+<div class="typing" data-sable="typing-indicator" aria-live="polite" role="status">
   {#if label}
     <TypingDots />
     <span class="label">

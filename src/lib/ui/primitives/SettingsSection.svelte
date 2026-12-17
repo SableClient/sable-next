@@ -27,7 +27,11 @@
   }: Props = $props();
 </script>
 
-<section class={['settings-section', className]} aria-labelledby={headingId}>
+<section
+  class={['settings-section', className]}
+  data-sable="settings-section"
+  aria-labelledby={headingId}
+>
   <header class="settings-section-header">
     {#if icon}<span class="settings-section-icon" aria-hidden="true">{@render icon()}</span>{/if}
     <div class="settings-section-heading">

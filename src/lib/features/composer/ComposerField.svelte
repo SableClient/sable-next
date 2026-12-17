@@ -20,7 +20,7 @@
   let { editor, showPlaceholder, placeholder, expanded = $bindable() }: Props = $props();
 </script>
 
-<div class="composer-field">
+<div class="composer-field" data-sable="composer-field">
   <ComposerEditorView {editor} {showPlaceholder} {placeholder} {expanded} />
   <Tooltip label={i18n.t(expanded ? 'composer.collapse' : 'composer.expand')}>
     {#snippet trigger({ props })}

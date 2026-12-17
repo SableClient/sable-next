@@ -19,6 +19,7 @@
     titleSize?: 'h1' | 'h2';
     subtitle?: string;
     onMainClick?: () => void;
+    'data-sable'?: string;
   }
 
   let {
@@ -32,6 +33,7 @@
     titleSize = 'h2',
     subtitle = '',
     onMainClick,
+    ...rest
   }: Props = $props();
 
   let mainClasses = $derived([
@@ -60,7 +62,7 @@
   {/if}
 {/snippet}
 
-<header class={['panel-header', className]}>
+<header class={['panel-header', className]} data-sable="panel-header" {...rest}>
   {#if prefix}
     <div class="prefix">{@render prefix()}</div>
   {/if}

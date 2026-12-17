@@ -1590,7 +1590,12 @@
     <ComposerReadOnly />
   {:else}
     <div class="composer-shell">
-      <div class="composer" role="group" aria-label={i18n.t('timeline.messagePlaceholder')}>
+      <div
+        class="composer"
+        data-sable="composer"
+        role="group"
+        aria-label={i18n.t('timeline.messagePlaceholder')}
+      >
         {#if context}
           <ComposerContextBanner
             {context}

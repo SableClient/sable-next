@@ -268,6 +268,7 @@
 >
   <div
     bind:this={body}
+    data-sable="bottom-sheet"
     class={[
       'sheet-body',
       {

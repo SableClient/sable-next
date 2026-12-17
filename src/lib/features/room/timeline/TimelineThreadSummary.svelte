@@ -143,6 +143,7 @@
 </script>
 
 <button
+  data-sable="message-thread-summary"
   type="button"
   class={[
     'thread-summary',

@@ -890,6 +890,7 @@
 
 <nav
   class="rail"
+  data-sable="space-rail"
   aria-label={i18n.t('nav.navigation')}
   oncontextmenu={mouseContextMenu(openDisplayMenu)}
 >

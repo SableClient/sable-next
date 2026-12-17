@@ -33,6 +33,7 @@
 {#if badge}
   <span
     {...rest}
+    data-sable="unread-badge"
     in:pop={{ start: 0.6, duration: motionMs(MOTION_MS.quick) }}
     class={[
       'unread-badge',

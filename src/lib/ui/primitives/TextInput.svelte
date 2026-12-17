@@ -10,7 +10,12 @@
   let { value = $bindable(''), class: className = '', ...rest }: Props = $props();
 </script>
 
-<input bind:value {...rest} class={['form-control', 'text-input', className]} />
+<input
+  bind:value
+  data-sable="text-input"
+  {...rest}
+  class={['form-control', 'text-input', className]}
+/>
 
 <style>
   .text-input {
