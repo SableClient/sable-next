@@ -6,6 +6,7 @@
   import { cubicOut } from 'svelte/easing';
   import { MediaQuery } from 'svelte/reactivity';
   import { slide } from 'svelte/transition';
+  import ConfirmDialog from '#lib/ui/primitives/ConfirmDialog.svelte';
   import { MOTION_MS, motionMs } from '#lib/ui/motion.js';
   import type {
     ImageUsageView,
@@ -151,6 +152,7 @@
   interface Props {
     roomId: string;
     roomMembers?: readonly MemberView[];
+    roomMentionAudience?: number | null;
     onSend: (
       roomId: string,
       body: string,
@@ -222,6 +224,7 @@
   let {
     roomId,
     roomMembers,
+    roomMentionAudience = null,
     onSend,
     onSendBotCommand,
     onSendAttachment,
@@ -336,6 +339,8 @@
   let spoilerDialogOpen = $state(false);
   let sourceMode = $state(false);
   let deleteEditOpen = $state(false);
+  let roomMentionConfirm = $state<number | null>(null);
+  let roomMentionConfirmed = false;
   let fileInput = $state<HTMLInputElement | null>(null);
   let rowEl = $state<HTMLElement>();
   let beforeEl = $state<HTMLElement>();
@@ -571,6 +576,7 @@
       }
       activeIndex = 0;
       if (change.docChanged) {
+        roomMentionConfirm = null;
         typing.update(empty);
         scheduleDraftLinks();
         shorthandHinting();
@@ -988,6 +994,14 @@
     if (typedLine !== null && (await typedBotCommand(typedLine))) return;
 
     const typed = editor.doc();
+    if (
+      roomMentionAudience !== null &&
+      !roomMentionConfirmed &&
+      serializeDraft(typed, richSend).mentions.room
+    ) {
+      roomMentionConfirm = roomMentionAudience;
+      return;
+    }
     const untouched =
       context?.kind === 'edit' &&
       prefilledDoc !== undefined &&
@@ -1898,6 +1912,26 @@
     }}
   />
 {/if}
+
+<ConfirmDialog
+  open={roomMentionConfirm !== null}
+  onOpenChange={(next: boolean) => {
+    if (!next) roomMentionConfirm = null;
+  }}
+  title={i18n.t('composer.roomMentionConfirmTitle')}
+  description={i18n.t('composer.roomMentionConfirmDescription', {
+    count: roomMentionConfirm ?? 0,
+  })}
+  confirmLabel={i18n.t('composer.roomMentionConfirm')}
+  confirmVariant="primary"
+  onConfirm={() => {
+    roomMentionConfirm = null;
+    roomMentionConfirmed = true;
+    void send().finally(() => {
+      roomMentionConfirmed = false;
+    });
+  }}
+/>
 
 {#if deleteEditOpen}
   <DeleteMessageDialog
