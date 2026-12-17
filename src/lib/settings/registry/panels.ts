@@ -84,6 +84,13 @@ export const settingsPanels: Record<string, SettingsPanelDefinition[]> = {
   timeline: [
     { id: 'double-tap-reaction', section: 'gestures', supported: supportsTouch },
     {
+      id: 'trusted-link-domains',
+      section: 'messages',
+      targets: targets([
+        ['trusted-link-domains', 'settings.trustedLinkDomains', 'settings.trustedLinkDomainsHint'],
+      ]),
+    },
+    {
       id: 'matrix-link-handler',
       section: 'messages',
       supported: handlesMatrixLinksInBrowser,

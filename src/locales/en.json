@@ -2789,6 +2789,14 @@
     "matrixLinkHandler": "Open matrix: links in Sable",
     "matrixLinkHandlerHint": "Your browser asks to confirm.",
     "matrixLinkHandlerAction": "Use Sable",
+    "confirmExternalLinks": "Ask before opening links",
+    "confirmExternalLinksHint": "Links to sites you haven’t trusted ask for confirmation first. Links whose text names a different site always do.",
+    "trustedLinkDomains": "Trusted link domains",
+    "trustedLinkDomainsHint": "Links to these domains open without asking. Use *.example.com to cover a domain and all of its subdomains.",
+    "trustedLinkDomainsEmpty": "No trusted domains yet.",
+    "trustedLinkDomainsLabel": "Domain",
+    "trustedLinkDomainsPlaceholder": "example.com or *.example.com",
+    "trustedLinkDomainsRemove": "Stop trusting {{domain}}",
     "hideTypingIndicators": "Hide typing indicators",
     "groupMembersByPresence": "Group members by presence",
     "showPronouns": "Show pronouns",
@@ -4708,7 +4716,11 @@
   "externalLink": {
     "title": "Open this link in another app?",
     "description": "This link isn’t a web address. Opening it hands it to whichever app on this device is registered for it.",
-    "confirm": "Open link"
+    "confirm": "Open link",
+    "webTitle": "Open this link?",
+    "webDescription": "This opens the address below outside Sable.",
+    "mismatch": "The link text says {{claimed}} but it goes to {{actual}}.",
+    "trust": "Always trust {{domain}}"
   },
   "crop": {
     "titleAvatar": "Crop picture",

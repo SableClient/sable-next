@@ -57,6 +57,7 @@ accepts the same settings except those marked deployment only.
 - `showPronounPills` (Show pronoun pills): `true` or `false`. Default `true`.
 - `pronounPillLimit` (Pronoun pills per message): One of `1`, `2`, `3`, `all`. Default `3`.
 - `pronounPillLength` (Pronoun pill length): One of `12`, `16`, `24`, `all`. Default `all`.
+- `confirmExternalLinks` (Ask before opening links): `true` or `false`. Default `false`. Deployment only.
 
 ## Appearance
 
@@ -284,6 +285,7 @@ accepts the same settings except those marked deployment only.
 - `directSort`: One of `recent`, `unread-first`, `name-asc`, `name-desc`. Default `recent`.
 - `spaceSort`: One of `canonical`, `recent`, `unread-first`, `name-asc`, `name-desc`. Default `canonical`.
 - `composerButtonOrder`: List of `gif`, `sticker`, `emoticon`, `persona`, `format`, `separator:0`, `separator:1`, `separator:2`, `separator:3`, `separator:4`, `separator:5`, `separator:6`, `separator:7`, `separator:8`. Default `["gif","sticker","emoticon","separator:0","persona","format"]`.
+- `trustedLinkDomains`: Text. Default empty. Deployment only.
 - `personaGrid`: `true` or `false`. Default `true`.
 - `personaAlternateAvatar`: `true` or `false`. Default `false`.
 - `presence`: One of `online`, `unavailable`, `busy`, `offline`. Default `online`. Deployment only.

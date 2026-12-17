@@ -1,7 +1,8 @@
 {
   "upcoming": {
     "added": [
-      "nameColorsEverywhere"
+      "nameColorsEverywhere",
+      "confirmExternalLinks"
     ],
     "changed": []
   },

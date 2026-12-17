@@ -1265,6 +1265,15 @@
           "type": "boolean",
           "default": false
         },
+        "confirmExternalLinks": {
+          "title": "Ask before opening links",
+          "type": "boolean",
+          "default": false
+        },
+        "trustedLinkDomains": {
+          "type": "string",
+          "default": ""
+        },
         "imageMetadata": {
           "title": "Image metadata",
           "enum": [
@@ -3003,6 +3012,15 @@
           "title": "Combine attachments into a gallery",
           "type": "boolean",
           "default": false
+        },
+        "confirmExternalLinks": {
+          "title": "Ask before opening links",
+          "type": "boolean",
+          "default": false
+        },
+        "trustedLinkDomains": {
+          "type": "string",
+          "default": ""
         },
         "imageMetadata": {
           "title": "Image metadata",
