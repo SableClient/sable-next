@@ -1471,6 +1471,14 @@ async fn a_group_is_named_as_in_the_room_list() {
     remove_data_dir(&fixture.data_dir).await;
 }
 
+#[test]
+fn a_custom_emoji_shows_its_shortcode_and_the_quoted_reply_is_dropped() {
+    let content = json!({"msgtype": "m.text", "body": "> <@a:x> q\n\nhi :blob:",
+        "format": "org.matrix.custom.html",
+        "formatted_body": "<mx-reply><blockquote>q</blockquote></mx-reply>hi <img data-mx-emoticon src=\"mxc://example.org/blob\" alt=\":blob:\">"});
+    assert_eq!(super::push_preview(&content).as_deref(), Some("hi :blob:"));
+}
+
 #[tokio::test]
 async fn a_message_sent_as_a_profile_shows_the_profile_in_its_notification() {
     let fixture = ColdFixture::new("media-profile", media_room(None), None).await;

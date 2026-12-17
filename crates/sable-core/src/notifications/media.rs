@@ -50,6 +50,9 @@ pub struct PushMedia {
     /// A one-to-one `m.direct` chat, which the platforms show as a conversation with one person;
     /// `None` without a sender or when the room is unknown.
     pub direct: Option<bool>,
+    /// The room carries the `m.lowpriority` tag.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub low_priority: bool,
     /// Why `sender` is missing, for push diagnostics.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sender_avatar_issue: Option<&'static str>,

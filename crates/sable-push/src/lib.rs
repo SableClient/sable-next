@@ -194,6 +194,7 @@ struct ContentPushOut {
     noisy: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     highlight: bool,
+    interruption: Interruption,
     #[serde(skip_serializing_if = "Option::is_none")]
     unread: Option<u64>,
     invite: bool,
@@ -207,6 +208,27 @@ struct ContentPushOut {
     members: Option<u64>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     read_rooms: Vec<String>,
+}
+
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum Interruption {
+    TimeSensitive,
+    Active,
+    Passive,
+}
+
+/// A highlight always breaks through, then a low priority room stays quiet, then a direct chat does.
+fn interruption(highlight: bool, direct: bool, low_priority: bool) -> Interruption {
+    if highlight {
+        Interruption::TimeSensitive
+    } else if low_priority {
+        Interruption::Passive
+    } else if direct {
+        Interruption::TimeSensitive
+    } else {
+        Interruption::Active
+    }
 }
 
 #[derive(Serialize)]
@@ -822,6 +844,7 @@ impl Alert<'_> {
             .unwrap_or(false)
             || self.fetched_noisy
             || rings(self.notification);
+        let highlight = highlighted(self.notification) || self.target.mention == Some(true);
         let content = ContentPushOut {
             title: message.title,
             body: message.body,
@@ -834,7 +857,8 @@ impl Alert<'_> {
             user_id: user,
             sounds: current.sounds,
             noisy,
-            highlight: highlighted(self.notification) || self.target.mention == Some(true),
+            highlight,
+            interruption: interruption(highlight, media.direct == Some(true), media.low_priority),
             invite: message.invite,
             active_elsewhere,
             group: group(media.direct, &room_name),
@@ -1960,6 +1984,7 @@ mod tests {
                         "user_id": "@alice:example.org",
                         "sounds": true,
                         "noisy": false,
+                        "interruption": "active",
                         "invite": false,
                         "active_elsewhere": false,
                         "group": true,
@@ -2040,6 +2065,7 @@ mod tests {
                 sounds: false,
                 noisy: true,
                 highlight: true,
+                interruption: Interruption::TimeSensitive,
                 unread: Some(4),
                 invite: false,
                 active_elsewhere: true,
@@ -2054,12 +2080,23 @@ mod tests {
             json!({
                 "title": "t", "body": "b", "text": "x", "sender": "s", "sender_id": null,
                 "event_id": null, "room_id": "!r", "user_id": "@u", "sounds": false,
-                "noisy": true, "highlight": true, "unread": 4, "invite": false, "active_elsewhere": true, "group": false,
+                "noisy": true, "highlight": true, "interruption": "time_sensitive", "unread": 4, "invite": false, "active_elsewhere": true, "group": false,
                 "sender_avatar": "mxc://a", "room_avatar": null, "image": null, "members": 3,
                 "read_rooms": ["!a:example.org"]
             })
             .to_string()
         );
+    }
+
+    #[test]
+    fn interruption_follows_highlight_then_low_priority_then_direct() {
+        use Interruption::{Active, Passive, TimeSensitive};
+        assert_eq!(interruption(true, false, false), TimeSensitive);
+        assert_eq!(interruption(true, false, true), TimeSensitive);
+        assert_eq!(interruption(false, true, false), TimeSensitive);
+        assert_eq!(interruption(false, true, true), Passive);
+        assert_eq!(interruption(false, false, true), Passive);
+        assert_eq!(interruption(false, false, false), Active);
     }
 
     #[test]

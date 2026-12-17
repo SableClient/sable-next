@@ -449,6 +449,7 @@ impl PushSession {
             }
             None => None,
         };
+        let low_priority = room.is_low_priority();
         let image = match content {
             Some(content) if crate::account_documents::shows_media_previews(&room).await => {
                 message_image(content)
@@ -485,6 +486,7 @@ impl PushSession {
             own_avatar: own_avatar.map(|(path, _)| path),
             room_name,
             direct,
+            low_priority,
         }
     }
 
