@@ -39,7 +39,6 @@ const missing = new QuickLRU<string, true>({
 const displayFailures = new QuickLRU<string, number>({ maxSize: MAX_MEDIA_METADATA });
 const DISPLAY_RECOVERY_STEPS = 2;
 const aspectRatios = new QuickLRU<string, number>({ maxSize: MAX_MEDIA_METADATA });
-let objectUrlBytes = 0;
 let evictQueued = false;
 
 function recordFailure(key: string): void {
@@ -135,13 +134,22 @@ export function mediaAspectRatio(
   return objectUrls.get(key)?.ratio ?? aspectRatios.get(key) ?? null;
 }
 
+/* Only media nobody displays counts against the budget: charging the mounted rows too would evict everything that scrolls away in a media-heavy room. */
 function evict(published?: string): void {
+  let retained = 0;
+  let retainedBytes = 0;
+  for (const [key, cached] of objectUrls) {
+    if (holds.has(key)) continue;
+    retained += 1;
+    retainedBytes += cached.bytes;
+  }
   for (const [oldestKey, oldest] of objectUrls) {
-    if (objectUrls.size <= MAX_OBJECT_URLS && objectUrlBytes <= MAX_OBJECT_URL_BYTES) break;
+    if (retained <= MAX_OBJECT_URLS && retainedBytes <= MAX_OBJECT_URL_BYTES) break;
     if (oldestKey === published || holds.has(oldestKey)) continue;
     URL.revokeObjectURL(oldest.url);
     objectUrls.delete(oldestKey);
-    objectUrlBytes -= oldest.bytes;
+    retained -= 1;
+    retainedBytes -= oldest.bytes;
   }
 }
 
@@ -229,7 +237,6 @@ function dropObjectUrl(key: string, url: string): boolean {
   if (cached?.url !== url) return false;
   URL.revokeObjectURL(cached.url);
   objectUrls.delete(key);
-  objectUrlBytes -= cached.bytes;
   return true;
 }
 
@@ -314,7 +321,6 @@ export function loadMediaUrl(
         const objectUrl = URL.createObjectURL(blob);
         const previous = objectUrls.get(key);
         if (previous !== undefined) {
-          objectUrlBytes -= previous.bytes;
           if (holds.has(key)) displaced.set(key, [...(displaced.get(key) ?? []), previous.url]);
           else URL.revokeObjectURL(previous.url);
         }
@@ -325,7 +331,6 @@ export function loadMediaUrl(
           type,
           animated: animatedImage(type, bytes),
         });
-        objectUrlBytes += blob.size;
         failures.delete(key);
         evict(key);
         return objectUrl;

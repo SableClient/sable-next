@@ -235,6 +235,30 @@ test('enforces the byte budget when the last media consumer releases its hold', 
   expect(cachedMediaUrl(core, source, 0, 0)).toBeUndefined();
 });
 
+test('media on screen does not shrink what is kept for scrolling back', async () => {
+  let nextUrl = 0;
+  vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:retained-${String(nextUrl++)}`);
+  const core = {
+    session: session('account-retained', '@a:example.org', 'device-a'),
+    subscribeEvents: () => () => {},
+    media: {
+      fetchMedia: vi.fn((source: string) =>
+        Promise.resolve(new Uint8Array(source.endsWith('large') ? 40 * 1024 * 1024 : 1024))
+      ),
+    },
+  };
+  const small = 'mxc://example.org/small';
+  const releaseLarge = holdMediaUrl(core, 'mxc://example.org/large', 0, 0);
+  await loadMediaUrl(core, 'mxc://example.org/large', 0, 0);
+  const release = holdMediaUrl(core, small, 800, 600);
+  await loadMediaUrl(core, small, 800, 600);
+  release();
+  await Promise.resolve();
+
+  expect(cachedMediaUrl(core, small, 800, 600)).toBeDefined();
+  releaseLarge();
+});
+
 test('a hold released and taken back in one update keeps its url past the cap', async () => {
   let nextUrl = 0;
   const revoke = vi.spyOn(URL, 'revokeObjectURL');
