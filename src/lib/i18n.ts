@@ -88,6 +88,15 @@ setLanguage(initialLanguage ?? SYSTEM_LANGUAGE).catch((error: unknown) => {
   console.error('[sable i18n] the selected language could not be loaded', error);
 });
 
+if (typeof window !== 'undefined') {
+  window.addEventListener('languagechange', () => {
+    if (preferences.language !== SYSTEM_LANGUAGE) return;
+    setLanguage(SYSTEM_LANGUAGE).catch((error: unknown) => {
+      console.error('[sable i18n] the system language could not be loaded', error);
+    });
+  });
+}
+
 export const i18n = {
   get t() {
     if (preferences.developerTools && preferences.showTranslationStrings)

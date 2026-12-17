@@ -207,6 +207,7 @@ targets:
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UIBackgroundModes: [audio, voip, remote-notification]
+        CFBundleLocalizations: [ar, bg, ca, cs, de, en, es, fi, fr, hu, it, ja, mi, nl, pl, pt-BR, pt-PT, ro, ru, th, tok, tr, uk, zh-Hans]
         NSUserActivityTypes: [INSendMessageIntent]
         ITSAppUsesNonExemptEncryption: false
         NSMicrophoneUsageDescription: Sable uses your microphone for calls and videos.
