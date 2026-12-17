@@ -40,3 +40,34 @@ test('a browser without the storage API reports false', async () => {
 
   expect(await keepStorage()).toBe(false);
 });
+
+function stubStorage(persisted: boolean, usage: number, quota: number): void {
+  vi.stubGlobal('navigator', {
+    storage: {
+      persisted: vi.fn(() => Promise.resolve(persisted)),
+      persist: vi.fn(() => Promise.resolve(persisted)),
+      estimate: vi.fn(() => Promise.resolve({ usage, quota })),
+    },
+  });
+}
+
+test('reports storage the browser may evict', async () => {
+  stubStorage(false, 1, 100);
+  const { storageDegradation } = await load();
+
+  expect(await storageDegradation()).toBe('not-persistent');
+});
+
+test('reports storage that is nearly full', async () => {
+  stubStorage(true, 95, 100);
+  const { storageDegradation } = await load();
+
+  expect(await storageDegradation()).toBe('low-space');
+});
+
+test('reports nothing for healthy storage', async () => {
+  stubStorage(true, 10, 100);
+  const { storageDegradation } = await load();
+
+  expect(await storageDegradation()).toBeNull();
+});

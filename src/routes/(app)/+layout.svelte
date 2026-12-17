@@ -65,7 +65,7 @@
   import { resetUrlPreviews } from '#lib/features/room/media/link-preview-cache.js';
   import { rememberAfterLogin } from '#lib/auth/after-login.js';
   import { hasPendingSetup } from '#lib/features/auth/setup/setup-record.js';
-  import { readText } from '#lib/platform/local-json.js';
+  import { readText, writeText } from '#lib/platform/local-json.js';
   import { watchSearchPeers } from '#lib/search/search-peer.js';
   import { runtimeConfig } from '#lib/config/runtime-config.js';
   import {
@@ -87,7 +87,7 @@
   import { holdDisplayAwake } from '#lib/platform/display-awake.js';
   import { setShellMenu, watchShellActions } from '#lib/platform/shell-actions.js';
   import type { ShellAction, ShellMenuEntry } from '#lib/platform/shell-action-types.js';
-  import { keepStorage } from '#lib/platform/persistent-storage.js';
+  import { keepStorage, storageDegradation } from '#lib/platform/persistent-storage.js';
   import { electronBridge, type ScreenShareCandidate } from '#lib/platform/electron.js';
   import { type FaviconState, faviconState, setFavicon } from '#lib/ui/favicon.js';
   import { faviconUrl } from '#lib/deployment/brand.js';
@@ -832,6 +832,21 @@
 
   $effect(() => {
     if (core.status === 'ready') void keepStorage();
+  });
+
+  $effect(() => {
+    if (core.status !== 'ready') return;
+    void storageDegradation().then((degradation) => {
+      if (degradation === null) return;
+      const key = `sable.storage-notice.${degradation}`;
+      if (readText(key) !== null) return;
+      writeText(key, '1');
+      toasts.info(
+        degradation === 'low-space'
+          ? i18n.t('errors.storageLowSpace')
+          : i18n.t('errors.storageNotPersistent')
+      );
+    });
   });
 
   $effect(() => {
