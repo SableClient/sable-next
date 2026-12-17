@@ -13,6 +13,7 @@
   import { DEFAULT_FRAME_MS, openGifPlayback, type GifPlayback } from '#lib/ui/gif-frames.js';
   import { mediaProgress } from '#lib/ui/media-progress.svelte.js';
   import { pixelatedImage } from '#lib/ui/pixelated.js';
+  import { viewportPresence } from '#lib/ui/viewport-presence.js';
   import { mediaFailureHold, mediaRetryDelay } from '#lib/ui/media-retry.js';
   import { CoreError } from '#src/transport';
   import {
@@ -137,6 +138,7 @@
   let previewUrl = $state<string | null>(null);
   let playingUrl = $state<string | null>(null);
   let gifFrames = $state<GifPlayback | null>(null);
+  let inView = $state(true);
   /* Not `$state`: the loop would restart on every step if it tracked these. */
   let gifFrameIndex = 0;
   let gifFrameMs = DEFAULT_FRAME_MS;
@@ -476,7 +478,7 @@
 
   $effect(() => {
     const playback = gifFrames;
-    if (!playback || !gifPlaying || paused) return;
+    if (!playback || !gifPlaying || paused || !inView) return;
     let running = true;
     // Read through a call: the flag is cleared from the teardown closure.
     const stopped = (): boolean => !running;
@@ -698,6 +700,7 @@
     <canvas
       bind:this={gifPreview}
       class={['media-image-content', 'gif-preview', { ready: showCanvas }]}
+      {@attach viewportPresence((visible) => (inView = visible))}
     >
       {alt}
     </canvas>

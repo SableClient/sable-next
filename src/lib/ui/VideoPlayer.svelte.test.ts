@@ -13,6 +13,24 @@ import { core } from '#lib/core/__mocks__/context.js';
 import VideoPlayer from './VideoPlayer.svelte';
 import { preferences } from '#lib/settings/preferences.svelte.js';
 
+const observers: IntersectionObserverCallback[] = [];
+
+vi.stubGlobal(
+  'IntersectionObserver',
+  class {
+    constructor(callback: IntersectionObserverCallback) {
+      observers.push(callback);
+    }
+    observe = vi.fn();
+    unobserve = vi.fn();
+  }
+);
+
+function scrollTo(target: Element, isIntersecting: boolean): void {
+  const entries = [{ target, isIntersecting }] as IntersectionObserverEntry[];
+  for (const callback of observers) callback(entries, {} as IntersectionObserver);
+}
+
 afterEach(() => {
   core.fetchMedia.mockReset();
   preferences.pauseAnimationsWhenInactive = false;
@@ -54,6 +72,42 @@ test('a bridged GIF pauses while the window is inactive and resumes after', asyn
   window.dispatchEvent(new Event('focus'));
   await flushed();
   expect(play).toHaveBeenCalledOnce();
+});
+
+test('a bridged GIF pauses while scrolled out of view and resumes when it returns', async () => {
+  const video = await mountGif('mxc://example.org/gif-offscreen');
+  const frame = video.parentElement as HTMLElement;
+  const pause = vi.spyOn(video, 'pause');
+  const play = vi.spyOn(video, 'play').mockResolvedValue(undefined);
+  vi.spyOn(video, 'paused', 'get').mockReturnValue(false);
+
+  scrollTo(frame, false);
+  await flushed();
+  expect(pause).toHaveBeenCalledOnce();
+
+  scrollTo(frame, true);
+  await flushed();
+  expect(play).toHaveBeenCalledOnce();
+});
+
+test('a video the user started keeps playing when scrolled out of view', async () => {
+  core.fetchMedia.mockResolvedValue(new Uint8Array([1]));
+  const { container } = render(VideoPlayer, {
+    source: 'mxc://example.org/video-offscreen',
+    mime: 'video/mp4',
+    filename: 'clip.mp4',
+  });
+  await fireEvent.click(container.querySelector('.media-play') as HTMLElement);
+  await vi.waitFor(() => {
+    if (!container.querySelector('video')) throw new Error('no video yet');
+  });
+  const video = container.querySelector('video') as HTMLVideoElement;
+  const pause = vi.spyOn(video, 'pause');
+
+  scrollTo(video.parentElement as HTMLElement, false);
+  await flushed();
+
+  expect(pause).not.toHaveBeenCalled();
 });
 
 test('a GIF that arrives while the window is inactive pauses once it starts', async () => {

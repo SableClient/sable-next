@@ -20,6 +20,7 @@
   import { animationsPaused } from '#lib/ui/still-frame.js';
   import { playsVideo } from '#lib/ui/video-codec.js';
   import { videoPlayback } from '#lib/ui/video-playback.js';
+  import { viewportPresence } from '#lib/ui/viewport-presence.js';
   import '#lib/ui/media-size.css';
 
   const BLURHASH_POSTER_WIDTH = 32;
@@ -77,20 +78,22 @@
   let awaitingPlay = $derived(!started && url === null);
   let posterFailed = $state<string | null>(null);
   let videoElement = $state<HTMLVideoElement>();
-  let heldForFocus = false;
+  let inView = $state(true);
+  let suspended = $derived(animationsPaused() || !inView);
+  let heldBySuspension = false;
 
-  function holdForFocus(element: HTMLVideoElement): void {
+  function suspend(element: HTMLVideoElement): void {
     if (element.paused) return;
     element.pause();
-    heldForFocus = true;
+    heldBySuspension = true;
   }
 
   $effect(() => {
     if (!videoElement || !video.autoplay) return;
-    if (animationsPaused()) {
-      holdForFocus(videoElement);
-    } else if (heldForFocus) {
-      heldForFocus = false;
+    if (suspended) {
+      suspend(videoElement);
+    } else if (heldBySuspension) {
+      heldBySuspension = false;
       void videoElement.play().catch(() => {});
     }
   });
@@ -240,6 +243,7 @@
   style:aspect-ratio={aspectRatio}
   style:--media-ratio={aspectRatio}
   aria-busy={!url && !failed ? 'true' : undefined}
+  {@attach video.autoplay ? viewportPresence((visible) => (inView = visible)) : undefined}
 >
   {#if failed}
     <span class="media-error">
@@ -274,7 +278,7 @@
       style:aspect-ratio={aspectRatio}
       aria-label={mediaLabel}
       onplay={(event) => {
-        if (video.autoplay && animationsPaused()) holdForFocus(event.currentTarget);
+        if (video.autoplay && suspended) suspend(event.currentTarget);
       }}
       onerror={() => {
         unsupportedUrl = url;
