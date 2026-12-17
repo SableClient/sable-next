@@ -1,4 +1,4 @@
-FROM joseluisq/static-web-server:2.44.3
+FROM joseluisq/static-web-server:2.44.4
 COPY storybook-static /public
 COPY packaging/storybook/sws.toml /etc/sws.toml
 ENV SERVER_CONFIG_FILE=/etc/sws.toml

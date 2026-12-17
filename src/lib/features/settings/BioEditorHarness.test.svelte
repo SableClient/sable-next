@@ -27,5 +27,7 @@
   type="button"
   onclick={() => {
     value = bioContent(html);
-  }}>Reset</button
+  }}
 >
+  Reset
+</button>

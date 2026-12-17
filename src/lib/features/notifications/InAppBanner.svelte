@@ -218,9 +218,9 @@
       <span class="face">
         <Avatar src={banner.avatar} id={banner.roomId} name={banner.title} size="small" />
         {#if banner.mention}
-          <span class="mark" role="img" aria-label={i18n.t('banner.mention')}
-            ><AtIcon weight="bold" /></span
-          >
+          <span class="mark" role="img" aria-label={i18n.t('banner.mention')}>
+            <AtIcon weight="bold" />
+          </span>
         {/if}
       </span>
       <span class="text">

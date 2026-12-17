@@ -143,8 +143,10 @@
         variant="ghost"
         onclick={() => {
           open = false;
-        }}><ArrowLeftIcon class="mirror-rtl" /></IconButton
+        }}
       >
+        <ArrowLeftIcon class="mirror-rtl" />
+      </IconButton>
       <span class="text-viewer-name">{name}</span>
       <CodeViewControls bind:wrapped bind:lineNumbers {numberable} />
       <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an object URL for the media bytes, not a route -->

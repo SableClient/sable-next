@@ -41,11 +41,11 @@
           .t('nav.previewSender', { name: SENDER_MARKER })
           .split(SENDER_MARKER)}
         <strong class="room-preview-sender">{before}<bdi>{preview.sender}</bdi>{after}</strong>
-      {/if}<bdi
-        ><PreviewSegments
+      {/if}<bdi>
+        <PreviewSegments
           segments={previewSegments(preview.text, emotesShown ? preview.emotes : [])}
-        /></bdi
-      >
+        />
+      </bdi>
     </span>
   {:else if room?.is_direct && room.topic && preferences.showDmTopics}
     <span class="room-topic"><bdi>{room.topic}</bdi></span>

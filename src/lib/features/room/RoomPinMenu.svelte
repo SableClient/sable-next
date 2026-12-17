@@ -36,9 +36,9 @@
   <PanelHeaderButton {...props} class="pin-button selection-open" label={i18n.t('room.pinsTitle')}>
     <PushPinIcon weight={open ? 'fill' : 'regular'} />
     {#if pins.pinnedIds.length > 0}
-      <span class={['pin-badge', { unread: pins.unread > 0 }]} aria-hidden="true"
-        >{pins.pinnedIds.length}</span
-      >
+      <span class={['pin-badge', { unread: pins.unread > 0 }]} aria-hidden="true">
+        {pins.pinnedIds.length}
+      </span>
     {/if}
   </PanelHeaderButton>
 {/snippet}

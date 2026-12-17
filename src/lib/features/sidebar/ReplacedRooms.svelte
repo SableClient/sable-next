@@ -75,9 +75,9 @@
       >
         {i18n.t('room.replacedTitle')}
         {#if pendingCount > 0}<span class="count">{pendingCount}</span>{/if}
-        <span class={['caret', { closed: replacedRoomsClosed() }]} aria-hidden="true"
-          ><CaretDownIcon /></span
-        >
+        <span class={['caret', { closed: replacedRoomsClosed() }]} aria-hidden="true">
+          <CaretDownIcon />
+        </span>
       </button>
     </h3>
     {#if !replacedRoomsClosed()}

@@ -129,9 +129,9 @@
       {#if content.kind === 'video' && !hidden && preview !== null}
         <span class="tile-badge" aria-hidden="true"><PlayIcon weight="fill" /></span>
       {/if}
-      <span class="tile-meta" aria-hidden="true"
-        >{senderOf(item)} · {formatDate(item.timestamp)}</span
-      >
+      <span class="tile-meta" aria-hidden="true">
+        {senderOf(item)} · {formatDate(item.timestamp)}
+      </span>
     </button>
   {/snippet}
 </RoomAttachmentFeed>

@@ -249,9 +249,9 @@
               </FormField>
             {:else}
               <h4 class="state-head"><CopyValue value={eventType} mono={false} /></h4>
-              {#if stateKey !== ''}<span class="state-key"
-                  ><CopyValue value={stateKey} mono={false} /></span
-                >{/if}
+              {#if stateKey !== ''}<span class="state-key">
+                  <CopyValue value={stateKey} mono={false} />
+                </span>{/if}
             {/if}
           {/snippet}
           <form

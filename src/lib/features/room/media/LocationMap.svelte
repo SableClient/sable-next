@@ -164,11 +164,11 @@
   ></div>
   {#if onCenter && latitude !== null}
     <div class="center-pin location-marker" class:moving aria-hidden="true">
-      <svg viewBox="0 0 24 32" width="30" height="40"
-        ><path
+      <svg viewBox="0 0 24 32" width="30" height="40">
+        <path
           d="M12 0a12 12 0 0 0-12 12c0 8.4 12 20 12 20s12-11.6 12-20A12 12 0 0 0 12 0Z"
-        /><circle cx="12" cy="12" r="4.5" /></svg
-      >
+        /><circle cx="12" cy="12" r="4.5" />
+      </svg>
     </div>
   {/if}
 </div>

@@ -72,8 +72,10 @@
       size="small"
       onclick={() => {
         preferences.showAlertZoo = false;
-      }}>hide da settings</Button
+      }}
     >
+      hide da settings
+    </Button>
   </div>
 </div>
 

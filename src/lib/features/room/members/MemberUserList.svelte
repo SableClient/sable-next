@@ -41,9 +41,9 @@
     <header>
       <h2 class="title">{title}</h2>
       {#if onClose}
-        <IconButton variant="ghost" size="small" label={closeLabel} onclick={onClose}
-          ><XIcon /></IconButton
-        >
+        <IconButton variant="ghost" size="small" label={closeLabel} onclick={onClose}>
+          <XIcon />
+        </IconButton>
       {/if}
     </header>
   {/if}

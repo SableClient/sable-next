@@ -53,11 +53,13 @@
 </script>
 
 {#if display?.mode === 'inline'}
-  <span class="edit-diff"
-    >{#each display.parts as part, index (index)}{#if part.added}<ins>{part.value}</ins
-        >{:else if part.removed}<del>{part.value}</del>{:else}<span>{part.value}</span
-        >{/if}{/each}</span
-  >
+  <span class="edit-diff">
+    {#each display.parts as part, index (index)}{#if part.added}<ins>
+          {part.value}
+        </ins>{:else if part.removed}<del>{part.value}</del>{:else}<span>
+          {part.value}
+        </span>{/if}{/each}
+  </span>
 {:else if display?.mode === 'lines'}
   <span class="edit-diff lines">
     {#each display.rows as row, index (index)}

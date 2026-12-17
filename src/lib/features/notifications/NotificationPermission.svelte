@@ -30,8 +30,10 @@
           void grantPermission().then((allowed) => {
             granted = allowed;
           });
-        }}>{i18n.t('common.allowNotifications')}</Button
+        }}
       >
+        {i18n.t('common.allowNotifications')}
+      </Button>
     </Alert>
   </div>
 {/if}

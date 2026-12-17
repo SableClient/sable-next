@@ -233,9 +233,9 @@
           <HeartIcon aria-hidden="true" weight="fill" />
           {i18n.t(donated ? 'common.supportSable' : 'supporter.badgeDonate')}
         </LinkButton>
-        <small class="supporter-card-hint"
-          >{i18n.t(donated ? 'supporter.badgeDonorHint' : 'supporter.badgeHint')}</small
-        >
+        <small class="supporter-card-hint">
+          {i18n.t(donated ? 'supporter.badgeDonorHint' : 'supporter.badgeHint')}
+        </small>
       {/if}
     </Popover.Content>
   </Popover.Portal>

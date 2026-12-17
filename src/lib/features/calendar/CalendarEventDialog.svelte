@@ -187,8 +187,10 @@
         variant="ghost"
         onclick={() => {
           onOpenChange(false);
-        }}>{i18n.t('common.cancel')}</Button
+        }}
       >
+        {i18n.t('common.cancel')}
+      </Button>
       <Button type="submit" loading={saving} disabled={!valid}>{i18n.t('common.save')}</Button>
     </DialogActions>
   </form>

@@ -40,9 +40,11 @@
       badge?.highlight && 'unread-badge-highlight',
       className,
     ]}
-    >{#if label}<span aria-hidden="true">{text}</span><span class="screen-reader-only">{label}</span
-      >{:else}{text}{/if}</span
   >
+    {#if label}<span aria-hidden="true">{text}</span><span class="screen-reader-only">
+        {label}
+      </span>{:else}{text}{/if}
+  </span>
 {/if}
 
 <style>

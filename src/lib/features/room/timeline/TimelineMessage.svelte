@@ -435,8 +435,9 @@
               {#if preferences.showRoleTooltip && row.senderRole?.name}
                 <Tooltip label={row.senderRole.name}>
                   {#snippet trigger({ props })}
-                    <span {...props} class="sender-role"><RoleTagIcon icon={senderRoleIcon} /></span
-                    >
+                    <span {...props} class="sender-role">
+                      <RoleTagIcon icon={senderRoleIcon} />
+                    </span>
                   {/snippet}
                 </Tooltip>
               {:else}
@@ -450,8 +451,10 @@
                 class="via via-hidden"
                 type="button"
                 aria-label={i18n.t('timeline.senderProfile', { name: item.sender })}
-                onclick={openSenderProfile}>{item.sender}</button
+                onclick={openSenderProfile}
               >
+                {item.sender}
+              </button>
             {/if}
             {#if timeAction}
               <button
@@ -522,8 +525,10 @@
                 class="edited edited-action"
                 type="button"
                 aria-label={i18n.t('timeline.editHistory')}
-                onclick={row.actions.onEditHistory}>{i18n.t('timeline.edited')}</button
+                onclick={row.actions.onEditHistory}
               >
+                {i18n.t('timeline.edited')}
+              </button>
             {:else if item.content.edited}
               <span class="edited">{i18n.t('timeline.edited')}</span>
             {/if}

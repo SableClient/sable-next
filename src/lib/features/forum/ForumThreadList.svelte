@@ -53,8 +53,9 @@
   {#snippet failure()}
     <div class="forum-thread-list-more" role="alert">
       <span>{i18n.t('timeline.loadFailed')}</span>
-      <Button variant="secondary" size="small" onclick={onRetry}>{i18n.t('common.tryAgain')}</Button
-      >
+      <Button variant="secondary" size="small" onclick={onRetry}>
+        {i18n.t('common.tryAgain')}
+      </Button>
     </div>
   {/snippet}
   {#if failed && threads.length === 0}

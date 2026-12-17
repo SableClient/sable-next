@@ -48,8 +48,10 @@
       variant="ghost"
       onclick={() => {
         open = false;
-      }}>{i18n.t('common.cancel')}</Button
+      }}
     >
+      {i18n.t('common.cancel')}
+    </Button>
   </FormActions>
 </DialogFrame>
 

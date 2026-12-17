@@ -28,8 +28,10 @@
 
           event.preventDefault();
           outline.jump(entry.id);
-        }}>{entry.label}</a
+        }}
       >
+        {entry.label}
+      </a>
     </li>
   {/each}
 </ul>

@@ -392,13 +392,13 @@
           <div class="setting-row">
             <span class="row-icon" aria-hidden="true"><KeyIcon /></span>
             <div class="row-copy">
-              <strong
-                >{i18n.t(
+              <strong>
+                {i18n.t(
                   status.recovery === 'enabled'
                     ? 'settings.resetRecoveryKey'
                     : 'common.setUpRecovery'
-                )}</strong
-              >
+                )}
+              </strong>
               <p>
                 {i18n.t(
                   status.recovery === 'enabled'
@@ -481,9 +481,9 @@
               {i18n.t('common.selectAll')}
             </label>
             {#if bulkSelected.size > 0}
-              <span class="bulk-count"
-                >{i18n.t('settings.devicesSelectedCount', { count: bulkSelected.size })}</span
-              >
+              <span class="bulk-count">
+                {i18n.t('settings.devicesSelectedCount', { count: bulkSelected.size })}
+              </span>
               <Button
                 variant="danger"
                 size="small"
@@ -507,11 +507,11 @@
             }}
           >
             <div class="row-copy">
-              <strong
-                >{i18n.t('settings.removeSelectedDevicesConfirm', {
+              <strong>
+                {i18n.t('settings.removeSelectedDevicesConfirm', {
                   count: bulkSelected.size,
-                })}</strong
-              >
+                })}
+              </strong>
               <p>{i18n.t('settings.removeDeviceDescription')}</p>
             </div>
             {#if !accountManagementUrl}
@@ -613,8 +613,10 @@
                         label={i18n.t('settings.renameDevice', { name: deviceName(device) })}
                         onclick={() => {
                           beginRename(device);
-                        }}><PencilSimpleIcon /></IconButton
+                        }}
                       >
+                        <PencilSimpleIcon />
+                      </IconButton>
                     {:else}
                       <ActionMenu
                         label={i18n.t('settings.deviceOptions', { name: deviceName(device) })}
@@ -625,8 +627,9 @@
                             variant="ghost"
                             size="small"
                             label={i18n.t('settings.deviceOptions', { name: deviceName(device) })}
-                            ><DotsThreeVerticalIcon /></IconButton
                           >
+                            <DotsThreeVerticalIcon />
+                          </IconButton>
                         {/snippet}
                         <ActionMenuItem
                           onSelect={() => {

@@ -146,29 +146,32 @@
               <span
                 class="post-stat"
                 title={i18n.t('timeline.postReplies', { count: post.stats.replies })}
-                ><ChatDotsIcon aria-hidden="true" />{post.stats.replies}</span
               >
+                <ChatDotsIcon aria-hidden="true" />{post.stats.replies}
+              </span>
             {/if}
             {#if post.stats.reposts !== null}
               <span
                 class="post-stat"
                 title={i18n.t('timeline.postReposts', { count: post.stats.reposts })}
-                ><RepeatIcon aria-hidden="true" />{post.stats.reposts}</span
               >
+                <RepeatIcon aria-hidden="true" />{post.stats.reposts}
+              </span>
             {/if}
             {#if post.stats.likes !== null}
               <span
                 class="post-stat"
                 title={i18n.t('timeline.postLikes', { count: post.stats.likes })}
-                ><HeartIcon aria-hidden="true" />{post.stats.likes}</span
               >
+                <HeartIcon aria-hidden="true" />{post.stats.likes}
+              </span>
             {/if}
           </span>
         {/if}
         {#if post.created_at !== null}
-          <time class="post-time" datetime={new Date(post.created_at).toISOString()}
-            >{formatMessageTimestamp(post.created_at)}</time
-          >
+          <time class="post-time" datetime={new Date(post.created_at).toISOString()}>
+            {formatMessageTimestamp(post.created_at)}
+          </time>
         {/if}
       </div>
     {/if}

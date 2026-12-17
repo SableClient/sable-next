@@ -141,9 +141,9 @@
             aria-current={toolActive ? 'page' : undefined}
             draggable="false"
           >
-            <span class="mobile-icon" aria-hidden="true"
-              ><item.icon weight={toolActive ? 'fill' : 'regular'} /></span
-            >
+            <span class="mobile-icon" aria-hidden="true">
+              <item.icon weight={toolActive ? 'fill' : 'regular'} />
+            </span>
             {#if item.href === '/inbox'}
               <UnreadBadge counts={inboxCounts} aria-hidden="true" />
             {/if}
@@ -180,9 +180,9 @@
           draggable="false"
         >
           <span class="nav-tab-hit-area" aria-hidden="true"></span>
-          <span class="tool-icon" aria-hidden="true"
-            ><item.icon weight={toolActive ? 'fill' : 'regular'} /></span
-          >
+          <span class="tool-icon" aria-hidden="true">
+            <item.icon weight={toolActive ? 'fill' : 'regular'} />
+          </span>
           {#if item.href === '/inbox'}
             <UnreadBadge counts={inboxCounts} aria-hidden="true" />
           {/if}
@@ -216,9 +216,9 @@
             draggable="false"
           >
             <span class="nav-tab-hit-area" aria-hidden="true"></span>
-            <span class="tool-icon" aria-hidden="true"
-              ><item.icon weight={toolActive ? 'fill' : 'regular'} /></span
-            >
+            <span class="tool-icon" aria-hidden="true">
+              <item.icon weight={toolActive ? 'fill' : 'regular'} />
+            </span>
             {#if item.href === '/inbox'}
               <UnreadBadge counts={inboxCounts} aria-hidden="true" />
             {/if}

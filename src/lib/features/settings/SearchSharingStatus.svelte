@@ -196,11 +196,9 @@
               : 'settings.searchPeerDebugReceiving'
           )}
         >
-          <code
-            >{connection.route
-              ? `${connection.state} · ${connection.route}`
-              : connection.state}</code
-          >
+          <code>
+            {connection.route ? `${connection.state} · ${connection.route}` : connection.state}
+          </code>
         </SettingsRow>
       {/each}
     {/if}

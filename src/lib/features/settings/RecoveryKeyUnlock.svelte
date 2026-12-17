@@ -27,9 +27,9 @@
   }}
 >
   {#if verification.error}<Alert variant="critical" role="alert">{verification.error}</Alert>{/if}
-  <Label for={id}
-    >{i18n.t(passphrase ? 'settings.useRecoveryKeyOrPassphrase' : 'settings.useRecoveryKey')}</Label
-  >
+  <Label for={id}>
+    {i18n.t(passphrase ? 'settings.useRecoveryKeyOrPassphrase' : 'settings.useRecoveryKey')}
+  </Label>
   <div class="controls">
     <TextInput
       {id}

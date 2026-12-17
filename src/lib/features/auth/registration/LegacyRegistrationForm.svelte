@@ -159,8 +159,10 @@
             tokenRequirement === 'required'
               ? 'auth.registrationTokenRequiredExplanation'
               : 'auth.registrationTokenOptionalExplanation'
-          )}><InfoIcon /></Tooltip
+          )}
         >
+          <InfoIcon />
+        </Tooltip>
       {/snippet}
       <TextInput
         id="registration-token"

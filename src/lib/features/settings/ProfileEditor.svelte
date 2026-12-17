@@ -467,9 +467,9 @@
           {/snippet}
           {#snippet nameField()}
             <div class="caption-field">
-              <label class="caption" for="account-display-name"
-                >{i18n.t('common.displayName')}</label
-              >
+              <label class="caption" for="account-display-name">
+                {i18n.t('common.displayName')}
+              </label>
               <TextInput
                 id="account-display-name"
                 class="inline-edit hero-name"
@@ -491,9 +491,9 @@
                 placeholder={i18n.t('settings.pronounsAdd')}
                 maxlength={MAX_PRONOUN_INPUT}
               />
-              <span id="account-pronouns-hint" class="sr-only"
-                >{i18n.t('settings.pronounsHint')}</span
-              >
+              <span id="account-pronouns-hint" class="sr-only">
+                {i18n.t('settings.pronounsHint')}
+              </span>
             </div>
           {/snippet}
           {#snippet meta()}
@@ -512,8 +512,10 @@
                     size="small"
                     onclick={() => {
                       draft.timezone = '';
-                    }}>{i18n.t('settings.removeTimezone')}</Button
-                  >{/if}
+                    }}
+                  >
+                    {i18n.t('settings.removeTimezone')}
+                  </Button>{/if}
               </div>
             </div>
           {/snippet}
@@ -533,9 +535,9 @@
               />
               {i18n.t(hasAvatar ? 'common.changeAvatar' : 'settings.uploadAvatar')}
             </label>
-            {#if hasAvatar}<Button variant="secondary" size="small" onclick={removeAvatar}
-                >{i18n.t('common.removeAvatar')}</Button
-              >{/if}
+            {#if hasAvatar}<Button variant="secondary" size="small" onclick={removeAvatar}>
+                {i18n.t('common.removeAvatar')}
+              </Button>{/if}
             <label class="file-button btn btn-secondary btn-small">
               <input
                 use:nativeFilePicker
@@ -556,8 +558,10 @@
                 loading={uploadingBanner}
                 onclick={() => {
                   draft.banner = null;
-                }}>{i18n.t('common.removeBanner')}</Button
-              >{/if}
+                }}
+              >
+                {i18n.t('common.removeBanner')}
+              </Button>{/if}
           {/snippet}
           {#snippet footer()}
             <div class="card-fields">
@@ -573,9 +577,9 @@
                     }}
                   />
                   <div class="caption-field">
-                    <label class="caption" for="account-brightness"
-                      >{i18n.t('settings.profileColorsBrightness')}</label
-                    >
+                    <label class="caption" for="account-brightness">
+                      {i18n.t('settings.profileColorsBrightness')}
+                    </label>
                     <Select
                       id="account-brightness"
                       class="inline-edit"
@@ -608,9 +612,9 @@
                 <legend>{i18n.t('settings.animalIdentity')}</legend>
                 <div class="field-grid">
                   <div class="caption-field">
-                    <label class="caption" for="account-animal-is"
-                      >{i18n.t('settings.animalIdentityWhatIs')}</label
-                    >
+                    <label class="caption" for="account-animal-is">
+                      {i18n.t('settings.animalIdentityWhatIs')}
+                    </label>
                     <TextInput
                       id="account-animal-is"
                       class="inline-edit"
@@ -619,9 +623,9 @@
                     />
                   </div>
                   <div class="caption-field">
-                    <label class="caption" for="account-animal-has"
-                      >{i18n.t('settings.animalIdentityWhatHas')}</label
-                    >
+                    <label class="caption" for="account-animal-has">
+                      {i18n.t('settings.animalIdentityWhatHas')}
+                    </label>
                     <TextInput
                       id="account-animal-has"
                       class="inline-edit"
@@ -630,9 +634,9 @@
                     />
                   </div>
                   <div class="caption-field">
-                    <label class="caption" for="account-animal-needs"
-                      >{i18n.t('settings.animalIdentityWhatNeeds')}</label
-                    >
+                    <label class="caption" for="account-animal-needs">
+                      {i18n.t('settings.animalIdentityWhatNeeds')}
+                    </label>
                     <TextInput
                       id="account-animal-needs"
                       class="inline-edit"
@@ -656,9 +660,9 @@
           <legend>{i18n.t('settings.otherProfileFields')}</legend>
           <p class="settings-note">
             {i18n.t('settings.otherProfileFieldsDescription')}
-            <span aria-label={i18n.t('settings.otherProfileFieldsKaomojiTranslation')}
-              >{i18n.t('settings.otherProfileFieldsKaomoji')}</span
-            >
+            <span aria-label={i18n.t('settings.otherProfileFieldsKaomojiTranslation')}>
+              {i18n.t('settings.otherProfileFieldsKaomoji')}
+            </span>
           </p>
           {#if draft.extra.length}
             <div class="extra-list" {@attach scrollHint}>
@@ -699,15 +703,17 @@
                 placeholder={i18n.t('settings.otherProfileFieldsValuePlaceholder')}
               />
               <div class="extra-buttons">
-                <Button size="small" onclick={commitExtra}
-                  >{i18n.t('settings.otherProfileFieldsDone')}</Button
-                >
+                <Button size="small" onclick={commitExtra}>
+                  {i18n.t('settings.otherProfileFieldsDone')}
+                </Button>
                 <Button
                   variant="danger"
                   size="small"
                   aria-label={i18n.t('settings.otherProfileFieldsRemove')}
-                  onclick={removeExtra}>{i18n.t('common.remove')}</Button
+                  onclick={removeExtra}
                 >
+                  {i18n.t('common.remove')}
+                </Button>
                 <Button
                   size="small"
                   aria-label={i18n.t('settings.otherProfileFieldsCancel')}
@@ -723,8 +729,10 @@
                 size="small"
                 onclick={() => {
                   editKey = { key: '', value: '', original: '' };
-                }}>{i18n.t('common.add')}</Button
+                }}
               >
+                {i18n.t('common.add')}
+              </Button>
             </div>
           {/if}
         </fieldset>
@@ -738,8 +746,10 @@
           type="submit"
           variant="primary"
           disabled={!dirty || uploadingBanner}
-          loading={saving}>{i18n.t('common.save')}</Button
+          loading={saving}
         >
+          {i18n.t('common.save')}
+        </Button>
         <Button disabled={!dirty || saving} onclick={cancel}>{i18n.t('common.cancel')}</Button>
       </div>
     </form>

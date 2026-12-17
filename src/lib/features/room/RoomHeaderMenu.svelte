@@ -149,9 +149,9 @@
           <YarnIcon />
           {#if threadsUnread > 0}
             <span aria-hidden="true">{i18n.t('timeline.threadsOpen')}</span>
-            <span class="screen-reader-only"
-              >{i18n.t('timeline.threadsUnread', { count: threadsUnread })}</span
-            >
+            <span class="screen-reader-only">
+              {i18n.t('timeline.threadsUnread', { count: threadsUnread })}
+            </span>
             <span class="menu-count" aria-hidden="true">{threadsUnread}</span>
           {:else}
             {i18n.t('timeline.threadsOpen')}

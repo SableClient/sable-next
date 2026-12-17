@@ -356,20 +356,22 @@
               <span class="room-meta">
                 {#if entry.suggested}<span class="badge">{i18n.t('room.lobbySuggested')}</span>{/if}
                 {#if child.num_joined_members !== null}
-                  <span class="members"
-                    >{i18n.t('room.lobbyMembers', { count: child.num_joined_members })}</span
-                  >
+                  <span class="members">
+                    {i18n.t('room.lobbyMembers', { count: child.num_joined_members })}
+                  </span>
                 {/if}
                 {#if child.topic}
-                  {#if child.num_joined_members !== null}<span class="divider" aria-hidden="true"
-                      >|</span
-                    >{/if}<button
+                  {#if child.num_joined_members !== null}<span class="divider" aria-hidden="true">
+                      |
+                    </span>{/if}<button
                     type="button"
                     class="room-topic"
                     onclick={() => {
                       onTopic(child);
-                    }}>{child.topic}</button
+                    }}
                   >
+                    {child.topic}
+                  </button>
                 {/if}
               </span>
               {#if joinErrors.has(child.room_id)}
@@ -493,8 +495,10 @@
             size="small"
             onclick={() => {
               onRetry(section.parent_id);
-            }}>{i18n.t('common.retry')}</Button
+            }}
           >
+            {i18n.t('common.retry')}
+          </Button>
         </p>
       {/if}
     </div>

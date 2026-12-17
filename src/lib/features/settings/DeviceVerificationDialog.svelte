@@ -194,9 +194,9 @@
         </Dialog.Description>
         <p class="verification-wait" aria-hidden="true">{i18n.t('settings.waiting')}</p>
         {#if noReply}
-          <Button class="verification-action" onclick={() => void retry()}
-            >{i18n.t('settings.verificationRetry')}</Button
-          >
+          <Button class="verification-action" onclick={() => void retry()}>
+            {i18n.t('settings.verificationRetry')}
+          </Button>
         {/if}
       {:else}
         <Dialog.Description class="verification-description">
@@ -206,9 +206,9 @@
               : 'settings.userVerificationRequested'
           )}
         </Dialog.Description>
-        <Button variant="primary" class="verification-action" onclick={accept}
-          >{i18n.t('settings.acceptVerification')}</Button
-        >
+        <Button variant="primary" class="verification-action" onclick={accept}>
+          {i18n.t('settings.acceptVerification')}
+        </Button>
       {/if}
     {:else if core.verification.state.phase === 'choose' && processingScan}
       <Dialog.Description class="verification-description">
@@ -263,8 +263,10 @@
           variant="danger"
           size="small"
           class="verification-action"
-          onclick={() => void cancel(true)}>{i18n.t('settings.verificationScannedNo')}</Button
+          onclick={() => void cancel(true)}
         >
+          {i18n.t('settings.verificationScannedNo')}
+        </Button>
       </div>
     {:else if core.verification.state.phase === 'reciprocated'}
       <Dialog.Description class="verification-description">
@@ -277,9 +279,9 @@
       </Dialog.Description>
       <p class="verification-wait" aria-hidden="true">{i18n.t('settings.waiting')}</p>
       {#if noReply}
-        <Button class="verification-action" onclick={() => void retry()}
-          >{i18n.t('settings.verificationRetry')}</Button
-        >
+        <Button class="verification-action" onclick={() => void retry()}>
+          {i18n.t('settings.verificationRetry')}
+        </Button>
       {/if}
     {:else if core.verification.state.phase === 'compare'}
       <Dialog.Description class="verification-description">
@@ -295,15 +297,17 @@
       </div>
       <p class="decimals">{core.verification.state.decimals.join(' · ')}</p>
       <div class="verification-actions">
-        <Button variant="primary" class="verification-action" onclick={confirm}
-          >{i18n.t('settings.theyMatch')}</Button
-        >
+        <Button variant="primary" class="verification-action" onclick={confirm}>
+          {i18n.t('settings.theyMatch')}
+        </Button>
         <Button
           variant="danger"
           size="small"
           class="verification-action"
-          onclick={() => void cancel(true)}>{i18n.t('settings.theyDoNotMatch')}</Button
+          onclick={() => void cancel(true)}
         >
+          {i18n.t('settings.theyDoNotMatch')}
+        </Button>
       </div>
     {:else if core.verification.state.phase === 'confirmed'}
       <Dialog.Description class="verification-description">
@@ -319,8 +323,10 @@
       <Button
         variant="primary"
         class="verification-action"
-        onclick={() => (core.verification = null)}>{i18n.t('common.close')}</Button
+        onclick={() => (core.verification = null)}
       >
+        {i18n.t('common.close')}
+      </Button>
     {:else if core.verification.state.phase === 'cancelled'}
       <Dialog.Description class="verification-description">
         {i18n.t('settings.verificationCancelled', { reason: core.verification.state.reason })}
@@ -328,8 +334,10 @@
       <Button
         variant="primary"
         class="verification-action"
-        onclick={() => (core.verification = null)}>{i18n.t('common.close')}</Button
+        onclick={() => (core.verification = null)}
       >
+        {i18n.t('common.close')}
+      </Button>
     {/if}
     {#if error}<Alert variant="critical" role="alert">{error}</Alert>{/if}
     {#if core.verification.state.phase !== 'done' && core.verification.state.phase !== 'cancelled'}
@@ -337,8 +345,10 @@
         variant="ghost"
         size="small"
         class="verification-action verification-cancel"
-        onclick={() => void cancel()}>{i18n.t('settings.cancelVerification')}</Button
+        onclick={() => void cancel()}
       >
+        {i18n.t('settings.cancelVerification')}
+      </Button>
     {/if}
   {/if}
 </DialogFrame>

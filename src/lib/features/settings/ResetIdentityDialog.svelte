@@ -62,9 +62,9 @@
       <p>{i18n.t('settings.saveRecoveryKeyDescription')}</p>
       <code>{reset.recoveryKey}</code>
     {:else}
-      <Dialog.Title class="reset-identity-title"
-        >{i18n.t('settings.resetIdentityTitle')}</Dialog.Title
-      >
+      <Dialog.Title class="reset-identity-title">
+        {i18n.t('settings.resetIdentityTitle')}
+      </Dialog.Title>
       {#if reset.phase === 'confirm'}
         <p>{i18n.t('settings.resetIdentityWhen')}</p>
         <ul>

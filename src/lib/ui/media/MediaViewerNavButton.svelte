@@ -17,8 +17,9 @@
   label={i18n.t(direction === 'previous' ? 'viewer.previous' : 'viewer.next')}
   size="large"
   {onclick}
-  >{#if direction === 'previous'}<ArrowLeftIcon />{:else}<ArrowRightIcon />{/if}</IconButton
 >
+  {#if direction === 'previous'}<ArrowLeftIcon />{:else}<ArrowRightIcon />{/if}
+</IconButton>
 
 <style>
   :global(.viewer-nav) {

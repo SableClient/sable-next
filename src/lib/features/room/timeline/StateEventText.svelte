@@ -35,15 +35,15 @@
   {:else}{text}{/if}
 {/snippet}
 
-<span class="state-event-text"
-  >{#if subject}{@render textWithReaction(subject.before)}<StateEventSubjectName
+<span class="state-event-text">
+  {#if subject}{@render textWithReaction(subject.before)}<StateEventSubjectName
       userId={subject.userId}
       name={subjectName ?? subject.name}
       onProfile={onSenderProfile}
     />{@render textWithReaction(subject.after)}{:else}{@render textWithReaction(
       stateEventText(item, translate)
-    )}{/if}</span
->
+    )}{/if}
+</span>
 
 <style>
   .state-event-text {

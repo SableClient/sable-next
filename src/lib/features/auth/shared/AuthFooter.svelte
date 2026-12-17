@@ -38,10 +38,10 @@
     </button>
     <span aria-hidden="true">·</span>
   {/if}
-  <span
-    >{i18n.t('footer.poweredBy')}
-    <a href="https://matrix.org" rel="noopener noreferrer" target="_blank">Matrix</a></span
-  >
+  <span>
+    {i18n.t('footer.poweredBy')}
+    <a href="https://matrix.org" rel="noopener noreferrer" target="_blank">Matrix</a>
+  </span>
   <span aria-hidden="true">·</span>
   <span>{version}</span>
 </footer>

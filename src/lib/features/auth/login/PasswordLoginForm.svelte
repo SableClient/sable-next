@@ -91,8 +91,8 @@
         disabled={isCheckingHomeserver}
         variant="primary"
       >
-        {isAuthenticating ? i18n.t('auth.signingIn') : i18n.t('auth.signInWithPassword')}</Button
-      >
+        {isAuthenticating ? i18n.t('auth.signingIn') : i18n.t('auth.signInWithPassword')}
+      </Button>
     </FormActions>
   </div>
 </div>

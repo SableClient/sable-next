@@ -156,8 +156,10 @@
             onclick={() => {
               onLogoutAccount(account.account_id);
               surface.close();
-            }}>{i18n.t('settings.logout')}</Button
+            }}
           >
+            {i18n.t('settings.logout')}
+          </Button>
         </div>
       {/each}
     </div>

@@ -158,9 +158,9 @@
     {@render stateGutter()}
     <StateEventText {item} {members} {onSenderProfile} />
     {#if openRules && item.content.kind === 'state_event' && item.content.change?.kind === 'room_rules' && !item.content.change.removed}
-      <button type="button" class="text-button rules-view" onclick={openRules}
-        >{i18n.t('timeline.roomRulesView')}</button
-      >
+      <button type="button" class="text-button rules-view" onclick={openRules}>
+        {i18n.t('timeline.roomRulesView')}
+      </button>
     {/if}
     {@render stateTime()}
   </p>
@@ -244,9 +244,9 @@
 {:else if item.content.kind === 'unsupported'}
   <p class="state">
     {@render stateGutter()}
-    <span class="state-text"
-      >{i18n.t('timeline.unsupported', { description: item.content.description })}</span
-    >
+    <span class="state-text">
+      {i18n.t('timeline.unsupported', { description: item.content.description })}
+    </span>
     {@render stateTime()}
   </p>
 {:else if item.content.kind === 'date_divider'}

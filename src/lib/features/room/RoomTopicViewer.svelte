@@ -33,8 +33,10 @@
         variant="ghost"
         onclick={() => {
           onOpenChange(false);
-        }}>{i18n.t('common.close')}</Button
+        }}
       >
+        {i18n.t('common.close')}
+      </Button>
     </DialogActions>
   </div>
 </DialogFrame>

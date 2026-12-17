@@ -19,11 +19,11 @@
 {#if reply || item.highlight || item.thread_root}
   <p class={['reason', className]}>
     {#if reply}
-      <span
-        ><ArrowBendUpLeftIcon class="mirror-rtl" aria-hidden="true" />{i18n.t(
+      <span>
+        <ArrowBendUpLeftIcon class="mirror-rtl" aria-hidden="true" />{i18n.t(
           item.highlight ? 'inbox.repliedToYou' : 'inbox.reply'
-        )}</span
-      >
+        )}
+      </span>
     {:else if item.highlight}
       <span><AtIcon aria-hidden="true" />{i18n.t('inbox.mention')}</span>
     {/if}

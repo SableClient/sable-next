@@ -119,11 +119,11 @@
       <code>{diagnostics.membership}</code>
     </SettingsRow>
     <SettingsRow title={i18n.t('room.devDiagUnread')}>
-      <code
-        >{diagnostics.unread} / {diagnostics.notifying} / {diagnostics.highlight}{diagnostics.marked_unread
+      <code>
+        {diagnostics.unread} / {diagnostics.notifying} / {diagnostics.highlight}{diagnostics.marked_unread
           ? ' · marked'
-          : ''}</code
-      >
+          : ''}
+      </code>
     </SettingsRow>
     <SettingsRow
       title={i18n.t('room.devDiagFullyRead')}
@@ -140,9 +140,9 @@
         title={i18n.t('room.devDiagMain')}
         description={readState.main.receipt_event_id ?? '-'}
       >
-        <code
-          >{readState.main.unread} / {readState.main.notifying} / {readState.main.highlight}</code
-        >
+        <code>
+          {readState.main.unread} / {readState.main.notifying} / {readState.main.highlight}
+        </code>
       </SettingsRow>
       <SettingsRow title={i18n.t('room.devDiagServer')}>
         <code>{readState.server_notifications} / {readState.server_highlights}</code>

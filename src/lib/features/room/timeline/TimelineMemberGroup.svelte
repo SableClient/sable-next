@@ -71,8 +71,8 @@
       </button>
     {/snippet}
   </Tooltip>
-  <span
-    >{#each tokens as token, index (index)}{#if token.kind === 'text'}{token.text}{:else if token.kind === 'user'}{#if onSenderProfile}<StateEventSubjectName
+  <span>
+    {#each tokens as token, index (index)}{#if token.kind === 'text'}{token.text}{:else if token.kind === 'user'}{#if onSenderProfile}<StateEventSubjectName
             userId={token.userId}
             name={token.name}
             onProfile={onSenderProfile}
@@ -82,9 +82,11 @@
           onclick={() => {
             openSegment = token.segment;
             open = true;
-          }}>{i18n.t('timeline.memberGroup.others', { count: token.count })}</button
-        >{/if}{/each}</span
-  >
+          }}
+        >
+          {i18n.t('timeline.memberGroup.others', { count: token.count })}
+        </button>{/if}{/each}
+  </span>
 </p>
 
 <div id={eventsId} inert={!expanded}>

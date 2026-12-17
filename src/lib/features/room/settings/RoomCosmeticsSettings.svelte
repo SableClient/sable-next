@@ -360,8 +360,10 @@
           <Button
             variant="secondary"
             disabled={name === savedName || saving === 'name'}
-            onclick={saveName}>{i18n.t('common.save')}</Button
+            onclick={saveName}
           >
+            {i18n.t('common.save')}
+          </Button>
         </div>
       </SettingsRow>
       {#if isSpace}
@@ -425,8 +427,10 @@
           <Button
             variant="secondary"
             disabled={!canSetPronouns || pronouns === savedPronouns || saving === 'pronouns'}
-            onclick={savePronouns}>{i18n.t('common.save')}</Button
+            onclick={savePronouns}
           >
+            {i18n.t('common.save')}
+          </Button>
         </div>
       </SettingsRow>
       <SettingsRow

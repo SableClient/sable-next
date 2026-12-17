@@ -65,9 +65,9 @@
       >
         {i18n.t(option.label)}
         {#if option.count !== undefined}
-          <span class="filter-count" aria-hidden="true"
-            >{option.count > 99 ? '99+' : option.count}</span
-          >
+          <span class="filter-count" aria-hidden="true">
+            {option.count > 99 ? '99+' : option.count}
+          </span>
         {/if}
       </Button>
     {/each}

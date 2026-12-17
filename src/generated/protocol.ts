@@ -2714,7 +2714,7 @@ export type Rpc = {
 }) => Promise<MediaPreviewConfigView>;
     setRoomMediaPreviews: (params: {
 	room_id: string,
-	media_previews: MediaPreviewsView | null,
+	media_previews?: MediaPreviewsView | null,
 }) => Promise<MediaPreviewConfigView>;
     dmSpaces: (params?: Record<string, never>) => Promise<DmSpaceLink[]>;
     setDmSpaces: (params: {
@@ -2757,7 +2757,7 @@ export type Rpc = {
 	username: string,
 	password: string,
 	registration_email?: string | null,
-	registration_token: string | null,
+	registration_token?: string | null,
 	device_display_name?: string | null,
 }) => Promise<RegistrationResultView>;
     requestRegistrationEmail: (params: {
@@ -2808,7 +2808,7 @@ export type Rpc = {
     startQrLogin: (params: {
 	homeserver?: string | null,
 	redirect_uri: string,
-	scanned: string | null,
+	scanned?: string | null,
 }) => Promise<null>;
     startQrGrant: (params: {
 	scanned?: string | null,
@@ -3141,7 +3141,7 @@ export type Rpc = {
 	url: string,
 	body: string,
 	width?: number | null,
-	height: number | null,
+	height?: number | null,
 	mimetype: string,
 	size?: number | null,
 	in_reply_to?: string | null,
@@ -3165,7 +3165,7 @@ export type Rpc = {
 	event_id?: string | null,
 	transaction_id?: string | null,
 	body: string,
-	formatted: string | null,
+	formatted?: string | null,
 	kind?: MessageKind,
 	media_caption?: boolean,
 	thread_root?: string | null,
@@ -3500,7 +3500,7 @@ export type Rpc = {
 }) => Promise<PersonaView[]>;
     setSelection: (params: {
 	room_id?: string | null,
-	persona_id: string | null,
+	persona_id?: string | null,
 	alternate_avatar_id?: string | null,
 	valid_until?: number | null,
 }) => Promise<null>;
@@ -3736,7 +3736,7 @@ export type Rpc = {
 }) => Promise<InviteHistoryView>;
     create: (params: {
 	name?: string | null,
-	topic: string | null,
+	topic?: string | null,
 	kind: RoomKind,
 	/**  Published in the directory, joinable by link. */
 	public: boolean,
@@ -3746,8 +3746,8 @@ export type Rpc = {
 	additional_creators?: string[],
 	/**  Adds an `m.space.child` edge from this space. */
 	parent_space?: string | null,
-	alias: string | null,
-	room_version: string | null,
+	alias?: string | null,
+	room_version?: string | null,
 	join_rule?: CreateJoinRuleView | null,
 	federate: boolean,
 	predecessor?: string | null,
@@ -3766,8 +3766,8 @@ export type Rpc = {
 }) => Promise<string>;
     publicRooms: (params: {
 	server?: string | null,
-	search: string | null,
-	since: string | null,
+	search?: string | null,
+	since?: string | null,
 	room_type?: DirectoryRoomType | null,
 }) => Promise<{
 	rooms: PublicRoomView[],
@@ -3924,7 +3924,7 @@ export type Rpc = {
     knownRooms: (params?: Record<string, never>) => Promise<string[]>;
     networkProxy: (params?: Record<string, never>) => Promise<NetworkProxyView>;
     setNetworkProxy: (params: {
-	proxy: ProxyInput | null,
+	proxy?: ProxyInput | null,
 }) => Promise<null>;
   };
   spaces: {
@@ -3963,7 +3963,7 @@ export type Rpc = {
 }) => Promise<null>;
     setAvatarOverride: (params: {
 	room_id: string,
-	url: string | null,
+	url?: string | null,
 }) => Promise<null>;
     roomHasSpaceParent: (params: {
 	room_id: string,

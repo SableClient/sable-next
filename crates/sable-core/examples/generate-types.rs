@@ -1,16 +1,19 @@
-use std::{borrow::Cow, error::Error, path::Path};
+use std::{borrow::Cow, path::Path};
 
 use sable_core::protocol::{
     AttachmentInfoView, CoreEvent, RpcError, SendAttachmentRequest, SendGalleryRequest,
 };
-use specta::{Format, FormatError, Types, datatype::DataType};
+use specta::{
+    Format, FormatError, Types,
+    datatype::{DataType, NamedReference, NamedReferenceType, Reference},
+};
 
 struct ProtocolFormat;
 
 impl Format for ProtocolFormat {
     fn map_types(&'_ self, types: &Types) -> Result<Cow<'_, Types>, FormatError> {
         let mut output = specta_serde::Format.map_types(types)?.into_owned();
-        output.iter_mut(|ty| {
+        output.for_each_named_mut(|ty| {
             if let Some(dt) = &mut ty.ty {
                 require_fields(dt);
             }
@@ -18,8 +21,12 @@ impl Format for ProtocolFormat {
         Ok(Cow::Owned(output))
     }
 
-    /// Inline types are RPC params and results, so serde decides which fields may be left out.
-    fn map_type(&'_ self, types: &Types, dt: &DataType) -> Result<Cow<'_, DataType>, FormatError> {
+    /// Inline types are RPC params, so serde decides which fields may be left out.
+    fn map_type<'a>(
+        &'a self,
+        types: &'a Types,
+        dt: &'a DataType,
+    ) -> Result<Cow<'a, DataType>, FormatError> {
         specta_serde::Format.map_type(types, dt)
     }
 }
@@ -41,6 +48,34 @@ fn require_named_fields(fields: &mut specta::datatype::Fields) {
         for (_, field) in &mut fields.fields {
             field.optional = false;
         }
+    }
+}
+
+/// Results are serialized whole, so every field is present even where serde would accept it missing.
+fn result_type(types: &Types, dt: &DataType) -> Result<DataType, FormatError> {
+    match dt {
+        DataType::Nullable(inner) => {
+            return Ok(DataType::Nullable(Box::new(result_type(types, inner)?)));
+        }
+        DataType::Reference(Reference::Named(NamedReference {
+            inner: NamedReferenceType::Inline { dt, .. },
+            ..
+        })) => return result_type(types, dt),
+        _ => {}
+    }
+    let mut dt = specta_serde::Format.map_type(types, dt)?.into_owned();
+    require_fields(&mut dt);
+    Ok(dt)
+}
+
+fn render_result(
+    exporter: &specta_typescript::FrameworkExporter<'_>,
+    dt: &DataType,
+) -> Result<String, specta_typescript::Error> {
+    match dt {
+        DataType::Reference(_) => exporter.reference(dt),
+        DataType::Nullable(inner) => Ok(format!("{} | null", render_result(exporter, inner)?)),
+        dt => specta_typescript::primitives::inline(exporter, exporter.types, dt),
     }
 }
 
@@ -87,7 +122,7 @@ fn rpc_client(
             let wire = format!("{domain}.{}", route.method);
             let path = format!("Rpc['{domain}']['{name}']");
             let params = render(&exporter, &route.params)?;
-            let ok = render(&exporter, &route.ok)?;
+            let ok = render_result(&exporter, &route.ok)?;
             let empty = exporter.inline(&route.params)? == "Record<string, never>";
             let (optional, default) = if empty { ("?", " = {}") } else { ("", "") };
             api_lines.push(format!(
@@ -119,7 +154,7 @@ fn rpc_client(
     Ok(Cow::Owned(out))
 }
 
-fn main() -> Result<(), Box<dyn Error>> {
+fn main() -> Result<(), FormatError> {
     let mut args = std::env::args().skip(1);
     let check = match (args.next(), args.next()) {
         (None, None) => false,
@@ -173,7 +208,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         .register::<sable_model::search_filter::ResolvedQuery>()
         .register::<sable_model::search_filter::SearchDirectory>()
         .register::<sable_model::search_filter::TargetSuggestion>();
-    let routes = sable_core::api::routes(&mut types);
+    let mut routes = sable_core::api::routes(&mut types);
+    let formatted = ProtocolFormat.map_types(&types)?;
+    for (_, methods) in &mut routes {
+        for route in methods {
+            route.ok = result_type(&formatted, &route.ok)?;
+        }
+    }
     let output = specta_typescript::Exporter::from(specta_typescript::Typescript::default())
         .framework_runtime(move |exporter| rpc_client(exporter, &routes))
         .export(&types, ProtocolFormat)?;

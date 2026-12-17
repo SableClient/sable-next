@@ -15,8 +15,8 @@
     title={i18n.t('settings.matrixLinkHandler')}
     description={i18n.t('settings.matrixLinkHandlerHint')}
   >
-    <Button onclick={() => navigator.registerProtocolHandler('matrix', handlerUrl)}
-      >{i18n.t('settings.matrixLinkHandlerAction')}</Button
-    >
+    <Button onclick={() => navigator.registerProtocolHandler('matrix', handlerUrl)}>
+      {i18n.t('settings.matrixLinkHandlerAction')}
+    </Button>
   </SettingsRow>
 </ul>

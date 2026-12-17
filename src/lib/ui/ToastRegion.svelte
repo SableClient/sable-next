@@ -34,8 +34,9 @@
     >
       <span>{toast.message}</span>
       {#if toast.action}
-        <Button variant="ghost" size="small" onclick={toast.action.run}>{toast.action.label}</Button
-        >
+        <Button variant="ghost" size="small" onclick={toast.action.run}>
+          {toast.action.label}
+        </Button>
       {/if}
       <IconButton
         size="small"

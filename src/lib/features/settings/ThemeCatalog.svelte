@@ -155,16 +155,20 @@
             size="small"
             label={i18n.t('common.refresh')}
             disabled={loading}
-            onclick={refresh}><ArrowClockwiseIcon /></IconButton
+            onclick={refresh}
           >
+            <ArrowClockwiseIcon />
+          </IconButton>
           <IconButton
             variant="ghost"
             size="small"
             label={i18n.t('settings.themeCatalogClose')}
             onclick={() => {
               open = false;
-            }}><XIcon /></IconButton
+            }}
           >
+            <XIcon />
+          </IconButton>
         </div>
       </div>
       <div
@@ -317,9 +321,9 @@
                     <span class="tweak-name">{entryName(entry)}</span>
                     <span class="tweak-detail">{detail(entry)}</span>
                     {#if failedEntry === entry.fullUrl}
-                      <span class="failed" role="alert"
-                        >{i18n.t('settings.themeCatalogFailed')}</span
-                      >
+                      <span class="failed" role="alert">
+                        {i18n.t('settings.themeCatalogFailed')}
+                      </span>
                     {/if}
                   </span>
                   {#if installed}

@@ -113,9 +113,9 @@
       sheetOpen = true;
     }}
   >
-    <span class={['select-text', { 'select-placeholder': selectedLabel === undefined }]}
-      >{selectedLabel ?? placeholder ?? ''}</span
-    >
+    <span class={['select-text', { 'select-placeholder': selectedLabel === undefined }]}>
+      {selectedLabel ?? placeholder ?? ''}
+    </span>
     <CaretDownIcon class="select-caret" aria-hidden="true" />
   </button>
   {#if name}<input type="hidden" {name} {value} {required} />{/if}

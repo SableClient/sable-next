@@ -137,8 +137,10 @@
           class="title-link"
           href={titleHref}
           draggable="false"
-          onclick={() => onNavigate?.(titleHref)}>{title}</a
+          onclick={() => onNavigate?.(titleHref)}
         >
+          {title}
+        </a>
         <!-- eslint-enable svelte/no-navigation-without-resolve -->
       {:else}
         {title}

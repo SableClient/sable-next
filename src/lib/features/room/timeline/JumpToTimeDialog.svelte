@@ -107,22 +107,28 @@
         variant="secondary"
         onclick={() => {
           setDay(0);
-        }}>{i18n.t('common.today')}</Button
+        }}
       >
+        {i18n.t('common.today')}
+      </Button>
       <Button
         size="small"
         variant="secondary"
         onclick={() => {
           setDay(1);
-        }}>{i18n.t('common.yesterday')}</Button
+        }}
       >
+        {i18n.t('common.yesterday')}
+      </Button>
       <Button
         size="small"
         variant="secondary"
         onclick={() => {
           setDay(7);
-        }}>{i18n.t('room.jumpLastWeek')}</Button
+        }}
       >
+        {i18n.t('room.jumpLastWeek')}
+      </Button>
     </div>
 
     {#if outcome === 'missing'}
@@ -136,8 +142,10 @@
         variant="ghost"
         onclick={() => {
           onOpenChange(false);
-        }}>{i18n.t('common.cancel')}</Button
+        }}
       >
+        {i18n.t('common.cancel')}
+      </Button>
       <Button type="submit" loading={searching}>{i18n.t('room.jumpSubmit')}</Button>
     </DialogActions>
   </div>

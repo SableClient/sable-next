@@ -27,8 +27,10 @@
           {#if change.before !== undefined}<del>{stateValueText(change.before)}</del>{/if}
           {#if change.before !== undefined && change.after !== undefined}<span
               class="arrow"
-              aria-hidden="true">→</span
-            >{/if}
+              aria-hidden="true"
+            >
+              →
+            </span>{/if}
           {#if change.after !== undefined}<ins>{stateValueText(change.after)}</ins>{/if}
         </li>
       {/each}

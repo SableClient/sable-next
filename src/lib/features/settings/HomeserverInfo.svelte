@@ -28,9 +28,9 @@
         <span class="value">{info.server?.name ?? i18n.t('settings.aboutHomeserverUnknown')}</span>
       </SettingsRow>
       <SettingsRow id="homeserver-version" title={i18n.t('settings.aboutHomeserverVersion')}>
-        <span class="value"
-          >{info.server?.version ?? i18n.t('settings.aboutHomeserverUnknown')}</span
-        >
+        <span class="value">
+          {info.server?.version ?? i18n.t('settings.aboutHomeserverUnknown')}
+        </span>
         {#if info.server?.version}
           {@const serverVersion = info.server.version}
           <IconButton

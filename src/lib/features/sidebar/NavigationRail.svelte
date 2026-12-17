@@ -688,9 +688,9 @@
     onclick={openCreateMenu}
   >
     <span class="nav-tab-hit-area" aria-hidden="true"></span>
-    <span class="icon" aria-hidden="true"
-      ><PlusIcon weight={createOpen ? 'fill' : 'regular'} /></span
-    >
+    <span class="icon" aria-hidden="true">
+      <PlusIcon weight={createOpen ? 'fill' : 'regular'} />
+    </span>
   </button>
 {/snippet}
 

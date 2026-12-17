@@ -74,10 +74,10 @@
 </script>
 
 {#snippet copy()}
-  <span class="reply-copy"
-    ><SenderName displayName={name} {colors} nameClass="reply-name" compact />
-    <span class="reply-body" dir="auto"><PreviewSegments {segments} /></span></span
-  >
+  <span class="reply-copy">
+    <SenderName displayName={name} {colors} nameClass="reply-name" compact />
+    <span class="reply-body" dir="auto"><PreviewSegments {segments} /></span>
+  </span>
 {/snippet}
 
 {#if preferences.replyPreviewStyle === 'connected'}

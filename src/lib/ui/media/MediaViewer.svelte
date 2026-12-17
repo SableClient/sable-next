@@ -644,9 +644,9 @@
             <strong>{item.sender}</strong>
             <Tooltip label={visibleLabel}>
               {#snippet trigger({ props })}
-                <span {...props}
-                  >{i18n.t('viewer.position', { index: index + 1, total: items.length })} · {visibleLabel}</span
-                >
+                <span {...props}>
+                  {i18n.t('viewer.position', { index: index + 1, total: items.length })} · {visibleLabel}
+                </span>
               {/snippet}
             </Tooltip>
           </div>
@@ -658,15 +658,19 @@
                     label={i18n.t('viewer.originalSize')}
                     size="small"
                     variant="ghost"
-                    onclick={() => setZoom(1)}><ImageSquareIcon /></IconButton
+                    onclick={() => setZoom(1)}
                   >
+                    <ImageSquareIcon />
+                  </IconButton>
                 {/if}
                 <IconButton
                   label={i18n.t('viewer.zoomOut')}
                   size="small"
                   variant="ghost"
-                  onclick={() => setZoom(view.zoom / (1 + ZOOM_STEP))}><MinusIcon /></IconButton
+                  onclick={() => setZoom(view.zoom / (1 + ZOOM_STEP))}
                 >
+                  <MinusIcon />
+                </IconButton>
                 {#if view.editingZoom}
                   <span class="zoom-level">
                     <!-- svelte-ignore a11y_autofocus -->
@@ -686,9 +690,9 @@
                   {@const zoomLabel = i18n.t('viewer.setZoom')}
                   <Tooltip label={zoomLabel}>
                     {#snippet trigger({ props })}
-                      <button {...props} class="zoom-level" type="button" onclick={beginZoomEdit}
-                        >{Math.round(view.zoom * 100)}%</button
-                      >
+                      <button {...props} class="zoom-level" type="button" onclick={beginZoomEdit}>
+                        {Math.round(view.zoom * 100)}%
+                      </button>
                     {/snippet}
                   </Tooltip>
                 {/if}
@@ -696,8 +700,10 @@
                   label={i18n.t('viewer.zoomIn')}
                   size="small"
                   variant="ghost"
-                  onclick={() => setZoom(view.zoom * (1 + ZOOM_STEP))}><PlusIcon /></IconButton
+                  onclick={() => setZoom(view.zoom * (1 + ZOOM_STEP))}
                 >
+                  <PlusIcon />
+                </IconButton>
               </div>
             {/if}
             {#if canShare}
@@ -707,22 +713,28 @@
                 variant="ghost"
                 onclick={(event) => {
                   void mediaActions.share(event.currentTarget, nativeShare);
-                }}><ShareNetworkIcon /></IconButton
+                }}
               >
+                <ShareNetworkIcon />
+              </IconButton>
             {:else if isElectron() && isImage}
               <IconButton
                 label={i18n.t('viewer.copyImage')}
                 size="medium"
                 variant="ghost"
-                onclick={() => void mediaActions.copyImage()}><CopyIcon /></IconButton
+                onclick={() => void mediaActions.copyImage()}
               >
+                <CopyIcon />
+              </IconButton>
             {/if}
             <IconButton
               label={downloadLabel}
               size="medium"
               variant="ghost"
-              onclick={() => void mediaActions.save()}><DownloadSimpleIcon /></IconButton
+              onclick={() => void mediaActions.save()}
             >
+              <DownloadSimpleIcon />
+            </IconButton>
             {#if isImage || isPdf || onJump || (canSaveToPhotos && item?.kind === 'video')}
               <ActionMenu label={i18n.t('timeline.moreActions')}>
                 {#snippet trigger({ props })}
@@ -730,8 +742,10 @@
                     {...props}
                     label={i18n.t('timeline.moreActions')}
                     size="medium"
-                    variant="ghost"><DotsThreeIcon /></IconButton
+                    variant="ghost"
                   >
+                    <DotsThreeIcon />
+                  </IconButton>
                 {/snippet}
                 {#if canSaveToPhotos && (isImage || item?.kind === 'video')}
                   <ActionMenuItem onSelect={() => void mediaActions.download()}>
@@ -802,8 +816,10 @@
               label={i18n.t('common.close')}
               size="medium"
               variant="ghost"
-              onclick={onClose}><XIcon /></IconButton
+              onclick={onClose}
             >
+              <XIcon />
+            </IconButton>
           </div>
         </header>
 
@@ -926,18 +942,22 @@
                 size="small"
                 variant="ghost"
                 disabled={view.pdfPage <= 1}
-                onclick={() => (view.pdfPage -= 1)}><CaretLeftIcon /></IconButton
+                onclick={() => (view.pdfPage -= 1)}
               >
-              <span
-                >{i18n.t('pdf.pageIndicator', { page: view.pdfPage, pages: view.pdfPages })}</span
-              >
+                <CaretLeftIcon />
+              </IconButton>
+              <span>
+                {i18n.t('pdf.pageIndicator', { page: view.pdfPage, pages: view.pdfPages })}
+              </span>
               <IconButton
                 label={i18n.t('pdf.nextPage')}
                 size="small"
                 variant="ghost"
                 disabled={view.pdfPage >= view.pdfPages}
-                onclick={() => (view.pdfPage += 1)}><CaretRightIcon /></IconButton
+                onclick={() => (view.pdfPage += 1)}
               >
+                <CaretRightIcon />
+              </IconButton>
             </div>
           </footer>
         {/if}

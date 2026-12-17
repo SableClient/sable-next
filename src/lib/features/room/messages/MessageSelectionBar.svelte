@@ -351,12 +351,12 @@
     <span class="selection-count">
       {#if busy && progress}
         <Spinner small />
-        <span
-          >{i18n.t('timeline.batchProgress', {
+        <span>
+          {i18n.t('timeline.batchProgress', {
             completed: progress.completed,
             total: progress.total,
-          })}</span
-        >
+          })}
+        </span>
       {:else}
         {i18n.t('timeline.selectedCount', { count: selection.count })}
       {/if}

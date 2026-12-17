@@ -117,9 +117,9 @@
       {i18n.t('timeline.pollTotalVotes', { count: total })}
     {/if}
     {#if multiple}
-      <span class="hint"
-        >{i18n.t('timeline.pollMaxSelections', { count: poll.max_selections })}</span
-      >
+      <span class="hint">
+        {i18n.t('timeline.pollMaxSelections', { count: poll.max_selections })}
+      </span>
     {/if}
   </p>
 

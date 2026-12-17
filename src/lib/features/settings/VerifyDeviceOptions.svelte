@@ -77,11 +77,11 @@
         void verification.recoverIdentity(onRecovered, recoveryPassphrase);
       }}
     >
-      <Label for={inputId}
-        >{i18n.t(
+      <Label for={inputId}>
+        {i18n.t(
           recoveryPassphrase ? 'settings.useRecoveryKeyOrPassphrase' : 'settings.useRecoveryKey'
-        )}</Label
-      >
+        )}
+      </Label>
       <div class="recovery-controls">
         <TextInput
           id={inputId}

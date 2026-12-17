@@ -201,16 +201,20 @@
                 size="small"
                 class="composer-voice"
                 disabled
-                label={i18n.t('composer.voiceRecord')}><MicrophoneIcon /></IconButton
+                label={i18n.t('composer.voiceRecord')}
               >
+                <MicrophoneIcon />
+              </IconButton>
             {/if}
             <IconButton
               variant="ghost"
               size="small"
               class="composer-send"
               disabled
-              label={sendLabel}><PaperPlaneIcon weight="fill" /></IconButton
+              label={sendLabel}
             >
+              <PaperPlaneIcon weight="fill" />
+            </IconButton>
           </div>
         </form>
       </div>

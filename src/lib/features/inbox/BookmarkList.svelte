@@ -112,8 +112,9 @@
                   {...props}
                   class="when"
                   datetime={new Date(bookmark.bookmarked_ts).toISOString()}
-                  >{formatCompactTimestamp(bookmark.bookmarked_ts)}</time
                 >
+                  {formatCompactTimestamp(bookmark.bookmarked_ts)}
+                </time>
               {/snippet}
             </Tooltip>
           </span>

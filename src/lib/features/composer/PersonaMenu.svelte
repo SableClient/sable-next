@@ -110,8 +110,9 @@
           class={['persona-option-name sender-identity-name', { tinted: light !== null }]}
           style:--name-color-on-light={nameColorOnLight(light) ?? undefined}
           style:--name-color-on-dark={nameColorOnDark(dark) ?? undefined}
-          >{persona.display_name}</span
         >
+          {persona.display_name}
+        </span>
         {#if selected?.persona_id === persona.id}<CheckIcon />{/if}
       {:else}
         {#if account}

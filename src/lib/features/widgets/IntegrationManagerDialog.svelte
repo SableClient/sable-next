@@ -141,9 +141,9 @@
           <ul>
             {#each terms as policy (policy.url)}
               <li>
-                <a href={policy.url} target="_blank" rel="external noopener noreferrer"
-                  >{policy.name}</a
-                >
+                <a href={policy.url} target="_blank" rel="external noopener noreferrer">
+                  {policy.name}
+                </a>
               </li>
             {/each}
           </ul>

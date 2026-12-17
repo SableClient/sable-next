@@ -289,9 +289,9 @@
         >
           {#snippet nameField()}
             <div class="caption-field">
-              <label class="caption" for="space-display-name"
-                >{i18n.t('room.cosmeticsNameSpace')}</label
-              >
+              <label class="caption" for="space-display-name">
+                {i18n.t('room.cosmeticsNameSpace')}
+              </label>
               <TextInput
                 id="space-display-name"
                 class="inline-edit hero-name"
@@ -355,8 +355,10 @@
                 onclick={() => {
                   setAvatar(null);
                   draft.avatar = null;
-                }}>{i18n.t('room.cosmeticsAvatarReset')}</Button
+                }}
               >
+                {i18n.t('room.cosmeticsAvatarReset')}
+              </Button>
             {/if}
           {/snippet}
         </ProfileCard>
@@ -390,8 +392,10 @@
             <Button
               size="small"
               disabled={saving || dirty || applyTargets.length === 0}
-              onclick={() => void applyToRooms()}>{i18n.t('common.apply')}</Button
+              onclick={() => void applyToRooms()}
             >
+              {i18n.t('common.apply')}
+            </Button>
           </div>
         </fieldset>
       </div>
@@ -400,9 +404,9 @@
         {:else if dirty}<p class="actions-note" role="status">
             {i18n.t('settings.unsavedChanges')}
           </p>{/if}
-        <Button type="submit" variant="primary" disabled={!dirty || loading} loading={saving}
-          >{i18n.t('common.save')}</Button
-        >
+        <Button type="submit" variant="primary" disabled={!dirty || loading} loading={saving}>
+          {i18n.t('common.save')}
+        </Button>
         <Button disabled={!dirty || saving} onclick={cancel}>{i18n.t('common.cancel')}</Button>
       </div>
     </form>

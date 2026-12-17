@@ -124,9 +124,9 @@
                     onclick={() => toggled.set(group.id, !open)}
                   >
                     <span class="group-label">{group.label}</span>
-                    <span class={['caret', { closed: !open }]} aria-hidden="true"
-                      ><CaretDownIcon /></span
-                    >
+                    <span class={['caret', { closed: !open }]} aria-hidden="true">
+                      <CaretDownIcon />
+                    </span>
                   </button>
                 </h4>
                 {#if open}

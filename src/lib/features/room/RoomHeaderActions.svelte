@@ -40,9 +40,9 @@
   >
     <YarnIcon weight={panels.threadsOpen ? 'fill' : 'regular'} />
     {#if threadsUnread > 0}
-      <span class="threads-count" aria-hidden="true"
-        >{threadsUnread > 99 ? '99+' : threadsUnread}</span
-      >
+      <span class="threads-count" aria-hidden="true">
+        {threadsUnread > 99 ? '99+' : threadsUnread}
+      </span>
     {/if}
   </PanelHeaderButton>
   {#if !threadsOnly && !direct}

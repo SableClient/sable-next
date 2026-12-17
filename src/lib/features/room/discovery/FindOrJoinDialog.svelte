@@ -196,8 +196,9 @@
             <Avatar id={preview.room_id} src={preview.avatar_url} {name} />
             <div class="identity">
               <span class="name">{name}</span>
-              {#if preview.canonical_alias}<span class="detail">{preview.canonical_alias}</span
-                >{/if}
+              {#if preview.canonical_alias}<span class="detail">
+                  {preview.canonical_alias}
+                </span>{/if}
               {#if preview.num_joined_members != null}
                 <span class="detail">
                   {i18n.t('join.members', { count: preview.num_joined_members })}

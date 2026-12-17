@@ -214,8 +214,9 @@
               <StatusEmoji emoji={userStatus?.emoji} />
               {#if userStatus?.text}{userStatus?.text}{:else}<span
                   class="account-profile-status-placeholder"
-                  >{i18n.t('common.statusPlaceholder')}</span
-                >{/if}
+                >
+                  {i18n.t('common.statusPlaceholder')}
+                </span>{/if}
             </p>
           </button>
         {/snippet}
@@ -258,17 +259,19 @@
       <h2>{i18n.t('settings.logout')}</h2>
       <p>{accountToLogout.user_id}</p>
       <DialogActions>
-        <Button variant="ghost" disabled={switching} onclick={() => (logoutAccountId = null)}
-          >{i18n.t('common.cancel')}</Button
-        >
+        <Button variant="ghost" disabled={switching} onclick={() => (logoutAccountId = null)}>
+          {i18n.t('common.cancel')}
+        </Button>
         <Button
           variant="danger"
           loading={switching}
           onclick={() => {
             const accountId = accountToLogout?.account_id;
             if (accountId) void logoutAccount(accountId).then(() => (logoutAccountId = null));
-          }}>{i18n.t('settings.logout')}</Button
+          }}
         >
+          {i18n.t('settings.logout')}
+        </Button>
       </DialogActions>
     </div>
   {/if}

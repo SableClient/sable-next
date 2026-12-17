@@ -1301,8 +1301,9 @@
   <Alert class="timeline-error" variant="critical" role="alert">
     {i18n.t('timeline.loadFailed')}
     {#if onRetryLoad}
-      <Button type="button" onclick={() => void onRetryLoad?.()}>{i18n.t('common.tryAgain')}</Button
-      >
+      <Button type="button" onclick={() => void onRetryLoad?.()}>
+        {i18n.t('common.tryAgain')}
+      </Button>
     {/if}
   </Alert>
 {/if}
@@ -1348,11 +1349,11 @@
           onclick={() => void jumpToUnread()}
         >
           <ArrowUpIcon />
-          <span
-            >{unreadCount > 0
+          <span>
+            {unreadCount > 0
               ? i18n.t('timeline.unreadCount', { count: unreadCount })
-              : i18n.t('timeline.newMessagesUnknown')}</span
-          >
+              : i18n.t('timeline.newMessagesUnknown')}
+          </span>
           <span class="unread-action">{i18n.t('timeline.jumpToUnread')}</span>
         </Button>
         {#if onMarkRead}
@@ -1368,11 +1369,9 @@
         {/if}
       </div>
       {#if unreadError !== null}
-        <Alert variant="critical" role="alert"
-          >{i18n.t(
-            unreadError === 'jump' ? 'timeline.unreadJumpFailed' : 'timeline.markReadFailed'
-          )}</Alert
-        >
+        <Alert variant="critical" role="alert">
+          {i18n.t(unreadError === 'jump' ? 'timeline.unreadJumpFailed' : 'timeline.markReadFailed')}
+        </Alert>
       {/if}
     </div>
   {/if}

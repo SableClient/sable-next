@@ -28,12 +28,12 @@
 </script>
 
 {#if loading}
-  <span class="profile-meta-item"
-    ><Skeleton style="height: var(--font-size-small); width: 5rem" /></span
-  >
-  <span class="profile-meta-item"
-    ><Skeleton style="height: var(--font-size-small); width: 7rem" /></span
-  >
+  <span class="profile-meta-item">
+    <Skeleton style="height: var(--font-size-small); width: 5rem" />
+  </span>
+  <span class="profile-meta-item">
+    <Skeleton style="height: var(--font-size-small); width: 7rem" />
+  </span>
 {:else}
   {#if lastSeenText}
     <span class="profile-meta-item">{lastSeenText}</span>

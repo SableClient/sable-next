@@ -180,9 +180,9 @@
         <span class="badge-option-mark"><SupporterMark {...draft} {variant} /></span>
         <span id={`${name}-${variant}-label`}>{badgeLabel(variant)}</span>
         {#if supportsSupporterColors(variant)}
-          <small class="badge-option-customizable" id={`${name}-${variant}-colors`}
-            >{i18n.t('supporter.customizableColors')}</small
-          >
+          <small class="badge-option-customizable" id={`${name}-${variant}-colors`}>
+            {i18n.t('supporter.customizableColors')}
+          </small>
         {/if}
       </label>
     {/each}
@@ -193,11 +193,11 @@
       <p>{i18n.t('supporter.customColorHint')}</p>
       <div class="custom-gradient-toggle">
         <div class="badge-background">
-          <span class="custom-copy"
-            ><strong>{i18n.t('supporter.customGradient')}</strong><small
-              >{i18n.t('supporter.customGradientHint')}</small
-            ></span
-          >
+          <span class="custom-copy">
+            <strong>{i18n.t('supporter.customGradient')}</strong><small>
+              {i18n.t('supporter.customGradientHint')}
+            </small>
+          </span>
           <Switch
             checked={isGradient}
             {disabled}
@@ -298,9 +298,9 @@
             checked={draft.shape === shape}
             onchange={() => void update({ shape })}
           />
-          <span class="badge-option-mark"
-            ><SupporterMark {...draft} gradientAngle={displayAngle} {shape} /></span
-          >
+          <span class="badge-option-mark">
+            <SupporterMark {...draft} gradientAngle={displayAngle} {shape} />
+          </span>
           <span>{i18n.t(`supporter.shapes.${shape}`)}</span>
         </label>
       {/each}
@@ -324,11 +324,11 @@
   {/if}
   <div class="card-colors">
     <div class="badge-background">
-      <span class="custom-copy"
-        ><strong>{i18n.t('supporter.customCardColors')}</strong><small
-          >{i18n.t('supporter.customCardColorsHint')}</small
-        ></span
-      >
+      <span class="custom-copy">
+        <strong>{i18n.t('supporter.customCardColors')}</strong><small>
+          {i18n.t('supporter.customCardColorsHint')}
+        </small>
+      </span>
       <Switch
         checked={draft.customCardColors}
         {disabled}

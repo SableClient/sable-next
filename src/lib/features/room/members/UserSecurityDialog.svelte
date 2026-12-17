@@ -122,8 +122,9 @@
 <DialogFrame {open} {onOpenChange} variant="settings" contentClass="user-security-dialog">
   <header class="security-header">
     <div>
-      <Dialog.Title>{i18n.t('timeline.profileEncryptionTitle', { name: displayName })}</Dialog.Title
-      >
+      <Dialog.Title>
+        {i18n.t('timeline.profileEncryptionTitle', { name: displayName })}
+      </Dialog.Title>
       <Dialog.Description>{i18n.t('timeline.profileEncryptionDescription')}</Dialog.Description>
     </div>
     <IconButton

@@ -298,8 +298,10 @@
         size="small"
         onclick={() => {
           void feed.backfill(includeRead).then(() => feed.load(filter, includeRead, size));
-        }}>{i18n.t('common.tryAgain')}</Button
+        }}
       >
+        {i18n.t('common.tryAgain')}
+      </Button>
     </div>
   {/if}
   {#if rows.length === 0 && unlisted.length === 0}
@@ -384,8 +386,10 @@
                 onclick={(event) => {
                   const element = event.currentTarget.closest('li');
                   if (element) void markRead(group.latest, element);
-                }}><ChecksIcon /></IconButton
+                }}
               >
+                <ChecksIcon />
+              </IconButton>
             {/if}
           {/snippet}
         </InboxFeedRow>
@@ -414,8 +418,10 @@
               size="small"
               disabled={marking.has(room.room_id)}
               label={i18n.t('inbox.markRead', { room: name })}
-              onclick={() => void markRoomRead(room.room_id)}><ChecksIcon /></IconButton
+              onclick={() => void markRoomRead(room.room_id)}
             >
+              <ChecksIcon />
+            </IconButton>
           {/snippet}
         </InboxFeedRow>
       {/each}

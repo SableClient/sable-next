@@ -38,9 +38,9 @@
     <span class="context-kind context-reply">
       <span class="context-reply-icon" aria-hidden="true"><ReplyIcon class="mirror-rtl" /></span>
       <span class="context-sender" dir="auto" aria-hidden="true">{context.sender}</span>
-      <span class="screen-reader-only"
-        >{i18n.t('composer.replyingTo', { name: context.sender ?? '' })}</span
-      >
+      <span class="screen-reader-only">
+        {i18n.t('composer.replyingTo', { name: context.sender ?? '' })}
+      </span>
     </span>
   {/if}
   {#if onJump && context.kind !== 'schedule'}

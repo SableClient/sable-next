@@ -695,8 +695,10 @@
   {#if url && manualGif}
     <canvas
       bind:this={gifPreview}
-      class={['media-image-content', 'gif-preview', { ready: showCanvas }]}>{alt}</canvas
+      class={['media-image-content', 'gif-preview', { ready: showCanvas }]}
     >
+      {alt}
+    </canvas>
     {#if !steppedGif || !gifPreviewReady}
       {#if title}
         <Tooltip label={title} multiline>

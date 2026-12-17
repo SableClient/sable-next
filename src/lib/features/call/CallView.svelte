@@ -547,9 +547,9 @@
                       id={profile.userId}
                       size="tiny"
                     />
-                    <span class="speaker-name"
-                      >{tileNames.get(item.participant.identity) ?? profile.name}</span
-                    >
+                    <span class="speaker-name">
+                      {tileNames.get(item.participant.identity) ?? profile.name}
+                    </span>
                   </li>
                 {/each}
               </ul>

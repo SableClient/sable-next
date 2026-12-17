@@ -162,8 +162,10 @@
           aria-pressed={selected}
           onclick={() => {
             browse(name);
-          }}>{name}</Pill
+          }}
         >
+          {name}
+        </Pill>
         {#if added.includes(name) && name !== ownServer}
           <IconButton
             variant="ghost"
@@ -205,15 +207,19 @@
             adding = false;
             newServer = '';
             serverError = null;
-          }}>{i18n.t('common.cancel')}</Button
+          }}
         >
+          {i18n.t('common.cancel')}
+        </Button>
       </form>
     {:else}
       <Pill
         onclick={() => {
           adding = true;
-        }}><PlusIcon size={14} />{i18n.t('room.directoryAddServer')}</Pill
+        }}
       >
+        <PlusIcon size={14} />{i18n.t('room.directoryAddServer')}
+      </Pill>
     {/if}
   </div>
   {#if serverError}
@@ -266,21 +272,22 @@
           <div class="room-text">
             <span class="room-name" class:forum={room.room_kind === 'forum'}>
               <span class="room-label">{label(room)}</span>
-              {#if room.room_kind === 'forum'}<span class="badge"
-                  >{i18n.t('forum.experimentalLabel')}</span
-                >{/if}
+              {#if room.room_kind === 'forum'}<span class="badge">
+                  {i18n.t('forum.experimentalLabel')}
+                </span>{/if}
               {#if room.room_kind === 'space'}<span class="badge">{i18n.t('nav.space')}</span>{/if}
-              {#if room.room_kind === 'voice'}<span class="badge">{i18n.t('common.voiceRoom')}</span
-                >{/if}
+              {#if room.room_kind === 'voice'}<span class="badge">
+                  {i18n.t('common.voiceRoom')}
+                </span>{/if}
             </span>
             <span class="room-meta">
-              <span class="members"
-                >{i18n.t('room.lobbyMembers', { count: room.num_joined_members })}</span
-              >
+              <span class="members">
+                {i18n.t('room.lobbyMembers', { count: room.num_joined_members })}
+              </span>
               {#if room.canonical_alias}
-                <span class="divider" aria-hidden="true">|</span><span class="alias"
-                  >{room.canonical_alias}</span
-                >
+                <span class="divider" aria-hidden="true">|</span><span class="alias">
+                  {room.canonical_alias}
+                </span>
               {/if}
             </span>
             {#if room.topic}<span class="room-topic">{room.topic}</span>{/if}

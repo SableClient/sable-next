@@ -296,9 +296,9 @@
               {#snippet copy()}
                 <form class="inline-editor" onsubmit={applyEdit}>
                   {#if failed}
-                    <Alert variant="critical" role="alert"
-                      >{i18n.t('room.abbreviationsFailed')}</Alert
-                    >
+                    <Alert variant="critical" role="alert">
+                      {i18n.t('room.abbreviationsFailed')}
+                    </Alert>
                   {/if}
                   {#if duplicate}
                     <Alert variant="critical" role="alert">

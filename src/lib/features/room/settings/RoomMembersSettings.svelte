@@ -354,9 +354,9 @@
   </div>
 
   {#if failed}
-    <Alert variant="critical" role="alert"
-      >{i18n.t(denied ? 'room.membersDenied' : 'room.membersFailed')}</Alert
-    >
+    <Alert variant="critical" role="alert">
+      {i18n.t(denied ? 'room.membersDenied' : 'room.membersFailed')}
+    </Alert>
   {/if}
 
   <SpaceApplySettings

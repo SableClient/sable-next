@@ -162,9 +162,9 @@
     {#if unreadState}
       {#if unreadState.replies > 0}
         <span class="thread-unread-count">
-          <span aria-hidden="true"
-            >{formatUnreadCount(unreadState.replies, preferences.showEasterEggs)}</span
-          >
+          <span aria-hidden="true">
+            {formatUnreadCount(unreadState.replies, preferences.showEasterEggs)}
+          </span>
           <span class="screen-reader-only">
             {i18n.t('timeline.threadUnreadReplies', { count: unreadState.replies })}
           </span>
@@ -205,17 +205,17 @@
         />
       {/if}
       {#if latest}
-        <span class="thread-latest"
-          ><bdi
-            ><PreviewSegments
+        <span class="thread-latest">
+          <bdi>
+            <PreviewSegments
               segments={previewSegments(
                 latest,
                 roomMedia?.hidden ? [] : summary.latest_emotes,
                 latestFull.length - latest.length
               )}
-            /></bdi
-          ></span
-        >
+            />
+          </bdi>
+        </span>
       {/if}
       {#if latestTimestamp !== null}
         <time class="thread-time" datetime={new Date(latestTimestamp).toISOString()}>

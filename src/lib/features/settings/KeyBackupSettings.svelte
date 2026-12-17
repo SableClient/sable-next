@@ -174,22 +174,22 @@
           </p>
         {/if}
         {#if download.failed > 0}
-          <Alert variant="warning"
-            >{i18n.t('settings.keyBackupInvalidKeys', { count: download.failed })}</Alert
-          >
+          <Alert variant="warning">
+            {i18n.t('settings.keyBackupInvalidKeys', { count: download.failed })}
+          </Alert>
         {/if}
       </div>
     {/if}
     {#if status && status.cloud_keys !== null}
       <div class="backup-actions">
         {#if status.can_restore}
-          <Button variant="secondary" size="small" loading={busy} onclick={() => void restore()}
-            >{i18n.t('settings.keyBackupDownload')}</Button
-          >
+          <Button variant="secondary" size="small" loading={busy} onclick={() => void restore()}>
+            {i18n.t('settings.keyBackupDownload')}
+          </Button>
         {:else}
-          <Button variant="secondary" size="small" onclick={onUnlock}
-            >{i18n.t('settings.recoveryIncompleteAction')}</Button
-          >
+          <Button variant="secondary" size="small" onclick={onUnlock}>
+            {i18n.t('settings.recoveryIncompleteAction')}
+          </Button>
         {/if}
       </div>
     {/if}

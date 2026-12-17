@@ -49,18 +49,20 @@
     {/snippet}
   </Tooltip>
   <span class="text">
-    <span class="summary"
-      >{i18n.t('timeline.beforeJoinGroup.summary', { count: items.length })}</span
-    ><span class="why-wrap"
-      ><span aria-hidden="true">·&nbsp;</span><button
+    <span class="summary">
+      {i18n.t('timeline.beforeJoinGroup.summary', { count: items.length })}
+    </span><span class="why-wrap">
+      <span aria-hidden="true">·&nbsp;</span><button
         type="button"
         class="text-button"
         aria-haspopup="dialog"
         onclick={() => {
           detailsOpen = true;
-        }}>{i18n.t('timeline.beforeJoinGroup.why')}</button
-      ></span
-    >
+        }}
+      >
+        {i18n.t('timeline.beforeJoinGroup.why')}
+      </button>
+    </span>
   </span>
 </p>
 

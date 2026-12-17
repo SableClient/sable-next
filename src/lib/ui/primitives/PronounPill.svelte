@@ -118,9 +118,9 @@
     {/if}
     <span class="pronoun-pill-row">
       {#each splitPronouns.visible.slice(0, shown) as pronoun, index (index)}
-        <span class={['pronoun-pill', pillClass]} lang={pronoun.language ?? undefined}
-          >{pronoun.summary}</span
-        >
+        <span class={['pronoun-pill', pillClass]} lang={pronoun.language ?? undefined}>
+          {pronoun.summary}
+        </span>
       {/each}
       {#if shown > 0 && hidden.length > 0}
         <Tooltip label={formatPronouns(hidden)}>

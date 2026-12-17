@@ -109,9 +109,9 @@
     </FormField>
 
     {#if error === 'json'}
-      <Alert variant="critical" role="alert"
-        >{i18n.t('settings.developerAccountDataInvalidJson')}</Alert
-      >
+      <Alert variant="critical" role="alert">
+        {i18n.t('settings.developerAccountDataInvalidJson')}
+      </Alert>
     {:else if error === 'failed'}
       <Alert variant="critical" role="alert">{i18n.t('common.stateEventRejected')}</Alert>
     {:else if sent}

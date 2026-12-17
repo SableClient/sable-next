@@ -83,20 +83,20 @@
   <div class={['banner', { crash: notice.kind === 'crash' }]} role="alert">
     <p class="message">{notice.text}</p>
     {#if notice.kind === 'crash'}
-      <Button class="reload-button" size="small" variant="danger" onclick={reload}
-        >{i18n.t('common.reload')}</Button
-      >
+      <Button class="reload-button" size="small" variant="danger" onclick={reload}>
+        {i18n.t('common.reload')}
+      </Button>
     {:else if notice.kind === 'offer'}
-      <Button size="small" variant="ghost" onclick={() => core.declineLocalNetwork()}
-        >{i18n.t('errors.localNetworkDecline')}</Button
-      >
-      <Button size="small" onclick={() => void core.allowLocalNetwork()}
-        >{i18n.t('errors.localNetworkAllow')}</Button
-      >
+      <Button size="small" variant="ghost" onclick={() => core.declineLocalNetwork()}>
+        {i18n.t('errors.localNetworkDecline')}
+      </Button>
+      <Button size="small" onclick={() => void core.allowLocalNetwork()}>
+        {i18n.t('errors.localNetworkAllow')}
+      </Button>
     {:else if notice.kind === 'retry'}
-      <Button size="small" variant="ghost" onclick={() => void core.retrySync()}
-        >{i18n.t('common.retry')}</Button
-      >
+      <Button size="small" variant="ghost" onclick={() => void core.retrySync()}>
+        {i18n.t('common.retry')}
+      </Button>
     {/if}
   </div>
 {/if}

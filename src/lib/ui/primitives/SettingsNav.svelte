@@ -89,9 +89,9 @@
     >
       <span class="icon" aria-hidden="true"><Icon weight={active ? 'fill' : 'regular'} /></span>
       <span class="label">{entry.label}</span>
-      {#if showChevron}<span class="chevron" aria-hidden="true"
-          ><CaretRightIcon class="mirror-rtl" /></span
-        >{/if}
+      {#if showChevron}<span class="chevron" aria-hidden="true">
+          <CaretRightIcon class="mirror-rtl" />
+        </span>{/if}
     </a>
     <!-- eslint-enable svelte/no-navigation-without-resolve -->
   {:else}

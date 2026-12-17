@@ -46,13 +46,13 @@
   {#if guard.risk}
     <div class="sign-out-recovery">
       {#if recoveryAction}
-        <Button type="button" variant="primary" disabled={guard.signingOut} onclick={openSecurity}
-          >{i18n.t(recoveryAction)}</Button
-        >
+        <Button type="button" variant="primary" disabled={guard.signingOut} onclick={openSecurity}>
+          {i18n.t(recoveryAction)}
+        </Button>
       {/if}
-      <Button type="button" variant="secondary" disabled={guard.signingOut} onclick={openSecurity}
-        >{i18n.t('settings.logoutWarning.exportKeys')}</Button
-      >
+      <Button type="button" variant="secondary" disabled={guard.signingOut} onclick={openSecurity}>
+        {i18n.t('settings.logoutWarning.exportKeys')}
+      </Button>
     </div>
   {/if}
 </ConfirmDialog>

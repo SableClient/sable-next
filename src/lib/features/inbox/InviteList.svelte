@@ -332,15 +332,19 @@
         disabled={busy}
         onclick={() => {
           void answers.accept(room);
-        }}>{i18n.t('common.accept')}</Button
+        }}
       >
+        {i18n.t('common.accept')}
+      </Button>
       <Button
         variant="ghost"
         disabled={busy}
         onclick={() => {
           answers.decline(room);
-        }}>{i18n.t('common.decline')}</Button
+        }}
       >
+        {i18n.t('common.decline')}
+      </Button>
       <ActionMenu label={i18n.t('inbox.inviteOptions', { room: name })}>
         {#snippet trigger({ props })}
           <IconButton

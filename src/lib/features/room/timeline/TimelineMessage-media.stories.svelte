@@ -644,8 +644,8 @@
       filename="Big_Buck_Bunny_4K.webm"
       kind="video"
     />
-  </div></Story
->
+  </div>
+</Story>
 
 <Story name="File">
   {@render message({

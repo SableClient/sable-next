@@ -106,8 +106,10 @@
         {/if}
         <Dialog.Close
           class="btn btn-ghost icon-button icon-button-small"
-          aria-label={i18n.t('timeline.closeMembers')}><XIcon /></Dialog.Close
+          aria-label={i18n.t('timeline.closeMembers')}
         >
+          <XIcon />
+        </Dialog.Close>
       {/snippet}
     </PanelHeader>
   {:else}

@@ -73,9 +73,9 @@
 
   <SettingsSection title={i18n.t('settings.contactInformation')} headingId="account-contact">
     <div class="settings-form form-row">
-      {#if emails.length}{#each emails as email (email)}<code>{email}</code>{/each}{:else}<span
-          >{i18n.t('settings.contactInformationNoEmail')}</span
-        >{/if}
+      {#if emails.length}{#each emails as email (email)}<code>{email}</code>{/each}{:else}<span>
+          {i18n.t('settings.contactInformationNoEmail')}
+        </span>{/if}
     </div>
   </SettingsSection>
 
@@ -102,8 +102,10 @@
                   variant="danger"
                   size="small"
                   loading={saving === userId}
-                  onclick={() => void unblock(userId)}>{i18n.t('common.unblock')}</Button
+                  onclick={() => void unblock(userId)}
                 >
+                  {i18n.t('common.unblock')}
+                </Button>
               </li>{/each}
           </ul>
         </details>{/if}

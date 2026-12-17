@@ -228,8 +228,10 @@
               class="staged-viewer-nav staged-viewer-previous"
               label={i18n.t('viewer.previous')}
               size="large"
-              onclick={() => go(-1)}><ArrowLeftIcon class="mirror-rtl" /></IconButton
+              onclick={() => go(-1)}
             >
+              <ArrowLeftIcon class="mirror-rtl" />
+            </IconButton>
           {/if}
           {#if item.spoiler}
             <span class="staged-viewer-spoiler-chip">
@@ -272,8 +274,10 @@
               class="staged-viewer-nav staged-viewer-next"
               label={i18n.t('viewer.next')}
               size="large"
-              onclick={() => go(1)}><ArrowRightIcon class="mirror-rtl" /></IconButton
+              onclick={() => go(1)}
             >
+              <ArrowRightIcon class="mirror-rtl" />
+            </IconButton>
           {/if}
         </div>
 

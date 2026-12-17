@@ -296,8 +296,10 @@
           type="button"
           tabindex="0"
           onclick={onBack}
-          aria-label={i18n.t('common.back')}><CaretLeftIcon class="mirror-rtl" /></button
+          aria-label={i18n.t('common.back')}
         >
+          <CaretLeftIcon class="mirror-rtl" />
+        </button>
       {/if}
       {#if canForward}
         <button
@@ -305,8 +307,10 @@
           type="button"
           tabindex="0"
           onclick={onForward}
-          aria-label={i18n.t('auth.next')}><CaretRightIcon class="mirror-rtl" /></button
+          aria-label={i18n.t('auth.next')}
         >
+          <CaretRightIcon class="mirror-rtl" />
+        </button>
       {/if}
     </div>
   {/if}

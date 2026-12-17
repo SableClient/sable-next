@@ -12,11 +12,11 @@
 </script>
 
 {#if others}
-  <span class="call-mark others" {id}
-    ><SpeakerHighIcon aria-hidden="true" /><span class="screen-reader-only"
-      >{i18n.t('nav.voiceActive')}</span
-    ></span
-  >
+  <span class="call-mark others" {id}>
+    <SpeakerHighIcon aria-hidden="true" /><span class="screen-reader-only">
+      {i18n.t('nav.voiceActive')}
+    </span>
+  </span>
 {:else}
   <span class="call-mark" aria-hidden="true"><SpeakerHighIcon weight="fill" /></span>
 {/if}

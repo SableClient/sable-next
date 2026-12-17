@@ -142,8 +142,10 @@
       onmousedown={(event: MouseEvent) => {
         event.preventDefault();
       }}
-      onclick={() => void cancel()}>{i18n.t('common.cancel')}</Button
+      onclick={() => void cancel()}
     >
+      {i18n.t('common.cancel')}
+    </Button>
     <Button size="small" variant="primary" loading={saving} onclick={() => void save()}>
       {i18n.t('common.save')}
     </Button>

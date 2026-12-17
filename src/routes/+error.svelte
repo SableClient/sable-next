@@ -97,8 +97,9 @@
       {/if}
     {/if}
 
-    <Button class="error-reload" size="medium" onclick={reloadApp}>{i18n.t('common.reload')}</Button
-    >
+    <Button class="error-reload" size="medium" onclick={reloadApp}>
+      {i18n.t('common.reload')}
+    </Button>
   </div>
 </main>
 

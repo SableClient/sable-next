@@ -190,9 +190,9 @@
         {:else if backend === 'unavailable'}
           <Alert variant="critical" role="alert">{i18n.t('call.screenAudioUnavailable')}</Alert>
         {:else if backend === 'pipewire-pulse-missing'}
-          <Alert variant="warning" role="status"
-            >{i18n.t('call.screenAudioPipeWirePulseMissing')}</Alert
-          >
+          <Alert variant="warning" role="status">
+            {i18n.t('call.screenAudioPipeWirePulseMissing')}
+          </Alert>
         {/if}
         {#if loading && apps.length === 0}
           <div class="state"><Spinner small label={i18n.t('call.screenAudioLoading')} /></div>

@@ -807,9 +807,9 @@
             total: joinQueue.total,
           })}
         </span>
-        <Button variant="ghost" size="small" onclick={stopJoinAll}
-          >{i18n.t('room.lobbyJoinStop')}</Button
-        >
+        <Button variant="ghost" size="small" onclick={stopJoinAll}>
+          {i18n.t('room.lobbyJoinStop')}
+        </Button>
       </div>
     {:else if candidates.length > 0}
       <div class="hero-actions">
@@ -839,8 +839,10 @@
             size="small"
             onclick={() => {
               retry(target);
-            }}>{i18n.t('common.retry')}</Button
+            }}
           >
+            {i18n.t('common.retry')}
+          </Button>
         </div>
       {/if}
     </Alert>
@@ -862,8 +864,10 @@
             onclick={() => {
               addKind = 'rooms';
               addOpen = true;
-            }}>{i18n.t('room.lobbyAddRooms')}</Button
+            }}
           >
+            {i18n.t('room.lobbyAddRooms')}
+          </Button>
         {/snippet}
       </EmptyState>
     {:else}
@@ -968,8 +972,10 @@
         variant="ghost"
         onclick={() => {
           topicOpen = false;
-        }}>{i18n.t('common.close')}</Button
+        }}
       >
+        {i18n.t('common.close')}
+      </Button>
     </DialogActions>
   </div>
 </DialogFrame>

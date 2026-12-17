@@ -3,5 +3,7 @@
   href="/rooms/!next%3Aexample.org"
   onclick={(event) => {
     event.preventDefault();
-  }}>Next room</a
+  }}
 >
+  Next room
+</a>
