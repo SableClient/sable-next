@@ -33,6 +33,7 @@ export interface ElectronBridge {
   systemVersion?: string;
   screenAudioAvailable: boolean;
   autostartAvailable: boolean;
+  wayland: boolean;
   setCallShortcuts(bindings: DesktopCallShortcut[]): Promise<void>;
   onCallShortcut(callback: (event: DesktopCallShortcutEvent) => void): () => void;
   setBadge(count: number, overlay: string | null): Promise<void>;

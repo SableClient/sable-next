@@ -103,6 +103,7 @@
     () => ({
       copied: i18n.t('viewer.imageCopied'),
       copyFailed: i18n.t('viewer.copyFailed'),
+      copyInterrupted: i18n.t('viewer.copyInterrupted'),
       saved: i18n.t('viewer.saved'),
       saveFailed: i18n.t('errors.actionFailed'),
     })

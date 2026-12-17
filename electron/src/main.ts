@@ -620,6 +620,9 @@ function createWindow(): BrowserWindow {
         ...(supportsAutoUpdate() ? [] : ['--sable-disable-auto-update']),
         ...(screenAudioAvailable ? ['--sable-screen-audio'] : []),
         ...(autostartAvailable() ? ['--sable-autostart'] : []),
+        ...(isWayland && app.commandLine.getSwitchValue('ozone-platform') !== 'x11'
+          ? ['--sable-wayland']
+          : []),
       ],
     },
   });

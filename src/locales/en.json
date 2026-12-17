@@ -1823,6 +1823,7 @@
     "copyImage": "Copy image",
     "imageCopied": "Image copied",
     "copyFailed": "Couldn’t copy the image",
+    "copyInterrupted": "The image wasn’t copied because Sable lost focus. Stay on Sable until it’s copied.",
     "imageMenu": "Image options",
     "downloadImage": "Download image",
     "downloadVideo": "Download video",

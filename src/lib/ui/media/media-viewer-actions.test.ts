@@ -1,18 +1,25 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-const { copyImage, info, error } = vi.hoisted(() => ({
+const { copyImage, info, error, ClipboardFocusLost } = vi.hoisted(() => ({
+  ClipboardFocusLost: class extends Error {},
   copyImage: vi.fn(),
   info: vi.fn(),
   error: vi.fn(),
 }));
-vi.mock('#lib/platform/clipboard.js', () => ({ copyImage }));
+vi.mock('#lib/platform/clipboard.js', () => ({ copyImage, ClipboardFocusLost }));
 vi.mock('#lib/ui/toasts.svelte.js', () => ({ toasts: { info, error } }));
 
 import { MediaViewerActions } from './media-viewer-actions';
 
 const actions = new MediaViewerActions(
   () => ({ url: 'blob:image', item: undefined, fileName: 'image.png' }),
-  () => ({ copied: 'copied', copyFailed: 'failed', saved: 'saved', saveFailed: 'save failed' })
+  () => ({
+    copied: 'copied',
+    copyFailed: 'failed',
+    copyInterrupted: 'interrupted',
+    saved: 'saved',
+    saveFailed: 'save failed',
+  })
 );
 beforeEach(() => {
   vi.clearAllMocks();
@@ -46,5 +53,12 @@ test('platform clipboard failures show an error without reporting success', asyn
   copyImage.mockRejectedValueOnce(new Error('native write failed'));
   await actions.copyImage();
   expect(error).toHaveBeenCalledWith('failed');
+  expect(info).not.toHaveBeenCalled();
+});
+
+test('a copy dropped after losing focus says so', async () => {
+  copyImage.mockRejectedValueOnce(new ClipboardFocusLost('lost focus'));
+  await actions.copyImage();
+  expect(error).toHaveBeenCalledWith('interrupted');
   expect(info).not.toHaveBeenCalled();
 });

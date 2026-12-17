@@ -4,7 +4,7 @@ import {
   shareFile,
   type SaveOutcome,
 } from '#lib/platform/files.js';
-import { copyImage } from '#lib/platform/clipboard.js';
+import { ClipboardFocusLost, copyImage } from '#lib/platform/clipboard.js';
 import { isAndroid, isNativeMobile } from '#lib/platform/os.js';
 import { downloadUrl } from '#lib/ui/download.js';
 import { toasts } from '#lib/ui/toasts.svelte.js';
@@ -20,6 +20,7 @@ interface MediaTarget {
 interface MediaActionMessages {
   copied: string;
   copyFailed: string;
+  copyInterrupted: string;
   saved: string;
   saveFailed: string;
 }
@@ -76,7 +77,11 @@ export class MediaViewerActions {
       toasts.info(this.messages().copied);
     } catch (error) {
       console.debug('[sable viewer] copy failed', error);
-      toasts.error(this.messages().copyFailed);
+      toasts.error(
+        error instanceof ClipboardFocusLost
+          ? this.messages().copyInterrupted
+          : this.messages().copyFailed
+      );
     }
   }
 

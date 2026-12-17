@@ -9,7 +9,7 @@ const { isTauri, type, invoke, write } = vi.hoisted(() => ({
 vi.mock('@tauri-apps/api/core', () => ({ isTauri, invoke }));
 vi.mock('@tauri-apps/plugin-os', () => ({ type }));
 
-import { copyImage } from './clipboard';
+import { ClipboardFocusLost, copyImage } from './clipboard';
 
 const png = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' });
 beforeEach(() => {
@@ -59,4 +59,34 @@ test('other Tauri platforms retain the existing browser image-copy behavior', as
   await copyImage(png);
   expect(write).toHaveBeenCalledOnce();
   expect(invoke).not.toHaveBeenCalled();
+});
+
+test('Wayland reports a copy that lost focus before the write landed', async () => {
+  const pending = Promise.withResolvers<undefined>();
+  write.mockReturnValueOnce(pending.promise);
+  const target = new EventTarget();
+  vi.stubGlobal('window', target);
+  vi.stubGlobal('sableElectron', { wayland: true });
+  const copying = copyImage(png);
+  target.dispatchEvent(new Event('blur'));
+  pending.resolve(undefined);
+  await expect(copying).rejects.toBeInstanceOf(ClipboardFocusLost);
+});
+
+test('Wayland copies that keep focus succeed', async () => {
+  vi.stubGlobal('window', new EventTarget());
+  vi.stubGlobal('sableElectron', { wayland: true });
+  await expect(copyImage(png)).resolves.toBeUndefined();
+});
+
+test('losing focus does not fail the copy off Wayland', async () => {
+  const pending = Promise.withResolvers<undefined>();
+  write.mockReturnValueOnce(pending.promise);
+  const target = new EventTarget();
+  vi.stubGlobal('window', target);
+  vi.stubGlobal('sableElectron', { wayland: false });
+  const copying = copyImage(png);
+  target.dispatchEvent(new Event('blur'));
+  pending.resolve(undefined);
+  await expect(copying).resolves.toBeUndefined();
 });
