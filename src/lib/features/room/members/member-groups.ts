@@ -65,15 +65,40 @@ function groupKind(item: TimelineItemView): TimelineGroupKind | null {
   return foldsBeforeJoin(item) ? 'before_join' : null;
 }
 
+function isDateDivider(item: TimelineItemView): boolean {
+  return item.content.kind === 'date_divider';
+}
+
+// A run carries on across days, and its last day divider moves after it to date what follows.
 export function groupTimelineRuns(items: readonly TimelineItemView[]): TimelineUnit[] {
   const units: TimelineUnit[] = [];
   let start = 0;
   while (start < items.length) {
     const kind = groupKind(items[start]);
     let end = start;
-    if (kind !== null) while (end < items.length && groupKind(items[end]) === kind) end += 1;
-    if (kind !== null && end - start >= 2) {
-      units.push({ item: items[end - 1], index: end - 1, group: items.slice(start, end), kind });
+    let divider: number | null = null;
+    if (kind !== null) {
+      while (end < items.length) {
+        if (groupKind(items[end]) === kind) {
+          end += 1;
+        } else if (
+          isDateDivider(items[end]) &&
+          end + 1 < items.length &&
+          groupKind(items[end + 1]) === kind
+        ) {
+          divider = end;
+          end += 1;
+        } else {
+          break;
+        }
+      }
+    }
+    const group = items.slice(start, end).filter((item) => !isDateDivider(item));
+    if (kind !== null && group.length >= 2) {
+      units.push({ item: items[end - 1], index: end - 1, group, kind });
+      if (divider !== null && end < items.length && !isDateDivider(items[end])) {
+        units.push({ item: items[divider], index: divider, group: null, kind: null });
+      }
       start = end;
     } else {
       units.push({ item: items[start], index: start, group: null, kind: null });

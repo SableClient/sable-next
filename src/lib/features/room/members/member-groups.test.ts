@@ -127,6 +127,54 @@ test('a lone member event, a moderated one or reactions stay their own row', () 
   expect(groupTimelineRuns(items).every((unit) => unit.group === null)).toBe(true);
 });
 
+function day(id: string): TimelineItemView {
+  return {
+    id,
+    event_id: null,
+    reactions: [],
+    read_by: [],
+    read_timestamps: {},
+    content: { kind: 'date_divider', timestamp: 0 },
+  } as unknown as TimelineItemView;
+}
+
+test('a member run carries on across days and dates what follows it', () => {
+  const items = [
+    day('monday'),
+    member('a', 'joined'),
+    day('tuesday'),
+    member('b', 'joined'),
+    day('wednesday'),
+    member('c', 'left'),
+    message,
+  ];
+
+  expect(groupTimelineRuns(items)).toEqual([
+    { item: items[0], index: 0, group: null, kind: null },
+    { item: items[5], index: 5, group: [items[1], items[3], items[5]], kind: 'members' },
+    { item: items[4], index: 4, group: null, kind: null },
+    { item: message, index: 6, group: null, kind: null },
+  ]);
+});
+
+test('a run that ends on a new day leaves only that day divider after it', () => {
+  const items = [
+    member('a', 'joined'),
+    day('tuesday'),
+    member('b', 'joined'),
+    day('wednesday'),
+    message,
+  ];
+
+  expect(groupTimelineRuns(items).map((unit) => unit.index)).toEqual([2, 3, 4]);
+});
+
+test('a run does not swallow a day divider it does not continue past', () => {
+  const items = [member('a', 'joined'), day('monday'), message];
+
+  expect(groupTimelineRuns(items).map((unit) => unit.group)).toEqual([null, null, null]);
+});
+
 test('membership events with reasons are grouped', () => {
   const items = [
     member('a', 'left', {
