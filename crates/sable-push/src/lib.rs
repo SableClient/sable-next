@@ -219,7 +219,7 @@ enum Interruption {
 }
 
 /// A highlight always breaks through, then a low priority room stays quiet, then a direct chat does.
-fn interruption(highlight: bool, direct: bool, low_priority: bool) -> Interruption {
+const fn interruption(highlight: bool, direct: bool, low_priority: bool) -> Interruption {
     if highlight {
         Interruption::TimeSensitive
     } else if low_priority {
