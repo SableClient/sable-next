@@ -60,6 +60,17 @@ contextBridge.exposeInMainWorld('sableElectron', {
   keepDisplayAwake: (on: boolean) => {
     ipcRenderer.send('sable-keep-display-awake', on);
   },
+  onCaptureApps: (callback: (running: boolean) => void) => {
+    const listener = (_event: IpcRendererEvent, running: boolean) => {
+      callback(running);
+    };
+    ipcRenderer.on('sable-capture-apps', listener);
+    ipcRenderer.send('sable-capture-apps-watch', true);
+    return () => {
+      ipcRenderer.removeListener('sable-capture-apps', listener);
+      ipcRenderer.send('sable-capture-apps-watch', false);
+    };
+  },
   setShellMenu: (entries: unknown) =>
     ipcRenderer.invoke('sable-shell-menu', entries) as Promise<void>,
   requestAttention: () => {

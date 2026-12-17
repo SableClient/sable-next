@@ -40,6 +40,7 @@ import type {
 } from '../../src/lib/platform/file-dialog-types';
 
 import { deepLinksIn, deepLinkSchemes } from './deep-links';
+import { CaptureAppMonitor, listProcessNames } from './capture-apps';
 import { DisplayAwake } from './display-awake';
 import { parseTaskbarProgress } from './progress';
 import { parseShellMenu } from './shell-menu';
@@ -518,6 +519,20 @@ ipcMain.on('sable-keep-display-awake', (event, on: unknown) => {
   if (isAppFrame(event.senderFrame) && typeof on === 'boolean') displayAwake.set(on);
 });
 
+const captureApps = new CaptureAppMonitor(listProcessNames, (running) => {
+  if (mainWindow && !mainWindow.isDestroyed())
+    mainWindow.webContents.send('sable-capture-apps', running);
+});
+
+ipcMain.on('sable-capture-apps-watch', (event, on: unknown) => {
+  if (
+    isAppFrame(event.senderFrame) &&
+    event.sender === mainWindow?.webContents &&
+    typeof on === 'boolean'
+  )
+    captureApps.watch(on);
+});
+
 function applyShellMenu(entries: ShellMenuEntry[]): void {
   const [scheme] = DEEP_LINK_SCHEMES;
   if (!scheme) return;
@@ -777,12 +792,14 @@ function createWindow(): BrowserWindow {
     screenAudio.stop();
     callShortcuts.stop();
     displayAwake.set(false);
+    captureApps.watch(false);
     window.setProgressBar(-1);
   });
   window.webContents.on('render-process-gone', (_event, details) => {
     screenAudio.stop();
     callShortcuts.stop();
     displayAwake.set(false);
+    captureApps.watch(false);
     if (details.reason === 'clean-exit' || quitting) return;
     const now = Date.now();
     if (now - lastCrashReload < CRASH_RELOAD_INTERVAL_MS) return;
@@ -1023,6 +1040,7 @@ if (!app.requestSingleInstanceLock()) {
     callShortcuts.stop();
     screenAudio.stop();
     displayAwake.set(false);
+    captureApps.watch(false);
     if (mainWindow && !mainWindow.isDestroyed()) rememberWindowState(mainWindow);
     persistWindowState();
     desktopTray.destroy();

@@ -6,12 +6,28 @@ import {
   type NotificationGrant,
   requestNativeNotificationPermission,
 } from '#lib/platform/native-notifications.js';
+import { appName } from '#lib/deployment/brand.js';
+import { streamerMode } from '#lib/privacy/streamer-mode.svelte.js';
 import { presentsInApp } from '#lib/platform/notifications.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
 import { previewSegments } from '#lib/features/room/messages/reply-preview.js';
 
+export function suppressesNotifications(): boolean {
+  return streamerMode.notifications === 'suppress';
+}
+
+/** Shows no room, sender, avatar or text. */
+export function hidesNotificationDetails(): boolean {
+  return streamerMode.notifications !== 'show';
+}
+
 export function enabled(): boolean {
-  return presentsInApp() && preferences.systemNotifications && permission() === 'granted';
+  return (
+    presentsInApp() &&
+    preferences.systemNotifications &&
+    !suppressesNotifications() &&
+    permission() === 'granted'
+  );
 }
 
 export function permission(): NotificationPermission {
@@ -55,16 +71,19 @@ export async function grantPermission(): Promise<boolean> {
 }
 
 export function title(view: NotificationView): string {
-  return view.room_name;
+  return hidesNotificationDetails() ? appName() : view.room_name;
 }
 
 function showsContent(view: NotificationView): boolean {
   return (
-    preferences.notificationContent && (!view.encrypted || preferences.notificationEncryptedContent)
+    !hidesNotificationDetails() &&
+    preferences.notificationContent &&
+    (!view.encrypted || preferences.notificationEncryptedContent)
   );
 }
 
 export function body(view: NotificationView): string {
+  if (hidesNotificationDetails()) return 'New message';
   if (!showsContent(view)) {
     return view.is_direct ? 'New message' : `New message from ${sender(view)}`;
   }

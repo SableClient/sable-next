@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ProfileView } from '#src/generated/protocol';
+  import { redact } from '#lib/privacy/redact.js';
   import { i18n } from '#lib/i18n.js';
 
   import { useCoreClient } from '#lib/core/context.js';
@@ -73,7 +74,9 @@
 
   <SettingsSection title={i18n.t('settings.contactInformation')} headingId="account-contact">
     <div class="settings-form form-row">
-      {#if emails.length}{#each emails as email (email)}<code>{email}</code>{/each}{:else}<span>
+      {#if emails.length}{#each emails as email (email)}<code>
+            {redact(email)}
+          </code>{/each}{:else}<span>
           {i18n.t('settings.contactInformationNoEmail')}
         </span>{/if}
     </div>
@@ -98,7 +101,7 @@
           <summary>{i18n.t('settings.blockedUsersList', { count: ignored.length })}</summary>
           <ul class="ignored-users">
             {#each ignored as userId (userId)}<li>
-                <code>{userId}</code><Button
+                <code>{redact(userId)}</code><Button
                   variant="danger"
                   size="small"
                   loading={saving === userId}

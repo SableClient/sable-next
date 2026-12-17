@@ -40,6 +40,7 @@ export interface ElectronBridge {
   setBadge(count: number, overlay: string | null): Promise<void>;
   setTaskbarProgress(progress: number, mode: 'normal' | 'error'): void;
   keepDisplayAwake(on: boolean): void;
+  onCaptureApps(callback: (running: boolean) => void): () => void;
   setShellMenu(entries: ShellMenuEntry[]): Promise<void>;
   requestAttention(): void;
   clearWebCaches(): Promise<void>;

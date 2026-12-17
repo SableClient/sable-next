@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick, untrack, type Component } from 'svelte';
+  import { redact } from '#lib/privacy/redact.js';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import type { RoomListItemView } from '#src/generated/protocol';
@@ -720,7 +721,7 @@
         <Tooltip label={roomLabel} side="right" trigger={roomTrigger} />
       {:else}
         {#if room?.canonical_alias && !room.is_direct}
-          <Tooltip label={room.canonical_alias} side="right" trigger={roomTrigger} />
+          <Tooltip label={redact(room.canonical_alias)} side="right" trigger={roomTrigger} />
         {:else}
           {@render roomTrigger({ props: {} })}
         {/if}

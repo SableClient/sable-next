@@ -3,6 +3,7 @@
   import { resolve } from '$app/paths';
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n } from '#lib/i18n.js';
+  import { redact } from '#lib/privacy/redact.js';
   import BootFailureCard from './BootFailureCard.svelte';
   import Button from './primitives/Button.svelte';
 
@@ -46,7 +47,7 @@
   </Button>
   {#each core.accounts.filter((account) => !account.needs_reauth) as account (account.account_id)}
     <Button disabled={busy} onclick={() => void switchAccount(account.account_id)}>
-      {i18n.t('nav.switchAccount')}: {account.user_id} ({account.device_id})
+      {i18n.t('nav.switchAccount')}: {redact(account.user_id)} ({redact(account.device_id)})
     </Button>
     <Button
       disabled={busy}
@@ -55,7 +56,7 @@
           `addAccount=1&reauth=${encodeURIComponent(account.account_id)}&server=${encodeURIComponent(account.homeserver)}`
         )}
     >
-      {i18n.t('nav.accountSignInAgain')}: {account.user_id}
+      {i18n.t('nav.accountSignInAgain')}: {redact(account.user_id)}
     </Button>
   {/each}
   {#if switchFailed}<p role="alert">{i18n.t('app.unableToStart')}</p>{/if}

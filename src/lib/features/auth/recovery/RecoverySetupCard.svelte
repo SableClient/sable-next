@@ -1,5 +1,6 @@
 <script lang="ts">
   import { copyText } from '#lib/platform/clipboard.js';
+  import { redact } from '#lib/privacy/redact.js';
   import CopyIcon from 'phosphor-svelte/lib/CopyIcon';
   import DownloadSimpleIcon from 'phosphor-svelte/lib/DownloadSimpleIcon';
 
@@ -101,7 +102,7 @@
     <FormField dense fieldId="new-account-recovery-key" label={i18n.t('settings.recoveryKey')}>
       <TextInput
         id="new-account-recovery-key"
-        value={recoveryKey}
+        value={redact(recoveryKey)}
         readonly
         aria-describedby="new-account-recovery-key-help"
         spellcheck={false}

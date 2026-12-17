@@ -1,5 +1,6 @@
 <script lang="ts">
   import { logoutRedirectUrl } from '#lib/deployment/policy.js';
+  import { redact } from '#lib/privacy/redact.js';
   import { CoreError } from '#src/transport';
   import { redirectAfterLogout } from '#lib/auth/logout-redirect.js';
   import { useCoreClient } from '#lib/core/context.js';
@@ -90,7 +91,7 @@
   }}
 >
   <Label for="delete-account-confirm">
-    {i18n.t('settings.deleteAccountTypeUserId', { userId })}
+    {i18n.t('settings.deleteAccountTypeUserId', { userId: redact(userId) })}
   </Label>
   <TextInput id="delete-account-confirm" bind:value={typedUserId} autocomplete="off" />
   {#if core.oauthMetadata === null}

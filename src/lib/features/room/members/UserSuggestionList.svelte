@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { UserDirectoryEntryView } from '#src/generated/protocol';
+  import { redact } from '#lib/privacy/redact.js';
 
   import { i18n } from '#lib/i18n.js';
   import { keepInView } from '#lib/ui/keep-in-view.js';
@@ -70,7 +71,7 @@
         <Avatar size="small" id={entry.user_id} src={entry.avatar_url} {name} />
         <span class="identity">
           <span class="name">{name}</span>
-          <span class="user-id">{entry.user_id}</span>
+          <span class="user-id">{redact(entry.user_id)}</span>
         </span>
       </button>
     </li>

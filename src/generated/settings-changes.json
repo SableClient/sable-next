@@ -2,6 +2,11 @@
   "upcoming": {
     "added": [
       "nameColorsEverywhere",
+      "streamerMode",
+      "streamerModeAuto",
+      "streamerHidePersonalInfo",
+      "streamerNotifications",
+      "streamerMuteSounds",
       "confirmExternalLinks"
     ],
     "changed": []

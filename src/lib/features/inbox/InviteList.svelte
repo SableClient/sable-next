@@ -2,6 +2,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { tick, untrack } from 'svelte';
+  import { redact } from '#lib/privacy/redact.js';
   import { mediaPreviewSettings } from '#lib/settings/media-previews.svelte.js';
   import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
   import LockSimpleIcon from 'phosphor-svelte/lib/LockSimpleIcon';
@@ -334,7 +335,7 @@
             </button>
           {/if}
           {#if room.canonical_alias}
-            <span class="alias">{room.canonical_alias}</span>
+            <span class="alias">{redact(room.canonical_alias)}</span>
           {/if}
         </p>
       </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Dialog } from 'bits-ui';
+  import { redact } from '#lib/privacy/redact.js';
   import XIcon from 'phosphor-svelte/lib/XIcon';
 
   import type { UserDeviceView, UserSecurityView } from '#src/generated/protocol';
@@ -187,7 +188,7 @@
               <li>
                 <div class="security-device-name">
                   <strong>{device.display_name?.trim() || i18n.t('settings.unnamedDevice')}</strong>
-                  <code>{device.device_id}</code>
+                  <code>{redact(device.device_id)}</code>
                 </div>
                 <div class="security-device-actions">
                   {#if !device.cross_signed}

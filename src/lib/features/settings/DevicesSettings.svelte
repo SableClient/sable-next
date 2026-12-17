@@ -1,5 +1,6 @@
 <script lang="ts">
   import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon';
+  import { redact } from '#lib/privacy/redact.js';
   import CheckCircleIcon from 'phosphor-svelte/lib/CheckCircleIcon';
   import DesktopTowerIcon from 'phosphor-svelte/lib/DesktopTowerIcon';
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon';
@@ -576,9 +577,9 @@
                           ? i18n.t('settings.verified')
                           : i18n.t('settings.notVerified')}
                     />
-                    <Tooltip label={device.device_id} multiline>
+                    <Tooltip label={redact(device.device_id)} multiline>
                       {#snippet trigger({ props })}
-                        <code {...props}>{device.device_id}</code>
+                        <code {...props}>{redact(device.device_id)}</code>
                       {/snippet}
                     </Tooltip>
                   </div>

@@ -1370,6 +1370,34 @@
           "type": "boolean",
           "default": true
         },
+        "streamerMode": {
+          "title": "Streamer mode",
+          "type": "boolean",
+          "default": false
+        },
+        "streamerModeAuto": {
+          "title": "Turn on automatically",
+          "type": "boolean",
+          "default": true
+        },
+        "streamerHidePersonalInfo": {
+          "title": "Hide personal information",
+          "type": "boolean",
+          "default": true
+        },
+        "streamerNotifications": {
+          "title": "Notifications",
+          "enum": [
+            "hide",
+            "suppress"
+          ],
+          "default": "hide"
+        },
+        "streamerMuteSounds": {
+          "title": "Mute notification sounds",
+          "type": "boolean",
+          "default": true
+        },
         "blurMedia": {
           "title": "Blur media until hovered",
           "type": "boolean",
@@ -3115,6 +3143,34 @@
         },
         "sendPresence": {
           "title": "Online status",
+          "type": "boolean",
+          "default": true
+        },
+        "streamerMode": {
+          "title": "Streamer mode",
+          "type": "boolean",
+          "default": false
+        },
+        "streamerModeAuto": {
+          "title": "Turn on automatically",
+          "type": "boolean",
+          "default": true
+        },
+        "streamerHidePersonalInfo": {
+          "title": "Hide personal information",
+          "type": "boolean",
+          "default": true
+        },
+        "streamerNotifications": {
+          "title": "Notifications",
+          "enum": [
+            "hide",
+            "suppress"
+          ],
+          "default": "hide"
+        },
+        "streamerMuteSounds": {
+          "title": "Mute notification sounds",
           "type": "boolean",
           "default": true
         },

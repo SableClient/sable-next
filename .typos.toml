@@ -11,7 +11,7 @@ extend-exclude = [
 ]
 
 [default]
-extend-ignore-re = ["[A-Za-z0-9_+/=-]{30,}", "\\$s[0-9A-Za-z_]{20,}"]
+extend-ignore-re = ["[A-Za-z0-9_+/=-]{30,}", "\\$s[0-9A-Za-z_]{20,}", "'/fo'"]
 
 [default.extend-words]
 commet = "commet"

@@ -5,7 +5,7 @@ import { isTauri } from '@tauri-apps/api/core';
 import { preferences } from '#lib/settings/preferences.svelte.js';
 import { windowActivity } from '#lib/platform/window-activity.js';
 
-import { body, bodySegments, title } from './present';
+import { body, bodySegments, hidesNotificationDetails, title } from './present';
 
 export type Banner = {
   roomId: string;
@@ -60,7 +60,7 @@ export class InAppBanners {
       title: title(view),
       body: body(view),
       segments: bodySegments(view),
-      avatar: view.room_avatar_url ?? view.sender_avatar_url,
+      avatar: hidesNotificationDetails() ? null : (view.room_avatar_url ?? view.sender_avatar_url),
       mention: view.mention || (previous?.mention ?? false),
       count: (previous?.count ?? 0) + 1,
       revision: ++this.#revision,

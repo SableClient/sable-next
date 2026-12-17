@@ -33,6 +33,8 @@ export type ThemeMode = 'system' | 'dark' | 'light';
 export type ShowRoomIcon = 'always' | 'sometimes' | 'collapsed' | 'never';
 export type MessagePreviews = 'off' | 'direct' | 'rooms' | 'all';
 export type SearchIndexLimit = '128' | '256' | '512' | '1024' | '2048' | '4096';
+export const STREAMER_NOTIFICATIONS = ['hide', 'suppress'] as const;
+export type StreamerNotifications = (typeof STREAMER_NOTIFICATIONS)[number];
 export type PersonaPickerSortOrder = 'manual' | 'alphabetical-asc' | 'alphabetical-desc' | 'recent';
 
 export const SEARCH_INDEX_LIMITS: readonly SearchIndexLimit[] = [
@@ -488,6 +490,13 @@ const SETTINGS = {
   sendTypingNotifications: toggle(true, { account: true, perAccount: true }),
   sendReadReceipts: toggle(true, { account: true, perAccount: true }),
   sendPresence: toggle(true, { account: true, perAccount: true }),
+  streamerMode: toggle(false, { device: true }),
+  streamerModeAuto: toggle(true, { device: true }),
+  streamerHidePersonalInfo: toggle(true, { device: true }),
+  streamerNotifications: choice<StreamerNotifications>(STREAMER_NOTIFICATIONS, 'hide', {
+    device: true,
+  }),
+  streamerMuteSounds: toggle(true, { device: true }),
   blurMedia: toggle(false, { account: true }),
   blurAvatars: toggle(false, { account: true }),
   blurEmotes: toggle(false, { account: true }),

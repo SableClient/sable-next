@@ -1,5 +1,6 @@
 <script lang="ts">
   import { serverNameOf } from '#lib/matrix-id.js';
+  import { redact } from '#lib/privacy/redact.js';
   import type { RoomPowerLevelsView, RoomListItemView } from '#src/generated/protocol';
   import TrashIcon from 'phosphor-svelte/lib/TrashIcon';
   import XIcon from 'phosphor-svelte/lib/XIcon';
@@ -199,7 +200,7 @@
   {#if published.length > 0}
     <ul class="settings-rows">
       {#each published as alias (alias)}
-        <SettingsRow title={alias}>
+        <SettingsRow title={redact(alias)}>
           {#if alias === canonical}
             <StatusBadge variant="primary" label={i18n.t('room.addressesMain')} />
             {#if canEdit}
@@ -294,7 +295,7 @@
   {#if aliases.length > 0}
     <ul class="settings-rows">
       {#each aliases as alias (alias)}
-        <SettingsRow title={alias}>
+        <SettingsRow title={redact(alias)}>
           {#snippet before()}
             {#if canEdit}
               <label class="alias-select">

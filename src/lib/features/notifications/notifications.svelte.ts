@@ -16,7 +16,8 @@ import { parsePushPayload, webPushValidation } from '#lib/notifications/push-pay
 import { isRingingCall, type PresentedAlertData } from './call-alert';
 import { InAppBanners, showsBanner, type Banner } from './in-app-banners.svelte';
 import { performNotificationAction } from './native-actions';
-import { body, enabled, title } from './present';
+import { body, enabled, hidesNotificationDetails, suppressesNotifications, title } from './present';
+import { streamerMode } from '#lib/privacy/streamer-mode.svelte.js';
 import { type ListedLatest, retireReadAlerts, retireRoomAlerts, UNLISTED_GRACE_MS } from './retire';
 import { playNotificationSound } from './sound';
 import { roomTag } from './tag';
@@ -152,7 +153,8 @@ export class NotificationCenter {
     };
     // eslint-disable-next-line no-restricted-properties -- no profile here
     const sender = event.sender_name ?? event.room_name ?? event.sender;
-    const name = preferences.notificationContent ? sender : appName();
+    const name =
+      preferences.notificationContent && !hidesNotificationDetails() ? sender : appName();
     const shown = callBanner(name, options, () => {
       const electron = electronBridge();
       if (electron) electron.showWindow();
@@ -321,7 +323,11 @@ export class NotificationCenter {
     }
 
     const allowed = soundsAllowed();
-    const chime = view.noisy !== false && preferences.notificationSounds && allowed;
+    const chime =
+      view.noisy !== false &&
+      preferences.notificationSounds &&
+      !streamerMode.mutesSounds &&
+      allowed;
     recordDebugLog('debug', 'notification', 'sound', chime ? 'chime' : 'silent', {
       noisy: view.noisy,
       sounds: preferences.notificationSounds,
@@ -336,7 +342,7 @@ export class NotificationCenter {
       });
     }
 
-    if (this.reading === view.room_id) return;
+    if (this.reading === view.room_id || suppressesNotifications()) return;
     if (showsBanner(view)) {
       this.banners.show(view);
       return;
@@ -387,7 +393,7 @@ export class NotificationCenter {
         view.event_id === null
           ? roomTag(view.user_id, view.room_id)
           : `${roomTag(view.user_id, view.room_id)}:${view.event_id}`,
-      icon: await avatar(core, view),
+      icon: hidesNotificationDetails() ? fallbackIcon() : await avatar(core, view),
       silent: true,
     };
     const fromWorker = () =>

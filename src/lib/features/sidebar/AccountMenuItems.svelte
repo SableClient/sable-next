@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { SessionInfo } from '#src/generated/protocol';
+  import { redact } from '#lib/privacy/redact.js';
   import { signOutServer } from '#lib/platform/server-session.js';
   import { i18n } from '#lib/i18n.js';
   import ActionMenuItem from '#lib/ui/primitives/ActionMenuItem.svelte';
@@ -108,7 +109,7 @@
       {#each accounts as account (account.account_id)}
         {@const active = account.account_id === currentAccountId}
         {@const profile = core.profile(account.user_id)}
-        {@const displayName = profile?.display_name ?? account.user_id}
+        {@const displayName = profile?.display_name ?? redact(account.user_id)}
         <div
           class="account-row menu-item"
           aria-checked={active ? 'true' : undefined}
@@ -133,7 +134,7 @@
               src={profile?.avatar_url ?? null}
             />
             <span class="account-identity">
-              <strong>{account.user_id}</strong>
+              <strong>{redact(account.user_id)}</strong>
               <small>
                 {#if account.needs_reauth}
                   {i18n.t('nav.accountSignedOut')}

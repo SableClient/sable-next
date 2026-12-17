@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { redact } from '#lib/privacy/redact.js';
 
   import type { RegisteredPusherView } from '#src/generated/protocol';
   import { useCoreClient } from '#lib/core/context.js';
@@ -87,7 +88,7 @@
       {#each addresses as address, index (address)}
         <SettingsRow
           id={`email-notifications-${String(index)}`}
-          title={address}
+          title={redact(address)}
           control={`email-notifications-${String(index)}-switch`}
         >
           <Switch

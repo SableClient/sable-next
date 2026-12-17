@@ -136,6 +136,8 @@
     type SystemAnswer,
   } from '#lib/features/call/incoming-calls.svelte.js';
   import { CallSession, provideCallSession } from '#lib/features/call/call-session.svelte.js';
+  import { redact } from '#lib/privacy/redact.js';
+  import { streamerMode, watchCaptureApps } from '#lib/privacy/streamer-mode.svelte.js';
   import { SystemCalls } from '#lib/features/call/system-calls.svelte.js';
   import {
     effectiveVolume,
@@ -225,6 +227,14 @@
   });
   provideCallSession(callSession);
   onMount(() => registerDesktopCallShortcuts(callSession));
+  $effect(() => {
+    streamerMode.setCallShare(
+      callSession.transport.connection === 'connected' && callSession.transport.screenShareEnabled
+    );
+  });
+  $effect(() => {
+    if (preferences.streamerModeAuto) return watchCaptureApps();
+  });
   $effect(() => {
     if (!callSession.active) return;
     setKeepScreenOn(true);
@@ -439,7 +449,7 @@
         entries.push({
           kind: 'account',
           accountId: account.account_id,
-          label: i18n.t('nav.switchToAccount', { account: account.user_id }),
+          label: i18n.t('nav.switchToAccount', { account: redact(account.user_id) }),
         });
       }
     }
@@ -609,12 +619,17 @@
     void core.accountRevision;
     if (core.status !== 'ready') return;
 
+    const showsContent = preferences.notificationContent && streamerMode.notifications === 'show';
+    const alertsEnabled =
+      preferences.systemNotifications && streamerMode.notifications !== 'suppress';
+    const playsSounds = preferences.notificationSounds && !streamerMode.mutesSounds;
+
     void core.rpc.notifications
       .setOptions({
-        enabled: preferences.systemNotifications,
-        content: preferences.notificationContent,
+        enabled: alertsEnabled,
+        content: showsContent,
         encrypted_content: preferences.notificationEncryptedContent,
-        sounds: preferences.notificationSounds,
+        sounds: playsSounds,
         notify_once: preferences.notifyOnce,
         in_app_banners: preferences.inAppBanners,
       })
@@ -623,10 +638,10 @@
       });
 
     void setNativeNotificationPolicy({
-      enabled: preferences.systemNotifications,
-      content: preferences.notificationContent,
-      encryptedContent: preferences.notificationContent && preferences.notificationEncryptedContent,
-      sounds: preferences.notificationSounds,
+      enabled: alertsEnabled,
+      content: showsContent,
+      encryptedContent: showsContent && preferences.notificationEncryptedContent,
+      sounds: playsSounds,
       notifyOnce: preferences.notifyOnce,
       clearOnRead: preferences.clearNotificationsOnRead,
       privateReceipts: readReceiptIsPrivate(),
@@ -638,7 +653,7 @@
     });
 
     void putPushContentPolicy({
-      content: preferences.notificationContent,
+      content: showsContent,
       encryptedContent: preferences.notificationEncryptedContent,
       notifyOnce: preferences.notifyOnce,
       clearOnRead: preferences.clearNotificationsOnRead,
@@ -1274,6 +1289,9 @@
             // eslint-disable-next-line svelte/no-navigation-without-resolve -- createRoomPath() resolves the route itself
             void goto(createRoomPath(roomList.rooms, space, canAddChildren));
           });
+        },
+        'app.toggleStreamerMode': () => {
+          streamerMode.toggle();
         },
         'app.showShortcuts': () => {
           shortcutsHelpState.open = true;

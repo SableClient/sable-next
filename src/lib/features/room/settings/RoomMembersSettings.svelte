@@ -1,5 +1,6 @@
 <script lang="ts">
   import ArrowsDownUpIcon from 'phosphor-svelte/lib/ArrowsDownUpIcon';
+  import { redact } from '#lib/privacy/redact.js';
   import type { MemberView, RoomPermissionsView, RoomListItemView } from '#src/generated/protocol';
 
   import { isCoreError } from '#src/transport';
@@ -396,7 +397,7 @@
                   onProfile={(userId, anchor) => void memberProfile.show(userId, anchor)}
                 >
                   {#snippet trailing()}
-                    <span class="user-id">{member.user_id}</span>
+                    <span class="user-id">{redact(member.user_id)}</span>
                   {/snippet}
                 </MemberIdentityRow>
               {/snippet}
@@ -537,7 +538,7 @@
               {#snippet copy()}
                 <MemberIdentityRow userId={entry.user_id} members={noMembers}>
                   {#snippet trailing()}
-                    <span class="user-id">{entry.user_id}</span>
+                    <span class="user-id">{redact(entry.user_id)}</span>
                   {/snippet}
                 </MemberIdentityRow>
               {/snippet}

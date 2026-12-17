@@ -1,5 +1,6 @@
 <script lang="ts">
   import { i18n } from '#lib/i18n.ts';
+  import { redact } from '#lib/privacy/redact.js';
   import BackIcon from 'phosphor-svelte/lib/CaretLeftIcon';
   import DialogFrame from '#lib/ui/primitives/DialogFrame.svelte';
   import PanelHeader from '#lib/ui/primitives/PanelHeader.svelte';
@@ -269,7 +270,7 @@
           </h1>
           {#if room.canonical_alias}
             <span class="subtitle">
-              {room.canonical_alias}
+              {redact(room.canonical_alias)}
             </span>
           {/if}
           <div class="room-badges">

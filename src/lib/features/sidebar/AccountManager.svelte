@@ -1,5 +1,6 @@
 <script lang="ts">
   import PageTitle from '#lib/ui/primitives/PageTitle.svelte';
+  import { redact } from '#lib/privacy/redact.js';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
@@ -69,7 +70,7 @@
   let profile = $state.raw<ProfileView | null>(null);
   let activeAccountId = $derived(core.session?.account_id);
   let activeUserId = $derived(core.session?.user_id ?? '');
-  let displayName = $derived(profile?.display_name ?? activeUserId);
+  let displayName = $derived(profile?.display_name ?? redact(activeUserId));
   let userStatus = $derived(resolveUserStatus(profile, presenceStore.get(activeUserId)));
   let profileColor = $derived(profile?.hero_color ?? 'var(--primary-container)');
   let presence = $derived(ownPresence());
@@ -282,14 +283,14 @@
       {#each listedAccounts as account (account.account_id)}
         {@const active = account.account_id === activeAccountId}
         {@const accountProfile = core.profile(account.user_id)}
-        {@const displayName = accountProfile?.display_name ?? account.user_id}
+        {@const displayName = accountProfile?.display_name ?? redact(account.user_id)}
         <li class="account-row">
           <Button
             variant="ghost"
             class="account-select"
             aria-pressed={active}
             aria-busy={switchingAccountId === account.account_id}
-            aria-label={`${i18n.t(active ? 'nav.activeAccount' : account.needs_reauth ? 'nav.accountSignInAgain' : 'nav.switchAccount')}: ${displayName}, ${account.user_id}`}
+            aria-label={`${i18n.t(active ? 'nav.activeAccount' : account.needs_reauth ? 'nav.accountSignInAgain' : 'nav.switchAccount')}: ${displayName}, ${redact(account.user_id)}`}
             disabled={active || switchingAccountId !== null}
             onclick={() =>
               void (account.needs_reauth
@@ -304,7 +305,7 @@
             />
             <span class="account-copy">
               <span class="account-name">{displayName}</span>
-              <span class="account-id">{account.user_id}</span>
+              <span class="account-id">{redact(account.user_id)}</span>
               {#if active}
                 <StatusBadge variant="success" label={i18n.t('nav.activeAccount')} />
               {:else}
@@ -434,9 +435,9 @@
     {#if accountToRemove}
       <p class="remove-account-identity">
         <strong>
-          {core.profile(accountToRemove.user_id)?.display_name ?? accountToRemove.user_id}
+          {core.profile(accountToRemove.user_id)?.display_name ?? redact(accountToRemove.user_id)}
         </strong>
-        <span>{accountToRemove.user_id}</span>
+        <span>{redact(accountToRemove.user_id)}</span>
       </p>
     {/if}
     <p>{i18n.t('nav.removeAccountDescription')}</p>
