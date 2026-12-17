@@ -16,6 +16,7 @@
   import IconButton from '#lib/ui/primitives/IconButton.svelte';
   import Select from '#lib/ui/primitives/Select.svelte';
   import Spinner from '#lib/ui/primitives/Spinner.svelte';
+  import { restartFieldKeyboard } from '#lib/ui/keyboard-reset.js';
   import TextInput from '#lib/ui/primitives/TextInput.svelte';
   import { Loader } from '#lib/ui/loader.svelte.js';
   import { settingsChanges } from '#lib/features/notifications/notifications.svelte.js';
@@ -41,6 +42,7 @@
   let keywords = $derived(keywordLoader.data ?? []);
   let loading = $derived(keywordLoader.loading);
   let draft = $state('');
+  let draftField: HTMLInputElement | undefined;
   let adding = $state(false);
   let removingKeyword = $state<string | null>(null);
   let pendingRemoval = $state<string | null>(null);
@@ -85,6 +87,7 @@
       await core.rpc.notifications.addKeyword({ keyword });
       if (!alive) return;
       draft = '';
+      restartFieldKeyboard(draftField);
       commit(
         [...keywords, { keyword, mode: 'notify' as const }].sort((left, right) =>
           left.keyword.localeCompare(right.keyword)
@@ -196,6 +199,9 @@
         <TextInput
           id="notification-keyword-draft"
           bind:value={draft}
+          {@attach (node: HTMLInputElement) => {
+            draftField = node;
+          }}
           placeholder={i18n.t('settings.notificationKeywordsPlaceholder')}
           autocomplete="off"
           spellcheck="false"

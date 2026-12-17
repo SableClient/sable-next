@@ -1,5 +1,5 @@
 import { clamp } from '#lib/clamp.js';
-import { afterNextPaint } from '#lib/ui/after-paint.js';
+import { hasKeyboardContextQuirk, restartKeyboard } from '#lib/ui/keyboard-reset.js';
 import {
   baseKeymap,
   chainCommands,
@@ -1110,7 +1110,7 @@ export class ComposerEditor {
     }
     const stopTrace = traceComposerInput(view.dom);
 
-    if (hasIosKeyboardContextQuirk() || hasAndroidCompositionQuirk()) {
+    if (hasKeyboardContextQuirk()) {
       const proxy = document.createElement('textarea');
       proxy.className = 'keyboard-reset';
       proxy.tabIndex = -1;
@@ -1222,13 +1222,10 @@ export class ComposerEditor {
   }
 
   private resetKeyboard(view: EditorView, proxy: HTMLTextAreaElement): void {
-    proxy.focus({ preventScroll: true });
     this.cancelKeyboardReset?.();
-    this.cancelKeyboardReset = afterNextPaint(() => {
+    this.cancelKeyboardReset = restartKeyboard(proxy, (typed) => {
       this.cancelKeyboardReset = undefined;
-      if (this.view !== view || document.activeElement !== proxy) return;
-      const typed = proxy.value;
-      proxy.value = '';
+      if (this.view !== view) return;
       view.focus();
       if (typed) view.dispatch(view.state.tr.insertText(typed));
     });

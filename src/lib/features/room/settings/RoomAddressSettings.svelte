@@ -13,6 +13,7 @@
   import SettingsRow from '#lib/ui/primitives/SettingsRow.svelte';
   import SettingsSection from '#lib/ui/primitives/SettingsSection.svelte';
   import StatusBadge from '#lib/ui/primitives/StatusBadge.svelte';
+  import { restartFieldKeyboard } from '#lib/ui/keyboard-reset.js';
   import TextInput from '#lib/ui/primitives/TextInput.svelte';
   import { isComposingKey } from '#lib/ui/shortcuts/binding.js';
 
@@ -35,6 +36,7 @@
   let canonical = $state<string | null>(null);
   let alternatives = $state.raw<string[]>([]);
   let draft = $state('');
+  let draftField: HTMLInputElement | undefined;
   let busy = $state(false);
   let selected = $derived.by<ReadonlySet<string>>(() => {
     void roomId;
@@ -135,6 +137,7 @@
     void change(async () => {
       await core.rpc.rooms.createAlias({ room_id: target, alias });
       draft = '';
+      restartFieldKeyboard(draftField);
     }, 'alias creation');
   }
 
@@ -346,6 +349,9 @@
       <div class="inline">
         <TextInput
           bind:value={draft}
+          {@attach (node: HTMLInputElement) => {
+            draftField = node;
+          }}
           placeholder={i18n.t('room.addressesPlaceholder')}
           aria-label={i18n.t('common.add')}
           onkeydown={(event: KeyboardEvent) => {
