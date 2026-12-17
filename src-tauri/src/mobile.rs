@@ -336,6 +336,24 @@ pub(crate) fn set_window_background(color: i32) -> Result<(), String> {
     )
 }
 
+pub(crate) fn keep_uploads_alive(uploads: sable_core::protocol::UploadsView) -> Result<(), String> {
+    let vm = JAVA_VM.get().ok_or("java vm not initialized")?;
+    let class = MAIN_ACTIVITY
+        .get()
+        .ok_or("activity class not initialized")?;
+    let long = |bytes: u64| JValue::Long(i64::try_from(bytes).unwrap_or(i64::MAX));
+    vm.attach_current_thread(|env| {
+        let result = env.call_static_method(
+            class,
+            jni_str!("reportUploadsNative"),
+            jni_sig!("(JJ)V"),
+            &[long(uploads.loaded), long(uploads.total)],
+        );
+        caught(env, result.map(|_| ()))
+    })
+    .map_err(|error| describe(&error))
+}
+
 pub(crate) fn set_sentry_enabled(enabled: bool) -> Result<(), String> {
     call_activity_bool("setSentryEnabledNative", enabled)
 }

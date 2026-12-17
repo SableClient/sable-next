@@ -2,4 +2,6 @@
 <resources>
     <string name="shortcut_search">Jump to room</string>
     <string name="shortcut_settings">Settings</string>
+    <string name="uploads_channel_name">Uploads</string>
+    <string name="uploads_notification_title">Uploading attachments</string>
 </resources>
