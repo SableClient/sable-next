@@ -64,6 +64,7 @@
   let alias = $state('');
   let roomVersionChoice = $state('');
   let federate = $state(true);
+  let inviteAsDirect = $state(false);
   let roomVersions = $state.raw<RoomVersionsView | null>(null);
   let creatorDraft = $state('');
   let creators = $state.raw<string[]>([]);
@@ -79,6 +80,7 @@
     roomList.rooms.filter((room) => room.room_kind === 'space' && room.state === 'joined')
   );
   let effectiveKind = $derived(mode === 'space' ? 'space' : kind);
+  let canInviteAsDirect = $derived(effectiveKind !== 'space' && invites.length > 0);
   let encryptable = $derived(access === 'private');
   let parentSpaceSummary = $derived(spaces.find((space) => space.room_id === parentSpace) ?? null);
   let knockSupported = $derived(roomList.rooms.some((room) => room.supports_knock));
@@ -230,6 +232,7 @@
         room_version: roomVersion,
         join_rule: joinRuleToSend,
         federate,
+        is_direct: inviteAsDirect && canInviteAsDirect,
       });
       const target = roomPathParamFromId(roomId);
       if (effectiveKind === 'space') {
@@ -459,6 +462,22 @@
           }}
         />
       </div>
+
+      {#if canInviteAsDirect}
+        <div class="row">
+          <div class="row-text">
+            <span class="field-label">{i18n.t('room.createInviteAsDirectLabel')}</span>
+            <p class="hint">{i18n.t('room.createInviteAsDirectHint')}</p>
+          </div>
+          <Switch
+            checked={inviteAsDirect}
+            label={i18n.t('room.createInviteAsDirectLabel')}
+            onCheckedChange={(next: boolean) => {
+              inviteAsDirect = next;
+            }}
+          />
+        </div>
+      {/if}
 
       <FormField fieldId="create-room-version" label={i18n.t('room.createVersionLabel')}>
         <Select

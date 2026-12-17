@@ -323,6 +323,8 @@
     "createAdvancedLabel": "Advanced options",
     "createFederationLabel": "Allow other servers",
     "createFederationHint": "Turn off to keep this room on this homeserver only.",
+    "createInviteAsDirectLabel": "Invite as a direct message",
+    "createInviteAsDirectHint": "Invitees see this room as a direct message and it is listed as one for you.",
     "createVersionLabel": "Room version",
     "createVersionDefault": "Server default ({{version}})",
     "createVersionDefaultUnknown": "Server default",

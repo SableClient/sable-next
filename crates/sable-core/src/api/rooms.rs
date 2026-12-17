@@ -406,6 +406,10 @@ impl SessionHandler for InviteParams {
 
 #[derive(Debug, Deserialize)]
 #[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent createRoom flags from the wire"
+)]
 pub struct CreateParams {
     #[serde(default)]
     pub name: Option<String>,
@@ -429,6 +433,8 @@ pub struct CreateParams {
     #[serde(default)]
     pub join_rule: Option<CreateJoinRuleView>,
     pub federate: bool,
+    #[serde(default)]
+    pub is_direct: bool,
     #[serde(default)]
     #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub predecessor: Option<OwnedRoomId>,
@@ -523,6 +529,7 @@ impl SessionHandler for CreateParams {
             );
         }
         request.invite = self.invite;
+        request.is_direct = self.is_direct;
         for creator in &self.additional_creators {
             if !request.invite.contains(creator) {
                 request.invite.push(creator.clone());

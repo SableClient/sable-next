@@ -3750,6 +3750,7 @@ export type Rpc = {
 	room_version?: string | null,
 	join_rule?: CreateJoinRuleView | null,
 	federate: boolean,
+	is_direct?: boolean,
 	predecessor?: string | null,
 }) => Promise<string>;
     createDm: (params: {

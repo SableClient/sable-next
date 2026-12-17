@@ -5692,6 +5692,7 @@ async fn room_creation_declares_and_invites_additional_creators() {
         room_version: Some("12".to_owned()),
         join_rule: None,
         federate: true,
+        is_direct: false,
         predecessor: None,
     })
     .await
@@ -5711,6 +5712,65 @@ async fn room_creation_declares_and_invites_additional_creators() {
             "@carol:example.org"
         ])
     );
+}
+
+#[tokio::test]
+async fn inviting_as_direct_marks_the_create_request_and_the_room_as_a_dm() {
+    use matrix_sdk::ruma::user_id;
+    use wiremock::matchers::body_partial_json;
+
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    Mock::given(method("POST"))
+        .and(path("/_matrix/client/v3/createRoom"))
+        .and(body_partial_json(json!({
+            "is_direct": true,
+            "invite": ["@bob:example.org"],
+        })))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({ "room_id": "!new:example.org" })),
+        )
+        .expect(1)
+        .mount(server.server())
+        .await;
+    Mock::given(method("GET"))
+        .and(path_regex(
+            r"/_matrix/client/v3/user/.*/account_data/m.direct",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+        .mount(server.server())
+        .await;
+    Mock::given(method("PUT"))
+        .and(path_regex(
+            r"/_matrix/client/v3/user/.*/account_data/m.direct",
+        ))
+        .and(body_partial_json(
+            json!({ "@bob:example.org": ["!new:example.org"] }),
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+        .expect(1)
+        .mount(server.server())
+        .await;
+    let core = core(&server, client).await;
+
+    core.run(crate::api::rooms::CreateParams {
+        name: Some("General".to_owned()),
+        topic: None,
+        kind: RoomKind::Text,
+        public: false,
+        encrypted: false,
+        invite: vec![user_id!("@bob:example.org").to_owned()],
+        additional_creators: Vec::new(),
+        parent_space: None,
+        alias: None,
+        room_version: None,
+        join_rule: None,
+        federate: true,
+        is_direct: true,
+        predecessor: None,
+    })
+    .await
+    .unwrap();
 }
 
 #[tokio::test]
@@ -5748,6 +5808,7 @@ async fn a_room_created_in_a_space_names_it_as_its_canonical_parent() {
         room_version: None,
         join_rule: None,
         federate: true,
+        is_direct: false,
         predecessor: None,
     })
     .await
