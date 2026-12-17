@@ -129,6 +129,8 @@ export const WEBRTC_IP_POLICIES = [
   'default_public_interface_only',
   'disable_non_proxied_udp',
 ] as const;
+export const NOTIFICATION_CHIMES = ['default', 'none', 'custom'] as const;
+export type NotificationChime = (typeof NOTIFICATION_CHIMES)[number];
 export const INPUT_MODES = ['auto', 'touch', 'mouse'] as const;
 export const PUSH_INACTIVE_TIMEOUTS = ['off', '1', '5', '10', '15', '30'] as const;
 export type PushInactiveTimeout = (typeof PUSH_INACTIVE_TIMEOUTS)[number];
@@ -538,6 +540,7 @@ const SETTINGS = {
     account: true,
   }),
   notificationSounds: toggle(true, { device: true }),
+  notificationChime: choice<NotificationChime>(NOTIFICATION_CHIMES, 'default', { device: true }),
   notifyOnce: toggle(true, { account: true }),
   pushInactiveTimeout: choice(PUSH_INACTIVE_TIMEOUTS, '1'),
   backgroundNotificationSounds: toggle(true, { device: true }),

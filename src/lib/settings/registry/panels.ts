@@ -102,6 +102,14 @@ export const settingsPanels: Record<string, SettingsPanelDefinition[]> = {
   notifications: [
     { id: 'notification-permission', section: 'alerts', start: true },
     {
+      id: 'notification-chime',
+      section: 'sounds',
+      supported: () => !isNativeMobile(),
+      targets: targets([
+        ['notification-chime', 'settings.notificationChime', 'settings.notificationChimeHint'],
+      ]),
+    },
+    {
       id: 'sound-volumes',
       section: 'volumes',
       targets: targets([

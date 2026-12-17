@@ -2953,6 +2953,23 @@
     "syncOnPushHint": "When a notification arrives in the background, sync for a few seconds so the conversation is ready when you open it. Uses a little more battery.",
     "notificationSounds": "Play notification sounds",
     "notificationSoundVolume": "Sound volume",
+    "notificationChime": "Message sound",
+    "notificationChimeHint": "Plays when a message arrives on this device.",
+    "notificationChimeFile": "Your own sound",
+    "notificationChimeFileHint": "An audio file up to {{size}} MB and {{seconds}} seconds. It stays on this device.",
+    "notificationChimeUpload": "Choose file",
+    "notificationChimeReplace": "Replace",
+    "notificationChimeRemove": "Remove",
+    "notificationChimes": {
+      "default": "Default",
+      "none": "None",
+      "custom": "Your own sound"
+    },
+    "notificationChimeErrors": {
+      "tooLarge": "That file is over {{size}} MB.",
+      "tooLong": "That sound is longer than {{seconds}} seconds.",
+      "undecodable": "This device can’t play that file."
+    },
     "notifyOnce": "One alert per room",
     "pushInactiveTimeout": "Alert other devices after",
     "pushInactiveTimeoutHint": "While you use {{appName}} here, your other devices stay quiet until you have been away this long.",

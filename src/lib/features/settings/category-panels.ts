@@ -46,6 +46,7 @@ import DeveloperSearchMetrics from '#lib/features/settings/DeveloperSearchMetric
 import SearchSharingStatus from '#lib/features/settings/SearchSharingStatus.svelte';
 import DeveloperSentry from '#lib/features/settings/DeveloperSentry.svelte';
 import PresenceSharingSettings from '#lib/features/settings/PresenceSharingSettings.svelte';
+import NotificationChimeSettings from '#lib/features/notifications/NotificationChimeSettings.svelte';
 import SoundVolumeSettings from '../call/SoundVolumeSettings.svelte';
 
 export interface CategoryPanel extends SettingsPanelDefinition {
@@ -77,6 +78,7 @@ export const panelComponents: Partial<Record<string, Component>> = {
   'call-devices': CallDeviceSettings,
   'call-service': CallServiceSettings,
   'call-compat': CallCompatibilityDebug,
+  'notification-chime': NotificationChimeSettings,
   'sound-volumes': SoundVolumeSettings,
   'media-preview-privacy': MediaPreviewPrivacy,
   'presence-sharing': PresenceSharingSettings,

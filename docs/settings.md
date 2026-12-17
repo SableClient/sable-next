@@ -298,6 +298,7 @@ accepts the same settings except those marked deployment only.
 - `loadingAnimal`: Text. Default empty.
 - `badgeDefaultDirect`: One of `all`, `mentions`, `quiet`. Default `all`.
 - `badgeDefaultGroup`: One of `all`, `mentions`, `quiet`. Default `mentions`.
+- `notificationChime`: One of `default`, `none`, `custom`. Default `default`. Deployment only.
 - `callServiceUrl`: Text. Default empty. Deployment only.
 - `callMicrophoneMuted`: `true` or `false`. Default `false`. Deployment only.
 - `audioInputDevice`: Text. Default empty. Deployment only.

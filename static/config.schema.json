@@ -1573,6 +1573,14 @@
           "type": "boolean",
           "default": true
         },
+        "notificationChime": {
+          "enum": [
+            "default",
+            "none",
+            "custom"
+          ],
+          "default": "default"
+        },
         "notifyOnce": {
           "title": "One alert per room",
           "type": "boolean",
@@ -3348,6 +3356,14 @@
           "title": "Play notification sounds",
           "type": "boolean",
           "default": true
+        },
+        "notificationChime": {
+          "enum": [
+            "default",
+            "none",
+            "custom"
+          ],
+          "default": "default"
         },
         "notifyOnce": {
           "title": "One alert per room",

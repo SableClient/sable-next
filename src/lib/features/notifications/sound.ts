@@ -3,7 +3,9 @@ import { nativeCallOwnsAudio } from '#lib/platform/calls.js';
 import { isAndroid, isIos } from '#lib/platform/os.js';
 import { playIosChime, playNativeChime } from '#lib/platform/native-notifications.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
-import { type RangePreference } from '#lib/settings/definitions.js';
+import { type NotificationChime, type RangePreference } from '#lib/settings/definitions.js';
+
+import { loadCustomChime } from './custom-chime-store.js';
 
 export type NotificationSounds = {
   notification: { path: string; volumePreference: RangePreference };
@@ -56,20 +58,36 @@ const RESUME_STALL_MS = 3000;
 
 let context: AudioContext | undefined;
 let playing: AudioBufferSourceNode | undefined;
-const sounds = new Map<keyof NotificationSounds, Promise<AudioBuffer>>();
+const sounds = new Map<string, Promise<AudioBuffer>>();
 
 export type NotificationSound = { stop: () => void };
 
+async function soundBytes(
+  name: keyof NotificationSounds,
+  chime: NotificationChime | undefined
+): Promise<ArrayBuffer> {
+  if (chime === 'custom') {
+    const custom = await loadCustomChime();
+    if (custom) return custom;
+  }
+  return (await fetch(SOUNDS[name].path)).arrayBuffer();
+}
+
 function load(name: keyof NotificationSounds, audioContext: AudioContext): Promise<AudioBuffer> {
-  let sound = sounds.get(name);
+  const chime = name === 'notification' ? preferences.notificationChime : undefined;
+  const key = chime === undefined ? name : `${name}:${chime}`;
+  let sound = sounds.get(key);
   if (!sound) {
-    sound = fetch(SOUNDS[name].path)
-      .then((response) => response.arrayBuffer())
-      .then((bytes) => audioContext.decodeAudioData(bytes));
-    sounds.set(name, sound);
-    sound.catch(() => sounds.delete(name));
+    sound = soundBytes(name, chime).then((bytes) => audioContext.decodeAudioData(bytes));
+    sounds.set(key, sound);
+    sound.catch(() => sounds.delete(key));
   }
   return sound;
+}
+
+/** Drops the decoded copy so the next chime reads the file in the store. */
+export function forgetCustomChime(): void {
+  sounds.delete('notification:custom');
 }
 
 async function start(
@@ -80,6 +98,7 @@ async function start(
     recordDebugLog('debug', 'notification', 'sound', 'skipped', { native_call: true });
     return null;
   }
+  if (name === 'notification' && preferences.notificationChime === 'none') return null;
   const audioContext = (context ??= new AudioContext());
   try {
     const buffer = await load(name, audioContext);
