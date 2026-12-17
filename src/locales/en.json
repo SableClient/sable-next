@@ -1672,6 +1672,7 @@
     "pinMessage": "Pin message",
     "unpinMessage": "Unpin message",
     "bookmarkMessage": "Bookmark",
+    "bookmarked": "Bookmarked",
     "unbookmarkMessage": "Remove bookmark",
     "forwardMessage": "Forward",
     "removeLinkPreviews": "Remove embeds",

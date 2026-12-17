@@ -115,6 +115,7 @@ export class TimelineRow {
   readonly #doubleTap: DoubleTap;
   readonly #roomCosmetics = useRoomCosmetics();
   readonly #roomList = useRoomList();
+  readonly #bookmarks = useBookmarks();
   readonly #senderRoles = hasSenderRoles() ? useSenderRoles() : null;
   readonly #senderColors = useSenderColors();
   readonly #options: () => TimelineRowOptions;
@@ -147,7 +148,7 @@ export class TimelineRow {
         core: this.core,
         personaStore: usePersonaStore(),
         pinnedEvents: usePinnedEvents(),
-        bookmarks: useBookmarks(),
+        bookmarks: this.#bookmarks,
         dialogs: this.dialogs,
         isDirect: (roomId) => this.#roomList.byId(roomId)?.is_direct ?? false,
       }
@@ -198,6 +199,10 @@ export class TimelineRow {
   readonly replyProfile = $derived.by(() =>
     this.core.profile(this.#lookUpProfiles ? this.#options().replySender : null)
   );
+  readonly bookmarked = $derived.by(() => {
+    const { item, preview } = this.#options();
+    return !preview && this.#bookmarks.has(this.room.roomId, item.event_id);
+  });
   readonly senderTimezone = $derived(this.profile?.timezone ?? null);
   readonly senderCosmetics = $derived.by(() => {
     const { item, overrideCosmetics } = this.#options();
