@@ -118,11 +118,23 @@
 {:else if item.content.kind === 'redacted'}
   {@const reason = item.content.reason ?? redactionReason}
   {@const name = redactedBy ? memberName(members, redactedBy) : null}
+  {@const label = redactedLabel(name, reason ?? null, item.content.pruned)}
   {@const Icon = item.content.pruned && !name && !reason ? ProhibitIcon : TrashIcon}
-  <p class="redacted">
-    <Icon size={14} aria-hidden="true" />
-    {redactedLabel(name, reason ?? null, item.content.pruned)}
-  </p>
+  {#snippet redactedText(props: Record<string, unknown>)}
+    <p {...props} class="redacted">
+      <Icon size={14} aria-hidden="true" />
+      {label}
+    </p>
+  {/snippet}
+  {#if redactedBy && name !== redactedBy}
+    <Tooltip label={redactedBy}>
+      {#snippet trigger({ props })}
+        {@render redactedText(props)}
+      {/snippet}
+    </Tooltip>
+  {:else}
+    {@render redactedText({})}
+  {/if}
 {:else if item.content.kind === 'sticker'}
   {@const sticker = item.content}
   <div

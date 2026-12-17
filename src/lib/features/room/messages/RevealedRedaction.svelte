@@ -3,6 +3,7 @@
   import type { MatrixLink } from '#lib/rooms/matrix-link.js';
   import { i18n } from '#lib/i18n.js';
   import Button from '#lib/ui/primitives/Button.svelte';
+  import '#lib/ui/primitives/text-button.css';
 
   import FormattedBody from './FormattedBody.svelte';
   import MessageBody from './MessageBody.svelte';
@@ -36,22 +37,26 @@
     onSenderProfile,
   }: Props = $props();
 
-  const labelId = $props.id();
   let mediaShown = $state(false);
 </script>
 
 <div class="toggle">
-  <Button size="small" variant="ghost" loading={reveal?.kind === 'loading'} onclick={onToggle}>
+  <button
+    type="button"
+    class="text-button reveal-toggle"
+    disabled={reveal?.kind === 'loading'}
+    aria-busy={reveal?.kind === 'loading'}
+    onclick={onToggle}
+  >
     {i18n.t(reveal?.kind === 'shown' ? 'timeline.hideRedacted' : 'timeline.viewRedacted')}
-  </Button>
+  </button>
   {#if reveal?.kind === 'failed'}
     <p class="note" role="status">{reveal.message}</p>
   {/if}
 </div>
 {#if reveal?.kind === 'shown'}
   {@const content = reveal.content}
-  <section class="revealed" aria-labelledby={labelId}>
-    <p class="caption" id={labelId}>{i18n.t('timeline.redactedRevealedCaption')}</p>
+  <section class="revealed" aria-label={i18n.t('timeline.redactedRevealedCaption')}>
     {#if content.kind === 'message'}
       <FormattedBody html={content.html} {senderTimezone} {onMatrixLink} />
     {:else if MEDIA.includes(content.kind) && !mediaShown}
@@ -96,10 +101,13 @@
     padding-inline-start: var(--space-200);
   }
 
-  .caption {
-    color: var(--surface-var-on-container);
+  .reveal-toggle {
+    color: var(--primary-main);
     font-size: var(--font-size-small);
-    line-height: var(--line-height-small);
-    margin: 0;
+  }
+
+  .reveal-toggle:disabled {
+    cursor: progress;
+    opacity: var(--opacity-secondary);
   }
 </style>

@@ -547,6 +547,7 @@
               {item}
               {canRedactOthers}
               redactionReason={item.event_id ? events?.redactionReason(item.event_id) : null}
+              {members}
               redactedBy={events?.redactor(item) ?? item.content.redacted_by ?? null}
             />
             {#if row.actions.onViewRedacted}
