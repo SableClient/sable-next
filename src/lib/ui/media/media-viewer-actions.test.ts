@@ -1,15 +1,14 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-const { copyImage, info, error, pending, dismiss, ClipboardFocusLost } = vi.hoisted(() => ({
+const { copyImage, info, error, during, ClipboardFocusLost } = vi.hoisted(() => ({
   ClipboardFocusLost: class extends Error {},
   copyImage: vi.fn(),
   info: vi.fn(),
   error: vi.fn(),
-  pending: vi.fn(() => 7),
-  dismiss: vi.fn(),
+  during: vi.fn((_message: string, work: () => Promise<unknown>) => work()),
 }));
 vi.mock('#lib/platform/clipboard.js', () => ({ copyImage, ClipboardFocusLost }));
-vi.mock('#lib/ui/toasts.svelte.js', () => ({ toasts: { info, error, pending, dismiss } }));
+vi.mock('#lib/ui/toasts.svelte.js', () => ({ toasts: { info, error, during } }));
 
 import { MediaViewerActions } from './media-viewer-actions';
 
@@ -69,25 +68,9 @@ test('a copy dropped after losing focus says so', async () => {
   expect(info).not.toHaveBeenCalled();
 });
 
-test('a slow copy shows progress until it finishes', async () => {
-  vi.useFakeTimers();
-  const nativeCopy = Promise.withResolvers<undefined>();
-  copyImage.mockReturnValueOnce(nativeCopy.promise);
-  const copying = actions.copyImage();
-  await vi.advanceTimersByTimeAsync(300);
-  expect(pending).toHaveBeenCalledWith('copying');
-  expect(dismiss).not.toHaveBeenCalled();
-  nativeCopy.resolve(undefined);
-  await copying;
-  expect(dismiss).toHaveBeenCalledWith(7);
-  expect(info).toHaveBeenCalledWith('copied');
-});
-
-test('a quick copy shows no progress', async () => {
-  vi.useFakeTimers();
+test('the copy runs under a busy toast', async () => {
   copyImage.mockResolvedValueOnce(undefined);
   await actions.copyImage();
-  await vi.advanceTimersByTimeAsync(300);
-  expect(pending).not.toHaveBeenCalled();
+  expect(during).toHaveBeenCalledWith('copying', expect.any(Function));
   expect(info).toHaveBeenCalledWith('copied');
 });

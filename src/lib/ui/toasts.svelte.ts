@@ -34,11 +34,19 @@ export class ToastStore {
     return this.#push({ message, tone: 'info' }, DISMISS_AFTER_MS);
   }
 
-  /** Stays until dismissed, for work that is still running. */
-  pending(message: string): number {
-    const id = this.#nextId++;
-    this.items = [...this.items, { id, message, tone: 'info', busy: true }];
-    return id;
+  /** Shows a busy toast while `work` runs, once it is slow enough to notice. */
+  async during<T>(message: string, work: () => Promise<T>): Promise<T> {
+    let id: number | undefined;
+    const settled = whenSlow(() => {
+      id = this.#nextId++;
+      this.items = [...this.items, { id, message, tone: 'info', busy: true }];
+    });
+    try {
+      return await work();
+    } finally {
+      settled();
+      if (id !== undefined) this.dismiss(id);
+    }
   }
 
   undoable(message: string, { label, onUndo, onClose }: UndoOptions): number {
@@ -102,3 +110,5 @@ export class ToastStore {
 
 export const toasts = new ToastStore();
 import { SvelteMap } from 'svelte/reactivity';
+
+import { whenSlow } from './slow-feedback.js';

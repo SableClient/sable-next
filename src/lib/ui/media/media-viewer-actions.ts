@@ -7,7 +7,6 @@ import {
 import { ClipboardFocusLost, copyImage } from '#lib/platform/clipboard.js';
 import { isAndroid, isNativeMobile } from '#lib/platform/os.js';
 import { downloadUrl } from '#lib/ui/download.js';
-import { whenSlow } from '#lib/ui/slow-feedback.js';
 import { toasts } from '#lib/ui/toasts.svelte.js';
 
 import type { MediaItem } from './media-viewer-types';
@@ -73,13 +72,10 @@ export class MediaViewerActions {
   async copyImage(): Promise<void> {
     const { url } = this.target();
     if (!url) return;
-    let progress: number | undefined;
-    const settled = whenSlow(() => {
-      progress = toasts.pending(this.messages().copying);
-    });
     try {
-      const png = this.#pngBlob(await (await fetch(url)).blob());
-      await copyImage(png);
+      await toasts.during(this.messages().copying, async () => {
+        await copyImage(this.#pngBlob(await (await fetch(url)).blob()));
+      });
       toasts.info(this.messages().copied);
     } catch (error) {
       console.debug('[sable viewer] copy failed', error);
@@ -88,9 +84,6 @@ export class MediaViewerActions {
           ? this.messages().copyInterrupted
           : this.messages().copyFailed
       );
-    } finally {
-      settled();
-      if (progress !== undefined) toasts.dismiss(progress);
     }
   }
 

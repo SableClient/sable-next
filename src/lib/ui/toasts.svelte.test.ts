@@ -69,12 +69,33 @@ test('a held toast outlives its timeout until released', () => {
   expect(toasts.items).toEqual([]);
 });
 
-test('a pending toast stays until dismissed', () => {
+test('slow work shows a busy toast until it ends', async () => {
   vi.useFakeTimers();
   const store = new ToastStore();
-  const id = store.pending('Copying');
-  vi.advanceTimersByTime(60_000);
-  expect(store.items).toEqual([{ id, message: 'Copying', tone: 'info', busy: true }]);
-  store.dismiss(id);
+  const work = Promise.withResolvers<string>();
+  const running = store.during('Copying', () => work.promise);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(store.items).toEqual([{ id: 1, message: 'Copying', tone: 'info', busy: true }]);
+  work.resolve('done');
+  await expect(running).resolves.toBe('done');
+  expect(store.items).toEqual([]);
+});
+
+test('quick work shows no busy toast', async () => {
+  vi.useFakeTimers();
+  const store = new ToastStore();
+  await store.during('Copying', () => Promise.resolve());
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(store.items).toEqual([]);
+});
+
+test('failed work still clears its busy toast', async () => {
+  vi.useFakeTimers();
+  const store = new ToastStore();
+  const work = Promise.withResolvers<undefined>();
+  const running = store.during('Copying', () => work.promise);
+  await vi.advanceTimersByTimeAsync(1_000);
+  work.reject(new Error('denied'));
+  await expect(running).rejects.toThrow('denied');
   expect(store.items).toEqual([]);
 });
