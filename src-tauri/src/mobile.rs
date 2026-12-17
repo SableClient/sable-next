@@ -246,6 +246,26 @@ pub(crate) extern "system" fn Java_moe_sable_client_MainActivity_nativeProxyRela
     unsafe_code,
     reason = "the export symbol is fixed by the JNI naming convention"
 )]
+pub(crate) extern "system" fn Java_moe_sable_client_MainActivity_nativeHangUpCalls(
+    _env: EnvUnowned<'_>,
+    _this: JObject<'_>,
+) {
+    let core = ACTIVITY
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .1
+        .as_ref()
+        .and_then(Weak::upgrade);
+    if let Some(core) = core {
+        crate::hang_up_calls(&core);
+    }
+}
+
+#[unsafe(no_mangle)]
+#[expect(
+    unsafe_code,
+    reason = "the export symbol is fixed by the JNI naming convention"
+)]
 pub(crate) extern "system" fn Java_moe_sable_client_MainActivity_nativeSentryConsent(
     _env: EnvUnowned<'_>,
     _this: JObject<'_>,

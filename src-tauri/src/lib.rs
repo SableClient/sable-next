@@ -1011,7 +1011,10 @@ fn hang_up_before_exit(app: &AppHandle<tauri::Wry>) {
     let Some(state) = app.try_state::<AppState>() else {
         return;
     };
-    let core = state.core.clone();
+    hang_up_calls(&state.core);
+}
+
+fn hang_up_calls(core: &Arc<Core>) {
     let ended = tauri::async_runtime::block_on(async {
         tokio::time::timeout(EXIT_HANGUP_TIMEOUT, core.end_all_calls()).await
     });

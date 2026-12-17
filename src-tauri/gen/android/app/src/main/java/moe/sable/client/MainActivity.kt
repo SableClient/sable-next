@@ -61,6 +61,7 @@ class MainActivity : TauriActivity() {
   private external fun nativeInitSystemBars()
   private external fun nativeSentryConsent(enabled: Boolean)
   private external fun nativeNetworkChanged(available: Boolean, unmetered: Boolean)
+  private external fun nativeHangUpCalls()
   private external fun nativeProxyRelay(filesDir: String): String?
   private var networkCallback: ConnectivityManager.NetworkCallback? = null
   private var fullscreenClient: FullscreenChromeClient? = null
@@ -459,7 +460,9 @@ class MainActivity : TauriActivity() {
       instance = null
       nativeNetworkChanged(available = true, unmetered = false)
     }
-    
+
+    // The call plugin drops the media session with the activity, which would leave our room membership behind.
+    if (!isChangingConfigurations) nativeHangUpCalls()
     super.onDestroy()
   }
 
