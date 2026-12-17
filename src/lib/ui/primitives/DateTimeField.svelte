@@ -1,6 +1,6 @@
 <script lang="ts">
   import { type DateValue, parseDateTime } from '@internationalized/date';
-  import { DateField } from 'bits-ui';
+  import { DateField, type SegmentPart } from 'bits-ui';
   import './form-control.css';
 
   import { currentLocale } from '#lib/i18n.js';
@@ -33,6 +33,14 @@
   });
 </script>
 
+{#snippet group(segments: { part: SegmentPart; value: string; key: string }[], time = false)}
+  <span class={['date-time-field-group', { 'date-time-field-time': time }]}>
+    {#each segments as { part, value: text, key } (key)}
+      <DateField.Segment {part} class="date-time-field-segment">{text}</DateField.Segment>
+    {/each}
+  </span>
+{/snippet}
+
 <DateField.Root
   value={parsed}
   onValueChange={(next: DateValue | undefined) => {
@@ -59,9 +67,18 @@
       }}
     >
       {#snippet children({ segments })}
-        {#each segments as { part, value: text }, index (`${part}-${String(index)}`)}
-          <DateField.Segment {part} class="date-time-field-segment">{text}</DateField.Segment>
-        {/each}
+        {@const timeStart = segments.findIndex((segment) => segment.part === 'hour')}
+        {@const keyed = segments.map((segment, index) => ({
+          ...segment,
+          key: `${segment.part}-${String(index)}`,
+        }))}
+        {#if timeStart < 0}
+          {@render group(keyed)}
+        {:else}
+          {@const dateEnd = keyed[timeStart - 1]?.part === 'literal' ? timeStart - 1 : timeStart}
+          {@render group(keyed.slice(0, dateEnd))}
+          {@render group(keyed.slice(timeStart), true)}
+        {/if}
       {/snippet}
     </DateField.Input>
   </div>
@@ -89,6 +106,16 @@
   :global(.date-time-field-input:focus-within) {
     --form-control-line: var(--primary-main);
     --form-control-ring: var(--border-width-600);
+  }
+
+  .date-time-field-group {
+    display: inline-flex;
+  }
+
+  .date-time-field-time {
+    border-inline-start: var(--border-width-300) solid var(--form-control-container-line);
+    margin-inline-start: var(--space-300);
+    padding-inline-start: var(--space-300);
   }
 
   :global(.date-time-field-segment) {

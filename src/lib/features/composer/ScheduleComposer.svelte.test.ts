@@ -16,10 +16,9 @@ afterEach(() => {
 });
 
 function segments(): string {
-  return [...document.querySelectorAll('[data-segment]')]
-    .map((segment) => segment.textContent)
-    .join('')
-    .trim();
+  return [...document.querySelectorAll('.date-time-field-group')]
+    .map((group) => group.textContent.trim())
+    .join(' ');
 }
 
 test('a scheduled message being edited opens on its own time and can be saved as is', async () => {
@@ -31,7 +30,7 @@ test('a scheduled message being edited opens on its own time and can be saved as
   render(ScheduleComposer, { open: true, empty: false, dueTs, onSchedule });
 
   const confirm = await screen.findByRole('button', { name: 'composer.scheduleConfirm' });
-  expect(segments()).toBe('20/09/2099, 14:30');
+  expect(segments()).toBe('20/09/2099 14:30');
   expect(confirm).toBeEnabled();
   await user.click(confirm);
 

@@ -69,3 +69,12 @@ test('writes a typed segment back as a local ISO date-time', async () => {
 
   expect(props.value).toBe('2026-12-31T09:05:00');
 });
+
+test('sets the time apart from the date', () => {
+  preferences.dateFormat = 'dmy';
+  setup();
+  const [date, time] = document.querySelectorAll('.date-time-field-group');
+  expect(date.textContent).toBe('31/12/2026');
+  expect(time).toHaveClass('date-time-field-time');
+  expect(time.querySelector('[data-segment="hour"]')).not.toBeNull();
+});
