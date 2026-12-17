@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { goto } from '$app/navigation';
+  import { page } from '$app/state';
+  import { tick, untrack } from 'svelte';
   import { mediaPreviewSettings } from '#lib/settings/media-previews.svelte.js';
   import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
   import LockSimpleIcon from 'phosphor-svelte/lib/LockSimpleIcon';
@@ -83,6 +86,42 @@
     triage.refresh(pending.map((invite) => invite.room_id));
   });
 
+  let focusRoom = $derived(page.url.searchParams.get('room'));
+  let highlighted = $state<string | null>(null);
+  let highlightTimer: ReturnType<typeof setTimeout> | undefined;
+  let list = $state<HTMLElement>();
+
+  $effect(() => () => clearTimeout(highlightTimer));
+
+  $effect(() => {
+    const roomId = focusRoom;
+    if (roomId === null || !triage.ready || !list) return;
+    untrack(() => void focusInvite(roomId));
+  });
+
+  async function focusInvite(roomId: string): Promise<void> {
+    const url = new URL(page.url.href);
+    url.searchParams.delete('room');
+    // eslint-disable-next-line svelte/no-navigation-without-resolve -- rewrites the query of the current, already resolved URL
+    void goto(`${url.pathname}${url.search}`, { replace: true, reset: false });
+
+    const target = groups
+      .flatMap(({ members }) => members)
+      .find((invite) => invite.room.room_id === roomId);
+    if (!target) return;
+    if (target.group === 'spam') spamOpen = true;
+
+    await tick();
+    list
+      ?.querySelector(`[data-room-id="${CSS.escape(roomId)}"]`)
+      ?.scrollIntoView({ block: 'nearest' });
+    highlighted = roomId;
+    clearTimeout(highlightTimer);
+    highlightTimer = setTimeout(() => {
+      highlighted = null;
+    }, 3000);
+  }
+
   function setDismissed(roomId: string, next: boolean): void {
     const write = next ? dismissedInvites.dismiss(roomId) : dismissedInvites.restore(roomId);
     write.catch((error: unknown) => {
@@ -111,7 +150,7 @@
 </script>
 
 {#if triage.ready && (invites.length > 0 || dismissed.length > 0)}
-  <section class="invites" aria-labelledby={headingId}>
+  <section class="invites" aria-labelledby={headingId} bind:this={list}>
     <InboxSectionHeader id={headingId} title={i18n.t('inbox.invites')} count={invites.length}>
       {#if dismissed.length > 0}
         <Button
@@ -251,7 +290,7 @@
   {@const from = invite.inviter}
   {@const fromName = from ? profileName(core, from) : null}
   {@const busy = answers.isAnswering(room.room_id)}
-  <li class="card">
+  <li class={['card', { highlighted: highlighted === room.room_id }]} data-room-id={room.room_id}>
     <div class="head">
       <Avatar
         id={room.room_id}
@@ -528,6 +567,20 @@
     margin: 0;
     overflow-wrap: anywhere;
     white-space: pre-line;
+  }
+
+  .card.highlighted {
+    background: var(--primary-container);
+    border-color: var(--primary-main);
+    color: var(--primary-on-container);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .card {
+      transition:
+        background-color var(--motion-slow) var(--motion-easing-standard),
+        border-color var(--motion-slow) var(--motion-easing-standard);
+    }
   }
 
   .card :global(.reveal) {
