@@ -66,6 +66,8 @@
   import TimelineAnnouncements from './TimelineAnnouncements.svelte';
   import TimelineSkeleton from './TimelineSkeleton.svelte';
   import TypingIndicator, { type TypingUser } from './TypingIndicator.svelte';
+  import { formatFullTimestamp } from '#lib/ui/date-time.js';
+  import { selectionCopyText } from './selection-copy';
   import { TimelineEventIndex } from './timeline-event-index';
   import {
     cumulativeReadBy,
@@ -732,6 +734,14 @@
     event.preventDefault();
     const page = viewport.clientHeight * KEY_PAGE_FRACTION;
     viewport.scrollBy({ top: event.key === 'PageUp' ? -page : page });
+  }
+  function copySelection(event: ClipboardEvent): void {
+    const { clipboardData } = event;
+    if (!viewport || !clipboardData) return;
+    const text = selectionCopyText(getSelection(), viewport, formatFullTimestamp);
+    if (text === null) return;
+    clipboardData.setData('text/plain', text);
+    event.preventDefault();
   }
   const ARTICLE = 'article.message:not([aria-hidden="true"])';
   const KEY_PAGE_ITEMS = 8;
@@ -1411,6 +1421,7 @@
         aria-busy={timeline.backwardPagination === 'loading' || futureLoading}
         tabindex="-1"
         onkeydown={feedKeydown}
+        oncopy={copySelection}
         {@attach mountWindow}
         {@attach feedItems}
         {@attach userScrollMarker}

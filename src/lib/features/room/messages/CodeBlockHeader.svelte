@@ -31,7 +31,7 @@
   });
 </script>
 
-<div class="code-head">
+<div class="code-head" data-copy-skip>
   <span class="code-language">{language ?? i18n.t('timeline.codeLabel')}</span>
   <TooltipProvider>
     <CodeViewControls bind:wrapped bind:lineNumbers numberable={numbered} />
