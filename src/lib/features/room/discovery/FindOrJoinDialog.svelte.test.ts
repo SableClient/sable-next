@@ -37,6 +37,7 @@ function preview(overrides: Partial<RoomPreviewView> = {}): RoomPreviewView {
     name: 'Lounge',
     topic: null,
     topic_html: null,
+    topic_preview: null,
     avatar_url: null,
     room_kind: 'text',
     num_joined_members: 3,

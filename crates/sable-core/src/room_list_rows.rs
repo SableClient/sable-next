@@ -219,6 +219,7 @@ mod tests {
             name: None,
             topic: None,
             topic_html: None,
+            topic_preview: None,
             avatar_url: None,
             display_name: room_id.to_string(),
             display_avatar_url: None,

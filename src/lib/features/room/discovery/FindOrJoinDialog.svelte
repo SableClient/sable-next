@@ -204,7 +204,7 @@
                   {i18n.t('join.members', { count: preview.num_joined_members })}
                 </span>
               {/if}
-              {#if preview.topic}<span class="topic">{preview.topic}</span>{/if}
+              {#if preview.topic_preview}<span class="topic">{preview.topic_preview}</span>{/if}
             </div>
           {:else}
             <p class="note">{i18n.t('findOrJoin.previewUnavailable', { address: room.address })}</p>

@@ -44,6 +44,7 @@ pub fn room_preview_view(preview: &RoomPreview) -> RoomPreviewView {
         name: preview.name.clone(),
         topic: preview.topic.clone(),
         topic_html: None,
+        topic_preview: preview.topic.clone(),
         avatar_url: preview.avatar_url.clone(),
         room_kind: RoomKind::from_room_type(preview.room_type.as_ref()),
         num_joined_members: Some(u32::try_from(preview.num_joined_members).unwrap_or(u32::MAX)),
@@ -70,6 +71,7 @@ pub fn room_preview_from_stripped_state(
         name: None,
         topic: None,
         topic_html: None,
+        topic_preview: None,
         avatar_url: None,
         room_kind: None,
         num_joined_members,
@@ -94,6 +96,10 @@ pub fn room_preview_from_stripped_state(
                         Some(html),
                     )
                 });
+                view.topic_preview = super::room::topic_preview(
+                    event.content.topic.as_deref(),
+                    view.topic_html.as_deref(),
+                );
                 view.topic = event.content.topic;
             }
             AnyStrippedStateEvent::RoomAvatar(event) => view.avatar_url = event.content.url,
@@ -155,6 +161,7 @@ mod tests {
         assert_eq!(preview.name.as_deref(), Some("Lounge"));
         assert_eq!(preview.topic.as_deref(), Some("**Chat**"));
         assert_eq!(preview.topic_html.as_deref(), Some("<strong>Chat</strong>"));
+        assert_eq!(preview.topic_preview.as_deref(), Some("Chat"));
         let hostile = room_preview_from_stripped_state(
             matrix_sdk::ruma::owned_room_id!("!room:example.org"),
             RoomStrippedStateVia::Client,

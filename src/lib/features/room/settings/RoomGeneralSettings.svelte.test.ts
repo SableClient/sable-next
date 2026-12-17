@@ -41,6 +41,7 @@ const room: RoomListItemView = withCounts({
   name: 'Example room',
   topic: null,
   topic_html: null,
+  topic_preview: null,
   avatar_url: null,
   is_direct: false,
   direct_targets: [],

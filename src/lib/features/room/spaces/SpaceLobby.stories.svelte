@@ -13,6 +13,7 @@
     name: 'Sable Space',
     topic: 'Example Topic',
     topic_html: null,
+    topic_preview: 'Example Topic',
     avatar_url: null,
     display_name: 'Sable Space',
     is_direct: false,

@@ -17,6 +17,7 @@ const currentRoom = withCounts({
   name: 'Room',
   topic: null,
   topic_html: null,
+  topic_preview: null,
   avatar_url: null,
   is_direct: false,
   direct_targets: [],

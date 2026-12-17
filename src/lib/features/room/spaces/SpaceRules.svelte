@@ -87,8 +87,8 @@
         autoplay
       />
       <h1>{space.name ?? i18n.t('nav.space')}</h1>
-      {#if space.topic}
-        <p class="topic">{space.topic}</p>
+      {#if space.topic_preview}
+        <p class="topic">{space.topic_preview}</p>
       {/if}
       {#if view?.updated_at != null}
         <p class="rules-updated">

@@ -341,8 +341,8 @@
       </div>
     </div>
 
-    {#if room.topic}
-      <p class="topic">{room.topic}</p>
+    {#if room.topic_preview}
+      <p class="topic">{room.topic_preview}</p>
     {/if}
 
     {#if invite.reason}

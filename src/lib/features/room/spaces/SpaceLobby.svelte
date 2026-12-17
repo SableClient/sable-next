@@ -733,7 +733,7 @@
       autoplay
     />
     <h1>{space?.name ?? i18n.t('nav.space')}</h1>
-    {#if space?.topic}
+    {#if space?.topic_preview}
       <button
         type="button"
         class="topic"
@@ -742,7 +742,7 @@
           topicOpen = true;
         }}
       >
-        <span class="topic-text">{space.topic}</span>
+        <span class="topic-text">{space.topic_preview}</span>
       </button>
     {/if}
     {#if canManage && space}

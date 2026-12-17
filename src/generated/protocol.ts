@@ -1463,6 +1463,8 @@ export type RoomListItemView = {
 	topic: string | null,
 	/**  The topic's `text/html` representation, sanitised. */
 	topic_html: string | null,
+	/**  The topic as plain text, read from its HTML when it has one. */
+	topic_preview: string | null,
 	avatar_url: string | null,
 	/**  The name, alias or id, or the nickname of a one-to-one room's other person. */
 	display_name: string,
@@ -1579,6 +1581,8 @@ export type RoomPreviewView = {
 	topic: string | null,
 	/**  The topic's `text/html` representation, sanitised. */
 	topic_html: string | null,
+	/**  The topic as plain text, read from its HTML when it has one. */
+	topic_preview: string | null,
 	avatar_url: string | null,
 	room_kind: RoomKind | null,
 	/**  `null` when the server did not say. */

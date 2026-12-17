@@ -1026,7 +1026,7 @@
     roomId={resolvedRoomId}
     {roomName}
     {roomAvatar}
-    topic={roomTopic}
+    topic={resolvedRoom?.topic_preview ?? null}
     encrypted={resolvedRoom?.encrypted ?? null}
     publicRoom={resolvedRoom ? isPublicRoom(resolvedRoom, roomList.rooms) : false}
     presence={dmPresence?.presence ?? null}

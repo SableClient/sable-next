@@ -18,6 +18,7 @@ fn row(room_id: &str) -> Row {
         name: None,
         topic: None,
         topic_html: None,
+        topic_preview: None,
         avatar_url: None,
         display_name: room_id.to_owned(),
         display_avatar_url: None,

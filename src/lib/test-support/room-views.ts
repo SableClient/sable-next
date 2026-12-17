@@ -8,6 +8,7 @@ export function roomView(overrides: Partial<RoomListItemView> = {}): RoomListIte
     name: null,
     topic: null,
     topic_html: null,
+    topic_preview: null,
     avatar_url: null,
     is_direct: false,
     direct_targets: [],

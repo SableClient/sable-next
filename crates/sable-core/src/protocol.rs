@@ -1035,6 +1035,8 @@ pub struct RoomListItemView {
     pub topic: Option<String>,
     /// The topic's `text/html` representation, sanitised.
     pub topic_html: Option<String>,
+    /// The topic as plain text, read from its HTML when it has one.
+    pub topic_preview: Option<String>,
     pub avatar_url: Option<String>,
     /// The name, alias or id, or the nickname of a one-to-one room's other person.
     pub display_name: String,
@@ -1542,6 +1544,8 @@ pub struct RoomPreviewView {
     pub topic: Option<String>,
     /// The topic's `text/html` representation, sanitised.
     pub topic_html: Option<String>,
+    /// The topic as plain text, read from its HTML when it has one.
+    pub topic_preview: Option<String>,
     #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub avatar_url: Option<OwnedMxcUri>,
     pub room_kind: Option<RoomKind>,

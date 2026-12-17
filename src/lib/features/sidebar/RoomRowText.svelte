@@ -47,8 +47,8 @@
         />
       </bdi>
     </span>
-  {:else if room?.is_direct && room.topic && preferences.showDmTopics}
-    <span class="room-topic"><bdi>{room.topic}</bdi></span>
+  {:else if room?.is_direct && room.topic_preview && preferences.showDmTopics}
+    <span class="room-topic"><bdi>{room.topic_preview}</bdi></span>
   {:else if peerStatus}
     {@const peerStatusLabel = [peerStatus.emoji, peerStatus.text].filter(Boolean).join(' ')}
     <Tooltip label={peerStatusLabel}>
