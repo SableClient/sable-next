@@ -708,7 +708,7 @@ test('sign-in requests carry the deployment device name', async () => {
 
   for (const method of ['auth.login', 'auth.complete_sso_login']) {
     expect(fake.called.find((call) => call.method === method)?.params).toMatchObject({
-      device_display_name: deviceDisplayName(),
+      device_display_name: await deviceDisplayName(),
     });
   }
   core.stop();
@@ -2289,7 +2289,7 @@ test('login discovers configuration using the entered server and uses its device
   expect(prepareLoginConfiguration).toHaveBeenCalledWith('example.org');
   const calls = fake.call.mock.calls.filter(([method]) => method === 'auth.login');
   expect(calls.at(-1)?.[1]).toMatchObject({
-    device_display_name: deviceDisplayName({
+    device_display_name: await deviceDisplayName({
       ...EMPTY_RUNTIME_CONFIG,
       auth: { ...EMPTY_RUNTIME_CONFIG.auth, deviceDisplayName: 'Acme Chat' },
     }),

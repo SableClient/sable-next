@@ -1,4 +1,4 @@
-import { isTauri } from '@tauri-apps/api/core';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { platform } from '@tauri-apps/plugin-os';
 
 import { isElectron } from './electron.js';
@@ -119,6 +119,17 @@ export function devicePlatformLabel(): string {
   }
   if (isElectron()) return webOsName(navigator.userAgent) ?? 'Desktop';
   return webDeviceLabel(navigator.userAgent);
+}
+
+async function deviceModel(): Promise<string | null> {
+  if (!isTauri() || (platform() !== 'android' && platform() !== 'ios')) return null;
+  return invoke<string | null>('device_model').catch(() => null);
+}
+
+export async function deviceLabel(): Promise<string> {
+  const label = devicePlatformLabel();
+  const model = await deviceModel();
+  return model ? `${model} (${label})` : label;
 }
 
 export async function issuePlatform(): Promise<string> {

@@ -1,6 +1,6 @@
 import type { RuntimeConfig } from '#lib/config/runtime-config.js';
 
-import { devicePlatformLabel } from '#lib/platform/diagnostics.js';
+import { deviceLabel } from '#lib/platform/diagnostics.js';
 import { isNightlyBuild } from '#lib/platform/build-channel.js';
 
 import { appName } from './brand.js';
@@ -26,6 +26,6 @@ export function oauthClientName(config: RuntimeConfig = deployment()): string {
   return `${name}${isNightlyBuild() ? ' (Nightly)' : ''}`;
 }
 
-export function deviceDisplayName(config: RuntimeConfig = deployment()): string {
-  return `${oauthClientName(config)} on ${devicePlatformLabel()}`;
+export async function deviceDisplayName(config: RuntimeConfig = deployment()): Promise<string> {
+  return `${oauthClientName(config)} on ${await deviceLabel()}`;
 }

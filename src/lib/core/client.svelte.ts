@@ -358,7 +358,7 @@ export class CoreClient {
           homeserver: resolvedHomeserver,
           identifier,
           password,
-          device_display_name: deviceDisplayName(await prepareLoginConfiguration(homeserver)),
+          device_display_name: await deviceDisplayName(await prepareLoginConfiguration(homeserver)),
         })
         .catch((error: unknown) => blameLocalNetwork(error, resolvedHomeserver));
 
@@ -452,7 +452,7 @@ export class CoreClient {
         password,
         registration_email: registrationEmail,
         registration_token: registrationToken,
-        device_display_name: deviceDisplayName(await prepareLoginConfiguration(homeserver)),
+        device_display_name: await deviceDisplayName(await prepareLoginConfiguration(homeserver)),
       });
       if (result.state === 'complete') {
         await this.finishAuthentication(result.user_id);
@@ -598,7 +598,7 @@ export class CoreClient {
       const config = server ? await prepareLoginConfiguration(server) : loginConfiguration();
       const userId = await this.#rpcOn(transport).auth.completeSsoLogin({
         callback_url: callbackUrl,
-        device_display_name: deviceDisplayName(config),
+        device_display_name: await deviceDisplayName(config),
       });
 
       if (generation !== this.generation || transport !== this.transport) return;

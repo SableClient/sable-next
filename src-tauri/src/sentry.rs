@@ -353,42 +353,11 @@ where
         .and_then(LogLayer::new().with_filter(filter_fn(is_log)))
 }
 
-/// The SDK names the kernel, which files Android under Linux and iOS under Darwin.
-#[cfg(any(target_os = "android", target_os = "ios"))]
-struct Platform {
-    os: &'static str,
-    version: Option<String>,
-    model: Option<String>,
-}
-
-#[cfg(target_os = "android")]
-fn platform() -> &'static Platform {
-    static PLATFORM: std::sync::OnceLock<Platform> = std::sync::OnceLock::new();
-    PLATFORM.get_or_init(|| {
-        let properties = android_system_properties::AndroidSystemProperties::new();
-        Platform {
-            os: "Android",
-            version: properties.get("ro.build.version.release"),
-            model: properties.get("ro.product.model"),
-        }
-    })
-}
-
-#[cfg(target_os = "ios")]
-fn platform() -> &'static Platform {
-    static PLATFORM: std::sync::OnceLock<Platform> = std::sync::OnceLock::new();
-    PLATFORM.get_or_init(|| Platform {
-        os: "iOS",
-        version: Some(crate::ios::os_version()),
-        model: crate::ios::device_model(),
-    })
-}
-
 #[cfg(any(target_os = "android", target_os = "ios"))]
 fn name_platform(mut event: Event<'static>) -> Event<'static> {
     use sentry::protocol::Context;
 
-    let platform = platform();
+    let platform = crate::device::platform();
     if let Some(Context::Os(os)) = event.contexts.get_mut("os") {
         os.name = Some(platform.os.to_owned());
         os.build = os.version.take();
@@ -408,7 +377,7 @@ const fn name_platform(event: Event<'static>) -> Event<'static> {
 
 #[cfg(any(target_os = "android", target_os = "ios"))]
 fn name_log_platform(mut log: sentry::protocol::Log) -> sentry::protocol::Log {
-    let platform = platform();
+    let platform = crate::device::platform();
     let mut set = |key: &str, value: Option<&str>| {
         if let Some(value) = value {
             log.attributes

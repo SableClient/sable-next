@@ -7,6 +7,8 @@ mod android_secrets;
 #[cfg(target_os = "android")]
 mod cold_push;
 mod debug_log;
+#[cfg(any(mobile, test))]
+mod device;
 #[cfg(target_os = "ios")]
 // Objective-C bindings expose PhotoKit calls as unsafe; keep that exception out
 // of the Rust-only application code.
@@ -959,7 +961,9 @@ pub fn run() {
             #[cfg(target_os = "android")]
             mobile::set_keep_screen_on,
             #[cfg(target_os = "android")]
-            mobile::set_window_background
+            mobile::set_window_background,
+            #[cfg(mobile)]
+            device::device_model
         ])
         .build(tauri::generate_context!())
     {
