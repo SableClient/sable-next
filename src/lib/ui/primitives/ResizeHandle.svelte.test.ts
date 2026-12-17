@@ -38,6 +38,32 @@ test('a drag grows the value toward the side the handle grows', async () => {
   expect(onCommit).toHaveBeenCalledOnce();
 });
 
+test('a handle growing up takes height from an upward drag and the up arrow', async () => {
+  const user = userEvent.setup();
+  const onResize = vi.fn();
+  render(ResizeHandle, {
+    value: 100,
+    min: 0,
+    max: 500,
+    label: 'Resize',
+    grow: 'up',
+    step: 10,
+    onResize,
+  });
+  const target = handle();
+
+  await user.pointer([
+    { keys: '[MouseLeft>]', target, coords: { clientY: 300 } },
+    { target, coords: { clientY: 260 } },
+  ]);
+  expect(onResize).toHaveBeenLastCalledWith(140);
+  await user.pointer({ keys: '[/MouseLeft]', target, coords: { clientY: 260 } });
+
+  target.focus();
+  await user.keyboard('{ArrowUp}');
+  expect(onResize).toHaveBeenLastCalledWith(110);
+});
+
 test('a secondary button does not start a drag', async () => {
   const user = userEvent.setup();
   const onResize = vi.fn();

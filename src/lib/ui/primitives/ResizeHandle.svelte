@@ -7,7 +7,7 @@
     max: number;
     label: string;
     valueText?: string;
-    grow: 'left' | 'right' | 'down';
+    grow: 'left' | 'right' | 'up' | 'down';
     step: number;
     shiftStep?: number;
     homeEnd?: boolean;
@@ -32,7 +32,8 @@
   }: Props = $props();
 
   let dragging = $state(false);
-  let vertical = $derived(grow === 'down');
+  let vertical = $derived(grow === 'up' || grow === 'down');
+  let upward = $derived(grow === 'up');
   let towardLeft = $derived((grow === 'left') !== (currentDirection() === 'rtl' && !vertical));
   let drag: { pointerId: number; start: number; startValue: number } | null = null;
 
@@ -51,7 +52,9 @@
     if (drag === null || event.pointerId !== drag.pointerId) return;
     const delta = towardLeft
       ? drag.start - event.clientX
-      : (vertical ? event.clientY : event.clientX) - drag.start;
+      : upward
+        ? drag.start - event.clientY
+        : (vertical ? event.clientY : event.clientX) - drag.start;
     onResize(drag.startValue + fromPixels(delta));
   }
 
@@ -65,8 +68,9 @@
   function keydown(event: KeyboardEvent): void {
     const amount = event.shiftKey ? shiftStep : step;
     const leftward = towardLeft ? amount : -amount;
-    if (vertical && event.key === 'ArrowDown') onResize(value + amount);
-    else if (vertical && event.key === 'ArrowUp') onResize(value - amount);
+    const downward = upward ? -amount : amount;
+    if (vertical && event.key === 'ArrowDown') onResize(value + downward);
+    else if (vertical && event.key === 'ArrowUp') onResize(value - downward);
     else if (!vertical && event.key === 'ArrowLeft') onResize(value + leftward);
     else if (!vertical && event.key === 'ArrowRight') onResize(value - leftward);
     else if (homeEnd && event.key === 'Home') onResize(min);

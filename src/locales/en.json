@@ -3663,6 +3663,7 @@
     "packMediaVisibility": "Custom emote and sticker images are not encrypted. Homeservers can see them.",
     "closeBoard": "Close emotes and stickers",
     "resizeBoard": "Resize emotes and stickers",
+    "resizeBoardHeight": "Resize the height of emotes and stickers",
     "formatting": "Formatting",
     "bold": "Bold",
     "italic": "Italic",

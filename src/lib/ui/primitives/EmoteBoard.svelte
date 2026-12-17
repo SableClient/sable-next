@@ -2,7 +2,7 @@
   import { inlineKey } from '#lib/language.svelte.js';
   import { clamp } from '#lib/clamp.js';
   import { MediaQuery } from 'svelte/reactivity';
-  import { innerWidth } from 'svelte/reactivity/window';
+  import { innerHeight, innerWidth } from 'svelte/reactivity/window';
   import type {
     EmoteCell as Cell,
     ImagePackView,
@@ -630,12 +630,23 @@
   }
 
   const MIN_BOARD_WIDTH = 250;
+  const MIN_BOARD_HEIGHT = 250;
+  const DEFAULT_BOARD_WIDTH = 550;
+  const DEFAULT_BOARD_HEIGHT = 457;
   let maxBoardWidth = $derived(Math.max(MIN_BOARD_WIDTH, (innerWidth.current ?? 0) - 32));
+  let maxBoardHeight = $derived(Math.max(MIN_BOARD_HEIGHT, (innerHeight.current ?? 0) - 32));
 
   function resizeBoard(width: number): void {
     writeBoardSize({
       width: clamp(width, MIN_BOARD_WIDTH, maxBoardWidth),
-      height: readBoardSize()?.height ?? 457,
+      height: readBoardSize()?.height ?? DEFAULT_BOARD_HEIGHT,
+    });
+  }
+
+  function resizeBoardHeight(height: number): void {
+    writeBoardSize({
+      width: readBoardSize()?.width ?? DEFAULT_BOARD_WIDTH,
+      height: clamp(height, MIN_BOARD_HEIGHT, maxBoardHeight),
     });
   }
 </script>
@@ -647,7 +658,7 @@
 >
   {#if resizable}
     <ResizeHandle
-      value={readBoardSize()?.width ?? 550}
+      value={readBoardSize()?.width ?? DEFAULT_BOARD_WIDTH}
       min={MIN_BOARD_WIDTH}
       max={maxBoardWidth}
       label={i18n.t('composer.resizeBoard')}
@@ -655,6 +666,16 @@
       step={16}
       shiftStep={64}
       onResize={resizeBoard}
+    />
+    <ResizeHandle
+      value={readBoardSize()?.height ?? DEFAULT_BOARD_HEIGHT}
+      min={MIN_BOARD_HEIGHT}
+      max={maxBoardHeight}
+      label={i18n.t('composer.resizeBoardHeight')}
+      grow="up"
+      step={16}
+      shiftStep={64}
+      onResize={resizeBoardHeight}
     />
   {/if}
   <div class="board-head">
@@ -1290,5 +1311,9 @@
 
   .board :global(.resize-handle) {
     border-radius: 10px;
+  }
+
+  .board :global(.resize-handle.vertical) {
+    top: 0;
   }
 </style>
