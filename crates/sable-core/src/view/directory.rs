@@ -2,7 +2,7 @@ use matrix_sdk::room_preview::RoomPreview;
 use matrix_sdk::ruma::OwnedRoomId;
 use matrix_sdk::ruma::directory::PublicRoomsChunk;
 use matrix_sdk::ruma::events::AnyStrippedStateEvent;
-use matrix_sdk::ruma::room::{JoinRuleKind, JoinRuleSummary};
+use matrix_sdk::ruma::room::{JoinRuleKind, JoinRuleSummary, RoomSummary};
 use matrix_sdk::{RoomState, RoomStrippedStateVia};
 
 use crate::api::rooms::RoomKind;
@@ -54,6 +54,31 @@ pub fn room_preview_view(preview: &RoomPreview) -> RoomPreviewView {
             .map_or(RoomJoinRuleView::Unknown, join_rule_summary_view),
         state: preview.state.map(Into::into),
         via: RoomPreviewViaView::Unknown,
+        encrypted: None,
+        room_version: None,
+    }
+}
+
+#[must_use]
+pub fn room_preview_from_summary(
+    summary: RoomSummary,
+    membership: Option<RoomState>,
+) -> RoomPreviewView {
+    RoomPreviewView {
+        room_id: summary.room_id,
+        canonical_alias: summary.canonical_alias,
+        name: summary.name,
+        topic_html: None,
+        topic_preview: summary.topic.clone(),
+        topic: summary.topic,
+        avatar_url: summary.avatar_url,
+        room_kind: RoomKind::from_room_type(summary.room_type.as_ref()),
+        num_joined_members: Some(u32::try_from(summary.num_joined_members).unwrap_or(u32::MAX)),
+        join_rule: join_rule_summary_view(&summary.join_rule),
+        state: membership.map(Into::into),
+        via: RoomPreviewViaView::Unknown,
+        encrypted: Some(summary.encryption.is_some()),
+        room_version: summary.room_version.map(|version| version.to_string()),
     }
 }
 
@@ -81,6 +106,8 @@ pub fn room_preview_from_stripped_state(
             RoomStrippedStateVia::Client => RoomPreviewViaView::Client,
             RoomStrippedStateVia::Remote(server) => RoomPreviewViaView::Remote { server },
         },
+        encrypted: (!state_events.is_empty()).then_some(false),
+        room_version: None,
     };
 
     for event in state_events {
@@ -105,7 +132,9 @@ pub fn room_preview_from_stripped_state(
             AnyStrippedStateEvent::RoomAvatar(event) => view.avatar_url = event.content.url,
             AnyStrippedStateEvent::RoomCreate(event) => {
                 view.room_kind = RoomKind::from_room_type(event.content.room_type.as_ref());
+                view.room_version = Some(event.content.room_version.to_string());
             }
+            AnyStrippedStateEvent::RoomEncryption(_) => view.encrypted = Some(true),
             AnyStrippedStateEvent::RoomJoinRules(event) => {
                 view.join_rule = join_rule_summary_view(&event.content.join_rule.into());
             }
@@ -152,8 +181,12 @@ mod tests {
                     "m.room.topic",
                     r#"{"topic":"**Chat**","m.topic":{"m.text":[{"mimetype":"text/html","body":"<strong>Chat</strong>"},{"body":"**Chat**"}]}}"#,
                 ),
-                stripped("m.room.create", r#"{"type":"m.space"}"#),
+                stripped("m.room.create", r#"{"type":"m.space","room_version":"12"}"#),
                 stripped("m.room.join_rules", r#"{"join_rule":"knock"}"#),
+                stripped(
+                    "m.room.encryption",
+                    r#"{"algorithm":"m.megolm.v1.aes-sha2"}"#,
+                ),
             ],
             Some(RoomState::Invited),
         );
@@ -176,6 +209,8 @@ mod tests {
         assert_eq!(preview.room_kind, Some(RoomKind::Space));
         assert_eq!(preview.join_rule, RoomJoinRuleView::Knock);
         assert_eq!(preview.num_joined_members, Some(7));
+        assert_eq!(preview.encrypted, Some(true));
+        assert_eq!(preview.room_version.as_deref(), Some("12"));
         assert!(matches!(preview.state, Some(RoomStateView::Invited)));
         assert!(matches!(
             preview.via,
@@ -196,7 +231,26 @@ mod tests {
         assert_eq!(preview.room_kind, None);
         assert_eq!(preview.join_rule, RoomJoinRuleView::Unknown);
         assert_eq!(preview.num_joined_members, None);
+        assert_eq!(preview.encrypted, None);
         assert!(preview.state.is_none());
         assert!(matches!(preview.via, RoomPreviewViaView::Client));
+    }
+
+    #[test]
+    fn a_summary_carries_encryption_and_room_version() {
+        let summary: RoomSummary = serde_json::from_str(
+            r#"{"room_id":"!room:example.org","num_joined_members":3,"join_rule":"public","world_readable":false,"guest_can_join":false,"room_version":"11"}"#,
+        )
+        .unwrap();
+        let plain = room_preview_from_summary(summary.clone(), None);
+        assert_eq!(plain.encrypted, Some(false));
+        assert_eq!(plain.room_version.as_deref(), Some("11"));
+
+        let mut encrypted = summary;
+        encrypted.encryption = Some("m.megolm.v1.aes-sha2".into());
+        assert_eq!(
+            room_preview_from_summary(encrypted, None).encrypted,
+            Some(true)
+        );
     }
 }

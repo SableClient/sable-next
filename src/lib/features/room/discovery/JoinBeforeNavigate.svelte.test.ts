@@ -38,6 +38,8 @@ function preview(overrides: Partial<RoomPreviewView> = {}): RoomPreviewView {
     join_rule: 'knock',
     state: null,
     via: { type: 'unknown' },
+    encrypted: null,
+    room_version: null,
     ...overrides,
   };
 }
@@ -139,6 +141,29 @@ test('a banned account is told so and offered no action', async () => {
 
   expect(await screen.findByRole('alert')).toBeInTheDocument();
   expect(within(screen.getByRole('main')).queryByRole('button')).toBeNull();
+});
+
+test('the room details list what the preview knows and skip what it does not', async () => {
+  core.rpc.rooms.preview.mockResolvedValue(
+    preview({ canonical_alias: '#lounge:example.org', encrypted: true, room_version: '12' })
+  );
+  render(JoinBeforeNavigate, { roomId: '#old:example.org' });
+  await userEvent.setup().click(await screen.findByText('Room details'));
+
+  expect(await screen.findByText('!room:example.org')).toBeInTheDocument();
+  expect(screen.getByText('#old:example.org')).toBeInTheDocument();
+  expect(screen.getByText('Encrypted')).toBeInTheDocument();
+  expect(screen.getByText('12')).toBeInTheDocument();
+});
+
+test('room details leave out encryption when the server could not tell', async () => {
+  core.rpc.rooms.preview.mockResolvedValue(preview());
+  render(JoinBeforeNavigate, { roomId: '!room:example.org' });
+  await userEvent.setup().click(await screen.findByText('Room details'));
+
+  expect(await screen.findByText('Room ID')).toBeInTheDocument();
+  expect(screen.queryByText('Encryption')).not.toBeInTheDocument();
+  expect(screen.queryByText('Opened from')).not.toBeInTheDocument();
 });
 
 test('the member count is hidden when the server did not give one', async () => {

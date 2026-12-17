@@ -2112,6 +2112,8 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
         join_rule: 'public',
         state: null,
         via: { type: 'unknown' },
+        encrypted: null,
+        room_version: null,
       }),
       'rooms.join': (params) => params.address,
       'rooms.knock': (params) => params.address,

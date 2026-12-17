@@ -1065,6 +1065,15 @@
     "presencePromptDecline": "Not now"
   },
   "join": {
+    "details": "Room details",
+    "detailsRoomId": "Room ID",
+    "detailsClickedAlias": "Opened from",
+    "detailsCanonicalAlias": "Canonical alias",
+    "detailsEncryption": "Encryption",
+    "detailsEncrypted": "Encrypted",
+    "detailsNotEncrypted": "Not encrypted",
+    "detailsJoinRule": "Join rule",
+    "detailsRoomVersion": "Room version",
     "joining": "Joining…",
     "knocking": "Sending…",
     "knockRequired": "Members must ask to join",
@@ -1096,7 +1105,10 @@
     "previewUnavailable": "No preview for {{address}}.",
     "people": "People",
     "noPeople": "No one found. Try a full user ID.",
-    "open": "Open"
+    "open": "Open",
+    "viewDetails": "View room details",
+    "showTopic": "Show full topic",
+    "hideTopic": "Hide full topic"
   },
   "direct": {
     "description": "Start a private, encrypted chat with a user id, or join a room by its address.",

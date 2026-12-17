@@ -1555,6 +1555,9 @@ pub struct RoomPreviewView {
     /// `null` when this account has no membership in the room.
     pub state: Option<RoomStateView>,
     pub via: RoomPreviewViaView,
+    /// `null` when the source could not tell.
+    pub encrypted: Option<bool>,
+    pub room_version: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

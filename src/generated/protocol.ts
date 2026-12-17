@@ -1591,6 +1591,9 @@ export type RoomPreviewView = {
 	/**  `null` when this account has no membership in the room. */
 	state: RoomStateView | null,
 	via: RoomPreviewViaView,
+	/**  `null` when the source could not tell. */
+	encrypted: boolean | null,
+	room_version: string | null,
 };
 
 export type RoomReference = {

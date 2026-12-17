@@ -14,6 +14,7 @@ use matrix_sdk::ruma::api::FeatureFlag;
 use matrix_sdk::ruma::api::client::directory::get_public_rooms_filtered;
 use matrix_sdk::ruma::api::client::membership::joined_rooms;
 use matrix_sdk::ruma::api::client::push::get_pushrules_all;
+use matrix_sdk::ruma::api::client::room::get_summary;
 use matrix_sdk::ruma::api::client::space::{SpaceHierarchyRoomsChunk, get_hierarchy};
 use matrix_sdk::ruma::api::client::state::send_state_event;
 use matrix_sdk::ruma::api::error::ErrorKind;
@@ -23,7 +24,9 @@ use matrix_sdk::ruma::events::room::join_rules::{AllowRule, JoinRule, RoomJoinRu
 use matrix_sdk::ruma::events::room::member::MembershipState;
 use matrix_sdk::ruma::events::space::child::SpaceChildEventContent;
 use matrix_sdk::ruma::events::space::parent::SpaceParentEventContent;
-use matrix_sdk::ruma::{OwnedRoomId, OwnedServerName, RoomId, RoomOrAliasId, ServerName, UInt};
+use matrix_sdk::ruma::{
+    OwnedRoomId, OwnedServerName, RoomId, RoomOrAliasId, ServerName, UInt, UserId,
+};
 use matrix_sdk::send_queue::{LocalEchoContent, SendHandle};
 use matrix_sdk::{Client, EncryptionState, RoomMemberships, RoomState};
 use matrix_sdk_base::{RawStateEventWithKeys, RoomInfo, RoomInfoNotableUpdateReasons};
@@ -820,6 +823,7 @@ impl SignedIn {
                         StateEventType::RoomTopic,
                         StateEventType::RoomAvatar,
                         StateEventType::RoomJoinRules,
+                        StateEventType::RoomEncryption,
                     ]),
                     true,
                 )
@@ -845,20 +849,68 @@ impl SignedIn {
             }
         }
 
+        let known = <&RoomId>::try_from(&*address)
+            .ok()
+            .and_then(|room_id| client.get_room(room_id))
+            .is_some_and(|room| matches!(room.state(), RoomState::Joined | RoomState::Banned));
+        if !known {
+            match self.room_summary(&address, via.clone()).await {
+                Ok(preview) => return Ok(preview),
+                Err(error) => {
+                    tracing::debug!(?error, "room summary failed, using the SDK preview");
+                }
+            }
+        }
+
         let mut preview = client
             .get_room_preview(&address, via)
             .await
             .or_failed(self.core(), "room_preview")?;
 
+        let room = client.get_room(&preview.room_id);
         // If the server didn't provide the state, but we have it locally,
         // fill it in before returning
         if let state @ None = &mut preview.state
-            && let Some(room) = client.get_room(&preview.room_id)
+            && let Some(room) = &room
         {
             *state = Some(room.state());
         }
 
-        Ok(view::room_preview_view(&preview))
+        let mut view = view::room_preview_view(&preview);
+        if let Some(room) = room {
+            view.encrypted = match room.encryption_state() {
+                EncryptionState::Encrypted => Some(true),
+                EncryptionState::NotEncrypted => Some(false),
+                EncryptionState::Unknown => None,
+            };
+            view.room_version = room.version().map(|version| version.to_string());
+        }
+        Ok(view)
+    }
+
+    /// The SDK preview drops the summary's encryption and room version.
+    async fn room_summary(
+        &self,
+        address: &RoomOrAliasId,
+        mut via: Vec<OwnedServerName>,
+    ) -> matrix_sdk::HttpResult<RoomPreviewView> {
+        let client = self.client();
+        if via.is_empty()
+            && let Some(server) = address.server_name()
+            && client.user_id().map(UserId::server_name) != Some(server)
+        {
+            via.push(server.to_owned());
+        }
+        let response = client
+            .send(get_summary::v1::Request::new(address.to_owned(), via))
+            .await?;
+        let membership = client
+            .get_room(&response.summary.room_id)
+            .map(|room| room.state());
+        Ok(view::room_preview_from_summary(
+            response.summary,
+            membership,
+        ))
     }
 
     pub(crate) async fn public_rooms(
