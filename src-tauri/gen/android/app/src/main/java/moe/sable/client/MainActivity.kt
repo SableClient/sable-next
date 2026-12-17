@@ -78,6 +78,19 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  // The page owns back, so the default handler must not stack its own goBack on top.
+  override val handleBackNavigation = false
+
+  private val webBackCallback = object : OnBackPressedCallback(true) {
+    override fun handleOnBackPressed() {
+      mainWebView?.evaluateJavascript(
+        "(typeof window.__sableAndroidBack === 'function' && window.__sableAndroidBack() === true)"
+      ) { consumed ->
+        if (consumed != "true") moveTaskToBack(true)
+      }
+    }
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     // Before Tauri starts the core, which reads saved logins.
     Secrets.install(this)
@@ -181,21 +194,25 @@ class MainActivity : TauriActivity() {
     webView.isHapticFeedbackEnabled = false
     webView.addJavascriptInterface(SystemTheme(), "__sableAndroidSystemTheme")
     webView.addJavascriptInterface(SystemTimeFormat(), "__sableAndroidTimeFormat")
-    onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-      override fun handleOnBackPressed() {
-        webView.evaluateJavascript(
-          "(typeof window.__sableAndroidBack === 'function' && window.__sableAndroidBack() === true)"
-        ) { consumed ->
-          if (consumed != "true") moveTaskToBack(true)
-        }
-      }
-    })
+    webView.addJavascriptInterface(BackGesture(), "__sableAndroidBackGesture")
+    onBackPressedDispatcher.addCallback(this, webBackCallback)
     if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return
     webView.post {
       val inner = webView.webChromeClient ?: return@post
       val client = FullscreenChromeClient(inner, ::setFullscreenVideo)
       webView.webChromeClient = client
       fullscreenClient = client
+    }
+  }
+
+  /** A disabled callback lets the system play back-to-home, which only moves the task from Android 12. */
+  @Keep
+  private inner class BackGesture {
+    @JavascriptInterface
+    fun setHandled(handled: Boolean) {
+      runOnUiThread {
+        webBackCallback.isEnabled = handled || Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+      }
     }
   }
 

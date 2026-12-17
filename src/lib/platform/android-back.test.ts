@@ -26,9 +26,15 @@ describe('androidBackAction', () => {
 });
 
 describe('installAndroidBack', () => {
+  const listen = vi.fn<(type: string, listener: () => void) => void>();
+  const unlisten = vi.fn<(type: string, listener: () => void) => void>();
   const stubHistory = (canGoBack: boolean) => {
     const back = vi.fn();
-    vi.stubGlobal('window', { navigation: { canGoBack } });
+    listen.mockClear();
+    unlisten.mockClear();
+    vi.stubGlobal('window', {
+      navigation: { canGoBack, addEventListener: listen, removeEventListener: unlisten },
+    });
     vi.stubGlobal('history', { back, length: 1 });
     return back;
   };
@@ -99,5 +105,30 @@ describe('installAndroidBack', () => {
     cleanup();
     expect(window.__sableAndroidBack).toBe(next);
     delete window.__sableAndroidBack;
+  });
+
+  it('tells the shell whether the page will handle back', () => {
+    const setHandled = vi.fn();
+    stubHistory(false);
+    window.__sableAndroidBackGesture = { setHandled };
+    let pathname = '/rooms/a';
+    installAndroidBack({ pathname: () => pathname, homePath: '/rooms', goHome: vi.fn() });
+    expect(setHandled).toHaveBeenLastCalledWith(true);
+    pathname = '/rooms';
+    const report = listen.mock.calls[0][1];
+    report();
+    expect(setHandled).toHaveBeenLastCalledWith(false);
+  });
+
+  it('stops listening for navigation on cleanup', () => {
+    stubHistory(true);
+    const cleanup = installAndroidBack({
+      pathname: () => '/',
+      homePath: '/rooms',
+      goHome: vi.fn(),
+    });
+    const [type, report] = listen.mock.calls[0];
+    cleanup();
+    expect(unlisten).toHaveBeenCalledWith(type, report);
   });
 });
