@@ -867,8 +867,12 @@ async fn cached_media(
     width: u32,
     height: u32,
 ) -> Option<Vec<u8>> {
-    let thumbnail = (width > 0 && height > 0 && matches!(source, MediaSource::Plain(_)))
-        .then(|| MediaFormat::Thumbnail(MediaThumbnailSettings::new(width.into(), height.into())));
+    let thumbnail =
+        (width > 0 && height > 0 && matches!(source, MediaSource::Plain(_))).then(|| {
+            let mut settings = MediaThumbnailSettings::new(width.into(), height.into());
+            settings.animated = true;
+            MediaFormat::Thumbnail(settings)
+        });
     let preview = thumbnail.is_some();
     let store = client.media_store().lock().await.ok()?;
     for format in thumbnail.into_iter().chain([MediaFormat::File]) {
