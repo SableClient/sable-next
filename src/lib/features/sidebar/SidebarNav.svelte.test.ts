@@ -1,7 +1,7 @@
 import type { RoomPermissionsView } from '#src/generated/protocol';
 // @vitest-environment happy-dom
 
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 
@@ -189,7 +189,7 @@ function railOrder(names: readonly string[]): (string | null)[] {
 }
 
 test.each([false, true])(
-  'updates the room banner after sidebar navigation (mobile: %s)',
+  'updates the room banner after sidebar navigation and leaves the space banner to a lobby beside it (mobile: %s)',
   async (mobile) => {
     const child: RoomListItemView = { ...space('!child:example.org', 'Child'), room_kind: 'text' };
     const { client } = fixtureCore([space(), child]);
@@ -224,9 +224,15 @@ test.each([false, true])(
 
     visit('/space/!space:example.org/lobby', { spaceId: '!space:example.org' });
     navigated();
-    expect(
-      await screen.findByRole('button', { name: 'common.viewBanner:Space' })
-    ).toBeInTheDocument();
+    if (mobile) {
+      expect(
+        await screen.findByRole('button', { name: 'common.viewBanner:Space' })
+      ).toBeInTheDocument();
+    } else {
+      await waitFor(() => {
+        expect(screen.queryByRole('button', { name: /^common\.viewBanner:/ })).toBeNull();
+      });
+    }
   }
 );
 

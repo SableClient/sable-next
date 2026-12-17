@@ -801,6 +801,27 @@ test('a space list header shows the space banner above it', async () => {
   expect(document.querySelector('.room-nav-header')).toHaveClass('on-banner');
 });
 
+test('a space banner is 16:9 until its height is dragged', async () => {
+  roomsFixture.rooms = [
+    makeRoom({ room_id: '!space:example.org', name: 'Design', room_kind: 'space' }),
+  ];
+  visit('/space/!space:example.org', { spaceId: '!space:example.org' });
+  core.rpc.room_state.banner.mockResolvedValue('mxc://example.org/banner');
+
+  await mountNav();
+  await tick();
+  await tick();
+
+  const banner = document.querySelector<HTMLElement>('.room-banner');
+  expect(banner).toHaveClass('wide');
+  expect(banner?.style.height).toBe('');
+
+  setPreference('roomBannerHeight', 240);
+  await tick();
+  expect(banner).not.toHaveClass('wide');
+  expect(banner?.style.height).toBe('240px');
+});
+
 async function expectBanner(source: string, name: string): Promise<void> {
   await user.click(await screen.findByRole('button', { name: `common.viewBanner:${name}` }));
   expect(mediaViewerState.standaloneItem).toMatchObject({ source, filename: name });

@@ -17,6 +17,39 @@ export async function readRoomBanner(core: CoreClient, roomId: string): Promise<
   }
 }
 
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache nothing renders from
+const banners = new Map<string, string | null>();
+
+export function useRoomBanner(core: CoreClient, roomId: () => string | null) {
+  let url = $state<string | null>(null);
+
+  $effect(() => {
+    const id = roomId();
+    void bannerChanges.version;
+    if (id === null) {
+      url = null;
+      return;
+    }
+
+    let current = true;
+    url = banners.get(id) ?? null;
+    void readRoomBanner(core, id).then((next) => {
+      if (!current) return;
+      banners.set(id, next);
+      url = next;
+    });
+    return () => {
+      current = false;
+    };
+  });
+
+  return {
+    get url() {
+      return url;
+    },
+  };
+}
+
 export async function setRoomBanner(
   core: CoreClient,
   roomId: string,

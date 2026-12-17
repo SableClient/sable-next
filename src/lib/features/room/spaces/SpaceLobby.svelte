@@ -22,6 +22,8 @@
   import { joinRoom, knockRoom } from '#lib/core/api/rooms.js';
   import { i18n } from '#lib/i18n.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
+  import Banner from '#lib/ui/primitives/Banner.svelte';
+  import { useRoomBanner } from '#lib/features/room/room-banner.svelte.js';
   import { createDragList, type DropEdge, type DropInstruction } from '#lib/ui/drag-list.js';
   import { joinErrorMessage } from '#lib/rooms/join-errors.js';
   import {
@@ -152,6 +154,8 @@
 
   let spaceId = $derived(space?.room_id ?? null);
   let canManage = $derived(canManageIn(spaceId));
+  const spaceBanner = useRoomBanner(core, () => spaceId);
+  let bannerUrl = $derived(preferences.showRoomBanners ? spaceBanner.url : null);
   let joinedIds = $derived(
     new Set(roomList.rooms.filter((room) => room.state === 'joined').map((room) => room.room_id))
   );
@@ -655,7 +659,7 @@
 
 <section class="lobby" aria-label={i18n.t('nav.lobby')}>
   <header
-    class="hero"
+    class={['hero', { 'on-banner': bannerUrl !== null }]}
     role="presentation"
     oncontextmenu={mouseContextMenu((event) => {
       if (!space) return;
@@ -669,6 +673,11 @@
       },
     })}
   >
+    {#if bannerUrl}
+      <div class={['hero-banner', { fit: preferences.bannerFit === 'image' }]}>
+        <Banner source={bannerUrl} name={space?.name ?? ''} width={960} height={540} />
+      </div>
+    {/if}
     {#if !appLayout.current}
       <div class="mobile-back-menu">
         <IconButton
@@ -1032,6 +1041,57 @@
     text-align: center;
     -webkit-touch-callout: none;
     user-select: none;
+  }
+
+  .hero.on-banner {
+    padding-top: 0;
+  }
+
+  .hero-banner {
+    --hero-banner-max: 16rem;
+
+    aspect-ratio: 16 / 9;
+    border-radius: var(--radius);
+    margin-bottom: var(--space-400);
+    max-height: var(--hero-banner-max);
+    overflow: hidden;
+    position: relative;
+    width: 100%;
+  }
+
+  .hero-banner::after {
+    background: linear-gradient(180deg, var(--media-scrim) 0%, var(--media-scrim-clear) 100%);
+    content: '';
+    height: 4rem;
+    inset-block-start: 0;
+    inset-inline: 0;
+    pointer-events: none;
+    position: absolute;
+  }
+
+  .hero-banner.fit {
+    aspect-ratio: auto;
+  }
+
+  .hero-banner:not(.fit) :global(.banner-image),
+  .hero-banner:not(.fit) :global(img) {
+    height: 100%;
+    object-fit: cover;
+    width: 100%;
+  }
+
+  .hero-banner.fit :global(.banner-image) {
+    height: auto;
+    max-height: var(--hero-banner-max);
+    width: 100%;
+  }
+
+  .hero.on-banner :is(.mobile-back-menu, .hero-menu) :global(.icon-button) {
+    color: var(--media-on-scrim);
+  }
+
+  .hero.on-banner :is(.mobile-back-menu, .hero-menu) :global(.icon-button:hover) {
+    background: var(--media-scrim-hover);
   }
 
   .mobile-back-menu {

@@ -176,6 +176,7 @@
     spaceId?: string;
     roomId?: string;
     onNavigate?: (href: string) => void;
+    mobile?: boolean;
     width?: number;
     collapsed?: boolean;
     callRoomId?: string | null;
@@ -191,6 +192,7 @@
     spaceId = page.params.spaceId,
     roomId = page.params.roomId,
     onNavigate,
+    mobile = false,
     width,
     collapsed = false,
     callRoomId = null,
@@ -508,6 +510,7 @@
     {onNavigate}
     titleIcon={TitleIcon}
     {collapsed}
+    hideSpaceBanner={!mobile && activeSpace !== null && pathname.endsWith('/lobby')}
     actions={roomSortControl}
     menuItems={listMenuItems}
   />

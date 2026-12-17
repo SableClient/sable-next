@@ -12,9 +12,13 @@
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
   import Avatar from '#lib/ui/primitives/Avatar.svelte';
   import ResizeHandle from '#lib/ui/primitives/ResizeHandle.svelte';
-  import { preferences, setPreference } from '#lib/settings/preferences.svelte.js';
+  import {
+    isExplicitPreference,
+    preferences,
+    setPreference,
+  } from '#lib/settings/preferences.svelte.js';
   import { PREFERENCE_RANGES } from '#lib/settings/definitions.js';
-  import { bannerChanges, readRoomBanner } from '#lib/features/room/room-banner.svelte.js';
+  import { useRoomBanner } from '#lib/features/room/room-banner.svelte.js';
   import Banner from '#lib/ui/primitives/Banner.svelte';
 
   interface Props {
@@ -25,6 +29,7 @@
     onNavigate?: (href: string) => void;
     titleIcon: Component;
     collapsed: boolean;
+    hideSpaceBanner?: boolean;
     actions?: Snippet;
     menuItems: Snippet;
   }
@@ -37,6 +42,7 @@
     onNavigate,
     titleIcon: TitleIcon,
     collapsed,
+    hideSpaceBanner = false,
     actions,
     menuItems,
   }: Props = $props();
@@ -46,52 +52,32 @@
   let activeRoomId = $derived(activeRoom?.room_id ?? null);
   let menuLabel = $derived(i18n.t(activeSpace ? 'nav.spaceListOptions' : 'nav.listOptions'));
 
-  let spaceBanner = $state<string | null>(null);
-  let roomBanner = $state<string | null>(null);
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache nothing renders from
-  const banners = new Map<string, string | null>();
+  const spaceBanner = useRoomBanner(core, () => activeSpaceId);
+  const roomBanner = useRoomBanner(core, () => activeRoomId);
 
-  function loadBanner(roomId: string | null, onLoad: (url: string | null) => void) {
-    void bannerChanges.version;
-    if (roomId === null) {
-      onLoad(null);
-      return;
-    }
-
-    let current = true;
-    onLoad(banners.get(roomId) ?? null);
-    void readRoomBanner(core, roomId).then((next) => {
-      if (!current) return;
-      banners.set(roomId, next);
-      onLoad(next);
-    });
-    return () => {
-      current = false;
-    };
-  }
-
-  // Keep the space banner ready as a fallback without reloading it on every room switch.
-  $effect(() => loadBanner(activeSpaceId, (next) => (spaceBanner = next)));
-  $effect(() => loadBanner(activeRoomId, (next) => (roomBanner = next)));
-
-  let banner = $derived(roomBanner ?? spaceBanner);
-  let bannerName = $derived(roomBanner !== null ? (activeRoom?.display_name ?? title) : title);
+  let banner = $derived(roomBanner.url ?? (hideSpaceBanner ? null : spaceBanner.url));
+  let bannerName = $derived(roomBanner.url !== null ? (activeRoom?.display_name ?? title) : title);
   let bannerShown = $derived(banner !== null && !collapsed && preferences.showRoomBanners);
   const { min, max } = PREFERENCE_RANGES.roomBannerHeight;
+  let wide = $derived(
+    preferences.bannerFit === 'fixed' && !isExplicitPreference('roomBannerHeight')
+  );
+  let bannerHeight = $state(0);
 </script>
 
 <div class="room-nav-top">
   {#if bannerShown && banner}
     <div
-      class={['room-banner', { fit: preferences.bannerFit === 'image' }]}
-      style:height={preferences.bannerFit === 'image'
+      class={['room-banner', { fit: preferences.bannerFit === 'image', wide }]}
+      style:height={preferences.bannerFit === 'image' || wide
         ? undefined
         : `${preferences.roomBannerHeight}px`}
       style:--room-banner-max={`${preferences.roomBannerHeight}px`}
+      bind:clientHeight={bannerHeight}
     >
-      <Banner source={banner} name={bannerName} width={640} height={190} />
+      <Banner source={banner} name={bannerName} width={640} height={360} />
       <ResizeHandle
-        value={preferences.roomBannerHeight}
+        value={wide ? bannerHeight : preferences.roomBannerHeight}
         {min}
         {max}
         label={i18n.t('nav.resizeRooms')}
@@ -180,6 +166,10 @@
   .room-banner {
     overflow: hidden;
     position: relative;
+  }
+
+  .room-banner.wide {
+    aspect-ratio: 16 / 9;
   }
 
   .room-banner :global(.resize-handle) {
