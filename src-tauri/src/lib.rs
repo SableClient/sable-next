@@ -648,7 +648,12 @@ async fn set_open_conversation(
 ) {
     #[cfg(target_os = "android")]
     notifications::set_open_conversation(&app, user_id.as_deref(), room_id.as_deref()).await;
-    #[cfg(not(target_os = "android"))]
+    #[cfg(target_os = "ios")]
+    {
+        let _ = user_id;
+        ios::set_handoff_room(&app, room_id);
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let _ = (app, user_id, room_id);
 }
 

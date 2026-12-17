@@ -164,6 +164,7 @@ targets:
       - path: ../../ios/SafeArea
       - path: ../../ios/Conversations
       - path: ../../ios/Localization
+      - path: ../../ios/Handoff
       - path: Assets.xcassets
       - path: ../../icons/ios/AppIcons.xcassets
       - path: Externals

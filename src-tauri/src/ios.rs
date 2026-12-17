@@ -753,6 +753,23 @@ pub(crate) fn donate_sent_message(
     .map_err(|error| error.to_string())
 }
 
+pub(crate) fn set_handoff_room(app: &tauri::AppHandle, room_id: Option<String>) {
+    let published = app.run_on_main_thread(move || {
+        let Some(class) = AnyClass::get(c"SableHandoff") else {
+            log::warn!("handoff bridge is unavailable");
+            return;
+        };
+        let room = room_id.as_deref().map(NSString::from_str);
+        // SAFETY: SableHandoff declares setRoom: taking a nullable NSString and returning void
+        unsafe {
+            let _: () = msg_send![class, setRoom: room.as_deref()];
+        }
+    });
+    if let Err(error) = published {
+        log::warn!("could not publish the open room for handoff: {error}");
+    }
+}
+
 // WKWebView cannot hide the form accessory bar, so swap WKContentView's class for a subclass whose inputAccessoryView is nil.
 const extern "C-unwind" fn input_accessory_view_nil(
     _this: &AnyObject,
