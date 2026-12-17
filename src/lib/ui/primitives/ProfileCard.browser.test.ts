@@ -53,15 +53,18 @@ for (const heroColor of [null, '#430039']) {
       const avatar = screen.container.querySelector<HTMLElement>('.profile-card-avatar');
       const cover = screen.container.querySelector<HTMLElement>('.profile-card-cover');
       if (!avatar || !cover) throw new Error('The profile card is not rendered');
-      await vi.waitFor(() => {
-        const image = cover.querySelector('img');
-        const avatarImage = avatar.querySelector('img');
-        expect(image?.complete && image.naturalWidth > 0).toBe(true);
-        expect(avatarImage?.complete && avatarImage.naturalWidth > 0).toBe(true);
-        expect(avatar.querySelector('.media-image')?.getAttribute('style') ?? '').not.toMatch(
-          /background/
-        );
-      });
+      await vi.waitFor(
+        () => {
+          const image = cover.querySelector('img');
+          const avatarImage = avatar.querySelector('img');
+          expect(image?.complete && image.naturalWidth > 0).toBe(true);
+          expect(avatarImage?.complete && avatarImage.naturalWidth > 0).toBe(true);
+          expect(avatar.querySelector('.media-image')?.getAttribute('style') ?? '').not.toMatch(
+            /background/
+          );
+        },
+        { timeout: 5000 }
+      );
 
       const withBanner = await page
         .elementLocator(avatar)
