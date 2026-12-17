@@ -7,6 +7,7 @@
   import GearSixIcon from 'phosphor-svelte/lib/GearSixIcon';
 
   import { useCoreClient } from '#lib/core/context.js';
+  import { emojiShortcodes } from '#lib/emoji/emoji.js';
   import { truncateGraphemes } from '#lib/graphemes.js';
   import { i18n } from '#lib/i18n.js';
   import { isPlainClick } from '#lib/ui/plain-click.js';
@@ -77,6 +78,9 @@
   let definition = $derived(
     definitionAnchor?.dataset.abbrDefinition ??
       (emote ? emoteShortcode(emote) : null) ??
+      (definitionAnchor?.matches('[data-emoji]')
+        ? emojiShortcodes(definitionAnchor.textContent)
+        : null) ??
       (definitionAnchor ? timeDetail(definitionAnchor) : null) ??
       (link ? linkTarget(link) : null) ??
       ''
@@ -536,8 +540,10 @@
     const matrix = target.closest<HTMLAnchorElement>('a[data-matrix-link]');
     if (matrix && linkTarget(matrix) !== null) return matrix;
     const found = target.closest<HTMLElement>(
-      'abbr[data-abbr-definition], .time-chip, img[data-mx-emoticon], a[href]'
+      'abbr[data-abbr-definition], .time-chip, img[data-mx-emoticon], [data-emoji], a[href]'
     );
+    if (found?.matches('[data-emoji]') && found.closest('a[href]'))
+      return definitionOf(found.parentElement);
     return found instanceof HTMLAnchorElement && !linkTarget(found) ? null : found;
   }
 

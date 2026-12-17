@@ -784,6 +784,18 @@ test('names a custom emoji by its shortcode and describes it by its alt text on 
   expect(document.querySelector('.emote-card-description')?.textContent).toBe('😈');
 });
 
+test('names a unicode emoji by its shortcode on hover', async () => {
+  render(FormattedBody, {
+    props: { html: '<p>nice <span data-emoji>👍❤</span></p>' },
+  });
+  await tick();
+
+  await user.hover(screen.getByText('👍❤'));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  expect(document.querySelector('.tooltip')?.textContent.trim()).toBe(':thumbsup: :heart:');
+});
+
 test('leaves out the description when an emoji alt text is just its shortcode', async () => {
   core.fetchMedia.mockResolvedValue(new Uint8Array(new ArrayBuffer(1)));
   render(FormattedBody, {

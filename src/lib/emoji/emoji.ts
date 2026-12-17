@@ -1,5 +1,7 @@
 import { emojiRawRecords } from 'virtual:sable-emoji-data';
 
+import { graphemes } from '#lib/graphemes.js';
+
 import type { EmojiGroupId } from './emoji-groups.js';
 import { emojiGroupOrder } from './emoji-groups.js';
 
@@ -92,6 +94,18 @@ export function searchReactionEmoji(query: string, limit = 24): ReactionEmoji[] 
 
 export function shortcodeFor(emoji: string): string | null {
   return built.byEmoji.get(emoji) ?? null;
+}
+
+/** Text often drops or adds the emoji presentation selector the dataset keys on. */
+export function emojiShortcodes(text: string): string | null {
+  const codes = [...graphemes.segment(text)].flatMap(({ segment }) => {
+    const code =
+      shortcodeFor(segment) ??
+      shortcodeFor(segment.replace(/\uFE0F/g, '')) ??
+      shortcodeFor(`${segment}\uFE0F`);
+    return code ? [`:${code}:`] : [];
+  });
+  return codes.length > 0 ? codes.join(' ') : null;
 }
 
 export function emojiForShortcode(shortcode: string): string | null {
