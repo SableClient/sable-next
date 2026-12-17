@@ -58,7 +58,7 @@ pub(super) const SUPPRESS_BRIDGE_STATUS: &str = "moe.sable.suppress_bridge_statu
 pub(super) const SUPPRESS_REACTIONS: &str = "moe.sable.suppress_reactions";
 pub(super) const REACTION_TO_ME: &str = "moe.sable.reaction_to_me";
 /// A room rule matches every event, so these would notify in a room set to all messages.
-pub(super) const SUPPRESSED_ROOM_EVENTS: [&str; 15] = [
+pub(super) const SUPPRESSED_ROOM_EVENTS: [&str; 16] = [
     "m.room.name",
     "m.room.topic",
     "m.room.avatar",
@@ -74,6 +74,7 @@ pub(super) const SUPPRESSED_ROOM_EVENTS: [&str; 15] = [
     "m.rtc.member",
     "m.rtc.decline",
     "org.matrix.msc4310.rtc.decline",
+    "io.element.call.reaction",
 ];
 
 /// The suppressions a room set to all messages needs and the account does not have.

@@ -37,7 +37,9 @@ import { preferences, setPreference } from '#lib/settings/preferences.svelte.js'
 import { type CallInputMode } from '#lib/settings/definitions.js';
 import { DEVICE_PREFERENCE } from './devices';
 import type { CallBackendGrant, CallRemoteVideoOverlay, CallVideoOverlay } from './call-transport';
-import { playSound, releaseNotificationAudio } from '../notifications/sound';
+import { playReactionClip, playSound, releaseNotificationAudio } from '../notifications/sound';
+import { REACTION_ACTIVE_TIME_MS, reactionSound } from './call-reactions';
+import { CustomReactions } from './custom-reactions.svelte';
 
 export type CallLifecycle = 'idle' | 'joining' | 'connecting' | 'active' | 'leaving' | 'failed';
 
@@ -74,7 +76,8 @@ type PendingEvent = Extract<
       | 'call_members'
       | 'call_backends'
       | 'call_signaling_error'
-      | 'call_ended';
+      | 'call_ended'
+      | 'call_reaction';
   }
 >;
 
@@ -83,7 +86,8 @@ const isCallEvent = (event: CoreEvent): event is PendingEvent =>
   event.type === 'call_members' ||
   event.type === 'call_backends' ||
   event.type === 'call_signaling_error' ||
-  event.type === 'call_ended';
+  event.type === 'call_ended' ||
+  event.type === 'call_reaction';
 
 export function voiceStates(
   members: readonly CallMemberView[],
@@ -208,11 +212,16 @@ export class CallSession {
     { timer: ReturnType<typeof setTimeout>; done: () => void }
   >();
   #microphoneUpdate = Promise.resolve();
+  /** Emoji shown on a participant's tile, by LiveKit identity. */
+  readonly reactions = new SvelteMap<string, string>();
+  #reactionTimers = new SvelteMap<string, ReturnType<typeof setTimeout>>();
+  readonly customReactions: CustomReactions;
   #inputsListed = $state(false);
 
   constructor(client: CoreClient, deps: CallSessionDeps = {}) {
     this.#client = client;
     this.#deps = deps;
+    this.customReactions = new CustomReactions(client.rpc);
   }
 
   get room(): LivekitTransport | undefined {
@@ -737,6 +746,25 @@ export class CallSession {
     await this.#media?.setParticipantVolume?.(identity, volume, screen);
   }
 
+  get ownReactionActive(): boolean {
+    const own = this.#client.session;
+    const identity = this.members.find(
+      (member) => member.user_id === own?.user_id && member.device_id === own.device_id
+    )?.identity;
+    return identity !== undefined && this.reactions.has(identity);
+  }
+
+  async sendReaction(reaction: { name: string; emoji: string; url?: string }): Promise<void> {
+    const session = this.#session;
+    if (session === undefined || this.ownReactionActive) return;
+    await this.#client.rpc.calls.sendReaction({
+      session,
+      emoji: reaction.emoji,
+      name: reaction.name,
+      sound: reaction.url ?? null,
+    });
+  }
+
   setDeafened(deafened: boolean): void {
     if (deafened === this.deafened) return;
     this.#clearTalking();
@@ -826,6 +854,7 @@ export class CallSession {
   #onCoreEvent(event: CoreEvent): void {
     if (!isCallEvent(event)) return;
     if (!this.#grant) {
+      if (event.type === 'call_reaction') return;
       this.#buffer.push(event);
       return;
     }
@@ -870,6 +899,32 @@ export class CallSession {
         this.#telemetry?.finish('ended');
         this.#settle();
       });
+      return;
+    }
+
+    if (event.type === 'call_reaction') {
+      const identity = this.members.find(
+        (member) => member.user_id === event.user_id && member.device_id === event.device_id
+      )?.identity;
+      if (identity === undefined || this.reactions.has(identity)) return;
+      this.reactions.set(identity, event.emoji);
+      this.#reactionTimers.set(
+        identity,
+        setTimeout(() => {
+          this.reactions.delete(identity);
+          this.#reactionTimers.delete(identity);
+        }, REACTION_ACTIVE_TIME_MS)
+      );
+      if (this.deafened) return;
+      const sound = event.sound;
+      if (sound === null) this.#cue(reactionSound(event.name));
+      else {
+        playReactionClip(sound, () => this.#client.media.fetchMedia(sound, 0, 0)).catch(
+          (error: unknown) => {
+            console.warn('[sable call] reaction sound not played', error);
+          }
+        );
+      }
       return;
     }
 
@@ -1054,6 +1109,9 @@ export class CallSession {
     this.#unsubscribeKeys = undefined;
     this.#unsubscribeTransport?.();
     this.#unsubscribeTransport = undefined;
+    for (const timer of this.#reactionTimers.values()) clearTimeout(timer);
+    this.#reactionTimers.clear();
+    this.reactions.clear();
     this.#unsubscribe?.();
     this.#unsubscribe = undefined;
     this.#lease?.release();

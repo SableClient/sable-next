@@ -184,6 +184,7 @@ fn own_member(
         user_id: user,
         device_id: Some(device),
         member_id: Some(member_id),
+        event_id: None,
         identity,
         mode,
         created_ts: now,

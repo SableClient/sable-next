@@ -32,6 +32,7 @@
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
 
   import CallControls from './CallControls.svelte';
+  import CallReactionPicker from './CallReactionPicker.svelte';
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import { electronBridge } from '#lib/platform/electron.js';
   import CallModeDebug from './CallModeDebug.svelte';
@@ -246,6 +247,9 @@
 
   const canReport = reportTarget() !== null;
 
+  let reactionsOpen = $state(false);
+  let reactionsAnchor = $state<HTMLElement | null>(null);
+
   async function callDiagnostics(): Promise<string> {
     const snapshot = await collectCallSnapshot(session);
     return buildCallDiagnostics({ ...snapshot, video: undefined });
@@ -418,8 +422,16 @@
         audioRoutes={session.audioRoutes}
         audioInputs={session.audioInputs}
         onOpenSettings={onOpenSettings ? openCallSettings : undefined}
+        onOpenReactions={(event) => {
+          reactionsAnchor = event.currentTarget as HTMLElement;
+          reactionsOpen = true;
+          session.customReactions.load().catch((error: unknown) => {
+            console.warn('[sable call] custom reaction sounds unreadable', error);
+          });
+        }}
         onReportProblem={canReport ? () => void reportProblem() : undefined}
       />
+      <CallReactionPicker bind:open={reactionsOpen} anchor={reactionsAnchor} {session} />
       {#if busy}
         <p class="securing">{i18n.t('call.controlsLocked')}</p>
       {/if}
@@ -634,6 +646,7 @@
       : session.members.some(
           (member) => member.identity === item.participant.identity && member.deafened
         )}
+    reaction={session.reactions.get(item.participant.identity)}
     onWatchScreen={item.source === 'screen' && !item.participant.local && screenShare
       ? () => session.toggleWatchScreenShare(screenShare.id)
       : undefined}

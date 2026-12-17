@@ -69,6 +69,9 @@ function mountBothSharing(
     deafened: false,
     encryptsMedia: false,
     canScreenShare: true,
+    reactions: new Map(),
+    customReactions: { list: [], load: async () => {} },
+    ownReactionActive: false,
     canSwitchCamera: false,
     localVideo: undefined,
     remoteVideo: native

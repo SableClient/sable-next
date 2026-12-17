@@ -11,6 +11,7 @@
   import PhoneDisconnectIcon from 'phosphor-svelte/lib/PhoneDisconnectIcon';
   import GearSixIcon from 'phosphor-svelte/lib/GearSixIcon';
   import BugIcon from 'phosphor-svelte/lib/BugIcon';
+  import SmileyIcon from 'phosphor-svelte/lib/SmileyIcon';
   import type { Snippet } from 'svelte';
 
   import IconButton from '#lib/ui/primitives/IconButton.svelte';
@@ -48,6 +49,7 @@
     audioRoutes?: CallTransportCapabilities['audioRoutes'];
     audioInputs?: CallTransportCapabilities['audioInputs'];
     onOpenSettings?: (event: MouseEvent) => void;
+    onOpenReactions?: (event: MouseEvent) => void;
     onReportProblem?: () => void;
     extra?: Snippet;
     action?: Snippet;
@@ -73,6 +75,7 @@
     audioRoutes,
     audioInputs,
     onOpenSettings,
+    onOpenReactions,
     onReportProblem,
     extra,
     action,
@@ -341,6 +344,22 @@
       </IconButton>
     {/snippet}
     {@render control(`${screenLabel}${shortcut('call.toggleScreenShare')}${pending}`, screenButton)}
+  {/if}
+
+  {#if onOpenReactions}
+    {#snippet reactionsButton(props: Record<string, unknown>)}
+      <IconButton
+        {...props}
+        variant={neutral}
+        {size}
+        label={i18n.t('call.reactions')}
+        aria-disabled={ready ? undefined : 'true'}
+        onclick={ready ? onOpenReactions : undefined}
+      >
+        <SmileyIcon />
+      </IconButton>
+    {/snippet}
+    {@render control(i18n.t('call.reactions'), reactionsButton)}
   {/if}
 
   {#if extra}

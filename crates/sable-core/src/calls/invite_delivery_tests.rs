@@ -94,6 +94,7 @@ async fn setup_room(
         user_id: client.user_id().unwrap().to_owned(),
         device_id: Some(client.device_id().unwrap().to_owned()),
         member_id: Some("own-member".to_owned()),
+        event_id: None,
         identity: "own-identity".to_owned(),
         mode: CallMode::Matrix2,
         created_ts: crate::now_ms(),

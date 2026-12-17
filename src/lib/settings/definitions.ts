@@ -601,6 +601,7 @@ const SETTINGS = {
   soundsScreenshareStopVolume: range(0, 2.0, 1, { device: true }),
   soundsCallJoinVolume: range(0, 2.0, 1, { device: true }),
   soundsCallLeaveVolume: range(0, 2.0, 1, { device: true }),
+  soundsCallReactionVolume: range(0, 2.0, 1, { device: true }),
   soundsIncomingCallVolume: range(0, 2.0, 1, { device: true }),
   soundsOutgoingCallVolume: range(0, 2.0, 1, { device: true }),
 

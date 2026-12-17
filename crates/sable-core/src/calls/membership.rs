@@ -6,7 +6,9 @@ use matrix_sdk::Room;
 use matrix_sdk::ruma::events::call::member::{
     ActiveFocus, Application, CallMemberEventContent, CallScope, Focus, MembershipData,
 };
-use matrix_sdk::ruma::{DeviceId, OwnedDeviceId, OwnedServerName, OwnedUserId, ServerName, UserId};
+use matrix_sdk::ruma::{
+    DeviceId, OwnedDeviceId, OwnedEventId, OwnedServerName, OwnedUserId, ServerName, UserId,
+};
 use serde::Deserialize;
 use serde_with::{DefaultOnError, serde_as};
 use sha2::{Digest as _, Sha256};
@@ -245,6 +247,7 @@ pub(crate) struct CallMember {
     pub(crate) user_id: OwnedUserId,
     pub(crate) device_id: Option<OwnedDeviceId>,
     pub(crate) member_id: Option<String>,
+    pub(crate) event_id: Option<OwnedEventId>,
     pub(crate) identity: String,
     pub(crate) mode: CallMode,
     pub(crate) created_ts: u64,
@@ -314,6 +317,7 @@ pub(crate) async fn active_members(room: &Room) -> Vec<CallMember> {
         let Ok(mut value) = raw.deserialize_as::<serde_json::Value>() else {
             continue;
         };
+        let event_id = event_id_of(&value);
         let membership_id = value
             .get("content")
             .and_then(|content| content.get("membershipID"))
@@ -381,6 +385,7 @@ pub(crate) async fn active_members(room: &Room) -> Vec<CallMember> {
                     foci.first().map_or("", String::as_str),
                 ),
                 member_id: Some(member_id),
+                event_id: event_id.clone(),
                 mode,
                 created_ts,
                 joined_ts: created_ts,
@@ -396,6 +401,10 @@ pub(crate) async fn active_members(room: &Room) -> Vec<CallMember> {
         }
     }
     members
+}
+
+fn event_id_of(event: &serde_json::Value) -> Option<OwnedEventId> {
+    event.get("event_id")?.as_str()?.parse().ok()
 }
 
 fn sticky_timing(
@@ -702,6 +711,7 @@ impl StickyMemberships {
                         user_id: member.user_id.clone(),
                         device_id: member.device_id.clone(),
                         member_id: Some(member.member_id.clone()),
+                        event_id: entry.event_id.parse().ok(),
                         identity: member.identity.clone(),
                         mode: CallMode::Matrix2,
                         created_ts: entry.created_ts,

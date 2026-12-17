@@ -2968,6 +2968,12 @@
     "notificationChime": "Message sound",
     "notificationChimeHint": "Plays when a message arrives on this device.",
     "notificationChimeFile": "Your own sound",
+    "callReactionSounds": "Your call reaction sounds",
+    "callReactionSoundsHint": "Pick an emoji and a name, then an audio file up to {{size}} MB and {{seconds}} seconds. It’s uploaded to your homeserver and appears in the reactions menu during calls. Element Call plays its generic sound instead.",
+    "callReactionSoundEmoji": "Emoji",
+    "callReactionSoundName": "Name",
+    "callReactionSoundPlay": "Play {{name}}",
+    "callReactionSoundRemove": "Remove {{name}}",
     "notificationChimeFileHint": "An audio file up to {{size}} MB and {{seconds}} seconds. It stays on this device.",
     "notificationChimeUpload": "Choose file",
     "notificationChimeReplace": "Replace",
@@ -4322,6 +4328,10 @@
     "connectionPoor": "Weak connection",
     "connectionLost": "Connection lost",
     "unverifiedDevice": "Can't be heard: their device isn't verified",
+    "reacted": "{{name}} reacted with {{reaction}}",
+    "reactions": "Reactions",
+    "react": "React with {{name}}",
+    "reactionFailed": "Couldn’t send that reaction.",
     "encrypted": "End-to-end encrypted",
     "prescreenPreview": "Camera preview",
     "prescreenNoCamera": "Camera off",
@@ -4832,7 +4842,8 @@
     "screenshare_start": "Start screensharing",
     "screenshare_stop": "Stop screensharing",
     "call_join": "Call join",
-    "call_leave": "Call leave"
+    "call_leave": "Call leave",
+    "call_reaction": "Call reactions"
   },
   "banner": {
     "region": "New messages",

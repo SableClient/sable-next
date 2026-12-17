@@ -23,6 +23,7 @@ pub(in crate::calls) fn member(mode: CallMode, created_ts: u64, foci: &[&str]) -
         user_id: owned_user_id!("@user:example.org"),
         device_id: Some(device_id!("DEVICE").to_owned()),
         member_id: None,
+        event_id: None,
         identity: "@user:example.org:DEVICE".to_owned(),
         mode,
         created_ts,

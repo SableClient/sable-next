@@ -5,6 +5,7 @@ mod invites;
 mod keys;
 mod membership;
 mod notify;
+mod reactions;
 pub(crate) use invite_service::validate_invite;
 
 pub(crate) struct ValidatedInvite {
@@ -26,7 +27,9 @@ pub(crate) mod sticky;
 
 use crate::api::calls::DeclineParams;
 use crate::api::calls::SupportParams;
-use crate::api::calls::{OwnKeyInUseParams, SetDeafenedParams, SetScreenSharingParams};
+use crate::api::calls::{
+    OwnKeyInUseParams, SendReactionParams, SetDeafenedParams, SetScreenSharingParams,
+};
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
@@ -1033,6 +1036,39 @@ impl SignedIn {
         .await
     }
 
+    pub(crate) async fn send_call_reaction(
+        &self,
+        SendReactionParams {
+            session,
+            emoji,
+            name,
+            sound,
+        }: SendReactionParams,
+    ) -> Result<(), RpcError> {
+        let (room_id, state) = {
+            let calls = self.state().calls.lock().await;
+            let call = calls.get(&session).ok_or(RpcCode::UnknownCall)?;
+            (call.room_id.clone(), call.state.clone())
+        };
+        let event_id = state.lock().own_member().event_id.ok_or_else(|| {
+            self.core()
+                .failed("send_call_reaction", "no own call membership event")
+        })?;
+        let content = reactions::CallReactionEventContent {
+            relates_to: ruma::events::relation::Reference::new(event_id),
+            emoji,
+            name,
+            sound,
+        };
+        let content =
+            serde_json::to_value(&content).or_failed(self.core(), "send_call_reaction")?;
+        self.room(&room_id)?
+            .send_raw("io.element.call.reaction", content)
+            .await
+            .or_failed(self.core(), "send_call_reaction")?;
+        Ok(())
+    }
+
     pub(crate) async fn confirm_own_call_key(
         &self,
         OwnKeyInUseParams { session, key_index }: OwnKeyInUseParams,
@@ -1581,6 +1617,7 @@ mod tests {
                 user_id: owned_user_id!("@kris:localhost"),
                 device_id: Some("LAPTOP".into()),
                 member_id: None,
+                event_id: None,
                 identity: "@kris:localhost:LAPTOP".to_owned(),
                 mode: crate::protocol::CallMode::Compatibility,
                 created_ts: 0,

@@ -34,6 +34,7 @@ fn member(device: &str, created_ts: u64, foci: &[&str]) -> CallMember {
         user_id: owned_user_id!("@kris:localhost"),
         device_id: Some(device.into()),
         member_id: None,
+        event_id: None,
         identity: format!("@kris:localhost:{device}"),
         mode: CallMode::Compatibility,
         created_ts,

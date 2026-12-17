@@ -321,6 +321,7 @@ accepts the same settings except those marked deployment only.
 - `soundsScreenshareStopVolume`: Number from 0 to 2. Default `1`. Deployment only.
 - `soundsCallJoinVolume`: Number from 0 to 2. Default `1`. Deployment only.
 - `soundsCallLeaveVolume`: Number from 0 to 2. Default `1`. Deployment only.
+- `soundsCallReactionVolume`: Number from 0 to 2. Default `1`. Deployment only.
 - `soundsIncomingCallVolume`: Number from 0 to 2. Default `1`. Deployment only.
 - `soundsOutgoingCallVolume`: Number from 0 to 2. Default `1`. Deployment only.
 - `telemetryAsked`: `true` or `false`. Default `false`. Deployment only.

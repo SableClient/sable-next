@@ -1,3 +1,12 @@
+The audio files in "reactions/" come from Element Call
+(https://github.com/element-hq/element-call, src/sound/reactions), converted
+to WebM Opus:
+- "cat", "clap", "crickets", "dog", "generic", "lightbulb", "party" and
+  "bell" are licensed from Pixabay under the Pixabay Content License
+  (https://pixabay.com/service/license-summary/).
+- "rock", "wave", "baduntss" and "deer" were created by Element and are
+  licensed under the GNU Affero General Public License v3.0.
+
 The audio files "call_join.webm", "call_leave.webm", "camera_off.webm",
 "camera_on.webm", "deafen_off.webm", "deafen_on.webm", "incoming_call.webm",
 "mic_off.webm", "mic_on.webm", "msg.webm", "outgoing_call.webm",

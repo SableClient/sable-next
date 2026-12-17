@@ -537,6 +537,16 @@ pub enum CoreEvent {
         members: Vec<CallMemberView>,
     },
 
+    CallReaction {
+        session: CallSessionId,
+        #[cfg_attr(feature = "typegen", specta(type = String))]
+        user_id: OwnedUserId,
+        device_id: String,
+        emoji: String,
+        name: String,
+        sound: Option<String>,
+    },
+
     IncomingCall {
         #[cfg_attr(feature = "typegen", specta(type = String))]
         room_id: OwnedRoomId,

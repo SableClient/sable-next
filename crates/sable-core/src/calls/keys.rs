@@ -600,6 +600,7 @@ mod tests {
             user_id: owned_user_id!("@kris:localhost"),
             device_id: Some(device.into()),
             member_id: None,
+            event_id: None,
             identity: format!("@kris:localhost:{device}"),
             mode: crate::protocol::CallMode::Compatibility,
             created_ts,
@@ -729,6 +730,7 @@ mod tests {
     fn test_a_renewed_sticky_membership_is_not_a_rejoin() {
         let sticky = |created_ts| CallMember {
             member_id: Some("member".to_owned()),
+            event_id: None,
             mode: crate::protocol::CallMode::Matrix2,
             ..member("PHONE", created_ts)
         };
@@ -996,6 +998,7 @@ mod sdk_tests {
             user_id: user_id.try_into().unwrap(),
             device_id: Some(device_id.into()),
             member_id: None,
+            event_id: None,
             identity: format!("{user_id}:{device_id}"),
             mode: crate::protocol::CallMode::Compatibility,
             created_ts: 100,

@@ -110,6 +110,13 @@ export const settingsPanels: Record<string, SettingsPanelDefinition[]> = {
       ]),
     },
     {
+      id: 'call-reaction-sounds',
+      section: 'sounds',
+      targets: targets([
+        ['call-reaction-sounds', 'settings.callReactionSounds', 'settings.callReactionSoundsHint'],
+      ]),
+    },
+    {
       id: 'sound-volumes',
       section: 'volumes',
       targets: targets([
@@ -124,6 +131,7 @@ export const settingsPanels: Record<string, SettingsPanelDefinition[]> = {
         ['sound-volume-screenshare_stop', 'sounds.screenshare_stop'],
         ['sound-volume-call_join', 'sounds.call_join'],
         ['sound-volume-call_leave', 'sounds.call_leave'],
+        ['sound-volume-reaction_generic', 'sounds.call_reaction'],
         ['sound-volume-incoming_call', 'sounds.incoming_call'],
         ['sound-volume-outgoing_call', 'sounds.outgoing_call'],
       ]),

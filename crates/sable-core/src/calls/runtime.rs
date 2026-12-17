@@ -22,7 +22,7 @@ use super::content::content;
 use super::discover::{Discovered, ModeInfo, discover};
 use super::keys::{self, KeyDistributor, Rolled};
 use super::membership::{self, CallMember, StickyMemberships};
-use super::{HANGUP_DELAY, USE_KEY_DELAY, sfu, sticky};
+use super::{HANGUP_DELAY, USE_KEY_DELAY, reactions, sfu, sticky};
 use crate::CallSession;
 use crate::SignedIn;
 use crate::api::calls::JoinOk;
@@ -533,6 +533,13 @@ fn join_handlers(
         state.clone(),
         wake.clone(),
     ));
+    handlers.push(watch_reactions(
+        core,
+        &client,
+        session,
+        &room_id,
+        state.clone(),
+    ));
     if encrypt_media {
         handlers.extend(watch_keys(core, &client, session, room_id, state.clone()));
     }
@@ -809,6 +816,13 @@ async fn current_members(
             return Err(Refreshed::Ended);
         }
         state.own_observed |= present;
+        let observed = members
+            .iter()
+            .find(|member| member.is_own(&state.own.user_id, state.own.own_device_id()))
+            .and_then(|member| member.event_id.clone());
+        if observed.is_some() {
+            state.own.event_id = observed;
+        }
         state.own.clone()
     };
     members.retain(|member| {
@@ -1541,6 +1555,48 @@ fn watch_members(
             async move { wake.notify_one() }
         },
     );
+    client.event_handler_drop_guard(handle)
+}
+
+fn watch_reactions(
+    core: &SignedIn,
+    client: &Client,
+    session: CallSessionId,
+    room_id: &OwnedRoomId,
+    state: Arc<parking_lot::Mutex<State>>,
+) -> EventHandlerDropGuard {
+    let core = core.clone();
+    let handle =
+        client.add_room_event_handler(room_id, move |event: reactions::SyncCallReactionEvent| {
+            let core = core.clone();
+            let state = state.clone();
+            async move {
+                let Some(event) = event.as_original() else {
+                    return;
+                };
+                let sent = u64::from(event.origin_server_ts.get());
+                if crate::now_ms().saturating_sub(sent) > reactions::MAX_AGE_MS {
+                    return;
+                }
+                let accepted =
+                    reactions::accept(&state.lock().members, &event.sender, &event.content);
+                if let Some(reactions::AcceptedReaction {
+                    device_id,
+                    emoji,
+                    sound,
+                }) = accepted
+                {
+                    core.emit_if_current(CoreEvent::CallReaction {
+                        session,
+                        user_id: event.sender.clone(),
+                        device_id,
+                        emoji,
+                        name: event.content.name.clone(),
+                        sound,
+                    });
+                }
+            }
+        });
     client.event_handler_drop_guard(handle)
 }
 

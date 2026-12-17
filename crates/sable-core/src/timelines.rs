@@ -574,6 +574,11 @@ mod tests {
                 r#"{"m.relates_to":{"rel_type":"m.reference","event_id":"$root"}}"#,
                 false,
             ),
+            (
+                "io.element.call.reaction",
+                r#"{"m.relates_to":{"rel_type":"m.reference","event_id":"$root"},"emoji":"🎉","name":"party"}"#,
+                false,
+            ),
         ];
         for (event_type, content, hidden) in event_json {
             let state_key = if event_type.ends_with("rtc.member") {
