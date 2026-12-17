@@ -20,6 +20,7 @@
 
   import { nativeAudio, playsNatively } from '#lib/platform/native-audio.svelte.js';
   import IconButton from '#lib/ui/primitives/IconButton.svelte';
+  import Pill from '#lib/ui/primitives/Pill.svelte';
   import ResponsivePopover from '#lib/ui/primitives/ResponsivePopover.svelte';
   import Slider from '#lib/ui/primitives/Slider.svelte';
   import { voicePlayback } from '#lib/ui/voice-playback.svelte.js';
@@ -68,7 +69,13 @@
   };
 
   $effect(() => {
-    if (player) player.volume = voicePlayback.volume;
+    if (!player) return;
+    player.volume = voicePlayback.volume;
+    player.playbackRate = voicePlayback.speed;
+  });
+
+  $effect(() => {
+    if (native) void nativeAudio.setRate(src, voicePlayback.speed);
   });
 
   onMount(() => {
@@ -117,7 +124,7 @@
       aria-label={i18n.t(isPlaying ? 'timeline.pauseAudio' : 'timeline.playAudio', { name: label })}
       onclick={() => {
         if (native) {
-          void nativeAudio.toggle(track);
+          void nativeAudio.toggle(track, voicePlayback.speed);
         } else if (!isPlaying) {
           try {
             player?.play();
@@ -160,6 +167,13 @@
         }
       }}
     />
+    <Pill
+      class="audio-speed"
+      aria-label={i18n.t('timeline.voiceMessageSpeed', { speed: voicePlayback.speed })}
+      onclick={voicePlayback.cycleSpeed}
+    >
+      {voicePlayback.speed}×
+    </Pill>
     {#if volumeAdjustable && !native}
       <ResponsivePopover
         side="top"
@@ -202,6 +216,12 @@
 </div>
 
 <style>
+  .audio-controls :global(.audio-speed) {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+    min-width: 2.75rem;
+  }
+
   .audio-container {
     background-color: var(--surface-var-container);
     display: flex;
