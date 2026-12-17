@@ -69,6 +69,11 @@ function forgetPointer(): void {
   touchDown = null;
 }
 
+export function releaseTouchClicks(): void {
+  disarm();
+  forgetPointer();
+}
+
 export function touchActive(): boolean {
   return touchDown !== null;
 }

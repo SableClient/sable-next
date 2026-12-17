@@ -15,6 +15,8 @@
   import { i18n } from '#lib/i18n.js';
   import BottomSheet from '#lib/ui/primitives/BottomSheet.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
+  import SwipeMenuSheet from '#lib/ui/SwipeMenuSheet.svelte';
+  import { SwipeMenu } from '#lib/ui/swipe-menu.svelte.js';
   import { overlayLayer } from '#lib/ui/overlay-layer.js';
   import { collisionPadding } from '#lib/ui/titlebar-inset.svelte.js';
   import type { Component, Snippet } from 'svelte';
@@ -52,9 +54,79 @@
 
   const media = 'image/*,video/*';
   const any = '*';
+
+  interface DoorAction {
+    id: string;
+    label: string;
+    icon: Component;
+    run: () => void;
+  }
+
+  let actions = $derived.by(() => {
+    const list: DoorAction[] = [
+      {
+        id: 'photos',
+        label: i18n.t('composer.doorPhotos'),
+        icon: ImageIcon,
+        run: () => onPick(media),
+      },
+    ];
+    if (onCapture) {
+      list.push(
+        {
+          id: 'camera',
+          label: i18n.t('composer.doorCamera'),
+          icon: CameraIcon,
+          run: () => onCapture('image/*'),
+        },
+        {
+          id: 'video',
+          label: i18n.t('composer.doorVideo'),
+          icon: VideoCameraIcon,
+          run: () => onCapture('video/*'),
+        }
+      );
+    }
+    list.push({
+      id: 'file',
+      label: i18n.t('composer.doorFile'),
+      icon: PaperclipIcon,
+      run: () => onPick(any),
+    });
+    if (onVoice)
+      list.push({
+        id: 'voice',
+        label: i18n.t('composer.doorVoice'),
+        icon: MicrophoneIcon,
+        run: onVoice,
+      });
+    if (onPoll)
+      list.push({ id: 'poll', label: i18n.t('composer.poll'), icon: ChartBarIcon, run: onPoll });
+    if (onLocation)
+      list.push({
+        id: 'location',
+        label: i18n.t('composer.location'),
+        icon: MapPinIcon,
+        run: onLocation,
+      });
+    if (onSchedule)
+      list.push({
+        id: 'schedule',
+        label: i18n.t('composer.doorSchedule'),
+        icon: ClockIcon,
+        run: onSchedule,
+      });
+    return list;
+  });
+
+  const swipeMenu = new SwipeMenu({
+    enabled: () => !disabled,
+    onOpen: () => onBeforeOpen?.(),
+    onChoose: (id) => actions.find((action) => action.id === id)?.run(),
+  });
 </script>
 
-{#snippet action(label: string, Icon: Component, run: () => void)}
+{#snippet action({ label, icon: Icon, run }: DoorAction)}
   <button
     type="button"
     class="door-action"
@@ -154,9 +226,33 @@
       onBeforeOpen?.();
       open = true;
     }}
+    {@attach swipeMenu.attach}
   >
     <PlusIcon />
   </button>
+  <SwipeMenuSheet
+    menu={swipeMenu}
+    label={i18n.t('composer.insert')}
+    closeLabel={i18n.t('composer.closeInsert')}
+  >
+    {#snippet children(hovered)}
+      {#each actions as entry (entry.id)}
+        <li>
+          <button
+            type="button"
+            class={['door-action', 'door-swipe-action', { hovered: hovered === entry.id }]}
+            data-swipe-item={entry.id}
+            onclick={() => {
+              swipeMenu.choose(entry.id);
+            }}
+          >
+            <span class="door-action-icon"><entry.icon /></span>
+            <span class="door-swipe-label">{entry.label}</span>
+          </button>
+        </li>
+      {/each}
+    {/snippet}
+  </SwipeMenuSheet>
   <BottomSheet
     bind:open
     label={i18n.t('composer.insert')}
@@ -172,32 +268,9 @@
         />
       {/if}
       <div class="door-actions scrollbar-hidden" data-sheet-no-drag>
-        {@render action(i18n.t('composer.doorPhotos'), ImageIcon, () => {
-          onPick(media);
-        })}
-        {#if onCapture}
-          {@render action(i18n.t('composer.doorCamera'), CameraIcon, () => {
-            onCapture('image/*');
-          })}
-          {@render action(i18n.t('composer.doorVideo'), VideoCameraIcon, () => {
-            onCapture('video/*');
-          })}
-        {/if}
-        {@render action(i18n.t('composer.doorFile'), PaperclipIcon, () => {
-          onPick(any);
-        })}
-        {#if onVoice}
-          {@render action(i18n.t('composer.doorVoice'), MicrophoneIcon, onVoice)}
-        {/if}
-        {#if onPoll}
-          {@render action(i18n.t('composer.poll'), ChartBarIcon, onPoll)}
-        {/if}
-        {#if onLocation}
-          {@render action(i18n.t('composer.location'), MapPinIcon, onLocation)}
-        {/if}
-        {#if onSchedule}
-          {@render action(i18n.t('composer.doorSchedule'), ClockIcon, onSchedule)}
-        {/if}
+        {#each actions as entry (entry.id)}
+          {@render action(entry)}
+        {/each}
       </div>
     </div>
   </BottomSheet>
@@ -242,6 +315,18 @@
     height: 3.25rem;
     justify-content: center;
     width: 100%;
+  }
+
+  .door-swipe-action.hovered .door-action-icon {
+    outline: var(--focus-ring-width) solid var(--primary-main);
+    outline-offset: var(--focus-ring-offset);
+    transform: scale(1.2);
+  }
+
+  .door-swipe-label {
+    background: var(--surface-container);
+    border-radius: var(--radius-pill);
+    padding: 0 var(--space-150);
   }
 
   .door-action-icon :global(svg) {
