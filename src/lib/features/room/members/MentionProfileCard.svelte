@@ -224,6 +224,7 @@
   let isSelf = $derived(core.session?.user_id === userId);
   let profileColors = $derived(isSelf || preferences.renderProfileColors ? currentProfile : null);
   let canMessage = $derived(core.session !== null && !isSelf);
+  let hasDirect = $derived(hasDirectRoom(roomList.rooms, userId));
   let draft = $state('');
   let sending = $state(false);
   let sendFailed = $state<'send' | 'open' | null>(null);
@@ -394,7 +395,7 @@
   }
 
   function messageUser(): void {
-    if (hasDirectRoom(roomList.rooms, userId)) void openDirectMessage('');
+    if (hasDirect) void openDirectMessage('');
     else setConfirmingDirect(true);
   }
 
@@ -605,7 +606,7 @@
     {:else}
       <ChatCircleIcon size={14} weight="fill" />
     {/if}
-    {i18n.t('timeline.profileMessage')}
+    {i18n.t(hasDirect ? 'timeline.profileOpenDirect' : 'timeline.profileStartDirect')}
   </Pill>
 {/snippet}
 

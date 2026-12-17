@@ -366,7 +366,7 @@ test('sends a direct message from the sheet composer', async () => {
   });
 });
 
-test('opens the chat without sending from the Message button', async () => {
+test('opens the existing chat without sending from the Open DM button', async () => {
   core.rpc.rooms.createDm.mockResolvedValue('!dm:example.org');
   roomList.rooms = [
     {
@@ -386,7 +386,7 @@ test('opens the chat without sending from the Message button', async () => {
   });
   await tick();
 
-  await user.click(screen.getByRole('button', { name: 'Message' }));
+  await user.click(screen.getByRole('button', { name: 'Open DM' }));
   await vi.waitFor(() => {
     expect(goto).toHaveBeenCalledWith(expect.stringContaining('/direct/'));
   });
@@ -400,7 +400,7 @@ test('opens the chat without sending from the Message button', async () => {
   roomList.rooms = [];
 });
 
-test('asks before the Message button creates a new chat', async () => {
+test('asks before the Start DM button creates a new chat', async () => {
   core.rpc.rooms.createDm.mockClear();
   core.rpc.rooms.createDm.mockResolvedValue('!dm:example.org');
   vi.mocked(goto).mockClear();
@@ -414,7 +414,7 @@ test('asks before the Message button creates a new chat', async () => {
   });
   await tick();
 
-  await user.click(screen.getByRole('button', { name: 'Message' }));
+  await user.click(screen.getByRole('button', { name: 'Start DM' }));
   const dialog = await screen.findByRole('dialog');
   await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
   await vi.waitFor(() => {
@@ -422,7 +422,7 @@ test('asks before the Message button creates a new chat', async () => {
   });
   expect(core.rpc.rooms.createDm).not.toHaveBeenCalled();
 
-  await user.click(screen.getByRole('button', { name: 'Message' }));
+  await user.click(screen.getByRole('button', { name: 'Start DM' }));
   await user.click(
     within(await screen.findByRole('dialog')).getByRole('button', { name: 'Start chat' })
   );
@@ -455,7 +455,7 @@ test('starting a chat waits for the closed dialog to leave history before naviga
   });
   await tick();
 
-  await user.click(screen.getByRole('button', { name: 'Message' }));
+  await user.click(screen.getByRole('button', { name: 'Start DM' }));
   await user.click(
     within(await screen.findByRole('dialog')).getByRole('button', { name: 'Start chat' })
   );
