@@ -36,7 +36,9 @@
       ? i18n.t('timeline.threadsUnread', { count: threadsUnread })
       : i18n.t('timeline.threadsOpen')}
     aria-pressed={panels.threadsOpen}
-    onclick={() => panels.toggleThreads()}
+    onclick={() => {
+      panels.toggleThreads(desktop);
+    }}
   >
     <YarnIcon weight={panels.threadsOpen ? 'fill' : 'regular'} />
     {#if threadsUnread > 0}

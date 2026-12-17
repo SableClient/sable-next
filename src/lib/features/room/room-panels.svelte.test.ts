@@ -23,7 +23,7 @@ test.each([true, false])('leaving a thread preserves members open=%s', (open) =>
 test('closing a thread opened from the threads panel returns to members', () => {
   const panels = new RoomPanels();
   panels.desktopMembersOpen = true;
-  panels.toggleThreads();
+  panels.toggleThreads(false);
   panels.openThread('$root');
   panels.closeThread();
   expect(panels.threadRootId).toBeNull();
@@ -41,7 +41,7 @@ test('only one panel is open at a time', () => {
   expect(panels.widgetsOpen).toBe(true);
   expect(panels.toggleMembers(true)).toBe(true);
   expect(panels.widgetsOpen).toBe(false);
-  panels.toggleThreads();
+  panels.toggleThreads(false);
   expect(panels.desktopMembersOpen).toBe(false);
   expect(panels.threadsOpen).toBe(true);
   panels.openThread('$root');
@@ -95,7 +95,7 @@ test('replacing one panel with another is a swap, opening or closing one is not'
   expect(panels.swapped).toBe(true);
   panels.toggleNotifications();
   expect(panels.swapped).toBe(false);
-  panels.toggleThreads();
+  panels.toggleThreads(false);
   panels.openThread('$root');
   expect(panels.swapped).toBe(true);
   panels.toggleWidgets();
@@ -156,10 +156,48 @@ test('resetting the panels from an effect does not close the next one opened', (
   flushSync();
   expect(runs).toBe(1);
 
-  panels.toggleThreads();
+  panels.toggleThreads(false);
   flushSync();
 
   expect(panels.threadsOpen).toBe(true);
   expect(runs).toBe(1);
   cleanup();
+});
+
+test('the desktop threads panel stays open across rooms and reloads until it is closed', async () => {
+  const stored = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      stored.set(key, value);
+    },
+  });
+  vi.resetModules();
+  const first = await import('./room-panels.svelte.js');
+  const panels = new first.RoomPanels();
+  panels.toggleThreads(true);
+  panels.reset(true);
+  expect(panels.threadsOpen).toBe(true);
+  panels.reset(false);
+  expect(panels.threadsOpen).toBe(false);
+
+  vi.resetModules();
+  const reloaded = await import('./room-panels.svelte.js');
+  const next = new reloaded.RoomPanels();
+  next.reset(true);
+  expect(next.threadsOpen).toBe(true);
+  next.closeThreads(true);
+  next.reset(true);
+  expect(next.threadsOpen).toBe(false);
+
+  next.toggleThreads(true);
+  next.toggleMembers(true);
+  next.reset(true);
+  expect(next.desktopMembersOpen).toBe(true);
+
+  next.toggleThreads(true);
+  next.widgetsOpen = true;
+  next.reset(true);
+  expect(next.widgetsOpen).toBe(true);
+  vi.unstubAllGlobals();
 });

@@ -256,7 +256,7 @@
     untrack(() => conversation.followRoom());
     conversation.forgetRequestedDetails();
     receiptsOpen = false;
-    panels.reset();
+    panels.reset(untrack(() => desktop));
     threadEventId = null;
     openedLinkedThread = null;
     handledLinkedThread = null;
@@ -838,7 +838,7 @@
   }
 
   function toggleThreads(): void {
-    panels.toggleThreads();
+    panels.toggleThreads(false);
   }
 
   function toggleAttachments(): void {
