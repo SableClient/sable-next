@@ -7,12 +7,15 @@ import EyeSlashIcon from 'phosphor-svelte/lib/EyeSlashIcon';
 import FilmStripIcon from 'phosphor-svelte/lib/FilmStripIcon';
 import ImageIcon from 'phosphor-svelte/lib/ImageIcon';
 import KeyboardIcon from 'phosphor-svelte/lib/KeyboardIcon';
+import LockKeyIcon from 'phosphor-svelte/lib/LockKeyIcon';
 import PulseIcon from 'phosphor-svelte/lib/PulseIcon';
 import SpeakerSlashIcon from 'phosphor-svelte/lib/SpeakerSlashIcon';
 import SmileyIcon from 'phosphor-svelte/lib/SmileyIcon';
 import UserCircleIcon from 'phosphor-svelte/lib/UserCircleIcon';
+import { appLock } from '#lib/platform/app-lock.svelte.js';
+import { isNativeMobile } from '#lib/platform/os.js';
 import { syncTelemetryConsent } from '#lib/platform/telemetry.js';
-import { setPreference } from '../preferences.svelte';
+import { preferences, setPreference } from '../preferences.svelte';
 import type { SettingDefinition, SettingsCategory } from '../registry';
 
 /** A build without a DSN has no error reporting to offer, so the rows are absent. */
@@ -54,6 +57,7 @@ export const privacyCategory: SettingsCategory = {
   icon: EyeSlashIcon,
   sections: [
     { id: 'streamer', name: 'settings.groups.streamerMode' },
+    { id: 'device-lock', name: 'settings.groups.appLock' },
     { id: 'activity', name: 'settings.groups.activity' },
     { id: 'online-status', name: 'settings.groups.presenceSharing' },
     { id: 'blurring', name: 'settings.groups.blurring' },
@@ -104,6 +108,35 @@ export const privacyCategory: SettingsCategory = {
       icon: SpeakerSlashIcon,
       name: 'settings.streamerMuteSounds',
       type: 'boolean',
+    },
+    {
+      key: 'appLock',
+      section: 'device-lock',
+      icon: LockKeyIcon,
+      name: 'settings.appLock',
+      description: 'settings.appLockHint',
+      type: 'boolean',
+      supported: isNativeMobile,
+      unavailableReason: () => (preferences.appLock ? undefined : appLock.unavailableReason),
+      onChange: (value) => {
+        if (value) void appLock.confirmEnabled();
+      },
+    },
+    {
+      key: 'appLockGrace',
+      section: 'device-lock',
+      icon: LockKeyIcon,
+      name: 'settings.appLockGrace',
+      description: 'settings.appLockGraceHint',
+      type: 'select',
+      supported: isNativeMobile,
+      gatedBy: 'appLock',
+      options: [
+        { value: 'immediate', label: 'settings.appLockGraceImmediate' },
+        { value: '1m', label: 'settings.appLockGrace1m' },
+        { value: '5m', label: 'settings.appLockGrace5m' },
+        { value: '15m', label: 'settings.appLockGrace15m' },
+      ],
     },
     {
       key: 'sendTypingNotifications',

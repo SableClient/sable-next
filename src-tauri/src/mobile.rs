@@ -346,6 +346,11 @@ pub(crate) fn haptic_feedback(strong: bool) -> Result<(), String> {
     call_activity_bool("hapticFeedbackNative", strong)
 }
 
+#[tauri::command]
+pub(crate) fn set_app_lock_cover(enabled: bool) -> Result<(), String> {
+    call_activity_bool("setSecureWindowNative", enabled)
+}
+
 /// `color` is an opaque ARGB value, as `android.graphics.Color` packs it.
 #[tauri::command]
 pub(crate) fn set_window_background(color: i32) -> Result<(), String> {

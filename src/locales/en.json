@@ -2168,6 +2168,7 @@
       "presenceSharing": "Who sees your online status",
       "blurring": "Blurring",
       "streamerMode": "Streamer mode",
+      "appLock": "App lock",
       "network": "Network",
       "diagnostics": "Diagnostics",
       "playback": "Loading & playback",
@@ -2891,6 +2892,16 @@
     "streamerNotificationsHide": "Hide sender and message",
     "streamerNotificationsSuppress": "Do not show",
     "streamerMuteSounds": "Mute notification sounds",
+    "appLock": "Lock the app",
+    "appLockHint": "Asks for your biometrics or device passcode when the app opens or comes back, and hides it in the app switcher.",
+    "appLockNotEnrolled": "Set up a fingerprint or face on this device to use app lock.",
+    "appLockUnavailable": "This device cannot use biometrics, so app lock is not available.",
+    "appLockGrace": "Lock after",
+    "appLockGraceHint": "How long the app can stay in the background before it asks again.",
+    "appLockGraceImmediate": "Immediately",
+    "appLockGrace1m": "1 minute",
+    "appLockGrace5m": "5 minutes",
+    "appLockGrace15m": "15 minutes",
     "streamerBannerTitle": "Streamer mode is on",
     "streamerBannerManual": "Personal details and notifications are hidden on this device.",
     "streamerBannerAutomatic": "Turned on automatically while you stream or share your screen.",
@@ -3594,6 +3605,12 @@
       "allow": "Always share",
       "deny": "Never share"
     }
+  },
+  "appLock": {
+    "title": "{{name}} is locked",
+    "unlock": "Unlock",
+    "prompt": "Unlock to continue",
+    "promptTitle": "Unlock"
   },
   "errors": {
     "pageTitle": "Something went wrong",

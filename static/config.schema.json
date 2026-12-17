@@ -1398,6 +1398,21 @@
           "type": "boolean",
           "default": true
         },
+        "appLock": {
+          "title": "Lock the app",
+          "type": "boolean",
+          "default": false
+        },
+        "appLockGrace": {
+          "title": "Lock after",
+          "enum": [
+            "immediate",
+            "1m",
+            "5m",
+            "15m"
+          ],
+          "default": "immediate"
+        },
         "blurMedia": {
           "title": "Blur media until hovered",
           "type": "boolean",
@@ -3181,6 +3196,21 @@
           "title": "Mute notification sounds",
           "type": "boolean",
           "default": true
+        },
+        "appLock": {
+          "title": "Lock the app",
+          "type": "boolean",
+          "default": false
+        },
+        "appLockGrace": {
+          "title": "Lock after",
+          "enum": [
+            "immediate",
+            "1m",
+            "5m",
+            "15m"
+          ],
+          "default": "immediate"
         },
         "blurMedia": {
           "title": "Blur media until hovered",

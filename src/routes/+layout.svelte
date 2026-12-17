@@ -62,6 +62,8 @@
     isServerAuthenticationFailure,
     ServerSessionError,
   } from '#lib/notifications/room-names.js';
+  import AppLockOverlay from '#lib/features/app-lock/AppLockOverlay.svelte';
+  import { appLock } from '#lib/platform/app-lock.svelte.js';
   import { setPWAThemeColor, useWindowControlsOverlay } from '#lib/ui/pwa.svelte.ts';
 
   interface Props {
@@ -78,6 +80,8 @@
   provideCoreClient(core);
   const wco = useWindowControlsOverlay();
   let titleBar = $derived(titleBarKind(preferences.useCustomTitleBar, wco.active));
+
+  appLock.track();
 
   onMount(watchThemeFiles);
 
@@ -293,25 +297,38 @@
   {/if}
 
   <TooltipProvider>
-    {#if modelLoadFailed()}
-      <ModelLoadError />
-    {:else if core.accountLocked}
-      <AccountLocked />
-    {:else if core.restoreFailed}
-      <SessionRestoreError />
-    {:else if serverMode && !serverAuthReady}
-      <main>Checking server session…</main>
-    {:else if serverMode && !serverAuthenticated}
-      <ServerLogin
-        endpoint={serverAuthEndpoint}
-        onAuthenticated={() => {
-          window.location.reload();
-        }}
-      />
-    {:else}
-      {@render children()}
-    {/if}
+    <div class="app-content" inert={appLock.locked}>
+      {#if modelLoadFailed()}
+        <ModelLoadError />
+      {:else if core.accountLocked}
+        <AccountLocked />
+      {:else if core.restoreFailed}
+        <SessionRestoreError />
+      {:else if serverMode && !serverAuthReady}
+        <main>Checking server session…</main>
+      {:else if serverMode && !serverAuthenticated}
+        <ServerLogin
+          endpoint={serverAuthEndpoint}
+          onAuthenticated={() => {
+            window.location.reload();
+          }}
+        />
+      {:else}
+        {@render children()}
+      {/if}
+    </div>
+    <AppLockOverlay />
     <ImageCropHost />
     <ExternalLinkConfirm />
   </TooltipProvider>
 </IconContext>
+
+<style>
+  .app-content {
+    display: contents;
+  }
+
+  .app-content[inert] {
+    visibility: hidden;
+  }
+</style>

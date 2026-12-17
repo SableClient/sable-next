@@ -800,6 +800,7 @@ fn with_platform_plugins(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<
     let builder = builder.plugin(tauri_plugin_geolocation::init());
 
     let builder = builder
+        .plugin(tauri_plugin_biometric::init())
         .plugin(tauri_plugin_sharekit::init())
         .plugin(tauri_plugin_native_audio::init());
 
@@ -959,6 +960,8 @@ pub fn run() {
             ios::set_keep_screen_on,
             #[cfg(target_os = "ios")]
             ios::set_badge_count,
+            #[cfg(target_os = "ios")]
+            ios::set_app_lock_cover,
             #[cfg(target_os = "android")]
             mobile::copy_image_to_clipboard,
             #[cfg(target_os = "android")]
@@ -975,6 +978,8 @@ pub fn run() {
             mobile::set_keep_screen_on,
             #[cfg(target_os = "android")]
             mobile::set_window_background,
+            #[cfg(target_os = "android")]
+            mobile::set_app_lock_cover,
             #[cfg(mobile)]
             device::device_model
         ])

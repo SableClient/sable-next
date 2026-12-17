@@ -96,6 +96,7 @@ tauri-plugin-livekit-mobile = { version = "0.2.0", git = "https://github.com/Sab
 # Injects the --safe-area-inset-* custom properties: Android reports the system
 # bars to nobody, and `env()` there only covers a display cutout.
 tauri-plugin-edge-to-edge = { version = "0.3.3", git = "https://github.com/SableClient/tauri-plugin-edge-to-edge.git", rev = "45a98971fc4957db32cb5f5985a8d8687eb3dc15" }
+tauri-plugin-biometric = "2.5.0"
 # `navigator.share` reaches no webview we ship, so the system share sheet only
 # comes from the native side.
 tauri-plugin-sharekit = "=0.4.0-rc.9"

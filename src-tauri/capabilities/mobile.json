@@ -6,6 +6,7 @@
   "permissions": [
     "core:default",
     "app-icon:default",
+    "biometric:default",
     "deep-link:default",
     "edge-to-edge:default",
     "livekit-mobile:default",

@@ -770,6 +770,25 @@ pub(crate) fn set_handoff_room(app: &tauri::AppHandle, room_id: Option<String>) 
     }
 }
 
+#[tauri::command]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "tauri extracts command arguments by value"
+)]
+pub(crate) fn set_app_lock_cover(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    app.run_on_main_thread(move || {
+        let Some(class) = AnyClass::get(c"SableAppLock") else {
+            log::warn!("app lock cover is unavailable");
+            return;
+        };
+        // SAFETY: SableAppLock declares setCovering: taking a BOOL and returning void
+        unsafe {
+            let _: () = msg_send![class, setCovering: enabled];
+        }
+    })
+    .map_err(|error| error.to_string())
+}
+
 // WKWebView cannot hide the form accessory bar, so swap WKContentView's class for a subclass whose inputAccessoryView is nil.
 const extern "C-unwind" fn input_accessory_view_nil(
     _this: &AnyObject,

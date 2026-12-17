@@ -171,14 +171,24 @@
       {@const gate = gated(setting)}
       {@const unsupported = missingServerSupport(setting)}
       {@const lockedByDeployment = isLockedPreference(setting.key)}
-      {@const disabled = setting.unavailable === true || gate || unsupported || lockedByDeployment}
+      {@const unavailableReason = setting.unavailableReason?.()}
+      {@const disabled =
+        setting.unavailable === true ||
+        gate ||
+        unsupported ||
+        lockedByDeployment ||
+        unavailableReason !== undefined}
       {@const anchor = settingFocusId(setting.key)}
       <SettingsRow
         id={anchor}
         key={setting.key}
         data-settings-focus={anchor}
         title={i18n.t(setting.name)}
-        description={setting.description ? i18n.t(setting.description) : undefined}
+        description={unavailableReason !== undefined
+          ? i18n.t(unavailableReason)
+          : setting.description
+            ? i18n.t(setting.description)
+            : undefined}
         {disabled}
         badge={lockedByDeployment
           ? i18n.t('settings.managedByDeployment')

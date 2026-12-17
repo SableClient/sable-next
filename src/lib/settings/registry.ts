@@ -84,6 +84,8 @@ interface BaseSetting extends SettingsTargetDefinition {
   gatedBy?: BooleanPreference;
   /** The feature behind this setting does not exist yet; shown disabled. */
   unavailable?: true;
+  /** Rendered disabled with this message key in place of the description. */
+  unavailableReason?: () => string | undefined;
   /** Rendered disabled unless the homeserver supports this. */
   serverSupport?: keyof ServerSupportView;
   requiresReload?: true;

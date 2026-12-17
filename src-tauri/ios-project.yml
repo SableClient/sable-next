@@ -165,6 +165,7 @@ targets:
       - path: ../../ios/Conversations
       - path: ../../ios/Localization
       - path: ../../ios/Handoff
+      - path: ../../ios/AppLock
       - path: Assets.xcassets
       - path: ../../icons/ios/AppIcons.xcassets
       - path: Externals
@@ -213,6 +214,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         NSMicrophoneUsageDescription: Sable uses your microphone for calls and videos.
         NSCameraUsageDescription: Sable uses your camera for video calls, photos and videos.
+        NSFaceIDUsageDescription: Sable unlocks with Face ID when app lock is on.
         NSLocationWhenInUseUsageDescription: Sable shares your location in a conversation when you ask it to.
         NSLocalNetworkUsageDescription: Sable connects to homeservers and call servers on your local network.
         UIRequiredDeviceCapabilities: [arm64, metal]

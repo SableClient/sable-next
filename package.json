@@ -53,6 +53,7 @@
     "@sapphi-red/web-noise-suppressor": "0.4.2",
     "@tanstack/virtual-core": "3.21.1",
     "@tauri-apps/api": "2.13.0",
+    "@tauri-apps/plugin-biometric": "2.5.0",
     "@tauri-apps/plugin-clipboard-manager": "2.5.0",
     "@tauri-apps/plugin-dialog": "2.9.0",
     "@tauri-apps/plugin-fs": "2.8.0",

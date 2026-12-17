@@ -188,6 +188,8 @@ accepts the same settings except those marked deployment only.
 - `streamerHidePersonalInfo` (Hide personal information): `true` or `false`. Default `true`. Deployment only.
 - `streamerNotifications` (Notifications): One of `hide`, `suppress`. Default `hide`. Deployment only.
 - `streamerMuteSounds` (Mute notification sounds): `true` or `false`. Default `true`. Deployment only.
+- `appLock` (Lock the app): `true` or `false`. Default `false`. Deployment only.
+- `appLockGrace` (Lock after): One of `immediate`, `1m`, `5m`, `15m`. Default `immediate`. Deployment only.
 - `blurMedia` (Blur media until hovered): `true` or `false`. Default `false`.
 - `blurAvatars` (Blur profile pictures until hovered): `true` or `false`. Default `false`.
 - `blurEmotes` (Blur emotes until hovered): `true` or `false`. Default `false`.
