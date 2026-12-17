@@ -77,3 +77,21 @@ test('jumps to the thread root when the nearest event is a thread reply', async 
     expect(onJump).toHaveBeenCalledWith('$root');
   });
 });
+
+test('jumps straight to the first event of the room from Beginning', async () => {
+  const user = userEvent.setup();
+  const onJump = vi.fn();
+  render(JumpToTimeDialog, { open: true, roomId: '!r:x', onOpenChange: vi.fn(), onJump });
+
+  await screen.findByRole('dialog');
+  await user.click(screen.getByRole('button', { name: 'Beginning' }));
+
+  await vi.waitFor(() => {
+    expect(onJump).toHaveBeenCalledWith('$found');
+  });
+  expect(timeline.timestampToEvent).toHaveBeenLastCalledWith({
+    room_id: '!r:x',
+    ts: 0,
+    direction: 'forward',
+  });
+});

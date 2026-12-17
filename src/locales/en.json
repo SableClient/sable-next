@@ -542,6 +542,7 @@
     "inviteNoVerifiedSessions": "{{user}} has no verified sessions, so they won’t get past messages.",
     "inviteHistoryUnknown": "Couldn’t check this room’s history setting, so this invite may also give them the keys to past messages.",
     "jumpBody": "Open the room at the first message from a moment.",
+    "jumpBeginning": "Beginning",
     "jumpLastWeek": "A week ago",
     "jumpSubmit": "Jump",
     "jumpMissing": "Nothing was sent at or after that moment.",
