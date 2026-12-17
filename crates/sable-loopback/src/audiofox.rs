@@ -81,8 +81,10 @@ fn sources(manager: &AudioManager, root_pid: u32) -> Result<Vec<AudioSource>, St
 pub fn list_apps(root_pid: u32) -> Result<Vec<String>, String> {
     std::thread::spawn(move || {
         let manager = audiofox::start().map_err(|error| error.to_string())?;
+        let mut seen = HashSet::new();
         Ok(sources(&manager, root_pid)?
             .iter()
+            .filter(|source| seen.insert(source.name.to_string()))
             .map(|source| format!("{PREFIX}{}", source.name))
             .collect())
     })

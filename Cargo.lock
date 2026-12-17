@@ -752,7 +752,7 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 [[package]]
 name = "audiofox"
 version = "1.1.0"
-source = "git+https://codeberg.org/foxberries/audiofox?rev=29b61da616c5d5d2148555bb4103b51592bd90a7#29b61da616c5d5d2148555bb4103b51592bd90a7"
+source = "git+https://codeberg.org/eleboucher/audiofox?rev=c2ea2b52f716ccab8494367d2bfe45fbf8190377#c2ea2b52f716ccab8494367d2bfe45fbf8190377"
 dependencies = [
  "anyhow",
  "block2",

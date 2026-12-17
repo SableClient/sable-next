@@ -11,7 +11,7 @@ audiofox = ["dep:audiofox", "dep:pipewire"]
 
 [dependencies]
 log = "0.4"
-audiofox = { version = "1.1.0", git = "https://codeberg.org/foxberries/audiofox", rev = "29b61da616c5d5d2148555bb4103b51592bd90a7", optional = true }
+audiofox = { version = "1.1.0", git = "https://codeberg.org/eleboucher/audiofox", rev = "c2ea2b52f716ccab8494367d2bfe45fbf8190377", optional = true }
 sysinfo = { version = "0.40.0", default-features = false, features = ["system"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
