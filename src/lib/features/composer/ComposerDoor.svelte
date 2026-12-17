@@ -51,6 +51,7 @@
     extras = undefined,
   }: Props = $props();
   let open = $state(false);
+  let menuOpen = $state(false);
 
   const media = 'image/*,video/*';
   const any = '*';
@@ -146,7 +147,7 @@
   {/each}
 {/if}
 {#if desktop}
-  <DropdownMenu.Root dir={currentDirection()}>
+  <DropdownMenu.Root dir={currentDirection()} bind:open={menuOpen}>
     <Tooltip label={i18n.t('composer.insert')}>
       {#snippet trigger({ props })}
         <DropdownMenu.Trigger
@@ -154,6 +155,10 @@
           class="composer-door selection-open"
           {disabled}
           aria-label={i18n.t('composer.insert')}
+          ondblclick={() => {
+            menuOpen = false;
+            onPick(any);
+          }}
         >
           <PlusIcon />
         </DropdownMenu.Trigger>

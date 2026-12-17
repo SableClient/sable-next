@@ -55,3 +55,15 @@ test('no board button shows when the gif, sticker and emote buttons are all off'
   await expect.poll(() => board.getBoundingClientRect().bottom).toBeLessThanOrEqual(360);
   await expect.poll(() => board.getBoundingClientRect().top).toBeGreaterThan(0);
 });
+
+test('the mobile sheet stays open while emoji are picked one after another', async () => {
+  const onPickUnicode = vi.fn();
+  await render(Harness, { top: 360, open: true, desktop: false, onPickUnicode });
+
+  const emoji = page.getByRole('gridcell', { name: 'grinning', exact: true });
+  await emoji.click();
+  await emoji.click();
+
+  expect(onPickUnicode).toHaveBeenCalledTimes(2);
+  await expect.element(page.getByRole('dialog')).toBeVisible();
+});
