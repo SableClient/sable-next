@@ -21,11 +21,10 @@
   let atBottom = $state(true);
 
   // The list wraps in reverse, so it starts at the bottom and scrollTop goes negative upward.
-  function measure(): void {
-    if (!list) return;
-    const offset = Math.abs(list.scrollTop);
+  function measure(node: HTMLUListElement): void {
+    const offset = Math.abs(node.scrollTop);
     atBottom = offset < 1;
-    atTop = list.scrollHeight - list.clientHeight - offset <= 5;
+    atTop = node.scrollHeight - node.clientHeight - offset <= 5;
   }
 
   $effect(() => {
@@ -58,16 +57,19 @@
       <CaretUpIcon weight="fill" />
     </div>
     <ul
+      bind:this={list}
       class="swipe-menu-items"
-      onscroll={measure}
+      onscroll={(event) => {
+        measure(event.currentTarget);
+      }}
       {@attach (node: HTMLUListElement) => {
-        list = node;
-        measure();
-        const items = new MutationObserver(measure);
+        measure(node);
+        const items = new MutationObserver(() => {
+          measure(node);
+        });
         items.observe(node, { childList: true, subtree: true });
         return () => {
           items.disconnect();
-          list = undefined;
         };
       }}
     >
