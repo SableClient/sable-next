@@ -6,6 +6,7 @@
   import { toasts } from './toasts.svelte.js';
   import Button from './primitives/Button.svelte';
   import IconButton from './primitives/IconButton.svelte';
+  import Spinner from './primitives/Spinner.svelte';
 
   let { dismissLabel }: { dismissLabel: string } = $props();
 </script>
@@ -32,6 +33,9 @@
         }
       }}
     >
+      {#if toast.busy}
+        <Spinner small />
+      {/if}
       <span>{toast.message}</span>
       {#if toast.action}
         <Button variant="ghost" size="small" onclick={toast.action.run}>

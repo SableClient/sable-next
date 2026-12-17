@@ -5,6 +5,7 @@ export type Toast = {
   message: string;
   tone: 'error' | 'info';
   action?: ToastAction;
+  busy?: boolean;
 };
 
 export type UndoOptions = {
@@ -31,6 +32,13 @@ export class ToastStore {
 
   info(message: string): number {
     return this.#push({ message, tone: 'info' }, DISMISS_AFTER_MS);
+  }
+
+  /** Stays until dismissed, for work that is still running. */
+  pending(message: string): number {
+    const id = this.#nextId++;
+    this.items = [...this.items, { id, message, tone: 'info', busy: true }];
+    return id;
   }
 
   undoable(message: string, { label, onUndo, onClose }: UndoOptions): number {

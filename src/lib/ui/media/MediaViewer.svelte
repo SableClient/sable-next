@@ -101,6 +101,7 @@
   const mediaActions = new MediaViewerActions(
     () => ({ url, item, fileName }),
     () => ({
+      copying: i18n.t('viewer.copyingImage'),
       copied: i18n.t('viewer.imageCopied'),
       copyFailed: i18n.t('viewer.copyFailed'),
       copyInterrupted: i18n.t('viewer.copyInterrupted'),

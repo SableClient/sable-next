@@ -11,6 +11,7 @@ import { t } from '#lib/i18n.js';
 import { toasts } from '#lib/ui/toasts.svelte.js';
 import { saveBytes, saveVideoToPhotos } from '#lib/platform/files.js';
 import { confirmSaved, reportSave } from '#lib/ui/download.js';
+import { whenSlow } from '#lib/ui/slow-feedback.js';
 import { favoriteGifs, isFavorite, toggleFavorite } from '#lib/gif/favorites.svelte.js';
 import { isNativeMobile, isAndroid } from '#lib/platform/os.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
@@ -68,7 +69,6 @@ interface MessageActionDeps {
   isDirect: (roomId: string) => boolean;
 }
 
-const SAVE_FEEDBACK_DELAY_MS = 300;
 const DAY_MS = 86_400_000;
 
 export class MessageActionExecutor {
@@ -162,12 +162,12 @@ export class MessageActionExecutor {
     }): Promise<void> => {
       if (this.savingSource !== null) return;
       this.savingSource = media.source;
-      const slow = setTimeout(() => {
+      const settled = whenSlow(() => {
         this.savingSlow = true;
-      }, SAVE_FEEDBACK_DELAY_MS);
+      });
       try {
         const bytes = await core.media.fetchMedia(media.source, 0, 0).finally(() => {
-          clearTimeout(slow);
+          settled();
           this.savingSource = null;
           this.savingSlow = false;
         });
@@ -187,9 +187,9 @@ export class MessageActionExecutor {
     const saveVideoToLibrary = async (): Promise<void> => {
       if (!policy.media || this.savingSource !== null) return;
       this.savingSource = policy.media.source;
-      const slow = setTimeout(() => {
+      const settled = whenSlow(() => {
         this.savingSlow = true;
-      }, SAVE_FEEDBACK_DELAY_MS);
+      });
       try {
         const bytes = await core.media.fetchMedia(policy.media.source, 0, 0);
         const url = URL.createObjectURL(new Blob([bytes], { type: policy.media.mime ?? '' }));
@@ -208,7 +208,7 @@ export class MessageActionExecutor {
         console.warn('[sable timeline] save to photos failed', error);
         toasts.error(t('errors.actionFailed'));
       } finally {
-        clearTimeout(slow);
+        settled();
         this.savingSource = null;
         this.savingSlow = false;
       }

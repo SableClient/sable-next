@@ -1844,6 +1844,7 @@
     "title": "Media viewer",
     "position": "{{index}} of {{total}}",
     "copyImage": "Copy image",
+    "copyingImage": "Copying image…",
     "imageCopied": "Image copied",
     "copyFailed": "Couldn’t copy the image",
     "copyInterrupted": "The image wasn’t copied because Sable lost focus. Stay on Sable until it’s copied.",

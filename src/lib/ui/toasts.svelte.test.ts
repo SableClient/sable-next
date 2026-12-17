@@ -68,3 +68,13 @@ test('a held toast outlives its timeout until released', () => {
   vi.advanceTimersByTime(8_000);
   expect(toasts.items).toEqual([]);
 });
+
+test('a pending toast stays until dismissed', () => {
+  vi.useFakeTimers();
+  const store = new ToastStore();
+  const id = store.pending('Copying');
+  vi.advanceTimersByTime(60_000);
+  expect(store.items).toEqual([{ id, message: 'Copying', tone: 'info', busy: true }]);
+  store.dismiss(id);
+  expect(store.items).toEqual([]);
+});
