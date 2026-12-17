@@ -990,7 +990,7 @@
     "abbreviationsDefinitionPlaceholder": "Matrix Spec Change",
     "abbreviationsLink": "Link (optional)",
     "abbreviationsLinkPlaceholder": "https://spec.matrix.org",
-    "abbreviationsLinkInvalid": "Use an https, http or matrix link.",
+    "abbreviationsLinkInvalid": "Use a web, email, phone or matrix link.",
     "abbreviationsAdd": "Add abbreviation",
     "abbreviationsSave": "Save abbreviation",
     "abbreviationsEdit": "Edit {{term}}",

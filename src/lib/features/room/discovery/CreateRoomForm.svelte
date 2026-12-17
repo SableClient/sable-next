@@ -245,6 +245,8 @@
             roomId: target,
           })
         );
+      } else if (inviteAsDirect && canInviteAsDirect) {
+        await goto(resolve('/(app)/direct/[roomId]', { roomId: target }));
       } else {
         await goto(resolve('/(app)/rooms/[roomId]', { roomId: target }));
       }
