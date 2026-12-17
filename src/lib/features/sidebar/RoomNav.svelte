@@ -1270,6 +1270,12 @@
     }
   }
 
+  @media (hover: none) and (pointer: coarse) {
+    .room-options-slot :global(.room-menu-trigger) {
+      display: none;
+    }
+  }
+
   .room-row-wrap:focus-within {
     --room-icon-plate: var(--bg-container-hover);
 

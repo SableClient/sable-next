@@ -16,7 +16,7 @@
 <IconButton
   variant="ghost"
   size="small"
-  class="room-options-trigger selection-open"
+  class="room-options-trigger room-menu-trigger selection-open"
   tabindex={-1}
   aria-hidden="true"
   {label}

@@ -493,6 +493,18 @@ test('replaces the room behind the drawer when switching tabs from a room on mob
   expect(goto).toHaveBeenCalledWith(spaceRoom, { replace: true, state: { mobileDrawer: 'open' } });
 });
 
+test('a double tap on a space closes the drawer onto its last room on mobile', async () => {
+  onPhone();
+  rememberSpaceRoom();
+  visit(spaceRoom, { spaceId: '!space:example.org', roomId: '!room:example.org' });
+  renderRail({ spaces: [space()], mobile: true });
+  await tick();
+
+  await user.dblClick(tab('Space'));
+
+  expect(vi.mocked(goto).mock.calls.at(-1)?.[1]?.state).toMatchObject({ mobileDrawer: 'closed' });
+});
+
 test('does not navigate again when the remembered room is already behind the drawer', async () => {
   onPhone();
   rememberSpaceRoom();
