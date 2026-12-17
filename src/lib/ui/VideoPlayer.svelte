@@ -7,6 +7,7 @@
   import { formatByteSize } from '#lib/ui/byte-size.js';
   import { i18n } from '#lib/i18n.js';
   import { savesNatively } from '#lib/platform/files.js';
+  import { preferences } from '#lib/settings/preferences.svelte.js';
   import { blurhashDataUrl } from '#lib/ui/blurhash.js';
   import { downloadUrl } from '#lib/ui/download.js';
   import { cachedMediaUrl, holdMediaUrl, loadMediaUrl, retryMediaUrl } from '#lib/ui/media-url.js';
@@ -71,7 +72,7 @@
   let resolved = $state<string | null>(null);
   let resolving = $state(false);
   let playable = $derived(source ?? resolved);
-  let video = $derived(videoPlayback(playback));
+  let video = $derived(videoPlayback(playback, preferences.autoplayGifs));
   let started = $derived(playable !== null && (startedSource === playable || video.autoplay));
   let awaitingPlay = $derived(!started && url === null);
   let posterFailed = $state<string | null>(null);

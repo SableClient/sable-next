@@ -255,7 +255,9 @@
   let paused = $derived(
     freeze ||
       ((animated || original) &&
-        (animationsPaused() || (emoticon && !preferences.autoplayStickers)))
+        (animationsPaused() ||
+          spoilerHidden === true ||
+          (emoticon && !preferences.autoplayStickers)))
   );
   let heldFrame = $state<{ url: string; still: string } | null>(null);
   let heldUrl = $derived(paused && heldFrame && heldFrame.url === url ? heldFrame.still : url);

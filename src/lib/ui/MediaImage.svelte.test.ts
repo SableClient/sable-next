@@ -1536,6 +1536,16 @@ test('a frozen image that is not animated keeps its source', async () => {
   expect(vi.spyOn(HTMLCanvasElement.prototype, 'toBlob')).not.toHaveBeenCalled();
 });
 
+test('a hidden animated image holds a still frame', async () => {
+  const { image } = await mountLoadedEmote('mxc://example.org/hidden-gif', {
+    spoilerHidden: true,
+  });
+
+  await vi.waitFor(() => {
+    expect(image()?.getAttribute('src')).toBe(STILL);
+  });
+});
+
 test('an emoticon keeps animating when stickers and emoji autoplay', async () => {
   const { image } = await mountLoadedEmote('mxc://example.org/playing-emoji', { emoticon: true });
 

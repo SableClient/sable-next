@@ -7,9 +7,12 @@ export interface VideoPlayback {
   controls: boolean;
 }
 
-export function videoPlayback(flags: VideoPlaybackView | null): VideoPlayback {
+export function videoPlayback(
+  flags: VideoPlaybackView | null,
+  autoplayAnimated: boolean
+): VideoPlayback {
   return {
-    autoplay: flags !== null && (flags.autoplay || flags.gif),
+    autoplay: autoplayAnimated && flags !== null && (flags.autoplay || flags.gif),
     loop: flags !== null && (flags.looping || flags.gif),
     muted: flags?.no_audio === true,
     controls: flags?.hide_controls !== true,

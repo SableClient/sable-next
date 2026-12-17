@@ -2099,7 +2099,7 @@
     },
     "terms": {
       "altText": "Alt text, alternative text, image description, accessibility",
-      "autoplayGifs": "Animated, moving images, autoplay GIFs, WebP, APNG, AVIF",
+      "autoplayGifs": "Animated, moving images, autoplay GIFs, WebP, APNG, AVIF, looping videos",
       "blurMedia": "Spoiler, NSFW, hide images, privacy",
       "errorReporting": "Sentry, crash reports, telemetry, analytics",
       "hideReadReceipts": "Seen, read marker, receipts",
