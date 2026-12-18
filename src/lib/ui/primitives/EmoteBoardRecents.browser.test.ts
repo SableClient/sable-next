@@ -1,3 +1,4 @@
+import { tick } from 'svelte';
 import { expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
@@ -99,7 +100,8 @@ test('frequently used keeps its order while the board is open', async () => {
   await expect
     .poll(() => core.rpc.messages.frequentReactions.mock.calls.length)
     .toBeGreaterThan(loads);
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await core.rpc.messages.frequentReactions.mock.results.at(-1)?.value;
+  await tick();
 
   expect(recents()).toEqual(shown);
   core.subscribeEvents.mockImplementation(() => () => {});

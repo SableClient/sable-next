@@ -10,7 +10,7 @@ import RoomSearchPanel from './RoomSearchPanel.svelte';
 
 test('the inline panel keeps its resize handle', () => {
   render(RoomSearchPanel, { query: '', onClose: () => {} });
-  expect(screen.getByRole('complementary')).not.toHaveClass('modal');
+  expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.getByRole('slider')).toBeInTheDocument();
 });
 
@@ -18,6 +18,5 @@ test('the modal panel opens in a dialog without a resize handle', async () => {
   render(RoomSearchPanel, { query: '', modal: true, onClose: () => {} });
   const dialog = await screen.findByRole('dialog');
   expect(dialog).toContainElement(screen.getByRole('complementary'));
-  expect(screen.getByRole('complementary')).toHaveClass('modal');
   expect(screen.queryByRole('slider')).not.toBeInTheDocument();
 });

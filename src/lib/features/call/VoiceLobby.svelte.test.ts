@@ -2,10 +2,14 @@
 
 import { render, screen, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import VoiceLobby from './VoiceLobby.svelte';
 import VoiceLobbyHarness from './VoiceLobbyHarness.test.svelte';
+
+afterEach(() => {
+  Reflect.deleteProperty(navigator, 'mediaDevices');
+});
 
 test('hides the permission error when a call service is unavailable', () => {
   render(VoiceLobby, {
@@ -118,9 +122,9 @@ test('groups each device toggle with its menu in the dock', () => {
     configurable: true,
     value: { enumerateDevices: () => Promise.resolve([]) },
   });
-  const instance = mountJoinable();
+  const { container } = mountJoinable();
 
-  const groups = Array.from(instance.container.querySelectorAll('.dock .group'));
+  const groups = Array.from(container.querySelectorAll('.dock .group'));
   expect(groups.map((group) => group.getAttribute('data-tone'))).toEqual([
     'danger',
     'neutral',
@@ -130,7 +134,4 @@ test('groups each device toggle with its menu in the dock', () => {
     expect(group.querySelectorAll('.device-caret')).toHaveLength(1);
     expect(group.querySelectorAll('.divider')).toHaveLength(1);
   }
-
-  instance.unmount();
-  Reflect.deleteProperty(navigator, 'mediaDevices');
 });

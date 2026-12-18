@@ -141,7 +141,6 @@ test('mobile: swiping a page right goes back to the list', async () => {
   const page_ = screen.getByRole('region', { name: 'Timeline' }).element();
 
   await swipeRight(page_, 40, 80, 60);
-  await new Promise((resolve) => setTimeout(resolve, 400));
   expect(goto).not.toHaveBeenCalled();
 
   await swipeRight(page_, 40, 340);
@@ -154,7 +153,6 @@ test('mobile: swiping the section list right closes settings', async () => {
   const sections = screen.getByRole('navigation', { name: 'Settings sections' }).element();
 
   await swipeRight(sections, 40, 80, 60);
-  await new Promise((resolve) => setTimeout(resolve, 100));
   expect(goto).not.toHaveBeenCalled();
 
   await swipeRight(sections, 40, 340);
@@ -169,7 +167,6 @@ test('mobile: dragging a slider does not swipe the page away', async () => {
   const box = slider.getBoundingClientRect();
 
   await swipeRight(slider, box.left + 4, box.right, 0, box.top + box.height / 2);
-  await new Promise((resolve) => setTimeout(resolve, 400));
 
   expect(goto).not.toHaveBeenCalled();
   await expect

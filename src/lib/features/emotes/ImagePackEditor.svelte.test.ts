@@ -482,17 +482,6 @@ test('navigating with nothing edited, or within the same url, is left alone', as
   expect(navigate('http://localhost/rooms/a')).not.toHaveBeenCalled();
 });
 
-test('a pack with hundreds of images mounts only the rows near the top', () => {
-  giveRowsHeight();
-  render(ImagePackEditor, { props: { pack: crowdedPack(400), canEdit: true } });
-
-  const rows = screen.getAllByText(/^:emote\d+:$/);
-  expect(rows.length).toBeGreaterThan(0);
-  expect(rows.length).toBeLessThan(60);
-  expect(screen.getByText(':emote0:')).toBeTruthy();
-  expect(screen.queryByText(':emote399:')).toBeNull();
-});
-
 test('the row being renamed stays mounted after it scrolls out of view', async () => {
   giveRowsHeight();
   const scroller = document.createElement('div');

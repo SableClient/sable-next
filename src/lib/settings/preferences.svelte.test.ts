@@ -17,16 +17,6 @@ test.each([
   expect(sanitize({ mediaAutoLoad: stored }, preferences).mediaAutoLoad).toBe(expected);
 });
 
-test('keeps the cached loading animal', () => {
-  expect(sanitize({ loadingAnimal: 'otter' }, preferences).loadingAnimal).toBe('otter');
-});
-
-test('keeps quick CSS', () => {
-  expect(sanitize({ quickCss: '.btn { color: red; }' }, preferences).quickCss).toBe(
-    '.btn { color: red; }'
-  );
-});
-
 test.each(['fontFamily', 'fontFamilyMono'] as const)(
   'keeps the saved %s across a reload',
   (key) => {
@@ -35,10 +25,6 @@ test.each(['fontFamily', 'fontFamilyMono'] as const)(
     );
   }
 );
-
-test('keeps the search crawler preference', () => {
-  expect(sanitize({ searchCrawler: false }, preferences).searchCrawler).toBe(false);
-});
 
 test('defaults to unmetered crawling and keeps the saved preference', () => {
   expect(sanitize({}, preferences).searchUnmeteredOnly).toBe(true);

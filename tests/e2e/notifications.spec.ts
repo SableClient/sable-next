@@ -91,8 +91,12 @@ for (const opened of [false, true]) {
     await expect
       .poll(
         () =>
-          page.evaluate(() =>
-            window.__e2eNotifications.map(({ title, body }) => ({ title, body }))
+          page.evaluate(
+            (name) =>
+              window.__e2eNotifications
+                .filter(({ title }) => title === name)
+                .map(({ title, body }) => ({ title, body })),
+            roomName
           ),
         { timeout: 40_000 }
       )

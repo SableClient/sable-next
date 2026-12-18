@@ -12,8 +12,19 @@ import {
 const system = vi.hoisted(() => ({ hour12: true, firstDay: 0 }));
 vi.mock('#lib/platform/system-time-format.svelte.js', () => ({ systemTimeFormat: () => system }));
 
+const defaults = {
+  clockFormat: preferences.clockFormat,
+  weekStartDay: preferences.weekStartDay,
+  timeZone: preferences.timeZone,
+  dateFormat: preferences.dateFormat,
+};
+
 afterEach(() => {
+  vi.useRealTimers();
   Object.assign(system, { hour12: true, firstDay: 0 });
+  for (const [key, value] of Object.entries(defaults)) {
+    setPreference(key as keyof typeof defaults, value as never);
+  }
 });
 
 test('System follows the OS clock and week start over the app language', () => {
@@ -33,7 +44,6 @@ test('System follows the OS clock and week start over the app language', () => {
 test('formatTime follows the 24-hour clock preference', () => {
   const afternoon = new Date(2026, 0, 1, 13, 5).getTime();
   const midnight = new Date(2026, 0, 1, 0, 5).getTime();
-  const previous = preferences.clockFormat;
 
   setPreference('clockFormat', '24');
   expect(formatTime(afternoon)).toBe('13:05');
@@ -41,8 +51,6 @@ test('formatTime follows the 24-hour clock preference', () => {
 
   setPreference('clockFormat', '12');
   expect(formatTime(afternoon)).toBe('01:05 PM');
-
-  setPreference('clockFormat', previous);
 });
 
 test('formatDate uses translated day names', () => {
@@ -53,8 +61,6 @@ test('formatDate uses translated day names', () => {
   expect(formatDate(now.getTime())).toBe('Today');
   const yesterday = new Date(2026, 7, 31, 10, 0);
   expect(formatDate(yesterday.getTime())).toBe('Yesterday');
-
-  vi.useRealTimers();
 });
 
 test('formatMessageTimestamp shows time only for today', () => {
@@ -64,8 +70,6 @@ test('formatMessageTimestamp shows time only for today', () => {
   setPreference('clockFormat', '24');
 
   expect(formatMessageTimestamp(now.getTime())).toBe('14:30');
-
-  vi.useRealTimers();
 });
 
 test('formatMessageTimestamp shows yesterday with time', () => {
@@ -76,8 +80,6 @@ test('formatMessageTimestamp shows yesterday with time', () => {
 
   const yesterday = new Date(2026, 7, 31, 9, 15);
   expect(formatMessageTimestamp(yesterday.getTime())).toBe('Yesterday 09:15');
-
-  vi.useRealTimers();
 });
 
 test('formatMessageTimestamp shows month and day for older messages in the same year', () => {
@@ -88,8 +90,6 @@ test('formatMessageTimestamp shows month and day for older messages in the same 
 
   const older = new Date(2026, 7, 24, 9, 15);
   expect(formatMessageTimestamp(older.getTime())).toBe('August 24 09:15');
-
-  vi.useRealTimers();
 });
 
 test('formatMessageTimestamp includes the year for messages from another year', () => {
@@ -100,8 +100,6 @@ test('formatMessageTimestamp includes the year for messages from another year', 
 
   const lastYear = new Date(2025, 7, 24, 9, 15);
   expect(formatMessageTimestamp(lastYear.getTime())).toBe('August 24, 2025 09:15');
-
-  vi.useRealTimers();
 });
 
 test('times and days follow the chosen time zone', () => {

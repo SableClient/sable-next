@@ -6,6 +6,7 @@ const original = globalThis.IntersectionObserver;
 
 afterEach(() => {
   globalThis.IntersectionObserver = original;
+  vi.useRealTimers();
 });
 
 function stubObserver() {
@@ -79,7 +80,6 @@ test('a dwell fires only for a node that stays visible', () => {
   instances[0].callback(visible, {} as never);
   vi.advanceTimersByTime(300);
   expect(onVisible).toHaveBeenCalledOnce();
-  vi.useRealTimers();
 });
 
 test('a dwell does not fire after the attachment is torn down', () => {
@@ -93,5 +93,4 @@ test('a dwell does not fire after the attachment is torn down', () => {
   vi.advanceTimersByTime(300);
 
   expect(onVisible).not.toHaveBeenCalled();
-  vi.useRealTimers();
 });

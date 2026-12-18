@@ -190,8 +190,17 @@ test('a short swipe down springs the sheet back instead of closing it', async ()
   await expect.element(dialog).toBeVisible();
   const option = screen.getByRole('button', { name: 'Option 1', exact: true }).element();
   const top = dialog.element().getBoundingClientRect().top;
+  const at = (clientY: number) => [
+    new Touch({ identifier: 1, target: option, clientX: 100, clientY }),
+  ];
 
-  touchSwipe(option, 100, 400, 420);
+  option.dispatchEvent(new TouchEvent('touchstart', { touches: at(400), bubbles: true }));
+  // Velocity comes from event timestamps, so the finger must really move slowly to stay below the flick speed.
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  option.dispatchEvent(
+    new TouchEvent('touchmove', { touches: at(420), bubbles: true, cancelable: true })
+  );
+  option.dispatchEvent(new TouchEvent('touchend', { bubbles: true }));
 
   await expect.poll(() => dialog.element().getBoundingClientRect().top).toBeCloseTo(top, 0);
   expect(onOpenChange).not.toHaveBeenCalled();

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import type { CoreEvent } from '#src/generated/protocol';
@@ -264,6 +264,9 @@ test('a late read from a previous session does not overwrite the current one', a
 
 test('room links open under the space the sidebar shows first', async () => {
   const { roomSectionPath, setSidebarSpaceOrder } = await import('#lib/rooms/permalink.js');
+  onTestFinished(() => {
+    setSidebarSpaceOrder([]);
+  });
   const space = (roomId: string) =>
     ({
       room_id: roomId,
@@ -304,5 +307,4 @@ test('room links open under the space the sidebar shows first', async () => {
   await new SpaceSidebar().start(core);
 
   expect(roomSectionPath(rooms, '!room:example.org')).toContain('!main%3Aexample.org');
-  setSidebarSpaceOrder([]);
 });

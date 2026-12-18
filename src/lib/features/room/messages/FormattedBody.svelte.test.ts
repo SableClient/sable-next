@@ -65,6 +65,8 @@ afterEach(() => {
   roomList.rooms = [];
   preferences.pauseAnimationsWhenInactive = false;
   preferences.mediaAutoLoad = 'on';
+  mediaPreviewSettings.global = {};
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -589,7 +591,6 @@ test('falls back to the shortcode once an emoticon has run out of retries', asyn
   expect(screen.queryByRole('img')).not.toBeInTheDocument();
   expect(screen.getByText(/:party:/)).toBeInTheDocument();
   instance.unmount();
-  vi.useRealTimers();
 });
 
 test('replaces external images and unsupported sources with fallback text', async () => {
@@ -709,13 +710,18 @@ test('keeps line wrappers after syntax highlighting resolves', async () => {
 });
 
 test('an unhighlightable language leaves the escaped source intact', async () => {
+  const highlighter = await import('#lib/ui/code-highlight.js');
+  const highlight = vi.spyOn(highlighter, 'highlightCode');
   render(FormattedBody, {
     props: {
       html: '<pre><code class="language-notalanguage">&lt;script&gt;alert(1)&lt;/script&gt;</code></pre>',
     },
   });
+  await vi.waitFor(() => {
+    expect(highlight).toHaveBeenCalled();
+  });
+  await highlight.mock.results[0]?.value;
   await tick();
-  await new Promise((resolve) => setTimeout(resolve, 50));
 
   const code = document.querySelector('pre code');
   expect(code?.textContent).toBe('<script>alert(1)</script>');
@@ -756,18 +762,16 @@ test('shows a room abbreviation definition in a tooltip on hover', async () => {
       ],
     },
   });
-  await tick();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-
-  const abbr = screen.getByText('foss');
+  const abbr = await screen.findByText('foss');
   expect(abbr.tagName).toBe('ABBR');
 
   await user.hover(abbr);
-  await new Promise((resolve) => setTimeout(resolve, 0));
 
-  expect(document.querySelector('.tooltip')?.textContent.trim()).toBe(
-    'Free and open source software'
-  );
+  await vi.waitFor(() => {
+    expect(document.querySelector('.tooltip')?.textContent.trim()).toBe(
+      'Free and open source software'
+    );
+  });
 });
 
 test('keyboard focus on a linked abbreviation shows its definition', async () => {
@@ -784,16 +788,16 @@ test('keyboard focus on a linked abbreviation shows its definition', async () =>
       ],
     },
   });
-  await tick();
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await screen.findByRole('link', { name: 'foss' });
 
   await user.tab();
   expect(document.activeElement).toBe(screen.getByRole('link', { name: 'foss' }));
-  await new Promise((resolve) => setTimeout(resolve, 0));
 
-  expect(document.querySelector('.tooltip')?.textContent.trim()).toBe(
-    'Free and open source software'
-  );
+  await vi.waitFor(() => {
+    expect(document.querySelector('.tooltip')?.textContent.trim()).toBe(
+      'Free and open source software'
+    );
+  });
 });
 
 test('names a custom emoji by its shortcode and describes it by its alt text on hover', async () => {
@@ -806,9 +810,10 @@ test('names a custom emoji by its shortcode and describes it by its alt text on 
   await tick();
 
   await user.hover(screen.getByRole('img', { name: '😈' }));
-  await new Promise((resolve) => setTimeout(resolve, 0));
 
-  expect(document.querySelector('.emote-card-name')?.textContent).toBe(':pulexFoxPrideMonth:');
+  await vi.waitFor(() => {
+    expect(document.querySelector('.emote-card-name')?.textContent).toBe(':pulexFoxPrideMonth:');
+  });
   expect(document.querySelector('.emote-card-description')?.textContent).toBe('😈');
 });
 
@@ -819,9 +824,10 @@ test('names a unicode emoji by its shortcode on hover', async () => {
   await tick();
 
   await user.hover(screen.getByText('👍❤'));
-  await new Promise((resolve) => setTimeout(resolve, 0));
 
-  expect(document.querySelector('.tooltip')?.textContent.trim()).toBe(':thumbsup: :heart:');
+  await vi.waitFor(() => {
+    expect(document.querySelector('.tooltip')?.textContent.trim()).toBe(':thumbsup: :heart:');
+  });
 });
 
 test('leaves out the description when an emoji alt text is just its shortcode', async () => {
@@ -834,9 +840,10 @@ test('leaves out the description when an emoji alt text is just its shortcode', 
   await tick();
 
   await user.hover(screen.getByRole('img', { name: ':wave:' }));
-  await new Promise((resolve) => setTimeout(resolve, 0));
 
-  expect(document.querySelector('.emote-card-name')?.textContent).toBe(':wave:');
+  await vi.waitFor(() => {
+    expect(document.querySelector('.emote-card-name')?.textContent).toBe(':wave:');
+  });
   expect(document.querySelector('.emote-card-description')).toBeNull();
 });
 
@@ -872,12 +879,12 @@ test.each([
     props: { html: `<p><a href="${href}"><strong>click here</strong></a></p>`, entries: [] },
   });
   await tick();
-  await new Promise((resolve) => setTimeout(resolve, 0));
 
   await user.hover(screen.getByRole('link', { name: label }));
-  await new Promise((resolve) => setTimeout(resolve, 0));
 
-  expect(document.querySelector('.tooltip')?.textContent.trim()).toBe(destination);
+  await vi.waitFor(() => {
+    expect(document.querySelector('.tooltip')?.textContent.trim()).toBe(destination);
+  });
 });
 
 test('closes the link target tooltip when the window loses focus', async () => {
@@ -885,16 +892,17 @@ test('closes the link target tooltip when the window loses focus', async () => {
     props: { html: '<p><a href="https://example.com/a">click here</a></p>', entries: [] },
   });
   await tick();
-  await new Promise((resolve) => setTimeout(resolve, 0));
 
   await user.hover(screen.getByRole('link', { name: 'click here' }));
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(document.querySelector('.tooltip')).toBeInTheDocument();
+  await vi.waitFor(() => {
+    expect(document.querySelector('.tooltip')).toBeInTheDocument();
+  });
 
   window.dispatchEvent(new Event('blur'));
-  await new Promise((resolve) => setTimeout(resolve, 0));
 
-  expect(document.querySelector('.tooltip')).not.toBeInTheDocument();
+  await vi.waitFor(() => {
+    expect(document.querySelector('.tooltip')).not.toBeInTheDocument();
+  });
 });
 
 test.each([
@@ -905,12 +913,12 @@ test.each([
     props: { html: `<p><a href="${href}">click here</a></p>`, entries: [] },
   });
   await tick();
-  await new Promise((resolve) => setTimeout(resolve, 0));
 
   await user.tab();
-  await new Promise((resolve) => setTimeout(resolve, 0));
 
-  expect(document.querySelector('.tooltip')?.textContent.trim()).toBe(destination);
+  await vi.waitFor(() => {
+    expect(document.querySelector('.tooltip')?.textContent.trim()).toBe(destination);
+  });
 });
 
 test.each([
@@ -921,10 +929,9 @@ test.each([
     props: { html: `<p><a href="${href}">${label}</a></p>`, entries: [] },
   });
   await tick();
-  await new Promise((resolve) => setTimeout(resolve, 0));
 
   await user.hover(screen.getByRole('link', { name: label }));
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await tick();
 
   expect(document.querySelector('.tooltip')).not.toBeInTheDocument();
 });
@@ -948,7 +955,7 @@ const TIME = '<time datetime="1970-01-01T00:00:00Z">1 Jan 1970, 00:00 (UTC)</tim
 
 async function settle(): Promise<void> {
   await tick();
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await Promise.resolve();
 }
 
 test('the sender zone reaches a time chip without rebuilding the body', async () => {
@@ -1085,7 +1092,6 @@ test('inline images wait behind a prompt where the media preview setting says so
   expect(screen.getByRole('button', { name: 'Hide image' })).toBeInTheDocument();
   expect(screen.queryByText(':party:')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Show images' })).not.toBeInTheDocument();
-  mediaPreviewSettings.global = {};
 });
 
 test('enabling all rooms reveals inline images without refreshing', async () => {
@@ -1106,7 +1112,6 @@ test('enabling all rooms reveals inline images without refreshing', async () => 
     );
   });
   expect(screen.queryByRole('button', { name: 'Show images' })).not.toBeInTheDocument();
-  mediaPreviewSettings.global = {};
 });
 
 test.each([
@@ -1116,25 +1121,22 @@ test.each([
     `<pre><code class="language-js">${'a'.repeat(20_001)}</code></pre>`,
   ],
 ])('%s is left unhighlighted', async (_name, html) => {
+  const highlighter = await import('#lib/ui/code-highlight.js');
+  const highlight = vi.spyOn(highlighter, 'highlightCode');
   render(FormattedBody, { props: { html } });
+  await vi.dynamicImportSettled();
   await tick();
-  await new Promise((resolve) => setTimeout(resolve, 50));
 
+  expect(highlight).not.toHaveBeenCalled();
   expect(document.querySelector('pre code')?.querySelector('span')).toBeNull();
 });
 
-test.each(['https://matrix.to/#/@casey:example.org', 'matrix:u/casey:example.org'])(
-  'labels a user mention the same on %s',
-  async (href) => {
-    render(FormattedBody, { props: { html: `<a href="${href}">hello</a>` } });
-    await tick();
+test('labels a matrix: URI user mention with the member name', async () => {
+  render(FormattedBody, { props: { html: '<a href="matrix:u/casey:example.org">hello</a>' } });
+  await tick();
 
-    expect(screen.getByRole('link', { name: '@casey' })).toHaveAttribute(
-      'data-matrix-link',
-      'user'
-    );
-  }
-);
+  expect(screen.getByRole('link', { name: '@casey' })).toHaveAttribute('data-matrix-link', 'user');
+});
 
 test('a Matrix chat URI opens the confirmation route without a room callback', async () => {
   render(FormattedBody, {

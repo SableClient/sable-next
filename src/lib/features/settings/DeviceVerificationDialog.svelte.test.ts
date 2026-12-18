@@ -86,7 +86,7 @@ test('the status region stays mounted and announces the current phase', async ()
   expect(document.querySelector('.verification-title')).toHaveFocus();
 });
 
-test('a silent emoji comparison can be cancelled and requested again', async () => {
+test('a silent emoji comparison offers to send the request again after 30 seconds', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   core.verification = {
     userId: '@alice:example.org',

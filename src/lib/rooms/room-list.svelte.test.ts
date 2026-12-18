@@ -11,6 +11,7 @@ import { roomView } from '#lib/test-support/room-views.js';
 import { badgeView, sectionsUpdate, sectionView } from '#lib/test-support/room-sections.js';
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -476,13 +477,9 @@ test('waits for a room to be listed, and gives up after the timeout', async () =
   await waiting;
 
   vi.useFakeTimers();
-  try {
-    const missing = roomList.whenListed('!missing:example.org', 10_000);
-    await vi.advanceTimersByTimeAsync(10_000);
-    await missing;
-  } finally {
-    vi.useRealTimers();
-  }
+  const missing = roomList.whenListed('!missing:example.org', 10_000);
+  await vi.advanceTimersByTimeAsync(10_000);
+  await missing;
   roomList.stop();
 });
 
@@ -519,7 +516,6 @@ test('persists the live room list for the next launch', async () => {
   });
 
   roomList.stop();
-  vi.useRealTimers();
 });
 
 test('writes the room-list snapshot once when presentation ends, not on every change', async () => {
@@ -561,7 +557,6 @@ test('writes the room-list snapshot once when presentation ends, not on every ch
   expect(stored.has('sable.room-list.v2.acct')).toBe(false);
 
   roomList.stop();
-  vi.useRealTimers();
 });
 test('looks rooms up by id and labels them by what the core shows', () => {
   const roomList = new RoomList({} as CoreClient);
@@ -690,7 +685,6 @@ test('warms each visible room once, batched into one command', () => {
 
   expect(warmRooms).toHaveBeenCalledTimes(1);
   expect(warmRooms).toHaveBeenCalledWith({ room_ids: ['!a:example.org', '!b:example.org'] });
-  vi.useRealTimers();
 });
 
 test('stopping drops pending warms and forgets what was warmed', () => {
@@ -708,7 +702,6 @@ test('stopping drops pending warms and forgets what was warmed', () => {
   roomList.warm('!a:example.org');
   vi.advanceTimersByTime(100);
   expect(warmRooms).toHaveBeenCalledWith({ room_ids: ['!a:example.org'] });
-  vi.useRealTimers();
 });
 
 test('a room path uses its alias only when the room is the first live owner of it', () => {

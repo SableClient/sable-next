@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import type { ThemeFileMetadata } from '#lib/settings/theme-file.js';
 
@@ -37,6 +37,10 @@ const entries = [
   entry('theme', 'Day'),
   entry('tweak', 'Round corners', { tags: ['shape'] }),
 ];
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 const all = { query: '', kind: 'all', highContrast: false } as const;
 
@@ -99,5 +103,4 @@ test('a reset catalogue is fetched again, revalidating past the HTTP cache', asy
     expect.any(String),
     expect.objectContaining({ cache: 'no-cache' })
   );
-  vi.unstubAllGlobals();
 });

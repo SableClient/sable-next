@@ -8,6 +8,7 @@ function device(kind: MediaDeviceKind, deviceId: string, label: string): MediaDe
 
 describe('listCallDevices', () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -65,6 +66,5 @@ describe('listCallDevices', () => {
     await vi.advanceTimersByTimeAsync(5000);
 
     expect(await result).toEqual({ devices: [], denied: true });
-    vi.useRealTimers();
   });
 });

@@ -22,6 +22,10 @@ class FakePort implements WorkerPort {
   }
 }
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 function fakeCore(call: WorkerCore['call'] = () => Promise.resolve('null')): WorkerCore {
   return {
     call,
@@ -566,7 +570,6 @@ test('WASM logs are batched to every connected port', () => {
     { logs: ['INFO sable_core: sync started', 'INFO sable_core: sync caught up'] },
   ]);
   expect(second.messages).toEqual(firstBatch);
-  vi.useRealTimers();
 });
 
 test('the lines after a log entry stay attached to it', () => {
@@ -588,7 +591,6 @@ test('the lines after a log entry stay attached to it', () => {
       ],
     },
   ]);
-  vi.useRealTimers();
 });
 
 test('a line the core marked as reported starts its own entry', () => {
@@ -603,7 +605,6 @@ test('a line the core marked as reported starts its own entry', () => {
   expect(port.messages).toEqual([
     { logs: ['ERROR matrix_sdk: first(\n    detail,\n)', '\u001eERROR sable_core: second'] },
   ]);
-  vi.useRealTimers();
 });
 
 test('overflowing the log buffer drops and reports the excess', () => {
@@ -623,7 +624,6 @@ test('overflowing the log buffer drops and reports the excess', () => {
   const batch = (port.messages[0] as { logs: string[] }).logs;
   expect(batch).toHaveLength(501);
   expect(batch[500]).toBe('+2 core log lines dropped');
-  vi.useRealTimers();
 });
 
 test('a reset request stops the core before answering, then terminates the worker', async () => {
@@ -688,7 +688,6 @@ test('a debugLogs request toggles WASM capture and clears buffered logs', () => 
 
   expect(setLogCapture).toHaveBeenCalledWith(false);
   expect(port.messages).toEqual([]);
-  vi.useRealTimers();
 });
 
 test('a logFilter request reaches the core', () => {

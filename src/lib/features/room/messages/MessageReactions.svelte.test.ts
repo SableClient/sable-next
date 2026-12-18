@@ -45,6 +45,7 @@ const packs = [
 ] satisfies ImagePackView[];
 
 afterEach(() => {
+  mediaPreviewSettings.global = {};
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
@@ -206,7 +207,6 @@ test('a custom emote reaction shows its shortcode where media previews are off (
 
   expect(await screen.findByText(':neocat:')).toHaveClass('reaction-shortcode');
   expect(document.querySelector('.reaction-image')).toBeNull();
-  mediaPreviewSettings.global = {};
 });
 
 test('custom emote reactions held by media previews can be shown on request', async () => {
@@ -227,7 +227,6 @@ test('custom emote reactions held by media previews can be shown on request', as
 
   expect(document.querySelector('.reaction-image')).not.toBeNull();
   expect(screen.queryByRole('button', { name: 'Show images' })).toBeNull();
-  mediaPreviewSettings.global = {};
 });
 
 test('plain emoji reactions offer no image reveal where media previews are off', () => {
@@ -244,7 +243,6 @@ test('plain emoji reactions offer no image reveal where media previews are off',
   });
 
   expect(screen.queryByRole('button', { name: 'Show images' })).toBeNull();
-  mediaPreviewSettings.global = {};
 });
 
 test('plain emoji reactions do not load the room packs', async () => {

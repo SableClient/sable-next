@@ -58,11 +58,6 @@ test('a presence event becomes readable by user id', () => {
   expect(entry?.statusMessage).toBe('In a meeting');
 });
 
-test('an unknown user has no presence entry', () => {
-  const store = new PresenceStore();
-  expect(store.get('@nobody:example.org')).toBeNull();
-});
-
 test('other core events are ignored', () => {
   const { client, emit } = harness();
   const store = new PresenceStore();

@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import type { CoreEvent, PersonaCatalogView, PersonaView } from '#src/generated/protocol';
 
@@ -6,6 +6,10 @@ import type { CoreClient } from '#lib/core/client.svelte.js';
 
 import { PersonaStore } from './personas.svelte.js';
 import { testPersona } from './persona.js';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 function persona(id: string): PersonaView {
   return {

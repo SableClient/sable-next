@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import type { TimelineItemView, UrlPreviewView } from '#src/generated/protocol';
 import { toasts } from '#lib/ui/toasts.svelte.js';
@@ -16,6 +16,11 @@ const server = vi.hoisted(() => ({ unredacted: false }));
 vi.mock('#lib/core/server-support.svelte.js', () => ({
   serverSupport: () => ({ unredacted_events: server.unredacted }),
 }));
+
+afterEach(() => {
+  server.unredacted = false;
+  preferences.developerTools = false;
+});
 
 function message(): TimelineItemView {
   return withRowFields({
@@ -147,14 +152,14 @@ test('source lookup keeps the event selected when the action began', async () =>
     original: '{"type":"m.room.encrypted"}',
     encryption: '{"session":null}',
   });
-  await source.promise;
-  await Promise.resolve();
-  expect(deps.dialogs.open).toHaveBeenCalledWith(selected, {
-    kind: 'source',
-    source: '{"event_id":"$item"}',
-    encrypted: true,
-    original: '{"type":"m.room.encrypted"}',
-    encryption: '{"session":null}',
+  await vi.waitFor(() => {
+    expect(deps.dialogs.open).toHaveBeenCalledWith(selected, {
+      kind: 'source',
+      source: '{"event_id":"$item"}',
+      encrypted: true,
+      original: '{"type":"m.room.encrypted"}',
+      encryption: '{"session":null}',
+    });
   });
 });
 
@@ -176,9 +181,10 @@ test('copying message text writes to clipboard and shows confirmation toast', as
   const { executor } = fixture();
   for (const toast of toasts.items) toasts.dismiss(toast.id);
   executor.actions.onCopyText?.();
-  await Promise.resolve();
+  await vi.waitFor(() => {
+    expect(toasts.items.at(-1)?.message).toBe('Copied');
+  });
   expect(writeClipboard).toHaveBeenCalledWith('hello');
-  expect(toasts.items.at(-1)?.message).toBe('Copied');
 });
 
 test('a direct chat does not offer deleted content to the people in it', () => {
@@ -196,7 +202,6 @@ test('a direct chat does not offer deleted content to the people in it', () => {
   expect(executor.actions.onViewRedacted).toBeDefined();
   deps.isDirect.mockReturnValue(true);
   expect(executor.actions.onViewRedacted).toBeUndefined();
-  server.unredacted = false;
 });
 
 test('developer tools offer deleted content without the redact level when the server supports it', () => {
@@ -218,7 +223,6 @@ test('developer tools offer deleted content without the redact level when the se
   context.canRedactOthers = true;
   context.item.redacted_on_ban = true;
   expect(executor.actions.onViewRedacted).toBeDefined();
-  preferences.developerTools = false;
 });
 
 test('a deletion reason is removed by redacting its redaction, by whoever may redact it', () => {

@@ -2,7 +2,7 @@
 
 import { render, screen } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 vi.mock('#lib/core/context.js');
 
@@ -41,6 +41,10 @@ beforeEach(() => {
   core.rpc.rooms.join.mockReset();
   core.e2eePolicy.mockResolvedValue({ defaultEncrypted: true, forceDisabled: false });
   vi.mocked(goto).mockClear();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 test('creates the chat and navigates to it under the direct section', async () => {
@@ -86,26 +90,24 @@ test('rejects an input that is not a user id without calling the core', async ()
 
 test('reports a failed creation and stays on the page', async () => {
   core.rpc.rooms.createDm.mockRejectedValue(new Error('nope'));
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
   render(CreateChatForm);
 
   await submit('@alice:example.org');
   expect(await screen.findByRole('alert')).toHaveTextContent('direct.failed');
 
   expect(goto).not.toHaveBeenCalled();
-  warn.mockRestore();
 });
 
 test('reports a user that does not exist', async () => {
   core.rpc.rooms.createDm.mockRejectedValue(new CoreError({ code: 'not_found' }));
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
   render(CreateChatForm);
 
   await submit('@ghost:example.org');
   expect(await screen.findByRole('alert')).toHaveTextContent('direct.userNotFound');
 
   expect(goto).not.toHaveBeenCalled();
-  warn.mockRestore();
 });
 
 test.each([

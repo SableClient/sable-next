@@ -44,6 +44,7 @@ vi.mock('#lib/platform/overlay-back.svelte.js', async (original) => ({
 }));
 
 import { goto } from '#lib/test-support/app-navigation.js';
+import { memberView } from '#lib/test-support/room-views.js';
 
 const toastError = vi.hoisted(() => vi.fn());
 const toastInfo = vi.hoisted(() => vi.fn());
@@ -99,6 +100,25 @@ const emptyProfile: ProfileView = {
   supporter_awards: null,
   legacy_fields: [],
 };
+
+function permissionsWith(overrides: Partial<RoomPermissionsView>): RoomPermissionsView {
+  return {
+    own_power_level: 100,
+    can_post: true,
+    can_react: true,
+    can_redact_own: true,
+    can_redact_others: false,
+    can_invite: false,
+    can_kick: false,
+    can_ban: false,
+    can_change_settings: false,
+    can_pin: false,
+    can_change_join_rule: false,
+    can_change_power_levels: false,
+    can_manage_children: false,
+    ...overrides,
+  };
+}
 
 core.userRelations.mockResolvedValue({ mutual_rooms: [], ignored: false });
 
@@ -183,18 +203,11 @@ test('keeps the clicked room member identity when the global profile loads', asy
     props: {
       userId: '@alice:example.org',
       roomId: '!room:example.org',
-      member: {
+      member: memberView({
         user_id: '@alice:example.org',
         display_name: 'Room Alice',
         real_name: 'Room Alice',
-        real_avatar_url: null,
-        avatar_url: null,
-        power_level: 0,
-        membership: 'join',
-        member_ts: null,
-        kicked: false,
-        service: false,
-      },
+      }),
       profile: {
         ...emptyProfile,
         display_name: 'Global Alice',
@@ -204,8 +217,8 @@ test('keeps the clicked room member identity when the global profile loads', asy
   });
   await tick();
 
-  expect(document.querySelector('.profile-card-name')?.textContent).toBe('Room Alice');
-  expect(document.querySelector('.profile-card-bio strong')?.textContent).toBe('Global bio');
+  expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Room Alice');
+  expect(screen.getByText('Global bio')).toBeInTheDocument();
 });
 
 test.each(['New Alice', null])(
@@ -231,7 +244,7 @@ test.each(['New Alice', null])(
     await tick();
 
     const name = display_name ?? member.user_id;
-    expect(document.querySelector('.profile-card-name')).toHaveTextContent(name);
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(name);
     expect(document.querySelector('.member-name')).toHaveTextContent(name);
     expect(document.querySelector('.avatar-root .media-image')).toBeNull();
 
@@ -248,10 +261,10 @@ test.each(['New Alice', null])(
       expect(document.querySelector('.member-identity-row')).toHaveTextContent(name);
     });
 
-    expect(document.querySelector('.profile-card-name')).toHaveTextContent(name);
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(name);
     expect(document.querySelector('.member-name')).toHaveTextContent(name);
     expect(document.querySelector('.avatar-root .media-image')).toBeNull();
-    expect(document.querySelector('.profile-card-bio strong')).toHaveTextContent('Global bio');
+    expect(screen.getByText('Global bio')).toBeInTheDocument();
   }
 );
 
@@ -260,26 +273,19 @@ test('uses the room role name, emoji and colour when the profile has no name col
     props: {
       userId: '@alice:example.org',
       roomId: '!room:example.org',
-      member: {
+      member: memberView({
         user_id: '@alice:example.org',
         display_name: 'Room Alice',
         real_name: 'Room Alice',
-        real_avatar_url: null,
-        avatar_url: null,
         power_level: 50,
-        membership: 'join',
-        member_ts: null,
-        kicked: false,
-        service: false,
-      },
+      }),
       profile: emptyProfile,
       powerTags: { 50: { name: 'Sentinel', color: '#ff0000', icon: '🛡️' } },
     },
   });
   await tick();
 
-  expect(document.querySelector('.profile-card-meta')?.textContent).toContain('🛡️');
-  expect(document.querySelector('.profile-card-meta')?.textContent).toContain('Sentinel');
+  expect(screen.getByText(/Sentinel/)).toHaveTextContent('🛡️');
   expect(document.querySelector('.profile-card')?.getAttribute('style')).toContain('#cf0000');
 });
 
@@ -606,26 +612,19 @@ test('keeps a failed profile silent when the room member still names the user', 
     props: {
       userId: '@alice:example.org',
       roomId: '!room:example.org',
-      member: {
+      member: memberView({
         user_id: '@alice:example.org',
         display_name: 'Room Alice',
         real_name: 'Room Alice',
-        real_avatar_url: null,
-        avatar_url: null,
-        power_level: 0,
-        membership: 'join',
-        member_ts: null,
-        kicked: false,
-        service: false,
-      },
+      }),
       profile: null,
       failed: true,
     },
   });
   await tick();
 
-  expect(document.querySelector('[role="status"]')).toBeNull();
-  expect(document.querySelector('.profile-card-name')?.textContent).toBe('Room Alice');
+  expect(screen.queryByRole('status')).toBeNull();
+  expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Room Alice');
 });
 
 test('collects an optional reason before kicking a member', async () => {
@@ -635,33 +634,12 @@ test('collects an optional reason before kicking a member', async () => {
       userId: '@alice:example.org',
       roomId: '!room:example.org',
       ownPowerLevel: 100,
-      permissions: {
-        own_power_level: 100,
-        can_post: true,
-        can_react: true,
-        can_redact_own: true,
-        can_redact_others: false,
-        can_invite: false,
-        can_kick: true,
-        can_ban: false,
-        can_change_settings: false,
-        can_pin: false,
-        can_change_join_rule: false,
-        can_change_power_levels: false,
-        can_manage_children: false,
-      },
-      member: {
+      permissions: permissionsWith({ can_kick: true }),
+      member: memberView({
         user_id: '@alice:example.org',
         display_name: 'Alice',
         real_name: 'Alice',
-        real_avatar_url: null,
-        avatar_url: null,
-        power_level: 0,
-        membership: 'join',
-        member_ts: null,
-        kicked: false,
-        service: false,
-      },
+      }),
       profile: emptyProfile,
     },
   });
@@ -692,33 +670,12 @@ test('sends no reason when the moderation reason is left blank', async () => {
       userId: '@alice:example.org',
       roomId: '!room:example.org',
       ownPowerLevel: 100,
-      permissions: {
-        own_power_level: 100,
-        can_post: true,
-        can_react: true,
-        can_redact_own: true,
-        can_redact_others: false,
-        can_invite: false,
-        can_kick: false,
-        can_ban: true,
-        can_change_settings: false,
-        can_pin: false,
-        can_change_join_rule: false,
-        can_change_power_levels: false,
-        can_manage_children: false,
-      },
-      member: {
+      permissions: permissionsWith({ can_ban: true }),
+      member: memberView({
         user_id: '@alice:example.org',
         display_name: 'Alice',
         real_name: 'Alice',
-        real_avatar_url: null,
-        avatar_url: null,
-        power_level: 0,
-        membership: 'join',
-        member_ts: null,
-        kicked: false,
-        service: false,
-      },
+      }),
       profile: emptyProfile,
     },
   });
@@ -745,33 +702,12 @@ test("a ban can also delete the member's messages", async () => {
       userId: '@alice:example.org',
       roomId: '!room:example.org',
       ownPowerLevel: 100,
-      permissions: {
-        own_power_level: 100,
-        can_post: true,
-        can_react: true,
-        can_redact_own: true,
-        can_redact_others: false,
-        can_invite: false,
-        can_kick: false,
-        can_ban: true,
-        can_change_settings: false,
-        can_pin: false,
-        can_change_join_rule: false,
-        can_change_power_levels: false,
-        can_manage_children: false,
-      },
-      member: {
+      permissions: permissionsWith({ can_ban: true }),
+      member: memberView({
         user_id: '@alice:example.org',
         display_name: 'Alice',
         real_name: 'Alice',
-        real_avatar_url: null,
-        avatar_url: null,
-        power_level: 0,
-        membership: 'join',
-        member_ts: null,
-        kicked: false,
-        service: false,
-      },
+      }),
       profile: emptyProfile,
     },
   });
@@ -798,21 +734,7 @@ test('hides the kick action while the target membership is unknown', async () =>
       userId: '@alice:example.org',
       roomId: '!room:example.org',
       ownPowerLevel: 100,
-      permissions: {
-        own_power_level: 100,
-        can_post: true,
-        can_react: true,
-        can_redact_own: true,
-        can_redact_others: false,
-        can_invite: false,
-        can_kick: true,
-        can_ban: false,
-        can_change_settings: false,
-        can_pin: false,
-        can_change_join_rule: false,
-        can_change_power_levels: false,
-        can_manage_children: false,
-      },
+      permissions: permissionsWith({ can_kick: true }),
       member: null,
       profile: emptyProfile,
     },
@@ -844,21 +766,7 @@ test('offers to remove a user whose pending invite is loaded from the room', asy
       userId: '@alice:example.org',
       roomId: '!room:example.org',
       ownPowerLevel: 100,
-      permissions: {
-        own_power_level: 100,
-        can_post: true,
-        can_react: true,
-        can_redact_own: true,
-        can_redact_others: false,
-        can_invite: false,
-        can_kick: true,
-        can_ban: false,
-        can_change_settings: false,
-        can_pin: false,
-        can_change_join_rule: false,
-        can_change_power_levels: false,
-        can_manage_children: false,
-      },
+      permissions: permissionsWith({ can_kick: true }),
       member: null,
       profile: emptyProfile,
     },
@@ -895,33 +803,12 @@ test('shows a permission message when the kick is refused', async () => {
       userId: '@alice:example.org',
       roomId: '!room:example.org',
       ownPowerLevel: 100,
-      permissions: {
-        own_power_level: 100,
-        can_post: true,
-        can_react: true,
-        can_redact_own: true,
-        can_redact_others: false,
-        can_invite: false,
-        can_kick: true,
-        can_ban: false,
-        can_change_settings: false,
-        can_pin: false,
-        can_change_join_rule: false,
-        can_change_power_levels: false,
-        can_manage_children: false,
-      },
-      member: {
+      permissions: permissionsWith({ can_kick: true }),
+      member: memberView({
         user_id: '@alice:example.org',
         display_name: 'Alice',
         real_name: 'Alice',
-        real_avatar_url: null,
-        avatar_url: null,
-        power_level: 0,
-        membership: 'join',
-        member_ts: null,
-        kicked: false,
-        service: false,
-      },
+      }),
       profile: emptyProfile,
     },
   });
@@ -943,33 +830,12 @@ test('shows a generic message when the kick fails for another reason', async () 
       userId: '@alice:example.org',
       roomId: '!room:example.org',
       ownPowerLevel: 100,
-      permissions: {
-        own_power_level: 100,
-        can_post: true,
-        can_react: true,
-        can_redact_own: true,
-        can_redact_others: false,
-        can_invite: false,
-        can_kick: true,
-        can_ban: false,
-        can_change_settings: false,
-        can_pin: false,
-        can_change_join_rule: false,
-        can_change_power_levels: false,
-        can_manage_children: false,
-      },
-      member: {
+      permissions: permissionsWith({ can_kick: true }),
+      member: memberView({
         user_id: '@alice:example.org',
         display_name: 'Alice',
         real_name: 'Alice',
-        real_avatar_url: null,
-        avatar_url: null,
-        power_level: 0,
-        membership: 'join',
-        member_ts: null,
-        kicked: false,
-        service: false,
-      },
+      }),
       profile: emptyProfile,
     },
   });
@@ -994,33 +860,12 @@ async function openRoleMenu(
       userId: '@alice:example.org',
       roomId: '!room:example.org',
       ownPowerLevel: 100,
-      permissions: {
-        own_power_level: 100,
-        can_post: true,
-        can_react: true,
-        can_redact_own: true,
-        can_redact_others: false,
-        can_invite: false,
-        can_kick: false,
-        can_ban: false,
-        can_change_settings: false,
-        can_pin: false,
-        can_change_join_rule: false,
-        can_change_power_levels: true,
-        can_manage_children: false,
-      },
-      member: {
+      permissions: permissionsWith({ can_change_power_levels: true }),
+      member: memberView({
         user_id: '@alice:example.org',
         display_name: 'Alice',
         real_name: 'Alice',
-        real_avatar_url: null,
-        avatar_url: null,
-        power_level: 0,
-        membership: 'join',
-        member_ts: null,
-        kicked: false,
-        service: false,
-      },
+      }),
       profile: emptyProfile,
       onPowerLevelChange,
     },
@@ -1090,18 +935,12 @@ test('asks before lowering your own role', async () => {
         own_power_level: 100,
         can_change_power_levels: true,
       } as RoomPermissionsView,
-      member: {
+      member: memberView({
         user_id: '@me:example.org',
         display_name: 'Me',
         real_name: 'Me',
-        real_avatar_url: null,
-        avatar_url: null,
         power_level: 100,
-        membership: 'join',
-        member_ts: null,
-        kicked: false,
-        service: false,
-      },
+      }),
       profile: emptyProfile,
     },
   });
@@ -1133,18 +972,11 @@ test('asks before giving someone a role equal to your own', async () => {
         own_power_level: 50,
         can_change_power_levels: true,
       } as RoomPermissionsView,
-      member: {
+      member: memberView({
         user_id: '@alice:example.org',
         display_name: 'Alice',
         real_name: 'Alice',
-        real_avatar_url: null,
-        avatar_url: null,
-        power_level: 0,
-        membership: 'join',
-        member_ts: null,
-        kicked: false,
-        service: false,
-      },
+      }),
       profile: emptyProfile,
     },
   });
@@ -1270,40 +1102,13 @@ test('shows a misc field in full as JSON with developer tools on, and a preview 
 });
 
 describe('invite and unban follow the membership', () => {
-  const permissions = {
-    own_power_level: 100,
-    can_post: true,
-    can_react: true,
-    can_redact_own: true,
-    can_redact_others: false,
-    can_invite: true,
-    can_kick: true,
-    can_ban: true,
-    can_change_settings: false,
-    can_pin: false,
-    can_change_join_rule: false,
-    can_change_power_levels: false,
-    can_manage_children: false,
-  };
-  const memberWith = (membership: 'join' | 'leave' | 'ban') => ({
-    user_id: '@alice:example.org',
-    display_name: 'Alice',
-    real_name: 'Alice',
-    real_avatar_url: null,
-    avatar_url: null,
-    power_level: 0,
-    membership,
-    member_ts: null,
-    kicked: false,
-    service: false,
-  });
-  const openMenu = async (member: ReturnType<typeof memberWith> | null) => {
+  const openMenu = async (member: MemberView | null) => {
     render(MentionProfileCard, {
       props: {
         userId: '@alice:example.org',
         roomId: '!room:example.org',
         ownPowerLevel: 100,
-        permissions,
+        permissions: permissionsWith({ can_invite: true, can_kick: true, can_ban: true }),
         member,
         profile: emptyProfile,
       },
@@ -1313,7 +1118,14 @@ describe('invite and unban follow the membership', () => {
   };
 
   test('offers Unban, and not Invite or Ban, for a banned member', async () => {
-    await openMenu(memberWith('ban'));
+    await openMenu(
+      memberView({
+        user_id: '@alice:example.org',
+        display_name: 'Alice',
+        real_name: 'Alice',
+        membership: 'ban',
+      })
+    );
 
     expect(await screen.findByRole('menuitem', { name: /Unban/ })).toBeTruthy();
     expect(screen.queryByRole('menuitem', { name: /Invite/ })).toBeNull();
@@ -1321,14 +1133,28 @@ describe('invite and unban follow the membership', () => {
   });
 
   test('offers Invite, and not Unban, for someone who left', async () => {
-    await openMenu(memberWith('leave'));
+    await openMenu(
+      memberView({
+        user_id: '@alice:example.org',
+        display_name: 'Alice',
+        real_name: 'Alice',
+        membership: 'leave',
+      })
+    );
 
     expect(await screen.findByRole('menuitem', { name: /Invite/ })).toBeTruthy();
     expect(screen.queryByRole('menuitem', { name: /Unban/ })).toBeNull();
   });
 
   test('offers neither for a member who is in the room', async () => {
-    await openMenu(memberWith('join'));
+    await openMenu(
+      memberView({
+        user_id: '@alice:example.org',
+        display_name: 'Alice',
+        real_name: 'Alice',
+        membership: 'join',
+      })
+    );
 
     expect(await screen.findByRole('menuitem', { name: /Remove from room/ })).toBeTruthy();
     expect(screen.queryByRole('menuitem', { name: /Invite/ })).toBeNull();

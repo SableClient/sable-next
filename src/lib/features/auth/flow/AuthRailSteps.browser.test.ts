@@ -77,7 +77,7 @@ test('moving to the next step gives full opacity only to the cards in transition
   await page.viewport(390, 800);
   const screen = await render(AuthRailStepsHarness, { activeIndex: 0 });
   await expect.element(screen.getByRole('heading', { name: 'Profile' })).toHaveFocus();
-  await new Promise((resolve) => setTimeout(resolve, 300));
+  await expect.poll(offCentre).toBe(0);
 
   const sampling = new Promise<string[]>((resolve) => {
     const seen = new Set<string>();

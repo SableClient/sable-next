@@ -3,7 +3,7 @@
 import { render, screen } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { tick } from 'svelte';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 
 import type { UrlPreviewView } from '#src/generated/protocol';
 
@@ -51,6 +51,14 @@ function preview(overrides: Partial<UrlPreviewView> = {}): UrlPreviewView {
   };
 }
 
+async function settle(): Promise<void> {
+  await tick();
+  await Promise.resolve();
+  await tick();
+  await Promise.resolve();
+  await tick();
+}
+
 afterEach(() => {
   core.rpc.messages.urlPreview.mockReset();
   preferences.urlPreviews = false;
@@ -59,6 +67,7 @@ afterEach(() => {
   preferences.encryptedClientEmbeds = false;
   preferences.autoplayGifs = true;
   preferences.compactEmbeds = false;
+  mediaPreviewSettings.global = {};
   vi.restoreAllMocks();
   mediaViewerState.close();
 });
@@ -71,9 +80,7 @@ test('renders the resolved preview as a link', async () => {
     encrypted: false,
   });
 
-  await tick();
-  await Promise.resolve();
-  await tick();
+  await settle();
 
   const link = screen.getByRole('link', { name: /Example/ });
   expect(link).toHaveAttribute('href', 'https://example.org/render');
@@ -87,18 +94,14 @@ test('a second card for the same url does not re-request it', async () => {
     url: 'https://example.org/cached',
     encrypted: false,
   });
-  await tick();
-  await Promise.resolve();
-  await tick();
+  await settle();
   first.unmount();
 
   render(LinkPreviewCard, {
     url: 'https://example.org/cached',
     encrypted: false,
   });
-  await tick();
-  await Promise.resolve();
-  await tick();
+  await settle();
 
   expect(core.rpc.messages.urlPreview).toHaveBeenCalledTimes(1);
 });
@@ -178,9 +181,7 @@ test('does nothing while url previews are disabled', async () => {
   core.rpc.messages.urlPreview.mockResolvedValue(preview());
   render(LinkPreviewCard, { url: 'https://example.org/c', encrypted: false });
 
-  await tick();
-  await Promise.resolve();
-  await tick();
+  await settle();
 
   expect(core.rpc.messages.urlPreview).not.toHaveBeenCalled();
   expect(screen.queryByRole('link')).not.toBeInTheDocument();
@@ -198,9 +199,7 @@ test('an encrypted room needs its own consent, and an unknown one is treated as 
     encrypted: null,
   });
 
-  await tick();
-  await Promise.resolve();
-  await tick();
+  await settle();
 
   expect(core.rpc.messages.urlPreview).not.toHaveBeenCalled();
   encrypted.unmount();
@@ -208,23 +207,13 @@ test('an encrypted room needs its own consent, and an unknown one is treated as 
 
   preferences.encryptedUrlPreviews = true;
   render(LinkPreviewCard, { url: 'https://example.org/f', encrypted: true });
-  await tick();
-  await Promise.resolve();
-  await tick();
+  await settle();
 
   expect(core.rpc.messages.urlPreview).toHaveBeenCalledWith({
     url: 'https://example.org/f',
     service: null,
   });
 });
-
-async function settle(): Promise<void> {
-  await tick();
-  await Promise.resolve();
-  await tick();
-  await Promise.resolve();
-  await tick();
-}
 
 test('client-side embeds alone preview without asking the homeserver', async () => {
   preferences.clientEmbeds = true;
@@ -295,9 +284,7 @@ test('an image-only preview renders inline instead of as a card', async () => {
     encrypted: false,
   });
 
-  await tick();
-  await Promise.resolve();
-  await tick();
+  await settle();
 
   const button = screen.getByRole('button', { name: 'Open anim.gif' });
   expect(button.parentElement?.parentElement).toHaveClass('link-preview-inline');
@@ -368,9 +355,7 @@ test('an image-only preview opens the media viewer instead of the url', async ()
     joinRule: 'invite',
   });
 
-  await tick();
-  await Promise.resolve();
-  await tick();
+  await settle();
 
   expect(screen.queryByRole('link')).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: /Open/ }));
@@ -390,9 +375,7 @@ test('a preview carrying a title stays a card even with an image', async () => {
     encrypted: false,
   });
 
-  await tick();
-  await Promise.resolve();
-  await tick();
+  await settle();
 
   const link = screen.getByRole('link', { name: /Example/ });
   expect(link.parentElement).toHaveClass('link-preview');
@@ -430,13 +413,10 @@ test('a preview keeps its text but drops its picture where media previews are of
     joinRule: 'invite',
   });
 
-  await tick();
-  await Promise.resolve();
-  await tick();
+  await settle();
 
   expect(screen.getByRole('link', { name: /Example/ }).parentElement).toHaveClass('link-preview');
   expect(document.querySelector('.link-preview-image')).toBeNull();
-  mediaPreviewSettings.global = {};
 });
 
 test.each([
@@ -447,6 +427,9 @@ test.each([
   preferences.urlPreviews = true;
   const onDocumentClick = vi.fn();
   document.addEventListener('click', onDocumentClick);
+  onTestFinished(() => {
+    document.removeEventListener('click', onDocumentClick);
+  });
   render(LinkPreviewCard, {
     url,
     encrypted: false,
@@ -465,7 +448,6 @@ test.each([
   expect(onDocumentClick).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole('button', { name: 'Reveal image' }));
   expect(document.querySelector('.spoilerable-media')).not.toHaveClass('spoilered');
-  document.removeEventListener('click', onDocumentClick);
 });
 
 test('a video-only preview plays inline without the card', async () => {
@@ -488,9 +470,7 @@ test('a video-only preview plays inline without the card', async () => {
     encrypted: false,
   });
 
-  await tick();
-  await Promise.resolve();
-  await tick();
+  await settle();
 
   expect(screen.getByRole('button', { name: /Play/ })).toBeInTheDocument();
   expect(container.querySelector('.link-preview')).toBeNull();
@@ -545,9 +525,7 @@ test('a page with a video keeps its text under the player', async () => {
     encrypted: false,
   });
 
-  await tick();
-  await Promise.resolve();
-  await tick();
+  await settle();
 
   expect(screen.getByRole('button', { name: /Play/ })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /A clip/ })).toBeInTheDocument();
@@ -571,9 +549,7 @@ test('the theme colour becomes the card accent and a summary card is compact', a
     encrypted: false,
   });
 
-  await tick();
-  await Promise.resolve();
-  await tick();
+  await settle();
 
   const card = container.querySelector('.link-preview');
   expect(card).toHaveClass('accented', 'compact');
@@ -596,9 +572,7 @@ test.each([
   );
   const { container } = render(LinkPreviewCard, { url, encrypted: false });
 
-  await tick();
-  await Promise.resolve();
-  await tick();
+  await settle();
 
   expect(container.querySelector('.link-preview')).not.toHaveClass('compact');
 });
@@ -619,12 +593,9 @@ test('a GIF card image is treated as a GIF, so it follows the autoplay setting',
   );
   const { container } = render(LinkPreviewCard, { url, encrypted: false });
 
-  await tick();
-  await Promise.resolve();
-  await tick();
+  await settle();
 
   expect(container.querySelector('.link-preview .gif-preview-source')).not.toBeNull();
-  preferences.autoplayGifs = true;
 });
 
 test('a GIF video preview loops muted without controls or a play button', async () => {
@@ -714,9 +685,7 @@ test('compact embeds show a video preview as a row until play is pressed', async
     encrypted: false,
   });
 
-  await tick();
-  await Promise.resolve();
-  await tick();
+  await settle();
 
   const card = container.querySelector('.link-preview');
   expect(card).toHaveClass('compact', 'one-line');
@@ -745,9 +714,7 @@ test('compact embeds put a large image preview beside the text', async () => {
     encrypted: false,
   });
 
-  await tick();
-  await Promise.resolve();
-  await tick();
+  await settle();
 
   expect(container.querySelector('.link-preview')).toHaveClass('compact');
 });

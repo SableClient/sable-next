@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 const landed = vi.hoisted((): unknown[] => []);
 
@@ -15,9 +15,16 @@ vi.mock('./os.js', () => ({ isAndroid: () => platform.android, isIos: () => plat
 
 import { setNativeOpenConversation } from './native-notifications';
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 test('leaving one room never lands after opening the next', async () => {
+  vi.useFakeTimers();
   void setNativeOpenConversation(null, null);
-  await setNativeOpenConversation('@me:example.org', '!next:example.org');
+  const opening = setNativeOpenConversation('@me:example.org', '!next:example.org');
+  await vi.runAllTimersAsync();
+  await opening;
 
   expect(landed).toEqual([null, '!next:example.org']);
 });

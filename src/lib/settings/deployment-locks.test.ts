@@ -68,7 +68,7 @@ test('an invalid locked value is ignored', async () => {
   expect(isLockedPreference('urlPreviews')).toBe(false);
 });
 
-test('lifting the lock brings the stored choice back', async () => {
+test('a lock never overwrites the stored choice', async () => {
   const first = await loadWith({ theme: 'light' });
   first.applyDeploymentLocks({ theme: 'dark' });
   first.applyPreferences({ ...first.preferences }, ['urlPreviews']);

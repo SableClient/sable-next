@@ -83,7 +83,8 @@ async function mountItem(
     layout?: 'modern' | 'compact' | 'bubble';
     alignOwn?: boolean;
     members?: ComponentProps<typeof TimelineItemHarness>['item']['members'];
-  } = {}
+  } = {},
+  { settle = true }: { settle?: boolean } = {}
 ) {
   Object.assign(core, { userProfile: vi.fn().mockRejectedValue(new Error('no profile')) });
   const screen = await render(TimelineItemHarness, {
@@ -97,7 +98,7 @@ async function mountItem(
       document.querySelector(`[data-item-id="${view.id}"] .read-receipt-stack`)
     ).not.toBeNull();
   });
-  await settled(view.id);
+  if (settle) await settled(view.id);
   return screen;
 }
 
@@ -354,7 +355,9 @@ test('a receipt sits on or below the last line without covering text', async () 
       for (let length = 20; length <= 100; length += 1) {
         const body = unit.repeat(40).slice(0, length).trim();
         const screen = await mountItem(
-          item('general-18', body, { read_by: ['@bob:example.test'] })
+          item('general-18', body, { read_by: ['@bob:example.test'] }),
+          {},
+          { settle: false }
         );
         await new Promise((resolve) => requestAnimationFrame(resolve));
         const content = document.querySelector('[data-item-id="general-18"] .message-content');
@@ -387,7 +390,9 @@ test('the text wraps the same for one reader as for many', async () => {
     const widths: number[] = [];
     for (const count of [1, 2, 4, 6]) {
       const screen = await mountItem(
-        item('general-19', body, { read_by: readers.slice(0, count) })
+        item('general-19', body, { read_by: readers.slice(0, count) }),
+        {},
+        { settle: false }
       );
       await new Promise((resolve) => requestAnimationFrame(resolve));
       const text = document.querySelector('[data-item-id="general-19"] .formatted-body');

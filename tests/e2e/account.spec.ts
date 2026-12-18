@@ -39,13 +39,15 @@ test('a saved name color survives a reload', async ({ page }) => {
   const account = new AccountSettings(page);
   await account.open();
 
-  await account.colorValue('Dark theme name color').fill('#336699');
-  await expect(account.colorValue('Dark theme name color')).toHaveValue('#336699');
+  // The worker account keeps its profile between tests, so a fixed color would already be saved.
+  const color = `#${Date.now().toString(16).slice(-6)}`;
+  await account.colorValue('Dark theme name color').fill(color);
+  await expect(account.colorValue('Dark theme name color')).toHaveValue(color);
   await account.save.click();
   await expect(page.getByText('Profile saved')).toBeVisible();
 
   await page.reload();
-  await expect(account.colorValue('Dark theme name color')).toHaveValue('#336699');
+  await expect(account.colorValue('Dark theme name color')).toHaveValue(color);
 });
 
 test('opens a profile color picker next to its swatch', async ({ page }) => {

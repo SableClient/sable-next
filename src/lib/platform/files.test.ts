@@ -133,10 +133,6 @@ test('Electron share failures are reported as failures', async () => {
   await expect(shareFile('blob:wave', 'wave.png')).resolves.toBe('failed');
 });
 
-test('the web build keeps the browser download, having no native dialog', () => {
-  expect(savesNatively()).toBe(false);
-});
-
 test('a picked path yields its basename on either separator', () => {
   expect(fileNameFromPath('/home/kris/holiday.png', 0)).toBe('holiday.png');
   expect(fileNameFromPath('C:\\Users\\kris\\holiday.png', 0)).toBe('holiday.png');

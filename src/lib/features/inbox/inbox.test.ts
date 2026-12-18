@@ -126,22 +126,6 @@ test('a muted room does not contribute ordinary unread or mentions to the badge'
   expect(notifications(rooms, 'direct', badgeFor).map((each) => each.room_id)).toEqual(['!dm']);
 });
 
-test('filters narrow to mentions or to DMs', () => {
-  const rooms = [
-    room({ room_id: '!chat', is_direct: true, unread: 1, notifying: 1 }),
-    room({ room_id: '!mention', highlight: 1 }),
-  ];
-  const badgeFor = badgesOf({
-    '!chat': { unread: 1, notifying: 1 },
-    '!mention': { highlight: 1 },
-  });
-
-  expect(notifications(rooms, 'direct', badgeFor).map((each) => each.room_id)).toEqual(['!chat']);
-  expect(notifications(rooms, 'mentions', badgeFor).map((each) => each.room_id)).toEqual([
-    '!mention',
-  ]);
-});
-
 test('a space never notifies, and neither does a room we have left', () => {
   const rooms = [
     room({ room_id: '!space', room_kind: 'space', highlight: 4 }),

@@ -2,7 +2,7 @@
 
 import { render, screen, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import { CoreError } from '#src/transport';
 import type {
@@ -95,6 +95,10 @@ async function renderMembers(roomPermissions: RoomPermissionsView = permissions)
   await screen.findByText('Alice');
   return userEvent.setup();
 }
+
+afterEach(() => {
+  core.session = null;
+});
 
 const search = () => screen.getByRole('searchbox');
 const invites = () => screen.queryByRole('region', { name: 'Invite people' });
@@ -387,7 +391,6 @@ test('offers no role above your own and asks before lowering your own', async ()
       power_level: 0,
     });
   });
-  core.session = null;
 });
 
 test('asks before giving someone a role equal to your own', async () => {
@@ -414,7 +417,6 @@ test('asks before giving someone a role equal to your own', async () => {
       power_level: 50,
     });
   });
-  core.session = null;
 });
 
 test('refreshes the list and says the server refused when a kick is denied', async () => {

@@ -127,6 +127,8 @@ test('a sender thumbnail smaller than its box is replaced by the original', asyn
 test('a sender thumbnail that covers its box is kept', async () => {
   const { source, screen } = await mountSealed('covering', 1200);
   await expect.poll(() => screen.container.querySelector('img')?.naturalWidth).toBe(1200);
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  for (let frame = 0; frame < 3; frame += 1) {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  }
   expect(core.fetchMedia).not.toHaveBeenCalledWith(source, 0, 0);
 });

@@ -1,6 +1,10 @@
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import { RoomNameWriter } from './room-names.js';
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 test('writes each name once and skips names that have not changed', async () => {
   const write = vi.fn(() => Promise.resolve());
@@ -57,7 +61,6 @@ test('a burst of diffs collapses into one write', async () => {
       ['!c', 'Gamma'],
     ])
   );
-  vi.useRealTimers();
 });
 
 test('a failed write is retried rather than dropped', async () => {
@@ -85,5 +88,4 @@ test('disposing drops a scheduled write', async () => {
   await vi.advanceTimersByTimeAsync(1000);
 
   expect(write).not.toHaveBeenCalled();
-  vi.useRealTimers();
 });

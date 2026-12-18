@@ -5,7 +5,7 @@ import type {
   NativeCallSnapshot,
 } from '@sableclient/tauri-plugin-livekit-mobile';
 import { flushSync } from 'svelte';
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import { preferences } from '#lib/settings/preferences.svelte.js';
 
@@ -71,6 +71,18 @@ vi.mock('#lib/platform/os.js', () => ({
 }));
 
 const { createNativeTransport } = await import('./native-transport');
+
+const supportedCapabilities = platform.capabilities;
+
+afterEach(() => {
+  vi.useRealTimers();
+  platform.capabilities = supportedCapabilities;
+  preferences.microphoneVolume = 1;
+  preferences.echoCancellation = true;
+  preferences.callCameraResolution = 'auto';
+  preferences.callCameraCodec = 'auto';
+  preferences.callScreenFramerate = '30';
+});
 
 test('native screen audio is exposed separately from the microphone', async () => {
   const screenShareAudio = { sid: 'screen-audio', muted: false, subscribed: true };
@@ -253,7 +265,6 @@ test('a multi-server call publishes on its own backend and subscribes to the oth
   expect(transport?.getState().unreachableBackends).toBeUndefined();
 
   await transport?.disconnect();
-  vi.useRealTimers();
 });
 
 test('a backend that stays disconnected is reported unreachable and retried', async () => {
@@ -281,7 +292,6 @@ test('a backend that stays disconnected is reported unreachable and retried', as
   await transport?.disconnect();
   await vi.advanceTimersByTimeAsync(60_000);
   expect(plugin.reconcileNativeCallBackends).toHaveBeenCalledTimes(2);
-  vi.useRealTimers();
 });
 
 test('a subscriber backend that drops mid-call is reported unreachable and retried', async () => {
@@ -328,7 +338,6 @@ test('a subscriber backend that drops mid-call is reported unreachable and retri
   expect(plugin.reconcileNativeCallBackends).toHaveBeenCalledTimes(3);
 
   await transport?.disconnect();
-  vi.useRealTimers();
 });
 
 test('an encryption fault that outlasts the grace period is reported once', async () => {
@@ -376,7 +385,6 @@ test('an encryption fault that outlasts the grace period is reported once', asyn
   expect(telemetry.failure).toHaveBeenCalledWith('call.encryption.invalid_key', expect.any(Error));
 
   await transport?.disconnect();
-  vi.useRealTimers();
 });
 
 test('the native transport reports who is speaking', async () => {
@@ -462,7 +470,6 @@ test('microphone processing and gain follow the settings during a native call', 
   expect(calls().at(-1)).toMatchObject({ microphoneGain: 0.5 });
 
   await transport?.disconnect();
-  preferences.microphoneVolume = 1;
   preferences.echoCancellation = !preferences.echoCancellation;
   flushSync();
   expect(calls()).toHaveLength(2);
@@ -484,9 +491,6 @@ test('a native call is connected with the video quality settings', async () => {
   const [request] = plugin.connectNativeCall.mock.lastCall as unknown as [ConnectNativeCallRequest];
   expect(request.video?.camera).toMatchObject({ width: 1280, height: 720, codec: 'h264' });
   expect(request.video?.screen).toMatchObject({ frameRate: 30, maxBitrate: 5_000_000 });
-  preferences.callCameraResolution = 'auto';
-  preferences.callCameraCodec = 'auto';
-  preferences.callScreenFramerate = 'auto';
 });
 
 test('the native transport offers only what the platform supports', async () => {

@@ -1,6 +1,6 @@
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { tick } from 'svelte';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
@@ -42,6 +42,10 @@ const currentRoom = withCounts({
   highlight: 0,
   marked_unread: false,
   latest_event: null,
+});
+
+afterEach(() => {
+  spaceNotifications.stop();
 });
 
 test.each([1280, 390])(
@@ -210,7 +214,6 @@ test('sets the space notification mode and moves the rooms that followed it', as
   });
   expect(setSpaceNotification).toHaveBeenCalledWith({ space_id: '!space', mode: 'mute' });
   expect(settings).not.toHaveBeenCalled();
-  spaceNotifications.stop();
 });
 
 test('a room carrying its space mode shows it as following the space', async () => {
@@ -278,7 +281,6 @@ test('a room carrying its space mode shows it as following the space', async () 
     expect(setSpaceNotificationExempt).toHaveBeenCalledWith({ room_id: '!room', exempt: true });
   });
   expect(setRoomNotificationMode).toHaveBeenCalledWith({ room_id: '!room', mode: null });
-  spaceNotifications.stop();
 });
 
 test('a muted space without a space mode shows as muted', async () => {
@@ -309,5 +311,4 @@ test('a muted space without a space mode shows as muted', async () => {
   await expect
     .element(page.getByRole('menuitemradio', { name: 'Mute', exact: true }))
     .toHaveAttribute('aria-checked', 'true');
-  spaceNotifications.stop();
 });

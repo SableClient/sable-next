@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { beforeEach, expect, test, vi } from 'vitest';
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
 
@@ -367,6 +367,9 @@ test('an unreadable pusher list leaves a pending registration alone', async () =
 test('a browser without push has no push key, whatever its service worker holds', async () => {
   mocks.deliversWebPush.mockReturnValue(false);
   const getRegistration = vi.fn(() => Promise.resolve({}));
+  onTestFinished(() => {
+    Reflect.deleteProperty(navigator, 'serviceWorker');
+  });
   Object.defineProperty(navigator, 'serviceWorker', {
     configurable: true,
     value: { getRegistration },
@@ -374,7 +377,6 @@ test('a browser without push has no push key, whatever its service worker holds'
 
   await expect(currentPushKey()).resolves.toBeNull();
   expect(getRegistration).not.toHaveBeenCalled();
-  Reflect.deleteProperty(navigator, 'serviceWorker');
 });
 
 test('uses the configured device name', () => {

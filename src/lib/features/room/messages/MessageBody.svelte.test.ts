@@ -29,6 +29,8 @@ import { mediaPreviewSettings } from '#lib/settings/media-previews.svelte.js';
 import { withRowFields } from '#lib/features/room/timeline/row-fixtures.js';
 
 afterEach(() => {
+  vi.useRealTimers();
+  mediaPreviewSettings.global = {};
   setPreference('captionPosition', 'below');
   core.media.fetchMedia.mockClear();
 });
@@ -205,13 +207,8 @@ test('opens a gallery pdf in the viewer', async () => {
       onOpenMedia,
     },
   });
-  await tick();
-  await Promise.resolve();
-  await Promise.resolve();
-  await Promise.resolve();
-  await tick();
 
-  await userEvent.click(screen.getByRole('button', { name: 'Open report.pdf' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Open report.pdf' }));
 
   expect(onOpenMedia).toHaveBeenCalledWith('$item:gallery:1');
 });
@@ -259,15 +256,12 @@ test('renders gallery items with their captions, sizes and waveforms', async () 
       canRedactOthers: false,
     },
   });
-  await tick();
-  await Promise.resolve();
-  await Promise.resolve();
-  await Promise.resolve();
-  await tick();
 
-  expect(screen.getByRole('button', { name: 'Open the beach' })).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: 'Open the beach' })).toBeInTheDocument();
   expect(screen.getByText('the beach')).toHaveClass('item-caption');
-  expect(document.querySelector('.gallery .voice-message-player')).toBeInTheDocument();
+  await vi.waitFor(() => {
+    expect(document.querySelector('.gallery .voice-message-player')).toBeInTheDocument();
+  });
   expect(screen.getByText('1.5 MB')).toHaveClass('media-file-size');
 });
 
@@ -545,7 +539,6 @@ test('live location expires without another SDK update and keeps its last known 
   expect(screen.getByText(/Location sharing ended/)).toBeInTheDocument();
   expect(screen.getByRole('link')).toHaveAttribute('href', 'geo:48.8,2.3');
   instance.unmount();
-  vi.useRealTimers();
 });
 
 test('a deleted message keeps its reason', async () => {
@@ -629,7 +622,6 @@ test('media is held behind a prompt where the media preview setting says so (MSC
   await user.click(screen.getByRole('button', { name: 'Show media' }));
 
   expect(screen.queryByRole('button', { name: 'Show media' })).not.toBeInTheDocument();
-  mediaPreviewSettings.global = {};
 });
 
 test('an image caption stays visible while the image is held behind the prompt', () => {
@@ -641,7 +633,6 @@ test('an image caption stays visible while the image is held behind the prompt',
   expect(screen.getByRole('button', { name: 'Show media' })).toBeInTheDocument();
   expect(document.querySelector('.privacy-media')).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: '@ana' })).toBeInTheDocument();
-  mediaPreviewSettings.global = {};
 });
 
 test('a gallery caption stays visible while the gallery is held behind the prompt', () => {
@@ -660,7 +651,6 @@ test('a gallery caption stays visible while the gallery is held behind the promp
 
   expect(screen.getByRole('button', { name: 'Show media' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: '@ana' })).toBeInTheDocument();
-  mediaPreviewSettings.global = {};
 });
 
 test('media shows at once in a private room under the private setting', () => {
@@ -670,5 +660,4 @@ test('media shows at once in a private room under the private setting', () => {
   });
 
   expect(screen.queryByRole('button', { name: 'Show media' })).not.toBeInTheDocument();
-  mediaPreviewSettings.global = {};
 });

@@ -30,6 +30,7 @@ function load(core: CoreClient, spaceId: string): SpaceHierarchyLoader {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 test('a revisit paints the cached level without asking again', async () => {
@@ -112,7 +113,6 @@ test('a failed refetch keeps the stale level without failing the lobby', async (
   });
   expect(second.failed).toBe(false);
   expect(second.fetched.map((room) => room.room_id)).toEqual(['!kept:x']);
-  warn.mockRestore();
 });
 
 test('a removed child stays gone from the cached level on revisit', async () => {

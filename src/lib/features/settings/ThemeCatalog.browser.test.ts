@@ -101,7 +101,7 @@ async function openCatalog(expected = NAMES.length) {
 
 async function stableScroll(panel: HTMLElement, top: number): Promise<void> {
   const offsets: number[] = [];
-  const until = performance.now() + 800;
+  const until = performance.now() + 300;
   while (performance.now() < until) {
     await new Promise((resolve) => requestAnimationFrame(resolve));
     offsets.push(panel.scrollTop);

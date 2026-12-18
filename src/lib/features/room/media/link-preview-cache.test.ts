@@ -17,6 +17,7 @@ import {
 } from './link-preview-cache';
 
 afterEach(() => {
+  vi.useRealTimers();
   resetUrlPreviews();
 });
 
@@ -76,7 +77,6 @@ test('a hung request resolves to nothing, frees its slot, and lets the next sour
   ]);
   void loadUrlPreview({ urlPreview }, 'https://example.org/hung', true, 'https://embeds.test');
   expect(urlPreview).toHaveBeenCalledTimes(3);
-  vi.useRealTimers();
 });
 
 test('a Klipy link is previewed by the embed service and never by the homeserver', async () => {

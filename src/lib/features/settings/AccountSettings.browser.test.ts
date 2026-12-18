@@ -43,13 +43,8 @@ for (const [width, height, zoom] of [
     await page.viewport(width, height);
     document.documentElement.style.setProperty('--font-scale', String(zoom));
     await render(SettingsPanelHarness, { section: 'account', shallow: true });
-    await vi.waitFor(() => {
-      const banner = document.querySelector('.profile-card-cover img');
-      expect(banner).not.toBeNull();
-    });
-    await vi.waitFor(() => {
-      expect(document.querySelector('.profile-form')).not.toBeNull();
-    });
+    await expect.poll(() => document.querySelector('.profile-card-cover img')).not.toBeNull();
+    await expect.poll(() => document.querySelector('.profile-form')).not.toBeNull();
 
     const limit = document.documentElement.clientWidth;
     const overflowing = [...document.querySelectorAll('.settings-scroll *')]

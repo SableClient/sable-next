@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
@@ -386,6 +386,9 @@ test('navigating to a room far down the list scrolls it into view', async () => 
 test('a collapsed sidebar sorts from its header menu', async () => {
   const { preferences, setPreference } = await import('#lib/settings/preferences.svelte.js');
   setPreference('roomSort', 'recent');
+  onTestFinished(() => {
+    setPreference('roomSort', 'recent');
+  });
   roomsFixture.rooms = [roomView({ room_id: '!a:example.org', name: 'Alpha' })];
   await mountNav({ collapsed: true, width: 50 });
   await expect
@@ -399,5 +402,4 @@ test('a collapsed sidebar sorts from its header menu', async () => {
   await userEvent.click(page.getByText('A to Z'));
 
   expect(preferences.roomSort).toBe('name-asc');
-  setPreference('roomSort', 'recent');
 });

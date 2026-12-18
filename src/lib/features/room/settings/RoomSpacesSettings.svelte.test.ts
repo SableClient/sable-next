@@ -73,7 +73,7 @@ test('a joined parent space opens', async () => {
 
   await user.click(await screen.findByRole('button', { name: 'room.spaceOpen' }));
 
-  expect(goto).toHaveBeenCalledOnce();
+  expect(goto).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('joined'));
 });
 
 test('an unjoined parent space is joined through its via servers, then opened', async () => {
@@ -86,7 +86,7 @@ test('an unjoined parent space is joined through its via servers, then opened', 
     address: '!other:far.example',
     via: ['far.example'],
   });
-  expect(goto).toHaveBeenCalledOnce();
+  expect(goto).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('other'));
 });
 
 test('making another parent canonical unsets the previous one', async () => {

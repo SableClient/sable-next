@@ -23,6 +23,7 @@ vi.mock('@tauri-apps/api/core', () => ({ isTauri: vi.fn(() => false) }));
 vi.mock('@tauri-apps/plugin-os', () => ({ type: vi.fn(() => 'ios') }));
 
 afterEach(() => {
+  build.nightly = false;
   vi.clearAllMocks();
   vi.mocked(isTauri).mockReturnValue(false);
 });
@@ -80,7 +81,6 @@ test('a nightly build says so in the device name', async () => {
   build.nightly = true;
   await expect(deviceDisplayName(sable)).resolves.toBe('Sable (Nightly) on Android');
   expect(oauthClientName(sable)).toBe('Sable (Nightly)');
-  build.nightly = false;
 });
 
 test.each(['ios', 'android', 'macos', 'windows', 'linux'] as const)(

@@ -1,9 +1,13 @@
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import { LocalNetworkBlockedError } from '#lib/platform/local-network.js';
 import { CoreError } from '#src/transport';
 
 import { authenticationError, logAuthenticationFailure } from './registration-errors';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 test('explains unsupported Sliding Sync separately from a network failure', () => {
   expect(authenticationError(new CoreError({ code: 'sliding_sync_unsupported' }))).toBe(
@@ -37,7 +41,4 @@ test('names the operation and code, and warns for an outcome the user can retry'
     '[sable:auth] authentication failed: password_login unexpected',
     expect.anything()
   );
-
-  error.mockRestore();
-  warn.mockRestore();
 });

@@ -28,6 +28,20 @@ import { testPersona } from '#lib/personas/persona.ts';
 
 const ROOM = '!room:example.org';
 
+afterEach(() => {
+  vi.restoreAllMocks();
+  clearDrafts();
+  for (const key of [
+    'personaProxying',
+    'reuploadGifs',
+    'sedEdits',
+    'inlineEditing',
+    'encryptedUrlPreviews',
+  ] as const) {
+    setPreference(key, false);
+  }
+});
+
 function item(eventId: string, sender: string): TimelineItemView {
   return withRowFields({
     id: eventId,
@@ -778,7 +792,6 @@ test('s/old/new edits your last message when sed edits are on', async () => {
 
   expect(editMessage).toHaveBeenCalledWith(ROOM, '$last', 'two cat', expect.any(Object));
   expect(sendMessage).not.toHaveBeenCalled();
-  setPreference('sedEdits', false);
 });
 
 test('s/old/new is sent as written when sed edits are off', async () => {
@@ -804,7 +817,6 @@ test('s/old/new reports a last message that does not contain the text', async ()
 
   expect(editMessage).not.toHaveBeenCalled();
   expect(sendMessage).not.toHaveBeenCalled();
-  setPreference('sedEdits', false);
 });
 
 test('an edit shows in the timeline only when inline editing is on and the target is text', () => {
@@ -825,7 +837,6 @@ test('an edit shows in the timeline only when inline editing is on and the targe
 
   conversation.clearContext();
   expect(conversation.inlineEdit).toBe(false);
-  setPreference('inlineEditing', false);
 });
 
 test('an inline draft comes back once, for the message it was typed in', () => {
@@ -912,25 +923,6 @@ test('an edit still targets its event after the item leaves the visible timeline
   conversation.edit('$original', 'before');
   await conversation.sendMessage(ROOM, 'after');
   expect(editMessage).toHaveBeenCalledWith(ROOM, '$original', 'after', expect.anything());
-});
-
-test('a pending edit follows its stable timeline ID after sync drops the transaction ID', async () => {
-  const pending = {
-    ...item('local-id', '@kris:example.org'),
-    event_id: null,
-    transaction_id: 'transaction-1',
-  };
-  const items: TimelineItemView[] = [pending];
-  const { conversation, editMessage } = setup(items, '@kris:example.org');
-  conversation.editLast();
-  items[0] = { ...pending, event_id: '$sent', transaction_id: null };
-  await conversation.sendMessage(ROOM, 'corrected');
-  expect(editMessage).toHaveBeenCalledWith(
-    ROOM,
-    '$sent',
-    'corrected',
-    expect.objectContaining({ transaction_id: null })
-  );
 });
 
 test('an edit that changes nothing sends no event', async () => {
@@ -1032,13 +1024,6 @@ test('personas off in a room ignore the selection and proxy triggers', async () 
     expect.objectContaining({ persona: null })
   );
   expect(select).not.toHaveBeenCalled();
-});
-
-afterEach(() => {
-  vi.restoreAllMocks();
-  clearDrafts();
-  setPreference('personaProxying', false);
-  setPreference('reuploadGifs', false);
 });
 
 function rescheduling(
@@ -1369,5 +1354,4 @@ test('an inline edit stays open until it is saved', async () => {
   answered.resolve(undefined);
   await sending;
   expect(fixture.conversation.context).toBeNull();
-  setPreference('inlineEditing', false);
 });

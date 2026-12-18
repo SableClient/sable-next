@@ -14,6 +14,7 @@ import { mediaViewerState } from '../media/media-viewer-state.svelte';
 
 afterEach(() => {
   vi.restoreAllMocks();
+  preferences.autoplayGifs = true;
 });
 
 function cover(container: HTMLElement): HTMLElement | null {
@@ -113,6 +114,5 @@ test.each([
         height
       );
     });
-    preferences.autoplayGifs = true;
   }
 );

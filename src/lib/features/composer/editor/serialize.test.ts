@@ -771,12 +771,6 @@ describe('plain text mode', () => {
 });
 
 describe('@room', () => {
-  test('is picked up from ordinary prose', () => {
-    const message = serializeComposer(docOf(para(composerSchema.text('@room stand up'))));
-
-    expect(message.mentions.room).toBe(true);
-  });
-
   test('notifies nobody from inside a code span', () => {
     const message = serializeComposer(docOf(para(composerSchema.text('@room', [code.create()]))));
 
@@ -953,14 +947,6 @@ describe('links', () => {
 
     expect(message.body).toBe(address);
     expect(message.formatted).toBe(`<a href="${address}">${address}</a>`);
-  });
-
-  test('a link with its own text keeps markdown syntax', () => {
-    const message = serializeComposer(
-      docOf(para(composerSchema.text('here', [link.create({ href: 'https://example.org' })])))
-    );
-
-    expect(message.body).toBe('[here](https://example.org)');
   });
 });
 

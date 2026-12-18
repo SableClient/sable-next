@@ -52,7 +52,10 @@ import {
 } from './timeline-item-fixtures';
 import { withRowFields } from './row-fixtures.js';
 
-afterEach(resetTimelineItemTest);
+afterEach(() => {
+  vi.useRealTimers();
+  resetTimelineItemTest();
+});
 
 test('an open message dialog outlives its row leaving the window', async () => {
   const props = $state({
@@ -232,7 +235,6 @@ test('provides a formatted reaction attribution tooltip', async () => {
   await tick();
 
   expect(document.querySelector('.tooltip')?.textContent).toBe('👍 Alice reacted with :thumbsup:');
-  vi.useRealTimers();
 });
 
 test('keeps a long text reaction separate from its count', async () => {
@@ -473,7 +475,6 @@ test('long pressing a reaction opens its people list without toggling it', async
   expect(await screen.findByRole('dialog')).toHaveTextContent('Alice');
   expect(document.querySelector('.sheet-list')).toBeNull();
   expect(onToggleReaction).not.toHaveBeenCalled();
-  vi.useRealTimers();
 });
 
 test('a touch long press opens the sheet without also opening the context menu', async () => {
@@ -507,7 +508,6 @@ test('a touch long press opens the sheet without also opening the context menu',
   expect(document.querySelector('[data-dialog-content]')).not.toBeNull();
 
   instance.unmount();
-  vi.useRealTimers();
 });
 
 test('a touch context menu the row never saw pressed opens the sheet', async () => {

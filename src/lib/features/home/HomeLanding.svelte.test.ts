@@ -24,7 +24,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.mocked(isTauri).mockReturnValue(false);
-  localStorage.removeItem(LOGGED_IN_MARKER);
   localStorage.clear();
 });
 

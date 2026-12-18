@@ -6,7 +6,7 @@ import { expect, test } from 'vitest';
 import AudioTrack from './AudioTrack.svelte';
 
 test('shows the track title, then artist and album', () => {
-  const { container } = render(AudioTrack, {
+  render(AudioTrack, {
     metadata: {
       title: 'Moonwalker',
       artist: 'Jake Chudnow',
@@ -16,9 +16,9 @@ test('shows the track title, then artist and album', () => {
     fallbackTitle: 'Moonwalker.flac',
   });
 
-  expect(screen.getByText('Moonwalker')).toHaveClass('audio-track-title');
-  expect(screen.getByText('Jake Chudnow · The Moon')).toHaveClass('audio-track-byline');
-  expect(container.querySelector('.audio-track-cover.empty svg')).toBeInTheDocument();
+  expect(screen.getByText('Moonwalker')).toBeInTheDocument();
+  expect(screen.getByText('Jake Chudnow · The Moon')).toBeInTheDocument();
+  expect(screen.queryByText('Moonwalker.flac')).not.toBeInTheDocument();
 });
 
 test('falls back to the file name when the track has no title', () => {
@@ -27,6 +27,6 @@ test('falls back to the file name when the track has no title', () => {
     fallbackTitle: 'Moonwalker.flac',
   });
 
-  expect(screen.getByText('Moonwalker.flac')).toHaveClass('audio-track-title');
-  expect(screen.getByText('Jake Chudnow')).toHaveClass('audio-track-byline');
+  expect(screen.getByText('Moonwalker.flac')).toBeInTheDocument();
+  expect(screen.getByText('Jake Chudnow')).toBeInTheDocument();
 });

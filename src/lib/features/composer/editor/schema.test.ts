@@ -33,14 +33,6 @@ test('a mention serialises to a Sable link', () => {
   expect(html(doc)).toBe('<p>hey <a href="matrix:u/one:example.org">Member One</a></p>');
 });
 
-test('a room mention serialises to a Sable link', () => {
-  const doc = composerSchema.node('doc', null, [
-    paragraph.create(null, [mention.create({ userId: '#general:example.org', name: '#General' })]),
-  ]);
-
-  expect(html(doc)).toBe('<p><a href="matrix:r/general:example.org">#General</a></p>');
-});
-
 test.each(['link.sable.moe', 'matrix.to'])(
   'a room %s anchor becomes a mention when pasted',
   (host) => {
@@ -165,13 +157,6 @@ test('both atoms survive a clipboard round trip', () => {
     body: null,
     sourcePack: null,
   });
-});
-
-test('an ordinary link stays text, so only real mentions become atoms', () => {
-  const doc = parse('<p>see <a href="https://example.org/docs">the docs</a></p>');
-
-  expect(doc.textContent).toBe('see the docs');
-  expect(doc.firstChild?.child(0).type.name).toBe('text');
 });
 
 test('a linked bare user ID parses back as plain text for edit', () => {

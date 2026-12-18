@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   applyCustomTheme,
@@ -9,6 +9,12 @@ import {
 } from './theme';
 
 describe('applyCustomTweaks', () => {
+  afterEach(() => {
+    applyCustomTweaks([]);
+    applyCustomTheme(undefined);
+    applyQuickCss('');
+  });
+
   const styleIds = (): string[] =>
     [...document.head.querySelectorAll('style[id^="sable-"]')].map((style) => style.id);
 
@@ -35,10 +41,6 @@ describe('applyCustomTweaks', () => {
     applyCustomTheme('/* @sable-theme */ :root { --primary-main: #fff; }');
 
     expect(styleIds()).toEqual(['sable-custom-theme', 'sable-custom-tweaks', 'sable-quick-css']);
-
-    applyCustomTheme(undefined);
-    applyCustomTweaks([]);
-    applyQuickCss('');
   });
 
   it('keeps quick CSS after stylesheets added later', async () => {
@@ -52,7 +54,6 @@ describe('applyCustomTweaks', () => {
     expect(document.head.lastElementChild?.id).toBe('sable-quick-css');
 
     lazy.remove();
-    applyQuickCss('');
   });
 });
 

@@ -98,6 +98,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   viewer.close = originalViewerClose;
   viewer.close();
+  vi.useRealTimers();
 });
 
 const user = userEvent.setup();
@@ -631,13 +632,14 @@ test('a double tap zooms without hiding the bars', async () => {
   const clock = vi.spyOn(Date, 'now');
   clock.mockReturnValue(1_000);
   const img = await openImage();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   const tap = () =>
     user.pointer({ keys: '[TouchA]', target: stage(), coords: { clientX: 400, clientY: 300 } });
 
   await tap();
   clock.mockReturnValue(1_100);
   await tap();
-  await new Promise((resolve) => setTimeout(resolve, 400));
+  await vi.advanceTimersByTimeAsync(400);
 
   expect(img.style.transform).toContain('scale(2)');
   expect(document.querySelector('.toolbar')).not.toHaveClass('chrome-hidden');

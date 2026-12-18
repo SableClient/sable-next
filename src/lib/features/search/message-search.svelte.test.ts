@@ -1,4 +1,3 @@
-import { flushSync } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import type {
@@ -55,6 +54,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 test('an empty query clears results without asking the core', async () => {
@@ -384,7 +384,6 @@ test('disposing drops a pending search', async () => {
   await vi.advanceTimersByTimeAsync(500);
 
   expect(searchMessages).not.toHaveBeenCalled();
-  flushSync();
 });
 
 test('interleaved rooms produce distinct group keys', async () => {
@@ -490,7 +489,6 @@ test('a Japanese query is sent with the words the platform cut it into', async (
   search.query = '日本語勉強';
   search.schedule();
   await vi.advanceTimersByTimeAsync(500);
-  vi.unstubAllGlobals();
 
   expect(messages).toHaveBeenNthCalledWith(
     1,

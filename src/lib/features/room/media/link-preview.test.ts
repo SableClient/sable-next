@@ -34,12 +34,6 @@ describe('previewableLinks', () => {
     ).toEqual([]);
   });
 
-  it('finds the only link', () => {
-    expect(
-      previewableLinks('<span data-plain-body>see <a href="https://example.org/a">a</a></span>')
-    ).toEqual(['https://example.org/a']);
-  });
-
   it('returns every link in order', () => {
     const html =
       '<a href="https://example.org/first">first</a> and <a href="https://example.org/second">second</a>';

@@ -34,7 +34,6 @@ test('a held press fires once the delay elapses', () => {
   expect(onPress).toHaveBeenCalledOnce();
   expect(hapticFeedback).toHaveBeenCalledExactlyOnceWith('medium');
   expect(press.fired).toBe(true);
-  vi.useRealTimers();
 });
 
 test('a mouse press never fires, but still reports the pointer kind', () => {
@@ -48,7 +47,6 @@ test('a mouse press never fires, but still reports the pointer kind', () => {
   expect(onPress).not.toHaveBeenCalled();
   expect(hapticFeedback).not.toHaveBeenCalled();
   expect(press.touch).toBe(false);
-  vi.useRealTimers();
 });
 
 test('a mouse press resets the previous touch hold', () => {
@@ -132,7 +130,6 @@ test('sliding past the slop cancels the press', () => {
 
   expect(onPress).not.toHaveBeenCalled();
   expect(hapticFeedback).not.toHaveBeenCalled();
-  vi.useRealTimers();
 });
 
 test('staying within the slop keeps the press alive', () => {
@@ -146,7 +143,6 @@ test('staying within the slop keeps the press alive', () => {
 
   expect(onPress).toHaveBeenCalledOnce();
   expect(hapticFeedback).toHaveBeenCalledExactlyOnceWith('medium');
-  vi.useRealTimers();
 });
 
 test('a disabled press never arms', () => {
@@ -159,7 +155,6 @@ test('a disabled press never arms', () => {
 
   expect(onPress).not.toHaveBeenCalled();
   expect(hapticFeedback).not.toHaveBeenCalled();
-  vi.useRealTimers();
 });
 
 test('enabled sees the press that started it', () => {
@@ -177,7 +172,6 @@ test('enabled sees the press that started it', () => {
   press.start(pointer({ target: document.createElement('div') }));
   vi.advanceTimersByTime(LONG_PRESS_MS);
   expect(onPress).toHaveBeenCalledOnce();
-  vi.useRealTimers();
 });
 
 test('cancelling drops a timer that a virtualised row would otherwise leave running', () => {
@@ -191,7 +185,6 @@ test('cancelling drops a timer that a virtualised row would otherwise leave runn
 
   expect(onPress).not.toHaveBeenCalled();
   expect(hapticFeedback).not.toHaveBeenCalled();
-  vi.useRealTimers();
 });
 
 test('stopPropagation is opt-in', () => {
@@ -228,7 +221,6 @@ test('the clicks a fired press produces are swallowed until the lift settles', (
   expect(onSheetItem).toHaveBeenCalledOnce();
 
   item.remove();
-  vi.useRealTimers();
 });
 
 test('a touch contextmenu is prevented and left to the long press', () => {
@@ -285,7 +277,6 @@ test('a touch press is held until it lifts or fires', () => {
 
   press.start(pointer({ pointerType: 'mouse' }));
   expect(press.pressing).toBe(false);
-  vi.useRealTimers();
 });
 
 test('a touch contextmenu after the platform cancels the hold fires the press', () => {
@@ -302,7 +293,6 @@ test('a touch contextmenu after the platform cancels the hold fires the press', 
   vi.advanceTimersByTime(1000);
   expect(onPress).toHaveBeenCalledOnce();
   detach();
-  vi.useRealTimers();
 });
 
 test('a platform cancel after its own contextmenu fires the press', () => {
@@ -320,7 +310,6 @@ test('a platform cancel after its own contextmenu fires the press', () => {
   vi.advanceTimersByTime(1000);
   expect(onPress).toHaveBeenCalledOnce();
   detach();
-  vi.useRealTimers();
 });
 
 test('a lift after the platform contextmenu opens nothing', () => {
@@ -337,7 +326,6 @@ test('a lift after the platform contextmenu opens nothing', () => {
 
   expect(onPress).not.toHaveBeenCalled();
   detach();
-  vi.useRealTimers();
 });
 
 test('a touch contextmenu opens nothing after a lift, a slide or a fired press', () => {
@@ -366,5 +354,4 @@ test('a touch contextmenu opens nothing after a lift, a slide or a fired press',
   node.dispatchEvent(menu());
   expect(onPress).toHaveBeenCalledOnce();
   detach();
-  vi.useRealTimers();
 });

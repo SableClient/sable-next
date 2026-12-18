@@ -652,7 +652,7 @@ test.each(['update', 'resize'])(
 );
 
 test.each(['missing', 'removed', 'unrendered'])(
-  'a $0 jump target preserves the held gesture and queued update',
+  'a %s jump target preserves the held gesture and queued update',
   async (target) => {
     const { window, viewport, render, omitRow } = fixture();
     await window.update(entries(100));

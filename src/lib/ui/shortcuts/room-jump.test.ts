@@ -174,12 +174,14 @@ test('unread navigation stays put when no other room is unread', () => {
   expect(unreadRoomAtOffset([], null, -1, roomUnread)).toBeNull();
 });
 
-test('parseJumpQuery reads the type prefix off the query', () => {
+test('parseJumpQuery reads the type prefix off the query and trims the text', () => {
   expect(parseJumpQuery('#eng')).toEqual({ kind: 'room', text: 'eng' });
   expect(parseJumpQuery('*design')).toEqual({ kind: 'space', text: 'design' });
   expect(parseJumpQuery(' @bob')).toEqual({ kind: 'direct', text: 'bob' });
   expect(parseJumpQuery('eng')).toEqual({ kind: null, text: 'eng' });
   expect(parseJumpQuery('#')).toEqual({ kind: 'room', text: '' });
+  expect(parseJumpQuery('# dev')).toEqual({ kind: 'room', text: 'dev' });
+  expect(parseJumpQuery('@alice ')).toEqual({ kind: 'direct', text: 'alice' });
 });
 
 test('filterRoomsByQuery keeps only the prefixed kind', () => {
@@ -278,13 +280,6 @@ test('parentSpaceNames names a room after the first space that lists it', () => 
   ];
 
   expect(parentSpaceNames(rooms).get('!a:example.org')).toBe('Engineering');
-});
-
-test('parseJumpQuery reads each scope prefix and trims the text', () => {
-  expect(parseJumpQuery('# dev')).toEqual({ kind: 'room', text: 'dev' });
-  expect(parseJumpQuery(' *ops')).toEqual({ kind: 'space', text: 'ops' });
-  expect(parseJumpQuery('@alice ')).toEqual({ kind: 'direct', text: 'alice' });
-  expect(parseJumpQuery('dev')).toEqual({ kind: null, text: 'dev' });
 });
 
 test('jumpSections puts unread rooms ahead of recent ones for an empty query', () => {

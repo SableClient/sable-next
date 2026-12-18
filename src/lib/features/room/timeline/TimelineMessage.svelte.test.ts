@@ -49,6 +49,10 @@ afterEach(() => {
   clearThreadRepliesCache();
   resetTimelineItemTest();
   core.profile.mockReturnValue(null);
+  vi.unstubAllGlobals();
+  setPreference('urlPreviews', false);
+  setPreference('readReceiptPlacement', 'message');
+  setPreference('hideReadReceipts', false);
 });
 
 test('places a connected reply preview above the sender header', async () => {
@@ -215,8 +219,6 @@ test('badges a message with its own readers, and only in that placement', async 
   setPreference('hideReadReceipts', true);
   await tick();
   expect(document.querySelector('.read-receipt-stack')).toBeNull();
-
-  setPreference('hideReadReceipts', false);
 });
 
 test('a deleted message keeps its receipts on the tombstone line', async () => {
@@ -303,7 +305,6 @@ test('the receipt dialog lists readers of later messages, not only the badge', a
   expect(listed.some((row) => row.includes('Carol'))).toBe(true);
 
   instance.unmount();
-  vi.unstubAllGlobals();
 });
 
 test('keeps the sender header for an ordinary message', async () => {
@@ -727,7 +728,6 @@ test('renders a link preview for every link in a message', async () => {
     ).toEqual(['https://example.org/one', 'https://example.org/two']);
   });
   instance.unmount();
-  setPreference('urlPreviews', false);
 });
 
 test('a bridged attachment does not preview the link it came from', async () => {
@@ -753,7 +753,6 @@ test('a bridged attachment does not preview the link it came from', async () => 
     ).toEqual(['https://example.org/other']);
   });
   instance.unmount();
-  setPreference('urlPreviews', false);
 });
 
 test('a message whose embeds were removed renders none, bundled or found', async () => {
@@ -796,7 +795,6 @@ test('a message whose embeds were removed renders none, bundled or found', async
 
   expect(document.querySelector('.link-preview')).toBeNull();
   instance.unmount();
-  setPreference('urlPreviews', false);
 });
 
 test('whitelist-only entries preview only the selected links', async () => {
@@ -824,7 +822,6 @@ test('whitelist-only entries preview only the selected links', async () => {
     expect.objectContaining({ url: 'https://example.org/omitted' })
   );
   instance.unmount();
-  setPreference('urlPreviews', false);
 });
 
 test.each(['image', 'emote'] as const)('renders bundled previews on %s messages', async (kind) => {
@@ -847,7 +844,6 @@ test.each(['image', 'emote'] as const)('renders bundled previews on %s messages'
   });
   expect(core.rpc.messages.urlPreview).not.toHaveBeenCalledWith(expect.objectContaining({ url }));
   instance.unmount();
-  setPreference('urlPreviews', false);
 });
 
 test('compact layout shows the time alone and keeps the full date in its tooltip (#514)', async () => {

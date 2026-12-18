@@ -41,6 +41,7 @@ afterEach(async () => {
   document.documentElement.style.removeProperty('--safe-area-inset-left');
   document.documentElement.style.removeProperty('--safe-area-inset-right');
   document.documentElement.style.removeProperty('--safe-area-inset-bottom');
+  localStorage.removeItem('sable-room-navigation-width');
   await page.viewport(414, 800);
 });
 
@@ -131,7 +132,6 @@ test('tablet shows fixed desktop navigation with room for the drawer', async () 
 });
 
 test('the room navigation width set from the keyboard is restored on the next load', async () => {
-  localStorage.removeItem('sable-room-navigation-width');
   await page.viewport(1280, 900);
   const first = await render(Harness, { core: shellCore });
   const handle = first.getByRole('slider', { name: 'Resize rooms' });
@@ -146,5 +146,4 @@ test('the room navigation width set from the keyboard is restored on the next lo
   await expect
     .element(second.getByRole('slider', { name: 'Resize rooms' }))
     .toHaveAttribute('aria-valuenow', '368');
-  localStorage.removeItem('sable-room-navigation-width');
 });

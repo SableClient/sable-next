@@ -3,12 +3,10 @@
 import { render, screen } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { tick } from 'svelte';
-import { afterEach, expect, test, vi } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import type { SignOutSafetyView } from '#src/generated/protocol';
-
-vi.hoisted(() => ({}));
 
 vi.mock('$app/navigation', () => import('#lib/test-support/app-navigation.js'));
 
@@ -36,8 +34,6 @@ const safe: SignOutSafetyView = {
   backup_uploaded: true,
   has_encrypted_rooms: true,
 };
-
-afterEach(() => {});
 
 async function openWarning(safety: SignOutSafetyView) {
   const guard = new SignOutGuard({

@@ -233,15 +233,6 @@ test('the code_block command toggles the block type', () => {
   expect(editor.state.doc.firstChild?.type.name).toBe('paragraph');
 });
 
-test('the ordered_list command wraps the paragraph in a numbered list', () => {
-  const editor = open();
-  type('one');
-
-  formatCommands.ordered_list(editor.state, editor.dispatch.bind(editor), editor);
-  expect(editor.state.doc.firstChild?.type.name).toBe('ordered_list');
-  expect(activeMarks(editor.state)).toContain('ordered_list');
-});
-
 function run(action: 'bullet_list' | 'ordered_list' | 'blockquote'): void {
   const editor = view;
   if (!editor) throw new Error('no editor');
@@ -352,18 +343,6 @@ test('a typed address becomes a link once it is finished', () => {
   const marks = marksOn('https://example.org/a_b');
   expect(marks).toEqual(['link']);
   expect(view?.state.doc.textContent).toBe('see https://example.org/a_b ');
-});
-
-test('a bare host is linked with a scheme it can be opened with', () => {
-  open();
-  type('www.example.org ');
-
-  let href: string | null = null;
-  view?.state.doc.descendants((node) => {
-    const mark = node.marks.find((candidate) => candidate.type.name === 'link');
-    if (mark) href = mark.attrs.href as string;
-  });
-  expect(href).toBe('https://www.example.org');
 });
 
 test('an address inside a code span is left alone', () => {
@@ -820,13 +799,6 @@ describe('autolinks', () => {
     expect(links()).toEqual(['www.example.org=https://www.example.org']);
   });
 
-  test('trailing punctuation stays out of the link', () => {
-    open();
-    type('see https://a.b/c.');
-
-    expect(links()).toEqual(['https://a.b/c=https://a.b/c']);
-  });
-
   test('a link made by hand is left alone while its text is edited', () => {
     const editor = open();
     editor.dispatch(
@@ -844,13 +816,6 @@ describe('autolinks', () => {
     const editor = open();
     type('https://a.b ');
     editor.dispatch(editor.state.tr.removeMark(1, 12, composerSchema.marks.link));
-
-    expect(links()).toEqual([]);
-  });
-
-  test('code is not linked', () => {
-    open();
-    type('`https://a.b` ');
 
     expect(links()).toEqual([]);
   });

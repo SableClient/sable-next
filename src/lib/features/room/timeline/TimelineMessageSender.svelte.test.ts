@@ -32,7 +32,12 @@ import { core, press, resetTimelineItemTest, item, replyItem } from './timeline-
 import { FOUNDER_POWER_LEVEL, powerTag } from '../members/power-tags';
 import { tagForLevel } from '../settings/power-level-tags';
 
-afterEach(resetTimelineItemTest);
+afterEach(() => {
+  resetTimelineItemTest();
+  core.profile.mockReturnValue(null);
+  preferences.usernameClick = 'mention';
+  setPreference('filterPronounsByLanguage', true);
+});
 
 test('shows the sender’s role icon after their name', async () => {
   render(TimelineItemHarness, {
@@ -49,7 +54,7 @@ test('shows the sender’s role icon after their name', async () => {
   expect(icon?.previousElementSibling?.classList.contains('sender-identity')).toBe(true);
 });
 
-test('shows the role name on hover only when the setting is on', async () => {
+test('shows the role name on hover when the setting is on', async () => {
   setPreference('showRoleTooltip', true);
   render(TimelineItemHarness, {
     props: {
@@ -142,7 +147,6 @@ test('with profile on name click, the sender name opens the profile instead', as
 
   expect(onSenderProfile).toHaveBeenCalledWith('@alice:example.org', expect.any(HTMLElement), null);
   expect(onMentionUser).not.toHaveBeenCalled();
-  preferences.usernameClick = 'mention';
 });
 
 test('a per-message profile takes the sender position and names the account behind it', async () => {

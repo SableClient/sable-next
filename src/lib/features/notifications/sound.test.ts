@@ -43,6 +43,10 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.doUnmock('#lib/platform/os.js');
+  vi.doUnmock('#lib/platform/calls.js');
+  vi.doUnmock('#lib/platform/native-notifications.js');
+  vi.doUnmock('./custom-chime-store');
   globalThis.AudioContext = nativeAudioContext;
   globalThis.fetch = nativeFetch;
 });
@@ -95,8 +99,6 @@ test('plays through the native notification stream on Android', async () => {
 
   expect(playNativeChime).toHaveBeenCalledWith(0.5);
   expect(fetch).not.toHaveBeenCalled();
-  vi.doUnmock('#lib/platform/os.js');
-  vi.doUnmock('#lib/platform/native-notifications.js');
 });
 
 test('plays the system chime on iOS', async () => {
@@ -122,9 +124,6 @@ test('plays the system chime on iOS', async () => {
 
   expect(playIosChime).toHaveBeenCalledOnce();
   expect(fetch).not.toHaveBeenCalled();
-  vi.doUnmock('#lib/platform/os.js');
-  vi.doUnmock('#lib/platform/calls.js');
-  vi.doUnmock('#lib/platform/native-notifications.js');
 });
 
 test('stays silent while a native iOS call owns the audio session', async () => {
@@ -144,7 +143,6 @@ test('stays silent while a native iOS call owns the audio session', async () => 
 
   expect(created).not.toHaveBeenCalled();
   expect(start).not.toHaveBeenCalled();
-  vi.doUnmock('#lib/platform/calls.js');
 });
 
 test('releasing the audio closes the shared context', async () => {
@@ -191,7 +189,6 @@ test('plays the uploaded sound and reloads it after a replacement', async () => 
 
   expect(bytes).toHaveBeenCalledTimes(2);
   expect(fetch).not.toHaveBeenCalled();
-  vi.doUnmock('./custom-chime-store');
 });
 
 test('falls back to the default sound when the uploaded one is gone', async () => {
@@ -204,5 +201,4 @@ test('falls back to the default sound when the uploaded one is gone', async () =
   await sound.playNotificationSound('notification');
 
   expect(fetch).toHaveBeenCalledWith('/sound/msg.webm');
-  vi.doUnmock('./custom-chime-store');
 });

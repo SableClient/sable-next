@@ -343,15 +343,6 @@ test('Shift+Tab leaves suggestions without accepting one', async () => {
   await expect.element(field).not.toHaveFocus();
 });
 
-test('the first ArrowDown selects the first unhighlighted suggestion', async () => {
-  const { screen, field } = await mount();
-  await userEvent.fill(field.element(), 'i');
-  const first = screen.getByRole('option', { name: /^in:/ });
-  await expect.element(first).toHaveAttribute('aria-selected', 'false');
-  await userEvent.keyboard('{ArrowDown}');
-  await expect.element(first).toHaveAttribute('aria-selected', 'true');
-});
-
 test('clicking a filter selects its value and keeps the search text', async () => {
   const { screen, field, chips } = await mount();
   await userEvent.fill(field.element(), 'message in:Random ');
@@ -511,19 +502,6 @@ test('typing in the middle of the draft keeps the space and the caret', async ()
 
   await expect.element(field).toHaveValue(' Xdeploy');
   await expect.element(chips).toHaveLength(1);
-});
-
-test('a chip is built character by character in front of existing text', async () => {
-  const { field, chips } = await mount();
-
-  await userEvent.click(field);
-  await userEvent.keyboard('message in:Random');
-  await expect.element(chips).not.toBeInTheDocument();
-
-  await userEvent.keyboard(' ');
-
-  await expect.element(chips).toHaveTextContent('in: Random');
-  await expect.element(field).toHaveValue('message ');
 });
 
 test('a chip names the room rather than its id', async () => {

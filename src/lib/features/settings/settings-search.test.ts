@@ -134,7 +134,6 @@ describe('enter setting search', () => {
       preferences.enterForNewline = 'newline';
       expect(hit()?.name).toBe('settings.enterForNewline');
       expect(hit()?.description).toBeUndefined();
-      expect(hit()).toBeDefined();
 
       preferences.enterForNewline = 'adaptive';
       expect(hit()?.name).toBe('settings.enterForNewlineAdaptive');

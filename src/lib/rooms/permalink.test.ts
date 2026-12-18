@@ -370,6 +370,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   preferences.matrixLinkSelector = 'sable';
   preferences.matrixLinkCustom = '';
+  setSidebarSpaceOrder([]);
 });
 
 function linkCore(via: string[] | Error) {
@@ -534,5 +535,4 @@ test('a room under several spaces lands under the one highest in the sidebar', (
   expect(roomSectionPath(rooms, '!inner:example.org')).toBe(
     '/space/!archive%3Aexample.org/!inner%3Aexample.org'
   );
-  setSidebarSpaceOrder([]);
 });

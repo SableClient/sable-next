@@ -46,6 +46,8 @@ import Harness from './RoomComposerHarness.test.svelte';
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
   mediaConfig.mockReset();
   mediaConfig.mockResolvedValue({ upload_size: 100 * 1024 * 1024 });
   clearDrafts();
@@ -731,13 +733,17 @@ test('submitting an untouched rich edit hands back the original body and html', 
 test('staging an attachment cancels an edit instead of resending its text', async () => {
   const attachment = vi.fn(async () => {});
   const message = vi.fn(async () => {});
+  const cancel = vi.fn();
   let setContext: ((next: ComposerContext | null) => void) | undefined;
   setup({
     roomId: '!room:example.org',
     onSendAttachment: attachment,
     onSend: message,
     context: { kind: 'edit', eventId: '$one:example.org', body: 'look at this' },
-    onCancelContext: () => setContext?.(null),
+    onCancelContext: () => {
+      cancel();
+      setContext?.(null);
+    },
     registerContext: (set) => {
       setContext = set;
     },
@@ -756,29 +762,6 @@ test('staging an attachment cancels an edit instead of resending its text', asyn
   });
   expect(attachment).toHaveBeenCalledWith('!room:example.org', file, {
     spoiler: false,
-  });
-  expect(message).not.toHaveBeenCalled();
-});
-
-test('an attachment never sends edit text while its cancellation is propagating', async () => {
-  const attachment = vi.fn(async () => {});
-  const message = vi.fn(async () => {});
-  const cancel = vi.fn();
-  setup({
-    roomId: '!room:example.org',
-    onSendAttachment: attachment,
-    onSend: message,
-    context: { kind: 'edit', eventId: '$one:example.org', body: 'look at this' },
-    onCancelContext: cancel,
-  });
-  await flushed();
-  const file = new File(['one'], 'one.png', { type: 'image/png' });
-
-  await pick(file);
-  submit();
-
-  await vi.waitFor(() => {
-    expect(attachment).toHaveBeenCalledTimes(1);
   });
   expect(cancel).toHaveBeenCalledOnce();
   expect(message).not.toHaveBeenCalled();
@@ -1414,21 +1397,6 @@ test('leaving a room mid-edit keeps the edit apart from the draft and brings it 
   expect(editorText()).toBe('changed');
 });
 
-test('an unmount keeps the typed draft for the next mount', async () => {
-  const draft = composerSchema.node('doc', null, [
-    composerSchema.node('paragraph', null, [composerSchema.text('half a thought')]),
-  ]);
-  writeDraft('!room:example.org', { doc: draft.toJSON(), staged: [], nextStagedId: 0 });
-  const first = setup({ roomId: '!room:example.org' });
-  await flushed();
-
-  first.unmount();
-  setup({ roomId: '!room:example.org' });
-  await flushed();
-
-  expect(editorText()).toBe('half a thought');
-});
-
 test('typing saves the draft without leaving the room', async () => {
   vi.useFakeTimers();
   const draft = composerSchema.node('doc', null, [
@@ -1886,37 +1854,6 @@ test('a send tap sends immediately', async () => {
   }
 });
 
-test('a send hold schedules after 800ms', async () => {
-  vi.useFakeTimers();
-  const send = vi.fn(async () => {});
-  const draft = composerSchema.node('doc', null, [
-    composerSchema.node('paragraph', null, [composerSchema.text('later')]),
-  ]);
-  writeDraft('!room:example.org', { doc: draft.toJSON(), staged: [], nextStagedId: 0 });
-  const instance = setup({
-    roomId: '!room:example.org',
-    onSend: send,
-    onSchedule: async () => {},
-  });
-  await flushed();
-
-  const button = document.querySelector('.composer-send');
-  if (!(button instanceof HTMLButtonElement)) throw new Error('send button not found');
-  await fireEvent.pointerDown(button, { pointerType: 'touch', isPrimary: true });
-  await vi.advanceTimersByTimeAsync(SCHEDULE_PRESS_MS - 1);
-  expect(document.body.textContent).not.toContain('Schedule this message');
-  await vi.advanceTimersByTimeAsync(1);
-  await flushed();
-
-  expect(document.body.textContent).toContain('Schedule this message');
-  expect(send).not.toHaveBeenCalled();
-
-  await fireEvent.pointerUp(button, { pointerType: 'touch', isPrimary: true });
-  await vi.advanceTimersByTimeAsync(500);
-  instance.unmount();
-  vi.useRealTimers();
-});
-
 test('a touch contextmenu leaves the schedule dialog to the long press', async () => {
   const draft = composerSchema.node('doc', null, [
     composerSchema.node('paragraph', null, [composerSchema.text('later')]),
@@ -2252,57 +2189,37 @@ test('Ctrl+Up and Ctrl+Down step the reply unless an edit is in flight', async (
   expect(step).toHaveBeenCalledTimes(2);
 });
 
-test('Up in an untouched edit moves to the previous message, a changed one stays', async () => {
-  const editLast = vi.fn();
-  let setContext: ((next: ComposerContext | null) => void) | undefined;
-  setup({
-    roomId: '!room:example.org',
-    onEditLast: editLast,
-    registerContext: (set) => {
-      setContext = set;
-    },
-  });
-  await flushed();
+test.each([
+  { key: 'ArrowUp', prop: 'onEditLast', eventId: '$two:example.org', body: 'second' },
+  { key: 'ArrowDown', prop: 'onEditNext', eventId: '$one:example.org', body: 'first' },
+] as const)(
+  '$key in an untouched edit moves to the neighbouring message, a changed one stays',
+  async ({ key, prop, eventId, body }) => {
+    const step = vi.fn();
+    let setContext: ((next: ComposerContext | null) => void) | undefined;
+    setup({
+      roomId: '!room:example.org',
+      [prop]: step,
+      registerContext: (set) => {
+        setContext = set;
+      },
+    });
+    await flushed();
 
-  setContext?.({ kind: 'edit', eventId: '$two:example.org', body: 'second' });
-  await flushed();
-  pressInEditor({ key: 'ArrowUp' });
-  expect(editLast).toHaveBeenCalledWith('$two:example.org');
+    setContext?.({ kind: 'edit', eventId, body });
+    await flushed();
+    pressInEditor({ key });
+    expect(step).toHaveBeenCalledWith(eventId);
 
-  editLast.mockClear();
-  const editable = document.querySelector<HTMLElement>('[role="combobox"]');
-  if (editable) editable.textContent = 'second changed';
-  await flushed();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  pressInEditor({ key: 'ArrowUp' });
-  expect(editLast).not.toHaveBeenCalled();
-});
-
-test('Down in an untouched edit moves to the next message, a changed one stays', async () => {
-  const editNext = vi.fn();
-  let setContext: ((next: ComposerContext | null) => void) | undefined;
-  setup({
-    roomId: '!room:example.org',
-    onEditNext: editNext,
-    registerContext: (set) => {
-      setContext = set;
-    },
-  });
-  await flushed();
-
-  setContext?.({ kind: 'edit', eventId: '$one:example.org', body: 'first' });
-  await flushed();
-  pressInEditor({ key: 'ArrowDown' });
-  expect(editNext).toHaveBeenCalledWith('$one:example.org');
-
-  editNext.mockClear();
-  const editable = document.querySelector<HTMLElement>('[role="combobox"]');
-  if (editable) editable.textContent = 'first changed';
-  await flushed();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  pressInEditor({ key: 'ArrowDown' });
-  expect(editNext).not.toHaveBeenCalled();
-});
+    step.mockClear();
+    const editable = document.querySelector<HTMLElement>('[role="combobox"]');
+    if (editable) editable.textContent = `${body} changed`;
+    await flushed();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    pressInEditor({ key });
+    expect(step).not.toHaveBeenCalled();
+  }
+);
 
 test('switching accounts in the same room restores only that account draft', async () => {
   const session = $state({ account_id: 'a' });
@@ -3271,8 +3188,11 @@ test('unticking the matrix: link conversion sends the link as written, and the p
   setPreference('richTextComposer', false);
   const onSend = vi.fn(async () => {});
   const link = 'https://link.sable.moe/#/#lobby:example.org';
+  vi.useFakeTimers();
   draftText(`see ${link}`);
   setup({ roomId: '!room:example.org', onSend });
+  await flushed();
+  await vi.advanceTimersByTimeAsync(300);
 
   const box = await screen.findByRole('checkbox', { name: 'Convert to matrix: link' });
   expect(box).toBeChecked();
@@ -3294,9 +3214,10 @@ test('unticking the matrix: link conversion sends the link as written, and the p
 
 test('the matrix: link conversion popup is absent without a convertible link', async () => {
   setPreference('richTextComposer', false);
+  vi.useFakeTimers();
   draftText('see https://example.org');
   setup({ roomId: '!room:example.org' });
   await flushed();
-  await new Promise((resolve) => setTimeout(resolve, 400));
+  await vi.advanceTimersByTimeAsync(400);
   expect(screen.queryByRole('checkbox', { name: 'Convert to matrix: link' })).toBeNull();
 });

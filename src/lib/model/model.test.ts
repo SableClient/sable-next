@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 const loadWasm = vi.hoisted(() => vi.fn());
 vi.mock('#src/generated/wasm/sable_model.js', async (importOriginal) => ({
@@ -9,6 +9,10 @@ vi.mock('#src/generated/wasm/sable_model.js', async (importOriginal) => ({
 vi.mock('#src/generated/wasm/sable_model_bg.wasm?url', () => ({
   default: 'https://app.test/model.wasm',
 }));
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 test.each([
   [
@@ -32,10 +36,11 @@ test.each([
 
   expect(error).toBeInstanceOf(ModelAssetError);
   expect(error).toMatchObject({ status });
-  vi.unstubAllGlobals();
 });
 
 test('a failed load is retried by the next caller rather than kept', async () => {
+  vi.resetModules();
+  loadWasm.mockReset();
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('wasm')));
   const { loadModel } = await import('./model.js');
   loadWasm.mockRejectedValueOnce(new Error('Load failed')).mockResolvedValueOnce({});

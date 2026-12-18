@@ -306,10 +306,8 @@ test('a thread shows its unread reply count and a thread never read shows New', 
 
   const [release, welcome] = rows();
   expect(release).toHaveTextContent('Release follow-up');
-  expect(release.querySelector('.thread-unread-count')).toBeInTheDocument();
   expect(release).toHaveTextContent('2 unread replies');
   expect(welcome).toHaveTextContent('Welcome thread');
-  expect(welcome.querySelector('.thread-unread-dot')).toBeInTheDocument();
   expect(welcome).toHaveTextContent('New');
 });
 

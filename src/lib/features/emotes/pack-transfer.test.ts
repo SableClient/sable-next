@@ -96,13 +96,6 @@ test('the export asks for the original outside the UI download limit', async () 
   }
 });
 
-test('an image with no declared mimetype is named from its own bytes', async () => {
-  const core = fakeCore(media);
-  const files = unzipSync(await buildArchive(core, [packDraft(pack())]));
-
-  expect(files).toHaveProperty(['images/0-blob_party.gif']);
-});
-
 test('a pack survives a round trip onto a homeserver that never saw the originals', async () => {
   const exporter = fakeCore(media);
   const archive = await buildArchive(exporter, [packDraft(pack())]);

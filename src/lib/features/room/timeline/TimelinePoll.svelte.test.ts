@@ -66,23 +66,27 @@ test('clicking the answer already picked withdraws the vote', async () => {
   expect(onVote).toHaveBeenCalledWith('$poll', []);
 });
 
-test('a multi-choice poll adds to the selection and stops at the cap', async () => {
+test('a multi-choice poll adds to the selection', async () => {
   const onVote = vi.fn();
   const answers = poll().answers.map((answer, index) => ({ ...answer, selected: index === 0 }));
   const view = setup({ poll: poll({ answers, max_selections: 2 }), onVote });
 
   await view.user.click(view.answer('curry'));
-  expect(onVote).toHaveBeenCalledWith('$poll', ['0', '1']);
 
-  onVote.mockClear();
-  const full = poll({
-    answers: poll().answers.map((answer) => ({ ...answer, selected: true })),
-    max_selections: 2,
-  });
-  const capped = setup({ poll: full, onVote });
-  // Both are picked, so a third click has nothing left to add.
-  await capped.user.click(capped.answer('ramen'));
-  expect(onVote).toHaveBeenCalledWith('$poll', ['1']);
+  expect(onVote).toHaveBeenCalledWith('$poll', ['0', '1']);
+});
+
+test('past the cap a new pick replaces the oldest one', async () => {
+  const onVote = vi.fn();
+  const answers = [
+    ...poll().answers.map((answer) => ({ ...answer, selected: true })),
+    { id: '2', text: 'pizza', votes: 0, selected: false, voters: null },
+  ];
+  const view = setup({ poll: poll({ answers, max_selections: 2 }), onVote });
+
+  await view.user.click(view.answer('pizza'));
+
+  expect(onVote).toHaveBeenCalledWith('$poll', ['1', '2']);
 });
 
 test('a closed poll accepts no vote and offers no close button', async () => {
@@ -163,7 +167,7 @@ test('a voters tab switches the list to that answer', async () => {
   expect(list).not.toHaveTextContent('alice');
 });
 
-test('the close button reaches the handler only when allowed', async () => {
+test('the close button ends the poll', async () => {
   const onEnd = vi.fn();
   const view = setup({ canEnd: true, onEnd });
 

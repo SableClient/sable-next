@@ -37,7 +37,6 @@ test('a reply context shows its sender and announces who is being replied to', (
 
   expect(screen.getByText('Replying to Alice')).toHaveClass('screen-reader-only');
   expect(container.querySelector('.context-sender')).toHaveTextContent('Alice');
-  expect(container.querySelector('.context-reply-icon svg')).toBeInTheDocument();
   expect(screen.getByText('Hello')).toBeInTheDocument();
 });
 

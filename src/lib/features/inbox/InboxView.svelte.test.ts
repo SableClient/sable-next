@@ -2,7 +2,7 @@
 
 import { render, screen } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { RoomPermissionsView, RoomListItemView } from '#src/generated/protocol';
 import type { CoreClient } from '#lib/core/client.svelte.js';
 
@@ -68,6 +68,10 @@ beforeEach(() => {
   goto.mockClear();
   visit('/inbox');
   roomList.rooms = [room];
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 test('switches between notifications, invites and actionable join requests', async () => {
@@ -153,8 +157,11 @@ test('a room behind the badge with nothing in the feed still gets a row', async 
       notification: { room: null, default: 'all' },
     }),
   ];
-  Object.assign(roomList, {
-    badgeUnreadFor: () => ({ unread: 2, notifying: 2, highlight: 0, marked: false }),
+  vi.spyOn(roomList, 'badgeUnreadFor').mockReturnValue({
+    unread: 2,
+    notifying: 2,
+    highlight: 0,
+    marked: false,
   });
   render(InboxView);
   const user = userEvent.setup();

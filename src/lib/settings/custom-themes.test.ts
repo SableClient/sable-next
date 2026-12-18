@@ -23,6 +23,7 @@ import {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   replaceCustomThemes({
     themes: [],

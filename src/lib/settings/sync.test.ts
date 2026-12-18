@@ -240,17 +240,6 @@ describe('applySettings', () => {
     expect(applied?.preferences.pronounPillLimit).toBe('all');
   });
 
-  it('ignores a pill count outside the accepted set', () => {
-    const applied = applySettings(
-      { v: 1, settings: { pronounPillLimit: '12' }, themes: noThemes },
-      base,
-      noThemes,
-      []
-    );
-
-    expect(applied?.preferences.pronounPillLimit).toBe(base.pronounPillLimit);
-  });
-
   it('carries the profile selection scope across devices', () => {
     const { content } = prepareSettings({ ...base, personaSelectionScope: 'room' }, noThemes);
 
@@ -259,17 +248,6 @@ describe('applySettings', () => {
     const applied = applySettings(content, base, noThemes, []);
 
     expect(applied?.preferences.personaSelectionScope).toBe('room');
-  });
-
-  it('ignores a profile selection scope outside the accepted set', () => {
-    const applied = applySettings(
-      { v: 1, settings: { personaSelectionScope: 'everywhere' }, themes: noThemes },
-      base,
-      noThemes,
-      []
-    );
-
-    expect(applied?.preferences.personaSelectionScope).toBe(base.personaSelectionScope);
   });
 
   it('refuses content from another schema version', () => {

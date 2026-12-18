@@ -105,7 +105,8 @@ test('console output during render does not feed back into the log store', async
   const component = render(LogList, { warn: warnDuringRender });
 
   try {
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await nextFrame();
+    await nextFrame();
 
     expect(debugLog.entries.length - before).toBeLessThanOrEqual(1);
   } finally {

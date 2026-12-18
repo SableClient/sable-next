@@ -8,8 +8,12 @@ vi.mock('#lib/i18n.js', () => import('#lib/test-support/i18n.js'));
 
 import CallDeviceSettings from './CallDeviceSettings.svelte';
 import * as inputMeter from './input-meter';
+import { preferences } from '#lib/settings/preferences.svelte.js';
 
 afterEach(() => {
+  preferences.audioInputDevice = '';
+  preferences.audioOutputDevice = '';
+  preferences.echoCancellation = true;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -174,7 +178,6 @@ test('plays the microphone test through the output device and restarts it on new
   vi.stubGlobal('navigator', {
     mediaDevices: Object.assign(new EventTarget(), { enumerateDevices }),
   });
-  const { preferences } = await import('#lib/settings/preferences.svelte.js');
   preferences.audioInputDevice = 'mixer-a';
   preferences.audioOutputDevice = 'speakers';
   const stop = vi.fn();
@@ -202,16 +205,12 @@ test('plays the microphone test through the output device and restarts it on new
   });
   expect(stop).toHaveBeenCalledOnce();
 
-  const echoCancellation = preferences.echoCancellation;
-  preferences.echoCancellation = !echoCancellation;
+  preferences.echoCancellation = false;
   await waitFor(() => {
-    expect(start.mock.lastCall?.[2]?.constraints.echoCancellation).toBe(!echoCancellation);
+    expect(start.mock.lastCall?.[2]?.constraints.echoCancellation).toBe(false);
   });
   expect(stop).toHaveBeenCalledTimes(2);
 
   instance.unmount();
   expect(stop).toHaveBeenCalledTimes(3);
-  preferences.echoCancellation = echoCancellation;
-  preferences.audioInputDevice = '';
-  preferences.audioOutputDevice = '';
 });

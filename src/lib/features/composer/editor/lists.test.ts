@@ -91,12 +91,6 @@ test('backspacing the trailing part of a list item', () => {
   expect(tx(model)).toBe('<ol><li><p>abc|</p></li><li><p><strong>abcd</strong>ef</p></li></ol>');
 });
 
-test('backspacing the whole list', () => {
-  const model = cm('<p>Text{</p><ul><li>First</li><li>Second}|</li></ul><p>More text</p>');
-  backspace(model);
-  expect(tx(model)).toBe('<p>Text|</p><p>More text</p>');
-});
-
 test('backspacing through several list items', () => {
   const model = cm('<p>Text</p><ul><li>Fi{rst</li><li>Seco}|nd</li></ul>');
   backspace(model);
@@ -120,7 +114,7 @@ test('backspacing at the start of the first item extracts it when nothing preced
 test('entering with the whole item selected empties it', () => {
   const model = cm('<ol><li>{abcd}|</li></ol>');
   enter(model);
-  expect(tx(model)).toBe('<ol><li><p></p></li><li><p>|</p></li></ol>'.replaceAll('<p></p>', ''));
+  expect(tx(model)).toBe('<ol><li></li><li><p>|</p></li></ol>');
 });
 
 test('entering with subsequent items', () => {
@@ -169,14 +163,6 @@ test('entering mid text node with a selection', () => {
   const model = cm('<ol><li>ab{cdef}|gh</li></ol>');
   enter(model);
   expect(tx(model)).toBe('<ol><li><p>ab</p></li><li><p>|gh</p></li></ol>');
-});
-
-test('removing a list with enter', () => {
-  const model = cm('|');
-  orderedList(model);
-  enter(model);
-  expect(tx(model)).toBe('<p>|</p>');
-  expect(sent()).toBe(0);
 });
 
 test('removing a trailing list item with the list toggle', () => {

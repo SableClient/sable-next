@@ -271,6 +271,9 @@ afterEach(() => {
   preferences.callScreenBitrate = 'auto';
   preferences.callScreenCodec = 'auto';
   preferences.callSimulcast = true;
+  preferences.noiseSuppression = true;
+  preferences.echoCancellation = true;
+  preferences.autoGainControl = true;
 });
 
 test('automatic video quality picks h264 without a hardware encoder and leaves the rest to LiveKit', async () => {
@@ -1164,9 +1167,6 @@ test('carries the microphone processing preferences into the room options', () =
     noiseSuppression: false,
     autoGainControl: true,
   });
-
-  preferences.noiseSuppression = true;
-  preferences.echoCancellation = true;
 });
 
 test('falls back to browser noise suppression if the microphone processor fails', async () => {

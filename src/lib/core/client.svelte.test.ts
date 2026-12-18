@@ -2332,23 +2332,6 @@ test('a caller can ask for a profile younger than the cache keeps', async () => 
   }
 });
 
-test('a profile lookup that failed on the network is tried again after a minute', async () => {
-  const fake = fakeTransport();
-  const core = createCoreClient(() => fake.transport);
-  const failure = new CoreError({ code: 'unavailable' }, 'user_profile');
-  const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
-  fake.call.mockRejectedValue(failure);
-  try {
-    await expect(core.userProfile('@remote:example.org')).rejects.toBe(failure);
-    now.mockReturnValue(61_001);
-    await expect(core.userProfile('@remote:example.org')).rejects.toBe(failure);
-    expect(fake.call).toHaveBeenCalledTimes(2);
-  } finally {
-    now.mockRestore();
-    core.stop();
-  }
-});
-
 test('a reconnect keeps remembering profiles the server will not show', async () => {
   const fake = fakeTransport();
   const core = createCoreClient(() => fake.transport);

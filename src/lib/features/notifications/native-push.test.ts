@@ -72,6 +72,8 @@ const config = {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  preferences.richPushPayloads = true;
+  preferences.pushEmbeddedServerUrl = '';
   const stored = new Map<string, string>();
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => stored.get(key) ?? null,
@@ -136,7 +138,6 @@ test('registers again when message text is turned off during a registration', as
   preferences.richPushPayloads = false;
   const second = registerNativePush(override, session, accounts);
   await Promise.all([first, second]);
-  preferences.richPushPayloads = true;
 
   expect(mocks.register).toHaveBeenCalledTimes(2);
   expect(mocks.register.mock.lastCall?.[0].eventIdOnly).toBe(true);
@@ -212,7 +213,6 @@ test('a server picked in settings wins over the deployment one', async () => {
   });
   preferences.pushEmbeddedServerUrl = 'https://ntfy.mine.example';
   await registerNativePush(override, session, accounts);
-  preferences.pushEmbeddedServerUrl = '';
   expect(mocks.register.mock.calls[0][0].embeddedGatewayUrl).toBe('https://ntfy.mine.example');
 });
 
@@ -220,7 +220,6 @@ test('registers again when the built-in server changes', async () => {
   await registerNativePush(override, session, accounts);
   preferences.pushEmbeddedServerUrl = 'https://ntfy.mine.example';
   await registerNativePush(override, session, accounts);
-  preferences.pushEmbeddedServerUrl = '';
   expect(mocks.register).toHaveBeenCalledTimes(2);
   expect(mocks.register.mock.lastCall?.[0].embeddedGatewayUrl).toBe('https://ntfy.mine.example');
 });

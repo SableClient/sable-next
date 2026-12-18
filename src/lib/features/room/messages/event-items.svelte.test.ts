@@ -1,10 +1,14 @@
 // @vitest-environment happy-dom
 
 import { flushSync } from 'svelte';
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import type { TimelineItemView } from '#src/generated/protocol';
 import { EventItems, MAX_EVENT_ITEMS } from './event-items.svelte';
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const item = (eventId: string) => ({ event_id: eventId }) as TimelineItemView;
 
@@ -146,7 +150,6 @@ test('an event whose lookup failed is requested again after a delay, a bounded n
   flushSync();
   expect(eventItems).toHaveBeenCalledTimes(4);
   stop();
-  vi.useRealTimers();
 });
 
 test('a recovered lookup shows the event and stops retrying', async () => {
@@ -173,7 +176,6 @@ test('a recovered lookup shows the event and stops retrying', async () => {
   await vi.advanceTimersByTimeAsync(60000);
   expect(eventItems).toHaveBeenCalledTimes(2);
   stop();
-  vi.useRealTimers();
 });
 
 test('a lookup counts as pending until it resolves or runs out of retries', async () => {
@@ -202,7 +204,6 @@ test('a lookup counts as pending until it resolves or runs out of retries', asyn
   expect(eventItems).toHaveBeenCalledTimes(4);
   expect(items.pending('!r', '$a')).toBe(false);
   stop();
-  vi.useRealTimers();
 });
 
 test('an undecryptable event is looked up again and shows once its key arrives', async () => {
@@ -243,5 +244,4 @@ test('an undecryptable event is looked up again and shows once its key arrives',
   await vi.advanceTimersByTimeAsync(60000);
   expect(eventItems).toHaveBeenCalledTimes(2);
   stop();
-  vi.useRealTimers();
 });

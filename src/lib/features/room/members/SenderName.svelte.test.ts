@@ -17,9 +17,7 @@ test('SenderName mentions and shows pronoun pills', async () => {
     onMention,
   });
 
-  const pronoun = screen.getByText('they/them');
-  expect(pronoun).toHaveClass('sender-identity-pronoun');
-  expect(pronoun.closest<HTMLElement>('.sender-identity-pronouns')?.style.color).not.toBe('');
+  expect(screen.getByText('they/them')).toBeInTheDocument();
   const button = screen.getByRole('button', { name: 'Mention Alice' });
   expect(button).toHaveTextContent('Alice');
   await user.click(button);

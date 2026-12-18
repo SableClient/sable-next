@@ -1,11 +1,15 @@
 // @vitest-environment happy-dom
 
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import type { CoreEvent } from '#src/generated/protocol';
 import { CoreError } from '#src/transport';
 
 import { QrFlow, type QrFlowCore } from './qr-flow.svelte';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 function fakeCore() {
   let listener: ((event: CoreEvent) => void) | null = null;

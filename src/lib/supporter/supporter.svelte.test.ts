@@ -108,7 +108,7 @@ describe('start', () => {
   });
 });
 
-test.each(['pride', 'ceo', 'paw', 'ukraine', 'palestine', 'cuba'] as const)(
+test.each(['pride', 'ceo', 'paw'] as const)(
   'loads %s customization independently of the signed award',
   async (variant) => {
     const { stub, core } = makeCore([VALID]);

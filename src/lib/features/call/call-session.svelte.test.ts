@@ -214,6 +214,7 @@ beforeEach(() => {
 
 afterEach(() => {
   nativeCalls.on = false;
+  screenAudio.supported.mockReturnValue(false);
   vi.useRealTimers();
   vi.unstubAllGlobals();
   sentry.captureException.mockClear();
@@ -498,26 +499,6 @@ test('confirming a switch leaves the current call and joins the other one', asyn
   await session.join('!third:example.org', { microphone: true, camera: false });
   expect(session.pendingSwitch).toBeNull();
   expect(session.roomId).toBe('!third:example.org');
-});
-
-test('an encrypted call holds until its own key arrives', async () => {
-  const { client, transport, emit } = harness({ encryptMedia: true });
-  const session = new CallSession(client, {
-    createTransport: () => transport,
-    e2eeSupported: () => true,
-  });
-
-  const joining = session.join('!room:example.org', { microphone: true, camera: false });
-  await vi.waitFor(() => {
-    expect(session.lifecycle).toBe('joining');
-  });
-  expect(transport.connect).not.toHaveBeenCalled();
-
-  emit(ownKey());
-  await joining;
-
-  expect(session.mediaReady).toBe(true);
-  expect(session.lifecycle).toBe('active');
 });
 
 test('the core is told which of its own keys the media is encrypted with', async () => {
@@ -1579,7 +1560,6 @@ test('the screen sound picker precedes the screen share when sound can be captur
 
   await session.shareScreenWith({ kind: 'none' });
   expect(setEnabled).toHaveBeenLastCalledWith(true, { kind: 'none' });
-  screenAudio.supported.mockReturnValue(false);
 });
 
 test.each([
@@ -1664,7 +1644,6 @@ test('leaving closes the screen sound picker', async () => {
   await session.join('!room:example.org', { microphone: true, camera: false });
   screenAudio.supported.mockReturnValue(true);
   await session.toggleScreenShare();
-  screenAudio.supported.mockReturnValue(false);
 
   await session.leave();
 

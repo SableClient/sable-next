@@ -189,20 +189,20 @@ test('the header shows whether the room is end-to-end encrypted', () => {
 });
 
 test('the header claims nothing while encryption is unknown', () => {
-  const { container } = mountHeader({ isVoice: false, callParticipants: [], encrypted: null });
+  mountHeader({ isVoice: false, callParticipants: [], encrypted: null });
 
-  expect(container.querySelector('.encryption-state')).not.toBeInTheDocument();
+  expect(screen.queryByRole('img', { name: /end-to-end encrypted/ })).not.toBeInTheDocument();
 });
 
 test('the header does not flag a public room as unencrypted', () => {
-  const { container } = mountHeader({
+  mountHeader({
     isVoice: false,
     callParticipants: [],
     encrypted: false,
     publicRoom: true,
   });
 
-  expect(container.querySelector('.encryption-state')).not.toBeInTheDocument();
+  expect(screen.queryByRole('img', { name: /end-to-end encrypted/ })).not.toBeInTheDocument();
 });
 
 test('updates DM presence beside the title on mobile', async () => {

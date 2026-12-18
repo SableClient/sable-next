@@ -50,20 +50,7 @@ test('a formatting button names itself on hover', async () => {
 });
 
 test('a formatting button still formats with its tooltip attached', async () => {
-  const onFormat = vi.fn();
-  render(
-    ComposerFormatting,
-    {
-      active: [],
-      source: false,
-      markdown: false,
-      colors: { fg: null, bg: null },
-      onFormat,
-      onColor: vi.fn(),
-      onToggleSource: vi.fn(),
-    },
-    { wrapper: TooltipProvider }
-  );
+  const { onFormat } = renderBar();
 
   await fireEvent.click(screen.getByRole('button', { name: 'composer.italic' }));
 

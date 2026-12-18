@@ -1,7 +1,11 @@
-import { expect, test } from 'vitest';
+import { afterEach, expect, test } from 'vitest';
 
 import { expectNoA11yViolations, a11yViolations } from './a11y.js';
 import { expectSingleTabStop, tabStops } from './keyboard.js';
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
 
 function mount(html: string): HTMLElement {
   const root = document.createElement('div');

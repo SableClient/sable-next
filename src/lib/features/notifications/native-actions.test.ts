@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 vi.mock('@tauri-apps/api/core', () => ({
   isTauri: () => false,
@@ -16,6 +16,10 @@ import {
   NativeNotificationOpener,
   performNotificationAction,
 } from './native-actions';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 type Replier = Parameters<typeof performNotificationAction>[0];
 

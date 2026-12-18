@@ -331,17 +331,14 @@ test('mobile: account options do not select the account', async () => {
 test('mobile: switching shows progress and a failed switch can be retried', async () => {
   await page.viewport(412, 915);
   const { screen } = await mount(profileWith({}));
-  let failing = true;
+  let settle: { resolve: () => void; reject: (error: Error) => void } = {
+    resolve: () => {},
+    reject: () => {},
+  };
   const switchAccount = vi.fn(
     () =>
       new Promise<void>((resolve, reject) => {
-        setTimeout(
-          () => {
-            if (failing) reject(new Error('no'));
-            else resolve();
-          },
-          failing ? 300 : 0
-        );
+        settle = { resolve, reject };
       })
   );
   Object.assign(core, { switchAccount });
@@ -355,8 +352,8 @@ test('mobile: switching shows progress and a failed switch can be retried', asyn
   await expect.element(account).toHaveAttribute('aria-busy', 'true');
   await expect.element(account.getByText('Switching…', { exact: true })).toBeVisible();
   await expect.element(account).toBeDisabled();
+  settle.reject(new Error('no'));
   await expect
-
     .poll(() => document.querySelector('.account-list [role="alert"]')?.textContent.trim())
     .toBe('Could not switch accounts. Try again.');
   await expect.element(account).toBeEnabled();
@@ -365,9 +362,9 @@ test('mobile: switching shows progress and a failed switch can be retried', asyn
     .element(screen.getByRole('button', { pressed: true }))
     .toHaveAccessibleName('Active account: Alice, @alice:example.test');
 
-  failing = false;
   await userEvent.click(account);
   await expect.poll(() => switchAccount.mock.calls.length).toBe(2);
+  settle.resolve();
   await expect.poll(() => goto.mock.calls.length).toBeGreaterThan(0);
 });
 
