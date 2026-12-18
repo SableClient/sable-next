@@ -248,11 +248,12 @@ export class Conversation {
 
     if (pending?.kind === 'edit') {
       const edited = this.#editTarget(pending.eventId, pending.timelineItemId);
+      const forumTitle = this.forumTitle;
       const unchanged =
         body === pending.body &&
         (formatted === null || formatted === pending.html) &&
         (pending.persona ?? null) === (edited?.per_message_profile ?? null) &&
-        this.forumTitle === (edited?.forum_title ?? '');
+        forumTitle === (edited?.forum_title ?? '');
       if (unchanged) {
         this.context = null;
         return;
@@ -273,7 +274,7 @@ export class Conversation {
             media_caption: pending.mediaCaption,
             thread_root: this.#threadRoot,
             persona: pending.persona ?? null,
-            forum_title: this.forumTitle,
+            forum_title: forumTitle,
           }
         );
         this.forumTitle = '';
