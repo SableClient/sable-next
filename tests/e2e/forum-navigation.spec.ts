@@ -1,11 +1,15 @@
 import en from '../../src/locales/en.json' with { type: 'json' };
 import type { MatrixAdmin } from './fixtures/matrix';
 import { expect, test } from './fixtures/test';
-import { chooseThreadPresentation, threadRegion, threadRelation } from './fixtures/threads';
+import {
+  chooseThreadPresentation,
+  FORUM_ROOM_TYPE,
+  FORUM_TITLE,
+  threadRegion,
+  threadRelation,
+} from './fixtures/threads';
 import { COLD_BOOT_TIMEOUT } from './pages/AppShell';
 
-const FORUM_ROOM_TYPE = 'pl.chrome.forum';
-const FORUM_TITLE = 'moe.sable.forum.title';
 const REPLIES = 60;
 
 test.use({ viewport: { width: 1280, height: 900 } });

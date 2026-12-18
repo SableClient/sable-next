@@ -3,6 +3,9 @@ import type { Page } from '@playwright/test';
 import en from '../../../src/locales/en.json' with { type: 'json' };
 import { expect } from './test';
 
+export const FORUM_ROOM_TYPE = 'pl.chrome.forum';
+export const FORUM_TITLE = 'moe.sable.forum.title';
+
 export function threadRelation(rootId: string) {
   return {
     'm.relates_to': {

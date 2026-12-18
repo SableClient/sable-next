@@ -3,16 +3,16 @@ import type { Page } from '@playwright/test';
 import en from '../../src/locales/en.json' with { type: 'json' };
 import type { MatrixAdmin } from './fixtures/matrix';
 import { expect, test } from './fixtures/test';
-import { chooseThreadPresentation, threadRegion, threadRelation } from './fixtures/threads';
-
-const FORUM_ROOM_TYPE = 'pl.chrome.forum';
-const FORUM_TITLE = 'moe.sable.forum.title';
+import {
+  chooseThreadPresentation,
+  FORUM_ROOM_TYPE,
+  FORUM_TITLE,
+  threadRegion,
+  threadRelation,
+} from './fixtures/threads';
+import { roomPath } from './pages/AppShell';
 
 test.use({ viewport: { width: 1400, height: 900 } });
-
-function roomPath(roomId: string): string {
-  return `/rooms/${encodeURIComponent(roomId)}`;
-}
 
 const presentations = [
   ['timeline', en.settings.threadPresentationTimeline],
@@ -112,18 +112,21 @@ for (const surface of ['room', 'forum'] as const) {
     if (surface === 'room') await page.locator('.room-view .members-button').click();
     await editor.fill('Unsent parent draft');
 
-    const opener = parent
-      .locator(surface === 'forum' ? '.forum-thread-open' : '.thread-summary')
-      .last();
+    // Named after the thread, so it stays the same button while the list re-renders around it.
+    const opener = parent.getByRole('button', {
+      name: surface === 'forum' ? /\bDiscussion 0\b/ : /\bA reply to 39\b/,
+    });
     if (surface === 'room') {
       await timeline.scrollToBottomAndNotify();
       await expect.poll(() => timeline.distanceFromBottom()).toBeLessThanOrEqual(1);
+    } else {
+      // Older posts load as the list end scrolls into view, until the list reaches its start.
+      await expect(async () => {
+        await parent.locator('.forum-thread-open').last().scrollIntoViewIfNeeded();
+        await expect(parent.locator('.forum-thread-list-more')).toHaveCount(0, { timeout: 1_000 });
+      }).toPass();
     }
     await opener.scrollIntoViewIfNeeded();
-    if (surface === 'forum') {
-      await expect(parent.locator('.forum-thread-list-more')).toHaveCount(0);
-      await opener.scrollIntoViewIfNeeded();
-    }
     await expect(opener).toBeVisible();
     await opener.focus();
     const positionBefore = await opener.evaluate((node) => node.getBoundingClientRect().top);

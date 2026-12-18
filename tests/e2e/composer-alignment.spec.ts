@@ -1,14 +1,9 @@
-import { expect, test, SIGNED_OUT } from './fixtures/test';
+import { expect, test } from './fixtures/test';
 
-test.use({ storageState: SIGNED_OUT, viewport: { width: 1280, height: 800 } });
+test.use({ viewport: { width: 1280, height: 800 } });
 
-test('the composer controls fit beside the sidebar footer', async ({
-  page,
-  app,
-  installRoomCore,
-}) => {
-  await installRoomCore('ready');
-  await app.openRoom('!room:example.test');
+test('the composer controls fit beside the sidebar footer', async ({ page, app, scratchRoom }) => {
+  await app.openRoom(scratchRoom.roomId);
 
   const composer = await page.locator('.composer-after').first().boundingBox();
   const tools = await page.getByRole('navigation', { name: 'Quick tools' }).boundingBox();

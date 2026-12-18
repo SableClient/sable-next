@@ -1,16 +1,15 @@
 import en from '../../src/locales/en.json' with { type: 'json' };
-import { expect, test, SIGNED_OUT } from './fixtures/test';
-import { timelineItem } from './fixtures/timeline-items';
+import { threadRelation } from './fixtures/threads';
+import { expect, test } from './fixtures/test';
 
-test.use({ storageState: SIGNED_OUT, viewport: { width: 1400, height: 900 } });
+test.use({ viewport: { width: 1400, height: 900 } });
 
 test('a side panel opens beside the timeline and leaves the room header in place', async ({
   app,
   page,
-  installRoomCore,
+  scratchRoom,
 }) => {
-  await installRoomCore('ready');
-  await app.openRoom('!room:example.test');
+  await app.openRoom(scratchRoom.roomId);
   const threads = page
     .getByRole('toolbar', { name: en.room.actionsLabel })
     .getByRole('button', { name: en.timeline.threadsOpen });
@@ -32,31 +31,17 @@ test('a side panel opens beside the timeline and leaves the room header in place
 test('a thread side panel keeps its width beside the timeline', async ({
   app,
   page,
-  core,
-  installRoomCore,
+  admin,
+  scratchRoom,
 }) => {
   await page.addInitScript(() => {
     localStorage.setItem('sable-preferences', JSON.stringify({ threadPresentation: 'panel' }));
   });
-  await installRoomCore('ready');
-  await app.openRoom('!room:example.test');
-  const subscription = await core.subscription();
-  await core.emitTimelineDiff(subscription, [
-    {
-      op: 'reset',
-      values: [
-        {
-          ...timelineItem('thread-root', 'Root message'),
-          thread_summary: {
-            num_replies: 3,
-            latest_body: 'a reply',
-            latest_sender: '@bob:example.test',
-            latest_emotes: [],
-          },
-        },
-      ],
-    },
-  ]);
+  const rootId = await admin.sendMessage(scratchRoom.roomId, 'Root message');
+  for (const reply of ['a reply', 'another reply', 'a last reply']) {
+    await admin.sendMessage(scratchRoom.roomId, reply, threadRelation(rootId));
+  }
+  await app.openRoom(scratchRoom.roomId);
 
   await page.locator('.thread-summary').first().click();
   const panel = page.getByRole('region', { name: en.timeline.thread, exact: true });

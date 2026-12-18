@@ -3,9 +3,7 @@ import type { Page } from '@playwright/test';
 import en from '../../src/locales/en.json' with { type: 'json' };
 import type { MatrixAdmin } from './fixtures/matrix';
 import { expect, test } from './fixtures/test';
-
-const FORUM_ROOM_TYPE = 'pl.chrome.forum';
-const FORUM_TITLE = 'moe.sable.forum.title';
+import { FORUM_ROOM_TYPE, FORUM_TITLE } from './fixtures/threads';
 
 test.use({ viewport: { width: 1280, height: 900 } });
 

@@ -1,8 +1,5 @@
-import { expect, test, SIGNED_OUT } from './fixtures/test';
-import { timelineItem } from './fixtures/timeline-items';
+import { expect, test } from './fixtures/test';
 import { quietFor, NEGATIVE_SETTLE_MS } from './fixtures/settle';
-
-test.use({ storageState: SIGNED_OUT });
 
 test.describe('touch', () => {
   test.use({ hasTouch: true, viewport: { width: 412, height: 915 } });
@@ -11,17 +8,13 @@ test.describe('touch', () => {
     app,
     page,
     timeline,
-    core,
-    installRoomCore,
+    admin,
+    scratchRoom,
   }) => {
-    await installRoomCore('ready');
-    await app.openRoom('!room:example.test');
-    const subscription = await core.subscription();
-    await core.emitTimelineDiff(subscription, [
-      { op: 'reset', values: [timelineItem('react-1', 'Press me')] },
-    ]);
+    const eventId = await admin.sendMessage(scratchRoom.roomId, 'Press me');
+    await app.openRoom(scratchRoom.roomId);
 
-    const row = timeline.itemById('react-1').locator('article.message');
+    const row = timeline.itemByEventId(eventId).locator('article.message');
     await expect(row).toBeVisible();
     const box = await row.boundingBox();
     if (!box) throw new Error('the message row has no box');

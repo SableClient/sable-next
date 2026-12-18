@@ -1,9 +1,9 @@
 import type { Page } from '@playwright/test';
 
-import { expect, test } from './fixtures/test';
-import { timelineItem } from './fixtures/timeline-items';
+import { expect, GUEST_DISPLAY_NAME, test, SIGNED_OUT } from './fixtures/test';
+import { threadRelation } from './fixtures/threads';
 
-test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
+test.use({ storageState: SIGNED_OUT, serviceWorkers: 'block' });
 
 const css = `/* @sable-theme */
 body.sable-remote-theme {
@@ -57,28 +57,22 @@ for (const theme of ['light', 'dark'] as const) {
   test(`imported variables reach shared primitives on the ${theme} theme`, async ({
     page,
     app,
-    core,
-    installRoomCore,
+    freshLogin,
+    guest,
   }) => {
-    await installRoomCore('ready');
     await installTheme(page, theme);
-    // A role colour outranks the theme's name colours, so Alice must have none.
-    await page.addInitScript(() => {
-      window.__e2eMembers = [
-        {
-          user_id: '@alice:example.test',
-          display_name: 'Alice',
-          real_name: 'Alice',
-          real_avatar_url: null,
-          avatar_url: null,
-          power_level: 0,
-          membership: 'join',
-          member_ts: null,
-          kicked: false,
-          service: false,
-        },
-      ];
+    const admin = await freshLogin();
+    const roomId = await admin.createRoom({
+      name: `Theme ${String(Date.now())}`,
+      invite: [guest.userId],
     });
+    await guest.join(roomId);
+    // A role colour outranks the theme's name colours, so the sender must have none.
+    const rootId = await guest.sendMessage(roomId, 'Theme link code', {
+      format: 'org.matrix.custom.html',
+      formatted_body: '<a href="https://example.org">Theme link</a> <code>code</code>',
+    });
+    await guest.sendMessage(roomId, 'a reply', threadRelation(rootId));
     await page.goto('/settings/appearance');
     await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(16, 16, 32)');
     expect(
@@ -128,31 +122,14 @@ for (const theme of ['light', 'dark'] as const) {
     await expect
       .soft(page.locator('.menu-surface'))
       .toHaveCSS('box-shadow', 'rgb(18, 52, 86) 0px 1px 12px -3px');
-    await app.openRoom('!room:example.test');
+    await app.openRoom(roomId);
     await expect.soft(page.locator('.room-view')).toHaveCSS('color', 'rgb(238, 238, 238)');
     await expect.soft(app.composer).toHaveCSS('color', 'rgb(255, 255, 255)');
-    await core.emitTimelineDiff(await core.subscription(), [
-      {
-        op: 'push_back',
-        value: {
-          ...timelineItem(
-            'theme-link',
-            '<a href="https://example.org">Theme link</a> <code>code</code>'
-          ),
-          thread_summary: {
-            num_replies: 3,
-            latest_body: 'a reply',
-            latest_sender: '@bob:example.test',
-            latest_emotes: [],
-          },
-        },
-      },
-    ]);
     await expect
       .soft(page.getByRole('link', { name: 'Theme link', exact: true }))
       .toHaveCSS('color', 'rgb(254, 220, 186)');
     await expect
-      .soft(page.locator('.sender-identity-name', { hasText: 'Alice' }).first())
+      .soft(page.locator('.sender-identity-name', { hasText: GUEST_DISPLAY_NAME }).first())
       .toHaveCSS('color', 'rgb(170, 187, 204)');
     await expect
       .soft(page.locator('.formatted-body code').first())
@@ -179,10 +156,10 @@ for (const theme of ['light', 'dark'] as const) {
       'color',
       'rgb(171, 205, 239)'
     );
-    await expect(page.locator('.sender-identity-name', { hasText: 'Alice' }).first()).toHaveCSS(
-      'color',
-      'rgb(171, 205, 239)'
-    );
+    // The fallback is one of five palette colours picked from the sender's id.
+    await expect(
+      page.locator('.sender-identity-name', { hasText: GUEST_DISPLAY_NAME }).first()
+    ).not.toHaveCSS('color', 'rgb(170, 187, 204)');
     await page.getByRole('button', { name: 'More options' }).click();
     await page.getByRole('menuitem', { name: 'Jump to time' }).click();
     await expect
@@ -204,11 +181,11 @@ for (const theme of ['light', 'dark'] as const) {
 for (const theme of ['light', 'dark'] as const) {
   test(`mobile: imported variables reach settings and profiles on the ${theme} theme`, async ({
     page,
-    installRoomCore,
+    freshLogin,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await installRoomCore('ready');
     await installTheme(page, theme);
+    await freshLogin();
     await page.goto('/settings');
     const search = page.getByRole('searchbox', { name: 'Search settings', exact: true });
     await expect(search).toHaveCSS('background-color', 'rgb(32, 48, 64)');

@@ -4,6 +4,10 @@ import en from '../../../src/locales/en.json' with { type: 'json' };
 
 export const COLD_BOOT_TIMEOUT = 45_000;
 
+export function roomPath(roomId: string): string {
+  return `/rooms/${encodeURIComponent(roomId)}`;
+}
+
 export class AppShell {
   readonly primaryNavigation: Locator;
   readonly quickTools: Locator;
@@ -85,7 +89,7 @@ export class AppShell {
   }
 
   async openRoom(roomId: string, { settled = true } = {}): Promise<void> {
-    await this.page.goto(`/rooms/${encodeURIComponent(roomId)}`);
+    await this.page.goto(roomPath(roomId));
     if (settled) await this.awaitTimelineSettled();
   }
 

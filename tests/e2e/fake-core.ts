@@ -69,7 +69,6 @@ declare global {
     __e2eUnhandled: string[];
     __e2eProfileSaveError?: boolean;
     __e2eSendError?: string;
-    __e2eFetchMedia?: (source: string, width: number, height: number) => Promise<Uint8Array>;
     __e2eMembers?: MemberView[];
     __e2eMentionEventIds?: string[];
     __e2eRelationEvents?: unknown[];
@@ -2233,7 +2232,7 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
           window.setTimeout(
             () => {
               void Promise.resolve(window.__e2eMediaReady)
-                .then(() => window.__e2eFetchMedia?.(source, width, height) ?? servedPng(source))
+                .then(() => servedPng(source))
                 .then((bytes) => {
                   this.onmessage?.({ data: { id: request.id, bytes } } as MessageEvent);
                 });

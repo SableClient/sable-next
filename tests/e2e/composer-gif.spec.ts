@@ -1,4 +1,4 @@
-import { expect, test, SIGNED_OUT } from './fixtures/test';
+import { expect, test } from './fixtures/test';
 import en from '../../src/locales/en.json' with { type: 'json' };
 
 test('slash gif opens the picker', async ({ page, app, scratchRoom }) => {
@@ -15,7 +15,6 @@ test('slash gif opens the picker', async ({ page, app, scratchRoom }) => {
 
 test.describe('mobile picker', () => {
   test.use({
-    storageState: SIGNED_OUT,
     hasTouch: true,
     isMobile: true,
     viewport: { width: 390, height: 508 },
@@ -29,7 +28,7 @@ test.describe('mobile picker', () => {
     test(`${tab} picker opens while the Android keyboard closes`, async ({
       page,
       app,
-      installRoomCore,
+      scratchRoom,
       browserName,
     }) => {
       test.skip(browserName !== 'chromium');
@@ -44,8 +43,7 @@ test.describe('mobile picker', () => {
       await page.route(/tenor|gifs\.sable\.moe|giphy|klipy|embeds\.example\.test/, (route) =>
         route.fulfill({ json: { results: [], data: [] } })
       );
-      await installRoomCore('ready');
-      await app.openRoom('!room:example.test');
+      await app.openRoom(scratchRoom.roomId);
       await page.evaluate(() => {
         document.documentElement.dataset.tauriOs = 'android';
       });

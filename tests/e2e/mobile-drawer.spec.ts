@@ -1,9 +1,8 @@
 import type { Page } from '@playwright/test';
 
-import { expect, test, SIGNED_OUT } from './fixtures/test';
+import { expect, test } from './fixtures/test';
 
 test.use({
-  storageState: SIGNED_OUT,
   hasTouch: true,
   viewport: { width: 412, height: 915 },
   contextOptions: { reducedMotion: 'no-preference' },
@@ -45,11 +44,10 @@ async function swipe(page: Page, fromX: number, toX: number) {
 test('mobile: the room back arrow slides the list over the room, and a swipe returns to it', async ({
   app,
   page,
-  installRoomCore,
+  scratchRoom,
   browserName,
 }) => {
-  await installRoomCore('ready');
-  await app.openRoom('!room:example.test');
+  await app.openRoom(scratchRoom.roomId);
   const roomUrl = page.url();
   const historyLength = await page.evaluate(() => history.length);
   const drawer = page.locator('#drawer-toggle');

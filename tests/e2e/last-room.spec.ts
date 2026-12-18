@@ -4,11 +4,7 @@ import { registerUser } from './fixtures/continuwuity';
 import { LOGIN_PASSWORD } from './fixtures/loginAccount';
 import { MatrixAdmin } from './fixtures/matrix';
 import { expect, test, SIGNED_OUT } from './fixtures/test';
-import { AppShell, COLD_BOOT_TIMEOUT } from './pages/AppShell';
-
-function roomPath(roomId: string): string {
-  return `/rooms/${encodeURIComponent(roomId)}`;
-}
+import { AppShell, COLD_BOOT_TIMEOUT, roomPath } from './pages/AppShell';
 
 async function createRoom(
   admin: MatrixAdmin,

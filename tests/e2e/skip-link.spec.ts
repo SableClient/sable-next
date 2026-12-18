@@ -1,6 +1,4 @@
-import { expect, test, SIGNED_OUT } from './fixtures/test';
-
-test.use({ storageState: SIGNED_OUT });
+import { expect, test } from './fixtures/test';
 
 const OFFSETS = [
   { name: 'no inset', top: '0px', decorations: null },
@@ -9,13 +7,8 @@ const OFFSETS = [
 ];
 
 for (const offset of OFFSETS) {
-  test(`the skip link stays hidden under ${offset.name}`, async ({
-    page,
-    app,
-    installRoomCore,
-  }) => {
-    await installRoomCore('ready');
-    await app.openRoom('!room:example.test');
+  test(`the skip link stays hidden under ${offset.name}`, async ({ page, app, scratchRoom }) => {
+    await app.openRoom(scratchRoom.roomId);
     await page.evaluate((decorations) => {
       if (decorations !== null) document.documentElement.dataset.clientDecorations = decorations;
     }, offset.decorations);
