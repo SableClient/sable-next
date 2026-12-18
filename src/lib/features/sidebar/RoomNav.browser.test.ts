@@ -114,6 +114,14 @@ test('collapsed room rows keep their unread badges inside the row', async () => 
   await expectNoA11yViolations(document.body, { disableRules: ICONS_HIDDEN_BY_LAYOUT });
 });
 
+test('an empty room list has no accessibility violations', async () => {
+  roomsFixture.rooms = [];
+  await mountNav();
+
+  await expect.poll(() => document.querySelector('.empty-rooms')).not.toBeNull();
+  await expectNoA11yViolations(document.body, { disableRules: ICONS_HIDDEN_BY_LAYOUT });
+});
+
 test('hovering a collapsed room keeps its avatar inside the row', async () => {
   roomsFixture.rooms = [room({ room_id: '!a:example.org', name: 'General' })];
   await mountNav({ collapsed: true, width: 50 });

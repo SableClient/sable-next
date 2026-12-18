@@ -12,7 +12,8 @@
   import { RoomPins, provideRoomPins } from './room-pins.svelte.js';
   import { mediaViewerState } from '#lib/ui/media/media-viewer-state.svelte.js';
 
-  let { menu }: { menu: ComponentProps<typeof RoomPinMenu> } = $props();
+  let { menu, inHeader = false }: { menu: ComponentProps<typeof RoomPinMenu>; inHeader?: boolean } =
+    $props();
   let open = $state(false);
   const menuProps = $derived(menu);
   const core = useCoreClient();
@@ -25,7 +26,11 @@
 </script>
 
 <TooltipProvider>
-  <RoomPinMenu {...menuProps} bind:open />
+  {#if inHeader}
+    <div class="room-header"><RoomPinMenu {...menuProps} bind:open /></div>
+  {:else}
+    <RoomPinMenu {...menuProps} bind:open />
+  {/if}
   <span data-testid="pins-unread">{pins.unread}</span>
   {#if mediaViewerState.eventId}
     <MediaViewer />

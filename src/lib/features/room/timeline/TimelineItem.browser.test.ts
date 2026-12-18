@@ -182,6 +182,7 @@ for (const scheme of ['light', 'dark'] as const) {
 
 test('a message that fills its line without wrapping keeps a one-line row on mobile', async () => {
   await page.viewport(390, 844);
+  document.body.style.width = '390px';
   const measure = async (text: string) => {
     const item = message('fill-line', '@alice:example.test', 'Alice');
     if (item.content.kind !== 'message') throw new Error('expected a message');
@@ -196,15 +197,6 @@ test('a message that fills its line without wrapping keeps a one-line row on mob
     range.selectNodeContents(body);
     const lines = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
     const height = Math.round(row.getBoundingClientRect().height);
-    console.log(
-      'DBG',
-      text.length,
-      lines,
-      height,
-      document.querySelectorAll('.receipt-slot').length,
-      getComputedStyle(row).getPropertyValue('--receipt-reserve'),
-      row.innerHTML.includes('receipt-reserve')
-    );
     await screen.unmount();
     return { lines, height };
   };
@@ -793,4 +785,59 @@ test('each gesture runs the action set for it', async () => {
 
   swipeRow(row, 60, 400);
   expect(onOpenThread).toHaveBeenCalledTimes(1);
+});
+
+test('dismissing reaction details on a phone leaves no message menu open', async () => {
+  await page.viewport(390, 844);
+  const onToggleReaction = vi.fn();
+  await mountItem(
+    {
+      ...message('reaction-menu', '@alice:example.test', 'Alice'),
+      reactions: [{ key: '👍', senders: ['@alice:example.test'] }],
+    },
+    'modern',
+    { onToggleReaction }
+  );
+  const row = document.querySelector<HTMLElement>('article.message');
+  const reaction = document.querySelector<HTMLElement>('button.reaction');
+  if (!row || !reaction) throw new Error('the message row is not rendered');
+  const details = page.getByRole('dialog', { name: 'View reactions', exact: true });
+  const actions = page.getByRole('dialog', { name: 'More actions', exact: true });
+  const requireBackdrop = () => {
+    const backdrop = document.querySelector<HTMLElement>('.dialog-backdrop');
+    if (!backdrop) throw new Error('the backdrop is not rendered');
+    return backdrop;
+  };
+  const touch = (target: HTMLElement, type: string, init: PointerEventInit = {}) =>
+    target.dispatchEvent(
+      new PointerEvent(type, { bubbles: true, pointerType: 'touch', isPrimary: true, ...init })
+    );
+
+  touch(reaction, 'pointerdown');
+  await expect.element(details).toBeVisible();
+  reaction.dispatchEvent(
+    new PointerEvent('contextmenu', { bubbles: true, cancelable: true, pointerType: 'touch' })
+  );
+  touch(reaction, 'pointerup');
+  await expect.element(actions).not.toBeInTheDocument();
+
+  await userEvent.click(page.elementLocator(requireBackdrop()), {
+    position: { x: 195, y: 100 },
+  });
+  await expect.element(details).not.toBeInTheDocument();
+  await expect.element(actions).not.toBeInTheDocument();
+  expect(document.querySelector('.message-menu')).toBeNull();
+  expect(onToggleReaction).not.toHaveBeenCalled();
+
+  touch(reaction, 'pointerdown');
+  touch(reaction, 'pointerup');
+  await vi.waitFor(() => {
+    reaction.click();
+    expect(onToggleReaction).toHaveBeenCalledTimes(1);
+  });
+
+  touch(row, 'pointerdown');
+  await expect.element(actions).toBeVisible();
+  touch(row, 'pointerup');
+  await expect.element(details).not.toBeInTheDocument();
 });

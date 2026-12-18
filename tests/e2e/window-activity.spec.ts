@@ -1,161 +1,143 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
-import { installFakeCore } from './fake-core';
-import { timelineItem } from './fixtures/timeline-items';
-import { FakeCoreDriver } from './pages/FakeCoreDriver';
-import { RoomTimeline } from './pages/RoomTimeline';
-import { quietFor, RECEIPT_COALESCE_MS } from './fixtures/settle';
+import type { MatrixAdmin } from './fixtures/matrix';
+import { expect, SIGNED_OUT, test } from './fixtures/test';
 
-declare global {
-  interface Window {
-    __e2eWindowFocused: boolean;
-  }
+test.use({ storageState: SIGNED_OUT });
+
+async function notificationCount(account: MatrixAdmin, roomId: string): Promise<number> {
+  const filter = JSON.stringify({
+    room: { rooms: [roomId], timeline: { limit: 0 }, state: { types: [] } },
+    presence: { types: [] },
+    account_data: { types: [] },
+  });
+  const sync = await account.request<{
+    rooms?: {
+      join?: Record<string, { unread_notifications?: { notification_count?: number } }>;
+    };
+  }>('GET', `client/v3/sync?timeout=0&set_presence=offline&filter=${encodeURIComponent(filter)}`);
+  return sync.rooms?.join?.[roomId]?.unread_notifications?.notification_count ?? 0;
 }
 
-test.use({ storageState: { cookies: [], origins: [] } });
+async function presenceOf(
+  account: MatrixAdmin
+): Promise<{ presence: string; status_msg?: string }> {
+  return account.request('GET', `client/v3/presence/${encodeURIComponent(account.userId)}/status`);
+}
 
-function lastCall(page: Page, method: string): Promise<unknown> {
-  return page.evaluate(
-    (method) => window.__e2eCalls.filter((call) => call.method === method).at(-1)?.params,
-    method
-  );
+async function background(page: Page, kind: 'blur' | 'hidden'): Promise<void> {
+  await page.evaluate((kind) => {
+    if (kind === 'blur') {
+      window.dispatchEvent(new CustomEvent('test-window-focus', { detail: false }));
+      window.dispatchEvent(new Event('blur'));
+    } else {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+  }, kind);
+}
+
+async function foreground(page: Page, kind: 'blur' | 'hidden'): Promise<void> {
+  await page.evaluate((kind) => {
+    if (kind === 'blur') {
+      window.dispatchEvent(new CustomEvent('test-window-focus', { detail: true }));
+      window.dispatchEvent(new Event('focus'));
+    } else {
+      Reflect.deleteProperty(document, 'visibilityState');
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+  }, kind);
 }
 
 test.beforeEach(async ({ page }) => {
-  await installFakeCore(page, 'ready');
+  test.setTimeout(120_000);
   await page.addInitScript(() => {
-    window.__e2eWindowFocused = true;
-    document.hasFocus = () => window.__e2eWindowFocused;
+    let focused = true;
+    document.hasFocus = () => focused;
+    window.addEventListener('test-window-focus', (event) => {
+      focused = (event as CustomEvent<boolean>).detail;
+    });
   });
 });
 
-test('background messages stay unread until focus returns', async ({ page }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  const timeline = new RoomTimeline(page);
-  const core = new FakeCoreDriver(page);
-  await page.goto(`/rooms/${encodeURIComponent('!room:example.test')}`);
+async function openActiveRoom(
+  page: Page,
+  app: import('./pages/AppShell').AppShell,
+  timeline: import('./pages/RoomTimeline').RoomTimeline,
+  account: MatrixAdmin,
+  guest: MatrixAdmin
+): Promise<string> {
+  const roomId = await account.createRoom({
+    name: `Activity ${String(Date.now())}`,
+    invite: [guest.userId],
+  });
+  await guest.join(roomId);
+  await guest.sendMessage(roomId, 'Room opened');
+  await app.openRoom(roomId);
   await timeline.expectRevealed({ timeout: 30_000 });
-  await expect(timeline.message('General message 19')).toBeInViewport();
-  await expect
-    .poll(() => page.evaluate(() => window.__e2eCommands))
-    .toContain('timeline.mark_read');
+  await expect(timeline.message('Room opened')).toBeInViewport();
+  await expect.poll(() => notificationCount(account, roomId)).toBe(0);
+  return roomId;
+}
 
-  await page.evaluate(() => {
-    window.__e2eWindowFocused = false;
-    window.dispatchEvent(new Event('blur'));
-  });
-  await expect.poll(() => lastCall(page, 'session.set_read_room')).toEqual({ room_id: null });
-  await expect
-    .poll(() => lastCall(page, 'account.set_presence'))
-    .toEqual({ presence: 'unavailable', status_message: null });
+test('background messages stay unread until focus returns', async ({
+  page,
+  app,
+  timeline,
+  guest,
+  freshLogin,
+}) => {
+  const account = await freshLogin();
+  const roomId = await openActiveRoom(page, app, timeline, account, guest);
+  await expect.poll(async () => (await presenceOf(account)).presence).toBe('online');
 
-  // Wait for receipts queued before blur.
-  await quietFor(page, RECEIPT_COALESCE_MS);
-  const receipts = await page.evaluate(
-    () => window.__e2eCommands.filter((type) => type === 'timeline.mark_read').length
-  );
-  await core.emitTimelineDiff(await core.subscription(), [
-    { op: 'push_back', value: timelineItem('background-message', 'Arrived in the background') },
-  ]);
+  await background(page, 'blur');
+  await expect.poll(async () => (await presenceOf(account)).presence).toBe('unavailable');
+
+  await guest.sendMessage(roomId, 'Arrived in the background');
   await expect(timeline.message('Arrived in the background')).toBeInViewport();
-  await quietFor(page, RECEIPT_COALESCE_MS);
   expect(await page.evaluate(() => document.visibilityState)).toBe('visible');
-  expect(
-    await page.evaluate(
-      () => window.__e2eCommands.filter((type) => type === 'timeline.mark_read').length
-    )
-  ).toBe(receipts);
+  await expect.poll(() => notificationCount(account, roomId)).toBe(1);
 
-  await page.evaluate(() => {
-    window.__e2eWindowFocused = true;
-    window.dispatchEvent(new Event('focus'));
-  });
-  await expect
-    .poll(() => lastCall(page, 'session.set_read_room'))
-    .toEqual({ room_id: '!room:example.test' });
-  await expect
-    .poll(() => lastCall(page, 'account.set_presence'))
-    .toEqual({ presence: 'online', status_message: null });
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () => window.__e2eCommands.filter((type) => type === 'timeline.mark_read').length
-      )
-    )
-    .toBeGreaterThan(receipts);
-  expect(errors).toEqual([]);
+  await foreground(page, 'blur');
+  await expect.poll(() => notificationCount(account, roomId)).toBe(0);
+  await expect.poll(async () => (await presenceOf(account)).presence).toBe('online');
 });
 
-for (const background of ['blur', 'hidden'] as const) {
-  test(`keeps a jump to missed messages after ${background}`, async ({ page }) => {
-    const timeline = new RoomTimeline(page);
-    const core = new FakeCoreDriver(page);
-    await page.goto(`/rooms/${encodeURIComponent('!room:example.test')}`);
-    await timeline.expectRevealed({ timeout: 30_000 });
-    await expect(timeline.message('General message 19')).toBeInViewport();
-    await expect
-      .poll(() => page.evaluate(() => window.__e2eCommands))
-      .toContain('timeline.mark_read');
+for (const kind of ['blur', 'hidden'] as const) {
+  test(`keeps a jump to missed messages after ${kind}`, async ({
+    page,
+    app,
+    timeline,
+    guest,
+    freshLogin,
+  }) => {
+    const account = await freshLogin();
+    const roomId = await openActiveRoom(page, app, timeline, account, guest);
 
-    await page.evaluate((background) => {
-      if (background === 'blur') {
-        window.__e2eWindowFocused = false;
-        window.dispatchEvent(new Event('blur'));
-      } else {
-        Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
-        document.dispatchEvent(new Event('visibilitychange'));
-      }
-    }, background);
-    await quietFor(page, RECEIPT_COALESCE_MS);
-    const receipts = await page.evaluate(
-      () => window.__e2eCommands.filter((type) => type === 'timeline.mark_read').length
-    );
-    await core.emitTimelineDiff(await core.subscription(), [
-      { op: 'push_back', value: timelineItem('missed-0', 'Missed message 0') },
-    ]);
+    await background(page, kind);
+    await guest.sendMessage(roomId, 'Missed message 0');
     await expect(timeline.message('Missed message 0')).toBeInViewport();
-    await core.emitTimelineDiff(
-      await core.subscription(),
-      Array.from({ length: 29 }, (_, index) => ({
-        op: 'push_back' as const,
-        value: timelineItem(`missed-${index + 1}`, `Missed message ${index + 1}`),
-      }))
-    );
+    for (let index = 1; index < 30; index += 1) {
+      await guest.sendMessage(roomId, `Missed message ${String(index)}`);
+    }
     await expect(timeline.message('Missed message 29')).toBeInViewport();
     await expect(timeline.message('Missed message 0')).not.toBeInViewport();
     const jump = page.getByRole('button', { name: 'Jump to unread' });
     await expect(jump).toBeVisible();
     await expect(jump).toContainText('30 new messages');
+    await expect.poll(() => notificationCount(account, roomId)).toBe(30);
 
-    await page.evaluate((background) => {
-      if (background === 'blur') {
-        window.__e2eWindowFocused = true;
-        window.dispatchEvent(new Event('focus'));
-      } else {
-        Reflect.deleteProperty(document, 'visibilityState');
-        document.dispatchEvent(new Event('visibilitychange'));
-      }
-    }, background);
-    await quietFor(page, RECEIPT_COALESCE_MS);
+    await foreground(page, kind);
     await expect(jump).toBeVisible();
-    expect(
-      await page.evaluate(
-        () => window.__e2eCommands.filter((type) => type === 'timeline.mark_read').length
-      )
-    ).toBe(receipts);
+    await expect.poll(() => notificationCount(account, roomId)).toBe(30);
 
     await jump.click();
     await expect(timeline.message('Missed message 0')).toBeInViewport();
-    await expect
-      .poll(() =>
-        page.evaluate(
-          () => window.__e2eCommands.filter((type) => type === 'timeline.mark_read').length
-        )
-      )
-      .toBeGreaterThan(receipts);
+    await expect.poll(() => notificationCount(account, roomId)).toBeLessThan(30);
     await timeline.scrollToBottomAndNotify();
     await expect(page.getByRole('button', { name: 'Jump to unread' })).toHaveCount(0);
+    await expect.poll(() => notificationCount(account, roomId)).toBe(0);
   });
 }
 
@@ -169,7 +151,14 @@ for (const choice of [
   },
   { name: 'presence privacy', presence: 'online', sendPresence: false, expected: 'offline' },
 ] as const) {
-  test(`keeps ${choice.name} when window focus changes`, async ({ page }) => {
+  test(`keeps ${choice.name} when window focus changes`, async ({
+    page,
+    app,
+    timeline,
+    guest,
+    homeserverProxy,
+    proxiedLogin,
+  }) => {
     await page.addInitScript(
       (preferences) => {
         localStorage.setItem('sable-preferences', JSON.stringify(preferences));
@@ -180,26 +169,28 @@ for (const choice of [
         presenceStatusMessage: 'Back later',
       }
     );
-    await page.goto(`/rooms/${encodeURIComponent('!room:example.test')}`);
-    await new RoomTimeline(page).expectRevealed({ timeout: 30_000 });
-    await expect
-      .poll(() => lastCall(page, 'session.set_read_room'))
-      .toEqual({ room_id: '!room:example.test' });
+    const account = await proxiedLogin();
+    const roomId = await openActiveRoom(page, app, timeline, account, guest);
+    const statusMessage = choice.sendPresence ? 'Back later' : null;
+    const expectPresence = () =>
+      expect
+        .poll(async () => {
+          const { presence, status_msg: message } = await presenceOf(account);
+          return { presence, message: message ?? null };
+        })
+        .toEqual({ presence: choice.expected, message: statusMessage });
+    await expectPresence();
+    homeserverProxy.clearRequests();
 
-    for (const focused of [false, true]) {
-      await page.evaluate((next) => {
-        window.__e2eWindowFocused = next;
-        window.dispatchEvent(new Event(next ? 'focus' : 'blur'));
-      }, focused);
-      await expect
-        .poll(() => lastCall(page, 'session.set_read_room'))
-        .toEqual({ room_id: focused ? '!room:example.test' : null });
-      await expect
-        .poll(() => lastCall(page, 'account.set_presence'))
-        .toEqual({
-          presence: choice.expected,
-          status_message: choice.sendPresence ? 'Back later' : null,
-        });
-    }
+    await background(page, 'blur');
+    await guest.sendMessage(roomId, 'While away');
+    await expect.poll(() => notificationCount(account, roomId)).toBe(1);
+    await expectPresence();
+
+    // The read receipt that follows makes Continuwuity mark the account online whatever it asked for.
+    await foreground(page, 'blur');
+    await expect.poll(() => notificationCount(account, roomId)).toBe(0);
+    expect(homeserverProxy.count(/set_presence=online/)).toBe(0);
+    expect(homeserverProxy.countWithBody(/PUT [^ ]*\/presence\//, '"presence":"online"')).toBe(0);
   });
 }
