@@ -1841,10 +1841,25 @@ async fn concurrent_first_access_returns_one_live_timeline() {
 
     let owned_room_id = room_id.to_owned();
     let (first, second) = tokio::join!(
-        session.timeline(&owned_room_id),
-        session.timeline(&owned_room_id)
+        session.live_timeline(&owned_room_id, false),
+        session.live_timeline(&owned_room_id, false)
     );
     assert!(Arc::ptr_eq(&first.unwrap(), &second.unwrap()));
+}
+
+#[tokio::test]
+async fn one_off_timeline_reads_leave_the_cache_alone() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room_id = room_id!("!once:example.org");
+    server.sync_joined_room(&client, room_id).await;
+    server.mock_room_state_encryption().plain().mount().await;
+
+    let (core, _events) = crate::test_support::signed_in_core(&server, client).await;
+    let session = core.signed_in().unwrap();
+
+    session.timeline(&room_id.to_owned()).await.unwrap();
+    assert!(session.state().timelines.lock().get(room_id).is_none());
 }
 
 #[tokio::test]
