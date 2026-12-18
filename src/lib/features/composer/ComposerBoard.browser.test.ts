@@ -82,3 +82,19 @@ test('the mobile sheet closes after a pick when it is set not to stay open', asy
   expect(onPickUnicode).toHaveBeenCalledTimes(1);
   await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
 });
+
+test('shift-click picks an emoji and keeps the board open, a plain click closes it', async () => {
+  await page.viewport(1180, 820);
+  const onPickUnicode = vi.fn();
+  await render(Harness, { top: 360, open: true, onPickUnicode });
+
+  const grinning = page.getByRole('gridcell', { name: 'grinning', exact: true });
+  await grinning.click({ modifiers: ['Shift'] });
+  await grinning.click({ modifiers: ['Shift'] });
+  expect(onPickUnicode).toHaveBeenCalledTimes(2);
+  expect(document.querySelector('.board')).not.toBeNull();
+
+  await grinning.click();
+  expect(onPickUnicode).toHaveBeenCalledTimes(3);
+  await expect.poll(() => document.querySelector('.board')).toBeNull();
+});

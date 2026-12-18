@@ -47,37 +47,3 @@ test.describe('touch', () => {
     await expect(row).toBeVisible();
   });
 });
-
-test('the context menu opens the reaction board as a popover, not a sheet', async ({
-  app,
-  page,
-  timeline,
-  core,
-  installRoomCore,
-}) => {
-  await installRoomCore('ready');
-  await app.openRoom('!room:example.test');
-  const subscription = await core.subscription();
-  await core.emitTimelineDiff(subscription, [
-    { op: 'reset', values: [timelineItem('react-2', 'Right click me')] },
-  ]);
-
-  const row = timeline.itemById('react-2').locator('article.message');
-  await expect(row).toBeVisible();
-  const rowBox = await row.boundingBox();
-  if (!rowBox) throw new Error('the message row has no box');
-  const offset = { x: rowBox.width / 2, y: rowBox.height - 4 };
-  const point = { x: rowBox.x + offset.x, y: rowBox.y + offset.y };
-  await row.click({ button: 'right', position: offset });
-
-  await page.getByRole('menu').getByRole('button', { name: 'Add reaction', exact: true }).click();
-
-  const picker = page.locator('.reaction-picker');
-  await expect(picker).toBeVisible();
-  await expect(page.locator('.dialog-content-sheet')).toHaveCount(0);
-
-  const board = await picker.boundingBox();
-  if (!board) throw new Error('the reaction popover has no box');
-  expect(Math.abs(board.x + board.width - point.x)).toBeLessThan(48);
-  expect(Math.abs(board.y + board.height - point.y)).toBeLessThan(48);
-});

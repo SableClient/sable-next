@@ -25,9 +25,10 @@ vi.mock('#lib/rooms/presence.svelte.js', async () => {
 import { core } from '#lib/core/__mocks__/context.js';
 import { expectNoA11yViolations, ICONS_HIDDEN_BY_LAYOUT } from '#lib/test-support/a11y.js';
 import { setCurrentLanguage } from '#lib/language.svelte.js';
-import { setPreference } from '#lib/settings/preferences.svelte.js';
+import { preferences, setPreference } from '#lib/settings/preferences.svelte.js';
 
 import TimelineItemHarness from './TimelineItemHarness.test.svelte';
+import { TimelineEventIndex } from './timeline-event-index';
 import { withRowFields } from '#lib/features/room/timeline/row-fixtures.js';
 
 declare module 'vitest/browser' {
@@ -147,6 +148,73 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(getComputedStyle(reply).color).toBe(getComputedStyle(header).color);
   });
 }
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`a pinned message names its sender in the colour of their messages on the ${scheme} theme`, async () => {
+    await commands.emulateColorScheme(scheme);
+    const pinned = message('alice-pinned', '@alice:example.test', 'Alice');
+    await mountItem(pinned);
+    await mountItem(
+      withRowFields({
+        ...message('pin-event', '@e2e:example.test', 'E2E User'),
+        content: {
+          kind: 'state_event',
+          event_type: 'm.room.pinned_events',
+          state_key: '',
+          content: null,
+          prev_content: null,
+          change: { kind: 'pinned_events', added: [pinned.event_id ?? ''], removed: [], total: 1 },
+        },
+      }),
+      'modern',
+      { events: new TimelineEventIndex([pinned], []) }
+    );
+
+    await expect
+      .poll(() => document.querySelector('.target-preview .target-name'))
+      .toHaveClass('tinted');
+    const target = document.querySelector('.target-preview .target-name');
+    const header = document.querySelector('.sender-identity-name.tinted:not(.target-name)');
+    if (!target || !header) throw new Error('the pinned target or the header is not rendered');
+    expect(getComputedStyle(target).color).toBe(getComputedStyle(header).color);
+  });
+}
+
+test('a message that fills its line without wrapping keeps a one-line row on mobile', async () => {
+  await page.viewport(390, 844);
+  const measure = async (text: string) => {
+    const item = message('fill-line', '@alice:example.test', 'Alice');
+    if (item.content.kind !== 'message') throw new Error('expected a message');
+    item.content.body = text;
+    item.content.html = text;
+    const screen = await mountItem(item);
+    await document.fonts.ready;
+    const row = document.querySelector('.message');
+    const body = row?.querySelector('.formatted-body');
+    if (!row || !body) throw new Error('the message row is not rendered');
+    const range = document.createRange();
+    range.selectNodeContents(body);
+    const lines = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+    const height = Math.round(row.getBoundingClientRect().height);
+    console.log(
+      'DBG',
+      text.length,
+      lines,
+      height,
+      document.querySelectorAll('.receipt-slot').length,
+      getComputedStyle(row).getPropertyValue('--receipt-reserve'),
+      row.innerHTML.includes('receipt-reserve')
+    );
+    await screen.unmount();
+    return { lines, height };
+  };
+
+  const oneLine = (await measure('word')).height;
+  for (let length = 20; length <= 70; length += 1) {
+    const { lines, height } = await measure('word '.repeat(20).slice(0, length).trim());
+    if (lines === 1) expect(height, `a ${String(length)}-character message`).toBe(oneLine);
+  }
+});
 
 test('a compact connected reply keeps its connector clear of the name gutter', async () => {
   setPreference('replyPreviewStyle', 'connected');
@@ -608,4 +676,121 @@ test('right-clicking a message closes the reaction picker it left open', async (
   });
   await expect.poll(() => document.querySelector('.message-menu')).not.toBeNull();
   await expect.poll(() => document.querySelector('.reaction-picker')).toBeNull();
+});
+
+test('the context menu opens the reaction board as a popover at the pointer, not a sheet', async () => {
+  await page.viewport(900, 900);
+  document.body.style.paddingTop = '560px';
+  const screen = await mountItem(message('menu-5', '@alice:example.test', 'Alice'), 'modern', {
+    onToggleReaction: vi.fn(),
+  });
+  const row = document.querySelector<HTMLElement>('article.message');
+  if (!row) throw new Error('the message row is not rendered');
+  const box = row.getBoundingClientRect();
+  const point = { x: box.width / 2, y: box.height - 4 };
+
+  await userEvent.click(screen.getByRole('article').first(), { button: 'right', position: point });
+  await userEvent.click(
+    screen.getByRole('menu').getByRole('button', { name: 'Add reaction', exact: true })
+  );
+
+  await expect.poll(() => document.querySelector('.reaction-picker')).not.toBeNull();
+  expect(document.querySelector('.dialog-content-sheet')).toBeNull();
+  const board = document.querySelector('.reaction-picker')?.getBoundingClientRect();
+  if (!board) throw new Error('the reaction popover is not rendered');
+  expect(Math.abs(board.right - (box.left + point.x))).toBeLessThan(48);
+  expect(Math.abs(board.bottom - (box.top + point.y))).toBeLessThan(48);
+});
+
+function swipeRow(row: HTMLElement, fromX: number, toX: number): void {
+  const touch = (type: string, x: number) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'touches', {
+      value: type === 'touchend' ? [] : [{ clientX: x, clientY: 20 }],
+    });
+    row.dispatchEvent(event);
+  };
+  touch('touchstart', fromX);
+  for (let step = 1; step <= 10; step += 1) touch('touchmove', fromX + ((toX - fromX) * step) / 10);
+  touch('touchend', toX);
+}
+
+function doubleTapRow(row: HTMLElement): void {
+  for (let tap = 0; tap < 2; tap += 1) {
+    for (const type of ['pointerdown', 'pointerup']) {
+      row.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          pointerType: 'touch',
+          isPrimary: true,
+          clientX: 100,
+          clientY: 100,
+        })
+      );
+    }
+  }
+}
+
+async function mountGestureRow() {
+  await page.viewport(412, 915);
+  const handlers = { onReply: vi.fn(), onToggleReaction: vi.fn(), onOpenThread: vi.fn() };
+  await mountItem(message('gesture', '@alice:example.test', 'Alice'), 'modern', handlers);
+  const row = document.querySelector<HTMLElement>('article.message');
+  if (!row) throw new Error('the message row is not rendered');
+  return { row, ...handlers };
+}
+
+const GESTURE_PREFERENCES = [
+  'messageSwipeAction',
+  'messageSwipeEndAction',
+  'messageLongSwipeEndAction',
+  'doubleTapAction',
+  'doubleTapReaction',
+] as const;
+
+function restoreGesturePreferences(): void {
+  const before = Object.fromEntries(GESTURE_PREFERENCES.map((key) => [key, preferences[key]]));
+  onTestFinished(() => {
+    for (const key of GESTURE_PREFERENCES) setPreference(key, before[key] as never);
+  });
+}
+
+test('by default a left swipe replies, a double tap reacts and a right swipe does nothing', async () => {
+  restoreGesturePreferences();
+  const { row, onReply, onToggleReaction, onOpenThread } = await mountGestureRow();
+
+  swipeRow(row, 340, 220);
+  expect(onReply).toHaveBeenCalledTimes(1);
+
+  doubleTapRow(row);
+  expect(onToggleReaction).toHaveBeenCalledTimes(1);
+  expect(onToggleReaction.mock.calls[0]).toContain('❤️');
+
+  swipeRow(row, 200, 340);
+  expect(onReply).toHaveBeenCalledTimes(1);
+  expect(onToggleReaction).toHaveBeenCalledTimes(1);
+  expect(onOpenThread).not.toHaveBeenCalled();
+});
+
+test('each gesture runs the action set for it', async () => {
+  restoreGesturePreferences();
+  setPreference('messageSwipeAction', 'react');
+  setPreference('messageSwipeEndAction', 'reply');
+  setPreference('messageLongSwipeEndAction', 'thread');
+  setPreference('doubleTapAction', 'none');
+  setPreference('doubleTapReaction', '🔥');
+  const { row, onReply, onToggleReaction, onOpenThread } = await mountGestureRow();
+
+  swipeRow(row, 340, 220);
+  expect(onToggleReaction).toHaveBeenCalledTimes(1);
+  expect(onToggleReaction.mock.calls[0]).toContain('🔥');
+
+  doubleTapRow(row);
+  expect(onToggleReaction).toHaveBeenCalledTimes(1);
+
+  swipeRow(row, 100, 220);
+  expect(onReply).toHaveBeenCalledTimes(1);
+
+  swipeRow(row, 60, 400);
+  expect(onOpenThread).toHaveBeenCalledTimes(1);
 });

@@ -100,6 +100,9 @@ const unavailable = {
     await expect(page.getByRole('treeitem', { name })).toHaveCount(0);
     expect((await admin.roomsByName()).has(name)).toBe(false);
   },
+  'left on another device': async ({ admin, roomId }: Unavailable) => {
+    await admin.request('POST', `client/v3/rooms/${encodeURIComponent(roomId)}/leave`, {});
+  },
   invited: async ({ admin, guest, page, roomId, name }: Unavailable) => {
     await admin.request('POST', `client/v3/rooms/${encodeURIComponent(roomId)}/leave`, {});
     await guest.invite(roomId, admin.userId);

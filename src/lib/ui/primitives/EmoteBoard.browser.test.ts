@@ -258,3 +258,22 @@ test('the phone sheet scrolls only the grid, not the sheet around it', async () 
     document.documentElement.style.removeProperty('--safe-area-inset-bottom');
   }
 });
+
+test('the phone sheet keeps its grid above the keyboard', async () => {
+  await page.viewport(390, 844);
+  document.documentElement.style.setProperty('--keyboard-height', '336px');
+  Object.assign(core, { fetchMedia: vi.fn().mockResolvedValue(new Uint8Array()) });
+  try {
+    await render(SheetHarness);
+    await expect.poll(() => document.querySelector('.board.sheet .grid-scroller')).not.toBeNull();
+    const board = document.querySelector('.board.sheet');
+    const grid = document.querySelector('.board.sheet .grid-scroller');
+    if (!board || !grid) throw new Error('the board is not rendered');
+    const visible = window.innerHeight - 336;
+
+    expect(board.getBoundingClientRect().bottom).toBeLessThanOrEqual(visible + 1);
+    expect(grid.getBoundingClientRect().top).toBeLessThan(visible - 48);
+  } finally {
+    document.documentElement.style.removeProperty('--keyboard-height');
+  }
+});

@@ -1,14 +1,11 @@
 import { expect, test, SIGNED_OUT } from './fixtures/test';
 import en from '../../src/locales/en.json' with { type: 'json' };
 
-test.use({ storageState: SIGNED_OUT });
-
-test('slash gif opens the picker', async ({ page, app, installRoomCore }) => {
+test('slash gif opens the picker', async ({ page, app, scratchRoom }) => {
   await page.route(/tenor|gifs\.sable\.moe|giphy|klipy/, (route) =>
     route.fulfill({ json: { results: [], data: [] } })
   );
-  await installRoomCore('ready');
-  await app.openRoom('!room:example.test');
+  await app.openRoom(scratchRoom.roomId);
   await app.composer.fill('/gif cats');
   await app.composer.press('Enter');
   const board = page.locator('.composer-board');
@@ -17,7 +14,12 @@ test('slash gif opens the picker', async ({ page, app, installRoomCore }) => {
 });
 
 test.describe('mobile picker', () => {
-  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 508 } });
+  test.use({
+    storageState: SIGNED_OUT,
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 508 },
+  });
 
   for (const [label, tab] of [
     [en.composer.openGifPicker, en.composer.gifs],

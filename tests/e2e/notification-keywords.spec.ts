@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import type { MatrixAdmin } from './fixtures/matrix';
 import { expect, test, SIGNED_OUT } from './fixtures/test';
 import { COLD_BOOT_TIMEOUT } from './pages/AppShell';
 
@@ -22,12 +23,18 @@ function removeButton(page: Page, text: string) {
 }
 
 test.describe('against the homeserver', () => {
-  test.beforeEach(async ({ page }) => {
+  test.use({ storageState: SIGNED_OUT });
+
+  let account: MatrixAdmin;
+
+  test.beforeEach(async ({ page, freshLogin }) => {
+    test.setTimeout(120_000);
+    account = await freshLogin();
     await page.goto('/settings/notifications');
     await expect(page.getByLabel('Add a keyword')).toBeVisible({ timeout: COLD_BOOT_TIMEOUT });
   });
 
-  test('adding a keyword writes a push rule and lists it', async ({ admin, page }) => {
+  test('adding a keyword writes a push rule and lists it', async ({ page }) => {
     const { input, add } = fields(page);
     const word = `urgent${String(Date.now())}`;
 
@@ -42,7 +49,7 @@ test.describe('against the homeserver', () => {
 
     await expect
       .poll(() =>
-        admin.pushRules().then((rules) => (rules.global.content ?? []).map((r) => r.pattern))
+        account.pushRules().then((rules) => (rules.global.content ?? []).map((r) => r.pattern))
       )
       .toContain(word);
   });
@@ -63,7 +70,7 @@ test.describe('against the homeserver', () => {
     await expect(add).toBeDisabled();
   });
 
-  test('removing a keyword drops it and its push rule', async ({ admin, page }) => {
+  test('removing a keyword drops it and its push rule', async ({ page }) => {
     const { input, add } = fields(page);
     const word = `drop${String(Date.now())}`;
 
@@ -80,9 +87,26 @@ test.describe('against the homeserver', () => {
     await expect(keyword(page, word)).toHaveCount(0);
     await expect
       .poll(() =>
-        admin.pushRules().then((rules) => (rules.global.content ?? []).map((r) => r.pattern))
+        account.pushRules().then((rules) => (rules.global.content ?? []).map((r) => r.pattern))
       )
       .not.toContain(word);
+  });
+
+  test('a keyword keeps its width beside the mode select', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'PushersSettings throws without a push service');
+    const { input, add } = fields(page);
+    const word = 'averylongkeyword';
+
+    await input.fill(word);
+    await add.click();
+
+    await expect(keyword(page, word)).toBeVisible();
+    const text = keyword(page, word).locator('.settings-item-text');
+    const box = await text.evaluate((node) => ({
+      height: node.getBoundingClientRect().height,
+      lineHeight: parseFloat(getComputedStyle(node).lineHeight),
+    }));
+    expect(box.height).toBeLessThan(box.lineHeight * 1.5);
   });
 });
 
@@ -132,32 +156,5 @@ test.describe('when the server refuses', () => {
 
     await expect(page.getByText('That keyword could not be removed.')).toBeVisible();
     await expect(keyword(page, word)).toBeVisible();
-  });
-});
-
-test.describe('with the fake core', () => {
-  test.use({ storageState: SIGNED_OUT });
-
-  test('a keyword keeps its width beside the mode select', async ({
-    page,
-    browserName,
-    installRoomCore,
-  }) => {
-    test.skip(browserName !== 'chromium', 'PushersSettings throws without a push service');
-    await installRoomCore('ready');
-    await page.goto('/settings/notifications');
-    const { input, add } = fields(page);
-    const word = 'averylongkeyword';
-
-    await input.fill(word);
-    await add.click();
-
-    await expect(keyword(page, word)).toBeVisible();
-    const text = keyword(page, word).locator('.settings-item-text');
-    const box = await text.evaluate((node) => ({
-      height: node.getBoundingClientRect().height,
-      lineHeight: parseFloat(getComputedStyle(node).lineHeight),
-    }));
-    expect(box.height).toBeLessThan(box.lineHeight * 1.5);
   });
 });
