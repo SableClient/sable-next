@@ -6,6 +6,7 @@
   import { i18n, t } from '#lib/i18n.js';
   import {
     BANNER_FIELD,
+    BANNER_FIELD_STABLE,
     BIO_FIELD,
     LEGACY_BIO_FIELDS,
     LEGACY_STATUS_FIELDS,
@@ -301,7 +302,10 @@
         ['pet.plz.gib', draft.isAnimal || draft.hasAnimal ? draft.animalNeed : null]
       );
     }
-    if (changed('banner')) out.push([BANNER_FIELD, draft.banner]);
+    if (changed('banner')) {
+      //make it respect the stable field only so that it fixes some broken client encountered in december
+      out.push([BANNER_FIELD, draft.banner || null], [BANNER_FIELD_STABLE, draft.banner || null]);
+    }
     if (changed('extra')) {
       for (const field of draft.extra) {
         if (base.extra.find((prev) => prev.key === field.key)?.value !== field.value) {
