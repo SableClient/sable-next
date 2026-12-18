@@ -13,8 +13,7 @@ use matrix_sdk::ruma::events::room::member::{MembershipState, OriginalSyncRoomMe
 use matrix_sdk::ruma::events::room::redaction::SyncRoomRedactionEvent;
 use matrix_sdk::ruma::events::typing::SyncTypingEvent;
 use matrix_sdk::ruma::events::{
-    AnyGlobalAccountDataEvent, AnyRoomAccountDataEvent, AnyStrippedStateEvent, AnySyncStateEvent,
-    AnySyncTimelineEvent,
+    AnyGlobalAccountDataEvent, AnyRoomAccountDataEvent, AnyStrippedStateEvent, AnySyncTimelineEvent,
 };
 use matrix_sdk::ruma::push::Action;
 use matrix_sdk::ruma::serde::Raw;
@@ -1034,7 +1033,7 @@ impl ForegroundNotifier {
         }
         let event = raw.deserialize().ok()?;
         let now = MilliSecondsSinceUnixEpoch::now();
-        if !is_alertable_kind(&event)
+        if !notifications::is_alertable_kind(&event)
             || Some(event.sender()) == self.client.user_id()
             || notifications::is_backfill(now, event.origin_server_ts())
             || notifications::is_read(room, event.origin_server_ts()).await
@@ -1049,18 +1048,6 @@ impl ForegroundNotifier {
         }
         Some((event.event_id().to_owned(), event.origin_server_ts()))
     }
-}
-
-/// A room rule notifies every event in the room, but only messages are worth
-/// an alert. State events such as the room's creation backlog or a topic
-/// change are not, and a real invite arrives as a stripped event instead.
-/// A tombstone stays, as the spec's default `.m.rule.tombstone` highlights it.
-const fn is_alertable_kind(event: &AnySyncTimelineEvent) -> bool {
-    matches!(
-        event,
-        AnySyncTimelineEvent::MessageLike(_)
-            | AnySyncTimelineEvent::State(AnySyncStateEvent::RoomTombstone(_))
-    )
 }
 
 fn first_alert(
@@ -1114,7 +1101,7 @@ mod tests {
         let alertable = |event: Value| {
             let raw: Raw<ruma::events::AnySyncTimelineEvent> =
                 serde_json::from_value(event).expect("event");
-            super::is_alertable_kind(&raw.deserialize().expect("deserialize"))
+            crate::notifications::is_alertable_kind(&raw.deserialize().expect("deserialize"))
         };
         let state = |kind: &str, state_key: &str, content: Value| {
             json!({

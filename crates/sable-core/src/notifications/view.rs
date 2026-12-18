@@ -1,8 +1,8 @@
 use matrix_sdk::Client;
 use matrix_sdk::ruma::api::client::state::get_state_event_for_key;
-use matrix_sdk::ruma::events::AnySyncTimelineEvent;
 use matrix_sdk::ruma::events::StateEventType;
 use matrix_sdk::ruma::events::TimelineEventType;
+use matrix_sdk::ruma::events::{AnySyncStateEvent, AnySyncTimelineEvent};
 use matrix_sdk::ruma::push::{Action, Ruleset};
 use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{EventId, MilliSecondsSinceUnixEpoch, OwnedUserId, RoomId};
@@ -175,6 +175,16 @@ fn push_event_view(item: NotificationItem) -> Option<PushEventView> {
 }
 
 pub use crate::push_rules::notifies;
+
+/// A room rule notifies state changes too, which are not worth an alert or an inbox entry.
+/// Tombstones stay, as the spec's `.m.rule.tombstone` highlights them.
+pub(crate) const fn is_alertable_kind(event: &AnySyncTimelineEvent) -> bool {
+    matches!(
+        event,
+        AnySyncTimelineEvent::MessageLike(_)
+            | AnySyncTimelineEvent::State(AnySyncStateEvent::RoomTombstone(_))
+    )
+}
 
 #[must_use]
 pub fn uses_direct_push_rules(rules: &Ruleset, room: &matrix_sdk::Room) -> bool {

@@ -647,6 +647,7 @@ impl Core {
         }
         if crate::calls::is_call_event_type(raw)
             || crate::calls::is_call_membership_event_type(raw)
+            || !notifications::is_alertable_kind(&event)
             || !(notifications::notifies(actions)
                 || is_dm_message(&event) && dm_notifies(room).await)
             || event.sender() == room.own_user_id()

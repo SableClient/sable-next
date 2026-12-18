@@ -36,7 +36,9 @@ pub use view::{
     NOISY_KEY, every_encrypted_event_pushed, fetch_push_event, is_backfill, is_read, notification,
     notifies, uses_direct_push_rules,
 };
-pub(crate) use view::{foreground_notification, invite_notification, raw_is_encrypted};
+pub(crate) use view::{
+    foreground_notification, invite_notification, is_alertable_kind, raw_is_encrypted,
+};
 
 #[cfg(test)]
 mod tests;
