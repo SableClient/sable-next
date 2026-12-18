@@ -18,6 +18,9 @@ pub(crate) fn describe(event: &AnySyncTimelineEvent) -> String {
                 .unwrap_or(FALLBACK)
                 .to_owned();
         }
+        AnySyncTimelineEvent::State(AnySyncStateEvent::RoomTombstone(_)) => {
+            return "upgraded this room".to_owned();
+        }
         AnySyncTimelineEvent::State(_) => return FALLBACK.to_owned(),
     };
 
@@ -151,11 +154,22 @@ mod tests {
         });
         if event_type == "m.room.member" {
             event["state_key"] = json!("@alice:example.org");
+        } else if event_type == "m.room.tombstone" {
+            event["state_key"] = json!("");
         }
         Raw::<AnySyncTimelineEvent>::from_json_string(event.to_string())
             .expect("valid JSON")
             .deserialize()
             .expect("a valid timeline event")
+    }
+
+    #[test]
+    fn a_room_upgrade_says_so_instead_of_a_message() {
+        let content = json!({ "body": "moved", "replacement_room": "!new:example.org" });
+        assert_eq!(
+            describe(&event("m.room.tombstone", &content)),
+            "upgraded this room"
+        );
     }
 
     #[test]

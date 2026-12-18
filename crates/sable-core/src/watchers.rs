@@ -13,7 +13,8 @@ use matrix_sdk::ruma::events::room::member::{MembershipState, OriginalSyncRoomMe
 use matrix_sdk::ruma::events::room::redaction::SyncRoomRedactionEvent;
 use matrix_sdk::ruma::events::typing::SyncTypingEvent;
 use matrix_sdk::ruma::events::{
-    AnyGlobalAccountDataEvent, AnyRoomAccountDataEvent, AnyStrippedStateEvent, AnySyncTimelineEvent,
+    AnyGlobalAccountDataEvent, AnyRoomAccountDataEvent, AnyStrippedStateEvent, AnySyncStateEvent,
+    AnySyncTimelineEvent,
 };
 use matrix_sdk::ruma::push::Action;
 use matrix_sdk::ruma::serde::Raw;
@@ -1033,7 +1034,8 @@ impl ForegroundNotifier {
         }
         let event = raw.deserialize().ok()?;
         let now = MilliSecondsSinceUnixEpoch::now();
-        if Some(event.sender()) == self.client.user_id()
+        if !is_alertable_kind(&event)
+            || Some(event.sender()) == self.client.user_id()
             || notifications::is_backfill(now, event.origin_server_ts())
             || notifications::is_read(room, event.origin_server_ts()).await
             || !first_alert(
@@ -1047,6 +1049,18 @@ impl ForegroundNotifier {
         }
         Some((event.event_id().to_owned(), event.origin_server_ts()))
     }
+}
+
+/// A room rule notifies every event in the room, but only messages are worth
+/// an alert. State events such as the room's creation backlog or a topic
+/// change are not, and a real invite arrives as a stripped event instead.
+/// A tombstone stays, as the spec's default `.m.rule.tombstone` highlights it.
+const fn is_alertable_kind(event: &AnySyncTimelineEvent) -> bool {
+    matches!(
+        event,
+        AnySyncTimelineEvent::MessageLike(_)
+            | AnySyncTimelineEvent::State(AnySyncStateEvent::RoomTombstone(_))
+    )
 }
 
 fn first_alert(
@@ -1094,6 +1108,41 @@ mod tests {
     use crate::store::MemorySessionStore;
 
     const ALICE: &str = "@alice:example.org";
+
+    #[test]
+    fn state_events_never_alert_even_when_a_room_rule_notifies_them() {
+        let alertable = |event: Value| {
+            let raw: Raw<ruma::events::AnySyncTimelineEvent> =
+                serde_json::from_value(event).expect("event");
+            super::is_alertable_kind(&raw.deserialize().expect("deserialize"))
+        };
+        let state = |kind: &str, state_key: &str, content: Value| {
+            json!({
+                "type": kind, "state_key": state_key, "event_id": "$s", "sender": ALICE,
+                "origin_server_ts": 1, "content": content
+            })
+        };
+
+        assert!(!alertable(state(
+            "m.room.create",
+            "",
+            json!({ "room_version": "11" })
+        )));
+        assert!(!alertable(state(
+            "m.room.member",
+            "@bob:example.org",
+            json!({ "membership": "invite" })
+        )));
+        assert!(alertable(state(
+            "m.room.tombstone",
+            "",
+            json!({ "body": "moved", "replacement_room": "!new:example.org" })
+        )));
+        assert!(alertable(json!({
+            "type": "m.room.message", "event_id": "$m", "sender": ALICE,
+            "origin_server_ts": 1, "content": { "msgtype": "m.text", "body": "hi" }
+        })));
+    }
 
     #[test]
     fn an_alerted_event_is_alerted_once_and_forgotten_after_the_backfill_window() {
