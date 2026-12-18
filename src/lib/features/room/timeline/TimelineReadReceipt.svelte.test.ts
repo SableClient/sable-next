@@ -199,6 +199,43 @@ test('does not flush a queued receipt after unmount', async () => {
   vi.useRealTimers();
 });
 
+test('leaving before the coalesce delay still sends the queued receipt', async () => {
+  vi.useFakeTimers();
+  const timeline = new RoomTimeline({} as CoreClient);
+  timeline.items = [itemWithId('a'), itemWithId('b')];
+  const read = vi.fn().mockResolvedValue(undefined);
+  const instance = render(TimelineReadReceipt, {
+    props: { timeline, visibleEventId: '$b', onRead: read },
+  });
+
+  await tick();
+  await vi.advanceTimersByTimeAsync(100);
+  instance.unmount();
+  await vi.advanceTimersByTimeAsync(1000);
+
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(read).toHaveBeenCalledWith('$b');
+});
+
+test('leaving a hidden window does not send the queued receipt', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+  Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+  const timeline = new RoomTimeline({} as CoreClient);
+  timeline.items = [itemWithId('a'), itemWithId('b')];
+  const read = vi.fn().mockResolvedValue(undefined);
+  const instance = render(TimelineReadReceipt, {
+    props: { timeline, visibleEventId: '$b', onRead: read },
+  });
+
+  await tick();
+  instance.unmount();
+  await vi.advanceTimersByTimeAsync(1000);
+  Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+
+  expect(read).not.toHaveBeenCalled();
+});
+
 test('keeps the newest queued receipt when the viewport moves backward', async () => {
   vi.useFakeTimers();
   const timeline = new RoomTimeline({} as CoreClient);

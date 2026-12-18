@@ -85,8 +85,14 @@
     }
   });
 
+  // Leaving a room within the coalesce window would otherwise keep it unread.
   onDestroy(() => {
-    pendingEventId = null;
     clearTimeout(coalesceTimer);
+    const eventId = pendingEventId;
+    pendingEventId = null;
+    if (!eventId || readingEventId !== null || !active || !enabled || historical) return;
+    onRead(eventId).catch((error: unknown) => {
+      console.debug('[sable timeline] read receipt on leave failed', error);
+    });
   });
 </script>
