@@ -24,20 +24,20 @@ test('a widget renders in a sandboxed iframe with the room and user substituted'
   await expect(page.locator('iframe.widget-frame')).toHaveCount(0);
   await page.getByRole('button', { name: 'Dashboard', exact: true }).click();
 
-  const frame = page.locator('iframe.widget-frame');
-  await expect(frame).toBeVisible();
-  await expect(frame).toHaveAttribute(
+  const iframe = page.locator('iframe.widget-frame');
+  await expect(iframe).toBeVisible();
+  await expect(iframe).toHaveAttribute(
     'sandbox',
     'allow-forms allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-presentation allow-same-origin allow-scripts allow-downloads allow-modals'
   );
 
-  const url = new URL((await frame.getAttribute('src')) ?? '');
+  const url = new URL((await iframe.getAttribute('src')) ?? '');
   expect(url.searchParams.get('user')).toBe(admin.userId);
   expect(url.searchParams.get('room')).toBe(roomId);
   expect(url.searchParams.get('widgetId')).toBe('dashboard');
 
   await page.getByRole('button', { name: 'Back to widgets' }).click();
-  await expect(frame).toHaveCount(0);
+  await expect(iframe).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Remove Dashboard' })).toBeVisible();
 });
 

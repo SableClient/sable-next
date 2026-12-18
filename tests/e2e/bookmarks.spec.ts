@@ -10,6 +10,7 @@ async function bookmarkCount(admin: MatrixAdmin): Promise<number> {
     return 0;
   }
 }
+
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
 });

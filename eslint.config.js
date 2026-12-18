@@ -4,6 +4,7 @@ import js from '@eslint/js';
 import { defineConfig, includeIgnoreFile } from 'eslint/config';
 import globals from 'globals';
 import oxlint from 'eslint-plugin-oxlint';
+import playwright from 'eslint-plugin-playwright';
 import svelte from 'eslint-plugin-svelte';
 import tseslint from 'typescript-eslint';
 
@@ -155,6 +156,32 @@ export default defineConfig([
         },
       ],
     },
+  },
+  {
+    files: ['tests/e2e/**/*.ts'],
+    extends: [playwright.configs['flat/recommended']],
+    rules: {
+      // Specs branch on the project and engine on purpose.
+      'playwright/no-conditional-in-test': 'off',
+      'playwright/no-conditional-expect': 'off',
+      // test.skip(condition, reason) is how engine and project gaps are declared.
+      'playwright/no-skipped-test': ['warn', { allowConditional: true }],
+      // Page-object and spec helpers that wrap expect().
+      'playwright/expect-expect': [
+        'warn',
+        { assertFunctionNames: ['reorder'], assertFunctionPatterns: ['(^|\\.)expect[A-Z]'] },
+      ],
+    },
+  },
+  {
+    // Provisioning hooks, not tests.
+    files: ['tests/e2e/global.setup.ts', 'tests/e2e/global.teardown.ts'],
+    rules: { 'playwright/expect-expect': 'off' },
+  },
+  {
+    // The one place a fixed window is named on purpose.
+    files: ['tests/e2e/fixtures/settle.ts'],
+    rules: { 'playwright/no-wait-for-timeout': 'off' },
   },
   ...oxlint.buildFromOxlintConfigFile('./.oxlintrc.json'),
 ]);

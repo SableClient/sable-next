@@ -52,15 +52,15 @@ test.beforeAll(async () => {
   origin = `http://127.0.0.1:${String(address.port)}`;
 });
 
-test.afterAll(async () => {
-  await server?.close();
-});
-
 test.beforeEach(async ({ page }) => {
   const approval = new URL('/approval', origin);
   approval.hostname = 'localhost';
   await page.goto(`${origin}/test-auth?target=${encodeURIComponent(approval.toString())}`);
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'true');
+});
+
+test.afterAll(async () => {
+  await server?.close();
 });
 
 test('closes an approval popup after it navigates to another origin', async ({ page }) => {

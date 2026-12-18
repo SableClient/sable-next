@@ -1,11 +1,8 @@
 import { expect, test } from './fixtures/test';
 import { AccountSettings } from './pages/AccountSettings';
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, app }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-});
-
-test.beforeEach(async ({ app }) => {
   await app.openRooms();
 });
 

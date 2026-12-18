@@ -67,7 +67,7 @@ for (const mobile of [false, true]) {
         page.getByRole('tab', { name: en.inbox.notifications, exact: true })
       ).toBeVisible();
       await expect(heading).toHaveText(title);
-      expect(await rooms.allTextContents()).toEqual(names);
+      await expect(rooms).toHaveText(names);
       for (const href of selected) {
         if (href)
           await expect(sidebar.locator(`a[href="${href}"]`).first()).toHaveAttribute(
@@ -78,7 +78,7 @@ for (const mobile of [false, true]) {
       await page.getByRole('tab', { name: en.room.membersRequests, exact: true }).click();
       await expect(page).toHaveURL(/\/inbox\?tab=requests$/);
       await expect(heading).toHaveText(title);
-      expect(await rooms.allTextContents()).toEqual(names);
+      await expect(rooms).toHaveText(names);
       await page.goBack();
       await expect(page).toHaveURL(new RegExp(`${path}$`));
       await expect(heading).toHaveText(title);

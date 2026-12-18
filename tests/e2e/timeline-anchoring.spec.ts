@@ -54,7 +54,7 @@ test('switches the active timeline to the selected room', async ({
     { op: 'push_back', value: timelineItem('stale', 'Stale General event') },
   ]);
 
-  await expect(page.getByText('Stale General event')).not.toBeVisible();
+  await expect(page.getByText('Stale General event')).toBeHidden();
 });
 
 test('keeps a visible event fixed while history prepends', async ({

@@ -143,6 +143,7 @@
     "axe-core": "^4.14.0",
     "eslint": "^10.10.0",
     "eslint-plugin-oxlint": "^1.93.0",
+    "eslint-plugin-playwright": "2.12.3",
     "eslint-plugin-svelte": "^3.24.1",
     "fast-check": "^4.10.0",
     "globals": "^17.12.0",

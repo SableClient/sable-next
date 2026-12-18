@@ -1004,6 +1004,7 @@ test.describe('touch', () => {
 
   for (const momentum of [false, true]) {
     test(
+      // eslint-disable-next-line playwright/valid-title -- one of two literal titles chosen by the loop's `momentum` flag
       momentum
         ? 'a mobile flick stays stable while history loads during momentum'
         : 'a finger drag through unmeasured history moves the reader by exactly the drag',
