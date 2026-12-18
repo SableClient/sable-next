@@ -858,17 +858,20 @@ impl SignedIn {
             .run(stream),
         )
         .abort_on_drop();
-        let (initial_status, status_task) = pagination.map_or((None, None), |(status, stream)| {
+        let (latest_status, status_task) = pagination.map_or((None, None), |(status, stream)| {
             let core = Arc::clone(core);
+            let latest = Arc::new(parking_lot::Mutex::new(status));
             (
-                Some(status),
+                Some(Arc::clone(&latest)),
                 Some(
-                    spawn(async move {
-                        let mut status = Box::pin(stream);
-                        while let Some(status) = status.next().await {
-                            core.emit(timeline_pagination_event(subscription, status));
-                        }
-                    })
+                    spawn(forward_pagination(
+                        subscription,
+                        stream,
+                        latest,
+                        move |event| {
+                            core.emit(event);
+                        },
+                    ))
                     .abort_on_drop(),
                 ),
             )
@@ -896,7 +899,8 @@ impl SignedIn {
             .chain(threads_task)
             .chain([task])
             .collect();
-        if let Some(status) = initial_status {
+        if let Some(latest) = latest_status {
+            let status = *latest.lock();
             core.emit(timeline_pagination_event(subscription, status));
         }
 
@@ -1495,6 +1499,22 @@ fn diff_events(diff: VectorDiff<Event>) -> Vec<Event> {
         | VectorDiff::PopBack
         | VectorDiff::Remove { .. }
         | VectorDiff::Truncate { .. } => Vec::new(),
+    }
+}
+
+/// Forwards status changes and records the newest, because the client drops pagination events
+/// that arrive before the subscribe reply and the reply's own status must not be older than a
+/// change forwarded meanwhile.
+pub(crate) async fn forward_pagination(
+    subscription: SubscriptionId,
+    stream: impl Stream<Item = PaginationStatus>,
+    latest: Arc<parking_lot::Mutex<PaginationStatus>>,
+    emit: impl Fn(CoreEvent),
+) {
+    pin_mut!(stream);
+    while let Some(status) = stream.next().await {
+        *latest.lock() = status;
+        emit(timeline_pagination_event(subscription, status));
     }
 }
 

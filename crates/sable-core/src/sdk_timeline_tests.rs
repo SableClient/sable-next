@@ -6468,3 +6468,27 @@ async fn a_reply_to_a_missing_event_is_fetched_once() {
         .count();
     assert_eq!(fetches, 1);
 }
+
+#[tokio::test]
+async fn forwarded_pagination_changes_replace_the_status_snapshot() {
+    let latest = Arc::new(parking_lot::Mutex::new(
+        matrix_sdk::event_cache::PaginationStatus::Paginating,
+    ));
+    let emitted = parking_lot::Mutex::new(Vec::new());
+    crate::subscriptions::forward_pagination(
+        crate::protocol::SubscriptionId(1),
+        futures_util::stream::iter([matrix_sdk::event_cache::PaginationStatus::Idle {
+            hit_timeline_start: false,
+        }]),
+        Arc::clone(&latest),
+        |event| emitted.lock().push(event),
+    )
+    .await;
+    assert_eq!(
+        *latest.lock(),
+        matrix_sdk::event_cache::PaginationStatus::Idle {
+            hit_timeline_start: false
+        }
+    );
+    assert_eq!(emitted.lock().len(), 1);
+}
