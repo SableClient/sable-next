@@ -74,6 +74,32 @@ test.each(['light', 'dark'])(
   }
 );
 
+test.each(['light', 'dark'])(
+  'the jump to latest button hides messages behind it in %s even with a see-through theme colour',
+  async (theme) => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    document.documentElement.style.setProperty('--primary-container', 'rgb(0 0 0 / 0.2)');
+    const roomTimeline = new RoomTimeline({} as CoreClient);
+    roomTimeline.hasSnapshot = true;
+    roomTimeline.mode = { kind: 'focused', eventId: '$recent-0' };
+    roomTimeline.items = Array.from({ length: 30 }, (_, index) => item(`recent-${index}`));
+    await render(TimelineListHarness, {
+      list: {
+        timeline: roomTimeline,
+        onRequestHistory: () => Promise.resolve(false),
+        onRequestFuture: () => Promise.resolve(false),
+        onRead: () => Promise.resolve(),
+        onJumpToLive: () => {},
+      },
+    });
+
+    await expect.element(page.getByRole('button', { name: 'Jump to latest' })).toBeVisible();
+    const backing = document.querySelector('.jump-to-latest-motion');
+    if (!(backing instanceof HTMLElement)) throw new Error('jump to latest control not found');
+    expect(getComputedStyle(backing).backgroundColor).toBe(surfaceColor());
+  }
+);
+
 test('on a phone the unread count keeps its width next to mark as read', async () => {
   await setLanguage('ru');
   await page.viewport(360, 800);

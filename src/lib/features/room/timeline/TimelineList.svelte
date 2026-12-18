@@ -1841,7 +1841,11 @@
     z-index: 4;
   }
 
-  .jump-to-mention-motion {
+  .jump-to-mention-motion,
+  .jump-to-latest-motion {
+    backdrop-filter: var(--timeline-overlay-backdrop, none);
+    background: var(--timeline-overlay-container, var(--surface-container));
+    border-radius: var(--radii-pill);
     pointer-events: auto;
     position: relative;
   }
@@ -1851,11 +1855,6 @@
     display: flex;
     height: var(--timeline-indicator-size);
     min-width: var(--timeline-indicator-size);
-  }
-
-  .jump-to-latest-motion {
-    pointer-events: auto;
-    position: relative;
   }
 
   .jump-to-latest-motion :global(.mention-count),
