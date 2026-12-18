@@ -2427,3 +2427,62 @@ async fn an_uncached_reply_target_becomes_a_plain_relation_without_a_fetch() {
             .all(|request| !request.url.path().contains("/event/"))
     );
 }
+
+#[tokio::test]
+async fn a_thread_message_falls_back_to_the_latest_thread_event() {
+    use matrix_sdk::ruma::events::room::message::{Relation, RoomMessageEventContent};
+    use matrix_sdk_test::{JoinedRoomBuilder, User, event_factory::EventFactory};
+
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room_id = room_id!("!thread:example.org");
+    let root = event_id!("$root");
+    let factory = EventFactory::new().room(room_id).sender(User::Alice);
+    server.mock_room_state_encryption().plain().mount().await;
+    server
+        .sync_room(
+            &client,
+            JoinedRoomBuilder::new(room_id)
+                .add_timeline_event(factory.text_msg("root").event_id(root))
+                .add_timeline_event(
+                    factory
+                        .text_msg("first")
+                        .event_id(event_id!("$first"))
+                        .in_thread(root, root),
+                )
+                .add_timeline_event(
+                    factory
+                        .text_msg("latest")
+                        .event_id(event_id!("$latest"))
+                        .in_thread(root, event_id!("$first")),
+                ),
+        )
+        .await;
+    let core = core(&server, client).await;
+    let session = core.signed_in().unwrap();
+    let room_id = room_id.to_owned();
+    let root = root.to_owned();
+
+    let reply = session
+        .outgoing_reply(&room_id, None, Some(&root), false)
+        .await
+        .unwrap();
+    let content = session
+        .with_reply(
+            &room_id,
+            RoomMessageEventContent::text_plain("hi"),
+            reply,
+            Some(root.clone()),
+            "test",
+        )
+        .await
+        .unwrap();
+
+    assert!(matches!(
+        content.relates_to,
+        Some(Relation::Thread(thread))
+            if thread.event_id == root
+                && thread.is_falling_back
+                && thread.in_reply_to.as_ref().is_some_and(|reply| reply.event_id == event_id!("$latest"))
+    ));
+}

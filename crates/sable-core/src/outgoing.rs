@@ -19,14 +19,16 @@ use sable_model::truncate::truncate_graphemes;
 
 pub(crate) fn thread_reply(
     in_reply_to: Option<OwnedEventId>,
-    thread_root: Option<OwnedEventId>,
+    thread_latest: Option<OwnedEventId>,
     silent: bool,
 ) -> Option<SdkReply> {
-    match (in_reply_to, thread_root) {
-        (Some(event_id), thread_root) => Some(reply_to(event_id, thread_root.is_some(), silent)),
-        (None, Some(root)) => Some(SdkReply {
+    match (in_reply_to, thread_latest) {
+        (Some(event_id), thread_latest) => {
+            Some(reply_to(event_id, thread_latest.is_some(), silent))
+        }
+        (None, Some(latest)) => Some(SdkReply {
             enforce_thread: EnforceThread::Threaded(ReplyWithinThread::No),
-            ..reply_to(root, false, silent)
+            ..reply_to(latest, false, silent)
         }),
         (None, None) => None,
     }
@@ -49,6 +51,36 @@ pub(crate) const fn reply_to(event_id: OwnedEventId, in_thread: bool, silent: bo
 }
 
 impl SignedIn {
+    pub(crate) async fn thread_latest(
+        &self,
+        room_id: &OwnedRoomId,
+        thread_root: Option<&OwnedEventId>,
+    ) -> Result<Option<OwnedEventId>, RpcError> {
+        let Some(root) = thread_root else {
+            return Ok(None);
+        };
+        let latest = self
+            .thread_timeline(room_id, root)
+            .await?
+            .latest_event_id()
+            .await;
+        Ok(Some(latest.unwrap_or_else(|| root.clone())))
+    }
+
+    pub(crate) async fn outgoing_reply(
+        &self,
+        room_id: &OwnedRoomId,
+        in_reply_to: Option<OwnedEventId>,
+        thread_root: Option<&OwnedEventId>,
+        silent: bool,
+    ) -> Result<Option<SdkReply>, RpcError> {
+        let thread_latest = match &in_reply_to {
+            Some(_) => thread_root.cloned(),
+            None => self.thread_latest(room_id, thread_root).await?,
+        };
+        Ok(thread_reply(in_reply_to, thread_latest, silent))
+    }
+
     pub(crate) async fn with_reply(
         &self,
         room_id: &OwnedRoomId,

@@ -25,7 +25,7 @@ use crate::outgoing::image_source_pack_references;
 use crate::outgoing::message_extra_content;
 use crate::outgoing::reaction_shortcode;
 use crate::outgoing::sticker_info;
-use crate::outgoing::{gif_content, location_content, message_content, reply_to, thread_reply};
+use crate::outgoing::{gif_content, location_content, message_content, reply_to};
 use crate::protocol::{
     AttachmentInfoView, GestureView, ImageSourcePackReferenceView,
     ImageSourcePackView, MessageKind, PackImageInfoView, PerMessageProfileView, ReactionGroup,
@@ -140,7 +140,9 @@ impl SessionHandler for SendParams {
             self.mentions_room,
         );
 
-        let reply = thread_reply(self.in_reply_to, thread_root.clone(), self.silent_reply);
+        let reply = session
+            .outgoing_reply(&room_id, self.in_reply_to, thread_root.as_ref(), self.silent_reply)
+            .await?;
         let content = session
             .with_reply(&room_id, content, reply, thread_root.clone(), "send_reply")
             .await?;
@@ -289,8 +291,10 @@ impl SessionHandler for SendStickerParams {
         let mut content = StickerEventContent::new(self.body, sticker_info(self.info), url);
 
         content.relates_to = match (self.thread_root, self.in_reply_to) {
-            (Some(root), reply) => {
-                let fallback = reply.unwrap_or_else(|| root.clone());
+            (Some(root), Some(reply)) => Some(Relation::Thread(Thread::plain(root, reply))),
+            (Some(root), None) => {
+                let latest = timeline.latest_event_id().await;
+                let fallback = latest.unwrap_or_else(|| root.clone());
                 Some(Relation::Thread(Thread::plain(root, fallback)))
             }
             (None, Some(event_id)) => Some(Relation::Reply(Reply::new(InReplyTo::new(event_id)))),
@@ -364,7 +368,9 @@ impl SessionHandler for SendGifParams {
         let timeline = session.timeline_for(&room_id, thread_root.as_ref()).await?;
         let content = gif_content(self.body, url, info);
 
-        let reply = thread_reply(self.in_reply_to, thread_root.clone(), self.silent_reply);
+        let reply = session
+            .outgoing_reply(&room_id, self.in_reply_to, thread_root.as_ref(), self.silent_reply)
+            .await?;
         let content = session
             .with_reply(&room_id, content, reply, thread_root, "send_gif_reply")
             .await?;
