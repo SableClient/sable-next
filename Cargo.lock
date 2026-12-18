@@ -4894,7 +4894,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk"
 version = "0.21.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=43ce379c037315fd13521bdaa664aa2f25b8b873#43ce379c037315fd13521bdaa664aa2f25b8b873"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=762081d9494dc4be15d38e3041d37b072754ebca#762081d9494dc4be15d38e3041d37b072754ebca"
 dependencies = [
  "anymap3",
  "as_variant",
@@ -4950,7 +4950,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-base"
 version = "0.21.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=43ce379c037315fd13521bdaa664aa2f25b8b873#43ce379c037315fd13521bdaa664aa2f25b8b873"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=762081d9494dc4be15d38e3041d37b072754ebca#762081d9494dc4be15d38e3041d37b072754ebca"
 dependencies = [
  "as_variant",
  "assert_matches",
@@ -4982,7 +4982,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-common"
 version = "0.21.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=43ce379c037315fd13521bdaa664aa2f25b8b873#43ce379c037315fd13521bdaa664aa2f25b8b873"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=762081d9494dc4be15d38e3041d37b072754ebca#762081d9494dc4be15d38e3041d37b072754ebca"
 dependencies = [
  "eyeball-im",
  "futures-core",
@@ -5005,7 +5005,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-crypto"
 version = "0.21.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=43ce379c037315fd13521bdaa664aa2f25b8b873#43ce379c037315fd13521bdaa664aa2f25b8b873"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=762081d9494dc4be15d38e3041d37b072754ebca#762081d9494dc4be15d38e3041d37b072754ebca"
 dependencies = [
  "aes",
  "as_variant",
@@ -5045,7 +5045,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-indexeddb"
 version = "0.21.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=43ce379c037315fd13521bdaa664aa2f25b8b873#43ce379c037315fd13521bdaa664aa2f25b8b873"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=762081d9494dc4be15d38e3041d37b072754ebca#762081d9494dc4be15d38e3041d37b072754ebca"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -5080,7 +5080,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-qrcode"
 version = "0.21.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=43ce379c037315fd13521bdaa664aa2f25b8b873#43ce379c037315fd13521bdaa664aa2f25b8b873"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=762081d9494dc4be15d38e3041d37b072754ebca#762081d9494dc4be15d38e3041d37b072754ebca"
 dependencies = [
  "byteorder",
  "qrcode",
@@ -5092,7 +5092,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-sqlite"
 version = "0.21.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=43ce379c037315fd13521bdaa664aa2f25b8b873#43ce379c037315fd13521bdaa664aa2f25b8b873"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=762081d9494dc4be15d38e3041d37b072754ebca#762081d9494dc4be15d38e3041d37b072754ebca"
 dependencies = [
  "as_variant",
  "async-trait",
@@ -5122,7 +5122,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-store-encryption"
 version = "0.21.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=43ce379c037315fd13521bdaa664aa2f25b8b873#43ce379c037315fd13521bdaa664aa2f25b8b873"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=762081d9494dc4be15d38e3041d37b072754ebca#762081d9494dc4be15d38e3041d37b072754ebca"
 dependencies = [
  "base64 0.23.1",
  "blake3",
@@ -5144,7 +5144,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-test"
 version = "0.21.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=43ce379c037315fd13521bdaa664aa2f25b8b873#43ce379c037315fd13521bdaa664aa2f25b8b873"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=762081d9494dc4be15d38e3041d37b072754ebca#762081d9494dc4be15d38e3041d37b072754ebca"
 dependencies = [
  "as_variant",
  "getrandom 0.4.4",
@@ -5164,7 +5164,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-test-macros"
 version = "0.21.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=43ce379c037315fd13521bdaa664aa2f25b8b873#43ce379c037315fd13521bdaa664aa2f25b8b873"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=762081d9494dc4be15d38e3041d37b072754ebca#762081d9494dc4be15d38e3041d37b072754ebca"
 dependencies = [
  "quote",
  "syn 3.0.10",
@@ -5173,7 +5173,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-test-utils"
 version = "0.21.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=43ce379c037315fd13521bdaa664aa2f25b8b873#43ce379c037315fd13521bdaa664aa2f25b8b873"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=762081d9494dc4be15d38e3041d37b072754ebca#762081d9494dc4be15d38e3041d37b072754ebca"
 dependencies = [
  "ctor",
  "tracing-subscriber",
@@ -5182,7 +5182,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-ui"
 version = "0.21.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=43ce379c037315fd13521bdaa664aa2f25b8b873#43ce379c037315fd13521bdaa664aa2f25b8b873"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=762081d9494dc4be15d38e3041d37b072754ebca#762081d9494dc4be15d38e3041d37b072754ebca"
 dependencies = [
  "as_variant",
  "async-rx",
