@@ -710,6 +710,8 @@ fn spawn_event_pump<R: tauri::Runtime>(
 ) {
     tauri::async_runtime::spawn(async move {
         let mut batch = Vec::new();
+        #[cfg(target_os = "ios")]
+        let mut sharing = sable_core::protocol::SearchPeerState::Off;
         while events.recv_many(&mut batch, EVENT_BATCH_LIMIT).await > 0 {
             let showing: Vec<_> = batch
                 .iter()
@@ -726,6 +728,15 @@ fn spawn_event_pump<R: tauri::Runtime>(
                 } = event
                 {
                     sentry::capture_failure(log_id, context, report);
+                }
+            }
+            #[cfg(target_os = "ios")]
+            for event in &batch {
+                if let CoreEvent::SearchSharing { sharing: view } = event
+                    && view.state != sharing
+                {
+                    sharing = view.state;
+                    ios::sentry_note(&format!("search sharing {sharing:?}"));
                 }
             }
             #[cfg(target_os = "android")]

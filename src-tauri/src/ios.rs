@@ -208,6 +208,18 @@ pub(crate) fn set_sentry_enabled(enabled: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Adds a breadcrumb with the current memory footprint to the native Sentry SDK.
+pub(crate) fn sentry_note(message: &str) {
+    let Some(class) = AnyClass::get(c"SableSentry") else {
+        return;
+    };
+    let message = NSString::from_str(message);
+    // SAFETY: SableSentry declares note: taking an NSString and returning void, the string is live
+    unsafe {
+        let _: () = msg_send![class, note: &*message];
+    }
+}
+
 /// The notification extension reports failures only while this file exists.
 fn share_sentry_consent(enabled: bool) -> Result<(), String> {
     let path = shared_store_dir()?.join("sentry.json");
