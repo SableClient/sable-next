@@ -190,6 +190,7 @@ const fn add_unread(total: &mut RoomUnreadView, counts: RoomUnreadView) {
     total.notifying = total.notifying.saturating_add(counts.notifying);
     total.highlight = total.highlight.saturating_add(counts.highlight);
     total.marked |= counts.marked;
+    total.partial |= counts.partial;
 }
 
 /// `None` for a muted room.

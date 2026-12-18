@@ -6,7 +6,13 @@ import type {
   SpaceTreeNodeView,
 } from '#src/generated/protocol';
 
-export const NO_COUNTS: RoomUnreadView = { unread: 0, notifying: 0, highlight: 0, marked: false };
+export const NO_COUNTS: RoomUnreadView = {
+  unread: 0,
+  notifying: 0,
+  highlight: 0,
+  marked: false,
+  partial: false,
+};
 
 export function sectionView(
   key: string,

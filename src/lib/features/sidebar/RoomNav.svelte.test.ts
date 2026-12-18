@@ -37,12 +37,18 @@ const roomsFixture = vi.hoisted(() => {
         subspaces: [],
         calendars: [],
         invites: [],
-        unread: { unread: 0, notifying: 0, highlight: 0, marked: false },
+        unread: { unread: 0, notifying: 0, highlight: 0, marked: false, partial: false },
         unread_rooms: [],
         descendants: [],
       },
     badgeUnreadFor: (room: RoomListItemView): RoomUnreadView =>
-      fixture.badges.get(room.room_id) ?? { unread: 0, notifying: 0, highlight: 0, marked: false },
+      fixture.badges.get(room.room_id) ?? {
+        unread: 0,
+        notifying: 0,
+        highlight: 0,
+        marked: false,
+        partial: false,
+      },
     quietRoomIds: new Set<string>(),
     notificationsFor: (room: RoomListItemView) => roomNotifications(room),
   };

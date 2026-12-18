@@ -58,4 +58,4 @@ pub(crate) use thread::{reply_without_body, thread_reply};
 #[cfg(test)]
 pub(crate) use media::audio_metadata;
 #[cfg(test)]
-pub(crate) use room::{notifying_count, unread_counts};
+pub(crate) use room::{notifying_count, unread_count_is_partial, unread_counts};

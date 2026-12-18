@@ -1683,6 +1683,8 @@ export type RoomUnreadView = {
 	highlight: number,
 	/**  Set by hand, so it survives a mute. */
 	marked: boolean,
+	/**  The counts may be too low: events after the read receipt aren't loaded. */
+	partial: boolean,
 };
 
 export type RoomVersionView = {

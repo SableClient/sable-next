@@ -26,7 +26,9 @@
   // Read through badge?. since async mode can rerun the {#if label} below on a
   // branch that is on its way out, after badge has already gone null.
   let text = $derived(
-    badge?.mode === 'count' ? formatUnreadCount(badge.count, preferences.showEasterEggs) : ''
+    badge?.mode === 'count'
+      ? formatUnreadCount(badge.count, preferences.showEasterEggs, badge.partial)
+      : ''
   );
 </script>
 
