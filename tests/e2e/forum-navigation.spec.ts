@@ -1,133 +1,159 @@
 import en from '../../src/locales/en.json' with { type: 'json' };
-import { expect, test, SIGNED_OUT } from './fixtures/test';
-import { timelineItem } from './fixtures/timeline-items';
+import type { MatrixAdmin } from './fixtures/matrix';
+import { expect, test } from './fixtures/test';
+import { chooseThreadPresentation, threadRegion, threadRelation } from './fixtures/threads';
 import { COLD_BOOT_TIMEOUT } from './pages/AppShell';
 
-test.use({ storageState: SIGNED_OUT });
+const FORUM_ROOM_TYPE = 'pl.chrome.forum';
+const FORUM_TITLE = 'moe.sable.forum.title';
+const REPLIES = 60;
 
-test.beforeEach(async ({ page, installRoomCore }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await installRoomCore('forum');
-});
+test.use({ viewport: { width: 1280, height: 900 } });
 
-test('a forum post permalink opens its thread and closes back to the forum', async ({ page }) => {
-  await page.goto('/rooms/!room%3Aexample.test?event=%24thread-root%3Aexample.test');
-  const thread = page.getByRole('region', { name: en.timeline.thread, exact: true });
+type Forum = {
+  roomId: string;
+  rootId: string;
+  replyIds: string[];
+};
+
+async function createForum(admin: MatrixAdmin, replies = 0): Promise<Forum> {
+  const roomId = await admin.createRoom({
+    name: `Forum navigation ${String(Date.now())}`,
+    roomType: FORUM_ROOM_TYPE,
+  });
+  const rootId = await admin.sendMessage(roomId, 'Original body', {
+    [FORUM_TITLE]: 'Finished feature',
+  });
+  const replyIds: string[] = [];
+  for (let index = 0; index < replies; index += 1) {
+    replyIds.push(
+      await admin.sendMessage(roomId, `Thread reply ${String(index)}`, threadRelation(rootId))
+    );
+  }
+  return { roomId, rootId, replyIds };
+}
+
+function permalink(roomId: string, eventId: string): string {
+  return `/rooms/${encodeURIComponent(roomId)}?event=${encodeURIComponent(eventId)}`;
+}
+
+test('a forum post permalink opens its thread and closes back to the forum', async ({
+  page,
+  admin,
+}) => {
+  const { roomId, rootId } = await createForum(admin, 3);
+  await page.goto(permalink(roomId, rootId));
+  const thread = threadRegion(page);
   await expect(thread).toBeVisible({ timeout: COLD_BOOT_TIMEOUT });
   await expect(page.locator('.forum-page')).toBeVisible();
   await expect(page.locator('.room-view')).toHaveCount(0);
-  await expect(thread.locator('[data-event-id="$thread-root:example.test"]')).toBeVisible();
+  await expect(thread.locator(`[data-event-id="${rootId}"]`)).toBeVisible();
   await thread.getByRole('button', { name: en.forum.backToForum, exact: true }).click();
   await expect(thread).toHaveCount(0);
   await expect(page).not.toHaveURL(/event=/);
   await expect(page.getByRole('list', { name: en.forum.threads, exact: true })).toBeVisible();
 });
 
-for (const target of ['10', 'older']) {
-  test(`a forum reply permalink highlights reply ${target} inside its thread`, async ({ page }) => {
-    await page.goto(`/rooms/!room%3Aexample.test?event=%24thread-reply-${target}%3Aexample.test`);
-    const thread = page.getByRole('region', { name: en.timeline.thread, exact: true });
+for (const target of ['recent', 'older']) {
+  test(`a forum reply permalink highlights the ${target} reply inside its thread`, async ({
+    page,
+    admin,
+  }) => {
+    const { roomId, replyIds } = await createForum(admin, REPLIES);
+    const index = target === 'older' ? 0 : REPLIES - 11;
+    const replyId = replyIds[index];
+    await page.goto(permalink(roomId, replyId));
+    const thread = threadRegion(page);
     await expect(thread).toBeVisible({ timeout: COLD_BOOT_TIMEOUT });
     await expect(page.locator('.forum-page')).toBeVisible();
     await expect(page.locator('.room-view')).toHaveCount(0);
-    await expect(thread.locator('.highlighted')).toContainText(
-      target === 'older' ? 'Older thread reply' : 'Thread reply 10'
-    );
-    await expect(
-      thread.locator(`[data-event-id="$thread-reply-${target}:example.test"]`)
-    ).toBeInViewport();
+    await expect(thread.locator('.highlighted')).toContainText(`Thread reply ${String(index)}`);
+    await expect(thread.locator(`[data-event-id="${replyId}"]`)).toBeInViewport();
   });
 }
 
-test('a reaction permalink opens the reacted reply in its thread', async ({ page }) => {
-  await page.goto('/rooms/!room%3Aexample.test?event=%24reaction%3Aexample.test');
-  const thread = page.getByRole('region', { name: en.timeline.thread, exact: true });
+test('a reaction permalink opens the reacted reply in its thread', async ({ page, admin }) => {
+  const { roomId, replyIds } = await createForum(admin, 12);
+  const replyId = replyIds[10];
+  const reactionId = await admin.sendEvent(roomId, 'm.reaction', {
+    'm.relates_to': { rel_type: 'm.annotation', event_id: replyId, key: '👍' },
+  });
+  await page.goto(permalink(roomId, reactionId));
+  const thread = threadRegion(page);
   await expect(thread).toBeVisible({ timeout: COLD_BOOT_TIMEOUT });
   await expect(page.locator('.forum-page')).toBeVisible();
   await expect(thread.locator('.highlighted')).toContainText('Thread reply 10');
 });
 
-test('an unavailable forum permalink falls back to the event timeline', async ({ page }) => {
-  await page.goto('/rooms/!room%3Aexample.test?event=%24missing%3Aexample.test');
+test('an unavailable forum permalink falls back to the event timeline', async ({ page, admin }) => {
+  const { roomId } = await createForum(admin);
+  const missing = `$missing${String(Date.now())}:${admin.userId.split(':').slice(1).join(':')}`;
+  await page.goto(permalink(roomId, missing));
   await expect(page.locator('.room-view > .timeline')).toBeVisible({ timeout: COLD_BOOT_TIMEOUT });
   await expect(page.locator('.forum-page')).toHaveCount(0);
   await expect(page).toHaveURL(/timeline=events/);
-  await expect(page).toHaveURL(/event=%24missing%3Aexample\.test/);
+  await expect(page).toHaveURL(new RegExp(`event=${encodeURIComponent(missing)}`));
 });
 
 test('opening another thread beside a linked thread drops the permalink', async ({
   page,
-  core,
+  admin,
 }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem('sable-preferences', JSON.stringify({ threadPresentation: 'panel' }));
-  });
-  await page.goto('/rooms/!room%3Aexample.test?event=%24thread-reply-10%3Aexample.test');
-  const thread = page.getByRole('region', { name: en.timeline.thread, exact: true });
-  await expect(thread).toBeVisible({ timeout: COLD_BOOT_TIMEOUT });
-  await expect(thread).toHaveClass(/side-panel/);
+  const { roomId, replyIds } = await createForum(admin, 12);
+  await admin.sendMessage(roomId, 'Still open', { [FORUM_TITLE]: 'Unfinished feature' });
+  await chooseThreadPresentation(page, en.settings.threadPresentationPanel);
 
-  const other = { ...timelineItem('other', 'Still open'), forum_title: 'Unfinished feature' };
-  const subscription = await core.subscription();
-  await core.emitTimelineDiff(subscription, [{ op: 'push_back', value: other }]);
-  await page
-    .locator('.forum-main')
-    .getByRole('article')
-    .filter({ hasText: 'Unfinished feature' })
-    .click();
+  try {
+    const replyId = replyIds[10];
+    await page.goto(permalink(roomId, replyId));
+    const thread = threadRegion(page);
+    await expect(thread).toBeVisible({ timeout: COLD_BOOT_TIMEOUT });
+    await expect(thread).toHaveClass(/side-panel/);
 
-  await expect(page).not.toHaveURL(/event=/);
-  await expect(thread.getByRole('heading', { name: 'Unfinished feature' })).toBeVisible();
-  await page.reload();
-  await expect(page.getByRole('button', { name: en.forum.newThread })).toBeVisible({
-    timeout: COLD_BOOT_TIMEOUT,
-  });
-  await expect(page.getByRole('region', { name: en.timeline.thread, exact: true })).toHaveCount(0);
+    await page
+      .locator('.forum-main')
+      .getByRole('article')
+      .filter({ hasText: 'Unfinished feature' })
+      .click();
+
+    await expect(page).not.toHaveURL(/event=/);
+    await expect(thread.getByRole('heading', { name: 'Unfinished feature' })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('button', { name: en.forum.newThread }).first()).toBeVisible({
+      timeout: COLD_BOOT_TIMEOUT,
+    });
+    await expect(threadRegion(page)).toHaveCount(0);
+  } finally {
+    await chooseThreadPresentation(page, en.settings.threadPresentationTimeline);
+  }
 });
 
-test('an explicit forum event timeline still opens normally', async ({ page }) => {
-  await page.goto('/rooms/!room%3Aexample.test?timeline=events&event=%24general-8%3Aexample.test');
+test('an explicit forum event timeline still opens normally', async ({ page, admin }) => {
+  const { roomId } = await createForum(admin);
+  const eventId = await admin.sendMessage(roomId, 'General chatter');
+  await page.goto(`${permalink(roomId, eventId)}&timeline=events`);
   await expect(page.locator('.room-view > .timeline')).toBeVisible({ timeout: COLD_BOOT_TIMEOUT });
   await expect(page.locator('.forum-page')).toHaveCount(0);
 });
 
 for (const layout of ['list', 'gallery']) {
-  test(`a redacted forum post disappears from the ${layout}`, async ({ page, core }) => {
-    await page.goto('/rooms/!room%3Aexample.test');
-    await expect(page.getByRole('button', { name: en.forum.newThread })).toBeVisible({
+  test(`a redacted forum post disappears from the ${layout}`, async ({ page, admin }) => {
+    const { roomId, rootId } = await createForum(admin, 2);
+    await admin.sendMessage(roomId, 'Still open', { [FORUM_TITLE]: 'Unfinished feature' });
+    await page.goto(`/rooms/${encodeURIComponent(roomId)}`);
+    await expect(page.getByRole('button', { name: en.forum.newThread }).first()).toBeVisible({
       timeout: COLD_BOOT_TIMEOUT,
     });
     if (layout === 'gallery')
       await page.getByRole('button', { name: en.forum.viewGallery }).click();
-    const root = {
-      ...timelineItem('root', 'Original body'),
-      forum_title: 'Finished feature',
-      thread_summary: {
-        num_replies: 2,
-        latest_event_id: '$reply',
-        latest_body: 'Old reply',
-        latest_fallback: null,
-        latest_emotes: [],
-      },
-    };
-    const other = { ...timelineItem('other', 'Still open'), forum_title: 'Unfinished feature' };
-    const subscription = await core.subscription();
-    await core.emitTimelineDiff(subscription, [{ op: 'reset', values: [root, other] }]);
     const cards = page.locator('.forum-main').getByRole('article');
     const card = (title: string) =>
       cards.filter({ has: page.getByRole('heading', { name: title, exact: true }) });
     await expect(card('Finished feature')).toHaveCount(1);
     await expect(card('Unfinished feature')).toHaveCount(1);
-    await core.emitTimelineDiff(subscription, [
-      {
-        op: 'set',
-        index: 0,
-        value: {
-          ...root,
-          content: { kind: 'redacted', reason: null, redacted_by: null, pruned: false },
-        },
-      },
-    ]);
+
+    await admin.redact(roomId, rootId);
+
     await expect(card('Finished feature')).toHaveCount(0);
     await expect(card('Unfinished feature')).toHaveCount(1);
   });

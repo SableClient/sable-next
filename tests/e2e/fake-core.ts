@@ -66,6 +66,7 @@ declare global {
     __e2eSwitchAccountDelayMs?: number;
     __e2eUrlPreviewDelayMs?: number;
     __e2eCalls: { method: string; params: unknown }[];
+    __e2eUnhandled: string[];
     __e2eProfileSaveError?: boolean;
     __e2eSendError?: string;
     __e2eFetchMedia?: (source: string, width: number, height: number) => Promise<Uint8Array>;
@@ -93,7 +94,7 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
   await page.addInitScript((workerMode: WorkerMode) => {
     window.__e2ePaginationDirections = [];
     window.__e2eTimelineFocus = [];
-    /** Keyed by wire method; a missing one answers `null`. */
+    /** A method missing here fails the test through `__e2eUnhandled`. */
     type RpcHandlers = {
       [M in keyof RpcMethods]?: (
         params: RpcParams<RpcMethods[M]>,
@@ -120,6 +121,11 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
     Object.defineProperty(window, '__e2eCalls', {
       configurable: true,
       value: calls,
+    });
+    const unhandled: string[] = [];
+    Object.defineProperty(window, '__e2eUnhandled', {
+      configurable: true,
+      value: unhandled,
     });
     Object.defineProperty(window, '__e2eTimelineRooms', {
       configurable: true,
@@ -1180,6 +1186,43 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
       'account.invite_triage': () => [],
       'account.data_types': () => [],
       'tasks.list': () => [],
+      'account.fetch_presence': () => null,
+      'account.presence_override': () => null,
+      'account.presence_sharing': () => null,
+      'account.set_device_activity': () => null,
+      'account.set_presence': () => null,
+      'account.set_read_receipts': () => null,
+      'account.well_known': () => null,
+      'auth.cancel_registration': () => null,
+      'messages.prepare_preview_images': () => null,
+      'messages.prepare_to_encrypt': () => null,
+      'messages.react': () => null,
+      'messages.remember_emoji': () => null,
+      'messages.set_typing': () => null,
+      'notifications.set_options': () => null,
+      'room_state.rules': () => null,
+      'rooms.leave': () => null,
+      'rooms.report': () => null,
+      'session.oauth_metadata': () => null,
+      'session.set_app_in_foreground': () => null,
+      'session.set_network_conditions': () => null,
+      'session.set_read_room': () => null,
+      'session.set_search_options': () => null,
+      'timeline.mark_read': () => null,
+      'timeline.warm_rooms': () => null,
+      'account.password_change_enabled': () => true,
+      'session.qr_grant_supported': () => false,
+      'session.server_support': () => ({
+        sliding_sync: true,
+        delayed_events: false,
+        sticky_events: false,
+        profile_propagation: false,
+        unredacted_events: false,
+      }),
+      'account.space_notifications': () => ({ spaces: [], exempt_rooms: [] }),
+      'account.dm_spaces': () => [],
+      'members.join_requests': () => ({ rooms: [], failed: false }),
+      'encryption.dehydrated_device': () => 'unsupported',
       'account.data': (params) => accountData.get(params.event_type) ?? null,
       'account.set_data': (params) => {
         if (workerMode === 'onboarding') accountData.set(params.event_type, params.content);
@@ -2211,7 +2254,11 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
           )[method];
           let reply: { id: number; ok: unknown } | { id: number; err: { code: string } };
           try {
-            const ok = handler ? handler(params, this) : null;
+            if (!handler) {
+              if (!unhandled.includes(method)) unhandled.push(method);
+              throw new FakeCoreError('unhandled_in_fake_core');
+            }
+            const ok = handler(params, this);
             if (ok === NO_REPLY) return;
             reply = { id: request.id, ok };
             if (method === 'timeline.subscribe') {

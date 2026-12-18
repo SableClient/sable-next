@@ -432,6 +432,11 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
   },
   installRoomCore: async ({ page }, use) => {
     await use((mode) => installRoomCore(page, mode));
+    if (page.isClosed()) return;
+    const unhandled = await page
+      .evaluate(() => ('__e2eUnhandled' in window ? window.__e2eUnhandled : []))
+      .catch(() => []);
+    expect(unhandled, 'RPC methods the fake core has no handler for').toEqual([]);
   },
   app: async ({ page }, use) => {
     await use(new AppShell(page));

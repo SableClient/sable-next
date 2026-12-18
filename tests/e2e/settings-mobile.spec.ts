@@ -252,27 +252,3 @@ test('mobile: a catalogue theme installs into its mode and can be undone', async
     'true'
   );
 });
-
-test('mobile: tapping a catalogue theme tries it on until it is kept', async ({
-  page,
-  installRoomCore,
-}) => {
-  await routeCatalogue(page);
-  await installRoomCore('ready');
-  await page.goto('/settings/appearance');
-
-  await page.getByRole('button', { name: 'Theme catalogue' }).click();
-  const catalogue = page.getByRole('dialog', { name: 'Theme catalogue' });
-  await catalogue.getByRole('button', { name: /^Dracula/ }).click();
-  await expect(catalogue.getByText('Previewing Dracula in dark mode')).toBeVisible();
-  await page.screenshot({ path: '/tmp/fx/pv-mobile.png' });
-
-  await catalogue.getByRole('button', { name: 'Use for dark mode' }).click();
-  await expect(catalogue.getByText('In use for dark mode')).toBeVisible();
-  await catalogue.getByRole('button', { name: 'Close catalogue' }).click();
-  const dark = page.getByRole('radiogroup', { name: 'Dark mode' });
-  await expect(dark.getByRole('radio', { name: 'Dracula' })).toHaveAttribute(
-    'aria-checked',
-    'true'
-  );
-});

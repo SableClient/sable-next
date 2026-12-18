@@ -43,11 +43,17 @@ export class AuthFlow {
     await this.passwordSignInButton.click();
   }
 
-  async finishSetup(): Promise<void> {
-    const rooms = /\/rooms$/;
+  async finishSetup(landing: RegExp = /\/rooms$/): Promise<void> {
     for (let step = 0; step < 12; step += 1) {
-      await expect(this.page).toHaveURL(/\/(setup\/[a-z]+|rooms)$/, { timeout: 30_000 });
-      if (rooms.test(new URL(this.page.url()).pathname)) return;
+      await expect(this.page).toHaveURL(
+        (url) =>
+          /\/setup\/[a-z]+$/.test(url.pathname) || landing.test(`${url.pathname}${url.search}`),
+        {
+          timeout: 30_000,
+        }
+      );
+      const current = new URL(this.page.url());
+      if (landing.test(`${current.pathname}${current.search}`)) return;
       const before = this.page.url();
       await expect(async () => {
         await (await this.nextSetupAction()).click({ timeout: 5_000 });
@@ -56,7 +62,7 @@ export class AuthFlow {
         .waitForURL((url) => url.href !== before, { timeout: 5_000 })
         .catch(() => undefined);
     }
-    await expect(this.page).toHaveURL(rooms);
+    await expect(this.page).toHaveURL(landing);
   }
 
   private async nextSetupAction(): Promise<Locator> {

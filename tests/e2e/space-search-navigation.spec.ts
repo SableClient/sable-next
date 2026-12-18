@@ -1,19 +1,13 @@
 import en from '../../src/locales/en.json' with { type: 'json' };
 import { expect, test, SIGNED_OUT } from './fixtures/test';
 
-test.use({ storageState: SIGNED_OUT });
-
-const root = '/space/!alpha%3Aexample.test';
-const lobby = `${root}/lobby`;
-
-test.beforeEach(async ({ page, installRoomCore }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await installRoomCore('spaces');
-});
+test.use({ storageState: SIGNED_OUT, viewport: { width: 1280, height: 900 } });
 
 test('reopening a space after search restores its lobby, including after a reload', async ({
   page,
+  spaceTree,
 }) => {
+  const lobby = `/space/${encodeURIComponent(spaceTree.alphaId)}/lobby`;
   await page.goto(lobby);
   const rail = page.getByRole('navigation', { name: 'Primary navigation' });
   const space = rail.getByRole('treeitem', { name: 'Alpha', exact: true });
@@ -40,22 +34,29 @@ test('reopening a space after search restores its lobby, including after a reloa
 
 test('an old saved space search opens the lobby through both the rail and the space index', async ({
   page,
+  spaceTree,
 }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem(
-      'sable-space-paths',
-      JSON.stringify({ '!alpha:example.test': '/search?q=hello&space=!alpha%3Aexample.test' })
-    );
-  });
+  const root = `/space/${encodeURIComponent(spaceTree.alphaId)}`;
+  await page.addInitScript(
+    ({ spaceId }) => {
+      localStorage.setItem(
+        'sable-space-paths',
+        JSON.stringify({
+          [spaceId]: `/search?q=hello&space=${encodeURIComponent(spaceId)}`,
+        })
+      );
+    },
+    { spaceId: spaceTree.alphaId }
+  );
   await page.goto('/rooms');
   await page
     .getByRole('navigation', { name: 'Primary navigation' })
     .getByRole('treeitem', { name: 'Alpha', exact: true })
     .click();
-  await expect(page).toHaveURL(new RegExp(`${lobby}$`));
+  await expect(page).toHaveURL(new RegExp(`${root}/lobby$`));
 
   await page.goto(root);
-  await expect(page).toHaveURL(new RegExp(`${lobby}$`));
+  await expect(page).toHaveURL(new RegExp(`${root}/lobby$`));
   await expect(
     page.getByRole('region', { name: 'Lobby' }).getByRole('heading', { name: 'Alpha', exact: true })
   ).toBeVisible();

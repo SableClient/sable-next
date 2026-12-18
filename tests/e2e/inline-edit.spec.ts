@@ -1,96 +1,85 @@
 import type { Page } from '@playwright/test';
 
-import type { TimelineItemView } from '#src/generated/protocol';
-
-import type { RoomCoreMode } from './fake-core';
-import { expect, test, SIGNED_OUT } from './fixtures/test';
-import { timelineItem } from './fixtures/timeline-items';
+import type { MatrixAdmin } from './fixtures/matrix';
+import { expect, test } from './fixtures/test';
 import type { AppShell } from './pages/AppShell';
-import type { FakeCoreDriver } from './pages/FakeCoreDriver';
+import type { RoomTimeline } from './pages/RoomTimeline';
 
-test.use({ storageState: SIGNED_OUT, viewport: { width: 1100, height: 700 } });
+test.use({ viewport: { width: 1100, height: 700 } });
 
-const OWN = '@e2e:example.test';
-
-function own(id: string, body: string): TimelineItemView {
-  return { ...timelineItem(id, body), sender: OWN, sender_name: 'E2E', is_own: true };
-}
-
-async function openRoom(
+async function openOwnMessage(
   page: Page,
   app: AppShell,
-  core: FakeCoreDriver,
-  installRoomCore: (mode: RoomCoreMode) => Promise<void>,
+  admin: MatrixAdmin,
   inlineEditing: boolean
-): Promise<void> {
-  await page.addInitScript((enabled) => {
-    localStorage.setItem('sable-preferences', JSON.stringify({ inlineEditing: enabled }));
-  }, inlineEditing);
-  await installRoomCore('ready');
-  await app.openRoom('!room:example.test');
-  await core.emitTimelineDiff(await core.subscription(), [
-    {
-      op: 'reset',
-      values: [timelineItem('theirs', 'a message from someone else'), own('mine', 'hello world')],
-    },
-  ]);
+): Promise<{ roomId: string; eventId: string }> {
+  await page.goto('/settings/composer');
+  const toggle = page.getByRole('switch', { name: 'Edit messages in the timeline' });
+  if ((await toggle.isChecked()) !== inlineEditing) await toggle.click();
+  await expect(toggle).toBeChecked({ checked: inlineEditing });
+  const roomId = await admin.createRoom({ name: `Inline edit ${String(Date.now())}` });
+  const eventId = await admin.sendMessage(roomId, 'hello world');
+  await app.openRoom(roomId);
+  return { roomId, eventId };
+}
+
+function inlineEditor(timeline: RoomTimeline) {
+  return timeline.container.getByRole('combobox', { name: 'Editing' });
 }
 
 test('an own message is edited where it appears, and saved with Enter', async ({
   page,
   app,
-  core,
-  installRoomCore,
+  admin,
+  timeline,
 }) => {
-  await openRoom(page, app, core, installRoomCore, true);
+  const { roomId, eventId } = await openOwnMessage(page, app, admin, true);
+  await expect(timeline.message('hello world')).toBeVisible();
   await app.composer.focus();
   await page.keyboard.press('ArrowUp');
 
-  const row = page.locator('[data-item-id="mine"]');
-  const editor = row.locator('[contenteditable="true"]');
-  await expect(editor).toHaveText('hello world');
+  const editor = inlineEditor(timeline);
   await expect(editor).toBeFocused();
+  await expect(editor).toHaveText('hello world');
   await expect(app.composer).toHaveText('');
 
   await page.keyboard.press('End');
   await page.keyboard.type(' again');
   await page.keyboard.press('Enter');
 
-  await expect(row.locator('[contenteditable="true"]')).toHaveCount(0);
-  const edit = await page.evaluate(() =>
-    window.__e2eCalls.find((call) => call.method === 'messages.edit')
-  );
-  expect(edit?.params).toMatchObject({ event_id: '$mine:example.test', body: 'hello world again' });
+  await expect(editor).toBeHidden();
+  await expect(timeline.message('hello world again')).toBeVisible();
+  await expect.poll(() => admin.editBodies(roomId, eventId)).toEqual(['hello world again']);
 });
 
-test('Escape leaves the message as it was', async ({ page, app, core, installRoomCore }) => {
-  await openRoom(page, app, core, installRoomCore, true);
+test('Escape leaves the message as it was', async ({ page, app, admin, timeline }) => {
+  const { roomId, eventId } = await openOwnMessage(page, app, admin, true);
+  await expect(timeline.message('hello world')).toBeVisible();
   await app.composer.focus();
   await page.keyboard.press('ArrowUp');
-  const row = page.locator('[data-item-id="mine"]');
-  await expect(row.locator('[contenteditable="true"]')).toBeFocused();
+  const editor = inlineEditor(timeline);
+  await expect(editor).toBeFocused();
 
   await page.keyboard.type(' discarded');
   await page.keyboard.press('Escape');
 
-  await expect(row.locator('[contenteditable="true"]')).toHaveCount(0);
-  await expect(row).toContainText('hello world');
-  await expect(row).not.toContainText('discarded');
-  expect(
-    await page.evaluate(() => window.__e2eCalls.some((call) => call.method === 'messages.edit'))
-  ).toBe(false);
+  await expect(editor).toBeHidden();
+  await expect(timeline.message('hello world')).toBeVisible();
+  await expect(timeline.itemByEventId(eventId)).not.toContainText('discarded');
+  expect(await admin.editBodies(roomId, eventId)).toEqual([]);
 });
 
 test('the composer takes over again when inline editing is off', async ({
   page,
   app,
-  core,
-  installRoomCore,
+  admin,
+  timeline,
 }) => {
-  await openRoom(page, app, core, installRoomCore, false);
+  await openOwnMessage(page, app, admin, false);
+  await expect(timeline.message('hello world')).toBeVisible();
   await app.composer.focus();
   await page.keyboard.press('ArrowUp');
 
   await expect(app.composer).toContainText('hello world');
-  await expect(page.locator('[data-item-id="mine"] [contenteditable="true"]')).toHaveCount(0);
+  await expect(inlineEditor(timeline)).toBeHidden();
 });

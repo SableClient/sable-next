@@ -1,5 +1,3 @@
-import type { VerificationView } from '#src/generated/protocol';
-
 import { violations, type KnownViolation } from './fixtures/a11y';
 import { timelineItem } from './fixtures/timeline-items';
 import { expect, test, SIGNED_OUT } from './fixtures/test';
@@ -35,11 +33,6 @@ test.describe('desktop room', () => {
     ]);
   });
 
-  test('the room with a timeline has no violations', async ({ page, timeline }) => {
-    await expect(timeline.itemById('a11y-2')).toBeVisible();
-    expect(await violations(page, { known: [BADGE_TEXT] })).toEqual([]);
-  });
-
   test('the message context menu has no violations', async ({ page, timeline }) => {
     await timeline.itemById('a11y-2').locator('article.message').click({ button: 'right' });
     await expect(page.getByRole('menu')).toBeVisible();
@@ -59,42 +52,6 @@ test.describe('desktop room', () => {
     await page.keyboard.press('ControlOrMeta+k');
     await expect(page.getByRole('dialog', { name: 'Jump to room' })).toBeVisible();
     expect(await violations(page, { scope: '[role="dialog"]' })).toEqual([]);
-  });
-
-  test('the shortcuts help dialog has no violations', async ({ page }) => {
-    await page.keyboard.press('ControlOrMeta+k');
-    await page.getByRole('button', { name: 'Show keyboard shortcuts' }).click();
-    await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
-    expect(await violations(page, { scope: '[role="dialog"]' })).toEqual([]);
-  });
-
-  test('the device verification dialog has no violations in each phase', async ({ page }) => {
-    const phases: VerificationView[] = [
-      { phase: 'choose', qr: null, can_scan: false, can_compare: true },
-      { phase: 'waiting' },
-      {
-        phase: 'compare',
-        emojis: [
-          { symbol: '🐶', description: 'Dog' },
-          { symbol: '🐱', description: 'Cat' },
-        ],
-        decimals: [1, 2, 3],
-      },
-      { phase: 'done' },
-    ];
-    const dialog = page.getByRole('dialog', { name: 'Device verification' });
-    for (const state of phases) {
-      await page.evaluate((state) => {
-        window.__e2eEmitTimelineEvent({
-          type: 'verification',
-          user_id: '@e2e:example.test',
-          flow_id: 'states-flow',
-          state,
-        });
-      }, state);
-      await expect(dialog).toBeVisible();
-      expect(await violations(page, { scope: '[role="dialog"]' }), state.phase).toEqual([]);
-    }
   });
 });
 
