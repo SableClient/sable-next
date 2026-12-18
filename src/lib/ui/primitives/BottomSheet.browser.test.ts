@@ -129,3 +129,30 @@ test('an upward swipe grows an expandable sheet without lifting it off the botto
   expect(dialog.element().getBoundingClientRect().bottom).toBeCloseTo(bottom, 0);
   option.dispatchEvent(new TouchEvent('touchend', { bubbles: true }));
 });
+
+test('an upward swipe follows the finger without resizing the sheet on every move', async () => {
+  await page.viewport(414, 800);
+  const screen = await render(Harness, { expandable: true });
+  const dialog = screen.getByRole('dialog', { name: 'Options' });
+  await expect.element(dialog).toBeVisible();
+  const option = screen.getByRole('button', { name: 'Option 1', exact: true }).element();
+  const at = (clientY: number) => [
+    new Touch({ identifier: 1, target: option, clientX: 100, clientY }),
+  ];
+  const sheet = dialog.element() as HTMLElement;
+  const startTop = sheet.getBoundingClientRect().top;
+
+  option.dispatchEvent(new TouchEvent('touchstart', { touches: at(300), bubbles: true }));
+  option.dispatchEvent(
+    new TouchEvent('touchmove', { touches: at(290), bubbles: true, cancelable: true })
+  );
+  await expect.poll(() => sheet.getBoundingClientRect().top).toBeCloseTo(startTop - 10, 0);
+  const height = sheet.offsetHeight;
+  option.dispatchEvent(
+    new TouchEvent('touchmove', { touches: at(270), bubbles: true, cancelable: true })
+  );
+
+  await expect.poll(() => sheet.getBoundingClientRect().top).toBeCloseTo(startTop - 30, 0);
+  expect(sheet.offsetHeight).toBe(height);
+  option.dispatchEvent(new TouchEvent('touchend', { bubbles: true }));
+});

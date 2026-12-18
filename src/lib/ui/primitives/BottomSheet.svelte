@@ -163,7 +163,6 @@
     let originY = 0;
     let moved = 0;
     let startHeight = 0;
-    let maxHeight = 0;
     const velocity = new Velocity();
 
     function start(event: TouchEvent): void {
@@ -199,14 +198,16 @@
         suppressClick = true;
         const sheet = node.closest('.dialog-content');
         startHeight = sheetHeight();
-        maxHeight = sheet ? Number.parseFloat(getComputedStyle(sheet).maxHeight) : startHeight;
+        const max = sheet ? Number.parseFloat(getComputedStyle(sheet).maxHeight) : Number.NaN;
+        // Grown to full height once and pushed back down, so following the finger moves the
+        // sheet without laying out its content (animated emotes included) on every frame.
+        liftedHeight = up && Number.isFinite(max) && max > startHeight ? max : null;
       }
       event.preventDefault();
       velocity.track(touch.clientY, event.timeStamp);
       moved = deltaY;
-      dragOffset = Math.max(0, deltaY);
-      // Growing instead of translating keeps the sheet on the bottom edge and its top on screen.
-      liftedHeight = deltaY < 0 && canExpand() ? Math.min(startHeight - deltaY, maxHeight) : null;
+      const lift = liftedHeight === null ? 0 : liftedHeight - startHeight;
+      dragOffset = Math.max(0, lift + Math.max(deltaY, -lift));
     }
 
     function end(): void {
