@@ -404,7 +404,7 @@ impl Store {
             .into_iter();
         let mut next = || answers.next().unwrap_or_default();
         let documents = next()
-            .iter()
+            .into_iter()
             .filter_map(|row| decode(row.first()?.as_blob()?))
             .collect();
         let classified = next()

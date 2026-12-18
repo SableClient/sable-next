@@ -27,6 +27,7 @@ struct SegmentPayload {
 }
 
 impl SegmentPayload {
+    #[cfg(test)]
     fn json(&self) -> Option<Vec<u8>> {
         serde_json::to_vec(self).ok()
     }
@@ -63,6 +64,65 @@ fn sha256(json: &[u8]) -> String {
     STANDARD_NO_PAD.encode(Sha256::digest(json))
 }
 
+/// Serializes like [`SegmentPayload`] without cloning the history it borrows from.
+#[derive(Serialize)]
+struct SegmentRef<'history> {
+    documents: &'history [Document],
+    classified: &'history [(OwnedEventId, u64)],
+    edits: Vec<(&'history OwnedEventId, &'history OwnedEventId)>,
+    redacted: &'history [OwnedEventId],
+}
+
+impl SegmentRef<'_> {
+    fn json(&self) -> Option<Vec<u8>> {
+        serde_json::to_vec(self).ok()
+    }
+
+    /// The [`sha256`] of [`Self::json`], or `None` past [`MAX_SEGMENT_JSON`].
+    fn digest(&self) -> Option<String> {
+        let mut sink = Sink {
+            len: 0,
+            limit: MAX_SEGMENT_JSON,
+            hasher: Some(Sha256::new()),
+        };
+        serde_json::to_writer(&mut sink, self).ok()?;
+        Some(STANDARD_NO_PAD.encode(sink.hasher?.finalize()))
+    }
+}
+
+/// Counts and optionally hashes serialized bytes, failing once they pass `limit`.
+struct Sink {
+    len: usize,
+    limit: usize,
+    hasher: Option<Sha256>,
+}
+
+impl std::io::Write for Sink {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.len += bytes.len();
+        if self.len > self.limit {
+            return Err(std::io::ErrorKind::FileTooLarge.into());
+        }
+        if let Some(hasher) = &mut self.hasher {
+            hasher.update(bytes);
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn json_len<T: Serialize>(value: &T) -> usize {
+    let mut sink = Sink {
+        len: 0,
+        limit: usize::MAX,
+        hasher: None,
+    };
+    serde_json::to_writer(&mut sink, value).map_or(0, |()| sink.len)
+}
+
 struct History {
     documents: Vec<Document>,
     classified: Vec<(OwnedEventId, u64)>,
@@ -88,12 +148,7 @@ impl History {
         classified.dedup();
         let mut weights: Vec<(u64, usize)> = documents
             .iter()
-            .map(|document| {
-                (
-                    document.origin_server_ts,
-                    serde_json::to_vec(document).map_or(0, |json| json.len()),
-                )
-            })
+            .map(|document| (document.origin_server_ts, json_len(document)))
             .chain(
                 classified
                     .iter()
@@ -118,38 +173,36 @@ impl History {
             .sum()
     }
 
-    fn slice(&self, start: u64, end: u64) -> SegmentPayload {
-        let documents: Vec<Document> = self
+    /// Both lists are sorted by timestamp, so a time range is a contiguous run of each.
+    fn slice(&self, start: u64, end: u64) -> SegmentRef<'_> {
+        let from = self
             .documents
-            .iter()
-            .filter(|document| (start..end).contains(&document.origin_server_ts))
-            .cloned()
-            .collect();
+            .partition_point(|document| document.origin_server_ts < start);
+        let to = self
+            .documents
+            .partition_point(|document| document.origin_server_ts < end);
+        let documents = self.documents.get(from..to).unwrap_or_default();
         let ids: HashSet<&OwnedEventId> = documents
             .iter()
             .map(|document| &document.event_id)
             .collect();
-        let mut edits: Vec<(OwnedEventId, OwnedEventId)> = self
+        let mut edits: Vec<(&OwnedEventId, &OwnedEventId)> = self
             .edits
             .iter()
             .filter(|(_, target)| ids.contains(target))
-            .map(|(edit, target)| (edit.clone(), target.clone()))
             .collect();
         edits.sort();
-        SegmentPayload {
-            classified: self
-                .classified
-                .iter()
-                .filter(|(_, ts)| (start..end).contains(ts))
-                .cloned()
-                .collect(),
+        let from = self.classified.partition_point(|(_, ts)| *ts < start);
+        let to = self.classified.partition_point(|(_, ts)| *ts < end);
+        SegmentRef {
             documents,
+            classified: self.classified.get(from..to).unwrap_or_default(),
             edits,
-            redacted: Vec::new(),
+            redacted: &[],
         }
     }
 
-    fn part(&self, start: u64, end: u64) -> SegmentPayload {
+    fn part(&self, start: u64, end: u64) -> SegmentRef<'_> {
         if start == end {
             self.corrections()
         } else {
@@ -157,12 +210,12 @@ impl History {
         }
     }
 
-    fn corrections(&self) -> SegmentPayload {
-        SegmentPayload {
-            documents: Vec::new(),
-            classified: Vec::new(),
+    fn corrections(&self) -> SegmentRef<'_> {
+        SegmentRef {
+            documents: &[],
+            classified: &[],
             edits: Vec::new(),
-            redacted: self.redacted.clone(),
+            redacted: &self.redacted,
         }
     }
 

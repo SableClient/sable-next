@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 
 use matrix_sdk::test_utils::mocks::MatrixMockServer;
 
-use super::super::{History, STANDARD_NO_PAD};
+use super::super::{History, STANDARD_NO_PAD, SegmentPayload};
 use super::*;
 use crate::search::tests::document;
 
@@ -355,6 +355,73 @@ fn history_parts_do_not_split_events_with_the_same_timestamp() {
     assert_eq!(spans, [(0, 1), (1, 2), (2, 3), (3, 4)]);
     for (start, end) in spans {
         assert_eq!(history.slice(start, end).documents.len(), 2);
+    }
+}
+
+#[test]
+fn borrowed_parts_serialize_like_owned_payloads() {
+    use matrix_sdk::ruma::{OwnedEventId, event_id};
+    let id = |n: u64| -> OwnedEventId { format!("$e{n}").try_into().unwrap() };
+    let history = History::new(
+        (0..12)
+            .map(|n| {
+                document(
+                    &format!("e{n}"),
+                    "hello",
+                    "@kris:localhost",
+                    n / 3,
+                    None,
+                    Vec::new(),
+                )
+            })
+            .collect(),
+        vec![(id(40), 1), (id(41), 3), (id(42), 0)],
+        HashMap::from([(id(50), id(4)), (id(51), id(9)), (id(52), id(4))]),
+        vec![event_id!("$gone:localhost").to_owned()],
+    );
+    let owned = |start: u64, end: u64| -> SegmentPayload {
+        if start == end {
+            return SegmentPayload {
+                documents: Vec::new(),
+                classified: Vec::new(),
+                edits: Vec::new(),
+                redacted: history.redacted.clone(),
+            };
+        }
+        let documents: Vec<_> = history
+            .documents
+            .iter()
+            .filter(|document| (start..end).contains(&document.origin_server_ts))
+            .cloned()
+            .collect();
+        let mut edits: Vec<_> = history
+            .edits
+            .iter()
+            .filter(|(_, target)| {
+                documents
+                    .iter()
+                    .any(|document| &document.event_id == *target)
+            })
+            .map(|(edit, target)| (edit.clone(), target.clone()))
+            .collect();
+        edits.sort();
+        SegmentPayload {
+            classified: history
+                .classified
+                .iter()
+                .filter(|(_, ts)| (start..end).contains(ts))
+                .cloned()
+                .collect(),
+            documents,
+            edits,
+            redacted: Vec::new(),
+        }
+    };
+    for (start, end) in [(0, 0), (0, 1), (1, 3), (3, 4), (0, 4), (5, 9)] {
+        let expected = owned(start, end).json().unwrap();
+        let part = history.part(start, end);
+        assert_eq!(part.json().unwrap(), expected);
+        assert_eq!(part.digest().unwrap(), super::super::sha256(&expected));
     }
 }
 

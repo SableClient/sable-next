@@ -18,7 +18,7 @@ use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, RoomId};
 use serde::{Deserialize, Serialize};
 use web_time::Instant;
 
-use super::super::{History, MAX_SEGMENT_JSON, SegmentPayload, settled_history, sha256};
+use super::super::{History, MAX_SEGMENT_JSON, SegmentPayload, settled_history};
 use super::{RESYNC_AFTER, age};
 use crate::SignedIn;
 use crate::protocol::{RpcCode, RpcError, SearchPeerCopyView};
@@ -510,14 +510,10 @@ impl SignedIn {
         let parts = spans
             .into_iter()
             .map(|(start, end)| {
-                let json = history
-                    .part(start, end)
-                    .json()
-                    .filter(|json| json.len() <= MAX_SEGMENT_JSON)?;
                 Some(Part {
                     start,
                     end,
-                    sha256: sha256(&json),
+                    sha256: history.part(start, end).digest()?,
                 })
             })
             .collect::<Option<Vec<_>>>()?;
@@ -767,6 +763,7 @@ fn decode(part: &Part, data: &[u8]) -> Option<SegmentPayload> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::search::sharing::sha256;
     use crate::search::tests::document;
 
     fn part(start: u64, end: u64) -> Part {
