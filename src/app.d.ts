@@ -19,6 +19,8 @@ declare global {
       tabBack?: boolean;
       /** Event a notification tap lands the live timeline on, once. */
       notified?: string;
+      /** Opened from the cached room list on startup, so a membership change in the first sync leaves it. */
+      restoredRoom?: boolean;
     }
   }
 

@@ -12,7 +12,7 @@ const roomList = vi.hoisted(() => ({ ready: true }));
 vi.mock('$app/state', () => import('#lib/test-support/app-state.js'));
 vi.mock('$app/navigation', () => import('#lib/test-support/app-navigation.js'));
 
-import { visit } from '#lib/test-support/app-state.js';
+import { page, visit } from '#lib/test-support/app-state.js';
 vi.mock('#lib/core/context.js');
 vi.mock('#lib/rooms/room-list.svelte.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -47,6 +47,8 @@ afterEach(() => {
   rendered.length = 0;
   roomList.ready = true;
   resetNavigation();
+  Reflect.deleteProperty(page.state, 'restoredRoom');
+  Reflect.deleteProperty(core, 'sync');
 });
 
 async function settle(): Promise<void> {
@@ -87,6 +89,34 @@ test('a room we left goes through the join', async () => {
   render(RoomPage);
   await settle();
 
+  expect(rendered.at(-1)?.kind).toBe('join');
+});
+
+test.each([
+  ['live', ['/rooms']],
+  ['syncing', []],
+])(
+  'a room restored on startup that the %s sync shows as left is left for the room list',
+  async (state, expected) => {
+    page.state.restoredRoom = true;
+    Object.assign(core, { sync: { state } });
+    const room = { room_id: '!old:example.org', state: 'left' } as RoomListItemView;
+    Object.assign(core.rpc.rooms, { listItem: vi.fn(() => Promise.resolve(room)) });
+    render(RoomPage);
+    await settle();
+
+    expect(goto.mock.calls.map(([href]) => href)).toEqual(expected);
+  }
+);
+
+test('a room we left goes through the join when it was not restored', async () => {
+  Object.assign(core, { sync: { state: 'live' } });
+  const room = { room_id: '!old:example.org', state: 'left' } as RoomListItemView;
+  Object.assign(core.rpc.rooms, { listItem: vi.fn(() => Promise.resolve(room)) });
+  render(RoomPage);
+  await settle();
+
+  expect(goto).not.toHaveBeenCalled();
   expect(rendered.at(-1)?.kind).toBe('join');
 });
 

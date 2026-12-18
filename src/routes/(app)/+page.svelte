@@ -25,6 +25,7 @@
     const savedRoomId = preferences.restoreLastRoom ? lastRoomId(session.account_id) : null;
     if (!requestedPath && savedRoomId && !roomList.ready) return;
     const room = roomList.byId(savedRoomId);
+    const fallback = preferences.showHome ? resolve('/(app)/home') : resolve('/(app)/rooms');
     const target =
       room?.state === 'joined' && room?.room_kind !== 'space' && !room.is_tombstoned
         ? restoredRoomPath(
@@ -34,11 +35,13 @@
             preferences.showHome,
             (spaceId) => roomList.section(spaceId)?.descendants ?? []
           )
-        : preferences.showHome
-          ? resolve('/(app)/home')
-          : resolve('/(app)/rooms');
+        : fallback;
     redirected = true;
+    const restored = !requestedPath && room !== undefined && target !== fallback;
     // eslint-disable-next-line svelte/no-navigation-without-resolve -- takeAfterLogin() and restoredRoomPath() resolve their routes
-    void goto(requestedPath || target, { replace: true });
+    void goto(requestedPath || target, {
+      replace: true,
+      ...(restored && { state: { restoredRoom: true } }),
+    });
   });
 </script>

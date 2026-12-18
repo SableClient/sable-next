@@ -6,6 +6,7 @@
 
   import { useCoreClient } from '#lib/core/context.js';
   import { findRoomByPathId, roomPathParam, useRoomList } from '#lib/rooms/room-list.svelte.js';
+  import { preferences } from '#lib/settings/preferences.svelte.js';
   import { AppLayout } from '#lib/ui/app-layout.svelte.js';
 
   import JoinBeforeNavigate from './discovery/JoinBeforeNavigate.svelte';
@@ -65,6 +66,14 @@
     return () => {
       current = false;
     };
+  });
+
+  let restored = $derived(page.state.restoredRoom === true);
+  $effect(() => {
+    if (!restored || core.sync?.state !== 'live' || !listed || joined || unlistedRoom) return;
+    void goto(preferences.showHome ? resolve('/(app)/home') : resolve('/(app)/rooms'), {
+      replace: true,
+    });
   });
 
   let resolvedRoom = $derived(listedRoom ?? unlistedRoom);
