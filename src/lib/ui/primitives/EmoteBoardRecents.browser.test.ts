@@ -18,6 +18,7 @@ vi.mock('#lib/emoji/load-packs.js', () => ({
   },
 }));
 
+import type { CoreEvent } from '#src/generated/protocol';
 import { core } from '#lib/core/__mocks__/context.js';
 
 import EmoteBoard from './EmoteBoard.svelte';
@@ -70,4 +71,36 @@ test('frequently used keeps custom emotes and text reactions inside their cells'
     ...document.querySelectorAll<HTMLElement>('[data-section="people"] .unicode-text'),
   ].filter((glyph) => glyph.scrollWidth > glyph.clientWidth + 1);
   expect(clipped).toHaveLength(0);
+});
+
+test('frequently used keeps its order while the board is open', async () => {
+  const listeners: ((event: CoreEvent) => void)[] = [];
+  core.subscribeEvents.mockImplementation((listener) => {
+    listeners.push(listener);
+    return () => {};
+  });
+  await mountBoard();
+  const recents = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-section="recent"] [role="gridcell"]')].map(
+      (cell) => cell.getAttribute('aria-label')
+    );
+  await expect.poll(() => recents().length).toBeGreaterThan(1);
+  const shown = recents();
+  const loads = core.rpc.messages.frequentReactions.mock.calls.length;
+
+  core.rpc.messages.frequentReactions.mockResolvedValue([
+    '🔥',
+    'this is a long text reaction',
+    'mxc://example.test/partyparrot',
+  ]);
+  for (const listener of listeners) {
+    listener({ type: 'account_data_changed', event_type: 'm.recent_emoji' });
+  }
+  await expect
+    .poll(() => core.rpc.messages.frequentReactions.mock.calls.length)
+    .toBeGreaterThan(loads);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  expect(recents()).toEqual(shown);
+  core.subscribeEvents.mockImplementation(() => () => {});
 });

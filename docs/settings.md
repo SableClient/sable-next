@@ -157,6 +157,7 @@ accepts the same settings except those marked deployment only.
 - `composerSpellcheck` (Spell check): `true` or `false`. Default `true`.
 - `composerAutocapitalize` (Capitalize sentences): `true` or `false`. Default `true`.
 - `emoticonToEmoji` (Convert emoticons to emoji): `true` or `false`. Default `false`.
+- `keepEmojiSheetOpen` (Keep the emoji sheet open): `true` or `false`. Default `true`.
 - `composerGifButton` (GIF button): `true` or `false`. Default `true`.
 - `composerStickerButton` (Sticker button): `true` or `false`. Default `true`.
 - `composerEmoteButton` (Emote button): `true` or `false`. Default `true`.

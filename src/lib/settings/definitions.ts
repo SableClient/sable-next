@@ -455,6 +455,7 @@ const SETTINGS = {
   composerSpellcheck: toggle(true, { account: true, device: true }),
   composerAutocapitalize: toggle(true, { account: true, device: true }),
   emoticonToEmoji: toggle(false, { account: true }),
+  keepEmojiSheetOpen: toggle(true, { account: true }),
   composerGifButton: toggle(true, { account: true }),
   composerStickerButton: toggle(true, { account: true }),
   composerEmoteButton: toggle(true, { account: true }),

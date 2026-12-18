@@ -26,6 +26,7 @@ afterEach(async () => {
   setPreference('composerGifButton', true);
   setPreference('composerStickerButton', true);
   setPreference('composerEmoteButton', true);
+  setPreference('keepEmojiSheetOpen', true);
   await page.viewport(414, 800);
 });
 
@@ -66,4 +67,18 @@ test('the mobile sheet stays open while emoji are picked one after another', asy
 
   expect(onPickUnicode).toHaveBeenCalledTimes(2);
   await expect.element(page.getByRole('dialog')).toBeVisible();
+  await expect
+    .poll(() => document.querySelector('[role="status"]:has(.preview-emoji)')?.textContent)
+    .toContain('Added grinning');
+});
+
+test('the mobile sheet closes after a pick when it is set not to stay open', async () => {
+  setPreference('keepEmojiSheetOpen', false);
+  const onPickUnicode = vi.fn();
+  await render(Harness, { top: 360, open: true, desktop: false, onPickUnicode });
+
+  await page.getByRole('gridcell', { name: 'grinning', exact: true }).click();
+
+  expect(onPickUnicode).toHaveBeenCalledTimes(1);
+  await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
 });

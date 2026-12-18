@@ -177,6 +177,14 @@ export const composerCategory: SettingsCategory = {
       type: 'boolean',
     },
     {
+      key: 'keepEmojiSheetOpen',
+      section: 'writing',
+      icon: SmileyIcon,
+      name: 'settings.keepEmojiSheetOpen',
+      description: 'settings.keepEmojiSheetOpenHint',
+      type: 'boolean',
+    },
+    {
       key: 'formattingToolbar',
       section: 'writing',
       icon: TextAaIcon,

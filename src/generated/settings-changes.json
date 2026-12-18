@@ -2,6 +2,7 @@
   "upcoming": {
     "added": [
       "nameColorsEverywhere",
+      "keepEmojiSheetOpen",
       "streamerMode",
       "streamerModeAuto",
       "streamerHidePersonalInfo",

@@ -898,6 +898,11 @@
           "type": "boolean",
           "default": false
         },
+        "keepEmojiSheetOpen": {
+          "title": "Keep the emoji sheet open",
+          "type": "boolean",
+          "default": true
+        },
         "composerGifButton": {
           "title": "GIF button",
           "type": "boolean",
@@ -1968,6 +1973,11 @@
           "title": "Convert emoticons to emoji",
           "type": "boolean",
           "default": false
+        },
+        "keepEmojiSheetOpen": {
+          "title": "Keep the emoji sheet open",
+          "type": "boolean",
+          "default": true
         },
         "composerGifButton": {
           "title": "GIF button",

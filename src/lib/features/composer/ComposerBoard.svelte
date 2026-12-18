@@ -392,10 +392,10 @@
       unicode
       {gifs}
       onPick={(image, usage) => {
-        pick(image, usage, usage === 'emoticon');
+        pick(image, usage, usage === 'emoticon' && preferences.keepEmojiSheetOpen);
       }}
       onPickUnicode={(emoji) => {
-        pickUnicode(emoji, true);
+        pickUnicode(emoji, preferences.keepEmojiSheetOpen);
       }}
       onPickGif={pickGif}
     />
