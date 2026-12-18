@@ -1179,6 +1179,7 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
       'account.ignored_users': () => [],
       'account.invite_triage': () => [],
       'account.data_types': () => [],
+      'tasks.list': () => [],
       'account.data': (params) => accountData.get(params.event_type) ?? null,
       'account.set_data': (params) => {
         if (workerMode === 'onboarding') accountData.set(params.event_type, params.content);
