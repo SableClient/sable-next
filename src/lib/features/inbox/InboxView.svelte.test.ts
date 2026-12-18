@@ -169,3 +169,20 @@ test('a room behind the badge with nothing in the feed still gets a row', async 
     fully_read: true,
   });
 });
+
+test('picking a filter keeps it in the URL', async () => {
+  render(InboxView);
+  const user = userEvent.setup();
+
+  await user.click(screen.getByRole('button', { name: 'Mentions' }));
+  expect(goto).toHaveBeenLastCalledWith('/inbox?filter=mentions', { replace: true, reset: false });
+
+  await user.click(screen.getByRole('button', { name: 'DMs' }));
+  expect(goto).toHaveBeenLastCalledWith('/inbox?filter=direct', { replace: true, reset: false });
+});
+
+test('a filter with nothing in it says so', async () => {
+  visit('/inbox?filter=direct');
+  render(InboxView);
+  expect(await screen.findByText('No unread DMs.')).toBeInTheDocument();
+});

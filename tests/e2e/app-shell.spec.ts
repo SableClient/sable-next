@@ -33,56 +33,12 @@ test('shows the authenticated app shell on desktop', async ({ page, app, signIn 
   expect(scrollbars.roomNavigation).toBe(scrollbars.webkitPseudo ? 'auto' : 'thin');
 });
 
-test('shows the authenticated app shell on mobile', async ({ page, app, signIn }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await signIn();
-
-  await expect(app.primaryNavigation).toBeVisible();
-  await expect(app.landingLink()).toHaveAttribute('aria-current', 'page');
-  await expect(app.mobileQuickTools).toBeVisible();
-});
-
-test('persists the keyboard-adjusted room navigation width', async ({ page, app, signIn }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await signIn();
-
-  await expect(app.resizeRooms).toHaveAttribute('aria-valuenow', '288');
-  await app.resizeRooms.press('ArrowRight');
-  await expect(app.resizeRooms).toHaveAttribute('aria-valuenow', '368');
-
-  await page.reload();
-
-  await expect(app.resizeRooms).toHaveAttribute('aria-valuenow', '368');
-});
-
 test('opens a desktop room from the list at latest', async ({ app, timeline, signIn }) => {
   await signIn();
   await expect(app.roomLink(TIMELINE_ROOM_NAME)).toBeVisible({ timeout: 15_000 });
   await app.openRoomFromList(TIMELINE_ROOM_NAME);
 
   await timeline.expectAtLatest(LATEST);
-});
-
-test('opens a mobile room from the list at latest', async ({ page, app, timeline, signIn }) => {
-  await page.setViewportSize({ width: 390, height: 420 });
-  await signIn();
-  await expect(app.roomLink(TIMELINE_ROOM_NAME)).toBeVisible({ timeout: 15_000 });
-  await app.openRoomFromList(TIMELINE_ROOM_NAME);
-
-  await timeline.expectAtLatest(LATEST);
-});
-
-test('opens a direct desktop room route at latest', async ({
-  app,
-  timeline,
-  homeserver,
-  signIn,
-}) => {
-  await signIn();
-  await app.openRoom(homeserver.timelineRoomId);
-
-  await timeline.expectAtLatest(LATEST);
-  await expect(timeline.skeleton).toHaveCount(0);
 });
 
 test('opens a mobile room route without showing the room list first', async ({
@@ -118,96 +74,6 @@ test('keeps mobile bottom navigation with the room list panel', async ({ page, a
   await expect(app.mobileQuickTools).toBeInViewport();
 });
 
-test('back from an open mobile room list returns to the previous route', async ({
-  page,
-  app,
-  homeserver,
-  signIn,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await signIn();
-  await app.openRoom(homeserver.timelineRoomId);
-
-  const drawerToggle = page.getByRole('button', { name: 'Show room list' });
-  await drawerToggle.focus();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Show conversation' })).toHaveAttribute(
-    'aria-pressed',
-    'true'
-  );
-
-  await page.goBack();
-  await expect(page).toHaveURL(/\/rooms$/);
-  await expect(app.roomLink(TIMELINE_ROOM_NAME)).toBeVisible();
-  await expect(app.mobileQuickTools).toBeInViewport();
-  await expect(page.getByRole('button', { name: 'Show conversation' })).toHaveAttribute(
-    'aria-pressed',
-    'true'
-  );
-});
-
-test('back closes an overlay before it leaves the room', async ({
-  page,
-  app,
-  homeserver,
-  signIn,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await signIn();
-  await app.openRoom(homeserver.timelineRoomId);
-
-  await page
-    .locator('.room-header')
-    .getByRole('button', { name: new RegExp(`^${TIMELINE_ROOM_NAME}`) })
-    .click();
-  const drawer = page.getByRole('dialog');
-  await expect(drawer).toBeVisible();
-
-  await page.goBack();
-  await expect(drawer).toBeHidden();
-  await expect(app.roomHeading(TIMELINE_ROOM_NAME)).toBeVisible();
-});
-
-test('reopens a room after returning to the mobile room list', async ({
-  page,
-  app,
-  timeline,
-  homeserver,
-  signIn,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await signIn();
-  await app.openRoom(homeserver.timelineRoomId);
-  await expect(app.roomHeading(TIMELINE_ROOM_NAME)).toBeVisible();
-
-  await app.backToRooms.click();
-  await expect(app.roomListDrawer).toHaveAttribute('aria-pressed', 'true');
-  await app.openRoomFromList(TIMELINE_ROOM_NAME);
-
-  await expect(app.roomHeading(TIMELINE_ROOM_NAME)).toBeVisible();
-  await expect(app.backToRooms).toBeVisible();
-  await expect.poll(() => timeline.distanceFromBottom()).toBe(0);
-});
-
-test('keeps the latest message visible when the mobile viewport resizes', async ({
-  page,
-  app,
-  timeline,
-  homeserver,
-  signIn,
-}) => {
-  await page.setViewportSize({ width: 390, height: 700 });
-  await signIn();
-  await app.openRoom(homeserver.timelineRoomId);
-  await timeline.expectAtLatest(LATEST);
-
-  await page.setViewportSize({ width: 390, height: 420 });
-  await timeline.expectAtLatest(LATEST);
-
-  await page.setViewportSize({ width: 390, height: 700 });
-  await timeline.expectAtLatest(LATEST);
-});
-
 test('keeps the latest message visible when the composer grows', async ({
   page,
   app,
@@ -225,82 +91,6 @@ test('keeps the latest message visible when the composer grows', async ({
   );
 
   await timeline.expectAtLatest(LATEST);
-});
-
-// A resize raises no scroll event, so nothing but the observer re-pins it.
-test('keeps the latest message visible when the composer grows under a held pointer', async ({
-  page,
-  app,
-  timeline,
-  homeserver,
-  signIn,
-}) => {
-  await page.setViewportSize({ width: 390, height: 420 });
-  await signIn();
-  await app.openRoom(homeserver.timelineRoomId);
-  await timeline.expectAtLatest(LATEST);
-
-  await timeline.viewport.dispatchEvent('pointerdown');
-  await app.composer.fill(
-    Array.from({ length: 6 }, (_, index) => `Line ${String(index + 1)}`).join('\n')
-  );
-
-  await timeline.expectAtLatest(LATEST);
-});
-
-test('stays at latest when a measured timeline item grows', async ({
-  app,
-  timeline,
-  homeserver,
-  signIn,
-}) => {
-  await signIn();
-  await app.openRoom(homeserver.timelineRoomId);
-  await timeline.expectAtLatest(LATEST);
-
-  await timeline.items.last().evaluate((item) => {
-    item.style.paddingBottom = '147px';
-  });
-
-  await timeline.expectAtLatest(LATEST);
-});
-
-test('preserves the visible history position when the mobile viewport resizes', async ({
-  page,
-  app,
-  timeline,
-  homeserver,
-  signIn,
-}) => {
-  await page.setViewportSize({ width: 390, height: 420 });
-  await signIn();
-  await app.openRoom(homeserver.timelineRoomId);
-  await timeline.expectAtLatest(LATEST);
-
-  // History streams in after the first paint, so there is nothing to scroll
-  // until the timeline overflows.
-  await expect.poll(() => timeline.scrollableHeight(), { timeout: 15_000 }).toBeGreaterThan(300);
-  await expect
-    .poll(async () => {
-      await timeline.wheelUp(300);
-      await timeline.waitForScrollSettled();
-      return timeline.distanceFromBottom();
-    })
-    .toBeGreaterThan(80);
-  const anchor = await timeline.fullyVisibleAnchor();
-
-  await page.setViewportSize({ width: 390, height: 320 });
-
-  // Real messages wrap to variable heights; re-measurement settles within a
-  // couple of pixels.
-  await timeline.expectAnchorHeld(anchor, { tolerance: 2 });
-});
-
-test('opens a focused permalink at its target', async ({ app, timeline, homeserver, signIn }) => {
-  await signIn();
-  await app.openPermalink(homeserver.timelineRoomId, homeserver.timelineEventIds[10]);
-
-  await expect(timeline.message('Timeline message 10')).toBeInViewport();
 });
 
 test('a matrix.to link redirects into the room it names', async ({

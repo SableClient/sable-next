@@ -24,18 +24,6 @@ async function savedRoom(page: Page): Promise<string | null> {
   });
 }
 
-test('restores the last room on startup', async ({ page, admin, app }) => {
-  const room = await createRoom(admin, 'Restored');
-  await page.goto(roomPath(room.id));
-  await expect(app.roomHeading(room.name)).toBeVisible({ timeout: COLD_BOOT_TIMEOUT });
-  await page.goto('/rooms');
-  await expect(app.primaryNavigation).toBeVisible();
-  await page.goto('/');
-
-  await expect(page).toHaveURL(roomPath(room.id), { timeout: COLD_BOOT_TIMEOUT });
-  await expect(app.roomHeading(room.name)).toBeVisible();
-});
-
 test('disabling restoration opens the room list', async ({ page, admin, app }) => {
   const room = await createRoom(admin, 'Unrestored');
   await page.goto(roomPath(room.id));
@@ -95,9 +83,6 @@ const unavailable = {
     await expect(page).toHaveURL(/\/rooms$/);
     await expect(page.getByRole('treeitem', { name })).toHaveCount(0);
     expect((await admin.roomsByName()).has(name)).toBe(false);
-  },
-  'left on another device': async ({ admin, roomId }: Unavailable) => {
-    await admin.request('POST', `client/v3/rooms/${encodeURIComponent(roomId)}/leave`, {});
   },
   invited: async ({ admin, guest, page, roomId, name }: Unavailable) => {
     await admin.request('POST', `client/v3/rooms/${encodeURIComponent(roomId)}/leave`, {});

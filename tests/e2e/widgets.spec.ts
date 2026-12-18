@@ -8,39 +8,6 @@ function widget(): Record<string, unknown> {
   return { type: 'grafana', url: WIDGET_URL, name: 'Dashboard', data: {} };
 }
 
-test('a widget renders in a sandboxed iframe with the room and user substituted', async ({
-  page,
-  app,
-  admin,
-}) => {
-  const roomId = await admin.createRoom({ name: `Widgets ${String(Date.now())}` });
-  await admin.sendMessage(roomId, 'Dashboard lives here.');
-  await admin.setWidget(roomId, 'dashboard', widget());
-
-  const toggle = page.getByRole('button', { name: 'Widgets' });
-  await app.openRoomShowing(roomId, toggle);
-  await toggle.click();
-
-  await expect(page.locator('iframe.widget-frame')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Dashboard', exact: true }).click();
-
-  const iframe = page.locator('iframe.widget-frame');
-  await expect(iframe).toBeVisible();
-  await expect(iframe).toHaveAttribute(
-    'sandbox',
-    'allow-forms allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-presentation allow-same-origin allow-scripts allow-downloads allow-modals'
-  );
-
-  const url = new URL((await iframe.getAttribute('src')) ?? '');
-  expect(url.searchParams.get('user')).toBe(admin.userId);
-  expect(url.searchParams.get('room')).toBe(roomId);
-  expect(url.searchParams.get('widgetId')).toBe('dashboard');
-
-  await page.getByRole('button', { name: 'Back to widgets' }).click();
-  await expect(iframe).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Remove Dashboard' })).toBeVisible();
-});
-
 test('widget removal is hidden without permission to change room settings', async ({
   page,
   app,

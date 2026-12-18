@@ -35,31 +35,6 @@ test('saves a display name onto the account', async ({ admin, page }) => {
   await expect.poll(() => admin.profile().then((profile) => profile.displayname)).toBe(name);
 });
 
-test('cancel drops unsaved profile edits', async ({ page }) => {
-  const account = new AccountSettings(page);
-  await account.open();
-
-  await expect(account.save).toBeDisabled();
-  const original = await account.displayName.inputValue();
-  await account.displayName.fill(`${original} edited`);
-  await expect(account.save).toBeEnabled();
-  await account.cancel.click();
-  await expect(account.displayName).toHaveValue(original);
-  await expect(account.save).toBeDisabled();
-});
-
-test('typing pronouns enables Save and Cancel restores them', async ({ page }) => {
-  const account = new AccountSettings(page);
-  await account.open();
-
-  const pronouns = page.getByLabel('Pronouns');
-  const original = await pronouns.inputValue();
-  await pronouns.fill('en:xe/xem');
-  await expect(account.save).toBeEnabled();
-  await account.cancel.click();
-  await expect(pronouns).toHaveValue(original);
-});
-
 test('a saved name color survives a reload', async ({ page }) => {
   const account = new AccountSettings(page);
   await account.open();

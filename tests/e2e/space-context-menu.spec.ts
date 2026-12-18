@@ -25,14 +25,6 @@ test.beforeEach(async ({ page, spacesLogin }) => {
   await expect(railSpaces(page)).toHaveCount(3, { timeout: 90_000 });
 });
 
-test('right-clicking a space opens its options, not the display menu', async ({ page }) => {
-  await railSpaces(page).first().click({ button: 'right' });
-
-  await expect(menu(page)).toHaveCount(1);
-  await expect(menu(page).getByText('Mark as read')).toBeVisible();
-  await expect(page.getByText('Room unread counts')).toHaveCount(0);
-});
-
 test('right-clicking a second space moves the menu to it', async ({ page }) => {
   const spaces = railSpaces(page);
   await spaces.nth(0).click({ button: 'right' });

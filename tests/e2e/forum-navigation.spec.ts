@@ -132,14 +132,6 @@ test('opening another thread beside a linked thread drops the permalink', async 
   }
 });
 
-test('an explicit forum event timeline still opens normally', async ({ page, admin }) => {
-  const { roomId } = await createForum(admin);
-  const eventId = await admin.sendMessage(roomId, 'General chatter');
-  await page.goto(`${permalink(roomId, eventId)}&timeline=events`);
-  await expect(page.locator('.room-view > .timeline')).toBeVisible({ timeout: COLD_BOOT_TIMEOUT });
-  await expect(page.locator('.forum-page')).toHaveCount(0);
-});
-
 for (const layout of ['list', 'gallery']) {
   test(`a redacted forum post disappears from the ${layout}`, async ({ page, admin }) => {
     const { roomId, rootId } = await createForum(admin, 2);

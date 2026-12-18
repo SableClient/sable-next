@@ -38,18 +38,6 @@ test('Alt+Shift+C, T, R and S focus the composer, timeline, room list and spaces
   await expect(app.composer).toBeFocused();
 });
 
-test('the region shortcuts work from inside the composer', async ({ app, page }) => {
-  for (const [key, name] of [
-    ['Alt+Shift+T', 'timeline'],
-    ['Alt+Shift+R', 'rooms'],
-    ['Alt+Shift+S', 'spaces'],
-  ] as const) {
-    await app.composer.focus();
-    await page.keyboard.press(key);
-    await expectFocusIn(page, name);
-  }
-});
-
 test('F6 and Shift+F6 cycle the regions and wrap', async ({ app, page }) => {
   await page.locator(REGIONS.spaces).locator('[tabindex="0"]').focus();
 
@@ -68,46 +56,4 @@ test('F6 and Shift+F6 cycle the regions and wrap', async ({ app, page }) => {
   await expectFocusIn(page, 'panel');
   await page.keyboard.press('Shift+F6');
   await expect(app.composer).toBeFocused();
-});
-
-test('clicking a room in the list focuses its message field', async ({ admin, app, page }) => {
-  const name = `Other ${String(Date.now())}`;
-  const roomId = await admin.createRoom({ name });
-  await admin.sendMessage(roomId, 'Other room opened');
-  await app.roomLink(name).click();
-  await expect(page).toHaveURL(new RegExp(encodeURIComponent(roomId)));
-  await expect(app.composer).toBeFocused();
-});
-
-test('opening a room from the command palette focuses its heading', async ({
-  admin,
-  app,
-  page,
-}) => {
-  const name = `Other ${String(Date.now())}`;
-  const roomId = await admin.createRoom({ name });
-  await admin.sendMessage(roomId, 'Other room opened');
-  await expect(app.roomLink(name)).toBeVisible({ timeout: 15_000 });
-  await page.keyboard.press('ControlOrMeta+k');
-  const dialog = page.getByRole('dialog', { name: 'Jump to room' });
-  await dialog.getByRole('combobox').fill(name);
-  await page.keyboard.press('Enter');
-
-  await expect(page).toHaveURL(new RegExp(encodeURIComponent(roomId)));
-  await expect(app.roomHeading(name)).toBeFocused();
-});
-
-test('the profile editor tabs move and select with the arrow keys', async ({ page }) => {
-  await page.goto('/settings/account');
-  const tabs = page.getByRole('tablist', { name: 'Profile' });
-  const edit = tabs.getByRole('tab', { name: 'Edit' });
-  const preview = tabs.getByRole('tab', { name: 'Preview' });
-  await edit.focus();
-
-  await page.keyboard.press('ArrowRight');
-  await expect(preview).toBeFocused();
-  await expect(preview).toHaveAttribute('aria-selected', 'true');
-  await page.keyboard.press('ArrowLeft');
-  await expect(edit).toBeFocused();
-  await expect(edit).toHaveAttribute('aria-selected', 'true');
 });

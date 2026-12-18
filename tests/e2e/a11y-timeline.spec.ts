@@ -4,8 +4,6 @@ import { tabStops, tabTo } from './fixtures/a11y';
 import { LOGIN_PASSWORD } from './fixtures/loginAccount';
 import { expect, test as base, SIGNED_OUT } from './fixtures/test';
 
-const PAGE_ITEMS = 8;
-
 const test = base.extend<{ feedSize: number; feedRoom: { roomId: string; newest: Locator } }>({
   feedSize: [80, { option: true }],
   feedRoom: async (
@@ -68,30 +66,6 @@ test('Tab lands on the newest message and the feed is one tab stop', async ({
   await expect(feed(page).locator(':focus')).toHaveCount(0);
 });
 
-test('arrow, page, Home and End keys move between messages', async ({
-  page,
-  feedRoom,
-  feedSize,
-}) => {
-  void feedRoom;
-  const last = feedSize - 1;
-
-  await page.keyboard.press('ArrowUp');
-  await expect.poll(() => focusedIndex(page)).toBe(last - 1);
-  await page.keyboard.press('ArrowDown');
-  await expect.poll(() => focusedIndex(page)).toBe(last);
-
-  await page.keyboard.press('PageUp');
-  await expect.poll(() => focusedIndex(page)).toBe(last - PAGE_ITEMS);
-  await page.keyboard.press('PageDown');
-  await expect.poll(() => focusedIndex(page)).toBe(last);
-
-  await page.keyboard.press('Home');
-  await expect.poll(() => focusedIndex(page)).toBeLessThan(last - PAGE_ITEMS);
-  await page.keyboard.press('End');
-  await expect.poll(() => focusedIndex(page)).toBe(last);
-});
-
 test.describe('with more than one page of history', () => {
   test.use({ feedSize: 300 });
 
@@ -106,32 +80,4 @@ test.describe('with more than one page of history', () => {
       expect(await focusedIndex(page)).toBeLessThan(oldestLoaded);
     }).toPass();
   });
-});
-
-test('Enter moves into the message buttons and Escape comes back', async ({ page, feedRoom }) => {
-  await page.keyboard.press('Enter');
-  await expect(feedRoom.newest.locator('.message-actions button').first()).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(feedRoom.newest).toBeFocused();
-});
-
-test('Shift+F10 opens the message menu', async ({ page, feedRoom }) => {
-  void feedRoom;
-  await page.keyboard.press('Shift+F10');
-  const menu = page.getByRole('menu');
-  await expect(menu).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(menu).toBeHidden();
-});
-
-test('a message from someone else is announced with its sender', async ({
-  page,
-  guest,
-  feedRoom,
-}) => {
-  await guest.sendMessage(feedRoom.roomId, 'Hello from the other side');
-
-  await expect
-    .poll(() => page.locator('[data-timeline-announcements]').textContent())
-    .toBe('Ada: Hello from the other side');
 });

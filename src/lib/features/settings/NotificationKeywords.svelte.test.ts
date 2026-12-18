@@ -121,6 +121,23 @@ test('does not leave the list showing an add the server rejected', async () => {
   expect(core.rpc.notifications.keywords).toHaveBeenCalledTimes(1);
 });
 
+test('keeps a keyword listed when the server refuses to remove it', async () => {
+  const user = userEvent.setup();
+  core.rpc.notifications.keywords.mockResolvedValue(listed('sable'));
+  core.rpc.notifications.removeKeyword.mockRejectedValue(new Error('denied'));
+
+  render(NotificationKeywords);
+  await vi.waitFor(() => {
+    expect(keywords()).toEqual(['sable']);
+  });
+
+  const confirm = await confirmRemoval(user, 'sable');
+  await confirm();
+
+  expect(await screen.findByRole('status')).toHaveTextContent('That keyword could not be removed.');
+  expect(keywords()).toEqual(['sable']);
+});
+
 test('reports a load failure instead of showing an empty list', async () => {
   core.rpc.notifications.keywords.mockRejectedValue(new Error('denied'));
 

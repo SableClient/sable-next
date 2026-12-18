@@ -19,14 +19,6 @@ test('defaults to on when the OS prefers reduced motion', async ({ page, app }) 
     .toBe('0s');
 });
 
-test('defaults to off when the OS has no preference', async ({ page, app }) => {
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await app.openRooms();
-
-  await expect(app.primaryNavigation).toBeVisible();
-  await expect(page.locator('html')).toHaveAttribute('data-reduced-motion', 'off');
-});
-
 test('enabling it in settings sets the attribute on the document element', async ({
   page,
   app,

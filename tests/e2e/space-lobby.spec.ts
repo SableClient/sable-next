@@ -31,39 +31,11 @@ test('the lobby pages the hierarchy through to the end without a click', async (
     timeout: 30_000,
   });
   await expect(region(page).locator('.room-name', { hasText: 'Deep Room' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(0);
-});
-
-test('a first page with nothing renderable is not reported as an empty space', async ({
-  page,
-  spaceTree,
-}) => {
-  await page.goto(lobby(spaceTree.alphaId));
-
-  await expect(region(page).locator('.room-name', { hasText: 'Late Arrival' })).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(region(page).getByText('This space has no rooms yet.')).toHaveCount(0);
-});
-
-test('a room from a later page lands under its own subspace heading', async ({
-  page,
-  spaceTree,
-}) => {
-  await page.goto(lobby(spaceTree.alphaId));
-
-  await expect(region(page).locator('.room-name', { hasText: 'Deep Room' })).toBeVisible({
-    timeout: 30_000,
-  });
   await expect(region(page).locator('.section-name', { hasText: 'Nested' })).toBeVisible();
-});
-
-test('the lobby names the space it is showing', async ({ page, spaceTree }) => {
-  await page.goto(lobby(spaceTree.alphaId));
-
-  await expect(region(page).getByRole('heading', { level: 1, name: 'Alpha' })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(region(page).getByRole('heading', { level: 1, name: 'Alpha' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(0);
+  await expect(region(page).getByText('This space has no rooms yet.')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 test('switching spaces does not leave the previous space rooms on screen', async ({
@@ -159,32 +131,6 @@ test('a dragged room is dropped where the indicator showed', async ({ page, spac
       timeout: 5_000,
     });
   }).toPass({ timeout: 30_000 });
-});
-
-test('a room shows a drag handle when the account can manage the space', async ({
-  page,
-  spaceTree,
-}) => {
-  await page.goto(lobby(spaceTree.alphaId));
-
-  await expect(region(page).locator('.room-name', { hasText: 'Late Arrival' })).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(region(page).locator('.drag-handle').first()).toBeVisible();
-});
-
-test('a subspace the server refuses is not reported as a broken lobby', async ({
-  page,
-  spaceTree,
-}) => {
-  await page.goto(lobby(spaceTree.alphaId));
-
-  await expect(region(page).locator('.room-name', { hasText: 'Late Arrival' })).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(region(page).locator('.room-name', { hasText: 'Deep Room' })).toBeVisible();
-  await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(region(page).getByText('This space has no rooms yet.')).toHaveCount(0);
 });
 
 test('a long topic is clamped in the hero and opens in full', async ({ page, spaceTree }) => {

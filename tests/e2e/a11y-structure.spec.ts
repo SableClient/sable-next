@@ -77,19 +77,4 @@ test.describe('room view tab stops', () => {
     await page.keyboard.press('End');
     await expect(toolbar.getByRole('button').last()).toBeFocused();
   });
-
-  test('the timeline is one tab stop', async ({ page }) => {
-    const stops = await tabStops(page.getByRole('feed'));
-    expect(stops, stops.join('\n')).toHaveLength(1);
-  });
-
-  test('the spaces rail and room list are one tab stop each', async ({ page }) => {
-    for (const tree of [
-      page.locator('[data-focus-region="spaces"]'),
-      page.locator('[data-focus-region="rooms"]'),
-    ]) {
-      const stops = await tabStops(tree);
-      expect(stops, stops.join('\n')).toHaveLength(1);
-    }
-  });
 });

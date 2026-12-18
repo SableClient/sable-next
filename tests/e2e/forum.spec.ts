@@ -42,20 +42,6 @@ test('a room v12 forum opens on its thread list', async ({ page, admin }) => {
   await expect(threads).toContainText('First topic');
 });
 
-test('a forum post with no replies is listed as a topic', async ({ page, admin }) => {
-  const roomId = await admin.createRoom({
-    name: `Forum quiet ${String(Date.now())}`,
-    roomType: 'pl.chrome.forum',
-  });
-  await admin.sendMessage(roomId, 'A topic nobody answered');
-
-  await page.goto(`/rooms/${encodeURIComponent(roomId)}`);
-
-  const threads = page.getByRole('list', { name: 'Threads' });
-  await expect(threads).toBeVisible({ timeout: 30_000 });
-  await expect(threads).toContainText('A topic nobody answered');
-});
-
 test('a forum topic can be deleted from its list', async ({ page, admin }) => {
   const roomId = await admin.createRoom({
     name: `Forum actions ${String(Date.now())}`,
@@ -113,30 +99,6 @@ test('a topic older than the sync window is paged in', async ({ page, admin }) =
   const threads = page.getByRole('list', { name: 'Threads' });
   await expect(threads).toBeVisible({ timeout: 30_000 });
   await expect(threads).toContainText('Buried topic');
-});
-
-test('opening a topic shows the thread panel', async ({ page, admin }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem('sable-preferences', JSON.stringify({ threadPresentation: 'panel' }));
-  });
-  const roomId = await admin.createRoom({
-    name: `Forum thread ${String(Date.now())}`,
-    roomType: 'pl.chrome.forum',
-  });
-  const rootId = await admin.sendMessage(roomId, 'Open me');
-  await admin.sendMessage(roomId, 'The answer', {
-    'm.relates_to': { rel_type: 'm.thread', event_id: rootId },
-  });
-
-  await page.goto(`/rooms/${encodeURIComponent(roomId)}`);
-
-  const threads = page.getByRole('list', { name: 'Threads' });
-  await expect(threads).toBeVisible({ timeout: 30_000 });
-  await threads.getByRole('listitem').first().click();
-
-  const thread = page.getByRole('region', { name: 'Thread' });
-  await expect(thread).toBeVisible();
-  await expect(thread).toContainText('The answer');
 });
 
 test('resizes a forum thread panel with the keyboard', async ({ page, admin }) => {

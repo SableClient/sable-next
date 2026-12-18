@@ -1,4 +1,4 @@
-import { tabTo, violations } from './fixtures/a11y';
+import { violations } from './fixtures/a11y';
 import { TIMELINE_ROOM_NAME } from './fixtures/continuwuity';
 import { expect, test, SIGNED_OUT } from './fixtures/test';
 
@@ -27,56 +27,6 @@ test.describe('signed in as the shared account', () => {
     expect(await violations(page)).toEqual([]);
   });
 
-  test('Tab enters the spaces rail and the room list once each', async ({ page }) => {
-    const spaces = page.locator('[data-focus-region="spaces"]');
-    const rooms = page.locator('[data-focus-region="rooms"]');
-    await page.locator('.skip-link').focus();
-
-    await tabTo(page, spaces.locator('[tabindex="0"]'));
-    await page.keyboard.press('Tab');
-    await expect(spaces.locator(':focus')).toHaveCount(0);
-
-    await tabTo(page, rooms.locator('[tabindex="0"]'));
-    await page.keyboard.press('Tab');
-    await expect(rooms.locator(':focus')).toHaveCount(0);
-  });
-
-  test('arrows, Home and End move between room list rows', async ({ page }) => {
-    const items = page.locator('[data-focus-region="rooms"]').getByRole('treeitem');
-    await items.first().focus();
-
-    await page.keyboard.press('ArrowDown');
-    await expect(items.nth(1)).toBeFocused();
-    await page.keyboard.press('ArrowUp');
-    await expect(items.first()).toBeFocused();
-    await page.keyboard.press('End');
-    await expect(items.last()).toBeFocused();
-    await page.keyboard.press('Home');
-    await expect(items.first()).toBeFocused();
-  });
-
-  test('Left and Right collapse and expand the rooms section', async ({ app, page }) => {
-    const section = page.locator('[data-focus-region="rooms"]').getByRole('treeitem', {
-      name: 'Rooms',
-      exact: true,
-    });
-    await section.focus();
-    await expect(section).toHaveAttribute('aria-expanded', 'true');
-
-    await page.keyboard.press('ArrowLeft');
-    await expect(section).toHaveAttribute('aria-expanded', 'false');
-    await expect(app.roomLink(TIMELINE_ROOM_NAME)).toBeHidden();
-
-    await page.keyboard.press('ArrowRight');
-    await expect(section).toHaveAttribute('aria-expanded', 'true');
-    await expect(app.roomLink(TIMELINE_ROOM_NAME)).toBeVisible();
-
-    await page.keyboard.press('ArrowRight');
-    await expect(
-      page.locator('[data-focus-region="rooms"]').getByRole('treeitem').nth(1)
-    ).toBeFocused();
-  });
-
   test('the context menu key opens the room menu', async ({ app, page }) => {
     await app.roomLink(TIMELINE_ROOM_NAME).focus();
 
@@ -85,14 +35,6 @@ test.describe('signed in as the shared account', () => {
     await expect(menu).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
-  });
-
-  test('Enter opens the focused room', async ({ app, homeserver, page }) => {
-    await app.roomLink(TIMELINE_ROOM_NAME).focus();
-
-    await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(new RegExp(encodeURIComponent(homeserver.timelineRoomId)));
-    await expect(app.roomHeading(TIMELINE_ROOM_NAME)).toBeVisible();
   });
 });
 

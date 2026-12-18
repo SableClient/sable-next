@@ -72,6 +72,16 @@ test('the wasm binding resolves names against the directory and reports the rest
   expect(unresolved.map((token) => token.value)).toEqual(['nobody']);
 });
 
+test('a negated room, a thread and a pin become filter fields', () => {
+  const { filter, unresolved } = resolveFor('deploy -in:ops is:thread pinned:true');
+
+  expect(unresolved).toEqual([]);
+  expect(filter.not_rooms).toEqual(['!ops:example.org']);
+  expect(filter.rooms).toEqual([]);
+  expect(filter.in_thread).toBe(true);
+  expect(filter.pinned).toBe(true);
+});
+
 test('date bounds use the local start of day from the JavaScript clock', () => {
   const { filter } = resolveFor('after:2026-01-01 before:2026-02-01');
   const day = resolveFor('on:2026-03-15').filter;

@@ -233,6 +233,92 @@ test('the remove button drops the chip', async () => {
   await expect.element(chips).not.toBeInTheDocument();
 });
 
+test('removing a chip searches again without its filter', async () => {
+  const { screen, field, messages } = await mount();
+  const searchedRooms = () =>
+    (messages.mock.lastCall?.[0] as { filter: { rooms: string[] } } | undefined)?.filter.rooms;
+  await userEvent.fill(field.element(), 'message in:Random ');
+  await expect.poll(searchedRooms).toEqual(['!random:example.org']);
+
+  await userEvent.click(screen.getByRole('button', { name: 'search.removeFilter:in:Random' }));
+
+  await expect.poll(searchedRooms).toEqual([]);
+});
+
+test('the result count is shown', async () => {
+  const { screen, field, messages } = await mount();
+  messages.mockResolvedValue({ hits: [hit('$one'), hit('$two')] });
+
+  await userEvent.fill(field.element(), 'deploy');
+
+  await expect.element(screen.getByText('search.count:2').first()).toBeVisible();
+});
+
+test('an empty result offers to drop the filters that narrowed it', async () => {
+  const { screen, field } = await mount();
+
+  await userEvent.fill(field.element(), 'nothing in:Random ');
+
+  await expect.element(screen.getByText('search.recoveryFilter:in:Random')).toBeVisible();
+});
+
+test('a sender that matches nobody is named instead of silently matching everything', async () => {
+  const { screen, field } = await mount();
+
+  await userEvent.fill(field.element(), 'message from:nobody');
+
+  await expect.element(screen.getByText('search.unresolved:from:nobody')).toBeVisible();
+});
+
+test('an unresolved room offers the nearest match', async () => {
+  const { screen, field, chips } = await mount();
+
+  await userEvent.fill(field.element(), 'welcome in:gener ');
+  await userEvent.click(screen.getByRole('button', { name: /^search\.didYouMean/ }));
+
+  await expect.element(chips).toHaveTextContent('in: General');
+});
+
+test('a result row is labelled with its sender', async () => {
+  const { screen, field, messages } = await mount();
+  messages.mockResolvedValue({ hits: [hit('$one')] });
+
+  await userEvent.fill(field.element(), 'deploy');
+
+  const row = screen.getByRole('group', { name: /^search\.openResultFrom:Alice,/ });
+  await expect.element(row).toBeVisible();
+});
+
+test('a submitted search is offered again from an empty field and can be cleared', async () => {
+  const { screen, field } = await mount();
+  await userEvent.fill(field.element(), 'rollback plan');
+  await userEvent.keyboard('{Enter}');
+
+  await userEvent.fill(field.element(), '');
+  await userEvent.click(screen.getByRole('option', { name: 'rollback plan' }));
+  await expect.element(field).toHaveValue('rollback plan ');
+
+  await userEvent.fill(field.element(), '');
+  await userEvent.click(screen.getByRole('option', { name: 'search.clearRecent' }));
+  await userEvent.fill(field.element(), '');
+  await expect
+    .element(screen.getByRole('option', { name: 'rollback plan' }))
+    .not.toBeInTheDocument();
+});
+
+test('the sort control stays usable while suggestions are open', async () => {
+  const { screen, field } = await mount();
+  await userEvent.fill(field.element(), 'has:');
+  await expect.element(screen.getByRole('listbox')).toBeVisible();
+
+  await userEvent.click(screen.getByLabelText('search.order'));
+  await userEvent.click(screen.getByText('search.orderOldest'));
+
+  await expect
+    .element(screen.getByLabelText('search.order'))
+    .toHaveTextContent('search.orderOldest');
+});
+
 test('backspace on an empty draft edits the last chip', async () => {
   const { field, chips } = await mount();
 
@@ -374,7 +460,7 @@ test('clicking a suggestion closes the list', async () => {
 
 test('leaving the field closes the list', async () => {
   const { screen, field } = await mount();
-  await userEvent.fill(field.element(), 'has:');
+  await userEvent.fill(field.element(), 'deploy has:');
   await expect.element(screen.getByRole('listbox')).toBeVisible();
 
   field.element().blur();

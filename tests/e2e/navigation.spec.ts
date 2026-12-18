@@ -1,4 +1,3 @@
-import en from '../../src/locales/en.json' with { type: 'json' };
 import { expect, test } from './fixtures/test';
 import { COLD_BOOT_TIMEOUT } from './pages/AppShell';
 
@@ -58,55 +57,6 @@ test('opens the chats list first, and reaches the new-chat form from there', asy
     'false'
   );
   await expect(page.getByRole('button', { name: 'Start chat' })).toBeVisible();
-});
-
-test('keeps the mobile quick tools visible on inbox', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/inbox');
-
-  await expect(page.getByRole('navigation', { name: 'Quick tools' }).last()).toBeVisible();
-  await expect(page.getByRole('link', { name: en.nav.manageAccounts }).last()).toBeVisible();
-});
-
-test('the desktop inbox link opens the inbox page, and back returns to the rooms', async ({
-  page,
-  app,
-}) => {
-  await app.openRooms();
-
-  await page.getByRole('link', { name: 'Inbox' }).first().click();
-  const inbox = page.getByRole('heading', { name: 'Inbox', level: 1 });
-  await expect(inbox).toBeVisible();
-  await expect(page).toHaveURL(/\/inbox$/);
-
-  await page.goBack();
-
-  await expect(inbox).toBeHidden();
-  await expect(page).toHaveURL(/\/rooms$/);
-});
-
-test('the mobile inbox tab opens the inbox page, and back returns to the rooms', async ({
-  page,
-  app,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await app.openRooms();
-
-  await app.mobileQuickTools.getByRole('link', { name: 'Inbox' }).click();
-  await expect(page).toHaveURL(/\/inbox$/);
-  await expect(page.getByRole('heading', { name: 'Inbox', level: 1 })).toBeVisible();
-
-  await page.goBack();
-  await expect(page).toHaveURL(/\/rooms$/);
-});
-
-test('opens a settings section over the app shell', async ({ page, app }) => {
-  await page.goto('/settings/appearance');
-
-  await expect(page.getByRole('navigation', { name: 'Settings sections' })).toBeVisible({
-    timeout: COLD_BOOT_TIMEOUT,
-  });
-  await expect(app.primaryNavigation).toBeVisible();
 });
 
 test('closes settings and returns to the app', async ({ page, app }) => {

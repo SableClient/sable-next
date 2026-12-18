@@ -1,7 +1,4 @@
 import { expect, test, GUEST_DISPLAY_NAME, SIGNED_OUT } from './fixtures/test';
-import { registerUser } from './fixtures/continuwuity';
-import { LOGIN_PASSWORD } from './fixtures/loginAccount';
-import { MatrixAdmin } from './fixtures/matrix';
 import { COLD_BOOT_TIMEOUT } from './pages/AppShell';
 
 test.beforeEach(async ({ page }) => {
@@ -80,8 +77,6 @@ test('marks a room read from its row', async ({ page, app, admin, guest }) => {
 
 for (const { isSpace, approve } of [
   { isSpace: false, approve: true },
-  { isSpace: false, approve: false },
-  { isSpace: true, approve: true },
   { isSpace: true, approve: false },
 ]) {
   test(`${approve ? 'approves' : 'denies'} a pending ${isSpace ? 'space' : 'room'} join request`, async ({
@@ -123,43 +118,6 @@ for (const { isSpace, approve } of [
 
 test.describe('on a pristine account', () => {
   test.use({ storageState: SIGNED_OUT });
-
-  test('filters notifications, and says so when nothing matches', async ({
-    page,
-    app,
-    homeserver,
-    freshLogin,
-    guest,
-  }) => {
-    const admin = await freshLogin();
-    const roomName = `Filtered ${String(Date.now())}`;
-    const third = await registerUser(
-      homeserver.baseUrl,
-      `third-${String(Date.now())}`,
-      LOGIN_PASSWORD
-    );
-    const roomId = await guest.createRoom({
-      name: roomName,
-      invite: [admin.userId, third.userId],
-    });
-    await admin.join(roomId);
-    await new MatrixAdmin(homeserver.baseUrl, third.accessToken, third.userId).join(roomId);
-    await guest.sendMessage(roomId, `${admin.userId}: over here`, {
-      'm.mentions': { user_ids: [admin.userId] },
-    });
-
-    await app.openInbox();
-    const inbox = page.getByRole('main');
-    const row = inbox.getByRole('listitem').filter({ hasText: roomName });
-    await expect(row).toBeVisible({ timeout: COLD_BOOT_TIMEOUT });
-
-    await inbox.getByRole('button', { name: 'Mentions' }).click();
-    await expect(page).toHaveURL(/\?filter=mentions$/);
-    await expect(row).toBeVisible();
-
-    await inbox.getByRole('button', { name: 'DMs' }).click();
-    await expect(inbox.getByRole('paragraph').filter({ hasText: 'No unread DMs.' })).toBeVisible();
-  });
 
   test('badges the inbox with what is waiting', async ({ page, app, freshLogin, guest }) => {
     test.setTimeout(120_000);

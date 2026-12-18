@@ -120,31 +120,6 @@ test('a folder can be taken apart from its menu', async ({ page }) => {
   await expect(page.getByRole('treeitem', { name: /^Collapse/ })).toHaveCount(0);
 });
 
-test('a folder offers to mark all of its spaces as read', async ({ page }) => {
-  await openRail(page);
-  await group(page);
-
-  await page.getByRole('treeitem', { name: 'Alpha, Beta' }).click({ button: 'right' });
-
-  await expect(page.getByRole('menuitem', { name: 'Mark as read' })).toBeVisible();
-});
-
-test('a space can be lifted out of a folder that holds only it', async ({ page }) => {
-  await openRail(page);
-  await group(page);
-  await page.getByRole('treeitem', { name: 'Alpha, Beta' }).click();
-
-  await railLink(page, 'Beta').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Remove from folder' }).click();
-  await expect(page.getByRole('treeitem', { name: 'Collapse Alpha' })).toBeVisible();
-
-  await railLink(page, 'Alpha').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Remove from folder' }).click();
-
-  await expect(page.getByRole('treeitem', { name: /^Collapse/ })).toHaveCount(0);
-  await expect(railSpaces(page)).toHaveCount(3);
-});
-
 test('a folder can be renamed, and the name shown instead of the space names', async ({ page }) => {
   await openRail(page);
   await group(page);

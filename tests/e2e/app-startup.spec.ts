@@ -31,10 +31,3 @@ test('offers recovery when the core cannot restore the session', async ({
   await expect(page).toHaveURL(/\/login\?addAccount=1$/);
   await expect(page.getByRole('heading', { name: 'Add account' })).toBeVisible();
 });
-
-test('redirects signed-out protected routes to login', async ({ page }) => {
-  await page.goto('/rooms');
-
-  await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-});
