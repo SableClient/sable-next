@@ -1,6 +1,6 @@
 <script lang="ts">
   import { i18n } from '#lib/i18n.js';
-  import { loadModelForApp } from '#lib/model/model-load.svelte.js';
+  import { loadModelForApp, modelLoadFailure } from '#lib/model/model-load.svelte.js';
 
   import BootFailureCard from './BootFailureCard.svelte';
   import Button from './primitives/Button.svelte';
@@ -20,5 +20,17 @@
 </script>
 
 <BootFailureCard title={i18n.t('app.modelLoadFailed')} detail={i18n.t('app.modelLoadFailedDetail')}>
+  {#if modelLoadFailure()}
+    <p class="failure">{modelLoadFailure()}</p>
+  {/if}
   <Button disabled={retrying} onclick={() => void retry()}>{i18n.t('common.tryAgain')}</Button>
 </BootFailureCard>
+
+<style>
+  .failure {
+    font-family: var(--font-family-mono);
+    font-size: var(--font-size-small);
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+</style>

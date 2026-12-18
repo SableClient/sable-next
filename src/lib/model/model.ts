@@ -70,7 +70,7 @@ export class ModelAssetError extends Error {
   }
 }
 
-async function fetchModel(): Promise<Response> {
+export async function fetchModel(): Promise<Response> {
   const response = await fetch(modelWasm);
   if (!response.ok || response.headers.get('content-type')?.includes('text/html')) {
     throw new ModelAssetError(response.status);
@@ -79,7 +79,9 @@ async function fetchModel(): Promise<Response> {
 }
 
 /** Every call below needs this to have settled once; a failed load is retried. */
-export function loadModel(source: () => Promise<Response> = fetchModel): Promise<unknown> {
+export function loadModel(
+  source: () => Promise<Response | ArrayBuffer> = fetchModel
+): Promise<unknown> {
   const pending = (loading ??= loadWasm({ module_or_path: source() }).catch((error: unknown) => {
     loading = null;
     throw error;

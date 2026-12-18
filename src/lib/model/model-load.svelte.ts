@@ -1,17 +1,24 @@
-import { loadModel } from './model.js';
+import { isIos } from '#lib/platform/os.js';
 
-let failed = $state(false);
+import { fetchModel, loadModel } from './model.js';
+
+let failure = $state<string | null>(null);
 
 export function modelLoadFailed(): boolean {
-  return failed;
+  return failure !== null;
+}
+
+export function modelLoadFailure(): string | null {
+  return failure;
 }
 
 export async function loadModelForApp(): Promise<void> {
   try {
-    await loadModel();
-    failed = false;
+    // iOS 15 may fail to stream the wasm from tauri:// (#2588).
+    await loadModel(isIos() ? async () => (await fetchModel()).arrayBuffer() : undefined);
+    failure = null;
   } catch (error) {
-    failed = true;
+    failure = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
     throw error;
   }
 }
