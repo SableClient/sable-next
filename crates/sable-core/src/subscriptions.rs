@@ -10,6 +10,7 @@ use std::{
 use crate::tasks::JoinHandleExt;
 use futures_util::future::{self, Either};
 use futures_util::{Stream, StreamExt, pin_mut};
+use matrix_sdk::SendOutsideWasm;
 use matrix_sdk::event_cache::{PaginationStatus, RoomEventCacheUpdate};
 use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::events::StateEventType;
@@ -857,24 +858,9 @@ impl SignedIn {
             .run(stream),
         )
         .abort_on_drop();
-        let (latest_status, status_task) = pagination.map_or((None, None), |(status, stream)| {
-            let core = Arc::clone(core);
-            let latest = Arc::new(parking_lot::Mutex::new(status));
-            (
-                Some(Arc::clone(&latest)),
-                Some(
-                    spawn(forward_pagination(
-                        subscription,
-                        stream,
-                        latest,
-                        move |event| {
-                            core.emit(event);
-                        },
-                    ))
-                    .abort_on_drop(),
-                ),
-            )
-        });
+        let (latest_status, status_task) = pagination
+            .map(|pagination| spawn_pagination_forward(core, subscription, pagination))
+            .unzip();
         let (aggregations, aggregation_task) = self
             .watch_aggregations(
                 subscription,
@@ -1503,6 +1489,26 @@ fn diff_events(diff: VectorDiff<Event>) -> Vec<Event> {
 /// Forwards status changes and records the newest, because the client drops pagination events
 /// that arrive before the subscribe reply and the reply's own status must not be older than a
 /// change forwarded meanwhile.
+fn spawn_pagination_forward(
+    core: &Arc<Core>,
+    subscription: SubscriptionId,
+    (status, stream): (
+        PaginationStatus,
+        impl Stream<Item = PaginationStatus> + SendOutsideWasm + 'static,
+    ),
+) -> (Arc<parking_lot::Mutex<PaginationStatus>>, Task) {
+    let core = Arc::clone(core);
+    let latest = Arc::new(parking_lot::Mutex::new(status));
+    let task = spawn(forward_pagination(
+        subscription,
+        stream,
+        Arc::clone(&latest),
+        move |event| core.emit(event),
+    ))
+    .abort_on_drop();
+    (latest, task)
+}
+
 pub(crate) async fn forward_pagination(
     subscription: SubscriptionId,
     stream: impl Stream<Item = PaginationStatus>,

@@ -1,5 +1,5 @@
 //! Images the shells serve to the web view by URL, so their bytes never become
-//! blobs: WebKit on iOS keeps a blob's memory after its URL is revoked.
+//! blobs: `WebKit` on iOS keeps a blob's memory after its URL is revoked.
 
 use std::{
     collections::{HashMap, VecDeque},
@@ -21,6 +21,7 @@ const SANDBOX: &str = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 
 static HASHER: LazyLock<RandomState> = LazyLock::new(RandomState::new);
 
+#[derive(Clone)]
 struct Entry {
     source: String,
     width: u32,
@@ -73,17 +74,10 @@ impl Registry {
         }
     }
 
-    fn lookup(&mut self, handle: &str) -> Option<(String, u32, u32, String, Option<Arc<[u8]>>)> {
-        let entry = self.entries.get(handle)?;
-        let found = (
-            entry.source.clone(),
-            entry.width,
-            entry.height,
-            entry.mime.clone(),
-            entry.bytes.clone(),
-        );
+    fn lookup(&mut self, handle: &str) -> Option<Entry> {
+        let entry = self.entries.get(handle)?.clone();
         self.touch(handle);
-        Some(found)
+        Some(entry)
     }
 }
 
@@ -144,7 +138,13 @@ impl Core {
         self: &Arc<Self>,
         handle: &str,
     ) -> Result<Option<ServedMedia>, RpcError> {
-        let Some((source, width, height, mime, bytes)) = self.served_media.lock().lookup(handle)
+        let Some(Entry {
+            source,
+            width,
+            height,
+            mime,
+            bytes,
+        }) = self.served_media.lock().lookup(handle)
         else {
             return Ok(None);
         };

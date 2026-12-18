@@ -28,7 +28,7 @@ pub(super) enum Step {
     Document(Document),
     Calendar(Box<Document>, String),
     Message {
-        event: TimelineEvent,
+        event: Box<TimelineEvent>,
         message: Box<OriginalSyncRoomMessageEvent>,
         cached: Option<Replaced>,
         fallback: Option<TimelineEvent>,
@@ -126,7 +126,7 @@ pub(super) async fn plan(
                 None
             };
             item(Step::Message {
-                event: event.clone(),
+                event: Box::new(event.clone()),
                 message: Box::new(message.clone()),
                 cached,
                 fallback,
