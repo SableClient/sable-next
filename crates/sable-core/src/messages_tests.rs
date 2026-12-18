@@ -1997,9 +1997,9 @@ async fn editing_a_pending_reply_updates_the_queue_and_keeps_the_relation() {
         vec![user_id!("@bob:example.org").to_owned()],
         false,
     ));
-    content.relates_to = Some(Relation::Reply(Reply::with_event_id(
-        event_id!("$reply").to_owned(),
-    )));
+    #[expect(clippy::disallowed_methods, reason = "an incoming reply fixture")]
+    let relation = Reply::with_event_id(event_id!("$reply").to_owned());
+    content.relates_to = Some(Relation::Reply(relation));
     timeline
         .send_with_extra_content(
             content.into(),
@@ -2383,8 +2383,9 @@ async fn reply_to_an_unloadable_event_falls_back_to_a_plain_relation() {
         .with_reply(
             &room.to_owned(),
             RoomMessageEventContent::text_plain("hi"),
-            crate::outgoing::thread_reply(Some(event_id!("$gone").to_owned()), None, false),
-            None,
+            Some(crate::outgoing::OutgoingReply::to(
+                event_id!("$gone").to_owned(),
+            )),
             "test",
         )
         .await
@@ -2405,8 +2406,9 @@ async fn an_uncached_reply_target_becomes_a_plain_relation_without_a_fetch() {
 
     let (reply, relation) = crate::outgoing::cached_reply(
         &room,
-        crate::outgoing::thread_reply(Some(event_id!("$gone").to_owned()), None, false),
-        None,
+        Some(crate::outgoing::OutgoingReply::to(
+            event_id!("$gone").to_owned(),
+        )),
     )
     .await;
 
@@ -2455,6 +2457,11 @@ async fn a_thread_message_falls_back_to_the_latest_thread_event() {
                         .text_msg("latest")
                         .event_id(event_id!("$latest"))
                         .in_thread(root, event_id!("$first")),
+                )
+                .add_timeline_event(
+                    factory
+                        .reaction(event_id!("$latest"), "👍")
+                        .event_id(event_id!("$reaction")),
                 ),
         )
         .await;
@@ -2472,7 +2479,6 @@ async fn a_thread_message_falls_back_to_the_latest_thread_event() {
             &room_id,
             RoomMessageEventContent::text_plain("hi"),
             reply,
-            Some(root.clone()),
             "test",
         )
         .await

@@ -7,6 +7,14 @@ allow-dbg-in-tests = true
 disallowed-methods = [
   { path = "sable_core::lifecycle::SessionSlot::current", reason = "take the session once with `Core::signed_in`; only lifecycle code reads the slot" },
   { path = "sable_core::lifecycle::SessionSlot::write", reason = "only lifecycle jobs publish or end a session" },
+  { path = "matrix_sdk::ruma::events::relation::Thread::plain", reason = "build reply and thread relations with `SignedIn::outgoing_reply` so every send gets the same thread fallback" },
+  { path = "matrix_sdk::ruma::events::relation::Thread::reply", reason = "build reply and thread relations with `SignedIn::outgoing_reply` so every send gets the same thread fallback" },
+  { path = "matrix_sdk::ruma::events::relation::Thread::without_fallback", reason = "build reply and thread relations with `SignedIn::outgoing_reply` so every send gets the same thread fallback" },
+  { path = "matrix_sdk::ruma::events::relation::Reply::new", reason = "build reply and thread relations with `SignedIn::outgoing_reply` so every send gets the same thread fallback" },
+  { path = "matrix_sdk::ruma::events::relation::Reply::with_event_id", reason = "build reply and thread relations with `SignedIn::outgoing_reply` so every send gets the same thread fallback" },
+  { path = "matrix_sdk::Room::make_reply_event", reason = "build reply and thread relations with `SignedIn::outgoing_reply` so every send gets the same thread fallback" },
+  { path = "matrix_sdk::ruma::events::room::message::RoomMessageEventContentWithoutRelation::make_for_thread", reason = "build reply and thread relations with `SignedIn::outgoing_reply` so every send gets the same thread fallback" },
+  { path = "matrix_sdk::ruma::events::room::message::RoomMessageEventContentWithoutRelation::make_reply_to", reason = "build reply and thread relations with `SignedIn::outgoing_reply` so every send gets the same thread fallback" },
 ]
 
 await-holding-invalid-types = [

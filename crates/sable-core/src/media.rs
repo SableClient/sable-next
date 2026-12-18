@@ -378,8 +378,7 @@ impl SignedIn {
                 request.outgoing.silent_reply,
             )
             .await?;
-        let (reply, relation) =
-            cached_reply(&room, reply, request.outgoing.thread_root.clone()).await;
+        let (reply, relation) = cached_reply(&room, reply).await;
 
         let (caption, formatted_caption, persona) = match request.outgoing.persona {
             Some(persona) => match request.caption {
@@ -480,8 +479,7 @@ impl SignedIn {
                 request.outgoing.silent_reply,
             )
             .await?;
-        let (reply, relation) =
-            cached_reply(&room, reply, request.outgoing.thread_root.clone()).await;
+        let (reply, relation) = cached_reply(&room, reply).await;
         let mut gallery = GalleryConfig::new()
             .extra_content(with_relation(extra, relation))
             .caption(attachment_caption(

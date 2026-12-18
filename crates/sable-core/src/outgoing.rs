@@ -17,54 +17,86 @@ use crate::messages::outgoing_mentions;
 use crate::protocol::MessageKind;
 use sable_model::truncate::truncate_graphemes;
 
-pub(crate) fn thread_reply(
-    in_reply_to: Option<OwnedEventId>,
-    thread_latest: Option<OwnedEventId>,
-    silent: bool,
-) -> Option<SdkReply> {
-    match (in_reply_to, thread_latest) {
-        (Some(event_id), thread_latest) => {
-            Some(reply_to(event_id, thread_latest.is_some(), silent))
-        }
-        (None, Some(latest)) => Some(SdkReply {
-            enforce_thread: EnforceThread::Threaded(ReplyWithinThread::No),
-            ..reply_to(latest, false, silent)
-        }),
-        (None, None) => None,
-    }
+#[derive(Debug)]
+pub(crate) struct OutgoingReply {
+    reply: SdkReply,
+    thread_root: Option<OwnedEventId>,
 }
 
-pub(crate) const fn reply_to(event_id: OwnedEventId, in_thread: bool, silent: bool) -> SdkReply {
-    SdkReply {
-        event_id,
-        enforce_thread: if in_thread {
-            EnforceThread::Threaded(ReplyWithinThread::Yes)
-        } else {
-            EnforceThread::MaybeThreaded
-        },
-        add_mentions: if silent {
+impl OutgoingReply {
+    fn new(
+        in_reply_to: Option<OwnedEventId>,
+        thread: Option<(OwnedEventId, OwnedEventId)>,
+        silent: bool,
+    ) -> Option<Self> {
+        let add_mentions = if silent {
             AddMentions::No
         } else {
             AddMentions::Yes
-        },
+        };
+        let (event_id, enforce_thread, thread_root) = match (in_reply_to, thread) {
+            (Some(event_id), Some((root, _))) => (
+                event_id,
+                EnforceThread::Threaded(ReplyWithinThread::Yes),
+                Some(root),
+            ),
+            (Some(event_id), None) => (event_id, EnforceThread::MaybeThreaded, None),
+            (None, Some((root, latest))) => (
+                latest,
+                EnforceThread::Threaded(ReplyWithinThread::No),
+                Some(root),
+            ),
+            (None, None) => return None,
+        };
+        Some(Self {
+            reply: SdkReply {
+                event_id,
+                enforce_thread,
+                add_mentions,
+            },
+            thread_root,
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn to(event_id: OwnedEventId) -> Self {
+        Self::new(Some(event_id), None, false).expect("a reply")
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the one place relations are built"
+    )]
+    pub(crate) fn relation<C>(&self) -> Relation<C> {
+        let event_id = self.reply.event_id.clone();
+        match (&self.thread_root, &self.reply.enforce_thread) {
+            (Some(root), EnforceThread::Threaded(ReplyWithinThread::Yes)) => {
+                Relation::Thread(Thread::reply(root.clone(), event_id))
+            }
+            (Some(root), _) => Relation::Thread(Thread::plain(root.clone(), event_id)),
+            (None, _) => Relation::Reply(Reply::with_event_id(event_id)),
+        }
     }
 }
 
 impl SignedIn {
-    pub(crate) async fn thread_latest(
+    /// The latest visible event of a thread, the target of the reply fallback
+    /// for clients without thread support. Matches the SDK's `infer_reply`,
+    /// so reactions and edits never become the fallback.
+    async fn thread_latest(
         &self,
         room_id: &OwnedRoomId,
-        thread_root: Option<&OwnedEventId>,
-    ) -> Result<Option<OwnedEventId>, RpcError> {
-        let Some(root) = thread_root else {
-            return Ok(None);
-        };
+        root: &OwnedEventId,
+    ) -> Result<OwnedEventId, RpcError> {
         let latest = self
             .thread_timeline(room_id, root)
             .await?
-            .latest_event_id()
-            .await;
-        Ok(Some(latest.unwrap_or_else(|| root.clone())))
+            .items()
+            .await
+            .iter()
+            .rev()
+            .find_map(|item| item.as_event()?.event_id().map(ToOwned::to_owned));
+        Ok(latest.unwrap_or_else(|| root.clone()))
     }
 
     pub(crate) async fn outgoing_reply(
@@ -73,29 +105,33 @@ impl SignedIn {
         in_reply_to: Option<OwnedEventId>,
         thread_root: Option<&OwnedEventId>,
         silent: bool,
-    ) -> Result<Option<SdkReply>, RpcError> {
-        let thread_latest = match &in_reply_to {
-            Some(_) => thread_root.cloned(),
-            None => self.thread_latest(room_id, thread_root).await?,
+    ) -> Result<Option<OutgoingReply>, RpcError> {
+        let thread = match (thread_root, &in_reply_to) {
+            (Some(root), None) => Some((root.clone(), self.thread_latest(room_id, root).await?)),
+            (Some(root), Some(event_id)) => Some((root.clone(), event_id.clone())),
+            (None, _) => None,
         };
-        Ok(thread_reply(in_reply_to, thread_latest, silent))
+        Ok(OutgoingReply::new(in_reply_to, thread, silent))
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the one place relations are built"
+    )]
     pub(crate) async fn with_reply(
         &self,
         room_id: &OwnedRoomId,
         content: RoomMessageEventContent,
-        reply: Option<SdkReply>,
-        thread_root: Option<OwnedEventId>,
+        reply: Option<OutgoingReply>,
         label: &str,
     ) -> Result<RoomMessageEventContent, RpcError> {
         let Some(reply) = reply else {
             return Ok(content);
         };
-        let fallback = reply_relation(&reply, thread_root);
+        let fallback = reply.relation();
         let room = self.room(room_id)?;
-        if crate::event_lookup::cached(&room, &reply.event_id).await {
-            match Box::pin(room.make_reply_event(content.clone().into(), reply)).await {
+        if crate::event_lookup::cached(&room, &reply.reply.event_id).await {
+            match Box::pin(room.make_reply_event(content.clone().into(), reply.reply)).await {
                 Ok(replied) => return Ok(replied),
                 Err(ReplyError::StateEvent) => {}
                 Err(error) => {
@@ -111,17 +147,15 @@ impl SignedIn {
 
 pub(crate) async fn cached_reply(
     room: &matrix_sdk::Room,
-    reply: Option<SdkReply>,
-    thread_root: Option<OwnedEventId>,
+    reply: Option<OutgoingReply>,
 ) -> (Option<SdkReply>, Option<ReplyRelation>) {
     let Some(reply) = reply else {
         return (None, None);
     };
-    if crate::event_lookup::cached(room, &reply.event_id).await {
-        return (Some(reply), None);
+    if crate::event_lookup::cached(room, &reply.reply.event_id).await {
+        return (Some(reply.reply), None);
     }
-    let relation = reply_relation(&reply, thread_root);
-    (None, Some(relation))
+    (None, Some(reply.relation()))
 }
 
 pub(crate) fn with_relation(
@@ -139,22 +173,6 @@ pub(crate) fn with_relation(
 }
 
 pub(crate) type ReplyRelation = Relation<RoomMessageEventContentWithoutRelation>;
-
-pub(crate) fn reply_relation(reply: &SdkReply, thread_root: Option<OwnedEventId>) -> ReplyRelation {
-    let event_id = reply.event_id.clone();
-    match thread_root {
-        Some(root)
-            if matches!(
-                reply.enforce_thread,
-                EnforceThread::Threaded(ReplyWithinThread::Yes)
-            ) =>
-        {
-            Relation::Thread(Thread::reply(root, event_id))
-        }
-        Some(root) => Relation::Thread(Thread::plain(root, event_id)),
-        None => Relation::Reply(Reply::with_event_id(event_id)),
-    }
-}
 
 pub(crate) fn message_content(
     body: String,
@@ -292,7 +310,7 @@ mod tests {
 
     use crate::messages::edit_content;
     use crate::outgoing::{
-        gif_content, location_content, message_content, reply_relation, reply_to, thread_reply,
+        OutgoingReply, ReplyRelation, gif_content, location_content, message_content,
     };
     use crate::protocol::MessageKind;
     use crate::view;
@@ -336,49 +354,60 @@ mod tests {
         assert_eq!(shortcode.len(), 2 + 49 * 2);
     }
 
-    #[test]
-    fn a_silent_reply_carries_no_mention() {
-        let event_id = <&ruma::EventId>::try_from("$one:example.org")
+    fn id(id: &str) -> ruma::OwnedEventId {
+        <&ruma::EventId>::try_from(id)
             .expect("an event id")
-            .to_owned();
-
-        let loud = thread_reply(Some(event_id.clone()), None, false).expect("a reply");
-        assert_eq!(loud.add_mentions, AddMentions::Yes);
-
-        let silent = thread_reply(Some(event_id), None, true).expect("a reply");
-        assert_eq!(silent.add_mentions, AddMentions::No);
+            .to_owned()
     }
 
     #[test]
-    fn a_state_event_reply_keeps_the_relation_without_a_fallback() {
-        let event_id = <&ruma::EventId>::try_from("$state:example.org")
-            .expect("an event id")
-            .to_owned();
-        let relation = reply_relation(&reply_to(event_id.clone(), false, false), None);
+    fn a_silent_reply_carries_no_mention() {
+        let loud = OutgoingReply::new(Some(id("$one:x")), None, false).expect("a reply");
+        assert_eq!(loud.reply.add_mentions, AddMentions::Yes);
+
+        let silent = OutgoingReply::new(Some(id("$one:x")), None, true).expect("a reply");
+        assert_eq!(silent.reply.add_mentions, AddMentions::No);
+    }
+
+    #[test]
+    fn nothing_to_relate_sends_no_relation() {
+        assert!(OutgoingReply::new(None, None, false).is_none());
+    }
+
+    #[test]
+    fn a_main_timeline_reply_is_a_plain_reply() {
+        let relation: ReplyRelation = OutgoingReply::to(id("$target:x")).relation();
         assert!(matches!(
             relation,
-            Relation::Reply(Reply { in_reply_to, .. })
-                if in_reply_to.event_id == event_id
+            Relation::Reply(Reply { in_reply_to, .. }) if in_reply_to.event_id == id("$target:x")
         ));
     }
 
     #[test]
-    fn a_fallback_reply_in_a_thread_stays_a_reply() {
-        let root = <&ruma::EventId>::try_from("$root:example.org")
-            .expect("an event id")
-            .to_owned();
-        let target = <&ruma::EventId>::try_from("$target:example.org")
-            .expect("an event id")
-            .to_owned();
-        let relation = reply_relation(&reply_to(target.clone(), true, false), Some(root));
+    fn a_reply_in_a_thread_is_not_a_fallback() {
+        let reply = OutgoingReply::new(
+            Some(id("$target:x")),
+            Some((id("$root:x"), id("$target:x"))),
+            false,
+        )
+        .expect("a reply");
+        let relation: ReplyRelation = reply.relation();
         assert!(matches!(
             relation,
-            Relation::Thread(Thread {
-                in_reply_to: Some(reply),
-                is_falling_back: false,
-                ..
-            })
-                if reply.event_id == target
+            Relation::Thread(Thread { event_id, in_reply_to: Some(reply), is_falling_back: false, .. })
+                if event_id == id("$root:x") && reply.event_id == id("$target:x")
+        ));
+    }
+
+    #[test]
+    fn a_thread_message_falls_back_to_the_latest_event() {
+        let reply = OutgoingReply::new(None, Some((id("$root:x"), id("$latest:x"))), false)
+            .expect("a relation");
+        let relation: ReplyRelation = reply.relation();
+        assert!(matches!(
+            relation,
+            Relation::Thread(Thread { event_id, in_reply_to: Some(reply), is_falling_back: true, .. })
+                if event_id == id("$root:x") && reply.event_id == id("$latest:x")
         ));
     }
 

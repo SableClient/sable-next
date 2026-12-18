@@ -462,8 +462,7 @@ export class Conversation {
       body,
       info,
       source_pack: $state.snapshot(sourcePack),
-      in_reply_to: this.#consumeReply()?.eventId ?? null,
-      thread_root: this.#threadRoot,
+      ...this.#replyTarget(),
       persona: $state.snapshot(this.#personaFor(targetRoomId, '', null).persona),
     });
   };
@@ -490,7 +489,6 @@ export class Conversation {
     const proxied = proxiedGif(gif, gifs.proxyUrl);
     if (!proxied) throw new Error('no GIF proxy route for this result');
 
-    const reply = this.#consumeReply();
     await this.#core.rpc.messages.sendGif({
       room_id: targetRoomId,
       url: proxied.mxcUrl,
@@ -499,9 +497,7 @@ export class Conversation {
       height: gif.height || null,
       mimetype: proxied.mimetype,
       size: gif.size > 0 ? gif.size : null,
-      in_reply_to: reply?.eventId ?? null,
-      silent_reply: reply?.silentReply ?? false,
-      thread_root: this.#threadRoot,
+      ...this.#replyTarget(),
       persona: $state.snapshot(this.#personaFor(targetRoomId, '', null).persona),
     });
   };
@@ -531,15 +527,12 @@ export class Conversation {
     geoUri: string
   ): Promise<void> => {
     await this.#beforeSend();
-    const reply = this.#consumeReply();
     await this.#core.rpc.messages.sendLocation({
       room_id: targetRoomId,
       persona: $state.snapshot(this.#personaFor(targetRoomId, '', null).persona),
       body,
       geo_uri: geoUri,
-      in_reply_to: reply?.eventId ?? null,
-      silent_reply: reply?.silentReply ?? false,
-      thread_root: this.#threadRoot,
+      ...this.#replyTarget(),
     });
   };
 
@@ -560,6 +553,7 @@ export class Conversation {
       formatted: outgoing.formatted,
       persona: $state.snapshot(outgoing.persona),
       delay_ms: delayMs,
+      ...this.#replyTarget(),
     });
     if (replacing === null) {
       this.scheduledRevision += 1;
@@ -920,6 +914,19 @@ export class Conversation {
         });
     }
   };
+
+  #replyTarget(): {
+    in_reply_to: string | null;
+    silent_reply: boolean;
+    thread_root: string | null;
+  } {
+    const reply = this.#consumeReply();
+    return {
+      in_reply_to: reply?.eventId ?? null,
+      silent_reply: reply?.silentReply ?? false,
+      thread_root: this.#threadRoot,
+    };
+  }
 
   #consumeReply(): ComposerContext | null {
     const reply = this.context?.kind === 'reply' ? this.context : null;

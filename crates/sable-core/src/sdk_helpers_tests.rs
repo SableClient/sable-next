@@ -1976,6 +1976,9 @@ async fn scheduled_attachments_keep_the_spoiler_on_the_wire() {
             spoiler: true,
             delay_ms: 1000,
             persona: None,
+            in_reply_to: None,
+            silent_reply: false,
+            thread_root: None,
         })
         .await
         .unwrap();

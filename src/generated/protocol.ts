@@ -3262,6 +3262,9 @@ export type Rpc = {
 	formatted?: string | null,
 	delay_ms: number,
 	persona?: PerMessageProfileView | null,
+	in_reply_to?: string | null,
+	silent_reply?: boolean,
+	thread_root?: string | null,
 }) => Promise<string>;
     scheduleAttachment: (params: {
 	room_id: string,
@@ -3273,6 +3276,9 @@ export type Rpc = {
 	spoiler?: boolean,
 	delay_ms: number,
 	persona?: PerMessageProfileView | null,
+	in_reply_to?: string | null,
+	silent_reply?: boolean,
+	thread_root?: string | null,
 }) => Promise<string>;
     scheduled: (params: {
 	room_id?: string | null,
