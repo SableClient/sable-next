@@ -495,9 +495,15 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
         registered.accessToken,
         registered.userId
       );
+      const spaceIds: string[] = [];
       for (const name of SPACE_NAMES) {
-        await account.createRoom({ name, isSpace: true });
+        spaceIds.push(await account.createRoom({ name, isSpace: true }));
       }
+      await account.request(
+        'PUT',
+        `client/v3/user/${encodeURIComponent(account.userId)}/account_data/in.cinny.spaces`,
+        { sidebar: spaceIds }
+      );
       await signInThroughUi(page, homeserver.baseUrl, username);
       return account;
     });

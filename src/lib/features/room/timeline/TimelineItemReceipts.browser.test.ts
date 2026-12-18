@@ -1,5 +1,6 @@
+import type { ComponentProps } from 'svelte';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
 import type { TimelineItemView } from '#src/generated/protocol';
@@ -26,9 +27,12 @@ import { core } from '#lib/core/__mocks__/context.js';
 
 import TimelineItemHarness from './TimelineItemHarness.test.svelte';
 import { withRowFields } from '#lib/features/room/timeline/row-fixtures.js';
+import { setPreference } from '#lib/settings/preferences.svelte.js';
 
 afterEach(async () => {
   await page.viewport(414, 800);
+  setPreference('urlPreviews', false);
+  setPreference('encryptedUrlPreviews', false);
 });
 
 const WRAPPED = `Receipted ${'and wrapped '.repeat(12)}`;
@@ -75,7 +79,11 @@ function item(id: string, body: string, patch: Partial<TimelineItemView> = {}): 
 
 async function mountItem(
   view: TimelineItemView,
-  props: { layout?: 'modern' | 'compact' | 'bubble'; alignOwn?: boolean } = {}
+  props: {
+    layout?: 'modern' | 'compact' | 'bubble';
+    alignOwn?: boolean;
+    members?: ComponentProps<typeof TimelineItemHarness>['item']['members'];
+  } = {}
 ) {
   Object.assign(core, { userProfile: vi.fn().mockRejectedValue(new Error('no profile')) });
   const screen = await render(TimelineItemHarness, {
@@ -457,3 +465,223 @@ test.each(['modern', 'compact'] as const)(
     expect(overlaps).toBe(false);
   }
 );
+
+const MANY_READERS = Array.from(
+  { length: 38 },
+  (_, index) => `@reader${String(index)}:example.test`
+);
+
+function boxesOverlap(a: DOMRect, b: DOMRect): boolean {
+  return (
+    a.left < b.right - 0.5 &&
+    a.right > b.left + 0.5 &&
+    a.top < b.bottom - 0.5 &&
+    a.bottom > b.top + 0.5
+  );
+}
+
+function rowHeight(itemId: string): number {
+  const message = document.querySelector(`[data-item-id="${itemId}"] .message`);
+  if (!message) throw new Error('no message');
+  return Math.round(message.getBoundingClientRect().height);
+}
+
+for (const layout of ['modern', 'compact', 'bubble'] as const) {
+  test(`${layout} receipts do not overlap wrapped reactions`, async () => {
+    const reactions = [
+      "I'm updating my server",
+      "/query nex I'm updating",
+      '😂',
+      'what.',
+      '🐟',
+      '🤨',
+      '😭',
+      '👍',
+      'PDU in invite state (index 1) violates the room event format',
+    ].map((key) => ({ key, senders: MANY_READERS.slice(0, 14) }));
+
+    for (const width of [320, 390, 1280]) {
+      await page.viewport(width, 900);
+      for (const own of [false, true]) {
+        for (const count of [1, 38]) {
+          const screen = await mountItem(
+            item('reacted', 'Hello everyone', {
+              is_own: own,
+              reactions,
+              read_by: MANY_READERS.slice(0, count),
+            }),
+            { layout }
+          );
+          const row = document.querySelector('[data-item-id="reacted"] .message');
+          const badge = row?.querySelector('.read-receipt-stack')?.getBoundingClientRect();
+          if (!row || !badge) throw new Error('missing receipt');
+          const overlap = [...row.querySelectorAll('.reaction, .add-reaction')].some((reaction) =>
+            boxesOverlap(reaction.getBoundingClientRect(), badge)
+          );
+          expect(overlap, `${String(width)}px, own=${String(own)}, readers=${String(count)}`).toBe(
+            false
+          );
+          await screen.unmount();
+        }
+      }
+    }
+  }, 60_000);
+}
+
+function member(userId: string, name: string) {
+  return {
+    user_id: userId,
+    display_name: name,
+    avatar_url: null,
+    real_name: name,
+    real_avatar_url: null,
+    power_level: 0,
+    membership: 'join' as const,
+    member_ts: null,
+    kicked: false,
+    service: false,
+  };
+}
+
+test('copying a receipted message by triple-click copies its text alone', async () => {
+  const readers = Array.from({ length: 6 }, (_, index) => `@reader${String(index)}:example.test`);
+  await mountItem(item('copy', 'i will do it', { read_by: readers }), {
+    members: readers.map((id, index) => member(id, `Reader ${String(index)}`)),
+  });
+
+  const body = document.querySelector('[data-item-id="copy"] .formatted-body');
+  if (!body) throw new Error('no body');
+  await userEvent.tripleClick(body);
+  const selection = getSelection();
+  expect(selection?.toString() ?? '').toMatch(/^i will do it\s*$/);
+  const stack = document.querySelector('[data-item-id="copy"] .read-receipt-stack');
+  if (!stack || !selection?.rangeCount) throw new Error('no receipts or selection');
+  expect(selection.getRangeAt(0).intersectsNode(stack)).toBe(false);
+});
+
+test('bubble receipts sit beside trailing reactions on either side', async () => {
+  await page.viewport(414, 800);
+  for (const own of [false, true]) {
+    const reacted = item('reacted', 'hello there', {
+      is_own: own,
+      reactions: [{ key: '👍', senders: ['@bob:example.test'] }] as TimelineItemView['reactions'],
+    });
+    const plain = await mountItem(reacted, { layout: 'bubble' });
+    await settled('reacted');
+    const plainHeight = rowHeight('reacted');
+    await plain.unmount();
+    const receipted = await mountItem(
+      { ...reacted, read_by: ['@bob:example.test'] },
+      { layout: 'bubble' }
+    );
+    expect(rowHeight('reacted'), String(own)).toBe(plainHeight);
+    await receipted.unmount();
+  }
+});
+
+async function avatarPng(opaque: boolean): Promise<Uint8Array<ArrayBuffer>> {
+  const canvas = new OffscreenCanvas(96, 96);
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('No canvas context');
+  if (opaque) {
+    context.fillStyle = '#ff0000';
+    context.fillRect(0, 0, 96, 96);
+  } else {
+    context.fillStyle = '#ffffff';
+    context.fillRect(32, 32, 32, 32);
+  }
+  return new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer());
+}
+
+async function parkPointer(): Promise<void> {
+  const spot = document.createElement('div');
+  Object.assign(spot.style, {
+    position: 'fixed',
+    right: '0',
+    bottom: '0',
+    width: '8px',
+    height: '8px',
+  });
+  document.body.append(spot);
+  await userEvent.hover(spot);
+  spot.remove();
+}
+
+test('transparent avatars cover the preceding avatar', async () => {
+  await parkPointer();
+  const [opaque, transparent] = await Promise.all([avatarPng(true), avatarPng(false)]);
+  Object.assign(core, {
+    fetchMedia: vi.fn((source: string) =>
+      Promise.resolve(source.endsWith('/transparent') ? transparent : opaque)
+    ),
+  });
+  const members = ['opaque', 'transparent'].map((name) => ({
+    user_id: `@${name}:example.test`,
+    display_name: name,
+    avatar_url: `mxc://example.test/${name}`,
+    real_name: name,
+    real_avatar_url: `mxc://example.test/${name}`,
+    power_level: 0,
+    membership: 'join' as const,
+    member_ts: null,
+    kicked: false,
+    service: false,
+  }));
+  await page.viewport(1280, 800);
+  await mountItem(
+    item('covered', 'Read this', {
+      read_by: ['@opaque:example.test', '@transparent:example.test'],
+    }),
+    { members }
+  );
+
+  const stack = '[data-item-id="covered"] .read-receipt-stack';
+  await vi.waitFor(() => {
+    const images = [...document.querySelectorAll<HTMLImageElement>(`${stack} .avatar-root img`)];
+    expect(images).toHaveLength(2);
+    expect(images.every((image) => image.complete && image.naturalWidth > 0)).toBe(true);
+  });
+  const avatar = [...document.querySelectorAll(`${stack} .avatar-root`)].at(1);
+  if (!avatar) throw new Error('Receipt avatar is not rendered');
+  const box = avatar.getBoundingClientRect();
+  const clip = { x: box.x + 2, y: box.y + box.height / 2 - 2, width: 2, height: 4 };
+  const shot = () =>
+    page.screenshot({ target: 'page', save: false, base64: true, clip } as Parameters<
+      typeof page.screenshot
+    >[0]);
+  const withPrevious = await shot();
+  document
+    .querySelector<HTMLElement>(`${stack} .face-slot`)
+    ?.style.setProperty('visibility', 'hidden');
+  expect(await shot()).toEqual(withPrevious);
+});
+
+test('the seen-by list shows each reader time and follows its updates', async () => {
+  await page.viewport(1280, 800);
+  const timestamp = 1_700_000_000_000;
+  const view = item('timed', 'A message with a read receipt', {
+    read_by: [...FOUR_READERS, '@frank:example.test'],
+    read_timestamps: { '@bob:example.test': timestamp },
+  });
+  const screen = await mountItem(view);
+
+  await userEvent.click(page.getByRole('button', { name: /Open the list/ }));
+  const times = () => [...document.querySelectorAll('.member-user-list time')];
+  await vi.waitFor(() => {
+    expect(times().map((time) => time.getAttribute('datetime'))).toEqual([
+      new Date(timestamp).toISOString(),
+    ]);
+  });
+
+  await screen.rerender({
+    item: {
+      item: { ...view, read_timestamps: { '@bob:example.test': timestamp + 60_000 } },
+      collapsed: false,
+    },
+  });
+  await vi.waitFor(() => {
+    expect(times().map((time) => time.getAttribute('datetime'))).toEqual([
+      new Date(timestamp + 60_000).toISOString(),
+    ]);
+  });
+});

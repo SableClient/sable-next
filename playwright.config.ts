@@ -3,8 +3,9 @@ import { defineConfig, devices } from '@playwright/test';
 const port = process.env.SABLE_PREVIEW_PORT ?? '4173';
 const origin = `http://127.0.0.1:${port}`;
 const dragListOrigin = 'http://127.0.0.1:4186';
-const SCRIPTED_TIMELINE_SPECS =
-  /(?:^|\/)(?:timeline-(?:anchoring|stability|gap|keyboard|lifecycle|media)|thread-links)\.spec\.ts$/;
+const TIMELINE_SUITE_SPECS =
+  /(?:^|\/)timeline-(?:stability|anchoring|unread|notified|gap|keyboard|escape)\.spec\.ts$/;
+const SCRIPTED_TIMELINE_SPECS = /(?:^|\/)(?:timeline-lifecycle|thread-links)\.spec\.ts$/;
 
 const build = process.env.SABLE_E2E_PREBUILT
   ? ''
@@ -38,7 +39,10 @@ export default defineConfig({
     {
       name: 'chromium',
       dependencies: ['setup'],
-      testIgnore: /(?:global\.(?:setup|teardown)|drag-list\.spec|ws-server\.spec|\.test)\.ts/,
+      testIgnore: [
+        /(?:global\.(?:setup|teardown)|drag-list\.spec|ws-server\.spec|\.test)\.ts/,
+        TIMELINE_SUITE_SPECS,
+      ],
       use: devices['Desktop Chrome'],
     },
     {

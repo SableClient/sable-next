@@ -2,8 +2,6 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
-import type { ProfileView } from '#src/generated/protocol';
-
 vi.mock('#lib/core/context.js', async () => {
   const mock = await import('#lib/core/__mocks__/context.js');
   return { useCoreClient: () => mock.core, provideCoreClient: vi.fn() };
@@ -16,39 +14,9 @@ vi.mock('$app/state', () => import('#lib/test-support/app-state.js'));
 vi.mock('$app/navigation', () => import('#lib/test-support/app-navigation.js'));
 
 import { core } from '#lib/core/__mocks__/context.js';
+import { wideBannerProfile as profile, widePng } from '#lib/test-support/wide-banner.js';
 
 import SettingsPanelHarness from './SettingsPanelHarness.test.svelte';
-
-const profile: ProfileView = {
-  user_id: '@me:example.org',
-  display_name: 'Me',
-  avatar_url: 'mxc://example.test/wide-avatar',
-  real_name: 'Me',
-  real_avatar_url: null,
-  bio: null,
-  hero_color: null,
-  hero_brightness: null,
-  banner_url: 'mxc://example.test/wide-banner',
-  status: null,
-  pronouns: [],
-  timezone: null,
-  name_color_light: null,
-  name_color_dark: null,
-  animal: null,
-  extra: [],
-  supporter_awards: null,
-  legacy_fields: [],
-};
-
-async function widePng(): Promise<Uint8Array<ArrayBuffer>> {
-  const canvas = new OffscreenCanvas(2400, 200);
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('No canvas context');
-  context.fillStyle = '#336699';
-  context.fillRect(0, 0, 2400, 200);
-  const blob = await canvas.convertToBlob({ type: 'image/png' });
-  return new Uint8Array(await blob.arrayBuffer());
-}
 
 beforeEach(() => {
   Object.assign(core, {

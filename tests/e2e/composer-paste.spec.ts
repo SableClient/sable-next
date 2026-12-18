@@ -77,7 +77,7 @@ test.describe('pasting a URL', () => {
       const loading = page.getByText('Loading link preview…', { exact: true });
       const send = page.getByRole('button', { name: 'Send message' });
       await expect(page.locator('.preview-url')).toBeVisible();
-      expect(homeserverProxy.count(previewRequest)).toBe(1);
+      await expect.poll(() => homeserverProxy.count(previewRequest)).toBe(1);
       if (slow) {
         await expect(loading).toBeVisible();
         await expect(send).toBeEnabled();
