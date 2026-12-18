@@ -27,8 +27,6 @@
 
   /** Below this the pin covers a whole town, too vague to label. */
   const MIN_ZOOM = 10;
-  /** A typed name follows small nudges of the pin but not a move to another place. */
-  const NAME_KEEPS_WITHIN_M = 150;
   const LOOKUP_DELAY_MS = 600;
 
   let { open = $bindable(false), roomName = null, onSend }: Props = $props();
@@ -77,7 +75,6 @@
       void loadMap();
       void locationOffered().then((available) => {
         offered = available;
-        if (available && point === null) void locate(true);
       });
     });
   });
@@ -126,13 +123,9 @@
     if (point !== null && metresBetween(point, next) < 0.5) {
       if (wasPrecise === level >= MIN_ZOOM) return;
     } else {
-      const previous = point;
       point = next;
       notice = null;
-      if (custom() && previous && metresBetween(previous, point) > NAME_KEEPS_WITHIN_M) {
-        label = '';
-      }
-      stale = label !== '' && label === suggested?.label;
+      stale = label !== '' && !custom() && label === suggested?.label;
     }
     lookup += 1;
     looking = false;
