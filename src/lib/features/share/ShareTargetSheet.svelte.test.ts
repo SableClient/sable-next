@@ -25,13 +25,14 @@ vi.mock('#lib/rooms/room-list.svelte.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('#lib/rooms/room-list.svelte.js')>()),
   useRoomList: () => ({
     rooms: mocks.rooms,
-    badgeUnreadFor: () => undefined,
+    badgeUnreadFor: () => NO_UNREAD,
     whenListed: () => Promise.resolve(),
     byId: (roomId: string) => mocks.rooms.find((room) => room.room_id === roomId),
   }),
 }));
 
 import { core } from '#lib/core/__mocks__/context.js';
+import { NO_UNREAD } from '#lib/rooms/unread.js';
 
 import type { ShareInbox } from './share-inbox.svelte.js';
 import ShareTargetSheet from './ShareTargetSheet.svelte';
