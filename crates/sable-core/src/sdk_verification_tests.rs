@@ -427,9 +427,7 @@ async fn crossed_self_verification_requests_are_cancelled_without_retrying() {
     let server = MatrixMockServer::new().await;
     let (mut old, mut new, queue) = two_devices(&server, false).await;
     let user_id = old.client.user_id().unwrap().to_owned();
-    let _traffic = server
-        .capture_put_to_device_traffic(&user_id, queue.clone())
-        .await;
+    let _traffic = server.capture_put_to_device_traffic(queue.clone()).await;
 
     old.core
         .run(RequestVerificationParams {
@@ -468,9 +466,7 @@ async fn a_self_verification_completes_with_a_qr_code() {
     let server = MatrixMockServer::new().await;
     let (mut old, mut new, queue) = two_devices(&server, true).await;
     let user_id = old.client.user_id().unwrap().to_owned();
-    let _traffic = server
-        .capture_put_to_device_traffic(&user_id, queue.clone())
-        .await;
+    let _traffic = server.capture_put_to_device_traffic(queue.clone()).await;
 
     new.core
         .run(RequestVerificationParams {
@@ -546,9 +542,7 @@ async fn the_requester_accepts_an_emoji_start_from_the_other_device() {
     let server = MatrixMockServer::new().await;
     let (mut old, mut new, queue) = two_devices(&server, true).await;
     let user_id = old.client.user_id().unwrap().to_owned();
-    let _traffic = server
-        .capture_put_to_device_traffic(&user_id, queue.clone())
-        .await;
+    let _traffic = server.capture_put_to_device_traffic(queue.clone()).await;
 
     new.core
         .run(RequestVerificationParams {
@@ -590,9 +584,7 @@ async fn a_failed_emoji_accept_cancels_instead_of_waiting() {
     let server = MatrixMockServer::new().await;
     let (mut old, mut new, queue) = two_devices(&server, true).await;
     let user_id = old.client.user_id().unwrap().to_owned();
-    let _traffic = server
-        .capture_put_to_device_traffic(&user_id, queue.clone())
-        .await;
+    let _traffic = server.capture_put_to_device_traffic(queue.clone()).await;
 
     new.core
         .run(RequestVerificationParams {
@@ -646,9 +638,7 @@ async fn both_devices_choosing_emoji_at_once_converge_on_one_comparison() {
     let server = MatrixMockServer::new().await;
     let (mut old, mut new, queue) = two_devices(&server, true).await;
     let user_id = old.client.user_id().unwrap().to_owned();
-    let _traffic = server
-        .capture_put_to_device_traffic(&user_id, queue.clone())
-        .await;
+    let _traffic = server.capture_put_to_device_traffic(queue.clone()).await;
 
     new.core
         .run(RequestVerificationParams {
@@ -726,9 +716,7 @@ async fn choosing_emoji_after_a_qr_scan_does_not_leave_either_side_waiting() {
     let server = MatrixMockServer::new().await;
     let (mut old, mut new, queue) = two_devices(&server, true).await;
     let user_id = old.client.user_id().unwrap().to_owned();
-    let _traffic = server
-        .capture_put_to_device_traffic(&user_id, queue.clone())
-        .await;
+    let _traffic = server.capture_put_to_device_traffic(queue.clone()).await;
 
     new.core
         .run(RequestVerificationParams {
@@ -791,9 +779,7 @@ async fn the_account_data_key_is_shared_only_with_a_verified_own_device() {
         let server = MatrixMockServer::new().await;
         let (mut old, mut new, queue) = two_devices(&server, true).await;
         let user_id = old.client.user_id().unwrap().to_owned();
-        let _traffic = server
-            .capture_put_to_device_traffic(&user_id, queue.clone())
-            .await;
+        let _traffic = server.capture_put_to_device_traffic(queue.clone()).await;
 
         let key = AccountDataKey::generate().unwrap();
         cache_key(&old.client, &key).await;
