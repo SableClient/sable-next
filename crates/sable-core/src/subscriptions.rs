@@ -812,8 +812,7 @@ impl SignedIn {
         self.fill_sender_profiles(&room, &timeline);
         let overlay = core.new_overlay();
 
-        let _subscribed = self
-            .register_timeline(subscription, &room, &focus, &timeline, &overlay)
+        self.register_timeline(subscription, &room, &focus, &timeline, &overlay)
             .await?;
         let (items, stream) = timeline.subscribe().await;
         let (echoes, queue_updates) = match room.send_queue().subscribe().await {
@@ -980,15 +979,14 @@ impl SignedIn {
         focus: &TimelineFocusView,
         timeline: &Arc<Timeline>,
         overlay: &Arc<parking_lot::Mutex<TimelineOverlay>>,
-    ) -> Result<tokio::sync::OwnedMutexGuard<std::collections::BTreeSet<OwnedRoomId>>, RpcError>
-    {
+    ) -> Result<(), RpcError> {
         let live = matches!(focus, TimelineFocusView::Live);
         let room_id = &room.room_id().to_owned();
         // The SDK replaces its explicit-room set wholesale. Register before
         // computing the union so concurrent live subscriptions see each other.
         tracing::debug!(%room_id, "subscribe_timeline: waiting for room_subscriptions");
         let session_state = self.state();
-        let mut subscribed = session_state.room_subscriptions.clone().lock_owned().await;
+        let mut subscribed = session_state.room_subscriptions.lock().await;
         tracing::debug!(%room_id, "subscribe_timeline: holding room_subscriptions");
         if self.has_ended() {
             return Err(RpcCode::NotLoggedIn.into());
@@ -1019,7 +1017,7 @@ impl SignedIn {
             return Err(error);
         }
         tracing::debug!(%room_id, "subscribe_timeline: subscriptions synced");
-        Ok(subscribed)
+        Ok(())
     }
 
     /// Sliding sync never asks for bridge state, so the store only has it when
