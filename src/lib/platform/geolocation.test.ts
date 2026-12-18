@@ -75,7 +75,7 @@ test('the request carries a timeout, so a silent provider cannot hang the dialog
 
   expect(getCurrentPosition).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
     timeout: 1234,
-    enableHighAccuracy: false,
+    enableHighAccuracy: true,
   });
 });
 

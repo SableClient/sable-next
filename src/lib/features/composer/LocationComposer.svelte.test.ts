@@ -54,18 +54,17 @@ test('nothing can be sent before the pin lands somewhere', async () => {
 test('the map opens on the current fix', async () => {
   geolocation.currentFix.mockResolvedValue({
     kind: 'fix',
-    fix: { latitude: 1.5, longitude: -2.5, accuracy: 12.4 },
+    fix: { latitude: 1.5, longitude: -2.5 },
   });
   const { user, onSend } = await setup();
 
   await vi.waitFor(() => {
     expect(screen.getByTestId('map-center')).toHaveTextContent('1.5,-2.5');
   });
-  expect(screen.getByTestId('map-accuracy')).toHaveTextContent('12.4');
-  expect(screen.getByText('1.5, -2.5 · ±12 m')).toBeInTheDocument();
+  expect(screen.getByText('1.5, -2.5')).toBeInTheDocument();
   await user.click(send());
 
-  expect(onSend).toHaveBeenCalledWith('1.5,-2.5', 'geo:1.5,-2.5;u=12');
+  expect(onSend).toHaveBeenCalledWith('1.5,-2.5', 'geo:1.5,-2.5');
 });
 
 test('the fix shows as busy while the dialog waits for it', async () => {
@@ -82,16 +81,7 @@ test('the fix shows as busy while the dialog waits for it', async () => {
   });
 });
 
-test('a point picked from too far out cannot be sent', async () => {
-  const { user } = await setup();
-
-  await user.click(await screen.findByRole('button', { name: 'zoom out' }));
-
-  expect(send()).toBeDisabled();
-  expect(screen.getByText('composer.locationZoomIn')).toBeInTheDocument();
-});
-
-test('zooming in far enough on the same point looks up its address', async () => {
+test('zooming in far enough on a point looks up its address', async () => {
   geocode.reverseGeocode.mockResolvedValue({ label: 'Tour Eiffel, Paris', openStreetMap: false });
   const { user } = await setup();
 

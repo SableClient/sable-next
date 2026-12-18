@@ -6,7 +6,7 @@
   import type LocationMap from '#lib/features/room/media/LocationMap.svelte';
   import { i18n } from '#lib/i18n.js';
   import { reverseGeocode, searchPlaces, type Place } from '#lib/platform/geocode.js';
-  import { currentFix, locates, locationOffered, type Fix } from '#lib/platform/geolocation.js';
+  import { currentFix, locates, locationOffered } from '#lib/platform/geolocation.js';
   import Alert from '#lib/ui/primitives/Alert.svelte';
   import Button from '#lib/ui/primitives/Button.svelte';
   import FormField from '#lib/ui/primitives/FormField.svelte';
@@ -25,7 +25,7 @@
 
   type Point = { latitude: number; longitude: number };
 
-  /** Below this the pin covers a whole town, too vague to send. */
+  /** Below this the pin covers a whole town, too vague to label. */
   const MIN_ZOOM = 10;
   /** A typed name follows small nudges of the pin but not a move to another place. */
   const NAME_KEEPS_WITHIN_M = 150;
@@ -34,7 +34,6 @@
   let { open = $bindable(false), roomName = null, onSend }: Props = $props();
   let point = $state.raw<Point | null>(null);
   let zoom = $state(0);
-  let fix = $state.raw<Fix | null>(null);
   let label = $state('');
   let suggested = $state.raw<{ label: string; openStreetMap: boolean } | null>(null);
   let stale = $state(false);
@@ -54,24 +53,12 @@
   let locateRun = 0;
   let lookupTimer: ReturnType<typeof setTimeout> | undefined;
 
-  let precise = $derived(point !== null && zoom >= MIN_ZOOM);
-  let onFix = $derived(point !== null && fix !== null && metresBetween(point, fix) < 1);
-  let geoUri = $derived(
-    point && precise
-      ? geoUriFor(point.latitude, point.longitude, onFix ? fix?.accuracy : undefined)
-      : null
-  );
+  let precise = $derived(point !== null);
+  let geoUri = $derived(point && precise ? geoUriFor(point.latitude, point.longitude) : null);
   let coordinates = $derived.by(() => {
     if (point === null) return '';
-    const text = `${coordinateText(point.latitude)}, ${coordinateText(point.longitude)}`;
-    const radius = onFix ? fix?.accuracy : undefined;
-    return radius ? `${text} · ±${Math.round(radius)} m` : text;
+    return `${coordinateText(point.latitude)}, ${coordinateText(point.longitude)}`;
   });
-  let accuracy = $derived(
-    fix?.accuracy
-      ? { latitude: fix.latitude, longitude: fix.longitude, radius: fix.accuracy }
-      : null
-  );
   let hint = $derived(
     point === null
       ? i18n.t('composer.locationMoveMap')
@@ -170,7 +157,6 @@
     places = null;
     point = null;
     zoom = 0;
-    fix = null;
     label = '';
     suggested = null;
     locating = false;
@@ -186,7 +172,6 @@
 
     if (result.kind === 'fix') {
       if (automatic && (!open || point !== null)) return;
-      fix = result.fix;
       settle(result.fix.latitude, result.fix.longitude, Math.max(zoom, 16));
       return;
     }
@@ -276,7 +261,6 @@
           latitude={point?.latitude ?? null}
           longitude={point?.longitude ?? null}
           zoom={16}
-          {accuracy}
           onCenter={settle}
         />
         {#if places}
