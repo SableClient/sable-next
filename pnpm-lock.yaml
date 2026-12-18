@@ -561,9 +561,6 @@ importers:
       storybook:
         specifier: 11.0.6
         version: 11.0.6(@types/react@19.3.3)(react@19.3.1)
-      storybook-addon-rtl:
-        specifier: ^3.0.2
-        version: 3.0.2(storybook@11.0.6(@types/react@19.3.3)(react@19.3.1))
       stylelint:
         specifier: ^18.0.0
         version: 18.2.0
@@ -5844,11 +5841,6 @@ packages:
 
   std-env@4.3.0:
     resolution: {integrity: sha512-OtU/EgQ1kIm5KwqQpBC6ZEMXrZRui11w8zgfTWp8cdO9B8OaPsbA8bTHO2P+HNo1VlUTGMVBwPhydu6poeXiag==}
-
-  storybook-addon-rtl@3.0.2:
-    resolution: {integrity: sha512-b3OxFvIe1Nct+lS6PA1oOalBGkfI3RE4Efju/3WE69tzmFtCUuU/eNLasjtp07TxbtsRsIg+1OkyPycnk4YPkA==}
-    peerDependencies:
-      storybook: ^10.0.0
 
   storybook@11.0.6:
     resolution: {integrity: sha512-aJkDVeXiFmxhNFdlR7XpMg4wHycbTM8Pjn3DFK+s/e3Hh1Y6gj6XjYCNVSQj0SRsTabGAzJKFdrswvxe9uBMqA==}
@@ -11531,10 +11523,6 @@ snapshots:
   stat-mode@1.0.0: {}
 
   std-env@4.3.0: {}
-
-  storybook-addon-rtl@3.0.2(storybook@11.0.6(@types/react@19.3.3)(react@19.3.1)):
-    dependencies:
-      storybook: 11.0.6(@types/react@19.3.3)(react@19.3.1)
 
   storybook@11.0.6(@types/react@19.3.3)(react@19.3.1):
     dependencies:
