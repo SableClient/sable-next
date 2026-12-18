@@ -15,6 +15,7 @@ mod device;
 #[expect(unsafe_code, reason = "FFI call")]
 mod ios;
 mod map_tiles;
+mod media_scheme;
 #[cfg(target_os = "android")]
 mod mobile;
 #[cfg(mobile)]
@@ -861,6 +862,10 @@ fn app_builder(sentry_client: Option<&::sentry::Client>) -> tauri::Builder<tauri
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notifications::init())
         .register_asynchronous_uri_scheme_protocol(map_tiles::TILE_URI_SCHEME, map_tiles::respond)
+        .register_asynchronous_uri_scheme_protocol(
+            media_scheme::MEDIA_URI_SCHEME,
+            media_scheme::respond,
+        )
         .on_page_load(|webview, payload| {
             if payload.event() != tauri::webview::PageLoadEvent::Started {
                 return;
@@ -895,6 +900,7 @@ pub fn run() {
             call,
             subscribe_events,
             fetch_media,
+            media_scheme::media_url,
             forget_media,
             import_persona_avatar,
             send_attachment,

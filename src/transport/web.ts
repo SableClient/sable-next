@@ -60,7 +60,7 @@ function reportCoreError(line: string): void {
 
 function requestLabel(request: WorkerRequest): string | undefined {
   if ('call' in request) return request.call.method;
-  if ('media' in request) return 'media';
+  if ('media' in request || 'mediaUrl' in request) return 'media';
   if ('attachment' in request) return 'attachment';
   if ('upload' in request) return 'upload';
   return undefined;
@@ -167,7 +167,10 @@ function openSharedWorker(): CoreConnection {
   };
 }
 
-export function createWebTransport(open: () => CoreConnection = openSharedWorker): Transport {
+export function createWebTransport(
+  open: () => CoreConnection = openSharedWorker,
+  mediaScheme?: string
+): Transport {
   const listeners = new Set<(event: CoreEvent) => void>();
   // Which reply belongs to which id is a runtime fact, so it cannot be typed.
   type Reply = unknown;
@@ -432,6 +435,17 @@ export function createWebTransport(open: () => CoreConnection = openSharedWorker
     async forgetMedia(source) {
       await request<null>((id) => ({ id, forget: { source } }));
     },
+
+    ...(mediaScheme !== undefined && {
+      async mediaUrl(source: string, width: number, height: number, mime?: string) {
+        const { handle, ...kind } = await request<{
+          handle: string;
+          mime: string;
+          animated: boolean | null;
+        }>((id) => ({ id, mediaUrl: { source, width, height, mime: mime ?? null } }));
+        return { url: `${mediaScheme}://media/${handle}`, ...kind };
+      },
+    }),
 
     async sendAttachment({
       roomId,

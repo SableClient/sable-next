@@ -651,6 +651,7 @@
     bind:this={gifImage}
     class={['media-image-content', 'gif-preview-source', { ready: showCanvas }]}
     src={url}
+    crossorigin="anonymous"
     alt={showCanvas ? '' : alt}
     {width}
     {height}
@@ -673,6 +674,7 @@
     class={['media-image-content', { tinted }]}
     style:background-color={plate ?? undefined}
     src={heldUrl}
+    crossorigin="anonymous"
     {alt}
     {width}
     {height}

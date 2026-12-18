@@ -23,6 +23,10 @@ export type WorkerRequest =
   | { visible: boolean }
   | { logFilter: string }
   | { id: number; media: { source: string; width: number; height: number; background?: boolean } }
+  | {
+      id: number;
+      mediaUrl: { source: string; width: number; height: number; mime: string | null };
+    }
   | { id: number; forget: { source: string } }
   | { id: number; attachment: AttachmentRequest }
   | { id: number; gallery: GalleryRequest }

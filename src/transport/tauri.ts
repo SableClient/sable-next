@@ -1,6 +1,6 @@
 import { attachmentBytes } from './attachment-bytes';
 import * as Sentry from '@sentry/sveltekit';
-import { Channel, invoke } from '@tauri-apps/api/core';
+import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core';
 
 import type { RpcError, CoreEvent } from '#src/generated/protocol';
 import { commandFailed, type Transport } from './index';
@@ -92,6 +92,19 @@ export function createTauriTransport(): Transport {
         return new Uint8Array(bytes);
       } catch (error) {
         throw commandFailed(error as RpcError, 'fetch_media');
+      }
+    },
+
+    async mediaUrl(source, width, height, mime) {
+      try {
+        const { handle, ...kind } = await invoke<{
+          handle: string;
+          mime: string;
+          animated: boolean | null;
+        }>('media_url', { source, width, height, mime: mime ?? null });
+        return { url: convertFileSrc(handle, 'sable-media'), ...kind };
+      } catch (error) {
+        throw commandFailed(error as RpcError, 'media_url');
       }
     },
 

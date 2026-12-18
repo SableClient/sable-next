@@ -40,6 +40,7 @@ mod link_previews;
 pub mod matrix_html;
 mod media;
 mod media_health;
+mod media_kind;
 mod member_look;
 mod member_view;
 mod messages;
@@ -86,6 +87,7 @@ mod sealed_account_data;
 pub mod search;
 #[cfg(not(target_family = "wasm"))]
 pub mod secrets;
+pub mod served_media;
 pub mod session;
 mod settings;
 mod signed_in;
@@ -212,6 +214,7 @@ pub struct Core {
     room_list_options: watch::Sender<protocol::RoomListOptionsView>,
     dm_spaces_changed: watch::Sender<()>,
     media_health: parking_lot::Mutex<media_health::MediaHealth>,
+    served_media: parking_lot::Mutex<served_media::Registry>,
     media_downloads: tokio::sync::Semaphore,
     tunnel: tunnel::Tunnel,
     accounts: Mutex<Option<AccountRegistry>>,
@@ -474,6 +477,7 @@ impl Core {
             room_list_options: watch::Sender::new(protocol::RoomListOptionsView::default()),
             dm_spaces_changed: watch::Sender::new(()),
             media_health: parking_lot::Mutex::new(media_health::MediaHealth::default()),
+            served_media: parking_lot::Mutex::default(),
             media_downloads: tokio::sync::Semaphore::new(media::MAX_MEDIA_DOWNLOADS),
             tunnel: tunnel::Tunnel::new(),
             accounts: Mutex::new(None),

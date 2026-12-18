@@ -26,7 +26,7 @@ function openNativeCore(): CoreConnection {
 }
 
 export function createElectronTransport(): Transport {
-  const transport = createWebTransport(openNativeCore);
+  const transport = createWebTransport(openNativeCore, 'sable-media');
 
   return {
     ...transport,

@@ -15,6 +15,7 @@ mod flatpak_updates;
 pub use flatpak_updates::watch_flatpak_updates;
 
 use std::{
+    collections::HashMap,
     io::{self, Write},
     sync::{
         Arc, Mutex, Once, OnceLock, PoisonError,
@@ -38,6 +39,12 @@ use sable_core::{
     store::ExclusiveFileSessionStore,
 };
 use tokio::sync::mpsc::UnboundedReceiver;
+
+#[napi(object)]
+pub struct ServedMedia {
+    pub bytes: Buffer,
+    pub headers: HashMap<String, String>,
+}
 
 type Callback = ThreadsafeFunction<String, (), String, Status, false>;
 
@@ -289,6 +296,48 @@ impl SableCore {
                     .map_err(js_err)
             },
             |_env, bytes| Ok(Buffer::from(bytes)),
+        )
+    }
+
+    #[napi]
+    pub fn register_media<'env>(
+        &self,
+        env: &'env Env,
+        source: String,
+        width: u32,
+        height: u32,
+        mime: Option<String>,
+    ) -> napi::Result<PromiseRaw<'env, String>> {
+        let core = self.core.clone();
+        env.spawn_future(async move {
+            let media = core
+                .register_media(source, width, height, mime)
+                .await
+                .map_err(js_err)?;
+            serde_json::to_string(&media)
+                .map_err(|error| js_err(core.failed_with("register_media", &error)))
+        })
+    }
+
+    #[napi]
+    pub fn served_media<'env>(
+        &self,
+        env: &'env Env,
+        handle: String,
+    ) -> napi::Result<PromiseRaw<'env, Option<ServedMedia>>> {
+        let core = self.core.clone();
+        env.spawn_future_with_callback(
+            async move { core.served_media(&handle).await.map_err(js_err) },
+            |_env, served| {
+                Ok(served.map(|served| ServedMedia {
+                    bytes: Buffer::from(served.bytes),
+                    headers: served
+                        .headers
+                        .into_iter()
+                        .map(|(name, value)| (name.to_owned(), value))
+                        .collect(),
+                }))
+            },
         )
     }
 

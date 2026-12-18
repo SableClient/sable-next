@@ -29,6 +29,13 @@ export type WorkerCore = {
   rtcData(sessionId: string, frame: Uint8Array<ArrayBuffer>): Promise<Uint8Array>;
   setActive(active: boolean): Promise<void>;
   attachSearchPort?(port: MessagePort): void;
+  /** JSON naming the handle the shell serves the file under. */
+  registerMedia?(
+    source: string,
+    width: number,
+    height: number,
+    mime: string | null
+  ): Promise<string>;
 };
 
 export type WorkerPort = {
@@ -298,6 +305,13 @@ export function createCoreWorkerBoundary(
             background
           )) as Uint8Array<ArrayBuffer>;
           port.postMessage({ id, bytes } satisfies WorkerMessage, [bytes.buffer]);
+          return;
+        }
+        if ('mediaUrl' in request) {
+          if (!instance.registerMedia) throw new Error('This core serves no media by URL');
+          const { source, width, height, mime } = request.mediaUrl;
+          const ok: unknown = JSON.parse(await instance.registerMedia(source, width, height, mime));
+          port.postMessage({ id, ok } satisfies WorkerMessage);
           return;
         }
         if ('forget' in request) {

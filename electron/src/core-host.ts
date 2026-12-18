@@ -14,6 +14,13 @@ interface NativeCore {
   call(method: string, params: string): Promise<string>;
   fetchMedia(source: string, width: number, height: number, background: boolean): Promise<Buffer>;
   forgetMedia(source: string): Promise<void>;
+  registerMedia(
+    source: string,
+    width: number,
+    height: number,
+    mime: string | null
+  ): Promise<string>;
+  servedMedia(handle: string): Promise<{ bytes: Buffer; headers: Record<string, string> } | null>;
   sendAttachment(request: string, bytes: Uint8Array): Promise<void>;
   sendGallery(request: string, bytes: Uint8Array): Promise<void>;
   uploadMedia(mime: string, bytes: Uint8Array): Promise<string>;
@@ -65,6 +72,8 @@ function serve(directory: string): void {
     fetchMedia: (source, width, height, background) =>
       unwrap(instance.fetchMedia(source, width, height, background)),
     forgetMedia: (source) => unwrap(instance.forgetMedia(source)),
+    registerMedia: (source, width, height, mime) =>
+      unwrap(instance.registerMedia(source, width, height, mime)),
     sendAttachment: (request, bytes) => unwrap(instance.sendAttachment(request, bytes)),
     sendGallery: (request, items) => unwrap(instance.sendGallery(request, items)),
     uploadMedia: (mime, bytes) => unwrap(instance.uploadMedia(mime, bytes)),
@@ -126,9 +135,28 @@ function serve(directory: string): void {
     };
   }
 
+  function serveMedia(port: MessagePortMain): void {
+    port.on('message', (event) => {
+      const { id, handle } = event.data as { id: number; handle: string };
+      void instance.servedMedia(handle).then(
+        (served) => {
+          port.postMessage(served ? { id, status: 200, ...served } : { id, status: 404 });
+        },
+        () => {
+          port.postMessage({ id, status: 502 });
+        }
+      );
+    });
+    port.start();
+  }
+
   process.parentPort.on('message', (event) => {
     if (event.ports.length !== 1) return;
     const [port] = event.ports;
+    if (event.data === 'media') {
+      serveMedia(port);
+      return;
+    }
     // A page that left debug logging sends no filter, and this process outlives its reload.
     if (!pinnedLogFilter) native.setLogFilter(null);
     boundary.connect(wrap(port));

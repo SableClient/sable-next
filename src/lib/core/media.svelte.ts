@@ -8,7 +8,7 @@ import { playsAsGif } from '#lib/model/model.js';
 import { animatedImage } from '#lib/ui/media-url.js';
 import { withResolvedMime } from '#lib/platform/files.js';
 import { formatByteSize } from '#lib/ui/byte-size.js';
-import { CoreError, type Transport } from '../../transport';
+import { CoreError, type MediaUrl, type Transport } from '../../transport';
 import type { OutgoingMentions } from './api/messages.svelte.js';
 
 export type SendAttachmentOptions = {
@@ -165,6 +165,16 @@ export function createMedia(transport: () => Transport) {
       background = false
     ): Promise<Uint8Array<ArrayBuffer>> {
       return transport().fetchMedia(source, width, height, background);
+    },
+
+    /** Null where the shell cannot serve media by URL. */
+    mediaUrl(
+      source: string,
+      width: number,
+      height: number,
+      mime?: string
+    ): Promise<MediaUrl> | null {
+      return transport().mediaUrl?.(source, width, height, mime) ?? null;
     },
 
     forgetMedia(source: string): Promise<void> {
