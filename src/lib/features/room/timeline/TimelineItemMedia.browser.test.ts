@@ -438,7 +438,7 @@ test('receipts beside text, reactions, an embed or an image add no row of their 
   setPreference('urlPreviews', true);
   setPreference('encryptedUrlPreviews', true);
   const text = timelineItem('media-probe', 'see https://example.test/page');
-  const trailing = {
+  const trailing: Record<string, [TimelineItemView, string]> = {
     text: [text, '.formatted-body'],
     reactions: [
       { ...text, reactions: [{ key: '👍', senders: ['@bob:example.test'] }] },
@@ -446,7 +446,7 @@ test('receipts beside text, reactions, an embed or an image add no row of their 
     ],
     embed: [embed('A description of the page'), '.link-preview'],
     image: [picture(800, 600), '.media-image img'],
-  } as const;
+  };
 
   for (const [name, [view, ready]] of Object.entries(trailing)) {
     const measure = async (readBy: string[]) => {
