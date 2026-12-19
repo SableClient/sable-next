@@ -21,6 +21,8 @@ const LIVEKIT_UDP_PORT = 7882;
 const REGISTRATION_TOKEN = 'sable-e2e';
 const LIVEKIT_KEY = 'devkey';
 const LIVEKIT_SECRET = 'secretsecretsecretsecretsecretsecret';
+// In CI the tests run in a container beside the daemon, so published ports sit on its gateway.
+const HOST = process.env.TESTCONTAINERS_HOST_OVERRIDE ?? '127.0.0.1';
 const CONTAINERS = [
   'sable-e2e-call-hs',
   'sable-e2e-call-proxy',
@@ -28,12 +30,18 @@ const CONTAINERS = [
   'sable-e2e-call-jwt',
 ];
 
-export const CALL_HOMESERVER_URL = `http://127.0.0.1:${String(HOMESERVER_PORT)}`;
+export const CALL_HOMESERVER_URL = `http://${HOST}:${String(HOMESERVER_PORT)}`;
 export const CALL_PASSWORD = 'test-passw0rd';
 
 async function docker(...args: string[]): Promise<string> {
   const { stdout } = await execFileAsync('docker', args);
   return stdout.trim();
+}
+
+// Copied in rather than bind-mounted, since the daemon may not share this filesystem.
+async function startWithFile(container: string, source: string, target: string): Promise<void> {
+  await docker('cp', source, `${container}:${target}`);
+  await docker('start', container);
 }
 
 export async function stopCallStack(): Promise<void> {
@@ -61,7 +69,7 @@ export async function startCallStack(): Promise<void> {
       `  tcp_port: ${String(LIVEKIT_TCP_PORT)}`,
       `  udp_port: ${String(LIVEKIT_UDP_PORT)}`,
       '  use_external_ip: false',
-      '  node_ip: 127.0.0.1',
+      `  node_ip: ${HOST}`,
       'keys:',
       `  ${LIVEKIT_KEY}: ${LIVEKIT_SECRET}`,
       '',
@@ -103,25 +111,22 @@ export async function startCallStack(): Promise<void> {
     '-e',
     'CONTINUWUITY_ALLOW_CHECK_FOR_UPDATES=false',
     '-e',
-    `CONTINUWUITY_MATRIX_RTC__FOCI=[{type="livekit",livekit_service_url="http://127.0.0.1:${String(JWT_PORT)}"}]`,
+    `CONTINUWUITY_MATRIX_RTC__FOCI=[{type="livekit",livekit_service_url="http://${HOST}:${String(JWT_PORT)}"}]`,
     HOMESERVER_IMAGE
   );
   await docker(
-    'run',
-    '-d',
+    'create',
     '--name',
     CONTAINERS[1],
     '--network',
     NETWORK,
     '--network-alias',
     SERVER_NAME,
-    '-v',
-    `${caddyfile}:/etc/caddy/Caddyfile:ro`,
     PROXY_IMAGE
   );
+  await startWithFile(CONTAINERS[1], caddyfile, '/etc/caddy/Caddyfile');
   await docker(
-    'run',
-    '-d',
+    'create',
     '--name',
     CONTAINERS[2],
     '--network',
@@ -134,12 +139,11 @@ export async function startCallStack(): Promise<void> {
     `${String(LIVEKIT_UDP_PORT)}:${String(LIVEKIT_UDP_PORT)}/udp`,
     '-p',
     `${String(JWT_PORT)}:${String(JWT_PORT)}`,
-    '-v',
-    `${livekitConfig}:/etc/livekit.yaml:ro`,
     LIVEKIT_IMAGE,
     '--config',
     '/etc/livekit.yaml'
   );
+  await startWithFile(CONTAINERS[2], livekitConfig, '/etc/livekit.yaml');
   await docker(
     'run',
     '-d',
@@ -148,7 +152,7 @@ export async function startCallStack(): Promise<void> {
     '--network',
     `container:${CONTAINERS[2]}`,
     '-e',
-    `LIVEKIT_URL=ws://127.0.0.1:${String(LIVEKIT_PORT)}`,
+    `LIVEKIT_URL=ws://${HOST}:${String(LIVEKIT_PORT)}`,
     '-e',
     `LIVEKIT_KEY=${LIVEKIT_KEY}`,
     '-e',
@@ -163,8 +167,8 @@ export async function startCallStack(): Promise<void> {
   );
 
   await waitFor(`${CALL_HOMESERVER_URL}/_matrix/client/versions`);
-  await waitFor(`http://127.0.0.1:${String(JWT_PORT)}/healthz`);
-  await waitFor(`http://127.0.0.1:${String(LIVEKIT_PORT)}/`);
+  await waitFor(`http://${HOST}:${String(JWT_PORT)}/healthz`);
+  await waitFor(`http://${HOST}:${String(LIVEKIT_PORT)}/`);
 }
 
 export async function callStackLogs(): Promise<string> {
