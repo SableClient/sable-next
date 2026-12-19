@@ -66,6 +66,7 @@
   const swipeMenu = new SwipeMenu({
     enabled: () => true,
     onOpen: () => {
+      open = false;
       onBeforeOpen?.();
       scope = personas.scopeFor(preferences.personaSelectionScope, roomId, spaces);
       void personas.load();
@@ -129,6 +130,7 @@
   }
 
   function openSheet(): void {
+    if (swipeMenu.open) return;
     onBeforeOpen?.();
     handleOpenChange(true);
   }
