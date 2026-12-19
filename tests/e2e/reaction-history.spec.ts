@@ -8,11 +8,17 @@ test.use({ storageState: SIGNED_OUT });
 type Entry = { emoji: string; total: number };
 
 async function history(account: MatrixAdmin): Promise<Entry[]> {
-  const content = await account.request<{ recent_emoji: Entry[] }>(
-    'GET',
-    `client/v3/user/${encodeURIComponent(account.userId)}/account_data/m.recent_emoji`
-  );
-  return content.recent_emoji;
+  try {
+    const content = await account.request<{ recent_emoji: Entry[] }>(
+      'GET',
+      `client/v3/user/${encodeURIComponent(account.userId)}/account_data/m.recent_emoji`
+    );
+    return content.recent_emoji;
+  } catch (error) {
+    // expect.poll gives up on a throw, and the client writes this only after the reaction lands.
+    if (error instanceof Error && error.message.includes('M_NOT_FOUND')) return [];
+    throw error;
+  }
 }
 
 async function openPicker(page: Page, row: Locator): Promise<Locator> {
