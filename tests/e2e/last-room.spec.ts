@@ -56,6 +56,8 @@ test('opening another room updates the saved room', async ({ page, admin, app })
 
   await expect(page).toHaveURL(roomPath(second.id));
   await expect(app.roomHeading(second.name)).toBeVisible();
+  // The room is saved once the room list knows it, which can trail the open on a slow sync.
+  await expect.poll(() => savedRoom(page), { timeout: COLD_BOOT_TIMEOUT }).toBe(second.id);
   await page.goto('/');
   await expect(page).toHaveURL(roomPath(second.id), { timeout: COLD_BOOT_TIMEOUT });
 });
