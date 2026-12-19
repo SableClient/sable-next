@@ -49,6 +49,10 @@ export async function leaveRoomView(): Promise<void> {
 }
 
 export function backToRoomList(): void {
+  if (page.state.roomBack) {
+    history.back();
+    return;
+  }
   if (matchesAppLayout()) {
     void leaveRoomView();
     return;
@@ -289,7 +293,7 @@ export function searchInRoom(room: RoomListItemView | undefined, roomId: string)
   const target = scopedSearchPath('in', room, roomId);
 
   // eslint-disable-next-line svelte/no-navigation-without-resolve -- scopedSearchPath() resolves the route itself
-  goto(target).catch((error: unknown) => {
+  goto(target, { state: { roomBack: true } }).catch((error: unknown) => {
     console.debug('[sable room] search navigation failed', error);
   });
 }

@@ -114,7 +114,9 @@ test('opening a thread from a list keeps it off the list entry', async () => {
 test('searching quotes a room label with a space in it', () => {
   searchInRoom({ canonical_alias: null, name: 'My room' } as RoomListItemView, '!room');
 
-  expect(goto).toHaveBeenCalledWith(`/search?q=${encodeURIComponent('in:"My room" ')}`);
+  expect(goto).toHaveBeenCalledWith(`/search?q=${encodeURIComponent('in:"My room" ')}`, {
+    state: { roomBack: true },
+  });
 });
 
 test('a failed search navigation does not force a page load', async () => {
@@ -132,7 +134,9 @@ test('a failed search navigation does not force a page load', async () => {
 test('searching an unknown room scopes by its id', () => {
   searchInRoom(undefined, '!room');
 
-  expect(goto).toHaveBeenCalledWith(`/search?q=${encodeURIComponent('in:!room ')}`);
+  expect(goto).toHaveBeenCalledWith(`/search?q=${encodeURIComponent('in:!room ')}`, {
+    state: { roomBack: true },
+  });
 });
 
 test('a space search path scopes by the space alias', () => {
@@ -194,6 +198,16 @@ test('the back arrow on a phone opens the drawer over the room rather than leavi
     state: { mobileDrawer: 'open', mobileDrawerBack: false },
     persistState: true,
   });
+});
+
+test('the back arrow on a room search returns to the room it was opened from', () => {
+  page.url = new URL('https://app.test/search?q=in%3A!room%20');
+  page.state = { roomBack: true };
+
+  backToRoomList();
+
+  expect(mocks.back).toHaveBeenCalledOnce();
+  expect(goto).not.toHaveBeenCalled();
 });
 
 test('the back key on a phone reveals the room list over a room reached from elsewhere', () => {

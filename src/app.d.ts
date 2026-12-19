@@ -17,6 +17,8 @@ declare global {
       mobileDrawerBack?: boolean;
       /** Phone tab opened over another page, which the messages tab and Back return to. */
       tabBack?: boolean;
+      /** Search opened from a room on a phone, which Back returns to. */
+      roomBack?: boolean;
       /** Event a notification tap lands the live timeline on, once. */
       notified?: string;
       /** Opened from the cached room list on startup, so a membership change in the first sync leaves it. */
