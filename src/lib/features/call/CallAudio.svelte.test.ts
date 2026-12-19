@@ -48,12 +48,15 @@ const fakePublication = () => ({ setEnabled: vi.fn() });
 function fakeRoom(initialTrack?: RemoteTrack): FakeRoom {
   const listeners = new Map<RoomEvent, Set<(...args: unknown[]) => void>>();
   let playbackAllowed = true;
+  const published = new Set<Track.Source>();
   const room = {
     remoteParticipants: new Map([
       [
         'participant',
         {
           identity: 'participant',
+          published,
+          getTrackPublication: (source: Track.Source) => (published.has(source) ? {} : undefined),
           audioTrackPublications: new Map([
             ['publication', { ...fakePublication(), track: initialTrack }],
           ]),
@@ -361,7 +364,7 @@ test('keeps audio attached across participant updates', async () => {
   expect(track.detach).toHaveBeenCalledOnce();
 });
 
-test('keeps incoming filters across participant updates', async () => {
+function stubIncomingFilter() {
   const source = { connect: vi.fn((node: AudioNode) => node), disconnect: vi.fn() };
   const gain = { gain: { value: 1 }, connect: vi.fn(), disconnect: vi.fn() };
   const filter = {
@@ -384,6 +387,11 @@ test('keeps incoming filters across participant updates', async () => {
     .spyOn(voiceFilter, 'createVoiceFilterBank')
     .mockReturnValue(bank as unknown as voiceFilter.VoiceFilterBank);
   vi.stubGlobal('MediaStream', vi.fn());
+  return { source, gain, filter, bank, createBank };
+}
+
+test('keeps incoming filters across participant updates', async () => {
+  const { source, filter, bank, createBank } = stubIncomingFilter();
   const previousIsolation = preferences.incomingVoiceIsolation;
   preferences.incomingVoiceIsolation = true;
 
@@ -421,6 +429,35 @@ test('keeps incoming filters across participant updates', async () => {
   expect(bank.close).toHaveBeenCalledOnce();
   expect(filter.destroy).toHaveBeenCalledOnce();
   expect(filter.disconnect).toHaveBeenCalledOnce();
+});
+
+test('skips the incoming filter on a voice that carries a shared screen without its own audio track (#2509)', async () => {
+  const { source, gain, filter } = stubIncomingFilter();
+  const previousIsolation = preferences.incomingVoiceIsolation;
+  preferences.incomingVoiceIsolation = true;
+  const room = fakeRoom(fakeTrack('voice'));
+  const participant = room.room.remoteParticipants.get('participant') as unknown as {
+    published: Set<Track.Source>;
+  };
+  const publish = (trackSource: Track.Source) => {
+    participant.published.add(trackSource);
+    room.emit(RoomEvent.TrackPublished, { source: trackSource }, participant);
+  };
+  const instance = render(CallAudio, { room: room.room });
+
+  try {
+    await tick();
+    expect(source.connect).toHaveBeenLastCalledWith(filter);
+
+    publish(Track.Source.ScreenShare);
+    expect(source.connect).toHaveBeenLastCalledWith(gain);
+
+    publish(Track.Source.ScreenShareAudio);
+    expect(source.connect).toHaveBeenLastCalledWith(filter);
+  } finally {
+    instance.unmount();
+    preferences.incomingVoiceIsolation = previousIsolation;
+  }
 });
 
 test.each(['unsubscribe', 'unmount'])(
