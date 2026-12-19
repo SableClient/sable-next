@@ -217,3 +217,30 @@ test('a video with native controls leaves opening to the fullscreen control', as
 
   expect(screen.queryByRole('button', { name: 'Open clip.mp4' })).toBeNull();
 });
+
+test('a playback error reloads the video before reporting an unsupported format', async () => {
+  core.fetchMedia.mockResolvedValue(new Uint8Array([1]));
+  const load = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+  render(VideoPlayer, {
+    source: 'mxc://example.org/flaky',
+    mime: 'video/mp4',
+    filename: 'flaky.mp4',
+    playback: gif,
+  });
+  const video = await vi.waitFor(() => {
+    const element = document.querySelector('video');
+    if (!element) throw new Error('no video yet');
+    return element;
+  });
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await fireEvent.error(video);
+    expect(document.querySelector('video')).not.toBeNull();
+  }
+  expect(load).toHaveBeenCalledTimes(3);
+
+  await fireEvent.error(video);
+  await vi.waitFor(() => {
+    if (!document.querySelector('.media-unsupported')) throw new Error('not unsupported yet');
+  });
+});

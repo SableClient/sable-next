@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { on } from 'svelte/events';
   import DownloadSimpleIcon from 'phosphor-svelte/lib/DownloadSimpleIcon';
   import PlayIcon from 'phosphor-svelte/lib/PlayIcon';
 
@@ -24,6 +25,7 @@
   import '#lib/ui/media-size.css';
 
   const BLURHASH_POSTER_WIDTH = 32;
+  const MAX_DECODE_RETRIES = 3;
 
   interface Props {
     source: string | null;
@@ -99,9 +101,29 @@
   });
   let unsupportedUrl = $state<string | null>(null);
   let checkedUrl = $state<string | null>(null);
+  let decodeRetries = 0;
+
+  function retryDecode(element: HTMLVideoElement): boolean {
+    if (decodeRetries >= MAX_DECODE_RETRIES) return false;
+    decodeRetries += 1;
+    const resumeAt = element.currentTime;
+    if (resumeAt > 0) {
+      on(
+        element,
+        'loadedmetadata',
+        () => {
+          element.currentTime = resumeAt;
+        },
+        { once: true }
+      );
+    }
+    element.load();
+    return true;
+  }
 
   $effect(() => {
     const current = url;
+    decodeRetries = 0;
     if (current === null) return;
     let active = true;
     void playsVideo(current).then((plays) => {
@@ -281,6 +303,7 @@
         if (video.autoplay && suspended) suspend(event.currentTarget);
       }}
       onerror={() => {
+        if (videoElement && retryDecode(videoElement)) return;
         unsupportedUrl = url;
       }}
     >
