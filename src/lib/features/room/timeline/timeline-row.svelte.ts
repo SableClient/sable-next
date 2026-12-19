@@ -12,6 +12,7 @@ import { cursorAnchor, type CursorAnchor } from '#lib/ui/cursor-anchor.js';
 import { LongPress, touchContextMenu } from '#lib/ui/long-press.svelte.js';
 import { DoubleTap } from '#lib/ui/double-tap.js';
 import { hapticFeedback } from '#lib/platform/haptics.js';
+import { isEditableTarget } from '#lib/ui/shortcuts/binding.js';
 import { usePersonaStore } from '#lib/personas/personas.svelte.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
 import { type MessageSwipeAction, type TimelineLayout } from '#lib/settings/definitions.js';
@@ -336,6 +337,7 @@ export class TimelineRow {
   };
 
   pointerDown = (event: PointerEvent): void => {
+    if (isEditableTarget(event.target)) return;
     this.press.start(event);
     this.#doubleTap.down(event);
     if (event.pointerType === 'mouse') this.engagement.hold();
@@ -352,6 +354,7 @@ export class TimelineRow {
   };
 
   openContextMenu = (event: MouseEvent): void => {
+    if (isEditableTarget(event.target)) return;
     if (this.selecting) {
       event.preventDefault();
       return;
