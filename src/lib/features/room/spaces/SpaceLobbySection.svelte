@@ -348,7 +348,9 @@
             {#if editable}
               <span class="drag-handle" aria-hidden="true"><DotsSixVerticalIcon /></span>
             {/if}
-            <Avatar id={child.room_id} src={child.avatar_url} name={label(child)} size="small" />
+            <span class="room-avatar">
+              <Avatar id={child.room_id} src={child.avatar_url} name={label(child)} openable={true} size="small" />
+            </span>
             <div class="room-text">
               <span class="room-name">
                 <span class="room-label">{label(child)}</span>
@@ -738,6 +740,10 @@
     flex: none;
     gap: var(--space-200);
     margin-inline-start: auto;
+  }
+
+  .room-avatar {
+    display: inline-flex;
   }
 
   .section-failed {

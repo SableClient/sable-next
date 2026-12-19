@@ -952,7 +952,9 @@
   <div class="dialog-body topic-dialog">
     {#if topicRoom}
       <div class="topic-room">
-        <Avatar id={topicRoom.room_id} src={topicRoom.avatar_url} name={label(topicRoom)} />
+        <span class="room-avatar">
+          <Avatar id={topicRoom.room_id} src={topicRoom.avatar_url} name={label(topicRoom)} openable={true} />
+        </span>
         <div class="topic-room-text">
           <h2>{label(topicRoom)}</h2>
           {#if topicRoom.canonical_alias}<span>{redact(topicRoom.canonical_alias)}</span>{/if}
@@ -1238,4 +1240,9 @@
     color: var(--bg-on-container);
     overflow: hidden;
   }
+
+  .room-avatar {
+    display: inline-flex;
+  }
+
 </style>
