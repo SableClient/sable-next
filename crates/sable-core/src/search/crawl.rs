@@ -848,7 +848,7 @@ impl SignedIn {
 
         let mut request =
             get_message_events::v3::Request::new(room_id.clone(), Direction::Backward);
-        request.from = from;
+        request.from.clone_from(&from);
         request.limit = UInt::from(batch);
         request.filter.not_types = vec!["m.reaction".to_owned()];
         let requested = now_ms();
@@ -880,9 +880,11 @@ impl SignedIn {
         } else {
             0
         };
+        let finished =
+            messages.end.is_none() || (messages.chunk.is_empty() && messages.end == from);
         let outcome = CrawlBatch {
-            reached_start: messages.end.is_none() || messages.chunk.is_empty(),
-            exhausted: messages.end.is_none(),
+            reached_start: finished,
+            exhausted: finished,
             undecryptable,
             readable: !messages.chunk.iter().any(|event| event.kind.is_utd()),
         };

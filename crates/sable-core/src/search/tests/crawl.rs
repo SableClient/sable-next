@@ -277,6 +277,78 @@ async fn test_the_crawler_deepens_a_room_and_records_reaching_its_start() {
 }
 
 #[async_test]
+async fn test_an_empty_page_with_a_next_token_does_not_end_the_crawl() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room_id = room_id!("!empty-page:localhost").to_owned();
+    let factory = EventFactory::new()
+        .room(&room_id)
+        .sender(user_id!("@kris:localhost"))
+        .server_ts(crate::search::now_ms());
+
+    server.mock_room_state_encryption().plain().mount().await;
+    server
+        .sync_room(
+            &client,
+            JoinedRoomBuilder::new(&room_id)
+                .set_timeline_limited()
+                .set_timeline_prev_batch("previous")
+                .add_timeline_event(factory.text_msg("latest").event_id(event_id!("$latest"))),
+        )
+        .await;
+    let (core, _events) = crate::test_support::signed_in_core(&server, client.clone()).await;
+    let session = core.signed_in().unwrap();
+
+    server
+        .mock_room_messages()
+        .ok(RoomMessagesResponseTemplate::default().end_token("page-two"))
+        .mock_once()
+        .mount()
+        .await;
+    server
+        .mock_room_messages()
+        .ok(RoomMessagesResponseTemplate::default().events(vec![
+            factory
+                .text_msg("older archaeology")
+                .event_id(event_id!("$older")),
+        ]))
+        .mock_once()
+        .mount()
+        .await;
+
+    let empty = session
+        .crawl_once(&room_id)
+        .await
+        .expect("crawl empty page");
+    assert!(matches!(
+        empty,
+        CrawlOutcome::Batch(CrawlBatch {
+            reached_start: false,
+            ..
+        })
+    ));
+    assert!(session.state().search_crawl.lock().has_token(&room_id));
+
+    let last = session.crawl_once(&room_id).await.expect("crawl next page");
+    assert!(matches!(
+        last,
+        CrawlOutcome::Batch(CrawlBatch {
+            reached_start: true,
+            exhausted: true,
+            ..
+        })
+    ));
+    let hits = in_room(
+        &*session.state().search_index.lock().await,
+        &room_id,
+        "archaeology",
+        10,
+        0,
+    );
+    assert_eq!(hits.len(), 1);
+}
+
+#[async_test]
 async fn test_a_restored_room_does_not_charge_the_crawl_budget_again() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
