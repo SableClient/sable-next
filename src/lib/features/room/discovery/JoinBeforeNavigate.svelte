@@ -211,14 +211,17 @@
             {#snippet failedFallback()}
               <CircleDashedIcon />
             {/snippet}
-            <Avatar
-              color={failed ? 'var(--crit-main)' : undefined}
-              id={roomId}
-              src={preview?.avatar_url}
-              name={title}
-              size="large"
-              children={failed ? failedFallback : undefined}
-            />
+            <span class="room-avatar">
+              <Avatar
+                color={failed ? 'var(--crit-main)' : undefined}
+                id={roomId}
+                src={preview?.avatar_url}
+                name={title}
+                openable={true}
+                size="large"
+                children={failed ? failedFallback : undefined}
+              />
+            </span>
           </div>
           {#if !failed}
             <span class="join-title-icon" aria-hidden="true">
@@ -659,4 +662,9 @@
       width: var(--size-x100);
     }
   }
+
+  .room-avatar {
+	    display: inline-flex;
+  }
+
 </style>

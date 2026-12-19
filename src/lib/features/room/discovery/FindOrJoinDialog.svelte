@@ -207,7 +207,9 @@
             <div class="pending" role="status"><Spinner /></div>
           {:else if preview}
             {@const name = preview.name ?? preview.canonical_alias ?? room.address}
-            <Avatar id={preview.room_id} src={preview.avatar_url} {name} />
+            <span class="room-avatar">
+              <Avatar id={preview.room_id} src={preview.avatar_url} openable={true} {name} />
+            </span>
             <div class="identity">
               <span class="name">{name}</span>
               {#if preview.canonical_alias}<span class="detail">
@@ -368,5 +370,9 @@
     align-self: flex-end;
     display: flex;
     gap: var(--space-200);
+  }
+
+  .room-avatar {
+	    display: inline-flex;
   }
 </style>
