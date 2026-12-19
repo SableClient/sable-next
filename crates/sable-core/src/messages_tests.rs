@@ -1916,6 +1916,80 @@ async fn a_preview_image_prepared_in_the_composer_is_not_uploaded_again_on_send(
 }
 
 #[tokio::test]
+async fn a_message_sent_while_an_earlier_one_waits_for_preview_images_is_queued_after_it() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    client.send_queue().set_enabled(false).await;
+    let room_id = room_id!("!ordered:example.org");
+    let room = server.sync_joined_room(&client, room_id).await;
+    server
+        .mock_authenticated_media_config()
+        .ok_default()
+        .mount()
+        .await;
+    server.mock_room_state_encryption().plain().mount().await;
+    Mock::given(method("GET"))
+        .and(path(
+            "/_matrix/client/v1/media/download/example.org/temporary",
+        ))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_bytes(b"preview thumbnail".as_slice())
+                .set_delay(std::time::Duration::from_millis(500)),
+        )
+        .mount(server.server())
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/_matrix/media/v3/upload"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "content_uri": "mxc://example.org/persistent",
+        })))
+        .mount(server.server())
+        .await;
+    let core = core(&server, client).await;
+    let preview = crate::link_previews::url_preview(
+        "https://example.org".to_owned(),
+        &json!({"og:title": "Example", "og:image": "mxc://example.org/temporary"}),
+    )
+    .unwrap();
+    let first = serde_json::from_value::<crate::api::messages::SendParams>(json!({
+        "room_id": room_id,
+        "body": "https://example.org",
+        "link_previews": [preview],
+    }))
+    .unwrap();
+    let second = serde_json::from_value::<crate::api::messages::SendParams>(json!({
+        "room_id": room_id,
+        "body": "second",
+    }))
+    .unwrap();
+
+    let first = tokio::spawn({
+        let core = core.clone();
+        async move { core.run(first).await }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    core.run(second).await.unwrap();
+    first.await.unwrap().unwrap();
+
+    let (echoes, _updates) = room.send_queue().subscribe().await.unwrap();
+    let bodies: Vec<_> = echoes
+        .iter()
+        .map(|echo| {
+            let matrix_sdk::send_queue::LocalEchoContent::Event {
+                serialized_event, ..
+            } = &echo.content
+            else {
+                panic!("expected a queued message")
+            };
+            let content: Value = serialized_event.raw().0.deserialize_as_unchecked().unwrap();
+            content["body"].as_str().unwrap().to_owned()
+        })
+        .collect();
+    assert_eq!(bodies, ["https://example.org", "second"]);
+}
+
+#[tokio::test]
 async fn sending_previews_validates_the_whitelist_and_honors_optout() {
     for opt_out in [false, true] {
         let server = MatrixMockServer::new().await;

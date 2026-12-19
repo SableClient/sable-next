@@ -306,6 +306,7 @@ pub(crate) struct SessionState {
     accepted_rules: parking_lot::Mutex<HashMap<OwnedRoomId, i64>>,
     scalar_tokens: parking_lot::Mutex<HashMap<String, String>>,
     cosmetics_fetches: parking_lot::Mutex<HashMap<OwnedRoomId, Arc<Mutex<()>>>>,
+    send_orders: parking_lot::Mutex<HashMap<OwnedRoomId, Arc<Mutex<()>>>>,
     key_backup_downloads: tokio::sync::Semaphore,
     key_backup_download: parking_lot::Mutex<Option<protocol::KeyBackupDownloadView>>,
     preview_images: parking_lot::Mutex<
@@ -366,6 +367,7 @@ impl Default for SessionState {
             accepted_rules: parking_lot::Mutex::new(HashMap::new()),
             scalar_tokens: parking_lot::Mutex::new(HashMap::new()),
             cosmetics_fetches: parking_lot::Mutex::new(HashMap::new()),
+            send_orders: parking_lot::Mutex::new(HashMap::new()),
             key_backup_downloads: tokio::sync::Semaphore::new(1),
             key_backup_download: parking_lot::Mutex::new(None),
             preview_images: parking_lot::Mutex::new(hashlink::LruCache::new(

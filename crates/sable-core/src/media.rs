@@ -359,6 +359,7 @@ impl SignedIn {
         request: SendAttachmentRequest,
         payload: Vec<u8>,
     ) -> Result<(), RpcError> {
+        let _order = self.send_order(&request.room_id).await;
         let mut body = payload.as_slice();
         let (bytes, thumbnail) = attachment_data(&mut body)?;
         if !body.is_empty() {
@@ -445,6 +446,7 @@ impl SignedIn {
         request: SendGalleryRequest,
         bytes: Vec<u8>,
     ) -> Result<(), RpcError> {
+        let _order = self.send_order(&request.room_id).await;
         if request.attachments.len() < 2 {
             return Err(RpcCode::InvalidMedia.into());
         }

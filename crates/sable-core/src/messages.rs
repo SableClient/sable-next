@@ -934,6 +934,16 @@ impl SignedIn {
         })
     }
 
+    /// Held until a new event is queued, so sends to a room are queued in the order they were issued.
+    pub(crate) async fn send_order(&self, room_id: &RoomId) -> tokio::sync::OwnedMutexGuard<()> {
+        let lock = {
+            let mut orders = self.state().send_orders.lock();
+            orders.retain(|_, lock| std::sync::Arc::strong_count(lock) > 1);
+            orders.entry(room_id.to_owned()).or_default().clone()
+        };
+        lock.lock_owned().await
+    }
+
     pub(crate) async fn forward_message(
         &self,
         room_id: &OwnedRoomId,
