@@ -75,7 +75,7 @@ jobs:
         run: cargo clippy --locked --workspace --exclude app --all-targets --all-features -- -D warnings
 
       - name: Install cargo-nextest
-        uses: https://github.com/taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        uses: https://github.com/taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-nextest@0.9.154
 
@@ -111,7 +111,7 @@ jobs:
         run: cargo clippy --locked -p app --all-targets -- -D warnings
 
       - name: Install cargo-nextest
-        uses: https://github.com/taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        uses: https://github.com/taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-nextest@0.9.154
 
@@ -259,7 +259,7 @@ jobs:
       - name: Set up mise
         uses: https://github.com/jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: '2026.12.9'
+          version: '2026.12.11'
           github_token: ''
           cache: true
           env: false

@@ -28,13 +28,13 @@ runs:
     - name: Set up Node.js
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 26.15.0
+        node-version: 26.15.1
         cache: pnpm
 
     - name: Set up mise
       uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       with:
-        version: '2026.12.9'
+        version: '2026.12.11'
         cache: true
         env: false
         install: ${{ inputs.install-mise-tools }}
