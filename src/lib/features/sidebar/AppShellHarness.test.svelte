@@ -6,14 +6,20 @@
   import { provideAlertProviders } from './alerts.js';
   import AppShell from './AppShell.svelte';
 
-  let { core }: { core: CoreClient } = $props();
+  let { core, ownsTop = false }: { core: CoreClient; ownsTop?: boolean } = $props();
   provideRoomList(untrack(() => new RoomList(core)));
   provideAlertProviders([]);
 </script>
 
 <div class="viewport">
   <TooltipProvider>
-    <AppShell><button type="button">Page content</button></AppShell>
+    <AppShell>
+      {#if ownsTop}
+        <div data-inset-owner="top"><button type="button">Page content</button></div>
+      {:else}
+        <button type="button">Page content</button>
+      {/if}
+    </AppShell>
   </TooltipProvider>
 </div>
 

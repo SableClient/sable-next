@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { commands, page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
@@ -138,3 +138,42 @@ test('tapping the current page in the list closes the list', async () => {
     .toHaveAttribute('aria-pressed', 'false');
   await expect.element(screen.getByRole('button', { name: 'Page content' })).toBeVisible();
 });
+
+test.each([
+  { name: 'a plain panel', path: '/settings', ownsTop: false, header: undefined },
+  { name: 'a back bar', path: '/explore', ownsTop: false, header: '.mobile-back-bar' },
+  {
+    name: 'a page that owns the top inset',
+    path: '/rooms/!room:example.test',
+    ownsTop: true,
+    header: undefined,
+  },
+])(
+  'the offline banner takes the top inset once, with $name',
+  async ({ path, ownsTop, header: headerSelector }) => {
+    document.documentElement.style.setProperty('--safe-area-inset-top', '47px');
+    onTestFinished(() => {
+      document.documentElement.style.removeProperty('--safe-area-inset-top');
+      Object.assign(core, { crashed: null });
+    });
+    Object.assign(core, { crashed: 'core stopped' });
+    visit(path, path.startsWith('/rooms/') ? { roomId: '!room:example.test' } : {});
+    await render(Harness, { core: shellCore, ownsTop });
+    await expect.poll(() => matchesAppLayout()).toBe(false);
+    const banner = document.querySelector<HTMLElement>('.content-panel > [role="alert"]');
+    if (!banner) throw new Error('the banner is not rendered');
+
+    const bannerRect = banner.getBoundingClientRect();
+    expect(bannerRect.top).toBe(0);
+    expect(Number.parseFloat(getComputedStyle(banner).paddingTop)).toBeGreaterThanOrEqual(47);
+    const content = document.querySelector<HTMLElement>('#main-content');
+    if (!content) throw new Error('the content is not rendered');
+    expect(getComputedStyle(content).getPropertyValue('--edge-inset-top')).toBe('0px');
+    const header = headerSelector && document.querySelector<HTMLElement>(headerSelector);
+    if (header) {
+      expect(header.getBoundingClientRect().top).toBeCloseTo(bannerRect.bottom, 0);
+    } else {
+      expect(content.getBoundingClientRect().top).toBeCloseTo(bannerRect.bottom, 0);
+    }
+  }
+);

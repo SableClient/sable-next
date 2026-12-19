@@ -389,15 +389,24 @@
   }
 
   @media (--compact-layout) {
+    .content-panel:has(> :global([role='alert'])) {
+      --edge-inset-top: 0px;
+    }
+
+    .content-panel > :global([role='alert']) {
+      padding-block-start: calc(var(--safe-top) + var(--space-300));
+    }
+
+    .content-panel.with-back-bar,
+    .content-panel:has(> :global([role='alert'])),
+    .content-panel:has(> .content > :global([data-inset-owner~='top'])) {
+      padding-top: 0;
+    }
+
     .navigation-panel,
     .content-panel.with-quick-tools,
     .content-panel:has(> .content > :global([data-inset-owner~='bottom'])) {
       padding-bottom: calc(var(--safe-bottom) - var(--edge-inset-bottom));
-    }
-
-    .content-panel.with-back-bar,
-    .content-panel:has(> .content > :global([data-inset-owner~='top'])) {
-      padding-top: 0;
     }
   }
 
