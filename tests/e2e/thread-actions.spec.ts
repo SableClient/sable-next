@@ -47,7 +47,14 @@ test('thread panel actions target the thread', async ({ app, page, admin, guest 
         async () =>
           (await history()).find((event) => event.content.body === 'New thread reply')?.content
       )
-      .toMatchObject(threadRelation(rootId));
+      .toMatchObject({
+        'm.relates_to': {
+          rel_type: 'm.thread',
+          event_id: rootId,
+          is_falling_back: true,
+          'm.in_reply_to': { event_id: ownId },
+        },
+      });
 
     const actions = page.getByRole('menu');
     async function openActions(message: Locator): Promise<void> {
