@@ -159,7 +159,9 @@ impl SessionHandler for SendParams {
             .collect();
         let opt_out = (self.no_link_previews || (had_previews && link_previews.is_empty()))
             .then(|| serde_json::Value::Array(Vec::new()));
-        let images = session.ready_preview_images(&room_id, &link_previews);
+        let images = session
+            .send_preview_images(&room_id, &link_previews)
+            .await;
         let mut bot_command = self.bot_command;
         if let Some(command) = &mut bot_command {
             crate::bot_commands::route_rooms(session.client(), command).await;

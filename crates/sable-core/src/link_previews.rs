@@ -302,6 +302,8 @@ const MAX_PREVIEW_IMAGE_BYTES: usize = 1024 * 1024;
 
 const MAX_POST_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 
+const PREVIEW_IMAGE_WAIT: std::time::Duration = std::time::Duration::from_secs(8);
+
 const MAX_BUNDLED_IMAGES: usize = 10;
 pub(crate) const MAX_PREPARED_IMAGES: usize = 32;
 
@@ -432,7 +434,21 @@ impl SignedIn {
         images
     }
 
-    pub(crate) fn ready_preview_images(
+    /// Waits for uploads the composer started, so a message sent right after the link keeps its images.
+    pub(crate) async fn send_preview_images(
+        &self,
+        room_id: &OwnedRoomId,
+        previews: &[UrlPreviewView],
+    ) -> HashMap<String, PreviewImage> {
+        matrix_sdk::timeout::timeout(
+            self.prepare_preview_images(room_id, previews),
+            PREVIEW_IMAGE_WAIT,
+        )
+        .await
+        .unwrap_or_else(|_| self.ready_preview_images(room_id, previews))
+    }
+
+    fn ready_preview_images(
         &self,
         room_id: &OwnedRoomId,
         previews: &[UrlPreviewView],
