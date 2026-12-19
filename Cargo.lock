@@ -8086,7 +8086,7 @@ dependencies = [
 [[package]]
 name = "sable-link-preview"
 version = "0.1.0"
-source = "git+https://git.sable.moe/SableClient/link-preview.git?rev=f8d96f7008b0769ac31cee5737e1bc4d12831739#f8d96f7008b0769ac31cee5737e1bc4d12831739"
+source = "git+https://git.sable.moe/SableClient/link-preview.git?rev=28f1ba72b1e3e3ec8a3238e98cdbe823e33109aa#28f1ba72b1e3e3ec8a3238e98cdbe823e33109aa"
 dependencies = [
  "futures-channel",
  "futures-rustls",
