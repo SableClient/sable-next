@@ -44,6 +44,7 @@ vi.mock('#lib/features/room/messages/message-scope.svelte.js', async () => {
   };
 });
 
+import { setPreference } from '#lib/settings/preferences.svelte.js';
 import ForumThreadItemHarness from './ForumThreadItemHarness.test.svelte';
 import { collectForumThreads, type ForumThread } from './forum-threads';
 import ForumThreadList from './ForumThreadListHarness.test.svelte';
@@ -282,6 +283,26 @@ test('shows votes as text to someone who cannot react', () => {
 
   expect(within(card()).getByText('👍 2')).toBeInTheDocument();
   expect(within(card()).queryByRole('button', { name: /2 votes/ })).not.toBeInTheDocument();
+});
+
+test('hides the vote count on a single vote when turned off', () => {
+  setPreference('showSingleReactionCount', false);
+  try {
+    render(ForumThreadItemHarness, {
+      thread: { ...thread, votes: 1 },
+      onOpen: vi.fn(),
+      canDelete: false,
+      onDelete: vi.fn(),
+      roomId: '!forum:example.org',
+      onReact: vi.fn(),
+      onCopyLink: vi.fn(),
+    });
+
+    const vote = within(card()).getByRole('button', { name: 'Vote for this thread, 1 vote' });
+    expect(vote.textContent.trim()).toBe('👍');
+  } finally {
+    setPreference('showSingleReactionCount', true);
+  }
 });
 
 function noopCallbacks() {

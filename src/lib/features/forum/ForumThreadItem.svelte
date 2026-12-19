@@ -16,6 +16,7 @@
   import { formatMessageTimestamp } from '#lib/ui/date-time.js';
   import { i18n } from '#lib/i18n.js';
   import { toasts } from '#lib/ui/toasts.svelte.js';
+  import { preferences } from '#lib/settings/preferences.svelte.js';
   import { LongPress, touchContextMenu } from '#lib/ui/long-press.svelte.js';
   import { opensFrom } from '#lib/features/room/messages/message-preview.js';
   import { linkActions } from '#lib/features/room/messages/link-actions.js';
@@ -94,6 +95,7 @@
       ? i18n.t('forum.vote_one', { count: thread.votes })
       : i18n.t('forum.vote_other', { count: thread.votes })
   );
+  let showVoteCount = $derived(thread.votes !== 1 || preferences.showSingleReactionCount);
   let activityTime = $derived(formatMessageTimestamp(thread.lastActivityAt));
   let accessibleLabel = $derived.by(() => {
     const values = {
@@ -204,10 +206,12 @@
               onclick={() => onReact(thread.eventId, thread.ownVote ?? VOTE)}
             >
               {VOTE}
-              {thread.votes}
+              {#if showVoteCount}{thread.votes}{/if}
             </button>
           {:else if thread.votes > 0}
-            <span class="forum-thread-votes">{VOTE} {thread.votes}</span>
+            <span class="forum-thread-votes">
+              {showVoteCount ? `${VOTE} ${thread.votes}` : VOTE}
+            </span>
           {/if}
           <button
             type="button"
