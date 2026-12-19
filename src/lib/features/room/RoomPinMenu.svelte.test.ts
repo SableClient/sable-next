@@ -71,6 +71,7 @@ const image = {
   timestamp: 0,
   content: {
     kind: 'image',
+    edited: false,
     html: null,
     filename: 'photo.png',
     caption: null,

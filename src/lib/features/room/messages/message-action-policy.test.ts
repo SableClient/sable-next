@@ -132,6 +132,7 @@ function mediaContent(
     filename: 'main.rs',
     caption,
     html,
+    edited: false,
     source: 'mxc://example.org/x',
     external_url: null,
     mime: 'text/x',
@@ -221,6 +222,7 @@ test('media and threaded events expose their respective actions', () => {
   const media = policy({
     content: {
       kind: 'image',
+      edited: false,
       html: null,
       filename: 'photo.png',
       caption: null,

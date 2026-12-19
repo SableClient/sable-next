@@ -72,6 +72,7 @@ function attachment(kind: 'image' | 'video' | 'audio' | 'file'): TimelineItemCon
     filename: 'media.bin',
     caption: 'caption',
     html,
+    edited: false,
     source: 'mxc://example.org/media',
     external_url: null,
     mime: null,
@@ -334,6 +335,7 @@ test('keeps an image filename hidden without the alt-text preference', async () 
     props: {
       item: item({
         kind: 'image',
+        edited: false,
         filename: 'photo.png',
         caption: null,
         html: null,

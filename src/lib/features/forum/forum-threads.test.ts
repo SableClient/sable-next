@@ -132,6 +132,7 @@ test('an own attachment post is edited through its caption', () => {
     is_own: true,
     content: {
       kind: 'file',
+      edited: false,
       filename: 'main.rs',
       caption: 'the code',
       html: null,

@@ -108,6 +108,7 @@ export function imageItem(body = 'photo.png'): TimelineItemView {
     ...item(false),
     content: {
       kind: 'image',
+      edited: false,
       html: null,
       filename: 'photo.png',
       caption: body,
@@ -130,6 +131,7 @@ export function fileItem(caption: string | null = 'the code'): TimelineItemView 
     ...item(false),
     content: {
       kind: 'file',
+      edited: false,
       filename: 'main.rs',
       caption,
       html: null,

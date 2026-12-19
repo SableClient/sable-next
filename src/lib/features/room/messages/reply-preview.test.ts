@@ -7,6 +7,7 @@ import { markdownToContent } from '#lib/model/model.js';
 
 const video: TimelineItemContentView = {
   kind: 'video',
+  edited: false,
   html: null,
   filename: 'clip.mp4',
   caption: null,
@@ -62,6 +63,7 @@ test('every renderable message kind yields a preview', () => {
   expect(
     replyPreviewBody({
       kind: 'audio',
+      edited: false,
       html: null,
       filename: 'voice.ogg',
       caption: null,
@@ -77,6 +79,7 @@ test('every renderable message kind yields a preview', () => {
   expect(
     replyPreviewBody({
       kind: 'file',
+      edited: false,
       filename: 'deck.pdf',
       caption: null,
       html: null,

@@ -554,18 +554,7 @@
               {onMatrixLink}
             />
             <!-- After the body, where the edit happened. -->
-            {#if item.content.edited && row.actions.onEditHistory && !row.selecting}
-              <button
-                class="edited edited-action"
-                type="button"
-                aria-label={i18n.t('timeline.editHistory')}
-                onclick={row.actions.onEditHistory}
-              >
-                {i18n.t('timeline.edited')}
-              </button>
-            {:else if item.content.edited}
-              <span class="edited">{i18n.t('timeline.edited')}</span>
-            {/if}
+            {@render editedTag(item.content.edited)}
             {@render inlineReceiptSlot()}
           </div>
         {:else if item.content.kind === 'redacted'}
@@ -620,6 +609,9 @@
               {onEndPoll}
               {onSenderProfile}
             />
+            {#if isMediaCaptionContent(item.content) && item.content.edited}
+              <div class="media-edited">{@render editedTag(true)}</div>
+            {/if}
           </div>
         {/if}
         {#if !editor}
@@ -688,6 +680,21 @@
     </div>
   </article>
 {/if}
+
+{#snippet editedTag(edited: boolean)}
+  {#if edited && row.actions.onEditHistory && !row.selecting}
+    <button
+      class="edited edited-action"
+      type="button"
+      aria-label={i18n.t('timeline.editHistory')}
+      onclick={row.actions.onEditHistory}
+    >
+      {i18n.t('timeline.edited')}
+    </button>
+  {:else if edited}
+    <span class="edited">{i18n.t('timeline.edited')}</span>
+  {/if}
+{/snippet}
 
 <style>
   .placeholder-message {
@@ -1188,6 +1195,10 @@
   .edited {
     font-size: var(--font-size-small);
     margin-inline-start: var(--space-100);
+  }
+
+  .media-edited .edited {
+    margin-inline-start: 0;
   }
 
   /* `m.notice` is usually a bot, and reads as an aside. */

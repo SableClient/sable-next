@@ -41,6 +41,7 @@ function image(eventId: string, filename: string): TimelineItemView {
     timestamp: 0,
     content: {
       kind: 'image',
+      edited: false,
       html: null,
       filename,
       caption: null,

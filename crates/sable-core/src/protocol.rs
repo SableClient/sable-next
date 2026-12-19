@@ -2385,6 +2385,7 @@ pub enum TimelineItemContentView {
         caption: Option<String>,
         /// Sanitised display HTML for a formatted caption, when present.
         html: Option<String>,
+        edited: bool,
         source: String,
         external_url: Option<String>,
         mime: Option<String>,
@@ -2405,6 +2406,7 @@ pub enum TimelineItemContentView {
         caption: Option<String>,
         /// Sanitised display HTML for a formatted caption, when present.
         html: Option<String>,
+        edited: bool,
         source: String,
         external_url: Option<String>,
         mime: Option<String>,
@@ -2422,6 +2424,7 @@ pub enum TimelineItemContentView {
         caption: Option<String>,
         /// Sanitised display HTML for a formatted caption, when present.
         html: Option<String>,
+        edited: bool,
         source: String,
         external_url: Option<String>,
         mime: Option<String>,
@@ -2437,6 +2440,7 @@ pub enum TimelineItemContentView {
         caption: Option<String>,
         /// Sanitised display HTML for a formatted caption, when present.
         html: Option<String>,
+        edited: bool,
         source: String,
         external_url: Option<String>,
         mime: Option<String>,

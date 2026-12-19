@@ -761,6 +761,7 @@ test('anything you sent is yours to redact, not only your text', () => {
     ({ ...item(content), is_own: false }) as TimelineItemView;
   const image = {
     kind: 'image',
+    edited: false,
     html: null,
     source: 'mxc://example.org/p',
     external_url: null,

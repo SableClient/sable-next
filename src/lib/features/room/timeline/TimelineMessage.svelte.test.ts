@@ -730,6 +730,26 @@ test('renders a link preview for every link in a message', async () => {
   instance.unmount();
 });
 
+test('an edited image shows the edited marker even without a caption', async () => {
+  const base = imageItem();
+  const media: TimelineItemView = {
+    ...base,
+    content: {
+      ...(base.content as Extract<TimelineItemView['content'], { kind: 'image' }>),
+      caption: null,
+      html: null,
+      edited: true,
+    },
+  };
+  const instance = render(TimelineItemHarness, {
+    props: { core, item: { item: media, collapsed: false, encrypted: false } },
+  });
+  await tick();
+
+  expect(document.querySelector('.media-edited .edited')?.textContent.trim()).toBe('(edited)');
+  instance.unmount();
+});
+
 test('a bridged attachment does not preview the link it came from', async () => {
   setPreference('urlPreviews', true);
   const base = imageItem();
