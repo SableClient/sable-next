@@ -469,6 +469,22 @@ fn refuse_without_keyring(app: &tauri::App<tauri::Wry>, error: &str) {
         });
 }
 
+#[cfg(any(target_os = "android", test))]
+fn navigates_inside_app(url: &tauri::Url, dev_host: Option<&str>) -> bool {
+    if !matches!(url.scheme(), "http" | "https") {
+        return true;
+    }
+    url.host_str().is_some_and(|host| {
+        host == "localhost" || host.ends_with(".localhost") || Some(host) == dev_host
+    })
+}
+
+#[cfg(target_os = "android")]
+fn dev_url_host(app: &AppHandle<tauri::Wry>) -> Option<String> {
+    let dev_url = app.config().build.dev_url.as_ref()?;
+    tauri::is_dev().then(|| dev_url.host_str().map(str::to_owned))?
+}
+
 fn setup(app: &mut tauri::App<tauri::Wry>) -> Result<(), Box<dyn std::error::Error>> {
     // Before any window, so no page asks a core that never started.
     #[cfg(not(target_os = "android"))]
@@ -479,7 +495,26 @@ fn setup(app: &mut tauri::App<tauri::Wry>) -> Result<(), Box<dyn std::error::Err
     for config in &app.config().app.windows {
         let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), config)?;
         #[cfg(target_os = "android")]
-        let builder = builder.on_navigation(|url| url.as_str().parse::<tauri::http::Uri>().is_ok());
+        let builder = {
+            let handle = app.handle().clone();
+            let dev_host = dev_url_host(&handle);
+            builder.on_navigation(move |url| {
+                if url.as_str().parse::<tauri::http::Uri>().is_err() {
+                    return false;
+                }
+                if navigates_inside_app(url, dev_host.as_deref()) {
+                    return true;
+                }
+                // The opener waits on this UI thread, so opening from here deadlocks.
+                let (handle, url) = (handle.clone(), url.to_string());
+                std::thread::spawn(move || {
+                    if let Err(error) = handle.opener().open_url(&url, None::<String>) {
+                        log::warn!("could not open {url} externally: {error}");
+                    }
+                });
+                false
+            })
+        };
         builder.build()?;
     }
     // GeolocationPlugin.onPause reads state that only its load() sets, and tauri loads a plugin
@@ -1051,6 +1086,22 @@ mod tests {
     use super::EventSink;
     use sable_core::protocol::CoreEvent;
     use tauri::ipc::{Channel, InvokeResponseBody};
+
+    #[test]
+    fn only_the_app_and_its_schemes_navigate_in_place() {
+        let inside = |url: &str, dev: Option<&str>| {
+            super::navigates_inside_app(&tauri::Url::parse(url).unwrap(), dev)
+        };
+        assert!(inside("http://tauri.localhost/#/room", None));
+        assert!(inside("https://tauri.localhost/", None));
+        assert!(inside("http://sable-media.localhost/x", None));
+        assert!(inside("blob:http://tauri.localhost/1", None));
+        assert!(inside("about:blank", None));
+        assert!(inside("http://192.168.1.5:3000/", Some("192.168.1.5")));
+        assert!(!inside("https://www.youtube.com/watch?v=x", None));
+        assert!(!inside("https://localhost.evil.example/", None));
+        assert!(!inside("http://192.168.1.5:3000/", None));
+    }
 
     #[test]
     fn replaces_the_event_channel_after_a_frontend_reload() {
