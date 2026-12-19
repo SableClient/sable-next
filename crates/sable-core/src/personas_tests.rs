@@ -395,6 +395,18 @@ fn a_nameless_profile_does_not_claim_a_fallback_it_cannot_write() {
 }
 
 #[test]
+fn a_plain_persona_message_keeps_runs_of_spaces_in_its_html() {
+    let (body, formatted) =
+        fallback_body("a    b\nc", None, &profile("Kris", true), false).unwrap();
+
+    assert_eq!(body, "Kris: a    b\nc");
+    assert_eq!(
+        formatted,
+        "<strong data-mx-profile-fallback>Kris: </strong>a&nbsp;&nbsp;&nbsp; b<br/>c"
+    );
+}
+
+#[test]
 fn an_outgoing_message_carries_the_fallback_it_advertises() {
     let (body, formatted, profile) =
         outgoing_with_fallback("hello".to_owned(), None, &profile("Kris", true));

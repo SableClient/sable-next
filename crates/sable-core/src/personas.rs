@@ -854,6 +854,20 @@ pub(crate) fn without_fallback(profile: &PerMessageProfileView) -> PerMessagePro
     }
 }
 
+fn plain_html(text: &str) -> String {
+    let escaped = html_escape::encode_text(text);
+    let mut out = String::with_capacity(escaped.len());
+    let mut chars = escaped.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            ' ' if chars.peek() == Some(&' ') => out.push_str("&nbsp;"),
+            '\n' => out.push_str("<br/>"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 pub(crate) fn fallback_body(
     body: &str,
     formatted: Option<&str>,
@@ -884,10 +898,7 @@ pub(crate) fn fallback_body(
     let formatted = match formatted {
         Some(html) if html.starts_with(&html_prefix) => html,
         Some(html) => format!("{html_prefix}{html}"),
-        None => format!(
-            "{html_prefix}{}",
-            html_escape::encode_text(stripped).replace('\n', "<br/>")
-        ),
+        None => format!("{html_prefix}{}", plain_html(stripped)),
     };
 
     Some((
