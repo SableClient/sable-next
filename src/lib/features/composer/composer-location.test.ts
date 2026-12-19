@@ -20,12 +20,6 @@ test.each([
   expect(geoUriFor(latitude, longitude)).toBeNull();
 });
 
-test('a device fix carries its accuracy as the uncertainty', () => {
-  expect(geoUriFor(48.8584, 2.2945, 12.4)).toBe('geo:48.8584,2.2945;u=12');
-  expect(geoUriFor(48.8584, 2.2945, 0)).toBe('geo:48.8584,2.2945');
-  expect(geoUriFor(48.8584, 2.2945, Number.NaN)).toBe('geo:48.8584,2.2945');
-});
-
 test('distances between nearby points are in metres', () => {
   const tower = { latitude: 48.8584, longitude: 2.2945 };
   expect(metresBetween(tower, tower)).toBe(0);

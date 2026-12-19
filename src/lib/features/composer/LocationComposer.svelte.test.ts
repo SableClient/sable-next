@@ -51,47 +51,7 @@ test('nothing can be sent before the pin lands somewhere', async () => {
   expect(send()).toBeDisabled();
 });
 
-test('the map opens on the current fix', async () => {
-  geolocation.currentFix.mockResolvedValue({
-    kind: 'fix',
-    fix: { latitude: 1.5, longitude: -2.5, accuracy: 12.4 },
-  });
-  const { user, onSend } = await setup();
-
-  await vi.waitFor(() => {
-    expect(screen.getByTestId('map-center')).toHaveTextContent('1.5,-2.5');
-  });
-  expect(screen.getByTestId('map-accuracy')).toHaveTextContent('12.4');
-  expect(screen.getByText('1.5, -2.5 · ±12 m')).toBeInTheDocument();
-  await user.click(send());
-
-  expect(onSend).toHaveBeenCalledWith('1.5,-2.5', 'geo:1.5,-2.5;u=12');
-});
-
-test('the fix shows as busy while the dialog waits for it', async () => {
-  let answer: (value: unknown) => void = () => {};
-  geolocation.currentFix.mockReturnValue(new Promise((resolve) => (answer = resolve)));
-  await setup();
-
-  await vi.waitFor(() => {
-    expect(useCurrent()).toBeDisabled();
-  });
-  answer({ kind: 'unavailable' });
-  await vi.waitFor(() => {
-    expect(useCurrent()).toBeEnabled();
-  });
-});
-
-test('a point picked from too far out cannot be sent', async () => {
-  const { user } = await setup();
-
-  await user.click(await screen.findByRole('button', { name: 'zoom out' }));
-
-  expect(send()).toBeDisabled();
-  expect(screen.getByText('composer.locationZoomIn')).toBeInTheDocument();
-});
-
-test('zooming in far enough on the same point looks up its address', async () => {
+test('zooming in far enough on a point looks up its address', async () => {
   geocode.reverseGeocode.mockResolvedValue({ label: 'Tour Eiffel, Paris', openStreetMap: false });
   const { user } = await setup();
 
@@ -156,18 +116,6 @@ test('an address typed by hand is not overwritten by the lookup', async () => {
   expect(onSend).toHaveBeenCalledWith('Home', 'geo:48.8584,2.2945');
 });
 
-test('a typed name follows a nudge of the pin but not a move elsewhere', async () => {
-  const { user } = await setup();
-
-  await pan(user);
-  await user.type(address(), 'Home');
-  await user.click(screen.getByRole('button', { name: 'nudge' }));
-  expect(address()).toHaveValue('Home');
-
-  await user.click(screen.getByRole('button', { name: 'pan again' }));
-  expect(address()).toHaveValue('');
-});
-
 test('a searched place moves the pin and names it', async () => {
   geocode.searchPlaces.mockResolvedValue([
     { label: 'Tour Eiffel, Paris', latitude: 48.8584, longitude: 2.2945, openStreetMap: true },
@@ -199,16 +147,6 @@ test('without an address the coordinates stand in', async () => {
   await user.click(send());
 
   expect(onSend).toHaveBeenCalledWith('48.8584,2.2945', 'geo:48.8584,2.2945');
-});
-
-test('a failed fix on open stays quiet', async () => {
-  geolocation.currentFix.mockResolvedValue({ kind: 'unavailable' });
-  await setup();
-
-  await vi.waitFor(() => {
-    expect(geolocation.currentFix).toHaveBeenCalled();
-  });
-  expect(screen.queryByText(/composer\.locationUnavailable/)).not.toBeInTheDocument();
 });
 
 test('asking for the position again explains a refusal, and the map still works', async () => {

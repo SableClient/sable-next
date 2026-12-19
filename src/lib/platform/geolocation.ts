@@ -7,7 +7,7 @@ import {
 
 import { isNativeMobile } from './os';
 
-export type Fix = { latitude: number; longitude: number; accuracy?: number };
+export type Fix = { latitude: number; longitude: number };
 
 export type FixResult =
   | { kind: 'fix'; fix: Fix }
@@ -38,12 +38,12 @@ async function nativeFix(timeoutMs: number): Promise<FixResult> {
 
     const { coords } = await getCurrentPosition({
       timeout: timeoutMs,
-      enableHighAccuracy: false,
+      enableHighAccuracy: true,
       maximumAge: 0,
     });
     return {
       kind: 'fix',
-      fix: { latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy },
+      fix: { latitude: coords.latitude, longitude: coords.longitude },
     };
   } catch (error) {
     console.debug('[sable location] the native fix failed', error);
@@ -60,14 +60,13 @@ function webFix(timeoutMs: number): Promise<FixResult> {
           fix: {
             latitude: coords.latitude,
             longitude: coords.longitude,
-            accuracy: coords.accuracy,
           },
         });
       },
       (error) => {
         resolve({ kind: error.code === error.PERMISSION_DENIED ? 'denied' : 'unavailable' });
       },
-      { timeout: timeoutMs, enableHighAccuracy: false }
+      { timeout: timeoutMs, enableHighAccuracy: true }
     );
   });
 }

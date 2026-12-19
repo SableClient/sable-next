@@ -6,19 +6,16 @@
   import { i18n } from '#lib/i18n.js';
   import { TILE_ATTRIBUTION, tileUrl } from '#lib/platform/map-tiles.js';
 
-  type Accuracy = { latitude: number; longitude: number; radius: number };
-
   interface Props {
     latitude: number | null;
     longitude: number | null;
     label?: string;
     zoom?: number;
-    accuracy?: Accuracy | null;
     /** The pin stays at the centre and the map moves under it, reporting where it settles. */
     onCenter?: (latitude: number, longitude: number, zoom: number) => void;
   }
 
-  let { latitude, longitude, label = '', zoom = 16, accuracy = null, onCenter }: Props = $props();
+  let { latitude, longitude, label = '', zoom = 16, onCenter }: Props = $props();
   let moving = $state(false);
 
   const SETTLE_MS = 250;
@@ -105,18 +102,6 @@
         ring?.remove();
         dot?.remove();
         ring = dot = null;
-        if (accuracy === null) return;
-        const at: [number, number] = [accuracy.latitude, accuracy.longitude];
-        ring = L.circle(at, {
-          radius: accuracy.radius,
-          className: 'accuracy-ring',
-          interactive: false,
-        }).addTo(map);
-        dot = L.circleMarker(at, {
-          radius: 6,
-          className: 'accuracy-dot',
-          interactive: false,
-        }).addTo(map);
       });
     } else {
       let marker: L.Marker | null = null;
@@ -221,21 +206,6 @@
 
   .location-frame :global(.location-marker circle) {
     fill: var(--primary-on-main);
-  }
-
-  .location-map :global(.accuracy-ring) {
-    fill: var(--primary-main);
-    fill-opacity: 0.12;
-    stroke: var(--primary-main);
-    stroke-opacity: 0.4;
-    stroke-width: 1;
-  }
-
-  .location-map :global(.accuracy-dot) {
-    fill: var(--primary-main);
-    fill-opacity: 1;
-    stroke: var(--surface-container);
-    stroke-width: 2;
   }
 
   .location-map :global(.leaflet-tile) {
