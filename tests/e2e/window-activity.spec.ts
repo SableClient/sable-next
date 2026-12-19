@@ -125,7 +125,9 @@ for (const kind of ['blur', 'hidden'] as const) {
     await expect(timeline.message('Missed message 0')).not.toBeInViewport();
     const jump = page.getByRole('button', { name: 'Jump to unread' });
     await expect(jump).toBeVisible();
-    await expect(jump).toContainText('30 new messages');
+    // A sync batching more than its 20 event limit reloads the timeline past the first missed
+    // message, and then the count is unknown until the jump loads it.
+    await expect(jump).toContainText(/30 new messages|New messages/);
     await expect.poll(() => notificationCount(account, roomId)).toBe(30);
 
     await foreground(page, kind);
