@@ -1,9 +1,19 @@
 import { readFile } from 'node:fs/promises';
+import { PUBLIC_URL } from './fixtures/continuwuity';
 import { expect, test, SIGNED_OUT } from './fixtures/test';
 import { LOGIN_PASSWORD, LOGIN_USERNAME } from './fixtures/loginAccount';
 import { homeserverStatePath } from './fixtures/runtime';
 
 test.use({ storageState: SIGNED_OUT });
+
+// Off loopback the provider is not a secure context, so Chromium sends no fetch metadata, which
+// its login form requires. Only full Chromium honours the override, not the headless shell.
+if (process.env.TESTCONTAINERS_HOST_OVERRIDE) {
+  test.use({
+    channel: 'chromium',
+    launchOptions: { args: [`--unsafely-treat-insecure-origin-as-secure=${PUBLIC_URL}`] },
+  });
+}
 
 test('signs in through the OIDC redirect flow', async ({ auth, page }) => {
   const { baseUrl } = JSON.parse(await readFile(homeserverStatePath(), 'utf8')) as {

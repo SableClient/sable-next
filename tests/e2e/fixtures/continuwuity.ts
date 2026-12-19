@@ -8,7 +8,7 @@ const CLIENT_SERVER_PORT = 8008;
 // them through a redirect login, so the host port has to be known beforehand.
 const HOST_PORT = 18008;
 const CLIENT_HOST = process.env.TESTCONTAINERS_HOST_OVERRIDE ?? '127.0.0.1';
-const PUBLIC_URL = `http://${CLIENT_HOST}:${String(HOST_PORT)}`;
+export const PUBLIC_URL = `http://${CLIENT_HOST}:${String(HOST_PORT)}`;
 const SERVER_NAME = 'test.local';
 // A release build refuses challengeless registration, so registering needs a token.
 const REGISTRATION_TOKEN = 'sable-e2e';
