@@ -5,7 +5,8 @@ export function createMasterDetail<T extends string>(
   fallback: () => T | null
 ) {
   const appLayout = new AppLayout();
-  const desktop = $derived(appLayout.current);
+  let held = $state<boolean | null>(null);
+  const desktop = $derived(held ?? appLayout.current);
   const openSection = $derived(section() ?? (desktop ? fallback() : null));
   const showList = $derived(desktop || section() === null);
   const showContent = $derived(desktop || section() !== null);
@@ -22,6 +23,12 @@ export function createMasterDetail<T extends string>(
     },
     get showContent() {
       return showContent;
+    },
+    holdLayout() {
+      held ??= appLayout.current;
+    },
+    releaseLayout() {
+      held = null;
     },
   };
 }
