@@ -1,5 +1,163 @@
 # Sable Changelog
 
+## 26.12.4 (2026-12-19)
+
+### Features
+
+* Room abbreviations can carry a link, so clicking a defined term opens its page while hovering still shows the definition.
+* Changes to guest access, who can join and who can read the history now show as readable lines in the timeline instead of raw state events.
+* Add mobile swipe menu to PMP Picker
+* Show long tasks, like the first sync and slow room joins, in the alert list
+* Leave a call cleanly on Android when the app is swiped away from recent apps.
+* Show the system back-to-home animation on Android when there is nothing left to go back to.
+* Keep attachment uploads going on Android after you leave the app, with a progress notification.
+* The phone apps can lock behind biometrics or the device passcode when they open or come back after a chosen delay, and hide their content in the app switcher.
+* Audio files now have the same playback speed control as voice messages, so bridged recordings sent as plain audio can be sped up too.
+* Bookmarked messages now show a bookmark next to their time, so you can spot them after jumping to one.
+* React in calls with an emoji and a sound, the same reactions Element Call and Element X use, so everyone in the call sees and hears them whichever of these apps they use. You can also upload your own reaction sounds in sound settings, Sable plays them for everyone and Element Call falls back to its own sound.
+* Copying a selection that spans several messages in the timeline gives clean text with a sender and time header per message, custom emoji as shortcodes, and none of the reactions, receipts or buttons.
+* Sending an @room mention in a room with more than 50 members asks for confirmation first.
+* Add clear cache and reset app data recovery options to the crash screen, and warn once when browser storage may be evicted or is nearly full.
+* Added an advanced option to the create room form that sends the invites as direct message invites.
+* Upload your own message notification sound or turn it off on web and desktop.
+* Date and time pickers, like the one for calendar events, now show the time apart from the date.
+* The Windows jump list and the macOS dock menu in the Electron app offer Open settings, Jump to room and Switch to another account.
+* New mobile sessions include the device model in their name, for example Sable on Pixel 9 (Android) or Sable on iPad (iOS).
+* On desktop, double-clicking the plus button in the composer opens the file picker straight away.
+* The phone emoji sheet shows what was just added, keeps recent emoji in place while it is open, and a setting closes it after each pick.
+* On desktop the emote and sticker picker can now be dragged taller from its top edge, as well as wider.
+* Fix hovering a topic in dms being different from a status
+* A forum thread card's menu can copy or share the link in its first post when there is exactly one.
+* The room open on an iPhone or iPad is offered through Handoff as its matrix.to link.
+* iOS notifications for mentions, keywords and direct messages are now time sensitive, and those from low priority rooms are delivered quietly.
+* The /join command opens a preview of the room before joining it.
+* The Jump to time dialog has a Beginning button that opens the room at its first message.
+* The jump to latest button now uses the accent colour and shows how many unread messages are waiting below.
+* Opening Jump to room on mobile brings up the keyboard right away.
+* The display stays awake during a call on desktop and in browsers that support screen wake locks.
+* A popup above the composer lets you keep Matrix links as written instead of converting them to matrix: links.
+* Share a location by searching for a place or moving the map under a centred pin, with the address filled in
+* Joins, leaves and other member changes with nothing in between now fold into one group even when they happened on different days.
+* On mobile the emoji sheet stays open after you pick an emoji or custom emote, so you can add several in a row. Stickers and GIFs still close it.
+* Jump to a room or open settings from the home screen icon long-press menu on Android.
+* Add a setting to colour names in mentions and the typing indicator like they are in messages.
+* Open devices list directly from the related button
+* Unread badges show a plus, like 12+, when some messages after your read marker haven't loaded yet.
+* Looping GIF videos and tapped-to-play GIFs now pause while scrolled out of view and resume when you scroll back.
+* Choose Sable's language per app from the Android and iOS system settings.
+* The profile card's message button now says Open DM when you already have a DM with that person and Start DM when you don't.
+* The quick switcher now lists unread rooms first, labels the active scope, and matches look-alike and fullwidth characters.
+* On mobile, double tapping a space in the rail opens the room you were last in there.
+* On desktop the threads panel stays open when you switch rooms or restart Sable, until you close it or open the member list.
+* Removed the Legacy call mode. Calls now join in Compatibility or Matrix 2.0 mode, and members still on the oldest-member SFU are reached on their own SFU. A saved Legacy setting switches to Auto.
+* Find or join can open a room's details page and expand a long topic. The room preview page has a collapsed Room details section with the room ID, aliases, encryption, join rule and room version.
+* Screen readers now hear a short summary of each message covering replies, edits, attachments, threads, reactions and security warnings, and repeated new-message announcements are spoken again.
+* Links to Matrix rooms, users and messages from matrix.to, link.sable.moe or your custom link host are sent as matrix: links so other clients can open them.
+* Clicking an invite in the room list opens it in the inbox and highlights it.
+* Room and space banners in the sidebar now use a 16:9 shape by default, and dragging their edge still sets a custom height.
+* Show the space banner at the top of the space lobby and hide it from the sidebar while that lobby is open.
+* Themes and Quick CSS can target stable data-sable hooks on the main regions and controls, listed in a new theming guide and kept in place by a test.
+* Streamer mode hides Matrix IDs, email addresses, room addresses and device IDs and quiets notifications and sounds, and it turns on by itself while you share your screen in a call or run OBS or another capture app on desktop.
+* Hold or swipe up on the composer's + button to pick an action
+* Uploading attachments shows the combined progress on the taskbar or dock icon, and a failed upload flashes the error state.
+* Room and space topics written in markdown show as plain text in the room header, room list, invites and space pages instead of their raw markdown.
+* Room aliases in room topics and calendar event descriptions and locations are now links you can click to open the room.
+* Links can ask before opening, with an Always trust option and a list of trusted domains in settings, and a link whose text names a different site than its target always shows where it really goes.
+* Hovering or tapping a standard emoji in a message now shows its shortcode, like custom emoji do.
+
+### Fixes
+
+* Report why Android ended the previous run of the app, such as low memory, to crash reporting when it is enabled.
+* On Android the keyboard returns to letters with a capital after sending, instead of staying on the symbols layer.
+* On Android, a screen share returns to its place when you come back from picture-in-picture instead of staying small in the top left corner.
+* Turning off Autoplay animated images now also stops looping GIF videos, such as those bridged from Telegram, from playing until you tap them.
+* Made / show all available commands.
+* Fixed message spacing in the bubble layout.
+* In the bubble layout with your messages on the right, your own pokes, hugs and other actions sit on the right too.
+* In the bubbles layout, the encryption warning on your own right-aligned messages now sits on the same row as the message, in the same column as everyone else's.
+* Starting a call again soon after the previous one ended rings the room again on homeservers with sticky events.
+* A call that someone ends for everyone now closes quietly instead of saying it could not connect.
+* Starting a call in a room where you cannot open one now says you lack permission instead of failing to connect.
+* On mobile the read receipts sheet no longer shows a scrollbar before it is expanded.
+* Made the collapsed sidebar’s header icons larger and easier to click.
+* Centered event icons beside compact reply previews.
+* The composer leaves an edit or reply as soon as it is sent instead of waiting for the server, and returns to it with your text if sending fails.
+* Made status emoji sizing consistent and moved the picker before the status input.
+* Images, videos, audio and files whose caption was edited now show the "(edited)" marker, including when the caption was added or removed.
+* On desktop, right-clicking a link or selected text outside the timeline, such as in a profile card, now offers Copy Link and Copy.
+* Stop the microphone and camera settings from hanging on Linux desktops whose camera portal never answers (#2570)
+* The sender name in a /me message is no longer cut off at its last letter.
+* Empty list messages are styled more consistently across the app.
+* Marked forums as experimental.
+* The filter and the sort doesn't overlap anymore.
+* Removed the Explore public rooms button from the Find or join dialog.
+* Large images now fit in the viewer.
+* Fixed the integration manager 404.
+* The Flathub build no longer has access to the host keyring. Logins and keys are kept in the Secret portal only, so anyone who has not opened Sable since 26.12.0 needs to sign in again.
+* A forum thread list no longer shows its loading spinner forever after switching rooms.
+* The forum post list now honors the setting to hide the count on single reactions.
+* Editing a forum post keeps its title instead of sending it empty
+* Forum post titles are larger, bolder and in the full text colour so they stand out from the preview below them.
+* Long reactions now show more text on hover and full text in the reactions dialog.
+* Hiding an animated image now stops it on a still frame instead of letting it keep flashing under the blur.
+* Hid server ACL events in read-only rooms.
+* Fixed hidden call controls responding to taps.
+* Copying a large image now shows progress until it is on the clipboard.
+* The inbox no longer lists room state changes such as topic edits or joins as messages.
+* Tapping inside the inline message editor on touch devices no longer opens the message menu.
+* Restored mid-screen swipes to open the room list on iOS.
+* iOS calls ring through CallKit when Sable is closed, and silent pushes no longer show "New message".
+* Record the app's memory use on iOS memory warnings and search sharing changes, so crash reporting shows what led up to a low memory kill.
+* iOS loads the app model from downloaded bytes, and the "Unable to load the app" screen shows the error behind it.
+* The jump to latest and jump to mention buttons stay readable over messages on themes with see-through accent colours such as Catppuccin
+* Images and videos you scroll past are now kept ready to show again in rooms full of media instead of reloading.
+* On mobile the keyboard also returns to letters after adding a notification keyword or a room address.
+* Keywords no longer notify when they appear inside a longer word written in a non-Latin script.
+* Linux system audio in a screen share is opened at 48 kHz, as Vesktop does.
+* Screen share audio on Linux no longer distorts when PipeWire runs above 48 kHz.
+* Location map controls and footer are displayed correctly on Safari
+* On macOS, Safari and apps that play sound from helper processes now appear in the screen share audio picker.
+* On touch screens, interacting with the location map no longer triggers message swipe actions.
+* Marking a whole section or space as read no longer pushes recently opened rooms out of the timeline cache.
+* Added `/markasdm` and `/markasroom` aliases.
+* Load images in the desktop and mobile apps from a URL the app serves instead of an in-memory copy, which iOS never freed and which could close the app after scrolling through many images.
+* Bumped message grouping time limit to 5 minutes.
+* Removing a device and the account settings work again on homeservers that answer the OAuth discovery request with an error page.
+* The offline and connection banner no longer slides under the iOS status bar on the mobile layout.
+* PDF previews open again on older Android WebViews and iOS versions before 18.4.
+* Keep consecutive spaces in plain messages sent with a per-message profile
+* The persona swipe menu no longer opens together with the persona picker sheet.
+* Kept uncommon file extensions when saving attachments.
+* A room you leave right after its newest messages come into view is now marked as read.
+* Deleted message lines now name who deleted it by display name instead of Matrix ID. Hover the line to see the Matrix ID.
+* The View content toggle on deleted messages is now a small link like Show content on hidden events, and revealed content no longer repeats a caption above it.
+* Removed the `/bugreport` command.
+* The app no longer crashes when the reply banner closes while its mute button tooltip is showing.
+* Stickers sent as a reply inside a thread are no longer marked as a reply fallback, and scheduling a message while replying keeps the reply.
+* Starting the app no longer reopens a room you left on another device, it opens the room list instead.
+* A link to a room you have not joined opens it inside its space instead of Home.
+* Unread counts no longer jump up when you open a room after the app was offline.
+* Switching rooms quickly no longer waits for the previous room to finish opening.
+* On phones, the back arrow on a search opened from a room now returns to that room instead of opening the room list.
+* The desktop app no longer shows a main process error when the window reloads while you share screen audio.
+* The search crawler waits less between requests on a slow homeserver, so older messages get indexed faster.
+* Settings search now accepts English names in any language.
+* Room badges update as soon as you read a room instead of waiting for the next sync, and replies to long reply chains no longer crash the app.
+* Dragging a phone sheet taller follows the finger smoothly, even with many animated emotes on screen.
+* Shift+Enter now always inserts a line break, also when Enter is set to start a new line.
+* Fixed sender names reordering message text in sidebar previews.
+* Removed the redundant message search heading.
+* Room setup and settings changes no longer raise a "sent a message" alert when a room notifies every event.
+* Thread messages that aren't replies now point their reply fallback at the latest message in the thread instead of the thread root, so clients without thread support show the right context.
+* Opening a notification or a linked message no longer loads up to ten extra pages of newer messages when they arrive a moment after the server answers.
+* The timeline preview in settings now shows the chosen message spacing the same way rooms do.
+* On touch screens the room list no longer shows a menu button on every row. Press and hold a room to open its menu.
+* Unify the height of the rooms buttons in the replaced rooms section
+* Voice suppression for others no longer mangles screen share audio from iOS, which arrives mixed into the microphone.
+* On Wayland, copying an image now says it wasn’t copied when you switch away from Sable before the copy finishes, instead of claiming it worked.
+* A web notification no longer disappears straight away when it arrives before the open tab has synced its message.
+* Web notifications on Synapse servers no longer close as soon as they appear.
+
 ## 26.12.3 (2026-12-05)
 
 ### Features
