@@ -399,7 +399,7 @@ fn state_value(event: RawAnySyncOrStrippedState) -> Option<Value> {
     }
 }
 
-async fn cached_state(room: &Room, kind: &str) -> Vec<Value> {
+pub(super) async fn cached_state(room: &Room, kind: &str) -> Vec<Value> {
     room.get_state_events(kind.into())
         .await
         .unwrap_or_default()

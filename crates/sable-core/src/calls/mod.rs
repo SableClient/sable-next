@@ -810,6 +810,10 @@ impl SignedIn {
             let content = invites::content(slot, direct, &users, membership_event_id.as_str());
             let mut current = invites::Invitations::default();
             current.slots.insert(slot.to_owned(), true);
+            for event in invite_service::cached_state(room, "org.matrix.msc3401.call.member").await
+            {
+                current.apply(&event, crate::now_ms(), false);
+            }
             for event in sticky::live_events(room) {
                 let event = event.into_value();
                 let allowed = event["sender"]

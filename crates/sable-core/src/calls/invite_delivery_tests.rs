@@ -246,6 +246,34 @@ async fn compatibility_calls_announce_without_sticky_support() {
 }
 
 #[tokio::test]
+async fn a_new_call_invites_peers_who_left_through_legacy_membership() {
+    let (server, core, room, own) = setup(RtcWire::Deployed, true, false).await;
+    let session = core.signed_in().unwrap();
+    invite_sent(&room, &own, RtcWire::Deployed).await;
+    server
+        .mock_sync()
+        .ok_and_run(&room.client(), |builder| {
+            builder.add_joined_room(
+                JoinedRoomBuilder::new(room.room_id()).add_state_event(
+                    Raw::new(&json!({
+                        "type": "org.matrix.msc3401.call.member",
+                        "state_key": "_@peer:example.org_PEER_m.call",
+                        "event_id": "$peer-left", "sender": "@peer:example.org",
+                        "origin_server_ts": crate::now_ms() + 1, "content": {},
+                    }))
+                    .unwrap()
+                    .cast_unchecked(),
+                ),
+            );
+        })
+        .await;
+    session
+        .announce_call(&room, event_id!("$membership"), &own)
+        .await;
+    assert_eq!(sends(&server).await.len(), 1);
+}
+
+#[tokio::test]
 async fn room_invitations_need_permission_to_notify_the_room() {
     let (server, core, room, own) = setup(RtcWire::Stable, true, false).await;
     let session = core.signed_in().unwrap();
