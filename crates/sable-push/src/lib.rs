@@ -218,14 +218,12 @@ enum Interruption {
     Passive,
 }
 
-/// A highlight always breaks through, then a low priority room stays quiet, then a direct chat does.
-const fn interruption(highlight: bool, direct: bool, low_priority: bool) -> Interruption {
+/// A highlight breaks through, a low priority room stays quiet.
+const fn interruption(highlight: bool, low_priority: bool) -> Interruption {
     if highlight {
         Interruption::TimeSensitive
     } else if low_priority {
         Interruption::Passive
-    } else if direct {
-        Interruption::TimeSensitive
     } else {
         Interruption::Active
     }
@@ -858,7 +856,7 @@ impl Alert<'_> {
             sounds: current.sounds,
             noisy,
             highlight,
-            interruption: interruption(highlight, media.direct == Some(true), media.low_priority),
+            interruption: interruption(highlight, media.low_priority),
             invite: message.invite,
             active_elsewhere,
             group: group(media.direct, &room_name),
@@ -2089,14 +2087,12 @@ mod tests {
     }
 
     #[test]
-    fn interruption_follows_highlight_then_low_priority_then_direct() {
+    fn interruption_follows_highlight_then_low_priority() {
         use Interruption::{Active, Passive, TimeSensitive};
-        assert_eq!(interruption(true, false, false), TimeSensitive);
-        assert_eq!(interruption(true, false, true), TimeSensitive);
-        assert_eq!(interruption(false, true, false), TimeSensitive);
-        assert_eq!(interruption(false, true, true), Passive);
-        assert_eq!(interruption(false, false, true), Passive);
-        assert_eq!(interruption(false, false, false), Active);
+        assert_eq!(interruption(true, false), TimeSensitive);
+        assert_eq!(interruption(true, true), TimeSensitive);
+        assert_eq!(interruption(false, true), Passive);
+        assert_eq!(interruption(false, false), Active);
     }
 
     #[test]
