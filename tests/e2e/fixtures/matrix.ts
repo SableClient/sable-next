@@ -28,7 +28,7 @@ export class MatrixAdmin {
     });
     if (!response.ok) {
       throw new Error(
-        `${method} ${path} as ${this.userId} failed: ${String(response.status)} ${await response.text()} — sent ${JSON.stringify(body).slice(0, 300)}`
+        `${method} ${path} as ${this.userId} failed: ${String(response.status)} ${await response.text()}${body === undefined ? '' : ` — sent ${JSON.stringify(body).slice(0, 300)}`}`
       );
     }
     return (await response.json()) as T;
