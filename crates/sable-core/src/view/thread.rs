@@ -611,6 +611,19 @@ mod tests {
     }
 
     #[test]
+    fn a_media_caption_preview_uses_its_formatted_text() {
+        let (body, _, _) = forwarded_content_preview(&json!({
+            "msgtype": "m.image",
+            "body": "called \"**7**w1\"",
+            "format": "org.matrix.custom.html",
+            "formatted_body": "called \"<strong>7</strong>w1\"",
+            "url": "mxc://example.org/image"
+        }))
+        .expect("preview");
+        assert_eq!(body.as_deref(), Some("called \"7w1\""));
+    }
+
+    #[test]
     fn merge_prefers_the_larger_bundled_count_and_keeps_local_preview() {
         let view = |num_replies, latest: Option<&str>| ThreadSummaryView {
             num_replies,

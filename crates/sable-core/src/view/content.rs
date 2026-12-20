@@ -543,11 +543,17 @@ pub(super) fn content(
 
 pub(super) fn formatted_body(msgtype: &MessageType) -> Option<String> {
     match msgtype {
-        MessageType::Text(content) => content.formatted.as_ref().map(|f| f.body.clone()),
-        MessageType::Notice(content) => content.formatted.as_ref().map(|f| f.body.clone()),
-        MessageType::Emote(content) => content.formatted.as_ref().map(|f| f.body.clone()),
+        MessageType::Text(content) => content.formatted.as_ref(),
+        MessageType::Notice(content) => content.formatted.as_ref(),
+        MessageType::Emote(content) => content.formatted.as_ref(),
+        MessageType::Image(content) => content.formatted.as_ref(),
+        MessageType::Video(content) => content.formatted.as_ref(),
+        MessageType::Audio(content) => content.formatted.as_ref(),
+        MessageType::File(content) => content.formatted.as_ref(),
+        MessageType::Gallery(content) => content.formatted.as_ref(),
         _ => None,
     }
+    .map(|formatted| formatted.body.clone())
 }
 
 pub(super) fn raw_formatted_body(content: Option<&serde_json::Value>) -> Option<&str> {
