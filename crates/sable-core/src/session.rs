@@ -796,7 +796,8 @@ async fn build_account_client(
         )
         .with_threading_support(THREADING_SUPPORT)
         .with_encryption_settings(role.encryption_settings())
-        .with_event_cache(role.syncs());
+        .with_event_cache(role.syncs())
+        .with_enable_automatic_back_pagination(role.syncs());
 
     #[cfg(not(target_family = "wasm"))]
     {
