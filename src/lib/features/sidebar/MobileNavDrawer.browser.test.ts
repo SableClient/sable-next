@@ -177,3 +177,23 @@ test.each([
     }
   }
 );
+
+test.each([
+  { path: '/direct', panel: 'navigation-panel', params: {} },
+  { path: '/inbox', panel: 'content-panel', params: {} },
+  { path: '/profile', panel: 'content-panel', params: {} },
+  { path: ROOM, panel: null, params: { roomId: '!room:example.test' } },
+])(
+  'only the visible bottom bar stays live through a tab fade on $path',
+  async ({ path, panel, params }) => {
+    visit(path, params);
+    await render(Harness, { core: shellCore });
+    await expect.poll(() => matchesAppLayout()).toBe(false);
+
+    const live = () =>
+      [...document.querySelectorAll<HTMLElement>('.mobile-tools')]
+        .filter((bar) => getComputedStyle(bar).viewTransitionName === 'tab-bar')
+        .map((bar) => (bar.closest('.navigation-panel') ? 'navigation-panel' : 'content-panel'));
+    await expect.poll(live).toEqual(panel === null ? [] : [panel]);
+  }
+);

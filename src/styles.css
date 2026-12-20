@@ -916,6 +916,16 @@ label[for],
   animation: none;
 }
 
+/* WebKit restarts the bar's selection slide when the root snapshot ends, so the bar is shown live. */
+::view-transition-group(tab-bar),
+::view-transition-new(tab-bar) {
+  animation: none;
+}
+
+::view-transition-old(tab-bar) {
+  display: none;
+}
+
 ::view-transition-old(tab-page) {
   animation: tab-fade-out var(--motion-fast) ease-in both;
 }

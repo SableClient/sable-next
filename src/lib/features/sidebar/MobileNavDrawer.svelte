@@ -370,6 +370,11 @@
     .drawer-track:not(.open) .content {
       view-transition-name: tab-page;
     }
+
+    .drawer-track.open .navigation-panel :global(.mobile-tools),
+    .drawer-track:not(.open) .content-panel.with-quick-tools :global(.mobile-tools) {
+      view-transition-name: tab-bar;
+    }
   }
 
   .mobile-quick-tools {
