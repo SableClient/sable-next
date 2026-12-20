@@ -4,7 +4,7 @@ use matrix_sdk::ruma::api::FeatureFlag;
 use matrix_sdk::ruma::api::client::state::get_state_event_for_key;
 use matrix_sdk::ruma::events::{GlobalAccountDataEventType, StateEventType};
 use matrix_sdk::ruma::{OwnedRoomId, OwnedUserId, RoomId};
-use matrix_sdk::{Room, RoomMemberships, RoomState};
+use matrix_sdk::{Room, RoomState};
 use serde_json::{Map, Value, json};
 
 use crate::SignedIn;
@@ -12,6 +12,7 @@ use crate::protocol::{
     PresenceHintView, PresencePromptView, PresenceSharingEdit, PresenceSharingView,
     PresenceUserSharingView, RpcError,
 };
+use crate::view::is_one_to_one;
 
 const FEATURE: &str = "org.continuwuity.presence_v2.msc4495";
 const STABLE_FEATURE: &str = "org.continuwuity.presence_v2.msc4495.stable";
@@ -580,17 +581,17 @@ impl Document {
 }
 
 async fn one_to_one_partner(room: &Room) -> Option<OwnedUserId> {
-    if !room.is_direct().await.unwrap_or(false) {
+    if !room.is_direct().await.unwrap_or(false) || !is_one_to_one(room) {
         return None;
     }
-    let own = room.own_user_id();
-    let members = room.members_no_sync(RoomMemberships::JOIN).await.ok()?;
-    let mut others = members
-        .iter()
-        .map(|member| member.user_id())
-        .filter(|user_id| *user_id != own);
-    let partner = others.next()?.to_owned();
-    others.next().is_none().then_some(partner)
+    let service = room.service_members().unwrap_or_default();
+    let mut targets = room
+        .direct_targets()
+        .into_iter()
+        .filter_map(|target| OwnedUserId::try_from(target.as_str()).ok())
+        .filter(|target| target != room.own_user_id() && !service.contains(target));
+    let partner = targets.next()?;
+    targets.next().is_none().then_some(partner)
 }
 
 #[cfg(test)]

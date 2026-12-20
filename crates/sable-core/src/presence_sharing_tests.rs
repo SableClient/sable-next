@@ -370,7 +370,7 @@ async fn the_stable_flag_writes_stable_and_reads_the_unstable_fallback() {
 }
 
 #[tokio::test]
-async fn a_suggesting_dm_prompts_about_its_other_member() {
+async fn a_suggesting_dm_prompts_about_its_other_member_before_their_member_event() {
     use matrix_sdk_test::{JoinedRoomBuilder, event_factory::EventFactory};
 
     let server = MatrixMockServer::new().await;
@@ -404,8 +404,8 @@ async fn a_suggesting_dm_prompts_about_its_other_member() {
             );
             sync.add_joined_room(
                 JoinedRoomBuilder::new(&room_id)
+                    .set_joined_members_count(2)
                     .add_state_event(factory.member(&own).sender(&own))
-                    .add_state_event(factory.member(&partner).sender(&partner))
                     .add_state_bulk([hint]),
             );
         })
