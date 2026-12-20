@@ -64,8 +64,13 @@ test('a long join label moves under the room name instead of squeezing it', asyn
     await render(SpaceLobbySection, sectionProps(section, []));
 
     const name = document.querySelector('.room .room-name');
-    if (!name) throw new Error('Expected a room name');
+    const text = document.querySelector('.room .room-text');
+    const actions = document.querySelector('.room .room-actions');
+    if (!name || !text || !actions) throw new Error('Expected a room row');
     expect(name.getBoundingClientRect().height).toBeLessThan(40);
+    expect(actions.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      text.getBoundingClientRect().bottom
+    );
   } finally {
     await setLanguage('en');
   }
@@ -95,4 +100,21 @@ test('a long subspace join label moves under the subspace name instead of squeez
   } finally {
     await setLanguage('en');
   }
+});
+
+test('an ask to join button stays on the room row on a phone', async () => {
+  await page.viewport(360, 800);
+  const child = { ...space('!room:example.org', 'knock', [], 'LibreWolf Build'), is_space: false };
+  const [section] = buildHierarchySections(
+    [space('!root:example.org', 'public', [child.room_id]), child],
+    '!root:example.org',
+    { joined: [] }
+  );
+
+  await render(SpaceLobbySection, sectionProps(section, []));
+
+  const text = document.querySelector('.room .room-text');
+  const actions = document.querySelector('.room .room-actions');
+  if (!text || !actions) throw new Error('Expected a room row');
+  expect(actions.getBoundingClientRect().top).toBeLessThan(text.getBoundingClientRect().bottom);
 });

@@ -654,7 +654,7 @@
 
   .room-text {
     display: grid;
-    flex: 1 1 10rem;
+    flex: 1 1 7rem;
     gap: var(--space-050);
     grid-template-columns: minmax(0, 1fr);
     min-width: 0;
