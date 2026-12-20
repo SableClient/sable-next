@@ -1165,3 +1165,23 @@ test('Matrix URI callbacks retain actions, routing and encoded IDs on the anchor
     'matrix:roomid/a%2Fb?via=example.org&action=join#reserved'
   );
 });
+
+test('an event link inside a quoted message shows the room name instead of its raw url', async () => {
+  roomList.rooms = [{ room_id: '!room:example.org', canonical_alias: null, name: 'Design' }];
+  timeline.eventItems.mockResolvedValue([
+    {
+      content: {
+        kind: 'message',
+        body: 'see https://matrix.to/#/!room:example.org/$inner, now',
+        html: null,
+      },
+    },
+  ]);
+  const url = 'https://matrix.to/#/!room:example.org/$event';
+  render(FormattedBody, { props: { html: `<a href="${url}">${url}</a>` } });
+
+  const anchor = link();
+  await vi.waitFor(() => {
+    expect(anchor.textContent).toBe('#Design: see #Design, now');
+  });
+});
