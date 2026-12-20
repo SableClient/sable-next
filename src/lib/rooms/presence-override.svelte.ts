@@ -71,18 +71,20 @@ export function ownStatusMessage(): string {
   return view ? (view.status_message ?? '') : preferences.presenceStatusMessage;
 }
 
+/** A count, not the text, so setting the same message again still replaces one set elsewhere. */
+export const statusEdits = $state({ count: 0 });
+
 /** Picking `online` clears the override, so the client's own activity decides again. */
-export async function setOwnPresence(
-  state: PresenceView,
-  statusMessage: string = ownStatusMessage()
-): Promise<void> {
+export async function setOwnPresence(state: PresenceView, statusMessage?: string): Promise<void> {
   if (presenceOverride.supported) {
     await presenceOverride.set({
       state: state === 'online' ? null : state,
-      status_message: statusMessage.trim() || null,
+      status_message: (statusMessage ?? ownStatusMessage()).trim() || null,
     });
     return;
   }
   setPreference('presence', state);
+  if (statusMessage === undefined) return;
   setPreference('presenceStatusMessage', statusMessage.trim());
+  statusEdits.count += 1;
 }

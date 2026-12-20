@@ -2681,6 +2681,7 @@ export type Rpc = {
     setPresence: (params: {
 	presence: PresenceView,
 	status_message?: string | null,
+	keep_status_message?: boolean,
 }) => Promise<null>;
     setDeviceActivity: (params: {
 	active: boolean,

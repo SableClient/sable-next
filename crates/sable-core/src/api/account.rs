@@ -682,6 +682,8 @@ pub struct SetPresenceParams {
     pub presence: PresenceView,
     #[serde(default)]
     pub status_message: Option<String>,
+    #[serde(default)]
+    pub keep_status_message: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -709,7 +711,7 @@ impl Handler for SetPresenceParams {
 
         let session = core.signed_in()?;
         let client = session.client();
-        session.publish_presence(self.status_message)
+        session.publish_presence(self.status_message, self.keep_status_message)
             .await
             .or_failed(session.core(), "set_presence")?;
 

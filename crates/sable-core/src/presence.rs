@@ -253,9 +253,12 @@ impl SignedIn {
         self.sync_presence_for(revised).await
     }
 
+    /// `keep_status_message` re-sends the server's current message on legacy servers, which another
+    /// client may have set, because a legacy PUT without a message clears it.
     pub(crate) async fn publish_presence(
         &self,
         status_message: Option<String>,
+        keep_status_message: bool,
     ) -> matrix_sdk::Result<()> {
         let client = self.client();
         let revised = self.revised_presence().await.is_some();
@@ -268,6 +271,15 @@ impl SignedIn {
             .user_id()
             .ok_or(matrix_sdk::Error::AuthenticationRequired)?
             .to_owned();
+        let status_message = if keep_status_message {
+            client
+                .send(get_presence::v3::Request::new(user_id.clone()))
+                .await?
+                .status
+                .msg
+        } else {
+            status_message
+        };
         client
             .send(legacy_status::Request {
                 user_id,
@@ -622,6 +634,45 @@ mod tests {
 
         assert_eq!(session.presence_override().await.unwrap(), None);
         assert_eq!(session.sync_presence().await, PresenceState::Unavailable);
+    }
+
+    #[tokio::test]
+    async fn a_legacy_publish_without_an_edit_keeps_the_server_status_message() {
+        use wiremock::matchers::{method, path_regex};
+        use wiremock::{Mock, ResponseTemplate};
+
+        let server = MatrixMockServer::new().await;
+        let client = server.client_builder().no_server_versions().build().await;
+        advertise(&server, json!({})).await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"/presence/.+/status$"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({"presence": "online", "status_msg": "set elsewhere"})),
+            )
+            .mount(server.server())
+            .await;
+        Mock::given(method("PUT"))
+            .and(path_regex(r"/presence/.+/status$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+            .expect(1)
+            .mount(server.server())
+            .await;
+        let (core, _) = crate::test_support::signed_in_core(&server, client).await;
+        let session = core.signed_in().unwrap();
+
+        session.publish_presence(None, true).await.unwrap();
+
+        let put = server
+            .server()
+            .received_requests()
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|request| request.method.as_str() == "PUT")
+            .unwrap();
+        let body = serde_json::from_slice::<serde_json::Value>(&put.body).unwrap();
+        assert_eq!(body["status_msg"], "set elsewhere");
     }
 
     #[tokio::test]

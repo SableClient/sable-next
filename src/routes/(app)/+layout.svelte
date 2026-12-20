@@ -47,7 +47,7 @@
   import { InviteActions } from '#lib/rooms/invites.svelte.js';
   import { dismissedInvites } from '#lib/rooms/dismissed-invites.svelte.js';
   import { presenceSharing } from '#lib/rooms/presence-sharing.svelte.js';
-  import { presenceOverride } from '#lib/rooms/presence-override.svelte.js';
+  import { presenceOverride, statusEdits } from '#lib/rooms/presence-override.svelte.js';
   import { dmSpaces } from '#lib/rooms/dm-spaces.svelte.js';
   import { spaceNotifications } from '#lib/rooms/space-notifications.svelte.js';
   import { profileOverrides } from '#lib/profile/profile-overrides.svelte.js';
@@ -739,6 +739,7 @@
     });
   });
 
+  let publishedStatusEdits = statusEdits.count;
   $effect(() => {
     void core.accountRevision;
     if (core.status !== 'ready') return;
@@ -749,9 +750,16 @@
     const presence = preferences.sendPresence ? picked : 'offline';
     const away = presence === 'online' && (!active || idle);
     const status = preferences.sendPresence && message ? message : null;
+    const edits = statusEdits.count;
+    const keep = preferences.sendPresence && edits === publishedStatusEdits;
     const timer = setTimeout(() => {
+      publishedStatusEdits = edits;
       void core.rpc.account
-        .setPresence({ presence: away ? 'unavailable' : presence, status_message: status })
+        .setPresence({
+          presence: away ? 'unavailable' : presence,
+          status_message: status,
+          keep_status_message: keep,
+        })
         .catch((error: unknown) => {
           console.debug('[sable presence] presence not sent', error);
         });
