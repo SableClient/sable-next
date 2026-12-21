@@ -17,6 +17,7 @@ const MIN_RECEIVED_KEY_BYTES: usize = 16;
 pub(crate) const ROTATION_GRACE_MS: u64 = 10_000;
 pub(crate) const USE_KEY_DELAY_MS: u64 = 5_000;
 pub(crate) const RESHARE_INTERVAL_MS: u64 = 60_000;
+const USE_KEY_OVERDUE_MS: u64 = USE_KEY_DELAY_MS + 2_000;
 const KEY_ROTATION_INTERVAL_MS: u64 = 3_600_000;
 const UNCONFIRMED_KEYS: usize = 16;
 
@@ -295,7 +296,10 @@ impl KeyDistributor {
     fn superseded_in_use(&self) -> Option<OutboundKey> {
         let in_use = self.in_use.as_ref()?;
         let outbound = self.outbound.as_ref()?;
-        (in_use.key != outbound.key).then(|| in_use.clone())
+        let overdue = self.unconfirmed.first().is_some_and(|waiting| {
+            now_ms().saturating_sub(waiting.created_ts) >= USE_KEY_OVERDUE_MS
+        });
+        (overdue && in_use.key != outbound.key).then(|| in_use.clone())
     }
 
     async fn share_in_use(&mut self, room: &Room, targets: &[CallMember]) {
@@ -991,7 +995,9 @@ mod sdk_tests {
     use wiremock::{Mock, ResponseTemplate};
 
     use super::super::membership::CallMember;
-    use super::{KeyDistributor, OutboundKey, RESHARE_INTERVAL_MS, Rolled, now_ms};
+    use super::{
+        KeyDistributor, OutboundKey, RESHARE_INTERVAL_MS, Rolled, USE_KEY_OVERDUE_MS, now_ms,
+    };
 
     fn member(user_id: &str, device_id: &str) -> CallMember {
         CallMember {
@@ -1072,8 +1078,7 @@ mod sdk_tests {
         assert!(distributor.outbound.as_ref().unwrap().created_ts >= start + 250);
     }
 
-    #[tokio::test]
-    async fn a_newcomer_also_gets_the_key_still_in_use_after_unconfirmed_rotations() {
+    async fn sends_to_a_newcomer(rotated_ago_ms: u64) -> usize {
         let server = MatrixMockServer::new().await;
         server.mock_crypto_endpoints_preset().await;
         let alice = server
@@ -1094,7 +1099,6 @@ mod sdk_tests {
         Mock::given(method("PUT"))
             .and(path_regex(r"/sendToDevice/m\.room\.encrypted/"))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-            .expect(2)
             .mount(server.server())
             .await;
 
@@ -1107,7 +1111,7 @@ mod sdk_tests {
             me.identity.clone(),
         );
         let in_use = OutboundKey::generate(5, 0).unwrap();
-        let rotated = OutboundKey::generate(15, now_ms()).unwrap();
+        let rotated = OutboundKey::generate(15, now_ms() - rotated_ago_ms).unwrap();
         distributor.unconfirmed = vec![in_use.clone(), rotated.clone()];
         distributor.confirm_in_use(5);
         distributor.outbound = Some(OutboundKey {
@@ -1121,6 +1125,29 @@ mod sdk_tests {
 
         assert!(matches!(rolled, Rolled::Shared));
         assert_eq!(distributor.in_use, Some(in_use));
+        server
+            .server()
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .filter(|request| {
+                request
+                    .url
+                    .path()
+                    .contains("/sendToDevice/m.room.encrypted/")
+            })
+            .count()
+    }
+
+    #[tokio::test]
+    async fn a_newcomer_also_gets_the_key_still_in_use_after_unconfirmed_rotations() {
+        assert_eq!(sends_to_a_newcomer(USE_KEY_OVERDUE_MS).await, 2);
+    }
+
+    #[tokio::test]
+    async fn a_newcomer_does_not_get_the_key_a_rotation_is_about_to_replace() {
+        assert_eq!(sends_to_a_newcomer(0).await, 1);
     }
 
     #[test]
