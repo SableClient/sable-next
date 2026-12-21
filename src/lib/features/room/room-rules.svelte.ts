@@ -69,6 +69,7 @@ export class RoomRules {
       this.view = null;
       this.shown = null;
       this.open = false;
+      this.accepting = false;
       if (!target) return;
       return openView(core, {
         open: () => core.rpc.room_state.subscribeRules({ room_id: target }),
@@ -112,7 +113,7 @@ export class RoomRules {
     if (keep && view === null) this.open = true;
     this.view = view;
     if (!keep) this.shown = view;
-    if (view === null || view.accepted) this.accepting = false;
+    if (keep || view === null || view.accepted) this.accepting = false;
   }
 }
 

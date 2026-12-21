@@ -168,6 +168,26 @@ describe('RoomRules', () => {
     expect(f.store.visible).toBe(true);
   });
 
+  it('lets the reader accept rules that changed while an acceptance was on its way', async () => {
+    const f = await opened(view());
+    await f.store.accept();
+
+    f.push(view({ version: 3, html: 'Be kinder' }));
+    f.store.review();
+
+    expect(f.store.accepting).toBe(false);
+  });
+
+  it('lets the reader accept the rules of another room after leaving one mid-acceptance', async () => {
+    const f = await opened(view());
+    await f.store.accept();
+    expect(f.store.accepting).toBe(true);
+
+    f.switchTo('!other:example.org');
+
+    expect(f.store.accepting).toBe(false);
+  });
+
   it('forgets the rules of the room it leaves', async () => {
     const f = await opened(view());
 
