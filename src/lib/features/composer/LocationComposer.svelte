@@ -195,7 +195,7 @@
 
   function send(): void {
     if (geoUri === null) return;
-    const named = label.trim();
+    const named = stale ? '' : label.trim();
     const uri = geoUri;
     open = false;
     reset();

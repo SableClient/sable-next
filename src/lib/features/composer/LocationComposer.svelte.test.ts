@@ -187,6 +187,22 @@ test('an address for a point the pin has left is dropped', async () => {
   expect(onSend).toHaveBeenCalledWith('51.5,-0.12', 'geo:51.5,-0.12');
 });
 
+test('a pin moved off a named place is not sent with the old name', async () => {
+  geocode.reverseGeocode
+    .mockResolvedValueOnce({ label: 'Tour Eiffel, Paris', openStreetMap: false })
+    .mockReturnValue(new Promise(() => {}));
+  const { user, onSend } = await setup();
+
+  await pan(user);
+  await vi.waitFor(() => {
+    expect(address()).toHaveValue('Tour Eiffel, Paris');
+  });
+  await user.click(screen.getByRole('button', { name: 'pan again' }));
+  await user.click(send());
+
+  expect(onSend).toHaveBeenCalledWith('51.5,-0.12', 'geo:51.5,-0.12');
+});
+
 test('a build without the native plugin takes the button back once it knows', async () => {
   geolocation.locationOffered.mockResolvedValue(false);
   await setup();
