@@ -11,7 +11,7 @@ use matrix_sdk::ruma::api::client::discovery::get_authorization_server_metadata:
 use matrix_sdk::ruma::api::client::uiaa::{AuthData, AuthType, Password, UserIdentifier};
 
 use crate::ResultExt;
-use crate::protocol::{CoreEvent, RpcCode, RpcError, SessionInfo};
+use crate::protocol::{CoreEvent, RpcCode, RpcError, SessionInfo, UploadsView};
 
 use crate::session::AccountRegistry;
 use crate::session::{AccountState, PersistedAccount, PersistedSession, Session};
@@ -1287,6 +1287,13 @@ impl Core {
                 tracing::warn!("the session's tasks did not stop in time");
             }
             state.tasks_stopped.store(stopped, Ordering::SeqCst);
+            self.emit(CoreEvent::UploadsChanged {
+                uploads: UploadsView {
+                    loaded: 0,
+                    total: 0,
+                    failed: false,
+                },
+            });
             // After the handlers that record into it stopped.
             self.session_step("saving the inbox");
             self.flush_inbox_if_open(ended).await;

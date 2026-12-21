@@ -1,10 +1,12 @@
 use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
+use futures_util::stream;
 use matrix_sdk::executor::spawn;
 use matrix_sdk::send_queue::RoomSendQueueUpdate;
-use ruma::OwnedTransactionId;
-use tokio::sync::broadcast::error::RecvError;
+use ruma::{OwnedTransactionId, RoomId};
+use tokio::sync::broadcast::{Receiver, error::RecvError};
+use tokio_stream::{Stream, StreamExt, StreamMap};
 use web_time::Instant;
 
 use crate::SignedIn;
@@ -85,19 +87,53 @@ impl UploadAggregate {
     }
 }
 
+fn updates_of(
+    updates: Receiver<RoomSendQueueUpdate>,
+) -> impl Stream<Item = Option<RoomSendQueueUpdate>> {
+    stream::unfold(updates, |mut updates| async move {
+        match updates.recv().await {
+            Ok(update) => Some((Some(update), updates)),
+            Err(RecvError::Lagged(_)) => Some((None, updates)),
+            Err(RecvError::Closed) => None,
+        }
+    })
+}
+
 impl SignedIn {
     pub(crate) fn watch_upload_progress(&self) {
-        let mut updates = self.client().send_queue().subscribe();
+        let mut queues = self.client().send_queue().subscribe();
         let session = self.clone();
         self.track_session_task(
             spawn(async move {
                 let mut aggregate = UploadAggregate::default();
+                let mut rooms = StreamMap::new();
+                let unsent = session
+                    .client()
+                    .state_store()
+                    .load_rooms_with_unsent_requests()
+                    .await
+                    .unwrap_or_default();
+                for room_id in unsent {
+                    if let Some(updates) = session.room_uploads(&room_id).await {
+                        rooms.insert(room_id, Box::pin(updates_of(updates)));
+                    }
+                }
                 loop {
                     tokio::select! {
-                        update = updates.recv() => match update {
-                            Ok(update) => aggregate.apply(&update.update),
-                            Err(RecvError::Lagged(_)) => aggregate.clear(),
+                        update = queues.recv() => match update {
+                            Ok(update) => {
+                                if !rooms.contains_key(&update.room_id)
+                                    && let Some(updates) = session.room_uploads(&update.room_id).await
+                                {
+                                    rooms.insert(update.room_id, Box::pin(updates_of(updates)));
+                                }
+                            }
+                            Err(RecvError::Lagged(_)) => {}
                             Err(RecvError::Closed) => break,
+                        },
+                        Some((_, update)) = rooms.next(), if !rooms.is_empty() => match update {
+                            Some(update) => aggregate.apply(&update),
+                            None => aggregate.clear(),
                         },
                         () = due(aggregate.wait(Instant::now(), EMIT_INTERVAL)) => {
                             let uploads = aggregate.take(Instant::now());
@@ -108,6 +144,17 @@ impl SignedIn {
             })
             .abort_on_drop(),
         );
+    }
+
+    async fn room_uploads(&self, room_id: &RoomId) -> Option<Receiver<RoomSendQueueUpdate>> {
+        let room = self.client().get_room(room_id)?;
+        match room.send_queue().subscribe().await {
+            Ok((_, updates)) => Some(updates),
+            Err(error) => {
+                tracing::debug!(%room_id, "upload progress unavailable: {error}");
+                None
+            }
+        }
     }
 }
 
@@ -235,5 +282,98 @@ mod tests {
         aggregate.clear();
 
         assert_eq!(view(&mut aggregate), (0, 0, false));
+    }
+
+    async fn uploading(
+        sent_after: Duration,
+    ) -> (
+        matrix_sdk::test_utils::mocks::MatrixMockServer,
+        std::sync::Arc<crate::Core>,
+        tokio::sync::mpsc::UnboundedReceiver<CoreEvent>,
+    ) {
+        use matrix_sdk::attachment::AttachmentConfig;
+        use matrix_sdk::test_utils::mocks::MatrixMockServer;
+        use ruma::{mxc_uri, room_id};
+        use wiremock::matchers::{method, path_regex};
+        use wiremock::{Mock, ResponseTemplate};
+
+        let server = MatrixMockServer::new().await;
+        let client = server.client_builder().build().await;
+        client.send_queue().enable_upload_progress(true);
+        server
+            .mock_authenticated_media_config()
+            .ok_default()
+            .mount()
+            .await;
+        server.mock_room_state_encryption().plain().mount().await;
+        server
+            .mock_upload()
+            .ok(mxc_uri!("mxc://example.org/file"))
+            .mount()
+            .await;
+        Mock::given(method("PUT"))
+            .and(path_regex(r"/send/m\.room\.message/"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_delay(sent_after)
+                    .set_body_json(serde_json::json!({ "event_id": "$file" })),
+            )
+            .mount(server.server())
+            .await;
+        let room = server
+            .sync_joined_room(&client, room_id!("!uploads:example.org"))
+            .await;
+        let (core, events) = crate::test_support::signed_in_core(&server, client).await;
+        core.signed_in().unwrap().watch_upload_progress();
+        tokio::task::yield_now().await;
+
+        room.send_queue()
+            .send_attachment(
+                "file.bin",
+                mime::APPLICATION_OCTET_STREAM,
+                vec![0; 2048],
+                AttachmentConfig::new(),
+            )
+            .await
+            .unwrap();
+        (server, core, events)
+    }
+
+    #[tokio::test]
+    async fn a_queued_attachment_reports_its_bytes_until_it_is_sent() {
+        let (_server, _core, mut events) = uploading(INTERVAL * 2).await;
+
+        let mut totals = Vec::new();
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while totals.last() != Some(&0) {
+                if let CoreEvent::UploadsChanged { uploads } = events.recv().await.unwrap() {
+                    totals.push(uploads.total);
+                }
+            }
+        })
+        .await
+        .expect("the upload is reported and then cleared");
+        assert!(totals.contains(&2048), "{totals:?}");
+    }
+
+    #[tokio::test]
+    async fn a_session_that_ends_leaves_no_upload_reported() {
+        let (_server, core, mut events) = uploading(Duration::from_secs(60)).await;
+        let mut next_total = async || {
+            tokio::time::timeout(Duration::from_secs(10), async {
+                loop {
+                    if let CoreEvent::UploadsChanged { uploads } = events.recv().await.unwrap() {
+                        break uploads.total;
+                    }
+                }
+            })
+            .await
+            .expect("an upload report")
+        };
+        assert_eq!(next_total().await, 2048);
+
+        core.end_session().await;
+
+        while next_total().await != 0 {}
     }
 }
