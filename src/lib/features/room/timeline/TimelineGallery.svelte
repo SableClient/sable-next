@@ -50,7 +50,7 @@
 </script>
 
 {#if body && preferences.captionPosition === 'above'}
-  <div class="caption caption-above">
+  <div data-copy-body class="caption caption-above">
     <FormattedBody {html} {senderTimezone} {onMatrixLink} />
   </div>
 {/if}
@@ -104,7 +104,7 @@
       {/if}
     </div>
     {#if item.caption}
-      <p class="item-caption">{item.caption}</p>
+      <p data-copy-body class="item-caption">{item.caption}</p>
     {:else if item.kind === 'image' && !imageHidden(item, index) && preferences.alwaysShowAltText}
       <p class="item-caption">{item.filename}</p>
     {/if}
@@ -124,7 +124,7 @@
   {/each}
 </div>
 {#if body && preferences.captionPosition !== 'above' && preferences.captionPosition !== 'hidden'}
-  <div class="caption"><FormattedBody {html} {senderTimezone} {onMatrixLink} /></div>
+  <div data-copy-body class="caption"><FormattedBody {html} {senderTimezone} {onMatrixLink} /></div>
 {/if}
 
 <style>

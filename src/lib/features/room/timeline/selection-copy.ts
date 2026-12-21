@@ -1,4 +1,4 @@
-const BODY = '[data-copy-body] > .formatted-body';
+const BODY = '[data-copy-body] > .formatted-body, p[data-copy-body]';
 const BLOCKS = new Set([
   'ADDRESS',
   'BLOCKQUOTE',
@@ -38,6 +38,8 @@ function appendText(node: Node, out: string[]): void {
     out.push('\n');
     return;
   }
+  if ((node.tagName === 'TD' || node.tagName === 'TH') && node.previousElementSibling)
+    out.push('\t');
   const block = BLOCKS.has(node.tagName);
   if (block && out.length > 0 && !out.at(-1)?.endsWith('\n')) out.push('\n');
   for (const child of node.childNodes) appendText(child, out);

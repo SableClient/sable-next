@@ -77,3 +77,21 @@ test('consecutive messages from one sender share a header', () => {
   const selection = select(articles[0], 0, articles[1], articles[1].childNodes.length);
   expect(selectionCopyText(selection, root, format)).toBe('Ada, t1\none\ntwo');
 });
+
+test('media captions are copied and table cells stay apart', () => {
+  const root = document.createElement('div');
+  root.innerHTML =
+    message('Ada', 1, '<table><tr><td>a</td><td>b</td></tr></table>') +
+    `<article data-copy-sender="Bob" data-copy-time="2">
+      <div data-copy-body><img alt="photo.png"><p data-copy-body>sunset</p></div>
+    </article>` +
+    `<article data-copy-sender="Cy" data-copy-time="3">
+      <div data-copy-body><video></video><div class="formatted-body"><p>the <b>sea</b></p></div></div>
+    </article>`;
+  document.body.append(root);
+  const articles = root.querySelectorAll('article');
+  const selection = select(articles[0], 0, articles[2], articles[2].childNodes.length);
+  expect(selectionCopyText(selection, root, format)).toBe(
+    'Ada, t1\na\tb\n\nBob, t2\nsunset\n\nCy, t3\nthe sea'
+  );
+});

@@ -109,9 +109,11 @@
     )}
   </Button>
   {#if (item.content.kind === 'video' || item.content.kind === 'image') && showCaption && item.content.html}
-    <FormattedBody html={item.content.html} {senderTimezone} {onMatrixLink} />
+    <div data-copy-body>
+      <FormattedBody html={item.content.html} {senderTimezone} {onMatrixLink} />
+    </div>
   {:else if (item.content.kind === 'video' || item.content.kind === 'image') && showCaption && item.content.caption}
-    <p class="body" dir="auto">{item.content.caption}</p>
+    <p data-copy-body class="body" dir="auto">{item.content.caption}</p>
   {:else if item.content.kind === 'gallery' && showCaption && item.content.body}
     <FormattedBody html={item.content.html} {senderTimezone} {onMatrixLink} />
   {/if}
@@ -186,7 +188,7 @@
       {item.content.body}
     </p>{/if}
 {:else if item.content.kind === 'image'}
-  <div class={['captioned', `caption-${preferences.captionPosition}`]}>
+  <div data-copy-body class={['captioned', `caption-${preferences.captionPosition}`]}>
     <MediaImage
       class="image privacy-media"
       source={item.content.source}
@@ -212,7 +214,7 @@
     {#if showCaption && item.content.html}
       <FormattedBody html={item.content.html} {senderTimezone} {onMatrixLink} />
     {:else if showCaption && item.content.caption}
-      <p class="body" dir="auto">{item.content.caption}</p>
+      <p data-copy-body class="body" dir="auto">{item.content.caption}</p>
     {:else if !imageSpoilerHidden && !item.content.caption && preferences.alwaysShowAltText}
       <p class="body" dir="auto">{item.content.filename}</p>
     {/if}
@@ -248,7 +250,7 @@
     {onSenderProfile}
   />
 {:else if item.content.kind === 'video' || item.content.kind === 'audio' || item.content.kind === 'file'}
-  <div class={['captioned', `caption-${preferences.captionPosition}`]}>
+  <div data-copy-body class={['captioned', `caption-${preferences.captionPosition}`]}>
     <MediaContent
       class="media privacy-media"
       source={item.content.source}
@@ -269,7 +271,7 @@
     {#if showCaption && item.content.html}
       <FormattedBody html={item.content.html} {senderTimezone} {onMatrixLink} />
     {:else if showCaption && item.content.caption}
-      <p class="body" dir="auto">{item.content.caption}</p>
+      <p data-copy-body class="body" dir="auto">{item.content.caption}</p>
     {/if}
   </div>
 {/if}
