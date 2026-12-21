@@ -274,7 +274,7 @@ impl Core {
         let mut fallback_url = pending
             .client
             .homeserver()
-            .join("_matrix/client/v3/auth/")
+            .join("_matrix/client/v3/auth")
             .or_failed(self, "register_fallback_url")?;
         fallback_url
             .path_segments_mut()
@@ -1084,5 +1084,45 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[tokio::test]
+    async fn the_fallback_url_has_no_double_slash_after_auth() {
+        let server = matrix_sdk::test_utils::mocks::MatrixMockServer::new().await;
+        let client = server.client_builder().unlogged().build().await;
+        let directory = tempfile::tempdir().unwrap();
+        let (core, _events) = Core::new(
+            directory.path().to_str().unwrap(),
+            Box::new(crate::store::MemorySessionStore::default()),
+        );
+        let pending = PendingRegistration {
+            account_id: "a1".to_owned(),
+            store_id: String::new(),
+            attempt_id: 1,
+            homeserver: server.server().uri(),
+            client,
+            username: "alice".to_owned(),
+            password: "correct horse".to_owned(),
+            device_display_name: None,
+            registration_email: None,
+            registration_token: None,
+            session: "session-1".to_owned(),
+            flows: vec![vec!["moe.sable.unknown-stage".to_owned()]],
+            completed: Vec::new(),
+            email: None,
+        };
+
+        let Ok(RegistrationResultView::Fallback { fallback_url, .. }) =
+            core.registration_step(&pending)
+        else {
+            panic!("expected a fallback step");
+        };
+
+        let url = Url::parse(&fallback_url).unwrap();
+        assert!(
+            !url.path().starts_with("/_matrix/client/v3/auth//"),
+            "{url}"
+        );
     }
 }
