@@ -1190,7 +1190,7 @@ impl SignedIn {
 
         let batch = self.state().search_crawl.lock().tuning.batch;
         let mut request = get_message_events::v3::Request::new(room_id.clone(), Direction::Forward);
-        request.from = Some(from);
+        request.from = Some(from.clone());
         request.limit = UInt::from(batch);
         request.filter.not_types = vec!["m.reaction".to_owned()];
         let requested = now_ms();
@@ -1213,7 +1213,7 @@ impl SignedIn {
         }
 
         let closed = messages.end.is_none()
-            || messages.chunk.is_empty()
+            || (messages.chunk.is_empty() && messages.end.as_deref() == Some(from.as_str()))
             || messages
                 .chunk
                 .iter()
