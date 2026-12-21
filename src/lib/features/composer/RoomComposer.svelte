@@ -86,6 +86,7 @@
     readEdit,
     writeBotCommand,
     writeDraft,
+    writeEdit,
     type BotCommandDraft,
   } from '#lib/composer/composer-drafts.svelte.js';
   import {
@@ -1109,6 +1110,11 @@
         // The restored edit refills its original text.
         await tick();
         if (context?.kind === 'edit' && context.eventId === sentEdit) editor.clear();
+        const held = readEdit(targetKey, accountId);
+        if (targetKey !== draftKey() && held?.context.eventId === sentEdit) {
+          writeEdit(targetKey, { ...held, doc: doc?.toJSON() ?? null }, accountId);
+          return;
+        }
       }
       if (restoreUnsent(targetKey, accountId, doc, unsent)) {
         failRetryably(cause, () => void send());

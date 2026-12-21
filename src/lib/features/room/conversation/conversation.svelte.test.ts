@@ -60,7 +60,8 @@ function setup(
   beforeSend?: () => Promise<void>,
   threadRoot: string | null = null,
   canRedactOwn?: () => boolean,
-  findItem?: (eventId: string) => TimelineItemView | undefined
+  findItem?: (eventId: string) => TimelineItemView | undefined,
+  roomId: () => string = () => ROOM
 ) {
   const sendMessage = vi.fn((..._args: unknown[]) => Promise.resolve());
   const editMessage = vi.fn((..._args: unknown[]) => Promise.resolve());
@@ -145,7 +146,7 @@ function setup(
       core,
       personas,
       timeline,
-      roomId: () => ROOM,
+      roomId,
       beforeSend,
       threadRoot,
       canRedactOwn,
@@ -1354,4 +1355,80 @@ test('an inline edit stays open until it is saved', async () => {
   answered.resolve(undefined);
   await sending;
   expect(fixture.conversation.context).toBeNull();
+});
+
+test('a reply that fails after switching rooms comes back in its own room', async () => {
+  let room = ROOM;
+  const fixture = setup(
+    [item('$one', '@ana:example.org')],
+    '@kris:example.org',
+    {},
+    undefined,
+    null,
+    undefined,
+    undefined,
+    () => room
+  );
+  const answered = Promise.withResolvers<undefined>();
+  fixture.sendMessage.mockReturnValueOnce(answered.promise);
+  fixture.conversation.reply('$one');
+  const sending = fixture.conversation.sendMessage(ROOM, 'first');
+  await vi.waitFor(() => {
+    expect(fixture.sendMessage).toHaveBeenCalled();
+  });
+
+  room = '!other:example.org';
+  fixture.conversation.followRoom();
+  answered.reject(new Error('offline'));
+  await expect(sending).rejects.toThrow('offline');
+  expect(fixture.conversation.context).toBeNull();
+
+  room = ROOM;
+  fixture.conversation.followRoom();
+  expect(fixture.conversation.context).toMatchObject({ kind: 'reply', eventId: '$one' });
+});
+
+test('an edit that fails after switching rooms comes back in its own room', async () => {
+  let room = ROOM;
+  const fixture = setup(
+    [item('$mine', '@kris:example.org')],
+    '@kris:example.org',
+    {},
+    undefined,
+    null,
+    undefined,
+    undefined,
+    () => room
+  );
+  const answered = Promise.withResolvers<undefined>();
+  fixture.editMessage.mockReturnValueOnce(answered.promise);
+  fixture.conversation.edit('$mine', 'typo');
+  const sending = fixture.conversation.sendMessage(ROOM, 'fixed');
+
+  room = '!other:example.org';
+  fixture.conversation.followRoom();
+  answered.reject(new Error('offline'));
+  await expect(sending).rejects.toThrow('offline');
+  expect(fixture.conversation.context).toBeNull();
+
+  room = ROOM;
+  fixture.conversation.followRoom();
+  expect(fixture.conversation.context).toMatchObject({ kind: 'edit', eventId: '$mine' });
+});
+
+test('a failed forum post edit comes back with its typed title', async () => {
+  const fixture = setup([item('$mine', '@kris:example.org')], '@kris:example.org');
+  const answered = Promise.withResolvers<undefined>();
+  fixture.editMessage.mockReturnValueOnce(answered.promise);
+  fixture.conversation.edit('$mine', 'typo');
+  fixture.conversation.forumTitle = 'Better title';
+
+  const sending = fixture.conversation.sendMessage(ROOM, 'fixed');
+  expect(fixture.conversation.sendingEdit).toBe(true);
+  expect(fixture.conversation.forumTitle).toBe('');
+
+  answered.reject(new Error('offline'));
+  await expect(sending).rejects.toThrow('offline');
+  expect(fixture.conversation.sendingEdit).toBe(false);
+  expect(fixture.conversation.forumTitle).toBe('Better title');
 });

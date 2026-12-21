@@ -108,6 +108,7 @@ export class Conversation {
   readonly restored: ComposerContext | null;
   scheduledRevision = $state(0);
   forumTitle = $state('');
+  #editsInFlight = $state(0);
   dismissedPreviews = $state.raw<string[]>([]);
 
   readonly #core: CoreClient;
@@ -153,6 +154,11 @@ export class Conversation {
     this.#afterSend = afterSend;
     this.restored = this.#savedContext();
     this.#context = this.restored;
+    this.forumTitle = this.restored?.forumTitle ?? '';
+  }
+
+  get sendingEdit(): boolean {
+    return this.#editsInFlight > 0;
   }
 
   get context(): ComposerContext | null {
@@ -161,7 +167,7 @@ export class Conversation {
 
   followRoom(): void {
     this.#context = this.#savedContext();
-    this.forumTitle = '';
+    this.forumTitle = this.#context?.forumTitle ?? '';
     this.dismissedPreviews = [];
   }
 
@@ -277,7 +283,6 @@ export class Conversation {
             forum_title: forumTitle,
           }
         );
-        this.forumTitle = '';
       });
       return;
     }
@@ -357,17 +362,37 @@ export class Conversation {
   };
 
   async #sendingFrom(pending: ComposerContext | null, send: () => Promise<void>): Promise<void> {
+    const key = this.#replyKey();
+    const accountId = this.#accountId();
+    const stillOpen = () => key === this.#replyKey() && accountId === this.#accountId();
+    const unsent = pending?.kind === 'edit' ? { ...pending, forumTitle: this.forumTitle } : pending;
     if (this.inlineEdit) {
       await send();
-      this.context = null;
+      if (stillOpen()) this.context = null;
+      else writeEdit(key, null, accountId);
       return;
     }
     this.context = null;
+    if (unsent?.kind === 'edit') {
+      this.forumTitle = '';
+      this.#editsInFlight += 1;
+    }
     try {
       await send();
     } catch (error) {
-      if (this.#context === null) this.context = pending;
+      if (stillOpen()) {
+        if (this.#context === null) {
+          this.context = unsent;
+          if (unsent?.kind === 'edit') this.forumTitle = unsent.forumTitle ?? '';
+        }
+      } else if (unsent?.kind === 'edit') {
+        if (!readEdit(key, accountId)) writeEdit(key, { context: unsent, doc: null }, accountId);
+      } else if (unsent && !readReply(key, accountId)) {
+        writeReply(key, unsent, accountId);
+      }
       throw error;
+    } finally {
+      if (unsent?.kind === 'edit') this.#editsInFlight -= 1;
     }
   }
 
@@ -762,6 +787,7 @@ export class Conversation {
       body,
       html,
       mediaCaption,
+      forumTitle: this.forumTitle,
       persona: item?.per_message_profile ?? null,
     };
   };

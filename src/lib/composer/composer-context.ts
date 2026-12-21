@@ -14,6 +14,7 @@ export interface ComposerContext {
   body: string;
   html?: string | null;
   mediaCaption?: boolean;
+  forumTitle?: string;
   scheduled?: ScheduledTarget;
   persona?: PerMessageProfileView | null;
 }

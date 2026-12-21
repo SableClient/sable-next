@@ -158,7 +158,8 @@
       donateSentMessage(core, roomList.byId(id));
     },
   });
-  let composerOpen = $derived(canPost && (composing || conversation.context !== null));
+  let composerShown = $derived(composing || conversation.context !== null);
+  let composerOpen = $derived(canPost && (composerShown || conversation.sendingEdit));
 
   $effect(() => {
     autoFills = 0;
@@ -487,7 +488,11 @@
         onCreate={canPost ? () => void startThread() : undefined}
       />
       {#if composerOpen}
-        <div class="forum-compose-area" bind:this={composeArea}>
+        <div
+          class="forum-compose-area"
+          style:display={composerShown ? null : 'none'}
+          bind:this={composeArea}
+        >
           <div class="forum-compose-title">
             <TextInput
               bind:value={conversation.forumTitle}
