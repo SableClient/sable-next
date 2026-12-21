@@ -80,3 +80,13 @@ test('highlight ranges point into the original text after folding', () => {
     { text: '𝐥𝐞y', match: false },
   ]);
 });
+
+test.each([
+  ['Новости', 'новости'],
+  ['новости', 'НОВОСТИ'],
+  ['Ужин', 'ужин'],
+  ['ΜΟΥΣΙΚΗ', 'μουσικη'],
+  ['ΕΤΗ', 'ετη'],
+])('%s is found by %s', (name, query) => {
+  expect(match(name, query)).toHaveLength(1);
+});

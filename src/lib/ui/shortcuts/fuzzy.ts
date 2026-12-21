@@ -12,14 +12,19 @@ const matcher = new uFuzzy({
 
 const CONFUSABLES = new Map<string, string>(
   Object.entries({
-    аеорсухіјѕһԁԛԝӏ: 'aeopcyxijshdqwl',
-    АВЕКМНОРСТХІЈЅ: 'ABEKMHOPCTXIJS',
-    αοινκρυχ: 'aoivkpux',
-    ΑΒΕΗΙΚΜΝΟΡΤΧΥΖ: 'ABEHIKMNOPTXYZ',
+    авекмнорстухіјѕһԁԛԝӏ: 'abekmhopctyxijshdqwl',
+    αβεζηικμνορτυχ: 'abezhikmnoptyx',
   }).flatMap(([from, to]) =>
     from.split('').map((char, index): [string, string] => [char, to[index]])
   )
 );
+
+function latinLookAlike(char: string): string {
+  const lower = char.toLowerCase();
+  const mapped = CONFUSABLES.get(lower);
+  if (mapped === undefined) return char;
+  return char === lower ? mapped : mapped.toUpperCase();
+}
 
 interface Folded {
   text: string;
@@ -32,7 +37,7 @@ function fold(text: string): Folded {
   let at = 0;
   for (const char of text) {
     for (const unit of char.normalize('NFKC')) {
-      const mapped = CONFUSABLES.get(unit) ?? unit;
+      const mapped = latinLookAlike(unit);
       folded += mapped;
       for (let i = 0; i < mapped.length; i += 1) origin.push(at);
     }
