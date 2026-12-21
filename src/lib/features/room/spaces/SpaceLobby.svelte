@@ -723,15 +723,17 @@
         </IconButton>
       </div>
     {/if}
-    <Avatar
-      id={spaceId}
-      src={space?.display_avatar_url ?? null}
-      openable={true}
-      name={space?.name ?? ''}
-      size="large"
-      uniform
-      autoplay
-    />
+    <div class="hero-avatar" class:overlap={bannerUrl !== null}>
+      <Avatar
+        id={spaceId}
+        src={space?.display_avatar_url ?? null}
+        openable={true}
+        name={space?.name ?? ''}
+        size="large"
+        uniform
+        autoplay
+      />
+    </div>
     <h1>{space?.name ?? i18n.t('nav.space')}</h1>
     {#if space?.topic_preview}
       <button
@@ -1055,7 +1057,6 @@
 
     aspect-ratio: 16 / 9;
     border-radius: var(--radius);
-    margin-bottom: var(--space-400);
     max-height: var(--hero-banner-max);
     overflow: hidden;
     position: relative;
@@ -1095,6 +1096,20 @@
 
   .hero.on-banner :is(.mobile-back-menu, .hero-menu) :global(.icon-button:hover) {
     background: var(--media-scrim-hover);
+  }
+
+  .hero-avatar {
+    align-self: start;
+    display: flex;
+    justify-content: center;
+    position: relative;
+  }
+
+  .hero-avatar.overlap {
+    margin-top: calc(var(--avatar-size-large) / -2);
+    border-radius: var(--radii-400);
+    box-shadow: 0 0 0 2px var(--bg-container);
+    z-index: 1;
   }
 
   .mobile-back-menu {
