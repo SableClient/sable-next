@@ -11,6 +11,7 @@ import {
   holdMediaUrl,
   loadMediaUrl,
   mediaAspectRatio,
+  recoverMediaUrl,
   retryMediaUrl,
 } from './media-url.js';
 
@@ -653,4 +654,26 @@ test('a heic the engine decodes is shown untouched', async () => {
 
   expect(shown).toHaveBeenCalledWith(expect.objectContaining({ type: 'image/heic' }));
   expect(heicTo).not.toHaveBeenCalled();
+});
+
+test('a broken served image is reloaded from a new address', async () => {
+  const mediaUrl = vi.fn(() =>
+    Promise.resolve({ url: 'sable-media://media/handle', mime: 'image/png', animated: null })
+  );
+  const forgetMedia = vi.fn(() => Promise.resolve());
+  const core = {
+    session: session('account-served', '@a:example.org', 'device-a'),
+    subscribeEvents: () => () => {},
+    media: { fetchMedia: vi.fn(), mediaUrl, forgetMedia },
+  };
+  const source = 'mxc://example.org/served-broken';
+
+  const first = await loadMediaUrl(core, source, 0, 0, 'image/png');
+  const second = await recoverMediaUrl(core, source, 0, 0, first, 'image/png');
+  const third = await recoverMediaUrl(core, source, 0, 0, second ?? '', 'image/png');
+
+  expect(new Set([first, second, third]).size).toBe(3);
+  expect(first.startsWith('sable-media://media/handle?')).toBe(true);
+  expect(forgetMedia).toHaveBeenCalledOnce();
+  expect(recoverMediaUrl(core, source, 0, 0, third ?? '', 'image/png')).toBeNull();
 });

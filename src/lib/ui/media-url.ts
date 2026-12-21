@@ -40,6 +40,7 @@ const displayFailures = new QuickLRU<string, number>({ maxSize: MAX_MEDIA_METADA
 const DISPLAY_RECOVERY_STEPS = 2;
 const aspectRatios = new QuickLRU<string, number>({ maxSize: MAX_MEDIA_METADATA });
 let evictQueued = false;
+let servedUrls = 0;
 
 function recordFailure(key: string): void {
   const count = (failures.get(key)?.count ?? 0) + 1;
@@ -332,15 +333,17 @@ function fetchBlobUrl(
 }
 
 function publishServed(key: string, media: MediaUrl): Promise<string> | string {
+  servedUrls += 1;
+  const url = `${media.url}?v=${String(servedUrls)}`;
   const publishUrl = (): string =>
     publish(key, {
-      url: media.url,
+      url,
       bytes: 0,
       ratio: aspectRatios.get(key),
       type: media.mime,
       animated: media.animated,
     });
-  const measuring = measureUrl(key, media.url);
+  const measuring = measureUrl(key, url);
   return measuring === null ? publishUrl() : measuring.then(publishUrl);
 }
 
