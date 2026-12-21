@@ -13,6 +13,13 @@ pub use system_time_format::{SystemTimeFormat, system_time_format};
 mod flatpak_updates;
 #[cfg(target_os = "linux")]
 pub use flatpak_updates::watch_flatpak_updates;
+#[cfg(target_os = "linux")]
+mod linux_notifications;
+#[cfg(target_os = "linux")]
+pub use linux_notifications::{
+    NotificationRequest, ShownNotification, close_notification, notifications_inhibited,
+    show_notification, watch_notification_events,
+};
 
 use std::{
     collections::HashMap,

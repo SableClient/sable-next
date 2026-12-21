@@ -11,10 +11,13 @@ export function presentsInApp(): boolean {
   return !isTauri() && typeof Notification !== 'undefined';
 }
 
-/** Linux alerts carry no sound hint, so only macOS and Windows sound on their own. */
 export function alertsPlaySystemSound(): boolean {
   const platform = electronBridge()?.platform;
   return platform === 'darwin' || platform === 'win32';
+}
+
+export function postsOverDesktopBus(): boolean {
+  return electronBridge()?.platform === 'linux';
 }
 
 /** Electron ships no push service, so `pushManager.subscribe()` always

@@ -2,4 +2,4 @@
 default: patch
 ---
 
-On macOS and Windows, system notifications play the system sound, so Focus and the OS sound settings for Sable now silence them.
+System notifications play their sound through the OS, so Do Not Disturb, Focus and the sound settings for Sable now silence them on macOS, Windows and Linux.

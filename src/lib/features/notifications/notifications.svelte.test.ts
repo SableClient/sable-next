@@ -549,7 +549,6 @@ function message(eventId: string): NotificationView {
 
 test.each([
   ['darwin', 0],
-  ['linux', 1],
   ['win32', 1],
 ])('message notifications on %s request attention %i times', async (platform, calls) => {
   const show = vi.fn();
@@ -627,7 +626,6 @@ test('a message whose rule rings sounds every time, alert standing or not', () =
 test.each([
   ['darwin', [[false], [true]], 0],
   ['win32', [[false], [true]], 0],
-  ['linux', [[true], [true]], 1],
   [null, [[true], [true]], 1],
 ])(
   'on %s a system alert plays the chime itself only where the OS has no sound of its own',
@@ -656,6 +654,76 @@ test.each([
     notifications.stop();
   }
 );
+
+test.each([
+  ['the server plays it', { playsSound: true, inhibited: false }, 0],
+  ['the server has no sound capability', { playsSound: false, inhibited: false }, 1],
+  ['the desktop is inhibited', { playsSound: false, inhibited: true }, 0],
+])('on linux the chime is skipped when %s', async (_name, { playsSound, inhibited }, chimes) => {
+  const bridge = {
+    platform: 'linux',
+    requestAttention: vi.fn(),
+    showNotification: vi.fn().mockResolvedValue({ id: 7, playsSound }),
+    notificationsInhibited: vi.fn().mockResolvedValue(inhibited),
+    closeNotification: vi.fn(),
+    onNotificationEvent: vi.fn(),
+  };
+  vi.stubGlobal('sableElectron', bridge);
+  vi.stubGlobal(
+    'Notification',
+    class extends EventTarget {
+      static permission = 'granted';
+    }
+  );
+  preferences.systemNotifications = true;
+  const notifications = center();
+
+  notifications.present(message('$one'));
+  await vi.waitFor(() => {
+    expect(bridge.requestAttention).toHaveBeenCalled();
+  });
+
+  expect(bridge.showNotification).toHaveBeenCalledWith(expect.objectContaining({ sound: true }));
+  expect(mocks.sound).toHaveBeenCalledTimes(chimes);
+  notifications.stop();
+});
+
+test('on linux a click on the alert shows the window and opens the room', async () => {
+  let deliver: (event: { id: number; event: 'clicked' | 'closed' }) => void = () => {};
+  const bridge = {
+    platform: 'linux',
+    requestAttention: vi.fn(),
+    showWindow: vi.fn(),
+    showNotification: vi.fn().mockResolvedValue({ id: 7, playsSound: true }),
+    notificationsInhibited: vi.fn().mockResolvedValue(false),
+    closeNotification: vi.fn(),
+    onNotificationEvent: vi.fn((callback: typeof deliver) => {
+      deliver = callback;
+      return () => {};
+    }),
+  };
+  vi.stubGlobal('sableElectron', bridge);
+  vi.stubGlobal(
+    'Notification',
+    class extends EventTarget {
+      static permission = 'granted';
+    }
+  );
+  preferences.systemNotifications = true;
+  const open = vi.fn();
+  const notifications = center(open);
+
+  notifications.present(message('$one'));
+  await vi.waitFor(() => {
+    expect(bridge.requestAttention).toHaveBeenCalled();
+  });
+  deliver({ id: 7, event: 'clicked' });
+
+  expect(bridge.showWindow).toHaveBeenCalled();
+  expect(bridge.closeNotification).toHaveBeenCalledWith(7);
+  expect(open).toHaveBeenCalledWith('!room:example.org', '$one');
+  notifications.stop();
+});
 
 test('alerts posted while the app was away are retired once their room reads as read', () => {
   vi.useFakeTimers();

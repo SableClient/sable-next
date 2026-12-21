@@ -124,6 +124,7 @@
     selectNotificationAccount,
     performNotificationAction,
   } from '#lib/features/notifications/native-actions.js';
+  import { syncDesktopNotificationSound } from '#lib/features/notifications/desktop-sound.svelte.js';
   import { trackNotificationOpening } from '#lib/features/notifications/notification-opening.svelte.js';
   import {
     NotificationCenter,
@@ -227,6 +228,7 @@
   });
   provideCallSession(callSession);
   onMount(() => registerDesktopCallShortcuts(callSession));
+  onMount(syncDesktopNotificationSound);
   $effect(() => {
     streamerMode.setCallShare(
       callSession.transport.connection === 'connected' && callSession.transport.screenShareEnabled

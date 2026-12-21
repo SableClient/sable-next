@@ -47,6 +47,11 @@ import { parseShellMenu } from './shell-menu';
 import { shellActionUrl, type ShellMenuEntry } from '../../src/lib/platform/shell-action-types';
 import { AuthLoopback } from './auth-loopback';
 import { CallShortcuts, validBindings } from './call-shortcuts';
+import {
+  clearNotificationIcons,
+  DesktopNotifications,
+  validRequest,
+} from './desktop-notifications';
 import { autostartAvailable, setLaunchAtLogin } from './autostart';
 import { installMethod } from './install-method';
 import { registerContextMenu } from './context-menu';
@@ -97,6 +102,7 @@ const callShortcuts = new CallShortcuts((event) => {
     mainWindow.webContents.send('sable-call-shortcut', event);
 });
 let desktopAppId: string | undefined;
+let desktopNotifications: DesktopNotifications | undefined;
 let accessibilityPrompted = false;
 const SCHEME = 'sable-app';
 const DEEP_LINK_SCHEMES = deepLinkSchemes(IDENTIFIER);
@@ -606,6 +612,51 @@ function settingChanged(): void {
   settingChangeTimer = setTimeout(systemTimeFormatChanged, 500);
 }
 
+function readDesktopAppId(): string {
+  desktopAppId ??= (
+    JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')) as {
+      desktopName: string;
+    }
+  ).desktopName.replace(/\.desktop$/, '');
+  return desktopAppId;
+}
+
+function notificationsOf(event: IpcMainEvent | IpcMainInvokeEvent): DesktopNotifications | null {
+  if (!isAppFrame(event.senderFrame) || event.sender !== mainWindow?.webContents) return null;
+  desktopNotifications ??= new DesktopNotifications(
+    app.getPath('userData'),
+    app.getName(),
+    readDesktopAppId(),
+    (notification) => {
+      if (mainWindow && !mainWindow.isDestroyed())
+        mainWindow.webContents.send('sable-notification-event', notification);
+    }
+  );
+  return desktopNotifications;
+}
+
+if (process.platform === 'linux') {
+  ipcMain.handle('sable-notification-show', (event, request: unknown) => {
+    const notifications = notificationsOf(event);
+    if (!notifications || !validRequest(request)) throw new Error('Invalid notification');
+    return notifications.show(request);
+  });
+  ipcMain.on('sable-notification-close', (event, id: unknown) => {
+    if (typeof id === 'number')
+      void notificationsOf(event)
+        ?.close(id)
+        .catch(() => {});
+  });
+  ipcMain.handle('sable-notification-inhibited', (event) =>
+    notificationsOf(event)
+      ?.inhibited()
+      .catch(() => false)
+  );
+  ipcMain.handle('sable-notification-sound', (event, wav: unknown) =>
+    notificationsOf(event)?.setSound(wav)
+  );
+}
+
 ipcMain.handle('sable-call-shortcuts', (event, bindings: unknown) => {
   if (
     !isAppFrame(event.senderFrame) ||
@@ -613,13 +664,8 @@ ipcMain.handle('sable-call-shortcuts', (event, bindings: unknown) => {
     !validBindings(bindings)
   )
     return;
-  desktopAppId ??= (
-    JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')) as {
-      desktopName: string;
-    }
-  ).desktopName.replace(/\.desktop$/, '');
   callShortcuts.setFocused(mainWindow.isFocused());
-  callShortcuts.configure(bindings, process.platform, isWayland, desktopAppId);
+  callShortcuts.configure(bindings, process.platform, isWayland, readDesktopAppId());
   if (
     process.platform === 'darwin' &&
     callShortcuts.backend === 'exclusive' &&
@@ -1081,6 +1127,7 @@ if (!app.requestSingleInstanceLock()) {
       callShortcuts.releaseAll();
     });
     registerDeepLinks();
+    if (process.platform === 'linux') void clearNotificationIcons(app.getPath('userData'));
     void waitForTrayHost().then(() => {
       trayHostReady = true;
       if (!quitting) updateTray();

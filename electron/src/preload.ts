@@ -10,6 +10,11 @@ import type {
   DesktopCallShortcut,
   DesktopCallShortcutEvent,
 } from '../../src/lib/platform/call-shortcut-types';
+import type {
+  DesktopNotificationEvent,
+  DesktopNotificationRequest,
+  ShownDesktopNotification,
+} from '../../src/lib/platform/desktop-notification-types';
 
 interface ScreenShareCandidate {
   id: string;
@@ -45,6 +50,24 @@ contextBridge.exposeInMainWorld('sableElectron', {
     ipcRenderer.on('sable-call-shortcut', listener);
     return () => {
       ipcRenderer.removeListener('sable-call-shortcut', listener);
+    };
+  },
+  showNotification: (request: DesktopNotificationRequest) =>
+    ipcRenderer.invoke('sable-notification-show', request) as Promise<ShownDesktopNotification>,
+  closeNotification: (id: number) => {
+    ipcRenderer.send('sable-notification-close', id);
+  },
+  notificationsInhibited: () =>
+    ipcRenderer.invoke('sable-notification-inhibited') as Promise<boolean>,
+  setNotificationSound: (wav: ArrayBuffer | null) =>
+    ipcRenderer.invoke('sable-notification-sound', wav) as Promise<void>,
+  onNotificationEvent: (callback: (event: DesktopNotificationEvent) => void) => {
+    const listener = (_event: IpcRendererEvent, value: DesktopNotificationEvent) => {
+      callback(value);
+    };
+    ipcRenderer.on('sable-notification-event', listener);
+    return () => {
+      ipcRenderer.removeListener('sable-notification-event', listener);
     };
   },
   platform: process.platform,

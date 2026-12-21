@@ -9,6 +9,11 @@ import type { ScreenAudioChoice } from './screen-audio-stream';
 import type { ScreenAudioListing } from './screen-audio-types';
 import type { DesktopWindowSettings, DesktopWindowState } from './window-decorations';
 import type { DesktopCallShortcut, DesktopCallShortcutEvent } from './call-shortcut-types';
+import type {
+  DesktopNotificationEvent,
+  DesktopNotificationRequest,
+  ShownDesktopNotification,
+} from './desktop-notification-types';
 import type { NativeTimeFormat } from './time-format-types';
 import type { ShellMenuEntry } from './shell-action-types';
 
@@ -37,6 +42,11 @@ export interface ElectronBridge {
   wayland: boolean;
   setCallShortcuts(bindings: DesktopCallShortcut[]): Promise<void>;
   onCallShortcut(callback: (event: DesktopCallShortcutEvent) => void): () => void;
+  showNotification(request: DesktopNotificationRequest): Promise<ShownDesktopNotification>;
+  closeNotification(id: number): void;
+  notificationsInhibited(): Promise<boolean>;
+  setNotificationSound(wav: ArrayBuffer | null): Promise<void>;
+  onNotificationEvent(callback: (event: DesktopNotificationEvent) => void): () => void;
   setBadge(count: number, overlay: string | null): Promise<void>;
   setTaskbarProgress(progress: number, mode: 'normal' | 'error'): void;
   keepDisplayAwake(on: boolean): void;

@@ -107,7 +107,10 @@ async function soundBytes(
   return (await fetch(SOUNDS[name].path)).arrayBuffer();
 }
 
-function load(name: keyof NotificationSounds, audioContext: AudioContext): Promise<AudioBuffer> {
+function load(
+  name: keyof NotificationSounds,
+  audioContext: BaseAudioContext
+): Promise<AudioBuffer> {
   const chime = name === 'notification' ? preferences.notificationChime : undefined;
   const key = chime === undefined ? name : `${name}:${chime}`;
   let sound = sounds.get(key);
@@ -119,9 +122,24 @@ function load(name: keyof NotificationSounds, audioContext: AudioContext): Promi
   return sound;
 }
 
+const customChimeListeners = new Set<() => void>();
+
 /** Drops the decoded copy so the next chime reads the file in the store. */
 export function forgetCustomChime(): void {
   sounds.delete('notification:custom');
+  for (const listener of customChimeListeners) listener();
+}
+
+export function onCustomChimeForgotten(listener: () => void): () => void {
+  customChimeListeners.add(listener);
+  return () => {
+    customChimeListeners.delete(listener);
+  };
+}
+
+export async function notificationChimeBuffer(): Promise<AudioBuffer | null> {
+  if (preferences.notificationChime === 'none') return null;
+  return load('notification', new OfflineAudioContext(1, 1, 48_000));
 }
 
 async function start(
