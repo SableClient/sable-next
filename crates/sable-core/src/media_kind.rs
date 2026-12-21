@@ -14,7 +14,8 @@ const HEIC_BRANDS: [&[u8]; 8] = [
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct MediaKind {
-    /// The declared type unless it is missing or generic, then the sniffed one, or empty.
+    /// `image/heic` for HEIC bytes, else the declared type unless it is missing or generic, then
+    /// the sniffed one, or empty.
     pub(crate) mime: String,
     /// `None` when the type cannot animate or the file is too large to check.
     pub(crate) animated: Option<bool>,
@@ -22,7 +23,9 @@ pub(crate) struct MediaKind {
 
 #[must_use]
 pub(crate) fn media_kind(declared: Option<&str>, bytes: &[u8]) -> MediaKind {
-    let mime = declared
+    let heic = image_mime(bytes).filter(|mime| *mime == "image/heic");
+    let mime = heic
+        .or(declared)
         .filter(|mime| !mime.is_empty() && *mime != "application/octet-stream")
         .map(str::to_owned)
         .or_else(|| media_mime(bytes).map(str::to_owned))
@@ -109,6 +112,14 @@ mod tests {
             "image/png"
         );
         assert_eq!(media_kind(None, b"plain text").mime, "");
+    }
+
+    #[test]
+    fn heic_bytes_are_heic_whatever_was_declared() {
+        let heic = b"\0\0\0\x18ftypheic";
+        for declared in [Some("image/heif"), Some("image/jpeg"), None] {
+            assert_eq!(media_kind(declared, heic).mime, "image/heic");
+        }
     }
 
     #[test]
