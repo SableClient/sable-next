@@ -9,7 +9,9 @@ import {
   ownStatusMessage,
   presenceChoices,
   presenceOverride,
+  PublishedStatus,
   setOwnPresence,
+  statusEdits,
 } from './presence-override.svelte';
 
 function fakeCore(stored: PresenceOverrideView | null) {
@@ -99,4 +101,25 @@ test('another client changing the override is picked up', async () => {
     expect(ownPresence()).toBe('unavailable');
   });
   expect(ownStatusMessage()).toBe('lunch');
+});
+
+test('the server message is kept until an edit is published', () => {
+  const status = new PublishedStatus();
+  expect(status.keepsServerMessage('a')).toBe(true);
+
+  statusEdits.count += 1;
+  expect(status.keepsServerMessage('a')).toBe(false);
+
+  status.published('a', true, statusEdits.count);
+  expect(status.keepsServerMessage('a')).toBe(true);
+});
+
+test('sharing again after hiding presence sends the own message', () => {
+  const status = new PublishedStatus();
+  status.published('a', false, statusEdits.count);
+  expect(status.keepsServerMessage('a')).toBe(false);
+  expect(status.keepsServerMessage('b')).toBe(true);
+
+  status.published('a', true, statusEdits.count);
+  expect(status.keepsServerMessage('a')).toBe(true);
 });

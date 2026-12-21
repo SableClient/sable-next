@@ -74,6 +74,21 @@ export function ownStatusMessage(): string {
 /** A count, not the text, so setting the same message again still replaces one set elsewhere. */
 export const statusEdits = $state({ count: 0 });
 
+export class PublishedStatus {
+  private edits = statusEdits.count;
+  private cleared: readonly string[] = [];
+
+  keepsServerMessage(accountId: string): boolean {
+    return statusEdits.count === this.edits && !this.cleared.includes(accountId);
+  }
+
+  published(accountId: string, sharing: boolean, edits: number): void {
+    const others = this.cleared.filter((id) => id !== accountId);
+    this.cleared = sharing ? others : [...others, accountId];
+    if (sharing) this.edits = edits;
+  }
+}
+
 /** Picking `online` clears the override, so the client's own activity decides again. */
 export async function setOwnPresence(state: PresenceView, statusMessage?: string): Promise<void> {
   if (presenceOverride.supported) {
