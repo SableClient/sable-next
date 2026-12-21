@@ -268,7 +268,9 @@
         {@const joined = joinedIds.has(room.room_id)}
         {@const action = lobbyAction(room.join_rule, invitedIds.has(room.room_id))}
         <li class="room">
-          <Avatar id={room.room_id} src={room.avatar_url} name={label(room)} size="small" />
+          <span class="room-avatar">
+            <Avatar id={room.room_id} src={room.avatar_url} name={label(room)} openable={true} size="small" />
+          </span>
           <div class="room-text">
             <span class="room-name" class:forum={room.room_kind === 'forum'}>
               <span class="room-label">{label(room)}</span>
@@ -472,5 +474,9 @@
     display: flex;
     justify-content: center;
     padding: var(--space-500);
+  }
+
+  .room-avatar {
+	display: inline-flex;
   }
 </style>
