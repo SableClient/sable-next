@@ -59,6 +59,12 @@ pub(super) async fn fetch_push_event_with(
                 RawNotificationEvent::Timeline(raw) => raw.json().get(),
                 RawNotificationEvent::Invite(raw) => raw.json().get(),
             };
+            if matches!(item.raw_event, RawNotificationEvent::Timeline(_))
+                && serde_json::from_str::<AnySyncTimelineEvent>(raw)
+                    .is_ok_and(|event| !is_alertable_kind(&event))
+            {
+                return PushFetchView::Discard;
+            }
             let normalized = if let Ok(mut raw) = serde_json::from_str::<serde_json::Value>(raw)
                 && is_rtc_invite(&raw)
             {
@@ -177,12 +183,15 @@ fn push_event_view(item: NotificationItem) -> Option<PushEventView> {
 pub use crate::push_rules::notifies;
 
 /// A room rule notifies state changes too, which are not worth an alert or an inbox entry.
-/// Tombstones stay, as the spec's `.m.rule.tombstone` highlights them.
+/// Tombstones stay, as the spec's `.m.rule.tombstone` highlights them, and so do member events,
+/// which its `.m.rule.member_event` silences unless the user changed that rule.
 pub(crate) const fn is_alertable_kind(event: &AnySyncTimelineEvent) -> bool {
     matches!(
         event,
         AnySyncTimelineEvent::MessageLike(_)
-            | AnySyncTimelineEvent::State(AnySyncStateEvent::RoomTombstone(_))
+            | AnySyncTimelineEvent::State(
+                AnySyncStateEvent::RoomTombstone(_) | AnySyncStateEvent::RoomMember(_)
+            )
     )
 }
 

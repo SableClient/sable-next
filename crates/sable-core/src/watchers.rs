@@ -1097,7 +1097,7 @@ mod tests {
     const ALICE: &str = "@alice:example.org";
 
     #[test]
-    fn state_events_never_alert_even_when_a_room_rule_notifies_them() {
+    fn state_changes_never_alert_even_when_a_room_rule_notifies_them() {
         let alertable = |event: Value| {
             let raw: Raw<ruma::events::AnySyncTimelineEvent> =
                 serde_json::from_value(event).expect("event");
@@ -1115,10 +1115,10 @@ mod tests {
             "",
             json!({ "room_version": "11" })
         )));
-        assert!(!alertable(state(
+        assert!(alertable(state(
             "m.room.member",
             "@bob:example.org",
-            json!({ "membership": "invite" })
+            json!({ "membership": "knock" })
         )));
         assert!(alertable(state(
             "m.room.tombstone",
