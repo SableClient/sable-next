@@ -2980,7 +2980,7 @@
     "notificationSounds": "Play notification sounds",
     "notificationSoundVolume": "Sound volume",
     "notificationChime": "Message sound",
-    "notificationChimeHint": "Plays when a message arrives on this device.",
+    "notificationChimeHint": "Plays when a message arrives on this device. System notifications on macOS and Windows use the system sound.",
     "notificationChimeFile": "Your own sound",
     "callReactionSounds": "Your call reaction sounds",
     "callReactionSoundsHint": "Pick an emoji and a name, then an audio file up to {{size}} MB and {{seconds}} seconds. It’s uploaded to your homeserver and appears in the reactions menu during calls. Element Call plays its generic sound instead.",

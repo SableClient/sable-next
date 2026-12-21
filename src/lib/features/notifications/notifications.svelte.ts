@@ -6,7 +6,7 @@ import type { CoreClient } from '#lib/core/client.svelte.js';
 import { appName, faviconUrl } from '#lib/deployment/brand.js';
 import { recordDebugLog } from '#lib/observability/debug-log.svelte.js';
 import { electronBridge } from '#lib/platform/electron.js';
-import { deliversWebPush } from '#lib/platform/notifications.js';
+import { alertsPlaySystemSound, deliversWebPush } from '#lib/platform/notifications.js';
 import { watchNativePushMessages } from '#lib/platform/native-notifications.js';
 import { hasUnread, roomNotifications, type RoomUnread } from '#lib/rooms/unread.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
@@ -336,20 +336,18 @@ export class NotificationCenter {
       direct: view.is_direct,
       encrypted: view.encrypted,
     });
-    if (chime) {
+    const alerts = this.reading !== view.room_id && !suppressesNotifications();
+    const banner = alerts && showsBanner(view);
+    const system = alerts && !banner && enabled();
+    const systemSound = system && alertsPlaySystemSound();
+    if (chime && !systemSound) {
       void playNotificationSound('notification').catch((error: unknown) => {
         console.warn('[sable notification sound] failed', error);
       });
     }
 
-    if (this.reading === view.room_id || suppressesNotifications()) return;
-    if (showsBanner(view)) {
-      this.banners.show(view);
-      return;
-    }
-    if (!enabled()) return;
-
-    void this.show(view);
+    if (banner) this.banners.show(view);
+    else if (system) void this.show(view, !(chime && systemSound));
   }
 
   private retirePush(raw: string): void {
@@ -382,7 +380,7 @@ export class NotificationCenter {
     );
   }
 
-  private async show(view: NotificationView): Promise<void> {
+  private async show(view: NotificationView, silent: boolean): Promise<void> {
     const core = this.client;
     const open = this.open;
     if (core === null || open === null) return;
@@ -394,7 +392,7 @@ export class NotificationCenter {
           ? roomTag(view.user_id, view.room_id)
           : `${roomTag(view.user_id, view.room_id)}:${view.event_id}`,
       icon: hidesNotificationDetails() ? fallbackIcon() : await avatar(core, view),
-      silent: true,
+      silent,
     };
     const fromWorker = () =>
       showFromWorker(title(view), {

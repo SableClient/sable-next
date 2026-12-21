@@ -1,7 +1,7 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { type as osType } from '@tauri-apps/plugin-os';
 
-import { isElectron } from './electron.js';
+import { electronBridge, isElectron } from './electron.js';
 import { isNativeMobile } from './os.js';
 import { hostsServiceWorker } from './service-worker.js';
 
@@ -9,6 +9,12 @@ import { hostsServiceWorker } from './service-worker.js';
     `new Notification()` would raise a second one beside it. */
 export function presentsInApp(): boolean {
   return !isTauri() && typeof Notification !== 'undefined';
+}
+
+/** Linux alerts carry no sound hint, so only macOS and Windows sound on their own. */
+export function alertsPlaySystemSound(): boolean {
+  const platform = electronBridge()?.platform;
+  return platform === 'darwin' || platform === 'win32';
 }
 
 /** Electron ships no push service, so `pushManager.subscribe()` always

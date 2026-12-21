@@ -624,6 +624,39 @@ test('a message whose rule rings sounds every time, alert standing or not', () =
   expect(mocks.sound).toHaveBeenCalledTimes(2);
 });
 
+test.each([
+  ['darwin', [[false], [true]], 0],
+  ['win32', [[false], [true]], 0],
+  ['linux', [[true], [true]], 1],
+  [null, [[true], [true]], 1],
+])(
+  'on %s a system alert plays the chime itself only where the OS has no sound of its own',
+  async (platform, silent, chimes) => {
+    const show = vi.fn();
+    class BrowserNotification extends EventTarget {
+      static permission = 'granted';
+      constructor(_title: string, options: NotificationOptions) {
+        super();
+        show(options.silent);
+      }
+    }
+    vi.stubGlobal('Notification', BrowserNotification);
+    if (platform !== null) vi.stubGlobal('sableElectron', { platform, requestAttention: vi.fn() });
+    preferences.systemNotifications = true;
+    const notifications = center();
+
+    notifications.present(message('$one'));
+    notifications.present({ ...message('$two'), noisy: false });
+    await vi.waitFor(() => {
+      expect(show).toHaveBeenCalledTimes(2);
+    });
+
+    expect(show.mock.calls).toEqual(silent);
+    expect(mocks.sound).toHaveBeenCalledTimes(chimes);
+    notifications.stop();
+  }
+);
+
 test('alerts posted while the app was away are retired once their room reads as read', () => {
   vi.useFakeTimers();
   const notifications = center();
