@@ -798,7 +798,7 @@ pub(crate) fn is_transient_http(http: &HttpError) -> bool {
     }
 }
 
-fn is_transient(error: &matrix_sdk::Error) -> bool {
+pub(crate) fn is_transient(error: &matrix_sdk::Error) -> bool {
     match error {
         matrix_sdk::Error::Http(http) => is_transient_http(http),
         matrix_sdk::Error::UnknownError(error) => error.is::<matrix_sdk::timeout::ElapsedError>(),

@@ -1112,34 +1112,55 @@ impl SignedIn {
         room_id: &OwnedRoomId,
         event_ids: &[OwnedEventId],
     ) -> Result<Vec<TimelineItemView>, RpcError> {
+        Ok(self.load_event_items(room_id, event_ids).await?.0)
+    }
+
+    pub(crate) async fn load_event_items(
+        &self,
+        room_id: &OwnedRoomId,
+        event_ids: &[OwnedEventId],
+    ) -> Result<(Vec<TimelineItemView>, Vec<OwnedEventId>), RpcError> {
         let room = self.room(room_id)?;
         let push = room.push_context().await.ok().flatten();
         let cached = self.pinned_snapshot(room_id).await;
         let (room, push, cached) = (&room, push.as_ref(), &cached);
         let mut items = Vec::with_capacity(event_ids.len());
+        let mut unreached = Vec::new();
         for chunk in event_ids.chunks(PINNED_FETCH_CONCURRENCY) {
             let loaded = join_all(chunk.iter().map(|event_id| async move {
                 let (event, replacements) = match cached.get(event_id) {
                     Some(hit) => hit.clone(),
-                    None => room
+                    None => match room
                         .load_or_fetch_event_with_relations(
                             event_id,
                             Some(vec![RelationType::Replacement]),
                             None,
                         )
                         .await
-                        .inspect_err(|error| {
+                    {
+                        Ok(loaded) => loaded,
+                        Err(error) => {
                             tracing::debug!(%event_id, "event item unavailable: {error}");
-                        })
-                        .ok()?,
+                            return if crate::media::is_transient(&error) {
+                                Err(event_id.clone())
+                            } else {
+                                Ok(None)
+                            };
+                        }
+                    },
                 };
                 let latest = latest_valid_replacement(&event, &replacements).cloned();
-                standalone_item(self, room, event, latest, push).await
+                Ok(standalone_item(self, room, event, latest, push).await)
             }))
             .await;
-            items.extend(loaded.into_iter().flatten());
+            for item in loaded {
+                match item {
+                    Ok(item) => items.extend(item),
+                    Err(event_id) => unreached.push(event_id),
+                }
+            }
         }
-        Ok(items)
+        Ok((items, unreached))
     }
 
     async fn pinned_snapshot(

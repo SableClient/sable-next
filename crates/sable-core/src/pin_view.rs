@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use futures_util::StreamExt;
 use futures_util::stream::FuturesUnordered;
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId};
+use matrix_sdk_ui::sync_service::State as SyncState;
 use tokio::sync::broadcast::{self, error::RecvError};
 
 use crate::SignedIn;
@@ -52,13 +53,28 @@ impl SignedIn {
     ) -> Result<SubscribePinsOk, RpcError> {
         let signals = self.state().pin_signals.subscribe();
         let subscription = self.core().allocate_subscription();
-        let (pinned, marker) = self.pin_state(&room_id).await?;
+        self.room(&room_id)?;
+        let read = self.pin_state(&room_id).await;
+        let failed = read.is_err();
+        let (pinned, marker) = read.unwrap_or_else(|error| {
+            tracing::debug!(?error, "pins unavailable");
+            (Vec::new(), None)
+        });
         let pins = read_state(pinned.clone(), marker.as_ref());
 
         self.register_view(subscription, |session| {
             let room_id = room_id.clone();
             async move {
-                run(&session, room_id, subscription, signals, pinned, marker).await;
+                run(
+                    &session,
+                    room_id,
+                    subscription,
+                    signals,
+                    pinned,
+                    marker,
+                    failed,
+                )
+                .await;
             }
         })?;
         Ok(SubscribePinsOk { subscription, pins })
@@ -91,15 +107,76 @@ async fn resolve(
     session: &SignedIn,
     room_id: &OwnedRoomId,
     ids: Vec<OwnedEventId>,
-) -> (Vec<OwnedEventId>, Vec<TimelineItemView>) {
-    let items = session
-        .event_items(room_id, &ids)
+) -> (Vec<OwnedEventId>, Vec<TimelineItemView>, Vec<OwnedEventId>) {
+    let (items, unreached) = session
+        .load_event_items(room_id, &ids)
         .await
         .unwrap_or_else(|error| {
             tracing::debug!(?error, "pins unavailable");
-            Vec::new()
+            (Vec::new(), Vec::new())
         });
-    (ids, items)
+    (ids, items, unreached)
+}
+
+#[derive(Default)]
+struct Resolution {
+    settled: HashSet<OwnedEventId>,
+    pending: HashSet<OwnedEventId>,
+    unreached: HashSet<OwnedEventId>,
+}
+
+impl Resolution {
+    fn begin<'a>(
+        &mut self,
+        ids: impl Iterator<Item = &'a OwnedEventId>,
+    ) -> Option<Vec<OwnedEventId>> {
+        let missing: Vec<OwnedEventId> = ids
+            .filter(|id| !self.settled.contains(*id) && !self.pending.contains(*id))
+            .cloned()
+            .collect();
+        self.pending.extend(missing.iter().cloned());
+        (!missing.is_empty()).then_some(missing)
+    }
+
+    fn retry(&mut self, pinned: &[OwnedEventId]) -> Option<Vec<OwnedEventId>> {
+        let unreached = std::mem::take(&mut self.unreached);
+        self.begin(pinned.iter().filter(|id| unreached.contains(*id)))
+    }
+
+    fn finish(
+        &mut self,
+        mut ids: Vec<OwnedEventId>,
+        missed: Vec<OwnedEventId>,
+    ) -> Vec<OwnedEventId> {
+        for id in &ids {
+            self.pending.remove(id);
+        }
+        ids.retain(|id| !missed.contains(id));
+        self.settled.extend(ids.iter().cloned());
+        self.unreached.extend(missed);
+        ids
+    }
+}
+
+async fn reload(
+    session: &SignedIn,
+    room_id: &OwnedRoomId,
+    pinned: &mut Vec<OwnedEventId>,
+    marker: Option<&mut Option<PinMarker>>,
+) -> bool {
+    let read = session.pinned_events(room_id).await;
+    let loaded = read.is_ok();
+    match read {
+        Ok(next) => *pinned = next,
+        Err(error) => tracing::debug!(?error, "pins unavailable"),
+    }
+    if let Some(marker) = marker {
+        match session.stored_pin_marker(room_id).await {
+            Ok(next) => *marker = next,
+            Err(error) => tracing::debug!(?error, "pin marker unavailable"),
+        }
+    }
+    loaded
 }
 
 async fn run(
@@ -109,10 +186,11 @@ async fn run(
     mut signals: broadcast::Receiver<PinSignal>,
     mut pinned: Vec<OwnedEventId>,
     mut marker: Option<PinMarker>,
+    mut failed: bool,
 ) {
+    let mut sync = session.sync_service().state();
     let mut shown = read_state(pinned.clone(), marker.as_ref());
-    let mut settled: HashSet<OwnedEventId> = HashSet::new();
-    let mut pending: HashSet<OwnedEventId> = HashSet::new();
+    let mut resolution = Resolution::default();
     let mut resolving = FuturesUnordered::new();
     let mut reload_at = Deadline::default();
     let mut reload_marker = false;
@@ -146,16 +224,12 @@ async fn run(
                     apply = true;
                 }
                 Ok(PinSignal::Resolve { subscription: id, start, stop }) if id == subscription => {
-                    let missing: Vec<OwnedEventId> = pinned
+                    let asked = pinned
                         .iter()
                         .rev()
                         .skip(start)
-                        .take(stop.saturating_add(1).saturating_sub(start))
-                        .filter(|id| !settled.contains(*id) && !pending.contains(*id))
-                        .cloned()
-                        .collect();
-                    if !missing.is_empty() {
-                        pending.extend(missing.iter().cloned());
+                        .take(stop.saturating_add(1).saturating_sub(start));
+                    if let Some(missing) = resolution.begin(asked) {
                         resolving.push(resolve(session, &room_id, missing));
                     }
                 }
@@ -166,11 +240,21 @@ async fn run(
                 }
                 Err(RecvError::Closed) => return,
             },
-            Some((ids, items)) = resolving.next(), if !resolving.is_empty() => {
-                for id in &ids {
-                    pending.remove(id);
-                    settled.insert(id.clone());
+            state = sync.next() => match state {
+                Some(SyncState::Running) => {
+                    if failed {
+                        reload_marker = true;
+                        reload_at.request(RELOAD_DELAY);
+                    }
+                    if let Some(missing) = resolution.retry(&pinned) {
+                        resolving.push(resolve(session, &room_id, missing));
+                    }
                 }
+                Some(_) => {}
+                None => return,
+            },
+            Some((ids, items, missed)) = resolving.next(), if !resolving.is_empty() => {
+                let ids = resolution.finish(ids, missed);
                 let listed: HashSet<&OwnedEventId> = pinned.iter().collect();
                 let items: Vec<TimelineItemView> = items
                     .into_iter()
@@ -184,23 +268,15 @@ async fn run(
             }
             () = reload_at.due() => {
                 reload_at.clear();
-                match session.pinned_events(&room_id).await {
-                    Ok(next) => pinned = next,
-                    Err(error) => tracing::debug!(?error, "pins unavailable"),
-                }
-                if std::mem::take(&mut reload_marker) {
-                    match session.stored_pin_marker(&room_id).await {
-                        Ok(next) => marker = next,
-                        Err(error) => tracing::debug!(?error, "pin marker unavailable"),
-                    }
-                }
+                let marker = std::mem::take(&mut reload_marker).then_some(&mut marker);
+                failed = !reload(session, &room_id, &mut pinned, marker).await;
                 apply = true;
             }
         }
         if apply {
             let next = read_state(pinned.clone(), marker.as_ref());
             if next != shown {
-                settled.retain(|id| pinned.contains(id));
+                resolution.settled.retain(|id| pinned.contains(id));
                 shown = next.clone();
                 emit(PinnedViewChange::Pins { pins: next });
             }
@@ -502,6 +578,60 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(200)).await;
 
         assert!(no_more_pushes(&mut f.events));
+    }
+
+    #[tokio::test]
+    async fn a_pin_the_server_could_not_send_is_asked_for_again() {
+        let mut f = fixture(&["a"]).await;
+        mount_relations(&f).await;
+        Mock::given(method("GET"))
+            .and(path(format!("/_matrix/client/v3/rooms/{ROOM}/event/$a")))
+            .respond_with(ResponseTemplate::new(502))
+            .up_to_n_times(1)
+            .mount(f.server.server())
+            .await;
+        let opened = f.session.subscribe_pins(f.room_id.clone()).await.unwrap();
+
+        f.session.resolve_pins(opened.subscription, 0, 0).unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(no_more_pushes(&mut f.events));
+
+        mount_event(&f, "a", true).await;
+        f.session.resolve_pins(opened.subscription, 0, 0).unwrap();
+        let PinnedViewChange::Resolved { items, settled } =
+            next_change(&mut f.events, opened.subscription).await
+        else {
+            panic!("expected resolved pins");
+        };
+        assert_eq!(items.len(), 1);
+        assert_eq!(settled, ids(&["a"]));
+    }
+
+    #[tokio::test]
+    async fn pins_that_failed_to_load_arrive_later() {
+        let mut f = fixture(&["a"]).await;
+        let room_id = room_id!("!other:example.org").to_owned();
+        f.server.sync_joined_room(&f.client, &room_id).await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"/state/m\.room\.pinned_events/"))
+            .respond_with(ResponseTemplate::new(502))
+            .mount(f.server.server())
+            .await;
+
+        let opened = f.session.subscribe_pins(room_id.clone()).await.unwrap();
+        assert_eq!(opened.pins.pinned_ids, Vec::<OwnedEventId>::new());
+
+        f.server
+            .sync_room(
+                &f.client,
+                JoinedRoomBuilder::new(&room_id).add_state_event(pinned_event(&["a"])),
+            )
+            .await;
+        let PinnedViewChange::Pins { pins } = next_change(&mut f.events, opened.subscription).await
+        else {
+            panic!("expected the pins");
+        };
+        assert_eq!(pins.pinned_ids, ids(&["a"]));
     }
 
     #[tokio::test]
