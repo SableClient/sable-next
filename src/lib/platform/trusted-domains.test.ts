@@ -48,6 +48,12 @@ test.each([
   ['www.paypal.com', 'https://evil.example/', 'www.paypal.com'],
   ['paypal.com', 'https://evil.example/', 'paypal.com'],
   ['example.org/docs', 'https://evil.example/', 'example.org'],
+  ['paypal.com.', 'https://evil.example/', 'paypal.com'],
+  ['pay\u200bpal.com', 'https://evil.example/', 'paypal.com'],
+  ['\u2060https://paypal.com', 'https://evil.example/', 'paypal.com'],
+  ['pay\u00adpal.com', 'https://evil.example/', 'paypal.com'],
+  ['paypal\u3002com', 'https://evil.example/', 'paypal.com'],
+  ['xn--e1afmkfd.xn--p1ai', 'https://evil.example/', 'xn--e1afmkfd.xn--p1ai'],
 ])('flags %s pointing at %s', (text, href, claimed) => {
   expect(misleadingLinkText(text, href)).toBe(claimed);
 });

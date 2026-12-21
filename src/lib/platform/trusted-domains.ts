@@ -33,7 +33,9 @@ const FILE_EXTENSIONS = new Set([
   'zip',
 ]);
 
-const DOMAIN_TEXT = /^(?:[\p{L}\p{N}-]+\.)+[\p{L}]{2,}$/u;
+const DOMAIN_TEXT = /^(?:[\p{L}\p{M}\p{N}-]+\.)+(?:[\p{L}\p{M}]{2,}|xn--[a-z\d-]+)$/u;
+const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
+const DOTS = /[\u3002\uff0e\uff61]/g;
 
 function comparable(hostname: string): string {
   return hostname.trim().toLowerCase().replace(/\.$/, '');
@@ -87,11 +89,11 @@ function withoutWww(hostname: string): string {
 }
 
 function visibleHost(text: string): string | null {
-  const value = text.trim();
+  const value = text.replace(INVISIBLE, '').replace(DOTS, '.').trim();
   if (/\s/.test(value)) return null;
   const hasScheme = /^https?:\/\//i.test(value);
   const authority = value.replace(/^https?:\/\//i, '').split(/[/?#]/)[0] ?? '';
-  const host = authority.replace(/:\d+$/, '').toLowerCase();
+  const host = comparable(authority.replace(/:\d+$/, ''));
   if (!hasScheme) {
     const looksLikeSite =
       host.startsWith('www.') ||
