@@ -77,7 +77,7 @@
   let playable = $derived(source ?? resolved);
   let video = $derived(videoPlayback(playback, preferences.autoplayGifs));
   let started = $derived(playable !== null && (startedSource === playable || video.autoplay));
-  let awaitingPlay = $derived(!started && url === null);
+  let awaitingPlay = $derived(!started && (url === null || !video.controls));
   let posterFailed = $state<string | null>(null);
   let videoElement = $state<HTMLVideoElement>();
   let inView = $state(true);
@@ -244,6 +244,7 @@
       }
     }
     startedSource = playable;
+    await videoElement?.play();
   }
 
   function retry(): void {

@@ -34,6 +34,7 @@ function scrollTo(target: Element, isIntersecting: boolean): void {
 afterEach(() => {
   core.fetchMedia.mockReset();
   preferences.pauseAnimationsWhenInactive = false;
+  preferences.autoplayGifs = true;
   vi.restoreAllMocks();
 });
 
@@ -242,5 +243,30 @@ test('a playback error reloads the video before reporting an unsupported format'
   await fireEvent.error(video);
   await vi.waitFor(() => {
     if (!document.querySelector('.media-unsupported')) throw new Error('not unsupported yet');
+  });
+});
+
+test('a downloaded GIF offers to play when animated images do not autoplay', async () => {
+  preferences.autoplayGifs = false;
+  const source = 'mxc://example.org/gif-cached';
+  const props = { source, mime: 'video/mp4', filename: 'cat.mp4', playback: gif };
+  core.fetchMedia.mockResolvedValue(new Uint8Array([1]));
+  const first = render(VideoPlayer, props);
+  await fireEvent.click(screen.getByRole('button', { name: 'Play cat.mp4' }));
+  await vi.waitFor(() => {
+    if (!document.querySelector('video')) throw new Error('no video yet');
+  });
+  first.unmount();
+
+  render(VideoPlayer, props);
+  await vi.waitFor(() => {
+    if (!document.querySelector('video')) throw new Error('no video yet');
+  });
+  const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+  await fireEvent.click(screen.getByRole('button', { name: 'Play cat.mp4' }));
+
+  expect(play).toHaveBeenCalledOnce();
+  await vi.waitFor(() => {
+    expect(screen.queryByRole('button', { name: 'Play cat.mp4' })).toBeNull();
   });
 });
