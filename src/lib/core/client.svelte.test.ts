@@ -1002,6 +1002,9 @@ test('scheduling an attachment uploads it before creating its delayed event', as
       spoiler: false,
       persona: null,
       delay_ms: 28_000,
+      in_reply_to: null,
+      silent_reply: false,
+      thread_root: null,
     },
   });
 });

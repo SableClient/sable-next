@@ -2,6 +2,13 @@ import type { PerMessageProfileView } from '#src/generated/protocol';
 
 export interface ScheduledTarget {
   dueTs: number | null;
+  relation?: ScheduledRelation;
+}
+
+export interface ScheduledRelation {
+  in_reply_to: string | null;
+  silent_reply: boolean;
+  thread_root: string | null;
 }
 
 export interface ComposerContext {

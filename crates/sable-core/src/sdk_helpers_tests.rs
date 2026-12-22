@@ -1908,7 +1908,7 @@ async fn scheduled_listing_refreshes_credentials_and_omits_finalized_events() {
         .expect(1)
         .mount(server.server())
         .await;
-    let pending = json!({"delay_id": "pending", "room_id": "!room:example.org", "type": "m.room.message", "content": {"msgtype": "m.text", "body": "later", "format": "org.matrix.custom.html", "formatted_body": "<b>later</b>"}, "delay": 5000, "running_since": 1000});
+    let pending = json!({"delay_id": "pending", "room_id": "!room:example.org", "type": "m.room.message", "content": {"msgtype": "m.text", "body": "later", "format": "org.matrix.custom.html", "formatted_body": "<b>later</b>", "m.relates_to": {"m.in_reply_to": {"event_id": "$parent"}}}, "delay": 5000, "running_since": 1000});
     let mut finalized = pending.clone();
     finalized["delay_id"] = json!("done");
     finalized["finalised_ts"] = json!(6000);
@@ -1928,6 +1928,11 @@ async fn scheduled_listing_refreshes_credentials_and_omits_finalized_events() {
     assert_eq!(messages.len(), 1);
     assert_eq!(messages[0].delay_id, "pending");
     assert_eq!(messages[0].body, "later");
+    assert_eq!(
+        messages[0].in_reply_to.as_deref(),
+        Some(matrix_sdk::ruma::event_id!("$parent"))
+    );
+    assert!(messages[0].silent_reply);
 }
 
 #[tokio::test]

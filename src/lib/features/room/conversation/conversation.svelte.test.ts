@@ -1040,8 +1040,10 @@ function rescheduling(
     calls.push('cancel');
     return cancelScheduledMessage();
   });
+  const attach = vi.fn(() => Promise.resolve('attached'));
   const core = {
     session: { user_id: '@kris:example.org', device_id: 'DEV' },
+    media: { scheduleAttachment: attach },
     rpc: { messages: { schedule: schedule, cancelScheduled: cancel } },
   } as unknown as CoreClient;
   const conversation = new Conversation({
@@ -1056,7 +1058,7 @@ function rescheduling(
     roomId: () => ROOM,
   });
 
-  return { conversation, schedule, cancel, calls };
+  return { conversation, schedule, attach, cancel, calls };
 }
 
 test('saving an edited server-side schedule books the new one before cancelling the old', async () => {
@@ -1070,6 +1072,48 @@ test('saving an edited server-side schedule books the new one before cancelling 
   expect(cancel).toHaveBeenCalledWith({ delay_id: 'old' });
   expect(conversation.context).toBeNull();
   expect(conversation.scheduledRevision).toBe(1);
+});
+
+const REPLY = { kind: 'reply', eventId: '$parent', body: 'question' } as const;
+
+test('a scheduled attachment carries the reply, and its text follows without it', async () => {
+  const { conversation, schedule, attach } = rescheduling();
+  conversation.context = { ...REPLY };
+  const file = new File(['image'], 'later.png', { type: 'image/png' });
+
+  await conversation.schedule(ROOM, 'look', null, Date.now() + 60_000, [{ file }]);
+
+  expect(attach).toHaveBeenCalledWith(
+    ROOM,
+    file,
+    expect.any(Number),
+    expect.objectContaining({ inReplyTo: '$parent' })
+  );
+  expect(schedule).toHaveBeenCalledWith(expect.objectContaining({ in_reply_to: null }));
+  expect(conversation.context).toBeNull();
+});
+
+test('a failed schedule cancels its attachments and brings the reply back', async () => {
+  const { conversation, cancel } = rescheduling(() => Promise.reject(new Error('offline')));
+  conversation.context = { ...REPLY };
+  const file = new File(['image'], 'later.png', { type: 'image/png' });
+
+  await expect(
+    conversation.schedule(ROOM, 'look', null, Date.now() + 60_000, [{ file }])
+  ).rejects.toThrow('offline');
+
+  expect(cancel).toHaveBeenCalledWith({ delay_id: 'attached' });
+  expect(conversation.context).toMatchObject(REPLY);
+});
+
+test('an edited scheduled reply stays a reply', async () => {
+  const { conversation, schedule } = rescheduling();
+  const relation = { in_reply_to: '$parent', silent_reply: true, thread_root: null };
+  conversation.editScheduled('old', 'typo', null, { dueTs: null, relation });
+
+  await conversation.schedule(ROOM, 'fixed', null, Date.now() + 60_000);
+
+  expect(schedule).toHaveBeenCalledWith(expect.objectContaining(relation));
 });
 
 test('a failed reschedule keeps the original and the edit', async () => {

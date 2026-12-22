@@ -7,8 +7,8 @@ use std::time::Duration;
 use matrix_sdk::ruma::api::client::delayed_events::get_all_delayed_events;
 use matrix_sdk::ruma::api::client::delayed_events::update_delayed_event::UpdateAction;
 use matrix_sdk::ruma::api::client::discovery::get_capabilities;
-use matrix_sdk::ruma::events::room::message::RoomMessageEventContent;
-use matrix_sdk::ruma::{OwnedMxcUri, OwnedRoomId, UInt};
+use matrix_sdk::ruma::events::room::message::{Relation, RoomMessageEventContent};
+use matrix_sdk::ruma::{OwnedEventId, OwnedMxcUri, OwnedRoomId, UInt};
 use mime::Mime;
 use serde::Serialize;
 
@@ -62,6 +62,21 @@ struct AttachmentOut {
     info: MediaInfoOut,
     #[serde(flatten)]
     extra: serde_json::Map<String, serde_json::Value>,
+}
+
+fn replied_to<C>(relation: Option<&Relation<C>>) -> (Option<OwnedEventId>, Option<OwnedEventId>) {
+    match relation {
+        Some(Relation::Reply(reply)) => (Some(reply.in_reply_to.event_id.clone()), None),
+        Some(Relation::Thread(thread)) => (
+            thread
+                .in_reply_to
+                .as_ref()
+                .filter(|_| !thread.is_falling_back)
+                .map(|reply| reply.event_id.clone()),
+            Some(thread.event_id.clone()),
+        ),
+        _ => (None, None),
+    }
 }
 
 fn attachment_content(
@@ -278,7 +293,15 @@ impl SignedIn {
                         .map(|formatted| formatted.body.clone()),
                     _ => None,
                 };
+                let (in_reply_to, thread_root) = replied_to(content.relates_to.as_ref());
                 Some(ScheduledMessageView {
+                    silent_reply: in_reply_to.is_some()
+                        && content
+                            .mentions
+                            .as_ref()
+                            .is_none_or(|mentions| mentions.user_ids.is_empty()),
+                    in_reply_to,
+                    thread_root,
                     delivery_ts: Some(u64::from(item.running_since.get()).saturating_add(delay_ms)),
                     body: content.body().to_owned(),
                     formatted,
@@ -296,6 +319,33 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_thread_fallback_is_not_a_reply() {
+        let relation = |fallback: bool| {
+            serde_json::from_value::<RoomMessageEventContent>(json!({
+                "msgtype": "m.text", "body": "later",
+                "m.relates_to": {
+                    "rel_type": "m.thread", "event_id": "$root",
+                    "m.in_reply_to": {"event_id": "$parent"},
+                    "is_falling_back": fallback,
+                },
+            }))
+            .unwrap()
+            .relates_to
+        };
+        let root = OwnedEventId::try_from("$root").unwrap();
+        let parent = OwnedEventId::try_from("$parent").unwrap();
+
+        assert_eq!(
+            replied_to(relation(true).as_ref()),
+            (None, Some(root.clone()))
+        );
+        assert_eq!(
+            replied_to(relation(false).as_ref()),
+            (Some(parent), Some(root))
+        );
+    }
 
     #[test]
     fn attachment_content_keeps_the_wire_shape() {

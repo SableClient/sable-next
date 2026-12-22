@@ -21,7 +21,7 @@
   import { onDestroy, tick, untrack } from 'svelte';
 
   import type { OutgoingMentions } from '#lib/core/client.svelte.js';
-  import type { SendAttachmentOptions } from '#lib/core/media.svelte.js';
+  import type { ScheduledAttachment, SendAttachmentOptions } from '#lib/core/media.svelte.js';
   import type { SendGalleryOptions } from '#lib/core/media.svelte.js';
   import { useCoreClient } from '#lib/core/context.js';
   import type { ConversationSendResult } from '#lib/features/room/conversation/conversation.svelte.js';
@@ -35,8 +35,6 @@
   import { capturesFromCamera, pickFiles, withResolvedMime } from '#lib/platform/files.js';
   import { isAndroid } from '#lib/platform/os.js';
   import { usePersonaStore } from '#lib/personas/personas.svelte.js';
-  import { outgoingPersona } from '#lib/personas/outgoing-persona.js';
-  import { personaSpaces } from './persona-spaces.js';
   import { findRoomByPathId, useRoomList } from '#lib/rooms/room-list.svelte.js';
   import { pendingReport } from '#lib/features/feedback/report-problem.svelte.js';
   import { matrixLinkHost } from '#lib/rooms/matrix-link.js';
@@ -194,7 +192,8 @@
       roomId: string,
       body: string,
       formatted: string | null,
-      dueTs: number
+      dueTs: number,
+      attachments?: readonly ScheduledAttachment[]
     ) => Promise<void>;
     onTyping: (roomId: string, typing: boolean) => Promise<void>;
     onQuickReact?: (
@@ -1133,7 +1132,6 @@
     if (dueTs <= Date.now()) return;
 
     const attachments = staged;
-    const delayIds: string[] = [];
     const target = roomId;
     const targetKey = draftKey();
     const accountId = core.session?.account_id ?? '';
@@ -1143,29 +1141,18 @@
     typing.stop();
 
     try {
-      for (const attachment of attachments) {
-        delayIds.push(
-          await core.media.scheduleAttachment(
-            target,
-            await outgoingFile(attachment),
-            dueTs,
-            attachment.spoiler,
-            outgoingPersona(personas, target, personaSpaces(roomList, target, undefined).order)
-              .persona,
-            attachment.gif
-          )
-        );
-      }
-      if (message.body !== '') {
-        await onSchedule(target, message.body, message.formatted, dueTs);
-      }
+      const files = await Promise.all(
+        attachments.map(async (attachment) => ({
+          file: await outgoingFile(attachment),
+          spoiler: attachment.spoiler,
+          gif: attachment.gif,
+        }))
+      );
+      await onSchedule(target, message.body, message.formatted, dueTs, files);
       editor.clearHistory();
       error = null;
     } catch (cause) {
       console.debug('[sable composer] schedule failed', cause);
-      await Promise.allSettled(
-        delayIds.map((delayId) => core.rpc.messages.cancelScheduled({ delay_id: delayId }))
-      );
       if (cause instanceof ScheduledOriginalKept) {
         if (target !== roomId) return;
         editor.clearHistory();

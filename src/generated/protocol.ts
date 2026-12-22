@@ -1799,6 +1799,9 @@ export type ScheduledMessageView = {
 	formatted: string | null,
 	delay_ms: number,
 	delivery_ts: number | null,
+	in_reply_to: string | null,
+	silent_reply: boolean,
+	thread_root: string | null,
 };
 
 export type SealStateView = "plain" | "sealed" | "locked";

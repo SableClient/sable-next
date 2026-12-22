@@ -191,6 +191,11 @@
               ? () => {
                   onEdit(message.delay_id, message.body, message.formatted, {
                     dueTs: message.delivery_ts,
+                    relation: {
+                      in_reply_to: message.in_reply_to,
+                      silent_reply: message.silent_reply,
+                      thread_root: message.thread_root,
+                    },
                   });
                 }
               : null,

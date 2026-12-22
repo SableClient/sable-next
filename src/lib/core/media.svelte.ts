@@ -24,6 +24,13 @@ export type SendAttachmentOptions = {
   gif?: boolean;
 };
 
+export type ScheduleAttachmentOptions = Pick<
+  SendAttachmentOptions,
+  'inReplyTo' | 'silentReply' | 'threadRoot' | 'persona' | 'spoiler' | 'gif'
+>;
+
+export type ScheduledAttachment = Pick<SendAttachmentOptions, 'spoiler' | 'gif'> & { file: File };
+
 export type SendGalleryOptions = Omit<SendAttachmentOptions, 'spoiler' | 'gif'> & {
   spoilers?: readonly boolean[];
   gifs?: readonly (boolean | undefined)[];
@@ -61,9 +68,7 @@ export function createMedia(transport: () => Transport) {
       roomId: string,
       picked: File,
       dueTs: number,
-      spoiler = false,
-      persona: PerMessageProfileView | null = null,
-      gif?: boolean
+      options: ScheduleAttachmentOptions = {}
     ): Promise<string> {
       const file = withResolvedMime(picked);
       await validateAttachments([file]);
@@ -85,14 +90,17 @@ export function createMedia(transport: () => Transport) {
           ...(measured.info ?? UNMEASURED),
           animated: animatedImage(file.type, bytes),
           gif:
-            gif ??
+            options.gif ??
             (file.type.startsWith('video/')
               ? playsAsGif(bytes, measured.info?.duration_ms ?? null)
               : null),
         },
-        spoiler,
-        persona: $state.snapshot(persona),
+        spoiler: options.spoiler ?? false,
+        persona: $state.snapshot(options.persona ?? null),
         delay_ms: Math.max(0, dueTs - Date.now()),
+        in_reply_to: options.inReplyTo ?? null,
+        silent_reply: options.silentReply ?? false,
+        thread_root: options.threadRoot ?? null,
       });
     },
 

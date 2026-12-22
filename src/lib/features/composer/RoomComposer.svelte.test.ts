@@ -106,8 +106,6 @@ const packs: ImagePackView[] = [
 
 const mediaConfig = vi.fn(() => Promise.resolve({ upload_size: 100 * 1024 * 1024 }));
 
-const scheduleAttachment = vi.fn(() => Promise.resolve('delayed'));
-
 const botCommands: BotCommand[] = [
   {
     sender: '@bot:example.org',
@@ -135,7 +133,6 @@ function core(): CoreClient {
   return {
     subscribeEvents: () => () => {},
     media: {
-      scheduleAttachment,
       fetchMedia: () => Promise.resolve(new Uint8Array()),
     },
     rpc: {
@@ -1969,15 +1966,21 @@ function sendButton(): HTMLButtonElement {
 }
 
 test('an attachment is scheduled in an unencrypted room', async () => {
-  scheduleAttachment.mockClear();
-  setup({ roomId: '!room:example.org', onSchedule: async () => {}, encrypted: false });
+  const schedule = vi.fn(async () => {});
+  setup({ roomId: '!room:example.org', onSchedule: schedule, encrypted: false });
   await pick(new File(['image'], 'later.png', { type: 'image/png' }));
 
   await fireEvent.contextMenu(sendButton());
   await press(screen.getByRole('button', { name: 'In an hour' }));
   await flushed();
 
-  expect(scheduleAttachment).toHaveBeenCalledOnce();
+  expect(schedule).toHaveBeenCalledExactlyOnceWith(
+    '!room:example.org',
+    '',
+    null,
+    expect.any(Number),
+    [expect.objectContaining({ file: expect.objectContaining({ name: 'later.png' }) as unknown })]
+  );
   expect(stagedNames()).toEqual([]);
 });
 
@@ -2013,7 +2016,7 @@ test('an edited scheduled message loads its text and saves through its own time'
   if (!scheduleForm) throw new Error('schedule form not found');
   await fireEvent.submit(scheduleForm);
 
-  expect(schedule).toHaveBeenCalledWith('!room:example.org', 'see you tomorrow', null, dueTs);
+  expect(schedule).toHaveBeenCalledWith('!room:example.org', 'see you tomorrow', null, dueTs, []);
 });
 
 test('a press beside the text focuses the editor, and one on a button does not', async () => {

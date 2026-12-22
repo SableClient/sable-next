@@ -2745,6 +2745,11 @@ pub struct ScheduledMessageView {
     pub delay_ms: u64,
     #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Number>))]
     pub delivery_ts: Option<u64>,
+    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
+    pub in_reply_to: Option<OwnedEventId>,
+    pub silent_reply: bool,
+    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
+    pub thread_root: Option<OwnedEventId>,
 }
 
 #[derive(Debug, Clone, Serialize)]

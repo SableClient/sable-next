@@ -13,7 +13,11 @@ import { embedServiceUrl } from '#lib/config/embed-service.js';
 import { runtimeConfig } from '#lib/config/runtime-config.js';
 import { t } from '#lib/i18n.js';
 import type { CoreClient, OutgoingMentions } from '#lib/core/client.svelte.js';
-import type { SendAttachmentOptions, SendGalleryOptions } from '#lib/core/media.svelte.js';
+import type {
+  ScheduledAttachment,
+  SendAttachmentOptions,
+  SendGalleryOptions,
+} from '#lib/core/media.svelte.js';
 import { editMessage, sendMessage } from '#lib/core/api/messages.svelte.js';
 import type { BotCommandInvocation } from '#lib/features/composer/bot-commands.js';
 import {
@@ -27,6 +31,7 @@ import type { Node as ProseMirrorNode } from 'prosemirror-model';
 import {
   formattedForEditing,
   type ComposerContext,
+  type ScheduledRelation,
   type ScheduledTarget,
 } from '#lib/composer/composer-context.js';
 import { ScheduledOriginalKept } from '#lib/features/composer/send-failure.js';
@@ -565,21 +570,21 @@ export class Conversation {
     targetRoomId: string,
     body: string,
     formatted: string | null,
-    dueTs: number
+    dueTs: number,
+    attachments: readonly ScheduledAttachment[] = []
   ): Promise<void> => {
-    const delayMs = dueTs - Date.now();
-    if (delayMs <= 0) return;
+    if (dueTs <= Date.now()) return;
 
     const replacing = this.context?.kind === 'schedule' ? this.context : null;
-    const outgoing = this.#personaFor(targetRoomId, body, formatted);
-    await this.#core.rpc.messages.schedule({
-      room_id: targetRoomId,
-      body: outgoing.body,
-      formatted: outgoing.formatted,
-      persona: $state.snapshot(outgoing.persona),
-      delay_ms: delayMs,
-      ...this.#replyTarget(),
-    });
+    const reply = this.context?.kind === 'reply' ? this.context : null;
+    const relation = replacing?.scheduled?.relation ?? {
+      in_reply_to: reply?.eventId ?? null,
+      silent_reply: reply?.silentReply ?? false,
+      thread_root: this.#threadRoot,
+    };
+    const book = () =>
+      this.#bookSchedule(targetRoomId, body, formatted, dueTs, attachments, relation);
+    await (reply === null ? book() : this.#sendingFrom(reply, book));
     if (replacing === null) {
       this.scheduledRevision += 1;
       return;
@@ -594,6 +599,47 @@ export class Conversation {
       this.scheduledRevision += 1;
     }
   };
+
+  async #bookSchedule(
+    targetRoomId: string,
+    body: string,
+    formatted: string | null,
+    dueTs: number,
+    attachments: readonly ScheduledAttachment[],
+    relation: ScheduledRelation
+  ): Promise<void> {
+    const delayIds: string[] = [];
+    try {
+      for (const { file, spoiler, gif } of attachments) {
+        delayIds.push(
+          await this.#core.media.scheduleAttachment(targetRoomId, file, dueTs, {
+            spoiler,
+            gif,
+            persona: this.#personaFor(targetRoomId, '', null).persona,
+            inReplyTo: relation.in_reply_to,
+            silentReply: relation.silent_reply,
+            threadRoot: relation.thread_root,
+          })
+        );
+        relation = { ...relation, in_reply_to: null, silent_reply: false };
+      }
+      if (body === '') return;
+      const outgoing = this.#personaFor(targetRoomId, body, formatted);
+      await this.#core.rpc.messages.schedule({
+        room_id: targetRoomId,
+        body: outgoing.body,
+        formatted: outgoing.formatted,
+        persona: $state.snapshot(outgoing.persona),
+        delay_ms: Math.max(0, dueTs - Date.now()),
+        ...relation,
+      });
+    } catch (error) {
+      await Promise.allSettled(
+        delayIds.map((delayId) => this.#core.rpc.messages.cancelScheduled({ delay_id: delayId }))
+      );
+      throw error;
+    }
+  }
 
   readonly editScheduled = (
     id: string,
