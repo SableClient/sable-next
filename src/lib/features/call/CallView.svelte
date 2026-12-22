@@ -326,7 +326,7 @@
         {@const durationLabel = i18n.t('call.duration')}
         <Tooltip label={durationLabel}>
           {#snippet trigger({ props })}
-            <span {...props} class="meta">
+            <span {...props} class="meta" role="timer">
               <TimerIcon aria-hidden="true" weight="bold" />
               <span class="screen-reader-only">{durationLabel}</span>
               {formatClockDuration(Math.max(0, Math.floor((now - startedAt) / 1000)))}
