@@ -2,8 +2,16 @@ package moe.sable.client
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 class UploadKeepAliveTest {
   @Test
@@ -27,5 +35,25 @@ class UploadKeepAliveTest {
     assertTrue(throttle.admit(20))
     throttle.reset()
     assertTrue(throttle.admit(20))
+  }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [24, 34])
+class UploadKeepAliveServiceTest {
+  @Test
+  fun anUploadThatEndsBeforeTheServiceStartsStopsItOnlyOnceItIsInTheForeground() {
+    val app = RuntimeEnvironment.getApplication()
+    UploadKeepAlive.attach(app)
+    UploadKeepAlive.report(1, 100)
+    assertNotNull(shadowOf(app).nextStartedService)
+
+    UploadKeepAlive.report(0, 0)
+    assertNull(shadowOf(app).nextStoppedService)
+
+    val service = Robolectric.buildService(UploadKeepAliveService::class.java).create()
+    assertNotNull(shadowOf(service.get()).lastForegroundNotification)
+    assertTrue(shadowOf(service.get()).isStoppedBySelf)
+    service.destroy()
   }
 }
