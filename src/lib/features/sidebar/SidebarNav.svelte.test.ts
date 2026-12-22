@@ -345,7 +345,7 @@ test('adds an incoming unread DM to the navbar and removes it when read', async 
         sectionView('direct', {
           rooms: [room.room_id],
           unread_rooms: [room.room_id],
-          unread: { unread: 1, notifying: 1, highlight: 0, marked: false, partial: false },
+          unread: { unread: 1, notifying: 1, highlight: 0, marked: false },
         }),
       ],
       { badges: [badgeView(room.room_id, { unread: 1, notifying: 1 })] }
@@ -444,7 +444,7 @@ test('a muted direct chat marked unread by hand still reaches the navbar', async
         sectionView('direct', {
           rooms: [room.room_id],
           unread_rooms: [room.room_id],
-          unread: { unread: 0, notifying: 0, highlight: 0, marked: true, partial: false },
+          unread: { unread: 0, notifying: 0, highlight: 0, marked: true },
         }),
       ],
       { badges: [badgeView(room.room_id, { marked: true })] }
@@ -474,7 +474,7 @@ test('a muted room marked unread by hand still marks its section as unread', asy
       sectionView('unspaced', {
         rooms: [room.room_id],
         unread_rooms: [room.room_id],
-        unread: { unread: 0, notifying: 0, highlight: 0, marked: true, partial: false },
+        unread: { unread: 0, notifying: 0, highlight: 0, marked: true },
       }),
     ])
   );
@@ -505,7 +505,7 @@ test('a section totals its notifying rooms in green', async () => {
       sectionView('unspaced', {
         rooms: [room.room_id],
         unread_rooms: [room.room_id],
-        unread: { unread: 4, notifying: 4, highlight: 0, marked: false, partial: false },
+        unread: { unread: 4, notifying: 4, highlight: 0, marked: false },
       }),
     ])
   );

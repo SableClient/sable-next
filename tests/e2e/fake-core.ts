@@ -173,7 +173,6 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
         notifying: Math.max(raw.notifying, raw.highlight),
         highlight: raw.highlight,
         marked: raw.marked_unread,
-        partial: false,
       },
     });
     const room: RoomListItemView = summary({
@@ -725,9 +724,8 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
             notifying: total.notifying + entry.counts.notifying,
             highlight: total.highlight + entry.counts.highlight,
             marked: total.marked || entry.counts.marked,
-            partial: total.partial || entry.counts.partial,
           }),
-          { unread: 0, notifying: 0, highlight: 0, marked: false, partial: false }
+          { unread: 0, notifying: 0, highlight: 0, marked: false }
         ),
         unread_rooms: members
           .filter((entry) => entry.counts.unread > 0 || entry.counts.highlight > 0)

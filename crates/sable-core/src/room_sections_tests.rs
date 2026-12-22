@@ -78,7 +78,6 @@ fn unread(mut row: Row, unread: u32, highlight: u32) -> Row {
         notifying: unread,
         highlight,
         marked: false,
-        partial: false,
     };
     row
 }
@@ -530,7 +529,6 @@ fn counts(unread: u32, notifying: u32, highlight: u32, marked: bool) -> RoomUnre
         notifying,
         highlight,
         marked,
-        partial: false,
     }
 }
 

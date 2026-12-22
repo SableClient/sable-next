@@ -3,7 +3,7 @@ import type { RoomUnreadView } from '#src/generated/protocol';
 export type UnreadBadgeMode = 'dot' | 'count';
 
 export type UnreadBadgeCounts = Pick<RoomUnreadView, 'unread' | 'highlight'> &
-  Partial<Pick<RoomUnreadView, 'marked' | 'notifying' | 'partial'>>;
+  Partial<Pick<RoomUnreadView, 'marked' | 'notifying'>>;
 
 export interface UnreadBadgeSettings {
   showUnreadCounts: boolean;
@@ -15,7 +15,6 @@ export interface UnreadBadgeView {
   mode: UnreadBadgeMode;
   count: number;
   highlight: boolean;
-  partial?: boolean;
 }
 
 export function resolveUnreadBadge(
@@ -42,7 +41,6 @@ export function resolveUnreadBadge(
     mode: 'count',
     count: notified && !mention ? (counts.notifying ?? count) : count,
     highlight,
-    partial: counts.partial,
   };
 }
 
@@ -54,8 +52,8 @@ export function hideQuietDot(
   return badge.mode === 'dot' && !badge.highlight && badge.count > 0 ? null : badge;
 }
 
-export function formatUnreadCount(count: number, showEasterEggs = false, partial = false): string {
-  if (count <= 999) return partial ? `${count}+` : String(count);
+export function formatUnreadCount(count: number, showEasterEggs = false): string {
+  if (count <= 999) return String(count);
   if (count === 1000) return '1k';
 
   return showEasterEggs ? ':3' : '1k+';

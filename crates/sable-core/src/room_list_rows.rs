@@ -10,7 +10,7 @@ use matrix_sdk_ui::room_list_service::RoomListItem;
 
 use crate::api::rooms::RoomKind;
 use crate::nicknames::Nicknames;
-use crate::protocol::{RoomListItemView, RoomUnreadView, SpaceChildEdge, VectorDiff};
+use crate::protocol::{RoomListItemView, SpaceChildEdge, VectorDiff};
 use crate::push_rules::room_settings;
 use crate::space_parents::ParentSpaceLinks;
 use crate::view::{RoomInfo, apply_diff, room_counts, room_list_item};
@@ -140,16 +140,13 @@ impl RoomListRows {
                 continue;
             }
             row.notification = notification;
-            row.counts = RoomUnreadView {
-                partial: row.counts.partial,
-                ..room_counts(
-                    notification,
-                    row.unread,
-                    row.notifying,
-                    row.highlight,
-                    row.marked_unread,
-                )
-            };
+            row.counts = room_counts(
+                notification,
+                row.unread,
+                row.notifying,
+                row.highlight,
+                row.marked_unread,
+            );
             diffs.push(VectorDiff::Set {
                 index,
                 value: row.clone(),
