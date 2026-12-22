@@ -764,7 +764,13 @@ impl SignedIn {
         clippy::indexing_slicing,
         reason = "serde_json::Value indexing returns Null for missing fields"
     )]
-    async fn announce_call(&self, room: &Room, membership_event_id: &EventId, own: &CallMember) {
+    async fn announce_call(
+        &self,
+        room: &Room,
+        membership_event_id: &EventId,
+        own: &CallMember,
+        intent: Option<crate::protocol::CallIntent>,
+    ) {
         if room.room_type() == Some(RoomType::Call) {
             return;
         }
@@ -807,7 +813,8 @@ impl SignedIn {
             })
             .is_ok()
         {
-            let content = invites::content(slot, direct, &users, membership_event_id.as_str());
+            let content =
+                invites::content(slot, direct, &users, membership_event_id.as_str(), intent);
             let mut current = invites::Invitations::default();
             current.slots.insert(slot.to_owned(), true);
             for event in invite_service::cached_state(room, "org.matrix.msc3401.call.member").await
@@ -848,7 +855,7 @@ impl SignedIn {
             } else {
                 Vec::new()
             };
-            if let Some(raw) = notify::announcement(membership_event_id, kind, &targets)
+            if let Some(raw) = notify::announcement(membership_event_id, kind, &targets, intent)
                 && let Err(error) = room.send_raw(notify::NOTIFICATION_EVENT_TYPE, raw).await
             {
                 tracing::warn!(?error, "could not announce the legacy call");

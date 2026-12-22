@@ -873,11 +873,11 @@
     );
   }
 
-  function startCall(): void {
+  function startCall(camera: boolean): void {
     call.clearFailure();
     void call.join(
       resolvedRoomId,
-      { microphone: !preferences.callMicrophoneMuted, camera: false },
+      { microphone: !preferences.callMicrophoneMuted, camera },
       callSupport.fallbackUrl
     );
   }

@@ -554,7 +554,10 @@ async fn confirm_join(
     provision: &sfu::Provisioned,
     membership_event: &ruma::OwnedEventId,
 ) -> Option<(String, Vec<CallBackendView>)> {
-    let own = state.lock().own.clone();
+    let (own, intent) = {
+        let state = state.lock();
+        (state.own.clone(), state.intent)
+    };
     let publisher_id = publisher_backend_id(&room.room_id().to_owned(), &own);
     state.lock().backends.insert(
         publisher_id.clone(),
@@ -579,7 +582,8 @@ async fn confirm_join(
         )
     };
     if !was_running {
-        core.announce_call(room, membership_event, &own).await;
+        core.announce_call(room, membership_event, &own, intent)
+            .await;
     }
     Some((publisher_id, backends))
 }

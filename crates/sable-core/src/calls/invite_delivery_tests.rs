@@ -14,7 +14,12 @@ use wiremock::{
 };
 
 use super::{CallMember, membership::RtcWire};
-use crate::{Core, protocol::CallMode, session::Session, store::MemorySessionStore};
+use crate::{
+    Core,
+    protocol::{CallIntent, CallMode},
+    session::Session,
+    store::MemorySessionStore,
+};
 
 async fn setup(
     wire: RtcWire,
@@ -161,7 +166,7 @@ async fn invite_sent(room: &Room, own: &CallMember, wire: RtcWire) {
             "type":super::notify::NOTIFICATION_EVENT_TYPE, "event_id":"$own-invite",
             "sender":own.user_id, "origin_server_ts":crate::now_ms(),
             "msc4354_sticky":{"duration_ms":300_000},
-            "content":super::invites::content(wire.slot(), false, &[], "$own-member")
+            "content":super::invites::content(wire.slot(), false, &[], "$own-member", None)
         }),
     )
     .await;
@@ -186,7 +191,12 @@ async fn draft_invitations_are_sent_sticky_in_both_wire_formats() {
             let (server, core, room, own) = setup(wire, true, direct).await;
             let session = core.signed_in().unwrap();
             session
-                .announce_call(&room, event_id!("$membership"), &own)
+                .announce_call(
+                    &room,
+                    event_id!("$membership"),
+                    &own,
+                    Some(CallIntent::Audio),
+                )
                 .await;
             let requests = sends(&server).await;
             assert_eq!(requests.len(), 1);
@@ -195,6 +205,7 @@ async fn draft_invitations_are_sent_sticky_in_both_wire_formats() {
             let content: Value = serde_json::from_slice(&request.body).unwrap();
             assert_eq!(content["slot_id"], wire.slot());
             assert_eq!(content["lifetime"], 90_000);
+            assert_eq!(content["m.call.intent"], "audio");
             assert!(content["sender_ts"].as_u64().is_some());
             assert_eq!(
                 content["m.mentions"],
@@ -227,7 +238,12 @@ async fn compatibility_calls_announce_without_sticky_support() {
     let session = core.signed_in().unwrap();
     own.mode = CallMode::Compatibility;
     session
-        .announce_call(&room, event_id!("$membership"), &own)
+        .announce_call(
+            &room,
+            event_id!("$membership"),
+            &own,
+            Some(CallIntent::Audio),
+        )
         .await;
     let requests = sends(&server).await;
     assert_eq!(requests.len(), 1);
@@ -268,7 +284,12 @@ async fn a_new_call_invites_peers_who_left_through_legacy_membership() {
         })
         .await;
     session
-        .announce_call(&room, event_id!("$membership"), &own)
+        .announce_call(
+            &room,
+            event_id!("$membership"),
+            &own,
+            Some(CallIntent::Audio),
+        )
         .await;
     assert_eq!(sends(&server).await.len(), 1);
 }
@@ -294,7 +315,12 @@ async fn room_invitations_need_permission_to_notify_the_room() {
         })
         .await;
     session
-        .announce_call(&room, event_id!("$membership"), &own)
+        .announce_call(
+            &room,
+            event_id!("$membership"),
+            &own,
+            Some(CallIntent::Audio),
+        )
         .await;
     assert!(sends(&server).await.is_empty());
 }
@@ -304,7 +330,12 @@ async fn joining_a_voice_room_does_not_notify_the_room() {
     let (server, core, room, own) = setup_room(RtcWire::Stable, true, false, true).await;
     let session = core.signed_in().unwrap();
     session
-        .announce_call(&room, event_id!("$membership"), &own)
+        .announce_call(
+            &room,
+            event_id!("$membership"),
+            &own,
+            Some(CallIntent::Audio),
+        )
         .await;
     assert!(sends(&server).await.is_empty());
 }
@@ -315,7 +346,12 @@ async fn draft_calls_do_not_send_non_sticky_invitations() {
         let (server, core, room, own) = setup(wire, false, false).await;
         let session = core.signed_in().unwrap();
         session
-            .announce_call(&room, event_id!("$membership"), &own)
+            .announce_call(
+                &room,
+                event_id!("$membership"),
+                &own,
+                Some(CallIntent::Audio),
+            )
             .await;
         assert!(sends(&server).await.is_empty());
     }
@@ -332,6 +368,7 @@ async fn a_current_invitation_is_not_sent_again_to_the_same_recipients() {
             true,
             &["@peer:example.org".to_owned()],
             "$previous-member",
+            None,
         );
         let event = json!({
             "type":event_type, "event_id":"$previous", "sender":own.user_id,
@@ -340,7 +377,12 @@ async fn a_current_invitation_is_not_sent_again_to_the_same_recipients() {
         });
         sticky_update(&room, event).await;
         session
-            .announce_call(&room, event_id!("$membership"), &own)
+            .announce_call(
+                &room,
+                event_id!("$membership"),
+                &own,
+                Some(CallIntent::Audio),
+            )
             .await;
         assert!(sends(&server).await.is_empty());
         sticky_update(
@@ -353,7 +395,12 @@ async fn a_current_invitation_is_not_sent_again_to_the_same_recipients() {
         )
         .await;
         session
-            .announce_call(&room, event_id!("$membership"), &own)
+            .announce_call(
+                &room,
+                event_id!("$membership"),
+                &own,
+                Some(CallIntent::Audio),
+            )
             .await;
         assert_eq!(sends(&server).await.len(), 1);
     }
@@ -418,7 +465,7 @@ async fn withdrawal_preserves_the_current_invitation_sticky_duration() {
     for wire in [RtcWire::Stable, RtcWire::Deployed] {
         let (server, core, room, own) = setup(wire, true, false).await;
         let session = core.signed_in().unwrap();
-        let content = super::invites::content(wire.slot(), false, &[], "$previous-member");
+        let content = super::invites::content(wire.slot(), false, &[], "$previous-member", None);
         sticky_update(
             &room,
             json!({

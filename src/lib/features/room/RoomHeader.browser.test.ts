@@ -80,8 +80,14 @@ test('the phone header offers a call beside the thread actions and keeps the tit
     ),
   });
 
-  await screen.getByRole('button', { name: 'Start call', exact: true }).click();
-  expect(onCall).toHaveBeenCalledOnce();
+  for (const [name, camera] of [
+    ['Voice call', false],
+    ['Video call', true],
+  ] as const) {
+    await screen.getByRole('button', { name: 'Start call', exact: true }).click();
+    await page.getByRole('menuitem', { name }).click();
+    expect(onCall).toHaveBeenLastCalledWith(camera);
+  }
   await expect
     .element(screen.getByRole('button', { name: 'Threads, 2 unread threads' }))
     .toBeVisible();

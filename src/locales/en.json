@@ -4317,6 +4317,8 @@
     "muteParticipant": "Mute {{name}}",
     "unmuteParticipant": "Unmute {{name}}",
     "start": "Start call",
+    "voice": "Voice call",
+    "video": "Video call",
     "join": "Join call",
     "leave": "Leave call",
     "reportProblem": "Report a problem",

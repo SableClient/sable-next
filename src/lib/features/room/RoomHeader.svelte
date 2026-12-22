@@ -7,12 +7,15 @@
   import LockSimpleIcon from 'phosphor-svelte/lib/LockSimpleIcon';
   import LockSimpleOpenIcon from 'phosphor-svelte/lib/LockSimpleOpenIcon';
   import PhoneIcon from 'phosphor-svelte/lib/PhoneIcon';
+  import VideoCameraIcon from 'phosphor-svelte/lib/VideoCameraIcon';
   import SpeakerHighIcon from 'phosphor-svelte/lib/SpeakerHighIcon';
   import UserCircleIcon from 'phosphor-svelte/lib/UserCircleIcon';
   import type { MemberView, PresenceView } from '#src/generated/protocol';
 
   import Avatar from '#lib/ui/primitives/Avatar.svelte';
   import PanelHeader from '#lib/ui/primitives/PanelHeader.svelte';
+  import ActionMenu from '#lib/ui/primitives/ActionMenu.svelte';
+  import ActionMenuItem from '#lib/ui/primitives/ActionMenuItem.svelte';
   import PanelHeaderButton from '#lib/ui/primitives/PanelHeaderButton.svelte';
   import PresenceDot from '#lib/ui/primitives/PresenceDot.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
@@ -39,7 +42,7 @@
     membersOpen?: boolean;
     joinRequests?: boolean;
     searchOpen?: boolean;
-    onCall?: (() => void) | null;
+    onCall?: ((camera: boolean) => void) | null;
     onToggleChat?: (() => void) | null;
     chatOpen?: boolean;
     chatBeside?: boolean;
@@ -201,13 +204,35 @@
       </PanelHeaderButton>
     {/if}
     {#if onCall}
-      <PanelHeaderButton
-        class="call-button"
-        label={inVoice.length > 0 ? i18n.t('call.join') : i18n.t('call.start')}
-        onclick={onCall}
-      >
-        <PhoneIcon />
-      </PanelHeaderButton>
+      {#if inVoice.length > 0}
+        <PanelHeaderButton
+          class="call-button"
+          label={i18n.t('call.join')}
+          onclick={() => onCall(false)}
+        >
+          <PhoneIcon />
+        </PanelHeaderButton>
+      {:else}
+        <ActionMenu label={i18n.t('call.start')}>
+          {#snippet trigger({ props })}
+            <PanelHeaderButton
+              {...props}
+              class="call-button selection-open"
+              label={i18n.t('call.start')}
+            >
+              <PhoneIcon />
+            </PanelHeaderButton>
+          {/snippet}
+          <ActionMenuItem onSelect={() => onCall(false)}>
+            <PhoneIcon aria-hidden="true" />
+            {i18n.t('call.voice')}
+          </ActionMenuItem>
+          <ActionMenuItem onSelect={() => onCall(true)}>
+            <VideoCameraIcon aria-hidden="true" />
+            {i18n.t('call.video')}
+          </ActionMenuItem>
+        </ActionMenu>
+      {/if}
     {/if}
     {#if preferences.developerTools && preferences.hiddenEventsHeaderToggle}
       <PanelHeaderButton

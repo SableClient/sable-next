@@ -18,6 +18,7 @@
   import ScrollIcon from 'phosphor-svelte/lib/ScrollIcon';
   import UserCircleIcon from 'phosphor-svelte/lib/UserCircleIcon';
   import UserPlusIcon from 'phosphor-svelte/lib/UserPlusIcon';
+  import VideoCameraIcon from 'phosphor-svelte/lib/VideoCameraIcon';
   import XIcon from 'phosphor-svelte/lib/XIcon';
   import type { RoomListItemView } from '#src/generated/protocol';
 
@@ -45,7 +46,7 @@
     onAttachments?: () => void;
     onThreads?: () => void;
     threadsUnread?: number;
-    onCall?: () => void;
+    onCall?: (camera: boolean) => void;
     onNotifications?: () => void;
     onPins?: () => void;
     pinsUnread?: number;
@@ -133,10 +134,17 @@
       {i18n.t('room.menuInvite')}
     </ActionMenuItem>
     {#if onCall}
-      <ActionMenuItem onSelect={onCall}>
+      {@const running = (room?.call_participants.length ?? 0) > 0}
+      <ActionMenuItem onSelect={() => onCall(false)}>
         <PhoneIcon />
-        {i18n.t((room?.call_participants.length ?? 0) > 0 ? 'call.join' : 'call.start')}
+        {i18n.t(running ? 'call.join' : 'call.voice')}
       </ActionMenuItem>
+      {#if !running}
+        <ActionMenuItem onSelect={() => onCall(true)}>
+          <VideoCameraIcon />
+          {i18n.t('call.video')}
+        </ActionMenuItem>
+      {/if}
     {/if}
     {#if compact}
       <ActionMenuSeparator />

@@ -55,6 +55,14 @@ async function enterCall(page: Page, via: RegExp | string): Promise<void> {
   });
 }
 
+async function startVoiceCall(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Start call', exact: true }).click({ timeout: 30_000 });
+  await page.getByRole('menuitem', { name: 'Voice call' }).click();
+  await expect(page.getByRole('button', { name: /^Hang up/ }).first()).toBeVisible({
+    timeout: 30_000,
+  });
+}
+
 async function leaveCall(page: Page): Promise<void> {
   await page
     .getByRole('button', { name: /^Hang up/ })
@@ -161,7 +169,7 @@ for (const encrypted of [false, true]) {
         await openRoom(alicePage, roomId);
         await openRoom(bobPage, roomId);
 
-        await enterCall(alicePage, /^Start call$/);
+        await startVoiceCall(alicePage);
         await enterCall(bobPage, 'Accept');
         await expectRemoteAudio(alicePage, 0);
         await expectRemoteAudio(bobPage, 0);
@@ -182,7 +190,7 @@ for (const encrypted of [false, true]) {
 
         await leaveCall(alicePage);
         await leaveCall(bobPage);
-        await enterCall(alicePage, /^Start call$/);
+        await startVoiceCall(alicePage);
         await enterCall(bobPage, 'Accept');
         await expectRemoteAudio(alicePage, 0);
         await expectRemoteAudio(bobPage, 0);

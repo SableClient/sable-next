@@ -5,6 +5,8 @@ pub(crate) use matrix_sdk::ruma::events::rtc::notification::RtcNotificationEvent
 use matrix_sdk::ruma::events::{Mentions, relation::Reference};
 use matrix_sdk::ruma::{EventId, MilliSecondsSinceUnixEpoch, OwnedUserId};
 
+use crate::protocol::CallIntent;
+
 pub(crate) const NOTIFICATION_EVENT_TYPE: &str = "org.matrix.msc4075.rtc.notification";
 pub(crate) const DECLINE_EVENT_TYPE: &str = "org.matrix.msc4310.rtc.decline";
 pub(crate) const NOTIFICATION_LIFETIME_MS: u64 = 30_000;
@@ -20,6 +22,7 @@ pub(crate) fn notification_content(
     membership_event_id: &EventId,
     kind: NotificationKind,
     ring: &[OwnedUserId],
+    intent: Option<CallIntent>,
 ) -> RtcNotificationEventContent {
     let mut content = RtcNotificationEventContent::new(
         MilliSecondsSinceUnixEpoch::now(),
@@ -32,6 +35,7 @@ pub(crate) fn notification_content(
     let mut mentions = Mentions::with_room_mention();
     mentions.user_ids = ring.iter().cloned().collect();
     content.mentions = Some(mentions);
+    content.call_intent = intent.map(Into::into);
     content.relates_to = Some(Reference::new(membership_event_id.to_owned()));
     content
 }
@@ -40,8 +44,9 @@ pub(crate) fn announcement(
     membership_event_id: &EventId,
     kind: NotificationKind,
     ring: &[OwnedUserId],
+    intent: Option<CallIntent>,
 ) -> Option<ruma::serde::Raw<ruma::events::AnyMessageLikeEventContent>> {
-    let content = notification_content(membership_event_id, kind, ring);
+    let content = notification_content(membership_event_id, kind, ring, intent);
     ruma::serde::Raw::new(&AnnouncementOut {
         content,
         text: [TextOut {
@@ -166,10 +171,12 @@ mod tests {
             event_id!("$membership"),
             super::NotificationKind::Ring,
             &[user_id!("@bob:example.org").to_owned()],
+            Some(crate::protocol::CallIntent::Audio),
         )
         .unwrap();
         let content: serde_json::Value = raw.deserialize_as_unchecked().unwrap();
         assert_eq!(content["notification_type"], "ring");
+        assert_eq!(content["m.call.intent"], "audio");
         assert_eq!(
             content["m.mentions"]["user_ids"],
             json!(["@bob:example.org"])

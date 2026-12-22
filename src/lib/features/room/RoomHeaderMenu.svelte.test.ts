@@ -20,7 +20,8 @@ import RoomHeaderMenu from './RoomHeaderMenu.svelte';
 function renderMenu(
   onClose?: () => void,
   onReport = vi.fn(),
-  room = null as RoomListItemView | null
+  room = null as RoomListItemView | null,
+  onCall?: (camera: boolean) => void
 ) {
   render(RoomHeaderMenu, {
     room,
@@ -34,6 +35,7 @@ function renderMenu(
     onReport,
     onLeave: vi.fn(),
     onClose,
+    onCall,
   });
 }
 
@@ -67,4 +69,35 @@ test('the room menu offers to report the room', async () => {
   await user.click(await screen.findByRole('menuitem', { name: 'Report room' }));
 
   expect(onReport).toHaveBeenCalledOnce();
+});
+
+test.each([
+  ['Voice call', false],
+  ['Video call', true],
+] as const)('the room menu starts a %s', async (name, camera) => {
+  const user = userEvent.setup();
+  const onCall = vi.fn();
+  renderMenu(undefined, undefined, roomView(), onCall);
+
+  await user.click(screen.getByRole('button', { name: 'More options' }));
+  await user.click(await screen.findByRole('menuitem', { name }));
+
+  expect(onCall).toHaveBeenCalledExactlyOnceWith(camera);
+});
+
+test('the room menu joins a running call without asking for its kind', async () => {
+  const user = userEvent.setup();
+  const onCall = vi.fn();
+  renderMenu(
+    undefined,
+    undefined,
+    { ...roomView(), call_participants: ['@bob:example.org'] },
+    onCall
+  );
+
+  await user.click(screen.getByRole('button', { name: 'More options' }));
+  expect(screen.queryByRole('menuitem', { name: 'Video call' })).not.toBeInTheDocument();
+  await user.click(await screen.findByRole('menuitem', { name: 'Join call' }));
+
+  expect(onCall).toHaveBeenCalledExactlyOnceWith(false);
 });

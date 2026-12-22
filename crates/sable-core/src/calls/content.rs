@@ -13,6 +13,15 @@ use serde::Serialize;
 use super::membership::{self, CallMember};
 use crate::protocol::{CallIntent, CallMode};
 
+impl From<CallIntent> for RumaCallIntent {
+    fn from(intent: CallIntent) -> Self {
+        match intent {
+            CallIntent::Audio => Self::Audio,
+            CallIntent::Video => Self::Video,
+        }
+    }
+}
+
 pub(super) fn content(
     room_id: &OwnedRoomId,
     own: &CallMember,
@@ -117,10 +126,7 @@ pub(super) fn content_at(
         })
     } else {
         let mut application = CallApplicationContent::new(String::new(), CallScope::Room);
-        application.call_intent = intent.map(|intent| match intent {
-            CallIntent::Audio => RumaCallIntent::Audio,
-            CallIntent::Video => RumaCallIntent::Video,
-        });
+        application.call_intent = intent.map(Into::into);
         let mut focus_active = ActiveLivekitFocus::new();
         focus_active.focus_selection = FocusSelection::from("multi_sfu");
         MembershipContent::Legacy(LegacyOut {
