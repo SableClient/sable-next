@@ -17,26 +17,25 @@ rust-version = "1.97.1"
 publish = false
 
 [workspace.dependencies]
-matrix-sdk-common = { version = "0.21.0", git = "https://git.sable.moe/SableClient/matrix-rust-sdk", rev = "f3176ae4ad205fb334f44ec37ec556ae84b2c4e3" }
-matrix-sdk = { version = "0.21.0", git = "https://git.sable.moe/SableClient/matrix-rust-sdk", rev = "f3176ae4ad205fb334f44ec37ec556ae84b2c4e3", default-features = false, features = [
+matrix-sdk-common = { version = "0.21.0", git = "https://git.sable.moe/SableClient/matrix-rust-sdk", rev = "71bdc13538b20da6617c21931d17d4a8a3648bef" }
+matrix-sdk = { version = "0.21.0", git = "https://git.sable.moe/SableClient/matrix-rust-sdk", rev = "71bdc13538b20da6617c21931d17d4a8a3648bef", default-features = false, features = [
   "e2e-encryption",
   "unstable-msc4274",
   "unstable-msc4354",
-  "unstable-msc4560",
   "unstable-msc4563",
   "experimental-send-custom-to-device",
   "federation-api",
 ] }
-matrix-sdk-ui = { version = "0.21.0", git = "https://git.sable.moe/SableClient/matrix-rust-sdk", rev = "f3176ae4ad205fb334f44ec37ec556ae84b2c4e3", features = [
+matrix-sdk-ui = { version = "0.21.0", git = "https://git.sable.moe/SableClient/matrix-rust-sdk", rev = "71bdc13538b20da6617c21931d17d4a8a3648bef", features = [
   "unstable-msc4274",
   "unstable-msc4354",
 ] }
-matrix-sdk-base = { version = "0.21.0", git = "https://git.sable.moe/SableClient/matrix-rust-sdk", rev = "f3176ae4ad205fb334f44ec37ec556ae84b2c4e3", default-features = false, features = [
+matrix-sdk-base = { version = "0.21.0", git = "https://git.sable.moe/SableClient/matrix-rust-sdk", rev = "71bdc13538b20da6617c21931d17d4a8a3648bef", default-features = false, features = [
   "e2e-encryption",
 ] }
-matrix-sdk-indexeddb = { version = "0.21.0", git = "https://git.sable.moe/SableClient/matrix-rust-sdk", rev = "f3176ae4ad205fb334f44ec37ec556ae84b2c4e3", default-features = false }
-matrix-sdk-test = { version = "0.21.0", git = "https://git.sable.moe/SableClient/matrix-rust-sdk", rev = "f3176ae4ad205fb334f44ec37ec556ae84b2c4e3" }
-matrix-sdk-test-utils = { version = "0.21.0", git = "https://git.sable.moe/SableClient/matrix-rust-sdk", rev = "f3176ae4ad205fb334f44ec37ec556ae84b2c4e3" }
+matrix-sdk-indexeddb = { version = "0.21.0", git = "https://git.sable.moe/SableClient/matrix-rust-sdk", rev = "71bdc13538b20da6617c21931d17d4a8a3648bef", default-features = false }
+matrix-sdk-test = { version = "0.21.0", git = "https://git.sable.moe/SableClient/matrix-rust-sdk", rev = "71bdc13538b20da6617c21931d17d4a8a3648bef" }
+matrix-sdk-test-utils = { version = "0.21.0", git = "https://git.sable.moe/SableClient/matrix-rust-sdk", rev = "71bdc13538b20da6617c21931d17d4a8a3648bef" }
 ruma-html = { version = "0.10", git = "https://github.com/ruma/ruma", rev = "6a7c905090556524c34a13302d491398aca0790f" }
 ruma-common = { version = "0.21", git = "https://github.com/ruma/ruma", rev = "6a7c905090556524c34a13302d491398aca0790f", default-features = false }
 ruma = { version = "0.18", git = "https://github.com/ruma/ruma", rev = "6a7c905090556524c34a13302d491398aca0790f", features = [
@@ -48,6 +47,7 @@ ruma = { version = "0.18", git = "https://github.com/ruma/ruma", rev = "6a7c9050
   "unstable-msc4480",
   "unstable-msc4466",
   "unstable-msc4532",
+  "unstable-msc4560",
 ] }
 sable-link-preview = { version = "0.1.0", git = "https://git.sable.moe/SableClient/link-preview.git", rev = "28f1ba72b1e3e3ec8a3238e98cdbe823e33109aa" }
 serde = { version = "1", features = ["derive"] }

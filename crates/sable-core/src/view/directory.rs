@@ -1,9 +1,9 @@
+use matrix_sdk::RoomState;
 use matrix_sdk::room_preview::RoomPreview;
 use matrix_sdk::ruma::OwnedRoomId;
 use matrix_sdk::ruma::directory::PublicRoomsChunk;
 use matrix_sdk::ruma::events::AnyStrippedStateEvent;
 use matrix_sdk::ruma::room::{JoinRuleKind, JoinRuleSummary, RoomSummary};
-use matrix_sdk::{RoomState, RoomStrippedStateVia};
 
 use crate::api::rooms::RoomKind;
 use crate::protocol::{PublicRoomView, RoomJoinRuleView, RoomPreviewViaView, RoomPreviewView};
@@ -85,7 +85,7 @@ pub fn room_preview_from_summary(
 #[must_use]
 pub fn room_preview_from_stripped_state(
     room_id: OwnedRoomId,
-    via: RoomStrippedStateVia,
+    via: RoomPreviewViaView,
     num_joined_members: Option<u32>,
     state_events: Vec<AnyStrippedStateEvent>,
     membership: Option<RoomState>,
@@ -102,10 +102,7 @@ pub fn room_preview_from_stripped_state(
         num_joined_members,
         join_rule: RoomJoinRuleView::Unknown,
         state: membership.map(Into::into),
-        via: match via {
-            RoomStrippedStateVia::Client => RoomPreviewViaView::Client,
-            RoomStrippedStateVia::Remote(server) => RoomPreviewViaView::Remote { server },
-        },
+        via,
         encrypted: (!state_events.is_empty()).then_some(false),
         room_version: None,
     };
@@ -173,7 +170,9 @@ mod tests {
     fn builds_a_preview_from_stripped_state() {
         let preview = room_preview_from_stripped_state(
             matrix_sdk::ruma::owned_room_id!("!room:example.org"),
-            RoomStrippedStateVia::Remote(matrix_sdk::ruma::owned_server_name!("other.example")),
+            RoomPreviewViaView::Remote {
+                server: matrix_sdk::ruma::owned_server_name!("other.example"),
+            },
             Some(7),
             vec![
                 stripped("m.room.name", r#"{"name":"Lounge"}"#),
@@ -197,7 +196,7 @@ mod tests {
         assert_eq!(preview.topic_preview.as_deref(), Some("Chat"));
         let hostile = room_preview_from_stripped_state(
             matrix_sdk::ruma::owned_room_id!("!room:example.org"),
-            RoomStrippedStateVia::Client,
+            RoomPreviewViaView::Client,
             None,
             vec![stripped(
                 "m.room.topic",
@@ -222,7 +221,7 @@ mod tests {
     fn a_preview_with_no_state_is_unknown_rather_than_empty() {
         let preview = room_preview_from_stripped_state(
             matrix_sdk::ruma::owned_room_id!("!room:example.org"),
-            RoomStrippedStateVia::Client,
+            RoomPreviewViaView::Client,
             None,
             Vec::new(),
             None,
