@@ -15,7 +15,7 @@ use crate::notifications::badge::PushBadgeRoom;
 use crate::protocol::{
     BadgeModeView, NotificationModeView, RoomBadgeView, RoomListItemView, RoomListOptionsView,
     RoomSectionView, RoomSectionsUpdate, RoomSortView, RoomSpacesView, RoomStateView, RoomTag,
-    RoomUnreadView, SpaceTreeNodeView,
+    RoomUnreadView, SpaceChildEdge, SpaceTreeNodeView,
 };
 
 pub(crate) const HOME: &str = "home";
@@ -454,7 +454,7 @@ impl<'a> Lists<'a> {
 
     fn space(&self, space: &'a Row) -> RoomSectionView {
         let key = space.room_id.as_str();
-        let mut tree = SpaceTree::new(self.rows, self.options.subspace_depth).build(space);
+        let mut tree = SpaceTree::new(&self.by_id, self.options.subspace_depth).build(space);
         let sort = self
             .options
             .space_sorts
@@ -619,24 +619,26 @@ fn tree_rooms<'n>(nodes: &'n [SpaceTreeNodeView], visit: &mut impl FnMut(&'n Own
     }
 }
 
-struct SpaceTree<'a> {
-    by_id: HashMap<&'a str, &'a Row>,
+struct SpaceTree<'a, 't> {
+    by_id: &'t HashMap<&'a str, &'a Row>,
     limit: u32,
     holding: HashMap<&'a str, bool>,
 }
 
-impl<'a> SpaceTree<'a> {
-    fn new(rows: &'a [Row], limit: u32) -> Self {
-        let by_id = rows
-            .iter()
-            .filter(|row| joined(row) && !(is_space(row) && row.is_tombstoned))
-            .map(|row| (row.room_id.as_str(), row))
-            .collect();
+impl<'a, 't> SpaceTree<'a, 't> {
+    fn new(by_id: &'t HashMap<&'a str, &'a Row>, limit: u32) -> Self {
         Self {
             by_id,
             limit,
             holding: HashMap::new(),
         }
+    }
+
+    fn child(&self, edge: &SpaceChildEdge) -> Option<&'a Row> {
+        self.by_id
+            .get(edge.room_id.as_str())
+            .copied()
+            .filter(|row| joined(row) && !(is_space(row) && row.is_tombstoned))
     }
 
     fn build(mut self, root: &'a Row) -> Vec<SpaceTreeNodeView> {
@@ -653,7 +655,7 @@ impl<'a> SpaceTree<'a> {
         }
         let mut holds = false;
         for edge in &space.space_children {
-            let Some(child) = self.by_id.get(edge.room_id.as_str()).copied() else {
+            let Some(child) = self.child(edge) else {
                 continue;
             };
             if !is_space(child) || self.holds_room(child, seen) {
@@ -676,7 +678,7 @@ impl<'a> SpaceTree<'a> {
         let mut nodes = Vec::new();
 
         for edge in &space.space_children {
-            let Some(room) = self.by_id.get(edge.room_id.as_str()) else {
+            let Some(room) = self.child(edge) else {
                 continue;
             };
             if is_space(room) {
@@ -690,7 +692,7 @@ impl<'a> SpaceTree<'a> {
         }
 
         for edge in &space.space_children {
-            let Some(child) = self.by_id.get(edge.room_id.as_str()).copied() else {
+            let Some(child) = self.child(edge) else {
                 continue;
             };
             let id = child.room_id.as_str();
