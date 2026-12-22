@@ -1,7 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { matrixLinkPath } from '#lib/rooms/permalink.js';
-  import { mount, unmount, untrack, type Component } from 'svelte';
+  import { getAllContexts, mount, unmount, untrack, type Component } from 'svelte';
   import { on } from 'svelte/events';
   import ChatCircleIcon from 'phosphor-svelte/lib/ChatCircleIcon';
   import GearSixIcon from 'phosphor-svelte/lib/GearSixIcon';
@@ -60,6 +60,7 @@
   }
 
   let { html, senderTimezone = null, keepMentionText = false, onMatrixLink }: Props = $props();
+  const contexts = getAllContexts();
   const core = useCoreClient();
   const roomList = useRoomList();
   const abbreviations = hasRoomAbbreviations() ? useRoomAbbreviations() : null;
@@ -510,6 +511,7 @@
       mounted.push(
         mount(CodeBlockHeader, {
           target: figure,
+          context: contexts,
           props: { block, figure, language, numbered, collapsible },
         })
       );

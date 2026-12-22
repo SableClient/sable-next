@@ -8,7 +8,6 @@
   import { Copied } from '#lib/ui/copied.svelte.js';
   import Button from '#lib/ui/primitives/Button.svelte';
   import PanelHeaderButton from '#lib/ui/primitives/PanelHeaderButton.svelte';
-  import TooltipProvider from '#lib/ui/primitives/TooltipProvider.svelte';
 
   interface Props {
     block: HTMLPreElement;
@@ -33,15 +32,13 @@
 
 <div class="code-head" data-copy-skip>
   <span class="code-language">{language ?? i18n.t('timeline.codeLabel')}</span>
-  <TooltipProvider>
-    <CodeViewControls bind:wrapped bind:lineNumbers numberable={numbered} />
-    <PanelHeaderButton
-      label={copied.value ? i18n.t('common.copied') : i18n.t('common.copy')}
-      onclick={() => copied.copy(block.textContent)}
-    >
-      {#if copied.value}<CheckIcon />{:else}<CopyIcon />{/if}
-    </PanelHeaderButton>
-  </TooltipProvider>
+  <CodeViewControls bind:wrapped bind:lineNumbers numberable={numbered} />
+  <PanelHeaderButton
+    label={copied.value ? i18n.t('common.copied') : i18n.t('common.copy')}
+    onclick={() => copied.copy(block.textContent)}
+  >
+    {#if copied.value}<CheckIcon />{:else}<CopyIcon />{/if}
+  </PanelHeaderButton>
   {#if collapsible}
     <Button
       variant="ghost"

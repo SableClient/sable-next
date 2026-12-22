@@ -23,6 +23,13 @@
     setHost(tether);
     return tether;
   }
+
+  let hover: MediaQueryList | undefined;
+
+  export function tooltipsCanOpen(): boolean {
+    hover ??= matchMedia('(any-hover: hover)');
+    return hover.matches;
+  }
 </script>
 
 <script lang="ts">

@@ -14,4 +14,7 @@
   <Tooltip label="Off" disabled>
     {#snippet trigger({ props })}<button {...props} type="button" {onclick}>Three</button>{/snippet}
   </Tooltip>
+  <Tooltip label="Fourth">
+    {#snippet trigger({ props })}<button {...props} {onclick}>Four</button>{/snippet}
+  </Tooltip>
 </TooltipProvider>

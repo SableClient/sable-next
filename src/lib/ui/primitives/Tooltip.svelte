@@ -7,7 +7,7 @@
 
   import { collisionPadding } from '#lib/ui/titlebar-inset.svelte.js';
 
-  import { tooltipHost, type TooltipPayload } from './TooltipHost.svelte';
+  import { tooltipHost, tooltipsCanOpen, type TooltipPayload } from './TooltipHost.svelte';
   import TooltipProvider, { tooltipProvided } from './TooltipProvider.svelte';
   import './tooltip.css';
 
@@ -44,8 +44,21 @@
     children,
   }: Props = $props();
 
+  const id = $props.id();
   const provided = tooltipProvided();
   const host = tooltipHost();
+  const canOpen = tooltipsCanOpen();
+  let focused = $state.raw<HTMLElement>();
+
+  function onfocus({ currentTarget }: FocusEvent): void {
+    if (currentTarget instanceof HTMLElement && currentTarget.matches(':focus-visible')) {
+      focused = currentTarget;
+    }
+  }
+
+  function dismiss(): void {
+    focused = undefined;
+  }
 </script>
 
 {#snippet defaultTrigger({ props }: { props: Record<string, unknown> })}
@@ -65,13 +78,14 @@
   </button>
 {/snippet}
 
-{#snippet tooltip()}
+{#snippet tooltip(open: boolean | undefined, customAnchor: HTMLElement | null | undefined)}
   <BitsTooltip.Root {open} {disabled}>
     {#if customAnchor === undefined}
       <BitsTooltip.Trigger child={trigger ?? defaultTrigger} />
     {/if}
     <BitsTooltip.Portal>
       <BitsTooltip.Content
+        {id}
         dir={currentDirection()}
         class={multiline ? 'tooltip tooltip-multiline' : 'tooltip'}
         side={inlineSide(side)}
@@ -91,6 +105,19 @@
   <!-- A tethered trigger's `disabled` disables the element itself, not only its tooltip. -->
   {#if disabled}
     {@render (trigger ?? defaultTrigger)({ props: {} })}
+  {:else if !canOpen}
+    {@render (trigger ?? defaultTrigger)({
+      props: {
+        type: 'button',
+        tabindex: 0,
+        'data-tooltip-trigger': '',
+        'aria-describedby': focused && id,
+        onfocus,
+        onblur: dismiss,
+        onclick: dismiss,
+      },
+    })}
+    {#if focused}{@render tooltip(true, focused)}{/if}
   {:else}
     <BitsTooltip.Trigger
       tether={host}
@@ -99,9 +126,9 @@
     />
   {/if}
 {:else if provided}
-  {@render tooltip()}
+  {@render tooltip(open, customAnchor)}
 {:else}
-  <TooltipProvider>{@render tooltip()}</TooltipProvider>
+  <TooltipProvider>{@render tooltip(open, customAnchor)}</TooltipProvider>
 {/if}
 
 <style>
