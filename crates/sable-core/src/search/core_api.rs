@@ -1,14 +1,15 @@
 use crate::api::search::SearchOrder;
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::atomic::Ordering;
 
 use crate::tasks::JoinHandleExt;
 use futures_util::{StreamExt, stream};
 use matrix_sdk::RoomState;
-use matrix_sdk::event_cache::RoomEventCacheUpdate;
+use matrix_sdk::event_cache::{RoomEventCacheGenericUpdate, RoomEventCacheUpdate};
 use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::room_version_rules::RedactionRules;
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, OwnedUserId};
+use tokio::sync::broadcast::{Receiver, error::RecvError};
 use tracing::warn;
 
 use super::ban;
@@ -24,6 +25,25 @@ use super::{
 use crate::SignedIn;
 use crate::attachments::attachment_contents;
 use crate::protocol::{RoomAttachmentKind, RoomAttachmentView};
+
+#[derive(Default)]
+struct RoomChanges {
+    rooms: BTreeSet<OwnedRoomId>,
+    missed: u64,
+}
+
+impl RoomChanges {
+    fn add(&mut self, update: Result<RoomEventCacheGenericUpdate, RecvError>) -> Option<()> {
+        match update {
+            Ok(update) => {
+                self.rooms.insert(update.room_id);
+            }
+            Err(RecvError::Lagged(missed)) => self.missed += missed,
+            Err(RecvError::Closed) => return None,
+        }
+        Some(())
+    }
+}
 
 impl SignedIn {
     pub(crate) async fn search_messages(
@@ -244,6 +264,7 @@ impl SignedIn {
     pub(crate) async fn prime_persisted_rooms(&self) {
         let client = self.client();
         for room in client.joined_rooms() {
+            self.core().wait_for_foreground().await;
             if self
                 .state()
                 .search_index
@@ -321,37 +342,62 @@ impl SignedIn {
                 core.watch_search_crawl();
                 core.watch_search_persist();
 
-                loop {
-                    let room_id = match updates.recv().await {
-                        Ok(update) => update.room_id,
-                        Err(tokio::sync::broadcast::error::RecvError::Lagged(missed)) => {
-                            warn!(missed, "missed room updates, resweeping the search index");
-                            core.prime_persisted_rooms().await;
-                            continue;
-                        }
-                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
-                    };
-
-                    let Some(room) = client
-                        .get_room(&room_id)
-                        .filter(|room| room.state() == RoomState::Joined)
-                    else {
-                        core.state()
-                            .search_index
-                            .lock()
-                            .await
-                            .forget_room(&room_id)
-                            .await;
-                        core.state().search_crawl.lock().forget(&room_id);
-                        core.forget_shared_room(&room_id).await;
-                        continue;
-                    };
-
-                    core.index_room_search(&room).await;
+                while let Some(changes) = core.next_room_changes(&mut updates).await {
+                    for room_id in changes.rooms {
+                        core.core().wait_for_foreground().await;
+                        core.index_changed_room(&room_id).await;
+                    }
+                    if changes.missed > 0 {
+                        warn!(
+                            missed = changes.missed,
+                            "missed room updates, resweeping the search index"
+                        );
+                        core.prime_persisted_rooms().await;
+                    }
                 }
             })
             .abort_on_drop(),
         );
+    }
+
+    async fn next_room_changes(
+        &self,
+        updates: &mut Receiver<RoomEventCacheGenericUpdate>,
+    ) -> Option<RoomChanges> {
+        let mut changes = RoomChanges::default();
+        changes.add(updates.recv().await)?;
+        let idle = self.core().wait_for_foreground();
+        tokio::pin!(idle);
+        loop {
+            tokio::select! {
+                biased;
+                update = updates.recv() => {
+                    if changes.add(update).is_none() {
+                        return Some(changes);
+                    }
+                }
+                () = &mut idle => return Some(changes),
+            }
+        }
+    }
+
+    async fn index_changed_room(&self, room_id: &OwnedRoomId) {
+        if let Some(room) = self
+            .client()
+            .get_room(room_id)
+            .filter(|room| room.state() == RoomState::Joined)
+        {
+            self.index_room_search(&room).await;
+            return;
+        }
+        self.state()
+            .search_index
+            .lock()
+            .await
+            .forget_room(room_id)
+            .await;
+        self.state().search_crawl.lock().forget(room_id);
+        self.forget_shared_room(room_id).await;
     }
 
     #[tracing::instrument(

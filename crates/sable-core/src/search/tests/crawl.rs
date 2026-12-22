@@ -58,6 +58,52 @@ async fn test_startup_indexing_waits_for_sync_and_the_users_own_work() {
 }
 
 #[async_test]
+async fn test_search_watcher_indexes_once_the_users_own_work_is_done() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room_id = room_id!("!waiting:localhost").to_owned();
+    let factory = EventFactory::new()
+        .room(&room_id)
+        .sender(user_id!("@kris:localhost"));
+    let message = |text: &str, event_id: &EventId| {
+        JoinedRoomBuilder::new(&room_id)
+            .add_timeline_event(factory.text_msg(text).event_id(event_id))
+    };
+    server
+        .sync_room(&client, message("first", event_id!("$first")))
+        .await;
+    let (core, _events) = crate::Core::new(
+        "search-foreground",
+        Box::new(crate::store::MemorySessionStore::default()),
+    );
+    crate::test_support::sign_in(&core, &server, client.clone()).await;
+    let session = core.signed_in().unwrap();
+    core.settings
+        .search_crawler_enabled
+        .store(false, std::sync::atomic::Ordering::Relaxed);
+    core.sync_fresh
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    let directory = tempfile::tempdir().unwrap();
+    session.watch_search_index(directory.path().to_str().unwrap());
+    wait_for_hits(&core, &room_id, "first", 1).await;
+
+    let opening = core.begin_foreground_work();
+    server
+        .sync_room(&client, message("second", event_id!("$second")))
+        .await;
+    server
+        .sync_room(&client, message("third", event_id!("$third")))
+        .await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    wait_for_hits(&core, &room_id, "second", 0).await;
+
+    drop(opening);
+    wait_for_hits(&core, &room_id, "second", 1).await;
+    wait_for_hits(&core, &room_id, "third", 1).await;
+    session.state().session_tasks.lock().clear();
+}
+
+#[async_test]
 async fn test_search_watcher_releases_paginated_room_cache() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
