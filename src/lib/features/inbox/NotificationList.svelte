@@ -315,7 +315,7 @@
   {:else}
     <ul class="feed">
       {#each groups as group (group.roomId)}
-        {@const name = roomList.labelFor(group.roomId)}
+        {const name = $derived(roomList.labelFor(group.roomId))}
         <InboxFeedRow
           compact
           roomId={group.roomId}
@@ -395,8 +395,8 @@
         </InboxFeedRow>
       {/each}
       {#each unlisted as room (room.room_id)}
-        {@const name = roomList.labelFor(room.room_id)}
-        {@const counts = roomList.badgeUnreadFor(room)}
+        {const name = $derived(roomList.labelFor(room.room_id))}
+        {const counts = $derived(roomList.badgeUnreadFor(room))}
         <InboxFeedRow
           compact
           roomId={room.room_id}

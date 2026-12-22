@@ -216,7 +216,7 @@
       </Dialog.Description>
       <p class="verification-wait" aria-hidden="true">{i18n.t('settings.waiting')}</p>
     {:else if core.verification.state.phase === 'choose'}
-      {@const choice = core.verification.state}
+      {const choice = $derived(core.verification.state)}
       <Dialog.Description class="verification-description">
         {i18n.t(
           scanMode

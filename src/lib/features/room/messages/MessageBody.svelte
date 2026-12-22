@@ -118,10 +118,10 @@
     <FormattedBody html={item.content.html} {senderTimezone} {onMatrixLink} />
   {/if}
 {:else if item.content.kind === 'redacted'}
-  {@const reason = item.content.reason ?? redactionReason}
-  {@const name = redactedBy ? memberName(members, redactedBy) : null}
-  {@const label = redactedLabel(name, reason ?? null, item.content.pruned)}
-  {@const Icon = item.content.pruned && !name && !reason ? ProhibitIcon : TrashIcon}
+  {const reason = $derived(item.content.reason ?? redactionReason)}
+  {const name = $derived(redactedBy ? memberName(members, redactedBy) : null)}
+  {const label = $derived(redactedLabel(name, reason ?? null, item.content.pruned))}
+  {const Icon = $derived(item.content.pruned && !name && !reason ? ProhibitIcon : TrashIcon)}
   {#snippet redactedText(props: Record<string, unknown>)}
     <p {...props} class="redacted">
       <Icon size={14} aria-hidden="true" />
@@ -138,7 +138,7 @@
     {@render redactedText({})}
   {/if}
 {:else if item.content.kind === 'sticker'}
-  {@const sticker = item.content}
+  {const sticker = $derived(item.content)}
   <div
     class="sticker"
     role="group"

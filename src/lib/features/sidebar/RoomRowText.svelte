@@ -37,9 +37,9 @@
   {#if preview}
     <span class="room-topic">
       {#if preview.sender}
-        {@const [before, after] = i18n
-          .t('nav.previewSender', { name: SENDER_MARKER })
-          .split(SENDER_MARKER)}
+        {const [before, after] = $derived(
+          i18n.t('nav.previewSender', { name: SENDER_MARKER }).split(SENDER_MARKER)
+        )}
         <strong class="room-preview-sender">{before}<bdi>{preview.sender}</bdi>{after}</strong>
       {/if}<bdi>
         <PreviewSegments
@@ -54,7 +54,9 @@
       {/snippet}
     </Tooltip>
   {:else if peerStatus}
-    {@const peerStatusLabel = [peerStatus.emoji, peerStatus.text].filter(Boolean).join(' ')}
+    {const peerStatusLabel = $derived(
+      [peerStatus.emoji, peerStatus.text].filter(Boolean).join(' ')
+    )}
     <Tooltip label={peerStatusLabel}>
       {#snippet trigger({ props })}
         <span {...props} class="room-topic">

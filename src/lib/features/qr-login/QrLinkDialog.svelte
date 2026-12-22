@@ -245,7 +245,7 @@
       <p class="digits" aria-hidden="true">{progress.user_code}</p>
       <p class="wait" aria-hidden="true">{i18n.t('qrLogin.waiting')}</p>
     {:else if progress.stage === 'waiting_for_auth'}
-      {@const uri = progress.verification_uri}
+      {const uri = $derived(progress.verification_uri)}
       {#if approvalError}
         <Alert variant="critical" role="alert">{i18n.t('qrLogin.openApprovalFailed')}</Alert>
       {/if}

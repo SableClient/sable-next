@@ -615,8 +615,9 @@
   {:else if item.group && item.group.length > 0}
     <GroupAvatar members={item.group} --group-avatar-size="var(--avatar-size-400)" />
   {:else}
-    {@const avatar =
-      item.space && item.roomId ? spacesById.get(item.roomId)?.display_avatar_url : item.avatar}
+    {const avatar = $derived(
+      item.space && item.roomId ? spacesById.get(item.roomId)?.display_avatar_url : item.avatar
+    )}
     <Avatar
       class="space-initial"
       id={item.roomId ?? null}
@@ -633,7 +634,7 @@
     )}
   {/if}
   {#if item.space && item.roomId}
-    {@const bridge = spaceBridge(item.roomId)}
+    {const bridge = $derived(spaceBridge(item.roomId))}
     {#if bridge}<BridgeBadge {bridge} />{/if}
   {/if}
   {#if item.space && item.roomId ? callSpaces.has(item.roomId) : item.inCall}
@@ -644,7 +645,7 @@
 {/snippet}
 
 {#snippet itemLink(item: RailItem, props: Record<string, unknown>, level: number)}
-  {@const active = isActive(item)}
+  {const active = $derived(isActive(item))}
   <a
     {...props}
     role="treeitem"
@@ -678,7 +679,7 @@
   {#if mobile}
     {@render itemLink(item, {}, level)}
   {:else}
-    {@const label = i18n.t(item.label)}
+    {const label = $derived(i18n.t(item.label))}
     {#snippet trigger({ props }: { props: Record<string, unknown> })}
       {@render itemLink(item, props, level)}
     {/snippet}
@@ -741,11 +742,13 @@
 {/snippet}
 
 {#snippet spaceSlot(item: SpaceRailItem, folderId?: string)}
-  {@const ref = stableRef({
-    kind: 'space',
-    room_id: item.roomId,
-    folder_id: folderId ?? null,
-  })}
+  {const ref = $derived(
+    stableRef({
+      kind: 'space',
+      room_id: item.roomId,
+      folder_id: folderId ?? null,
+    })
+  )}
   {#if folderId === undefined}
     <div
       class="rail-menu-anchor"
@@ -811,7 +814,7 @@
 {/snippet}
 
 {#snippet closedFolder(folder: SidebarFolder)}
-  {@const ref = stableRef({ kind: 'folder', folder_id: folder.id })}
+  {const ref = $derived(stableRef({ kind: 'folder', folder_id: folder.id }))}
   <div
     class={[
       'rail-slot',
@@ -837,7 +840,7 @@
     {#if mobile}
       {@render folderButton(folder, {})}
     {:else}
-      {@const label = folderLabel(folder)}
+      {const label = $derived(folderLabel(folder))}
       {#snippet trigger({ props: triggerProps }: { props: Record<string, unknown> })}
         {@render folderButton(folder, triggerProps)}
       {/snippet}
@@ -847,7 +850,7 @@
 {/snippet}
 
 {#snippet openFolder(folder: SidebarFolder)}
-  {@const ref = stableRef({ kind: 'folder', folder_id: folder.id })}
+  {const ref = $derived(stableRef({ kind: 'folder', folder_id: folder.id }))}
   <div
     class={[
       'folder-open',
@@ -982,7 +985,7 @@
 <RailCreateMenu bind:open={createOpen} anchor={createAnchor} onNavigate={navigateTo} />
 
 {#if sectionMenu}
-  {@const menu = sectionMenu}
+  {const menu = $derived(sectionMenu)}
   <RailSectionMenu
     bind:open={sectionOpen}
     anchor={sectionAnchor}

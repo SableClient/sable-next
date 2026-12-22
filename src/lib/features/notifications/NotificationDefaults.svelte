@@ -198,7 +198,7 @@
       </SettingsRow>
     {/if}
     {#each pushRows as { key, label: fallback, direct } (key)}
-      {@const label = direct && current?.direct_rule ? 'common.directMessages' : fallback}
+      {const label = $derived(direct && current?.direct_rule ? 'common.directMessages' : fallback)}
       <SettingsRow id={`notification-push-${key}`} title={i18n.t(label)}>
         {#if current}
           <Select
@@ -217,7 +217,7 @@
     {/each}
     {#if events}
       {#each eventRows as { key, label } (key)}
-        {@const supported = events[key] != null}
+        {const supported = $derived(events[key] != null)}
         {#if supported || key === 'rtc_user' || key === 'rtc_room'}
           <SettingsRow
             id={`notification-event-${key}`}

@@ -87,8 +87,8 @@
 
 <RoomAttachmentFeed {pager} {roomId} layout="rows" empty="timeline.attachmentsFilesEmpty">
   {#snippet item(item: FileAttachment)}
-    {@const content = item.content}
-    {@const Icon = fileIcon(content.mime)}
+    {const content = $derived(item.content)}
+    {const Icon = $derived(fileIcon(content.mime))}
     <button
       type="button"
       class="attachment-row"

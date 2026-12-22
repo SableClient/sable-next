@@ -133,7 +133,7 @@
     />
     <label class="file-button btn btn-secondary btn-small" aria-disabled={!canUpload}>
       <input
-        use:nativeFilePicker
+        {@attach nativeFilePicker}
         type="file"
         accept="audio/*"
         disabled={!canUpload}

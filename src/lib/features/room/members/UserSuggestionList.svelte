@@ -53,7 +53,7 @@
   {@attach scrollHint}
 >
   {#each entries as entry, index (entry.user_id)}
-    {@const name = entry.display_name ?? entry.user_id}
+    {const name = $derived(entry.display_name ?? entry.user_id)}
     <li role="presentation">
       <button
         type="button"

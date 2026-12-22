@@ -41,11 +41,11 @@
   aria-label={i18n.t('nav.voiceLive', { count: participants.length })}
 >
   {#each participants as userId, index (rowKeys[index])}
-    {@const profile = core.profile(userId)}
-    {@const voice = voiceStates?.get(rowKeys[index] ?? userId)}
-    {@const sharing = voice ? voice.screen : screenSharers.includes(userId)}
-    {@const name = profile?.display_name ?? userId}
-    {@const displayName = numberedName(name, rowKeys[index] ?? userId)}
+    {const profile = $derived(core.profile(userId))}
+    {const voice = $derived(voiceStates?.get(rowKeys[index] ?? userId))}
+    {const sharing = $derived(voice ? voice.screen : screenSharers.includes(userId))}
+    {const name = $derived(profile?.display_name ?? userId)}
+    {const displayName = $derived(numberedName(name, rowKeys[index] ?? userId))}
     <li
       class={{ speaking: voice?.speaking && !voice.muted }}
       oncontextmenu={voice && userId !== core.session?.user_id
@@ -74,7 +74,7 @@
                 <span class="voice-stream">{i18n.t('call.live')}</span>
               {/if}
               {#if voice?.camera}
-                {@const cameraLabel = i18n.t('call.cameraOnLabel')}
+                {const cameraLabel = $derived(i18n.t('call.cameraOnLabel'))}
                 <Tooltip label={cameraLabel}>
                   {#snippet trigger({ props })}
                     <span {...props}>
@@ -85,7 +85,7 @@
                 </Tooltip>
               {/if}
               {#if voice?.deafened}
-                {@const deafenLabel = i18n.t('call.deafened')}
+                {const deafenLabel = $derived(i18n.t('call.deafened'))}
                 <Tooltip label={deafenLabel}>
                   {#snippet trigger({ props })}
                     <span {...props} class="voice-off">
@@ -95,7 +95,7 @@
                   {/snippet}
                 </Tooltip>
               {:else if voice?.muted}
-                {@const muteLabel = i18n.t('call.muted')}
+                {const muteLabel = $derived(i18n.t('call.muted'))}
                 <Tooltip label={muteLabel}>
                   {#snippet trigger({ props })}
                     <span {...props} class="voice-off">

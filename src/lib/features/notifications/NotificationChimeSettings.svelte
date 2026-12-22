@@ -118,7 +118,7 @@
       {/if}
       <label class="file-button btn btn-secondary btn-small">
         <input
-          use:nativeFilePicker
+          {@attach nativeFilePicker}
           type="file"
           accept="audio/*"
           disabled={busy}

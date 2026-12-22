@@ -67,15 +67,19 @@
       }}
     >
       {#snippet children({ segments })}
-        {@const timeStart = segments.findIndex((segment) => segment.part === 'hour')}
-        {@const keyed = segments.map((segment, index) => ({
-          ...segment,
-          key: `${segment.part}-${String(index)}`,
-        }))}
+        {const timeStart = $derived(segments.findIndex((segment) => segment.part === 'hour'))}
+        {const keyed = $derived(
+          segments.map((segment, index) => ({
+            ...segment,
+            key: `${segment.part}-${String(index)}`,
+          }))
+        )}
         {#if timeStart < 0}
           {@render group(keyed)}
         {:else}
-          {@const dateEnd = keyed[timeStart - 1]?.part === 'literal' ? timeStart - 1 : timeStart}
+          {const dateEnd = $derived(
+            keyed[timeStart - 1]?.part === 'literal' ? timeStart - 1 : timeStart
+          )}
           {@render group(keyed.slice(0, dateEnd))}
           {@render group(keyed.slice(timeStart), true)}
         {/if}

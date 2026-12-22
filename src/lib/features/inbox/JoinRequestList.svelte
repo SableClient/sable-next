@@ -36,7 +36,7 @@
   {/if}
   <ul>
     {#each requests.pending as request (joinRequestKey(request))}
-      {@const member = request.member}
+      {const member = $derived(request.member)}
       <li>
         <Avatar id={member.user_id} name={memberName(member)} size="small" />
         <div class="identity">

@@ -689,7 +689,7 @@
                     />%
                   </span>
                 {:else}
-                  {@const zoomLabel = i18n.t('viewer.setZoom')}
+                  {const zoomLabel = $derived(i18n.t('viewer.setZoom'))}
                   <Tooltip label={zoomLabel}>
                     {#snippet trigger({ props })}
                       <button {...props} class="zoom-level" type="button" onclick={beginZoomEdit}>

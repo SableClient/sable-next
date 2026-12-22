@@ -33,9 +33,10 @@
   >
     <div class="chip-wrap" role="group" aria-label={i18n.t('settings.groups.buttons')}>
       {#each chips as chip (chip.key)}
-        {@const on = preferences[chip.key]}
-        {@const chipAnchor =
-          chip.section === 'composer-buttons' ? settingFocusId(chip.key) : undefined}
+        {const on = $derived(preferences[chip.key])}
+        {const chipAnchor = $derived(
+          chip.section === 'composer-buttons' ? settingFocusId(chip.key) : undefined
+        )}
         <Pill
           onclick={() => setPreference(chip.key, !preferences[chip.key])}
           id={chipAnchor}

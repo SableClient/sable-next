@@ -334,8 +334,8 @@
         {i18n.t('room.menuUnreadDot')}
       {/snippet}
       {#each unreadDotChoices as choice (choice.dot)}
-        {@const selected = dot === choice.dot}
-        {@const hiddenBySpace = quietBySpace && choice.dot === 'hide'}
+        {const selected = $derived(dot === choice.dot)}
+        {const hiddenBySpace = $derived(quietBySpace && choice.dot === 'hide')}
         <ActionMenuItem
           checked={selected}
           disabled={hiddenBySpace}

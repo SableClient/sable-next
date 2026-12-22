@@ -348,7 +348,9 @@
       onkeydown={moveMode}
     >
       {#each SLOTS as slot (slot)}
-        {@const theme = customThemes.themes.find((item) => item.id === selectedCustomThemeId(slot))}
+        {const theme = $derived(
+          customThemes.themes.find((item) => item.id === selectedCustomThemeId(slot))
+        )}
         <ThemeTile
           name={i18n.t(slot === 'light' ? 'common.light' : 'common.dark')}
           swatches={theme ? themeSwatches(theme.css) : DEFAULT_THEME_SWATCHES[slot]}
@@ -363,12 +365,13 @@
   {:else}
     <p class="themes-hint">{i18n.t('settings.customThemesSlotsHint')}</p>
     {#each SLOTS as slot (slot)}
-      {@const themes = themesForSlot(slot)}
-      {@const selected = selectedCustomThemeId(slot)}
-      {@const slotName =
+      {const themes = $derived(themesForSlot(slot))}
+      {const selected = $derived(selectedCustomThemeId(slot))}
+      {const slotName = $derived(
         slot === 'light'
           ? i18n.t('settings.customThemesLightSlot')
-          : i18n.t('settings.customThemesDarkSlot')}
+          : i18n.t('settings.customThemesDarkSlot')
+      )}
       <div class="slot">
         <div class="slot-head">
           <span class="slot-name" id={`theme-slot-${slot}`}>{slotName}</span>
@@ -464,7 +467,7 @@
     <div class="tweaks-block">
       <ul class="tweaks">
         {#each customThemes.tweaks as tweak (tweak.id)}
-          {@const description = themeFileMetadata(tweak.css).description}
+          {const description = $derived(themeFileMetadata(tweak.css).description)}
           <li class={['tweak', { 'inert-tweak': tweaksInert }]}>
             <span class="tweak-copy">
               <span class="tweak-name">{tweak.name}</span>

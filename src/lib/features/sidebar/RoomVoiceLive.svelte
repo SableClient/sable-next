@@ -23,14 +23,13 @@
   aria-label={i18n.t('nav.voiceLive', { count: participants.length })}
 >
   {#if showFaces}
-    {@const faces = byName(participants, (userId) => core.profile(userId)?.display_name).slice(
-      0,
-      MAX_VOICE_FACES
+    {const faces = $derived(
+      byName(participants, (userId) => core.profile(userId)?.display_name).slice(0, MAX_VOICE_FACES)
     )}
-    {@const faceKeys = participantKeys(faces)}
+    {const faceKeys = $derived(participantKeys(faces))}
     <span class="voice-faces">
       {#each faces as userId, index (faceKeys[index])}
-        {@const profile = core.profile(userId)}
+        {const profile = $derived(core.profile(userId))}
         <Avatar
           class="voice-face"
           src={profile?.avatar_url ?? null}

@@ -249,7 +249,7 @@
 
     <div class="map-area" data-sheet-no-drag>
       {#if map}
-        {@const Map = map}
+        {const Map = $derived(map)}
         <Map
           latitude={point?.latitude ?? null}
           longitude={point?.longitude ?? null}

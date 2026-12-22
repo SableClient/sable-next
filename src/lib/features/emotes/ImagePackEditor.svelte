@@ -402,7 +402,7 @@
           </Button>
           <input
             bind:this={avatarInput}
-            use:nativeFilePicker
+            {@attach nativeFilePicker}
             class="file-input"
             type="file"
             accept="image/*"
@@ -441,8 +441,9 @@
 
     <ul class="settings-rows">
       {#each ALL_USAGES as usage (usage)}
-        {@const label =
-          usage === 'emoticon' ? i18n.t('emotes.useAsEmoji') : i18n.t('emotes.useAsSticker')}
+        {const label = $derived(
+          usage === 'emoticon' ? i18n.t('emotes.useAsEmoji') : i18n.t('emotes.useAsSticker')
+        )}
         <SettingsRow title={label}>
           <Switch
             {label}
@@ -469,7 +470,7 @@
         </Button>
         <input
           bind:this={imageInput}
-          use:nativeFilePicker
+          {@attach nativeFilePicker}
           class="file-input"
           type="file"
           accept="image/*"
@@ -529,7 +530,7 @@
         {@attach imageWindow.start}
       >
         {#each imageWindow.items as { index } (shownImages[index]?.shortcode)}
-          {@const image = shownImages[index]}
+          {const image = $derived(shownImages[index])}
           <SettingsRow
             title=":{image.shortcode}:"
             description={image.body ?? undefined}

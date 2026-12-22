@@ -723,7 +723,7 @@
         </IconButton>
       </div>
     {/if}
-    <div class="hero-avatar" class:overlap={bannerUrl !== null}>
+    <div class={['hero-avatar', { overlap: bannerUrl !== null }]}>
       <Avatar
         id={spaceId}
         src={space?.display_avatar_url ?? null}
@@ -748,7 +748,7 @@
       </button>
     {/if}
     {#if canManage && space}
-      {@const managed = space}
+      {const managed = $derived(space)}
       <div class="hero-actions">
         <ActionMenu label={i18n.t('common.add')}>
           {#snippet trigger({ props })}
@@ -844,7 +844,7 @@
     <Alert variant="critical" role="alert">
       <p>{i18n.t('room.lobbyFailed')}</p>
       {#if spaceId}
-        {@const target = spaceId}
+        {const target = $derived(spaceId)}
         <div>
           <Button
             variant="secondary"
@@ -955,7 +955,12 @@
     {#if topicRoom}
       <div class="topic-room">
         <span class="room-avatar">
-          <Avatar id={topicRoom.room_id} src={topicRoom.avatar_url} name={label(topicRoom)} openable={true} />
+          <Avatar
+            id={topicRoom.room_id}
+            src={topicRoom.avatar_url}
+            name={label(topicRoom)}
+            openable={true}
+          />
         </span>
         <div class="topic-room-text">
           <h2>{label(topicRoom)}</h2>
@@ -1106,9 +1111,9 @@
   }
 
   .hero-avatar.overlap {
-    margin-top: calc(var(--avatar-size-large) / -2);
     border-radius: var(--radii-400);
     box-shadow: 0 0 0 2px var(--bg-container);
+    margin-top: calc(var(--avatar-size-large) / -2);
     z-index: 1;
   }
 
@@ -1259,5 +1264,4 @@
   .room-avatar {
     display: inline-flex;
   }
-
 </style>

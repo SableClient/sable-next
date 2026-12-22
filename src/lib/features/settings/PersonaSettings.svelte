@@ -276,7 +276,7 @@
         {:else}
           <ul class="persona-list">
             {#each shownPersonas as persona (persona.id)}
-              {@const index = personas.personas.indexOf(persona)}
+              {const index = $derived(personas.personas.indexOf(persona))}
               <li>
                 <Avatar
                   id={persona.id}

@@ -63,8 +63,8 @@
     {:else if preferences.developerTools}
       <pre class="profile-extra-json">{profileFieldJson(activeExtra.value)}</pre>
     {:else}
-      {@const value = profileFieldPreview(activeExtra.value)}
-      {@const map = profileFieldMap(value)}
+      {const value = $derived(profileFieldPreview(activeExtra.value))}
+      {const map = $derived(profileFieldMap(value))}
       {#if map}
         <table class="profile-key-table" aria-label={activeExtra.key}>
           <tbody>

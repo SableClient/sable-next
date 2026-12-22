@@ -32,7 +32,7 @@
           {info.server?.version ?? i18n.t('settings.aboutHomeserverUnknown')}
         </span>
         {#if info.server?.version}
-          {@const serverVersion = info.server.version}
+          {const serverVersion = $derived(info.server.version)}
           <IconButton
             variant="ghost"
             size="small"

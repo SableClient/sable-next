@@ -178,7 +178,7 @@
         {@attach rovingFocus({ selector: '[role="tab"]' })}
       >
         {#each tabs as option (option.value)}
-          {@const count = option.value === 'theme' ? themes.length : tweaks.length}
+          {const count = $derived(option.value === 'theme' ? themes.length : tweaks.length)}
           <button
             type="button"
             role="tab"
@@ -244,7 +244,7 @@
           {#if shownThemes.length > 0}
             <ul class="tiles">
               {#each shownThemes as entry (entry.fullUrl)}
-                {@const theme = installedTheme(entry)}
+                {const theme = $derived(installedTheme(entry))}
                 <li>
                   <ThemeTile
                     name={entryName(entry)}
@@ -315,7 +315,7 @@
           {#if shownTweaks.length > 0}
             <ul class="tweaks">
               {#each shownTweaks as entry (entry.fullUrl)}
-                {@const installed = tweakInstalled(entry)}
+                {const installed = $derived(tweakInstalled(entry))}
                 <li class="tweak">
                   <span class="tweak-copy">
                     <span class="tweak-name">{entryName(entry)}</span>

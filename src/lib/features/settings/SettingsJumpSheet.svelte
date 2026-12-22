@@ -44,7 +44,7 @@
     <p class="jump-title">{title}</p>
     <ul class="jump-list">
       {#each outline.entries as entry (entry.id)}
-        {@const active = entry.id === outline.activeId}
+        {const active = $derived(entry.id === outline.activeId)}
         <li>
           <button
             type="button"

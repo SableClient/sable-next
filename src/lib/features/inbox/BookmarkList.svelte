@@ -100,9 +100,9 @@
   {:else}
     <ul class="feed">
       {#each visible as bookmark (bookmark.bookmark_id)}
-        {@const name = roomName(bookmark.room_id, bookmark.room_name)}
-        {@const from = bookmark.sender ? profileName(core, bookmark.sender) : null}
-        {@const timestampLabel = formatMessageTimestamp(bookmark.bookmarked_ts)}
+        {const name = $derived(roomName(bookmark.room_id, bookmark.room_name))}
+        {const from = $derived(bookmark.sender ? profileName(core, bookmark.sender) : null)}
+        {const timestampLabel = $derived(formatMessageTimestamp(bookmark.bookmarked_ts))}
         <InboxFeedRow roomId={bookmark.room_id} eventId={bookmark.event_id} {name}>
           <span class="head">
             <span class="name">{name}</span>

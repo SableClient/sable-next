@@ -70,7 +70,7 @@
 
   {#if valid && latitude !== null && longitude !== null}
     {#if map}
-      {@const Map = map}
+      {const Map = $derived(map)}
       <Map {latitude} {longitude} {label} />
     {:else}
       <button type="button" class="reveal" disabled={loading} onclick={showMap}>

@@ -81,7 +81,7 @@
     <div class="pin-list" {@attach pinWindow.scroller}>
       <div aria-hidden="true" style:height="{pinWindow.spaceBefore}px"></div>
       {#each pinWindow.items as { index, key } (key)}
-        {@const eventId = pins.ordered[index]}
+        {const eventId = $derived(pins.ordered[index])}
         <div class="pin-row" data-index={index} {@attach pinWindow.measure}>
           <RoomPinItem
             {roomId}

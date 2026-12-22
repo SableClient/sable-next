@@ -394,7 +394,7 @@
       {#if screen}
         <MonitorIcon aria-hidden="true" weight="fill" />
       {:else if deafened}
-        {@const deafenedLabel = i18n.t('call.deafened')}
+        {const deafenedLabel = $derived(i18n.t('call.deafened'))}
         <Tooltip label={deafenedLabel}>
           {#snippet trigger({ props })}
             <span {...props} class="muted">
@@ -404,7 +404,7 @@
           {/snippet}
         </Tooltip>
       {:else if muted}
-        {@const mutedLabel = i18n.t('call.muted')}
+        {const mutedLabel = $derived(i18n.t('call.muted'))}
         <Tooltip label={mutedLabel}>
           {#snippet trigger({ props })}
             <span {...props} class="muted">
@@ -416,7 +416,7 @@
       {/if}
       <span class="name">{label}</span>
       {#if unverified}
-        {@const unverifiedLabel = i18n.t('call.unverifiedDevice')}
+        {const unverifiedLabel = $derived(i18n.t('call.unverifiedDevice'))}
         <Tooltip label={unverifiedLabel}>
           {#snippet trigger({ props })}
             <span {...props} class="unverified">
@@ -427,7 +427,7 @@
         </Tooltip>
       {/if}
       {#if quality === 'poor'}
-        {@const qualityLabel = i18n.t('call.connectionPoor')}
+        {const qualityLabel = $derived(i18n.t('call.connectionPoor'))}
         <Tooltip label={qualityLabel}>
           {#snippet trigger({ props })}
             <span {...props} class="quality">
@@ -437,7 +437,7 @@
           {/snippet}
         </Tooltip>
       {:else if quality === 'lost'}
-        {@const qualityLabel = i18n.t('call.connectionLost')}
+        {const qualityLabel = $derived(i18n.t('call.connectionLost'))}
         <Tooltip label={qualityLabel}>
           {#snippet trigger({ props })}
             <span {...props} class="quality lost">

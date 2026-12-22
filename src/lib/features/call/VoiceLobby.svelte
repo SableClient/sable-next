@@ -178,7 +178,7 @@
       <span class={['live-dot', { idle: alone }]}></span>
       {#if roomName}<span class="room">{roomName}</span>{/if}
       {#if !alone}
-        {@const lobbyLabel = i18n.t('call.lobbyInCall', { count: others.length })}
+        {const lobbyLabel = $derived(i18n.t('call.lobbyInCall', { count: others.length }))}
         <Tooltip label={lobbyLabel}>
           {#snippet trigger({ props })}
             <span {...props} class="meta">

@@ -53,7 +53,7 @@
           <span class="room">{roomName}</span>
         {/if}
         {#if count > 0}
-          {@const countLabel = i18n.t('call.participants', { count })}
+          {const countLabel = $derived(i18n.t('call.participants', { count }))}
           <Tooltip label={countLabel}>
             {#snippet trigger({ props: countProps })}
               <span {...countProps} class="count">

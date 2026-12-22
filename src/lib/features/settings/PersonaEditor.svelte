@@ -237,7 +237,7 @@
       <div class="identity-actions">
         <label class="file-button btn btn-secondary btn-small">
           <input
-            use:nativeFilePicker
+            {@attach nativeFilePicker}
             type="file"
             accept="image/*"
             onchange={(event) => void pickAvatar(event)}
@@ -400,7 +400,7 @@
           <Avatar src={avatar.avatar_url} {name} size="large" />
           <label class="file-button btn btn-secondary btn-small">
             <input
-              use:nativeFilePicker
+              {@attach nativeFilePicker}
               type="file"
               accept="image/*"
               onchange={(event) => void pickAlternateAvatar(index, event)}
@@ -463,7 +463,7 @@
           </Button>
           <label class="file-button btn btn-secondary btn-small">
             <input
-              use:nativeFilePicker
+              {@attach nativeFilePicker}
               type="file"
               accept="image/*"
               onchange={(event) => void pickBanner(event)}

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { MemberView } from '#src/generated/protocol';
+  import LazyModule from '#lib/ui/LazyModule.svelte';
   import { i18n } from '#lib/i18n.js';
   import { useCallSession } from '#lib/features/call/call-session.svelte.js';
   import { openSettingsOver } from '#lib/features/settings/settings-navigation.js';
@@ -22,14 +23,16 @@
   class={['call-stage', { docked }]}
   style:flex-basis={docked ? `${ratio.width * 100}%` : undefined}
 >
-  {#await import('#lib/features/call/CallView.svelte') then { default: CallView }}
-    <CallView
-      session={call}
-      {members}
-      {onInvite}
-      onOpenSettings={(event: MouseEvent) => openSettingsOver(event, 'calls')}
-    />
-  {/await}
+  <LazyModule load={() => import('#lib/features/call/CallView.svelte')}>
+    {#snippet children({ default: CallView })}
+      <CallView
+        session={call}
+        {members}
+        {onInvite}
+        onOpenSettings={(event: MouseEvent) => openSettingsOver(event, 'calls')}
+      />
+    {/snippet}
+  </LazyModule>
   {#if docked}
     <ResizeHandle
       value={ratio.width}

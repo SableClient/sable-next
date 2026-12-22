@@ -90,7 +90,7 @@
         <label class="file-button btn btn-secondary btn-small">
           <input
             id="profile-avatar"
-            use:nativeFilePicker
+            {@attach nativeFilePicker}
             type="file"
             accept="image/*"
             aria-label={i18n.t(avatarPreview ? 'auth.replaceAvatar' : 'settings.uploadAvatar')}
@@ -187,7 +187,7 @@
           <label class="file-button btn btn-secondary btn-small">
             <input
               id="profile-banner"
-              use:nativeFilePicker
+              {@attach nativeFilePicker}
               type="file"
               accept="image/*"
               aria-label={i18n.t(bannerPreview ? 'common.changeBanner' : 'settings.saveBanner')}

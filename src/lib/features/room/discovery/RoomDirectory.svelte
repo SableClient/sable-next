@@ -156,7 +156,7 @@
 <section class="directory">
   <div class="servers" role="group" aria-label={i18n.t('room.directoryServerLabel')}>
     {#each servers as name (name)}
-      {@const selected = (server ?? ownServer) === name}
+      {const selected = $derived((server ?? ownServer) === name)}
       <span class="server">
         <Pill
           variant={selected ? 'primary' : 'outline'}
@@ -266,8 +266,8 @@
   {#if directory.rooms.length > 0}
     <ul class="rooms">
       {#each directory.rooms as room (room.room_id)}
-        {@const joined = joinedIds.has(room.room_id)}
-        {@const action = lobbyAction(room.join_rule, invitedIds.has(room.room_id))}
+        {const joined = $derived(joinedIds.has(room.room_id))}
+        {const action = $derived(lobbyAction(room.join_rule, invitedIds.has(room.room_id)))}
         <li class="room">
           <span class="room-avatar">
             <Avatar
@@ -279,7 +279,7 @@
             />
           </span>
           <div class="room-text">
-            <span class="room-name" class:forum={room.room_kind === 'forum'}>
+            <span class={['room-name', { forum: room.room_kind === 'forum' }]}>
               <span class="room-label">{label(room)}</span>
               {#if room.room_kind === 'forum'}<span class="badge">
                   {i18n.t('forum.experimentalLabel')}

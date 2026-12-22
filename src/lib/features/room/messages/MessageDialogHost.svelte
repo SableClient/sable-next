@@ -140,10 +140,10 @@
 </script>
 
 {#each dialogs.stack as entry (entry.key)}
-  {@const item = live(entry)}
-  {@const setOpen = (open: boolean) => {
+  {const item = $derived(live(entry))}
+  {const setOpen = $derived((open: boolean) => {
     if (!open) dialogs.close(entry.key);
-  }}
+  })}
   {#if entry.kind === 'source'}
     <MessageSourceDialog
       bind:open={() => true, setOpen}
@@ -170,7 +170,7 @@
       onReport={(reason) => report(item, reason)}
     />
   {:else if entry.kind === 'meowlnir-ban'}
-    {@const management = meowlnirFor(roomId, currentUserId)}
+    {const management = $derived(meowlnirFor(roomId, currentUserId))}
     {#if management && item.sender}
       <!-- eslint-disable no-restricted-properties -- bans the account -->
       <MeowlnirBanDialog

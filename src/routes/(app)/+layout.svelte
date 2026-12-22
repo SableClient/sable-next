@@ -1,5 +1,6 @@
 <script lang="ts">
   import { mediaPreviewSettings } from '#lib/settings/media-previews.svelte.js';
+  import LazyModule from '#lib/ui/LazyModule.svelte';
   import { onDestroy, onMount, tick, type Snippet, untrack } from 'svelte';
   import { on } from 'svelte/events';
   import { page } from '$app/state';
@@ -1475,75 +1476,88 @@
     </AppShell>
     <MediaViewerHost />
     {#if preferences.callScreenPreview && callSession.active && callSession.views === 0 && callSession.rooms.length > 0}
-      {#await import('#lib/features/call/ScreenSharePreview.svelte') then { default: ScreenSharePreview }}
-        <ScreenSharePreview
-          session={callSession}
-          onReturn={() => {
-            if (callSession.roomId !== null) {
-              // eslint-disable-next-line svelte/no-navigation-without-resolve -- roomSectionPath() resolves the route itself
-              void goto(roomSectionPath(roomList.rooms, callSession.roomId));
-            }
-          }}
-        />
-      {/await}
+      <LazyModule load={() => import('#lib/features/call/ScreenSharePreview.svelte')}>
+        {#snippet children({ default: ScreenSharePreview })}
+          <ScreenSharePreview
+            session={callSession}
+            onReturn={() => {
+              if (callSession.roomId !== null) {
+                // eslint-disable-next-line svelte/no-navigation-without-resolve -- roomSectionPath() resolves the route itself
+                void goto(roomSectionPath(roomList.rooms, callSession.roomId));
+              }
+            }}
+          />
+        {/snippet}
+      </LazyModule>
     {/if}
     {#if callSession.rooms.length > 0}
-      {#await import('#lib/features/call/CallAudio.svelte') then { default: CallAudio }}
-        {#each callSession.rooms as entry (entry.backendId)}
-          <CallAudio
-            room={entry.room}
-            telemetry={callSession.telemetry}
+      <LazyModule load={() => import('#lib/features/call/CallAudio.svelte')}>
+        {#snippet children({ default: CallAudio })}
+          {#each callSession.rooms as entry (entry.backendId)}
+            <CallAudio
+              room={entry.room}
+              telemetry={callSession.telemetry}
+              deafened={callSession.deafened}
+              volumeOf={callVolumeOf}
+            />
+          {/each}
+        {/snippet}
+      </LazyModule>
+    {:else if callSession.mediaReady}
+      <LazyModule load={() => import('#lib/features/call/NativeCallAudio.svelte')}>
+        {#snippet children({ default: NativeCallAudio })}
+          <NativeCallAudio
+            participants={callSession.transport.participants}
             deafened={callSession.deafened}
             volumeOf={callVolumeOf}
+            setVolume={(identity, volume, screen) =>
+              callSession.setParticipantVolume(identity, volume, screen)}
           />
-        {/each}
-      {/await}
-    {:else if callSession.mediaReady}
-      {#await import('#lib/features/call/NativeCallAudio.svelte') then { default: NativeCallAudio }}
-        <NativeCallAudio
-          participants={callSession.transport.participants}
-          deafened={callSession.deafened}
-          volumeOf={callVolumeOf}
-          setVolume={(identity, volume, screen) =>
-            callSession.setParticipantVolume(identity, volume, screen)}
-        />
-      {/await}
+        {/snippet}
+      </LazyModule>
     {/if}
     {#if screenSharePick}
-      {@const pick = screenSharePick}
-      {#await import('#lib/features/call/ScreenSharePickerDialog.svelte') then { default: ScreenSharePickerDialog }}
-        <ScreenSharePickerDialog
-          sources={pick.sources}
-          onShare={(id) => {
-            pick.settle(id);
-          }}
-          onCancel={() => {
-            pick.settle(null);
-          }}
-        />
-      {/await}
+      {const pick = $derived(screenSharePick)}
+      <LazyModule load={() => import('#lib/features/call/ScreenSharePickerDialog.svelte')}>
+        {#snippet children({ default: ScreenSharePickerDialog })}
+          <ScreenSharePickerDialog
+            sources={pick.sources}
+            onShare={(id) => {
+              pick.settle(id);
+            }}
+            onCancel={() => {
+              pick.settle(null);
+            }}
+          />
+        {/snippet}
+      </LazyModule>
     {/if}
     {#if callSession.pendingSwitch && callSession.roomId !== null}
-      {#await import('#lib/features/call/CallSwitchDialog.svelte') then { default: CallSwitchDialog }}
-        <CallSwitchDialog
-          roomName={roomList.byId(callSession.roomId)?.name ?? callSession.roomId}
-          onConfirm={(always) => void callSession.confirmSwitch(always)}
-          onCancel={() => {
-            callSession.pendingSwitch = null;
-          }}
-        />
-      {/await}
+      {const roomId = $derived(callSession.roomId)}
+      <LazyModule load={() => import('#lib/features/call/CallSwitchDialog.svelte')}>
+        {#snippet children({ default: CallSwitchDialog })}
+          <CallSwitchDialog
+            roomName={roomList.byId(roomId)?.name ?? roomId}
+            onConfirm={(always) => void callSession.confirmSwitch(always)}
+            onCancel={() => {
+              callSession.pendingSwitch = null;
+            }}
+          />
+        {/snippet}
+      </LazyModule>
     {/if}
     {#if callSession.choosingScreenAudio}
-      {#await import('#lib/features/call/ScreenShareAudioDialog.svelte') then { default: ScreenShareAudioDialog }}
-        <ScreenShareAudioDialog
-          device={callSession.sharesDeviceAudio}
-          onShare={(choice) => void callSession.shareScreenWith(choice)}
-          onCancel={() => {
-            callSession.choosingScreenAudio = false;
-          }}
-        />
-      {/await}
+      <LazyModule load={() => import('#lib/features/call/ScreenShareAudioDialog.svelte')}>
+        {#snippet children({ default: ScreenShareAudioDialog })}
+          <ScreenShareAudioDialog
+            device={callSession.sharesDeviceAudio}
+            onShare={(choice) => void callSession.shareScreenWith(choice)}
+            onCancel={() => {
+              callSession.choosingScreenAudio = false;
+            }}
+          />
+        {/snippet}
+      </LazyModule>
     {/if}
     <IncomingCallDialog
       call={incoming}

@@ -51,7 +51,7 @@
   {@attach rovingFocus({ orientation: 'vertical', selector: '.settings-nav-item' })}
 >
   {#each sections as group (group.id)}
-    {@const labelId = `${uid}-${group.id}`}
+    {const labelId = $derived(`${uid}-${group.id}`)}
     <div
       class="settings-nav-group"
       role={group.label ? 'group' : undefined}
@@ -69,14 +69,14 @@
 </nav>
 
 {#snippet item(entry: SettingsNavEntry)}
-  {@const active = activeId === entry.id}
-  {@const Icon = entry.icon}
-  {@const classes = [
+  {const active = $derived(activeId === entry.id)}
+  {const Icon = $derived(entry.icon)}
+  {const classes = $derived([
     'settings-nav-item',
     'selection-current',
     'selection-layer',
     { 'settings-nav-item-large': large },
-  ]}
+  ])}
   {#if href}
     <!-- eslint-disable svelte/no-navigation-without-resolve -- href() is resolved by the caller -->
     <a

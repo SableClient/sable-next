@@ -103,8 +103,8 @@
       }}
     >
       {#if persona}
-        {@const light = persona.color_on_light ?? persona.color_on_dark}
-        {@const dark = persona.color_on_dark ?? persona.color_on_light}
+        {const light = $derived(persona.color_on_light ?? persona.color_on_dark)}
+        {const dark = $derived(persona.color_on_dark ?? persona.color_on_light)}
         <Avatar id={persona.id} src={persona.avatar_url} name={persona.display_name} size="small" />
         <span
           class={['persona-option-name sender-identity-name', { tinted: light !== null }]}
@@ -128,7 +128,7 @@
 {/snippet}
 
 {#snippet gridItem(persona: PersonaView | null)}
-  {@const label = persona ? persona.display_name : accountLabel}
+  {const label = $derived(persona ? persona.display_name : accountLabel)}
 
   <li>
     <button
@@ -169,10 +169,11 @@
     | { kind: 'alternate'; view: PersonaAlternateAvatarView; persona: PersonaView }
     | { kind: 'main'; view: PersonaView }
 )}
-  {@const label =
+  {const label = $derived(
     item.kind === 'alternate'
       ? 'personas.alternateAvatarLabel'
-      : (item.view.display_name ?? item.view.id)}
+      : (item.view.display_name ?? item.view.id)
+  )}
 
   <li>
     <button
@@ -212,7 +213,7 @@
 
 <div class={['persona-menu', { sheet: variant === 'sheet' }]}>
   {#if alternateAvatarMode && !!selected}
-    {@const current = personas.find((persona) => persona.id === selected.persona_id)}
+    {const current = $derived(personas.find((persona) => persona.id === selected.persona_id))}
     {#if current}
       <ul class="persona-options grid" {@attach scrollHint}>
         {@render alternateAvatarItem({ kind: 'main', view: current })}
@@ -230,7 +231,7 @@
     </ul>
   {/if}
 
-  <div class="persona-toolbar" class:alternate-avatar={alternateAvatarMode}>
+  <div class={['persona-toolbar', { 'alternate-avatar': alternateAvatarMode }]}>
     {#if !alternateAvatarMode}
       {#if scopeChoice}
         <Tooltip label={scopeLabel}>

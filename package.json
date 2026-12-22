@@ -169,7 +169,7 @@
     "stylelint-order": "^9.0.0",
     "stylelint-plugin-defensive-css": "^2.10.0",
     "stylelint-use-logical": "3.0.0",
-    "svelte": "^5.57.2",
+    "svelte": "^5.63.0",
     "svelte-check": "^4.7.6",
     "testcontainers": "^12.1.0",
     "typescript": "^6.0.3",

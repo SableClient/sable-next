@@ -45,8 +45,8 @@
     {/snippet}
   </Tooltip>
   {#if transactionId && blocked?.kind === 'identity_changed'}
-    {@const id = transactionId}
-    {@const userIds = blocked.user_ids}
+    {const id = $derived(transactionId)}
+    {const userIds = $derived(blocked.user_ids)}
     <button
       type="button"
       class="text-button"
@@ -58,7 +58,7 @@
     </button>
   {/if}
   {#if transactionId}
-    {@const id = transactionId}
+    {const id = $derived(transactionId)}
     <button
       type="button"
       class="text-button"

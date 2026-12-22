@@ -269,7 +269,7 @@
 </script>
 
 {#snippet boardButton(id: BoardTab, props: HTMLButtonAttributes)}
-  {@const Icon = triggerIcons[id]}
+  {const Icon = $derived(triggerIcons[id])}
   <button
     {...mergeProps(props as HTMLButtonAttributes & Record<string, unknown>, {
       onclick: (event: MouseEvent & { currentTarget: HTMLButtonElement }) => {

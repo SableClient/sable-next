@@ -376,7 +376,7 @@
     </p>
   {:else}
     {#each groups as group (group.key)}
-      {@const tag = powerTag(group.level ?? 0, i18n.t, powerTags)}
+      {const tag = $derived(powerTag(group.level ?? 0, i18n.t, powerTags))}
       {#snippet tagIcon()}
         <RoleTagIcon icon={tag.icon ?? ''} />
       {/snippet}

@@ -410,7 +410,7 @@
     <SettingsSection headingId="room-perm-roles" title={i18n.t('room.permRoles')}>
       <ul class="settings-rows">
         {#each roleLevels as level (level)}
-          {@const tag = tagForLevel(roleTags, level)}
+          {const tag = $derived(tagForLevel(roleTags, level))}
           <SettingsRow
             title={level === FOUNDER_POWER_LEVEL
               ? levelLabel(level)
@@ -450,7 +450,7 @@
                   <p class="peek-title">{i18n.t(group.label)}</p>
                   <ul class="peek-items">
                     {#each group.items as item (item.label)}
-                      {@const allowed = effectiveLevel(levels, item.location) <= level}
+                      {const allowed = $derived(effectiveLevel(levels, item.location) <= level)}
                       <li class={{ denied: !allowed }}>
                         {#if allowed}<CheckIcon aria-hidden="true" />{:else}<XIcon
                             aria-hidden="true"
@@ -569,7 +569,7 @@
               {/if}
               <input
                 bind:this={iconInput}
-                use:nativeFilePicker
+                {@attach nativeFilePicker}
                 class="icon-input"
                 type="file"
                 accept="image/*"
@@ -667,8 +667,8 @@
       <SettingsSection headingId={`room-perm-${group.label}`} title={i18n.t(group.label)}>
         <ul class="settings-rows">
           {#each group.items as item (item.label)}
-            {@const level = effectiveLevel(levels, item.location)}
-            {@const tag = tagForLevel(roleTags, level)}
+            {const level = $derived(effectiveLevel(levels, item.location))}
+            {const tag = $derived(tagForLevel(roleTags, level))}
             <SettingsRow title={i18n.t(item.label)}>
               {#if canEdit && level <= ownLevel}
                 <Select

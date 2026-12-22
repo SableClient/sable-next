@@ -120,14 +120,16 @@
 
 <div class="reactions" data-sable="message-reactions" aria-label={i18n.t('timeline.reactions')}>
   {#each reactions as reaction (reaction.key)}
-    {@const mine = currentUserId !== null && reaction.senders.includes(currentUserId)}
-    {@const label = reactionEmoteLabel(
-      reaction.key,
-      packs.current,
-      i18n.t('timeline.customEmote'),
-      sentShortcodes
+    {const mine = $derived(currentUserId !== null && reaction.senders.includes(currentUserId))}
+    {const label = $derived(
+      reactionEmoteLabel(
+        reaction.key,
+        packs.current,
+        i18n.t('timeline.customEmote'),
+        sentShortcodes
+      )
     )}
-    {@const shortcode = reactionShortcode(reaction.key, packs.current, sentShortcodes)}
+    {const shortcode = $derived(reactionShortcode(reaction.key, packs.current, sentShortcodes))}
     {#snippet reactionTrigger({ props }: { props: Record<string, unknown> })}
       <button
         {...props}
@@ -194,13 +196,19 @@
         {/if}
       </button>
     {/snippet}
-    {@const emojiShortcode = isCustomReaction(reaction.key) ? null : shortcodeFor(reaction.key)}
-    {@const tooltipLabel = isCustomReaction(reaction.key) ? label : reactionText(reaction.key, 256)}
-    {@const summary = reactionSummary(
-      reaction.senders,
-      emojiShortcode ? `:${emojiShortcode}:` : tooltipLabel,
-      members,
-      i18n.t
+    {const emojiShortcode = $derived(
+      isCustomReaction(reaction.key) ? null : shortcodeFor(reaction.key)
+    )}
+    {const tooltipLabel = $derived(
+      isCustomReaction(reaction.key) ? label : reactionText(reaction.key, 256)
+    )}
+    {const summary = $derived(
+      reactionSummary(
+        reaction.senders,
+        emojiShortcode ? `:${emojiShortcode}:` : tooltipLabel,
+        members,
+        i18n.t
+      )
     )}
     {#snippet emoteCard()}
       <EmoteCard label={summary} variant="reaction">
@@ -235,7 +243,7 @@
     </Button>
   {/if}
   {#if actionable && onReact}
-    {@const react = onReact}
+    {const react = $derived(onReact)}
     <button
       type="button"
       class="add-reaction"

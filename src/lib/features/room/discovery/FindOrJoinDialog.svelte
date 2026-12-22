@@ -207,7 +207,7 @@
           {#if previewing}
             <div class="pending" role="status"><Spinner /></div>
           {:else if preview}
-            {@const name = preview.name ?? preview.canonical_alias ?? room.address}
+            {const name = $derived(preview.name ?? preview.canonical_alias ?? room.address)}
             <span class="room-avatar">
               <Avatar id={preview.room_id} src={preview.avatar_url} openable={true} {name} />
             </span>

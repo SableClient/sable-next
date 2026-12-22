@@ -38,7 +38,7 @@
     </h3>
     <ul>
       {#each unseen.slice(0, SHOWN) as request (joinRequestKey(request))}
-        {@const name = memberName(request.member)}
+        {const name = $derived(memberName(request.member))}
         <li>
           <Avatar
             class="request-avatar"

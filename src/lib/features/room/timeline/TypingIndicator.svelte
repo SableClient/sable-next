@@ -37,8 +37,9 @@
   {#if label}
     <TypingDots />
     <span class="label">
-      {#each parts as part, index (index)}{#if index % 2 === 0}{part}{:else}{@const user =
-            users[Number(part)]}{#if preferences.nameColorsEverywhere}<TypingName
+      {#each parts as part, index (index)}{#if index % 2 === 0}{part}{:else}{const user = $derived(
+            users[Number(part)]
+          )}{#if preferences.nameColorsEverywhere}<TypingName
               userId={user.userId}
               name={user.name ?? user.userId}
               {onProfile}

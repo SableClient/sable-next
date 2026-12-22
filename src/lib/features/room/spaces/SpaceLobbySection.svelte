@@ -194,9 +194,9 @@
       <span class={['caret', { closed }]} aria-hidden="true"><CaretDownIcon /></span>
     </Button>
     {#if section.space}
-      {@const sectionSpace = section.space}
-      {@const ownerId = section.owner_id}
-      {@const spaceAction = joinedSpace || ownerId === null ? null : section.space_action}
+      {const sectionSpace = $derived(section.space)}
+      {const ownerId = $derived(section.owner_id)}
+      {const spaceAction = $derived(joinedSpace || ownerId === null ? null : section.space_action)}
       {#if spaceAction && ownerId !== null}
         <Button
           size="small"
@@ -280,7 +280,7 @@
             </ActionMenuItem>
           {/if}
           {#if canManageOwner && section.owner_id !== null}
-            {@const ownerId = section.owner_id}
+            {const ownerId = $derived(section.owner_id)}
             <ActionMenuItem
               onSelect={() => {
                 onSetSuggested(ownerId, sectionSpace.room_id, !section.suggested);
@@ -322,11 +322,11 @@
     <div class="category">
       <ul class="rooms">
         {#each section.rooms as entry (entry.key)}
-          {@const child = entry.room}
-          {@const roomId = child.room_id}
-          {@const joined = joinedIds.has(child.room_id)}
-          {@const action = entry.action}
-          {@const editable = canManage && !privateIds.has(roomId)}
+          {const child = $derived(entry.room)}
+          {const roomId = $derived(child.room_id)}
+          {const joined = $derived(joinedIds.has(child.room_id))}
+          {const action = $derived(entry.action)}
+          {const editable = $derived(canManage && !privateIds.has(roomId))}
           <li
             class={[
               'room',
@@ -349,7 +349,13 @@
               <span class="drag-handle" aria-hidden="true"><DotsSixVerticalIcon /></span>
             {/if}
             <span class="room-avatar">
-              <Avatar id={child.room_id} src={child.avatar_url} name={label(child)} openable={true} size="small" />
+              <Avatar
+                id={child.room_id}
+                src={child.avatar_url}
+                name={label(child)}
+                openable={true}
+                size="small"
+              />
             </span>
             <div class="room-text">
               <span class="room-name">

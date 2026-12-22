@@ -168,10 +168,10 @@
     </InboxSectionHeader>
 
     {#each groups as { group, members } (group)}
-      {@const groupId = `${headingId}-${group}`}
-      {@const collapsed = group === 'spam' && !spamOpen}
-      {@const busy = members.some((invite) => answers.isAnswering(invite.room.room_id))}
-      {@const titled = groups.length > 1 || group === 'spam' || members.length > 1}
+      {const groupId = $derived(`${headingId}-${group}`)}
+      {const collapsed = $derived(group === 'spam' && !spamOpen)}
+      {const busy = $derived(members.some((invite) => answers.isAnswering(invite.room.room_id)))}
+      {const titled = $derived(groups.length > 1 || group === 'spam' || members.length > 1)}
       <section
         class="group"
         aria-labelledby={titled ? groupId : undefined}
@@ -286,11 +286,11 @@
 {/if}
 
 {#snippet card(invite: TriagedInvite)}
-  {@const room = invite.room}
-  {@const name = room.display_name}
-  {@const from = invite.inviter}
-  {@const fromName = from ? profileName(core, from) : null}
-  {@const busy = answers.isAnswering(room.room_id)}
+  {const room = $derived(invite.room)}
+  {const name = $derived(room.display_name)}
+  {const from = $derived(invite.inviter)}
+  {const fromName = $derived(from ? profileName(core, from) : null)}
+  {const busy = $derived(answers.isAnswering(room.room_id))}
   <li class={['card', { highlighted: highlighted === room.room_id }]} data-room-id={room.room_id}>
     <div class="head">
       <Avatar
@@ -303,7 +303,7 @@
         <p class="name">
           <span class="name-text">{name}</span>
           {#if room.encrypted}
-            {@const encryptedLabel = i18n.t('inbox.inviteEncrypted')}
+            {const encryptedLabel = $derived(i18n.t('inbox.inviteEncrypted'))}
             <Tooltip label={encryptedLabel}>
               {#snippet trigger({ props })}
                 <span {...props} class="lock" role="img" aria-label={encryptedLabel}>
@@ -346,7 +346,7 @@
     {/if}
 
     {#if invite.reason}
-      {@const label = i18n.t('inbox.inviteMessageFrom', { name: fromName ?? '' })}
+      {const label = $derived(i18n.t('inbox.inviteMessageFrom', { name: fromName ?? '' }))}
       {#if invite.group === 'spam' && !revealed.has(room.room_id)}
         <Button
           class="reveal"

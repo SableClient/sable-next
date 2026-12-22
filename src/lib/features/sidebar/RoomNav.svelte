@@ -546,43 +546,55 @@
   {/snippet}
 
   {#snippet navRoom(item: RoomNavRow, sectionClosed: boolean, position?: number)}
-    {@const room = item.room}
-    {@const name = room ? room.display_name : item.roomId}
-    {@const avatarUrl = room ? room.display_avatar_url : null}
-    {@const href = roomHref(item)}
-    {@const active = pathname === href}
-    {@const counts = room ? roomList.badgeUnreadFor(room) : NO_UNREAD}
-    {@const mentions = counts.highlight}
-    {@const unread = counts.unread}
-    {@const marked = counts.marked ?? false}
-    {@const countLabel = unreadLabel(counts)}
-    {@const participants =
+    {const room = $derived(item.room)}
+    {const name = $derived(room ? room.display_name : item.roomId)}
+    {const avatarUrl = $derived(room ? room.display_avatar_url : null)}
+    {const href = $derived(roomHref(item))}
+    {const active = $derived(pathname === href)}
+    {const counts = $derived(room ? roomList.badgeUnreadFor(room) : NO_UNREAD)}
+    {const mentions = $derived(counts.highlight)}
+    {const unread = $derived(counts.unread)}
+    {const marked = $derived(counts.marked ?? false)}
+    {const countLabel = $derived(unreadLabel(counts))}
+    {const participants = $derived(
       item.roomId === callRoomId && callParticipants.length > 0
         ? callParticipants
-        : (room?.call_participants ?? [])}
-    {@const live = participants.length}
-    {@const voicePlacement =
-      room?.room_kind === 'voice' ? preferences.voiceParticipantPlacement : null}
-    {@const roomLabel =
+        : (room?.call_participants ?? [])
+    )}
+    {const live = $derived(participants.length)}
+    {const voicePlacement = $derived(
+      room?.room_kind === 'voice' ? preferences.voiceParticipantPlacement : null
+    )}
+    {const roomLabel = $derived(
       collapsed && voicePlacement === 'inline' && live > 0
         ? `${name}, ${i18n.t('nav.voiceLive', { count: live })}`
-        : name}
-    {@const notifyMode = room ? roomList.notificationOverride(room.room_id) : null}
-    {@const typing =
+        : name
+    )}
+    {const notifyMode = $derived(room ? roomList.notificationOverride(room.room_id) : null)}
+    {const typing = $derived(
       !preferences.hideTypingIndicators &&
-      room !== undefined &&
-      roomList.typingUsers.has(room.room_id) &&
-      mentions === 0 &&
-      unread === 0 &&
-      !marked}
-    {@const peerId = room?.is_direct ? dmPeerId(room) : null}
-    {@const peerPresence = peerId ? presenceStore.peek(peerId) : null}
-    {@const peerStatus = peerId ? resolveUserStatus(core.profile(peerId), peerPresence) : null}
-    {@const preview = room ? messagePreview(room) : null}
-    {@const closed = sectionClosed && !(room !== undefined && (active || hasUnread(counts)))}
-    {@const sidebarThreads = !collapsed && !closed ? (threadSidebar?.rows(item.roomId) ?? []) : []}
-    {@const selectedThread = active && sidebarThreads.some((thread) => thread.id === linkedThread)}
-    {@const revision = room?.latest_event?.event_id ?? ''}
+        room !== undefined &&
+        roomList.typingUsers.has(room.room_id) &&
+        mentions === 0 &&
+        unread === 0 &&
+        !marked
+    )}
+    {const peerId = $derived(room?.is_direct ? dmPeerId(room) : null)}
+    {const peerPresence = $derived(peerId ? presenceStore.peek(peerId) : null)}
+    {const peerStatus = $derived(
+      peerId ? resolveUserStatus(core.profile(peerId), peerPresence) : null
+    )}
+    {const preview = $derived(room ? messagePreview(room) : null)}
+    {const closed = $derived(
+      sectionClosed && !(room !== undefined && (active || hasUnread(counts)))
+    )}
+    {const sidebarThreads = $derived(
+      !collapsed && !closed ? (threadSidebar?.rows(item.roomId) ?? []) : []
+    )}
+    {const selectedThread = $derived(
+      active && sidebarThreads.some((thread) => thread.id === linkedThread)
+    )}
+    {const revision = $derived(room?.latest_event?.event_id ?? '')}
     <div class={['room-row-wrap', { 'closed-row': closed }]} data-row-key={item.key}>
       <RoomThreadLines threads={item.threads} {collapsed} />
       {#snippet roomTrigger({ props }: { props: Record<string, unknown> })}
@@ -670,7 +682,7 @@
                 </div>
               {/if}
               {#if room?.bridge && showBridgeBadges}
-                {@const bridge = room.bridge}
+                {const bridge = $derived(room.bridge)}
                 <Tooltip label={i18n.t('nav.bridgedFrom', { network: bridge.network })}>
                   {#snippet trigger({ props })}
                     <BridgeBadge {...props} {bridge} />
@@ -750,18 +762,21 @@
       {/if}
     </div>
     {#if sidebarThreads.length > 0}
-      {@const parentLines = (item.threads ?? [])
-        .filter((line) => line.kind !== 'last')
-        .map((line) => ({ ...line, kind: 'through' as const }))}
+      {const parentLines = $derived(
+        (item.threads ?? [])
+          .filter((line) => line.kind !== 'last')
+          .map((line) => ({ ...line, kind: 'through' as const }))
+      )}
       {#each sidebarThreads as thread, index (thread.id)}
-        {@const name = thread.title || i18n.t('timeline.thread')}
-        {@const threadHref =
+        {const name = $derived(thread.title || i18n.t('timeline.thread'))}
+        {const threadHref = $derived(
           href +
-          '?thread=' +
-          encodeURIComponent(thread.id) +
-          (room?.room_kind === 'calendar' ? '&timeline=events' : '')}
-        {@const isSelected = active && linkedThread === thread.id}
-        {@const threadTarget = { roomId: item.roomId, thread }}
+            '?thread=' +
+            encodeURIComponent(thread.id) +
+            (room?.room_kind === 'calendar' ? '&timeline=events' : '')
+        )}
+        {const isSelected = $derived(active && linkedThread === thread.id)}
+        {const threadTarget = $derived({ roomId: item.roomId, thread })}
         <div class="room-row-wrap thread-row">
           <RoomThreadLines
             threads={[
@@ -831,15 +846,18 @@
   {/snippet}
 
   {#snippet navLink(item: SpaceTreeSpace)}
-    {@const room = item.room}
-    {@const name = room.display_name}
-    {@const href = resolve('/(app)/space/[spaceId]/lobby', {
-      spaceId: roomPathParam(room, roomList.rooms),
-    })}
-    {@const active = pathname === href}
+    {const room = $derived(item.room)}
+    {const name = $derived(room.display_name)}
+    {const href = $derived(
+      resolve('/(app)/space/[spaceId]/lobby', {
+        spaceId: roomPathParam(room, roomList.rooms),
+      })
+    )}
+    {const active = $derived(pathname === href)}
     <div class="room-row-wrap" data-row-key={item.key}>
       <RoomThreadLines threads={item.threads} {collapsed} />
       {#snippet linkTrigger({ props }: { props: Record<string, unknown> })}
+        <!-- eslint-disable svelte/no-navigation-without-resolve -- href comes from resolve() above -->
         <a
           {...props}
           role="treeitem"
@@ -881,6 +899,7 @@
             <span class="room-link-icon" aria-hidden="true"><SquaresFourIcon /></span>
           {/if}
         </a>
+        <!-- eslint-enable svelte/no-navigation-without-resolve -->
       {/snippet}
       {#if collapsed}
         <Tooltip label={name} side="right" trigger={linkTrigger} />
@@ -976,8 +995,8 @@
             <div aria-hidden="true" style:height="{rowWindow.spaceAfter}px"></div>
             {#each visibleSubspaces as item (item.key)}
               {#if item.kind === 'category'}
-                {@const name = item.room.display_name}
-                {@const isClosed = sectionClosed(item.key)}
+                {const name = $derived(item.room.display_name)}
+                {const isClosed = $derived(sectionClosed(item.key))}
                 <div class="room-row-wrap">
                   <RoomThreadLines threads={item.threads} {collapsed} />
                   {#snippet categoryTrigger({ props }: { props: Record<string, unknown> })}
@@ -1075,11 +1094,12 @@
 />
 
 {#if menu?.kind === 'room'}
-  {@const fromTrigger = 'focus' in menu.anchor}
-  {@const pinRoomId = menu.room.room_id}
-  {@const pinnable =
-    onTogglePin !== undefined && menu.room.room_kind === 'space' && menu.room.state === 'joined'}
-  {@const pinned = pinnedSpaceIds.has(pinRoomId)}
+  {const fromTrigger = $derived('focus' in menu.anchor)}
+  {const pinRoomId = $derived(menu.room.room_id)}
+  {const pinnable = $derived(
+    onTogglePin !== undefined && menu.room.room_kind === 'space' && menu.room.state === 'joined'
+  )}
+  {const pinned = $derived(pinnedSpaceIds.has(pinRoomId))}
   {#key menu.room.room_id}
     <RoomOptionsMenu
       room={menu.room}
@@ -1098,8 +1118,8 @@
 {/if}
 
 {#if menu?.kind === 'thread' && threadSidebar}
-  {@const fromTrigger = 'focus' in menu.anchor}
-  {@const target = menu.target}
+  {const fromTrigger = $derived('focus' in menu.anchor)}
+  {const target = $derived(menu.target)}
   {#key `${target.roomId}:${target.thread.id}`}
     <ActionMenu
       bind:open={menuOpen}

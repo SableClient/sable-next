@@ -162,7 +162,7 @@
     {:else if stage.name === 'failed'}
       {stage.message}
     {:else if stage.name === 'downloading'}
-      {@const label = i18n.t('settings.updateBannerProgress', { percent: stage.percent })}
+      {const label = $derived(i18n.t('settings.updateBannerProgress', { percent: stage.percent }))}
       <div class="update-progress">
         <Progress value={stage.percent} {label} />
       </div>

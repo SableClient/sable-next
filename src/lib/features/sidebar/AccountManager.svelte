@@ -281,9 +281,9 @@
     {#if error}<Alert variant="critical" role="alert">{error}</Alert>{/if}
     <ul class="account-rows">
       {#each listedAccounts as account (account.account_id)}
-        {@const active = account.account_id === activeAccountId}
-        {@const accountProfile = core.profile(account.user_id)}
-        {@const displayName = accountProfile?.display_name ?? redact(account.user_id)}
+        {const active = $derived(account.account_id === activeAccountId)}
+        {const accountProfile = $derived(core.profile(account.user_id))}
+        {const displayName = $derived(accountProfile?.display_name ?? redact(account.user_id))}
         <li class="account-row">
           <Button
             variant="ghost"

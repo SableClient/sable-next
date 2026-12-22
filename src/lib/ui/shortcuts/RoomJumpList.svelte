@@ -116,10 +116,10 @@
       {@attach scrollHint}
     >
       {#each entries as { room, heading }, index (room.room_id)}
-        {@const name = room.display_name}
-        {@const avatar = room.display_avatar_url}
-        {@const parent = parents.get(room.room_id)}
-        {@const label = heading && headingLabel(heading)}
+        {const name = $derived(room.display_name)}
+        {const avatar = $derived(room.display_avatar_url)}
+        {const parent = $derived(parents.get(room.room_id))}
+        {const label = $derived(heading && headingLabel(heading))}
         {#if label}<li role="presentation" class="heading">{label}</li>{/if}
         <li role="presentation">
           <button

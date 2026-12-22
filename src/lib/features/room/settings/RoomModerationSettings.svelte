@@ -233,8 +233,8 @@
       {#if rooms.length > 0}
         <ul class="settings-rows">
           {#each rooms as entry (entry.roomId)}
-            {@const name = nameOf(entry.roomId)}
-            {@const known = roomList.byId(entry.roomId)}
+            {const name = $derived(nameOf(entry.roomId))}
+            {const known = $derived(roomList.byId(entry.roomId))}
             <SettingsRow
               title={name}
               description={known ? undefined : i18n.t('room.moderationRoomUnknown')}
@@ -296,7 +296,7 @@
       {#if lists.length > 0}
         <ul class="settings-rows">
           {#each lists as list, index (list.roomId)}
-            {@const name = listName(list)}
+            {const name = $derived(listName(list))}
             <SettingsRow
               title={name}
               description={list.dont_apply ? i18n.t('room.moderationListPaused') : undefined}
@@ -356,7 +356,7 @@
             </SettingsRow>
             {#if openList === list.roomId}
               {#each LIST_FLAGS as flag (flag)}
-                {@const optOut = OPT_OUT_FLAGS.has(flag)}
+                {const optOut = $derived(OPT_OUT_FLAGS.has(flag))}
                 <SettingsRow
                   class="nested"
                   title={i18n.t(`room.moderationFlag.${flag}`)}
@@ -425,8 +425,8 @@
     >
       <ul class="settings-rows">
         {#each PROTECTIONS as protection (protection.name)}
-          {@const settings = protectionConfig(config.protectedRooms, protection.name)}
-          {@const title = i18n.t(`room.moderationProtection.${protection.name}`)}
+          {const settings = $derived(protectionConfig(config.protectedRooms, protection.name))}
+          {const title = $derived(i18n.t(`room.moderationProtection.${protection.name}`))}
           <SettingsRow
             {title}
             description={i18n.t(`room.moderationProtectionHint.${protection.name}`)}
@@ -445,8 +445,8 @@
           </SettingsRow>
           {#if settings !== null}
             {#each protection.fields as field (field.key)}
-              {@const label = i18n.t(`room.moderationField.${field.key}`)}
-              {@const fieldId = `room-moderation-${protection.name}-${field.key}`}
+              {const label = $derived(i18n.t(`room.moderationField.${field.key}`))}
+              {const fieldId = $derived(`room-moderation-${protection.name}-${field.key}`)}
               {#if field.kind === 'switch'}
                 <SettingsRow class="nested" title={label}>
                   <Switch

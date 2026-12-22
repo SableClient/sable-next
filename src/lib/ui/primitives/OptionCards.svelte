@@ -27,7 +27,7 @@
   }}
 >
   {#each options as option (option.value)}
-    {@const Icon = option.icon}
+    {const Icon = $derived(option.icon)}
     <RadioGroup.Item
       value={option.value}
       disabled={disabled || option.disabled}

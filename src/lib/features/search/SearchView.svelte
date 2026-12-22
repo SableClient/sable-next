@@ -677,8 +677,8 @@
           {/if}
         </div>
         {#each search.groups as group (group.key)}
-          {@const room = roomList.byId(group.roomId)}
-          {@const label = roomList.labelFor(group.roomId)}
+          {const room = $derived(roomList.byId(group.roomId))}
+          {const label = $derived(roomList.labelFor(group.roomId))}
           <section class="group">
             <h2 class={{ 'screen-reader-only': panel && search.groups.length === 1 }}>
               <Avatar id={group.roomId} src={room?.avatar_url ?? null} name={label} size="small" />

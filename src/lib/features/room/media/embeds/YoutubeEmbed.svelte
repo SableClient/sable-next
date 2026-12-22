@@ -50,7 +50,8 @@
     </a>
     <div class="youtube-player">
       {#if playing}
-        {#await youtubePlayerUrl(video) then src}
+        <svelte:boundary>
+          {const src = $derived(await youtubePlayerUrl(video))}
           <iframe
             {src}
             title={details.title}
@@ -58,7 +59,9 @@
             referrerpolicy="strict-origin-when-cross-origin"
             allowfullscreen
           ></iframe>
-        {/await}
+
+          {#snippet pending()}{/snippet}
+        </svelte:boundary>
       {:else}
         <button
           type="button"

@@ -37,7 +37,7 @@
   <ul {id} role="listbox" aria-labelledby="{id}-heading" {@attach keepInView(() => active)}>
     {#if suggestions.length > 0}
       {#each suggestions as suggestion, index (suggestion.id)}
-        {@const isUnicodeEmoji = suggestion.id.startsWith('emoji:')}
+        {const isUnicodeEmoji = $derived(suggestion.id.startsWith('emoji:'))}
         <li role="presentation">
           <button
             type="button"

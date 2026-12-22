@@ -85,7 +85,7 @@
       <Avatar id={target.id} src={icon ?? target.fallback} alt="" name={target.name} size="large" />
       <label class="file-button btn btn-secondary btn-small">
         <input
-          use:nativeFilePicker
+          {@attach nativeFilePicker}
           type="file"
           accept="image/*"
           disabled={busy}

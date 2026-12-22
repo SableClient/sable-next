@@ -112,9 +112,10 @@
         <div class="list-frame">
           <div class="list" role="group" aria-label={label} {@attach scrollHint}>
             {#each groups as group (group.id)}
-              {@const open =
+              {const open = $derived(
                 toggled.get(group.id) ??
-                (!startCollapsed || filtering || group.items.some((item) => item.id === selected))}
+                  (!startCollapsed || filtering || group.items.some((item) => item.id === selected))
+              )}
               <section>
                 <h4 class="group">
                   <button

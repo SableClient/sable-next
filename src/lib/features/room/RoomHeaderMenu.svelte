@@ -134,7 +134,7 @@
       {i18n.t('room.menuInvite')}
     </ActionMenuItem>
     {#if onCall}
-      {@const running = (room?.call_participants.length ?? 0) > 0}
+      {const running = $derived((room?.call_participants.length ?? 0) > 0)}
       <ActionMenuItem onSelect={() => onCall(false)}>
         <PhoneIcon />
         {i18n.t(running ? 'call.join' : 'call.voice')}

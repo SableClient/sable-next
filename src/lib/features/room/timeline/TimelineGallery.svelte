@@ -55,7 +55,7 @@
   </div>
 {/if}
 {#snippet cell({ item, index }: GalleryEntry<GalleryItemView>)}
-  {@const spoiler = item.kind === 'image' || item.kind === 'video' ? item.spoiler : null}
+  {const spoiler = $derived(item.kind === 'image' || item.kind === 'video' ? item.spoiler : null)}
   <div class="cell">
     <div class="frame">
       {#if item.kind === 'video' && spoiler !== null && !revealed.has(item.source)}

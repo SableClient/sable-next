@@ -69,8 +69,8 @@
 <div class="attachments" in:slide={{ duration: motionMs(MOTION_MS.quick), easing: cubicOut }}>
   <ul class="staged" aria-label={i18n.t('composer.stagedFiles')}>
     {#each files as item (item.id)}
-      {@const kind = previewKind(item.file)}
-      {@const auto = gifOutcomes.get(item.file)}
+      {const kind = $derived(previewKind(item.file))}
+      {const auto = $derived(gifOutcomes.get(item.file))}
       <li
         class={['staged-item', kind ? 'staged-media' : 'staged-file']}
         in:scale={{ start: 0.9, duration: motionMs(MOTION_MS.quick), easing: cubicOut }}

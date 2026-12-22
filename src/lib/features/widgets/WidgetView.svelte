@@ -86,7 +86,7 @@
 {/key}
 
 {#if approval}
-  {@const pending = approval}
+  {const pending = $derived(approval)}
   <WidgetCapabilitiesDialog
     open
     widgetName={widget.name}

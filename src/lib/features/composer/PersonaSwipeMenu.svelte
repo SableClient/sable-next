@@ -33,8 +33,8 @@
 </script>
 
 {#snippet gridItem(persona: PersonaView | null, hovered: string | null)}
-  {@const label = persona ? persona.display_name : accountLabel}
-  {@const id = persona ? persona.id : ACCOUNT_ITEM}
+  {const label = $derived(persona ? persona.display_name : accountLabel)}
+  {const id = $derived(persona ? persona.id : ACCOUNT_ITEM)}
 
   <li>
     <button

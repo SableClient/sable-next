@@ -30,7 +30,7 @@
   <div class="menu-surface demo">
     <IconContext values={decorative}>
       {#each rows as row (row.key)}
-        {@const RowIcon = row.icon}
+        {const RowIcon = $derived(row.icon)}
         {#if row.separated}<div class="line"></div>{/if}
         <button
           type="button"
@@ -51,7 +51,7 @@
       <div class="line"></div>
       <div class="sheet-list">
         {#each rows as row (row.key)}
-          {@const RowIcon = row.icon}
+          {const RowIcon = $derived(row.icon)}
           {#if row.separated}<div class="line"></div>{/if}
           <button
             type="button"

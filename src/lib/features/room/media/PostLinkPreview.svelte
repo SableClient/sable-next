@@ -71,7 +71,7 @@
     <div class={['post-media', { grid: items.length > 1 }]}>
       {#each items as item, index (index)}
         {#if item.kind === 'image' && item.source}
-          {@const source = item.source}
+          {const source = $derived(item.source)}
           <MediaImage
             class="post-media-image"
             {source}
@@ -87,7 +87,9 @@
             }}
           />
         {:else if item.kind !== 'image'}
-          {@const video = items.slice(0, index).filter((media) => media.kind !== 'image').length}
+          {const video = $derived(
+            items.slice(0, index).filter((media) => media.kind !== 'image').length
+          )}
           <VideoPlayer
             class="post-media-video"
             source={item.source}
@@ -132,7 +134,7 @@
     </a>
     {@render content(post, 'post')}
     {#if post.quote}
-      {@const quote = post.quote}
+      {const quote = $derived(post.quote)}
       <div class="post-quote">
         {@render author(quote, 20)}
         {@render content(quote, 'quote')}

@@ -12,7 +12,7 @@
 
 <span class="folder-tiles" aria-hidden="true">
   {#each roomIds as roomId (roomId)}
-    {@const space = spaces.get(roomId)}
+    {const space = $derived(spaces.get(roomId))}
     <Avatar
       class="folder-tile"
       id={roomId}

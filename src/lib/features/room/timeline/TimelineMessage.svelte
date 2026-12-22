@@ -636,7 +636,7 @@
           {/each}
         {/if}
         {#if threadTarget && onOpenThread}
-          {@const target = threadTarget}
+          {const target = $derived(threadTarget)}
           <TimelineThreadSummary
             summary={threadSummary}
             {roomId}

@@ -89,7 +89,7 @@
   {#snippet body()}
     <ul class="tasks">
       {#each tasks as task (task.id)}
-        {@const { label, status } = describe(task)}
+        {const { label, status } = $derived(describe(task))}
         <li>
           <span class="label">{label}</span>
           <span class="status">{status}</span>

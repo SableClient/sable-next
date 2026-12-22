@@ -132,8 +132,8 @@
 
 <div class={['room-nav-actions', { collapsed }]}>
   {#snippet action(href: string, label: string, icon: Component)}
-    {@const Icon = icon}
-    {@const active = pathname === href}
+    {const Icon = $derived(icon)}
+    {const active = $derived(pathname === href)}
     <Tooltip {label} side="right" disabled={!collapsed}>
       {#snippet trigger({ props })}
         <!-- eslint-disable svelte/no-navigation-without-resolve -- callers pass resolved hrefs -->
@@ -156,7 +156,7 @@
     </Tooltip>
   {/snippet}
   {#snippet findOrJoin(label: string, icon: Component)}
-    {@const Icon = icon}
+    {const Icon = $derived(icon)}
     <Tooltip {label} side="right" disabled={!collapsed}>
       {#snippet trigger({ props })}
         <button
@@ -174,7 +174,7 @@
     </Tooltip>
   {/snippet}
   {#snippet createMenu()}
-    {@const label = i18n.t('nav.newMenu')}
+    {const label = $derived(i18n.t('nav.newMenu'))}
     <ActionMenu {label} side="right" align="start">
       {#snippet trigger({ props: menuProps })}
         <Tooltip {label} side="right" disabled={!collapsed}>

@@ -236,9 +236,9 @@
   {:else}
     <ul class="pusher-list">
       {#each pushers as pusher (keyOf(pusher))}
-        {@const key = keyOf(pusher)}
-        {@const name = nameOf(pusher)}
-        {@const gateway = pusher.gateway}
+        {const key = $derived(keyOf(pusher))}
+        {const name = $derived(nameOf(pusher))}
+        {const gateway = $derived(pusher.gateway)}
         <li class="pusher" tabindex="-1">
           <div class="pusher-summary">
             <div class="pusher-info">
@@ -250,8 +250,8 @@
                   <StatusBadge variant="neutral" label={appName()} />
                 {/if}
                 {#if pusher.activated !== null}
-                  {@const activationLabel = i18n.t(
-                    pusher.activated ? 'settings.pushersActive' : 'settings.pushersPending'
+                  {const activationLabel = $derived(
+                    i18n.t(pusher.activated ? 'settings.pushersActive' : 'settings.pushersPending')
                   )}
                   <Tooltip
                     label={i18n.t('settings.pushersPendingHint')}

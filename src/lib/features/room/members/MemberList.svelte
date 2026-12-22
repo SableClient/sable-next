@@ -160,7 +160,7 @@
 {:else if shown.length > 0}
   <div class="member-groups" aria-busy={busy}>
     {#each shown as group (group.key)}
-      {@const tag = group.tag}
+      {const tag = $derived(group.tag)}
       <h3
         class={['group-label', { tinted: tag.color }]}
         style:--name-color-on-light={roleColorOnLight(tag.color)}

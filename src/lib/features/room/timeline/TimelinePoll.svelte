@@ -69,7 +69,7 @@
 
   <ul class="answers">
     {#each poll.answers as answer (answer.id)}
-      {@const percent = share(answer.votes)}
+      {const percent = $derived(share(answer.votes))}
       <li class="answer-row">
         <button
           type="button"
@@ -124,7 +124,7 @@
   </p>
 
   {#if !ended && canEnd && eventId && onEnd}
-    {@const pollEventId = eventId}
+    {const pollEventId = $derived(eventId)}
     <button
       type="button"
       class="end"

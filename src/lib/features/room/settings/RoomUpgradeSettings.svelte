@@ -299,7 +299,7 @@
         : i18n.t('room.upgradeCurrentVersion', { version: version ?? '?' })}
     >
       {#if predecessor}
-        {@const old = predecessor}
+        {const old = $derived(predecessor)}
         <Button
           size="small"
           variant="secondary"
@@ -311,7 +311,7 @@
         </Button>
       {/if}
       {#if replacement}
-        {@const next = replacement}
+        {const next = $derived(replacement)}
         <Button
           size="small"
           onclick={() => {

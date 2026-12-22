@@ -26,9 +26,9 @@
 
 <ul class={className} {@attach scrollHint}>
   {#each rooms as room (room.room_id)}
-    {@const checked = selected.includes(room.room_id)}
-    {@const where = [roomList.roomSpaces(room.room_id)?.root_name, room.canonical_alias].filter(
-      Boolean
+    {const checked = $derived(selected.includes(room.room_id))}
+    {const where = $derived(
+      [roomList.roomSpaces(room.room_id)?.root_name, room.canonical_alias].filter(Boolean)
     )}
     <li>
       <button

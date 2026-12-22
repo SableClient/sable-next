@@ -181,12 +181,14 @@
     {#if summary && faces.length > 0}
       <span class="thread-participants" aria-hidden="true">
         {#each faces as userId (userId)}
-          {@const name =
+          {const name = $derived(
             userId === latestSender && latestSenderName
               ? latestSenderName
-              : memberName(members, userId)}
-          {@const avatar =
-            userId === latestSender ? latestSenderAvatar : memberAvatar(members, userId)}
+              : memberName(members, userId)
+          )}
+          {const avatar = $derived(
+            userId === latestSender ? latestSenderAvatar : memberAvatar(members, userId)
+          )}
           <Avatar class="thread-face" src={avatar} {name} id={userId} />
         {/each}
         {#if overflow > 0}

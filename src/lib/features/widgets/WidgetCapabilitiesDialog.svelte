@@ -50,7 +50,7 @@
 
     <ul {@attach scrollHint}>
       {#each requested as capability (capability)}
-        {@const sensitive = isSensitiveCapability(capability)}
+        {const sensitive = $derived(isSensitiveCapability(capability))}
         <li class={{ sensitive }}>
           <label>
             <input

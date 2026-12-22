@@ -145,7 +145,7 @@
   {#if started}
     <ol class="checks">
       {#each checks as { check, label } (check)}
-        {@const result = results[check]}
+        {const result = $derived(results[check])}
         {#if !androidOnly.includes(check) || (pushPlatform() === 'android' && result?.state !== 'skip')}
           <li class={['check', result?.state]}>
             <span class="state" aria-hidden="true">

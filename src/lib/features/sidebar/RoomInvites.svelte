@@ -40,9 +40,9 @@
     </h3>
     <ul>
       {#each invites as invite (invite.room_id)}
-        {@const name = invite.name ?? invite.room_id}
-        {@const from = inviter(invite)}
-        {@const busy = answers.isAnswering(invite.room_id)}
+        {const name = $derived(invite.name ?? invite.room_id)}
+        {const from = $derived(inviter(invite))}
+        {const busy = $derived(answers.isAnswering(invite.room_id))}
         <li>
           <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- inviteHref() resolves the route itself -->
           <a class="invite-open" href={inviteHref(invite.room_id)}>

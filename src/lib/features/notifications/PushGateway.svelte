@@ -209,11 +209,14 @@
           aria-invalid={serverRejected ? 'true' : undefined}
         />
       </label>
-      {#await config then { push }}
+      <svelte:boundary>
+        {const { push } = $derived(await config)}
         <p class="hint">
           {i18n.t('settings.pushEmbeddedServerHint', { server: embeddedServer(push) })}
         </p>
-      {/await}
+
+        {#snippet pending()}{/snippet}
+      </svelte:boundary>
       {#if serverRejected}
         <Alert variant="warning" role="status">
           <p>{i18n.t('settings.pushEmbeddedServerInvalid')}</p>
@@ -268,13 +271,16 @@
   {:else if !active && serverPush}
     <p class="hint">{i18n.t('settings.pushGatewayServer')}</p>
   {:else if !active}
-    {#await config then { push }}
+    <svelte:boundary>
+      {const { push } = $derived(await config)}
       {#if push}
         <p class="hint">
           {i18n.t('settings.pushGatewayDefault', { gateway: push.pushNotifyUrl })}
         </p>
       {/if}
-    {/await}
+
+      {#snippet pending()}{/snippet}
+    </svelte:boundary>
   {/if}
 
   <div class="rows">

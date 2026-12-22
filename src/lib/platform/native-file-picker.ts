@@ -3,7 +3,7 @@ import { pickFiles } from './files.js';
 import { isNativeMobile } from './os.js';
 
 /**
- * Svelte action for `<input type="file">`: where the webview has no picker of its own (native mobile
+ * Attachment for `<input type="file">`: where the webview has no picker of its own (native mobile
  * and Electron), open the native dialog instead and hand the files back to the input's `change`
  * handler. Desktop webviews keep their built-in picker.
  */
@@ -36,9 +36,7 @@ export function nativeFilePicker(node: HTMLInputElement) {
 
   node.addEventListener('click', open);
 
-  return {
-    destroy() {
-      node.removeEventListener('click', open);
-    },
+  return () => {
+    node.removeEventListener('click', open);
   };
 }

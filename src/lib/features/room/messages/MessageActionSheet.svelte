@@ -67,7 +67,7 @@
     {/if}
     <div class="sheet-list">
       {#each rows as row (row.key)}
-        {@const RowIcon = row.icon}
+        {const RowIcon = $derived(row.icon)}
         {#if row.separated}<div class="sheet-line"></div>{/if}
         <button
           type="button"

@@ -58,7 +58,7 @@
 {#snippet tiles(gifs: readonly GifResult[])}
   <ul>
     {#each gifs as gif (gif.mediaUrl)}
-      {@const kept = isFavorite(favorites, gif)}
+      {const kept = $derived(isFavorite(favorites, gif))}
       <li>
         <Tooltip label={gif.title} disabled={!gif.title}>
           {#snippet trigger({ props })}

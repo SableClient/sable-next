@@ -82,11 +82,14 @@
     </h3>
     <ul class="space-events-list">
       {#each shown as { room, occurrence } (`${room.room_id}|${occurrence.item.event_id}|${String(occurrence.start)}`)}
-        {@const href = resolve('/(app)/space/[spaceId]/[roomId]', {
-          spaceId,
-          roomId: roomPathParam(room, roomList.rooms),
-        })}
+        {const href = $derived(
+          resolve('/(app)/space/[spaceId]/[roomId]', {
+            spaceId,
+            roomId: roomPathParam(room, roomList.rooms),
+          })
+        )}
         <li>
+          <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- href comes from resolve() above -->
           <a class="space-event selection-layer" {href} onclick={() => onNavigate?.(href)}>
             <span class="space-event-time">
               {occurrence.item.all_day ? i18n.t('calendar.allDay') : formatTime(occurrence.start)}

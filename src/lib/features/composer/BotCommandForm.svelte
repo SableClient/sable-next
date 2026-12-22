@@ -219,9 +219,9 @@
   {#if command.parameters.length > 0}
     <div class="bot-command-fields">
       {#each command.parameters as parameter (parameter.key)}
-        {@const id = fieldId(parameter.key)}
-        {@const choices = selectChoices(parameter)}
-        {@const error = errorText(parameter.key)}
+        {const id = $derived(fieldId(parameter.key))}
+        {const choices = $derived(selectChoices(parameter))}
+        {const error = $derived(errorText(parameter.key))}
         <div class={['bot-command-field', { switch: isBooleanParameter(parameter.schema) }]}>
           <label class="bot-command-label" for={id}>
             {labelOf(parameter.key)}

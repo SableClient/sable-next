@@ -520,8 +520,10 @@
         {#each weeks as week (week[0])}
           <div class="calendar-week" role="row">
             {#each week as day (day)}
-              {@const inMonth = new Date(day).getMonth() === new Date(monthStart).getMonth()}
-              {@const found = chips(day)}
+              {const inMonth = $derived(
+                new Date(day).getMonth() === new Date(monthStart).getMonth()
+              )}
+              {const found = $derived(chips(day))}
               <button
                 type="button"
                 role="gridcell"
@@ -590,12 +592,9 @@
             <h2>{day.label}</h2>
             <ul>
               {#each day.list as occurrence (`${occurrence.item.event_id}:${String(occurrence.start)}`)}
-                {@const item = occurrence.item}
-                {@const tally = tallyRsvps(
-                  view?.rsvps ?? [],
-                  item.uid,
-                  occurrence.recurrenceId,
-                  userId
+                {const item = $derived(occurrence.item)}
+                {const tally = $derived(
+                  tallyRsvps(view?.rsvps ?? [], item.uid, occurrence.recurrenceId, userId)
                 )}
                 <li class="calendar-event">
                   <div class="calendar-event-time">{timeRange(occurrence)}</div>

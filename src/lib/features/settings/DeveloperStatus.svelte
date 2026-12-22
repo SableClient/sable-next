@@ -177,7 +177,7 @@
         <tr><td colspan="2" class="error">{i18n.t('settings.callCompatFailed')}</td></tr>
       {:else if support}
         {#each KNOWN as known (known.key)}
-          {@const supported = support[known.key]}
+          {const supported = $derived(support[known.key])}
           <tr id={`server-feature-${known.key}`}>
             <th scope="row">{i18n.t(known.label)}</th>
             <td>

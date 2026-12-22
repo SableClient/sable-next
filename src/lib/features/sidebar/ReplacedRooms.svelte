@@ -51,7 +51,7 @@
 {#if replaced.length > 0 && collapsed}
   <ul class="replaced-collapsed" aria-label={i18n.t('room.replacedTitle')}>
     {#each replaced as room (room.room_id)}
-      {@const name = room.name ?? room.room_id}
+      {const name = $derived(room.name ?? room.room_id)}
       <li aria-label={name}>
         <Tooltip label={name}>
           {#snippet trigger({ props })}
@@ -83,8 +83,8 @@
     {#if !replacedRoomsClosed()}
       <ul id={listId}>
         {#each replaced as room (room.room_id)}
-          {@const name = room.name ?? room.room_id}
-          {@const handled = isReplacedRoomDismissed(room.room_id)}
+          {const name = $derived(room.name ?? room.room_id)}
+          {const handled = $derived(isReplacedRoomDismissed(room.room_id))}
           <li class={{ handled }}>
             <!-- eslint-disable svelte/no-navigation-without-resolve -- roomSectionPath() resolves the route itself -->
             <a

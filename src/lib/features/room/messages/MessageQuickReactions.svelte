@@ -44,10 +44,12 @@
     aria-label={i18n.t('timeline.addReaction')}
   >
     {#each recents as emoji (emoji)}
-      {@const custom = isCustomReaction(emoji)}
-      {@const label = custom
-        ? reactionEmoteLabel(emoji, packs.current, i18n.t('timeline.customEmote'))
-        : (shortcodeFor(emoji) ?? emoji)}
+      {const custom = $derived(isCustomReaction(emoji))}
+      {const label = $derived(
+        custom
+          ? reactionEmoteLabel(emoji, packs.current, i18n.t('timeline.customEmote'))
+          : (shortcodeFor(emoji) ?? emoji)
+      )}
       {#snippet reaction(props: Record<string, unknown>)}
         <button
           {...props}

@@ -45,7 +45,7 @@
     <label class="file-button btn btn-secondary btn-small">
       <input
         {id}
-        use:nativeFilePicker
+        {@attach nativeFilePicker}
         type="file"
         accept="image/*"
         disabled={uploading}

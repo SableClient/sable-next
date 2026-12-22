@@ -83,7 +83,7 @@
     {/if}
 
     {#each SHORTCUT_CATEGORIES as category (category.id)}
-      {@const items = shortcuts.filter((shortcut) => shortcut.category === category.id)}
+      {const items = $derived(shortcuts.filter((shortcut) => shortcut.category === category.id))}
       <SettingsSection
         title={i18n.t(category.labelKey)}
         headingId="shortcuts-settings-{category.id}"

@@ -41,7 +41,7 @@
       <UnreadBadge {counts} {dm} role="img" aria-label={badgeLabel} />
     {/if}
     {#if notifyMode}
-      {@const chip = notificationChip(notifyMode)}
+      {const chip = $derived(notificationChip(notifyMode))}
       <span class="room-mode" role="img" aria-label={i18n.t(chip.label)}>
         <chip.icon />
       </span>

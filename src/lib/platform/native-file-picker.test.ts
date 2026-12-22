@@ -21,10 +21,10 @@ function mount(accept = 'image/*', multiple = false) {
   input.multiple = multiple;
   document.body.append(input);
 
-  const action = nativeFilePicker(input);
+  const detach = nativeFilePicker(input);
   const changes = vi.fn();
   input.addEventListener('change', changes);
-  return { action, changes, input };
+  return { changes, detach, input };
 }
 
 function click(input: HTMLInputElement): MouseEvent {
@@ -105,10 +105,10 @@ test('a second click while the native picker is open does not open it twice', ()
   expect(mocks.pickFiles).toHaveBeenCalledOnce();
 });
 
-test('destroying the action restores the webview picker', () => {
+test('detaching restores the webview picker', () => {
   mocks.isNativeMobile.mockReturnValue(true);
-  const { action, input } = mount();
-  action.destroy();
+  const { detach, input } = mount();
+  detach();
 
   const event = click(input);
 

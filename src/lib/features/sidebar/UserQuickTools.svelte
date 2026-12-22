@@ -131,8 +131,8 @@
   >
     <div class="mobile-tools-row">
       {#each mobileTools as item (item.label)}
-        {@const toolActive = isToolActive(item.href)}
-        {@const href = item.href}
+        {const toolActive = $derived(isToolActive(item.href))}
+        {const href = $derived(item.href)}
         <div class="mobile-tool-slot">
           <!-- eslint-disable svelte/no-navigation-without-resolve -- quick tool hrefs are built with resolve() -->
           <a
@@ -168,7 +168,7 @@
     <AlertListButton mode="compact" />
     {@render roomSwitcher('compact-tool nav-tab-side', 'right')}
     {#each desktopTools as item (item.href)}
-      {@const toolActive = isToolActive(item.href)}
+      {const toolActive = $derived(isToolActive(item.href))}
       {#snippet trigger({ props }: { props: Record<string, unknown> })}
         <!-- eslint-disable svelte/no-navigation-without-resolve -- quick tool hrefs are built with resolve() -->
         <a
@@ -204,7 +204,7 @@
       <AlertListButton mode="desktop" />
       {@render roomSwitcher('desktop-tool nav-tab-bottom', 'top')}
       {#each desktopTools as item (item.href)}
-        {@const toolActive = isToolActive(item.href)}
+        {const toolActive = $derived(isToolActive(item.href))}
         {#snippet trigger({ props }: { props: Record<string, unknown> })}
           <!-- eslint-disable svelte/no-navigation-without-resolve -- quick tool hrefs are built with resolve() -->
           <a

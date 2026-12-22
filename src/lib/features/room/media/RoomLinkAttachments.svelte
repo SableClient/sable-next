@@ -66,11 +66,11 @@
 
 <RoomAttachmentFeed {pager} {roomId} layout="rows" empty="timeline.attachmentsLinksEmpty">
   {#snippet item(item: LinkAttachment)}
-    {@const content = item.content}
+    {const content = $derived(item.content)}
     <div class="link-row">
       <span class="link-text">
         {#each content.urls.slice(0, LINKS_PER_ROW) as url (url)}
-          {@const parts = splitUrl(url)}
+          {const parts = $derived(splitUrl(url))}
           <Tooltip label={url} multiline>
             {#snippet trigger({ props })}
               <a

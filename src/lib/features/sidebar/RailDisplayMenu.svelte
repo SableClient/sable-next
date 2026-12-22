@@ -29,7 +29,7 @@
 
 <ActionMenu bind:open label={i18n.t('nav.displayOptions')} {anchor} side="right" align="start">
   {#each displayToggles as toggle (toggle.key)}
-    {@const on = preferences[toggle.key]}
+    {const on = $derived(preferences[toggle.key])}
     <ActionMenuCheckItem
       kind="checkbox"
       closeOnSelect={false}
@@ -44,7 +44,7 @@
   <ActionMenuSeparator />
 
   {#each viewToggles as toggle (toggle.key)}
-    {@const on = preferences[toggle.key]}
+    {const on = $derived(preferences[toggle.key])}
     <ActionMenuCheckItem
       kind="checkbox"
       closeOnSelect={false}

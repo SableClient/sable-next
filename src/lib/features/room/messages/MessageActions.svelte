@@ -202,8 +202,8 @@
   {#if shownRows.length + menuRows.length > 0}
     <div class="message-actions-tail">
       {#each shownRows as row, index (row.key)}
-        {@const RowIcon = row.icon}
-        {@const label = i18n.t(row.label)}
+        {const RowIcon = $derived(row.icon)}
+        {const label = $derived(i18n.t(row.label))}
         {#if row.separated && index > 0}
           <span class="message-action-divider" aria-hidden="true"></span>
         {/if}
@@ -242,7 +242,7 @@
           {/snippet}
           <IconContext values={{ 'aria-hidden': 'true' }}>
             {#each menuRows as row, index (row.key)}
-              {@const RowIcon = row.icon}
+              {const RowIcon = $derived(row.icon)}
               {#if row.separated && index > 0}
                 <ActionMenuSeparator />
               {/if}

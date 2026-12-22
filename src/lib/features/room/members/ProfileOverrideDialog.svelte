@@ -152,7 +152,7 @@
     <Avatar id={userId} src={avatarSrc ?? realAvatar} alt="" name={name || realName} size="large" />
     <label class="file-button btn btn-secondary btn-small">
       <input
-        use:nativeFilePicker
+        {@attach nativeFilePicker}
         type="file"
         accept="image/*"
         disabled={busy}

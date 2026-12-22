@@ -78,7 +78,7 @@
   }
 
   let imageFile = $derived(kind === 'image' ? item?.file : undefined);
-  let croppable = $derived(imageFile ? isCroppable(imageFile) : Promise.resolve(false));
+  let croppable = $derived(imageFile ? isCroppable(imageFile).catch(() => false) : false);
 
   async function crop(): Promise<void> {
     if (!item) return;
@@ -294,18 +294,22 @@
             <EyeSlashIcon aria-hidden="true" />
             {i18n.t('composer.spoiler')}
           </Button>
-          {#await croppable then canCrop}
-            {#if canCrop}
-              <Button
-                variant="ghost"
-                aria-label={i18n.t('composer.cropAttachment', { name: item.file.name })}
-                onclick={() => void crop()}
-              >
-                <CropIcon aria-hidden="true" />
-                {i18n.t('composer.crop')}
-              </Button>
-            {/if}
-          {/await}
+          {#key croppable}
+            <svelte:boundary>
+              {#if await croppable}
+                <Button
+                  variant="ghost"
+                  aria-label={i18n.t('composer.cropAttachment', { name: item.file.name })}
+                  onclick={() => void crop()}
+                >
+                  <CropIcon aria-hidden="true" />
+                  {i18n.t('composer.crop')}
+                </Button>
+              {/if}
+
+              {#snippet pending()}{/snippet}
+            </svelte:boundary>
+          {/key}
           {#if kind === 'image' && canStrip(item.file)}
             <StagedImageOptions {item} {onSetMetadata}>
               {#snippet trigger({ props })}

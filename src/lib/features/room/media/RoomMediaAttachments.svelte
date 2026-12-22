@@ -86,9 +86,9 @@
 
 <RoomAttachmentFeed {pager} {roomId} layout="grid" empty="timeline.attachmentsMediaEmpty">
   {#snippet item(item: MediaAttachment, tile: TileProps | undefined)}
-    {@const content = item.content}
-    {@const hidden = content.spoiler !== null}
-    {@const preview = content.kind === 'image' ? content.source : content.thumbnail}
+    {const content = $derived(item.content)}
+    {const hidden = $derived(content.spoiler !== null)}
+    {const preview = $derived(content.kind === 'image' ? content.source : content.thumbnail)}
     <button
       {...tile}
       type="button"

@@ -232,7 +232,7 @@
               />
             </span>
           {/if}
-          <h1 class="join-title" class:failed>
+          <h1 class={['join-title', { failed }]}>
             {title}
           </h1>
           {#if preview?.room_kind === 'forum'}

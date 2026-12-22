@@ -32,8 +32,8 @@
   }
 >
   {#if open && menu.actions}
-    {@const actions = menu.actions()}
-    {@const rows = messageMenuRows(actions)}
+    {const actions = $derived(menu.actions())}
+    {const rows = $derived(messageMenuRows(actions))}
     <ContextMenu.Portal>
       <ContextMenu.Content
         dir={currentDirection()}
@@ -47,7 +47,7 @@
         <div class="menu-scroll-content" {@attach scrollHint}>
           <IconContext values={{ 'aria-hidden': 'true' }}>
             {#if actions.onReact}
-              {@const react = actions.onReact}
+              {const react = $derived(actions.onReact)}
               <MessageQuickReactions
                 count={4}
                 onReact={(emoji) => {
@@ -65,7 +65,7 @@
               />
             {/if}
             {#each rows as row (row.key)}
-              {@const RowIcon = row.icon}
+              {const RowIcon = $derived(row.icon)}
               {#if row.separated}
                 <ContextMenu.Separator class="menu-separator" />
               {/if}

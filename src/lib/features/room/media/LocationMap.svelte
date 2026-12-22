@@ -137,7 +137,7 @@
   }
 </script>
 
-<div class="location-frame" class:centering={onCenter !== undefined}>
+<div class={['location-frame', { centering: onCenter !== undefined }]}>
   <div
     class="location-map"
     role={onCenter ? 'application' : 'img'}
@@ -148,7 +148,7 @@
     {@attach leaflet}
   ></div>
   {#if onCenter && latitude !== null}
-    <div class="center-pin location-marker" class:moving aria-hidden="true">
+    <div class={['center-pin location-marker', { moving }]} aria-hidden="true">
       <svg viewBox="0 0 24 32" width="30" height="40">
         <path
           d="M12 0a12 12 0 0 0-12 12c0 8.4 12 20 12 20s12-11.6 12-20A12 12 0 0 0 12 0Z"

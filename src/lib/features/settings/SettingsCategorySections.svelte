@@ -168,17 +168,18 @@
 {#snippet settingRows(rows: SettingDefinition[])}
   <ul class="settings settings-rows">
     {#each rows as setting (setting.key)}
-      {@const gate = gated(setting)}
-      {@const unsupported = missingServerSupport(setting)}
-      {@const lockedByDeployment = isLockedPreference(setting.key)}
-      {@const unavailableReason = setting.unavailableReason?.()}
-      {@const disabled =
+      {const gate = $derived(gated(setting))}
+      {const unsupported = $derived(missingServerSupport(setting))}
+      {const lockedByDeployment = $derived(isLockedPreference(setting.key))}
+      {const unavailableReason = $derived(setting.unavailableReason?.())}
+      {const disabled = $derived(
         setting.unavailable === true ||
-        gate ||
-        unsupported ||
-        lockedByDeployment ||
-        unavailableReason !== undefined}
-      {@const anchor = settingFocusId(setting.key)}
+          gate ||
+          unsupported ||
+          lockedByDeployment ||
+          unavailableReason !== undefined
+      )}
+      {const anchor = $derived(settingFocusId(setting.key))}
       <SettingsRow
         id={anchor}
         key={setting.key}
@@ -204,7 +205,7 @@
         class={setting.gatedBy !== undefined ? 'gated' : undefined}
       >
         {#if setting.type === 'select'}
-          {@const key = setting.key}
+          {const key = $derived(setting.key)}
           <Select
             {disabled}
             forceDropdown={setting.key === 'profileChangePropagation'}
@@ -223,7 +224,7 @@
             }}
           />
         {:else if setting.type === 'range'}
-          {@const key = setting.key}
+          {const key = $derived(setting.key)}
           <div class="range">
             <Slider
               {disabled}
@@ -268,7 +269,7 @@
             </label>
           </div>
         {:else if setting.type === 'text'}
-          {@const key = setting.key}
+          {const key = $derived(setting.key)}
           <TextInput
             {disabled}
             aria-label={i18n.t(setting.name)}
@@ -277,7 +278,7 @@
             oninput={(event) => setPreference(key, event.currentTarget.value)}
           />
         {:else}
-          {@const key = setting.key}
+          {const key = $derived(setting.key)}
           <Switch
             id={`${anchor}-switch`}
             {disabled}

@@ -77,19 +77,22 @@
 {#if visible.length > 0}
   <ul>
     {#each visible as root (root.event_id ?? root.id)}
-      {@const rootId = root.event_id ?? root.id}
-      {@const latestId = root.thread_summary?.latest_event_id ?? null}
-      {@const latestItem = source.latestById.get(latestId)}
-      {@const summary = root.thread_summary
-        ? {
-            ...root.thread_summary,
-            latest_body:
-              (latestItem && replyPreviewBody(latestItem.content)) ||
-              root.thread_summary.latest_body,
-            latest_sender: root.thread_summary.latest_sender ?? latestItem?.sender ?? null,
-            latest_timestamp: root.thread_summary.latest_timestamp ?? latestItem?.timestamp ?? null,
-          }
-        : null}
+      {const rootId = $derived(root.event_id ?? root.id)}
+      {const latestId = $derived(root.thread_summary?.latest_event_id ?? null)}
+      {const latestItem = $derived(source.latestById.get(latestId))}
+      {const summary = $derived(
+        root.thread_summary
+          ? {
+              ...root.thread_summary,
+              latest_body:
+                (latestItem && replyPreviewBody(latestItem.content)) ||
+                root.thread_summary.latest_body,
+              latest_sender: root.thread_summary.latest_sender ?? latestItem?.sender ?? null,
+              latest_timestamp:
+                root.thread_summary.latest_timestamp ?? latestItem?.timestamp ?? null,
+            }
+          : null
+      )}
       <li>
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div

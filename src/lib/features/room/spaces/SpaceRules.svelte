@@ -111,7 +111,7 @@
     <Alert variant="critical" role="alert">
       <p>{i18n.t('room.rulesUnavailable')}</p>
       {#if spaceId !== null}
-        {@const target = spaceId}
+        {const target = $derived(spaceId)}
         <div>
           <Button variant="secondary" size="small" onclick={() => void load(target)}>
             {i18n.t('common.retry')}

@@ -322,8 +322,8 @@
       <span role="status">{statusLabel}</span>
       <span class="screen-reader-only" role="status">{othersLabel}</span>
       {#if session.startedAt !== null && !failed}
-        {@const startedAt = session.startedAt}
-        {@const durationLabel = i18n.t('call.duration')}
+        {const startedAt = $derived(session.startedAt)}
+        {const durationLabel = $derived(i18n.t('call.duration'))}
         <Tooltip label={durationLabel}>
           {#snippet trigger({ props })}
             <span {...props} class="meta" role="timer">
@@ -345,7 +345,7 @@
         </Tooltip>
       {/if}
       {#if session.encryptsMedia && !failed}
-        {@const encryptedLabel = i18n.t('call.encrypted')}
+        {const encryptedLabel = $derived(i18n.t('call.encrypted'))}
         <Tooltip label={encryptedLabel}>
           {#snippet trigger({ props })}
             <span {...props} class="encrypted">
@@ -506,7 +506,7 @@
     style:--dock-height="{dockHeight}px"
   >
     {#if session.failure}
-      {@const failure = session.failure}
+      {const failure = $derived(session.failure)}
       <div class="failed" role="alert">
         <EmptyState title={i18n.t('call.failed')} description={i18n.t(callFailureKey(failure))}>
           {#snippet actions()}
@@ -551,7 +551,7 @@
             {#if hiddenSpeakers.length > 0 || nativeVideo}
               <ul class="speakers" aria-hidden="true">
                 {#each hiddenSpeakers as item (item.key)}
-                  {@const profile = profileOf(item.participant.identity)}
+                  {const profile = $derived(profileOf(item.participant.identity))}
                   <li>
                     <Avatar
                       src={profile.avatar}
@@ -621,8 +621,8 @@
 </section>
 
 {#snippet tile(item: CallTile, large: boolean)}
-  {@const profile = profileOf(item.participant.identity)}
-  {@const screenShare = item.participant.screenShare}
+  {const profile = $derived(profileOf(item.participant.identity))}
+  {const screenShare = $derived(item.participant.screenShare)}
   <CallParticipantTile
     participant={item.participant}
     source={item.source}

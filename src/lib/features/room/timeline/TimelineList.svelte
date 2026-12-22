@@ -1268,7 +1268,7 @@
 </script>
 
 {#snippet timelineItem(item: TimelineItemView, collapsed = false, unreadCount = 0)}
-  {@const edited = editEventId !== null && item.event_id === editEventId}
+  {const edited = $derived(editEventId !== null && item.event_id === editEventId)}
   <TimelineItem
     {item}
     {collapsed}
@@ -1445,7 +1445,7 @@
         <div class={['items', `layout-${preferences.layout}`]}>
           <div class="window-rows">
             {#each rows as row (row.key)}
-              {@const { item, group, collapsed, groupStart } = row.value}
+              {const { item, group, collapsed, groupStart } = $derived(row.value)}
               <div
                 class={['item', { collapsed, 'group-start': groupStart }]}
                 data-event-id={item.event_id ?? undefined}
@@ -1516,9 +1516,11 @@
   {#if revealed && visibleItems.length > 0}
     <div class="timeline-jumps" bind:this={jumps}>
       {#if mentions.pending.length > 0 && onJumpToEvent}
-        {@const mentionLabel = i18n.t('timeline.jumpToMention', {
-          count: mentions.pending.length,
-        })}
+        {const mentionLabel = $derived(
+          i18n.t('timeline.jumpToMention', {
+            count: mentions.pending.length,
+          })
+        )}
         <div
           class="jump-to-mention-motion"
           in:fly={{ y: 4, duration: motionMs(200), easing: cubicOut }}
@@ -1549,8 +1551,8 @@
       {/if}
       <div class="jump-to-latest-slot">
         {#if live ? jumpToLatestVisible || returns.eventId !== null : onJumpToLive !== undefined}
-          {@const jumpLabel = i18n.t(
-            returns.eventId === null ? 'timeline.jumpToLatest' : 'timeline.jumpBack'
+          {const jumpLabel = $derived(
+            i18n.t(returns.eventId === null ? 'timeline.jumpToLatest' : 'timeline.jumpBack')
           )}
           <div
             class="jump-to-latest-motion"

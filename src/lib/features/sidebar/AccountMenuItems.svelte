@@ -107,9 +107,9 @@
     {/snippet}
     <div class="account-list" role="group">
       {#each accounts as account (account.account_id)}
-        {@const active = account.account_id === currentAccountId}
-        {@const profile = core.profile(account.user_id)}
-        {@const displayName = profile?.display_name ?? redact(account.user_id)}
+        {const active = $derived(account.account_id === currentAccountId)}
+        {const profile = $derived(core.profile(account.user_id))}
+        {const displayName = $derived(profile?.display_name ?? redact(account.user_id))}
         <div
           class="account-row menu-item"
           aria-checked={active ? 'true' : undefined}

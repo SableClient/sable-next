@@ -56,7 +56,7 @@
 {/snippet}
 
 {#if sameRoom && forwarded.event_id}
-  {@const target = forwarded.event_id}
+  {const target = $derived(forwarded.event_id)}
   <button
     class="forwarded link"
     type="button"

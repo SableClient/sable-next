@@ -787,12 +787,12 @@
           <div class="grid-scroller" {@attach gridWindow.scroller}>
             <div aria-hidden="true" style:height="{gridWindow.spaceBefore}px"></div>
             {#each gridWindow.items as { index, key, size, gap } (key)}
-              {@const row = pickerRows[index]}
+              {const row = $derived(pickerRows[index])}
               <div class="virtual-row" style:height="{size}px" style:margin-top="{gap}px">
                 {#if row.kind === 'lead'}
                   <div bind:clientHeight={leadHeight}>
                     {#if showFreeText}
-                      {@const text = query.trim()}
+                      {const text = $derived(query.trim())}
                       <button
                         type="button"
                         class="free-text"
@@ -834,9 +834,11 @@
                       style={`grid-template-columns: repeat(${String(emojiColumns)}, minmax(0, var(--emote-cell)))`}
                     >
                       {#each row.cells as cell, column (column)}
-                        {@const index = row.start + column}
-                        {@const source = cell.image !== undefined ? cell.image.url : cell.emoji}
-                        {@const label = cellLabel(cell)}
+                        {const index = $derived(row.start + column)}
+                        {const source = $derived(
+                          cell.image !== undefined ? cell.image.url : cell.emoji
+                        )}
+                        {const label = $derived(cellLabel(cell))}
                         <Tooltip {label}>
                           {#snippet trigger({ props })}
                             <button
@@ -883,7 +885,7 @@
                     {@attach measureImageRow}
                   >
                     {#each row.images as image, column (column)}
-                      {@const imageLabel = `:${image.shortcode}:`}
+                      {const imageLabel = $derived(`:${image.shortcode}:`)}
                       <li>
                         <Tooltip label={imageLabel}>
                           {#snippet trigger({ props })}
@@ -929,7 +931,7 @@
         aria-label={i18n.t('composer.packs')}
       >
         {#if frequentCells.length > 0}
-          {@const frequentLabel = i18n.t('timeline.frequentlyUsed')}
+          {const frequentLabel = $derived(i18n.t('timeline.frequentlyUsed'))}
           <Tooltip label={frequentLabel}>
             {#snippet trigger({ props })}
               <button
@@ -947,11 +949,11 @@
           </Tooltip>
         {/if}
         {#each ['account', 'global', 'room', 'space'] as const as origin (origin)}
-          {@const group = sections.filter((section) => section.pack.origin === origin)}
+          {const group = $derived(sections.filter((section) => section.pack.origin === origin))}
           {#if group.length > 0}
             <hr class="rail-divider" />
             {#each group as section (sectionId(section.pack))}
-              {@const packLabel = packName(section.pack, i18n.t)}
+              {const packLabel = $derived(packName(section.pack, i18n.t))}
               <Tooltip label={packLabel}>
                 {#snippet trigger({ props })}
                   <button

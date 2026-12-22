@@ -53,7 +53,7 @@
   {/if}
   <span class="tag">
     {#if muted}
-      {@const mutedLabel = i18n.t('call.muted')}
+      {const mutedLabel = $derived(i18n.t('call.muted'))}
       <Tooltip label={mutedLabel}>
         {#snippet trigger({ props })}
           <span {...props} class="muted">

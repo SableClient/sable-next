@@ -104,7 +104,7 @@
 <div class="attachments-body" aria-busy={pager.loading} bind:this={body}>
   {#if pager.items.length > 0}
     {#each groups as group (group.key)}
-      {@const headingId = `attachments-${pager.kind}-${group.key}`}
+      {const headingId = $derived(`attachments-${pager.kind}-${group.key}`)}
       <section aria-labelledby={headingId}>
         <h3 class="group-heading" id={headingId}>{group.label}</h3>
         <ul class={layout === 'grid' ? 'media-grid' : 'attachment-list'}>

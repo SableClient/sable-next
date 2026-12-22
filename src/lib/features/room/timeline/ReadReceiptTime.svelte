@@ -9,7 +9,7 @@
 </script>
 
 {#if available && timestamp !== undefined}
-  {@const fullTimestamp = formatFullTimestamp(timestamp)}
+  {const fullTimestamp = $derived(formatFullTimestamp(timestamp))}
   <Tooltip label={fullTimestamp}>
     {#snippet trigger({ props })}
       <time {...props} datetime={new Date(timestamp).toISOString()}>

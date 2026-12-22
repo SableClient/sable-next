@@ -55,7 +55,7 @@
   {/if}
 </div>
 {#if reveal?.kind === 'shown'}
-  {@const content = reveal.content}
+  {const content = $derived(reveal.content)}
   <section class="revealed" aria-label={i18n.t('timeline.redactedRevealedCaption')}>
     {#if content.kind === 'message'}
       <FormattedBody html={content.html} {senderTimezone} {onMatrixLink} />

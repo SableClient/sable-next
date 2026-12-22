@@ -142,7 +142,7 @@
 </script>
 
 {#snippet soundSnippet(sound: Sound)}
-  {@const Icon = sound.icon}
+  {const Icon = $derived(sound.icon)}
   <SettingsRow
     id={`sound-volume-${sound.sound}`}
     title={i18n.t(sound.label)}
