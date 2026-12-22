@@ -1725,7 +1725,7 @@
     "redactedErasedAfter_one": "Your homeserver has already erased this message. It keeps deleted messages for {{count, number}} day.",
     "redactedErasedAfter_other": "Your homeserver has already erased this message. It keeps deleted messages for {{count, number}} days.",
     "redactedNotReceived": "Your homeserver never received this message before it was deleted.",
-    "redactedDenied": "You don't have the permission to view this message's deleted content.",
+    "redactedDenied": "You don't have the permission to view this deleted message.",
     "editHistory": "Version history",
     "editHistoryTitle": "Message version history",
     "editHistoryOriginal": "Original",
