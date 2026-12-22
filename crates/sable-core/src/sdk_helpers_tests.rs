@@ -14,7 +14,7 @@ use matrix_sdk_ui::{
 use serde_json::json;
 use wiremock::{
     Mock, ResponseTemplate,
-    matchers::{method, path, path_regex},
+    matchers::{method, path, path_regex, query_param},
 };
 
 use crate::{
@@ -2785,6 +2785,7 @@ async fn sticker_previews_prefer_the_persisted_thumbnail_over_the_original() {
         .and(path(
             "/_matrix/client/v1/media/thumbnail/example.org/preview",
         ))
+        .and(query_param("animated", "true"))
         .respond_with(ResponseTemplate::new(200).set_body_bytes(thumbnail.clone()))
         .expect(1)
         .mount(server.server())
@@ -3934,7 +3935,7 @@ async fn an_approved_oauth_identity_reset_completes_its_session() {
 
 #[tokio::test]
 async fn profile_updates_send_the_chosen_msc4466_propagation() {
-    use wiremock::matchers::{path_regex, query_param, query_param_is_missing};
+    use wiremock::matchers::{path_regex, query_param_is_missing};
 
     const PROPAGATE_TO: &str = "computer.gingershaped.msc4466.propagate_to";
     async fn expect_put(

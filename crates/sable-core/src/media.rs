@@ -861,18 +861,21 @@ async fn store_media(
     Ok(())
 }
 
+fn thumbnail_format(source: &MediaSource, width: u32, height: u32) -> Option<MediaFormat> {
+    (width > 0 && height > 0 && matches!(source, MediaSource::Plain(_))).then(|| {
+        let mut settings = MediaThumbnailSettings::new(width.into(), height.into());
+        settings.animated = true;
+        MediaFormat::Thumbnail(settings)
+    })
+}
+
 async fn cached_media(
     client: &MatrixClient,
     source: &MediaSource,
     width: u32,
     height: u32,
 ) -> Option<Vec<u8>> {
-    let thumbnail =
-        (width > 0 && height > 0 && matches!(source, MediaSource::Plain(_))).then(|| {
-            let mut settings = MediaThumbnailSettings::new(width.into(), height.into());
-            settings.animated = true;
-            MediaFormat::Thumbnail(settings)
-        });
+    let thumbnail = thumbnail_format(source, width, height);
     let preview = thumbnail.is_some();
     let store = client.media_store().lock().await.ok()?;
     for format in thumbnail.into_iter().chain([MediaFormat::File]) {
@@ -1000,19 +1003,16 @@ impl Core {
         height: u32,
         media: &str,
     ) -> matrix_sdk::Result<Vec<u8>> {
-        if width == 0 || height == 0 || matches!(source, MediaSource::Encrypted(_)) {
+        let Some(format) = thumbnail_format(&source, width, height) else {
             return self
                 .original_media(client, key, source, false)
                 .await
                 .inspect_err(|error| tracing::warn!(%media, "media unavailable: {error}"));
-        }
+        };
 
         let request = MediaRequestParameters {
             source: source.clone(),
-            format: MediaFormat::Thumbnail(MediaThumbnailSettings::new(
-                width.into(),
-                height.into(),
-            )),
+            format,
         };
 
         let thumbnail = with_retries(|| async {
