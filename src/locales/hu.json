@@ -776,6 +776,7 @@
     "closeMemberList": "Lista bezárása",
     "seenBy": "Látta",
     "inVoiceNames": "Hangcsatornán: {{names}}",
+    "seenByGroup": "Látta: {{names}}",
     "seenByNames": "Látta: {{names}}. Nyissa meg a listát.",
     "userProfile": "Profil",
     "mentionSender": "{{name}} megemlítése",

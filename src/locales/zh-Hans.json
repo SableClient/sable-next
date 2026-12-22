@@ -1031,6 +1031,7 @@
     "closeReadReceipts": "关闭已读回执",
     "seenBy": "已读人员",
     "inVoiceNames": "语音中：{{names}}",
+    "seenByGroup": "已读人员：{{names}}",
     "seenByNames": "已读人员：{{names}}，打开列表。",
     "userProfile": "个人资料",
     "senderProfile": "打开 {{name}} 的个人资料",

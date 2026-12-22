@@ -2050,6 +2050,7 @@
     "toggleReaction": "{{key}}, реакций: {{count, number}}. Нажмите, чтобы изменить свою.",
     "reactionPeopleThree": "{{first}}, {{second}} и {{third}}",
     "reactionPeopleMany": "{{names}} и ещё {{count, number}}",
+    "seenByGroup": "Просмотрели: {{names}}",
     "seenByNames": "Просмотрели: {{names}}. Открыть список.",
     "profileAcceptIdentity": "Принять новую личность",
     "powerLevelMuted": "Заглушён",

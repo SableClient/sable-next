@@ -815,6 +815,7 @@
     "closeReadReceipts": "Fermer les accusés de réception",
     "seenBy": "Vu par",
     "inVoiceNames": "En vocal : {{names}}",
+    "seenByGroup": "Vu par {{names}}",
     "seenByNames": "Vu par {{names}}. Ouvrir la liste.",
     "userProfile": "Profil",
     "senderProfile": "Ouvrir le profil de {{name}}",

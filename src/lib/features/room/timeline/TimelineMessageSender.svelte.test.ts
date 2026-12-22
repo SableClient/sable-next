@@ -510,7 +510,7 @@ test.each([
     expect(document.querySelector('header .sender-identity-name')).toHaveTextContent(expectedName);
     expect(document.querySelector('.member-name')).toHaveTextContent(expectedName);
     expect(
-      within(screen.getByRole('group', { name: 'Seen by' })).getByRole('button', {
+      within(screen.getByRole('group', { name: /^Seen by ./ })).getByRole('button', {
         name: expectedName,
       })
     ).toBeInTheDocument();
@@ -546,7 +546,7 @@ test.each([
     expect(document.querySelector('header .sender-identity-name')).toHaveTextContent(expectedName);
     expect(document.querySelector('.member-name')).toHaveTextContent(expectedName);
     expect(
-      within(screen.getByRole('group', { name: 'Seen by' })).getByRole('button', {
+      within(screen.getByRole('group', { name: /^Seen by ./ })).getByRole('button', {
         name: expectedName,
       })
     ).toBeInTheDocument();

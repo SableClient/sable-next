@@ -1,5 +1,6 @@
+import type { CDPSession } from '@vitest/browser-playwright';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
-import { commands, page, userEvent } from 'vitest/browser';
+import { cdp, commands, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
 import type { ProfileView, TimelineItemView } from '#src/generated/protocol';
@@ -840,4 +841,29 @@ test('dismissing reaction details on a phone leaves no message menu open', async
   await expect.element(actions).toBeVisible();
   touch(row, 'pointerup');
   await expect.element(details).not.toBeInTheDocument();
+});
+
+test('the browser names a hovered follow-up message by its sender and text', async () => {
+  const screen = await render(TimelineItemHarness, {
+    core,
+    item: {
+      item: message('named', '@bob:example.test', 'Bob'),
+      collapsed: true,
+      onReply: vi.fn(),
+    },
+  });
+  await userEvent.hover(screen.getByRole('article'));
+  await expect.element(screen.getByRole('button', { name: 'Reply' })).toBeInTheDocument();
+
+  const session: CDPSession = cdp();
+  const { frameTree } = await session.send('Page.getFrameTree');
+  const trees = await Promise.all(
+    [frameTree, ...(frameTree.childFrames ?? [])].map(({ frame }) =>
+      session.send('Accessibility.getFullAXTree', { frameId: frame.id })
+    )
+  );
+  const article = trees
+    .flatMap(({ nodes }) => nodes)
+    .find((node) => node.role?.value === 'article');
+  expect(article?.name?.value).toMatch(/^Bob Message from Bob /);
 });

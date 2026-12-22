@@ -1584,6 +1584,7 @@
     "closeMemberList": "Close list",
     "seenBy": "Seen by",
     "inVoiceNames": "In voice: {{names}}",
+    "seenByGroup": "Seen by {{names}}",
     "seenByNames": "Seen by {{names}}. Open the list.",
     "seenByOverflow": "{{overflow}} more, seen by {{names}}. Open the list.",
     "userProfile": "Profile",

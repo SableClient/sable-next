@@ -1301,6 +1301,7 @@
     "inVoiceNames": "In einem Sprachanruf: {{names}}",
     "markUnread": "Ab hier als ungelesen markieren",
     "reactedWith": "{{people}} hat mit {{key}} reagiert",
+    "seenByGroup": "Gesehen von {{names}}",
     "seenByNames": "Gesehen von {{names}}. Öffne die Liste.",
     "moreActions": "Weitere Aktionen",
     "mentionSender": "{{name}} erwähnen",

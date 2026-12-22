@@ -43,12 +43,13 @@
   const CRITICAL: UtdCauseView[] = ['unsigned_device', 'verification_violation'];
 
   interface Props {
+    id?: string;
     cause: UtdCauseView;
     userId: string;
     displayName: string;
   }
 
-  let { cause, userId, displayName }: Props = $props();
+  let { id, cause, userId, displayName }: Props = $props();
   let critical = $derived(CRITICAL.includes(cause));
   let detailsOpen = $state(false);
   let securityOpen = $state(false);
@@ -57,6 +58,7 @@
 {const Icon = $derived(ICONS[cause])}
 
 <button
+  {id}
   type="button"
   class={['btn', 'undecryptable', { critical }]}
   aria-haspopup="dialog"

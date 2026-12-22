@@ -106,7 +106,7 @@
       class="read-receipt-stack faces"
       style:--stack-slots={MAX_FACES + 1}
       role="group"
-      aria-label={i18n.t('timeline.seenBy')}
+      aria-label={i18n.t('timeline.seenByGroup', { names })}
       bind:this={root}
       onmouseleave={() => setShifts(null)}
     >

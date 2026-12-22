@@ -89,7 +89,6 @@
   const onRetrySend = $derived(room.callbacks.onRetrySend);
   const onCancelSend = $derived(room.callbacks.onCancelSend);
   const reveal = $derived(revealState(roomId, item.event_id));
-  const named = $derived(layout === 'compact' || !collapsed);
   const ownBubble = $derived(layout === 'bubble' && item.is_own && alignOwn);
 
   const linkPreviews = new MessageLinkPreviews(() => item);
@@ -322,7 +321,7 @@
     {/if}
     <div class="message-content">
       {#if !collapsed && layout !== 'compact'}
-        <header id={`${labelId}-head`}>
+        <header>
           <Skeleton class="sender placeholder-name" />
           <div class="message-details">
             <time><Skeleton class="placeholder-time" /></time>
@@ -363,8 +362,8 @@
     data-copy-time={item.timestamp}
     data-selected={selected ? 'true' : undefined}
     data-multi-selected={row.multiSelected ? 'true' : undefined}
-    aria-labelledby={named ? `${labelId}-head` : undefined}
-    aria-describedby={summary === '' ? `${labelId}-body` : `${labelId}-body ${labelId}-summary`}
+    aria-labelledby={`${labelId}-sender ${labelId}-body ${labelId}-time`}
+    aria-describedby={summary === '' ? undefined : `${labelId}-summary`}
     style:--pmp-on-light={nameColorOnLight(sender.tint?.color_on_light) ?? undefined}
     style:--pmp-on-dark={nameColorOnDark(sender.tint?.color_on_dark) ?? undefined}
     style:--sender-name-color={row.senderColors.nameColor}
@@ -387,6 +386,13 @@
     oncontextmenu={row.openContextMenu}
     {@attach row.attach}
   >
+    <!-- Labels rather than text, so the sender and time are not on the page twice. -->
+    <span hidden id={`${labelId}-sender`} aria-label={sender.name}></span>
+    <span
+      hidden
+      id={`${labelId}-time`}
+      aria-label={row.pending ? i18n.t('timeline.sending') : formatMessageTimestamp(item.timestamp)}
+    ></span>
     {#if summary !== ''}
       <span hidden id={`${labelId}-summary`}>{summary}</span>
     {/if}
@@ -430,7 +436,7 @@
       style:--receipt-reserve={trailingReceiptBadge ? `${String(receiptWidth)}px` : undefined}
     >
       {#if layout === 'compact'}
-        <div class="compact-gutter" id={`${labelId}-head`}>
+        <div class="compact-gutter">
           {@render messageTime(formatTime)}
           <div class="compact-user">
             {#if avatarsInHeaders}
@@ -504,7 +510,7 @@
           </div>
         </header>
       {/if}
-      <div class="message-main" id={`${labelId}-body`} data-sable="message-body">
+      <div class="message-main" data-sable="message-body">
         {#if layout === 'compact' || collapsed}
           {@render actions()}
         {/if}
@@ -518,6 +524,7 @@
         {/if}
         {#if item.content.kind === 'message' && item.content.msgtype === 'emote'}
           <div
+            id={`${labelId}-body`}
             data-copy-body
             class={['emote', { 'has-receipts': inlineReceipts }]}
             style:--receipt-reserve={inlineReceipts ? `${String(receiptWidth)}px` : undefined}
@@ -540,6 +547,7 @@
           {@render editor()}
         {:else if item.content.kind === 'message'}
           <div
+            id={`${labelId}-body`}
             data-copy-body
             class={[
               jumbo === null ? undefined : `jumbo jumbo-${String(jumbo)}`,
@@ -559,6 +567,7 @@
           </div>
         {:else if item.content.kind === 'redacted'}
           <div
+            id={`${labelId}-body`}
             class={[
               'redacted-row',
               { 'content-bubble': layout === 'bubble', 'has-receipts': inlineReceipts },
@@ -591,12 +600,16 @@
           </div>
         {:else if item.content.kind === 'unable_to_decrypt'}
           <UndecryptableNotice
+            id={`${labelId}-body`}
             cause={item.content.reason}
             userId={item.sender ?? ''}
             displayName={sender.name}
           />
         {:else}
-          <div class={{ 'content-bubble': layout === 'bubble' && nonTextContent }}>
+          <div
+            id={`${labelId}-body`}
+            class={{ 'content-bubble': layout === 'bubble' && nonTextContent }}
+          >
             <MessageBody
               {item}
               senderTimezone={row.senderTimezone}

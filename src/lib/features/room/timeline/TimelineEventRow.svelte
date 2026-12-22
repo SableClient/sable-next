@@ -25,6 +25,7 @@
     alignOwn,
   }: TimelineItemProps = $props();
 
+  const labelId = $props.id();
   const alignEnd = $derived(
     item.content.kind === 'cute' &&
       item.is_own &&
@@ -58,6 +59,7 @@
     },
   ]}
   data-selected={selected ? 'true' : undefined}
+  aria-labelledby={labelId}
   data-multi-selected={row.multiSelected ? 'true' : undefined}
   style:--sender-name-color={row.senderColors.nameColor}
   style:--name-color-on-light={row.senderColors.nameColorLight ?? undefined}
@@ -104,7 +106,9 @@
       {...row.actions}
     />
   {/if}
-  <TimelineNotice {item} {unreadCount} {onJumpToEvent} {alignEnd} />
+  <div id={labelId}>
+    <TimelineNotice {item} {unreadCount} {onJumpToEvent} {alignEnd} />
+  </div>
   {#if item.reactions.length > 0}
     <div class="event-reactions">
       <span class="event-rail" aria-hidden="true"></span>

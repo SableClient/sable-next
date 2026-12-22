@@ -2520,6 +2520,7 @@
     "markUnread": "Отбелязване като непрочетено оттук",
     "closeReadReceipts": "Затваряне на разписките за прочитане",
     "closeMemberList": "Затваряне на списъка",
+    "seenByGroup": "Видяно от {{names}}",
     "seenByNames": "Видяно от {{names}}. Отваряне на списъка.",
     "userProfile": "Профил",
     "senderProfile": "Отваряне на профила на {{name}}",
