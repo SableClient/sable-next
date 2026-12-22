@@ -3454,6 +3454,7 @@ export type Rpc = {
 }>;
     setOptions: (params: {
 	enabled: boolean,
+	names: boolean,
 	content: boolean,
 	encrypted_content: boolean,
 	sounds: boolean,

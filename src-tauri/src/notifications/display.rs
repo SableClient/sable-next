@@ -209,6 +209,17 @@ async fn avatar_file<R: Runtime>(
     tauri::Url::from_file_path(&path).ok()
 }
 
+fn without_names(view: &NotificationView) -> NotificationView {
+    NotificationView {
+        room_name: "Sable".to_owned(),
+        room_avatar_url: None,
+        is_direct: true,
+        sender_name: Some("Someone".to_owned()),
+        sender_avatar_url: None,
+        ..view.clone()
+    }
+}
+
 fn body(view: &NotificationView, content: bool) -> String {
     let sender = view
         .sender_name
@@ -228,6 +239,9 @@ pub(super) async fn show_generic<R: Runtime>(
     core: &std::sync::Arc<sable_core::Core>,
     view: &NotificationView,
 ) {
+    let names = core.notification_names();
+    let nameless = (!names).then(|| without_names(view));
+    let view = nameless.as_ref().unwrap_or(view);
     let content = shows_content(
         view.encrypted,
         core.notification_content(),
@@ -267,10 +281,10 @@ pub(super) async fn show_generic<R: Runtime>(
     if !core.notification_sounds() {
         builder = builder.silent();
     }
-    if lines.len() > 1 {
+    if names && lines.len() > 1 {
         builder = builder.large_body(collapsed(&lines));
     }
-    for line in &lines {
+    for line in lines.iter().filter(|_| names) {
         if let Some(message) = conversation_message(line, view.encrypted) {
             builder = builder.message(message);
         }
@@ -298,7 +312,7 @@ mod tests {
 
     use super::{
         Line, MAX_CONVERSATION_LINES, MESSAGE_ACTIONS, NOTIFY_ONCE_WINDOW, avatar_source, body,
-        collapsed, cooling, forget, remember, shows_content,
+        collapsed, cooling, forget, remember, shows_content, without_names,
     };
 
     fn view(is_direct: bool) -> NotificationView {
@@ -341,6 +355,19 @@ mod tests {
         assert_eq!(body(&view(true), true), "shipped the patch");
         assert_eq!(body(&view(false), false), "New message from Ada");
         assert_eq!(body(&view(true), false), "New message");
+    }
+
+    #[test]
+    fn hidden_names_leave_only_a_generic_alert() {
+        let hidden = without_names(&NotificationView {
+            room_avatar_url: Some("mxc://example.org/room".to_owned()),
+            sender_avatar_url: Some("mxc://example.org/ada".to_owned()),
+            ..view(false)
+        });
+
+        assert_eq!(hidden.room_name, "Sable");
+        assert_eq!(body(&hidden, false), "New message");
+        assert_eq!(avatar_source(&hidden), None);
     }
 
     fn in_room(room: &str) -> NotificationView {

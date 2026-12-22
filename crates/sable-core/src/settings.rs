@@ -4,6 +4,7 @@ use crate::api::session::SearchTuning;
 use crate::protocol::PresenceView;
 
 pub(crate) struct Settings {
+    pub(crate) notification_names: AtomicBool,
     pub(crate) notification_content: AtomicBool,
     pub(crate) notification_encrypted_content: AtomicBool,
     pub(crate) notification_sounds: AtomicBool,
@@ -22,6 +23,7 @@ pub(crate) struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            notification_names: AtomicBool::new(false),
             notification_content: AtomicBool::new(false),
             notification_encrypted_content: AtomicBool::new(false),
             notification_sounds: AtomicBool::new(true),

@@ -625,7 +625,8 @@
     void core.accountRevision;
     if (core.status !== 'ready') return;
 
-    const showsContent = preferences.notificationContent && streamerMode.notifications === 'show';
+    const showsNames = streamerMode.notifications === 'show';
+    const showsContent = preferences.notificationContent && showsNames;
     const alertsEnabled =
       preferences.systemNotifications && streamerMode.notifications !== 'suppress';
     const playsSounds = preferences.notificationSounds && !streamerMode.mutesSounds;
@@ -633,6 +634,7 @@
     void core.rpc.notifications
       .setOptions({
         enabled: alertsEnabled,
+        names: showsNames,
         content: showsContent,
         encrypted_content: preferences.notificationEncryptedContent,
         sounds: playsSounds,
@@ -645,6 +647,7 @@
 
     void setNativeNotificationPolicy({
       enabled: alertsEnabled,
+      names: showsNames,
       content: showsContent,
       encryptedContent: showsContent && preferences.notificationEncryptedContent,
       sounds: playsSounds,
@@ -659,6 +662,8 @@
     });
 
     void putPushContentPolicy({
+      enabled: alertsEnabled,
+      names: showsNames,
       content: showsContent,
       encryptedContent: preferences.notificationEncryptedContent,
       notifyOnce: preferences.notifyOnce,

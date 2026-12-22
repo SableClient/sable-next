@@ -340,6 +340,7 @@ async fn test_notification(
 )]
 struct NotificationPolicy {
     enabled: bool,
+    names: bool,
     content: bool,
     encrypted_content: bool,
     sounds: bool,
@@ -361,6 +362,7 @@ async fn set_notification_policy(
         use tauri_plugin_sable_push::SablePushExt;
         let NotificationPolicy {
             enabled,
+            names,
             content,
             encrypted_content,
             sounds,
@@ -374,6 +376,7 @@ async fn set_notification_policy(
         app.sable_push()
             .set_policy(tauri_plugin_sable_push::Policy {
                 enabled,
+                names,
                 content,
                 encrypted_content,
                 sounds,

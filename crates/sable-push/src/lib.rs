@@ -52,6 +52,7 @@ fn group(direct: Option<bool>, room_name: &str) -> bool {
 )]
 struct Policy {
     enabled: bool,
+    names: bool,
     content: bool,
     encrypted_content: bool,
     sounds: bool,
@@ -64,6 +65,7 @@ impl Default for Policy {
     fn default() -> Self {
         Self {
             enabled: false,
+            names: true,
             content: false,
             encrypted_content: false,
             sounds: false,
@@ -453,6 +455,7 @@ struct InviteContent {
 
 const HIDDEN_BODY: &str = "New message";
 const ENCRYPTED_BODY: &str = "Encrypted message";
+const HIDDEN_TITLE: &str = "Sable";
 const INVITE_TITLE: &str = "New Invitation";
 
 fn is_invite(event: &Value) -> bool {
@@ -696,6 +699,9 @@ struct Alert<'a> {
 
 impl Alert<'_> {
     async fn sender_name(&self, sender_id: Option<&str>, content: Option<&Value>) -> String {
+        if !policy(self.root).names {
+            return String::new();
+        }
         let display_name = self.target.sender_display_name.as_deref();
         match &self.session {
             Some(session) => session.sender_name(sender_id, display_name, content).await,
@@ -710,7 +716,7 @@ impl Alert<'_> {
         content: Option<&Value>,
         invite: bool,
     ) -> PushMedia {
-        match (sender_id, session) {
+        let media = match (sender_id, session) {
             (Some(sender), Some(session)) if !invite => {
                 self.stage.set("media");
                 optional_work(self.optional_deadline, |deadline| {
@@ -725,6 +731,14 @@ impl Alert<'_> {
                 .await
             }
             _ => PushMedia::default(),
+        };
+        if policy(self.root).names {
+            return media;
+        }
+        PushMedia {
+            direct: media.direct,
+            low_priority: media.low_priority,
+            ..PushMedia::default()
         }
     }
 
@@ -749,6 +763,8 @@ impl Alert<'_> {
         let invite = self.event.as_ref().is_some_and(is_invite);
         let title = if invite {
             INVITE_TITLE
+        } else if !current.names {
+            HIDDEN_TITLE
         } else {
             [room_name, sender]
                 .into_iter()
@@ -821,7 +837,11 @@ impl Alert<'_> {
         let media = self
             .media(session.as_ref(), sender_id.as_deref(), content, invite)
             .await;
-        let room_name = media.room_name.unwrap_or(room_name);
+        let room_name = if current.names {
+            media.room_name.unwrap_or(room_name)
+        } else {
+            String::new()
+        };
         let message = self.message(&current, &sender, &room_name);
         let members = session.as_ref().and_then(PushSession::joined_members);
         drop(session);
@@ -848,7 +868,7 @@ impl Alert<'_> {
             body: message.body,
             text: message.text,
             sender,
-            sender_id,
+            sender_id: sender_id.filter(|_| current.names),
             unread: self.target.unread(),
             event_id: self.target.event_id.filter(|event| !event.is_empty()),
             room_id: self.room_id.to_owned(),
@@ -1575,6 +1595,27 @@ mod tests {
         )
         .unwrap();
         assert_eq!(body(&payload).await, Some(json!("New message")));
+        std::fs::write(
+            root.join("push-policy.json"),
+            r#"{"enabled":true,"names":false,"content":false}"#,
+        )
+        .unwrap();
+        let named = json!({"user_id":"@alice:example.org","notification":{
+            "room_id":"!room:example.org","type":"m.room.message","sender":"@bob:example.org",
+            "sender_display_name":"Bob","room_name":"Secret plans","content":{"body":"private"}
+        }});
+        let hidden = rendered(&root, &named).await.unwrap();
+        assert_eq!(hidden["title"], "Sable");
+        assert_eq!(hidden["body"], "New message");
+        assert!(!hidden.to_string().to_lowercase().contains("bob"));
+        assert!(!hidden.to_string().contains("Secret plans"));
+        let calling = json!({"user_id":"@alice:example.org","notification":{
+            "room_id":"!room:example.org","type":"org.matrix.msc4075.rtc.notification","sender":"@bob:example.org",
+            "sender_display_name":"Bob","content":{"notification_type":"ring",
+                "sender_ts":4_000_000_000_000_i64,"lifetime":30_000}
+        }});
+        let hidden = rendered(&root, &calling).await.unwrap();
+        assert!(!hidden.to_string().to_lowercase().contains("bob"));
         let ringing = json!({"user_id":"@alice:example.org","notification":{
             "room_id":"!room:example.org","type":"org.matrix.msc4075.rtc.notification","sender":"@bob:example.org",
             "sender_display_name":"\u{200b}\u{2800}",

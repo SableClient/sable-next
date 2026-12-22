@@ -533,6 +533,26 @@ class PushNotifierTest {
     }
 
     @Test
+    fun hiddenNamesNeverReachAMessageOrACall() {
+        PushPolicy(context).showNames = false
+        PushPolicy(context).showContent = false
+        val message = warmNotification("!warm:example.org", "\$one", "secret")
+            .put("room_name", "Secret plans").put("sender_display_name", "Bob")
+        PushNotifier.show(context, message)
+
+        val posted = conversations().single().notification
+        assertNull(posted.shortcutId)
+        assertNull(posted.getLargeIcon())
+        val extras = posted.extras.keySet().map { posted.extras.get(it).toString() }
+        assertTrue(extras.none { it.contains("Bob") || it.contains("Secret plans") })
+        assertEquals(listOf("New message"), shownTexts())
+        val people = androidx.core.app.NotificationCompat.MessagingStyle
+            .extractMessagingStyleFromNotification(posted)!!
+        assertEquals(listOf("Someone"), people.messages.map { it.person?.name.toString() })
+        assertEquals("You", people.user.name.toString())
+    }
+
+    @Test
     fun show_hidesTheBodyWhenContentIsOff() {
         PushPolicy(context).showContent = false
         PushNotifier.show(context, warmNotification("!warm:example.org", "\$one", "secret"))

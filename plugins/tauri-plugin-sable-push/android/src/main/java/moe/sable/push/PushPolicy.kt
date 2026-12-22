@@ -10,6 +10,10 @@ internal class PushPolicy(context: Context) {
         get() = prefs.getBoolean("enabled", true)
         set(value) = prefs.edit().putBoolean("enabled", value).apply()
 
+    var showNames: Boolean
+        get() = prefs.getBoolean("show-names", true)
+        set(value) = prefs.edit().putBoolean("show-names", value).apply()
+
     var showContent: Boolean
         get() = prefs.getBoolean("show-content", false)
         set(value) = prefs.edit().putBoolean("show-content", value).apply()

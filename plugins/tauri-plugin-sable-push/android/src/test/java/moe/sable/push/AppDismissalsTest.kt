@@ -214,10 +214,10 @@ class AppDismissalsTest {
         val policy = PushPolicy(context)
         policy.notificationsEnabled = true
         policy.showContent = false
-        assertFalse(AppDismissals.hidesShown(policy, enabled = true, content = false))
+        assertFalse(AppDismissals.hidesShown(policy, enabled = true, names = true, content = false))
 
         policy.notificationsEnabled = false
-        assertFalse(AppDismissals.hidesShown(policy, enabled = false, content = false))
+        assertFalse(AppDismissals.hidesShown(policy, enabled = false, names = true, content = false))
     }
 
     @Test
@@ -226,8 +226,9 @@ class AppDismissalsTest {
         policy.notificationsEnabled = true
         policy.showContent = true
 
-        assertTrue(AppDismissals.hidesShown(policy, enabled = true, content = false))
-        assertTrue(AppDismissals.hidesShown(policy, enabled = false, content = true))
+        assertTrue(AppDismissals.hidesShown(policy, enabled = true, names = true, content = false))
+        assertTrue(AppDismissals.hidesShown(policy, enabled = false, names = true, content = true))
+        assertTrue(AppDismissals.hidesShown(policy, enabled = true, names = false, content = true))
     }
 
     @Test

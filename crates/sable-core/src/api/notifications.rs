@@ -500,6 +500,7 @@ impl SessionHandler for BackfillInboxParams {
 )]
 pub struct SetOptionsParams {
     pub enabled: bool,
+    pub names: bool,
     pub content: bool,
     pub encrypted_content: bool,
     pub sounds: bool,
@@ -513,6 +514,8 @@ impl Handler for SetOptionsParams {
     fn run(self, core: &Arc<Core>) -> impl Future<Output = Result<(), RpcError>> {
         core.settings.notifications_enabled
             .store(self.enabled, Ordering::Relaxed);
+        core.settings.notification_names
+            .store(self.names, Ordering::Relaxed);
         core.settings.notification_content
             .store(self.content, Ordering::Relaxed);
         core.settings.notification_encrypted_content

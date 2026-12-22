@@ -125,8 +125,8 @@ internal object AppDismissals {
         alert.notification.extras.getString(ConversationHistory.ROOM_KEY)?.takeIf { it.isNotEmpty() }
 
     /** Resending an unchanged policy must keep what is shown. */
-    fun hidesShown(current: PushPolicy, enabled: Boolean, content: Boolean): Boolean =
-        (current.notificationsEnabled && !enabled) || (current.showContent && !content)
+    fun hidesShown(current: PushPolicy, enabled: Boolean, names: Boolean, content: Boolean): Boolean =
+        (current.notificationsEnabled && !enabled) || (current.showNames && !names) || (current.showContent && !content)
 
     fun dismissAll(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)

@@ -354,6 +354,13 @@ object PushNotifier {
         }
     }
 
+    private val NAME_KEYS = listOf(
+        "room_name", "sender", "sender_display_name", "sender_avatar_url", SENDER_NAME_KEY, SENDER_AVATAR_KEY,
+        SENDER_PROFILE_KEY, ROOM_AVATAR_KEY, OWN_AVATAR_KEY, OWN_NAME_KEY, REPLY_AS_KEY,
+    )
+
+    private fun removeNames(notification: JSONObject) = NAME_KEYS.forEach { notification.remove(it) }
+
     private fun image(context: Context, notification: JSONObject): Pair<String, Uri>? {
         val path = notification.optString(IMAGE_KEY).takeIf { it.isNotEmpty() } ?: return null
         val uri = runCatching {
@@ -465,6 +472,8 @@ object PushNotifier {
         preview: String?,
     ) {
         if (!PushPolicy(context).notificationsEnabled) return
+        val names = PushPolicy(context).showNames
+        if (!names) removeNames(notification)
         val roomId = notification.optString("room_id")
         val eventId = notification.optString("event_id")
         val sender = notification.optString(SENDER_NAME_KEY)
@@ -561,7 +570,7 @@ object PushNotifier {
             if (ConversationHistory.shows(context, notifId, eventId.ifEmpty { null }, incoming.text.toString())) return
             if (index < 0) messages.add(incoming)
             messages.sortBy { it.timestamp }
-            val style = NotificationCompat.MessagingStyle(self(userId, notification))
+            val style = NotificationCompat.MessagingStyle(self(if (names) userId else "", notification))
             if (!direct) {
                 style.conversationTitle = roomName
                 style.isGroupConversation = true
@@ -590,7 +599,7 @@ object PushNotifier {
             }
             icon?.let { builder.setLargeIcon(it) }
             val person = person(sender.ifEmpty { UNKNOWN_SENDER }, notification).build()
-            if (userId.isNotEmpty()) {
+            if (names && userId.isNotEmpty()) {
                 ConversationShortcuts.publish(context, userId, roomId, title, icon, person, intent, direct)?.let {
                     builder.setShortcutId(it)
                     builder.setLocusId(ConversationShortcuts.locus(userId, roomId))
@@ -652,6 +661,7 @@ object PushNotifier {
 
     private fun postIncomingCall(context: Context, notification: JSONObject, event: JSONObject) {
         ensureChannels(context)
+        if (!PushPolicy(context).showNames) removeNames(notification)
 
         val roomId = notification.optString("room_id")
         val userId = notification.optString("user_id")

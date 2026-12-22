@@ -510,6 +510,11 @@ impl Core {
     }
 
     #[must_use]
+    pub fn notification_names(&self) -> bool {
+        self.settings.notification_names.load(Ordering::Relaxed)
+    }
+
+    #[must_use]
     pub fn notification_content(&self) -> bool {
         self.settings.notification_content.load(Ordering::Relaxed)
     }

@@ -29,6 +29,7 @@ pub struct Post {
 )]
 pub struct Policy {
     pub enabled: bool,
+    pub names: bool,
     pub content: bool,
     pub encrypted_content: bool,
     pub sounds: bool,
