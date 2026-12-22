@@ -47,6 +47,8 @@ beforeEach(() => {
   preferences.notifyOnce = true;
   preferences.clearNotificationsOnRead = true;
   preferences.inAppBanners = false;
+  preferences.notificationChime = 'default';
+  preferences.soundsNotificationVolume = 1;
 });
 
 afterEach(() => {
@@ -621,6 +623,33 @@ test('a message whose rule rings sounds every time, alert standing or not', () =
   notifications.present({ ...message('$three'), noisy: false });
 
   expect(mocks.sound).toHaveBeenCalledTimes(2);
+});
+
+test.each([
+  ['the chime is set to none', () => (preferences.notificationChime = 'none')],
+  ['the volume is zero', () => (preferences.soundsNotificationVolume = 0)],
+])('a system alert makes no sound when %s', async (_name, mute) => {
+  const show = vi.fn();
+  class BrowserNotification extends EventTarget {
+    static permission = 'granted';
+    constructor(_title: string, options: NotificationOptions) {
+      super();
+      show(options.silent);
+    }
+  }
+  vi.stubGlobal('Notification', BrowserNotification);
+  vi.stubGlobal('sableElectron', { platform: 'darwin', requestAttention: vi.fn() });
+  preferences.systemNotifications = true;
+  mute();
+  const notifications = center();
+
+  notifications.present(message('$one'));
+  await vi.waitFor(() => {
+    expect(show).toHaveBeenCalledOnce();
+  });
+
+  expect(show).toHaveBeenCalledWith(true);
+  notifications.stop();
 });
 
 test.each([

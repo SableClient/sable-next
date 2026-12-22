@@ -331,6 +331,8 @@ export class NotificationCenter {
     const chime =
       view.noisy !== false &&
       preferences.notificationSounds &&
+      preferences.notificationChime !== 'none' &&
+      preferences.soundsNotificationVolume > 0 &&
       !streamerMode.mutesSounds &&
       allowed;
     recordDebugLog('debug', 'notification', 'sound', chime ? 'chime' : 'silent', {
