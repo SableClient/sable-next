@@ -120,6 +120,20 @@ describe('installAndroidBack', () => {
     expect(setHandled).toHaveBeenLastCalledWith(false);
   });
 
+  it('keeps the shell in charge of leaving while something must stay open', () => {
+    const setHandled = vi.fn();
+    stubHistory(false);
+    window.__sableAndroidBackGesture = { setHandled };
+    installAndroidBack({
+      pathname: () => '/rooms',
+      homePath: '/rooms',
+      goHome: vi.fn(),
+      staysOpen: () => true,
+    });
+    expect(setHandled).toHaveBeenLastCalledWith(true);
+    expect(window.__sableAndroidBack?.()).toBe(false);
+  });
+
   it('stops listening for navigation on cleanup', () => {
     stubHistory(true);
     const cleanup = installAndroidBack({

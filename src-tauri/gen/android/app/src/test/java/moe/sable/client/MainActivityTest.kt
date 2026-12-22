@@ -3,7 +3,9 @@ package moe.sable.client
 import android.content.Intent
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -18,6 +20,17 @@ import org.robolectric.shadows.ShadowActivity
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], shadows = [ShadowTauriActivity::class])
 class MainActivityTest {
+  @Test
+  fun onlyAPlainLauncherStartCountsAsLaunchedFromHome() {
+    fun launcher() = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+
+    assertTrue(launchedFromHome(launcher()))
+    assertFalse(launchedFromHome(launcher().putExtra("NotificationId", 42)))
+    assertFalse(launchedFromHome(launcher().addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)))
+    assertFalse(launchedFromHome(Intent(Intent.ACTION_VIEW)))
+    assertFalse(launchedFromHome(Intent(Intent.ACTION_SEND)))
+  }
+
   @Test
   fun notificationTapIsRetainedBeforeTauriDispatch() {
     val controller = Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_MAIN))

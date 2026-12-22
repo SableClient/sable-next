@@ -602,6 +602,7 @@
       homePath: resolve('/(app)/rooms'),
       goHome: () => void goto(resolve('/(app)/rooms'), { replace: true }),
       goUp: revealRoomListOnBack,
+      staysOpen: () => callSession.active,
     })
   );
 
