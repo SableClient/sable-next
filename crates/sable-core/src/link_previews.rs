@@ -3,6 +3,7 @@ use crate::protocol::{
     PostAuthorView, PostMediaKindView, PostMediaView, PostSensitivityView, PostStatsView, PostView,
     RpcError, UrlPreviewVideoView, UrlPreviewView,
 };
+use futures_util::{StreamExt, stream};
 use matrix_sdk::EncryptionState;
 use matrix_sdk::media::{MediaFormat, MediaRequestParameters};
 use matrix_sdk::ruma::events::room::{EncryptedFile, MediaSource};
@@ -302,7 +303,9 @@ const MAX_PREVIEW_IMAGE_BYTES: usize = 1024 * 1024;
 
 const MAX_POST_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 
-const PREVIEW_IMAGE_WAIT: std::time::Duration = std::time::Duration::from_secs(8);
+const PREVIEW_IMAGE_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
+
+const PREVIEW_IMAGE_CONCURRENCY: usize = 4;
 
 const MAX_BUNDLED_IMAGES: usize = 10;
 pub(crate) const MAX_PREPARED_IMAGES: usize = 32;
@@ -396,7 +399,6 @@ impl SignedIn {
         room_id: &OwnedRoomId,
         previews: &[UrlPreviewView],
     ) -> HashMap<String, PreviewImage> {
-        let mut images = HashMap::new();
         let mut wanted: Vec<WantedImage<'_>> = Vec::new();
         for preview in previews {
             for image in preview_images(preview) {
@@ -408,30 +410,46 @@ impl SignedIn {
             }
         }
         if wanted.is_empty() {
-            return images;
+            return HashMap::new();
         }
         let Ok(room) = self.room(room_id) else {
-            return images;
+            return HashMap::new();
         };
         let Ok(encrypted) = self.core().room_is_encrypted(&room).await else {
-            return images;
+            return HashMap::new();
         };
         let client = room.client();
-        for wanted in wanted {
-            let prepared =
-                self.prepared_image((room_id.clone(), encrypted, wanted.source.to_owned()));
-            if let Ok(image) = prepared
-                .get_or_try_init(|| async {
-                    self.upload_preview_image(&client, &wanted, encrypted)
-                        .await
-                        .ok_or(())
-                })
-                .await
-            {
-                images.insert(wanted.source.to_owned(), image.clone());
-            }
-        }
-        images
+        let uploads: Vec<_> = wanted
+            .iter()
+            .map(|image| self.prepare_preview_image(&client, room_id, image, encrypted))
+            .collect();
+        stream::iter(uploads)
+            .buffer_unordered(PREVIEW_IMAGE_CONCURRENCY)
+            .collect::<Vec<_>>()
+            .await
+            .into_iter()
+            .flatten()
+            .collect()
+    }
+
+    async fn prepare_preview_image(
+        &self,
+        client: &matrix_sdk::Client,
+        room_id: &OwnedRoomId,
+        image: &WantedImage<'_>,
+        encrypted: bool,
+    ) -> Option<(String, PreviewImage)> {
+        let source = image.source.to_owned();
+        let prepared = self.prepared_image((room_id.clone(), encrypted, source.clone()));
+        let uploaded = prepared
+            .get_or_try_init(|| async {
+                self.upload_preview_image(client, image, encrypted)
+                    .await
+                    .ok_or(())
+            })
+            .await
+            .ok()?;
+        Some((source, uploaded.clone()))
     }
 
     /// Waits for uploads the composer started, so a message sent right after the link keeps its images.

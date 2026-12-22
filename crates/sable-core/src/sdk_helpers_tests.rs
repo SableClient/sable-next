@@ -231,6 +231,63 @@ async fn post_photos_may_exceed_the_thumbnail_cap() {
     assert_eq!(bundles[0]["og:image"], "mxc://example.org/persistent");
 }
 
+#[tokio::test]
+async fn sending_keeps_the_images_ready_in_time_and_leaves_out_a_slow_one() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room_id = room_id!("!preview:example.org");
+    server.sync_joined_room(&client, room_id).await;
+    server
+        .mock_authenticated_media_config()
+        .ok_default()
+        .mount()
+        .await;
+    server.mock_room_state_encryption().plain().mount().await;
+    let images = [("a", 350), ("b", 350), ("c", 350), ("slow", 30_000)];
+    for (image, delay) in images {
+        Mock::given(method("GET"))
+            .and(path(format!(
+                "/_matrix/client/v1/media/download/example.org/{image}"
+            )))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_bytes(b"image")
+                    .set_delay(std::time::Duration::from_millis(delay)),
+            )
+            .mount(server.server())
+            .await;
+    }
+    Mock::given(method("POST"))
+        .and(path("/_matrix/media/v3/upload"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "content_uri": "mxc://example.org/persistent",
+        })))
+        .mount(server.server())
+        .await;
+    let core = core(&server, client).await;
+    let session = core.signed_in().unwrap();
+    let previews = images.map(|(image, _)| {
+        crate::link_previews::url_preview(
+            format!("https://example.org/{image}"),
+            &json!({ "og:title": image, "og:image": format!("mxc://example.org/{image}") }),
+        )
+        .unwrap()
+    });
+
+    let started = std::time::Instant::now();
+    let sent = session
+        .send_preview_images(&room_id.to_owned(), &previews)
+        .await;
+
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    let mut sent: Vec<_> = sent.into_keys().collect();
+    sent.sort_unstable();
+    assert_eq!(
+        sent,
+        ["a", "b", "c"].map(|image| format!("mxc://example.org/{image}"))
+    );
+}
+
 async fn core_with_events(
     server: &MatrixMockServer,
     client: matrix_sdk::Client,
