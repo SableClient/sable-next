@@ -335,8 +335,12 @@ test('a video the platform cannot decode offers a download instead', async () =>
   await userEvent.click(screen.getByRole('button', { name: /^Play / }));
   await settle();
 
-  document.querySelector('video')?.dispatchEvent(new Event('error'));
-  await settle();
+  const load = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    document.querySelector('video')?.dispatchEvent(new Event('error'));
+    await settle();
+  }
+  load.mockRestore();
 
   expect(document.querySelector('video')).toBeNull();
   expect(screen.getByText(/can't be played on this device/)).toBeTruthy();

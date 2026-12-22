@@ -83,6 +83,7 @@ function video(width: number, height: number): TimelineItemView {
       filename: 'clip.mp4',
       caption: null,
       html: null,
+      edited: false,
       source: SOURCE,
       external_url: null,
       mime: 'video/mp4',

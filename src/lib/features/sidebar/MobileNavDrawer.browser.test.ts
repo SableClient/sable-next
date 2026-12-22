@@ -178,7 +178,7 @@ test.each([
   }
 );
 
-test.each([
+test.each<{ path: string; panel: string | null; params: Record<string, string> }>([
   { path: '/direct', panel: 'navigation-panel', params: {} },
   { path: '/inbox', panel: 'content-panel', params: {} },
   { path: '/profile', panel: 'content-panel', params: {} },
