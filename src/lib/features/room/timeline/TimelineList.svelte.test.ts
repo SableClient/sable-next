@@ -3363,6 +3363,53 @@ test('the feed is one tab stop and arrows, Home and End move between messages', 
   expect(document.activeElement).toBe(articles[4]);
 });
 
+test('arrows reach call events and grouped joins and leaves', async () => {
+  const membership = (id: string, name: string, change: 'joined' | 'left') =>
+    withRowFields({
+      ...item(id),
+      content: {
+        kind: 'membership',
+        change,
+        user_id: `@${name.toLowerCase()}:example.org`,
+        display_name: name,
+        reason: null,
+      },
+    });
+  const roomTimeline = timeline();
+  roomTimeline.items = [
+    item('before'),
+    membership('left', 'Bob', 'left'),
+    membership('joined', 'Carol', 'joined'),
+    withRowFields({ ...item('call'), content: { kind: 'call_invite' } }),
+  ];
+  render(TimelineListHarness, {
+    props: {
+      list: {
+        timeline: roomTimeline,
+        onRequestHistory: () => Promise.resolve(true),
+        onRequestFuture: () => Promise.resolve(true),
+        onRead: async () => {},
+        callbacks: { onSenderProfile: () => {} },
+      },
+    },
+  });
+  const element = viewport();
+  await runAnimationFrames();
+  element.querySelector<HTMLElement>('article.message')?.focus();
+
+  await userEvent.keyboard('{ArrowDown}');
+  const group = document.activeElement;
+  expect(group).toHaveAccessibleName(/Bob left.*Carol joined/);
+
+  await userEvent.keyboard('{Enter}');
+  expect(screen.getByRole('button', { name: 'Show 2 events' })).toHaveFocus();
+  await userEvent.keyboard('{Escape}');
+  expect(group).toHaveFocus();
+
+  await userEvent.keyboard('{ArrowDown}');
+  expect(document.activeElement).toHaveAccessibleName(/sent a call invitation/);
+});
+
 test('Enter moves into a message and Escape returns to it', async () => {
   const roomTimeline = timeline();
   roomTimeline.items = [item('a'), item('b')];

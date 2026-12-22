@@ -30,7 +30,7 @@
   );
 </script>
 
-<p class="before-join-group">
+<article class="before-join-group" aria-labelledby="{eventsId}-summary">
   <Tooltip label={toggleLabel}>
     {#snippet trigger({ props })}
       <button
@@ -49,7 +49,7 @@
     {/snippet}
   </Tooltip>
   <span class="text">
-    <span class="summary">
+    <span id="{eventsId}-summary" class="summary">
       {i18n.t('timeline.beforeJoinGroup.summary', { count: items.length })}
     </span><span class="why-wrap">
       <span aria-hidden="true">·&nbsp;</span><button
@@ -64,7 +64,7 @@
       </button>
     </span>
   </span>
-</p>
+</article>
 
 <div id={eventsId} inert={!expanded}>
   {#if expanded}
@@ -108,6 +108,12 @@
     line-height: var(--line-height-body);
     margin: 0;
     opacity: var(--opacity-p300);
+  }
+
+  .before-join-group:focus-visible {
+    background: var(--bg-container-hover);
+    border-radius: var(--radius);
+    color: var(--bg-on-container);
   }
 
   .text {

@@ -1,6 +1,5 @@
 <script lang="ts">
   import { useCoreClient } from '#lib/core/context.js';
-  import { i18n } from '#lib/i18n.js';
 
   import { useSenderColors } from './members.js';
   import SenderName from './SenderName.svelte';
@@ -27,6 +26,6 @@
   {colors}
   nameClass="state-subject"
   compact
-  profileLabel={i18n.t('timeline.senderProfile', { name })}
+  profileLabel={name}
   onProfile={onProfile ? openProfile : undefined}
 />

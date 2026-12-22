@@ -743,7 +743,8 @@
     clipboardData.setData('text/plain', text);
     event.preventDefault();
   }
-  const ARTICLE = 'article.message:not([aria-hidden="true"])';
+  const ARTICLE =
+    'article:is(.message, .member-group, .before-join-group):not([aria-hidden="true"])';
   const KEY_PAGE_ITEMS = 8;
   const KEY_PAGE_FRACTION = 0.875;
   const FOCUSABLE = 'button, a[href], input, textarea, select, [tabindex]';
@@ -764,8 +765,8 @@
       }
     },
   });
-  function isArticleEntry({ group, item }: RowValue): boolean {
-    return group === null && item.row !== 'annotation';
+  function isArticleEntry({ item }: RowValue): boolean {
+    return item.row !== 'annotation';
   }
   function articleFor(key: string): HTMLElement | null | undefined {
     return viewport?.querySelector<HTMLElement>(
@@ -817,6 +818,7 @@
     );
   }
   function itemForArticle(article: HTMLElement): TimelineItemView | null {
+    if (!article.matches('.message')) return null;
     const eventId = article.closest<HTMLElement>('[data-event-id]')?.dataset.eventId;
     return eventId ? events.get(eventId) : null;
   }

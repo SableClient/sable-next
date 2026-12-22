@@ -137,7 +137,7 @@ test('a room event is named by its text', async () => {
     })
   );
 
-  expect(article).toHaveAccessibleName(/Alice.* joined/);
+  expect(article).toHaveAccessibleName(/^Alice joined/);
   expect(article).not.toHaveAccessibleName(TOOLBAR);
 });
 
