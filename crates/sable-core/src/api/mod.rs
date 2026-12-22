@@ -109,6 +109,8 @@ pub trait SessionHandler: DeserializeOwned {
     /// For long reads only: they stop with `NotLoggedIn` once their session ends.
     const ENDS_WITH_SESSION: bool = false;
 
+    const FOREGROUND: bool = false;
+
     fn run(self, session: &SignedIn) -> impl Future<Output = Result<Self::Ok, RpcError>>;
 }
 
@@ -118,6 +120,7 @@ impl<H: SessionHandler> Handler for H {
     async fn run(self, core: &Arc<Core>) -> Result<Self::Ok, RpcError> {
         let session = core.signed_in()?;
         let _operation = session.begin_operation();
+        let _foreground = H::FOREGROUND.then(|| core.begin_foreground_work());
         if !H::ENDS_WITH_SESSION {
             return session
                 .until_discarded(SessionHandler::run(self, &session))

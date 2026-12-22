@@ -1,6 +1,9 @@
 //! What one event does to a room of the index. The event cache, which only
 //! async code can ask, is consulted first (`Step`) and the database written after.
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use matrix_sdk::deserialized_responses::TimelineEvent;
 use matrix_sdk::event_cache::RoomEventCache;
 use matrix_sdk::ruma::OwnedEventId;
@@ -23,6 +26,7 @@ use crate::messages::{raw_content, valid_replacements};
 use crate::protocol::SearchAttachment;
 
 type Replaced = (TimelineEvent, Vec<TimelineEvent>);
+pub(super) type Relations = HashMap<OwnedEventId, Option<Arc<Replaced>>>;
 
 pub(super) enum Step {
     Document(Document),
@@ -30,7 +34,7 @@ pub(super) enum Step {
     Message {
         event: Box<TimelineEvent>,
         message: Box<OriginalSyncRoomMessageEvent>,
-        cached: Option<Replaced>,
+        cached: Option<Arc<Replaced>>,
         fallback: Option<TimelineEvent>,
     },
     PollEdit(Box<PollEdit>),
@@ -71,6 +75,7 @@ pub(super) async fn plan(
     cache: &RoomEventCache,
     rules: &RedactionRules,
     crawled: bool,
+    relations: &mut Relations,
 ) -> Planned {
     let item = |step| {
         Planned::Item(Box::new(Item {
@@ -111,11 +116,18 @@ pub(super) async fn plan(
             let is_edit = replacement_of(message).is_some();
             let target = edited_or_own_event_id(message);
             let cached = if is_edit || crawled {
-                cache
-                    .find_event_with_relations(&target, Some(vec![RelationType::Replacement]))
-                    .await
-                    .ok()
-                    .flatten()
+                if let Some(found) = relations.get(&target) {
+                    found.clone()
+                } else {
+                    let found = cache
+                        .find_event_with_relations(&target, Some(vec![RelationType::Replacement]))
+                        .await
+                        .ok()
+                        .flatten()
+                        .map(Arc::new);
+                    relations.insert(target.clone(), found.clone());
+                    found
+                }
             } else {
                 None
             };
@@ -245,8 +257,8 @@ async fn apply_poll_edit(tx: &mut RoomTx<'_>, edit: PollEdit) -> Result<()> {
 fn with_bundled_edit(
     event: &TimelineEvent,
     is_edit: bool,
-    cached: Option<Replaced>,
-) -> Option<Replaced> {
+    cached: Option<Arc<Replaced>>,
+) -> Option<Arc<Replaced>> {
     if is_edit {
         return cached;
     }
@@ -261,21 +273,22 @@ fn with_bundled_edit(
     let Some(bundled) = bundled else {
         return cached;
     };
-    let (original, mut replacements) = cached.unwrap_or_else(|| (event.clone(), Vec::new()));
+    let (original, mut replacements) =
+        cached.map_or_else(|| (event.clone(), Vec::new()), Arc::unwrap_or_clone);
     if !replacements
         .iter()
         .any(|replacement| replacement.event_id() == bundled.event_id())
     {
         replacements.push(bundled);
     }
-    Some((original, replacements))
+    Some(Arc::new((original, replacements)))
 }
 
 async fn apply_room_message(
     tx: &mut RoomTx<'_>,
     event: &TimelineEvent,
     message: &OriginalSyncRoomMessageEvent,
-    cached: Option<Replaced>,
+    cached: Option<Arc<Replaced>>,
     fallback: Option<&TimelineEvent>,
 ) -> Result<()> {
     let is_edit = replacement_of(message).is_some();
@@ -283,7 +296,7 @@ async fn apply_room_message(
     if tx.redacted.contains(&message.event_id) || tx.redacted.contains(&target) {
         return Ok(());
     }
-    let original = cached.as_ref().map(|(original, _)| original).or(fallback);
+    let original = cached.as_deref().map(|(original, _)| original).or(fallback);
     if is_edit
         && let Some(original) = original
         && (is_redacted(original)
@@ -293,8 +306,9 @@ async fn apply_room_message(
     {
         return Ok(());
     }
-    let cached = cached.and_then(|(original, replacements)| {
-        edited_document(&original, &replacements, &tx.redacted)
+    let cached = cached.and_then(|cached| {
+        let (original, replacements) = &*cached;
+        edited_document(original, replacements, &tx.redacted)
     });
     let existing = tx.document(&target).await?;
     let document = if is_edit {

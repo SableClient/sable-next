@@ -76,6 +76,35 @@ fn redecrypted_notification(
     })
 }
 
+fn track_sending(
+    core: &Arc<Core>,
+    sending: &mut std::collections::HashMap<ruma::OwnedTransactionId, crate::ForegroundWork>,
+    update: &matrix_sdk::send_queue::RoomSendQueueUpdate,
+) {
+    use matrix_sdk::send_queue::RoomSendQueueUpdate;
+
+    match update {
+        RoomSendQueueUpdate::NewLocalEvent(echo) => {
+            sending.insert(echo.transaction_id.clone(), core.begin_foreground_work());
+        }
+        RoomSendQueueUpdate::RetryEvent { transaction_id } => {
+            sending.insert(transaction_id.clone(), core.begin_foreground_work());
+        }
+        RoomSendQueueUpdate::SentEvent { transaction_id, .. }
+        | RoomSendQueueUpdate::CancelledLocalEvent { transaction_id }
+        | RoomSendQueueUpdate::SendError {
+            transaction_id,
+            is_recoverable: false,
+            ..
+        } => {
+            sending.remove(transaction_id);
+        }
+        RoomSendQueueUpdate::SendError { .. }
+        | RoomSendQueueUpdate::ReplacedLocalEvent { .. }
+        | RoomSendQueueUpdate::MediaUpload { .. } => {}
+    }
+}
+
 impl SignedIn {
     pub(crate) fn emit_sync_status(&self, state: SyncState) {
         if !matches!(state, SyncState::Running) {
@@ -302,16 +331,21 @@ impl SignedIn {
         self.track_session_task(
             spawn(async move {
                 let mut failures = 0u32;
+                let mut sending = std::collections::HashMap::new();
                 loop {
                     let recoverable = tokio::select! {
                         update = updates.recv() => match update {
                             Ok(update) => {
+                                track_sending(core.core(), &mut sending, &update.update);
                                 if matches!(update.update, RoomSendQueueUpdate::SentEvent { .. }) {
                                     failures = 0;
                                 }
                                 continue;
                             }
-                            Err(RecvError::Lagged(_)) => continue,
+                            Err(RecvError::Lagged(_)) => {
+                                sending.clear();
+                                continue;
+                            }
                             Err(RecvError::Closed) => break,
                         },
                         error = errors.recv() => match error {
@@ -339,6 +373,9 @@ impl SignedIn {
                     // Unlocking re-enables the queue itself; a paused sync retries once it resumes.
                     core.core().wait_until_sync_resumes().await;
                     if !core.core().activity.account_locked() {
+                        if failures == 1 {
+                            sending.values().for_each(crate::ForegroundWork::renew);
+                        }
                         queue.set_enabled(true).await;
                     }
                 }
@@ -1078,6 +1115,11 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use web_time::Instant;
+
     use matrix_sdk::deserialized_responses::{
         TimelineEvent, UnableToDecryptInfo, UnableToDecryptReason,
     };
@@ -1095,6 +1137,68 @@ mod tests {
     use crate::store::MemorySessionStore;
 
     const ALICE: &str = "@alice:example.org";
+
+    #[tokio::test]
+    async fn a_message_is_foreground_work_until_it_is_sent_or_fails() {
+        use matrix_sdk::send_queue::RoomSendQueueUpdate;
+
+        let (core, _events) = Core::new("sending", Box::new(MemorySessionStore::default()));
+        let mut sending = std::collections::HashMap::new();
+        let retry = |id: &str| RoomSendQueueUpdate::RetryEvent {
+            transaction_id: id.into(),
+        };
+
+        super::track_sending(&core, &mut sending, &retry("a"));
+        super::track_sending(&core, &mut sending, &retry("a"));
+        super::track_sending(&core, &mut sending, &retry("b"));
+        assert!(core.foreground_busy());
+
+        super::track_sending(
+            &core,
+            &mut sending,
+            &RoomSendQueueUpdate::SentEvent {
+                transaction_id: "a".into(),
+                event_id: ruma::event_id!("$a").to_owned(),
+            },
+        );
+        assert!(core.foreground_busy());
+
+        super::track_sending(
+            &core,
+            &mut sending,
+            &RoomSendQueueUpdate::SendError {
+                transaction_id: "b".into(),
+                error: Arc::new(matrix_sdk::Error::UnknownError("test".into())),
+                is_recoverable: false,
+            },
+        );
+        assert!(!core.foreground_busy());
+    }
+
+    #[tokio::test]
+    async fn stuck_foreground_work_stops_holding_background_work() {
+        let (core, _events) = Core::new("stuck", Box::new(MemorySessionStore::default()));
+        let stuck = core.begin_foreground_work();
+        core.foreground.send_modify(|foreground| {
+            foreground
+                .holds
+                .insert(stuck.id, Instant::now() + Duration::from_millis(50));
+        });
+        assert!(core.foreground_busy());
+
+        tokio::time::timeout(Duration::from_secs(10), core.wait_for_foreground())
+            .await
+            .expect("the hold runs out");
+        assert!(!core.foreground_busy());
+
+        let other = core.begin_foreground_work();
+        assert!(core.foreground_busy());
+        drop(other);
+        assert!(!core.foreground_busy());
+
+        stuck.renew();
+        assert!(core.foreground_busy());
+    }
 
     #[test]
     fn state_changes_never_alert_even_when_a_room_rule_notifies_them() {

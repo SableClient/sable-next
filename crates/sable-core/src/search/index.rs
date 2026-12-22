@@ -2,7 +2,7 @@ use crate::api::search::SearchOrder;
 use std::collections::HashSet;
 use std::time::Duration;
 
-use super::apply::{self, Item, Latest, Planned};
+use super::apply::{self, Item, Latest, Planned, Relations};
 use super::document::{Document, latest_content};
 #[cfg(test)]
 use super::store::RoomTx;
@@ -116,14 +116,21 @@ impl MessageIndex {
     }
 
     pub(super) async fn latest_indexed(&self, room_id: &RoomId, latest: &LatestEventValue) -> bool {
-        if let LatestEventValue::Remote(event) = latest
-            && is_redacted(event)
-        {
-            return false;
-        }
         let Some(event_id) = latest.event_id() else {
             return false;
         };
+        if let LatestEventValue::Remote(event) = latest
+            && is_redacted(event)
+        {
+            return self
+                .ok(
+                    "lookup",
+                    self.store
+                        .redacted_among(room_id, &[event_id.to_string()])
+                        .await,
+                )
+                .is_some_and(|applied| !applied.is_empty());
+        }
         self.ok(
             "lookup",
             self.store.is_classified(room_id, event_id.as_str()).await,
@@ -136,20 +143,36 @@ impl MessageIndex {
         room_id: &OwnedRoomId,
         events: Vec<TimelineEvent>,
     ) -> Vec<TimelineEvent> {
-        let ids: Vec<String> = events
-            .iter()
-            .filter_map(|event| event.event_id().map(ToString::to_string))
-            .collect();
-        let Some(known) = self.ok("lookup", self.store.classified_among(room_id, &ids).await)
+        let (mut kept, mut redacted) = (Vec::new(), Vec::new());
+        for event in &events {
+            let Some(event_id) = event.event_id() else {
+                continue;
+            };
+            let ids = if is_redacted(event) {
+                &mut redacted
+            } else {
+                &mut kept
+            };
+            ids.push(event_id.to_string());
+        }
+        let Some(mut indexed) =
+            self.ok("lookup", self.store.classified_among(room_id, &kept).await)
         else {
             return events;
         };
+        let Some(applied) = self.ok(
+            "lookup",
+            self.store.redacted_among(room_id, &redacted).await,
+        ) else {
+            return events;
+        };
+        indexed.extend(applied);
         events
             .into_iter()
             .filter(|event| {
                 event
                     .event_id()
-                    .is_some_and(|event_id| !known.contains(event_id) || is_redacted(event))
+                    .is_some_and(|event_id| !indexed.contains(event_id))
             })
             .collect()
     }
@@ -332,6 +355,7 @@ impl MessageIndex {
 
         let mut fresh = 0;
         let mut batch: Vec<Item> = Vec::new();
+        let mut relations = Relations::new();
         for event in &chunk {
             let Some(event_id) = event.event_id().map(ToOwned::to_owned) else {
                 continue;
@@ -362,7 +386,7 @@ impl MessageIndex {
             }
             known.insert(event_id.clone());
 
-            match apply::plan(event, event_id, ts, cache, rules, crawled).await {
+            match apply::plan(event, event_id, ts, cache, rules, crawled, &mut relations).await {
                 Planned::Item(item) => batch.push(*item),
                 Planned::Redaction(redaction) => {
                     self.write_items(room_id, std::mem::take(&mut batch))

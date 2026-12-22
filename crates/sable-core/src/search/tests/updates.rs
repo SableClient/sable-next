@@ -92,7 +92,7 @@ async fn test_redacted_snapshot_removes_indexed_body() {
         }))
         .unwrap(),
     );
-    let fresh = index.unclassified(&room, vec![redacted]).await;
+    let fresh = index.unclassified(&room, vec![redacted.clone()]).await;
     assert_eq!(fresh.len(), 1);
     index
         .ingest(&room, fresh, &cache, &RedactionRules::V11)
@@ -100,6 +100,10 @@ async fn test_redacted_snapshot_removes_indexed_body() {
     assert!(
         in_room(&index, &room, "original", 10, 0).is_empty(),
         "redacted snapshot left the old message searchable"
+    );
+    assert!(
+        index.unclassified(&room, vec![redacted]).await.is_empty(),
+        "an applied redaction is not indexed again"
     );
 }
 

@@ -327,11 +327,28 @@ impl Store {
         room_id: &RoomId,
         event_ids: &[String],
     ) -> Result<HashSet<OwnedEventId>> {
+        self.listed_in("classified", room_id, event_ids).await
+    }
+
+    pub(super) async fn redacted_among(
+        &self,
+        room_id: &RoomId,
+        event_ids: &[String],
+    ) -> Result<HashSet<OwnedEventId>> {
+        self.listed_in("redacted", room_id, event_ids).await
+    }
+
+    async fn listed_in(
+        &self,
+        table: &str,
+        room_id: &RoomId,
+        event_ids: &[String],
+    ) -> Result<HashSet<OwnedEventId>> {
         let statements = event_ids
             .iter()
             .map(|event_id| {
                 statement!(
-                    "SELECT event_id FROM classified WHERE room_id = ?1 AND event_id = ?2",
+                    format!("SELECT event_id FROM {table} WHERE room_id = ?1 AND event_id = ?2"),
                     room_id.as_str(),
                     event_id.as_str()
                 )

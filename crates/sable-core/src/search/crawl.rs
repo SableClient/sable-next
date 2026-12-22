@@ -27,6 +27,7 @@ use crate::protocol::{
 
 const CRAWL_BATCH: u16 = 100;
 const CRAWL_DEFAULT_BATCH: u16 = 50;
+const CRAWL_CHUNK: usize = 16;
 const CRAWL_PAUSE: Duration = Duration::from_secs(3);
 const CRAWL_READABLE_PAUSE: Duration = Duration::from_secs(3);
 const CRAWL_IDLE: Duration = Duration::from_secs(30);
@@ -138,6 +139,7 @@ pub(crate) struct CrawlProgress {
     checkpoint_writes: usize,
     events: usize,
     changed: bool,
+    resets: u64,
     metrics: CrawlMetrics,
     pub(crate) tuning: SearchTuning,
 }
@@ -440,6 +442,7 @@ impl CrawlProgress {
     pub(crate) fn reset(&mut self) {
         *self = Self {
             changed: true,
+            resets: self.resets + 1,
             metrics: std::mem::take(&mut self.metrics),
             ..Self::default()
         };
@@ -594,12 +597,12 @@ impl SignedIn {
             return true;
         }
 
-        if self.core().foreground_paginations() > 0 {
+        if self.core().foreground_busy() {
             self.state()
                 .search_crawl
                 .lock()
                 .enter(SearchCrawlPhase::Yielding);
-            matrix_sdk::sleep::sleep(CRAWL_PAUSE).await;
+            self.core().wait_for_foreground().await;
             return true;
         }
 
@@ -837,12 +840,13 @@ impl SignedIn {
             return Ok(CrawlOutcome::gone());
         };
 
-        let (from, batch, stop) = {
+        let (from, batch, stop, resets) = {
             let progress = self.state().search_crawl.lock();
             (
                 progress.token_or(room_id, room.last_prev_batch()),
                 progress.tuning.batch,
                 progress.stop_at(room_id),
+                progress.resets,
             )
         };
 
@@ -864,8 +868,11 @@ impl SignedIn {
 
         {
             let mut progress = self.state().search_crawl.lock();
-            progress.visit(room_id);
             progress.metrics.request(now_ms().saturating_sub(requested));
+            if progress.resets != resets {
+                return Ok(CrawlOutcome::Paused);
+            }
+            progress.visit(room_id);
         }
         if room.state() != RoomState::Joined {
             return Ok(CrawlOutcome::gone());
@@ -907,23 +914,21 @@ impl SignedIn {
             let mut events = messages.chunk;
             events.reverse();
 
-            let Some(fresh) = self.ingest_page(room_id, events, &cache, &rules).await else {
-                return Ok(CrawlOutcome::Unwritten);
+            let fresh = match self.ingest_page(&room, events, &cache, &rules).await {
+                Ok(fresh) => fresh,
+                Err(outcome) => return Ok(outcome),
             };
 
             {
                 let mut progress = self.state().search_crawl.lock();
+                if progress.resets != resets {
+                    return Ok(CrawlOutcome::Paused);
+                }
                 progress.advance(room_id, messages.end);
                 let crawl = progress.room_mut(room_id);
                 crawl.gapped |= gap;
-                if !crawl.gapped
-                    && let Some(frontier) = frontier
-                {
-                    crawl.frontier = Some(
-                        crawl
-                            .frontier
-                            .map_or(frontier, |previous| previous.min(frontier)),
-                    );
+                if !crawl.gapped {
+                    crawl.frontier = crawl.frontier.into_iter().chain(frontier).min();
                 }
                 progress.events = progress.events.saturating_add(fresh);
             }
@@ -1005,25 +1010,32 @@ impl SignedIn {
 
     async fn ingest_page(
         &self,
-        room_id: &OwnedRoomId,
+        room: &Room,
         events: Vec<TimelineEvent>,
         cache: &matrix_sdk::event_cache::RoomEventCache,
         rules: &ruma::room_version_rules::RedactionRules,
-    ) -> Option<usize> {
-        self.state().search_crawl.lock().ingesting = Some(room_id.clone());
-        let ingested = self
-            .state()
-            .search_index
-            .lock()
-            .await
-            .ingest_with(room_id, events, cache, rules, true)
-            .await;
-        self.state().search_crawl.lock().ingesting = None;
-        ingested
-            .inspect_err(|error| {
+    ) -> Result<usize, CrawlOutcome> {
+        let room_id = room.room_id().to_owned();
+        let mut fresh = 0;
+        for chunk in events.chunks(CRAWL_CHUNK) {
+            self.core().wait_for_foreground().await;
+            let session_state = self.state();
+            let index = session_state.search_index.lock().await;
+            if room.state() != RoomState::Joined {
+                return Err(CrawlOutcome::gone());
+            }
+            self.state().search_crawl.lock().ingesting = Some(room_id.clone());
+            let ingested = index
+                .ingest_with(&room_id, chunk.to_vec(), cache, rules, true)
+                .await;
+            drop(index);
+            self.state().search_crawl.lock().ingesting = None;
+            fresh += ingested.map_err(|error| {
                 warn!(%room_id, "the search index could not take a crawled page: {error}");
-            })
-            .ok()
+                CrawlOutcome::Unwritten
+            })?;
+        }
+        Ok(fresh)
     }
 
     fn checkpoint_batch_open(&self) -> bool {
@@ -1224,11 +1236,9 @@ impl SignedIn {
         let (cache, _drop_handles) = event_cache.room(&room_id).await?;
         let rules = room.clone_info().room_version_rules_or_default().redaction;
 
-        let Some(fresh) = self
-            .ingest_page(&room_id, messages.chunk, &cache, &rules)
-            .await
-        else {
-            return Ok(CrawlOutcome::Unwritten);
+        let fresh = match self.ingest_page(room, messages.chunk, &cache, &rules).await {
+            Ok(fresh) => fresh,
+            Err(outcome) => return Ok(outcome),
         };
         {
             let mut progress = self.state().search_crawl.lock();
@@ -1236,10 +1246,9 @@ impl SignedIn {
             progress.changed = true;
             let crawl = progress.room_mut(&room_id);
             crawl.gapped |= gap;
-            if closed {
-                crawl.hole = None;
-            } else if let Some(open) = &mut crawl.hole {
-                open.token = messages.end;
+            match &mut crawl.hole {
+                Some(open) if !closed || open.until != hole.until => open.token = messages.end,
+                _ => crawl.hole = None,
             }
         }
         self.settle_bans(room, bans).await;
@@ -1320,13 +1329,13 @@ mod tests {
     use std::sync::atomic::Ordering;
     use std::time::Duration;
 
-    use matrix_sdk::ruma::{OwnedRoomId, room_id, user_id};
+    use matrix_sdk::ruma::{OwnedRoomId, event_id, room_id, user_id};
     use matrix_sdk::test_utils::mocks::{MatrixMockServer, RoomMessagesResponseTemplate};
     use matrix_sdk_test::{JoinedRoomBuilder, async_test, event_factory::EventFactory};
 
     use std::collections::BTreeMap;
 
-    use super::super::persist::StoredCrawlRoom;
+    use super::super::persist::{Hole, StoredCrawlRoom};
     use super::{
         BLIND_EVENTS_BEFORE_SKIP, CRAWL_BACKOFF_CAP, CRAWL_BASE_EVENTS, CRAWL_BATCH, CRAWL_PAUSE,
         CRAWL_READABLE_PAUSE, CRAWL_TRICKLE_PAUSE, CrawlBatch, CrawlOutcome, CrawlProgress,
@@ -2236,6 +2245,124 @@ mod tests {
         );
 
         drop(joined);
+    }
+
+    async fn held_back_crawl(
+        store_id: &str,
+        hole: Option<Hole>,
+        meanwhile: impl AsyncFnOnce(&MatrixMockServer, &matrix_sdk::Client, &crate::SignedIn),
+    ) -> (std::sync::Arc<crate::Core>, usize) {
+        let server = MatrixMockServer::new().await;
+        let client = server.client_builder().build().await;
+        let room_id = room();
+        let factory = EventFactory::new()
+            .room(&room_id)
+            .sender(user_id!("@kris:localhost"));
+        server.mock_room_state_encryption().plain().mount().await;
+        server
+            .sync_room(
+                &client,
+                JoinedRoomBuilder::new(&room_id)
+                    .set_timeline_limited()
+                    .set_timeline_prev_batch("previous"),
+            )
+            .await;
+        server
+            .mock_room_messages()
+            .ok(RoomMessagesResponseTemplate::default()
+                .events(vec![
+                    factory
+                        .text_msg("old history")
+                        .event_id(event_id!("$until")),
+                ])
+                .end_token("deeper"))
+            .mount()
+            .await;
+        let (core, _events) = crate::Core::new(
+            store_id,
+            Box::new(crate::store::MemorySessionStore::default()),
+        );
+        crate::test_support::sign_in(&core, &server, client.clone()).await;
+        let session = core.signed_in().unwrap();
+        let state = session.state();
+        state.search_index.lock().await.ensure_room(&room_id);
+        state.search_crawl.lock().room_mut(&room_id).hole = hole;
+
+        let foreground = core.begin_foreground_work();
+        let mut crawl = Box::pin(session.crawl_once(&room_id));
+        assert!(
+            tokio::time::timeout(Duration::from_millis(500), &mut crawl)
+                .await
+                .is_err()
+        );
+        let index = state
+            .search_index
+            .try_lock()
+            .expect("a waiting crawl leaves the index free");
+        assert_eq!(index.documents().await, 0);
+        drop(index);
+        meanwhile(&server, &client, &session).await;
+
+        drop(foreground);
+        tokio::time::timeout(Duration::from_secs(10), crawl)
+            .await
+            .expect("the crawl goes on")
+            .expect("crawl one batch");
+        let documents = state.search_index.lock().await.documents().await;
+        (core, documents)
+    }
+
+    #[async_test]
+    async fn test_a_crawled_page_waits_for_the_users_own_work() {
+        let (_, documents) = held_back_crawl("crawl-foreground", None, async |_, _, _| {}).await;
+        assert_eq!(documents, 1);
+    }
+
+    #[async_test]
+    async fn test_a_reset_while_a_page_waits_starts_the_room_over() {
+        let (core, _) = held_back_crawl("crawl-reset", None, async |_, _, session| {
+            session.state().search_crawl.lock().reset();
+        })
+        .await;
+        let session = core.signed_in().unwrap();
+        assert!(!session.state().search_crawl.lock().has_token(&room()));
+    }
+
+    #[async_test]
+    async fn test_a_gap_that_grows_while_its_page_waits_stays_open() {
+        let hole = Hole {
+            anchor: event_id!("$anchor").to_owned(),
+            until: event_id!("$until").to_owned(),
+            token: Some("start".to_owned()),
+        };
+        let (core, _) = held_back_crawl("crawl-gap", Some(hole.clone()), async |_, _, session| {
+            session.state().search_crawl.lock().open_hole(
+                &room(),
+                event_id!("$until").to_owned(),
+                event_id!("$newer").to_owned(),
+            );
+        })
+        .await;
+        let session = core.signed_in().unwrap();
+        assert_eq!(
+            session.state().search_crawl.lock().hole(&room()),
+            Some(&Hole {
+                until: event_id!("$newer").to_owned(),
+                token: Some("deeper".to_owned()),
+                ..hole
+            })
+        );
+    }
+
+    #[async_test]
+    async fn test_a_room_left_while_its_page_waits_is_not_indexed() {
+        let (_, documents) = held_back_crawl("crawl-left", None, async |server, client, _| {
+            server
+                .sync_room(client, matrix_sdk_test::LeftRoomBuilder::new(room()))
+                .await;
+        })
+        .await;
+        assert_eq!(documents, 0);
     }
 
     #[async_test]

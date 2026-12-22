@@ -1,3 +1,4 @@
+use std::cmp::Reverse;
 use std::collections::HashSet;
 
 use linkify::LinkFinder;
@@ -13,7 +14,7 @@ use matrix_sdk::ruma::events::{
     AnySyncMessageLikeEvent, AnySyncStateEvent, AnySyncTimelineEvent, Mentions,
     SyncMessageLikeEvent, sticker::OriginalSyncStickerEvent,
 };
-use matrix_sdk::ruma::{OwnedEventId, OwnedUserId};
+use matrix_sdk::ruma::{MilliSecondsSinceUnixEpoch, OwnedEventId, OwnedUserId};
 use regex_lite::{Regex, RegexBuilder};
 use sable_search::phrase::contains_whole;
 use serde::{Deserialize, Serialize};
@@ -730,12 +731,28 @@ pub(super) fn edited_document(
         content.as_ref(),
         original.encryption_info().is_some(),
     );
-    for (edit, raw) in valid_replacements(original, replacements)
-        .filter_map(room_message)
-        .filter(|(edit, _)| !redacted.contains(&edit.event_id))
-    {
-        if let Some(replacement) = replacement_of(&edit) {
-            with_edit(&mut document, &edit, replacement, raw.as_ref());
+    let mut newest_first: Vec<&TimelineEvent> = replacements.iter().rev().collect();
+    newest_first.sort_by_cached_key(|edit| {
+        Reverse(
+            edit.raw()
+                .get_field::<MilliSecondsSinceUnixEpoch>("origin_server_ts")
+                .ok()
+                .flatten(),
+        )
+    });
+    for edit in newest_first {
+        if edit.event_id().is_some_and(|id| redacted.contains(id))
+            || valid_replacements(original, std::slice::from_ref(edit))
+                .next()
+                .is_none()
+        {
+            continue;
+        }
+        if let Some((edit, raw)) = room_message(edit)
+            && let Some(replacement) = replacement_of(&edit)
+            && with_edit(&mut document, &edit, replacement, raw.as_ref())
+        {
+            break;
         }
     }
     Some(document)
@@ -842,6 +859,66 @@ mod tests {
         assert_eq!(uid, "u1");
         assert!(document.body.contains("Sprint review"));
         assert!(document.body.contains("Demo day"));
+    }
+
+    fn version(id: &str, ts: u64, content: &serde_json::Value) -> super::TimelineEvent {
+        super::TimelineEvent::from_plaintext(
+            serde_json::from_value(json!({
+                "type": "m.room.message", "event_id": id, "sender": "@a:localhost",
+                "origin_server_ts": ts, "content": content
+            }))
+            .unwrap(),
+        )
+    }
+
+    fn edit(id: &str, ts: u64, body: &str) -> super::TimelineEvent {
+        version(
+            id,
+            ts,
+            &json!({
+                "msgtype": "m.text", "body": format!("* {body}"),
+                "m.new_content": { "msgtype": "m.text", "body": body },
+                "m.relates_to": { "rel_type": "m.replace", "event_id": "$m" }
+            }),
+        )
+    }
+
+    fn edited_body(edits: &[super::TimelineEvent], redacted: &[&str]) -> String {
+        let original = version("$m", 1, &json!({ "msgtype": "m.text", "body": "original" }));
+        let redacted = redacted.iter().map(|id| id.parse().unwrap()).collect();
+        super::edited_document(&original, edits, &redacted)
+            .unwrap()
+            .body
+    }
+
+    #[test]
+    fn the_newest_edit_that_still_counts_gives_the_document_its_text() {
+        let malformed = version(
+            "$broken",
+            9,
+            &json!({
+                "msgtype": "m.text", "body": "* broken",
+                "m.new_content": { "msgtype": "m.text" },
+                "m.relates_to": { "rel_type": "m.replace", "event_id": "$m" }
+            }),
+        );
+        let edits = [
+            edit("$third", 4, "third"),
+            malformed,
+            edit("$first", 2, "first"),
+            edit("$second", 3, "second"),
+        ];
+
+        assert_eq!(edited_body(&edits, &[]), "third");
+        assert_eq!(edited_body(&edits, &["$third"]), "second");
+        assert_eq!(
+            edited_body(&edits, &["$first", "$second", "$third"]),
+            "original"
+        );
+        assert_eq!(
+            edited_body(&[edit("$a", 2, "a"), edit("$b", 2, "b")], &[]),
+            "b"
+        );
     }
 
     fn message(content: &serde_json::Value) -> super::Document {

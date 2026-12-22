@@ -225,7 +225,7 @@ pub struct Core {
     activity: activity::Activity,
     session_step: parking_lot::Mutex<&'static str>,
     supervisor: supervisor::Supervisor,
-    foreground_paginations: AtomicU32,
+    foreground: watch::Sender<Foreground>,
     sync_fresh: AtomicBool,
 }
 
@@ -240,15 +240,47 @@ struct CallSession {
     _handlers: Vec<matrix_sdk::event_handler::EventHandlerDropGuard>,
 }
 
-pub(crate) struct ForegroundPagination {
-    core: Arc<Core>,
+const FOREGROUND_HOLD: std::time::Duration = std::time::Duration::from_secs(30);
+
+#[derive(Default)]
+struct Foreground {
+    started: u64,
+    holds: HashMap<u64, web_time::Instant>,
 }
 
-impl Drop for ForegroundPagination {
-    fn drop(&mut self) {
+impl Foreground {
+    fn hold(&mut self, work: u64) {
+        self.holds
+            .insert(work, web_time::Instant::now() + FOREGROUND_HOLD);
+    }
+
+    fn remaining(&self) -> Option<std::time::Duration> {
+        self.holds
+            .values()
+            .max()?
+            .checked_duration_since(web_time::Instant::now())
+            .filter(|remaining| !remaining.is_zero())
+    }
+}
+
+pub(crate) struct ForegroundWork {
+    core: Arc<Core>,
+    id: u64,
+}
+
+impl ForegroundWork {
+    pub(crate) fn renew(&self) {
         self.core
-            .foreground_paginations
-            .fetch_sub(1, Ordering::Relaxed);
+            .foreground
+            .send_modify(|foreground| foreground.hold(self.id));
+    }
+}
+
+impl Drop for ForegroundWork {
+    fn drop(&mut self) {
+        self.core.foreground.send_modify(|foreground| {
+            foreground.holds.remove(&self.id);
+        });
     }
 }
 
@@ -463,7 +495,7 @@ impl Core {
             shut_down: AtomicBool::new(false),
             activity: activity::Activity::new(),
             next_subscription: AtomicU32::new(1),
-            foreground_paginations: AtomicU32::new(0),
+            foreground: watch::Sender::new(Foreground::default()),
             sync_fresh: AtomicBool::new(false),
             next_log_id: AtomicU64::new(1),
             next_registration_attempt: AtomicU64::new(1),
@@ -578,8 +610,18 @@ impl Core {
         }
     }
 
-    pub(crate) fn foreground_paginations(&self) -> u32 {
-        self.foreground_paginations.load(Ordering::Relaxed)
+    pub(crate) fn foreground_busy(&self) -> bool {
+        self.foreground.borrow().remaining().is_some()
+    }
+
+    pub(crate) async fn wait_for_foreground(&self) {
+        let mut foreground = self.foreground.subscribe();
+        loop {
+            let Some(remaining) = foreground.borrow_and_update().remaining() else {
+                return;
+            };
+            let _ = matrix_sdk::timeout::timeout(foreground.changed(), remaining).await;
+        }
     }
 
     pub async fn update_app_in_foreground(self: &Arc<Self>, foreground: bool) {
@@ -594,9 +636,17 @@ impl Core {
             && self.search_network.allows_crawl()
     }
 
-    pub(crate) fn begin_foreground_pagination(self: &Arc<Self>) -> ForegroundPagination {
-        self.foreground_paginations.fetch_add(1, Ordering::Relaxed);
-        ForegroundPagination { core: self.clone() }
+    pub(crate) fn begin_foreground_work(self: &Arc<Self>) -> ForegroundWork {
+        let mut id = 0;
+        self.foreground.send_modify(|foreground| {
+            foreground.started += 1;
+            id = foreground.started;
+            foreground.hold(id);
+        });
+        ForegroundWork {
+            core: self.clone(),
+            id,
+        }
     }
 
     pub(crate) fn allocate_subscription(&self) -> SubscriptionId {

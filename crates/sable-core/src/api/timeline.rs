@@ -134,6 +134,7 @@ pub struct SubscribeOk {
 
 impl SessionHandler for SubscribeParams {
     type Ok = SubscribeOk;
+    const FOREGROUND: bool = true;
 
     async fn run(self, session: &SignedIn) -> Result<SubscribeOk, RpcError> {
         session.subscribe_timeline(self)
@@ -205,6 +206,7 @@ pub struct PaginateOk {
 
 impl SessionHandler for PaginateParams {
     type Ok = PaginateOk;
+    const FOREGROUND: bool = true;
     const ENDS_WITH_SESSION: bool = true;
 
     async fn run(self, session: &SignedIn) -> Result<PaginateOk, RpcError> {
@@ -237,7 +239,6 @@ impl SessionHandler for PaginateParams {
                 added: false,
             });
         }
-        let _foreground = session.core().begin_foreground_pagination();
         let before = timeline.items().await.len();
         let reached_end = match direction {
             PaginationDirection::Backward => timeline.paginate_backwards(count).await,

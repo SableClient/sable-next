@@ -19,7 +19,7 @@ use super::server;
 use super::store::{PageStep, Store};
 use super::{
     HYDRATE_CONCURRENCY, INGEST_WAIT, INGEST_WAIT_ATTEMPTS, IndexFilter, PINNED_FETCH_CONCURRENCY,
-    ignored_user_ids, ingestable_events,
+    START_HOLD, START_QUIET, ignored_user_ids, ingestable_events,
 };
 use crate::SignedIn;
 use crate::attachments::attachment_contents;
@@ -226,6 +226,21 @@ impl SignedIn {
         }
     }
 
+    pub(super) async fn wait_for_quiet_start(&self) {
+        let client = self.client();
+        let quiet = async {
+            if !self.core().sync_fresh.load(Ordering::Relaxed) {
+                client.wait_for_sync().await;
+            }
+            while matrix_sdk::timeout::timeout(client.wait_for_sync(), START_QUIET)
+                .await
+                .is_ok()
+            {}
+            self.core().wait_for_foreground().await;
+        };
+        let _ = matrix_sdk::timeout::timeout(quiet, START_HOLD).await;
+    }
+
     pub(crate) async fn prime_persisted_rooms(&self) {
         let client = self.client();
         for room in client.joined_rooms() {
@@ -300,6 +315,7 @@ impl SignedIn {
                 #[cfg(target_family = "wasm")]
                 drop(spawn(persist::remove_dictionary()));
                 core.open_search_index(&store_id).await;
+                core.wait_for_quiet_start().await;
                 core.prime_persisted_rooms().await;
 
                 core.watch_search_crawl();

@@ -117,6 +117,7 @@ pub struct SendParams {
 impl SessionHandler for SendParams {
     /// The local echo arrives on the timeline diff stream.
     type Ok = ();
+    const FOREGROUND: bool = true;
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
         let room_id = self.room_id;
@@ -211,6 +212,7 @@ pub struct SendRawEventParams {
 
 impl SessionHandler for SendRawEventParams {
     type Ok = String;
+    const FOREGROUND: bool = true;
 
     async fn run(self, session: &SignedIn) -> Result<String, RpcError> {
         let mut content = self.content;
@@ -278,6 +280,7 @@ pub struct SendStickerParams {
 
 impl SessionHandler for SendStickerParams {
     type Ok = ();
+    const FOREGROUND: bool = true;
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
         let _order = session.send_order(&self.room_id).await;
@@ -346,6 +349,7 @@ pub struct SendGifParams {
 
 impl SessionHandler for SendGifParams {
     type Ok = ();
+    const FOREGROUND: bool = true;
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
         let url = OwnedMxcUri::from(self.url);
@@ -681,6 +685,7 @@ pub struct SendLocationParams {
 
 impl SessionHandler for SendLocationParams {
     type Ok = ();
+    const FOREGROUND: bool = true;
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
         if view::geo_coordinates(&self.geo_uri).is_none() {
@@ -1091,6 +1096,7 @@ pub struct SendGestureParams {
 
 impl SessionHandler for SendGestureParams {
     type Ok = ();
+    const FOREGROUND: bool = true;
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
         session.send_gesture(
@@ -1363,6 +1369,7 @@ pub struct PrepareToEncryptParams {
 
 impl SessionHandler for PrepareToEncryptParams {
     type Ok = ();
+    const FOREGROUND: bool = true;
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
         let room = session.room(&self.room_id)?;

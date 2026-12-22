@@ -48,6 +48,8 @@ pub(crate) use self::store_web::remove as remove_database;
 
 const INGEST_CHUNK: usize = 64;
 const INGEST_WAIT: Duration = Duration::from_millis(25);
+const START_QUIET: Duration = Duration::from_secs(3);
+const START_HOLD: Duration = Duration::from_secs(15);
 const INGEST_WAIT_ATTEMPTS: usize = 200;
 
 const REDACTABLE_KINDS: [&str; 4] = [
