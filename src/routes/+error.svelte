@@ -9,7 +9,7 @@
   import { reportProblem } from '#lib/features/feedback/report-problem.svelte.js';
   import { i18n } from '#lib/i18n.js';
   import { useCoreClient } from '#lib/core/context.js';
-  import { deleteAccountWebStorage } from '#lib/platform/session-storage.js';
+  import { resetAppData } from '#lib/core/reset-app-data.js';
   import { electronBridge } from '#lib/platform/electron.js';
   import Button from '#lib/ui/primitives/Button.svelte';
   import ConfirmDialog from '#lib/ui/primitives/ConfirmDialog.svelte';
@@ -72,11 +72,8 @@
     await electronBridge()?.clearWebCaches();
   }
 
-  async function resetAppData(): Promise<void> {
-    if (!core) return;
-    for (const { account_id } of core.accounts) {
-      await core.removeAccount(account_id).catch(() => deleteAccountWebStorage(account_id));
-    }
+  async function resetData(): Promise<void> {
+    if (core) await resetAppData(core);
   }
 
   async function reportCrash(): Promise<void> {
@@ -175,7 +172,7 @@
   description={i18n.t('errors.resetDataDescription')}
   confirmLabel={i18n.t('errors.resetData')}
   busy={recovering}
-  onConfirm={() => void recover(resetAppData)}
+  onConfirm={() => void recover(resetData)}
 />
 
 <style>

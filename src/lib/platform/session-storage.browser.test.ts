@@ -1,6 +1,9 @@
 import { beforeEach, expect, test } from 'vitest';
 
-import { loadSession, saveSession } from './session-storage.js';
+import { putRoomNames } from '#lib/notifications/room-names.js';
+import { saveCustomChime } from '#lib/features/notifications/custom-chime-store.js';
+
+import { loadSession, saveSession, wipeWebStorage } from './session-storage.js';
 
 const DATABASE = 'sable-next-session';
 
@@ -70,4 +73,25 @@ test('a sealed session that no longer opens reads as signed out', async () => {
   await rawRecord('current', { iv: stored.iv, data: new ArrayBuffer(48) });
 
   await expect(loadSession()).resolves.toBeNull();
+});
+
+test('wiping leaves nothing of the app behind and other apps alone', async () => {
+  await saveSession(registry);
+  await saveCustomChime(new ArrayBuffer(4));
+  await putRoomNames(new Map([['!room:example.org', 'Lounge']]));
+  localStorage.setItem('sable-preferences', '{}');
+  sessionStorage.setItem('sable-after-login-path', '/');
+  localStorage.setItem('another-app', 'kept');
+
+  try {
+    await wipeWebStorage();
+
+    const names = (await indexedDB.databases()).map(({ name }) => name);
+    expect(names.filter((name) => name?.startsWith('sable-'))).toEqual([]);
+    expect(localStorage.getItem('sable-preferences')).toBeNull();
+    expect(sessionStorage.getItem('sable-after-login-path')).toBeNull();
+    expect(localStorage.getItem('another-app')).toBe('kept');
+  } finally {
+    localStorage.removeItem('another-app');
+  }
 });

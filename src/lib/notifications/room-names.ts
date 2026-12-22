@@ -132,7 +132,11 @@ function openDatabase(databaseName: string): Promise<IDBDatabase> {
       request.result.createObjectStore(STORE);
     };
     request.onsuccess = () => {
-      resolve(request.result);
+      const database = request.result;
+      database.onversionchange = () => {
+        database.close();
+      };
+      resolve(database);
     };
     request.onerror = () => {
       reject(request.error ?? new Error('room names unavailable'));

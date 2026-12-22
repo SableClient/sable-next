@@ -16,6 +16,12 @@ const LEGACY_SEARCH_KEY_PREFIX = `${SEARCH_KEY_PREFIX}documents.`;
 const SEARCH_ROOMS_KEY = `${SEARCH_KEY_PREFIX}rooms`;
 const CRYPTO_DATABASE_SUFFIX = '::matrix-sdk-crypto';
 const CRYPTO_META_DATABASE_SUFFIX = '::matrix-sdk-crypto-meta';
+const ACCOUNT_DATABASE_SUFFIXES = [
+  ...CACHE_DATABASE_SUFFIXES,
+  SEARCH_DATABASE_SUFFIX,
+  CRYPTO_DATABASE_SUFFIX,
+  CRYPTO_META_DATABASE_SUFFIX,
+];
 const CRYPTO_CORE_STORE = 'core';
 const SLIDING_SYNC_KEY_PREFIX = 'sliding_sync_store::';
 
@@ -321,15 +327,7 @@ export async function deleteAccountWebStorage(accountId: string): Promise<void> 
   const listed = await listedDatabaseNames();
   const names = listed
     ? listed.filter((name) => name === prefix || name.startsWith(`${prefix}::`))
-    : derivedNames(
-        [prefix],
-        [
-          ...CACHE_DATABASE_SUFFIXES,
-          SEARCH_DATABASE_SUFFIX,
-          CRYPTO_DATABASE_SUFFIX,
-          CRYPTO_META_DATABASE_SUFFIX,
-        ]
-      );
+    : derivedNames([prefix], ACCOUNT_DATABASE_SUFFIXES);
 
   const failures = rejections(await Promise.allSettled([...new Set(names)].map(deleteDatabase)));
 
@@ -367,3 +365,27 @@ export async function resetWebStorage(accountIds: readonly string[] = []): Promi
   }
 }
 import { unzlibSync } from 'fflate';
+
+export async function wipeWebStorage(accountIds: readonly string[] = []): Promise<void> {
+  const names =
+    typeof globalThis.indexedDB.databases === 'function'
+      ? (await globalThis.indexedDB.databases()).flatMap(({ name }) =>
+          name?.startsWith('sable-') ? [name] : []
+        )
+      : [
+          DATABASE_NAME,
+          'sable-notifications',
+          'sable-sounds',
+          ...derivedNames(storeIds(accountIds), ACCOUNT_DATABASE_SUFFIXES),
+        ];
+  const failures = rejections(
+    await Promise.allSettled([...names.map(deleteDatabase), clearHttpCaches()])
+  );
+  if (failures.length > 0) throw new AggregateError(failures, 'Could not delete the local data');
+
+  for (const storage of [localStorage, sessionStorage]) {
+    for (const key of Object.keys(storage)) {
+      if (key.startsWith('sable')) storage.removeItem(key);
+    }
+  }
+}
