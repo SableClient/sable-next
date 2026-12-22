@@ -268,6 +268,67 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  timeline:
+    name: Timeline tests
+    needs: build
+    runs-on: docker
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download web assets
+        uses: https://code.forgejo.org/forgejo/download-artifact@769f970437aa3291b13f35dc23fc87967d7fb19f # v7
+        with:
+          name: web-assets
+
+      - name: Set up app
+        uses: ./.forgejo/actions/setup
+        with:
+          install-mise-tools: 'false'
+
+      - name: Resolve Playwright version
+        id: playwright
+        run: echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Playwright browsers
+        id: browsers
+        uses: https://github.com/actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
+
+      - name: Install Playwright browsers
+        if: ${{ steps.browsers.outputs.cache-hit != 'true' }}
+        env:
+          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '120000'
+        run: |
+          for attempt in 1 2 3; do
+            pnpm exec playwright install chromium webkit && exit 0
+            echo "playwright install attempt $attempt failed"
+            sleep 15
+          done
+          exit 1
+
+      - name: Install Playwright system libraries
+        run: pnpm exec playwright install-deps chromium webkit
+
+      - name: Run timeline tests
+        run: pnpm test:timeline --project=chromium --project=ios
+
+      - name: Upload Playwright report
+        if: ${{ !cancelled() }}
+        uses: https://code.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+        with:
+          name: timeline-report
+          path: |
+            playwright-report
+            test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
   preview:
     name: Deploy preview
     needs: build
