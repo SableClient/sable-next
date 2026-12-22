@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 
-import { render, screen, within } from '@testing-library/svelte';
+import { cleanup, render, screen, within } from '@testing-library/svelte';
+import { flushSync } from 'svelte';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 
 vi.mock('./call-telemetry', () => ({
   CallTelemetry: vi.fn(),
@@ -426,4 +427,26 @@ test('participants come back when the spotlight ends while they are collapsed', 
 test('offers no participant collapse in the grid', () => {
   mountBothSharing({ identity: 'me:AAAA', local: true }, [], '@there:x', []);
   expect(screen.queryByRole('button', { name: 'Hide participants' })).not.toBeInTheDocument();
+});
+
+test('the ticking call duration stays out of what screen readers announce', () => {
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  const { session } = mountBothSharing();
+  cleanup();
+  const { container } = render(CallViewHarness, {
+    session: Object.assign(session, { startedAt: Date.now() }),
+    members: [],
+  });
+  const live = () =>
+    [...container.querySelectorAll('[role="status"], [aria-live]')].map((node) => node.textContent);
+  const before = live();
+  expect(before).toEqual(['Connected', '1 other person in the call']);
+  expect(container).toHaveTextContent('0:00');
+
+  vi.advanceTimersByTime(3000);
+  flushSync();
+
+  expect(container).toHaveTextContent('0:03');
+  expect(live()).toEqual(before);
 });

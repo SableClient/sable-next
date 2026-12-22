@@ -131,6 +131,7 @@
   let others = $derived(
     tiles.filter((tile) => tile.source === 'camera' && !tile.participant.local).length
   );
+  let othersLabel = $derived(ready && others > 0 ? i18n.t('call.others', { count: others }) : '');
   let failed = $derived(session.failure !== null);
   let alone = $derived(ready && tiles.length === 1 && tiles[0].participant.local === true);
 
@@ -312,13 +313,14 @@
   onfocusout={() => (chromeHeld = false)}
 >
   <header class="top chrome" data-native-video-cover>
-    <p class="status" role="status">
+    <p class="status">
       {#if busy}
         <Spinner small />
       {:else}
         <span class="live-dot {health}"></span>
       {/if}
-      <span>{statusLabel}</span>
+      <span role="status">{statusLabel}</span>
+      <span class="screen-reader-only" role="status">{othersLabel}</span>
       {#if session.startedAt !== null && !failed}
         {@const startedAt = session.startedAt}
         {@const durationLabel = i18n.t('call.duration')}
@@ -332,14 +334,12 @@
           {/snippet}
         </Tooltip>
       {/if}
-      {#if ready && others > 0}
-        {@const othersLabel = i18n.t('call.others', { count: others })}
+      {#if othersLabel}
         <Tooltip label={othersLabel}>
           {#snippet trigger({ props })}
             <span {...props} class="meta">
               <UsersIcon aria-hidden="true" weight="bold" />
-              {others}
-              <span class="screen-reader-only">{othersLabel}</span>
+              <span aria-hidden="true">{others}</span>
             </span>
           {/snippet}
         </Tooltip>
