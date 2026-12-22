@@ -44,3 +44,19 @@ test('changing one item produces exactly one new entry', () => {
   expect(created).toHaveLength(1);
   expect(created[0].value.item.id).toBe('b');
 });
+
+test('a local echo that fails to send gets a new entry', () => {
+  const { state, rows } = fixture();
+  const echo = { ...timelineItem('echo'), event_id: null, transaction_id: 'txn' };
+  state.items = [...state.items, { ...echo, send_state: { status: 'sending', progress: null } }];
+  const before = rows.entries;
+  state.items = [
+    ...state.items.slice(0, -1),
+    {
+      ...echo,
+      send_state: { status: 'failed', error: 'Refused', recoverable: false, blocked: null },
+    },
+  ];
+  expect(rows.entries.at(-1)).not.toBe(before.at(-1));
+  expect(rows.entries.at(-1)?.value.item.send_state?.status).toBe('failed');
+});

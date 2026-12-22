@@ -450,3 +450,46 @@ jobs:
 
           jq -n --arg body "$body" '{body: $body}' \
             | api -X POST "${API_URL}/repos/${REPOSITORY}/issues/${PR_NUMBER}/comments" -d @- -o /dev/null
+
+  screen-reader:
+    name: Screen reader
+    needs: build
+    runs-on: docker
+    timeout-minutes: 20
+    container:
+      image: ghcr.io/guidepup/guidepup:0.41.0-ubuntu-resolute-node24
+    steps:
+      - name: Install git
+        run: apt-get update && apt-get install --no-install-recommends -y git
+
+      - name: Check out repository
+        uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download web assets
+        uses: https://code.forgejo.org/forgejo/download-artifact@769f970437aa3291b13f35dc23fc87967d7fb19f # v7
+        with:
+          name: web-assets
+
+      - name: Set up app
+        uses: ./.forgejo/actions/setup
+        with:
+          install-mise-tools: 'false'
+
+      - name: Install Firefox
+        run: pnpm exec playwright install --with-deps firefox
+
+      - name: Run Orca tests
+        run: xvfb-run dbus-run-session -- pnpm test:screen-reader
+
+      - name: Upload Playwright report
+        if: ${{ !cancelled() }}
+        uses: https://code.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+        with:
+          name: screen-reader-report
+          path: |
+            playwright-report
+            test-results
+          if-no-files-found: ignore
+          retention-days: 7

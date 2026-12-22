@@ -248,7 +248,9 @@
     box-sizing: border-box;
     color: var(--surface-on-container);
     display: flex;
-    flex: 0 0 calc(var(--sidebar-footer-height) + var(--edge-inset-bottom));
+    flex: none;
+    flex-wrap: wrap;
+    gap: var(--space-200) var(--space-300);
     justify-content: space-between;
     min-height: calc(var(--sidebar-footer-height) + var(--edge-inset-bottom));
     padding: 0 var(--space-300) var(--edge-inset-bottom);
@@ -256,7 +258,8 @@
 
   .desktop-tool-actions {
     display: flex;
-    gap: var(--space-300);
+    flex-wrap: wrap;
+    gap: var(--space-200) var(--space-300);
   }
 
   .compact-tools {

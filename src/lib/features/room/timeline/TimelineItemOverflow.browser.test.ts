@@ -407,7 +407,9 @@ for (const layout of ['modern', 'compact', 'bubble'] as const) {
             if (name && details) {
               const a = name.getBoundingClientRect();
               const b = details.getBoundingClientRect();
-              expect(a.right <= b.left + 1 || b.right <= a.left + 1).toBe(true);
+              expect(a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1).toBe(
+                true
+              );
             }
             if (label.includes('maths')) {
               await expect.poll(() => node.querySelector('.katex')).not.toBeNull();

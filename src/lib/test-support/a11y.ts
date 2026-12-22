@@ -1,7 +1,7 @@
 import axe from 'axe-core';
 
 // Run in the browser project: contrast and visibility checks need real layout.
-const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'RGAAv4'];
 
 // A component rendered alone has no page around it.
 const STANDALONE_RULES_OFF = ['region', 'page-has-heading-one'];

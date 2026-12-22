@@ -228,8 +228,7 @@
 
 <div
   class="drawer-viewport"
-  role="group"
-  aria-label={i18n.t('nav.primary')}
+  role="presentation"
   ontouchstart={handleTouchStart}
   {@attach (node) => on(node, 'touchmove', handleTouchMove, { passive: false })}
   ontouchend={() => {
@@ -251,7 +250,7 @@
     }}
     onkeydown={handleKeydown}
   ></button>
-  <p id="drawer-instructions" class="screen-reader-only">
+  <p id="drawer-instructions" hidden>
     {i18n.t('nav.mobilePanelInstructions')}
   </p>
   <div

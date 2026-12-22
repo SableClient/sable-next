@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
 
-const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'RGAAv4'];
 
 export type KnownViolation = { rule: string; html: RegExp; reason: string };
 
@@ -51,4 +51,35 @@ export async function tabTo(page: Page, target: Locator, limit = 30): Promise<vo
     if (await target.evaluate((element) => element === document.activeElement)) return;
   }
   throw new Error(`Tab did not reach ${target.toString()} within ${String(limit)} presses`);
+}
+
+export async function recordAnnouncements(page: Page): Promise<() => Promise<string[]>> {
+  await page.addInitScript(() => {
+    const spoken: string[] = [];
+    const last = new WeakMap<Element, string>();
+    Object.defineProperty(window, '__e2eAnnouncements', { value: spoken });
+    const selector = '[aria-live]:not([aria-live="off"]), [role="status"], [role="alert"]';
+    const hear = (region: Element) => {
+      const text = region.textContent.trim();
+      if (last.get(region) === text) return;
+      last.set(region, text);
+      if (text !== '') spoken.push(text);
+    };
+    new MutationObserver((records) => {
+      const regions = new Set<Element>();
+      for (const { target, addedNodes } of records) {
+        const element = target instanceof Element ? target : target.parentElement;
+        const region = element?.closest(selector);
+        if (region) regions.add(region);
+        for (const node of addedNodes) {
+          if (!(node instanceof Element)) continue;
+          if (node.matches(selector)) regions.add(node);
+          for (const nested of node.querySelectorAll(selector)) regions.add(nested);
+        }
+      }
+      for (const region of regions) hear(region);
+    }).observe(document, { subtree: true, childList: true, characterData: true });
+  });
+  return () =>
+    page.evaluate(() => (window as unknown as { __e2eAnnouncements: string[] }).__e2eAnnouncements);
 }

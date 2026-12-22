@@ -36,6 +36,8 @@ Browser component tests (`*.browser.test.ts`) can use `src/lib/test-support/a11y
 
 `tests/e2e/a11y.spec.ts` runs axe over whole pages. Storybook fails stories on axe violations.
 
+`tests/e2e/orca.spec.ts` checks what the Orca screen reader says in Firefox, through [Guidepup](https://www.guidepup.dev). It needs Linux; the `screen-reader` job in `.forgejo/workflows/quality-checks.yml` has the image and commands.
+
 ## End to end
 
 ```sh

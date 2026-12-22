@@ -17,7 +17,8 @@
           "tests/e2e/playwright.preload.config.ts",
           "tests/e2e/playwright.migration.config.ts",
           "tests/e2e/playwright.auth.config.ts",
-          "tests/e2e/playwright.drag-list.config.ts"
+          "tests/e2e/playwright.drag-list.config.ts",
+          "tests/e2e/playwright.orca.config.ts"
         ]
       },
       "ignoreDependencies": [

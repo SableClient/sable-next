@@ -311,6 +311,91 @@ test('announces new arrivals separately from virtualized history', async () => {
   expect(announcement()).toBe('Alice: new');
 });
 
+test('announces each failed send once, but not one from before the room opened', async () => {
+  fakeTimers();
+  const failed = {
+    status: 'failed',
+    error: 'Refused',
+    recoverable: false,
+    blocked: null,
+  } as const;
+  const sending = { status: 'sending', progress: null } as const;
+  const echo = (id: string, timestamp: number) => ({
+    ...item(id, id, { timestamp }),
+    event_id: null,
+    transaction_id: id,
+    is_own: true,
+  });
+  const old = { ...echo('old', 0), send_state: failed };
+  const fresh = echo('new', Date.now() + 1000);
+  const roomTimeline = timeline();
+  roomTimeline.mode = { kind: 'unread', eventId: '$initial' };
+  roomTimeline.items = [item('initial')];
+  roomTimeline.backwardPagination = 'end';
+  render(TimelineListHarness, {
+    props: {
+      list: {
+        timeline: roomTimeline,
+        onRequestHistory: () => Promise.resolve(true),
+        onRequestFuture: () => Promise.resolve(true),
+        onRead: async () => {},
+      },
+    },
+  });
+  viewport();
+  const spoken: string[] = [];
+  const region = document.querySelector('[data-send-failure-announcements]');
+  const show = async (items: TimelineItemView[]) => {
+    roomTimeline.items = items;
+    await runAnimationFrames();
+    await vi.advanceTimersByTimeAsync(200);
+    const text = region?.textContent.trim();
+    if (text) spoken.push(text);
+    return text;
+  };
+  await runAnimationFrames();
+
+  roomTimeline.mode = { kind: 'live' };
+  expect(await show([item('initial'), old])).toBe('');
+  expect(await show([item('initial'), old, { ...fresh, send_state: sending }])).toBe('');
+
+  roomTimeline.items = [item('initial'), old, { ...fresh, send_state: failed }];
+  await runAnimationFrames();
+  await show([item('initial'), item('reply'), old, { ...fresh, send_state: failed }]);
+  expect(spoken).toEqual(['Failed to send']);
+  expect(document.querySelector('[data-timeline-announcements]')?.textContent.trim()).toBe(
+    'Alice: reply'
+  );
+
+  const changes = vi.fn();
+  const observer = new MutationObserver(changes);
+  observer.observe(region as Element, { childList: true, characterData: true, subtree: true });
+  onTestFinished(() => {
+    observer.disconnect();
+  });
+  await show([
+    item('initial'),
+    item('reply'),
+    item('later'),
+    old,
+    { ...fresh, send_state: failed },
+  ]);
+  expect(changes).not.toHaveBeenCalled();
+
+  await show([item('initial'), item('reply'), item('later'), { ...old, send_state: sending }]);
+  await show([item('initial'), item('reply'), item('later'), old]);
+  expect(changes).toHaveBeenCalled();
+
+  changes.mockClear();
+  Object.assign(core, { accountLocked: true });
+  onTestFinished(() => {
+    Object.assign(core, { accountLocked: false });
+  });
+  const locked = { ...failed, recoverable: true };
+  await show([item('initial'), old, { ...echo('locked', Date.now()), send_state: locked }]);
+  expect(changes).toHaveBeenCalled();
+});
+
 test('a permalink whose context does not fill the viewport paginates on its own', async () => {
   const roomTimeline = timeline();
   roomTimeline.items = [item('older'), item('target'), item('newer')];

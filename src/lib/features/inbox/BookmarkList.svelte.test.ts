@@ -48,7 +48,7 @@ test('a cold bookmark preview keeps its room sender and loads global colors with
   });
   event.resolve([{ ...item(false), sender_name: 'Room Alice' }]);
   await screen.findByText('waves');
-  await screen.findByText('Room Alice');
+  await screen.findByText('Room Alice', { ignore: '[hidden]' });
   profile = { display_name: 'Alice on the bridge', name_color_light: '#2244aa' };
 
   await vi.waitFor(() => {

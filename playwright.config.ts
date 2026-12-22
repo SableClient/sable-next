@@ -40,7 +40,7 @@ export default defineConfig({
       name: 'chromium',
       dependencies: ['setup'],
       testIgnore: [
-        /(?:global\.(?:setup|teardown)|drag-list\.spec|ws-server\.spec|\.test)\.ts/,
+        /(?:global\.(?:setup|teardown)|drag-list\.spec|orca\.spec|ws-server\.spec|\.test)\.ts/,
         TIMELINE_SUITE_SPECS,
       ],
       use: devices['Desktop Chrome'],

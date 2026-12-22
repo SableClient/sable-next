@@ -1008,6 +1008,18 @@ test('a collapsed row carries the unread badge of its room', async () => {
   expect(rows.map((row) => row.querySelectorAll('.room-collapsed-badge').length)).toEqual([1, 0]);
 });
 
+test('a collapsed row is named after its room and says what is unread', async () => {
+  roomsFixture.rooms = [
+    makeRoom({ room_id: '!unread:example.org', name: 'Garden', unread: 4 }),
+    makeRoom({ room_id: '!read:example.org', name: 'Kitchen' }),
+  ];
+  listBadges({ '!unread:example.org': { unread: 4 } });
+
+  await mountNav({ collapsed: true });
+  expect(screen.getByRole('treeitem', { name: /Garden.*nav\.unreadMessages:4/ })).toBeVisible();
+  expect(screen.getByRole('treeitem', { name: 'Kitchen' })).toBeVisible();
+});
+
 test('the sometimes icon mode keeps existing avatars in an expanded sidebar', async () => {
   setPreference('showRoomIcon', 'sometimes');
   roomsFixture.rooms = [

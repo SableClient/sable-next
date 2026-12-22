@@ -84,8 +84,7 @@
 </script>
 
 {#snippet copy()}
-  <span hidden id={labelId} aria-label={i18n.t('timeline.summaryReplyingTo', { name: nameBase })}
-  ></span>
+  <span hidden id={labelId}>{i18n.t('timeline.summaryReplyingTo', { name: nameBase })}</span>
   <span class="reply-copy">
     <SenderName displayName={name} {colors} nameClass="reply-name" compact />
     <span class="reply-body" dir="auto"><PreviewSegments {segments} /></span>

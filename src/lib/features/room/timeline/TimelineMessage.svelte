@@ -386,13 +386,10 @@
     oncontextmenu={row.openContextMenu}
     {@attach row.attach}
   >
-    <!-- Labels rather than text, so the sender and time are not on the page twice. -->
-    <span hidden id={`${labelId}-sender`} aria-label={sender.name}></span>
-    <span
-      hidden
-      id={`${labelId}-time`}
-      aria-label={row.pending ? i18n.t('timeline.sending') : formatMessageTimestamp(item.timestamp)}
-    ></span>
+    <span hidden id={`${labelId}-sender`}>{sender.name}</span>
+    <span hidden id={`${labelId}-time`}>
+      {row.pending ? i18n.t('timeline.sending') : formatMessageTimestamp(item.timestamp)}
+    </span>
     {#if summary !== ''}
       <span hidden id={`${labelId}-summary`}>{summary}</span>
     {/if}
@@ -667,7 +664,10 @@
             failure={row.stalled}
             transactionId={item.transaction_id}
             {members}
-            {onRetrySend}
+            onRetrySend={(transactionId) => {
+              if (row.element?.contains(document.activeElement)) row.element.focus();
+              onRetrySend?.(transactionId);
+            }}
             {onCancelSend}
           />
         {/if}
@@ -1080,7 +1080,8 @@
   .message header {
     align-items: center;
     display: flex;
-    gap: var(--space-200);
+    flex-wrap: wrap;
+    gap: 0 var(--space-200);
     min-width: 0;
   }
 
@@ -1089,14 +1090,15 @@
   }
 
   .message header :global(.sender-identity) {
-    flex-shrink: 1;
+    flex: 999 1 6ch;
+    max-width: max-content;
   }
 
   .message header .message-details {
     align-items: center;
     display: flex;
     flex-grow: 1;
-    flex-shrink: 0;
+    flex-wrap: wrap;
     font-size: var(--font-size-small);
     justify-content: end;
     min-width: 0;

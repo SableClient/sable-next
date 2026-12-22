@@ -144,7 +144,7 @@ test('lists thread roots page by page and opens the one picked', async () => {
   await vi.waitFor(() => {
     expect(rows()).toHaveLength(1);
   });
-  expect(within(rows()[0]).getByText('Ana')).toBeInTheDocument();
+  expect(within(rows()[0]).getByText('Ana', { ignore: '[hidden]' })).toBeInTheDocument();
   expect(within(rows()[0]).getByText('First topic')).toBeInTheDocument();
   expect(within(rows()[0]).getByRole('button', { name: 'Open thread' })).toBeInTheDocument();
 

@@ -69,7 +69,9 @@ test('the core stays within its IndexedDB and latency budget', async ({
     membership: 'join',
     displayname: 'Renamed guest',
   });
-  await expect(page.getByRole('feed').getByText('Renamed guest').first()).toBeVisible({
+  await expect(
+    page.getByRole('feed').getByRole('button', { name: 'Mention Renamed guest' }).first()
+  ).toBeVisible({
     timeout: 30_000,
   });
 

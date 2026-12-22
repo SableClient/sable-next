@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { render } from '@testing-library/svelte';
+import { render, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 
@@ -225,4 +225,13 @@ test("don't add button when openable prop is set to false", () => {
   });
 
   expect(root().parentElement).not.toHaveClass('avatar-button');
+});
+
+test('an avatar that opens is one button named after its owner', () => {
+  render(Avatar, {
+    props: { src: 'mxc://example.org/avatar', name: 'Sable', openable: true },
+  });
+
+  expect(screen.getByRole('button', { name: 'View avatar of Sable' })).toContainElement(root());
+  expect(screen.queryByRole('img')).toBeNull();
 });
