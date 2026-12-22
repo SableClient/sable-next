@@ -35,6 +35,8 @@ export function registerGlobalShortcuts(
     for (const shortcut of effectiveShortcuts()) {
       const handler = handlers[shortcut.id];
       if (!handler || !isEnabled(shortcut)) continue;
+      // Escape closes things first, so the timeline handles it once nothing else has.
+      if (shortcut.binding === 'escape') continue;
       if (!shortcut.allowInEditable && isEditableTarget(event.target)) continue;
       if (
         typeof handler !== 'function' &&

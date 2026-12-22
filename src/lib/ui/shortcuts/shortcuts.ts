@@ -215,13 +215,13 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
     id: 'room.markRead',
     labelKey: 'shortcuts.markRead',
     category: 'room',
-    binding: 'shift+escape',
+    binding: 'escape',
   },
   {
     id: 'room.markAllRead',
     labelKey: 'shortcuts.markAllRead',
     category: 'room',
-    binding: 'mod+shift+escape',
+    binding: 'shift+escape',
   },
   {
     id: 'room.close',

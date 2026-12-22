@@ -279,3 +279,28 @@ test('a disabled shortcut leaves the key to the browser', () => {
   expect(handler).not.toHaveBeenCalled();
   expect(event.defaultPrevented).toBe(false);
 });
+
+test('Shift+Escape marks every room read and leaves plain Escape to the page', () => {
+  const room = vi.fn();
+  const all = vi.fn();
+  cleanup = registerGlobalShortcuts({ 'room.markRead': room, 'room.markAllRead': all });
+
+  const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+  window.dispatchEvent(escape);
+  expect(escape.defaultPrevented).toBe(false);
+  expect(all).not.toHaveBeenCalled();
+
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', shiftKey: true }));
+  expect(all).toHaveBeenCalledOnce();
+  expect(room).not.toHaveBeenCalled();
+});
+
+test('marking a room read can be moved to another key', () => {
+  const room = vi.fn();
+  cleanup = registerGlobalShortcuts({ 'room.markRead': room });
+  rebind('room.markRead', 'alt+m');
+
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', altKey: true }));
+
+  expect(room).toHaveBeenCalledOnce();
+});

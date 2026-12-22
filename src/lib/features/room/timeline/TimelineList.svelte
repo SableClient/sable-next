@@ -1245,7 +1245,7 @@
       selectionBar?.cancelOrClear();
       return;
     }
-    if (!onMarkRead) return;
+    if (!onMarkRead || bindingFor('room.markRead') !== 'escape') return;
     event.preventDefault();
     jumpToLatest();
     if (unread.active || hasUnread) {

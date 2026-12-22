@@ -14,6 +14,7 @@ import { Bookmarks } from '#lib/rooms/bookmarks.svelte.js';
 import { RoomTimeline } from '#lib/rooms/timeline.svelte.js';
 import { toasts } from '#lib/ui/toasts.svelte.js';
 
+import { resetAllBindings, unbind } from '#lib/ui/shortcuts/bindings.svelte.js';
 import { TimelineWindow, rememberTimelineView } from '#lib/timeline/timeline-window.js';
 import { setPreference } from '#lib/settings/preferences.svelte.js';
 import { TIMELINE_LAYOUT } from './timeline-layout';
@@ -2980,6 +2981,30 @@ test('Escape jumps to the latest message and marks the room read', async () => {
   await flushed();
   expect(jumps).toHaveBeenCalledWith(null, 'start', expect.anything());
   expect(mark).toHaveBeenCalledOnce();
+});
+
+test('Escape leaves the room unread once its shortcut is removed', async () => {
+  unbind('room.markRead');
+  onTestFinished(resetAllBindings);
+  const roomTimeline = timeline();
+  roomTimeline.items = [readMarker('marker'), item('new')];
+  const mark = vi.fn().mockResolvedValue(undefined);
+  render(TimelineListHarness, {
+    props: {
+      list: {
+        timeline: roomTimeline,
+        hasUnread: true,
+        onRequestHistory: () => Promise.resolve(true),
+        onRequestFuture: () => Promise.resolve(true),
+        onRead: async () => {},
+        onMarkRead: mark,
+      },
+    },
+  });
+  await flushed();
+  await userEvent.keyboard('{Escape}');
+  await flushed();
+  expect(mark).not.toHaveBeenCalled();
 });
 
 test('Escape removes the unread marker once the room is already read', async () => {
