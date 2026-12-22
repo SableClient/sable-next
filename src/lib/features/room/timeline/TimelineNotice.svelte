@@ -37,6 +37,7 @@
   }
 
   let { item, unreadCount, onJumpToEvent, alignEnd = false }: Props = $props();
+  const markerId = $props.id();
   const room = useTimelineRoom();
   const roomId = $derived(room.roomId);
   const events = $derived(room.events);
@@ -255,11 +256,13 @@
   <p class="separator">{i18n.t('timeline.start')}</p>
 {:else if item.content.kind === 'read_marker'}
   {#if unreadCount > 0}
-    <p class="unread">
-      <span>{i18n.t('timeline.unreadCount', { count: unreadCount })}</span>
-    </p>
+    <article class="unread" aria-labelledby={markerId}>
+      <span id={markerId}>{i18n.t('timeline.unreadCount', { count: unreadCount })}</span>
+    </article>
   {:else}
-    <p class="read-marker"><span>{i18n.t('timeline.readMarker')}</span></p>
+    <article class="read-marker" aria-labelledby={markerId}>
+      <span id={markerId}>{i18n.t('timeline.readMarker')}</span>
+    </article>
   {/if}
 {/if}
 

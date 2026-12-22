@@ -743,8 +743,8 @@
     clipboardData.setData('text/plain', text);
     event.preventDefault();
   }
-  const ARTICLE =
-    'article:is(.message, .member-group, .before-join-group):not([aria-hidden="true"])';
+  const MARKER = 'article:is(.unread, .read-marker)';
+  const ARTICLE = `article:is(.message, .member-group, .before-join-group):not([aria-hidden="true"]), ${MARKER}`;
   const KEY_PAGE_ITEMS = 8;
   const KEY_PAGE_FRACTION = 0.875;
   const FOCUSABLE = 'button, a[href], input, textarea, select, [tabindex]';
@@ -766,11 +766,20 @@
     },
   });
   function isArticleEntry({ item }: RowValue): boolean {
-    return item.row !== 'annotation';
+    return item.row !== 'annotation' || item.content.kind === 'read_marker';
   }
+  $effect.pre(() => {
+    if (entries.some((entry) => entry.value.item.content.kind === 'read_marker')) return;
+    const marker = document.activeElement;
+    if (!viewport?.contains(marker) || !marker?.matches(MARKER)) return;
+    const articles = [...viewport.querySelectorAll<HTMLElement>(ARTICLE)];
+    articles[articles.findIndex((article) => article === marker) + 1]?.focus({
+      preventScroll: true,
+    });
+  });
   function articleFor(key: string): HTMLElement | null | undefined {
     return viewport?.querySelector<HTMLElement>(
-      `[data-timeline-key="${CSS.escape(key)}"] ${ARTICLE}`
+      `[data-timeline-key="${CSS.escape(key)}"] :is(${ARTICLE})`
     );
   }
   async function moveFocus(move: 'start' | 'end', from: HTMLElement, distance: number) {
@@ -830,7 +839,7 @@
       Boolean(activeElement.closest('.selection-bar, [role="dialog"]'));
     if (!shouldRestore) return;
     const fallback =
-      viewport?.querySelector<HTMLElement>(`${ARTICLE}[tabindex="0"]`) ??
+      viewport?.querySelector<HTMLElement>(`:is(${ARTICLE})[tabindex="0"]`) ??
       viewport?.querySelector<HTMLElement>(ARTICLE);
     void tick().then(() => {
       if (

@@ -3363,6 +3363,36 @@ test('the feed is one tab stop and arrows, Home and End move between messages', 
   expect(document.activeElement).toBe(articles[4]);
 });
 
+test('arrows reach the unread line, and focus moves to the first unread message when it goes', async () => {
+  const roomTimeline = timeline();
+  roomTimeline.items = [item('read'), readMarker('marker'), item('new-1'), item('new-2')];
+  const list = {
+    timeline: roomTimeline,
+    hasUnread: true,
+    onRequestHistory: () => Promise.resolve(true),
+    onRequestFuture: () => Promise.resolve(true),
+    onRead: async () => {},
+    onMarkRead: () => Promise.resolve(),
+  };
+  const { rerender } = render(TimelineListHarness, { props: { list } });
+  unreadViewport();
+  await flushed();
+  await runAnimationFrames();
+  const rows = document.querySelectorAll<HTMLElement>('article.message');
+  rows[0].focus();
+
+  await userEvent.keyboard('{ArrowDown}');
+  expect(document.activeElement).toHaveAccessibleName('2 new messages');
+
+  await rerender({ list: { ...list, hasUnread: false } });
+  await flushed();
+  await userEvent.keyboard('{Escape}');
+  await vi.waitFor(() => {
+    expect(document.querySelector('.unread')).not.toBeInTheDocument();
+  });
+  expect(rows[1]).toHaveFocus();
+});
+
 test('arrows reach call events and grouped joins and leaves', async () => {
   const membership = (id: string, name: string, change: 'joined' | 'left') =>
     withRowFields({
