@@ -9,3 +9,9 @@
 
 /config.json
   Cache-Control: no-cache
+
+https://next.sable.moe/*
+  X-Robots-Tag: noindex
+
+https://dev.sable.moe/*
+  X-Robots-Tag: noindex
