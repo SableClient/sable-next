@@ -87,7 +87,9 @@
 
   $effect(() => {
     void empty;
-    untrack(() => measureRoom(measuredBox));
+    untrack(() => {
+      if (measuredBox) measureRoom(measuredBox);
+    });
   });
 </script>
 
