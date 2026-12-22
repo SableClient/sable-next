@@ -727,6 +727,7 @@ function createWindow(): BrowserWindow {
     minHeight: Math.min(MIN_HEIGHT, workArea.height),
     show: false,
     autoHideMenuBar: true,
+    transparent: true,
     ...(settings.customTitleBar &&
       (process.platform === 'darwin' ? { titleBarStyle: 'hidden' } : { frame: false })),
     webPreferences: {
@@ -1059,6 +1060,7 @@ function registerScreenShare(): void {
 function registerDeepLinks(): void {
   if (isFreedesktop) {
     // Flatpak, deb, rpm and Nix install a desktop entry that declares the schemes.
+    app.commandLine.appendSwitch('enable-transparent-visuals');
     const method = installMethod();
     if (method !== 'appimage' && method !== 'unpacked') return;
     void claimSchemes(join(xdgDataHome(), 'applications'), IDENTIFIER, DEEP_LINK_SCHEMES);
