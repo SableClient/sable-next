@@ -12,8 +12,9 @@ vi.mock('#lib/rooms/room-list.svelte.js', () => ({
   findRoomByPathId: () => undefined,
 }));
 
-import { afterNavigate, beforeNavigate } from '#lib/test-support/app-navigation.js';
+import { afterNavigate, beforeNavigate, goto } from '#lib/test-support/app-navigation.js';
 import { supportsKeyboardShortcuts } from '#lib/platform/os.js';
+import { page } from '#lib/test-support/app-state.js';
 import { matchesAppLayout } from '#lib/ui/app-layout.svelte.js';
 
 import { trackRouteFocus } from './room-navigation';
@@ -28,6 +29,20 @@ function routeFocus(): { before: () => void; after: (to: string) => void } {
       after({ from: null, to: { url: new URL(`https://app.test${to}`) } });
     },
   };
+}
+
+/** Switches rooms the way the keyboard shortcuts do; the page swap drops focus to the body. */
+async function shortcutTo(path: string): Promise<void> {
+  const jump = trackRouteFocus();
+  const before = beforeNavigate.mock.calls.at(-1)?.[0] as () => void;
+  const after = afterNavigate.mock.calls.at(-1)?.[0] as (navigation: unknown) => void;
+  goto.mockImplementationOnce((href) => {
+    before();
+    (document.activeElement as HTMLElement).blur();
+    after({ type: 'goto', from: null, to: { url: new URL(href, page.url.href) } });
+    return Promise.resolve();
+  });
+  await jump(path);
 }
 
 describe('focus after a route change', () => {
@@ -172,5 +187,34 @@ describe('focus after a route change', () => {
     after('/settings');
 
     expect(document.activeElement).toBe(document.body);
+  });
+
+  test.each(['composer', 'message', 'item'])(
+    'a room shortcut pressed from the %s lands in the composer',
+    async (id) => {
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        '<article tabindex="0" id="message"></article>'
+      );
+      document.getElementById(id)?.focus();
+
+      await shortcutTo('/rooms/room');
+
+      expect(document.activeElement?.id).toBe('composer');
+    }
+  );
+
+  test('a room shortcut waits on the heading until the composer mounts', async () => {
+    const composer = document.getElementById('composer') as HTMLElement;
+    const container = composer.parentElement as HTMLElement;
+    composer.remove();
+
+    await shortcutTo('/rooms/room');
+    expect(document.activeElement?.id).toBe('heading');
+
+    container.append(composer);
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(composer);
+    });
   });
 });

@@ -61,12 +61,15 @@ test.describe('as a new account', () => {
     await page.keyboard.press('Alt+Shift+ArrowDown');
     await expect(page).toHaveURL(new RegExp(`${encodeURIComponent(unreadId)}$`));
     await expect(app.roomHeading(unread)).toBeVisible();
+    await expect(app.composer).toBeFocused();
 
     await guest.sendMessage(readId, 'Another hello');
     await expect(app.roomLink(read).getByRole('img', { name: /unread message/ })).toBeVisible();
+    await page.keyboard.press('Alt+Shift+T');
+    await expect(app.composer).not.toBeFocused();
     await page.keyboard.press('Alt+Shift+ArrowUp');
     await expect(page).toHaveURL(new RegExp(`${encodeURIComponent(readId)}$`));
-    await expect(app.composer).toBeVisible();
+    await expect(app.composer).toBeFocused();
   });
 
   test('Alt+Up and Down stay in Home and focus the next available message field', async ({

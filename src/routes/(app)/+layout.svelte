@@ -1267,7 +1267,7 @@
 
   const gotoWithComposerFocus = trackRouteFocus();
 
-  function jumpToRoom(roomId: string, focusComposer = false): void {
+  function jumpToRoom(roomId: string): void {
     const path = restoredRoomPath(
       roomList.rooms,
       roomId,
@@ -1275,11 +1275,7 @@
       preferences.showHome,
       (spaceId) => roomList.section(spaceId)?.descendants ?? []
     );
-    if (focusComposer) void gotoWithComposerFocus(path);
-    else {
-      // eslint-disable-next-line svelte/no-navigation-without-resolve -- restoredRoomPath() resolves the route itself
-      void goto(path);
-    }
+    void gotoWithComposerFocus(path);
   }
 
   $effect(() => {
@@ -1357,11 +1353,11 @@
         },
         'navigation.previousRoom': () => {
           const target = roomAtOffset(openRoomId, -1);
-          if (target) jumpToRoom(target, true);
+          if (target) jumpToRoom(target);
         },
         'navigation.nextRoom': () => {
           const target = roomAtOffset(openRoomId, 1);
-          if (target) jumpToRoom(target, true);
+          if (target) jumpToRoom(target);
         },
         'navigation.previousSpace': () => {
           switchSpace(-1);
