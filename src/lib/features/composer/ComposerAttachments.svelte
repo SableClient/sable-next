@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ArticleIcon from 'phosphor-svelte/lib/ArticleIcon';
   import EyeSlashIcon from 'phosphor-svelte/lib/EyeSlashIcon';
   import FileIcon from 'phosphor-svelte/lib/FileIcon';
   import SlidersHorizontalIcon from 'phosphor-svelte/lib/SlidersHorizontalIcon';
@@ -19,6 +20,7 @@
 
   import { previewKind, type StagedFile } from '#lib/composer/composer-files.js';
   import { clipPlaysAsGif } from '#lib/composer/gif-outcome.js';
+  import StagedAltDialog from './StagedAltDialog.svelte';
   import StagedImageOptions from './StagedImageOptions.svelte';
   import { canStrip } from './strip-metadata';
   import StagedMediaViewer from './StagedMediaViewer.svelte';
@@ -30,6 +32,7 @@
     disabled?: boolean;
     onRemove: (id: number) => void;
     onToggleSpoiler: (id: number) => void;
+    onSetAlt: (id: number, alt: string) => void;
     onSetMetadata: (id: number, metadata: ImageMetadata) => void;
     onSetGif: (id: number, gif: boolean | undefined) => void;
     onReplace: (id: number, file: File) => void;
@@ -40,12 +43,15 @@
     disabled = false,
     onRemove,
     onToggleSpoiler,
+    onSetAlt,
     onSetMetadata,
     onSetGif,
     onReplace,
   }: Props = $props();
 
   let viewing = $state<number | null>(null);
+  let describing = $state<number | null>(null);
+  let described = $derived(files.find((item) => item.id === describing));
   const gifOutcomes = new SvelteMap<File, boolean>();
   const checked = new WeakSet<File>();
 
@@ -99,6 +105,22 @@
           >
             <EyeSlashIcon />
           </IconButton>
+          {#if kind === 'image'}
+            <IconButton
+              variant="ghost"
+              size="small"
+              class={['staged-control staged-alt', item.alt && 'staged-alt-on']}
+              {disabled}
+              label={i18n.t(item.alt ? 'composer.editImageDescription' : 'composer.describeImage', {
+                name: item.file.name,
+              })}
+              onclick={() => {
+                describing = item.id;
+              }}
+            >
+              <ArticleIcon />
+            </IconButton>
+          {/if}
           {#if kind === 'image' && canStrip(item.file)}
             <StagedImageOptions {item} {onSetMetadata}>
               {#snippet trigger({ props })}
@@ -188,11 +210,28 @@
     }}
     {onRemove}
     {onToggleSpoiler}
+    onDescribe={(id) => {
+      describing = id;
+    }}
     {onSetMetadata}
     {onSetGif}
     {onReplace}
     autoGif={(file) => gifOutcomes.get(file)}
   />
+{/if}
+
+{#if described}
+  {#key described.id}
+    <StagedAltDialog
+      item={described}
+      onApply={(alt) => {
+        onSetAlt(described.id, alt);
+      }}
+      onClose={() => {
+        describing = null;
+      }}
+    />
+  {/key}
 {/if}
 
 <style>
@@ -308,6 +347,11 @@
     inset-inline-start: var(--radius-padding);
   }
 
+  .staged-item :global(.staged-alt) {
+    inset-block-start: var(--radius-padding);
+    inset-inline-start: var(--radius-padding);
+  }
+
   .staged-item :global(.staged-options) {
     inset-block-end: var(--radius-padding);
     inset-inline-end: var(--radius-padding);
@@ -320,6 +364,13 @@
     --button-on-container: var(--media-on-scrim);
 
     backdrop-filter: blur(0.5rem);
+  }
+
+  .staged-media :global(.staged-control.staged-alt-on) {
+    --button-container: var(--primary-main);
+    --button-container-hover: var(--primary-main-hover);
+    --button-container-active: var(--primary-main-hover);
+    --button-on-container: var(--primary-on-main);
   }
 
   .staged-media :global(.staged-control.staged-spoiler-on) {

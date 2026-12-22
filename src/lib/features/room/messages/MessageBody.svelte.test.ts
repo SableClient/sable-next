@@ -3,7 +3,7 @@
 import { render, screen } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { tick } from 'svelte';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 
 import type { TimelineItemContentView, TimelineItemView } from '#src/generated/protocol';
 
@@ -90,6 +90,7 @@ function attachment(kind: 'image' | 'video' | 'audio' | 'file'): TimelineItemCon
         blurhash: null,
         thumbnail: null,
         spoiler: null,
+        alt: null,
         animated: null,
       };
     case 'video':
@@ -143,6 +144,7 @@ test('opens the selected gallery image', async () => {
             blurhash: null,
             thumbnail: null,
             spoiler: null,
+            alt: null,
           },
           {
             kind: 'image',
@@ -156,6 +158,7 @@ test('opens the selected gallery image', async () => {
             blurhash: null,
             thumbnail: null,
             spoiler: null,
+            alt: null,
           },
         ],
       }),
@@ -193,6 +196,7 @@ test('opens a gallery pdf in the viewer', async () => {
             blurhash: null,
             thumbnail: null,
             spoiler: null,
+            alt: null,
           },
           {
             kind: 'file',
@@ -234,6 +238,7 @@ test('renders gallery items with their captions, sizes and waveforms', async () 
             blurhash: null,
             thumbnail: null,
             spoiler: null,
+            alt: null,
           },
           {
             kind: 'audio',
@@ -285,6 +290,7 @@ test('hides a spoilered gallery item until it is revealed', async () => {
           blurhash: null,
           thumbnail: null,
           spoiler: name === 'two' ? 'sunburn' : null,
+          alt: null,
         })),
       }),
       canRedactOthers: false,
@@ -312,6 +318,7 @@ test('gallery captions stay visible while a spoilered image leaves and returns t
     blurhash: null,
     thumbnail: null,
     spoiler: 'Ending',
+    alt: null,
   };
   const gallery = (source: string) =>
     item({ kind: 'gallery', body: '', html: '', items: [{ ...image, source }] });
@@ -328,6 +335,66 @@ test('gallery captions stay visible while a spoilered image leaves and returns t
   await view.rerender({ item: gallery(image.source) });
   expect(document.querySelector('.spoilerable-media')).not.toHaveClass('spoilered');
   expect(screen.getByText('Secret ending')).toBeInTheDocument();
+});
+
+test('an image is named by its description and shows it only on request', async () => {
+  const props = {
+    item: item({
+      ...attachment('image'),
+      alt: 'A cat asleep on a keyboard',
+    } as TimelineItemContentView),
+    canRedactOthers: false,
+  };
+  const view = render(MessageBody, { props });
+
+  expect(
+    await screen.findByRole('button', { name: 'Open A cat asleep on a keyboard' })
+  ).toBeInTheDocument();
+  expect(document.querySelector('p.body')).not.toBeInTheDocument();
+  view.unmount();
+
+  setPreference('alwaysShowAltText', true);
+  onTestFinished(() => {
+    setPreference('alwaysShowAltText', false);
+  });
+  render(MessageBody, { props });
+  await tick();
+
+  expect(document.querySelector('p.body')).toHaveTextContent('A cat asleep on a keyboard');
+});
+
+test('a gallery image is named by its description instead of its caption', async () => {
+  render(MessageBody, {
+    props: {
+      item: item({
+        kind: 'gallery',
+        body: '',
+        html: '',
+        items: [
+          {
+            kind: 'image',
+            filename: 'beach.jpg',
+            caption: 'the beach',
+            source: 'mxc://example.org/beach',
+            mime: 'image/jpeg',
+            width: 100,
+            height: 100,
+            size: 2048,
+            blurhash: null,
+            thumbnail: null,
+            spoiler: null,
+            alt: 'Waves breaking on black sand',
+          },
+        ],
+      }),
+      canRedactOthers: false,
+    },
+  });
+
+  expect(
+    await screen.findByRole('button', { name: 'Open Waves breaking on black sand' })
+  ).toBeInTheDocument();
+  expect(screen.getByText('the beach')).toHaveClass('item-caption');
 });
 
 test('keeps an image filename hidden without the alt-text preference', async () => {
@@ -348,6 +415,7 @@ test('keeps an image filename hidden without the alt-text preference', async () 
         blurhash: null,
         thumbnail: null,
         spoiler: null,
+        alt: null,
         animated: null,
       }),
       canRedactOthers: false,

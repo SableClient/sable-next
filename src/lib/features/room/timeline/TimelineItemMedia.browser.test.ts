@@ -116,6 +116,7 @@ const galleryImage = (filename: string, width: number, height: number): GalleryI
   blurhash: null,
   thumbnail: null,
   spoiler: null,
+  alt: null,
 });
 
 const galleryFile = (filename: string): GalleryItemView => ({

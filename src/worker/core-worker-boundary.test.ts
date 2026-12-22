@@ -142,6 +142,7 @@ test('passes rich attachment captions and mentions to the WASM core', async () =
       mentionsRoom: true,
       persona: null,
       spoiler: true,
+      alt: 'A cat',
     },
   });
 
@@ -160,6 +161,7 @@ test('passes rich attachment captions and mentions to the WASM core', async () =
       mentions_room: true,
       persona: null,
       spoiler: true,
+      alt: 'A cat',
     }),
     attachmentBytes([{ bytes, thumbnail }])
   );
@@ -228,6 +230,7 @@ test('passes gallery items and shared metadata to the WASM core', async () => {
           bytes: new Uint8Array([1]),
           thumbnail,
           spoiler: true,
+          alt: 'A cat',
         },
         {
           filename: 'two.pdf',
@@ -250,8 +253,8 @@ test('passes gallery items and shared metadata to the WASM core', async () => {
     JSON.stringify({
       room_id: '!room:example.org',
       attachments: [
-        { filename: 'one.png', mime: 'image/png', info: null, spoiler: true },
-        { filename: 'two.pdf', mime: 'application/pdf', info: null, spoiler: false },
+        { filename: 'one.png', mime: 'image/png', info: null, spoiler: true, alt: 'A cat' },
+        { filename: 'two.pdf', mime: 'application/pdf', info: null, spoiler: false, alt: null },
       ],
       caption: 'Weekend',
       in_reply_to: '$reply',

@@ -42,8 +42,8 @@ pub(crate) use content::geo_coordinates;
 pub(crate) use diff::apply_diff;
 pub(crate) use forward::{FAMEDLY_FORWARDED, FORWARDED, SABLE_FORWARDED};
 pub(crate) use media::{
-    SPOILER_PROPERTY, SPOILER_REASON_PROPERTY, gallery_filenames, image_thumbnail, media_source,
-    spoiler_reason, video_thumbnail,
+    SPOILER_PROPERTY, SPOILER_REASON_PROPERTY, alt_annotation, alt_text, gallery_filenames,
+    image_thumbnail, media_annotations, media_source, spoiler_reason, video_thumbnail,
 };
 pub(crate) use member::clamp_power_level;
 pub(crate) use profile::{authored_body, per_message_profile};

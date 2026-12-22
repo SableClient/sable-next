@@ -59,6 +59,8 @@ pub struct SendAttachmentRequest {
     pub outgoing: Outgoing,
     #[serde(default)]
     pub spoiler: bool,
+    #[serde(default)]
+    pub alt: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -84,6 +86,8 @@ pub struct GalleryAttachmentView {
     pub info: Option<AttachmentInfoView>,
     #[serde(default)]
     pub spoiler: bool,
+    #[serde(default)]
+    pub alt: Option<String>,
 }
 
 /// Stable serialized codes. The last four words match the platform ports, so a
@@ -1793,6 +1797,8 @@ pub enum RoomAttachmentContentView {
         blurhash: Option<String>,
         thumbnail: Option<String>,
         spoiler: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        alt: Option<String>,
     },
     Video {
         filename: String,
@@ -2396,6 +2402,7 @@ pub enum TimelineItemContentView {
         blurhash: Option<String>,
         thumbnail: Option<String>,
         spoiler: Option<String>,
+        alt: Option<String>,
         #[cfg_attr(feature = "typegen", specta(optional))]
         animated: Option<bool>,
     },
@@ -2635,6 +2642,7 @@ pub enum GalleryItemView {
         blurhash: Option<String>,
         thumbnail: Option<String>,
         spoiler: Option<String>,
+        alt: Option<String>,
     },
     Video {
         filename: String,

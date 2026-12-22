@@ -121,6 +121,7 @@ export function imageItem(body = 'photo.png'): TimelineItemView {
       blurhash: null,
       thumbnail: null,
       spoiler: null,
+      alt: null,
       animated: null,
     },
   });

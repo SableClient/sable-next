@@ -491,6 +491,7 @@ function galleryItem(id: string, items: { filename: string; width: number; heigh
         blurhash: null,
         thumbnail: null,
         spoiler: null,
+        alt: null,
       })),
     },
   }) as TimelineItemView;

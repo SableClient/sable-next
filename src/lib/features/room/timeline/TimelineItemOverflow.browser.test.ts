@@ -174,6 +174,7 @@ const cases: Record<string, TimelineItemView> = {
           blurhash: null,
           thumbnail: null,
           spoiler: null,
+          alt: null,
         },
       ],
     },

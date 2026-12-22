@@ -34,6 +34,7 @@ const item: MediaItem = {
   blurhash: null,
   thumbnail: null,
   spoiler: null,
+  alt: null,
   animated: null,
   eventId: '$shot',
   sender: 'Alice',

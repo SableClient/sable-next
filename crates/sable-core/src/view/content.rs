@@ -176,7 +176,7 @@ fn gallery_content(
             .itemtypes
             .iter()
             .enumerate()
-            .filter_map(|(index, item)| gallery_item(item, raw.gallery_spoiler_reason(index)))
+            .filter_map(|(index, item)| gallery_item(item, raw.gallery_spoiler_reason(index), raw))
             .collect(),
     }
 }
@@ -207,6 +207,7 @@ fn message_type_content(
                 blurhash: image.info.as_ref().and_then(|info| info.blurhash.clone()),
                 thumbnail: image.info.as_deref().and_then(image_thumbnail),
                 spoiler: raw.spoiler_reason(),
+                alt: raw.alt_text(&image.source),
                 animated: image.info.as_ref().and_then(|info| info.is_animated),
             }
         }

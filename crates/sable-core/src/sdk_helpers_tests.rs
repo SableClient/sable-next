@@ -2036,6 +2036,7 @@ async fn scheduled_attachments_keep_the_spoiler_on_the_wire() {
             size: 7,
             info: None,
             spoiler: true,
+            alt: None,
             delay_ms: 1000,
             persona: None,
             in_reply_to: None,

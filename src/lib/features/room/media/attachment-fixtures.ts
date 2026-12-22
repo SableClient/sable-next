@@ -22,6 +22,7 @@ export function image(eventId: string, spoiler: string | null = null): RoomAttac
     blurhash: null,
     thumbnail: null,
     spoiler,
+    alt: null,
   });
 }
 

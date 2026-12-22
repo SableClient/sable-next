@@ -2057,6 +2057,7 @@ async fn send_media_reply(
                     info: None,
                     outgoing,
                     spoiler: false,
+                    alt: None,
                 },
                 attachment_bytes(&[1, 2, 3]),
             ))
@@ -2068,6 +2069,7 @@ async fn send_media_reply(
                 mime: "image/png".to_owned(),
                 info: None,
                 spoiler: false,
+                alt: None,
             };
             session
                 .send_gallery(
@@ -2359,12 +2361,14 @@ async fn a_gallery_mixing_a_picture_and_a_pdf_sends_each_as_its_own_itemtype() {
                         mime: "image/png".to_owned(),
                         info: None,
                         spoiler: true,
+                        alt: Some("A windy beach".to_owned()),
                     },
                     crate::protocol::GalleryAttachmentView {
                         filename: "report.pdf".to_owned(),
                         mime: "application/pdf".to_owned(),
                         info: None,
                         spoiler: false,
+                        alt: None,
                     },
                 ],
                 caption: None,
@@ -2414,6 +2418,12 @@ async fn a_gallery_mixing_a_picture_and_a_pdf_sends_each_as_its_own_itemtype() {
         sent["itemtypes"][1]
             .get(crate::view::SPOILER_PROPERTY)
             .is_none()
+    );
+    assert_eq!(
+        sent["org.matrix.msc4581.media_annotations"],
+        json!({"mxc://example.org/uploaded": {
+            "org.matrix.msc4581.alt": {"m.text": [{"body": "A windy beach"}]}
+        }})
     );
     assert_eq!(sent["itemtypes"][1]["itemtype"], "m.file");
     assert_eq!(sent["itemtypes"][1]["body"], "report.pdf");

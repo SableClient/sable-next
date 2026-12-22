@@ -336,6 +336,7 @@ export function createCoreWorkerBoundary(
             mentionsRoom,
             persona,
             spoiler,
+            alt,
           } = request.attachment;
           await instance.sendAttachment(
             JSON.stringify({
@@ -352,6 +353,7 @@ export function createCoreWorkerBoundary(
               mentions_room: mentionsRoom,
               persona,
               spoiler,
+              alt,
             }),
             attachmentBytes([{ bytes, thumbnail }])
           );
@@ -374,12 +376,15 @@ export function createCoreWorkerBoundary(
           await instance.sendGallery(
             JSON.stringify({
               room_id: roomId,
-              attachments: attachments.map(({ filename, mime, info = null, spoiler = false }) => ({
-                filename,
-                mime,
-                info,
-                spoiler,
-              })),
+              attachments: attachments.map(
+                ({ filename, mime, info = null, spoiler = false, alt = null }) => ({
+                  filename,
+                  mime,
+                  info,
+                  spoiler,
+                  alt,
+                })
+              ),
               caption,
               in_reply_to: inReplyTo,
               silent_reply: silentReply,

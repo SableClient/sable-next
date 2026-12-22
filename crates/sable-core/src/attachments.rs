@@ -11,7 +11,7 @@ use crate::SignedIn;
 use crate::protocol::{
     RoomAttachmentContentView, RoomAttachmentKind, RoomAttachmentView, RpcError,
 };
-use crate::view::{image_thumbnail, media_source, spoiler_reason, video_thumbnail};
+use crate::view::{alt_text, image_thumbnail, media_source, spoiler_reason, video_thumbnail};
 
 impl SignedIn {
     pub(crate) async fn room_attachments(
@@ -75,7 +75,7 @@ pub(crate) fn attachment_contents(
 ) -> Vec<(Option<u32>, RoomAttachmentContentView)> {
     let spoiler = spoiler_reason(content);
     match msgtype {
-        MessageType::Image(image) => vec![(None, image_view(image, spoiler))],
+        MessageType::Image(image) => vec![(None, image_view(image, spoiler, content))],
         MessageType::Video(video) => vec![(None, video_view(video, spoiler))],
         MessageType::File(file) => vec![(None, file_view(file))],
         MessageType::Audio(audio) => vec![(None, audio_view(audio))],
@@ -90,7 +90,7 @@ pub(crate) fn attachment_contents(
                         .and_then(|items| items.get(position)),
                 );
                 match item {
-                    GalleryItemType::Image(image) => Some(image_view(image, spoiler)),
+                    GalleryItemType::Image(image) => Some(image_view(image, spoiler, content)),
                     GalleryItemType::Video(video) => Some(video_view(video, spoiler)),
                     GalleryItemType::File(file) => Some(file_view(file)),
                     GalleryItemType::Audio(audio) => Some(audio_view(audio)),
@@ -111,6 +111,7 @@ fn dimension(value: Option<UInt>) -> Option<u64> {
 fn image_view(
     image: &ImageMessageEventContent,
     spoiler: Option<String>,
+    content: Option<&serde_json::Value>,
 ) -> RoomAttachmentContentView {
     RoomAttachmentContentView::Image {
         filename: image.filename().to_owned(),
@@ -121,6 +122,7 @@ fn image_view(
         blurhash: image.info.as_ref().and_then(|info| info.blurhash.clone()),
         thumbnail: image.info.as_deref().and_then(image_thumbnail),
         spoiler,
+        alt: alt_text(content, &image.source),
     }
 }
 

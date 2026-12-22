@@ -93,6 +93,7 @@
   let mediaLabel = $derived(
     item === undefined ? '' : item.kind === 'sticker' ? item.body : (item.caption ?? item.filename)
   );
+  let description = $derived(item?.kind === 'image' && !spoilerHidden ? item.alt : null);
   let visibleLabel = $derived(
     spoilerHidden ? i18n.t('composer.spoiler') : mediaLabel || i18n.t('viewer.untitled')
   );
@@ -870,7 +871,7 @@
                 bind:this={imageEl}
                 class={{ pixelated: view.pixelated, dragging, instant, spoilered: spoilerHidden }}
                 src={url}
-                alt={spoilerHidden ? '' : mediaLabel || i18n.t('viewer.imageAlt')}
+                alt={spoilerHidden ? '' : description || mediaLabel || i18n.t('viewer.imageAlt')}
                 aria-hidden={spoilerHidden ? 'true' : undefined}
                 draggable="false"
                 style:opacity={view.imageReady ? undefined : 0}
@@ -936,6 +937,11 @@
           {/if}
         </main>
 
+        {#if description}
+          <footer class={['bottom-bar', { 'chrome-hidden': chromeHidden }]}>
+            <p class="description" dir="auto">{description}</p>
+          </footer>
+        {/if}
         {#if isPdf && view.pdfPages > 1}
           <footer class={['bottom-bar', { 'chrome-hidden': chromeHidden }]}>
             <div class="zoom-controls">
@@ -997,6 +1003,15 @@
 
   .error span {
     color: var(--surface-var-on-container);
+  }
+
+  .description {
+    margin: 0;
+    max-height: 30dvh;
+    max-width: 60ch;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
   }
 
   .zoom-level {

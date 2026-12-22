@@ -47,7 +47,7 @@ use crate::protocol::{
 use crate::routing::Route;
 use crate::view::{
     FAMEDLY_FORWARDED, FORWARDED, SABLE_FORWARDED, SPOILER_PROPERTY, SPOILER_REASON_PROPERTY,
-    per_message_profile, standalone_item,
+    media_annotations, per_message_profile, standalone_item,
 };
 use serde_with::{DefaultOnError, VecSkipError, serde_as};
 
@@ -1384,6 +1384,11 @@ async fn publish_encrypted_media(
             }
         }
         object.retain(|_, child| as_encrypted_file(child).is_none());
+        for (sealed, uri) in &plain {
+            if let Some(annotations) = object.remove(sealed.as_str()) {
+                object.insert(uri.to_string(), annotations);
+            }
+        }
     });
     Ok(())
 }
@@ -1737,6 +1742,11 @@ impl Core {
         let mut retained = preview_keys(&latest);
         if media_caption {
             retained.extend(spoiler_keys(&original));
+            retained.extend(
+                latest_message(&latest)
+                    .map(media_annotations)
+                    .unwrap_or_default(),
+            );
         }
         self.edit_with_persona(room, &content, persona, forum_title, retained)
             .await

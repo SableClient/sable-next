@@ -56,6 +56,7 @@ class MediaViewerState {
       blurhash: null,
       thumbnail: null,
       spoiler: null,
+      alt: null,
       animated: null,
       sender: displayName,
       eventId: `standalone-${String(++this.#standaloneSequence)}`,

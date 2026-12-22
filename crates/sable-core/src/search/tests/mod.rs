@@ -146,6 +146,7 @@ pub(super) fn picture(seed: &str, sender: &str, ts: u64) -> crate::search::Docum
                 blurhash: None,
                 thumbnail: None,
                 spoiler: None,
+                alt: None,
             },
         )],
         ..document(

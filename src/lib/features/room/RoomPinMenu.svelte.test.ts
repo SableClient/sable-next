@@ -84,6 +84,7 @@ const image = {
     blurhash: null,
     thumbnail: null,
     spoiler: null,
+    alt: null,
     animated: null,
   },
   in_reply_to: null,

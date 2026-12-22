@@ -193,7 +193,7 @@
       class="image privacy-media"
       source={item.content.source}
       thumbnail={item.content.thumbnail}
-      alt={item.content.caption ?? item.content.filename}
+      alt={item.content.alt ?? item.content.caption ?? item.content.filename}
       title={item.content.caption ?? item.content.filename}
       width={800}
       height={600}
@@ -215,8 +215,9 @@
       <FormattedBody html={item.content.html} {senderTimezone} {onMatrixLink} />
     {:else if showCaption && item.content.caption}
       <p data-copy-body class="body" dir="auto">{item.content.caption}</p>
-    {:else if !imageSpoilerHidden && !item.content.caption && preferences.alwaysShowAltText}
-      <p class="body" dir="auto">{item.content.filename}</p>
+    {/if}
+    {#if !imageSpoilerHidden && preferences.alwaysShowAltText && (item.content.alt || !item.content.caption)}
+      <p class="body" dir="auto">{item.content.alt ?? item.content.filename}</p>
     {/if}
   </div>
 {:else if item.content.kind === 'gallery'}

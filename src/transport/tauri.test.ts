@@ -70,6 +70,7 @@ test('percent-encodes the attachment request header', async () => {
     info: null,
     threadRoot: null,
     spoiler: true,
+    alt: 'Un chat endormi',
   });
 
   const headers = headersOf(invoke.mock.calls.at(-1) ?? []);
@@ -80,6 +81,7 @@ test('percent-encodes the attachment request header', async () => {
     mentions: ['@one:example.org'],
     mentions_room: true,
     spoiler: true,
+    alt: 'Un chat endormi',
   });
   for (const value of Object.values(headers)) {
     expect(value).toMatch(/^[ -~]*$/);

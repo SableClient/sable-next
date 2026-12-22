@@ -310,6 +310,7 @@ export function createWsTransport(options: WsTransportOptions): Transport {
           thread_root: requestData.threadRoot ?? null,
           persona: requestData.persona ?? null,
           spoiler: requestData.spoiler ?? false,
+          alt: requestData.alt ?? null,
         },
         attachmentBytes([{ bytes, thumbnail }])
       );
@@ -321,11 +322,12 @@ export function createWsTransport(options: WsTransportOptions): Transport {
         {
           room_id: gallery.roomId,
           attachments: gallery.attachments.map(
-            ({ filename, mime, info = null, spoiler = false }) => ({
+            ({ filename, mime, info = null, spoiler = false, alt = null }) => ({
               filename,
               mime,
               info,
               spoiler,
+              alt,
             })
           ),
           caption: gallery.caption ?? null,

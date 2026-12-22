@@ -895,6 +895,8 @@ pub struct ScheduleAttachmentParams {
     pub info: Option<AttachmentInfoView>,
     #[serde(default)]
     pub spoiler: bool,
+    #[serde(default)]
+    pub alt: Option<String>,
     #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub delay_ms: u64,
     #[serde(default)]

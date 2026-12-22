@@ -16,7 +16,7 @@ use crate::ResultExt;
 use crate::SignedIn;
 use crate::delayed_events::{self, DelayedEvent, DelayedEventsSupport};
 use crate::protocol::{AttachmentInfoView, RpcCode, RpcError, ScheduledMessageView};
-use crate::view::SPOILER_PROPERTY;
+use crate::view::{SPOILER_PROPERTY, alt_annotation};
 use sable_model::animation::gif_flags;
 
 #[derive(Serialize)]
@@ -86,6 +86,7 @@ fn attachment_content(
     size: u64,
     info: AttachmentInfoView,
     spoiler: bool,
+    alt: Option<&str>,
 ) -> AttachmentOut {
     let kind = match mime.type_() {
         mime::IMAGE => AttachmentKind::Image,
@@ -93,6 +94,7 @@ fn attachment_content(
         mime::AUDIO => AttachmentKind::Audio,
         _ => AttachmentKind::File,
     };
+    let alt = alt.map(|alt| alt_annotation(url.as_str(), alt));
     AttachmentOut {
         kind,
         body: filename,
@@ -114,6 +116,7 @@ fn attachment_content(
         extra: spoiler
             .then(|| (SPOILER_PROPERTY.to_owned(), serde_json::Value::Bool(true)))
             .into_iter()
+            .chain(alt)
             .collect(),
     }
 }
@@ -200,6 +203,7 @@ impl SignedIn {
             size,
             info,
             spoiler,
+            alt,
             delay_ms,
             persona,
             in_reply_to,
@@ -217,7 +221,8 @@ impl SignedIn {
         let reply = self
             .outgoing_reply(&room_id, in_reply_to, thread_root.as_ref(), silent_reply)
             .await?;
-        let mut attachment = attachment_content(filename, &mime, url, size, info, spoiler);
+        let mut attachment =
+            attachment_content(filename, &mime, url, size, info, spoiler, alt.as_deref());
         attachment.extra =
             with_relation(Some(attachment.extra), reply.map(|reply| reply.relation()))
                 .unwrap_or_default();
@@ -365,7 +370,8 @@ mod tests {
                 url,
                 7,
                 info,
-                true
+                true,
+                Some("A cat")
             ))
             .unwrap(),
             json!({
@@ -380,7 +386,12 @@ mod tests {
                     "duration": 30,
                     "xyz.amorgan.blurhash": "LEHV6n"
                 },
-                "page.codeberg.everypizza.msc4193.spoiler": true
+                "page.codeberg.everypizza.msc4193.spoiler": true,
+                "org.matrix.msc4581.media_annotations": {
+                    "mxc://example.org/abc": {
+                        "org.matrix.msc4581.alt": {"m.text": [{"body": "A cat"}]}
+                    }
+                }
             })
         );
     }
@@ -401,6 +412,7 @@ mod tests {
                 7,
                 info,
                 false,
+                None,
             ))
             .unwrap()
         };
@@ -433,6 +445,7 @@ mod tests {
                 7,
                 info,
                 false,
+                None,
             ))
             .unwrap()
         };
@@ -452,7 +465,8 @@ mod tests {
                 url,
                 7,
                 AttachmentInfoView::default(),
-                false
+                false,
+                None,
             ))
             .unwrap(),
             json!({

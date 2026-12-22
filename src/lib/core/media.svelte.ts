@@ -20,19 +20,23 @@ export type SendAttachmentOptions = {
   threadRoot?: string | null;
   persona?: PerMessageProfileView | null;
   spoiler?: boolean;
+  alt?: string;
   /** Unset lets the core decide from the file. */
   gif?: boolean;
 };
 
 export type ScheduleAttachmentOptions = Pick<
   SendAttachmentOptions,
-  'inReplyTo' | 'silentReply' | 'threadRoot' | 'persona' | 'spoiler' | 'gif'
+  'inReplyTo' | 'silentReply' | 'threadRoot' | 'persona' | 'spoiler' | 'alt' | 'gif'
 >;
 
-export type ScheduledAttachment = Pick<SendAttachmentOptions, 'spoiler' | 'gif'> & { file: File };
+export type ScheduledAttachment = Pick<SendAttachmentOptions, 'spoiler' | 'alt' | 'gif'> & {
+  file: File;
+};
 
-export type SendGalleryOptions = Omit<SendAttachmentOptions, 'spoiler' | 'gif'> & {
+export type SendGalleryOptions = Omit<SendAttachmentOptions, 'spoiler' | 'alt' | 'gif'> & {
   spoilers?: readonly boolean[];
+  alts?: readonly (string | undefined)[];
   gifs?: readonly (boolean | undefined)[];
 };
 
@@ -96,6 +100,7 @@ export function createMedia(transport: () => Transport) {
               : null),
         },
         spoiler: options.spoiler ?? false,
+        alt: options.alt ?? null,
         persona: $state.snapshot(options.persona ?? null),
         delay_ms: Math.max(0, dueTs - Date.now()),
         in_reply_to: options.inReplyTo ?? null,
@@ -129,6 +134,7 @@ export function createMedia(transport: () => Transport) {
         threadRoot: options.threadRoot ?? null,
         persona: $state.snapshot(options.persona ?? null),
         spoiler: options.spoiler ?? false,
+        alt: options.alt ?? null,
       });
     },
 
@@ -149,6 +155,7 @@ export function createMedia(transport: () => Transport) {
             info: withGif(measured.info, options.gifs?.[index]),
             thumbnail: measured.thumbnail,
             spoiler: options.spoilers?.[index] ?? false,
+            alt: options.alts?.[index] ?? null,
           };
         })
       );

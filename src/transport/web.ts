@@ -463,6 +463,7 @@ export function createWebTransport(
       threadRoot,
       persona,
       spoiler,
+      alt,
     }) {
       await request<null>(
         (id) => ({
@@ -483,6 +484,7 @@ export function createWebTransport(
             threadRoot: threadRoot ?? null,
             persona: persona ?? null,
             spoiler: spoiler ?? false,
+            alt: alt ?? null,
           },
         }),
         [bytes.buffer, ...(thumbnail ? [thumbnail.bytes.buffer] : [])]

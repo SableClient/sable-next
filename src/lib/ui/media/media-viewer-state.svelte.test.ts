@@ -23,6 +23,7 @@ const avatar = {
   blurhash: null,
   thumbnail: null,
   spoiler: null,
+  alt: null,
   animated: null,
   sender: 'Alice',
 };

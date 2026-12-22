@@ -11,7 +11,7 @@ use crate::{
     api::timeline::TimelineFocusView,
     protocol::{GalleryItemView, TimelineItemContentView},
     timelines::build_room_timeline,
-    view::{Highlights, LocalContent, SPOILER_PROPERTY, timeline_item},
+    view::{Highlights, LocalContent, SPOILER_PROPERTY, alt_annotation, timeline_item},
 };
 
 fn spoiler_content(spoiler: bool) -> Option<serde_json::Map<String, serde_json::Value>> {
@@ -135,5 +135,61 @@ async fn uploading_gallery_keeps_each_item_spoiler_in_the_local_echo() {
             })
             .collect();
         assert_eq!(spoilers, [Some(String::new()), None]);
+    }
+}
+
+#[tokio::test]
+async fn uploading_images_keep_their_alt_text_in_the_local_echo() {
+    let described = || Some(serde_json::Map::from_iter([alt_annotation("", "A cat")]));
+    let single = uploading_contents(async |room| {
+        room.send_queue()
+            .send_attachment(
+                "cat.png",
+                mime::IMAGE_PNG,
+                vec![1, 2, 3],
+                AttachmentConfig {
+                    extra_content: described(),
+                    ..AttachmentConfig::default()
+                },
+            )
+            .await
+            .unwrap();
+    })
+    .await;
+    for content in single {
+        let TimelineItemContentView::Image { alt, .. } = content else {
+            panic!("expected image content");
+        };
+        assert_eq!(alt.as_deref(), Some("A cat"));
+    }
+
+    let gallery = uploading_contents(async |room| {
+        let mut gallery = GalleryConfig::new();
+        for extra_content in [None, described()] {
+            gallery = gallery.add_item(GalleryItemInfo {
+                filename: "cat.png".to_owned(),
+                content_type: mime::IMAGE_PNG,
+                data: vec![1, 2, 3],
+                attachment_info: AttachmentInfo::Image(BaseImageInfo::default()),
+                caption: None,
+                thumbnail: None,
+                extra_content,
+            });
+        }
+        room.send_queue().send_gallery(gallery).await.unwrap();
+    })
+    .await;
+    for content in gallery {
+        let TimelineItemContentView::Gallery { items, .. } = content else {
+            panic!("expected gallery content");
+        };
+        let alts: Vec<_> = items
+            .into_iter()
+            .map(|item| match item {
+                GalleryItemView::Image { alt, .. } => alt,
+                _ => panic!("expected image items"),
+            })
+            .collect();
+        assert_eq!(alts, [None, Some("A cat".to_owned())]);
     }
 }

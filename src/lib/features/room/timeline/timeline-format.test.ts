@@ -774,6 +774,7 @@ test('anything you sent is yours to redact, not only your text', () => {
     blurhash: null,
     thumbnail: null,
     spoiler: null,
+    alt: null,
     animated: null,
   } as const;
 

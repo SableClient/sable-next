@@ -147,6 +147,7 @@ function mediaContent(
       blurhash: null,
       thumbnail: null,
       spoiler: null,
+      alt: null,
       animated: null,
     };
   }
@@ -235,6 +236,7 @@ test('media and threaded events expose their respective actions', () => {
       blurhash: null,
       thumbnail: null,
       spoiler: null,
+      alt: null,
       animated: null,
     },
     thread_root: '$root',

@@ -95,6 +95,7 @@
     setGif,
     setMetadata,
     toggleSpoiler,
+    setAlt,
     unstageFile,
     type StagedFile,
   } from '#lib/composer/composer-files.js';
@@ -1060,6 +1061,7 @@
             formattedCaption: message.formatted,
             mentions: message.mentions,
             spoilers: unsent.map((item) => item.spoiler),
+            alts: unsent.map((item) => item.alt),
             gifs: unsent.map((item) => item.gif),
           });
           unsent = [];
@@ -1077,9 +1079,10 @@
                   formattedCaption: message.formatted,
                   mentions: message.mentions,
                   spoiler: next.spoiler,
+                  alt: next.alt,
                   gif: next.gif,
                 }
-              : { spoiler: next.spoiler, gif: next.gif }
+              : { spoiler: next.spoiler, alt: next.alt, gif: next.gif }
           );
           unsent = rest;
         }
@@ -1145,6 +1148,7 @@
         attachments.map(async (attachment) => ({
           file: await outgoingFile(attachment),
           spoiler: attachment.spoiler,
+          alt: attachment.alt,
           gif: attachment.gif,
         }))
       );
@@ -1663,6 +1667,9 @@
             }}
             onToggleSpoiler={(id: number) => {
               staged = toggleSpoiler(staged, id);
+            }}
+            onSetAlt={(id: number, alt: string) => {
+              staged = setAlt(staged, id, alt);
             }}
             onSetMetadata={(id: number, metadata: ImageMetadata) => {
               staged = setMetadata(staged, id, metadata);

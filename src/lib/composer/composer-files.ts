@@ -4,6 +4,7 @@ export interface StagedFile {
   id: number;
   file: File;
   spoiler: boolean;
+  alt?: string;
   metadata: ImageMetadata;
   /** Play a video as a GIF. Unset lets the core decide from the file. */
   gif?: boolean;
@@ -70,6 +71,10 @@ export function setMetadata(
   metadata: ImageMetadata
 ): StagedFile[] {
   return staged.map((item) => (item.id === id ? { ...item, metadata } : item));
+}
+
+export function setAlt(staged: readonly StagedFile[], id: number, alt: string): StagedFile[] {
+  return staged.map((item) => (item.id === id ? { ...item, alt: alt || undefined } : item));
 }
 
 export function setGif(

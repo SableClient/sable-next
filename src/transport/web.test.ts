@@ -296,6 +296,7 @@ test('preserves rich attachment captions and mentions across the worker transpor
     threadRoot: '$thread',
     persona: null,
     spoiler: true,
+    alt: 'A cat',
   };
   const pending = transport.sendAttachment(attachment);
   expect(FakeSharedWorker.last?.port.posted).toContainEqual({ id: 1, attachment });

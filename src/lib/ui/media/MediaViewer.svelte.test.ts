@@ -37,6 +37,7 @@ const imageItem: MediaItem = {
   blurhash: null,
   thumbnail: null,
   spoiler: null,
+  alt: null,
   animated: null,
   eventId: '$image',
   sender: 'Alice',
@@ -217,12 +218,23 @@ test('renders a video attachment with a player and no zoom controls', async () =
   expect(screen.getByRole('button', { name: 'viewer.downloadVideo' })).toBeInTheDocument();
 });
 
+test('the viewer shows the description of an image to everyone', async () => {
+  core.fetchMedia.mockResolvedValue(new Uint8Array(new ArrayBuffer()));
+  const image = await openImage([
+    { ...imageItem, caption: 'Monday', alt: 'A cat asleep on a keyboard' },
+  ]);
+
+  expect(image).toHaveAccessibleName('A cat asleep on a keyboard');
+  expect(screen.getByText('A cat asleep on a keyboard')).toBeInTheDocument();
+});
+
 test('a spoiler opened in the viewer loads blurred without exposing its caption', async () => {
   core.fetchMedia.mockResolvedValue(new Uint8Array(new ArrayBuffer()));
   viewer.items = [
     {
       ...imageItem,
       caption: 'Secret ending',
+      alt: 'The hero wins',
       source: 'mxc://example.org/spoiler',
       spoiler: 'Ending',
     },
@@ -237,6 +249,7 @@ test('a spoiler opened in the viewer loads blurred without exposing its caption'
   expect(screen.queryByRole('img')).not.toBeInTheDocument();
   expect(screen.queryByText(/photo\.png/)).not.toBeInTheDocument();
   expect(screen.queryByText('Secret ending')).not.toBeInTheDocument();
+  expect(screen.queryByText('The hero wins')).not.toBeInTheDocument();
 
   const reveal = screen.getByRole('button', { name: 'timeline.revealImage:photo.png' });
   expect(reveal).toHaveAccessibleDescription('Ending');

@@ -12,7 +12,7 @@ use crate::protocol::{
     AudioMetadataView, GalleryItemView, PerMessageProfileView, VideoPlaybackView,
 };
 
-use super::raw::ObjectOnly;
+use super::raw::{ObjectOnly, RawFields};
 
 /// `media.rs` reads a bare string back as a plain mxc URI, so the common case
 /// skips the serializer and the wrapper object.
@@ -36,6 +36,7 @@ pub(crate) fn video_thumbnail(info: &VideoInfo) -> Option<String> {
 pub(super) fn gallery_item(
     item: &GalleryItemType,
     spoiler: Option<String>,
+    raw: &RawFields,
 ) -> Option<GalleryItemView> {
     let dimension = |value: Option<UInt>| value.map(u64::from);
     let caption = |caption: Option<&str>| caption.map(ToOwned::to_owned);
@@ -52,6 +53,7 @@ pub(super) fn gallery_item(
             blurhash: image.info.as_ref().and_then(|info| info.blurhash.clone()),
             thumbnail: image.info.as_deref().and_then(image_thumbnail),
             spoiler,
+            alt: raw.alt_text(&image.source),
         },
         GalleryItemType::Video(video) => GalleryItemView::Video {
             filename: video.filename().to_owned(),
@@ -128,6 +130,61 @@ pub(super) fn audio_waveform(audio: &AudioMessageEventContent) -> Option<Vec<f32
 
 pub(crate) const SPOILER_PROPERTY: &str = "page.codeberg.everypizza.msc4193.spoiler";
 pub(crate) const SPOILER_REASON_PROPERTY: &str = "page.codeberg.everypizza.msc4193.spoiler.reason";
+
+const MEDIA_ANNOTATIONS: [(&str, &str); 2] = [
+    ("m.media_annotations", "m.alt"),
+    (
+        "org.matrix.msc4581.media_annotations",
+        "org.matrix.msc4581.alt",
+    ),
+];
+
+pub(crate) fn media_annotations(
+    content: &serde_json::Value,
+) -> serde_json::Map<String, serde_json::Value> {
+    MEDIA_ANNOTATIONS
+        .into_iter()
+        .filter_map(|(key, _)| Some((key.to_owned(), content.get(key)?.clone())))
+        .collect()
+}
+
+pub(crate) fn alt_annotation(uri: &str, alt: &str) -> (String, serde_json::Value) {
+    let [_, (annotations, property)] = MEDIA_ANNOTATIONS;
+    (
+        annotations.to_owned(),
+        serde_json::json!({ uri: { property: { "m.text": [{ "body": alt }] } } }),
+    )
+}
+
+pub(crate) fn alt_text(
+    content: Option<&serde_json::Value>,
+    source: &MediaSource,
+) -> Option<String> {
+    let uri = match source {
+        MediaSource::Plain(uri) => uri,
+        MediaSource::Encrypted(file) => &file.url,
+    };
+    MEDIA_ANNOTATIONS
+        .into_iter()
+        .find_map(|(annotations, property)| {
+            content?
+                .get(annotations)?
+                .get(uri.as_str())?
+                .get(property)?
+                .get("m.text")?
+                .as_array()?
+                .iter()
+                .find(|text| {
+                    text.get("mimetype")
+                        .is_none_or(|mimetype| mimetype == "text/plain")
+                })?
+                .get("body")?
+                .as_str()
+        })
+        .map(str::trim)
+        .filter(|alt| !alt.is_empty())
+        .map(str::to_owned)
+}
 
 const AUDIO_METADATA_MAX_CHARS: usize = 256;
 
@@ -267,6 +324,48 @@ mod tests {
 
         assert!(audio_metadata(Some(&json!({"info": {"audio_metadata": {"title": 5}}}))).is_none());
         assert!(audio_metadata(Some(&json!({"info": {}}))).is_none());
+    }
+
+    #[test]
+    fn alt_text_reads_msc4581_and_prefers_the_stable_name() {
+        let photo = MediaSource::Plain("mxc://example.org/photo".into());
+        let unstable = |text: serde_json::Value| {
+            json!({"org.matrix.msc4581.media_annotations": {
+                "mxc://example.org/photo": {"org.matrix.msc4581.alt": {"m.text": text}}
+            }})
+        };
+        let read = |content: serde_json::Value| alt_text(Some(&content), &photo);
+
+        assert_eq!(
+            read(unstable(json!([
+                {"body": "<b>A cat</b>", "mimetype": "text/html"},
+                {"body": " A cat "},
+            ])))
+            .as_deref(),
+            Some("A cat")
+        );
+        let mut both = unstable(json!([{"body": "Unstable"}]));
+        both["m.media_annotations"] = json!({
+            "mxc://example.org/photo": {"m.alt": {"m.text": [{"body": "Stable"}]}}
+        });
+        assert_eq!(read(both).as_deref(), Some("Stable"));
+
+        assert_eq!(
+            alt_text(
+                Some(&unstable(json!([{"body": "A cat"}]))),
+                &MediaSource::Plain("mxc://example.org/other".into())
+            ),
+            None
+        );
+        for nothing in [
+            json!([]),
+            json!([{"body": " "}]),
+            json!([{"body": 5}]),
+            json!([{"body": "<b>A cat</b>", "mimetype": "text/html"}]),
+            json!("A cat"),
+        ] {
+            assert_eq!(read(unstable(nothing)), None);
+        }
     }
 
     #[test]

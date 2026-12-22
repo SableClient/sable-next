@@ -4,6 +4,7 @@
   import { untrack } from 'svelte';
   import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
   import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';
+  import ArticleIcon from 'phosphor-svelte/lib/ArticleIcon';
   import CropIcon from 'phosphor-svelte/lib/CropIcon';
   import EyeSlashIcon from 'phosphor-svelte/lib/EyeSlashIcon';
   import ImageBrokenIcon from 'phosphor-svelte/lib/ImageBrokenIcon';
@@ -39,6 +40,7 @@
     onClose: () => void;
     onRemove: (id: number) => void;
     onToggleSpoiler: (id: number) => void;
+    onDescribe: (id: number) => void;
     onSetMetadata: (id: number, metadata: ImageMetadata) => void;
     onSetGif: (id: number, gif: boolean | undefined) => void;
     onReplace: (id: number, file: File) => void;
@@ -52,6 +54,7 @@
     onClose,
     onRemove,
     onToggleSpoiler,
+    onDescribe,
     onSetMetadata,
     onSetGif,
     onReplace,
@@ -262,7 +265,7 @@
               <img
                 class={['staged-viewer-media', { swiping: swipeX !== 0 || swipeY !== 0 }]}
                 style:translate={`${String(swipeX)}px ${String(swipeY)}px`}
-                alt={item.file.name}
+                alt={item.alt ?? item.file.name}
                 draggable="false"
                 {@attach objectSource(item.file)}
                 {@attach mediaEvents({ error: markFailed })}
@@ -294,6 +297,18 @@
             <EyeSlashIcon aria-hidden="true" />
             {i18n.t('composer.spoiler')}
           </Button>
+          {#if kind === 'image'}
+            <Button
+              variant="ghost"
+              aria-label={i18n.t('composer.describeImage', { name: item.file.name })}
+              onclick={() => {
+                if (item) onDescribe(item.id);
+              }}
+            >
+              <ArticleIcon aria-hidden="true" />
+              {i18n.t('composer.describe')}
+            </Button>
+          {/if}
           {#key croppable}
             <svelte:boundary>
               {#if await croppable}
@@ -420,6 +435,10 @@
   }
 
   @media (width < 32rem) {
+    .staged-viewer-actions {
+      gap: var(--space-100);
+    }
+
     .staged-viewer-actions :global(.btn) {
       --button-gap: var(--space-050);
       --button-padding-inline: var(--space-100);

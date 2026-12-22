@@ -23,6 +23,7 @@ const image = (name: string, width: number, height: number): GalleryItemView => 
   blurhash: null,
   thumbnail: null,
   spoiler: null,
+  alt: null,
 });
 
 function tiles(): DOMRect[] {

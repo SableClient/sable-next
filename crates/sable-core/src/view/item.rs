@@ -35,7 +35,7 @@ use crate::protocol::{
 use super::content::{content, raw_formatted_body};
 use super::diff::diff_values;
 use super::forward::{forward_meta, forwarded, original_content};
-use super::media::spoiler_reason;
+use super::media::{media_annotations, spoiler_reason};
 use super::previews::{bundled_link_previews, link_previews_removed};
 use super::profile::per_message_profile;
 use super::raw::RawFields;
@@ -155,6 +155,7 @@ struct LocalFields {
     formatted_body: Option<String>,
     spoiler: Option<String>,
     gallery_spoilers: Vec<Option<String>>,
+    annotations: Option<serde_json::Value>,
 }
 
 #[derive(Default)]
@@ -280,12 +281,16 @@ impl LocalContent {
                             .collect()
                     })
                     .unwrap_or_default(),
+                annotations: Some(media_annotations(&content))
+                    .filter(|annotations| !annotations.is_empty())
+                    .map(serde_json::Value::Object),
             })
             .filter(|fields| {
                 fields.profile.is_some()
                     || fields.formatted_body.is_some()
                     || fields.spoiler.is_some()
                     || fields.gallery_spoilers.iter().any(Option::is_some)
+                    || fields.annotations.is_some()
             });
         match fields {
             Some(fields) => {
@@ -673,6 +678,7 @@ pub fn timeline_item(
             raw.echo_gallery_spoilers = local
                 .map(|fields| fields.gallery_spoilers.clone())
                 .unwrap_or_default();
+            raw.echo_annotations = local.and_then(|fields| fields.annotations.clone());
             let message_profile = message_profile(event, &raw, local, local_content);
 
             let mention = mention(event, own_user_id, highlights.holds(&id, event));

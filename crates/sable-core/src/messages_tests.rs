@@ -592,6 +592,54 @@ async fn editing_replies_preserves_mentions_without_repinging() {
 }
 
 #[tokio::test]
+async fn a_caption_edit_keeps_the_alt_text() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let sender = client.user_id().unwrap().to_owned();
+    let room = room_id!("!alt-edits:example.org");
+    server.sync_joined_room(&client, room).await;
+    server.mock_room_state_encryption().plain().mount().await;
+    let annotations =
+        json!({"mxc://example.org/photo": {"m.alt": {"m.text": [{"body": "A cat"}]}}});
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/_matrix/client/v3/rooms/{room}/event/$photo"
+        )))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "type": "m.room.message", "event_id": "$photo", "sender": sender,
+            "origin_server_ts": 1, "room_id": room,
+            "content": {
+                "msgtype": "m.image", "body": "before", "filename": "photo.png",
+                "url": "mxc://example.org/photo", "m.media_annotations": annotations,
+            },
+        })))
+        .mount(server.server())
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/_matrix/client/v1/rooms/{room}/relations/$photo/m.replace"
+        )))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"chunk": []})))
+        .mount(server.server())
+        .await;
+    server
+        .mock_room_send()
+        .ok(event_id!("$edited"))
+        .mount()
+        .await;
+    let core = core(&server, client).await;
+    let params = serde_json::from_value::<crate::api::messages::EditParams>(json!({
+        "room_id": room, "event_id": "$photo", "body": "after", "media_caption": true,
+    }))
+    .unwrap();
+    core.run(params).await.unwrap();
+
+    let sent = sent_message(&server).await;
+    assert_eq!(sent["m.new_content"]["body"], "after");
+    assert_eq!(sent["m.new_content"]["m.media_annotations"], annotations);
+}
+
+#[tokio::test]
 async fn text_edits_preserve_removed_previews_from_the_latest_version() {
     for field in [
         super::BUNDLED_LINK_PREVIEWS,
@@ -1757,7 +1805,8 @@ async fn forwarding_encrypted_media_to_an_unencrypted_room_sends_a_plain_copy() 
             "mimetype": "image/png",
             "thumbnail_file": file("sealedthumb"),
             "thumbnail_info": {"mimetype": "image/png"}
-        }
+        },
+        "m.media_annotations": {"mxc://example.org/sealed": {"m.alt": {}}}
     });
     mock_unedited_event(&server, source, "$image", content).await;
     Mock::given(method("GET"))
@@ -1783,6 +1832,7 @@ async fn forwarding_encrypted_media_to_an_unencrypted_room_sends_a_plain_copy() 
             "msgtype": "m.image",
             "url": "mxc://example.org/plain",
             "info": {"thumbnail_url": "mxc://example.org/plain"},
+            "m.media_annotations": {"mxc://example.org/plain": {"m.alt": {}}},
             "org.matrix.msc4553.forwarded": {"content": {
                 "url": "mxc://example.org/plain",
                 "info": {"thumbnail_url": "mxc://example.org/plain"}

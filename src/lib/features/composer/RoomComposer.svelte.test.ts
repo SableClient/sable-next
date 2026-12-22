@@ -477,6 +477,7 @@ test('sends multiple staged files as one gallery', async () => {
     formattedCaption: null,
     mentions: { user_ids: [], room: false },
     spoilers: [false, false],
+    alts: [undefined, undefined],
     gifs: [undefined, undefined],
   });
   expect(attachment).not.toHaveBeenCalled();
@@ -506,6 +507,32 @@ test('keeps spoilered files in the gallery', async () => {
     );
   });
   expect(attachment).not.toHaveBeenCalled();
+});
+
+test('sends the description written for an image', async () => {
+  const attachment = vi.fn(async () => {});
+  setup({ roomId: '!room:example.org', onSendAttachment: attachment });
+  const file = new File(['one'], 'one.png', { type: 'image/png' });
+
+  await pick(file);
+  await user.click(screen.getByRole('button', { name: 'Describe one.png' }));
+  await user.type(
+    await screen.findByRole('textbox', { name: 'Image description' }),
+    'A cat asleep on a keyboard'
+  );
+  await user.click(screen.getByRole('button', { name: 'Save' }));
+  expect(
+    await screen.findByRole('button', { name: 'Edit the description of one.png' })
+  ).toBeInTheDocument();
+  submit();
+
+  await vi.waitFor(() => {
+    expect(attachment).toHaveBeenCalledWith(
+      '!room:example.org',
+      file,
+      expect.objectContaining({ alt: 'A cat asleep on a keyboard' })
+    );
+  });
 });
 
 test('sends staged files on their own when one is not an image or video', async () => {

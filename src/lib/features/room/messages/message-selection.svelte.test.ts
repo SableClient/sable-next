@@ -39,6 +39,7 @@ function imageMsg(id: string, caption: string | null): TimelineItemView {
       blurhash: null,
       thumbnail: null,
       spoiler: null,
+      alt: null,
       animated: null,
     },
   });

@@ -610,10 +610,11 @@ export class Conversation {
   ): Promise<void> {
     const delayIds: string[] = [];
     try {
-      for (const { file, spoiler, gif } of attachments) {
+      for (const { file, spoiler, alt, gif } of attachments) {
         delayIds.push(
           await this.#core.media.scheduleAttachment(targetRoomId, file, dueTs, {
             spoiler,
+            alt,
             gif,
             persona: this.#personaFor(targetRoomId, '', null).persona,
             inReplyTo: relation.in_reply_to,

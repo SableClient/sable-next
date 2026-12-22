@@ -59,7 +59,7 @@
       spoiler: content.spoiler,
     };
     return content.kind === 'image'
-      ? { ...shared, kind: 'image', size: null, animated: null }
+      ? { ...shared, kind: 'image', size: null, animated: null, alt: content.alt }
       : { ...shared, kind: 'video', playback: null };
   }
 
@@ -80,7 +80,7 @@
     if (content.kind === 'video') {
       return i18n.t('timeline.attachmentsVideoNamed', { name: content.filename });
     }
-    return content.filename;
+    return content.alt ?? content.filename;
   }
 </script>
 

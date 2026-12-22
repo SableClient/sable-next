@@ -67,7 +67,7 @@
           class="tile privacy-media"
           source={item.source}
           thumbnail={item.thumbnail}
-          alt={item.caption ?? item.filename}
+          alt={item.alt ?? item.caption ?? item.filename}
           title={item.caption ?? item.filename}
           width={800}
           height={600}
@@ -105,8 +105,9 @@
     </div>
     {#if item.caption}
       <p data-copy-body class="item-caption">{item.caption}</p>
-    {:else if item.kind === 'image' && !imageHidden(item, index) && preferences.alwaysShowAltText}
-      <p class="item-caption">{item.filename}</p>
+    {/if}
+    {#if item.kind === 'image' && !imageHidden(item, index) && preferences.alwaysShowAltText && (item.alt || !item.caption)}
+      <p class="item-caption">{item.alt ?? item.filename}</p>
     {/if}
   </div>
 {/snippet}

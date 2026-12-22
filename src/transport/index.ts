@@ -28,6 +28,7 @@ export type Attachment = {
   threadRoot?: string | null;
   persona?: PerMessageProfileView | null;
   spoiler?: boolean;
+  alt?: string | null;
 };
 
 export type Gallery = {
@@ -45,7 +46,7 @@ export type Gallery = {
 
 export type GalleryAttachment = Pick<
   Attachment,
-  'filename' | 'mime' | 'bytes' | 'info' | 'thumbnail' | 'spoiler'
+  'filename' | 'mime' | 'bytes' | 'info' | 'thumbnail' | 'spoiler' | 'alt'
 >;
 
 function describe(detail: RpcError): string {

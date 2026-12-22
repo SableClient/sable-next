@@ -132,6 +132,7 @@ export function createTauriTransport(): Transport {
       threadRoot,
       persona,
       spoiler,
+      alt,
     }) {
       await carry('send_attachment', attachmentBytes([{ bytes, thumbnail }]), {
         request: JSON.stringify({
@@ -148,6 +149,7 @@ export function createTauriTransport(): Transport {
           thread_root: threadRoot ?? null,
           persona: persona ?? null,
           spoiler: spoiler ?? false,
+          alt: alt ?? null,
         }),
       });
     },
@@ -157,11 +159,12 @@ export function createTauriTransport(): Transport {
         request: JSON.stringify({
           room_id: gallery.roomId,
           attachments: gallery.attachments.map(
-            ({ filename, mime, info = null, spoiler = false }) => ({
+            ({ filename, mime, info = null, spoiler = false, alt = null }) => ({
               filename,
               mime,
               info,
               spoiler,
+              alt,
             })
           ),
           caption: gallery.caption ?? null,

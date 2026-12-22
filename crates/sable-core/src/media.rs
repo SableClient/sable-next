@@ -31,7 +31,7 @@ use crate::protocol::{
     AttachmentInfoView, AudioMetadataView, CoreEvent, PerMessageProfileView, RpcCode, RpcError,
     SendAttachmentRequest, SendGalleryRequest,
 };
-use crate::view::SPOILER_PROPERTY;
+use crate::view::{SPOILER_PROPERTY, alt_annotation};
 use sable_model::animation::{gif_flags, image_is_animated, plays_as_gif};
 
 use crate::{Core, MatrixClient};
@@ -439,6 +439,7 @@ impl SignedIn {
                     request.spoiler,
                     audio_metadata.as_ref(),
                     gif,
+                    request.alt.as_deref(),
                 ),
                 relation,
             ),
@@ -522,7 +523,13 @@ impl SignedIn {
                 attachment_info: info,
                 caption: None,
                 thumbnail,
-                extra_content: attachment_extra_content(None, item.spoiler, None, gif),
+                extra_content: attachment_extra_content(
+                    None,
+                    item.spoiler,
+                    None,
+                    gif,
+                    item.alt.as_deref(),
+                ),
             });
         }
 
@@ -634,6 +641,7 @@ fn attachment_extra_content(
     spoiler: bool,
     audio: Option<&AudioMetadataView>,
     gif: bool,
+    alt: Option<&str>,
 ) -> Option<serde_json::Map<String, serde_json::Value>> {
     let mut extra = persona.map(attachment_profile).unwrap_or_default();
     if let Some(audio) = audio {
@@ -645,6 +653,7 @@ fn attachment_extra_content(
     if spoiler {
         extra.insert(SPOILER_PROPERTY.to_owned(), serde_json::Value::Bool(true));
     }
+    extra.extend(alt.map(|alt| alt_annotation("", alt)));
     (!extra.is_empty()).then_some(extra)
 }
 
@@ -1220,8 +1229,8 @@ mod tests {
             album: None,
             cover_art_blurhash: Some("LBEpAr~VM{x[004:oyM|9GM|xtIU".to_owned()),
         };
-        let extra =
-            attachment_extra_content(None, true, Some(&metadata), false).expect("extra content");
+        let extra = attachment_extra_content(None, true, Some(&metadata), false, None)
+            .expect("extra content");
 
         let inner = &extra["info"]["org.matrix.msc4549.audio_metadata"];
         assert_eq!(inner["title"], "Moonwalker");
@@ -1427,10 +1436,10 @@ mod tests {
 
     #[test]
     fn a_spoiler_rides_the_extra_content_beside_the_persona() {
-        assert!(attachment_extra_content(None, false, None, false).is_none());
+        assert!(attachment_extra_content(None, false, None, false, None).is_none());
 
         let spoiler =
-            attachment_extra_content(None, true, None, false).expect("a spoiler property");
+            attachment_extra_content(None, true, None, false, None).expect("a spoiler property");
         assert_eq!(spoiler[SPOILER_PROPERTY], true);
 
         let profile = PerMessageProfileView {
@@ -1447,8 +1456,8 @@ mod tests {
             has_animal: None,
             animal_need: None,
         };
-        let both =
-            attachment_extra_content(Some(&profile), true, None, false).expect("both properties");
+        let both = attachment_extra_content(Some(&profile), true, None, false, None)
+            .expect("both properties");
         assert_eq!(both["com.beeper.per_message_profile"]["id"], "hatchy");
         assert_eq!(both[SPOILER_PROPERTY], true);
     }

@@ -1,9 +1,10 @@
+use matrix_sdk::ruma::events::room::MediaSource;
 use matrix_sdk_ui::timeline::EventTimelineItem;
 use serde::Deserialize as _;
 use serde_with::DeserializeAs;
 
 use super::content::raw_formatted_body;
-use super::media::spoiler_reason;
+use super::media::{alt_text, spoiler_reason};
 
 /// Narrow so serde skips the rest of the event; a whole-event `Value`
 /// materialises every `formatted_body`.
@@ -22,6 +23,8 @@ pub(super) struct RawFields {
     pub(super) echo_spoiler: Option<String>,
     #[serde(skip)]
     pub(super) echo_gallery_spoilers: Vec<Option<String>>,
+    #[serde(skip)]
+    pub(super) echo_annotations: Option<serde_json::Value>,
 }
 
 #[derive(serde::Deserialize)]
@@ -110,6 +113,10 @@ impl RawFields {
             .and_then(|content| content.get("itemtypes"))
             .and_then(|items| items.get(index));
         spoiler_reason(item).or_else(|| self.echo_gallery_spoilers.get(index).cloned().flatten())
+    }
+
+    pub(super) fn alt_text(&self, source: &MediaSource) -> Option<String> {
+        alt_text(self.message().or(self.echo_annotations.as_ref()), source)
     }
 
     pub(super) fn redacted_by(&self) -> Option<String> {

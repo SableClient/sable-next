@@ -94,7 +94,7 @@ test('the staged viewer keeps each action label on one line at phone width', asy
     return { label: text.textContent?.trim(), lines: range.getClientRects().length };
   });
   expect(labels).toEqual(
-    ['Spoiler', 'Crop', 'Options', 'Remove'].map((label) => ({ label, lines: 1 }))
+    ['Spoiler', 'Describe', 'Crop', 'Options', 'Remove'].map((label) => ({ label, lines: 1 }))
   );
   await page.viewport(414, 896);
 });
