@@ -23,6 +23,7 @@ vi.mock('#lib/rooms/presence.svelte.js', async () => {
   return { ...actual, usePresenceStore: () => ({ get: () => null, peek: () => null }) };
 });
 
+import { setPreference } from '#lib/settings/preferences.svelte.js';
 import { formatMessageTimestamp } from '#lib/ui/date-time.js';
 
 import TimelineItemHarness from './TimelineItemHarness.test.svelte';
@@ -110,11 +111,16 @@ test.each<[string, TimelineItemView, RegExp]>([
   expect(article).not.toHaveAccessibleName(TOOLBAR);
 });
 
-test('a reply keeps its context in the description', async () => {
-  const article = await renderHovered(replyItem());
+test.each([
+  ['modern', 'connected'],
+  ['modern', 'compact'],
+  ['bubble', 'expanded'],
+  ['compact', 'connected'],
+] as const)('a %s reply with a %s preview names who it answers', async (layout, style) => {
+  setPreference('replyPreviewStyle', style);
+  const article = await renderHovered(replyItem(), { layout, collapsed: true });
 
-  expect(article).toHaveAccessibleName(/^Alice waves /);
-  expect(article).toHaveAccessibleDescription(/^Replying to /);
+  expect(article).toHaveAccessibleName(`Alice Replying to Bob waves ${formatMessageTimestamp(0)}`);
 });
 
 test('a room event is named by its text', async () => {

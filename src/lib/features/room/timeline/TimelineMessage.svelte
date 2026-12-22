@@ -125,7 +125,6 @@
     messageSummary(
       {
         item,
-        replySender,
         linkPreviewTitles: linkPreviews.shown.map(
           (preview) => preview.title ?? preview.site_name ?? preview.url
         ),
@@ -236,6 +235,7 @@
 
 {#snippet replyPreview(reply: ReplyView)}
   <TimelineReplyPreview
+    labelId={`${labelId}-reply`}
     {reply}
     target={replyTarget}
     sender={replySender}
@@ -362,7 +362,7 @@
     data-copy-time={item.timestamp}
     data-selected={selected ? 'true' : undefined}
     data-multi-selected={row.multiSelected ? 'true' : undefined}
-    aria-labelledby={`${labelId}-sender ${labelId}-body ${labelId}-time`}
+    aria-labelledby={`${labelId}-sender ${item.in_reply_to ? `${labelId}-reply ` : ''}${labelId}-body ${labelId}-time`}
     aria-describedby={summary === '' ? undefined : `${labelId}-summary`}
     style:--pmp-on-light={nameColorOnLight(sender.tint?.color_on_light) ?? undefined}
     style:--pmp-on-dark={nameColorOnDark(sender.tint?.color_on_dark) ?? undefined}

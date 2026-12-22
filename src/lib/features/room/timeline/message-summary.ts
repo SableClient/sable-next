@@ -14,7 +14,6 @@ export const SHIELD_KEYS: Record<MessageShieldCode, string> = {
 
 export interface MessageSummaryInput {
   item: TimelineItemView;
-  replySender: string | null;
   linkPreviewTitles: readonly string[];
   shieldShown: boolean;
 }
@@ -34,11 +33,10 @@ function attachmentNames(content: TimelineItemView['content']): string[] {
 }
 
 export function messageSummary(
-  { item, replySender, linkPreviewTitles, shieldShown }: MessageSummaryInput,
+  { item, linkPreviewTitles, shieldShown }: MessageSummaryInput,
   t: Translate
 ): string {
   const parts: string[] = [];
-  if (replySender !== null) parts.push(t('timeline.summaryReplyingTo', { name: replySender }));
   if (item.content.kind === 'message' && item.content.edited)
     parts.push(t('timeline.summaryEdited'));
   const names = attachmentNames(item.content);

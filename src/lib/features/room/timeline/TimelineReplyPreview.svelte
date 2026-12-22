@@ -23,6 +23,7 @@
   import { stateEventText } from './state-event-text';
 
   interface Props {
+    labelId: string;
     reply: ReplyView;
     target: TimelineItemView | null;
     sender: string | null;
@@ -33,8 +34,17 @@
     onJumpToEvent?: (eventId: string) => void;
   }
 
-  let { reply, target, sender, persona, profile, currentUserId, members, onJumpToEvent }: Props =
-    $props();
+  let {
+    labelId,
+    reply,
+    target,
+    sender,
+    persona,
+    profile,
+    currentUserId,
+    members,
+    onJumpToEvent,
+  }: Props = $props();
 
   const senderColors = useSenderColors();
   const roomMedia = hasRoomMediaPreviews() ? useRoomMediaPreviews() : null;
@@ -74,6 +84,8 @@
 </script>
 
 {#snippet copy()}
+  <span hidden id={labelId} aria-label={i18n.t('timeline.summaryReplyingTo', { name: nameBase })}
+  ></span>
   <span class="reply-copy">
     <SenderName displayName={name} {colors} nameClass="reply-name" compact />
     <span class="reply-body" dir="auto"><PreviewSegments {segments} /></span>

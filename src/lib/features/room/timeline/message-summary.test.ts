@@ -24,7 +24,7 @@ function item(overrides: Partial<TimelineItemView>): TimelineItemView {
   } as TimelineItemView;
 }
 
-const base = { replySender: null, linkPreviewTitles: [], shieldShown: false };
+const base = { linkPreviewTitles: [], shieldShown: false };
 
 test('a plain message has no summary', () => {
   expect(messageSummary({ ...base, item: item({}) }, t)).toBe('');
@@ -41,7 +41,6 @@ test('lists the facts the row carries', () => {
         ],
         thread_summary: { num_replies: 2 } as TimelineItemView['thread_summary'],
       }),
-      replySender: 'Bob',
       linkPreviewTitles: ['Title'],
       shieldShown: false,
     },
@@ -50,7 +49,6 @@ test('lists the facts the row carries', () => {
 
   expect(summary).toBe(
     [
-      'timeline.summaryReplyingTo{"name":"Bob"}',
       'timeline.summaryAttachments{"count":1,"names":"notes.pdf"}',
       'timeline.summaryLinkPreview{"titles":"Title"}',
       'timeline.summaryThread{"count":2}',
