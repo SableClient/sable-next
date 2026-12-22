@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use futures_util::StreamExt;
@@ -51,6 +52,7 @@ trait Notifications {
 struct Session {
     connection: Connection,
     server_plays_sound: bool,
+    server_reads_markup: bool,
 }
 
 static SESSION: OnceCell<Session> = OnceCell::const_new();
@@ -66,15 +68,12 @@ async fn session() -> zbus::Result<&'static Session> {
     SESSION
         .get_or_try_init(|| async {
             let connection = Connection::session().await?;
-            let server_plays_sound = proxy(&connection)
-                .await?
-                .get_capabilities()
-                .await?
-                .iter()
-                .any(|capability| capability == "sound");
+            let capabilities = proxy(&connection).await?.get_capabilities().await?;
+            let offers = |name| capabilities.iter().any(|capability| capability == name);
             Ok(Session {
+                server_plays_sound: offers("sound"),
+                server_reads_markup: offers("body-markup"),
                 connection,
-                server_plays_sound,
             })
         })
         .await
@@ -82,6 +81,17 @@ async fn session() -> zbus::Result<&'static Session> {
 
 fn failed(error: &zbus::Error) -> napi::Error {
     napi::Error::from_reason(error.to_string())
+}
+
+fn plain_body(body: &str, server_reads_markup: bool) -> Cow<'_, str> {
+    if !server_reads_markup {
+        return Cow::Borrowed(body);
+    }
+    Cow::Owned(
+        body.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;"),
+    )
 }
 
 fn hints<'a>(app_id: &'a str, sound: Option<&'a str>) -> HashMap<&'static str, Value<'a>> {
@@ -126,7 +136,7 @@ pub async fn show_notification(request: NotificationRequest) -> napi::Result<Sho
             0,
             request.icon.as_deref().unwrap_or_default(),
             &request.title,
-            &request.body,
+            &plain_body(&request.body, session.server_reads_markup),
             &[DEFAULT_ACTION, ""],
             hints.iter().map(|(&name, value)| (name, value)).collect(),
             -1,
@@ -202,6 +212,13 @@ mod tests {
         );
         assert_eq!(hints["desktop-entry"], Value::from("moe.sable.client"));
         assert!(!hints.contains_key("suppress-sound"));
+    }
+
+    #[test]
+    fn a_body_is_escaped_only_for_a_server_that_reads_markup() {
+        let body = "<b>1 & 2</b>";
+        assert_eq!(plain_body(body, true), "&lt;b&gt;1 &amp; 2&lt;/b&gt;");
+        assert_eq!(plain_body(body, false), body);
     }
 
     #[test]
