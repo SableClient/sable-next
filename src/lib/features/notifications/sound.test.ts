@@ -202,3 +202,19 @@ test('falls back to the default sound when the uploaded one is gone', async () =
 
   expect(fetch).toHaveBeenCalledWith('/sound/msg.webm');
 });
+
+test('a reaction clip is fetched and played only when its volume is up', async () => {
+  const { playReactionClip } = await import('./sound');
+  const { preferences } = await import('#lib/settings/preferences.svelte.js');
+  const fetchClip = vi.fn(() => Promise.resolve(btoa('clip')));
+
+  preferences.soundsCallReactionVolume = 0;
+  await playReactionClip('mxc://example.org/horn', fetchClip);
+  expect(fetchClip).not.toHaveBeenCalled();
+  expect(start).not.toHaveBeenCalled();
+
+  preferences.soundsCallReactionVolume = 0.5;
+  await playReactionClip('mxc://example.org/horn', fetchClip);
+  expect(fetchClip).toHaveBeenCalledOnce();
+  expect(start).toHaveBeenCalledOnce();
+});

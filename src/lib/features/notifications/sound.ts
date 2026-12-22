@@ -7,7 +7,7 @@ import { type NotificationChime, type RangePreference } from '#lib/settings/defi
 
 import QuickLRU from 'quick-lru';
 
-import { CUSTOM_CHIME_MAX_BYTES, CUSTOM_CHIME_MAX_SECONDS } from './custom-chime.js';
+import { CUSTOM_CHIME_MAX_SECONDS } from './custom-chime.js';
 import { loadCustomChime } from './custom-chime-store.js';
 
 export type NotificationSounds = {
@@ -207,18 +207,15 @@ const clips = new QuickLRU<string, Promise<AudioBuffer>>({ maxSize: 32 });
 
 function loadClip(
   url: string,
-  bytes: () => Promise<Uint8Array<ArrayBuffer>>,
+  fetchBase64: () => Promise<string>,
   audioContext: AudioContext
 ): Promise<AudioBuffer> {
   let clip = clips.get(url);
   if (!clip) {
-    clip = bytes()
-      .then((data) => {
-        if (data.byteLength > CUSTOM_CHIME_MAX_BYTES) throw new Error('reaction sound too large');
-        return audioContext.decodeAudioData(
-          data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)
-        );
-      })
+    clip = fetchBase64()
+      .then((data) =>
+        audioContext.decodeAudioData(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer)
+      )
       .then((buffer) => {
         if (buffer.duration > CUSTOM_CHIME_MAX_SECONDS) {
           throw new Error('reaction sound too long');
@@ -236,11 +233,11 @@ function loadClip(
 
 export async function playReactionClip(
   url: string,
-  bytes: () => Promise<Uint8Array<ArrayBuffer>>
+  fetchBase64: () => Promise<string>
 ): Promise<void> {
-  if (nativeCallOwnsAudio()) return;
+  if (nativeCallOwnsAudio() || preferences.soundsCallReactionVolume === 0) return;
   const audioContext = (context ??= new AudioContext());
-  const buffer = await loadClip(url, bytes, audioContext);
+  const buffer = await loadClip(url, fetchBase64, audioContext);
   if (audioContext.state !== 'running') await audioContext.resume();
   if (context !== audioContext) return;
   const source = audioContext.createBufferSource();

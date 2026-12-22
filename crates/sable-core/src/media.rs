@@ -38,6 +38,7 @@ use crate::{Core, MatrixClient};
 
 const MAX_INITIAL_DOWNLOAD_CAPACITY: usize = 100 * 1024 * 1024;
 const MAX_CACHED_PREVIEW_ORIGINAL_BYTES: usize = 1024 * 1024;
+const MAX_REACTION_SOUND_BYTES: usize = 1_000_000;
 pub(crate) const MAX_MEDIA_DOWNLOADS: usize = 12;
 const MEDIA_DOWNLOAD_TIMEOUT: Duration = Duration::from_hours(1);
 /// A remote homeserver may need this long to fetch the file from its origin first.
@@ -209,8 +210,20 @@ impl SignedIn {
         if let Some(bytes) = self.tunnel_media(&source, usize::MAX).await {
             return bytes;
         }
-        self.fetch_matrix_media(source, width, height, background)
+        self.fetch_matrix_media(source, width, height, background, usize::MAX)
             .await
+    }
+
+    pub(crate) async fn call_reaction_sound(&self, source: String) -> Result<String, RpcError> {
+        use base64::Engine as _;
+
+        let bytes = self
+            .fetch_matrix_media(source, 0, 0, false, MAX_REACTION_SOUND_BYTES)
+            .await?;
+        if bytes.len() > MAX_REACTION_SOUND_BYTES {
+            return Err(RpcCode::InvalidMedia.into());
+        }
+        Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
     }
 
     async fn fetch_matrix_media(
@@ -219,6 +232,7 @@ impl SignedIn {
         width: u32,
         height: u32,
         background: bool,
+        max_bytes: usize,
     ) -> Result<Vec<u8>, RpcError> {
         let key = source;
         let source: MediaSource = serde_json::from_str(&key)
@@ -288,7 +302,7 @@ impl SignedIn {
 
         let result = self
             .core()
-            .media_bytes(client, &key, source, width, height, &media)
+            .media_bytes(client, &key, source, width, height, max_bytes)
             .await;
         if let Err(error) = &result {
             tracing::warn!(
@@ -1001,11 +1015,12 @@ impl Core {
         source: MediaSource,
         width: u32,
         height: u32,
-        media: &str,
+        max_bytes: usize,
     ) -> matrix_sdk::Result<Vec<u8>> {
+        let media = media_label(&source);
         let Some(format) = thumbnail_format(&source, width, height) else {
             return self
-                .original_media(client, key, source, false)
+                .original_media(client, key, source, false, max_bytes)
                 .await
                 .inspect_err(|error| tracing::warn!(%media, "media unavailable: {error}"));
         };
@@ -1025,7 +1040,7 @@ impl Core {
             Ok(bytes) => Ok(bytes),
             Err(error) if answered_by_server(&error) || maybe_hidden_by_browser(&error) => {
                 tracing::warn!(%media, "thumbnail refused, falling back to the original: {error}");
-                self.original_media(client, key, source, true)
+                self.original_media(client, key, source, true, max_bytes)
                     .await
                     .inspect_err(|error| {
                         tracing::warn!(%media, "the original is unavailable too: {error}");
@@ -1044,6 +1059,7 @@ impl Core {
         key: &str,
         source: MediaSource,
         read_cache: bool,
+        max_bytes: usize,
     ) -> matrix_sdk::Result<Vec<u8>> {
         let request = MediaRequestParameters {
             source,
@@ -1076,7 +1092,8 @@ impl Core {
             return fetch_sdk_media(client, &request).await;
         };
 
-        let downloaded = with_retries(|| self.download(client, key, &url, Some(&token))).await;
+        let downloaded =
+            with_retries(|| self.download(client, key, &url, Some(&token), max_bytes)).await;
         let content = match downloaded {
             Ok(content) => content,
             Err(error) if status_of(&error) == Some(reqwest::StatusCode::UNAUTHORIZED) => {
@@ -1093,7 +1110,7 @@ impl Core {
                 let Some(url) = download_url(client, &LEGACY_DOWNLOAD, server, media_id) else {
                     return Err(error);
                 };
-                self.download(client, key, &url, None)
+                self.download(client, key, &url, None, max_bytes)
                     .await
                     .map_err(|_| error)?
             }
@@ -1123,6 +1140,7 @@ impl Core {
         key: &str,
         url: &url::Url,
         token: Option<&str>,
+        max_bytes: usize,
     ) -> matrix_sdk::Result<Vec<u8>> {
         let mut request = client
             .http_client()
@@ -1144,7 +1162,11 @@ impl Core {
         let mut chunks = response.bytes_stream();
         let mut reported = 0;
         while let Some(chunk) = media_timeout(MEDIA_STALL_TIMEOUT, chunks.next()).await? {
-            content.extend_from_slice(&chunk?);
+            let chunk = chunk?;
+            if chunk.len() > max_bytes - content.len() {
+                return Err(matrix_sdk::Error::UnknownError("media too large".into()));
+            }
+            content.extend_from_slice(&chunk);
             let current = u64::try_from(content.len()).unwrap_or(u64::MAX);
             let step = current
                 .saturating_mul(100)

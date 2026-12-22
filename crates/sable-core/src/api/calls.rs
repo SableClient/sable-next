@@ -19,6 +19,7 @@ domain! {
     set_screen_sharing,
     set_deafened,
     send_reaction,
+    reaction_sound,
     own_key_in_use,
     decline,
 }
@@ -205,6 +206,21 @@ impl SessionHandler for SendReactionParams {
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
         session.send_call_reaction(self).await
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+pub struct ReactionSoundParams {
+    pub source: String,
+}
+
+impl SessionHandler for ReactionSoundParams {
+    /// The sound file, base64 encoded.
+    type Ok = String;
+
+    async fn run(self, session: &SignedIn) -> Result<String, RpcError> {
+        session.call_reaction_sound(self.source).await
     }
 }
 

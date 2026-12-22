@@ -919,11 +919,11 @@ export class CallSession {
       const sound = event.sound;
       if (sound === null) this.#cue(reactionSound(event.name));
       else {
-        playReactionClip(sound, () => this.#client.media.fetchMedia(sound, 0, 0)).catch(
-          (error: unknown) => {
-            console.warn('[sable call] reaction sound not played', error);
-          }
-        );
+        playReactionClip(sound, () =>
+          this.#client.rpc.calls.reactionSound({ source: sound })
+        ).catch((error: unknown) => {
+          console.warn('[sable call] reaction sound not played', error);
+        });
       }
       return;
     }

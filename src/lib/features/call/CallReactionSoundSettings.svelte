@@ -70,9 +70,9 @@
   }
 
   function preview(reaction: CustomReaction): void {
-    playReactionClip(reaction.url, () => core.media.fetchMedia(reaction.url, 0, 0)).catch(
-      (error: unknown) => console.warn('[sable call] reaction sound preview failed', error)
-    );
+    playReactionClip(reaction.url, () =>
+      core.rpc.calls.reactionSound({ source: reaction.url })
+    ).catch((error: unknown) => console.warn('[sable call] reaction sound preview failed', error));
   }
 </script>
 

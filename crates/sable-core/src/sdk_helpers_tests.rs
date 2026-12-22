@@ -2979,6 +2979,60 @@ async fn large_cached_photos_do_not_replace_plain_thumbnails() {
 }
 
 #[tokio::test]
+async fn a_reaction_sound_stops_downloading_past_its_size_limit() {
+    use base64::Engine as _;
+
+    let server = MatrixMockServer::new().await;
+    let client = server
+        .client_builder()
+        .server_versions(vec![MatrixVersion::V1_11])
+        .build()
+        .await;
+    for (name, size) in [("horn", 1_000_000), ("huge", 1_000_001)] {
+        Mock::given(method("GET"))
+            .and(path(format!(
+                "/_matrix/client/v1/media/download/example.org/{name}"
+            )))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![7_u8; size]))
+            .expect(1)
+            .mount(server.server())
+            .await;
+    }
+    let core = core(&server, client.clone()).await;
+    let session = core.signed_in().unwrap();
+
+    let sound = session
+        .call_reaction_sound("mxc://example.org/horn".to_owned())
+        .await
+        .unwrap();
+    assert_eq!(
+        base64::engine::general_purpose::STANDARD
+            .decode(sound)
+            .unwrap(),
+        vec![7_u8; 1_000_000]
+    );
+
+    let huge = "mxc://example.org/huge";
+    session
+        .call_reaction_sound(huge.to_owned())
+        .await
+        .unwrap_err();
+    let request = matrix_sdk::media::MediaRequestParameters {
+        source: ruma::events::room::MediaSource::Plain(huge.into()),
+        format: matrix_sdk::media::MediaFormat::File,
+    };
+    let stored = client
+        .media_store()
+        .lock()
+        .await
+        .unwrap()
+        .get_media_content(&request)
+        .await
+        .unwrap();
+    assert_eq!(stored, None);
+}
+
+#[tokio::test]
 async fn bulk_original_downloads_leave_all_preview_slots_available() {
     let server = MatrixMockServer::new().await;
     let client = server
