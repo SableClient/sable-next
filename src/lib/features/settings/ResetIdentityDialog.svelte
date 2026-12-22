@@ -5,6 +5,7 @@
   import { IdentityReset } from '#lib/core/identity-reset.svelte.js';
   import { openAccountManagementUrl } from '#lib/platform/account-management.js';
   import { i18n } from '#lib/i18n.js';
+  import { redact } from '#lib/privacy/redact.js';
   import Alert from '#lib/ui/primitives/Alert.svelte';
   import Button from '#lib/ui/primitives/Button.svelte';
   import DialogActions from '#lib/ui/primitives/DialogActions.svelte';
@@ -60,7 +61,7 @@
     {#if reset.phase === 'done'}
       <Dialog.Title class="reset-identity-title">{i18n.t('settings.saveRecoveryKey')}</Dialog.Title>
       <p>{i18n.t('settings.saveRecoveryKeyDescription')}</p>
-      <code>{reset.recoveryKey}</code>
+      <code>{redact(reset.recoveryKey ?? '')}</code>
     {:else}
       <Dialog.Title class="reset-identity-title">
         {i18n.t('settings.resetIdentityTitle')}

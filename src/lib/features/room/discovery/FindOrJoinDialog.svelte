@@ -12,6 +12,7 @@
   import { i18n } from '#lib/i18n.js';
   import { findOrJoinState } from '#lib/ui/find-or-join-state.svelte.js';
   import { afterOverlayPops } from '#lib/platform/overlay-back.svelte.js';
+  import { redact } from '#lib/privacy/redact.js';
   import { parseJoinAddress } from '#lib/rooms/join-address.js';
   import { joinErrorMessage } from '#lib/rooms/join-errors.js';
   import { joinOrKnockPath, joinOrOfferKnock, knockPagePath } from '#lib/rooms/join-or-knock.js';
@@ -213,7 +214,7 @@
             <div class="identity">
               <span class="name">{name}</span>
               {#if preview.canonical_alias}<span class="detail">
-                  {preview.canonical_alias}
+                  {redact(preview.canonical_alias)}
                 </span>{/if}
               {#if preview.num_joined_members != null}
                 <span class="detail">
@@ -373,6 +374,6 @@
   }
 
   .room-avatar {
-	    display: inline-flex;
+    display: inline-flex;
   }
 </style>

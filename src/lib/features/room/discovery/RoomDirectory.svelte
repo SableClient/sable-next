@@ -13,6 +13,7 @@
   import { joinRoom, knockRoom } from '#lib/core/api/rooms.js';
   import { userIdServer } from '#lib/features/auth/login/login-identifier.js';
   import { i18n } from '#lib/i18n.js';
+  import { redact } from '#lib/privacy/redact.js';
   import { joinErrorMessage } from '#lib/rooms/join-errors.js';
   import { roomSectionPath } from '#lib/rooms/permalink.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
@@ -269,7 +270,13 @@
         {@const action = lobbyAction(room.join_rule, invitedIds.has(room.room_id))}
         <li class="room">
           <span class="room-avatar">
-            <Avatar id={room.room_id} src={room.avatar_url} name={label(room)} openable={true} size="small" />
+            <Avatar
+              id={room.room_id}
+              src={room.avatar_url}
+              name={label(room)}
+              openable={true}
+              size="small"
+            />
           </span>
           <div class="room-text">
             <span class="room-name" class:forum={room.room_kind === 'forum'}>
@@ -288,7 +295,7 @@
               </span>
               {#if room.canonical_alias}
                 <span class="divider" aria-hidden="true">|</span><span class="alias">
-                  {room.canonical_alias}
+                  {redact(room.canonical_alias)}
                 </span>
               {/if}
             </span>
@@ -477,6 +484,6 @@
   }
 
   .room-avatar {
-	display: inline-flex;
+    display: inline-flex;
   }
 </style>

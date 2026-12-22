@@ -10,6 +10,7 @@
   import { joinRoom, knockRoom } from '#lib/core/api/rooms.js';
   import { i18n } from '#lib/i18n.js';
   import { isCoreError } from '#src/transport';
+  import { redact } from '#lib/privacy/redact.js';
   import { bannedMessage } from '#lib/rooms/join-errors.js';
   import { joinVia, roomSectionPath } from '#lib/rooms/permalink.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
@@ -249,7 +250,7 @@
             <div class="join-address-icon">
               <LinkSimpleIcon />
             </div>
-            <p class="join-address">{preview.canonical_alias}</p>
+            <p class="join-address">{redact(preview.canonical_alias)}</p>
           {/if}
           {#if invited}
             <div class="join-invite-icon">
@@ -664,7 +665,6 @@
   }
 
   .room-avatar {
-	    display: inline-flex;
+    display: inline-flex;
   }
-
 </style>

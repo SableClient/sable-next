@@ -27,6 +27,7 @@ vi.mock('#lib/core/context.js');
 import { goto } from '$app/navigation';
 import { core } from '#lib/core/__mocks__/context.js';
 
+import { setPreference } from '#lib/settings/preferences.svelte.js';
 import FindOrJoinDialog from './FindOrJoinDialog.svelte';
 import { findOrJoinState, openFindOrJoin } from '#lib/ui/find-or-join-state.svelte.js';
 
@@ -84,6 +85,20 @@ test('previews a pasted address and joins it', async () => {
     expect(goto).toHaveBeenCalledWith('/rooms/!room%3Aexample.org');
   });
   expect(findOrJoinState.open).toBe(false);
+});
+
+test('streamer mode hides the address of a previewed room', async () => {
+  setPreference('streamerMode', true);
+  try {
+    core.rpc.rooms.preview.mockResolvedValue(preview());
+
+    await openWith('#lounge:example.org');
+
+    expect(await screen.findByText('Lounge')).toBeInTheDocument();
+    expect(screen.queryByText('#lounge:example.org')).not.toBeInTheDocument();
+  } finally {
+    setPreference('streamerMode', false);
+  }
 });
 
 test('opens a room the account is already in without joining again', async () => {
