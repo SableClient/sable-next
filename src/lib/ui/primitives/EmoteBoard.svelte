@@ -1364,6 +1364,8 @@
   }
 
   .board :global(.resize-handle) {
+    --resize-reach: -1rem 0;
+
     border-radius: 10px;
   }
 

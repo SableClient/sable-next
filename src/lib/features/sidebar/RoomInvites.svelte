@@ -155,7 +155,8 @@
     align-items: center;
     border-radius: var(--radius);
     display: flex;
-    gap: var(--space-200);
+    flex-wrap: wrap;
+    gap: 0 var(--space-200);
     min-height: var(--control-height-medium);
     min-width: 0;
     padding: 0 var(--space-100) 0 var(--space-200);
@@ -170,7 +171,7 @@
     align-self: stretch;
     color: inherit;
     display: flex;
-    flex: 1;
+    flex: 1 1 5rem;
     gap: var(--space-200);
     min-width: 0;
     text-decoration: none;
@@ -180,6 +181,7 @@
     display: flex;
     flex: none;
     gap: var(--space-200);
+    margin-inline-start: auto;
   }
 
   .invite-actions :global(.icon-button:hover) {

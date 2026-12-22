@@ -272,6 +272,21 @@
 </PanelHeader>
 
 <style>
+  :global(.panel-header.room-header) {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  :global(.room-header > .main) {
+    flex-basis: 5rem;
+    min-height: calc(var(--header-height) - var(--border-width));
+    min-width: 0;
+  }
+
+  :global(.room-header > .suffix) {
+    margin-inline-start: auto;
+  }
+
   .room-identity {
     display: grid;
     flex: 1;

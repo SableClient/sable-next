@@ -264,9 +264,9 @@
       if (inertTimer !== undefined) settleInert();
     }}
   >
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <section
       class="drawer-panel navigation-panel"
+      role={panelsOpen && !appLayout.current ? 'main' : undefined}
       inert={!panelsOpen || appLayout.current}
       onclick={revealCurrentPage}
     >

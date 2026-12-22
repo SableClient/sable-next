@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 
+import en from '../../src/locales/en.json' with { type: 'json' };
 import { expect, test, SIGNED_OUT } from './fixtures/test';
 
 test.use({ storageState: SIGNED_OUT });
@@ -73,6 +74,72 @@ for (const { criterion, size, css } of layouts) {
     }
   });
 }
+
+test('room, space and invite names can be read with text at 200%', async ({ page }) => {
+  await page.goto(ROOM);
+  await expect(page.getByRole('article').last()).toBeVisible({ timeout: 20_000 });
+  await page.addStyleTag({ content: 'html { font-size: 200% !important }' });
+  const names = [
+    page.getByRole('main').getByRole('heading', { name: 'General' }),
+    page.getByRole('navigation').getByRole('heading', { name: 'Rooms outside spaces' }),
+    page.getByRole('navigation').getByText('Design crew', { exact: true }),
+  ];
+  for (const name of names) {
+    await expect
+      .poll(() =>
+        name.evaluate((element) => {
+          const text = document.createRange();
+          text.selectNodeContents(element);
+          const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+          return Math.min(element.clientWidth, text.getBoundingClientRect().width) / rem;
+        })
+      )
+      .toBeGreaterThan(3.5);
+  }
+});
+
+test('the room list is the main landmark on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 640 });
+  await page.goto('/rooms');
+  const main = page.locator('main, [role="main"]').and(page.locator(':not([inert], [inert] *)'));
+  await expect(main).toHaveCount(1);
+  await expect(main.getByRole('treeitem').first()).toBeVisible({ timeout: 20_000 });
+
+  await page.goto(ROOM);
+  await expect(main.getByRole('article').last()).toBeVisible({ timeout: 20_000 });
+  await expect(main).toHaveCount(1);
+});
+
+test('every resize handle can be grabbed across 24 pixels', async ({ page }) => {
+  await page.goto(ROOM);
+  await expect(page.getByRole('article').last()).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: en.composer.emotesAndStickers }).click();
+  const handles = [
+    en.nav.resizeRooms,
+    en.timeline.members,
+    en.composer.resizeBoard,
+    en.composer.resizeBoardHeight,
+  ];
+  for (const name of handles) {
+    const handle = page.getByRole('slider', { name, exact: true });
+    await expect(handle).toBeVisible();
+    await expect
+      .poll(
+        () =>
+          handle.evaluate((element) => {
+            const { left, top, width, height } = element.getBoundingClientRect();
+            const vertical = width > height;
+            return Array.from({ length: 80 }, (_, index) => index - 40).filter((offset) => {
+              const x = vertical ? left + width / 2 : left + offset + 0.5;
+              const y = vertical ? top + offset + 0.5 : top + height / 2;
+              return document.elementFromPoint(x, y) === element;
+            }).length;
+          }),
+        { message: name }
+      )
+      .toBeGreaterThanOrEqual(24);
+  }
+});
 
 for (const size of [
   { width: 1280, height: 720 },

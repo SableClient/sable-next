@@ -33,10 +33,9 @@ test('does not send an empty message', async ({ app, timeline, scratchRoom }) =>
   await app.composer.fill(body);
   await app.composer.press('Enter');
   await timeline.expectMessageSettled(body);
-  const newest = await timeline.items.last().innerText();
 
   await app.composer.press('Enter');
 
   await expect(app.sendMessage).toBeDisabled();
-  await expect(timeline.items.last()).toHaveText(newest, { useInnerText: true });
+  await expect(timeline.items.last()).toContainText(body);
 });

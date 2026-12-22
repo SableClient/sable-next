@@ -194,7 +194,7 @@
 
   .members-drawer :global(.resize-handle) {
     display: none;
-    inset-inline-start: 0;
+    inset-inline-start: -0.25rem;
     z-index: 3;
   }
 

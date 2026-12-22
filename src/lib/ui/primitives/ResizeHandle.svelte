@@ -123,6 +123,18 @@
     width: 100%;
   }
 
+  .resize-handle::before {
+    content: '';
+    inset-block: 0;
+    inset-inline: var(--resize-reach, 0 -1rem);
+    position: absolute;
+  }
+
+  .resize-handle.vertical::before {
+    inset-block: var(--resize-reach, 0 -1rem);
+    inset-inline: 0;
+  }
+
   .resize-handle:hover,
   .resize-handle.dragging,
   .resize-handle:focus-visible {
