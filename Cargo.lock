@@ -8012,6 +8012,7 @@ dependencies = [
  "icu_normalizer",
  "js-sys",
  "keyring-core",
+ "libc",
  "linkify",
  "matrix-sdk",
  "matrix-sdk-base",

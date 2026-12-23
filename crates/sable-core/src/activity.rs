@@ -21,6 +21,8 @@ const STORE_PAUSE_TIMEOUT: Duration = Duration::from_secs(5);
 /// How much longer a slow close may run while iOS still gives the app background time.
 #[cfg(not(target_family = "wasm"))]
 const STORE_PAUSE_EXTENSION: Duration = Duration::from_secs(20);
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+const DATABASE_RELEASE_TIMEOUT: Duration = Duration::from_secs(5);
 #[cfg(not(target_family = "wasm"))]
 const REOPEN_RETRY: Duration = Duration::from_millis(250);
 #[cfg(not(target_family = "wasm"))]
@@ -358,6 +360,31 @@ impl Core {
             .iter()
             .map(|client| self.finish_store_pause(client.pause()));
         futures_util::future::join_all(pauses).await;
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
+        self.wait_for_released_databases().await;
+    }
+
+    /// The SDK closes its connections on threads it does not wait for, and iOS kills the app if
+    /// it is suspended before they finish.
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    async fn wait_for_released_databases(&self) {
+        let released = async {
+            while crate::open_databases::any() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        tokio::select! {
+            biased;
+            released = tokio::time::timeout(DATABASE_RELEASE_TIMEOUT, released) => {
+                if released.is_err() {
+                    tracing::warn!(
+                        reported = true,
+                        "a database was still open after the stores closed"
+                    );
+                }
+            }
+            () = self.wait_until_active() => {}
+        }
     }
 
     /// The SDK closes its stores one after another, so dropping `pause` leaves the later ones open.

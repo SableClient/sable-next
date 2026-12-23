@@ -103,6 +103,7 @@ rusqlite = { version = "0.43.0", default-features = false, features = [
   "fallible_uint",
 ] }
 keyring-core = "1.0.1"
+libc = "0.2.191"
 apple-native-keyring-store = { version = "1.0.2", features = ["keychain", "protected"] }
 
 [target.'cfg(all(not(target_family = "wasm"), not(any(target_os = "macos", target_os = "ios"))))'.dependencies]

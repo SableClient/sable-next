@@ -172,6 +172,8 @@ async fn an_expired_background_closes_the_stores_under_a_running_sync() {
         .await
         .expect("the stores close without waiting for the sync to stop");
     assert!(!core.activity.stores_open());
+    #[cfg(target_os = "macos")]
+    assert!(!crate::open_databases::any());
 
     settled(core.update_app_active(true)).await;
     assert!(core.activity.stores_open());

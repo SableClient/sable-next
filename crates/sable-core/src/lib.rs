@@ -49,6 +49,8 @@ pub mod network_proxy;
 pub mod nicknames;
 pub mod notifications;
 mod oauth_metadata;
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+mod open_databases;
 mod outgoing;
 mod pack_edits;
 mod password_reset;
