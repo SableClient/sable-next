@@ -984,6 +984,7 @@ unsafe extern "C" {
     static UIApplicationDidEnterBackgroundNotification: &'static NSString;
     static UIApplicationWillEnterForegroundNotification: &'static NSString;
     static UIApplicationDidBecomeActiveNotification: &'static NSString;
+    static UIApplicationWillTerminateNotification: &'static NSString;
     static UIKeyboardDidHideNotification: &'static NSString;
 }
 
@@ -1032,6 +1033,13 @@ pub(crate) fn observe_lifecycle(handler: impl Fn(Lifecycle) + 'static) {
         let handler = handler.clone();
         observe_notification(name, move || (*handler)(change));
     }
+}
+
+/// On a Mac, `AppKit` lays the window out again after termination, which makes tao panic.
+/// Register from the exit event so that Sentry's observer records the clean exit first.
+pub(crate) fn observe_termination(handler: impl Fn() + 'static) {
+    // SAFETY: UIKit notification names are immutable constants initialized when the framework loads
+    observe_notification(unsafe { UIApplicationWillTerminateNotification }, handler);
 }
 
 fn observe_notification(name: &NSString, handler: impl Fn() + 'static) {

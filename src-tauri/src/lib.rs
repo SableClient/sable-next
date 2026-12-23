@@ -1050,13 +1050,15 @@ pub fn run() {
             hang_up_before_exit(app);
             #[cfg(target_os = "android")]
             exit_without_destructors();
+            #[cfg(target_os = "ios")]
+            ios::observe_termination(|| exit_without_destructors());
         }
     });
 }
 
 /// tao's `exit()` would run C++ static destructors under live binder and
 /// webview threads, aborting on a destroyed mutex.
-#[cfg(target_os = "android")]
+#[cfg(mobile)]
 #[expect(unsafe_code, reason = "libc::_exit has no safe wrapper")]
 fn exit_without_destructors() -> ! {
     // SAFETY: `_exit` takes no pointers and never returns.
