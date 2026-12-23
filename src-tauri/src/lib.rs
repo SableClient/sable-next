@@ -818,6 +818,12 @@ fn install_logging() {
     let console = tracing_subscriber::fmt::layer();
     let subscriber = tracing_subscriber::registry()
         .with(sable_core::binding::ErrorLayer::default().with_filter(filter()))
+        .with(sable_core::binding::StoreCloseLayer.with_filter(
+            tracing_subscriber::filter::Targets::new().with_target(
+                sable_core::binding::StoreCloseLayer::TARGET,
+                tracing::Level::INFO,
+            ),
+        ))
         .with(console.with_filter(filter()))
         .with(
             tracing_subscriber::fmt::layer()

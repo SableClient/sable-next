@@ -18,6 +18,9 @@ const PRESENCE_TIMEOUT: Duration = Duration::from_secs(5);
 const INBOX_FLUSH_TIMEOUT: Duration = Duration::from_secs(1);
 #[cfg(not(target_family = "wasm"))]
 const STORE_PAUSE_TIMEOUT: Duration = Duration::from_secs(5);
+/// How much longer a slow close may run while iOS still gives the app background time.
+#[cfg(not(target_family = "wasm"))]
+const STORE_PAUSE_EXTENSION: Duration = Duration::from_secs(20);
 #[cfg(not(target_family = "wasm"))]
 const REOPEN_RETRY: Duration = Duration::from_millis(250);
 #[cfg(not(target_family = "wasm"))]
@@ -351,22 +354,48 @@ impl Core {
         if let Some(search) = self.current_search_store().await {
             search.close().await;
         }
-        let pauses = clients.iter().map(|client| async move {
-            match matrix_sdk::timeout::timeout(client.pause(), STORE_PAUSE_TIMEOUT).await {
-                Ok(Ok(())) => {}
-                Ok(Err(error)) => tracing::warn!(
-                    reported = true,
-                    "closing the stores before suspension failed: {error}"
-                ),
-                Err(_) => {
-                    tracing::warn!(
-                        reported = true,
-                        "closing the stores before suspension timed out"
-                    );
-                }
-            }
-        });
+        let pauses = clients
+            .iter()
+            .map(|client| self.finish_store_pause(client.pause()));
         futures_util::future::join_all(pauses).await;
+    }
+
+    /// The SDK closes its stores one after another, so dropping `pause` leaves the later ones open.
+    #[cfg(not(target_family = "wasm"))]
+    async fn finish_store_pause<E: std::fmt::Display>(
+        &self,
+        pause: impl Future<Output = Result<(), E>>,
+    ) {
+        let (step, pause) = crate::store_close::track(pause);
+        let mut pause = std::pin::pin!(pause);
+        let mut paused = matrix_sdk::timeout::timeout(pause.as_mut(), STORE_PAUSE_TIMEOUT)
+            .await
+            .ok();
+        if paused.is_none() {
+            tracing::warn!(
+                reported = true,
+                step = step.current(),
+                "closing the stores before suspension timed out"
+            );
+            paused = tokio::select! {
+                biased;
+                paused = matrix_sdk::timeout::timeout(pause, STORE_PAUSE_EXTENSION) => paused.ok(),
+                () = self.wait_until_active() => return,
+                () = self.activity.wait_for_background_expiry() => None,
+            };
+        }
+        match paused {
+            Some(Ok(())) => {}
+            Some(Err(error)) => tracing::warn!(
+                reported = true,
+                "closing the stores before suspension failed: {error}"
+            ),
+            None => tracing::warn!(
+                reported = true,
+                step = step.current(),
+                "the stores were still open when the background time ran out"
+            ),
+        }
     }
 
     /// Whether every store reopened. A client whose reopen failed stays paused, so the stores
@@ -560,9 +589,10 @@ impl Core {
             );
         } else {
             // Background push fetches must not report the user online.
-            signed_in
-                .set_sync_presence(ruma::presence::PresenceState::Offline)
-                .await;
+            tokio::select! {
+                () = signed_in.set_sync_presence(ruma::presence::PresenceState::Offline) => {}
+                () = self.activity.wait_for_background_expiry() => {}
+            }
             tokio::select! {
                 _ = crate::sync_support::stop(&sync_service) => {}
                 () = self.activity.wait_for_background_expiry() => {}
@@ -652,5 +682,36 @@ mod tests {
             .expect("resuming sync ends the wait")
             .unwrap();
         assert!(!core.is_app_active());
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    async fn slow_close(core: &crate::Core, takes: Duration) -> bool {
+        let mut closed = false;
+        core.finish_store_pause(async {
+            tokio::time::sleep(takes).await;
+            closed = true;
+            Ok::<_, std::convert::Infallible>(())
+        })
+        .await;
+        closed
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[tokio::test(start_paused = true)]
+    async fn a_slow_store_close_finishes_unless_the_app_returns_or_its_time_runs_out() {
+        let (core, _events) = crate::Core::new(
+            "test",
+            Box::new(crate::store::MemorySessionStore::default()),
+        );
+        let slow = super::STORE_PAUSE_TIMEOUT + Duration::from_secs(3);
+        core.set_app_active(false);
+        assert!(slow_close(&core, slow).await);
+        assert!(!slow_close(&core, Duration::from_secs(3600)).await);
+
+        core.expire_background();
+        assert!(!slow_close(&core, slow).await);
+
+        core.set_app_active(true);
+        assert!(!slow_close(&core, slow).await);
     }
 }

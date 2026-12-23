@@ -2,6 +2,8 @@
 
 use crate::protocol::{CoreEvent, RpcError};
 
+#[cfg(not(target_family = "wasm"))]
+pub use crate::store_close::StoreCloseLayer;
 pub use tracing_error::ErrorLayer;
 
 /// Most events a single crossing into JS carries.

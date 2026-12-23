@@ -95,6 +95,8 @@ mod space_parents;
 pub mod spaces;
 mod sticker_history;
 pub mod store;
+#[cfg(not(target_family = "wasm"))]
+mod store_close;
 mod store_disposal;
 #[cfg(not(target_family = "wasm"))]
 mod store_encryption;
