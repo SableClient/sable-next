@@ -167,6 +167,10 @@ export function draftsFromText(command: BotCommand, args: string): ArgumentDraft
   return JSON.parse(wasm.draftsFromText(JSON.stringify(command), args)) as ArgumentDrafts;
 }
 
+export function typedDrafts(command: BotCommand, args: string): ArgumentDrafts {
+  return JSON.parse(wasm.typedDrafts(JSON.stringify(command), args)) as ArgumentDrafts;
+}
+
 export function buildInvocation(
   command: BotCommand,
   drafts: ArgumentDrafts,

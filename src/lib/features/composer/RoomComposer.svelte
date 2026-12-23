@@ -135,6 +135,7 @@
     draftsFromText,
     matchBotCommand,
     prefillDrafts,
+    typedDrafts,
     type ArgumentDrafts,
     type BotCommand,
     type BotCommandInvocation,
@@ -850,22 +851,15 @@
     const restore = () => restoreUnsent(targetKey, accountId, doc, []);
     editor.clear();
     expanded = false;
-    const built =
-      matched.command.parameters.length === 0 && matched.args !== ''
-        ? {
-            kind: 'built' as const,
-            body: `${typed.prefix}${matched.command.command}${matched.raw_args}`,
-            invocation: { command: matched.command.command, arguments: {} },
-          }
-        : buildInvocation(
-            matched.command,
-            draftsFromText(matched.command, matched.args),
-            typed.prefix,
-            matrixLinkHost()
-          );
+    const built = buildInvocation(
+      matched.command,
+      typedDrafts(matched.command, matched.args),
+      typed.prefix,
+      matrixLinkHost()
+    );
     if (built.kind !== 'built') {
       openBotCommand(matched.command, matched.args, typed.prefix);
-    } else if (!(await sendBotCommand(matched.command, built.body, built.invocation))) {
+    } else if (!(await sendBotCommand(matched.command, text, built.invocation))) {
       restore();
     }
     return true;

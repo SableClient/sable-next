@@ -160,6 +160,14 @@ pub fn drafts_from_text(command: &str, args: &str) -> Result<String, JsError> {
     ))
 }
 
+#[wasm_bindgen(js_name = typedDrafts)]
+pub fn typed_drafts(command: &str, args: &str) -> Result<String, JsError> {
+    json(&bot_commands::typed_drafts(
+        &decode::<BotCommand>(command)?,
+        args,
+    ))
+}
+
 #[wasm_bindgen(js_name = buildInvocation)]
 pub fn build_invocation(
     command: &str,

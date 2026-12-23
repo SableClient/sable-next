@@ -27,6 +27,7 @@ export {
   literalLabel,
   matchBotCommand,
   parseBotCommand,
+  typedDrafts,
   type ArgumentDrafts,
 } from '#lib/model/model.js';
 

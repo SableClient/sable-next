@@ -97,7 +97,6 @@ export type BotCommandInvocation = {
 export type BotCommandMatch = {
 	command: BotCommand,
 	args: string,
-	raw_args: string,
 };
 
 export type BotCommandParameter = {

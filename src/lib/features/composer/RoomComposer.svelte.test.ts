@@ -125,6 +125,25 @@ const botCommands: BotCommand[] = [
     sender_avatar: null,
     content: { command: 'register' },
   },
+  {
+    sender: '@bot:example.org',
+    sender_name: 'Bot',
+    sender_avatar: null,
+    content: {
+      command: 'screenshot',
+      aliases: ['shot'],
+      parameters: [
+        { key: 'url', schema: { schema_type: 'primitive', type: 'string' } },
+        ...['timeout', 'width'].map((key) => ({
+          key,
+          schema: { schema_type: 'primitive', type: 'integer' },
+          optional: true,
+          'fi.mau.default_value': 800,
+          'moe.sable.flag': `--${key}`,
+        })),
+      ],
+    },
+  },
 ]
   .map((view) => parseBotCommand(view))
   .filter((command): command is BotCommand => command !== null);
@@ -2445,6 +2464,25 @@ test('a complete bot command typed in the composer is sent as a structured comma
   });
   expect(onSend).not.toHaveBeenCalled();
   expect(editorText()).toBe('');
+});
+
+test.each([
+  { line: '/screenshot example.org', args: { url: 'example.org' } },
+  { line: '/shot  example.org --width 640', args: { url: 'example.org', width: 640 } },
+])('a typed bot command is sent exactly as typed: $line', async ({ line, args }) => {
+  const onSendBotCommand = vi.fn(async () => {});
+  draftText(line);
+  setup({ roomId: '!room:example.org', onSendBotCommand });
+  await flushed();
+
+  submit();
+
+  await vi.waitFor(() => {
+    expect(onSendBotCommand).toHaveBeenCalledWith('!room:example.org', '@bot:example.org', line, {
+      command: 'screenshot',
+      arguments: args,
+    });
+  });
 });
 
 test('choosing a bot command suggestion opens its argument form', async () => {

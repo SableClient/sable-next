@@ -6,6 +6,7 @@ import {
   matchBotCommand,
   parseBotCommand,
   prefillDrafts,
+  typedDrafts,
   type BotCommand,
 } from './bot-commands';
 
@@ -109,15 +110,12 @@ describe('matchBotCommand', () => {
     expect(matchBotCommand('rooms add #a:b', commands)?.args).toBe('#a:b');
   });
 
-  test('preserves whitespace after a command for pass-through commands', () => {
+  test('matches a name followed by a line break', () => {
     expect(
       matchBotCommand('appservices register\n\nid: meowlnir', [
         command({ command: 'appservices register' }),
       ])
-    ).toMatchObject({
-      args: 'id: meowlnir',
-      raw_args: '\n\nid: meowlnir',
-    });
+    ).toMatchObject({ args: 'id: meowlnir' });
   });
 });
 
@@ -287,6 +285,7 @@ describe('draftsFromText', () => {
       ],
     });
     expect(draftsFromText(limit, '')).toEqual({ count: '10' });
+    expect(typedDrafts(limit, '')).toEqual({});
   });
 });
 

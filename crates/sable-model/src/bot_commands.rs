@@ -216,7 +216,6 @@ pub type ArgumentDrafts = BTreeMap<String, ArgumentDraft>;
 pub struct BotCommandMatch {
     pub command: BotCommand,
     pub args: String,
-    pub raw_args: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -558,11 +557,10 @@ pub fn match_bot_command(line: &str, commands: &[BotCommand]) -> Option<BotComma
             best = Some((command, length, rest));
         }
     }
-    let (command, _, raw_args) = best?;
+    let (command, _, args) = best?;
     Some(BotCommandMatch {
         command: command.clone(),
-        args: trim(raw_args).to_owned(),
-        raw_args: raw_args.to_owned(),
+        args: trim(args).to_owned(),
     })
 }
 
@@ -808,11 +806,18 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// Fills the form from typed text: positional words in order, `--name` and
-/// `--name=value` for any parameter, and the tail parameter takes the rest.
 #[must_use]
 pub fn drafts_from_text(command: &BotCommand, args: &str) -> ArgumentDrafts {
     let mut drafts = empty_drafts(command);
+    drafts.extend(typed_drafts(command, args));
+    drafts
+}
+
+/// Positional words in order, `--name` and `--name=value` for any parameter,
+/// and the tail parameter takes the rest.
+#[must_use]
+pub fn typed_drafts(command: &BotCommand, args: &str) -> ArgumentDrafts {
+    let mut drafts = ArgumentDrafts::new();
     let mut reader = Reader { rest: trim(args) };
     let mut named: Vec<&str> = Vec::new();
     let by_name = |name: &str| {
@@ -1050,7 +1055,7 @@ mod tests {
     use super::{
         ArgumentDraft, ArgumentError, ArgumentValue, BotCommandDescription, InvocationResult,
         LiteralValue, RoomReference, RoomReferenceKind, build_invocation, drafts_from_text,
-        is_server_name, match_bot_command, parse_bot_command, parse_descriptions,
+        is_server_name, match_bot_command, parse_bot_command, parse_descriptions, typed_drafts,
     };
 
     fn ban() -> super::BotCommand {
@@ -1156,6 +1161,42 @@ mod tests {
             })
         );
         assert_eq!(body, "/ban !room:example.org 60 @a:x");
+    }
+
+    #[test]
+    fn typed_text_never_takes_the_defaults_of_the_bot() {
+        let command = parse_bot_command(
+            "@bot:example.org",
+            None,
+            None,
+            &json!({
+                "command": "shot",
+                "parameters": [
+                    { "key": "url", "schema": { "schema_type": "primitive", "type": "string" } },
+                    { "key": "full", "schema": { "schema_type": "primitive", "type": "boolean" }, "fi.mau.default_value": true },
+                    { "key": "width", "schema": { "schema_type": "primitive", "type": "integer" }, "optional": true, "fi.mau.default_value": 800 },
+                ],
+            }),
+        )
+        .expect("fixture parses");
+        let sent =
+            |args: &str| build_invocation(&command, &typed_drafts(&command, args), "/", None);
+
+        let InvocationResult::Built { invocation, .. } = sent("example.org no") else {
+            panic!("expected a built invocation");
+        };
+        assert_eq!(
+            serde_json::Value::Object(invocation.arguments),
+            json!({ "url": "example.org", "full": false })
+        );
+        let InvocationResult::Invalid { errors } = sent("example.org") else {
+            panic!("expected errors");
+        };
+        assert_eq!(errors.get("full"), Some(&ArgumentError::Required));
+        assert_eq!(
+            drafts_from_text(&command, "example.org").get("full"),
+            Some(&ArgumentDraft::Flag(true))
+        );
     }
 
     #[test]
