@@ -284,6 +284,9 @@
               {#if room.room_kind === 'forum'}<span class="badge">
                   {i18n.t('forum.experimentalLabel')}
                 </span>{/if}
+              {#if room.room_kind === 'calendar'}<span class="badge">
+                  {i18n.t('calendar.label')}
+                </span>{/if}
               {#if room.room_kind === 'space'}<span class="badge">{i18n.t('nav.space')}</span>{/if}
               {#if room.room_kind === 'voice'}<span class="badge">
                   {i18n.t('common.voiceRoom')}

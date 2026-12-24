@@ -212,7 +212,19 @@
               <Avatar id={preview.room_id} src={preview.avatar_url} openable={true} {name} />
             </span>
             <div class="identity">
-              <span class="name">{name}</span>
+              <span class="room-name">
+                <span class="room-label" class:forum={preview.room_kind === 'forum'}>{name}</span>
+                {#if preview.room_kind === 'forum'}<span class="badge">
+                    {i18n.t('forum.experimentalLabel')}
+                  </span>{/if}
+                {#if preview.room_kind === 'calendar'}<span class="badge">
+                    {i18n.t('calendar.label')}
+                  </span>{/if}
+                {#if preview.room_kind === 'space'}<span class="badge">{i18n.t('nav.space')}</span>{/if}
+                {#if preview.room_kind === 'voice'}<span class="badge">
+                    {i18n.t('common.voiceRoom')}
+                  </span>{/if}
+              </span>
               {#if preview.canonical_alias}<span class="detail">
                   {redact(preview.canonical_alias)}
                 </span>{/if}
@@ -376,4 +388,34 @@
   .room-avatar {
     display: inline-flex;
   }
+
+  .room-name {
+    align-items: center;
+    display: flex;
+    gap: var(--space-200);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .room-name.forum {
+    flex-wrap: wrap;
+    row-gap: var(--space-050);
+  }
+
+  .room-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .badge {
+    background: var(--surface-var-container);
+    border-radius: var(--radius-pill);
+    color: var(--surface-var-on-container);
+    flex: none;
+    font-size: var(--font-size-small);
+    font-weight: var(--font-weight-medium);
+    padding: 0 var(--space-150);
+  }
+
 </style>
