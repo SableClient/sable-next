@@ -14,6 +14,9 @@
   lockFileMaintenance: {
     enabled: true,
   },
+  nix: {
+    enabled: true,
+  },
   customManagers: [
     {
       customType: 'regex',

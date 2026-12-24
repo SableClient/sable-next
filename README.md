@@ -234,6 +234,19 @@ can leave the dev server running.
 
 Run `mise tasks` for the full list.
 
+### With Nix
+
+`nix develop` opens a shell with every tool above, so skip `mise install`. mise
+still runs the tasks:
+
+```bash
+nix develop
+mise run setup
+mise run dev
+```
+
+The shell does not cover the Android and iOS builds or the Playwright browsers.
+
 ## Building without mise
 
 Put Node, pnpm, Rust (with the `wasm32-unknown-unknown` target),
