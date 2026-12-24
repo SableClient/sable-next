@@ -217,7 +217,7 @@ Clone the repository
 `git clone https://git.sable.moe/SableClient/sable-next.git`
 
 [mise](https://mise.jdx.dev) manages Node, pnpm, and Rust. The WASM build also
-needs `clang` and `llvm-ar` on your `PATH`. After [installing mise](https://mise.jdx.dev/installing-mise.html), run:
+needs `clang` and `llvm-ar` on your `PATH`, plus `build-base` on Alpine. After [installing mise](https://mise.jdx.dev/installing-mise.html), run:
 
 ```bash
 mise install
