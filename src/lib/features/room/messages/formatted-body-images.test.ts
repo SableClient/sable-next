@@ -2,13 +2,14 @@ import { Window } from 'happy-dom';
 import { expect, test, vi } from 'vitest';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
-import { holdMediaUrl, loadMediaUrl } from '#lib/ui/media-url.js';
+import { holdMediaUrl, isOversizedSvg, loadMediaUrl } from '#lib/ui/media-url.js';
 
 import { FormattedBodyImages } from './formatted-body-images';
 
 vi.mock('#lib/ui/media-url.js', () => ({
   cachedMediaUrl: () => 'blob:fixture',
   holdMediaUrl: vi.fn(() => () => {}),
+  isOversizedSvg: vi.fn(() => false),
   loadMediaUrl: vi.fn(),
   retryMediaUrl: vi.fn(),
 }));
@@ -81,4 +82,17 @@ test.each(['', 'legacy-value'])('recognizes an emote marker with value %s', (val
   node.innerHTML = resolver.defer(`<img data-mx-emoticon="${value}" src="mxc://example.org/wave">`);
   resolver.attach(node as unknown as HTMLElement, false);
   expect(paint).toHaveBeenCalledWith(node.querySelector('img'), 'blob:fixture');
+});
+
+test('shows the label of an oversized SVG instead of painting it', () => {
+  vi.mocked(isOversizedSvg).mockReturnValueOnce(true);
+  const window = new Window();
+  const node = window.document.createElement('div');
+  const paint = vi.fn();
+  const resolver = new FormattedBodyImages({} as CoreClient, () => 'wave', paint);
+  node.innerHTML = resolver.defer('<img data-mx-emoticon src="mxc://example.org/huge" alt="wave">');
+  resolver.attach(node as unknown as HTMLElement, false);
+  expect(paint).not.toHaveBeenCalled();
+  expect(node.querySelector('img')).toBeNull();
+  expect(node.textContent).toBe('wave');
 });

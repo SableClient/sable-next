@@ -1,5 +1,11 @@
 import type { CoreClient } from '#lib/core/client.svelte.js';
-import { cachedMediaUrl, holdMediaUrl, loadMediaUrl, retryMediaUrl } from '#lib/ui/media-url.js';
+import {
+  cachedMediaUrl,
+  holdMediaUrl,
+  isOversizedSvg,
+  loadMediaUrl,
+  retryMediaUrl,
+} from '#lib/ui/media-url.js';
 
 const RETRIES = 2;
 
@@ -63,12 +69,20 @@ export class FormattedBodyImages {
       releases.push(holdMediaUrl(this.core, source, width, height));
       const cached = cachedMediaUrl(this.core, source, width, height);
       if (cached !== undefined) {
-        this.paint(image, cached);
+        this.#show(image, cached, source, width, height);
         continue;
       }
       this.#load(image, source, emoticon, width, height, 0);
     }
     return releases;
+  }
+
+  #show(image: HTMLImageElement, url: string, source: string, width: number, height: number): void {
+    if (isOversizedSvg(this.core, source, width, height)) {
+      image.replaceWith(this.fallbackLabel(image, this.#isEmoticon(image)));
+      return;
+    }
+    this.paint(image, url);
   }
 
   #load(
@@ -81,7 +95,7 @@ export class FormattedBodyImages {
   ): void {
     void (retry === 0 ? loadMediaUrl : retryMediaUrl)(this.core, source, width, height)
       .then((url) => {
-        if (image.isConnected) this.paint(image, url);
+        if (image.isConnected) this.#show(image, url, source, width, height);
       })
       .catch((error: unknown) => {
         if (!image.isConnected) return;

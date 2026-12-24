@@ -23,6 +23,8 @@ const holds = new Map<string, number>();
 const displaced = new Map<string, string[]>();
 const MAX_OBJECT_URLS = 512;
 const MAX_OBJECT_URL_BYTES = 32 * 1024 * 1024;
+/* Firefox parses SVG on the main thread, in quadratic time for embedded images. */
+const MAX_INLINE_SVG_BYTES = 1024 * 1024;
 const MAX_MEDIA_METADATA = 512;
 const MEDIA_FAILURE_MEMORY_MS = 30 * 60_000;
 /* Failures expire at `until`; `Unavailable` covers a blip as well as a 404. */
@@ -220,6 +222,20 @@ export function cachedMediaType(
   height: number
 ): string | undefined {
   return objectUrls.get(cacheKey(core.session?.account_id, source, width, height))?.type;
+}
+
+export function isOversizedSvg(
+  core: Pick<CoreClient, 'session'>,
+  source: string,
+  width: number,
+  height: number
+): boolean {
+  const cached = objectUrls.get(cacheKey(core.session?.account_id, source, width, height));
+  return (
+    cached !== undefined &&
+    cached.type.startsWith('image/svg+xml') &&
+    cached.bytes > MAX_INLINE_SVG_BYTES
+  );
 }
 
 export function discardMediaUrl(

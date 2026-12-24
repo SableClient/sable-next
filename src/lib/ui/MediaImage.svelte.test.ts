@@ -507,6 +507,49 @@ test('loads SVG images from the original rather than a thumbnail', async () => {
   expect(core.fetchMedia).toHaveBeenCalledWith('mxc://example.org/vector', 0, 0);
 });
 
+const vectorOf = (bytes: number) =>
+  new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg">'.padEnd(bytes));
+
+test('an oversized SVG waits for a click before it is rendered', async () => {
+  core.fetchMedia.mockResolvedValue(vectorOf(1024 * 1024 + 1));
+  render(MediaImage, {
+    props: {
+      source: 'mxc://example.org/oversized-vector',
+      alt: 'Huge',
+      width: 800,
+      height: 600,
+      mime: 'image/svg+xml',
+      retryable: true,
+    },
+  });
+  await settle();
+  expect(shownImage()).toBeNull();
+
+  await user.click(screen.getByRole('button', { name: 'Load media' }));
+  expect(shownImage()).not.toBeNull();
+  expect(core.fetchMedia).toHaveBeenCalledOnce();
+});
+
+test('an oversized SVG avatar without a declared type reports a failure', async () => {
+  const onfailed = vi.fn();
+  const source = 'mxc://example.org/oversized-avatar';
+  core.fetchMedia.mockResolvedValue(vectorOf(1024 * 1024 + 1));
+  render(MediaImage, { props: { source, alt: '', width: 96, height: 96, onfailed } });
+  await settle();
+
+  expect(shownImage()).toBeNull();
+  expect(onfailed).toHaveBeenCalledWith(source);
+});
+
+test('an SVG at the size limit renders straight away', async () => {
+  core.fetchMedia.mockResolvedValue(vectorOf(1024 * 1024));
+  render(MediaImage, {
+    props: { source: 'mxc://example.org/limit-vector', alt: '', width: 96, height: 96 },
+  });
+  await settle();
+  expect(shownImage()).not.toBeNull();
+});
+
 test('masks a vector avatar with its own bytes when tinting is on', async () => {
   preferences.tintRoomIcons = true;
   core.fetchMedia.mockResolvedValue(
