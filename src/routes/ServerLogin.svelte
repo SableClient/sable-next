@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { stringToBase64 } from 'uint8array-extras';
   import { onMount } from 'svelte';
   import { i18n } from '#lib/i18n.js';
   import AuthPage from '#lib/features/auth/shared/AuthPage.svelte';
@@ -46,7 +47,7 @@
       const response = await fetch(endpoint, {
         method: 'POST',
         credentials: 'include',
-        headers: { Authorization: `Basic ${btoa(`${username}:${password}`)}` },
+        headers: { Authorization: `Basic ${stringToBase64(`${username}:${password}`)}` },
       });
       if (!response.ok) {
         error =
