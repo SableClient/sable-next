@@ -185,11 +185,11 @@ export class AuthFlowController {
     this.registrationValidationKey = '';
   }
 
-  shouldValidateRegistration(displayedStage: number, completedInitialCheck: boolean): boolean {
+  shouldValidateRegistration(displayedStage: number, initialized: boolean): boolean {
     const candidate = this.homeserver.trim();
     if (
       displayedStage !== 1 ||
-      !completedInitialCheck ||
+      !initialized ||
       this.isEditingHomeserver ||
       this.isCheckingHomeserver ||
       !candidate

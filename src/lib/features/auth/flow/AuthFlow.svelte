@@ -83,9 +83,8 @@
     homeserverFromAuthUrl(page.url, page.route.id) ?? homeservers.default,
     registrationTokenFromAuthUrl(page.url)
   );
-  let hasCompletedInitialHomeserverCheck = $state(false);
   let hasLoggedInBefore = $state(false);
-  let initialized = false;
+  let initialized = $state(false);
   let pendingStage = $state<number | null>(null);
   let enteringStage = $state<number | null>(null);
   let retiringAfter = $state<number | null>(null);
@@ -249,7 +248,7 @@
   });
 
   $effect(() => {
-    if (flow.shouldValidateRegistration(displayedStage, hasCompletedInitialHomeserverCheck)) {
+    if (flow.shouldValidateRegistration(displayedStage, initialized)) {
       void flow.validateRegistrationHomeserver();
     }
   });
@@ -287,11 +286,7 @@
     initialized = true;
     const reauth = reauthAccount();
     if (reauth) flow.homeserver = reauth.homeserver;
-    void untrack(() =>
-      flow.validateInitialHomeserver(displayedStage).finally(() => {
-        hasCompletedInitialHomeserverCheck = true;
-      })
-    );
+    void untrack(() => flow.validateInitialHomeserver(displayedStage));
   });
 
   $effect(() => {
@@ -473,7 +468,7 @@
       : undefined}
   status={core.status === 'starting' ||
   core.status === 'idle' ||
-  (core.status === 'signed-out' && !hasCompletedInitialHomeserverCheck)
+  (core.status === 'signed-out' && !initialized)
     ? i18n.t('common.startingSable')
     : undefined}
 >
