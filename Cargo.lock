@@ -8066,6 +8066,7 @@ dependencies = [
  "web-sys",
  "web-time",
  "webpki-roots 1.0.12",
+ "wildmatch",
  "windows-native-keyring-store",
  "windows-sys 0.101.0",
  "wiremock",

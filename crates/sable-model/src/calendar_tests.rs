@@ -11,6 +11,8 @@ fn durations_round_trip() {
     assert_eq!(parse_duration("PT2H30M"), 150 * MINUTE_MS);
     assert_eq!(parse_duration("P1W"), 7 * MS_PER_DAY);
     assert_eq!(parse_duration("P1H"), 0);
+    assert_eq!(parse_duration("P1M"), 0);
+    assert_eq!(parse_duration("-P1D"), 0);
     assert_eq!(format_duration(150 * MINUTE_MS), "PT2H30M");
     assert_eq!(format_duration(MS_PER_DAY), "P1D");
     assert_eq!(format_duration(-5), "PT0S");
