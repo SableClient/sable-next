@@ -220,7 +220,9 @@
                 {#if preview.room_kind === 'calendar'}<span class="badge">
                     {i18n.t('calendar.label')}
                   </span>{/if}
-                {#if preview.room_kind === 'space'}<span class="badge">{i18n.t('nav.space')}</span>{/if}
+                {#if preview.room_kind === 'space'}<span class="badge">
+                    {i18n.t('nav.space')}
+                  </span>{/if}
                 {#if preview.room_kind === 'voice'}<span class="badge">
                     {i18n.t('common.voiceRoom')}
                   </span>{/if}
@@ -417,5 +419,4 @@
     font-weight: var(--font-weight-medium);
     padding: 0 var(--space-150);
   }
-
 </style>

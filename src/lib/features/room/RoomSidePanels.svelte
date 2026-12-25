@@ -12,6 +12,7 @@
   import type { RoomPanels } from './room-panels.svelte.js';
   import type { RoomSession } from './room-session.svelte.js';
   import { scopedSearchQuery } from './room-navigation.js';
+  import RoomPinMenu from './RoomPinMenu.svelte';
 
   interface Props {
     panels: RoomPanels;
@@ -87,6 +88,16 @@
     {onJump}
     {onMatrixLink}
     onClose={() => (panels.attachmentsOpen = false)}
+  />
+{/if}
+{#if panels.pinsOpen}
+  <RoomPinMenu
+    {roomId}
+    members={memberLoader.members}
+    canPin={roomSession.permissions?.can_pin ?? false}
+    {onJump}
+    modal={!desktop}
+    onClose={() => (panels.pinsOpen = false)}
   />
 {/if}
 

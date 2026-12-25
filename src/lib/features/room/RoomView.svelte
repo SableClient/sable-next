@@ -75,7 +75,6 @@
   import { canSendState } from './settings/permission-groups';
   import { WATCHED_LISTS_EVENT } from '#lib/rooms/meowlnir-config.js';
   import { discoverMeowlnirRooms, noteRoomOpened } from '#lib/rooms/meowlnir-registry.svelte.js';
-  import RoomPinMenu from './RoomPinMenu.svelte';
   import RoomPredecessorNotice from './RoomPredecessorNotice.svelte';
   import RoomRulesDialog from './RoomRulesDialog.svelte';
   import { RoomRules, provideRoomRulesOpener } from './room-rules.svelte.js';
@@ -546,7 +545,6 @@
       !resolvedRoom.is_direct &&
       (ancestorSpaceKey.length > 0 || cosmeticsSpaceId !== null)
   );
-  let pinsOpen = $state(false);
   let desktop = $derived(sidePanels.current);
   let threadInPanel = $derived(desktop && preferences.threadPresentation === 'panel');
   let voiceView = $derived(isVoiceRoom && (!voiceChat.open || desktop));
@@ -1018,6 +1016,8 @@
       {desktop}
       widgetCount={roomSession.widgets.length}
       {canManageWidgets}
+      pinsCount={roomPins.pinnedIds.length}
+      pinsUnread={roomPins.unread > 0}
       threadsUnread={threads.activity.size}
       threadsOnly={phone}
     />
@@ -1050,16 +1050,6 @@
     showMobileActions={mobileThreads}
     actions={headerActions}
   >
-    {#snippet pins()}
-      <RoomPinMenu
-        bind:open={pinsOpen}
-        triggerHidden={phone}
-        roomId={resolvedRoomId}
-        members={memberLoader.members}
-        canPin={roomSession.permissions?.can_pin ?? false}
-        onJump={jumpToEvent}
-      />
-    {/snippet}
     {#snippet menu()}
       <RoomHeaderMenu
         room={resolvedRoom ?? null}
