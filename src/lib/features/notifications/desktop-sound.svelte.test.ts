@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   buffer: vi.fn(),
+  encode: vi.fn(),
   forgotten: [] as (() => void)[],
 }));
 
@@ -15,16 +16,11 @@ vi.mock('./sound', () => ({
   },
 }));
 
+vi.mock('./wav', () => ({ encodeWav: mocks.encode }));
+
 import { preferences } from '#lib/settings/preferences.svelte.js';
 
 import { syncDesktopNotificationSound } from './desktop-sound.svelte';
-
-const pcm = {
-  sampleRate: 8000,
-  numberOfChannels: 1,
-  length: 2,
-  getChannelData: () => new Float32Array([0.5, -0.5]),
-};
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -40,15 +36,18 @@ function bridge(platform: string) {
 
 test('pushes the chime with the volume baked in, and again when the custom chime changes', async () => {
   const push = bridge('linux');
-  mocks.buffer.mockResolvedValue(pcm);
+  const chime = {};
+  const wav = new ArrayBuffer(0);
+  mocks.buffer.mockResolvedValue(chime);
+  mocks.encode.mockResolvedValue(wav);
   preferences.soundsNotificationVolume = 0.5;
 
   const stop = syncDesktopNotificationSound();
   await vi.waitFor(() => {
     expect(push).toHaveBeenCalledTimes(1);
   });
-  const wav = new DataView(push.mock.calls[0]?.[0] as ArrayBuffer);
-  expect(wav.getInt16(44, true)).toBe(0x1fff);
+  expect(mocks.encode).toHaveBeenCalledWith(chime, 0.5);
+  expect(push.mock.calls[0]?.[0]).toBe(wav);
 
   mocks.forgotten[0]?.();
   await vi.waitFor(() => {

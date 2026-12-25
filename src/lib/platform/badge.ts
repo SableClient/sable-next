@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { type as osType } from '@tauri-apps/plugin-os';
+import { uint8ArrayToBase64 } from 'uint8array-extras';
 
 import { electronBridge } from './electron';
 import { isNativeMobile } from './os';
@@ -23,8 +24,7 @@ async function overlayIcon(count: number): Promise<string | null> {
   context.textBaseline = 'middle';
   context.fillText(label, half, half + 1);
   const blob = await canvas.convertToBlob();
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  return `data:image/png;base64,${btoa(String.fromCharCode(...bytes))}`;
+  return `data:image/png;base64,${uint8ArrayToBase64(await blob.arrayBuffer())}`;
 }
 
 export async function setUnreadBadge(count: number): Promise<void> {

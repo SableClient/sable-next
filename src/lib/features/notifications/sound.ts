@@ -6,6 +6,7 @@ import { preferences } from '#lib/settings/preferences.svelte.js';
 import { type NotificationChime, type RangePreference } from '#lib/settings/definitions.js';
 
 import QuickLRU from 'quick-lru';
+import { base64ToUint8Array } from 'uint8array-extras';
 
 import { CUSTOM_CHIME_MAX_SECONDS } from './custom-chime.js';
 import { loadCustomChime } from './custom-chime-store.js';
@@ -213,9 +214,7 @@ function loadClip(
   let clip = clips.get(url);
   if (!clip) {
     clip = fetchBase64()
-      .then((data) =>
-        audioContext.decodeAudioData(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer)
-      )
+      .then((data) => audioContext.decodeAudioData(base64ToUint8Array(data).buffer))
       .then((buffer) => {
         if (buffer.duration > CUSTOM_CHIME_MAX_SECONDS) {
           throw new Error('reaction sound too long');
