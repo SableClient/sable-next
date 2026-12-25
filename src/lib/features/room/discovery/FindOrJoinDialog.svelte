@@ -212,15 +212,17 @@
               <Avatar id={preview.room_id} src={preview.avatar_url} openable={true} {name} />
             </span>
             <div class="identity">
-              <span class="room-name">
-                <span class="room-label" class:forum={preview.room_kind === 'forum'}>{name}</span>
+              <span class={['room-name', { forum: preview.room_kind === 'forum' }]}>
+                <span class="room-label">{name}</span>
                 {#if preview.room_kind === 'forum'}<span class="badge">
                     {i18n.t('forum.experimentalLabel')}
                   </span>{/if}
                 {#if preview.room_kind === 'calendar'}<span class="badge">
                     {i18n.t('calendar.label')}
                   </span>{/if}
-                {#if preview.room_kind === 'space'}<span class="badge">{i18n.t('nav.space')}</span>{/if}
+                {#if preview.room_kind === 'space'}<span class="badge">
+                    {i18n.t('nav.space')}
+                  </span>{/if}
                 {#if preview.room_kind === 'voice'}<span class="badge">
                     {i18n.t('common.voiceRoom')}
                   </span>{/if}
@@ -341,7 +343,6 @@
     min-width: 0;
   }
 
-  .name,
   .detail,
   .topic {
     overflow: hidden;
@@ -362,10 +363,6 @@
 
   .identity :global(.topic-toggle.open svg) {
     transform: rotate(180deg);
-  }
-
-  .name {
-    font-weight: var(--font-weight-500);
   }
 
   .detail,
@@ -404,6 +401,7 @@
   }
 
   .room-label {
+    font-weight: var(--font-weight-500);
     overflow: hidden;
     text-overflow: ellipsis;
   }
@@ -417,5 +415,4 @@
     font-weight: var(--font-weight-medium);
     padding: 0 var(--space-150);
   }
-
 </style>
