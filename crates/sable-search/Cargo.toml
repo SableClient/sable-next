@@ -15,7 +15,7 @@ charabia = { version = "0.10", default-features = false, features = [
   "swedish-recomposition",
   "chinese-normalization",
 ] }
-rust-stemmers = "1.2"
+rust-stemmers = "2.0"
 strsim = "0.11"
 unicode-normalization = "0.1.26"
 
