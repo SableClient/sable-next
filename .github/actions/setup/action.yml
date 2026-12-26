@@ -28,13 +28,13 @@ runs:
     - name: Set up Node.js
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 26.15.0
+        node-version: 26.15.1
         cache: pnpm
 
     - name: Set up mise
-      uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
       with:
-        version: '2026.12.9'
+        version: '2026.12.18'
         cache: true
         env: false
         install: ${{ inputs.install-mise-tools }}
@@ -62,7 +62,7 @@ runs:
       if: ${{ inputs.rust == 'true' || (inputs.build == 'true' && steps.wasm.outputs.cache-hit != 'true') }}
       uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
       with:
-        toolchain: 1.100.1
+        toolchain: 1.101.0
         targets: wasm32-unknown-unknown
 
     - name: Cache Rust artifacts

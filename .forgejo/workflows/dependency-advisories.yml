@@ -27,11 +27,11 @@ jobs:
       - name: Set up Rust
         uses: https://github.com/dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
-          toolchain: 1.100.1
+          toolchain: 1.101.0
       - name: Set up mise
-        uses: https://github.com/jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: https://github.com/jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
-          version: '2026.12.9'
+          version: '2026.12.18'
           github_token: ''
           cache: true
           env: false
