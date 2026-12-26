@@ -120,6 +120,7 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
     labelKey: 'shortcuts.openSettings',
     category: 'general',
     binding: 'mod+,',
+    allowInEditable: true,
   },
   {
     id: 'navigation.previousRoom',
