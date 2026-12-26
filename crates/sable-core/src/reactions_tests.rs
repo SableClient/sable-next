@@ -249,7 +249,6 @@ async fn reacting_to_a_message_the_timeline_has_not_loaded_sends_the_reaction() 
         shortcode: None,
         thread_root: None,
         subscription: None,
-        persona: None,
     })
     .await
     .unwrap();
@@ -450,7 +449,6 @@ async fn nested_reactions_are_ignored() {
             );
             assert!(matches!(
                 Box::pin(core.run(crate::api::messages::ReactParams {
-                    persona: None,
                     room_id: room_id.to_owned(),
                     event_id: target.to_owned(),
                     key: "👍".to_owned(),

@@ -257,7 +257,6 @@ async fn reaction_history_records_additions_once_and_survives_a_new_core() {
         shortcode: None,
         thread_root: None,
         subscription: None,
-        persona: None,
     };
     core.run(react()).await.unwrap();
     assert_eq!(session.frequent_reactions(None, &[]).await.unwrap(), ["🔥"]);
