@@ -217,7 +217,7 @@ Clone the repository
 `git clone https://git.sable.moe/SableClient/sable-next.git`
 
 [mise](https://mise.jdx.dev) manages Node, pnpm, and Rust. The WASM build also
-needs `clang` and `llvm-ar` on your `PATH`. After [installing mise](https://mise.jdx.dev/installing-mise.html), run:
+needs `clang` and `llvm-ar` on your `PATH`, plus `build-base` on Alpine. After [installing mise](https://mise.jdx.dev/installing-mise.html), run:
 
 ```bash
 mise install
@@ -233,6 +233,19 @@ bundle. Production builds generate the optimised WASM bundle automatically.
 can leave the dev server running.
 
 Run `mise tasks` for the full list.
+
+### With Nix
+
+`nix develop` opens a shell with every tool above, so skip `mise install`. mise
+still runs the tasks:
+
+```bash
+nix develop
+mise run setup
+mise run dev
+```
+
+The shell does not cover the Android and iOS builds or the Playwright browsers.
 
 ## Building without mise
 

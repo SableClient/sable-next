@@ -212,10 +212,8 @@
               <Avatar id={preview.room_id} src={preview.avatar_url} openable={true} {name} />
             </span>
             <div class="identity">
-              <span class="room-name">
-                <span class={['room-label', preview.room_kind === 'forum' && 'room-name-forum']}>
-                  {name}
-                </span>
+              <span class={['room-name', { forum: preview.room_kind === 'forum' }]}>
+                <span class="room-label">{name}</span>
                 {#if preview.room_kind === 'forum'}<span class="badge">
                     {i18n.t('forum.experimentalLabel')}
                   </span>{/if}
@@ -397,12 +395,13 @@
     white-space: nowrap;
   }
 
-  .room-name-forum {
+  .room-name.forum {
     flex-wrap: wrap;
     row-gap: var(--space-050);
   }
 
   .room-label {
+    font-weight: var(--font-weight-500);
     overflow: hidden;
     text-overflow: ellipsis;
   }

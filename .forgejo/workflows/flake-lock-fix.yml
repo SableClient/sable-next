@@ -7,6 +7,8 @@ on:
       - 'pnpm-lock.yaml'
       - '**/Cargo.lock'
       - 'packaging/nix/wasm-bindgen-cli.nix'
+      - 'rust-toolchain.toml'
+      - 'flake.lock'
   workflow_dispatch:
 
 jobs:
@@ -26,6 +28,10 @@ jobs:
         uses: https://github.com/samueldr/lix-gha-installer-action@a0fee77b2a98bb7c5c0ed7ae6d6ad4903dbdad0d # v2026-06-15
         with:
           extra_nix_config: experimental-features = nix-command flakes
+
+      # The locked rust-overlay only knows the Rust releases from before it was locked.
+      - name: Update rust-overlay if it lacks the pinned Rust
+        run: nix eval .#devShells.x86_64-linux.default.drvPath || nix flake update rust-overlay
 
       - name: Fix hash mismatches
         run: scripts/release/fix-nix-hashes.sh
