@@ -25,7 +25,7 @@ test('closing a thread opened from the threads panel returns to members', () => 
   panels.desktopMembersOpen = true;
   panels.toggleThreads(false);
   panels.openThread('$root');
-  panels.closeThread();
+  panels.closeThread(true);
   expect(panels.threadRootId).toBeNull();
   expect(panels.desktopMembersOpen).toBe(true);
 });
@@ -180,6 +180,7 @@ test('the desktop threads panel stays open across rooms and reloads until it is 
   expect(panels.threadsOpen).toBe(true);
   panels.reset(false);
   expect(panels.threadsOpen).toBe(false);
+  panels.toggleThreads(true);
 
   vi.resetModules();
   const reloaded = await import('./room-panels.svelte.js');
