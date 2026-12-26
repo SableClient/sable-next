@@ -19,7 +19,7 @@ idna = { workspace = true }
 image-webp = "0.2.4"
 linkify = { workspace = true }
 matroska-demuxer = "0.8.1"
-mp4-atom = "0.17.1"
+mp4-atom = "0.18.0"
 png = "0.18.1"
 comrak = { workspace = true }
 regex-lite = { workspace = true }
