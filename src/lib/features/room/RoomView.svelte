@@ -281,7 +281,7 @@
   }
 
   function closeThread(): void {
-    panels.closeThread();
+    panels.closeThread(desktop);
     threadEventId = null;
     openedLinkedThread = null;
     clearLinkedThread();
