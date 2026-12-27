@@ -804,8 +804,8 @@ export class CallSession {
   }
 
   async setCameraEnabled(enabled: boolean): Promise<void> {
-    await this.#device('camera', () => this.#media?.setCameraEnabled(enabled));
-    this.#cue(enabled ? 'camera_on' : 'camera_off');
+    const changed = await this.#device('camera', () => this.#media?.setCameraEnabled(enabled));
+    if (changed) this.#cue(enabled ? 'camera_on' : 'camera_off');
   }
 
   async toggleScreenShare(): Promise<void> {
