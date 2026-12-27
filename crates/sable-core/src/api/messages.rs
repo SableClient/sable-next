@@ -598,8 +598,6 @@ pub struct ReactParams {
     pub thread_root: Option<OwnedEventId>,
     #[serde(default)]
     pub subscription: Option<SubscriptionId>,
-    #[serde(default)]
-    pub persona: Option<PerMessageProfileView>,
 }
 
 impl SessionHandler for ReactParams {
@@ -614,7 +612,6 @@ impl SessionHandler for ReactParams {
             shortcode,
             thread_root,
             subscription,
-            persona,
         } = self;
         session.ensure_reaction_target(&room_id, &event_id).await?;
         let timeline = session
@@ -632,7 +629,7 @@ impl SessionHandler for ReactParams {
         let shortcode = reaction_shortcode(&key, shortcode.as_deref());
         let extra = if let Some(source) = image_source_pack_extra(&key, source_pack) {
             extra_content(
-                message_extra_content(persona.as_ref()),
+                None,
                 [
                     (IMAGE_SOURCE_PACKS, Some(source)),
                     (REACTION_SHORTCODE, shortcode),
@@ -641,7 +638,7 @@ impl SessionHandler for ReactParams {
             )
         } else {
             extra_content(
-                message_extra_content(persona.as_ref()),
+                None,
                 [(REACTION_SHORTCODE, shortcode)],
             )
         };
@@ -1026,8 +1023,6 @@ pub struct VotePollParams {
     #[serde(default)]
     #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub thread_root: Option<OwnedEventId>,
-    #[serde(default)]
-    pub persona: Option<PerMessageProfileView>,
 }
 
 impl SessionHandler for VotePollParams {
@@ -1042,7 +1037,7 @@ impl SessionHandler for VotePollParams {
 
         session.timeline_for(&self.room_id, self.thread_root.as_ref())
             .await?
-            .send_with_extra_content(content.into(), message_extra_content(self.persona.as_ref()))
+            .send_with_extra_content(content.into(), message_extra_content(None))
             .await
             .or_failed(session.core(), "vote_poll")?;
 
@@ -1061,8 +1056,6 @@ pub struct EndPollParams {
     #[serde(default)]
     #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub thread_root: Option<OwnedEventId>,
-    #[serde(default)]
-    pub persona: Option<PerMessageProfileView>,
 }
 
 impl SessionHandler for EndPollParams {
@@ -1077,7 +1070,7 @@ impl SessionHandler for EndPollParams {
 
         session.timeline_for(&self.room_id, self.thread_root.as_ref())
             .await?
-            .send_with_extra_content(content.into(), message_extra_content(self.persona.as_ref()))
+            .send_with_extra_content(content.into(), message_extra_content(None))
             .await
             .or_failed(session.core(), "end_poll")?;
 
@@ -1095,7 +1088,6 @@ pub struct SendGestureParams {
     #[serde(default)]
     pub target: Option<OwnedUserId>,
     #[serde(default)]
-    pub persona: Option<PerMessageProfileView>,
 }
 
 impl SessionHandler for SendGestureParams {
@@ -1107,7 +1099,6 @@ impl SessionHandler for SendGestureParams {
             &self.room_id,
             self.gesture,
             self.target.as_ref(),
-            self.persona.as_ref(),
         )
         .await
     }

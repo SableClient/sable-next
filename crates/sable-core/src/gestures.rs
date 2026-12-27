@@ -73,16 +73,9 @@ impl SignedIn {
         room_id: &OwnedRoomId,
         gesture: GestureView,
         target: Option<&OwnedUserId>,
-        persona: Option<&crate::protocol::PerMessageProfileView>,
     ) -> Result<(), RpcError> {
-        let mut content = serde_json::to_value(gesture_content(gesture, target))
+        let content = serde_json::value::to_raw_value(&gesture_content(gesture, target))
             .or_failed(self.core(), "send_gesture")?;
-        if let Some(profile) = persona {
-            crate::personas::stamp_profile(
-                &mut content,
-                &crate::personas::without_fallback(profile),
-            );
-        }
         self.room(room_id)?
             .send_raw("m.room.message", content)
             .await
