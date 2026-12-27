@@ -89,7 +89,11 @@
     "sortRooms": "Räume sortieren",
     "unreadThread": "{{name}}, ungelesener Thread",
     "sortSpaceOrder": "Space-Reihenfolge",
-    "spaceListOptions": "Space-Optionen anzeigen"
+    "spaceListOptions": "Space-Optionen anzeigen",
+    "quickTools": "Schnellwerkzeuge",
+    "navigation": "Navigation",
+    "previewSticker": "Sticker",
+    "bridgedFrom": "Überbrückt von {{network}}"
   },
   "inbox": {
     "notifications": "Benachrichtigungen",
@@ -166,7 +170,8 @@
     "notificationsEmptyThreads": "Keine ungelesenen Thread-Antworten.",
     "inThread": "In einem Thread",
     "reply": "Antworten",
-    "repliedToYou": "Hat dir geantwortet"
+    "repliedToYou": "Hat dir geantwortet",
+    "filterThreads": "Threads"
   },
   "room": {
     "createDescription": "Räume enhalten eine Konversation. Ein Space enthält Räume.",
@@ -246,7 +251,7 @@
     "directoryServerLabel": "Server zum stöbern",
     "settingsJoinRulePublicHint": "Jeder, der den Raum findet, kann beitreten.",
     "settingsJoinRuleInviteHint": "Nur eingeladene Nutzer können beitreten.",
-    "settingsJoinRuleKnockHint": "Jeder kann eine Beitrittsanfrage stellen. Mitglieder können Anfragen akzeptieren.",
+    "settingsJoinRuleKnockHint": "Jeder kann eine Beitrittsanfrage stellen. Anfragen können von Mitgliedern, die andere einladen können, akzeptiert werden.",
     "settingsJoinRuleRestrictedHint": "Mitglieder der Spaces dieses Raums können beitreten.",
     "settingsJoinRuleKnockRestricted": "Space-Mitglieder, andere auf Anfrage",
     "settingsJoinRuleKnockRestrictedHint": "Mitglieder des Spaces können beitreten. Andere können eine Beitrittsanfrage stellen.",
@@ -313,7 +318,7 @@
     "upgradeIrreversible": "Das kann nicht rückgängig gemacht werden. Die Mitglieder werden auf den neuen Raum aufmerksam gemacht.",
     "devEventType": "Ereignisart",
     "devDiagCopy": "Diagnosedaten kopieren",
-    "devBrowserFilter": "Nach Art filtern",
+    "devBrowserFilter": "Nach Status filtern",
     "devBrowserEmptyKey": "(leerer Zustandsschlüssel)",
     "devBrowserNew": "Neues Zustandsereignis",
     "devEventTitle": "Ein Nachrichtenereignis senden",
@@ -493,7 +498,7 @@
     "lobbyJoinAllFailed_one": "Einem Raum konnte nicht beigetreten werden",
     "lobbyJoinAllFailed_other": "{{count, number}} Räumen konnte nicht beigetreten werden",
     "lobbyJoinStop": "Stopp",
-    "createKindForumHint": "Ein Raum mit einem Thread für jede Nachricht.",
+    "createKindForumHint": "Ein Raum mit einem Thread für jede Nachricht. In anderen Matrix-Anwendungen wird er möglicherweise als regulärer Raum angezeigt.",
     "createKindCalendar": "Kalender",
     "createAliasInvalidEmpty": "Gib eine Adresse ein oder lasse das Feld leer.",
     "createInvitePlaceholder": "@jemand:server",
@@ -941,7 +946,14 @@
     "membersWithRequests": "Mitglieder, neue Beitrittsanfragen",
     "devBrowserPick": "Wähle ein Zustandsereignis aus, um es einzusehen oder zu bearbeiten.",
     "devBrowserEmpty": "Kein Zustand geladen.",
-    "chatBackgroundHint": "Wird nur hinter Nachrichten in diesem Raum angezeigt und ersetzt den allgemeinen Chathintergrund. Nur du kannst ihn sehen, aber das Bild wird unverschlüsselt auf deinem Homeserver hochgeladen."
+    "chatBackgroundHint": "Wird nur hinter Nachrichten in diesem Raum angezeigt und ersetzt den allgemeinen Chathintergrund. Nur du kannst ihn sehen, aber das Bild wird unverschlüsselt auf deinem Homeserver hochgeladen.",
+    "replacedDismissLabel": "Ersetzten Raum „{{room}}“ ausblenden",
+    "spaceModeApplied_one": "{{space}} und ein Raum darin benutzen jetzt {{mode}}",
+    "spaceModeApplied_other": "{{space}} und {{count, number}} Räume darin benutzen jetzt {{mode}}",
+    "cosmeticsPronounsPlaceholder": "sie/ihr, they/them",
+    "cosmeticsPronounsHint": "Trenne Mengen mit Kommata.",
+    "menuConvertToRoom": "Als Raum markieren",
+    "menuConvertToDirect": "Als Direktnachricht markieren"
   },
   "common": {
     "directMessages": "Direktnachrichten",
@@ -1026,7 +1038,15 @@
     "verify": "Verifizieren",
     "unsavedChangesNotice": "Du hast ungespeicherte Änderungen.",
     "userIdFormatHint": "Eine Nutzer-ID sieht folgendermaßen aus: @jemand:server.",
-    "statusPlaceholder": "Was machst du so?"
+    "statusPlaceholder": "Was machst du so?",
+    "dismiss": "Ignorieren",
+    "loading": "Laden",
+    "viewAvatar": "Avatar von {{name}} anzeigen",
+    "viewBanner": "Banner von {{name}} anzeigen",
+    "clear": "Leeren",
+    "experimental": "Experimentell",
+    "noMatches": "Kein Ergebnis für diesen Filter.",
+    "pronounsPlaceholder": "sie/ihr, en:they/them"
   },
   "timeline": {
     "viaAccount": "Öffne das Konto hinter diesem Profil, {{user}}",
@@ -1066,7 +1086,9 @@
       "avatar_one": "{{users}} hat den eigenen Avatar geändert",
       "avatar_other": "{{users}} haben den eigenen Avatar geändert",
       "joined_one": "{{users}} ist dem Raum beigetreten",
-      "joined_other": "{{users}} sind dem Raum beigetreten"
+      "joined_other": "{{users}} sind dem Raum beigetreten",
+      "others_one": "Eine andere Person",
+      "others_other": "{{count, number}} andere"
     },
     "forwarded": "Weitergeleitet",
     "forwardedFromAnotherRoom": "Aus einem anderen Raum weitergeleitet",
@@ -1300,7 +1322,8 @@
     "copyMessage": "Nachricht kopieren",
     "inVoiceNames": "In einem Sprachanruf: {{names}}",
     "markUnread": "Ab hier als ungelesen markieren",
-    "reactedWith": "{{people}} hat mit {{key}} reagiert",
+    "reactedWith_one": "{{people}} hat mit {{key}} reagiert",
+    "reactedWith_other": "{{people}} haben mit {{key}} reagiert",
     "seenByGroup": "Gesehen von {{names}}",
     "seenByNames": "Gesehen von {{names}}. Öffne die Liste.",
     "moreActions": "Weitere Aktionen",
@@ -1359,7 +1382,6 @@
     "profileNoDevices": "Keine Geräte zur Verschlüsselung gefunden.",
     "profileDevices": "Geräte",
     "profileDemoteSelfBody": "Wenn du dich selbst zu einer niedrigeren Berechtigungsstufe degradierst, kann das nicht rückgängig gemacht werden. Es ist niemand sonst auf deiner Stufe übrig, der dich wieder befördern könnte.",
-    "profileMessage": "Nachricht",
     "profileIdentity": "Identität",
     "profileDevicePolicy": "Verschlüsselte Nachrichten werden an alle Geräte dieses Nutzers gesendet, die du nicht ausdrücklich blockiert hast.",
     "callJoined": "{{user}} ist dem Anruf beigetreten",
@@ -1442,11 +1464,12 @@
         "unsignedDevice": "Von einem unbestätigten Gerät gesendet",
         "historicalMessageBackupDisabled": "Der Nachrichtenverlauf ist nicht verfügbar",
         "historicalMessageDeviceUnverified": "Bestätige dieses Gerät, um den Nachrichtenverlauf zu sehen",
-        "waiting": "Warten auf diese Nachricht …",
-        "sentBeforeWeJoined": "Du hast auf diese Nachricht keinen Zugriff",
+        "waiting": "Warten auf diese Nachricht",
+        "sentBeforeWeJoined": "Gesendet, bevor du beigetreten bist",
         "withheldUnverified": "Dieses Gerät ist nicht bestätigt",
         "withheld": "Diese Nachricht ist nicht verfügbar",
-        "verificationViolation": "{{name}} hat die digitale Identität zurückgesetzt"
+        "verificationViolation": "{{name}} hat die digitale Identität zurückgesetzt",
+        "unknownDevice": "Warten auf dieses Gerät"
       },
       "details": {
         "verificationViolation": "Du hast die digitale Identität von {{name}} zwar in der Vergangenheit bestätigt, aber sie wurde zurückgesetzt. Die Nachricht könnte nicht vertrauenswürdig sein.",
@@ -1466,12 +1489,14 @@
         "unknownDevice": "Die Nachricht wird angezeigt, sobald die Information über das Gerät, von dem die Nachricht gesendet wurde, übermittelt worden ist. Falls das nicht passiert, könnte der Homeserver von {{name}} womöglich Probleme bei der Verbindung mit deinem Homeserver haben. Frage am besten deine Homeserver-Administratoren um Hilfe.",
         "verificationViolation": "Verifiziere die digitale Identität von {{name}} erneut oder triff die Entscheidung, ihr ohne Verifizierung zu vertrauen.",
         "historicalMessageDeviceUnverified": "Bestätige dieses Gerät, um den verschlüsselten Nachrichtenverlauf aus der Schlüsselsicherung herunterzuladen.",
-        "withheldUnverified": "Bestätige dieses Gerät, um die Nachrichtenschlüssel zu erhalten."
+        "withheldUnverified": "Bestätige dieses Gerät, um die Nachrichtenschlüssel zu erhalten.",
+        "sentBeforeWeJoined": "Wenn du innerhalb des letzten Tages beigetreten bist und Mitglieder die ganze Nachrichtenhistorie sehen können, bitte die Person, die dich eingeladen hat, /sharehistory auszuführen. Sonst kannst du die Nachrichtenhistorie nicht wiederherstellen."
       },
       "causeHeader": "Was kann ich tun?",
       "confirmThisDevice": "Bestätige dieses Gerät",
       "enableKeyBackup": "Schlüsselsicherung aktivieren",
-      "openIdentitySettings": "Identitätseinstellungen öffnen"
+      "openIdentitySettings": "Identitätseinstellungen öffnen",
+      "detailsTitle": "Nachrichtendetails"
     },
     "postReplies_one": "{{count, number}} Antwort",
     "postReplies_other": "{{count, number}} Antworten",
@@ -1502,7 +1527,9 @@
     "cute": {
       "hug": "{{user}} hat eine Umarmung verschickt {{body}}",
       "cuddle": "{{user}} kuschelt {{body}}",
-      "wave": "{{user}} winkte {{body}}"
+      "wave": "{{user}} winkte {{body}}",
+      "poke": "{{user}} hat einen Anstupser gesendet {{body}}",
+      "other": "{{user}} sendete {{body}}"
     },
     "callInvite": "{{user}} hat zu einem Anruf eingeladen",
     "dropFiles": "Dateien in {{room}} ablegen",
@@ -1535,13 +1562,141 @@
     "threadsFilterAll": "Alle",
     "threadsFilterLabel": "Threads filtern",
     "threadsFilterUnread": "Ungelesen",
-    "threadsUnreadEmpty": "Keine ungelesenen Threads."
+    "threadsUnreadEmpty": "Keine ungelesenen Threads.",
+    "profileRedactEventsHint": "Dadurch werden seit dem Beitritt gesendete Nachrichten mit dem oben angegebenen Grund gelöscht. Das kann nicht rückgängig gemacht werden.",
+    "redactedShowMedia": "Gelöschte Medien zeigen",
+    "batchCopied_one": "Eine Nachricht kopiert",
+    "batchCopied_other": "{{count, number}} Nachrichten kopiert",
+    "selectMessage": "Auswählen",
+    "profileSourceTitle": "Profilquelle",
+    "wrapCode": "Automatischer Zeilenumbruch",
+    "toReact": "zu reagieren",
+    "jumpToMention_one": "Nächste ungelesene Erwähnung",
+    "jumpToMention_other": "Nächste ungelesene Erwähnung ({{count, number}} übrig)",
+    "threadsUnread_one": "Threads, ein ungelesener Thread",
+    "threadsUnread_other": "Threads, {{count, number}} ungelesene Threads",
+    "threadUnreadReplies_one": "Eine ungelesene Antwort",
+    "threadUnreadReplies_other": "{{count, number}} ungelesene Antworten",
+    "toggleReaction_one": "{{key}}, eine Reaktion. Wähle deine aus.",
+    "toggleReaction_other": "{{key}}, {{count, number}} Reaktionen. Wähle deine aus.",
+    "selectedCount_one": "Eine ausgewählt",
+    "selectedCount_other": "{{count, number}} ausgewählt",
+    "selectionAnnounce_one": "Eine Nachricht ausgewählt",
+    "selectionAnnounce_other": "{{count, number}} Nachrichten ausgewählt",
+    "batchCopy_one": "Eine Nachricht kopieren",
+    "batchCopy_other": "{{count, number}} Nachrichten kopieren",
+    "batchForward_one": "Eine Nachricht weiterleiten",
+    "batchForward_other": "{{count, number}} Nachrichten weiterleiten",
+    "batchReproxy_one": "Eine Nachricht als ein anderes Profil senden",
+    "batchReproxy_other": "{{count, number}} Nachrichten als ein anderes Profil senden",
+    "batchReport_one": "Eine Nachricht melden",
+    "batchReport_other": "{{count, number}} Nachrichten melden",
+    "batchDelete_one": "Eine Nachricht löschen",
+    "batchDelete_other": "{{count, number}} Nachrichten löschen",
+    "batchDeleteTitle_one": "Eine Nachricht löschen?",
+    "batchDeleteTitle_other": "{{count, number}} Nachrichten löschen?",
+    "batchDeleteExplain_one": "Jeder in diesem Raum kann sehen, dass sie gelöscht wurde. Server, die bereits eine Kopie erhalten haben, werden aufgefordert, diese zu löschen, aber {{appName}} kann dies nicht garantieren.",
+    "batchDeleteExplain_other": "Jeder in diesem Raum kann sehen, dass sie gelöscht wurden. Server, die bereits eine Kopie erhalten haben, werden aufgefordert, diese zu löschen, aber {{appName}} kann dies nicht garantieren.",
+    "batchForwardTitle_one": "Eine Nachricht weiterleiten an",
+    "batchForwardTitle_other": "{{count, number}} Nachrichten weiterleiten an",
+    "batchReportTitle_one": "Eine Nachricht melden",
+    "batchReportTitle_other": "{{count, number}} Nachrichten melden",
+    "batchReportHint_one": "Teile den Administratoren deines Homeservers mit, was mit dieser Nachricht nicht stimmt.",
+    "batchReportHint_other": "Teile den Administratoren deines Homeservers mit, was mit diesen Nachrichten nicht stimmt.",
+    "batchReproxyTitle_one": "Sende eine Nachricht als ein anderes Profil",
+    "batchReproxyTitle_other": "Sende {{count, number}} Nachrichten als ein anderes Profil",
+    "batchForwarded_one": "Eine Nachricht weitergeleitet",
+    "batchForwarded_other": "{{count, number}} Nachrichten weitergeleitet",
+    "batchBookmarked_one": "Eine Nachricht mit Lesezeichen markiert",
+    "batchBookmarked_other": "{{count, number}} Nachrichten mit Lesezeichen markiert",
+    "copyMatrixLink": "Matrix-Link kopieren",
+    "shareLink": "Link teilen",
+    "selectMessageFrom": "Nachricht von {{sender}} auswählen",
+    "deselectMessageFrom": "Nachricht von {{sender}} abwählen",
+    "selectEvent": "Ereignis auswählen",
+    "deselectEvent": "Ereignis abwählen",
+    "selectionBar": "Ausgewählte Nachrichten",
+    "selectionActions": "Optionen für ausgewählte Nachrichten",
+    "selectionClear": "Auswahl zurücksetzen",
+    "selectionCancel": "Prozess anhalten",
+    "selectionCleared": "Auswahl zurückgesetzt",
+    "selectAllLoaded": "Alle geladenen auswählen",
+    "batchProgress": "{{completed, number}} von {{total, number}} …",
+    "batchStopped": "Beendet nach {{completed, number}} von {{total, number}}.",
+    "seenByOverflow": "{{overflow}} weitere, gesehen von {{names}}. Öffne die Liste.",
+    "profileNoMutualRooms": "Keine gemeinsamen Räume",
+    "profileMemberEvent": "Mitgliedsereignis",
+    "profileMemberEventTitle": "Mitgliedsereignisquelle",
+    "batchUnbookmarked_one": "Ein Lesezeichen von der Nachricht entfernt",
+    "batchUnbookmarked_other": "Lesezeichen von {{count, number}} Nachrichten entfernt",
+    "batchReproxied_one": "Eine Nachricht wurde aktualisiert",
+    "batchReproxied_other": "{{count, number}} Nachrichen wurden aktualisiert",
+    "meowlnirBan": "Mit Meowlnir bannen",
+    "meowlnirBanSender": "Absender mit Meowlnir bannen",
+    "meowlnirBanTitle": "{{name}} mit Meowlnir bannen?",
+    "meowlnirBanTakedown": "Auch gesendete Nachrichten entfernen",
+    "meowlnirBanSent": "An Meowlnir gesendet. Es antwortet im Verwaltungsraum.",
+    "profileBlocked": "{{name}} blockiert",
+    "profileModerate": "Moderieren",
+    "profilePromoteEqualBody": "{{name}} {{user}} wird die gleichen Rechte wie du haben und du wirst nicht in der Lage sein, diese wieder wegzunehmen.",
+    "batchUnbookmark_one": "Lesezeichen von einer Nachricht entfernen",
+    "batchUnbookmark_other": "Lesezeichen von {{count, number}} Nachrichten entfernen",
+    "removeDeletionReason": "Löschgrund entfernen",
+    "redactedRevealedCaption": "Gelöschter Inhalt, nur für dich sichtbar",
+    "redactedErasedAfter_one": "Dein Homeserver hat diese Nachricht schon gelöscht. Er behält gelöschte Nachrichten für einen Tag.",
+    "redactedErasedAfter_other": "Dein Homeserver hat diese Nachricht schon gelöscht. Er behält gelöschte Nachrichten für {{count, number}} Tage.",
+    "roomRulesChanged": "{{user}} hat die Regeln geändert",
+    "roomRulesRemoved": "{{user}} hat die Regeln entfernt",
+    "roomRulesView": "Zeigen",
+    "hideRedacted": "Inhalt ausblenden",
+    "redactedUndecryptable": "Diese Nachricht wurde verschlüsselt und dieses Gerät hat für sie keinen Schlüssel.",
+    "redactedErased": "Dein Homeserver hat diese Nachricht schon gelöscht.",
+    "redactedNotReceived": "Dein Homeserver hat diese Nachricht nie erhalten, bevor sie gelöscht wurde.",
+    "redactedDenied": "Dir fehlen die Rechte, um den Inhalt von gelöschten Nachrichten zu sehen.",
+    "profileRedactEvents": "Auch gesendete Nachrichten löschen",
+    "moderationDeletedMessages_one": "Eine Nachricht von {{name}} wurde gelöscht",
+    "moderationDeletedMessages_other": "{{count, number}} Nachrichten von {{name}} wurden gelöscht",
+    "moderationDeletingMessages": "Dein Homeserver löscht gerade die Nachrichten von {{name}}",
+    "unavailable": "Nachricht nicht verfügbar",
+    "locationMapAlt": "Karte von {{label}}",
+    "postInappropriate": "Sexueller Inhalt",
+    "beforeJoinGroup": {
+      "summary_one": "Eine Nachricht gesendet, bevor du beigetreten bist",
+      "summary_other": "{{count, number}} Nachrichten gesendet, bevor du beigetreten bist",
+      "show_one": "Zeige eine Nachricht",
+      "show_other": "Zeige {{count, number}} Nachrichten",
+      "hide": "Nachrichten ausblenden",
+      "why": "Warum kann ich das nicht lesen?"
+    },
+    "postReposts_one": "{{count, number}} Repost",
+    "postReposts_other": "{{count, number}} Reposts",
+    "pollVoters": "Abstimmer",
+    "postLikes_one": "Einer Person gefällt das",
+    "postLikes_other": "{{count, number}} gefällt das",
+    "backUnread_one": "Zurück zum Raum, eine ungelesene Benachrichtigung",
+    "backUnread_other": "Zurück zum Raum, {{count, number}} ungelesene Benachrichtigungen",
+    "memberResults_one": "Ein Ergebnis",
+    "memberResults_other": "{{count, number}} Ergebnisse",
+    "retrying": "Erneut versuchen…",
+    "sent": "Gesendet",
+    "profilePromoteEqualConfirm": "Rolle vergeben",
+    "sharedBy": {
+      "label": "Geteilt von {{name}}",
+      "title": "Geteilte Nachricht",
+      "body": "{{name}} hat die Schlüssel für diese Nachricht geteilt. Die Authentizität der Nachricht kann nicht bewiesen werden."
+    },
+    "hiddenMedia": "Medien anzeigen",
+    "profilePresenceSharing": "Online-Status teilen",
+    "profilePresenceDefault": "Keine Regeln",
+    "copyExternalLink": "Externen Link kopieren"
   },
   "shortcuts": {
     "paletteEmpty": "Keine Räume für diese Suche gefunden.",
     "helpTitle": "Tastenkürzel",
     "showShortcuts": "Tastenkürzel anzeigen",
-    "paletteHint": "# Räume · * Spaces · @ Direktnachrichten"
+    "paletteHint": "# Räume · * Spaces · @ Direktnachrichten",
+    "categoryGeneral": "Allgemein",
+    "categoryRoom": "Raum"
   },
   "emoji": {
     "unicode": "Emoji",
@@ -1567,7 +1722,8 @@
     "settingsChangesNew": "Neu",
     "voteOnFeatures": "Über Features abstimmen",
     "findOrJoinTitle": "Suchen oder beitreten",
-    "findOrJoinDescription": "Füge eine Raumadresse oder einen Link ein, oder gib einen Namen ein."
+    "findOrJoinDescription": "Füge eine Raumadresse oder einen Link ein, oder gib einen Namen ein.",
+    "findCommunityTitle": "Finde eine Gemeinschaft"
   },
   "join": {
     "withdraw": "Beitrittsanfrage zurückziehen",
@@ -1636,7 +1792,16 @@
     "attachFile": "Datei anhängen",
     "linkApply": "Einfügen",
     "imageOptions": "Optionen für {{name}}",
-    "linkTitle": "Link einfügen"
+    "linkTitle": "Link einfügen",
+    "slash": {
+      "poke": {
+        "usage": "/poke [@nutzer:server]",
+        "description": "Einen Anstupser senden"
+      }
+    },
+    "packSpace": "Space",
+    "offerKeyLink": "Link",
+    "spoilerApply": "Ausblenden"
   },
   "auth": {
     "emailVerified": "E-Mail-Adresse bestätigt",
@@ -1745,7 +1910,10 @@
     "emailVerifiedDescription": "Deine E-Mail-Adresse ist bestätigt. Weiter, um die Registrierung abzuschließen.",
     "hideOtherWaysToCreateAccount": "Weitere Möglichkeiten zur Kontoerstellung ausblenden",
     "backToSignIn": "Anmelden",
-    "next": "Weiter"
+    "next": "Weiter",
+    "checking": "Überprüfe …",
+    "finishInBrowser": "Schließe diesen Schritt im Browser ab",
+    "welcome": "Willkommen zu {{appName}}"
   },
   "settings": {
     "voiceParticipantPlacement": "Teilnehmer in Sprachräumen",
@@ -1819,7 +1987,9 @@
       "typing": "tippen, schreiben, Schreibindikator, schreibt",
       "urlPreviews": "Embeds, Einbettungen, unfurl, Linkkarten, Linkvorschau, URL-Vorschau",
       "weekStart": "Montag, Sonntag, Kalender, Woche",
-      "altText": "Alttext, Alt-Text, Alternativtext, Bildbeschreibungen, Bedienungshilfen, Barrierefreiheit"
+      "altText": "Alttext, Alt-Text, Alternativtext, Bildbeschreibungen, Bedienungshilfen, Barrierefreiheit",
+      "saturation": "Farbintensität, Graustufe, Graufarbton, monochrom",
+      "clockFormat": "Militärzeit, Uhrzeit-Format, 24 Stunden, 12 Stunden, am pm"
     },
     "matrixId": "Matrix-ID",
     "uploadAvatar": "Avatar hochladen",
@@ -1876,7 +2046,15 @@
       "callCompat": "Kompatibilität",
       "messageSearch": "Nachrichtensuche",
       "personaPicker": "Profilauswahl",
-      "personaTrigger": "Auslöser"
+      "personaTrigger": "Auslöser",
+      "display": "Anzeige",
+      "nameColors": "Namenfarben",
+      "motion": "Animationen",
+      "roomList": "Raumliste",
+      "roomIcons": "Icons",
+      "gestures": "Gesten",
+      "network": "Netzwerk",
+      "roomHeader": "Raum-Kopfzeile"
     },
     "supporterThanksTitle": "Vielen Dank für deine Spende an Sable!",
     "supporterThanksDescription": "Du kannst dein Abzeichen in den Kontoeinstellungen personalisieren.",
@@ -2351,7 +2529,7 @@
     "callDebugOverlay": "Debuginformationen in Anrufen anzeigen",
     "pronounPillLength": "Pronomenpillen-Länge",
     "pronounPillLengthAll": "Keine Begrenzung",
-    "doubleTapReaction": "Reaktion beim doppelten Tippen",
+    "doubleTapReaction": "Gestenreaktion",
     "showPronounPills": "Pronomenpillen anzeigen",
     "developerLogsLevel": "Protokolllevel",
     "developerLogsCopy": "Als JSON kopieren",
@@ -2491,7 +2669,33 @@
     "sendTypingNotifications": "Schreibindikatoren senden",
     "emoticonToEmoji": "Emoticons zu Emoji konvertieren",
     "emoticonToEmojiHint": "Konvertiert <3 zu ❤️ und :) zu 🙂 um, während du schreibst. Du kannst eine Ersetzung mit der Rücktaste rückgängig machen.",
-    "composerSpellcheckHint": "Unterstreicht falsch geschriebene Wörter, während du schreibst. Korrekturen kommen von deinem Browser oder dem Systemwörterbuch."
+    "composerSpellcheckHint": "Unterstreicht falsch geschriebene Wörter, während du schreibst. Korrekturen kommen von deinem Browser oder dem Systemwörterbuch.",
+    "notificationsTitle": "Benachrichtigungen",
+    "mentions": "Erwähnungen",
+    "banner": "Banner",
+    "themeCatalogAll": "Alle",
+    "developerPushOutcomesTitle": "Ergebnisse von inaktivem Push",
+    "developerPushOutcomesEmpty": "Kein inaktiver Push wurde bisher behandelt.",
+    "developerSentryReporting": "Fehlerbericht",
+    "messageLongSwipeAction": "Lange auf einer Nachricht nach links wischen, um",
+    "messageSwipeEndAction": "Auf einer Nachricht nach rechts wischen, um",
+    "messageLongSwipeEndAction": "Lange auf einer Nachricht nach rechts wischen, um",
+    "doubleTapAction": "Doppelklick auf eine Nachricht, um",
+    "gestureNone": "nichts zu tun",
+    "gestureReact": "mit der Gestenreaktion zu reagieren",
+    "alwaysInlineEditor": "Immer den Zeileneditor nutzen",
+    "alwaysInlineEditorHint": "Behalte die letzte Textzeile auf gleicher Höhe mit den Schaltflächen.",
+    "errorReporting": "Fehlerberichte",
+    "errorReportingHint": "Dadurch werden Absturzberichte an die Entwickler gesendet. Nachrichten, Raumnamen oder Kontakte sind darin nie enthalten. Wird wirksam nach dem Neuladen.",
+    "sessionReplayHint": "Zeichnet die letzten Klicks vor einem Absturz auf. Text, Medien und Eingaben werden maskiert, bevor sie das Gerät verlassen.",
+    "telemetryBannerTitle": "Anonymisierte Fehlerberichte senden",
+    "nameColorsEverywhere": "Namen in Erwähnungen und Schreibindikatoren färben",
+    "nameColorsEverywhereHint": "In Erwähnungen und Schreibindikatoren werden die gleichen Farben wie in Nachrichten angezeigt.",
+    "aboutPackageUpdateAvailable": "Eine neue Version ist verfügbar. Aktualisiere {{appName}} durch deinen Paketmanager.",
+    "developerSearchDiskBookkeeping": "Für Verwaltung verwendeter Speicher",
+    "notificationDefaultGroup": "Räume",
+    "keyBackupCloudCount_one": "Ein Schlüssel in der Cloud",
+    "keyBackupCloudCount_other": "{{count, number}} Schlüssel in der Cloud"
   },
   "qrLogin": {
     "scanCode": "QR-Code scannen",
@@ -2591,7 +2795,8 @@
     "doneAction": "Gehe zu deinen Unterhaltungen",
     "appearanceTitle": "Farbschema",
     "recoveryWrittenDown": "Ich habe ihn mir aufgeschrieben",
-    "cantConfirm": "Die Bestätigung funktioniert nicht?"
+    "cantConfirm": "Die Bestätigung funktioniert nicht?",
+    "logoutFailed": "Abmeldung fehlgeschlagen. Überprüfe deine Internetverbindung und versuche es nochmal."
   },
   "viewer": {
     "position": "{{index}} von {{total}}",
@@ -2615,7 +2820,8 @@
     "untitled": "Geteilte Medien",
     "pixelate": "Verpixelt anzeigen",
     "rotate": "Bild rotieren",
-    "imageAlt": "Bild"
+    "imageAlt": "Bild",
+    "title": "Medienansicht"
   },
   "footer": {
     "help": "Hilfe",
@@ -2630,7 +2836,8 @@
     "colors": {
       "gold": "Gold",
       "custom": "Personaliertes Sable",
-      "ghost": "Zobelspenst"
+      "ghost": "Zobelspenst",
+      "evil": "Saböse"
     },
     "customColorHint": "Wähle eine beliebige Farbe für dein Abzeichen.",
     "badgeDonate": "An Sable spenden",
@@ -2659,10 +2866,13 @@
     "buttonColor": "Farbe des Spendenknopfes",
     "badgeSaveFailed": "Dein Abzeichen konnte nicht gespeichert werden. Versuche es bitte erneut.",
     "badgeOwnDescription": "Danke, dass du Sables Entwicklung unterstützt!",
-    "customCardColors": "Eigene Kartenfarben"
+    "customCardColors": "Eigene Kartenfarben",
+    "addColor": "Farbe hinzufügen",
+    "badgeDescription": "{{name}} hilft, die Entwicklung von Sable zu finanzieren."
   },
   "forum": {
-    "noMatches": "Keine Threads für diese Suche gefunden."
+    "noMatches": "Keine Threads für diese Suche gefunden.",
+    "threads": "Threads"
   },
   "findOrJoin": {
     "placeholder": "#raum:server, ein Link oder ein Name",
@@ -2671,5 +2881,14 @@
     "people": "Leute",
     "noPeople": "Niemanden gefunden. Probiere eine ganze Nutzer-ID.",
     "open": "Offen"
+  },
+  "emotes": {
+    "usageSticker": "Sticker",
+    "usageEmoji": "Emoji",
+    "packName": "Name"
+  },
+  "personas": {
+    "editorTitle": "Profil",
+    "name": "Name"
   }
 }
