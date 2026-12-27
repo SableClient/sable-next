@@ -75,17 +75,10 @@ const QUIET_MS = 150;
 const EPSILON = 0.5;
 const SIZE_SCOPES = 20;
 
-const scopedSizes = new Map<string, Map<string, Measured>>();
+const scopedSizes = new QuickLRU<string, Map<string, Measured>>({ maxSize: SIZE_SCOPES });
 
 export function timelineSizes(scope: string): Map<string, Measured> {
-  const sizes = scopedSizes.get(scope) ?? new Map<string, Measured>();
-  scopedSizes.delete(scope);
-  scopedSizes.set(scope, sizes);
-  for (const oldest of scopedSizes.keys()) {
-    if (scopedSizes.size <= SIZE_SCOPES) break;
-    scopedSizes.delete(oldest);
-  }
-  return sizes;
+  return scopedSizes.getOrInsertComputed(scope, () => new Map());
 }
 
 const VIEW_SCOPES = 50;
