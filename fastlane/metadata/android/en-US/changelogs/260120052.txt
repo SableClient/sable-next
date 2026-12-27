@@ -1,0 +1,1 @@
+- Finish removing personas from reactions, polls and gestures
