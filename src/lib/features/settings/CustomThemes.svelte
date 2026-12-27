@@ -457,7 +457,11 @@
         accept=".sable.css,text/css"
         tabindex="-1"
         aria-hidden="true"
-        onchange={(event) => void importFiles(event.currentTarget.files ?? [])}
+        onchange={(event) => {
+          const files = [...(event.currentTarget.files ?? [])];
+          event.currentTarget.value = '';
+          void importFiles(files);
+        }}
       />
     {/if}
   </div>

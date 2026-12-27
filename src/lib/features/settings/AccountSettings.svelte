@@ -25,7 +25,7 @@
   });
   let profile = $derived(profileLoader.data);
   let loading = $derived(profileLoader.loading);
-  let error = $derived(profileLoader.failed ? i18n.t('settings.profileSaveFailed') : null);
+  let error = $derived(profileLoader.failed ? i18n.t('settings.profileLoadFailed') : null);
   let badge = $derived(supporter.badge);
 
   function refreshProfile(): void {
