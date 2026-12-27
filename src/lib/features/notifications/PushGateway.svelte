@@ -70,7 +70,7 @@
 
   async function refreshDistributors(): Promise<void> {
     try {
-      android = await supportsPushDistributors();
+      android = supportsPushDistributors();
       if (!android) return;
       distributors = await listPushDistributors();
       selected = selectedPushDistributor();

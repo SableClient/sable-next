@@ -15,6 +15,7 @@ import {
   type SupporterAppearance,
 } from './variants.js';
 import { sleep } from '#lib/sleep.js';
+import { withTimeout } from '#lib/timeout.js';
 
 const POLL_INTERVAL_MS = 2_000;
 const POLL_TIMEOUT_MS = 10 * 60 * 1000;
@@ -29,17 +30,6 @@ export type SupporterStatus =
   | 'none'
   | 'failed'
   | 'error';
-
-function withTimeout<T>(work: Promise<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new Error('timed out'));
-    }, STEP_TIMEOUT_MS);
-    work.then(resolve, reject).finally(() => {
-      clearTimeout(timer);
-    });
-  });
-}
 
 function needsRefresh(raw: string | null, badge: SupporterBadgeData | null): boolean {
   if (!raw || raw === '[]') return false;
@@ -108,9 +98,9 @@ class Supporter {
     try {
       const url = await startVerification(
         config.serviceUrl,
-        await withTimeout(requestOpenIdToken(core.rpc))
+        await withTimeout(requestOpenIdToken(core.rpc), STEP_TIMEOUT_MS)
       );
-      await withTimeout(openExternalAuthUrl(url));
+      await withTimeout(openExternalAuthUrl(url), STEP_TIMEOUT_MS);
 
       const deadline = Date.now() + POLL_TIMEOUT_MS;
       while (!aborted() && Date.now() < deadline) {

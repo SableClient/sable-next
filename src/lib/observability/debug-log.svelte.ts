@@ -2,6 +2,7 @@ import { createSubscriber } from 'svelte/reactivity';
 
 import { readJson, readText, writeJson, writeText } from '#lib/platform/local-json.js';
 
+import { exportableEntries } from './diagnostics-bundle.js';
 import { sanitizePayload, scrubMatrixIds } from './scrubbers.js';
 
 export type DebugLogLevel = 'debug' | 'info' | 'warn' | 'error';
@@ -226,19 +227,12 @@ export function clearDebugLogs(): void {
 }
 
 export function exportDebugLogs(entries: readonly DebugLogEntry[] = buffer): string {
-  /* eslint-disable-next-line svelte/prefer-svelte-reactivity */
-  const iso = (value?: number): string => new Date(value ?? Date.now()).toISOString();
   return JSON.stringify(
     {
-      exportedAt: iso(),
+      // eslint-disable-next-line svelte/prefer-svelte-reactivity
+      exportedAt: new Date().toISOString(),
       logsCount: entries.length,
-      logs: entries.map((entry) => ({
-        ...entry,
-        timestamp: iso(entry.timestamp),
-        namespace: scrubMatrixIds(entry.namespace),
-        message: scrubMatrixIds(entry.message),
-        ...(entry.data === undefined ? {} : { data: sanitizePayload(entry.data) }),
-      })),
+      logs: exportableEntries(entries),
     },
     null,
     2

@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 const { invoke, osType } = vi.hoisted(() => ({ invoke: vi.fn(), osType: vi.fn() }));
 
-vi.mock('@tauri-apps/api/core', () => ({ invoke }));
+vi.mock('@tauri-apps/api/core', () => ({ invoke, isTauri: () => true }));
 vi.mock('@tauri-apps/plugin-os', () => ({ type: osType }));
 
 import { invokeBytes, rawInvoke } from './raw-invoke.js';

@@ -4,6 +4,7 @@ const invoke = vi.fn();
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke,
+  isTauri: () => false,
   Channel: class {
     onmessage: ((events: unknown) => void) | null = null;
   },

@@ -1,4 +1,5 @@
 import { attachmentBytes } from '../transport/attachment-bytes';
+import { attachmentRequest, galleryRequest } from '../transport/attachment-request';
 import { transportFailure } from '../transport';
 import { createRpc } from '#src/generated/protocol';
 import type { RpcError, CoreEvent, SubscriptionId } from '#src/generated/protocol';
@@ -314,81 +315,18 @@ export function createCoreWorkerBoundary(
           return;
         }
         if ('attachment' in request) {
-          const {
-            roomId,
-            filename,
-            mime,
-            bytes,
-            thumbnail,
-            caption,
-            inReplyTo,
-            silentReply,
-            info,
-            threadRoot,
-            formattedCaption,
-            mentions,
-            mentionsRoom,
-            persona,
-            spoiler,
-            alt,
-          } = request.attachment;
+          const { bytes, thumbnail } = request.attachment;
           await instance.sendAttachment(
-            JSON.stringify({
-              room_id: roomId,
-              filename,
-              mime,
-              caption,
-              in_reply_to: inReplyTo,
-              silent_reply: silentReply,
-              info,
-              thread_root: threadRoot,
-              formatted_caption: formattedCaption,
-              mentions,
-              mentions_room: mentionsRoom,
-              persona,
-              spoiler,
-              alt,
-            }),
+            JSON.stringify(attachmentRequest(request.attachment)),
             attachmentBytes([{ bytes, thumbnail }])
           );
           port.postMessage({ id, uri: null } satisfies WorkerMessage);
           return;
         }
         if ('gallery' in request) {
-          const {
-            roomId,
-            attachments,
-            caption,
-            inReplyTo,
-            silentReply,
-            threadRoot,
-            formattedCaption,
-            mentions,
-            mentionsRoom,
-            persona,
-          } = request.gallery;
           await instance.sendGallery(
-            JSON.stringify({
-              room_id: roomId,
-              attachments: attachments.map(
-                ({ filename, mime, info = null, spoiler = false, alt = null }) => ({
-                  filename,
-                  mime,
-                  info,
-                  spoiler,
-                  alt,
-                })
-              ),
-              caption,
-              in_reply_to: inReplyTo,
-              silent_reply: silentReply,
-              thread_root: threadRoot,
-              formatted_caption: formattedCaption,
-              mentions,
-              mentions_room: mentionsRoom,
-              persona: persona ?? null,
-            }),
-            attachmentBytes(attachments)
+            JSON.stringify(galleryRequest(request.gallery)),
+            attachmentBytes(request.gallery.attachments)
           );
           port.postMessage({ id, uri: null } satisfies WorkerMessage);
           return;

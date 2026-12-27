@@ -7,7 +7,7 @@ import { expect, test, vi } from 'vitest';
 vi.mock('#lib/core/context.js');
 vi.mock('#lib/config/runtime-config.js', () => ({ runtimeConfig: () => Promise.resolve({}) }));
 vi.mock('#lib/platform/push.js', () => ({
-  supportsPushDistributors: vi.fn(() => Promise.resolve(true)),
+  supportsPushDistributors: vi.fn(() => true),
   listPushDistributors: vi.fn(() => Promise.resolve(['ntfy', 'gotify'])),
 }));
 vi.mock('#lib/platform/notifications.js', () => ({

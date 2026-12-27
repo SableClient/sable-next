@@ -3,6 +3,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import type { ReactionGroup } from '#src/generated/protocol';
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import { RoomTimeline, type BackwardPaginationState } from '#lib/rooms/timeline.svelte.js';
+import { sleep } from '#lib/sleep.js';
 
 import { ThreadRoots } from '#lib/rooms/thread-roots.svelte.js';
 
@@ -134,7 +135,7 @@ export class ForumThreads {
     );
     for (const delay of RETRY_DELAYS_MS) {
       if (!this.error) break;
-      await new Promise((resolve) => setTimeout(resolve, delay));
+      await sleep(delay);
       if (session !== this.session) break;
       await this.retry();
     }
