@@ -4,6 +4,8 @@ import type {
   YoutubeThumbnailPosition,
 } from '#lib/settings/definitions.js';
 
+import { cachedLookup } from './cached-lookup.js';
+
 const VIDEO_HOSTS = new Set([
   'youtube.com',
   'www.youtube.com',
@@ -137,11 +139,9 @@ function dearrowThumbnailUrl(
   return thumbnailUrl(service, id, fallback, timestamp);
 }
 
-const youtubeDetails = new Map<string, Promise<YoutubeDetails | null>>();
-const dearrowDetails = new Map<string, Promise<DearrowDetails | null>>();
-
 async function fetchDetails(service: string, id: string): Promise<YoutubeDetails | null> {
   const response = await fetch(embedServiceUrl(service, 'embed/youtube/details', { v: id }));
+  if (response.status >= 500) throw new Error(`YouTube details returned ${response.status}`);
   if (!response.ok) return null;
   const body = (await response.json()) as { title?: unknown; author_name?: unknown };
   if (typeof body.title !== 'string') return null;
@@ -169,29 +169,8 @@ async function fetchDearrow(service: string, id: string): Promise<DearrowDetails
   };
 }
 
-function loadYoutubeDetails(service: string, id: string): Promise<YoutubeDetails | null> {
-  const cached = youtubeDetails.get(id);
-  if (cached) return cached;
-
-  const promise = fetchDetails(service, id).catch((error: unknown) => {
-    console.warn('[sable youtube embed] youtube unavailable', id, error);
-    return null;
-  });
-  youtubeDetails.set(id, promise);
-  return promise;
-}
-
-function loadDearrowDetails(service: string, id: string): Promise<DearrowDetails | null> {
-  const cached = dearrowDetails.get(id);
-  if (cached) return cached;
-
-  const promise = fetchDearrow(service, id).catch((error: unknown) => {
-    console.warn('[sable youtube embed] dearrow unavailable', id, error);
-    return null;
-  });
-  dearrowDetails.set(id, promise);
-  return promise;
-}
+const loadYoutubeDetails = cachedLookup('youtube embed', fetchDetails);
+const loadDearrowDetails = cachedLookup('dearrow embed', fetchDearrow);
 
 export async function loadDetails(
   id: string,

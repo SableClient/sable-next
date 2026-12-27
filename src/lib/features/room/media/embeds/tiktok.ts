@@ -1,5 +1,7 @@
 import { embedService, embedServiceUrl } from '#lib/config/embed-service.js';
 
+import { cachedLookup } from './cached-lookup.js';
+
 const HOSTS = new Set(['tiktok.com', 'www.tiktok.com', 'm.tiktok.com']);
 const SHORT_HOSTS = new Set(['vm.tiktok.com', 'vt.tiktok.com']);
 const SHORT_CODE = /^[\w-]{4,32}$/;
@@ -54,25 +56,14 @@ export function isTiktokShortLink(href: string): boolean {
   return false;
 }
 
-const resolved = new Map<string, Promise<TiktokPost | null>>();
-
 async function fetchShortLink(href: string): Promise<TiktokPost | null> {
   const service = await embedService();
   if (service === null) return null;
   const response = await fetch(embedServiceUrl(service, 'embed/tiktok', { url: href }));
+  if (response.status >= 500) throw new Error(`TikTok link returned ${response.status}`);
   if (!response.ok) return null;
   const body = (await response.json()) as { url?: unknown };
   return typeof body.url === 'string' ? parseTiktokLink(body.url) : null;
 }
 
-export function resolveTiktokShortLink(href: string): Promise<TiktokPost | null> {
-  const cached = resolved.get(href);
-  if (cached) return cached;
-
-  const promise = fetchShortLink(href).catch((error: unknown) => {
-    console.warn('[sable tiktok embed] unavailable', href, error);
-    return null;
-  });
-  resolved.set(href, promise);
-  return promise;
-}
+export const resolveTiktokShortLink = cachedLookup('tiktok embed', fetchShortLink);

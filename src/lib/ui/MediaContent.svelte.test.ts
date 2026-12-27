@@ -196,7 +196,7 @@ test('falls back to the plain audio player when there is no waveform', async () 
   expect(screen.getByRole('button', { name: 'Play clip.ogg' })).toBeInTheDocument();
   expect(screen.getByRole('slider', { name: 'Seek' })).toHaveAttribute(
     'aria-valuetext',
-    '00:00 / XX:XX'
+    '0:00 / XX:XX'
   );
 });
 
