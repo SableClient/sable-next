@@ -1,4 +1,5 @@
 import { addPluginListener, invoke } from '@tauri-apps/api/core';
+import pLimit from 'p-limit';
 
 import { writeCacheFile } from './files.js';
 import { isNativeMobile } from './os.js';
@@ -31,7 +32,7 @@ let plugin = $state<PluginState | null>(null);
 let ready: Promise<void> | null = null;
 let activePath: string | null = null;
 let loads = 0;
-let queue: Promise<unknown> = Promise.resolve();
+const serial = pLimit(1);
 
 /**
  * The webviews mute or freeze `<audio>` once the app leaves the screen, so the phone apps play
@@ -52,12 +53,6 @@ function setUp(): Promise<void> {
     throw error;
   });
   return ready;
-}
-
-function serial<T>(task: () => Promise<T>): Promise<T> {
-  const run = queue.then(task, task);
-  queue = run.catch(() => undefined);
-  return run;
 }
 
 async function load(track: NativeTrack): Promise<void> {

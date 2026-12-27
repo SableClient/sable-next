@@ -1,3 +1,5 @@
+import { htmlEscape } from 'escape-goat';
+
 import { isPlainBody } from '#lib/composer/composer-context.js';
 import { parseMatrixHtml } from '#lib/features/composer/editor/schema.js';
 import { serializeComposer } from '#lib/features/composer/editor/serialize.js';
@@ -22,8 +24,5 @@ export function bioTexts({ body, formatted }: BioContent): { body: string; mimet
 
 export function bioHtml({ body, formatted }: BioContent): string | null {
   if (body === '') return null;
-  return (
-    formatted ??
-    `<p>${body.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replaceAll('\n', '<br>')}</p>`
-  );
+  return formatted ?? `<p>${htmlEscape(body).replaceAll('\n', '<br>')}</p>`;
 }

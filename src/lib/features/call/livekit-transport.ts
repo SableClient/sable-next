@@ -1,3 +1,4 @@
+import { dequal } from 'dequal';
 import {
   AudioPresets,
   ConnectionQuality,
@@ -432,7 +433,7 @@ export function createLivekitTransport(options: LivekitTransportOptions): Liveki
   };
   let reprocessing = Promise.resolve();
   const stopMicrophoneProcessing = followSetting(microphoneProcessing, (next) => {
-    if (JSON.stringify(next) === JSON.stringify(microphone)) return;
+    if (dequal(next, microphone)) return;
     microphone = next;
     room.options.audioCaptureDefaults = microphoneCapture(next);
     const track = microphoneTrack;
