@@ -23,7 +23,7 @@ import {
   NativeCallFailure,
   TransportDisconnectError,
 } from './call-transport';
-import { acquireCallOwner, type CallOwnerLease } from './call-owner';
+import { acquireCallOwner, type ReleaseCallOwner } from './call-owner';
 import type { LivekitTransport } from './livekit-transport';
 import { createNativeTransport } from './native-transport';
 import { hasNativeCalls, nativeCallOwnsAudio, setNativeCallAudio } from '#lib/platform/calls.js';
@@ -183,7 +183,7 @@ export class CallSession {
   #publishedDeafened = false;
   #deafenedSync = Promise.resolve();
   #othersSharing: readonly string[] | null = null;
-  #lease: CallOwnerLease | undefined;
+  #releaseOwner: ReleaseCallOwner | undefined;
   #unsubscribe: (() => void) | undefined;
   #unsubscribeTransport: (() => void) | undefined;
   #unsubscribeKeys: (() => void) | undefined;
@@ -222,10 +222,6 @@ export class CallSession {
     this.#client = client;
     this.#deps = deps;
     this.customReactions = new CustomReactions(client.rpc);
-  }
-
-  get room(): LivekitTransport | undefined {
-    return this.#livekit;
   }
 
   get rooms() {
@@ -327,13 +323,13 @@ export class CallSession {
   }
 
   async #start(roomId: string, media: CallMedia, serviceUrl: string | null): Promise<void> {
-    const lease = acquireCallOwner('livekit-js', roomId);
-    if (!lease) {
+    const releaseOwner = acquireCallOwner();
+    if (!releaseOwner) {
       this.#fail('busy');
       return;
     }
 
-    this.#lease = lease;
+    this.#releaseOwner = releaseOwner;
     this.#lastJoin = { roomId, media, serviceUrl };
     this.microphoneEnabled = media.microphone;
     this.inputMode = preferences.callInputMode;
@@ -1114,8 +1110,8 @@ export class CallSession {
     this.reactions.clear();
     this.#unsubscribe?.();
     this.#unsubscribe = undefined;
-    this.#lease?.release();
-    this.#lease = undefined;
+    this.#releaseOwner?.();
+    this.#releaseOwner = undefined;
     this.#media = undefined;
     this.#livekit = undefined;
     this.#grant = undefined;
