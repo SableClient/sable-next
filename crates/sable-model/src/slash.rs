@@ -1,3 +1,4 @@
+use itertools::Itertools;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -304,16 +305,6 @@ fn non_empty(text: &str) -> Option<String> {
     (!text.is_empty()).then(|| text.to_owned())
 }
 
-fn unique(tokens: impl IntoIterator<Item = String>) -> Vec<String> {
-    let mut kept: Vec<String> = Vec::new();
-    for token in tokens {
-        if !kept.contains(&token) {
-            kept.push(token);
-        }
-    }
-    kept
-}
-
 fn escape_html(text: &str) -> String {
     html_escape::encode_double_quoted_attribute(text).into_owned()
 }
@@ -362,12 +353,12 @@ fn targets(args: &str) -> Option<(Vec<String>, Option<String>)> {
 }
 
 fn user_ids(args: &str) -> Option<Vec<String>> {
-    let found = unique(
-        words(args)
-            .into_iter()
-            .filter(|word| is_user_id(word))
-            .map(str::to_owned),
-    );
+    let found: Vec<String> = words(args)
+        .into_iter()
+        .filter(|word| is_user_id(word))
+        .unique()
+        .map(str::to_owned)
+        .collect();
     (!found.is_empty()).then_some(found)
 }
 
@@ -686,8 +677,15 @@ fn acl(args: &str) -> Option<SlashInvocation> {
     let flags = flag_values(args);
     let allow = flag(&flags, "a").unwrap_or_default();
     let deny = flag(&flags, "d").unwrap_or_default();
-    let remove_allow = unique(flag(&flags, "ra").unwrap_or_default());
-    let remove_deny = unique(flag(&flags, "rd").unwrap_or_default());
+    let distinct = |name| -> Vec<String> {
+        flag(&flags, name)
+            .unwrap_or_default()
+            .into_iter()
+            .unique()
+            .collect()
+    };
+    let remove_allow = distinct("ra");
+    let remove_deny = distinct("rd");
     if allow.is_empty() && deny.is_empty() && remove_allow.is_empty() && remove_deny.is_empty() {
         return None;
     }

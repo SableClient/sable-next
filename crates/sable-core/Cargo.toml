@@ -69,6 +69,7 @@ ammonia = "4.2.5"
 async-trait = "0.1"
 html-escape = { workspace = true }
 html5ever = { workspace = true }
+itertools = { workspace = true }
 linkify = { workspace = true }
 regex-lite = { workspace = true }
 miniz_oxide = { version = "0.9.1", default-features = false, features = ["with-alloc"] }
