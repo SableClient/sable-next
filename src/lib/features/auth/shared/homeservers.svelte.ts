@@ -1,33 +1,16 @@
-import {
-  BUILT_IN_HOMESERVERS,
-  runtimeConfig,
-  type HomeserversConfig,
-} from '#lib/config/runtime-config.js';
-
-const state = $state<HomeserversConfig>({ ...BUILT_IN_HOMESERVERS });
-let loaded = false;
+import { configuration } from '#lib/deployment/configuration.svelte.js';
 
 export const homeservers = {
   get list(): readonly string[] {
-    return state.list;
+    return configuration.base.homeservers.list;
   },
   get default(): string {
-    return state.default;
+    return configuration.base.homeservers.default;
   },
   get allowCustom(): boolean {
-    return state.allowCustom;
+    return configuration.base.homeservers.allowCustom;
   },
   get items(): { value: string; label: string; labelClass: string }[] {
-    return state.list.map((value) => ({ value, label: value, labelClass: 'literal-label' }));
+    return this.list.map((value) => ({ value, label: value, labelClass: 'literal-label' }));
   },
 };
-
-export async function loadHomeservers(): Promise<void> {
-  if (loaded) return;
-  loaded = true;
-
-  const config = await runtimeConfig();
-  state.list = config.homeservers.list;
-  state.default = config.homeservers.default;
-  state.allowCustom = config.homeservers.allowCustom;
-}

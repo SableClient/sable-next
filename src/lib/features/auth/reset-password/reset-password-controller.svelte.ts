@@ -1,6 +1,7 @@
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import { t } from '#lib/i18n.js';
 import { CoreError } from '#src/transport';
+import { rateLimitedError } from '#lib/features/auth/registration/registration-errors.js';
 import { isValidRegistrationEmail } from '#lib/features/auth/registration/registration-controller.svelte.js';
 
 export type ResetPasswordField = 'email' | 'password' | 'confirmPassword';
@@ -26,11 +27,7 @@ export function passwordResetError(value: unknown): string {
     case 'weak_password':
       return t('errors.weakPassword');
     case 'rate_limited':
-      return value.detail.retry_after_ms
-        ? t('errors.tooManyAttemptsSeconds', {
-            seconds: Math.ceil(value.detail.retry_after_ms / 1000),
-          })
-        : t('errors.tooManyAttempts');
+      return rateLimitedError(value.detail.retry_after_ms);
     case 'unavailable':
       return t('common.homeserverUnavailable');
     case 'unknown_homeserver':
