@@ -727,7 +727,7 @@ function createWindow(): BrowserWindow {
     minHeight: Math.min(MIN_HEIGHT, workArea.height),
     show: false,
     autoHideMenuBar: true,
-    transparent: true,
+    transparent: isFreedesktop,
     ...(settings.customTitleBar &&
       (process.platform === 'darwin' ? { titleBarStyle: 'hidden' } : { frame: false })),
     webPreferences: {
