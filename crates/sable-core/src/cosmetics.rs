@@ -1,6 +1,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
+use hashlink::LruCache;
 use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::api::client::state::get_state_event_for_key;
 use matrix_sdk::ruma::events::{AnySyncStateEvent, StateEventType};
@@ -168,37 +169,20 @@ pub(crate) fn resolve(room: &Layer, space: Option<&Layer>) -> Vec<SenderCosmetic
         .collect()
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, smart_default::SmartDefault)]
 pub(crate) struct CosmeticsCache {
-    layers: HashMap<OwnedRoomId, (Layer, u64)>,
+    #[default(LruCache::new(MAX_CACHED_ROOMS))]
+    layers: LruCache<OwnedRoomId, Layer>,
     checked: HashMap<(OwnedRoomId, OwnedUserId), (Option<String>, Option<String>)>,
-    tick: u64,
 }
 
 impl CosmeticsCache {
     fn get(&mut self, room_id: &RoomId) -> Option<Layer> {
-        self.tick += 1;
-        let tick = self.tick;
-        self.layers.get_mut(room_id).map(|(layer, used)| {
-            *used = tick;
-            layer.clone()
-        })
+        self.layers.get(room_id).cloned()
     }
 
     fn insert(&mut self, room_id: OwnedRoomId, layer: Layer) {
-        self.tick += 1;
-        self.layers.insert(room_id, (layer, self.tick));
-        while self.layers.len() > MAX_CACHED_ROOMS {
-            let Some(oldest) = self
-                .layers
-                .iter()
-                .min_by_key(|(_, (_, used))| *used)
-                .map(|(room_id, _)| room_id.clone())
-            else {
-                break;
-            };
-            self.layers.remove(&oldest);
-        }
+        self.layers.insert(room_id, layer);
     }
 
     fn contains(&self, room_id: &RoomId) -> bool {
@@ -220,7 +204,7 @@ impl CosmeticsCache {
         let outdated: Vec<OwnedRoomId> = self
             .layers
             .iter()
-            .filter(|(id, (layer, _))| {
+            .filter(|(id, layer)| {
                 *id != room_id
                     && self.checked.get(&((*id).clone(), user_id.to_owned())) != Some(&current)
                     && layer.users.get(user_id).is_some_and(|entry| {
@@ -246,8 +230,8 @@ impl CosmeticsCache {
         content: &Value,
     ) -> bool {
         self.layers
-            .get_mut(room_id)
-            .is_some_and(|(layer, _)| layer.apply(event_type, state_key, content))
+            .peek_mut(room_id)
+            .is_some_and(|layer| layer.apply(event_type, state_key, content))
     }
 }
 

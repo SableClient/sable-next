@@ -3,6 +3,7 @@ use crate::now_ms;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use hashlink::LruCache;
 use matrix_sdk::ruma::api::client::state::get_state_events;
 use matrix_sdk::ruma::events::{AnyStateEvent, AnySyncStateEvent};
 use matrix_sdk::ruma::serde::Raw;
@@ -18,10 +19,10 @@ const MAX_PROBED_ROOMS: usize = 32;
 /// A state event's content, and its `origin_server_ts` when known.
 type ProbedEvent = (Value, Option<u64>);
 
-#[derive(Default)]
+#[derive(smart_default::SmartDefault)]
 pub(crate) struct ProbedState {
-    rooms: HashMap<OwnedRoomId, ProbedRoom>,
-    tick: u64,
+    #[default(LruCache::new(MAX_PROBED_ROOMS))]
+    rooms: LruCache<OwnedRoomId, ProbedRoom>,
     /// Our own writes, until their sync echo lands or `RECENT_STATE_MS` has
     /// passed: state nobody syncs never echoes, and a probe re-reads the server.
     written: HashMap<(OwnedRoomId, String, String), (u64, Value)>,
@@ -37,7 +38,6 @@ pub(crate) enum Probed {
 struct ProbedRoom {
     full: Option<HashMap<String, Vec<RoomStateEventView>>>,
     keys: HashMap<(String, String), Option<ProbedEvent>>,
-    written: u64,
 }
 
 impl ProbedState {
@@ -46,12 +46,12 @@ impl ProbedState {
         room_id: &RoomId,
         event_type: &str,
     ) -> Option<Vec<RoomStateEventView>> {
-        let full = self.rooms.get(room_id)?.full.as_ref()?;
+        let full = self.rooms.peek(room_id)?.full.as_ref()?;
         Some(full.get(event_type).cloned().unwrap_or_default())
     }
 
     pub(crate) fn content(&self, room_id: &RoomId, event_type: &str, state_key: &str) -> Probed {
-        let Some(room) = self.rooms.get(room_id) else {
+        let Some(room) = self.rooms.peek(room_id) else {
             return Probed::Unknown;
         };
         if let Some(full) = &room.full {
@@ -95,20 +95,12 @@ impl ProbedState {
     }
 
     fn room_mut(&mut self, room_id: &RoomId) -> &mut ProbedRoom {
-        self.tick += 1;
-        if !self.rooms.contains_key(room_id) && self.rooms.len() >= MAX_PROBED_ROOMS {
-            let oldest = self
-                .rooms
-                .iter()
-                .min_by_key(|(_, room)| room.written)
-                .map(|(room_id, _)| room_id.clone());
-            if let Some(oldest) = oldest {
-                self.rooms.remove(&oldest);
-            }
+        if !self.rooms.contains_key(room_id) && self.rooms.len() == self.rooms.capacity() {
+            self.rooms.remove_lru();
         }
-        let room = self.rooms.entry(room_id.to_owned()).or_default();
-        room.written = self.tick;
-        room
+        self.rooms
+            .entry(room_id.to_owned())
+            .or_insert_with(ProbedRoom::default)
     }
 
     pub(crate) fn written(
@@ -157,7 +149,7 @@ impl ProbedState {
     }
 
     pub(crate) fn forget(&mut self, room_id: &RoomId, event_type: &str) {
-        if let Some(room) = self.rooms.get_mut(room_id) {
+        if let Some(room) = self.rooms.peek_mut(room_id) {
             room.full = None;
             room.keys
                 .retain(|(probed_type, _), _| probed_type != event_type);
