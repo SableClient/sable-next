@@ -1,11 +1,11 @@
 import { clamp } from '#lib/clamp.js';
-import { invoke, isTauri } from '@tauri-apps/api/core';
-import { type as osType } from '@tauri-apps/plugin-os';
+import { invoke } from '@tauri-apps/api/core';
 import { on } from 'svelte/events';
 import { wcagLuminance } from 'culori/fn';
 import type { Rgb } from 'culori';
 
 import { rgb } from '#lib/culori.js';
+import { isAndroid, isNativeMobile } from './os.js';
 
 let swatch: CanvasRenderingContext2D | null | undefined;
 
@@ -59,14 +59,14 @@ function syncWindowBackground(color: string | undefined, last: string): string {
 }
 
 export function setSystemBarsHidden(hidden: boolean): void {
-  if (!isTauri() || (osType() !== 'android' && osType() !== 'ios')) return;
+  if (!isNativeMobile()) return;
   void invoke('set_system_bars_hidden', { hidden }).catch((error: unknown) => {
     console.debug('[sable window] system bars not toggled', error);
   });
 }
 
 export function setKeepScreenOn(on: boolean): void {
-  if (!isTauri() || (osType() !== 'android' && osType() !== 'ios')) return;
+  if (!isNativeMobile()) return;
   void invoke('set_keep_screen_on', { on }).catch((error: unknown) => {
     console.debug('[sable window] keep screen on not toggled', error);
   });
@@ -93,7 +93,7 @@ function syncEdge(
  * Samples each bar's surface and sets the icon contrast, since Android leaves the bars transparent. Returns the cleanup.
  */
 export function startSystemBarSync(): () => void {
-  if (!isTauri() || osType() !== 'android') return () => {};
+  if (!isAndroid()) return () => {};
 
   let frame = 0;
   let afterFrame = 0;

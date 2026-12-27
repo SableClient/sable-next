@@ -127,7 +127,7 @@
       )
     );
   });
-  let canSaveToPhotos = $state(false);
+  const canSaveToPhotos = supportsPhotoLibrary();
   let stageEl: HTMLElement | null = $state(null);
   let imageEl: HTMLImageElement | null = $state(null);
   let dragging = $state(false);
@@ -208,16 +208,6 @@
   onDestroy(() => {
     resource.dispose();
     clearTimeout(tapTimer);
-  });
-
-  $effect(() => {
-    let active = true;
-    void supportsPhotoLibrary().then((supported) => {
-      if (active) canSaveToPhotos = supported;
-    });
-    return () => {
-      active = false;
-    };
   });
 
   function previous(): void {

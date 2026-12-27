@@ -1,9 +1,8 @@
-import * as Sentry from '@sentry/sveltekit';
 import { on } from 'svelte/events';
 
 import type { Transport } from './index';
+import { resetCachesWith } from './reset-caches';
 import { createWebTransport, type CoreConnection } from './web';
-import { resetWebStorage } from '#lib/platform/session-storage.js';
 
 function openNativeCore(): CoreConnection {
   const { port1, port2 } = new MessageChannel();
@@ -31,14 +30,8 @@ export function createElectronTransport(): Transport {
   return {
     ...transport,
 
-    async resetCaches(accountIds) {
-      try {
-        await transport.call('session.reset_local_cache', {});
-        await resetWebStorage(accountIds);
-      } catch (error) {
-        Sentry.captureException(error, { tags: { source: 'cache-reset' } });
-        console.error('[sable transport] the local caches were not fully cleared', error);
-      }
+    resetCaches(accountIds) {
+      return resetCachesWith(() => transport.call('session.reset_local_cache', {}), accountIds);
     },
 
     deleteAccountStore() {

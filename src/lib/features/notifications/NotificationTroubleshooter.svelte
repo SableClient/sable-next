@@ -17,6 +17,7 @@
   import { pushOverride } from '#lib/notifications/push-config.js';
   import { deliversWebPush, pushPlatform } from '#lib/platform/notifications.js';
   import { preferences, setPreference } from '#lib/settings/preferences.svelte.js';
+  import { sleep } from '#lib/sleep.js';
   import SettingsAnchorLink from '#lib/ui/primitives/SettingsAnchorLink.svelte';
   import Button from '#lib/ui/primitives/Button.svelte';
   import Spinner from '#lib/ui/primitives/Spinner.svelte';
@@ -85,10 +86,7 @@
                 }
               )
           : null,
-      wait: (ms) =>
-        new Promise((settle) => {
-          setTimeout(settle, ms);
-        }),
+      wait: sleep,
     };
   }
 

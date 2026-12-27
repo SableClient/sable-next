@@ -1,5 +1,6 @@
 import { SvelteMap } from 'svelte/reactivity';
 
+import { isRecord } from '#lib/guards.js';
 import { readJson, writeJson } from '#lib/platform/local-json.js';
 import { preferences, setPreference } from '#lib/settings/preferences.svelte.js';
 
@@ -10,7 +11,7 @@ const STORAGE_KEY = 'sable-space-sorts';
 const sorts = new SvelteMap<string, SpaceSort>(readJson(STORAGE_KEY, parseSpaceSorts, []));
 
 export function parseSpaceSorts(value: unknown): [string, SpaceSort][] {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return [];
+  if (!isRecord(value)) return [];
 
   return Object.entries(value).flatMap(([spaceId, sort]) => {
     const known = SPACE_SORTS.find((entry) => entry === sort);

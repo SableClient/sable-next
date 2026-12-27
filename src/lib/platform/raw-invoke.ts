@@ -1,13 +1,10 @@
 import { invoke } from '@tauri-apps/api/core';
-import { type as osType } from '@tauri-apps/plugin-os';
 import { uint8ArrayToBase64 } from 'uint8array-extras';
+
+import { isAndroid } from './os.js';
 
 /** Android copies every message through the Java heap, which can be as small as 128 MB. */
 const PIECE_BYTES = 4 * 1024 * 1024;
-
-function onAndroid(): boolean {
-  return typeof window !== 'undefined' && osType() === 'android';
-}
 
 export async function rawInvoke<T>(
   command: string,
@@ -18,7 +15,7 @@ export async function rawInvoke<T>(
     Object.entries(headers).map(([name, value]) => [name, encodeURIComponent(value)])
   );
   if (
-    onAndroid() &&
+    isAndroid() &&
     (command === 'send_attachment' ||
       command === 'send_gallery' ||
       command === 'upload_media' ||
@@ -54,7 +51,7 @@ export async function invokeBytes(
   command: 'fetch_media' | 'share_inbox_read',
   args: Record<string, unknown>
 ): Promise<Uint8Array<ArrayBuffer>> {
-  if (!onAndroid()) return new Uint8Array(await invoke<ArrayBuffer>(command, args));
+  if (!isAndroid()) return new Uint8Array(await invoke<ArrayBuffer>(command, args));
 
   const transfer = crypto.randomUUID();
   try {

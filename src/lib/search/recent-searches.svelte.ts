@@ -1,3 +1,4 @@
+import { isRecord, stringList } from '#lib/guards.js';
 import { readJson, removeLocalValue, writeJson } from '#lib/platform/local-json.js';
 
 const STORAGE_KEY = 'sable.search.recent';
@@ -8,15 +9,10 @@ type Store = Record<string, string[]>;
 const state = $state<{ byAccount: Store }>({ byAccount: readJson(STORAGE_KEY, parse, {}) });
 
 function parse(value: unknown): Store {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return {};
+  if (!isRecord(value)) return {};
 
   return Object.fromEntries(
-    Object.entries(value).map(([userId, queries]) => [
-      userId,
-      Array.isArray(queries)
-        ? queries.filter((query): query is string => typeof query === 'string')
-        : [],
-    ])
+    Object.entries(value).map(([userId, queries]) => [userId, stringList(queries)])
   );
 }
 

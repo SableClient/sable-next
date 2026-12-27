@@ -2,6 +2,7 @@ import { createContext } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
+import { stringList } from '#lib/guards.js';
 import { t } from '#lib/i18n.js';
 import { setSidebarSpaceOrder } from '#lib/rooms/permalink.js';
 import { readJson, writeJson } from '#lib/platform/local-json.js';
@@ -12,12 +13,7 @@ import { isFolder, layoutSpaceIds, sameLayout, type SidebarItem } from './sideba
 const OPEN_FOLDERS_KEY = 'sable-open-space-folders';
 
 function loadOpenFolders(): string[] {
-  return readJson(
-    OPEN_FOLDERS_KEY,
-    (value) =>
-      Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [],
-    []
-  );
+  return readJson(OPEN_FOLDERS_KEY, stringList, []);
 }
 
 export class SpaceSidebar {

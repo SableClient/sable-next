@@ -71,6 +71,7 @@ export class ModelAssetError extends Error {
   }
 }
 
+// The SPA fallback answers a missing asset with index.html and a 200, which cache.add would store as the model.
 export async function fetchModel(): Promise<Response> {
   const response = await fetch(modelWasm);
   if (!response.ok || response.headers.get('content-type')?.includes('text/html')) {

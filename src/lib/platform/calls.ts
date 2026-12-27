@@ -3,9 +3,6 @@ import type {
   SystemCallAction as NativeSystemCallAction,
 } from '@sableclient/tauri-plugin-livekit-mobile';
 
-import { isTauri } from '@tauri-apps/api/core';
-import { type as osType } from '@tauri-apps/plugin-os';
-
 import { isIos, isNativeMobile } from './os';
 
 export type SystemCallAction = NativeSystemCallAction & {
@@ -14,11 +11,7 @@ export type SystemCallAction = NativeSystemCallAction & {
 };
 
 export function hasNativeCalls(): boolean {
-  try {
-    return isNativeMobile();
-  } catch {
-    return false;
-  }
+  return isNativeMobile();
 }
 
 let nativeCallAudio = false;
@@ -66,7 +59,7 @@ export async function reportIncomingSystemCall(call: IncomingSystemCall): Promis
 }
 
 export function systemCallKey(callId: string, uuid: string): string {
-  return isTauri() && osType() === 'ios' ? uuid : callId;
+  return isIos() ? uuid : callId;
 }
 
 export async function endSystemCall(callId: string): Promise<boolean> {
