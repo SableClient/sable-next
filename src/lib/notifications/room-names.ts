@@ -1,3 +1,5 @@
+import { openDB, type IDBPDatabase } from 'idb';
+
 import type { NotificationModeView } from '#src/generated/protocol';
 import { bindServerNotificationOwner } from '#lib/platform/server-notification-owner.js';
 
@@ -11,42 +13,12 @@ const STORE = 'room-names';
 const TELEMETRY_KEY = '\u0000telemetry-consent';
 
 export async function putTelemetryConsent(enabled: boolean): Promise<void> {
-  const database = await open();
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const transaction = database.transaction(STORE, 'readwrite');
-      transaction.objectStore(STORE).put(enabled, TELEMETRY_KEY);
-      transaction.oncomplete = () => {
-        resolve();
-      };
-      transaction.onerror = transaction.onabort = () => {
-        reject(transaction.error ?? new Error('telemetry consent unavailable'));
-      };
-    });
-  } finally {
-    database.close();
-  }
+  await withDatabase((database) => database.put(STORE, enabled, TELEMETRY_KEY));
 }
 
 export async function telemetryConsent(): Promise<boolean> {
   try {
-    const database = await open();
-    try {
-      return await new Promise<boolean>((resolve, reject) => {
-        const request = database
-          .transaction(STORE, 'readonly')
-          .objectStore(STORE)
-          .get(TELEMETRY_KEY);
-        request.onsuccess = () => {
-          resolve(request.result === true);
-        };
-        request.onerror = () => {
-          reject(request.error ?? new Error('telemetry consent unavailable'));
-        };
-      });
-    } finally {
-      database.close();
-    }
+    return (await withDatabase((database) => database.get(STORE, TELEMETRY_KEY))) === true;
   } catch (error) {
     console.debug('[sable notifications] telemetry consent unreadable', error);
     return false;
@@ -113,7 +85,7 @@ export async function currentServerUser(): Promise<string> {
   return identity.id;
 }
 
-async function open(): Promise<IDBDatabase> {
+async function open(): Promise<IDBPDatabase> {
   let databaseName = DATABASE;
   if (import.meta.env.VITE_SABLE_SERVER_URL) {
     const id = await currentServerUser();
@@ -125,41 +97,24 @@ async function open(): Promise<IDBDatabase> {
   return openDatabase(databaseName);
 }
 
-function openDatabase(databaseName: string): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(databaseName, 1);
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore(STORE);
-    };
-    request.onsuccess = () => {
-      const database = request.result;
-      database.onversionchange = () => {
-        database.close();
-      };
-      resolve(database);
-    };
-    request.onerror = () => {
-      reject(request.error ?? new Error('room names unavailable'));
-    };
+function openDatabase(databaseName: string): Promise<IDBPDatabase> {
+  return openDB(databaseName, 1, {
+    upgrade(database) {
+      database.createObjectStore(STORE);
+    },
   });
 }
 
-function transact<T>(
-  mode: IDBTransactionMode,
-  run: (store: IDBObjectStore) => IDBRequest<T>
+async function withDatabase<T>(
+  use: (database: IDBPDatabase) => Promise<T>,
+  opening: Promise<IDBPDatabase> = open()
 ): Promise<T> {
-  return open().then(
-    (database) =>
-      new Promise<T>((resolve, reject) => {
-        const request = run(database.transaction(STORE, mode).objectStore(STORE));
-        request.onsuccess = () => {
-          resolve(request.result);
-        };
-        request.onerror = () => {
-          reject(request.error ?? new Error('room names unavailable'));
-        };
-      })
-  );
+  const database = await opening;
+  try {
+    return await use(database);
+  } finally {
+    database.close();
+  }
 }
 
 export async function putRoomNames(names: ReadonlyMap<string, string>): Promise<void> {
@@ -167,23 +122,15 @@ export async function putRoomNames(names: ReadonlyMap<string, string>): Promise<
 }
 
 async function putAll(entries: Iterable<readonly [string, string]>): Promise<void> {
-  const database = await open();
-  await new Promise<void>((resolve, reject) => {
-    const transaction = database.transaction(STORE, 'readwrite');
-    const store = transaction.objectStore(STORE);
-    for (const [key, value] of entries) store.put(value, key);
-    transaction.oncomplete = () => {
-      resolve();
-    };
-    transaction.onerror = () => {
-      reject(transaction.error ?? new Error('room names unavailable'));
-    };
+  await withDatabase(async (database) => {
+    const { store, done } = database.transaction(STORE, 'readwrite');
+    await Promise.all([...Array.from(entries, ([key, value]) => store.put(value, key)), done]);
   });
 }
 
 export async function roomName(roomId: string): Promise<string | null> {
   try {
-    const stored = await transact<unknown>('readonly', (store) => store.get(roomId));
+    const stored: unknown = await withDatabase((database) => database.get(STORE, roomId));
     return typeof stored === 'string' ? stored : null;
   } catch (error) {
     console.debug('[sable notifications] room name unreadable', error);
@@ -199,7 +146,9 @@ export async function putRoomModes(modes: ReadonlyMap<string, string>): Promise<
 
 export async function roomMode(roomId: string): Promise<NotificationModeView | null> {
   try {
-    const stored = await transact<unknown>('readonly', (store) => store.get(MODE_PREFIX + roomId));
+    const stored: unknown = await withDatabase((database) =>
+      database.get(STORE, MODE_PREFIX + roomId)
+    );
     return stored === 'all' || stored === 'mentions' || stored === 'mute' ? stored : null;
   } catch (error) {
     console.debug('[sable notifications] room mode unreadable', error);
@@ -222,7 +171,7 @@ const POLICY_KEY = '\u0000push-content-policy';
 
 export async function putPushContentPolicy(policy: PushContentPolicy): Promise<void> {
   try {
-    await transact('readwrite', (store) => store.put(policy, POLICY_KEY));
+    await withDatabase((database) => database.put(STORE, policy, POLICY_KEY));
   } catch (error) {
     console.debug('[sable notifications] push content policy not stored', error);
   }
@@ -230,7 +179,7 @@ export async function putPushContentPolicy(policy: PushContentPolicy): Promise<v
 
 export async function pushContentPolicy(): Promise<PushContentPolicy> {
   try {
-    const stored = (await transact<unknown>('readonly', (store) => store.get(POLICY_KEY))) as
+    const stored = (await withDatabase((database) => database.get(STORE, POLICY_KEY))) as
       | Partial<PushContentPolicy>
       | undefined;
     return {
@@ -267,6 +216,10 @@ export interface PushSession {
 
 const SESSION_PREFIX = '\u0000session:';
 
+function prefixed(prefix: string): IDBKeyRange {
+  return IDBKeyRange.bound(prefix, `${prefix}\uffff`);
+}
+
 /** Remove browser-held Matrix tokens when a server user leaves this profile. */
 export async function clearServerPushSessions(serverUserId: string): Promise<void> {
   if (!/^(legacy|[0-9a-f-]{36})$/.test(serverUserId)) throw new Error('invalid server identity');
@@ -277,28 +230,15 @@ export async function clearServerPushSessions(serverUserId: string): Promise<voi
 }
 
 async function clearPushSessionsInDatabase(name: string): Promise<void> {
-  const database = await openDatabase(name);
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const transaction = database.transaction(STORE, 'readwrite');
-      transaction
-        .objectStore(STORE)
-        .delete(IDBKeyRange.bound(SESSION_PREFIX, `${SESSION_PREFIX}\uffff`));
-      transaction.oncomplete = () => {
-        resolve();
-      };
-      transaction.onerror = transaction.onabort = () => {
-        reject(transaction.error ?? new Error('push sessions unavailable'));
-      };
-    });
-  } finally {
-    database.close();
-  }
+  await withDatabase(
+    (database) => database.delete(STORE, prefixed(SESSION_PREFIX)),
+    openDatabase(name)
+  );
 }
 
 export async function putPushSession(session: PushSession): Promise<void> {
   try {
-    await transact('readwrite', (store) => store.put(session, SESSION_PREFIX + session.userId));
+    await withDatabase((database) => database.put(STORE, session, SESSION_PREFIX + session.userId));
   } catch (error) {
     console.debug('[sable notifications] push session not stored', error);
   }
@@ -306,7 +246,7 @@ export async function putPushSession(session: PushSession): Promise<void> {
 
 export async function forgetPushSession(userId: string): Promise<void> {
   try {
-    await transact('readwrite', (store) => store.delete(SESSION_PREFIX + userId));
+    await withDatabase((database) => database.delete(STORE, SESSION_PREFIX + userId));
   } catch (error) {
     console.debug('[sable notifications] push session not forgotten', error);
   }
@@ -314,9 +254,7 @@ export async function forgetPushSession(userId: string): Promise<void> {
 
 export async function forgetPushSessions(): Promise<void> {
   try {
-    await transact('readwrite', (store) =>
-      store.delete(IDBKeyRange.bound(SESSION_PREFIX, `${SESSION_PREFIX}\uffff`))
-    );
+    await withDatabase((database) => database.delete(STORE, prefixed(SESSION_PREFIX)));
   } catch (error) {
     console.debug('[sable notifications] push sessions not forgotten', error);
   }
@@ -324,10 +262,10 @@ export async function forgetPushSessions(): Promise<void> {
 
 export async function pushSession(userId: string | undefined): Promise<PushSession | null> {
   try {
-    const stored = await transact<unknown[]>('readonly', (store) =>
+    const stored = await withDatabase((database) =>
       userId === undefined
-        ? store.getAll(IDBKeyRange.bound(SESSION_PREFIX, `${SESSION_PREFIX}\uffff`), 2)
-        : store.getAll(SESSION_PREFIX + userId)
+        ? database.getAll(STORE, prefixed(SESSION_PREFIX), 2)
+        : database.getAll(STORE, SESSION_PREFIX + userId)
     );
     return stored.length === 1 ? readPushSession(stored[0]) : null;
   } catch (error) {
@@ -343,8 +281,8 @@ const ACTIVATION_PREFIX = '\u0000webpush-activation:';
 
 export async function expectPushActivation(userId: string): Promise<void> {
   try {
-    await transact('readwrite', (store) =>
-      store.put({ userId, at: Date.now() }, ACTIVATION_PREFIX + userId)
+    await withDatabase((database) =>
+      database.put(STORE, { userId, at: Date.now() }, ACTIVATION_PREFIX + userId)
     );
   } catch (error) {
     console.debug('[sable notifications] push activation not noted', error);
@@ -353,7 +291,7 @@ export async function expectPushActivation(userId: string): Promise<void> {
 
 export async function settlePushActivation(userId: string): Promise<void> {
   try {
-    await transact('readwrite', (store) => store.delete(ACTIVATION_PREFIX + userId));
+    await withDatabase((database) => database.delete(STORE, ACTIVATION_PREFIX + userId));
   } catch (error) {
     console.debug('[sable notifications] push activation not settled', error);
   }
@@ -361,8 +299,8 @@ export async function settlePushActivation(userId: string): Promise<void> {
 
 export async function pendingPushActivations(now: number): Promise<string[]> {
   try {
-    const stored = await transact<unknown[]>('readonly', (store) =>
-      store.getAll(IDBKeyRange.bound(ACTIVATION_PREFIX, `${ACTIVATION_PREFIX}\uffff`))
+    const stored = await withDatabase((database) =>
+      database.getAll(STORE, prefixed(ACTIVATION_PREFIX))
     );
     return stored.flatMap((value) => {
       const pending = value as { userId?: unknown; at?: unknown } | undefined;
@@ -443,20 +381,10 @@ const HISTORY_KEY = '\u0000push-history';
 
 export async function recordPush(entry: PushHistoryEntry): Promise<void> {
   try {
-    const database = await open();
-    await new Promise<void>((resolve, reject) => {
-      const transaction = database.transaction(STORE, 'readwrite');
-      const store = transaction.objectStore(STORE);
-      const read = store.get(HISTORY_KEY);
-      read.onsuccess = () => {
-        store.put(appendPushEntry(readPushHistory(read.result), entry), HISTORY_KEY);
-      };
-      transaction.oncomplete = () => {
-        resolve();
-      };
-      transaction.onerror = () => {
-        reject(transaction.error ?? new Error('push history unavailable'));
-      };
+    await withDatabase(async (database) => {
+      const { store, done } = database.transaction(STORE, 'readwrite');
+      const history = readPushHistory(await store.get(HISTORY_KEY));
+      await Promise.all([store.put(appendPushEntry(history, entry), HISTORY_KEY), done]);
     });
   } catch (error) {
     console.debug('[sable notifications] push history not recorded', error);
@@ -465,7 +393,7 @@ export async function recordPush(entry: PushHistoryEntry): Promise<void> {
 
 export async function pushHistory(): Promise<PushHistoryEntry[]> {
   try {
-    return readPushHistory(await transact<unknown>('readonly', (store) => store.get(HISTORY_KEY)));
+    return readPushHistory(await withDatabase((database) => database.get(STORE, HISTORY_KEY)));
   } catch (error) {
     console.debug('[sable notifications] push history unreadable', error);
     return [];
@@ -473,5 +401,5 @@ export async function pushHistory(): Promise<PushHistoryEntry[]> {
 }
 
 export async function clearPushHistory(): Promise<void> {
-  await transact('readwrite', (store) => store.delete(HISTORY_KEY));
+  await withDatabase((database) => database.delete(STORE, HISTORY_KEY));
 }
