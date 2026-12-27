@@ -15,7 +15,6 @@
   import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon';
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
   import LinkIcon from 'phosphor-svelte/lib/LinkIcon';
-  import ChatCircleIcon from 'phosphor-svelte/lib/ChatCircleIcon';
   import FlagIcon from 'phosphor-svelte/lib/FlagIcon';
   import ScrollIcon from 'phosphor-svelte/lib/ScrollIcon';
   import { mergeProps } from 'bits-ui';
@@ -194,12 +193,6 @@
           {/snippet}
         </Tooltip>
       {/snippet}
-      {#if activeSpace === null}
-        <ActionMenuItem onSelect={() => openFindOrJoin()}>
-          <ChatCircleIcon />
-          {i18n.t('nav.newChat')}
-        </ActionMenuItem>
-      {/if}
       <ActionMenuItem onSelect={() => navigateTo(createRoomHref)}>
         <PlusIcon />
         {createRoomLabel}
