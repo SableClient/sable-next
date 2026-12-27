@@ -643,6 +643,7 @@ body {
 html,
 body {
   height: 100%;
+  text-size-adjust: 100%;
 }
 
 .remove-blur {

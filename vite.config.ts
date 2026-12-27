@@ -23,7 +23,7 @@ export default defineConfig({
   },
   build: {
     target: process.env.TAURI_ENV_PLATFORM === 'ios' ? 'safari15.4' : undefined,
-    cssTarget: process.env.TAURI_ENV_PLATFORM === 'ios' ? 'safari15.4' : undefined,
+    cssTarget: process.env.TAURI_ENV_PLATFORM === 'ios' ? ['safari15.4', 'ios15.4'] : undefined,
     sourcemap:
       process.env.SABLE_FOSS === '1'
         ? false
