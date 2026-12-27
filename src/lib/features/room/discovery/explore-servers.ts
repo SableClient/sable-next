@@ -1,3 +1,5 @@
+import pLimit, { type LimitFunction } from 'p-limit';
+
 import { isRecord, stringList } from '#lib/guards.js';
 
 import type { Rpc } from '#src/generated/protocol';
@@ -8,22 +10,15 @@ const SERVER_NAME = /^(?:\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(?::\d{1,5})?$/;
 
 type ServersApi = Pick<Rpc['account'], 'data' | 'setData'>;
 
-const serverUpdates = new WeakMap<object, Promise<void>>();
+const serverUpdates = new WeakMap<object, LimitFunction>();
 
 function enqueueServerUpdate(
   commands: ServersApi,
   update: () => Promise<string[]>
 ): Promise<string[]> {
-  const previous = serverUpdates.get(commands) ?? Promise.resolve();
-  const current = previous.then(update);
-  serverUpdates.set(
-    commands,
-    current.then(
-      () => undefined,
-      () => undefined
-    )
-  );
-  return current;
+  const queue = serverUpdates.get(commands) ?? pLimit(1);
+  serverUpdates.set(commands, queue);
+  return queue(update);
 }
 
 export function isServerName(value: string): boolean {

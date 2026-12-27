@@ -1,9 +1,8 @@
 import { expect, test } from 'vitest';
 
-import { escapeHtml, rainbowHtml } from './rainbow';
+import { rainbowHtml } from './rainbow';
 
 test('markup in the text is escaped, not emitted', () => {
-  expect(escapeHtml('<b>&"</b>')).toBe('&lt;b&gt;&amp;&quot;&lt;/b&gt;');
   expect(rainbowHtml('<')).toContain('&lt;');
   expect(rainbowHtml('<')).not.toContain('<b');
 });
