@@ -35,6 +35,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::tasks::JoinHandleExt;
+use backon::{ExponentialBuilder, Retryable};
 use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
 use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::api::FeatureFlag;
@@ -145,8 +146,10 @@ impl DelayState {
         ))
     }
 }
-const HANGUP_RETRY_BACKOFF: Duration = Duration::from_secs(1);
-const HANGUP_RETRY_BUDGET: Duration = Duration::from_secs(12);
+const HANGUP_RETRY: ExponentialBuilder = ExponentialBuilder::new()
+    .with_min_delay(Duration::from_secs(1))
+    .without_max_times()
+    .with_total_delay(Some(Duration::from_secs(12)));
 const USE_KEY_DELAY: Duration = Duration::from_millis(keys::USE_KEY_DELAY_MS);
 
 #[derive(Debug, PartialEq, Eq)]
@@ -1204,34 +1207,29 @@ impl SignedIn {
     }
 
     async fn postpone_hangup(&self, delay_id: &str) -> Postponed {
-        let mut backoff = HANGUP_RETRY_BACKOFF;
-        let mut spent = Duration::ZERO;
-
-        loop {
-            let client = self.client();
-
-            let Err(error) =
-                delayed_events::update(client, delay_id.to_owned(), UpdateAction::Restart).await
-            else {
-                return Postponed::Restarted;
-            };
-
-            if matches!(
+        let gone = |error: &matrix_sdk::HttpError| {
+            matches!(
                 error.client_api_error_kind(),
                 Some(ErrorKind::NotFound | ErrorKind::Forbidden)
-            ) {
+            )
+        };
+        let restart =
+            || delayed_events::update(self.client(), delay_id.to_owned(), UpdateAction::Restart);
+        match restart
+            .retry(HANGUP_RETRY)
+            .when(|error| !gone(error))
+            .sleep(matrix_sdk::sleep::sleep)
+            .await
+        {
+            Ok(()) => Postponed::Restarted,
+            Err(error) if gone(&error) => {
                 tracing::warn!(?error, "the delayed hangup is gone");
-                return Postponed::Gone;
+                Postponed::Gone
             }
-
-            if spent.saturating_add(backoff) >= HANGUP_RETRY_BUDGET {
+            Err(error) => {
                 tracing::warn!(?error, "could not postpone the call hangup in time");
-                return Postponed::Unreachable;
+                Postponed::Unreachable
             }
-
-            matrix_sdk::sleep::sleep(backoff).await;
-            spent = spent.saturating_add(backoff);
-            backoff = backoff.saturating_mul(2);
         }
     }
 
@@ -1297,7 +1295,20 @@ mod tests {
     use matrix_sdk::ruma::{device_id, owned_user_id, user_id};
 
     use super::membership::CallMember;
-    use super::{can_join_call, livekit_foci, member_views, membership_state_key, pick_focus};
+    use super::{
+        HANGUP_DELAY, HANGUP_POSTPONE_INTERVAL, HANGUP_RETRY, can_join_call, livekit_foci,
+        member_views, membership_state_key, pick_focus,
+    };
+
+    #[test]
+    fn postponing_gives_up_before_the_hangup_fires() {
+        use backon::BackoffBuilder;
+
+        let waits: Vec<_> = HANGUP_RETRY.build().map(|wait| wait.as_secs()).collect();
+        assert_eq!(waits, [1, 2, 4]);
+        let spent = std::time::Duration::from_secs(waits.iter().sum());
+        assert!(HANGUP_POSTPONE_INTERVAL + spent < HANGUP_DELAY);
+    }
 
     #[tokio::test]
     async fn an_unstable_member_without_an_open_slot_is_not_on_the_roster() {

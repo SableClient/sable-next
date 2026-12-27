@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use crate::tasks::JoinHandleExt;
+use backon::{BackoffBuilder, ExponentialBuilder};
 use matrix_sdk::executor::spawn;
 use matrix_sdk::{
     Client, SessionChange,
@@ -12,6 +13,11 @@ use matrix_sdk::{
 };
 
 use crate::{SignedIn, protocol::CoreEvent};
+
+const PROBE_BACKOFF: ExponentialBuilder = ExponentialBuilder::new()
+    .with_min_delay(Duration::from_secs(30))
+    .with_max_delay(Duration::from_secs(300))
+    .without_max_times();
 
 impl SignedIn {
     pub(crate) fn lock_account(&self) {
@@ -50,9 +56,9 @@ impl SignedIn {
                 {
                     return;
                 }
-                let mut delay = Duration::from_secs(30);
-                loop {
-                    matrix_sdk::sleep::sleep(delay).await;
+                let mut retry_after = Duration::ZERO;
+                for delay in PROBE_BACKOFF.build() {
+                    matrix_sdk::sleep::sleep(delay.max(retry_after)).await;
                     if !session.is_current() {
                         return;
                     }
@@ -90,12 +96,12 @@ impl SignedIn {
                             .await;
                         return;
                     }
-                    delay = (delay * 2).min(Duration::from_secs(300));
+                    retry_after = Duration::ZERO;
                     if let Err(error) = outcome
                         && let Some(ErrorKind::LimitExceeded(limit)) = error.client_api_error_kind()
                         && let Some(RetryAfter::Delay(retry)) = limit.retry_after.as_ref()
                     {
-                        delay = delay.max(*retry);
+                        retry_after = *retry;
                     }
                 }
             })
