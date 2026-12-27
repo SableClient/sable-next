@@ -1,4 +1,5 @@
 import type { CoreClient } from '#lib/core/client.svelte.js';
+import { isRecord, stringList } from '#lib/guards.js';
 
 import { ACCOUNT_STEPS, type AccountStep, type SetupStep } from './setup-plan';
 
@@ -74,10 +75,7 @@ export function pendingStep(record: SetupRecord): SetupStep | null {
 }
 
 function finishedNames(content: unknown): string[] {
-  if (typeof content !== 'object' || content === null) return [];
-  const finished = (content as { finished?: unknown }).finished;
-  if (!Array.isArray(finished)) return [];
-  return finished.filter((step): step is string => typeof step === 'string');
+  return isRecord(content) ? stringList(content.finished) : [];
 }
 
 export function hasPendingSetup(
