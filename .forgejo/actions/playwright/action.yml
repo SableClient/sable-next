@@ -1,0 +1,20 @@
+name: Setup Playwright
+description: Installs the Playwright browsers and their system libraries.
+
+inputs:
+  browsers:
+    description: Browsers to install, space-separated.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install Playwright browsers
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        BROWSERS: ${{ inputs.browsers }}
+        PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '120000'
+      run: |
+        read -ra browsers <<<"$BROWSERS"
+        pnpm exec playwright install --with-deps "${browsers[@]}"

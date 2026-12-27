@@ -60,7 +60,9 @@ jobs:
           persist-credentials: false
       - name: Verify the release preparation
         if: ${{ steps.meta.outputs.nightly != 'true' }}
-        run: node scripts/release/release-prep.mjs "${{ steps.meta.outputs.version }}"
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: node scripts/release/release-prep.mjs "$VERSION"
       - name: Skip scheduled build without new commits
         id: gate
         if: ${{ github.event_name == 'schedule' }}
@@ -163,6 +165,7 @@ jobs:
             dist
             dist-foss
             src/generated/wasm
+            !src/generated/wasm/debug/**
           if-no-files-found: error
           retention-days: 7
   deploy:
@@ -828,7 +831,7 @@ jobs:
     name: Wait for GitHub bundles
     needs: setup-release
     if: ${{ needs.setup-release.outputs.skip != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: light
     # github-bundles.json is published by the GitHub-side handoff job, which
     # waits on the Windows and Linux Electron builds.
     timeout-minutes: 120

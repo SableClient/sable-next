@@ -6,6 +6,11 @@ inputs:
     description: Whether to build the WASM bindings and the static web app.
     required: false
     default: 'false'
+  embed-version:
+    description: Whether the WASM bindings embed VITE_APP_VERSION. Otherwise they
+      embed the package.json version, which every such build shares.
+    required: false
+    default: 'true'
   rust:
     description: Whether the job compiles Rust of its own.
     required: false
@@ -61,7 +66,10 @@ runs:
       id: wasm-lock
       if: ${{ inputs.build == 'true' }}
       shell: bash
+      env:
+        EMBED_VERSION: ${{ inputs.embed-version }}
       run: |
+        [ "$EMBED_VERSION" = 'true' ] || unset VITE_APP_VERSION TAURI_VITE_APP_VERSION
         echo "hash=$(awk 'BEGIN { RS = "" } !/^\[\[package\]\]\nname = "app"\n/' Cargo.lock | sha256sum | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
         echo "version=${VITE_APP_VERSION:-${TAURI_VITE_APP_VERSION:-$(node -p "require('./package.json').version")}}" >> "$GITHUB_OUTPUT"
 
@@ -125,6 +133,7 @@ runs:
       working-directory: ${{ github.workspace }}
       env:
         CARGO_BUILD_JOBS: '1'
+        VITE_APP_VERSION: ${{ steps.wasm-lock.outputs.version }}
       run: pnpm wasm:build
 
     - name: Show sccache stats

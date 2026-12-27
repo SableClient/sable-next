@@ -55,11 +55,8 @@ runs:
           "$ANDROID_KEY_ALIAS" "$ANDROID_KEY_PASSWORD" "$RUNNER_TEMP/keystore.jks" > keystore.properties
 
     - name: Configure Gradle cache
-      id: revision
       shell: bash
-      run: |
-        echo "GRADLE_USER_HOME=${GRADLE_USER_HOME:-$HOME/.gradle}" >> "$GITHUB_ENV"
-        echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      run: echo "GRADLE_USER_HOME=${GRADLE_USER_HOME:-$HOME/.gradle}" >> "$GITHUB_ENV"
 
     - name: Restore Gradle dependencies and task outputs
       uses: https://github.com/actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -67,8 +64,7 @@ runs:
         path: |
           ${{ env.GRADLE_USER_HOME }}/caches
           ${{ env.GRADLE_USER_HOME }}/wrapper
-        # Include the revision so cached task outputs can be refreshed.
-        key: android-gradle-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.flavor }}-${{ hashFiles('src-tauri/gen/android/**/*.gradle*', 'src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties', '.mise/config.tauri.toml', '.mise/mise.tauri.lock') }}-${{ steps.revision.outputs.sha }}
+        key: android-gradle-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.flavor }}-${{ hashFiles('src-tauri/gen/android/**/*.gradle*', 'src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties', '.mise/config.tauri.toml', '.mise/mise.tauri.lock') }}-${{ inputs.native == 'true' && 'native' || 'bundle' }}
         restore-keys: |
           android-gradle-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.flavor }}-${{ hashFiles('src-tauri/gen/android/**/*.gradle*', 'src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties', '.mise/config.tauri.toml', '.mise/mise.tauri.lock') }}-
           android-gradle-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.flavor }}-

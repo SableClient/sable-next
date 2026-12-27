@@ -18,8 +18,6 @@ runs:
         KEY_ID: ${{ inputs.key-id }}
         KEY: ${{ inputs.key }}
       run: |
-        key_dir="$HOME/.appstoreconnect/private_keys"
-        mkdir -p "$key_dir"
-        key_path="$key_dir/AuthKey_${KEY_ID}.p8"
+        key_path="$RUNNER_TEMP/AuthKey_${KEY_ID}.p8"
         printf '%s' "$KEY" | base64 --decode > "$key_path"
         echo "APPLE_API_KEY_PATH=$key_path" >> "$GITHUB_ENV"

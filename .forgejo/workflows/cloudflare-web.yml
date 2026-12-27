@@ -1,9 +1,18 @@
 name: Cloudflare Infra
 
 on:
-  # quality-checks calls this on main and tauri-build on tags, once the WASM
-  # bindings are cached.
+  # tauri-build calls this on tags, once the WASM bindings are cached.
   workflow_call:
+  push:
+    branches: [main]
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!**/*.md'
+      - '!.changeset/**'
+      - '!fastlane/**'
+      - '!src-tauri/**'
+      - 'src-tauri/tauri.conf.json'
   pull_request:
     paths:
       - 'infra/**'
@@ -38,6 +47,7 @@ env:
   SCCACHE_ENDPOINT: https://s3.gra.io.cloud.ovh.net
   SCCACHE_REGION: gra
   SCCACHE_S3_USE_SSL: 'true'
+  SCCACHE_S3_RW_MODE: ${{ github.event_name == 'pull_request' && 'READ_ONLY' || 'READ_WRITE' }}
 
 jobs:
   detect:
@@ -99,6 +109,7 @@ jobs:
         uses: ./.forgejo/actions/setup
         with:
           build: 'true'
+          embed-version: ${{ needs.detect.outputs.production == 'true' }}
 
       - name: Carry over the previous build's assets
         if: ${{ github.event_name != 'pull_request' }}
