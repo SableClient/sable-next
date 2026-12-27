@@ -9,6 +9,7 @@ use serde_with::{DefaultOnError, serde_as};
 use crate::Core;
 use crate::SignedIn;
 use crate::cosmetics::MEMBER_COLOR_FIELD;
+use crate::link_previews::encrypted_source;
 use crate::protocol::{
     CoreEvent, FieldEdit, OverrideColorView, OverrideTextView, ProfileOverrideView,
     ProfileOverridesView, RpcCode, RpcError, SealStateView,
@@ -19,54 +20,6 @@ const UNSTABLE_PROFILE_OVERRIDES_EVENT: &str = "org.matrix.msc4529.profile_overr
 
 pub(crate) fn is_override_event(event_type: &str) -> bool {
     event_type == PROFILE_OVERRIDES_EVENT || event_type == UNSTABLE_PROFILE_OVERRIDES_EVENT
-}
-
-#[serde_as]
-#[derive(Deserialize)]
-struct EncryptedFileIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    url: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    v: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    iv: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    hashes: Option<HashesIn>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    key: Option<KeyIn>,
-}
-
-#[serde_as]
-#[derive(Deserialize)]
-struct HashesIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    sha256: Option<String>,
-}
-
-#[serde_as]
-#[derive(Deserialize)]
-struct KeyIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    k: Option<String>,
-}
-
-/// The `EncryptedFile` shape `fetch_media` can decrypt, so the avatar is
-/// handed on as its JSON.
-fn is_encrypted_file(value: &Value) -> bool {
-    EncryptedFileIn::deserialize(value).is_ok_and(|file| {
-        file.url.is_some_and(|url| url.starts_with("mxc://"))
-            && file.v.is_some()
-            && file.iv.is_some()
-            && file.hashes.is_some_and(|hashes| hashes.sha256.is_some())
-            && file.key.is_some_and(|key| key.k.is_some())
-    })
 }
 
 /// An explicit `null` clears the field; a missing or wrong-typed one is unset.
@@ -115,12 +68,13 @@ fn text_override(value: Stored<String>) -> OverrideTextView {
 
 fn avatar_override(value: Stored<Value>) -> OverrideTextView {
     match value {
-        Stored::Set(file) if is_encrypted_file(&file) => OverrideTextView::Set {
-            value: file.to_string(),
-        },
         Stored::Set(Value::String(value)) => OverrideTextView::Set { value },
+        Stored::Set(file) => encrypted_source(Some(file))
+            .map_or(OverrideTextView::Unset, |value| OverrideTextView::Set {
+                value,
+            }),
         Stored::Cleared(()) => OverrideTextView::Cleared,
-        _ => OverrideTextView::Unset,
+        Stored::Unset => OverrideTextView::Unset,
     }
 }
 
@@ -381,6 +335,7 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use crate::api::account::AvatarEditView;
+    use matrix_sdk::ruma::events::room::MediaSource;
     use serde_json::json;
 
     use super::{OverrideEdit, edited_overrides, overrides};
@@ -483,23 +438,29 @@ mod tests {
     }
 
     #[test]
-    fn an_encrypted_avatar_is_handed_on_as_its_json() {
+    fn an_encrypted_avatar_is_handed_on_as_a_decryptable_source() {
         let file = json!({
             "url": "mxc://example.org/enc",
             "v": "v2",
-            "iv": "iv",
-            "hashes": { "sha256": "h" },
-            "key": { "k": "k" },
+            "iv": "AAAAAAAAAAAAAAAAAAAAAA",
+            "hashes": { "sha256": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" },
+            "key": {
+                "kty": "oct",
+                "key_ops": ["encrypt", "decrypt"],
+                "alg": "A256CTR",
+                "k": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                "ext": true,
+            },
         });
         let read = overrides(Some(&json!({ "@a:example.org": { "avatar_url": file } })));
 
         let OverrideTextView::Set { value } = &read.first().expect("override").avatar else {
             panic!("expected an avatar");
         };
-        assert_eq!(
-            serde_json::from_str::<serde_json::Value>(value).ok(),
-            Some(file)
-        );
+        assert!(matches!(
+            serde_json::from_str::<MediaSource>(value),
+            Ok(MediaSource::Encrypted(_))
+        ));
     }
 
     #[test]

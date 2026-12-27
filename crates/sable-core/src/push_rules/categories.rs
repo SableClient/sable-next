@@ -295,27 +295,6 @@ pub fn plan_master(muted: bool) -> Vec<RuleWrite> {
     }]
 }
 
-#[must_use]
-pub fn plan_membership(enabled: bool) -> Vec<RuleWrite> {
-    let rule_id = PredefinedOverrideRuleId::MemberEvent.to_string();
-    vec![
-        RuleWrite::Actions {
-            kind: RuleKind::Override,
-            rule_id: rule_id.clone(),
-            actions: if enabled {
-                vec![Action::Notify]
-            } else {
-                vec![]
-            },
-        },
-        RuleWrite::Enabled {
-            kind: RuleKind::Override,
-            rule_id,
-            enabled: true,
-        },
-    ]
-}
-
 pub(super) fn reaction_to_me(user_id: &UserId) -> RuleWrite {
     RuleWrite::Put(NewPushRule::Override(NewConditionalPushRule::new(
         REACTION_TO_ME.to_owned(),

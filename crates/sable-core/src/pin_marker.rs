@@ -160,14 +160,6 @@ impl SignedIn {
         .await
     }
 
-    pub(crate) async fn pin_read_state(
-        &self,
-        room_id: &OwnedRoomId,
-    ) -> Result<PinReadStateView, RpcError> {
-        let (pinned, marker) = self.pin_state(room_id).await?;
-        Ok(read_state(pinned, marker.as_ref()))
-    }
-
     pub(crate) async fn pin_state(
         &self,
         room_id: &OwnedRoomId,

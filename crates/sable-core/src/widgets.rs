@@ -811,14 +811,11 @@ impl SignedIn {
     }
 
     async fn integration_manager(&self, label: &str) -> Result<IntegrationManager, RpcError> {
-        let client = self.client();
-
-        let mut managers = Vec::new();
-        if let Ok(base) = url::Url::parse(client.homeserver().as_str())
-            && let Some(well_known) = fetch_well_known(client, &base).await
-        {
-            managers = managers_from_well_known(&well_known);
-        }
+        let mut managers = self
+            .well_known()
+            .await?
+            .map(|well_known| managers_from_well_known(&well_known))
+            .unwrap_or_default();
         if let Some(widgets) = self
             .global_account_data(GlobalAccountDataEventType::from("m.widgets"), label)
             .await?

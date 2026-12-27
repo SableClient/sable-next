@@ -19,7 +19,6 @@ const STEPS: ReadonlySet<SetupStep> = new Set([
 export interface SetupRecord {
   full: boolean;
   registering: boolean;
-  homeserver: string;
   steps: SetupStep[];
   finished: SetupStep[];
 }
@@ -52,7 +51,6 @@ export function readSetupRecord(
   return {
     full: record.full === true,
     registering: record.registering === true,
-    homeserver: typeof record.homeserver === 'string' ? record.homeserver : '',
     steps,
     finished,
   };
@@ -128,7 +126,6 @@ export async function restartSetup(
   writeSetupRecord(storage, setupRecordKey(userId, deviceId), {
     full: true,
     registering: true,
-    homeserver: '',
     steps: [],
     finished: [],
   });

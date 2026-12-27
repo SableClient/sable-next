@@ -124,7 +124,9 @@ impl ColdArgs {
         room_id: &JString<'_>,
     ) -> Self {
         let data_dir = store_dir.to_string();
-        sable_core::network_proxy::install(Path::new(&data_dir));
+        sable_core::network_proxy::install(&sable_core::notifications::cold_push_store_dir(
+            Path::new(&data_dir),
+        ));
         Self {
             data_dir,
             user_id: user_id.to_string(),

@@ -25,11 +25,7 @@
   import { emojiGroupIcons, type BoardTab } from '#lib/ui/primitives/emote-board.js';
   import { isComposingKey } from '#lib/ui/shortcuts/binding.js';
   import ClockCounterClockwiseIcon from 'phosphor-svelte/lib/ClockCounterClockwiseIcon';
-  import {
-    writeBoardSize,
-    readBoardSize,
-    trackBoardSize,
-  } from '#lib/ui/primitives/board-size.svelte.js';
+  import { writeBoardSize, readBoardSize } from '#lib/ui/primitives/board-size.svelte.js';
   import { flushSync, tick, untrack } from 'svelte';
   import { VirtualWindow } from '#lib/ui/virtual-window.svelte.js';
 
@@ -198,16 +194,7 @@
 
   let searching = $derived(query.trim() !== '');
   /** Search is by emote, so matches arrive as one flat list across packs. */
-  let matchedImages = $derived(
-    searching
-      ? sections.flatMap((section) =>
-          section.images.map((image) => ({
-            image,
-            pack: section.pack,
-          }))
-        )
-      : []
-  );
+  let matchedImages = $derived(searching ? sections.flatMap((section) => section.images) : []);
 
   let emojiTab = $derived(unicode && tab === 'emoticon');
 
@@ -299,11 +286,7 @@
     };
 
     if (searching) {
-      addImages(
-        'search',
-        matchedImages.map(({ image }) => image),
-        null
-      );
+      addImages('search', matchedImages, null);
     } else {
       if (tab === 'sticker') {
         if (recentImages.length > 0) {
@@ -379,9 +362,7 @@
   let exactMatch = $derived.by(() => {
     if (!showFreeText) return undefined;
     const shortcode = query.trim().replace(/^:|:$/g, '').toLowerCase();
-    const image = matchedImages.find(
-      (match) => match.image.shortcode.toLowerCase() === shortcode
-    )?.image;
+    const image = matchedImages.find((match) => match.shortcode.toLowerCase() === shortcode);
     const source = image?.url ?? emojiForShortcode(shortcode);
     if (source === null) return undefined;
     for (const [row, items] of navRows.entries()) {
@@ -443,11 +424,7 @@
 
   function jumpTo(id: string): void {
     const index = rowIndex.get(id);
-    if (index !== undefined) {
-      requestScroll(index, 'start');
-      return;
-    }
-    document.getElementById(id)?.scrollIntoView({ behavior: 'instant', block: 'start' });
+    if (index !== undefined) requestScroll(index, 'start');
   }
 
   function requestScroll(index: number, align: 'start' | 'auto'): void {
@@ -621,10 +598,6 @@
     element.focus({ preventScroll: true });
   }
 
-  function attachSize(element: HTMLElement): (() => void) | undefined {
-    return resizable ? trackBoardSize(element) : undefined;
-  }
-
   function showPreview(image: PackImageView, pack: ImagePackView | null): void {
     const owner =
       pack ??
@@ -678,7 +651,6 @@
   style={boardStyle}
   bind:clientWidth={boardWidth}
   bind:clientHeight={boardHeight}
-  {@attach attachSize}
 >
   {#if resizable}
     <ResizeHandle

@@ -12,7 +12,7 @@ const READABLE_STATE_TYPES = new Set([
   'io.element.integrations.installations',
 ]);
 
-type Rpc = Pick<CoreClient['rpc'], 'room_state'>;
+type Rpc = Pick<CoreClient['rpc'], 'room_state' | 'members'>;
 type Request = Record<string, unknown>;
 type StateEvent = { content?: Record<string, unknown> };
 
@@ -57,7 +57,7 @@ async function canSend(
   if (membership?.membership !== 'join') return false;
   const levels = await stateContent(rpc, roomId, 'm.room.power_levels', '');
   if (levels === null) return true;
-  const own = powerLevel(levels.users, userId, powerLevel(levels, 'users_default', 0));
+  const own = (await rpc.members.permissions({ room_id: roomId })).own_power_level;
   const required = powerLevel(
     levels.events,
     type,

@@ -169,7 +169,6 @@ class SablePushPlugin(private val activity: Activity) : Plugin(activity) {
         policy.showNames = args.names
         policy.showContent = args.content
         policy.showEncryptedContent = args.encryptedContent
-        policy.notificationSounds = args.sounds
         policy.notifyOnce = args.notifyOnce
         policy.clearOnRead = args.clearOnRead
         policy.privateReceipts = args.privateReceipts

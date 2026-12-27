@@ -25,7 +25,6 @@ import { searchCategory } from './registry/search';
 import { sidebarCategory } from './registry/sidebar';
 import { timelineCategory } from './registry/timeline';
 
-export { enterSettingLabels } from './registry/composer';
 export { settingsPanels, type SettingsPanelDefinition } from './registry/panels';
 
 export type BooleanPreference = {

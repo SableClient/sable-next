@@ -258,12 +258,15 @@ pub(super) async fn discover(
         membership::RtcWire::Deployed
     };
     let reason = mode_reason(requested, forced_sticky, &members, sticky_available);
-    let mut peer_modes = members
+    let mut peer_modes = Vec::new();
+    for member in members
         .iter()
         .filter(|member| !member.is_own(&user, &device))
-        .map(|member| member.mode)
-        .collect::<Vec<_>>();
-    peer_modes.dedup();
+    {
+        if !peer_modes.contains(&member.mode) {
+            peer_modes.push(member.mode);
+        }
+    }
     members.sort_by_key(|member| member.created_ts);
     let (service, focus_server) = resolve_service(
         core,

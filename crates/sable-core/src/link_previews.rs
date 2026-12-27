@@ -157,7 +157,7 @@ fn into_post_view(post: Post) -> PostView {
     }
 }
 
-fn encrypted_source(file: Option<serde_json::Value>) -> Option<String> {
+pub(crate) fn encrypted_source(file: Option<serde_json::Value>) -> Option<String> {
     let file: EncryptedFile = serde_json::from_value(file?).ok()?;
     file.url
         .is_valid()

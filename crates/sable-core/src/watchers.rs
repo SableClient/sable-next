@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::tasks::JoinHandleExt;
-use futures_util::{StreamExt, pin_mut};
+use futures_util::{StreamExt, pin_mut, stream};
 use matrix_sdk::deserialized_responses::TimelineEvent;
 use matrix_sdk::event_cache::RedecryptorReport;
 use matrix_sdk::executor::spawn;
@@ -540,58 +540,23 @@ impl SignedIn {
 
     /// Re-read the full status when verification, recovery, or backup changes.
     pub(crate) fn watch_encryption(&self) {
-        let client = self.client();
-        let mut verification = client.encryption().verification_state();
-        let recovery = client.encryption().recovery().state_stream();
-        let backups = client.encryption().backups().state_stream();
+        let client = self.client().clone();
+        let verification = client.encryption().verification_state().map(drop);
+        let recovery = client.encryption().recovery().state_stream().map(drop);
+        let backups = client.encryption().backups().state_stream().map(drop);
 
         let core = self.clone();
-        let watched = client.clone();
         self.track_session_task(
             spawn(async move {
-                core.emit_if_current(CoreEvent::EncryptionStatus {
-                    status: crate::verification::encryption_status(&watched).await,
-                });
-            })
-            .abort_on_drop(),
-        );
-
-        let core = self.clone();
-        let watched = client.clone();
-        self.track_session_task(
-            spawn(async move {
-                while verification.next().await.is_some() {
+                let changes = stream::select(verification, stream::select(recovery, backups));
+                pin_mut!(changes);
+                loop {
                     core.emit_if_current(CoreEvent::EncryptionStatus {
-                        status: crate::verification::encryption_status(&watched).await,
+                        status: crate::verification::encryption_status(&client).await,
                     });
-                }
-            })
-            .abort_on_drop(),
-        );
-
-        let core = self.clone();
-        let watched = client.clone();
-        self.track_session_task(
-            spawn(async move {
-                pin_mut!(recovery);
-                while recovery.next().await.is_some() {
-                    core.emit_if_current(CoreEvent::EncryptionStatus {
-                        status: crate::verification::encryption_status(&watched).await,
-                    });
-                }
-            })
-            .abort_on_drop(),
-        );
-
-        let core = self.clone();
-        let watched = client.clone();
-        self.track_session_task(
-            spawn(async move {
-                pin_mut!(backups);
-                while backups.next().await.is_some() {
-                    core.emit_if_current(CoreEvent::EncryptionStatus {
-                        status: crate::verification::encryption_status(&watched).await,
-                    });
+                    if changes.next().await.is_none() {
+                        break;
+                    }
                 }
             })
             .abort_on_drop(),

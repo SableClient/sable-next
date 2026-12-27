@@ -1186,7 +1186,6 @@
   {#if resolvedRoom}
     <RoomDetailsPanel
       bind:open={detailsOpen}
-      {panels}
       room={resolvedRoom}
       {roomSession}
       {memberLoader}

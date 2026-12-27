@@ -35,7 +35,6 @@ class PushPolicyTest {
         assertTrue(policy.notificationsEnabled)
         assertFalse(policy.showContent)
         assertFalse(policy.showEncryptedContent)
-        assertTrue(policy.notificationSounds)
         assertTrue(policy.notifyOnce)
         assertTrue(policy.clearOnRead)
         assertFalse(policy.quietWhenActiveElsewhere)

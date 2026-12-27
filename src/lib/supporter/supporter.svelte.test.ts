@@ -36,7 +36,7 @@ function makeCore(awards: unknown[] | null) {
     ),
     rpc: {
       session: {
-        requestOpenIdToken: vi.fn(() => Promise.resolve({ ...openId, expires_in: 3600 })),
+        openIdToken: vi.fn(() => Promise.resolve({ ...openId, expires_in_ms: 3_600_000 })),
       },
     },
     setProfileField: vi.fn(() => Promise.resolve()),
@@ -90,7 +90,7 @@ describe('start', () => {
     await vi.waitFor(() => {
       expect(supporter.badge?.label).toBe('Donor');
     });
-    expect(stub.rpc.session.requestOpenIdToken).toHaveBeenCalledOnce();
+    expect(stub.rpc.session.openIdToken).toHaveBeenCalledOnce();
     expect(stub.setProfileField).toHaveBeenCalledWith(SUPPORTER_FIELD, [VALID]);
     expect(supporter.status).toBe('idle');
   });
@@ -222,7 +222,7 @@ describe('verify', () => {
   test('reports an error when the homeserver cannot issue an OpenID token', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { stub, core } = makeCore(null);
-    stub.rpc.session.requestOpenIdToken.mockRejectedValueOnce(new Error('offline'));
+    stub.rpc.session.openIdToken.mockRejectedValueOnce(new Error('offline'));
     supporter.start(core);
     await vi.waitFor(() => {
       expect(stub.userProfile).toHaveBeenCalled();

@@ -102,6 +102,15 @@ describe('resolveTiktokShortLink', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('asks again after the service failed', async () => {
+    const link = 'https://vm.tiktok.com/ZNeeee/';
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    await expect(resolveTiktokShortLink(link)).resolves.toBeNull();
+
+    answer({ url: 'https://www.tiktok.com/@a/video/1234567890' });
+    await expect(resolveTiktokShortLink(link)).resolves.toMatchObject({ id: '1234567890' });
+  });
+
   it('gives up when the service refuses the link', async () => {
     answer({}, false);
     await expect(resolveTiktokShortLink('https://vm.tiktok.com/ZNcccc/')).resolves.toBeNull();

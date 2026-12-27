@@ -408,24 +408,34 @@ const fn is_line_terminator(c: char) -> bool {
     matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
 }
 
-/// `en:she/her, fr:elle` — an entry without a two-letter tag is untagged.
+/// `en`, `zh-Hans`: a two-letter language and its subtags.
+fn is_language_tag(tag: &str) -> bool {
+    let mut parts = tag.split('-');
+    parts.next().is_some_and(|language| {
+        language.len() == 2 && language.bytes().all(|byte| byte.is_ascii_alphabetic())
+    }) && parts.all(|part| {
+        (1..=8).contains(&part.len()) && part.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    })
+}
+
+/// `en:she/her, fr:elle`. An entry without a language tag is untagged.
 #[must_use]
 pub fn pronoun_sets(text: &str) -> Vec<PronounView> {
     if is_reset(text) {
         return Vec::new();
     }
     text.split(',')
+        .map(trim)
+        .filter(|entry| !entry.is_empty())
         .map(|entry| {
-            let entry = trim(entry);
             let tagged = entry.split_once(':').filter(|(language, summary)| {
-                language.len() == 2
-                    && language.bytes().all(|byte| byte.is_ascii_lowercase())
-                    && !summary.is_empty()
+                is_language_tag(language)
+                    && !trim(summary).is_empty()
                     && !summary.contains(is_line_terminator)
             });
             match tagged {
                 Some((language, summary)) => PronounView {
-                    language: Some(language.to_owned()),
+                    language: Some(language.to_ascii_lowercase()),
                     summary: trim(summary).to_owned(),
                 },
                 None => PronounView {
@@ -1060,9 +1070,9 @@ mod tests {
     }
 
     #[test]
-    fn pronouns_are_tagged_only_by_a_two_letter_language() {
+    fn pronouns_are_tagged_only_by_a_language() {
         assert_eq!(
-            pronoun_sets(" en:she/her , they/them,fra:il "),
+            pronoun_sets(" en:she/her , they/them,,fra:il, PT-br:ela "),
             vec![
                 PronounView {
                     language: Some("en".to_owned()),
@@ -1075,6 +1085,10 @@ mod tests {
                 PronounView {
                     language: None,
                     summary: "fra:il".to_owned()
+                },
+                PronounView {
+                    language: Some("pt-br".to_owned()),
+                    summary: "ela".to_owned()
                 },
             ]
         );

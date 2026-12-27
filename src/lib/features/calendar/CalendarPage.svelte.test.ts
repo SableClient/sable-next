@@ -36,13 +36,17 @@ function local(at: Date): string {
 
 const soon = new Date(Date.now() + 2 * 86_400_000);
 
-let listener: ((event: { type: string; room_id?: string }) => void) | null = null;
+type Listener = (event: { type: string; room_id?: string }) => void;
+const listeners = new Set<Listener>();
+const emit: Listener = (event) => {
+  for (const listener of listeners) listener(event);
+};
 
 const core = Object.assign(baseCore, {
-  subscribeEvents: vi.fn((onEvent: (event: { type: string; room_id?: string }) => void) => {
-    listener = onEvent;
+  subscribeEvents: vi.fn((onEvent: Listener) => {
+    listeners.add(onEvent);
     return () => {
-      listener = null;
+      listeners.delete(onEvent);
     };
   }),
 });
@@ -94,11 +98,14 @@ Object.assign(baseCore.rpc.calendar, {
   answerEvent: vi.fn(() => Promise.resolve()),
 });
 Object.assign(baseCore.rpc.members, {
-  list: vi.fn(() =>
-    Promise.resolve([
-      { user_id: '@alice:x', display_name: 'Alice' },
-      { user_id: '@carol:x', display_name: 'Carol' },
-    ])
+  subscribe: vi.fn(() =>
+    Promise.resolve({
+      subscription: 1,
+      members: [
+        { user_id: '@alice:x', display_name: 'Alice' },
+        { user_id: '@carol:x', display_name: 'Carol' },
+      ],
+    })
   ),
 });
 
@@ -128,7 +135,19 @@ test('lists who answered each event, by name', async () => {
     ]);
   });
   expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual(['Going', 'Maybe']);
-  expect(core.rpc.members.list).toHaveBeenCalledWith({ room_id: '!cal:x', memberships: [] });
+  expect(core.rpc.members.subscribe).toHaveBeenCalledWith({ room_id: '!cal:x' });
+});
+
+test("another calendar never shows the previous one's events", async () => {
+  const props = $state({ roomId: '!cal:x' });
+  renderWithTooltips(CalendarPage, props);
+  expect(await screen.findByRole('heading', { name: 'Raid' })).toBeInTheDocument();
+
+  core.rpc.calendar.entries.mockRejectedValueOnce(new Error('offline'));
+  props.roomId = '!other:x';
+
+  expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Raid' })).not.toBeInTheDocument();
 });
 
 test('reloads when the core reports a change in this calendar, and only this one', async () => {
@@ -136,11 +155,11 @@ test('reloads when the core reports a change in this calendar, and only this one
   expect(await screen.findByRole('heading', { name: 'Raid' })).toBeInTheDocument();
   core.rpc.calendar.entries.mockClear();
 
-  listener?.({ type: 'calendar_changed', room_id: '!other:x' });
-  listener?.({ type: 'typing', room_id: '!cal:x' });
+  emit({ type: 'calendar_changed', room_id: '!other:x' });
+  emit({ type: 'typing', room_id: '!cal:x' });
   expect(core.rpc.calendar.entries).not.toHaveBeenCalled();
 
-  listener?.({ type: 'calendar_changed', room_id: '!cal:x' });
+  emit({ type: 'calendar_changed', room_id: '!cal:x' });
   expect(core.rpc.calendar.entries).toHaveBeenCalledWith({ room_id: '!cal:x' });
 });
 

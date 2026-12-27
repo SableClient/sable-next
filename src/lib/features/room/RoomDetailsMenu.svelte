@@ -51,9 +51,7 @@
 
   const core = useCoreClient();
 
-  let unread = $derived(
-    (room?.unread ?? 0) > 0 || (room?.highlight ?? 0) > 0 || (room?.marked_unread ?? false)
-  );
+  let unread = $derived(room.unread > 0 || room.highlight > 0 || room.marked_unread);
 
   async function copyLink(): Promise<void> {
     await copyRoomLink(core, room);
@@ -86,7 +84,7 @@
         {i18n.t('common.markAsRead')}
       </ActionMenuItem>
     {:else}
-      <ActionMenuItem disabled={!room} onSelect={onMarkUnread}>
+      <ActionMenuItem onSelect={onMarkUnread}>
         <CircleDashedIcon />
         {i18n.t('room.menuMarkUnread')}
       </ActionMenuItem>
@@ -125,13 +123,13 @@
 
     <ActionMenuSeparator />
 
-    <ActionMenuItem destructive disabled={!room} onSelect={onReport}>
+    <ActionMenuItem destructive onSelect={onReport}>
       <FlagIcon />
-      {room?.room_kind === 'space' ? i18n.t('room.menuReportSpace') : i18n.t('room.menuReport')}
+      {room.room_kind === 'space' ? i18n.t('room.menuReportSpace') : i18n.t('room.menuReport')}
     </ActionMenuItem>
     <ActionMenuItem destructive onSelect={onLeave}>
       <SignOutIcon />
-      {room?.room_kind === 'space' ? i18n.t('room.menuLeaveSpace') : i18n.t('room.menuLeave')}
+      {room.room_kind === 'space' ? i18n.t('room.menuLeaveSpace') : i18n.t('room.menuLeave')}
     </ActionMenuItem>
   </IconContext>
 </ActionMenu>

@@ -231,13 +231,6 @@
     }
   }
 
-  function powerLabel(level: number): string {
-    if (level >= 100) return i18n.t('timeline.powerLevelAdmin');
-    if (level >= 50) return i18n.t('timeline.powerLevelModerator');
-    if (level < 0) return i18n.t('timeline.powerLevelMuted');
-    return i18n.t('timeline.powerLevelMember');
-  }
-
   function powerOptions(member: MemberView): { value: string; label: string }[] {
     const labels: Record<string, string> = Object.fromEntries(
       powerChoices.map((choice) => [String(choice.level), i18n.t(choice.label)])
@@ -490,7 +483,7 @@
                     />
                   {/key}
                 {:else}
-                  <span class="power">{powerLabel(member.power_level)}</span>
+                  <span class="power">{powerTag(member.power_level, i18n.t, powerTags).name}</span>
                 {/if}
                 {#if permissions?.can_kick && !outranked(member)}
                   <Button

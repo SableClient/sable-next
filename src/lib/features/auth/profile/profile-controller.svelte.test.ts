@@ -56,7 +56,7 @@ test('saving writes pronouns to the same profile field as Settings', async () =>
   await profile.save();
 
   expect(core.setProfileField).toHaveBeenCalledWith('io.fsky.nyx.pronouns', [
-    { summary: 'they/them', language: 'en' },
+    { summary: 'they/them' },
     { summary: 'iel', language: 'fr' },
   ]);
   expect(onNavigateHome).toHaveBeenCalledOnce();

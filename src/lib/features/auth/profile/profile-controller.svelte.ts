@@ -10,7 +10,7 @@ import {
   legacyDeletes,
   statusContent,
 } from '#lib/profile/fields.js';
-import { pronounSets, pronounText } from '#lib/profile/pronouns.js';
+import { pronounField, pronounText } from '#lib/profile/pronouns.js';
 import { t } from '#lib/i18n.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
 import { hexColorOrEmpty } from '#lib/ui/hex-color.js';
@@ -159,7 +159,7 @@ export class ProfileController {
       }
       const core = this.options.core;
       if (this.pronouns.trim() !== loaded.pronouns) {
-        await core.setProfileField(PRONOUNS_FIELD, pronounSets(this.pronouns));
+        await core.setProfileField(PRONOUNS_FIELD, pronounField(this.pronouns));
       }
       const color = hexColorOrEmpty(this.nameColor);
       if (color !== loaded.nameColor) {

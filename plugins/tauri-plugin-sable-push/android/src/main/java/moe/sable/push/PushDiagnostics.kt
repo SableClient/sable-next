@@ -15,7 +15,6 @@ internal enum class PushOutcome {
     READ_KEPT,
     DECRYPTED,
     PLAINTEXT,
-    NO_ACCOUNT,
     NO_CONTENT,
     NO_NATIVE_LIB,
     DECRYPT_FAILED,

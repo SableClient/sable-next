@@ -63,7 +63,6 @@ domain! {
     delete_alias,
     canonical_alias,
     set_canonical_alias,
-    replaced_rooms,
     set_tombstone,
     report,
     set_tag,
@@ -970,27 +969,6 @@ impl SessionHandler for SetCanonicalAliasParams {
             .set_canonical_alias(self.room_id, self.alias.as_deref(), &self.alt_aliases)
             .await?;
         Ok(CanonicalAliasOk { alias, alt_aliases })
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct ReplacedRoomsParams {}
-
-impl SessionHandler for ReplacedRoomsParams {
-    type Ok = Vec<RoomListItemView>;
-
-    async fn run(self, session: &SignedIn) -> Result<Vec<RoomListItemView>, RpcError> {
-        let client = session.client();
-        let rules = session.push_rules().await?.snapshot();
-        let nicknames = session.core().nicknames();
-        let mut rooms = Vec::new();
-        for room in client.joined_rooms() {
-            if room.is_tombstoned() {
-                rooms.push(view::listless_room_list_item(room, &rules, &nicknames).await);
-            }
-        }
-        Ok(rooms)
     }
 }
 

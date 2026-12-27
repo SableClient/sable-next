@@ -1919,7 +1919,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ea691ed9f36489d087419b8b2ba3ef27d89621380b4178c73e2445a379e4e0f4"
 dependencies = [
  "link-section",
- "linktime-proc-macro",
 ]
 
 [[package]]
@@ -4622,12 +4621,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "linktime-proc-macro"
-version = "0.2.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7e57c38c1e860fd37c604281cdfb1dd2216977fd76a50f85ba2f388ef3219616"
-
-[[package]]
 name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5168,15 +5161,6 @@ source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=f3aba2fc0711
 dependencies = [
  "quote",
  "syn 3.0.10",
-]
-
-[[package]]
-name = "matrix-sdk-test-utils"
-version = "0.21.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=f3aba2fc0711186c12a15b1ba64fafacff9eea44#f3aba2fc0711186c12a15b1ba64fafacff9eea44"
-dependencies = [
- "ctor",
- "tracing-subscriber",
 ]
 
 [[package]]
@@ -8019,7 +8003,6 @@ dependencies = [
  "matrix-sdk-common",
  "matrix-sdk-indexeddb",
  "matrix-sdk-test",
- "matrix-sdk-test-utils",
  "matrix-sdk-ui",
  "matrix_indexed_db_futures",
  "mime",
@@ -8189,7 +8172,6 @@ name = "sable-push"
 version = "0.1.0"
 dependencies = [
  "sable-core",
- "sable-model",
  "sentry",
  "serde",
  "serde_json",

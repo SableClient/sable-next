@@ -21,7 +21,7 @@ pub use alignment::{plan_cleanup, plan_suppressions};
 pub use authored::authored_event;
 pub use categories::{
     event_notifications, master_muted, mention_notifications, plan_event, plan_master,
-    plan_membership, plan_mention, pushes_every_encrypted_event,
+    plan_mention, pushes_every_encrypted_event,
 };
 pub use keywords::{keywords, plan_add_keyword, plan_keyword_mode, plan_remove_keyword};
 pub use related::related_actions;

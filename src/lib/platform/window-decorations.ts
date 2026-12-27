@@ -76,7 +76,3 @@ export async function watchMaximized(onChange: (maximized: boolean) => void): Pr
   onChange(await electron.isWindowMaximized());
   return stop;
 }
-
-export function watchHiddenToTray(onHidden: () => void): () => void {
-  return electronBridge()?.onWindowHiddenToTray(onHidden) ?? (() => {});
-}

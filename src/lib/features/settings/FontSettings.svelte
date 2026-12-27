@@ -36,7 +36,7 @@
     description={i18n.t('settings.codeLigaturesHint')}
   >
     <Switch
-      id="code-ligatures"
+      id="code-ligatures-switch"
       label={i18n.t('settings.codeLigatures')}
       checked={preferences.codeLigatures}
       onCheckedChange={(checked) => {

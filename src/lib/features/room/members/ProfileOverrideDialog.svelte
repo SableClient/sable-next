@@ -58,7 +58,7 @@
       case 'url':
         return edit.url;
       case 'encrypted':
-        return JSON.stringify(edit.file);
+        return JSON.stringify({ file: edit.file });
       case 'clear':
         return undefined;
     }

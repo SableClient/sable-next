@@ -67,7 +67,6 @@ function setup(platform: NodeJS.Platform = 'win32') {
       minimized = false;
     }),
     focus: vi.fn(),
-    webContents: { send: vi.fn() },
   };
   const tray = new DesktopTray('/icon.ico', () => window as unknown as BrowserWindow, platform);
   return {
@@ -93,7 +92,6 @@ test('Windows double-click hides and restores, while single click does not toggl
   expect(window.hide).not.toHaveBeenCalled();
   trayEvents[0].emit('double-click');
   expect(window.hide).toHaveBeenCalledOnce();
-  expect(window.webContents.send).toHaveBeenCalledWith('sable-window-hidden-to-tray');
   trayEvents[0].emit('double-click');
   expect(window.show).toHaveBeenCalledOnce();
   expect(window.focus).toHaveBeenCalledOnce();

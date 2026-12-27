@@ -108,8 +108,7 @@ impl RawFields {
 
     pub(super) fn gallery_spoiler_reason(&self, index: usize) -> Option<String> {
         let item = self
-            .content
-            .as_ref()
+            .message()
             .and_then(|content| content.get("itemtypes"))
             .and_then(|items| items.get(index));
         spoiler_reason(item).or_else(|| self.echo_gallery_spoilers.get(index).cloned().flatten())

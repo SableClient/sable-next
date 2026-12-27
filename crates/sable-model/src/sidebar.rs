@@ -280,50 +280,6 @@ fn index_of_ref(items: &[SidebarItemView], target: &LayoutRef) -> Option<usize> 
     })
 }
 
-fn without_source(items: &[SidebarItemView], source: &LayoutRef) -> Items {
-    match source {
-        LayoutRef::Folder { folder_id } => items
-            .iter()
-            .filter(|item| !matches!(item, SidebarItemView::Folder { id, .. } if id == folder_id))
-            .cloned()
-            .collect(),
-        LayoutRef::Space {
-            room_id,
-            folder_id: None,
-        } => items
-            .iter()
-            .filter(|item| {
-                !matches!(item, SidebarItemView::Space { room_id: placed } if placed == room_id)
-            })
-            .cloned()
-            .collect(),
-        LayoutRef::Space {
-            room_id,
-            folder_id: Some(folder_id),
-        } => items
-            .iter()
-            .filter_map(|item| match item {
-                SidebarItemView::Folder {
-                id,
-                name,
-                icon,
-                content,
-            } if id == folder_id => {
-                    let content: Vec<String> =
-                        content.iter().filter(|id| *id != room_id).cloned().collect();
-                    (!content.is_empty()).then(|| SidebarItemView::Folder {
-                        id: id.clone(),
-                        name: name.clone(),
-                    icon: icon.clone(),
-                        content,
-                    })
-                }
-                _ => Some(item.clone()),
-            })
-            .collect(),
-    }
-}
-
 fn splice(items: &mut Items, at: usize, inserted: Items) {
     let at = at.min(items.len());
     items.splice(at..at, inserted);
@@ -368,7 +324,11 @@ pub fn apply_drop(
     }
 
     let target_index = index_of_ref(items, target);
-    let mut remaining = without_rooms(&without_source(items, source), &moved);
+    let mut remaining = without_rooms(items, &moved);
+    if let LayoutRef::Folder { folder_id } = source {
+        remaining
+            .retain(|item| !matches!(item, SidebarItemView::Folder { id, .. } if id == folder_id));
+    }
     let insertion: Items = moved_folder.map_or_else(
         || {
             moved

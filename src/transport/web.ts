@@ -23,6 +23,7 @@ import {
 // The native shell tags the same ones.
 import TAGGED_FIELDS from '../lib/observability/tagged-fields.json';
 import { readText, writeText } from '../lib/platform/local-json.js';
+import { hasIosUserAgent } from '../lib/platform/os.js';
 import { deleteAccountWebStorage, resetWebStorage } from '../lib/platform/session-storage.js';
 
 const reportedCoreErrors = new Set<string>();
@@ -110,7 +111,7 @@ function openWorker(generation: number): SharedWorker {
   const standalone =
     matchMedia?.('(display-mode: standalone)').matches === true ||
     (navigator as Navigator & { standalone?: boolean }).standalone === true;
-  const iosPwa = /iPhone|iPad|iPod/.test(navigator.userAgent) && standalone;
+  const iosPwa = hasIosUserAgent() && standalone;
   if (iosPwa) workerUrl.searchParams.set('event-cache', 'memory');
 
   return new SharedWorker(workerUrl, {

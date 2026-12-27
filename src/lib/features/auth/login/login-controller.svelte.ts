@@ -27,7 +27,6 @@ export class LoginController {
   error = $state<string | null>(null);
   fieldError = $state<string | null>(null);
   invalidField = $state<LoginField | null>(null);
-  isLaunching = $state(false);
 
   constructor(private readonly options: LoginControllerOptions) {}
 
@@ -86,10 +85,6 @@ export class LoginController {
     this.fieldError = null;
     this.invalidField = null;
     this.options.onMarkHomeserverChanged?.();
-  }
-
-  setLaunching(value: boolean): void {
-    this.isLaunching = value;
   }
 
   resetForHomeserverChange(): void {

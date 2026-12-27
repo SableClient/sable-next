@@ -3429,6 +3429,63 @@ async fn a_gallery_reaches_the_view_as_one_item_per_attachment() {
 }
 
 #[tokio::test]
+async fn an_edited_gallery_shows_the_spoiler_the_edit_added() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room_id = room_id!("!gallery-edit:example.org");
+    let item = json!({
+        "itemtype": "m.image",
+        "body": "beach.jpg",
+        "url": "mxc://example.org/beach",
+        "info": { "mimetype": "image/jpeg" }
+    });
+    let mut hidden = item.clone();
+    hidden["page.codeberg.everypizza.msc4193.spoiler"] = true.into();
+    hidden["page.codeberg.everypizza.msc4193.spoiler.reason"] = "sunburn".into();
+    let gallery = |item: &serde_json::Value| json!({ "msgtype": "dm.filament.gallery", "body": "", "itemtypes": [item] });
+    let mut edit = gallery(&item);
+    edit["m.new_content"] = gallery(&hidden);
+    edit["m.relates_to"] = json!({ "rel_type": "m.replace", "event_id": "$gallery" });
+    let event = |id: &str, content: serde_json::Value| {
+        serde_json::from_value::<ruma::serde::Raw<ruma::events::AnySyncTimelineEvent>>(json!({
+            "type": "m.room.message",
+            "event_id": id,
+            "sender": User::Alice,
+            "origin_server_ts": 1,
+            "content": content,
+        }))
+        .unwrap()
+    };
+
+    server.mock_room_state_encryption().plain().mount().await;
+    let room = server
+        .sync_room(
+            &client,
+            JoinedRoomBuilder::new(room_id)
+                .add_timeline_event(event("$gallery", gallery(&item)))
+                .add_timeline_event(event("$edit", edit)),
+        )
+        .await;
+
+    let items = contents(
+        &timeline_views(&client, &room, false)
+            .await
+            .expect("a timeline for a joined room"),
+    )
+    .into_iter()
+    .find_map(|content| match content {
+        crate::protocol::TimelineItemContentView::Gallery { items, .. } => Some(items),
+        _ => None,
+    })
+    .expect("a gallery on the timeline");
+
+    assert_eq!(
+        serde_json::to_value(&items).unwrap()[0]["spoiler"],
+        "sunburn"
+    );
+}
+
+#[tokio::test]
 async fn a_gallery_item_carries_what_a_single_attachment_does() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
