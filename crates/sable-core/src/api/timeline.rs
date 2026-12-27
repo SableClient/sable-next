@@ -49,7 +49,6 @@ domain! {
     room_event_relations,
     pinned_events,
     set_pinned,
-    pin_read_state,
     mark_pins_seen,
     subscribe_pins,
     resolve_pins,
@@ -980,21 +979,6 @@ impl SessionHandler for SetPinnedParams {
             .set_pinned_with_marker(&self.room_id, self.event_id, self.pinned)
             .await?;
         Ok(event_ids.iter().map(ToString::to_string).collect())
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct PinReadStateParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
-    pub room_id: OwnedRoomId,
-}
-
-impl SessionHandler for PinReadStateParams {
-    type Ok = PinReadStateView;
-
-    async fn run(self, session: &SignedIn) -> Result<PinReadStateView, RpcError> {
-        session.pin_read_state(&self.room_id).await
     }
 }
 

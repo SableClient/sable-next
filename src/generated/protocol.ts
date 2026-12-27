@@ -3845,7 +3845,6 @@ export type Rpc = {
 	alias: string | null,
 	alt_aliases: string[],
 }>;
-    replacedRooms: (params?: Record<string, never>) => Promise<RoomListItemView[]>;
     setTombstone: (params: {
 	room_id: string,
 	replacement_room: string,
@@ -3923,11 +3922,6 @@ export type Rpc = {
 	server: HomeserverSoftwareView | null,
 }>;
     oauthMetadata: (params?: Record<string, never>) => Promise<OAuthMetadataView | null>;
-    requestOpenIdToken: (params?: Record<string, never>) => Promise<{
-	access_token: string,
-	matrix_server_name: string,
-	expires_in: number,
-}>;
     accessToken: (params?: Record<string, never>) => Promise<string | null>;
     openIdToken: (params?: Record<string, never>) => Promise<OpenIdTokenView>;
     syncStatus: (params?: Record<string, never>) => Promise<SyncStatus>;
@@ -4154,9 +4148,6 @@ export type Rpc = {
 	event_id: string,
 	pinned: boolean,
 }) => Promise<string[]>;
-    pinReadState: (params: {
-	room_id: string,
-}) => Promise<PinReadStateView>;
     markPinsSeen: (params: {
 	room_id: string,
 	pinned_ids: string[],
@@ -4505,7 +4496,6 @@ export type RpcMethods = {
   'rooms.delete_alias': Rpc['rooms']['deleteAlias'];
   'rooms.canonical_alias': Rpc['rooms']['canonicalAlias'];
   'rooms.set_canonical_alias': Rpc['rooms']['setCanonicalAlias'];
-  'rooms.replaced_rooms': Rpc['rooms']['replacedRooms'];
   'rooms.set_tombstone': Rpc['rooms']['setTombstone'];
   'rooms.report': Rpc['rooms']['report'];
   'rooms.set_tag': Rpc['rooms']['setTag'];
@@ -4527,7 +4517,6 @@ export type RpcMethods = {
   'session.reset_local_cache': Rpc['session']['resetLocalCache'];
   'session.homeserver_info': Rpc['session']['homeserverInfo'];
   'session.oauth_metadata': Rpc['session']['oauthMetadata'];
-  'session.request_open_id_token': Rpc['session']['requestOpenIdToken'];
   'session.access_token': Rpc['session']['accessToken'];
   'session.open_id_token': Rpc['session']['openIdToken'];
   'session.sync_status': Rpc['session']['syncStatus'];
@@ -4581,7 +4570,6 @@ export type RpcMethods = {
   'timeline.room_event_relations': Rpc['timeline']['roomEventRelations'];
   'timeline.pinned_events': Rpc['timeline']['pinnedEvents'];
   'timeline.set_pinned': Rpc['timeline']['setPinned'];
-  'timeline.pin_read_state': Rpc['timeline']['pinReadState'];
   'timeline.mark_pins_seen': Rpc['timeline']['markPinsSeen'];
   'timeline.subscribe_pins': Rpc['timeline']['subscribePins'];
   'timeline.resolve_pins': Rpc['timeline']['resolvePins'];
@@ -4904,7 +4892,6 @@ export function createRpc(call: RpcCall): Rpc {
       deleteAlias: (params) => call('rooms.delete_alias', params) as ReturnType<Rpc['rooms']['deleteAlias']>,
       canonicalAlias: (params) => call('rooms.canonical_alias', params) as ReturnType<Rpc['rooms']['canonicalAlias']>,
       setCanonicalAlias: (params) => call('rooms.set_canonical_alias', params) as ReturnType<Rpc['rooms']['setCanonicalAlias']>,
-      replacedRooms: (params = {}) => call('rooms.replaced_rooms', params) as ReturnType<Rpc['rooms']['replacedRooms']>,
       setTombstone: (params) => call('rooms.set_tombstone', params) as ReturnType<Rpc['rooms']['setTombstone']>,
       report: (params) => call('rooms.report', params) as ReturnType<Rpc['rooms']['report']>,
       setTag: (params) => call('rooms.set_tag', params) as ReturnType<Rpc['rooms']['setTag']>,
@@ -4932,7 +4919,6 @@ export function createRpc(call: RpcCall): Rpc {
       resetLocalCache: (params = {}) => call('session.reset_local_cache', params) as ReturnType<Rpc['session']['resetLocalCache']>,
       homeserverInfo: (params = {}) => call('session.homeserver_info', params) as ReturnType<Rpc['session']['homeserverInfo']>,
       oauthMetadata: (params = {}) => call('session.oauth_metadata', params) as ReturnType<Rpc['session']['oauthMetadata']>,
-      requestOpenIdToken: (params = {}) => call('session.request_open_id_token', params) as ReturnType<Rpc['session']['requestOpenIdToken']>,
       accessToken: (params = {}) => call('session.access_token', params) as ReturnType<Rpc['session']['accessToken']>,
       openIdToken: (params = {}) => call('session.open_id_token', params) as ReturnType<Rpc['session']['openIdToken']>,
       syncStatus: (params = {}) => call('session.sync_status', params) as ReturnType<Rpc['session']['syncStatus']>,
@@ -4992,7 +4978,6 @@ export function createRpc(call: RpcCall): Rpc {
       roomEventRelations: (params) => call('timeline.room_event_relations', params) as ReturnType<Rpc['timeline']['roomEventRelations']>,
       pinnedEvents: (params) => call('timeline.pinned_events', params) as ReturnType<Rpc['timeline']['pinnedEvents']>,
       setPinned: (params) => call('timeline.set_pinned', params) as ReturnType<Rpc['timeline']['setPinned']>,
-      pinReadState: (params) => call('timeline.pin_read_state', params) as ReturnType<Rpc['timeline']['pinReadState']>,
       markPinsSeen: (params) => call('timeline.mark_pins_seen', params) as ReturnType<Rpc['timeline']['markPinsSeen']>,
       subscribePins: (params) => call('timeline.subscribe_pins', params) as ReturnType<Rpc['timeline']['subscribePins']>,
       resolvePins: (params) => call('timeline.resolve_pins', params) as ReturnType<Rpc['timeline']['resolvePins']>,

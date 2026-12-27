@@ -10,7 +10,9 @@ use crate::protocol::{
     HomeserverSoftwareView, OAuthMetadataView, OpenIdTokenView, RpcError, ServerSupportView,
     SessionInfo, SyncStatus, TermsPolicyView,
 };
-use crate::{Core, ResultExt, SignedIn};
+#[cfg(not(target_family = "wasm"))]
+use crate::ResultExt;
+use crate::{Core, SignedIn};
 
 domain! {
     restore,
@@ -21,7 +23,6 @@ domain! {
     reset_local_cache,
     homeserver_info,
     oauth_metadata,
-    request_open_id_token,
     access_token,
     open_id_token,
     sync_status,
@@ -228,37 +229,6 @@ fn federation_host(server_name: &str, delegated: Option<&str>) -> String {
         host.to_owned()
     } else {
         format!("{host}:8448")
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct RequestOpenIdTokenParams {}
-
-#[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct RequestOpenIdTokenOk {
-    pub access_token: String,
-    pub matrix_server_name: String,
-    pub expires_in: u32,
-}
-
-impl SessionHandler for RequestOpenIdTokenParams {
-    type Ok = RequestOpenIdTokenOk;
-
-    async fn run(self, session: &SignedIn) -> Result<RequestOpenIdTokenOk, RpcError> {
-        let response = session
-            .client()
-            .account()
-            .request_openid_token()
-            .await
-            .or_failed(session.core(), "request_openid_token")?;
-
-        Ok(RequestOpenIdTokenOk {
-            access_token: response.access_token,
-            matrix_server_name: response.matrix_server_name.to_string(),
-            expires_in: u32::try_from(response.expires_in.as_secs()).unwrap_or(u32::MAX),
-        })
     }
 }
 

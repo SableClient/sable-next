@@ -1464,11 +1464,6 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
         if (account) Object.assign(session, account);
         return { ...session };
       },
-      'session.request_open_id_token': () => ({
-        access_token: 'e2e-openid-token',
-        matrix_server_name: 'example.test',
-        expires_in: 3600,
-      }),
       'session.homeserver_info': () => ({
         homeserver: 'https://example.test',
         server: { name: 'Sable Test', version: '1.0' },
@@ -1943,11 +1938,6 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
       'timeline.resolve_pins': () => null,
       'timeline.pinned_events': () => [],
       'timeline.set_pinned': () => [],
-      'timeline.pin_read_state': () => ({
-        pinned_ids: [],
-        unread: 0,
-        fresh_ids: [],
-      }),
       'timeline.mark_pins_seen': (params) => ({
         pinned_ids: params.pinned_ids,
         unread: 0,
@@ -2104,7 +2094,6 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
         color_on_dark: null,
         pronouns: [],
       }),
-      'rooms.replaced_rooms': () => [],
       'rooms.open': (params) => ({
         permissions: roomPermissions(params.room_id),
         power_levels: {

@@ -87,7 +87,6 @@ export function createCoreStub<T extends Record<string, unknown> & { rpc?: RpcOv
         rooms: {
           canonicalAlias: vi.fn(() => Promise.resolve({ alias: null, alt_aliases: [] })),
           viaServers: vi.fn(() => Promise.resolve([])),
-          replacedRooms: vi.fn(() => Promise.resolve([])),
           setTag: vi.fn(() => Promise.resolve(null)),
         },
         spaces: { unjoinedSpaceParents: vi.fn(() => Promise.resolve([])) },
