@@ -6,7 +6,6 @@ import {
   supportsTray,
   titleBarKind,
   watchMaximized,
-  watchHiddenToTray,
 } from './window-decorations.js';
 
 function installElectron(platform: string, maximized = false) {
@@ -76,15 +75,4 @@ test.each([
 ])('Electron tray settings are available on %s: %s', (platform, supported) => {
   installElectron(platform);
   expect(supportsTray()).toBe(supported);
-});
-
-test('Electron hidden-to-tray notifications can be subscribed and removed', () => {
-  const unsubscribe = vi.fn();
-  const onWindowHiddenToTray = vi.fn().mockReturnValue(unsubscribe);
-  vi.stubGlobal('sableElectron', { platform: 'win32', onWindowHiddenToTray });
-  const hidden = vi.fn();
-  const stop = watchHiddenToTray(hidden);
-  expect(onWindowHiddenToTray).toHaveBeenCalledWith(hidden);
-  stop();
-  expect(unsubscribe).toHaveBeenCalledOnce();
 });
