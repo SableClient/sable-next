@@ -26,7 +26,7 @@ stdenv.mkDerivation (finalAttrs: {
 
   cargoDeps = rustPlatform.fetchCargoVendor {
     inherit (finalAttrs) src;
-    hash = "sha256-qo7YbucuMUu020jw7d/AJImqFdbS5ZF7670YJXHdktw=";
+    hash = "sha256-VKN9mqGzp1qlL8k1NeE4egd/LSe+SUuS6/eR2F8tESI=";
   };
 
   pnpmDeps = fetchPnpmDeps {

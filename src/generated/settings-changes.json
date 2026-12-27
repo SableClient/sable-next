@@ -1,5 +1,5 @@
 {
-  "upcoming": {
+  "v26.12.4": {
     "added": [
       "nameColorsEverywhere",
       "keepEmojiSheetOpen",
@@ -21,13 +21,6 @@
       "messageSwipeEndAction",
       "messageLongSwipeEndAction",
       "doubleTapAction"
-    ],
-    "changed": []
-  },
-  "v26.12.2": {
-    "added": [
-      "inputMode",
-      "compactEmbeds"
     ],
     "changed": []
   }
