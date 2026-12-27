@@ -1,3 +1,5 @@
+import * as v from 'valibot';
+
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import { isRecord, stringList } from '#lib/guards.js';
 
@@ -5,7 +7,7 @@ import { ACCOUNT_STEPS, type AccountStep, type SetupStep } from './setup-plan';
 
 export const ONBOARDING_ACCOUNT_DATA_TYPE = 'moe.sable.next.onboarding';
 
-const STEPS: ReadonlySet<SetupStep> = new Set([
+const STEPS = [
   'device',
   'recovery',
   'profile',
@@ -15,23 +17,21 @@ const STEPS: ReadonlySet<SetupStep> = new Set([
   'sync',
   'consent',
   'done',
-]);
+] as const satisfies readonly SetupStep[];
 
-export interface SetupRecord {
-  full: boolean;
-  registering: boolean;
-  steps: SetupStep[];
-  finished: SetupStep[];
-}
+const StepsSchema = v.array(v.picklist(STEPS));
+const FlagSchema = v.fallback(v.boolean(), false);
+const SetupRecordSchema = v.object({
+  full: FlagSchema,
+  registering: FlagSchema,
+  steps: StepsSchema,
+  finished: StepsSchema,
+});
+
+export type SetupRecord = v.InferOutput<typeof SetupRecordSchema>;
 
 export function setupRecordKey(userId: string, deviceId: string): string {
   return `sable-setup:${userId}:${deviceId}`;
-}
-
-function stepList(value: unknown): SetupStep[] | null {
-  if (!Array.isArray(value)) return null;
-  const steps = value.filter((step): step is SetupStep => STEPS.has(step as SetupStep));
-  return steps.length === value.length ? steps : null;
 }
 
 export function readSetupRecord(
@@ -44,17 +44,8 @@ export function readSetupRecord(
   } catch {
     return null;
   }
-  if (typeof parsed !== 'object' || parsed === null) return null;
-  const record = parsed as Record<string, unknown>;
-  const steps = stepList(record.steps);
-  const finished = stepList(record.finished);
-  if (!steps || !finished) return null;
-  return {
-    full: record.full === true,
-    registering: record.registering === true,
-    steps,
-    finished,
-  };
+  const record = v.safeParse(SetupRecordSchema, parsed);
+  return record.success ? record.output : null;
 }
 
 export function writeSetupRecord(

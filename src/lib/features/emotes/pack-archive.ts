@@ -1,6 +1,7 @@
+import * as v from 'valibot';
+
 import { isRecord } from '#lib/guards.js';
 import { mimeExtension } from '#lib/ui/mime-extension.js';
-import type { ImageUsageView } from '#src/generated/protocol';
 
 import {
   ALL_USAGES,
@@ -11,7 +12,6 @@ import {
   usageContent,
   type PackDraft,
   type PackImageDraft,
-  type PackImageInfoContent,
 } from './pack-content.js';
 
 export const MANIFEST_NAME = 'pack.json';
@@ -19,22 +19,49 @@ export const ARCHIVE_VERSION = 1;
 
 const IMAGE_DIRECTORY = 'images';
 const AVATAR_DIRECTORY = 'avatars';
-export interface ArchiveImage {
-  file: string;
-  body?: string;
-  usage?: ImageUsageView[];
-  info?: PackImageInfoContent;
-}
 
-export interface ArchivePack {
-  pack: {
-    display_name?: string;
-    avatar_file?: string;
-    attribution?: string;
-    usage?: ImageUsageView[];
-  };
-  images: Record<string, ArchiveImage>;
-}
+const TextSchema = v.fallback(v.optional(v.pipe(v.string(), v.minLength(1))), undefined);
+const NumberSchema = v.fallback(v.optional(v.pipe(v.number(), v.finite())), undefined);
+const UsageSchema = v.fallback(
+  v.optional(
+    v.pipe(
+      v.array(v.unknown()),
+      v.transform((usage) => ALL_USAGES.filter((entry) => usage.includes(entry))),
+      v.minLength(1)
+    )
+  ),
+  undefined
+);
+const InfoSchema = v.fallback(
+  v.optional(
+    v.pipe(
+      v.object({ w: NumberSchema, h: NumberSchema, mimetype: TextSchema, size: NumberSchema }),
+      v.check((info) => Object.values<unknown>(info).some((entry) => entry !== undefined))
+    )
+  ),
+  undefined
+);
+const ImageSchema = v.object({
+  file: v.pipe(v.string(), v.minLength(1)),
+  body: TextSchema,
+  usage: UsageSchema,
+  info: InfoSchema,
+});
+const PackSchema = v.object({
+  pack: v.fallback(
+    v.object({
+      display_name: TextSchema,
+      avatar_file: TextSchema,
+      attribution: TextSchema,
+      usage: UsageSchema,
+    }),
+    {}
+  ),
+  images: v.fallback(v.pipe(v.unknown(), v.transform(readImages)), {}),
+});
+
+export type ArchiveImage = v.InferOutput<typeof ImageSchema>;
+export type ArchivePack = v.InferOutput<typeof PackSchema>;
 
 export function extensionFor(mime: string | null): string {
   return mimeExtension(mime) ?? 'bin';
@@ -80,50 +107,16 @@ export function manifestJson(packs: ArchivePack[]): string {
   return JSON.stringify({ version: ARCHIVE_VERSION, packs });
 }
 
-function readString(value: unknown): string | undefined {
-  return typeof value === 'string' && value !== '' ? value : undefined;
-}
-
-function readNumber(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
-}
-
-function readUsage(value: unknown): ImageUsageView[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-
-  const usage = ALL_USAGES.filter((entry) => value.includes(entry));
-  return usage.length > 0 ? usage : undefined;
-}
-
-function readInfo(value: unknown): PackImageInfoContent | undefined {
-  if (!isRecord(value)) return undefined;
-
-  const info: PackImageInfoContent = {
-    w: readNumber(value.w),
-    h: readNumber(value.h),
-    mimetype: readString(value.mimetype),
-    size: readNumber(value.size),
-  };
-
-  return Object.values(info).some((entry) => entry !== undefined) ? info : undefined;
-}
-
 function readImages(value: unknown): Record<string, ArchiveImage> {
   const images: Record<string, ArchiveImage> = {};
   if (!isRecord(value)) return images;
 
   for (const [shortcode, entry] of Object.entries(value)) {
     const wanted = normalizeShortcode(shortcode);
-    const image = isRecord(entry) ? entry : {};
-    const file = readString(image.file);
-    if (wanted === '' || wanted.length > MAX_SHORTCODE_LENGTH || file === undefined) continue;
+    const image = v.safeParse(ImageSchema, entry);
+    if (wanted === '' || wanted.length > MAX_SHORTCODE_LENGTH || !image.success) continue;
 
-    images[wanted] = {
-      file,
-      body: readString(image.body),
-      usage: readUsage(image.usage),
-      info: readInfo(image.info),
-    };
+    images[wanted] = image.output;
   }
 
   return images;
@@ -135,18 +128,7 @@ export function parseManifest(text: string): ArchivePack[] {
   if (parsed.version !== ARCHIVE_VERSION) throw new Error('Unsupported archive version');
   if (!Array.isArray(parsed.packs)) throw new Error('The manifest lists no packs');
 
-  return parsed.packs.filter(isRecord).map((pack) => {
-    const meta = isRecord(pack.pack) ? pack.pack : {};
-    return {
-      pack: {
-        display_name: readString(meta.display_name),
-        avatar_file: readString(meta.avatar_file),
-        attribution: readString(meta.attribution),
-        usage: readUsage(meta.usage),
-      },
-      images: readImages(pack.images),
-    };
-  });
+  return parsed.packs.filter(isRecord).map((pack) => v.parse(PackSchema, pack));
 }
 
 export function archiveImages(
