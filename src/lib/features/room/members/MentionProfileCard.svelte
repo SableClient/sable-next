@@ -41,7 +41,6 @@
   import { matrixLinkHost } from '#lib/rooms/matrix-link.js';
   import type { PermalinkFormat } from '#lib/rooms/permalink.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
-  import { formatNowInZone } from '#lib/ui/date-time.js';
   import { toasts } from '#lib/ui/toasts.svelte.js';
   import { lastSeenBucket, lastSeenMs, usePresenceStore } from '#lib/rooms/presence.svelte.js';
   import { resolveUserStatus } from '#lib/rooms/user-status.js';
@@ -66,6 +65,7 @@
   import FormattedBody from '../messages/FormattedBody.svelte';
   import type { MatrixLink } from '#lib/rooms/matrix-link.js';
   import { powerTag } from './power-tags.js';
+  import { animalLine, localTimeIn } from './profile-meta.js';
   import {
     FOUNDER_POWER_LEVEL,
     needsPowerConfirmation,
@@ -190,32 +190,8 @@
   let pronouns = $derived(
     cosmetics?.pronouns.length ? cosmetics.pronouns : (currentProfile?.pronouns ?? [])
   );
-  let localTime = $derived.by(() => {
-    const timezone = currentProfile?.timezone;
-    if (!timezone) return null;
-    const time = formatNowInZone(timezone);
-    return time === null ? null : { time, timezone };
-  });
-  let animalText = $derived.by(() => {
-    const animal = currentProfile?.animal;
-    if (!animal) return null;
-
-    let identity: string;
-    if (animal.is_animal && animal.has_animal) {
-      identity = i18n.t('timeline.animalBoth', { is: animal.is_animal, has: animal.has_animal });
-    } else if (animal.is_animal) {
-      identity = i18n.t('timeline.animalIs', { is: animal.is_animal });
-    } else if (animal.has_animal) {
-      identity = i18n.t('timeline.animalHas', { has: animal.has_animal });
-    } else {
-      return null;
-    }
-
-    const need = animal.animal_need ?? 'headpats';
-    if (!need) return `${identity}!`;
-
-    return i18n.t('timeline.animalNeed', { identity, need });
-  });
+  let localTime = $derived(localTimeIn(currentProfile?.timezone));
+  let animalText = $derived(animalLine(currentProfile?.animal));
   let extra = $derived(
     (currentProfile?.extra ?? []).filter((field) => field.key !== SUPPORTER_BADGE_FIELD)
   );

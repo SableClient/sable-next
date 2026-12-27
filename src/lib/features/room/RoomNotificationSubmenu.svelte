@@ -14,7 +14,7 @@
     spaceNotifications,
   } from '#lib/rooms/space-notifications.svelte.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
-  import ActionMenuItem from '#lib/ui/primitives/ActionMenuItem.svelte';
+  import ActionMenuCheckItem from '#lib/ui/primitives/ActionMenuCheckItem.svelte';
   import ActionMenuSub from '#lib/ui/primitives/ActionMenuSub.svelte';
   import { toasts } from '#lib/ui/toasts.svelte.js';
 
@@ -122,17 +122,13 @@
   <IconContext values={{ 'aria-hidden': 'true' }}>
     {#each options as option (option.key)}
       {const selected = $derived(isSelected(option))}
-      <ActionMenuItem
+      <ActionMenuCheckItem
         checked={selected}
+        label={i18n.t(option.label, { mode: option.key === 'space' ? spaceLabel : defaultLabel })}
         onSelect={() => {
           select(option);
         }}
-      >
-        <span class="menu-check" aria-hidden="true">{selected ? '✓' : ''}</span>
-        <span>
-          {i18n.t(option.label, { mode: option.key === 'space' ? spaceLabel : defaultLabel })}
-        </span>
-      </ActionMenuItem>
+      />
     {/each}
   </IconContext>
 </ActionMenuSub>

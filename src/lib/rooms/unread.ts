@@ -20,3 +20,7 @@ export const roomNotifications: RoomUnread = ({ counts }) => ({
 export function hasUnread(count: UnreadCount): boolean {
   return count.unread > 0 || count.highlight > 0 || (count.marked ?? false);
 }
+
+export function roomHasUnread(room: RoomListItemView): boolean {
+  return hasUnread({ unread: room.unread, highlight: room.highlight, marked: room.marked_unread });
+}

@@ -1,3 +1,5 @@
+import { stringList } from '#lib/guards.js';
+
 import type { JoinRuleView, RoomJoinRuleView } from '#src/generated/protocol';
 
 const NO_ADDITIONAL_CREATORS = new Set(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11']);
@@ -29,10 +31,7 @@ export function readFounders(event: unknown): string[] {
   const version = typeof content.room_version === 'string' ? content.room_version : '1';
   if (!additionalCreatorsSupported(version) || typeof create.sender !== 'string') return [];
 
-  const additional = Array.isArray(content.additional_creators)
-    ? content.additional_creators.filter((entry): entry is string => typeof entry === 'string')
-    : [];
-  return [...new Set([create.sender, ...additional])];
+  return [...new Set([create.sender, ...stringList(content.additional_creators)])];
 }
 
 export function readTombstone(content: unknown): {
