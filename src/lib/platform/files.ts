@@ -5,7 +5,7 @@ import { appMime } from '#lib/mime.js';
 
 import { electronBridge } from './electron.js';
 import type { FileFilter } from './file-dialog-types.js';
-import { isIos, isNativeMobile } from './os.js';
+import { isAndroid, isIos, isNativeMobile } from './os.js';
 import { rawInvoke } from './raw-invoke.js';
 
 export type SaveOutcome = 'saved' | 'cancelled' | 'failed';
@@ -16,14 +16,6 @@ export type SaveOutcome = 'saved' | 'cancelled' | 'failed';
  */
 export function savesNatively(): boolean {
   return isTauri() || electronBridge() !== undefined;
-}
-
-/** Desktop webviews open `<input type="file">` themselves; mobile ones do not. */
-export async function picksNatively(): Promise<boolean> {
-  if (!isTauri()) return false;
-  const { type } = await import('@tauri-apps/plugin-os');
-  const os = type();
-  return os === 'android' || os === 'ios';
 }
 
 export function capturesFromCamera(): boolean {
@@ -57,8 +49,7 @@ export async function saveFile(
       return saved === null ? 'cancelled' : 'saved';
     }
 
-    const { type } = await import('@tauri-apps/plugin-os');
-    if (type() === 'android') {
+    if (isAndroid()) {
       await saveAndroidFile('Download', name, mime, bytes);
       return 'saved';
     }
@@ -107,11 +98,8 @@ export async function saveBytes(
   }
 }
 
-export async function supportsPhotoLibrary(): Promise<boolean> {
-  if (!isTauri()) return false;
-  const { type } = await import('@tauri-apps/plugin-os');
-  const os = type();
-  return os === 'android' || os === 'ios';
+export function supportsPhotoLibrary(): boolean {
+  return isNativeMobile();
 }
 
 export async function saveImageToPhotos(
@@ -127,12 +115,11 @@ export async function saveImageToPhotos(
         candidate.startsWith('image/')
       ) ?? mime;
     const name = withExtension(safeFileName(filename), imageMime);
-    const { type } = await import('@tauri-apps/plugin-os');
-    if (type() === 'android') {
+    if (isAndroid()) {
       await saveAndroidFile('Pictures', name, imageMime, bytes);
       return 'saved';
     }
-    if (type() === 'ios') {
+    if (isIos()) {
       await rawInvoke('save_media_to_photos', bytes, { filename: name, 'mime-type': imageMime });
       return 'saved';
     }
@@ -343,11 +330,11 @@ export async function pickFiles(
     }
   }
 
-  if (!(await picksNatively())) return null;
+  // Desktop webviews open `<input type="file">` themselves; mobile ones do not.
+  if (!isNativeMobile()) return null;
 
   try {
-    const { type } = await import('@tauri-apps/plugin-os');
-    return await (type() === 'android'
+    return await (isAndroid()
       ? pickAndroidFiles(accept, onFailure)
       : pickIosFiles(accept, onFailure));
   } catch (error) {

@@ -1,4 +1,6 @@
 import { attachmentBytes } from './attachment-bytes';
+import { attachmentRequest, galleryRequest } from './attachment-request';
+import { resetCachesWith } from './reset-caches';
 import * as Sentry from '@sentry/sveltekit';
 import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core';
 
@@ -8,7 +10,6 @@ import { createStallMonitor } from './stall-monitor';
 import { recordDebugLog } from '#lib/observability/debug-log.svelte.js';
 import { wasmLogLevel } from '#lib/observability/wasm-log.js';
 import { rawInvoke } from '#lib/platform/raw-invoke.js';
-import { resetWebStorage } from '#lib/platform/session-storage.js';
 
 async function carry<T>(
   command: string,
@@ -116,66 +117,16 @@ export function createTauriTransport(): Transport {
       }
     },
 
-    async sendAttachment({
-      roomId,
-      filename,
-      mime,
-      bytes,
-      thumbnail,
-      caption,
-      formattedCaption,
-      mentions,
-      mentionsRoom,
-      inReplyTo,
-      silentReply,
-      info,
-      threadRoot,
-      persona,
-      spoiler,
-      alt,
-    }) {
+    async sendAttachment(attachment) {
+      const { bytes, thumbnail } = attachment;
       await carry('send_attachment', attachmentBytes([{ bytes, thumbnail }]), {
-        request: JSON.stringify({
-          room_id: roomId,
-          filename,
-          mime,
-          caption: caption ?? null,
-          formatted_caption: formattedCaption ?? null,
-          mentions: mentions ?? [],
-          mentions_room: mentionsRoom ?? false,
-          in_reply_to: inReplyTo ?? null,
-          silent_reply: silentReply ?? false,
-          info: info ?? null,
-          thread_root: threadRoot ?? null,
-          persona: persona ?? null,
-          spoiler: spoiler ?? false,
-          alt: alt ?? null,
-        }),
+        request: JSON.stringify(attachmentRequest(attachment)),
       });
     },
 
     async sendGallery(gallery) {
       await carry('send_gallery', attachmentBytes(gallery.attachments), {
-        request: JSON.stringify({
-          room_id: gallery.roomId,
-          attachments: gallery.attachments.map(
-            ({ filename, mime, info = null, spoiler = false, alt = null }) => ({
-              filename,
-              mime,
-              info,
-              spoiler,
-              alt,
-            })
-          ),
-          caption: gallery.caption ?? null,
-          formatted_caption: gallery.formattedCaption ?? null,
-          mentions: gallery.mentions ?? [],
-          mentions_room: gallery.mentionsRoom ?? false,
-          in_reply_to: gallery.inReplyTo ?? null,
-          silent_reply: gallery.silentReply ?? false,
-          thread_root: gallery.threadRoot ?? null,
-          persona: gallery.persona ?? null,
-        }),
+        request: JSON.stringify(galleryRequest(gallery)),
       });
     },
 
@@ -209,13 +160,10 @@ export function createTauriTransport(): Transport {
 
     async resetCaches(accountIds) {
       await ready;
-      try {
-        await invoke('call', { method: 'session.reset_local_cache', params: {} });
-        await resetWebStorage(accountIds);
-      } catch (error) {
-        Sentry.captureException(error, { tags: { source: 'cache-reset' } });
-        console.error('[sable transport] the local caches were not fully cleared', error);
-      }
+      await resetCachesWith(
+        () => invoke('call', { method: 'session.reset_local_cache', params: {} }),
+        accountIds
+      );
     },
 
     deleteAccountStore() {

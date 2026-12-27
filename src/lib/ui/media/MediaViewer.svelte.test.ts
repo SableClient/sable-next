@@ -131,7 +131,7 @@ async function swipe(from: number, to: number): Promise<void> {
 async function openMobileImage(os: 'android' | 'ios') {
   vi.spyOn(platformOs, 'isNativeMobile').mockReturnValue(true);
   vi.spyOn(platformOs, 'isAndroid').mockReturnValue(os === 'android');
-  vi.spyOn(files, 'supportsPhotoLibrary').mockResolvedValue(true);
+  vi.spyOn(files, 'supportsPhotoLibrary').mockReturnValue(true);
   const photos = vi.spyOn(files, 'saveImageToPhotos').mockResolvedValue('saved');
   const download = vi.spyOn(files, 'saveUrl').mockResolvedValue('saved');
   core.fetchMedia.mockResolvedValue(new Uint8Array(new ArrayBuffer()));
@@ -186,7 +186,7 @@ test('the iOS image context menu uses the same Photos save action', async () => 
 test('iOS video viewer saves to Photos and offers saving to Files', async () => {
   vi.spyOn(platformOs, 'isNativeMobile').mockReturnValue(true);
   vi.spyOn(platformOs, 'isAndroid').mockReturnValue(false);
-  vi.spyOn(files, 'supportsPhotoLibrary').mockResolvedValue(true);
+  vi.spyOn(files, 'supportsPhotoLibrary').mockReturnValue(true);
   const photos = vi.spyOn(files, 'saveVideoToPhotos').mockResolvedValue('saved');
   const download = vi.spyOn(files, 'saveUrl').mockResolvedValue('saved');
   core.fetchMedia.mockResolvedValue(new Uint8Array(new ArrayBuffer()));

@@ -1,8 +1,7 @@
 import { isTauri } from '@tauri-apps/api/core';
-import { type as osType } from '@tauri-apps/plugin-os';
 
 import { electronBridge, isElectron } from './electron.js';
-import { isNativeMobile } from './os.js';
+import { isIos, isNativeMobile } from './os.js';
 import { hostsServiceWorker } from './service-worker.js';
 
 /** The mobile shell raises its own native notifications, so a webview
@@ -36,5 +35,5 @@ export type PushPlatform = 'web' | 'android' | 'ios' | 'desktop';
 export function pushPlatform(): PushPlatform {
   if (isElectron()) return 'desktop';
   if (!isNativeMobile()) return 'web';
-  return osType() === 'ios' ? 'ios' : 'android';
+  return isIos() ? 'ios' : 'android';
 }

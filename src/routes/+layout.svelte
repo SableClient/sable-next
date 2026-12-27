@@ -33,6 +33,7 @@
   import { systemDark } from '#lib/platform/system-theme.js';
   import { hostsServiceWorker, registerServiceWorker } from '#lib/platform/service-worker.js';
   import { notificationPermalink } from '#lib/features/notifications/notification-link.js';
+  import { parseWorkerMessage } from '#lib/notifications/worker-message.js';
   import { guardTouchClicks } from '#lib/ui/trailing-click.js';
   import { applyDesktopWindowSettings, titleBarKind } from '#lib/platform/window-decorations.js';
   import { electronBridge } from '#lib/platform/electron.js';
@@ -184,10 +185,8 @@
 
     return on(navigator.serviceWorker, 'message', (event) => {
       if (page.route.id?.startsWith('/(app)')) return;
-      const message = (event as MessageEvent).data as
-        | { type?: string; roomId?: string; userId?: string; eventId?: string }
-        | undefined;
-      if (message?.type !== 'sable:open-room' || message.roomId === undefined) return;
+      const message = parseWorkerMessage((event as MessageEvent).data);
+      if (message?.type !== 'sable:open-room') return;
       // eslint-disable-next-line svelte/no-navigation-without-resolve -- notificationPermalink() resolves the route itself
       void goto(notificationPermalink(message.roomId, message.eventId, message.userId));
     });

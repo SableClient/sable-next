@@ -1,3 +1,5 @@
+import { isRecord } from './guards.js';
+
 export function parseJsonObject(text: string): Record<string, unknown> | null {
   let parsed: unknown;
   try {
@@ -5,6 +7,5 @@ export function parseJsonObject(text: string): Record<string, unknown> | null {
   } catch {
     return null;
   }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
-  return parsed as Record<string, unknown>;
+  return isRecord(parsed) ? parsed : null;
 }

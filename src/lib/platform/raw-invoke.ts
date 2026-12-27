@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
-import { type as osType } from '@tauri-apps/plugin-os';
 import { uint8ArrayToBase64 } from 'uint8array-extras';
+
+import { isAndroid } from './os.js';
 
 export function rawInvoke<T>(
   command: string,
@@ -11,8 +12,7 @@ export function rawInvoke<T>(
     Object.entries(headers).map(([name, value]) => [name, encodeURIComponent(value)])
   );
   if (
-    typeof window !== 'undefined' &&
-    osType() === 'android' &&
+    isAndroid() &&
     (command === 'send_attachment' ||
       command === 'send_gallery' ||
       command === 'upload_media' ||

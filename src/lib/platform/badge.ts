@@ -1,9 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
-import { type as osType } from '@tauri-apps/plugin-os';
 import { uint8ArrayToBase64 } from 'uint8array-extras';
 
 import { electronBridge } from './electron';
-import { isNativeMobile } from './os';
+import { isIos, isNativeMobile } from './os';
 
 const OVERLAY_SIZE = 32;
 
@@ -42,7 +41,7 @@ export async function setUnreadBadge(count: number): Promise<void> {
 
   if (isNativeMobile()) {
     // Android's badge follows its notifications.
-    if (osType() === 'ios')
+    if (isIos())
       await invoke('set_badge_count', { count: value ?? 0 }).catch((error: unknown) => {
         console.warn('[sable badge] the app badge was not set', error);
       });

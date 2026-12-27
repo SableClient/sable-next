@@ -12,6 +12,7 @@ import {
   type Transport,
 } from './index';
 import { attachmentBytes } from './attachment-bytes';
+import { attachmentRequest, galleryRequest } from './attachment-request';
 
 export type WsTransportOptions = {
   url: string;
@@ -293,25 +294,10 @@ export function createWsTransport(options: WsTransportOptions): Transport {
     },
 
     async sendAttachment(attachment: Attachment) {
-      const { bytes, thumbnail, ...requestData } = attachment;
+      const { bytes, thumbnail } = attachment;
       await sendBinary(
         '/_sable/send-attachment',
-        {
-          room_id: requestData.roomId,
-          filename: requestData.filename,
-          mime: requestData.mime,
-          caption: requestData.caption ?? null,
-          formatted_caption: requestData.formattedCaption ?? null,
-          mentions: requestData.mentions ?? [],
-          mentions_room: requestData.mentionsRoom ?? false,
-          in_reply_to: requestData.inReplyTo ?? null,
-          silent_reply: requestData.silentReply ?? false,
-          info: requestData.info ?? null,
-          thread_root: requestData.threadRoot ?? null,
-          persona: requestData.persona ?? null,
-          spoiler: requestData.spoiler ?? false,
-          alt: requestData.alt ?? null,
-        },
+        attachmentRequest(attachment),
         attachmentBytes([{ bytes, thumbnail }])
       );
     },
@@ -319,26 +305,7 @@ export function createWsTransport(options: WsTransportOptions): Transport {
     async sendGallery(gallery: Gallery) {
       await sendBinary(
         '/_sable/send-gallery',
-        {
-          room_id: gallery.roomId,
-          attachments: gallery.attachments.map(
-            ({ filename, mime, info = null, spoiler = false, alt = null }) => ({
-              filename,
-              mime,
-              info,
-              spoiler,
-              alt,
-            })
-          ),
-          caption: gallery.caption ?? null,
-          formatted_caption: gallery.formattedCaption ?? null,
-          mentions: gallery.mentions ?? [],
-          mentions_room: gallery.mentionsRoom ?? false,
-          in_reply_to: gallery.inReplyTo ?? null,
-          silent_reply: gallery.silentReply ?? false,
-          thread_root: gallery.threadRoot ?? null,
-          persona: gallery.persona ?? null,
-        },
+        galleryRequest(gallery),
         attachmentBytes(gallery.attachments)
       );
     },

@@ -1,15 +1,11 @@
 import { SvelteSet } from 'svelte/reactivity';
 
+import { stringList } from '#lib/guards.js';
 import { readJson, writeJson } from '#lib/platform/local-json.js';
 
 const STORAGE_KEY = 'sable-ungrouped-favourites';
 
-const ungrouped = new SvelteSet<string>(readJson(STORAGE_KEY, parseUngroupedFavourites, []));
-
-export function parseUngroupedFavourites(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter((entry): entry is string => typeof entry === 'string');
-}
+const ungrouped = new SvelteSet<string>(readJson(STORAGE_KEY, stringList, []));
 
 export function ungroupedFavourites(): string[] {
   return [...ungrouped];
