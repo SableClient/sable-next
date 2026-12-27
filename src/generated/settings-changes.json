@@ -13,15 +13,5 @@
       "confirmExternalLinks"
     ],
     "changed": []
-  },
-  "v26.12.3": {
-    "added": [
-      "confirmCallSwitch",
-      "messageLongSwipeAction",
-      "messageSwipeEndAction",
-      "messageLongSwipeEndAction",
-      "doubleTapAction"
-    ],
-    "changed": []
   }
 }
