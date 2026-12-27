@@ -5,7 +5,7 @@
   import { i18n } from '#lib/i18n.js';
   import type { ImageMetadata } from '#lib/settings/definitions.js';
   import ActionMenu from '#lib/ui/primitives/ActionMenu.svelte';
-  import ActionMenuItem from '#lib/ui/primitives/ActionMenuItem.svelte';
+  import ActionMenuCheckItem from '#lib/ui/primitives/ActionMenuCheckItem.svelte';
   import ActionMenuSub from '#lib/ui/primitives/ActionMenuSub.svelte';
 
   import type { StagedFile } from '#lib/composer/composer-files.js';
@@ -32,17 +32,13 @@
       {i18n.t('composer.metadataGroup')}
     {/snippet}
     {#each METADATA_CHOICES as choice (choice.value)}
-      <ActionMenuItem
+      <ActionMenuCheckItem
         checked={item.metadata === choice.value}
+        label={i18n.t(choice.label)}
         onSelect={() => {
           onSetMetadata(item.id, choice.value);
         }}
-      >
-        <span class="menu-check" aria-hidden="true">
-          {item.metadata === choice.value ? '✓' : ''}
-        </span>
-        <span>{i18n.t(choice.label)}</span>
-      </ActionMenuItem>
+      />
     {/each}
   </ActionMenuSub>
 </ActionMenu>

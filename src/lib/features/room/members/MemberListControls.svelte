@@ -12,7 +12,7 @@
   } from '#lib/rooms/member-listing.js';
   import { preferences, setPreference } from '#lib/settings/preferences.svelte.js';
   import ActionMenu from '#lib/ui/primitives/ActionMenu.svelte';
-  import ActionMenuItem from '#lib/ui/primitives/ActionMenuItem.svelte';
+  import ActionMenuCheckItem from '#lib/ui/primitives/ActionMenuCheckItem.svelte';
   import PanelHeaderButton from '#lib/ui/primitives/PanelHeaderButton.svelte';
   import TextInput from '#lib/ui/primitives/TextInput.svelte';
 
@@ -59,15 +59,13 @@
           </PanelHeaderButton>
         {/snippet}
         {#each MEMBERSHIP_FILTERS as option (option)}
-          <ActionMenuItem
+          <ActionMenuCheckItem
             checked={filter === option}
+            label={i18n.t(MEMBERSHIP_FILTER_LABELS[option])}
             onSelect={() => {
               filter = option;
             }}
-          >
-            <span class="menu-check" aria-hidden="true">{filter === option ? '✓' : ''}</span>
-            <span>{i18n.t(MEMBERSHIP_FILTER_LABELS[option])}</span>
-          </ActionMenuItem>
+          />
         {/each}
       </ActionMenu>
     {/if}
@@ -90,15 +88,13 @@
         </PanelHeaderButton>
       {/snippet}
       {#each MEMBER_SORTS as option (option)}
-        <ActionMenuItem
+        <ActionMenuCheckItem
           checked={sort === option}
+          label={i18n.t(MEMBER_SORT_LABELS[option])}
           onSelect={() => {
             setPreference('memberSort', option);
           }}
-        >
-          <span class="menu-check" aria-hidden="true">{sort === option ? '✓' : ''}</span>
-          <span>{i18n.t(MEMBER_SORT_LABELS[option])}</span>
-        </ActionMenuItem>
+        />
       {/each}
     </ActionMenu>
   </div>

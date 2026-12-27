@@ -96,7 +96,7 @@ export class TimelineHistoryController {
 
   onScrollSettled(): void {
     if (this.destroyed) return;
-    this.flushHistoryRequest();
+    this.requestHistoryIfNeeded();
     this.finishWheelGesture();
   }
 
@@ -105,13 +105,13 @@ export class TimelineHistoryController {
     if (!this.historyWanted) {
       this.historyWanted = true;
     }
-    this.flushHistoryRequest();
+    this.requestHistoryIfNeeded();
   }
 
   observeScroll(movedAway: boolean, nearLatest: boolean): void {
     if (this.destroyed) return;
     if (this.options.isNearOldest() && (movedAway || !nearLatest)) this.historyWanted = true;
-    this.flushHistoryRequest();
+    this.requestHistoryIfNeeded();
   }
 
   beginHistoryFill(): void {
@@ -178,7 +178,7 @@ export class TimelineHistoryController {
     if (!this.wheelGestureActive) return;
     this.wheelGestureActive = false;
     if (this.activeGesture === 'wheel') this.activeGesture = 'none';
-    this.flushHistoryRequest();
+    this.requestHistoryIfNeeded();
     if (!this.historyFillActive) this.historyInputArmed = true;
   }
 
@@ -214,7 +214,7 @@ export class TimelineHistoryController {
     if (this.destroyed) return;
     if (event.key !== 'ArrowUp' && event.key !== 'PageUp' && event.key !== 'Home') return;
     this.historyInputArmed = true;
-    this.flushHistoryRequest();
+    this.requestHistoryIfNeeded();
   }
 
   markTouchStart(event: TouchEvent): void {
@@ -239,7 +239,7 @@ export class TimelineHistoryController {
     if (this.destroyed) return;
     this.lastTouchY = null;
     this.historyInputArmed = true;
-    this.flushHistoryRequest();
+    this.requestHistoryIfNeeded();
   }
 
   markPointerStart(button = 0): void {
@@ -268,7 +268,7 @@ export class TimelineHistoryController {
     this.autoscrollActive = false;
     if (this.activeGesture === 'autoscroll') this.activeGesture = 'none';
     this.historyInputArmed = true;
-    this.flushHistoryRequest();
+    this.requestHistoryIfNeeded();
   }
 
   attach(node: HTMLDivElement): () => void {
@@ -311,10 +311,6 @@ export class TimelineHistoryController {
   }
 
   private lastTouchY: number | null = null;
-
-  private flushHistoryRequest(): void {
-    this.requestHistoryIfNeeded();
-  }
 
   private requestHistory(): void {
     if (

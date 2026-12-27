@@ -43,21 +43,12 @@
   // MSC3381 has no unvote event: an empty selection is how you withdraw.
   function pick(answerId: string) {
     if (ended || !eventId || !onVote || poll.max_selections === 0) return;
-    if (!multiple) {
-      onVote(eventId, selected.includes(answerId) ? [] : [answerId]);
-      return;
-    }
-    if (selected.includes(answerId)) {
-      onVote(
-        eventId,
-        selected.filter((id) => id !== answerId)
-      );
-      return;
-    }
-    if (selected.length > poll.max_selections) return;
-    const newSelection = selected.length === poll.max_selections ? selected.slice(1) : selected;
-    const finalSelection = newSelection.concat([answerId]);
-    onVote(eventId, finalSelection);
+    onVote(
+      eventId,
+      selected.includes(answerId)
+        ? selected.filter((id) => id !== answerId)
+        : [...selected, answerId].slice(-poll.max_selections)
+    );
   }
 </script>
 

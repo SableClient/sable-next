@@ -29,6 +29,7 @@
 
   import { UserDirectoryLookup } from '../members/user-directory-lookup.svelte.js';
   import UserSuggestionList from '../members/UserSuggestionList.svelte';
+  import RoomKindBadge from './RoomKindBadge.svelte';
   import '#lib/ui/primitives/dialog-body.css';
 
   const core = useCoreClient();
@@ -214,18 +215,7 @@
             <div class="identity">
               <span class={['room-name', { forum: preview.room_kind === 'forum' }]}>
                 <span class="room-label">{name}</span>
-                {#if preview.room_kind === 'forum'}<span class="badge">
-                    {i18n.t('forum.experimentalLabel')}
-                  </span>{/if}
-                {#if preview.room_kind === 'calendar'}<span class="badge">
-                    {i18n.t('calendar.label')}
-                  </span>{/if}
-                {#if preview.room_kind === 'space'}<span class="badge">
-                    {i18n.t('nav.space')}
-                  </span>{/if}
-                {#if preview.room_kind === 'voice'}<span class="badge">
-                    {i18n.t('common.voiceRoom')}
-                  </span>{/if}
+                <RoomKindBadge kind={preview.room_kind} />
               </span>
               {#if preview.canonical_alias}<span class="detail">
                   {redact(preview.canonical_alias)}
@@ -404,15 +394,5 @@
     font-weight: var(--font-weight-500);
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-
-  .badge {
-    background: var(--surface-var-container);
-    border-radius: var(--radius-pill);
-    color: var(--surface-var-on-container);
-    flex: none;
-    font-size: var(--font-size-small);
-    font-weight: var(--font-weight-medium);
-    padding: 0 var(--space-150);
   }
 </style>

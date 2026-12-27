@@ -40,6 +40,7 @@
   import { toasts } from '#lib/ui/toasts.svelte.js';
   import type { CursorAnchor } from '#lib/ui/cursor-anchor.js';
   import ActionMenu from '#lib/ui/primitives/ActionMenu.svelte';
+  import ActionMenuCheckItem from '#lib/ui/primitives/ActionMenuCheckItem.svelte';
   import ActionMenuItem from '#lib/ui/primitives/ActionMenuItem.svelte';
   import ActionMenuSub from '#lib/ui/primitives/ActionMenuSub.svelte';
   import ActionMenuSeparator from '#lib/ui/primitives/ActionMenuSeparator.svelte';
@@ -336,16 +337,14 @@
       {#each unreadDotChoices as choice (choice.dot)}
         {const selected = $derived(dot === choice.dot)}
         {const hiddenBySpace = $derived(quietBySpace && choice.dot === 'hide')}
-        <ActionMenuItem
+        <ActionMenuCheckItem
           checked={selected}
+          label={i18n.t(hiddenBySpace ? 'room.menuUnreadHiddenBySpace' : choice.label)}
           disabled={hiddenBySpace}
           onSelect={() => {
             setUnreadDot(room.room_id, choice.dot);
           }}
-        >
-          <span class="menu-check" aria-hidden="true">{selected ? '✓' : ''}</span>
-          <span>{i18n.t(hiddenBySpace ? 'room.menuUnreadHiddenBySpace' : choice.label)}</span>
-        </ActionMenuItem>
+        />
       {/each}
     </ActionMenuSub>
 

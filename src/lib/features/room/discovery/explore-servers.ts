@@ -1,3 +1,5 @@
+import { isRecord, stringList } from '#lib/guards.js';
+
 import type { Rpc } from '#src/generated/protocol';
 
 export const ADDED_SERVERS_ACCOUNT_DATA_TYPE = 'moe.sable.added_servers';
@@ -29,11 +31,7 @@ export function isServerName(value: string): boolean {
 }
 
 function addedServers(content: unknown): string[] {
-  if (typeof content !== 'object' || content === null) return [];
-  const servers = (content as { servers?: unknown }).servers;
-  return Array.isArray(servers)
-    ? servers.filter((server): server is string => typeof server === 'string')
-    : [];
+  return isRecord(content) ? stringList(content.servers) : [];
 }
 
 function sameServer(a: string, b: string): boolean {
