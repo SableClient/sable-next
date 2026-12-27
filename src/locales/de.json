@@ -1554,7 +1554,7 @@
     "threadMenu": "Thread-Einstellungen",
     "threadDismissSidebar": "Aus Seitenleiste entfernen",
     "threadRestoreSidebar": "In Seitenleiste anzeigen",
-    "threadDismissFailed": "Konnte den Thread in der Seitenleiste nicht aktualisieren",
+    "threadDismissFailed": "Konnte den Thread in der Seitenleiste nicht aktualisieren.",
     "linkDestination": "Link-Ziel",
     "mediaUnavailable": "Mediendatei nicht verfügbar",
     "powerTagDerived": "{{tag}} {{level}}",
@@ -1801,7 +1801,7 @@
     "startFailed": "Überprüfe deine Netzwerkverbindung und ob auf dem Gerät genug Speicherplatz frei ist. Versuche es dann erneut.",
     "unableToStart": "Deine Sitzung konnte nicht wiederhergestellt werden.",
     "pettingAnimal": "{{animal}} streicheln",
-    "modelLoadFailed": "Fehler beim Laden der Anwendung",
+    "modelLoadFailed": "Fehler beim Laden der Anwendung.",
     "modelLoadFailedDetail": "Teile der Anwendungen konnten nicht heruntergeladen werden. Überprüfe deine Verbindung und versuche es erneut."
   },
   "composer": {
