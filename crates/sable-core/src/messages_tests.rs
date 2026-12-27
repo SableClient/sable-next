@@ -366,16 +366,6 @@ fn removing_previews_edits_the_latest_version_with_an_empty_list() {
     assert!(super::previews_removed_edit(event_id!("$event"), &sticker).is_none());
 }
 
-#[test]
-fn a_pin_listed_twice_is_kept_once_in_order() {
-    let pins = super::unique_pins(vec![
-        event_id!("$b").to_owned(),
-        event_id!("$a").to_owned(),
-        event_id!("$b").to_owned(),
-    ]);
-    assert_eq!(pins, [event_id!("$b"), event_id!("$a")]);
-}
-
 async fn core(server: &MatrixMockServer, client: matrix_sdk::Client) -> Arc<Core> {
     let (core, _events) = crate::test_support::signed_in_core(server, client).await;
     core

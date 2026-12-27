@@ -1,4 +1,5 @@
 
+use itertools::Itertools;
 use matrix_sdk::ruma::api::client::authenticated_media::get_media_preview;
 use matrix_sdk::ruma::events::room::ImageInfo;
 use matrix_sdk::ruma::events::sticker::StickerEventContent;
@@ -142,7 +143,6 @@ impl SessionHandler for SendParams {
             .with_reply(&room_id, content, reply, "send_reply")
             .await?;
 
-        let mut seen = std::collections::HashSet::new();
         let had_previews = !self.link_previews.is_empty();
         let link_previews: Vec<_> = self
             .link_previews
@@ -151,8 +151,8 @@ impl SessionHandler for SendParams {
                 !self.no_link_previews
                     && crate::link_previews::is_preview_url(&preview.url)
                     && content.body().contains(&preview.url)
-                    && seen.insert(preview.url.clone())
             })
+            .unique_by(|preview| preview.url.clone())
             .collect();
         let opt_out = (self.no_link_previews || (had_previews && link_previews.is_empty()))
             .then(|| serde_json::Value::Array(Vec::new()));

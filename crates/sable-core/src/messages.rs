@@ -7,6 +7,7 @@ use crate::api::timeline::EventSourceOk;
 use std::collections::{HashMap, HashSet};
 
 use futures_util::future::join_all;
+use itertools::Itertools;
 use matrix_sdk::deserialized_responses::TimelineEvent;
 use matrix_sdk::media::{MediaFormat, MediaRequestParameters};
 use matrix_sdk::room::edit::EditedContent;
@@ -138,14 +139,6 @@ pub(crate) struct LenientPins {
     #[serde_as(as = "VecSkipError<_>")]
     #[serde(default)]
     pub(crate) pinned: Vec<OwnedEventId>,
-}
-
-fn unique_pins(events: Vec<OwnedEventId>) -> Vec<OwnedEventId> {
-    let mut seen = std::collections::BTreeSet::new();
-    events
-        .into_iter()
-        .filter(|event| seen.insert(event.clone()))
-        .collect()
 }
 
 fn latest_message(event: &serde_json::Value) -> Option<&serde_json::Value> {
@@ -681,7 +674,7 @@ impl SignedIn {
     ) -> Result<Vec<OwnedEventId>, RpcError> {
         let room = self.room(room_id)?;
         if let Some(events) = room.pinned_event_ids() {
-            return Ok(unique_pins(events));
+            return Ok(events.into_iter().unique().collect());
         }
         if let Some(events) = self.state().probed_pinned_rooms.lock().get(room_id) {
             return Ok(events.clone());
@@ -719,7 +712,7 @@ impl SignedIn {
             .into_content()
             .deserialize_as_unchecked::<LenientPins>()
             .or_failed(self.core(), context)?;
-        Ok(unique_pins(lenient.pinned))
+        Ok(lenient.pinned.into_iter().unique().collect())
     }
 
     fn remember_pinned(&self, room_id: &OwnedRoomId, events: &[OwnedEventId]) {

@@ -6,6 +6,7 @@ use std::{
 
 use crate::api::rooms::DirectoryRoomType;
 use crate::api::rooms::PublicRoomsParams;
+use itertools::Itertools;
 use matrix_sdk::config::RequestConfig;
 use matrix_sdk::deserialized_responses::{RawAnySyncOrStrippedState, SyncOrStrippedState};
 use matrix_sdk::room::Room;
@@ -1230,9 +1231,11 @@ impl Core {
         servers.extend(room_id.server_name().map(ToOwned::to_owned));
         servers.extend(resolved);
 
-        let mut seen = std::collections::HashSet::new();
-        servers.retain(|server| seen.insert(server.clone()));
-        servers.truncate(MAX_JOIN_SERVERS);
+        let servers: Vec<_> = servers
+            .into_iter()
+            .unique()
+            .take(MAX_JOIN_SERVERS)
+            .collect();
         tracing::info!(context, room = %room_id, via = ?servers, "joining through");
         Ok((room_id, servers))
     }

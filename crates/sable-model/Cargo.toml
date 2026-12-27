@@ -14,6 +14,7 @@ form_urlencoded = { workspace = true }
 gif = "0.14.2"
 html-escape = { workspace = true }
 icu_properties = { workspace = true }
+itertools = { workspace = true }
 jiff = { workspace = true }
 idna = { workspace = true }
 image-webp = "0.2.4"

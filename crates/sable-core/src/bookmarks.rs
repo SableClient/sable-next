@@ -1,4 +1,5 @@
 use futures_util::stream::{self, StreamExt, TryStreamExt};
+use itertools::Itertools;
 use matrix_sdk::ruma::events::GlobalAccountDataEventType;
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, UserId};
 use serde::de::DeserializeOwned;
@@ -48,13 +49,6 @@ struct ItemOut {
     room_name: Option<String>,
     body_preview: Option<String>,
     msgtype: Option<String>,
-}
-
-fn unique_ids(ids: Vec<String>) -> Vec<String> {
-    let mut seen = std::collections::BTreeSet::new();
-    ids.into_iter()
-        .filter(|id| seen.insert(id.clone()))
-        .collect()
 }
 
 #[serde_as]
@@ -126,8 +120,8 @@ impl SignedIn {
         &self,
         known: &[BookmarkView],
     ) -> Result<Vec<BookmarkView>, RpcError> {
-        let ids = unique_ids(self.bookmark_index().await?.bookmark_ids);
-        stream::iter(ids)
+        let ids = self.bookmark_index().await?.bookmark_ids;
+        stream::iter(ids.into_iter().unique())
             .map(|id| async {
                 match known.iter().find(|bookmark| bookmark.bookmark_id == id) {
                     Some(bookmark) => Ok(Some(bookmark.clone())),
@@ -173,7 +167,7 @@ impl SignedIn {
                 .or_failed(self.core(), "bookmarks")?
                 .unwrap_or_default();
             let revision = index.revision.unwrap_or(0);
-            let mut ids = unique_ids(index.bookmark_ids);
+            let mut ids: Vec<String> = index.bookmark_ids.into_iter().unique().collect();
             let held = ids.iter().any(|candidate| candidate == &id);
 
             if bookmarked == held {
