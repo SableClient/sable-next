@@ -424,14 +424,7 @@ pub(super) async fn send_wire(
         _ => return Err(matrix_sdk::Error::InsufficientData),
     }
     Ok(room
-        .send_raw(
-            if wire == super::membership::RtcWire::Stable {
-                "m.rtc.member"
-            } else {
-                super::membership::RTC_MEMBER_EVENT_TYPE
-            },
-            content,
-        )
+        .send_raw(wire.member_event_type(), content)
         .with_sticky_duration(Duration::from_millis(STICKY_DURATION_MS.into()))
         .await?
         .response

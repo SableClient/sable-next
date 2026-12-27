@@ -902,25 +902,17 @@ impl SignedIn {
                         Some("m.rtc.invite" | notify::NOTIFICATION_EVENT_TYPE)
                     )
             })
-            .map(|event| {
-                event
-                    .get("sticky")
-                    .or_else(|| event.get("msc4354_sticky"))
-                    .and_then(|sticky| sticky["duration_ms"].as_u64())
-                    .unwrap_or(invites::STICKY_MS)
-            })
+            .map(|event| invites::sticky_duration(&event))
             .max()
         else {
             return;
         };
-        let duration = duration.clamp(invites::STICKY_MS, 3_600_000);
-        let content = serde_json::json!({
-            "msc4354_sticky_key": own.wire.slot(),
-            "sticky_key": own.wire.slot(),
-        });
         if let Err(error) = room
-            .send_raw(notify::NOTIFICATION_EVENT_TYPE, content)
-            .with_sticky_duration(Duration::from_millis(duration))
+            .send_raw(
+                notify::NOTIFICATION_EVENT_TYPE,
+                invites::withdrawal(own.wire.slot()),
+            )
+            .with_sticky_duration(duration)
             .await
         {
             tracing::warn!(?error, "could not withdraw the call invitation");
@@ -976,14 +968,8 @@ impl SignedIn {
                 "msc4354_sticky_key": invite.id,
                 "sticky_key": invite.id,
             });
-            let sticky_duration = value
-                .get("sticky")
-                .or_else(|| value.get("msc4354_sticky"))
-                .and_then(|sticky| sticky["duration_ms"].as_u64())
-                .unwrap_or(invites::STICKY_MS)
-                .clamp(invites::STICKY_MS, 3_600_000);
             room.send_raw(notify::DECLINE_EVENT_TYPE, content)
-                .with_sticky_duration(Duration::from_millis(sticky_duration))
+                .with_sticky_duration(invites::sticky_duration(&value))
                 .await
                 .or_failed(self.core(), "decline_call")?;
         } else {
