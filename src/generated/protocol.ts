@@ -3250,7 +3250,6 @@ export type Rpc = {
 	shortcode?: string | null,
 	thread_root?: string | null,
 	subscription?: SubscriptionId | null,
-	persona?: PerMessageProfileView | null,
 }) => Promise<null>;
     sendLocation: (params: {
 	room_id: string,
@@ -3334,19 +3333,16 @@ export type Rpc = {
 	/**  The ids of the chosen answers. */
 	answers: string[],
 	thread_root?: string | null,
-	persona?: PerMessageProfileView | null,
 }) => Promise<null>;
     endPoll: (params: {
 	room_id: string,
 	event_id: string,
 	thread_root?: string | null,
-	persona?: PerMessageProfileView | null,
 }) => Promise<null>;
     sendGesture: (params: {
 	room_id: string,
 	gesture: GestureView,
 	target?: string | null,
-	persona?: PerMessageProfileView | null,
 }) => Promise<null>;
     urlPreview: (params: {
 	url: string,

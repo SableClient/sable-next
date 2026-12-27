@@ -338,7 +338,6 @@ async function run(
         room_id: roomId,
         gesture: invocation.gesture,
         target: invocation.target,
-        ...(context.persona ? { persona: context.persona() } : {}),
       });
       return DONE;
     case 'message': {
