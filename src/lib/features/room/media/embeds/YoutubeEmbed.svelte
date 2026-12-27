@@ -1,39 +1,35 @@
 <script lang="ts">
   import PlayIcon from 'phosphor-svelte/lib/PlayIcon';
 
-  import type { UrlPreviewView } from '#src/generated/protocol';
+  import type { LinkEmbedView } from '#src/generated/protocol';
+  import { useCoreClient } from '#lib/core/context.js';
+  import { embedLink } from '#lib/model/model.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
 
   import { i18n } from '#lib/i18n.js';
 
+  import MediaImage from '#lib/ui/MediaImage.svelte';
+
   import LinkPreviewCard from '../LinkPreviewCard.svelte';
 
-  import { loadDetails, parseYoutubeLink, youtubePlayerUrl, type YoutubeEmbed } from './youtube';
+  import { loadLinkEmbed } from './link-embed';
+  import { youtubePlayerUrl } from './players';
+  import type { EmbedProps } from './providers';
 
-  interface Props {
-    url: string;
-    encrypted: boolean | null;
-    bundled?: UrlPreviewView | null;
-  }
-
-  let { url, encrypted, bundled = null }: Props = $props();
-  let video = $derived(parseYoutubeLink(url));
-  let details = $state<YoutubeEmbed | null | undefined>(undefined);
+  let { url, encrypted, bundled = null, tunnel }: EmbedProps = $props();
+  const core = useCoreClient();
+  let link = $derived(embedLink(url));
+  let video = $derived(link?.provider === 'youtube' ? link : null);
+  let details = $state<LinkEmbedView | null | undefined>(undefined);
   let playing = $state(false);
+  let title = $derived(details?.title ?? 'YouTube');
 
   $effect(() => {
-    const id = video?.id;
     details = undefined;
     playing = false;
-    if (id === undefined) return;
 
     let cancelled = false;
-    void loadDetails(
-      id,
-      preferences.useDearrow,
-      preferences.dearrowThumbnailFallback,
-      preferences.youtubeThumbnailPosition
-    ).then((result) => {
+    void loadLinkEmbed(core.rpc.messages, url, tunnel).then((result) => {
       if (!cancelled) details = result;
     });
     return () => {
@@ -46,15 +42,15 @@
   <div class={['youtube-embed', { compact: preferences.compactEmbeds && !playing }]}>
     <a class="youtube-header" href={url} target="_blank" rel="external noopener noreferrer">
       <span class="youtube-site">{details.author ?? 'YouTube'}</span>
-      <span class="youtube-title" dir="auto" title={details.title}>{details.title}</span>
+      <span class="youtube-title" dir="auto" {title}>{title}</span>
     </a>
     <div class="youtube-player">
       {#if playing}
         <svelte:boundary>
-          {const src = $derived(await youtubePlayerUrl(video))}
+          {const src = $derived(await youtubePlayerUrl(video.id, video.start))}
           <iframe
             {src}
-            title={details.title}
+            {title}
             allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
             referrerpolicy="strict-origin-when-cross-origin"
             allowfullscreen
@@ -66,10 +62,14 @@
         <button
           type="button"
           class="youtube-poster"
-          aria-label={i18n.t('timeline.playVideo', { name: details.title })}
+          aria-label={i18n.t('timeline.playVideo', { name: title })}
           onclick={() => (playing = true)}
         >
-          <img src={details.thumbnailUrl} alt="" loading="lazy" />
+          {#if details.thumbnail && tunnel}
+            <MediaImage source={details.thumbnail} alt="" width={400} height={225} />
+          {:else if details.thumbnail}
+            <img src={details.thumbnail} alt="" loading="lazy" />
+          {/if}
           <span class="youtube-play" aria-hidden="true"><PlayIcon /></span>
         </button>
       {/if}
@@ -140,7 +140,7 @@
     padding: 0;
   }
 
-  .youtube-poster img {
+  .youtube-poster :global(:is(img, .media-image)) {
     display: block;
     height: 100%;
     object-fit: cover;

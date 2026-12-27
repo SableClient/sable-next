@@ -275,6 +275,14 @@ member: MemberView | null }) & { account_id?: never; avatar_url?: never; backend
 
 export type CreateJoinRuleView = "public" | "invite" | "knock" | "restricted" | "knock_restricted";
 
+export type DearrowFallbackView = "original" | "youtube_autogen" | "random";
+
+export type DearrowOptionsView = {
+	/**  What to show for a video without a thumbnail on `DeArrow`. */
+	fallback: DearrowFallbackView,
+	frame: YoutubeFrameView,
+};
+
 export type DefaultNotificationModesView = {
 	direct: NotificationModeView,
 	group: NotificationModeView,
@@ -334,6 +342,8 @@ export type EditVersionView = {
 	body: string,
 	html: string,
 };
+
+export type EmbedLinkView = { provider: "youtube"; id: string; start: number | null } | { provider: "tiktok"; id: string; handle: string } | { provider: "tiktok_short" } | { provider: "instagram"; code: string; reel: boolean };
 
 export type EmojiView = {
 	symbol: string,
@@ -675,6 +685,13 @@ export type LatestEventView = {
  *  whole folder.
  */
 export type LayoutRef = { kind: "space"; room_id: string; folder_id: string | null } | { kind: "folder"; folder_id: string };
+
+export type LinkEmbedView = {
+	url: string,
+	title: string | null,
+	author: string | null,
+	thumbnail: string | null,
+};
 
 export type LiteralValue = boolean | number | string | RoomReference;
 
@@ -2602,6 +2619,8 @@ export type WebPusherView = {
 	event_id_only: boolean,
 };
 
+export type YoutubeFrameView = "start" | "middle" | "end";
+
 export type ZonedInstant = {
 	instant: number,
 	datetime: string,
@@ -3335,6 +3354,12 @@ export type Rpc = {
 	service?: string | null,
 	tunnel?: boolean,
 }) => Promise<UrlPreviewView | null>;
+    linkEmbed: (params: {
+	url: string,
+	service: string,
+	tunnel: boolean,
+	dearrow?: DearrowOptionsView | null,
+}) => Promise<LinkEmbedView | null>;
     preparePreviewImages: (params: {
 	room_id: string,
 	previews: UrlPreviewView[],
@@ -4373,6 +4398,7 @@ export type RpcMethods = {
   'messages.end_poll': Rpc['messages']['endPoll'];
   'messages.send_gesture': Rpc['messages']['sendGesture'];
   'messages.url_preview': Rpc['messages']['urlPreview'];
+  'messages.link_embed': Rpc['messages']['linkEmbed'];
   'messages.prepare_preview_images': Rpc['messages']['preparePreviewImages'];
   'messages.event_reactions': Rpc['messages']['eventReactions'];
   'messages.reaction_shortcodes': Rpc['messages']['reactionShortcodes'];
@@ -4757,6 +4783,7 @@ export function createRpc(call: RpcCall): Rpc {
       endPoll: (params) => call('messages.end_poll', params) as ReturnType<Rpc['messages']['endPoll']>,
       sendGesture: (params) => call('messages.send_gesture', params) as ReturnType<Rpc['messages']['sendGesture']>,
       urlPreview: (params) => call('messages.url_preview', params) as ReturnType<Rpc['messages']['urlPreview']>,
+      linkEmbed: (params) => call('messages.link_embed', params) as ReturnType<Rpc['messages']['linkEmbed']>,
       preparePreviewImages: (params) => call('messages.prepare_preview_images', params) as ReturnType<Rpc['messages']['preparePreviewImages']>,
       eventReactions: (params) => call('messages.event_reactions', params) as ReturnType<Rpc['messages']['eventReactions']>,
       reactionShortcodes: (params) => call('messages.reaction_shortcodes', params) as ReturnType<Rpc['messages']['reactionShortcodes']>,

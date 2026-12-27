@@ -44,9 +44,12 @@ struct State {
     retry_after: Option<(String, Instant)>,
 }
 
+#[derive(Clone)]
 struct ScrapedMedia {
     cap: usize,
     service: String,
+    /// Fetched instead when the source has no media.
+    fallback: Option<String>,
 }
 
 pub(crate) struct Tunnel {
@@ -129,7 +132,10 @@ async fn request_ticket(service: &str, token: &OpenIdTokenView) -> Result<Ticket
 impl SignedIn {
     /// The relay client for the current ticket, `None` when the service withholds one.
     /// Holding the lock while asking keeps a single ticket request in flight.
-    async fn tunnel_fetch(&self, service: &str) -> Result<Option<TunnelFetch>, RpcError> {
+    pub(crate) async fn tunnel_fetch(
+        &self,
+        service: &str,
+    ) -> Result<Option<TunnelFetch>, RpcError> {
         let Some(relay) = relay_url(service) else {
             return Ok(None);
         };
@@ -225,6 +231,7 @@ impl SignedIn {
                     ScrapedMedia {
                         cap,
                         service: service.to_owned(),
+                        fallback: None,
                     },
                 );
             }
@@ -240,12 +247,26 @@ impl SignedIn {
         source: &str,
         limit: usize,
     ) -> Option<Result<Vec<u8>, RpcError>> {
-        let (cap, service) = {
-            let mut scraped = self.core().tunnel.scraped.lock();
-            let known = scraped.get(source)?;
-            (known.cap, known.service.clone())
-        };
-        Some(self.tunnel_download(&service, source, limit.min(cap)).await)
+        let known = self.core().tunnel.scraped.lock().get(source)?.clone();
+        let limit = limit.min(known.cap);
+        let media = self.tunnel_download(&known.service, source, limit).await;
+        Some(match known.fallback {
+            Some(fallback) if media.is_err() => {
+                self.tunnel_download(&known.service, &fallback, limit).await
+            }
+            _ => media,
+        })
+    }
+
+    pub(crate) fn hand_out_image(&self, service: &str, source: String, fallback: Option<String>) {
+        self.core().tunnel.scraped.lock().insert(
+            source,
+            ScrapedMedia {
+                cap: MAX_IMAGE_BYTES,
+                service: service.to_owned(),
+                fallback,
+            },
+        );
     }
 
     async fn tunnel_download(
@@ -487,6 +508,7 @@ mod tests {
             ScrapedMedia {
                 cap: 10,
                 service: "http://127.0.0.1:1".to_owned(),
+                fallback: None,
             },
         );
         for source in [
@@ -507,6 +529,7 @@ mod tests {
                 ScrapedMedia {
                     cap: 10,
                     service: String::new(),
+                    fallback: None,
                 },
             );
         }
@@ -524,6 +547,7 @@ mod tests {
             ScrapedMedia {
                 cap: 10,
                 service: service.uri(),
+                fallback: None,
             },
         );
         let media = session
@@ -540,7 +564,9 @@ mod tests {
         let (_server, core) = core_with_openid(0).await;
         let session = core.signed_in().unwrap();
         let relay = relay_url(&service).unwrap();
-        core.tunnel.state.lock().await.session = Some(super::Session {
+        let mut state = core.tunnel.state.lock().await;
+        state.owner = session.client().user_id().map(ToOwned::to_owned);
+        state.session = Some(super::Session {
             service: service.clone(),
             expires: std::time::Instant::now() + std::time::Duration::from_secs(300),
             fetch: sable_link_preview::TunnelFetch::new(
@@ -549,6 +575,7 @@ mod tests {
                 super::USER_AGENT.to_owned(),
             ),
         });
+        drop(state);
 
         let preview = session
             .tunnel_preview(&service, "https://github.com/SableClient/soliditas")
@@ -565,6 +592,29 @@ mod tests {
 
         let bytes = session
             .tunnel_media(&image, usize::MAX)
+            .await
+            .expect("handed out")
+            .unwrap();
+        assert!(bytes.len() > 1000, "{} bytes", bytes.len());
+
+        let options = crate::protocol::DearrowOptionsView {
+            fallback: crate::protocol::DearrowFallbackView::Random,
+            frame: crate::protocol::YoutubeFrameView::Middle,
+        };
+        let embed = session
+            .link_embed(
+                &service,
+                "https://youtu.be/MTn_bhTVr2U",
+                true,
+                Some(options),
+            )
+            .await
+            .unwrap()
+            .expect("an embed");
+        assert!(embed.title.is_some());
+        let thumbnail = embed.thumbnail.expect("a thumbnail");
+        let bytes = session
+            .tunnel_media(&thumbnail, usize::MAX)
             .await
             .expect("handed out")
             .unwrap();

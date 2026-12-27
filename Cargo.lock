@@ -8071,7 +8071,7 @@ dependencies = [
 [[package]]
 name = "sable-link-preview"
 version = "0.1.0"
-source = "git+https://git.sable.moe/SableClient/link-preview.git?rev=28f1ba72b1e3e3ec8a3238e98cdbe823e33109aa#28f1ba72b1e3e3ec8a3238e98cdbe823e33109aa"
+source = "git+https://git.sable.moe/SableClient/link-preview.git?rev=f0c5ee7f8eef7607f1368d92f259212b2c951d3c#f0c5ee7f8eef7607f1368d92f259212b2c951d3c"
 dependencies = [
  "futures-channel",
  "futures-rustls",
@@ -8090,6 +8090,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_with",
+ "sha2 0.11.3",
  "smol-hyper",
  "tokio",
  "tokio-tungstenite 0.30.0",
@@ -8128,6 +8129,7 @@ dependencies = [
  "regex-lite",
  "ruma-common",
  "ruma-html",
+ "sable-link-preview",
  "serde",
  "serde_json",
  "serde_with",

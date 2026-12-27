@@ -190,6 +190,7 @@ fn main() -> Result<(), FormatError> {
         .register::<sable_model::mfm::MfmUnixtime>()
         .register::<sable_model::mfm::ZonedInstant>()
         .register::<sable_model::calendar::CalendarItem>()
+        .register::<sable_model::embed_link::EmbedLinkView>()
         .register::<sable_model::calendar::RsvpTally>()
         .register::<sable_model::calendar::EventDraft>()
         .register::<sable_model::spaces::HierarchySection>()

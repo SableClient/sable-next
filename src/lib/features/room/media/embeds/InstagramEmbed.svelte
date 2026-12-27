@@ -1,23 +1,19 @@
 <script lang="ts">
   import InstagramLogoIcon from 'phosphor-svelte/lib/InstagramLogoIcon';
 
-  import type { UrlPreviewView } from '#src/generated/protocol';
+  import { embedLink } from '#lib/model/model.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
 
   import { i18n } from '#lib/i18n.js';
 
   import LinkPreviewCard from '../LinkPreviewCard.svelte';
 
-  import { instagramEmbedUrl, parseInstagramLink } from './instagram';
+  import { instagramPlayerUrl } from './players';
+  import type { EmbedProps } from './providers';
 
-  interface Props {
-    url: string;
-    encrypted: boolean | null;
-    bundled?: UrlPreviewView | null;
-  }
-
-  let { url, encrypted, bundled = null }: Props = $props();
-  let post = $derived(parseInstagramLink(url));
+  let { url, encrypted, bundled = null }: EmbedProps = $props();
+  let link = $derived(embedLink(url));
+  let post = $derived(link?.provider === 'instagram' ? link : null);
   let playing = $derived.by(() => {
     void url;
     return false;
@@ -29,12 +25,12 @@
   <div class={['instagram-embed', { compact: preferences.compactEmbeds && !playing }]}>
     <a class="instagram-header" href={url} target="_blank" rel="external noopener noreferrer">
       <span class="instagram-site">Instagram</span>
-      <span class="instagram-title">{post.kind === 'reel' ? 'Reel' : 'Post'}</span>
+      <span class="instagram-title">{post.reel ? 'Reel' : 'Post'}</span>
     </a>
-    <div class={['instagram-player', { reel: post.kind === 'reel' }]}>
+    <div class={['instagram-player', { reel: post.reel }]}>
       {#if playing}
         <iframe
-          src={instagramEmbedUrl(post)}
+          src={instagramPlayerUrl(post.code, post.reel)}
           {title}
           allow="fullscreen"
           referrerpolicy="strict-origin-when-cross-origin"

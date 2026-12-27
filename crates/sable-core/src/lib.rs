@@ -36,6 +36,7 @@ mod invites;
 mod key_backup;
 mod lenient;
 mod lifecycle;
+mod link_embeds;
 mod link_previews;
 pub mod matrix_html;
 mod media;

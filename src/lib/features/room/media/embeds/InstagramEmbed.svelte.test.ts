@@ -16,6 +16,7 @@ test('loads nothing from Instagram until the button is pressed', async () => {
   const { container } = render(InstagramEmbed, {
     url: 'https://www.instagram.com/reel/CxYz_123-ab/',
     encrypted: false,
+    tunnel: false,
   });
 
   expect(screen.getByRole('link', { name: /Reel/ })).toHaveAttribute(

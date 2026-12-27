@@ -28,7 +28,7 @@ use sable_model::spaces::{
     SpaceChildEdge, SuggestedOverride,
 };
 use sable_model::{
-    event_preview, matrix_link, mfm, search_query, settings_merge, shortcodes, slash,
+    embed_link, event_preview, matrix_link, mfm, search_query, settings_merge, shortcodes, slash,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -325,6 +325,11 @@ pub fn receiver_formats(text: &str) -> bool {
 #[wasm_bindgen(js_name = pronounSets)]
 pub fn pronoun_sets(text: &str) -> Result<String, JsError> {
     json(&slash::pronoun_sets(text))
+}
+
+#[wasm_bindgen(js_name = embedLink)]
+pub fn embed_link(url: &str) -> Result<String, JsError> {
+    json(&embed_link::embed_link(url))
 }
 
 #[wasm_bindgen(js_name = normalizeMfmHex)]

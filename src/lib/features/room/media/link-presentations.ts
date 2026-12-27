@@ -2,7 +2,8 @@ import type { Component } from 'svelte';
 
 import type { UrlPreviewView } from '#src/generated/protocol';
 
-import { parseYoutubeLink } from './embeds/youtube';
+import { embedLink } from '#lib/model/model.js';
+
 import PostLinkPreview from './PostLinkPreview.svelte';
 import YoutubeLinkPreview from './YoutubeLinkPreview.svelte';
 
@@ -26,7 +27,7 @@ const PROVIDERS: LinkPresentationProvider[] = [
     component: PostLinkPreview,
   },
   {
-    matches: (url) => parseYoutubeLink(url) !== null,
+    matches: (url) => embedLink(url)?.provider === 'youtube',
     component: YoutubeLinkPreview,
   },
 ];

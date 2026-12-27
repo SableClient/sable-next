@@ -36,7 +36,7 @@ afterEach(async () => {
   preferences.clientEmbeds = false;
   preferences.youtubeEmbeds = false;
   document.body.removeAttribute('style');
-  vi.unstubAllGlobals();
+  core.rpc.messages.linkEmbed.mockReset();
   await page.viewport(414, 800);
 });
 
@@ -45,17 +45,12 @@ test('a video with a long title stays inside a narrow bubble timeline', async ()
   document.body.style.cssText = TIMELINE_LAYOUT_STYLE;
   preferences.clientEmbeds = true;
   preferences.youtubeEmbeds = true;
-  vi.stubGlobal(
-    'fetch',
-    vi.fn<typeof fetch>(() =>
-      Promise.resolve(
-        Response.json({
-          title: 'A video whose title runs well past the width of a phone screen in one line',
-          author_name: 'A channel',
-        })
-      )
-    )
-  );
+  core.rpc.messages.linkEmbed.mockResolvedValue({
+    url: 'https://www.youtube.com/watch?v=aaaaaaaaaaa',
+    title: 'A video whose title runs well past the width of a phone screen in one line',
+    author: 'A channel',
+    thumbnail: null,
+  });
   const url = 'https://youtu.be/aaaaaaaaaaa';
   const item: TimelineItemView = withRowFields({
     id: 'video',
