@@ -4,12 +4,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
+import type { ShownDesktopNotification } from '../../src/lib/platform/desktop-notification-types';
 import { DesktopNotifications, validRequest } from './desktop-notifications';
 
 let dir: string;
 let emit: (json: string) => void;
 const native = {
-  showNotification: vi.fn<(request: { icon?: string; sound?: string }) => Promise<unknown>>(),
+  showNotification:
+    vi.fn<(request: { icon?: string; sound?: string }) => Promise<ShownDesktopNotification>>(),
   closeNotification: vi.fn().mockResolvedValue(undefined),
   notificationsInhibited: vi.fn().mockResolvedValue(true),
   watchNotificationEvents: vi.fn((notify: (json: string) => void) => {

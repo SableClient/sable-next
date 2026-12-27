@@ -128,7 +128,7 @@ pub(super) async fn send_attachment(
     else {
         return StatusCode::BAD_REQUEST.into_response();
     };
-    match runtime.core.send_attachment(request, body.into()).await {
+    match Box::pin(runtime.core.send_attachment(request, body.into())).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(error) => rpc_error_response(error),
     }
