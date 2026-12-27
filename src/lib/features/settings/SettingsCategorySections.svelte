@@ -2,6 +2,7 @@
   import { clamp } from '#lib/clamp.js';
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n } from '#lib/i18n.js';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import Alert from '#lib/ui/primitives/Alert.svelte';
   import Button from '#lib/ui/primitives/Button.svelte';
   import '#lib/ui/primitives/form-control.css';
@@ -25,7 +26,6 @@
     SettingsSectionDefinition,
   } from '#lib/settings/registry.js';
   import { SvelteSet } from 'svelte/reactivity';
-  import type { ServerSupportView } from '#src/generated/protocol';
   import type { CategoryPanel } from './category-panels.js';
   import {
     isLockedPreference,
@@ -114,24 +114,12 @@
     return supportedSettings.find((item) => item.key === setting.gatedBy)?.name ?? '';
   }
 
-  let serverSupport = $state.raw<ServerSupportView | null>(null);
   const needsServerSupport = $derived(items.some((setting) => setting.serverSupport));
-
-  $effect(() => {
-    if (!needsServerSupport) return;
-    let stale = false;
-    core.rpc.session
-      .serverSupport()
-      .then((view) => {
-        if (!stale) serverSupport = view;
-      })
-      .catch((error: unknown) => {
-        console.warn('[sable settings] server support unavailable', error);
-      });
-    return () => {
-      stale = true;
-    };
+  const supportLoader = new Loader(() => core.rpc.session.serverSupport(), {
+    enabled: () => needsServerSupport,
+    onError: (error) => console.warn('[sable settings] server support unavailable', error),
   });
+  const serverSupport = $derived(supportLoader.data);
 
   function missingServerSupport(setting: SettingDefinition): boolean {
     return (

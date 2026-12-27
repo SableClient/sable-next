@@ -1,6 +1,7 @@
 import { encodeBlurhash } from '#lib/ui/blurhash.js';
 import type { AttachmentInfoView, AudioMetadataView } from '#src/generated/protocol';
 import type { AttachmentThumbnail } from '#src/transport';
+import { canvasBlob } from '#lib/ui/canvas-blob.js';
 
 const MEASURE_TIMEOUT_MS = 5_000;
 
@@ -200,9 +201,7 @@ async function videoThumbnail(video: HTMLVideoElement): Promise<AttachmentThumbn
     const context = canvas.getContext('2d');
     if (!context) return null;
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(resolve, 'image/jpeg', 0.8);
-    });
+    const blob = await canvasBlob(canvas, 'image/jpeg', 0.8);
     if (blob === null) return null;
     return {
       bytes: new Uint8Array(await blob.arrayBuffer()),
