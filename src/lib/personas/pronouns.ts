@@ -2,22 +2,6 @@ import type { PronounView } from '#src/generated/protocol';
 
 import type { PronounPillLength, PronounPillLimit } from '#lib/settings/definitions.js';
 
-export function parsePronouns(input: string): PronounView[] {
-  return input
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter((entry) => entry !== '')
-    .map((entry) => {
-      const prefixed = /^([a-z]{2,8}(?:-[a-z0-9]{1,8})*)\s*:\s*(.+)$/i.exec(entry);
-      if (prefixed) return { summary: prefixed[2].trim(), language: prefixed[1].toLowerCase() };
-      const match = /^(.*?)(?:\s*\(([^)]+)\))?$/.exec(entry);
-      return {
-        summary: match?.[1]?.trim() || entry,
-        language: match?.[2]?.trim().toLowerCase() ?? null,
-      };
-    });
-}
-
 const DISPLAY_NAME_PRONOUNS = /\s*(?:\(([a-z]+(?:\/[a-z]+){1,2})\)|\[([a-z]+(?:\/[a-z]+){1,2})\])/i;
 
 export function splitDisplayNamePronouns(name: string): {

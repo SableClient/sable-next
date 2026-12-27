@@ -19,7 +19,8 @@
     statusContent,
     truncateUtf8,
   } from '#lib/profile/fields.js';
-  import { MAX_PRONOUN_INPUT, pronounSets, pronounText } from '#lib/profile/pronouns.js';
+  import { MAX_PRONOUN_INPUT, pronounField, pronounText } from '#lib/profile/pronouns.js';
+  import { pronounSets } from '#lib/model/model.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import MentionProfileCard from '#lib/features/room/members/MentionProfileCard.svelte';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
@@ -158,10 +159,7 @@
     banner_url: draft.banner,
     bio: bioHtml(draft.bio),
     status: draft.status ? { text: draft.status, emoji: draft.statusEmoji || null } : null,
-    pronouns: pronounSets(draft.pronouns).map(({ summary, language }) => ({
-      summary,
-      language: language ?? null,
-    })),
+    pronouns: pronounSets(draft.pronouns),
     timezone: draft.timezone || null,
     hero_color: draft.hero || null,
     hero_brightness: draft.hero ? draft.brightness : null,
@@ -285,7 +283,7 @@
         ]
       );
     }
-    if (changed('pronouns')) out.push([PRONOUNS_FIELD, pronounSets(draft.pronouns)]);
+    if (changed('pronouns')) out.push([PRONOUNS_FIELD, pronounField(draft.pronouns)]);
     if (changed('timezone')) {
       out.push(['m.tz', draft.timezone || null], ['us.cloke.msc4175.tz', draft.timezone || null]);
     }

@@ -171,7 +171,7 @@
 )}
   {const label = $derived(
     item.kind === 'alternate'
-      ? 'personas.alternateAvatarLabel'
+      ? i18n.t('personas.alternateAvatarLabel')
       : (item.view.display_name ?? item.view.id)
   )}
 
@@ -285,7 +285,9 @@
             variant={!preferences.personaAlternateAvatar && !!selected?.alternate_avatar_id
               ? 'primary'
               : 'secondary'}
-            label={alternateAvatarMode ? i18n.t('personas.listView') : i18n.t('personas.gridView')}
+            label={alternateAvatarMode
+              ? i18n.t('personas.alternateAvatarViewOff')
+              : i18n.t('personas.alternateAvatarViewOn')}
             onclick={() => {
               setPreference('personaAlternateAvatar', !preferences.personaAlternateAvatar);
             }}
