@@ -160,10 +160,7 @@ pub(crate) fn alt_text(
     content: Option<&serde_json::Value>,
     source: &MediaSource,
 ) -> Option<String> {
-    let uri = match source {
-        MediaSource::Plain(uri) => uri,
-        MediaSource::Encrypted(file) => &file.url,
-    };
+    let uri = crate::media::source_uri(source);
     MEDIA_ANNOTATIONS
         .into_iter()
         .find_map(|(annotations, property)| {

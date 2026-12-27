@@ -3,7 +3,7 @@ use matrix_sdk::room_preview::RoomPreview;
 use matrix_sdk::ruma::OwnedRoomId;
 use matrix_sdk::ruma::directory::PublicRoomsChunk;
 use matrix_sdk::ruma::events::AnyStrippedStateEvent;
-use matrix_sdk::ruma::room::{JoinRuleKind, JoinRuleSummary, RoomSummary};
+use matrix_sdk::ruma::room::{JoinRuleKind, RoomSummary};
 
 use crate::api::rooms::RoomKind;
 use crate::protocol::{PublicRoomView, RoomJoinRuleView, RoomPreviewViaView, RoomPreviewView};
@@ -24,7 +24,7 @@ pub fn public_room(chunk: &PublicRoomsChunk) -> PublicRoomView {
     }
 }
 
-const fn join_rule_kind_view(kind: &JoinRuleKind) -> RoomJoinRuleView {
+pub(super) const fn join_rule_kind_view(kind: &JoinRuleKind) -> RoomJoinRuleView {
     match kind {
         JoinRuleKind::Public => RoomJoinRuleView::Public,
         JoinRuleKind::Invite => RoomJoinRuleView::Invite,
@@ -51,7 +51,9 @@ pub fn room_preview_view(preview: &RoomPreview) -> RoomPreviewView {
         join_rule: preview
             .join_rule
             .as_ref()
-            .map_or(RoomJoinRuleView::Unknown, join_rule_summary_view),
+            .map_or(RoomJoinRuleView::Unknown, |rule| {
+                join_rule_kind_view(&rule.kind())
+            }),
         state: preview.state.map(Into::into),
         via: RoomPreviewViaView::Unknown,
         encrypted: None,
@@ -74,7 +76,7 @@ pub fn room_preview_from_summary(
         avatar_url: summary.avatar_url,
         room_kind: RoomKind::from_room_type(summary.room_type.as_ref()),
         num_joined_members: Some(u32::try_from(summary.num_joined_members).unwrap_or(u32::MAX)),
-        join_rule: join_rule_summary_view(&summary.join_rule),
+        join_rule: join_rule_kind_view(&summary.join_rule.kind()),
         state: membership.map(Into::into),
         via: RoomPreviewViaView::Unknown,
         encrypted: Some(summary.encryption.is_some()),
@@ -133,25 +135,13 @@ pub fn room_preview_from_stripped_state(
             }
             AnyStrippedStateEvent::RoomEncryption(_) => view.encrypted = Some(true),
             AnyStrippedStateEvent::RoomJoinRules(event) => {
-                view.join_rule = join_rule_summary_view(&event.content.join_rule.into());
+                view.join_rule = join_rule_kind_view(&event.content.join_rule.kind());
             }
             _ => {}
         }
     }
 
     view
-}
-
-pub(super) const fn join_rule_summary_view(rule: &JoinRuleSummary) -> RoomJoinRuleView {
-    match rule {
-        JoinRuleSummary::Public => RoomJoinRuleView::Public,
-        JoinRuleSummary::Invite => RoomJoinRuleView::Invite,
-        JoinRuleSummary::Knock => RoomJoinRuleView::Knock,
-        JoinRuleSummary::Restricted(_) => RoomJoinRuleView::Restricted,
-        JoinRuleSummary::KnockRestricted(_) => RoomJoinRuleView::KnockRestricted,
-        JoinRuleSummary::Private => RoomJoinRuleView::Private,
-        _ => RoomJoinRuleView::Unknown,
-    }
 }
 
 #[cfg(test)]

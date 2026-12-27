@@ -199,11 +199,13 @@ struct GapBackoff {
     wait: Duration,
 }
 
-impl GapBackoff {
-    const fn new() -> Self {
+impl Default for GapBackoff {
+    fn default() -> Self {
         Self { wait: GAP_RECHECK }
     }
+}
 
+impl GapBackoff {
     const fn found(&mut self) {
         self.wait = GAP_RECHECK;
     }
@@ -451,6 +453,7 @@ struct Shown {
     clippy::struct_excessive_bools,
     reason = "independent flags of one room's search"
 )]
+#[derive(Default)]
 struct RoomState {
     requested: bool,
     include_active: bool,
@@ -469,30 +472,6 @@ struct RoomState {
     details_loading: bool,
     details_again: bool,
     shown: HashMap<OwnedEventId, Shown>,
-}
-
-impl RoomState {
-    fn new() -> Self {
-        Self {
-            requested: false,
-            include_active: false,
-            stale: false,
-            loading: false,
-            loaded_at: None,
-            gap: GapBackoff::new(),
-            gap_check: false,
-            gap_at: None,
-            checked: HashSet::new(),
-            checked_own: HashSet::new(),
-            participated: HashMap::new(),
-            mentioned: HashMap::new(),
-            details: HashMap::new(),
-            verdicts: HashMap::new(),
-            details_loading: false,
-            details_again: false,
-            shown: HashMap::new(),
-        }
-    }
 }
 
 /// What the view knows, with no I/O: signals and finished jobs go in, jobs to start and
@@ -619,9 +598,7 @@ impl Sidebar {
     }
 
     fn room(&mut self, room_id: &OwnedRoomId) -> &mut RoomState {
-        self.rooms
-            .entry(room_id.clone())
-            .or_insert_with(RoomState::new)
+        self.rooms.entry(room_id.clone()).or_default()
     }
 
     fn discover(&mut self, room_ids: Vec<OwnedRoomId>, include_active: bool) {
@@ -1391,7 +1368,7 @@ mod tests {
 
     #[test]
     fn the_gap_wait_doubles_up_to_an_hour_and_resets_when_something_turns_up() {
-        let mut backoff = GapBackoff::new();
+        let mut backoff = GapBackoff::default();
         assert_eq!(backoff.wait, Duration::from_secs(300));
 
         let mut waits = Vec::new();

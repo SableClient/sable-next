@@ -8,6 +8,7 @@ use serde_json::{Map, Value, json};
 use serde_with::{DefaultOnError, serde_as};
 
 use crate::SignedIn;
+use crate::lenient::object;
 use crate::pin_marker::PIN_MARKER_EVENT;
 use crate::pin_view::PinSignal;
 use crate::protocol::{CoreEvent, RoomRulesSettingsView, RoomRulesView, RpcError};
@@ -107,10 +108,7 @@ pub(crate) struct RulesEdit {
 /// Removing the rules keeps `version`, so reinstating them asks everyone again.
 fn edited(stored: Option<Value>, edit: &RulesEdit) -> Value {
     let previous = read(stored.as_ref());
-    let mut content = match stored {
-        Some(Value::Object(content)) => content,
-        _ => Map::new(),
-    };
+    let mut content = object(stored);
     let body = edit.body.trim();
     let mut version = previous.version;
     if body.is_empty() {

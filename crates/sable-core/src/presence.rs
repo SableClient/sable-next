@@ -8,13 +8,13 @@ use matrix_sdk::ruma::api::FeatureFlag;
 use matrix_sdk::ruma::api::client::filter::{FilterDefinition, RoomFilter};
 use matrix_sdk::ruma::api::client::presence::get_presence;
 use matrix_sdk::ruma::api::client::sync::sync_events;
-use matrix_sdk::ruma::events::GlobalAccountDataEventType;
 use matrix_sdk::ruma::events::presence::PresenceEvent;
 use matrix_sdk::ruma::presence::PresenceState;
 use serde_json::{Map, Value};
 
 use crate::Core;
 use crate::SignedIn;
+use crate::lenient::object;
 use crate::protocol::{CoreEvent, PresenceOverrideView, PresenceView, RpcError};
 
 const POLL_TIMEOUT: Duration = Duration::from_secs(30);
@@ -157,10 +157,7 @@ pub(crate) fn edited_override(
     edit: &PresenceOverrideView,
     revised: Revised,
 ) -> Value {
-    let mut content = match stored {
-        Some(Value::Object(content)) => content,
-        _ => Map::new(),
-    };
+    let mut content = object(stored);
     match edit.state {
         Some(view) => {
             let state = override_state(view, revised);
@@ -305,7 +302,7 @@ impl SignedIn {
             return Ok(None);
         };
         let content = self
-            .persistent_presence(revised, "presence_override")
+            .first_account_data(revised.persistent_candidates(), "presence_override")
             .await?;
         Ok(Some(override_view(content.as_ref())))
     }
@@ -325,23 +322,6 @@ impl SignedIn {
             })
             .await?;
         Ok(override_view(content.as_ref()))
-    }
-
-    async fn persistent_presence(
-        &self,
-        revised: Revised,
-        label: &str,
-    ) -> Result<Option<Value>, RpcError> {
-        for key in revised.persistent_candidates() {
-            let content = self
-                .global_account_data(GlobalAccountDataEventType::from(*key), label)
-                .await?
-                .and_then(|raw| raw.deserialize_as::<Value>().ok());
-            if content.is_some() {
-                return Ok(content);
-            }
-        }
-        Ok(None)
     }
 
     pub(crate) fn watch_presence(&self) {

@@ -237,9 +237,7 @@ pub(crate) fn message_extra_content(
     persona: Option<&crate::protocol::PerMessageProfileView>,
 ) -> Option<serde_json::Map<String, serde_json::Value>> {
     extra_content(
-        persona.map(|profile| {
-            crate::personas::profile_extra_content(&crate::personas::without_fallback(profile))
-        }),
+        crate::personas::persona_extra(persona),
         [("m.mentions", Some(empty_mentions()))],
     )
 }

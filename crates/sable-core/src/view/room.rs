@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 use std::hash::BuildHasher;
 
+use crate::lenient::state_json;
 use matrix_sdk::EncryptionState;
 use matrix_sdk::RoomMemberships;
-use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
 use matrix_sdk::latest_events::{LatestEventValue, LocalLatestEventValue, RemoteLatestEventValue};
 use matrix_sdk::room::{Room, RoomMember};
 use matrix_sdk::ruma::events::room::avatar::RoomAvatarEventContent;
@@ -266,16 +266,10 @@ pub(crate) fn notifying_count(
     }
 }
 
-pub(super) const fn join_rule_view(rule: Option<&JoinRule>) -> RoomJoinRuleView {
-    match rule {
-        Some(JoinRule::Public) => RoomJoinRuleView::Public,
-        Some(JoinRule::Invite) => RoomJoinRuleView::Invite,
-        Some(JoinRule::Knock) => RoomJoinRuleView::Knock,
-        Some(JoinRule::Restricted(_)) => RoomJoinRuleView::Restricted,
-        Some(JoinRule::KnockRestricted(_)) => RoomJoinRuleView::KnockRestricted,
-        Some(JoinRule::Private) => RoomJoinRuleView::Private,
-        _ => RoomJoinRuleView::Unknown,
-    }
+pub(super) fn join_rule_view(rule: Option<&JoinRule>) -> RoomJoinRuleView {
+    rule.map_or(RoomJoinRuleView::Unknown, |rule| {
+        super::directory::join_rule_kind_view(&rule.kind())
+    })
 }
 
 fn apply_latest_sender(event: &mut LatestEventView, sender: Option<&LatestSender>) {
@@ -616,13 +610,10 @@ async fn room_bridge(room: &Room) -> Option<BridgeView> {
         else {
             continue;
         };
-        if let Some(bridge) = events.iter().find_map(|event| {
-            let json = match event {
-                RawAnySyncOrStrippedState::Sync(raw) => raw.json(),
-                RawAnySyncOrStrippedState::Stripped(raw) => raw.json(),
-            };
-            bridge_view(json.get())
-        }) {
+        if let Some(bridge) = events
+            .iter()
+            .find_map(|event| bridge_view(state_json(event)))
+        {
             return Some(bridge);
         }
     }

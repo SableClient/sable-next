@@ -1103,15 +1103,10 @@ impl SignedIn {
         let session_state = self.state();
         let subscriptions = session_state.subscriptions.lock();
         subscriptions.values().find_map(|entry| {
-            let (SubscriptionKind::LiveTimeline(room) | SubscriptionKind::FocusedTimeline(room)) =
-                &entry.kind
-            else {
-                return None;
-            };
             entry
                 .overlay
                 .as_ref()
-                .filter(|_| room == room_id)?
+                .filter(|_| entry.kind.room().is_some_and(|room| room == room_id))?
                 .lock()
                 .hidden_content(event_id)
         })
@@ -1137,12 +1132,10 @@ impl SignedIn {
         let session_state = self.state();
         let subscriptions = session_state.subscriptions.lock();
         for (subscription, entry) in subscriptions.iter() {
-            let (SubscriptionKind::LiveTimeline(room) | SubscriptionKind::FocusedTimeline(room)) =
-                &entry.kind
-            else {
+            if entry.kind.room().is_none_or(|room| room != room_id) {
                 continue;
-            };
-            let Some(overlay) = entry.overlay.as_ref().filter(|_| room == room_id) else {
+            }
+            let Some(overlay) = entry.overlay.as_ref() else {
                 continue;
             };
             let mut overlay = overlay.lock();
@@ -1245,11 +1238,7 @@ impl SignedIn {
             .lock()
             .values()
             .filter_map(|entry| {
-                let (SubscriptionKind::LiveTimeline(room)
-                | SubscriptionKind::FocusedTimeline(room)) = &entry.kind
-                else {
-                    return None;
-                };
+                let room = entry.kind.room()?;
                 let overlay = entry
                     .overlay
                     .as_ref()
@@ -1417,11 +1406,7 @@ impl SignedIn {
             let subscriptions = session_state.subscriptions.lock();
             subscriptions
                 .values()
-                .filter_map(|subscription| match &subscription.kind {
-                    SubscriptionKind::LiveTimeline(room_id)
-                    | SubscriptionKind::FocusedTimeline(room_id) => Some(room_id.clone()),
-                    SubscriptionKind::Other => None,
-                })
+                .filter_map(|subscription| subscription.kind.room().cloned())
                 .chain(session_state.warm_rooms.lock().iter().cloned())
                 .chain(session_state.pushed_room.lock().clone())
                 .collect::<std::collections::BTreeSet<_>>()

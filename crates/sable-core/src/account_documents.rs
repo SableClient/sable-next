@@ -3,9 +3,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId};
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use serde_with::{DefaultOnError, VecSkipError, serde_as};
 
+use crate::lenient::object;
 use crate::protocol::{
     InviteAvatarsView, MediaPreviewConfigView, MediaPreviewsView, NotificationModeView, RpcError,
     ThreadRefView, ThreadSidebarView,
@@ -131,18 +132,11 @@ fn room_media_previews_content(
     content
 }
 
-fn stored_object(stored: Option<Value>) -> Map<String, Value> {
-    match stored {
-        Some(Value::Object(map)) => map,
-        _ => Map::new(),
-    }
-}
-
 pub(crate) fn media_preview_content(
     stored: Option<Value>,
     update: MediaPreviewConfigView,
 ) -> Value {
-    let mut content = stored_object(stored);
+    let mut content = object(stored);
     if let Some(previews) = update.media_previews {
         let value = match previews {
             MediaPreviewsView::On => "on",
@@ -220,7 +214,7 @@ fn dm_spaces_content(
     } else {
         links.insert(room_id, space_ids);
     }
-    let mut content = stored_object(stored);
+    let mut content = object(stored);
     content.insert(
         "rooms".to_owned(),
         serde_json::to_value(links).unwrap_or_default(),
@@ -264,7 +258,7 @@ fn space_notifications_content(
 ) -> Value {
     let mut notifications = space_notifications(stored.as_ref());
     update(&mut notifications);
-    let mut content = stored_object(stored);
+    let mut content = object(stored);
     content.insert(
         "spaces".to_owned(),
         serde_json::to_value(notifications.modes).unwrap_or_default(),
@@ -346,7 +340,7 @@ fn thread_sidebar_content(
 ) -> Value {
     let mut sidebar = thread_sidebar(stored.as_ref());
     update(&mut sidebar);
-    let mut content = stored_object(stored);
+    let mut content = object(stored);
     content.insert(
         "pins".to_owned(),
         serde_json::to_value(sidebar.pins).unwrap_or_default(),
@@ -373,6 +367,19 @@ impl SignedIn {
         }
     }
 
+    async fn stored_room_media_preview_config(
+        &self,
+        room_id: &OwnedRoomId,
+    ) -> Result<Option<Value>, RpcError> {
+        match self.room_document(room_id, MEDIA_PREVIEW_EVENT).await? {
+            Some(stable) => Ok(Some(stable)),
+            None => {
+                self.room_document(room_id, UNSTABLE_MEDIA_PREVIEW_EVENT)
+                    .await
+            }
+        }
+    }
+
     pub(crate) async fn room_document(
         &self,
         room_id: &OwnedRoomId,
@@ -394,13 +401,7 @@ impl SignedIn {
     ) -> Result<MediaPreviewConfigView, RpcError> {
         let content = match room_id {
             None => self.stored_media_preview_config().await?,
-            Some(room_id) => match self.room_document(room_id, MEDIA_PREVIEW_EVENT).await? {
-                Some(stable) => Some(stable),
-                None => {
-                    self.room_document(room_id, UNSTABLE_MEDIA_PREVIEW_EVENT)
-                        .await?
-                }
-            },
+            Some(room_id) => self.stored_room_media_preview_config(room_id).await?,
         };
         Ok(media_preview_config(content.as_ref()))
     }
@@ -432,22 +433,12 @@ impl SignedIn {
         previews: Option<MediaPreviewsView>,
     ) -> Result<MediaPreviewConfigView, RpcError> {
         let _guard = self.state().account_data_writes.lock().await;
-        let stored = match self.room_document(room_id, MEDIA_PREVIEW_EVENT).await? {
-            Some(stable) => Some(stable),
-            None => {
-                self.room_document(room_id, UNSTABLE_MEDIA_PREVIEW_EVENT)
-                    .await?
-            }
-        };
+        let stored = self.stored_room_media_preview_config(room_id).await?;
         let content = room_media_previews_content(stored, previews);
         let room = self.room(room_id)?;
         for event in [MEDIA_PREVIEW_EVENT, UNSTABLE_MEDIA_PREVIEW_EVENT] {
-            let raw = ruma::serde::Raw::new(&content)
-                .or_failed(self.core(), "set_room_media_previews")?
-                .cast_unchecked();
-            room.set_account_data_raw(event.into(), raw)
-                .await
-                .or_failed(self.core(), "set_room_media_previews")?;
+            self.put_room_account_data(&room, event, &content, "set_room_media_previews")
+                .await?;
         }
         Ok(media_preview_config(Some(&content)))
     }

@@ -6,11 +6,11 @@ use std::collections::BTreeMap;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use crate::lenient::state_json;
 use crate::tasks::JoinHandleExt;
 use futures_util::StreamExt;
 use futures_util::pin_mut;
 use matrix_sdk::RoomState;
-use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
 use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::api::client::account::request_openid_token;
 use matrix_sdk::ruma::api::client::delayed_events::update_delayed_event::UpdateAction;
@@ -44,7 +44,7 @@ use crate::view::ObjectOnly;
 use crate::{Core, ResultExt, SignedIn};
 
 const MAX_TIMELINE_EVENTS: usize = 500;
-const WIDGET_STATE_TYPE: &str = "im.vector.modular.widgets";
+pub(crate) const WIDGET_STATE_TYPE: &str = "im.vector.modular.widgets";
 const DEFAULT_INTEGRATION_MANAGER: (&str, &str) =
     ("https://scalar.vector.im/api", "https://scalar.vector.im");
 
@@ -410,13 +410,7 @@ impl SignedIn {
 
         Ok(events
             .into_iter()
-            .filter_map(|event| {
-                let raw = match &event {
-                    RawAnySyncOrStrippedState::Sync(raw) => raw.json(),
-                    RawAnySyncOrStrippedState::Stripped(raw) => raw.json(),
-                };
-                serde_json::from_str::<Value>(raw.get()).ok()
-            })
+            .filter_map(|event| serde_json::from_str::<Value>(state_json(&event)).ok())
             .filter(wanted)
             .map(|json| with_room_id(json, room_id))
             .collect())
@@ -459,36 +453,22 @@ impl SignedIn {
         let client = self.client();
         let delay = Duration::from_millis(delay_ms);
 
-        if state_key.is_some() {
-            let event = DelayedEvent {
-                room_id: room_id.clone(),
-                event_type: event_type.to_owned(),
-                state_key,
-                content: serde_json::value::to_raw_value(&content).or_failed(self.core(), LABEL)?,
-                delay,
-                sticky_duration_ms: None,
-            };
-            return delayed_events::send(client, support, event)
-                .await
-                .or_failed(self.core(), LABEL);
-        }
-        if let Some(duration) = sticky_duration_ms {
+        if state_key.is_none() {
             if self.core().room_is_encrypted(&room).await? {
                 return Err(RpcCode::EncryptedScheduleUnsupported.into());
             }
-            return sticky::send_delayed_event(
-                client, support, &room, event_type, content, delay, duration,
-            )
-            .await
-            .or_failed(self.core(), LABEL);
-        }
-        if self.core().room_is_encrypted(&room).await? {
-            return Err(RpcCode::EncryptedScheduleUnsupported.into());
+            if let Some(duration) = sticky_duration_ms {
+                return sticky::send_delayed_event(
+                    client, support, &room, event_type, content, delay, duration,
+                )
+                .await
+                .or_failed(self.core(), LABEL);
+            }
         }
         let event = DelayedEvent {
             room_id: room_id.clone(),
             event_type: event_type.to_owned(),
-            state_key: None,
+            state_key,
             content: serde_json::value::to_raw_value(&content).or_failed(self.core(), LABEL)?,
             delay,
             sticky_duration_ms: None,
