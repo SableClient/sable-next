@@ -32,6 +32,13 @@ impl RtcWire {
             Self::Stable => "m.call#room",
         }
     }
+
+    pub(crate) const fn member_event_type(self) -> &'static str {
+        match self {
+            Self::Deployed => RTC_MEMBER_EVENT_TYPE,
+            Self::Stable => "m.rtc.member",
+        }
+    }
 }
 
 pub(crate) fn is_rtc_member_type(event_type: &str) -> bool {
@@ -230,13 +237,15 @@ pub(crate) fn backend_identity(
 }
 
 pub(crate) fn stable_identity(user_id: &UserId, member_id: &str) -> String {
-    let source = serde_json::Value::from([user_id.as_str(), member_id]).to_string();
-    STANDARD_NO_PAD.encode(Sha256::digest(source.as_bytes()))
+    hashed_id(&[user_id.as_str(), member_id])
 }
 
 pub(crate) fn sticky_identity(user_id: &UserId, device_id: &DeviceId, member_id: &str) -> String {
-    let source =
-        serde_json::Value::from([user_id.as_str(), device_id.as_str(), member_id]).to_string();
+    hashed_id(&[user_id.as_str(), device_id.as_str(), member_id])
+}
+
+pub(super) fn hashed_id(parts: &[&str]) -> String {
+    let source = serde_json::Value::from(parts).to_string();
     STANDARD_NO_PAD.encode(Sha256::digest(source.as_bytes()))
 }
 

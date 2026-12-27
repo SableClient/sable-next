@@ -9,6 +9,7 @@ use serde_with::{DefaultOnError, serde_as};
 use crate::Core;
 use crate::SignedIn;
 use crate::cosmetics::MEMBER_COLOR_FIELD;
+use crate::lenient::object;
 use crate::link_previews::encrypted_source;
 use crate::protocol::{
     CoreEvent, FieldEdit, OverrideColorView, OverrideTextView, ProfileOverrideView,
@@ -174,14 +175,8 @@ fn apply_text(entry: &mut Map<String, Value>, key: &str, edit: &FieldEdit) {
 
 /// Fields we do not model survive; a user left with nothing is dropped.
 pub(crate) fn edited_overrides(stored: Option<Value>, user_id: &str, edit: &OverrideEdit) -> Value {
-    let mut content = match stored {
-        Some(Value::Object(map)) => map,
-        _ => Map::new(),
-    };
-    let mut entry = match content.remove(user_id) {
-        Some(Value::Object(map)) => map,
-        _ => Map::new(),
-    };
+    let mut content = object(stored);
+    let mut entry = object(content.remove(user_id));
     apply_text(&mut entry, "displayname", &edit.display_name);
     match &edit.avatar {
         AvatarEditView::Keep => {}

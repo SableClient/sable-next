@@ -280,32 +280,27 @@ fn message_type_content(
 
 fn forwarded_message_type(raw: &RawFields) -> Option<(MessageType, RawFields)> {
     let event_content = raw.original_content.as_ref().or(raw.content.as_ref())?;
-    let original = event_content
-        .get(super::forward::FORWARDED)?
-        .get("content")?;
-    let message = serde_json::from_value::<RoomMessageEventContent>(original.clone()).ok()?;
-    let msgtype = message.msgtype;
-    let mut original = original.as_object()?.clone();
-    for key in ["m.relates_to", "m.mentions", "m.new_content"] {
-        original.remove(key);
-    }
-    let raw = RawFields {
-        content: Some(serde_json::Value::Object(original)),
-        ..RawFields::default()
-    };
-    Some((msgtype, raw))
+    forwarded_parts(
+        event_content
+            .get(super::forward::FORWARDED)?
+            .get("content")?,
+    )
 }
 
 fn forwarded_fallback_message_type(raw: &RawFields) -> Option<(MessageType, RawFields)> {
     let original = raw.original_content.as_ref()?;
     super::forward::forward_meta(original)?;
-    let message = serde_json::from_value::<RoomMessageEventContent>(original.clone()).ok()?;
-    let mut original = original.as_object()?.clone();
+    forwarded_parts(original)
+}
+
+fn forwarded_parts(content: &serde_json::Value) -> Option<(MessageType, RawFields)> {
+    let message = serde_json::from_value::<RoomMessageEventContent>(content.clone()).ok()?;
+    let mut content = content.as_object()?.clone();
     for key in ["m.relates_to", "m.mentions", "m.new_content"] {
-        original.remove(key);
+        content.remove(key);
     }
     let raw = RawFields {
-        content: Some(serde_json::Value::Object(original)),
+        content: Some(serde_json::Value::Object(content)),
         ..RawFields::default()
     };
     Some((message.msgtype, raw))

@@ -51,7 +51,7 @@ use crate::{
         extract_client_ip, logout, server_identity,
     },
     cli::Cli,
-    config::{Config, is_loopback_url},
+    config::{Config, is_secure_url},
     media::{forget_media, media, rtc_data, send_attachment, send_gallery, upload},
     oidc_routes::{oidc_callback, oidc_start, oidc_status},
     sessions::SessionMemoryStore,
@@ -312,14 +312,10 @@ impl Server {
             _ => return Err("OIDC issuer, client ID and client secret must all be set".into()),
         };
         if let Some(provider) = &oidc {
-            let issuer = url::Url::parse(&provider.issuer)?;
-            let loopback = is_loopback_url(&issuer);
-            if issuer.scheme() != "https" && !(issuer.scheme() == "http" && loopback) {
+            if !is_secure_url(&url::Url::parse(&provider.issuer)?) {
                 return Err("OIDC issuer must use HTTPS unless it is a loopback address".into());
             }
-            let public = url::Url::parse(&config.public_url)?;
-            let loopback = is_loopback_url(&public);
-            if public.scheme() != "https" && !(public.scheme() == "http" && loopback) {
+            if !is_secure_url(&url::Url::parse(&config.public_url)?) {
                 return Err(
                     "OIDC public URL must use HTTPS unless it is a loopback address".into(),
                 );
@@ -379,6 +375,12 @@ impl Server {
             }
         });
         Ok(server)
+    }
+
+    async fn session_valid(&self, session_id: tower_sessions::session::Id, user_id: &str) -> bool {
+        let session =
+            tower_sessions::Session::new(Some(session_id), Arc::new(self.sessions.clone()), None);
+        self.auth.authenticate(&session).await.as_deref() == Some(user_id)
     }
 
     fn begin_shutdown(&self) {

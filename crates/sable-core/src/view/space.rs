@@ -14,7 +14,7 @@ use matrix_sdk::ruma::{OwnedRoomId, RoomId};
 use crate::api::rooms::RoomKind;
 use crate::protocol::{SpaceChildEdge, SpaceHierarchyRoomView};
 
-use super::directory::join_rule_summary_view;
+use super::directory::join_rule_kind_view;
 use super::room::RoomInfo;
 
 pub async fn restricted_parents(client: &Client, room: &Room) -> Vec<OwnedRoomId> {
@@ -87,7 +87,7 @@ pub fn space_hierarchy_room(
         avatar_url: summary.avatar_url.as_ref().map(ToString::to_string),
         room_kind: RoomKind::from_room_type(summary.room_type.as_ref()),
         num_joined_members: u32::try_from(summary.num_joined_members).unwrap_or(u32::MAX),
-        join_rule: join_rule_summary_view(&summary.join_rule),
+        join_rule: join_rule_kind_view(&summary.join_rule.kind()),
         allowed_room_ids: match &summary.join_rule {
             JoinRuleSummary::Restricted(rule) | JoinRuleSummary::KnockRestricted(rule) => {
                 rule.allowed_room_ids.clone()

@@ -1,4 +1,4 @@
-use std::{net::IpAddr, sync::Arc, sync::atomic::Ordering};
+use std::{net::IpAddr, sync::atomic::Ordering};
 
 use axum::{
     Extension,
@@ -193,11 +193,7 @@ async fn run_protected_request(
     next: Next,
 ) -> Response {
     let mut revocations = server.session_revocations.subscribe();
-    let valid_session = || async {
-        let session = Session::new(Some(session_id), Arc::new(server.sessions.clone()), None);
-        server.auth.authenticate(&session).await.as_deref() == Some(user_id)
-    };
-    if !valid_session().await {
+    if !server.session_valid(session_id, user_id).await {
         return unauthorized().into_response();
     }
     let response = next.run(request);
@@ -205,7 +201,7 @@ async fn run_protected_request(
     loop {
         tokio::select! {
             result = &mut response => {
-                return if valid_session().await { result } else { unauthorized().into_response() };
+                return if server.session_valid(session_id, user_id).await { result } else { unauthorized().into_response() };
             }
             revoked = revocations.recv() => {
                 if SessionRevocation::ends(&revoked, session_id, user_id) {

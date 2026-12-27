@@ -144,12 +144,9 @@ impl Connection {
     }
 
     async fn session_valid(&self) -> bool {
-        let session = Session::new(
-            Some(self.session_id),
-            Arc::new(self.server.sessions.clone()),
-            None,
-        );
-        self.server.auth.authenticate(&session).await.as_deref() == Some(self.user_id.as_str())
+        self.server
+            .session_valid(self.session_id, &self.user_id)
+            .await
     }
 
     fn revoked(&self, received: &Result<SessionRevocation, broadcast::error::RecvError>) -> bool {

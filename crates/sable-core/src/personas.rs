@@ -792,18 +792,9 @@ fn room_defaults_to_write(
 const MAX_FIELD_BYTES: usize = 255;
 
 fn clamp_field(value: &str) -> String {
-    value
-        .chars()
-        .filter(|character| *character != '\0')
-        .scan(0usize, |used, character| {
-            let next = *used + character.len_utf8();
-            if next > MAX_FIELD_BYTES {
-                return None;
-            }
-            *used = next;
-            Some(character)
-        })
-        .collect()
+    let mut text = value.replace('\0', "");
+    text.truncate(text.floor_char_boundary(MAX_FIELD_BYTES));
+    text
 }
 
 #[derive(Serialize)]
@@ -845,6 +836,10 @@ pub(crate) fn profile_extra_content(profile: &PerMessageProfileView) -> Map<Stri
     [(PER_MESSAGE_PROFILE.to_owned(), profile_value(profile))]
         .into_iter()
         .collect()
+}
+
+pub(crate) fn persona_extra(persona: Option<&PerMessageProfileView>) -> Option<Map<String, Value>> {
+    persona.map(|persona| profile_extra_content(&without_fallback(persona)))
 }
 
 pub(crate) fn without_fallback(profile: &PerMessageProfileView) -> PerMessageProfileView {
@@ -1282,10 +1277,7 @@ impl SignedIn {
             profiles: personas.iter().map(Into::into).collect(),
         })
         .or_failed(self.core(), "personas")?;
-        let mut catalog = match catalog {
-            Some(Value::Object(catalog)) => catalog,
-            _ => Map::new(),
-        };
+        let mut catalog = crate::lenient::object(catalog);
         if let Value::Object(profiles) = profiles {
             catalog.extend(profiles);
         }

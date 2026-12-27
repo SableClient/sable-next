@@ -452,23 +452,14 @@ async fn withdraw_closed(room: &Room, watched: &mut WatchedRoom) {
         {
             continue;
         }
-        let content =
-            serde_json::json!({"msc4354_sticky_key": invite.slot, "sticky_key": invite.slot});
-        let duration = invite
-            .event
-            .get("sticky")
-            .or_else(|| invite.event.get("msc4354_sticky"))
-            .and_then(|sticky| sticky["duration_ms"].as_u64())
-            .unwrap_or(super::invites::STICKY_MS)
-            .clamp(super::invites::STICKY_MS, 3_600_000);
         if room
             .send_raw(
                 invite.event["type"]
                     .as_str()
                     .unwrap_or(notify::NOTIFICATION_EVENT_TYPE),
-                content,
+                super::invites::withdrawal(&invite.slot),
             )
-            .with_sticky_duration(Duration::from_millis(duration))
+            .with_sticky_duration(super::invites::sticky_duration(&invite.event))
             .await
             .is_err()
         {

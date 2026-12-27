@@ -3,18 +3,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::tasks::JoinHandleExt as _;
-use base64::{
-    Engine as _,
-    engine::general_purpose::{STANDARD, STANDARD_NO_PAD},
-};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use matrix_sdk::event_handler::EventHandlerDropGuard;
 use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::api::client::delayed_events::update_delayed_event::UpdateAction;
 use matrix_sdk::ruma::events::StateEventType;
 use matrix_sdk::ruma::{OwnedDeviceId, OwnedRoomId, OwnedServerName, OwnedUserId};
 use matrix_sdk::{Client, Room};
-use serde_json::Value;
-use sha2::{Digest as _, Sha256};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{Mutex, Notify};
 
@@ -193,7 +188,7 @@ impl State {
 }
 
 fn backend_id(room_id: &OwnedRoomId, service: &str) -> String {
-    hashed_id(&[
+    membership::hashed_id(&[
         room_id.as_str(),
         "m.call#ROOM",
         service.trim_end_matches('/'),
@@ -208,7 +203,7 @@ fn focus_backend_id(
     focus: &str,
 ) -> String {
     match member.focus_servers.get(focus) {
-        Some(server) if server != own.user_id.server_name() => hashed_id(&[
+        Some(server) if server != own.user_id.server_name() => membership::hashed_id(&[
             room_id.as_str(),
             "m.call#ROOM",
             focus.trim_end_matches('/'),
@@ -221,10 +216,6 @@ fn focus_backend_id(
 fn publisher_backend_id(room_id: &OwnedRoomId, own: &CallMember) -> String {
     let focus = own.foci.first().map_or("", String::as_str);
     focus_backend_id(room_id, own, own, focus)
-}
-
-fn hashed_id(parts: &[&str]) -> String {
-    STANDARD_NO_PAD.encode(Sha256::digest(Value::from(parts).to_string().as_bytes()))
 }
 
 fn member_service(member: &CallMember) -> Option<&str> {
@@ -323,11 +314,7 @@ async fn send_delayed_leave(
         &room.client(),
         support,
         room,
-        if own.wire == membership::RtcWire::Stable {
-            "m.rtc.member"
-        } else {
-            membership::RTC_MEMBER_EVENT_TYPE
-        },
+        own.wire.member_event_type(),
         sticky::LeaveOut::for_wire(
             own.member_id.clone(),
             sticky::LeaveCode::DelayedLeave,

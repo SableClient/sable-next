@@ -303,9 +303,7 @@ impl SessionHandler for SendStickerParams {
             .map(|reply| reply.relation());
 
         let extra = extra_content(
-            self.persona.as_ref().map(|persona| {
-                crate::personas::profile_extra_content(&crate::personas::without_fallback(persona))
-            }),
+            crate::personas::persona_extra(self.persona.as_ref()),
             [
                 (IMAGE_SOURCE_PACKS, source),
                 ("m.mentions", Some(empty_mentions())),
@@ -380,11 +378,7 @@ impl SessionHandler for SendGifParams {
         timeline
             .send_with_extra_content(
                 content.into(),
-                self.persona.as_ref().map(|persona| {
-                    crate::personas::profile_extra_content(&crate::personas::without_fallback(
-                        persona,
-                    ))
-                }),
+                crate::personas::persona_extra(self.persona.as_ref()),
             )
             .await
             .or_failed(session.core(), "send_gif")?;
@@ -706,11 +700,7 @@ impl SessionHandler for SendLocationParams {
         timeline
             .send_with_extra_content(
                 content.into(),
-                self.persona.as_ref().map(|profile| {
-                    crate::personas::profile_extra_content(&crate::personas::without_fallback(
-                        profile,
-                    ))
-                }),
+                crate::personas::persona_extra(self.persona.as_ref()),
             )
             .await
             .or_failed(session.core(), "send_location")?;

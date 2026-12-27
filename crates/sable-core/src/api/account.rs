@@ -626,10 +626,7 @@ fn with_ignored_user(
     user_id: &str,
     ignore: bool,
 ) -> Option<serde_json::Value> {
-    let mut content = match current {
-        Some(serde_json::Value::Object(content)) => content,
-        _ => serde_json::Map::new(),
-    };
+    let mut content = crate::lenient::object(current);
     let users = content
         .entry("ignored_users")
         .or_insert_with(|| serde_json::json!({}));

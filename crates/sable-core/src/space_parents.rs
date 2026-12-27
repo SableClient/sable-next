@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use crate::lenient::state_json;
 use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::events::{
     StateEventType,
@@ -8,7 +9,6 @@ use matrix_sdk::ruma::events::{
 use matrix_sdk::ruma::{
     OwnedRoomId, OwnedServerName, OwnedUserId, RoomId, RoomVersionId, ServerName, UserId,
 };
-use matrix_sdk_base::deserialized_responses::RawAnySyncOrStrippedState;
 use serde::Deserialize;
 use serde_json::Value;
 use serde_with::{DefaultOnError, VecSkipError, serde_as};
@@ -282,13 +282,7 @@ pub(crate) async fn claims(
     Some(
         events
             .iter()
-            .filter_map(|event| {
-                let raw = match event {
-                    RawAnySyncOrStrippedState::Sync(raw) => raw.json(),
-                    RawAnySyncOrStrippedState::Stripped(raw) => raw.json(),
-                };
-                serde_json::from_str(raw.get()).ok()
-            })
+            .filter_map(|event| serde_json::from_str(state_json(event)).ok())
             .collect(),
     )
 }
@@ -321,11 +315,7 @@ pub(crate) async fn lists_child(
     else {
         return false;
     };
-    let raw = match raw {
-        RawAnySyncOrStrippedState::Sync(raw) => raw.json().to_owned(),
-        RawAnySyncOrStrippedState::Stripped(raw) => raw.json().to_owned(),
-    };
-    serde_json::from_str::<StateEventIn>(raw.get()).is_ok_and(|event| {
+    serde_json::from_str::<StateEventIn>(state_json(&raw)).is_ok_and(|event| {
         content_of::<ChildContentIn>(&event)
             .via
             .is_some_and(|via| !via.is_empty())
@@ -359,13 +349,7 @@ pub(crate) async fn validate(
                     .with_open_stores(async || room.get_state_event(kind, key).await)
                     .await
                 {
-                    let raw = match raw {
-                        RawAnySyncOrStrippedState::Sync(raw) => raw.json().to_owned(),
-                        RawAnySyncOrStrippedState::Stripped(raw) => raw.json().to_owned(),
-                    };
-                    if let Ok(value) = serde_json::from_str(raw.get()) {
-                        state.push(value);
-                    }
+                    state.extend(serde_json::from_str(state_json(&raw)));
                 }
             }
         }

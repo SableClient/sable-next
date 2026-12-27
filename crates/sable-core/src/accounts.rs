@@ -8,7 +8,7 @@ use crate::tasks::JoinHandleExt;
 use matrix_sdk::executor::spawn;
 
 use matrix_sdk::ruma::api::client::discovery::get_authorization_server_metadata::v1::AuthorizationServerMetadata;
-use matrix_sdk::ruma::api::client::uiaa::{AuthData, AuthType, Password, UserIdentifier};
+use matrix_sdk::ruma::api::client::uiaa::{AuthData, AuthType, Password, UiaaInfo, UserIdentifier};
 
 use crate::ResultExt;
 use crate::protocol::{CoreEvent, RpcCode, RpcError, SessionInfo, UploadsView};
@@ -90,19 +90,8 @@ impl Core {
                 return if retired { Ok(None) } else { Err(error) };
             }
         };
+        let info = self.session_info(&account, "restore_user_id")?;
         let persisted = account.session;
-
-        let info = SessionInfo {
-            account_id: account.account_id.clone(),
-            user_id: persisted
-                .credentials
-                .user_id()
-                .parse()
-                .or_failed(self, "restore_user_id")?,
-            device_id: persisted.credentials.device_id(),
-            homeserver: persisted.homeserver.clone(),
-            needs_reauth: false,
-        };
 
         let generation = self.lifecycle.claim(supervised);
         let signed_in = self
@@ -137,27 +126,28 @@ impl Core {
             .flatten()
     }
 
+    fn session_info(
+        &self,
+        account: &PersistedAccount,
+        label: &str,
+    ) -> Result<SessionInfo, RpcError> {
+        let credentials = &account.session.credentials;
+        Ok(SessionInfo {
+            account_id: account.account_id.clone(),
+            user_id: credentials.user_id().parse().or_failed(self, label)?,
+            device_id: credentials.device_id(),
+            homeserver: account.session.homeserver.clone(),
+            needs_reauth: !account.state.usable(),
+        })
+    }
+
     pub(crate) async fn list_accounts(&self) -> Result<Vec<SessionInfo>, RpcError> {
         let accounts = self.accounts().await?;
-        let accounts = accounts
+        accounts
             .accounts
-            .into_iter()
-            .map(|account| {
-                Ok(SessionInfo {
-                    account_id: account.account_id,
-                    user_id: account
-                        .session
-                        .credentials
-                        .user_id()
-                        .parse()
-                        .or_failed(self, "list_accounts_user_id")?,
-                    device_id: account.session.credentials.device_id(),
-                    homeserver: account.session.homeserver,
-                    needs_reauth: !account.state.usable(),
-                })
-            })
-            .collect::<Result<Vec<_>, RpcError>>()?;
-        Ok(accounts)
+            .iter()
+            .map(|account| self.session_info(account, "list_accounts_user_id"))
+            .collect()
     }
 
     pub(crate) async fn switch_account(
@@ -192,18 +182,8 @@ impl Core {
         self.open_stores_for_session_start(supervised).await?;
         self.session_step("opening the account");
         let client = self.saved_account_client(supervised, &account).await?;
+        let info = self.session_info(&account, "switch_account_user_id")?;
         let persisted = account.session;
-        let info = SessionInfo {
-            account_id: account.account_id.clone(),
-            user_id: persisted
-                .credentials
-                .user_id()
-                .parse()
-                .or_failed(self, "switch_account_user_id")?,
-            device_id: persisted.credentials.device_id(),
-            homeserver: persisted.homeserver.clone(),
-            needs_reauth: false,
-        };
 
         let generation = self.lifecycle.claim(supervised);
         self.sign_in.pending_registration.lock().take();
@@ -877,12 +857,7 @@ impl Core {
             return Ok(client);
         }
         // Bounded: a sign-in holds the lease while it waits for the queue this may run on.
-        let Ok(_building) = matrix_sdk::timeout::timeout(
-            Box::pin(session::store_lease(&account.store_id)),
-            STORE_LEASE_WAIT,
-        )
-        .await
-        else {
+        let Ok(_building) = leased_store(&account.store_id).await else {
             tracing::warn!("the account's store stayed busy, so its client was not opened");
             return Err(RpcCode::Unavailable.into());
         };
@@ -1124,12 +1099,7 @@ impl Core {
         self.invalidate_account_client(account_id);
         // A sign-in that reuses the store holds its lease from the client it builds until its
         // session starts, and that client must not lose its files.
-        let Ok(_lease) = matrix_sdk::timeout::timeout(
-            Box::pin(session::store_lease(&account.store_id)),
-            STORE_LEASE_WAIT,
-        )
-        .await
-        else {
+        let Ok(_lease) = leased_store(&account.store_id).await else {
             tracing::warn!("the account's store stayed busy, so it was not removed");
             return Err(RpcCode::Unavailable.into());
         };
@@ -1185,12 +1155,7 @@ impl Core {
         }
         self.wait_for_lent_client(account_id).await?;
         {
-            let Ok(_lease) = matrix_sdk::timeout::timeout(
-                Box::pin(session::store_lease(&account.store_id)),
-                STORE_LEASE_WAIT,
-            )
-            .await
-            else {
+            let Ok(_lease) = leased_store(&account.store_id).await else {
                 return Err(RpcCode::Unavailable.into());
             };
             match crate::store_disposal::carry_room_keys(&account.store_id, successor).await {
@@ -1791,6 +1756,12 @@ fn refresh_tag(client: &matrix_sdk::Client) -> String {
         )
 }
 
+async fn leased_store(
+    store_id: &str,
+) -> Result<session::StoreLease, matrix_sdk::timeout::ElapsedError> {
+    matrix_sdk::timeout::timeout(Box::pin(session::store_lease(store_id)), STORE_LEASE_WAIT).await
+}
+
 fn oauth_device_delete_url(
     metadata: &AuthorizationServerMetadata,
     device_id: &ruma::DeviceId,
@@ -1887,6 +1858,33 @@ async fn reset_account_cache(account: &PersistedAccount) -> Result<(), crate::Co
     Ok(())
 }
 
+/// Without a password, or when the server wants more than one, says which stages it asks for.
+fn password_auth(
+    client: &matrix_sdk::Client,
+    uiaa: &UiaaInfo,
+    password: Option<String>,
+) -> Result<AuthData, RpcError> {
+    let password_only = uiaa
+        .flows
+        .iter()
+        .any(|flow| flow.stages == [AuthType::Password]);
+    let Some(password) = password.filter(|_| password_only) else {
+        return Err(RpcCode::InteractiveAuthRequired {
+            stages: uiaa
+                .flows
+                .iter()
+                .flat_map(|flow| &flow.stages)
+                .map(|stage| stage.as_str().to_owned())
+                .collect(),
+        }
+        .into());
+    };
+    let user_id = client.user_id().ok_or(RpcCode::NotLoggedIn)?.to_owned();
+    let mut auth = Password::new(UserIdentifier::Matrix(user_id.into()), password);
+    auth.session.clone_from(&uiaa.session);
+    Ok(AuthData::Password(auth))
+}
+
 impl SignedIn {
     async fn run_started_session(&self, supervised: &Supervised<'_>) {
         self.core().session_step("starting sync");
@@ -1932,30 +1930,9 @@ impl SignedIn {
         let Some(uiaa) = error.as_uiaa_response() else {
             return Err(self.core().failed_with("delete_device", &error));
         };
-        let password_only = uiaa
-            .flows
-            .iter()
-            .any(|flow| flow.stages == [AuthType::Password]);
-        let password = match password {
-            Some(password) if password_only => password,
-            _ => {
-                return Err(RpcCode::InteractiveAuthRequired {
-                    stages: uiaa
-                        .flows
-                        .iter()
-                        .flat_map(|flow| &flow.stages)
-                        .map(|stage| stage.as_str().to_owned())
-                        .collect(),
-                }
-                .into());
-            }
-        };
-
-        let user_id = client.user_id().ok_or(RpcCode::NotLoggedIn)?.to_owned();
-        let mut auth = Password::new(UserIdentifier::Matrix(user_id.into()), password);
-        auth.session.clone_from(&uiaa.session);
+        let auth = password_auth(client, uiaa, password)?;
         client
-            .delete_devices(&devices, Some(AuthData::Password(auth)))
+            .delete_devices(&devices, Some(auth))
             .await
             .map_err(|error| match error.as_uiaa_response() {
                 Some(_) => crate::errors::coded("delete_device_auth", RpcCode::Denied, &error),
@@ -1986,30 +1963,9 @@ impl SignedIn {
         let Some(uiaa) = error.as_uiaa_response() else {
             return Err(self.core().failed_with("deactivate_account", &error));
         };
-        let password_only = uiaa
-            .flows
-            .iter()
-            .any(|flow| flow.stages == [AuthType::Password]);
-        let password = match password {
-            Some(password) if password_only => password,
-            _ => {
-                return Err(RpcCode::InteractiveAuthRequired {
-                    stages: uiaa
-                        .flows
-                        .iter()
-                        .flat_map(|flow| &flow.stages)
-                        .map(|stage| stage.as_str().to_owned())
-                        .collect(),
-                }
-                .into());
-            }
-        };
-
-        let user_id = client.user_id().ok_or(RpcCode::NotLoggedIn)?.to_owned();
-        let mut auth = Password::new(UserIdentifier::Matrix(user_id.into()), password);
-        auth.session.clone_from(&uiaa.session);
+        let auth = password_auth(client, uiaa, password)?;
         account
-            .deactivate(None, Some(AuthData::Password(auth)), false)
+            .deactivate(None, Some(auth), false)
             .await
             .map_err(|error| match error.as_uiaa_response() {
                 Some(_) => crate::errors::coded("deactivate_account_auth", RpcCode::Denied, &error),

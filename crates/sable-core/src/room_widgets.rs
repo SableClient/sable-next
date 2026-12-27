@@ -6,7 +6,7 @@ use crate::SignedIn;
 use crate::protocol::{RpcCode, RpcError};
 use crate::room_settings::EmptyContent;
 
-const WIDGET_STATE_TYPE: &str = "im.vector.modular.widgets";
+use crate::widgets::WIDGET_STATE_TYPE;
 
 /// The variables a widget host substitutes, so a bare URL learns who is
 /// looking at it the way an integration manager's widgets do.

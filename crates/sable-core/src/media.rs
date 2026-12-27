@@ -235,8 +235,7 @@ impl SignedIn {
         max_bytes: usize,
     ) -> Result<Vec<u8>, RpcError> {
         let key = source;
-        let source: MediaSource = serde_json::from_str(&key)
-            .unwrap_or_else(|_| MediaSource::Plain(OwnedMxcUri::from(key.clone())));
+        let source = parse_source(&key);
         if let MediaSource::Plain(uri) = &source
             && uri.parts().is_err()
         {
@@ -270,7 +269,7 @@ impl SignedIn {
             };
             Some(permit)
         };
-        let media = media_label(&source);
+        let media = source_uri(&source).clone();
         let origin = media_origin(&source).filter(|(server, _)| {
             client
                 .user_id()
@@ -334,19 +333,15 @@ impl SignedIn {
     }
 
     pub(crate) async fn forget_media(&self, source: String) -> Result<(), RpcError> {
-        let source: MediaSource = serde_json::from_str(&source)
-            .unwrap_or_else(|_| MediaSource::Plain(OwnedMxcUri::from(source)));
-        let uri = match source {
-            MediaSource::Plain(uri) => uri,
-            MediaSource::Encrypted(file) => file.url,
-        };
+        let source = parse_source(&source);
+        let uri = source_uri(&source);
         if uri.parts().is_err() {
             return Err(RpcCode::InvalidMedia.into());
         }
         let client = self.client();
         client
             .media()
-            .remove_media_content_for_uri(&uri)
+            .remove_media_content_for_uri(uri)
             .await
             .or_failed(self.core(), "forget_media")
     }
@@ -482,11 +477,7 @@ impl SignedIn {
             return Err(RpcCode::InvalidMedia.into());
         }
         drop(bytes);
-        let extra = request
-            .outgoing
-            .persona
-            .as_ref()
-            .map(|profile| attachment_profile(&crate::personas::without_fallback(profile)));
+        let extra = crate::personas::persona_extra(request.outgoing.persona.as_ref());
         let room = self.room(&request.room_id)?;
         let reply = self
             .outgoing_reply(
@@ -595,12 +586,6 @@ async fn download_persona_avatar(url: &str) -> Result<(String, Vec<u8>), RpcErro
     Ok((mime, bytes))
 }
 
-fn attachment_profile(
-    profile: &PerMessageProfileView,
-) -> serde_json::Map<String, serde_json::Value> {
-    profile_extra_content(profile)
-}
-
 #[derive(serde::Serialize)]
 struct AudioInfoOut {
     #[serde(rename = "org.matrix.msc4549.audio_metadata")]
@@ -643,7 +628,7 @@ fn attachment_extra_content(
     gif: bool,
     alt: Option<&str>,
 ) -> Option<serde_json::Map<String, serde_json::Value>> {
-    let mut extra = persona.map(attachment_profile).unwrap_or_default();
+    let mut extra = persona.map(profile_extra_content).unwrap_or_default();
     if let Some(audio) = audio {
         extra.extend(audio_metadata_content(audio));
     }
@@ -919,11 +904,7 @@ async fn cached_media(
 }
 
 fn media_origin(source: &MediaSource) -> Option<(OwnedServerName, String)> {
-    let uri = match source {
-        MediaSource::Plain(uri) => uri,
-        MediaSource::Encrypted(file) => &file.url,
-    };
-    let (server, media_id) = uri.parts().ok()?;
+    let (server, media_id) = source_uri(source).parts().ok()?;
     Some((server.to_owned(), media_id.to_owned()))
 }
 
@@ -992,10 +973,15 @@ fn answered_by_server(error: &matrix_sdk::Error) -> bool {
     matches!(error, matrix_sdk::Error::Http(http) if http.as_ruma_api_error().is_some())
 }
 
-fn media_label(source: &MediaSource) -> String {
+/// A plain `mxc:` URI, or the JSON of an encrypted file.
+fn parse_source(source: &str) -> MediaSource {
+    serde_json::from_str(source).unwrap_or_else(|_| MediaSource::Plain(source.into()))
+}
+
+pub(crate) const fn source_uri(source: &MediaSource) -> &OwnedMxcUri {
     match source {
-        MediaSource::Plain(uri) => uri.to_string(),
-        MediaSource::Encrypted(file) => file.url.to_string(),
+        MediaSource::Plain(uri) => uri,
+        MediaSource::Encrypted(file) => &file.url,
     }
 }
 
@@ -1026,7 +1012,7 @@ impl Core {
         height: u32,
         max_bytes: usize,
     ) -> matrix_sdk::Result<Vec<u8>> {
-        let media = media_label(&source);
+        let media = source_uri(&source).clone();
         let Some(format) = thumbnail_format(&source, width, height) else {
             return self
                 .original_media(client, key, source, false, max_bytes)
@@ -1086,10 +1072,7 @@ impl Core {
             return Ok(content);
         }
 
-        let uri = match &request.source {
-            MediaSource::Plain(uri) => uri,
-            MediaSource::Encrypted(file) => &file.url,
-        };
+        let uri = source_uri(&request.source);
         let authenticated = authenticated_media::get_content::v1::Request::PATH_BUILDER
             .is_supported(&client.supported_versions().await?);
         let (Some(token), Ok((server, media_id)), true) =
@@ -1113,7 +1096,7 @@ impl Core {
                     .is_some_and(|status| status != reqwest::StatusCode::TOO_MANY_REQUESTS) =>
             {
                 tracing::warn!(
-                    media = %media_label(&request.source),
+                    media = %source_uri(&request.source),
                     "authenticated download refused, trying the legacy endpoint: {error}"
                 );
                 let Some(url) = download_url(client, &LEGACY_DOWNLOAD, server, media_id) else {
@@ -1200,8 +1183,8 @@ mod tests {
 
     use super::{
         AttachmentConfig, AttachmentInfo, AttachmentInfoView, Mime, PerMessageProfileView,
-        SPOILER_PROPERTY, attachment_caption, attachment_extra_content, attachment_info,
-        attachment_profile, mxc_only, outgoing_mentions,
+        SPOILER_PROPERTY, attachment_caption, attachment_extra_content, attachment_info, mxc_only,
+        outgoing_mentions, profile_extra_content,
     };
 
     #[test]
@@ -1463,7 +1446,7 @@ mod tests {
     }
 
     #[test]
-    fn attachment_profile_adds_the_persona_without_a_body_fallback() {
+    fn an_attachment_profile_adds_the_persona_without_a_body_fallback() {
         let profile = PerMessageProfileView {
             id: Some("hatchy".to_owned()),
             display_name: Some("Hatchy".to_owned()),
@@ -1478,7 +1461,7 @@ mod tests {
             has_animal: None,
             animal_need: None,
         };
-        let profile = attachment_profile(&profile);
+        let profile = profile_extra_content(&profile);
 
         assert_eq!(profile["com.beeper.per_message_profile"]["id"], "hatchy");
         assert!(profile.get("body").is_none());

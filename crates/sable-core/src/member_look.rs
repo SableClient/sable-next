@@ -6,6 +6,7 @@ use serde_with::{DefaultOnError, NoneAsEmptyString, VecSkipError, serde_as};
 
 use crate::SignedIn;
 use crate::cosmetics::{COLOR_EVENT, MEMBER_COLOR_FIELD, MEMBER_EVENT, PRONOUNS_EVENT};
+use crate::lenient::object;
 use crate::protocol::{FieldEdit, MemberLookView, PronounView, RpcCode, RpcError};
 use crate::room_settings::EmptyContent;
 
@@ -27,13 +28,6 @@ fn text(value: Option<&Value>) -> Option<String> {
         .and_then(Value::as_str)
         .filter(|text| !text.is_empty())
         .map(ToOwned::to_owned)
-}
-
-fn object(value: Option<Value>) -> Map<String, Value> {
-    match value {
-        Some(Value::Object(map)) => map,
-        _ => Map::new(),
-    }
 }
 
 fn apply(fields: &mut Map<String, Value>, key: &str, edit: &FieldEdit) {

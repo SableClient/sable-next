@@ -35,7 +35,6 @@ use crate::protocol::{RpcError, CreateJoinRuleView, InviteHistoryView, ShareHist
 use crate::view::FORUM_ROOM_TYPE;
 use crate::{Core, ResultExt, power_levels, view, SignedIn};
 
-const WIDGETS_EVENT_TYPE: &str = "im.vector.modular.widgets";
 const POLICY_ROOM_TYPE: &str = "m.policy";
 const POLICY_ROOM_TYPE_UNSTABLE: &str = "support.feline.policy.lists.msc.v1";
 
@@ -148,7 +147,7 @@ impl SessionHandler for OpenParams {
                 power_levels::TAGS_EVENT.to_owned(),
                 String::new(),
             ),
-            session.room_state_events(&room_id, WIDGETS_EVENT_TYPE),
+            session.room_state_events(&room_id, crate::widgets::WIDGET_STATE_TYPE),
             session.pinned_events(&room_id),
         );
         if pinned_event_ids.as_ref().is_ok_and(|ids| !ids.is_empty()) {

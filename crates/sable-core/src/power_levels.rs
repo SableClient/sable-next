@@ -11,6 +11,7 @@ use serde_with::{DefaultOnError, serde_as};
 
 use crate::ResultExt;
 use crate::SignedIn;
+use crate::lenient::object;
 use crate::protocol::{
     CoreEvent, PowerLevelAction, PowerLevelLocation, PowerLevelTagView, PowerLevelTagsView,
     RoomPowerLevelsView, RpcCode, RpcError,
@@ -215,13 +216,6 @@ pub(crate) fn parse_tags(content: Option<&Value>) -> PowerLevelTagsView {
                 .collect()
         })
         .unwrap_or_default()
-}
-
-fn object(value: Option<Value>) -> Map<String, Value> {
-    match value {
-        Some(Value::Object(map)) => map,
-        _ => Map::new(),
-    }
 }
 
 #[derive(Deserialize, Serialize)]

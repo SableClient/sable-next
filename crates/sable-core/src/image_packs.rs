@@ -180,9 +180,9 @@ pub fn pack_view(
 
 use std::collections::{BTreeSet, HashMap};
 
+use crate::lenient::state_json;
 use crate::tasks::JoinHandleExt as _;
 use futures_util::{StreamExt, future, stream};
-use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
 use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::api::client::state::get_state_events;
 use matrix_sdk::ruma::events::{
@@ -300,12 +300,6 @@ struct RoomPackState {
 }
 
 impl RoomPackState {
-    fn note_legacy(&mut self, pack: &RoomPackEvent) {
-        if pack.event_type == ROOM_EMOTES && !pack.content.is_deleted() {
-            self.legacy.insert(pack.state_key.clone());
-        }
-    }
-
     fn apply(&mut self, pack: RoomPackEvent) {
         if pack.event_type == ROOM_IMAGE_PACK {
             self.packs.insert(pack.state_key.clone(), pack);
@@ -313,8 +307,9 @@ impl RoomPackState {
         }
         if pack.content.is_deleted() {
             self.legacy.remove(&pack.state_key);
+        } else {
+            self.legacy.insert(pack.state_key.clone());
         }
-        self.note_legacy(&pack);
         if self
             .packs
             .get(&pack.state_key)
@@ -715,13 +710,8 @@ impl SignedIn {
                 })
                 .await?
             {
-                let json = match event {
-                    RawAnySyncOrStrippedState::Sync(raw) => raw.json(),
-                    RawAnySyncOrStrippedState::Stripped(raw) => raw.json(),
-                };
-                if let Ok(pack) = serde_json::from_str::<RoomPackEvent>(json.get()) {
-                    stored.note_legacy(&pack);
-                    stored.packs.insert(pack.state_key.clone(), pack);
+                if let Ok(pack) = serde_json::from_str(state_json(event)) {
+                    stored.apply(pack);
                 }
             }
         }
@@ -730,11 +720,7 @@ impl SignedIn {
             .with_open_stores(async || room.get_state_events(StateEventType::SpaceParent).await)
             .await?
         {
-            let json = match event {
-                RawAnySyncOrStrippedState::Sync(raw) => raw.json(),
-                RawAnySyncOrStrippedState::Stripped(raw) => raw.json(),
-            };
-            if let Ok(parent) = serde_json::from_str::<SpaceParentEvent>(json.get()) {
+            if let Ok(parent) = serde_json::from_str(state_json(event)) {
                 push_canonical(&mut stored.canonical_parents, &parent);
             }
         }

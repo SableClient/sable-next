@@ -459,6 +459,15 @@ enum SubscriptionKind {
     FocusedTimeline(OwnedRoomId),
 }
 
+impl SubscriptionKind {
+    const fn room(&self) -> Option<&OwnedRoomId> {
+        match self {
+            Self::LiveTimeline(room) | Self::FocusedTimeline(room) => Some(room),
+            Self::Other => None,
+        }
+    }
+}
+
 pub(crate) fn now_ms() -> u64 {
     ruma::MilliSecondsSinceUnixEpoch::now().get().into()
 }
@@ -986,6 +995,23 @@ impl SignedIn {
             .ok_or_else(|| self.core().failed(label, "no account data type to write"))?;
         self.set_account_data(target, &content).await?;
         Ok(Some(content))
+    }
+
+    pub(crate) async fn first_account_data(
+        &self,
+        event_types: &[&str],
+        label: &str,
+    ) -> Result<Option<serde_json::Value>, RpcError> {
+        for event_type in event_types {
+            let content = self
+                .global_account_data((*event_type).into(), label)
+                .await?
+                .and_then(|raw| raw.deserialize_as::<serde_json::Value>().ok());
+            if content.is_some() {
+                return Ok(content);
+            }
+        }
+        Ok(None)
     }
 
     /// `None` when the server holds none of `event_types`.

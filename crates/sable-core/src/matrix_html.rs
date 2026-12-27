@@ -261,10 +261,26 @@ fn escape_html(value: &str) -> String {
     html_escape::encode_text(value).into_owned()
 }
 
+/// Whether nothing but a separator precedes `start`, so it is not the tail of a longer token.
+fn starts_token(text: &str, start: usize) -> bool {
+    text.get(..start)
+        .and_then(|before| before.chars().next_back())
+        .is_none_or(|character| {
+            character.is_whitespace() || matches!(character, '(' | '[' | '{' | '<' | '"' | '\'')
+        })
+}
+
+/// The end of the token holding `start`, without the punctuation that closes a sentence.
+fn token_end(text: &str, start: usize) -> usize {
+    const TRAILING: [char; 9] = ['.', ',', ';', ':', '!', '?', ')', ']', '}'];
+    let rest = text.get(start..).unwrap_or_default();
+    let token = rest.split(char::is_whitespace).next().unwrap_or_default();
+    start + token.trim_end_matches(TRAILING).len()
+}
+
 /// linkify only recognises schemes with an authority, so `matrix:u/alice:hs`
 /// has to be spotted separately.
 fn matrix_uri_spans(text: &str) -> Vec<(usize, usize)> {
-    const TRAILING: [char; 9] = ['.', ',', ';', ':', '!', '?', ')', ']', '}'];
     // ASCII-only lowercasing keeps byte offsets aligned with `text`.
     let lowercase = text.to_ascii_lowercase();
     let mut spans = Vec::new();
@@ -274,26 +290,8 @@ fn matrix_uri_spans(text: &str) -> Vec<(usize, usize)> {
         .and_then(|rest| rest.find("matrix:"))
     {
         let start = search + offset;
-        let mut end = text
-            .get(start..)
-            .and_then(|rest| rest.find(char::is_whitespace))
-            .map_or(text.len(), |length| start + length);
-        while end > start
-            && text
-                .get(start..end)
-                .is_some_and(|span| span.ends_with(TRAILING))
-        {
-            end -= 1;
-        }
-        // A non-separator before the scheme means this is the tail of a longer token.
-        let follows_text = text
-            .get(..start)
-            .and_then(|before| before.chars().next_back())
-            .is_some_and(|character| {
-                !character.is_whitespace()
-                    && !matches!(character, '(' | '[' | '{' | '<' | '"' | '\'')
-            });
-        if !follows_text
+        let end = token_end(text, start);
+        if starts_token(text, start)
             && text
                 .get(start..end)
                 .is_some_and(|uri| MatrixUri::parse(uri).is_ok())
@@ -307,7 +305,6 @@ fn matrix_uri_spans(text: &str) -> Vec<(usize, usize)> {
 
 /// linkify rejects a bracketed IPv6 host, so `https://[::1]/` has to be spotted separately.
 fn ipv6_url_spans(text: &str) -> Vec<(usize, usize)> {
-    const TRAILING: [char; 9] = ['.', ',', ';', ':', '!', '?', ')', ']', '}'];
     // ASCII-only lowercasing keeps byte offsets aligned with `text`.
     let lowercase = text.to_ascii_lowercase();
     let mut spans = Vec::new();
@@ -317,13 +314,6 @@ fn ipv6_url_spans(text: &str) -> Vec<(usize, usize)> {
             let start = search + offset;
             let host_start = start + scheme.len();
             search = host_start;
-            let follows_text = text
-                .get(..start)
-                .and_then(|before| before.chars().next_back())
-                .is_some_and(|character| {
-                    !character.is_whitespace()
-                        && !matches!(character, '(' | '[' | '{' | '<' | '"' | '\'')
-                });
             let Some(close) = text.get(host_start..).and_then(|rest| rest.find(']')) else {
                 continue;
             };
@@ -331,21 +321,11 @@ fn ipv6_url_spans(text: &str) -> Vec<(usize, usize)> {
             let valid_host = text
                 .get(host_start..host_end)
                 .is_some_and(|host| host.parse::<std::net::Ipv6Addr>().is_ok());
-            let mut end = text
-                .get(host_end + 1..)
-                .and_then(|rest| rest.find(char::is_whitespace))
-                .map_or(text.len(), |length| host_end + 1 + length);
-            while end > host_end + 1
-                && text
-                    .get(host_end + 1..end)
-                    .is_some_and(|tail| tail.ends_with(TRAILING))
-            {
-                end -= 1;
-            }
+            let end = token_end(text, host_end + 1);
             let tail_ok = text
                 .get(host_end + 1..end)
                 .is_some_and(|tail| tail.is_empty() || tail.starts_with([':', '/', '?', '#']));
-            if !follows_text && valid_host && tail_ok {
+            if starts_token(text, start) && valid_host && tail_ok {
                 spans.push((start, end));
             }
         }
@@ -354,30 +334,12 @@ fn ipv6_url_spans(text: &str) -> Vec<(usize, usize)> {
 }
 
 fn user_id_spans(text: &str) -> Vec<(usize, usize)> {
-    const TRAILING: [char; 9] = ['.', ',', ';', ':', '!', '?', ')', ']', '}'];
     let mut spans = Vec::new();
     for (start, _) in text.match_indices('@') {
-        let follows_text = text
-            .get(..start)
-            .and_then(|before| before.chars().next_back())
-            .is_some_and(|character| {
-                !character.is_whitespace()
-                    && !matches!(character, '(' | '[' | '{' | '<' | '"' | '\'')
-            });
-        if follows_text {
+        if !starts_token(text, start) {
             continue;
         }
-        let mut end = text
-            .get(start..)
-            .and_then(|rest| rest.find(char::is_whitespace))
-            .map_or(text.len(), |length| start + length);
-        while end > start
-            && text
-                .get(start..end)
-                .is_some_and(|span| span.ends_with(TRAILING))
-        {
-            end -= 1;
-        }
+        let end = token_end(text, start);
         let valid = text
             .get(start..end)
             .and_then(|candidate| <&UserId>::try_from(candidate).ok())
