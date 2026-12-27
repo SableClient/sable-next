@@ -391,11 +391,7 @@
   {/if}
 </section>
 
-<DialogFrame
-  bind:open={topicOpen}
-  variant="verification"
-  label={i18n.t('room.lobbyTopicTitle')}
->
+<DialogFrame bind:open={topicOpen} variant="verification" label={i18n.t('room.lobbyTopicTitle')}>
   <div class="dialog-body topic-dialog">
     {#if selectedTopic}
       <div class="topic-room">
@@ -535,14 +531,14 @@
   }
 
   .room-meta {
+    align-items: center;
     color: var(--surface-var-on-container);
+    display: flex;
     font-size: var(--font-size-small);
+    gap: var(--space-200);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    align-items: center;
-    display: flex;
-    gap: var(--space-200);
   }
 
   .room-topic {

@@ -1087,7 +1087,6 @@ pub struct SendGestureParams {
     #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     #[serde(default)]
     pub target: Option<OwnedUserId>,
-    #[serde(default)]
 }
 
 impl SessionHandler for SendGestureParams {

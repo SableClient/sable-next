@@ -742,7 +742,6 @@ export class Conversation {
       shortcode: null,
       thread_root: this.#threadRoot,
       subscription: this.#timeline.subscriptionId,
-      persona: $state.snapshot(this.#personaFor(this.#roomId(), '', null).persona),
     });
   }
 
@@ -752,7 +751,6 @@ export class Conversation {
         room_id: this.#roomId(),
         event_id: eventId,
         answers: [...answers],
-        persona: $state.snapshot(this.#personaFor(this.#roomId(), '', null).persona),
         thread_root: this.#threadRoot,
       })
       .catch(failed('vote'));
@@ -764,7 +762,6 @@ export class Conversation {
         room_id: this.#roomId(),
         event_id: eventId,
         thread_root: this.#threadRoot,
-        persona: $state.snapshot(this.#personaFor(this.#roomId(), '', null).persona),
       })
       .catch(failed('end poll'));
   };

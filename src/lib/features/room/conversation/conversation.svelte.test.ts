@@ -72,11 +72,8 @@ function setup(
   const sendGif = vi.fn(() => Promise.resolve());
   const sendLocation = vi.fn(() => Promise.resolve());
   const createPoll = vi.fn(() => Promise.resolve());
-  const votePoll = vi.fn(() => Promise.resolve());
-  const endPoll = vi.fn(() => Promise.resolve());
   const sendSticker = vi.fn(() => Promise.resolve());
   const schedule = vi.fn(() => Promise.resolve('delay'));
-  const sendGesture = vi.fn(() => Promise.resolve());
   const toggleReaction = vi.fn(() => Promise.resolve());
   const urlPreview = vi.fn((): Promise<UrlPreviewView | null> => Promise.resolve(null));
   const preparePreviewImages = vi.fn(() => Promise.resolve(null));
@@ -93,11 +90,8 @@ function setup(
         sendGif,
         sendLocation,
         createPoll,
-        votePoll,
-        endPoll,
         sendSticker,
         schedule,
-        sendGesture,
         react: toggleReaction,
         urlPreview,
         preparePreviewImages,
@@ -131,11 +125,8 @@ function setup(
     sendGif,
     sendLocation,
     createPoll,
-    votePoll,
-    endPoll,
     sendSticker,
     schedule,
-    sendGesture,
     toggleReaction,
     urlPreview,
     preparePreviewImages,
@@ -193,7 +184,6 @@ test('quick reactions resume live before choosing the latest message', async () 
     shortcode: null,
     thread_root: null,
     subscription: 7,
-    persona: null,
   });
   expect(fixture.sendMessage).not.toHaveBeenCalled();
 });
@@ -254,7 +244,6 @@ test.each(['message', 'image', 'sticker', 'unable_to_decrypt'] as const)(
       shortcode: null,
       thread_root: null,
       subscription: 7,
-      persona: null,
     });
   }
 );
@@ -277,7 +266,6 @@ test('quick reactions in a thread target its latest message and preserve the sou
     shortcode: null,
     thread_root: '$root',
     subscription: 7,
-    persona: null,
   });
 });
 
@@ -298,7 +286,6 @@ test('toggling an existing custom quick reaction omits its source pack', async (
     shortcode: null,
     thread_root: null,
     subscription: 7,
-    persona: null,
   });
 });
 
@@ -1313,10 +1300,6 @@ test.each([false, true])(
       : expect.objectContaining({ id: 'kris', display_name: 'Kris' });
     await h.conversation.createPoll(ROOM, 'Lunch?', ['Soup', 'Pasta'], false);
     expect(h.createPoll).toHaveBeenCalledWith(expect.objectContaining({ persona: profile }));
-    h.conversation.votePoll('$poll', ['0']);
-    expect(h.votePoll).toHaveBeenCalledWith(expect.objectContaining({ persona: profile }));
-    h.conversation.endPoll('$poll');
-    expect(h.endPoll).toHaveBeenCalledWith(expect.objectContaining({ persona: profile }));
     await h.conversation.sendLocation(ROOM, 'here', 'geo:48,2');
     expect(h.sendLocation).toHaveBeenCalledWith(expect.objectContaining({ persona: profile }));
     await h.conversation.sendSticker(ROOM, 'mxc://example.org/sticker', 'wave');
@@ -1337,8 +1320,6 @@ test.each([false, true])(
       '!help',
       expect.objectContaining({ persona: profile })
     );
-    await h.conversation.sendMessage(ROOM, '/hug');
-    expect(h.sendGesture).toHaveBeenCalledWith(expect.objectContaining({ persona: profile }));
     await h.conversation.schedule(ROOM, 'later', null, Date.now() + 60_000);
     expect(h.schedule).toHaveBeenCalledWith(expect.objectContaining({ persona: profile }));
   }

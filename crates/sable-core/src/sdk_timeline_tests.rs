@@ -5983,33 +5983,19 @@ async fn message_types_send_the_selected_profile() {
             "create_poll",
             json!({"question": "Lunch?", "answers": ["Soup", "Pasta"], "undisclosed": false, "max_selections": 1}),
         ),
-        ("vote_poll", json!({"event_id": "$poll", "answers": ["0"]})),
-        ("end_poll", json!({"event_id": "$poll"})),
         (
             "send_location",
             json!({"body": "here", "geo_uri": "geo:48,2"}),
         ),
-        ("send_gesture", json!({"gesture": "hug", "target": null})),
         (
             "send_raw_event",
             json!({"event_type": "m.room.message", "content": {"msgtype": "m.text", "body": "hello"}}),
         ),
-        ("react", json!({"event_id": "$target", "key": "👍"})),
     ] {
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().build().await;
         let room_id = room_id!("!profile:example.org");
-        let factory = EventFactory::new()
-            .room(room_id)
-            .sender(user_id!("@ana:example.org"));
-        server
-            .sync_room(
-                &client,
-                JoinedRoomBuilder::new(room_id).add_timeline_event(
-                    factory.text_msg("original").event_id(event_id!("$target")),
-                ),
-            )
-            .await;
+        server.sync_joined_room(&client, room_id).await;
         server.mock_room_state_encryption().plain().mount().await;
         Mock::given(method("PUT"))
             .and(path_regex(r"^/_matrix/client/v3/rooms/.*/send/"))
