@@ -3,6 +3,9 @@ use matrix_sdk::Client;
 use sable_model::text::visible_name;
 
 #[cfg(not(target_family = "wasm"))]
+use crate::media_kind::image_mime;
+
+#[cfg(not(target_family = "wasm"))]
 pub(super) const PUSH_AVATAR_SIZE: u32 = 96;
 #[cfg(not(target_family = "wasm"))]
 pub(super) const PUSH_IMAGE_WIDTH: u32 = 800;
@@ -244,28 +247,13 @@ async fn fetch_push_media_now(
 
 /// Only formats both platforms decode in a notification.
 #[cfg(not(target_family = "wasm"))]
-const fn image_mimetype(bytes: &[u8]) -> Option<&'static str> {
-    match bytes {
-        [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
-        [0xFF, 0xD8, 0xFF, ..] => Some("image/jpeg"),
-        [b'G', b'I', b'F', b'8', ..] => Some("image/gif"),
-        [
-            b'R',
-            b'I',
-            b'F',
-            b'F',
-            _,
-            _,
-            _,
-            _,
-            b'W',
-            b'E',
-            b'B',
-            b'P',
-            ..,
-        ] => Some("image/webp"),
-        _ => None,
-    }
+fn image_mimetype(bytes: &[u8]) -> Option<&'static str> {
+    image_mime(bytes).filter(|mime| {
+        matches!(
+            *mime,
+            "image/png" | "image/jpeg" | "image/gif" | "image/webp"
+        )
+    })
 }
 
 #[cfg(not(target_family = "wasm"))]
