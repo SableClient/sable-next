@@ -1529,7 +1529,8 @@
       "cuddle": "{{user}} kuschelt {{body}}",
       "wave": "{{user}} winkte {{body}}",
       "poke": "{{user}} hat einen Anstupser gesendet {{body}}",
-      "other": "{{user}} sendete {{body}}"
+      "other": "{{user}} sendete {{body}}",
+      "googly_eyes": "{{user}} hat Wackelaugen gesendet {{body}}"
     },
     "callInvite": "{{user}} hat zu einem Anruf eingeladen",
     "dropFiles": "Dateien in {{room}} ablegen",
@@ -1688,7 +1689,27 @@
     "hiddenMedia": "Medien anzeigen",
     "profilePresenceSharing": "Online-Status teilen",
     "profilePresenceDefault": "Keine Regeln",
-    "copyExternalLink": "Externen Link kopieren"
+    "copyExternalLink": "Externen Link kopieren",
+    "batchDeleted_one": "Nachricht wurde gelöscht",
+    "batchDeleted_other": "{{count, number}} Nachrichten wurden gelöscht",
+    "batchPartialFailure_one": "Erfolgreich {{succeeded, number}} von {{total, number}} abgeschlossen; eine scheiterte und bleibt ausgewählt.",
+    "batchPartialFailure_other": "Erfolgreich {{succeeded, number}} von {{total, number}} abgeschlossen; {{count, number}} scheiterten und bleiben ausgewählt.",
+    "profileMutualRoomsRetry": "Wiederhole gemeinsame Räume",
+    "profileKickAndDelete": "Nachrichten entfernen und löschen",
+    "profileBanAndDelete": "Nachrichten entfernen und bannen",
+    "meowlnirBanList": "Bannliste",
+    "profileUnblocked": "Blockierung für {{name}} wurde aufgehoben",
+    "profileInvited": "{{name}} wurde eingeladen",
+    "profileUnbanned": "{{name}} wurde entbannt",
+    "meowlnirBanHint": "Meowlnir fügt diese Person der Bannliste hinzu, sodass die Person von jedem geschützten Raum gebannt wird.",
+    "batchReported_one": "Nachricht wurde gemeldet",
+    "batchReported_other": "{{count, number}} Nachrichten wurden gemeldet",
+    "profilePromoteEqualTitle": "Möchtest du {{name}} deine Rolle geben?",
+    "profileRoleChanged": "{{name}} hat nun die Rolle {{role}}",
+    "viewRedacted": "Inhalt anzeigen",
+    "postGraphic": "Drastische Bilder",
+    "batchAllFailed_one": "Konnte für eine Nachricht nicht abgeschlossen werden.",
+    "batchAllFailed_other": "Konnte für {{count, number}} nicht abgeschlossen werden."
   },
   "shortcuts": {
     "paletteEmpty": "Keine Räume für diese Suche gefunden.",
@@ -2695,7 +2716,9 @@
     "developerSearchDiskBookkeeping": "Für Verwaltung verwendeter Speicher",
     "notificationDefaultGroup": "Räume",
     "keyBackupCloudCount_one": "Ein Schlüssel in der Cloud",
-    "keyBackupCloudCount_other": "{{count, number}} Schlüssel in der Cloud"
+    "keyBackupCloudCount_other": "{{count, number}} Schlüssel in der Cloud",
+    "developerPushOutcomesRead": "Ergebnisse lesen",
+    "developerPushOutcome": "Ergebnis"
   },
   "qrLogin": {
     "scanCode": "QR-Code scannen",
