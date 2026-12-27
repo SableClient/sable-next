@@ -1,8 +1,10 @@
+import QuickLRU from 'quick-lru';
+
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import type { ThreadReplyView } from '#src/generated/protocol';
 
 const MAX_CACHE_ENTRIES = 200;
-const cache = new Map<string, readonly ThreadReplyView[]>();
+const cache = new QuickLRU<string, readonly ThreadReplyView[]>({ maxSize: MAX_CACHE_ENTRIES });
 const inflight = new Map<string, Promise<readonly ThreadReplyView[]>>();
 
 function cacheKey(roomId: string, rootId: string, revision: string): string {
@@ -39,10 +41,6 @@ export function loadThreadReplies(
   const request = core.rpc.timeline
     .threadReplies({ room_id: roomId, root_event_id: rootId, limit: 50 })
     .then((replies) => {
-      if (cache.size >= MAX_CACHE_ENTRIES) {
-        const oldest = cache.keys().next().value;
-        if (oldest !== undefined) cache.delete(oldest);
-      }
       cache.set(key, replies);
       return replies;
     })
