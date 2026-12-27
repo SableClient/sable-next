@@ -48,7 +48,7 @@ ruma = { version = "0.18", git = "https://github.com/ruma/ruma", rev = "6a7c9050
   "unstable-msc4532",
   "unstable-msc4560",
 ] }
-sable-link-preview = { version = "0.1.0", git = "https://git.sable.moe/SableClient/link-preview.git", rev = "28f1ba72b1e3e3ec8a3238e98cdbe823e33109aa" }
+sable-link-preview = { version = "0.1.0", git = "https://git.sable.moe/SableClient/link-preview.git", rev = "f0c5ee7f8eef7607f1368d92f259212b2c951d3c" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 serde_with = "3"

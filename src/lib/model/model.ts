@@ -17,6 +17,7 @@ import type {
   EventPreview,
   EmoteRecents,
   EmoteRecentsInput,
+  EmbedLinkView,
   HierarchyRoomView,
   HierarchySection,
   JoinAddress,
@@ -251,6 +252,10 @@ export function parseSlash(
 
 export function pronounSets(text: string): PronounView[] {
   return JSON.parse(wasm.pronounSets(text)) as PronounView[];
+}
+
+export function embedLink(url: string): EmbedLinkView | null {
+  return JSON.parse(wasm.embedLink(url)) as EmbedLinkView | null;
 }
 
 const MFM_SPAN_LIMIT = 2048;

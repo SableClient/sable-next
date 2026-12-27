@@ -24,6 +24,7 @@ png = "0.18.1"
 comrak = { workspace = true }
 regex-lite = { workspace = true }
 ruma-html = { workspace = true }
+sable-link-preview = { workspace = true }
 ruma-common = { workspace = true, features = ["client", "server"] }
 serde = { workspace = true }
 serde_json = { workspace = true }

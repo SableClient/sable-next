@@ -43,38 +43,44 @@ pub(crate) fn service_client() -> Result<reqwest::Client, RpcError> {
     })
 }
 
-pub(crate) async fn soliditas_preview(
-    base: &str,
-    target: &str,
-) -> Result<Option<serde_json::Value>, RpcError> {
-    let mut endpoint = url::Url::parse(&format!(
-        "{}/_soliditas/preview_url",
-        base.trim_end_matches('/')
-    ))
-    .map_err(|error| {
+pub(crate) fn service_url(base: &str, path: &str) -> Result<url::Url, RpcError> {
+    url::Url::parse(&format!("{}/_soliditas/{path}", base.trim_end_matches('/'))).map_err(|error| {
         crate::errors::coded(
             "link_preview_url",
             crate::protocol::RpcCode::Unavailable,
             &error,
         )
-    })?;
-    endpoint.query_pairs_mut().append_pair("url", target);
+    })
+}
 
+pub(crate) async fn soliditas_preview(
+    base: &str,
+    target: &str,
+) -> Result<Option<serde_json::Value>, RpcError> {
+    let mut endpoint = service_url(base, "preview_url")?;
+    endpoint.query_pairs_mut().append_pair("url", target);
+    service_json(endpoint).await
+}
+
+/// `None` when the service has nothing for this, an error when asking again may help.
+pub(crate) async fn service_json<T: serde::de::DeserializeOwned>(
+    endpoint: url::Url,
+) -> Result<Option<T>, RpcError> {
     let response = service_client()?
         .get(endpoint)
         .send()
         .await
         .map_err(|error| {
-            tracing::warn!("soliditas preview failed: {}", error.without_url());
+            tracing::warn!("soliditas failed: {}", error.without_url());
             crate::protocol::RpcCode::Unavailable
         })?;
 
     let status = response.status();
-    if status.is_client_error() {
+    if status.is_client_error() && status != reqwest::StatusCode::TOO_MANY_REQUESTS {
         return Ok(None);
     }
     if !status.is_success() {
-        tracing::warn!("soliditas preview answered {status}");
+        tracing::warn!("soliditas answered {status}");
         return Err(crate::protocol::RpcCode::Unavailable.into());
     }
     let body = response.bytes().await.map_err(|error| {

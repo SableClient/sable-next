@@ -25,9 +25,10 @@ use crate::outgoing::reaction_shortcode;
 use crate::outgoing::sticker_info;
 use crate::outgoing::{gif_content, location_content, message_content};
 use crate::protocol::{
-    AttachmentInfoView, GestureView, ImageSourcePackReferenceView,
-    ImageSourcePackView, MessageKind, PackImageInfoView, PerMessageProfileView, ReactionGroup,
-    ReactionShortcodeView, RpcCode, RpcError, ScheduledMessageView, SubscriptionId, UrlPreviewView,
+    AttachmentInfoView, DearrowOptionsView, GestureView, ImageSourcePackReferenceView,
+    ImageSourcePackView, LinkEmbedView, MessageKind, PackImageInfoView, PerMessageProfileView,
+    ReactionGroup, ReactionShortcodeView, RpcCode, RpcError, ScheduledMessageView, SubscriptionId,
+    UrlPreviewView,
 };
 use crate::{ResultExt, view, SignedIn};
 use crate::tasks::JoinHandleExt as _;
@@ -60,6 +61,7 @@ domain! {
     end_poll,
     send_gesture,
     url_preview,
+    link_embed,
     prepare_preview_images,
     event_reactions,
     reaction_shortcodes,
@@ -1147,6 +1149,25 @@ pub struct UrlPreviewParams {
     pub service: Option<String>,
     #[serde(default)]
     pub tunnel: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+pub struct LinkEmbedParams {
+    pub url: String,
+    pub service: String,
+    pub tunnel: bool,
+    pub dearrow: Option<DearrowOptionsView>,
+}
+
+impl SessionHandler for LinkEmbedParams {
+    type Ok = Option<LinkEmbedView>;
+
+    async fn run(self, session: &SignedIn) -> Result<Option<LinkEmbedView>, RpcError> {
+        session
+            .link_embed(&self.service, &self.url, self.tunnel, self.dearrow)
+            .await
+    }
 }
 
 impl SessionHandler for UrlPreviewParams {

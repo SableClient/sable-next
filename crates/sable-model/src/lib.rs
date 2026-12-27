@@ -14,6 +14,7 @@ pub mod bot_commands;
 pub mod calendar;
 mod civil;
 pub mod color;
+pub mod embed_link;
 pub mod emote_picker;
 pub mod event_preview;
 pub mod field;

@@ -1846,6 +1846,41 @@ pub struct UrlPreviewView {
     pub post: Option<PostView>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type))]
+pub struct LinkEmbedView {
+    pub url: String,
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub thumbnail: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type))]
+pub struct DearrowOptionsView {
+    /// What to show for a video without a thumbnail on `DeArrow`.
+    pub fallback: DearrowFallbackView,
+    pub frame: YoutubeFrameView,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum DearrowFallbackView {
+    Original,
+    YoutubeAutogen,
+    Random,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum YoutubeFrameView {
+    Start,
+    Middle,
+    End,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "typegen", derive(specta::Type))]
 pub struct PostView {

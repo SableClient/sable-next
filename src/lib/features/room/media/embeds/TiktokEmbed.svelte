@@ -1,47 +1,40 @@
 <script lang="ts">
   import PlayIcon from 'phosphor-svelte/lib/PlayIcon';
 
-  import type { UrlPreviewView } from '#src/generated/protocol';
+  import { useCoreClient } from '#lib/core/context.js';
+  import { embedLink } from '#lib/model/model.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
 
   import { i18n } from '#lib/i18n.js';
 
   import LinkPreviewCard from '../LinkPreviewCard.svelte';
 
-  import {
-    isTiktokShortLink,
-    parseTiktokLink,
-    resolveTiktokShortLink,
-    tiktokPlayerUrl,
-    type TiktokPost,
-  } from './tiktok';
+  import { loadLinkEmbed } from './link-embed';
+  import { tiktokPlayerUrl } from './players';
+  import type { EmbedProps } from './providers';
 
-  interface Props {
-    url: string;
-    encrypted: boolean | null;
-    bundled?: UrlPreviewView | null;
-  }
-
-  let { url, encrypted, bundled = null }: Props = $props();
-  let direct = $derived(parseTiktokLink(url));
-  let short = $derived(direct === null && isTiktokShortLink(url));
-  let resolved = $state<TiktokPost | null | undefined>(undefined);
-  let post = $derived(direct ?? resolved ?? null);
+  let { url, encrypted, bundled = null, tunnel }: EmbedProps = $props();
+  const core = useCoreClient();
+  let short = $derived(embedLink(url)?.provider === 'tiktok_short');
+  let resolved = $state<string | null | undefined>(undefined);
+  let post = $derived.by(() => {
+    const target = short ? resolved : url;
+    const link = target ? embedLink(target) : null;
+    return link?.provider === 'tiktok' ? link : null;
+  });
   let playing = $derived.by(() => {
     void url;
     return false;
   });
-  let title = $derived(post?.author ?? 'TikTok');
+  let title = $derived(post?.handle ?? 'TikTok');
 
   $effect(() => {
-    const target = url;
-    const shortLink = short;
     resolved = undefined;
-    if (!shortLink) return;
+    if (!short) return;
 
     let cancelled = false;
-    void resolveTiktokShortLink(target).then((result) => {
-      if (!cancelled) resolved = result;
+    void loadLinkEmbed(core.rpc.messages, url, tunnel).then((embed) => {
+      if (!cancelled) resolved = embed?.url ?? null;
     });
     return () => {
       cancelled = true;
@@ -58,7 +51,7 @@
     <div class="tiktok-player">
       {#if playing}
         <iframe
-          src={tiktokPlayerUrl(post)}
+          src={tiktokPlayerUrl(post.id)}
           {title}
           allow="autoplay; fullscreen"
           referrerpolicy="strict-origin-when-cross-origin"
