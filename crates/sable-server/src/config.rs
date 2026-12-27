@@ -67,12 +67,17 @@ fn validate_public_url(
     if !matches!(url.scheme(), "http" | "https") || url.host().is_none() || url.path() != "/" {
         return Err("SABLE_SERVER_PUBLIC_URL must be an http(s) origin".into());
     }
-    if url.scheme() == "http" && !is_loopback_url(&url) {
+    if !is_secure_url(&url) {
         return Err(
             "SABLE_SERVER_PUBLIC_URL must use HTTPS unless it is a loopback address".into(),
         );
     }
     Ok(url.origin().ascii_serialization())
+}
+
+/// Plain HTTP is only for development on the same machine.
+pub(crate) fn is_secure_url(url: &Url) -> bool {
+    url.scheme() == "https" || (url.scheme() == "http" && is_loopback_url(url))
 }
 
 pub(crate) fn is_loopback_url(url: &Url) -> bool {
