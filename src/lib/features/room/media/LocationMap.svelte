@@ -96,13 +96,6 @@
         map.setView(center, map.getZoom(), { animate: false });
         resizing = false;
       });
-      let ring: L.Circle | null = null;
-      let dot: L.CircleMarker | null = null;
-      $effect(() => {
-        ring?.remove();
-        dot?.remove();
-        ring = dot = null;
-      });
     } else {
       let marker: L.Marker | null = null;
       $effect(() => {

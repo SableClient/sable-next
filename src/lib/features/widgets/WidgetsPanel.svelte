@@ -1,7 +1,6 @@
 <script lang="ts">
   import { clamp } from '#lib/clamp.js';
   import { panelIn, panelOut, usePanelStage } from '#lib/ui/motion.js';
-  import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
   import XIcon from 'phosphor-svelte/lib/XIcon';
 
   import { i18n } from '#lib/i18n.js';
@@ -63,12 +62,6 @@
   let vars = $derived<WidgetTemplateVars>({ roomId, userId, displayName, avatarUrl });
 </script>
 
-{#snippet widgetBack()}
-  <PanelHeaderButton label={i18n.t('widgets.back')} onclick={() => (activeId = null)}>
-    <ArrowLeftIcon class="mirror-rtl" />
-  </PanelHeaderButton>
-{/snippet}
-
 <aside
   in:panelIn|global={{ modal, stage }}
   out:panelOut|global={{ modal, stage }}
@@ -100,11 +93,7 @@
       }}
     />
   {:else}
-    <PanelHeader
-      class="widgets-header"
-      title={i18n.t('widgets.title')}
-      prefix={activeWidget ? widgetBack : undefined}
-    >
+    <PanelHeader class="widgets-header" title={i18n.t('widgets.title')}>
       {#snippet suffix()}
         <PanelHeaderButton label={i18n.t('widgets.close')} onclick={onClose}>
           <XIcon />

@@ -21,7 +21,6 @@
   import FormattedBody from './messages/FormattedBody.svelte';
   import BottomSheet from '#lib/ui/primitives/BottomSheet.svelte';
   import Tabs from '#lib/ui/Tabs.svelte';
-  import type { RoomPanels } from './room-panels.svelte';
   import type { RoomMemberLoader } from '#lib/rooms/room-members.svelte.ts';
   import { useCoreClient } from '#lib/core/context.ts';
   import type { RoomSession } from './room-session.svelte';
@@ -41,7 +40,6 @@
   import WidgetView from '../widgets/WidgetView.svelte';
 
   interface Props {
-    panels: RoomPanels;
     open: boolean;
     room: RoomListItemView;
     roomSession: RoomSession;

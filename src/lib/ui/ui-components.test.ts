@@ -33,7 +33,7 @@ test('action cards use buttons for in-app actions', async () => {
 });
 
 test('inactive action cards are disabled semantically', () => {
-  render(ActionCard, { icon: ChatCircleDotsIcon, title: 'Join a room', disabled: true });
+  render(ActionCard, { icon: ChatCircleDotsIcon, title: 'Join a room' });
 
   expect(screen.getByRole('button', { name: 'Join a room' })).toBeDisabled();
 });

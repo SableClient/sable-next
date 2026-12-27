@@ -914,16 +914,10 @@
   }
 
   function shorthandHinting(): void {
+    if (!preferences.personaProxying || !preferences.personaPicker) return;
     const doc = editor.doc();
     const message = doc ? (richSend ? serializeComposer(doc) : serializePlain(doc)) : null;
-    if (preferences.personaProxying && preferences.personaPicker) {
-      if (message?.body) {
-        const proxy = resolveProxy(personas.personas, message.body);
-        shorthandHint = proxy ?? null;
-      } else {
-        shorthandHint = null;
-      }
-    }
+    shorthandHint = message?.body ? (resolveProxy(personas.personas, message.body) ?? null) : null;
   }
 
   function failureText(cause: unknown, failure = sendFailure(cause)): string {

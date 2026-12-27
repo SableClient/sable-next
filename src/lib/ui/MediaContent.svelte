@@ -182,11 +182,6 @@
     };
   });
 
-  $effect(() => {
-    void source;
-    return () => {};
-  });
-
   function retry(): void {
     if (retryWait > 0) return;
     retryCount += 1;

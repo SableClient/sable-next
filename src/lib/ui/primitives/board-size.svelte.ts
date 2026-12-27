@@ -28,15 +28,3 @@ export function writeBoardSize(size: BoardSize): void {
   state.size = size;
   writeJson(storageKey, size, '[sable board] size not persisted');
 }
-
-export function trackBoardSize(element: HTMLElement): () => void {
-  const observer = new MutationObserver(() => {
-    const width = Number.parseFloat(element.style.width);
-    const height = Number.parseFloat(element.style.height);
-    if (Number.isFinite(width) && Number.isFinite(height)) writeBoardSize({ width, height });
-  });
-  observer.observe(element, { attributeFilter: ['style'] });
-  return () => {
-    observer.disconnect();
-  };
-}

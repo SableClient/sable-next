@@ -95,19 +95,10 @@
   }
 
   function freshRecord(encryption: EncryptionStatusView): SetupRecord {
-    const marker = readText(profileOnboardingMarker(userId));
-    let homeserver = '';
-    try {
-      const parsed = JSON.parse(marker ?? 'null') as { homeserver?: unknown } | null;
-      if (typeof parsed?.homeserver === 'string') homeserver = parsed.homeserver;
-    } catch (error) {
-      console.debug('[sable setup] onboarding marker unreadable', error);
-    }
-    const registering = marker !== null;
+    const registering = readText(profileOnboardingMarker(userId)) !== null;
     return {
       full: setupNeeded(stateFor({ registering }, encryption)),
       registering,
-      homeserver,
       steps: [],
       finished: [],
     };

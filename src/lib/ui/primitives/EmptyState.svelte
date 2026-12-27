@@ -7,7 +7,6 @@
     icon?: Component;
     title: string;
     description?: string;
-    titleId?: string;
     class?: ClassValue;
     actions?: Snippet;
     compact?: boolean;
@@ -19,18 +18,17 @@
     icon: Icon,
     title,
     description,
-    titleId = uid,
     class: className = '',
     actions,
     compact,
   }: Props = $props();
 </script>
 
-<section class={['empty-state', className, { compact }]} aria-labelledby={titleId}>
+<section class={['empty-state', className, { compact }]} aria-labelledby={uid}>
   <div class="empty-state-content">
     {#if eyebrow}<p class="empty-state-eyebrow">{eyebrow}</p>{/if}
     {#if Icon}<Icon />{/if}
-    <h1 id={titleId}>{title}</h1>
+    <h1 id={uid}>{title}</h1>
     {#if description}<p class="empty-state-description">{description}</p>{/if}
     {#if actions}<div class="empty-state-actions">{@render actions()}</div>{/if}
   </div>

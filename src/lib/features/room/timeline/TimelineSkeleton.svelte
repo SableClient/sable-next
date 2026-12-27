@@ -9,10 +9,9 @@
 
   interface Props {
     layout?: TimelineLayout;
-    targetHeight?: number;
   }
 
-  let { layout = 'modern', targetHeight = 0 }: Props = $props();
+  let { layout = 'modern' }: Props = $props();
 
   const APPROXIMATE_ROW_HEIGHT = 52;
   let seed = $state(0x6d2b79f5);
@@ -42,7 +41,7 @@
     return 170 + Math.round(((value - 0.9) / 0.1) * 180);
   }
 
-  let availableHeight = $derived(Math.max(targetHeight, innerHeight.current ?? 0));
+  let availableHeight = $derived(innerHeight.current ?? 0);
   let rows = $derived(
     (() => {
       const count = Math.max(6, Math.ceil(availableHeight / APPROXIMATE_ROW_HEIGHT) + 1);

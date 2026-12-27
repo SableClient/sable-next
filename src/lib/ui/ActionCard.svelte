@@ -8,22 +8,13 @@
     title: string;
     description?: string;
     href?: string;
-    disabled?: boolean;
     onclick?: HTMLButtonAttributes['onclick'];
     class?: ClassValue;
   }
 
-  let {
-    icon: Icon,
-    title,
-    description,
-    href,
-    disabled = false,
-    onclick,
-    class: className = '',
-  }: Props = $props();
+  let { icon: Icon, title, description, href, onclick, class: className = '' }: Props = $props();
 
-  let inactive = $derived(disabled || (!href && !onclick));
+  let inactive = $derived(!href && !onclick);
 </script>
 
 {#if href}
