@@ -2,13 +2,12 @@
   import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
 
-  import type { ProfileView } from '#src/generated/protocol';
-
   import { openDirectMessage } from '#lib/core/api/rooms.js';
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n } from '#lib/i18n.js';
   import { existingChatPath, roomSectionPath } from '#lib/rooms/permalink.js';
   import { hasDirectRoom, useRoomList } from '#lib/rooms/room-list.svelte.js';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import Avatar from '#lib/ui/primitives/Avatar.svelte';
   import Button from '#lib/ui/primitives/Button.svelte';
   import ConfirmDialog from '#lib/ui/primitives/ConfirmDialog.svelte';
@@ -24,39 +23,18 @@
   const core = useCoreClient();
   const roomList = useRoomList();
 
-  let profile = $state.raw<ProfileView | null>(null);
-  let loaded = $state(false);
+  // A profile is optional decoration; the id is enough to open a chat.
+  const profile = new Loader(() => core.userProfile(userId), {
+    resetOn: () => userId,
+    onError: (error) => console.debug('[sable profile] profile unavailable', error),
+  });
   let opening = $state(false);
   let failed = $state(false);
   let confirming = $state(false);
   let prompted: string | null = null;
 
-  let name = $derived(profile?.display_name ?? userId);
-  let avatar_url = $derived(profile?.avatar_url ?? null);
-
-  $effect(() => {
-    const wanted = userId;
-    let active = true;
-    profile = null;
-    loaded = false;
-
-    core
-      .userProfile(wanted)
-      .then((result) => {
-        if (active) profile = result;
-      })
-      .catch((error: unknown) => {
-        // A profile is optional decoration; the id is enough to open a chat.
-        console.debug('[sable profile] profile unavailable', error);
-      })
-      .finally(() => {
-        if (active) loaded = true;
-      });
-
-    return () => {
-      active = false;
-    };
-  });
+  let name = $derived(profile.data?.display_name ?? userId);
+  let avatar_url = $derived(profile.data?.avatar_url ?? null);
 
   $effect(() => {
     // Read only the request here: profile loading and room updates must not repeat it.
@@ -98,7 +76,7 @@
 </script>
 
 <section class="user-link" aria-labelledby="user-link-title">
-  {#if !loaded}
+  {#if profile.loading}
     <div role="status"><Spinner /></div>
   {:else}
     <Avatar id={userId} src={avatar_url} openable={true} {name} size="large" autoplay />

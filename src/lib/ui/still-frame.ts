@@ -1,5 +1,6 @@
 import { windowActivity } from '#lib/platform/window-activity.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
+import { canvasBlob } from '#lib/ui/canvas-blob.js';
 
 const STILL_MAX_SIDE = 800;
 const STILL_CACHE_SIZE = 256;
@@ -25,9 +26,7 @@ async function encodeStill(image: HTMLImageElement): Promise<string | null> {
     const context = canvas.getContext('2d');
     if (!context) return null;
     context.drawImage(image, 0, 0, width, height);
-    const blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(resolve, 'image/webp');
-    });
+    const blob = await canvasBlob(canvas, 'image/webp');
     return blob ? URL.createObjectURL(blob) : null;
   } catch {
     return null;

@@ -1,12 +1,12 @@
 <script lang="ts">
   import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
-  import pdfWorkerSrc from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 
   import { untrack } from 'svelte';
   import { on } from 'svelte/events';
   import { devicePixelRatio } from 'svelte/reactivity/window';
 
   import { i18n } from '#lib/i18n.js';
+  import { openPdf } from '#lib/ui/open-pdf.js';
   import Button from '#lib/ui/primitives/Button.svelte';
   import Spinner from '#lib/ui/primitives/Spinner.svelte';
   import WarningIcon from 'phosphor-svelte/lib/WarningIcon';
@@ -44,14 +44,9 @@
     doc = null;
     numPages = 0;
 
-    const pdfjsLibPromise = import('pdfjs-dist/legacy/build/pdf.mjs');
-    const loadingTask = pdfjsLibPromise.then((pdfjsLib) => {
-      pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerSrc;
-      return pdfjsLib.getDocument({ url: src });
-    });
+    const pdf = openPdf(untrack(() => src));
 
-    void loadingTask
-      .then((task) => task.promise)
+    void pdf.document
       .then((loaded) => {
         if (!active) return;
         doc = loaded;
@@ -68,7 +63,7 @@
 
     return () => {
       active = false;
-      void loadingTask.then((task) => task.destroy());
+      pdf.destroy();
     };
   });
 
