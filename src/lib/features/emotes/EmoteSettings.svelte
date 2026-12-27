@@ -8,6 +8,7 @@
   import { invalidatePacks } from '#lib/emoji/load-packs.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
   import { i18n } from '#lib/i18n.js';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import { confirmSaved } from '#lib/ui/download.js';
   import MediaImage from '#lib/ui/MediaImage.svelte';
   import Alert from '#lib/ui/primitives/Alert.svelte';
@@ -34,13 +35,15 @@
   const roomList = useRoomList();
   const category = findCategory(SETTINGS_EMOTES_SECTION);
 
-  let packs = $state.raw<ImagePackView[]>([]);
-  let chosen = $state.raw<PackAddress[]>([]);
-  let loading = $state(true);
+  const loader = new Loader(
+    () => Promise.all([core.rpc.packs.listAll(), core.rpc.packs.subscriptions()]),
+    { onError: (error) => console.warn('[sable emotes] the pack list could not be read', error) }
+  );
+  let packs = $derived(loader.data?.[0] ?? []);
+  let chosen = $derived(loader.data?.[1] ?? []);
   let busy = $state(false);
   let failed = $state(false);
   let viewing = $state<string | null>(null);
-  let alive = true;
   let root = $state<HTMLElement | null>(null);
   let listScroll = 0;
 
@@ -96,40 +99,13 @@
       .filter(([, , shown]) => shown.length > 0)
   );
 
-  $effect(() => {
-    void load().finally(() => {
-      if (alive) loading = false;
-    });
-
-    return () => {
-      alive = false;
-    };
-  });
-
-  async function load(): Promise<void> {
-    try {
-      const [loaded, subscribed] = await Promise.all([
-        core.rpc.packs.listAll(),
-        core.rpc.packs.subscriptions(),
-      ]);
-      if (!alive) return;
-      packs = loaded;
-      chosen = subscribed;
-    } catch (error) {
-      console.warn('[sable emotes] the pack list could not be read', error);
-      if (alive) failed = true;
-    }
-  }
-
-  async function toggle(pack: ImagePackView, wanted: boolean): Promise<void> {
-    const target = [address(pack)];
-
+  async function subscribe(addresses: PackAddress[], wanted: boolean): Promise<void> {
     busy = true;
     failed = false;
     try {
-      chosen = wanted
-        ? await core.rpc.packs.setSubscriptions({ added: target, removed: [] })
-        : await core.rpc.packs.setSubscriptions({ added: [], removed: target });
+      chosen = await core.rpc.packs.setSubscriptions(
+        wanted ? { added: addresses, removed: [] } : { added: [], removed: addresses }
+      );
       invalidatePacks(core.rpc);
     } catch (error) {
       console.warn('[sable emotes] the pack selection could not be saved', error);
@@ -155,26 +131,6 @@
       busy = false;
     }
   }
-
-  async function toggleRoom(roomId: string, roomsPacks: ImagePackView[]): Promise<void> {
-    const all = roomsPacks.every(isChosen);
-    const addresses = roomsPacks.map(address);
-
-    busy = true;
-    failed = false;
-    try {
-      chosen = all
-        ? await core.rpc.packs.setSubscriptions({ added: [], removed: addresses })
-        : await core.rpc.packs.setSubscriptions({ added: addresses, removed: [] });
-      invalidatePacks(core.rpc);
-    } catch (error) {
-      console.warn('[sable emotes] the pack selection could not be saved', error);
-      failed = true;
-    } finally {
-      busy = false;
-    }
-    void roomId;
-  }
 </script>
 
 <AppPageShell
@@ -184,7 +140,7 @@
   class="emote-settings-page"
 >
   <div class="emote-settings" bind:this={root}>
-    {#if failed}
+    {#if failed || loader.failed}
       <Alert variant="critical" role="alert">{i18n.t('emotes.saveFailed')}</Alert>
     {/if}
 
@@ -212,7 +168,7 @@
         title={i18n.t('emotes.roomPacksTitle')}
         description={i18n.t('emotes.roomPacksHint')}
       >
-        {#if loading}
+        {#if loader.loading}
           <p class="status settings-form" role="status"><Spinner small /></p>
         {:else if byRoom.length === 0}
           <p class="status settings-form">{i18n.t('emotes.noRoomPacks')}</p>
@@ -241,7 +197,7 @@
                     size="small"
                     disabled={busy}
                     onclick={() => {
-                      void toggleRoom(roomId, roomsPacks);
+                      void subscribe(roomsPacks.map(address), !roomsPacks.every(isChosen));
                     }}
                   >
                     {roomsPacks.every(isChosen)
@@ -278,7 +234,7 @@
                       checked={isChosen(pack)}
                       disabled={busy}
                       onCheckedChange={(checked) => {
-                        void toggle(pack, checked);
+                        void subscribe([address(pack)], checked);
                       }}
                     />
                   </SettingsRow>

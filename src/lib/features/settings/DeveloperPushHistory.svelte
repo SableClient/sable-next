@@ -1,10 +1,10 @@
 <script lang="ts">
-  import type { PushHistoryEntry } from '#lib/notifications/push-history.js';
   import {
     forgetPushHistory,
     loadPushHistory,
   } from '#lib/features/notifications/push-history-source.js';
   import { i18n } from '#lib/i18n.js';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import Alert from '#lib/ui/primitives/Alert.svelte';
   import Button from '#lib/ui/primitives/Button.svelte';
   import CopyValue from '#lib/ui/primitives/CopyValue.svelte';
@@ -23,36 +23,30 @@
     hourCycle: 'h23',
   });
 
-  let entries = $state.raw<PushHistoryEntry[] | null>(null);
+  const history = new Loader(loadPushHistory);
+  let entries = $derived(history.data);
   let filter = $state(ALL);
-  let failed = $state(false);
+  let clearFailed = $state(false);
+  let failed = $derived(history.failed || clearFailed);
 
   let outcomes = $derived([...new Set((entries ?? []).map((entry) => entry.outcome))].sort());
   let shown = $derived(
     (entries ?? []).filter((entry) => filter === ALL || entry.outcome === filter)
   );
 
-  async function load(): Promise<void> {
-    failed = false;
-    try {
-      entries = await loadPushHistory();
-    } catch {
-      failed = true;
-    }
+  function refresh(): void {
+    clearFailed = false;
+    void history.load();
   }
 
-  $effect(() => {
-    void load();
-  });
-
   async function clear(): Promise<void> {
-    failed = false;
+    clearFailed = false;
     try {
       await forgetPushHistory();
-      entries = [];
+      history.set([]);
       filter = ALL;
     } catch {
-      failed = true;
+      clearFailed = true;
     }
   }
 </script>
@@ -64,7 +58,7 @@
     description={i18n.t('settings.developerPushHistoryDescription')}
   >
     <div class="actions">
-      <Button variant="secondary" size="small" onclick={() => void load()}>
+      <Button variant="secondary" size="small" onclick={refresh}>
         {i18n.t('common.refresh')}
       </Button>
       {#if entries && entries.length > 0}

@@ -1,13 +1,12 @@
 <script lang="ts">
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n } from '#lib/i18n.js';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import CallModeDebug from '#lib/features/call/CallModeDebug.svelte';
   import { callDebug } from '#lib/features/call/call-debug.svelte.js';
   import SettingsRow from '#lib/ui/primitives/SettingsRow.svelte';
   import StatusBadge from '#lib/ui/primitives/StatusBadge.svelte';
   import '#lib/ui/primitives/settings-row.css';
-
-  import type { CallCompatibilityView } from '#src/generated/protocol';
 
   const core = useCoreClient();
 
@@ -17,23 +16,8 @@
     none: 'settings.callCompatMissing',
   } as const;
 
-  let compatibility = $state.raw<CallCompatibilityView | null>(null);
-  let failed = $state(false);
-
-  $effect(() => {
-    let stale = false;
-    core.rpc.calls
-      .compatibility()
-      .then((view) => {
-        if (!stale) compatibility = view;
-      })
-      .catch(() => {
-        if (!stale) failed = true;
-      });
-    return () => {
-      stale = true;
-    };
-  });
+  const loader = new Loader(() => core.rpc.calls.compatibility());
+  let compatibility = $derived(loader.data);
 
   const rows = $derived<{ id: string; label: string; value: boolean }[]>(
     compatibility
@@ -70,7 +54,7 @@
       />
     </SettingsRow>
   {/if}
-  {#if failed}
+  {#if loader.failed}
     <SettingsRow id="call-compat-failed" title={i18n.t('settings.callCompatFailed')} />
   {/if}
 </ul>

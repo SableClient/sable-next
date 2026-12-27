@@ -11,9 +11,8 @@
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import { blurhashDataUrl } from '#lib/ui/blurhash.js';
   import { downloadUrl } from '#lib/ui/download.js';
-  import { cachedMediaUrl, holdMediaUrl, loadMediaUrl, retryMediaUrl } from '#lib/ui/media-url.js';
+  import { MediaLoad } from '#lib/ui/media-load.svelte.js';
   import { mediaProgress } from '#lib/ui/media-progress.svelte.js';
-  import { mediaRetryDelay } from '#lib/ui/media-retry.js';
   import Button from '#lib/ui/primitives/Button.svelte';
   import LinkButton from '#lib/ui/primitives/LinkButton.svelte';
   import MediaImage from '#lib/ui/MediaImage.svelte';
@@ -59,14 +58,6 @@
     class: className = '',
   }: Props = $props();
   const core = useCoreClient();
-  let url = $state<string | null>(null);
-  let failed = $state(false);
-  let retryCount = $state(0);
-  let retryAt = $state(0);
-  let clock = $state(Date.now());
-  let loadGeneration = $state(0);
-  let retryNextLoad = false;
-  let backoffSource: string | null = null;
   /* An unsized video lays out at the UA's 150px, then jumps to its intrinsic
      size once metadata arrives, shoving the rows below it down. */
   let mediaLabel = $derived(filename || i18n.t('timeline.videoAttachment'));
@@ -77,12 +68,19 @@
   let playable = $derived(source ?? resolved);
   let video = $derived(videoPlayback(playback, preferences.autoplayGifs));
   let started = $derived(playable !== null && (startedSource === playable || video.autoplay));
-  let awaitingPlay = $derived(!started && (url === null || !video.controls));
   let posterFailed = $state<string | null>(null);
   let videoElement = $state<HTMLVideoElement>();
   let inView = $state(true);
   let suspended = $derived(animationsPaused() || !inView);
   let heldBySuspension = false;
+  const load = new MediaLoad(
+    core,
+    () => playable,
+    () => mime,
+    () => started
+  );
+  let { url, failed, retryWait, retryLabel } = $derived(load);
+  let awaitingPlay = $derived(!started && (url === null || !video.controls));
 
   function suspend(element: HTMLVideoElement): void {
     if (element.paused) return;
@@ -159,73 +157,7 @@
       return undefined;
     }
   });
-  let retryWait = $derived(Math.max(0, retryAt - clock));
   const loading = mediaProgress(core, () => (!url && !failed ? playable : null));
-  let retryLabel = $derived(
-    retryWait === 0
-      ? i18n.t('common.retry')
-      : i18n.t('timeline.retryMediaIn', { count: Math.ceil(retryWait / 1000) })
-  );
-
-  $effect(() => {
-    if (!failed || retryWait === 0) return;
-    const timeout = setTimeout(
-      () => {
-        clock = Date.now();
-      },
-      Math.min(retryWait, 1000)
-    );
-    return () => {
-      clearTimeout(timeout);
-    };
-  });
-
-  $effect(() => {
-    let active = true;
-    const retry = loadGeneration > 0 && retryNextLoad;
-    retryNextLoad = false;
-    const wanted = playable;
-    if (wanted === null) {
-      url = null;
-      return;
-    }
-    failed = false;
-    if (wanted !== backoffSource) {
-      backoffSource = wanted;
-      retryCount = 0;
-      retryAt = 0;
-    }
-    const release = holdMediaUrl(core, wanted, 0, 0);
-    const cached = cachedMediaUrl(core, wanted, 0, 0);
-    if (cached !== undefined) {
-      url = cached;
-      return release;
-    }
-
-    url = null;
-    if (!started) return release;
-    const load = retry ? retryMediaUrl : loadMediaUrl;
-    void load(core, wanted, 0, 0, mime)
-      .then((nextUrl) => {
-        if (!active) return;
-        url = nextUrl;
-        retryCount = 0;
-        retryAt = 0;
-      })
-      .catch(() => {
-        if (!active) return;
-        failed = true;
-        if (retryCount > 0) {
-          retryAt = Date.now() + mediaRetryDelay(retryCount);
-          clock = Date.now();
-        }
-      });
-    return () => {
-      active = false;
-      release();
-    };
-  });
-
   function download(event: MouseEvent): void {
     if (url === null || !savesNatively()) return;
     event.preventDefault();
@@ -235,11 +167,11 @@
   async function play(): Promise<void> {
     if (playable === null) {
       resolving = true;
-      failed = false;
+      load.failed = false;
       resolved = (await resolveSource?.()) ?? null;
       resolving = false;
       if (resolved === null) {
-        failed = true;
+        load.failed = true;
         return;
       }
     }
@@ -249,15 +181,8 @@
 
   function retry(): void {
     if (retryWait > 0) return;
-    if (playable === null) {
-      void play();
-      return;
-    }
-    retryCount += 1;
-    retryAt = 0;
-    failed = false;
-    retryNextLoad = true;
-    loadGeneration += 1;
+    if (playable === null) void play();
+    else load.retry();
   }
 </script>
 

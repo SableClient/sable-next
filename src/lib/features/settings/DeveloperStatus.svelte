@@ -1,6 +1,7 @@
 <script lang="ts">
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n } from '#lib/i18n.js';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import { debugLog } from '#lib/observability/debug-log.svelte.js';
   import { sanitizePayload } from '#lib/observability/scrubbers.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
@@ -25,9 +26,12 @@
     { key: 'profile_propagation', label: 'settings.serverFeatureProfilePropagation' },
   ] as const satisfies readonly { key: keyof ServerSupportView; label: string }[];
 
-  let support = $state.raw<ServerSupportView | null>(null);
-  let supportFailed = $state(false);
-  let features = $state.raw<string[] | null>(null);
+  const supportLoader = new Loader(() => core.rpc.session.serverSupport());
+  const featuresLoader = new Loader(() => core.rpc.session.serverFeatures(), {
+    onError: (error) => console.warn('[sable developer] server features unavailable', error),
+  });
+  let support = $derived(supportLoader.data);
+  let features = $derived(featuresLoader.data);
   let tokenFailed = $state(false);
 
   let syncState = $derived(core.sync?.state ?? 'offline');
@@ -46,29 +50,6 @@
   let errors = $derived(debugLog.entries.filter((entry) => entry.level === 'error').length);
   let warnings = $derived(debugLog.entries.filter((entry) => entry.level === 'warn').length);
   const sentryConfigured = Boolean(import.meta.env.VITE_SENTRY_DSN);
-
-  $effect(() => {
-    let stale = false;
-    core.rpc.session
-      .serverSupport()
-      .then((view) => {
-        if (!stale) support = view;
-      })
-      .catch(() => {
-        if (!stale) supportFailed = true;
-      });
-    core.rpc.session
-      .serverFeatures()
-      .then((flags) => {
-        if (!stale) features = flags;
-      })
-      .catch((error: unknown) => {
-        console.warn('[sable developer] server features unavailable', error);
-      });
-    return () => {
-      stale = true;
-    };
-  });
 
   function yesNo(value: boolean): string {
     return i18n.t(value ? 'settings.developerYes' : 'settings.developerNo');
@@ -173,7 +154,7 @@
   <table>
     <caption>{i18n.t('settings.developerServerFeaturesTitle')}</caption>
     <tbody>
-      {#if supportFailed}
+      {#if supportLoader.failed}
         <tr><td colspan="2" class="error">{i18n.t('settings.callCompatFailed')}</td></tr>
       {:else if support}
         {#each KNOWN as known (known.key)}

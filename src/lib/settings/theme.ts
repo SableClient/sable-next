@@ -53,51 +53,26 @@ function syncRemoteThemeClass(): void {
 }
 
 export function applyCustomTheme(css: string | undefined): void {
-  const existing = document.getElementById(THEME_STYLE_ID);
   customThemed = css !== undefined;
   syncRemoteThemeClass();
-  if (!css) {
-    existing?.remove();
-    return;
-  }
-
-  const style =
-    existing ??
-    createStyle(
-      THEME_STYLE_ID,
-      document.getElementById(TWEAK_STYLE_ID) ?? document.getElementById(QUICK_CSS_STYLE_ID)
-    );
-  setCss(style, renameLegacyThemeIdentifiers(css));
+  setSheet(THEME_STYLE_ID, css && renameLegacyThemeIdentifiers(css), [
+    TWEAK_STYLE_ID,
+    QUICK_CSS_STYLE_ID,
+  ]);
 }
 
 export function applyDeploymentTheme(css: string): void {
   deploymentThemed = css !== '';
   syncRemoteThemeClass();
-  if (!css) {
-    document.getElementById(DEPLOYMENT_STYLE_ID)?.remove();
-    return;
-  }
-  const style =
-    document.getElementById(DEPLOYMENT_STYLE_ID) ??
-    createStyle(
-      DEPLOYMENT_STYLE_ID,
-      document.getElementById(THEME_STYLE_ID) ??
-        document.getElementById(TWEAK_STYLE_ID) ??
-        document.getElementById(QUICK_CSS_STYLE_ID)
-    );
-  setCss(style, renameLegacyThemeIdentifiers(css));
+  setSheet(DEPLOYMENT_STYLE_ID, renameLegacyThemeIdentifiers(css), [
+    THEME_STYLE_ID,
+    TWEAK_STYLE_ID,
+    QUICK_CSS_STYLE_ID,
+  ]);
 }
 
 export function applyCustomTweaks(css: readonly string[]): void {
-  const existing = document.getElementById(TWEAK_STYLE_ID);
-  if (css.length === 0) {
-    existing?.remove();
-    return;
-  }
-
-  const style =
-    existing ?? createStyle(TWEAK_STYLE_ID, document.getElementById(QUICK_CSS_STYLE_ID));
-  setCss(style, css.map(renameLegacyThemeIdentifiers).join('\n'));
+  setSheet(TWEAK_STYLE_ID, css.map(renameLegacyThemeIdentifiers).join('\n'), [QUICK_CSS_STYLE_ID]);
 }
 
 export function applyFontFamily(family: string): void {
@@ -121,15 +96,8 @@ function applyFontPreference(property: string, fallback: string, family: string)
 }
 
 export function applyQuickCss(css: string): void {
-  const existing = document.getElementById(QUICK_CSS_STYLE_ID);
-  if (!css) {
-    existing?.remove();
-    return;
-  }
-
-  const style = existing ?? createStyle(QUICK_CSS_STYLE_ID, null);
-  setCss(style, css);
-  keepQuickCssLast();
+  setSheet(QUICK_CSS_STYLE_ID, css, []);
+  if (css) keepQuickCssLast();
 }
 
 let headObserver: MutationObserver | undefined;
@@ -143,14 +111,24 @@ function keepQuickCssLast(): void {
   headObserver.observe(document.head, { childList: true });
 }
 
+function setSheet(id: string, css: string | undefined, later: readonly string[]): void {
+  const existing = document.getElementById(id);
+  if (!css) {
+    existing?.remove();
+    return;
+  }
+  setCss(existing ?? createStyle(id, later), css);
+}
+
 // Rewriting identical text still makes the browser reparse the sheet and restyle the whole page.
 function setCss(style: HTMLElement, css: string): void {
   if (style.textContent !== css) style.textContent = css;
 }
 
-function createStyle(id: string, anchor: Element | null): HTMLStyleElement {
+function createStyle(id: string, later: readonly string[]): HTMLStyleElement {
   const style = document.createElement('style');
   style.id = id;
+  const anchor = later.map((other) => document.getElementById(other)).find(Boolean);
   if (anchor) anchor.before(style);
   else document.head.append(style);
   return style;
