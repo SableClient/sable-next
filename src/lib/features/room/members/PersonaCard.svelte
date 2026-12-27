@@ -11,12 +11,12 @@
   import { profileSupporterAppearance } from '#lib/supporter/variants.js';
 
   import { i18n } from '#lib/i18n.js';
-  import { formatNowInZone } from '#lib/ui/date-time.js';
   import ProfileCard from '#lib/ui/primitives/ProfileCard.svelte';
 
   import { senderColor } from '../timeline/timeline-format';
   import type { PowerLevelTagMap } from '../settings/power-level-tags.js';
   import { powerTag } from './power-tags.js';
+  import { animalLine, localTimeIn } from './profile-meta.js';
   import MentionProfileMeta from './MentionProfileMeta.svelte';
 
   interface Props {
@@ -53,29 +53,8 @@
     ownerMember && powerTags !== null ? powerTag(ownerMember.power_level, i18n.t, powerTags) : null
   );
   let elevated = $derived(ownerMember !== null && ownerMember.power_level >= 50);
-  let localTime = $derived.by(() => {
-    const timezone = ownerProfile?.timezone;
-    if (!timezone) return null;
-    const time = formatNowInZone(timezone);
-    return time === null ? null : { time, timezone };
-  });
-  let animalText = $derived.by(() => {
-    let identity: string;
-    if (profile.is_animal && profile.has_animal) {
-      identity = i18n.t('timeline.animalBoth', { is: profile.is_animal, has: profile.has_animal });
-    } else if (profile.is_animal) {
-      identity = i18n.t('timeline.animalIs', { is: profile.is_animal });
-    } else if (profile.has_animal) {
-      identity = i18n.t('timeline.animalHas', { has: profile.has_animal });
-    } else {
-      return null;
-    }
-
-    const need = profile.animal_need ?? 'headpats';
-    if (!need) return `${identity}!`;
-
-    return i18n.t('timeline.animalNeed', { identity, need });
-  });
+  let localTime = $derived(localTimeIn(ownerProfile?.timezone));
+  let animalText = $derived(animalLine(profile));
 
   let displayName = $derived(profile.display_name ?? accountName);
 </script>

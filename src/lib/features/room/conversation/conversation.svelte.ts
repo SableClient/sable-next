@@ -422,39 +422,30 @@ export class Conversation {
     if (pending) this.context = null;
   };
 
-  readonly sendAttachment = async (
+  readonly sendAttachment = (
     targetRoomId: string,
     file: File,
     options: SendAttachmentOptions = {}
-  ): Promise<void> => {
-    await this.#beforeSend();
-    const outgoing = this.#personaFor(
-      targetRoomId,
-      options.caption ?? '',
-      options.formattedCaption ?? null
+  ): Promise<void> =>
+    this.#sendMedia(targetRoomId, options, (prepared) =>
+      this.#core.media.sendAttachment(targetRoomId, file, prepared)
     );
-    const reply = this.#consumeReply();
-    await this.#core.media.sendAttachment(targetRoomId, file, {
-      ...options,
-      caption: options.caption == null ? options.caption : outgoing.body,
-      formattedCaption: outgoing.formatted,
-      mentions: {
-        room: options.mentions?.room ?? false,
-        user_ids: withReplyAuthor(options.mentions?.user_ids ?? [], reply),
-      },
-      inReplyTo: reply?.eventId ?? null,
-      silentReply: reply?.silentReply ?? options.silentReply ?? false,
-      threadRoot: this.#threadRoot,
-      persona: outgoing.persona,
-    });
-    this.#afterSend(targetRoomId);
-  };
 
-  readonly sendGallery = async (
+  readonly sendGallery = (
     targetRoomId: string,
     files: readonly File[],
     options: SendGalleryOptions = {}
-  ): Promise<void> => {
+  ): Promise<void> =>
+    this.#sendMedia(targetRoomId, options, (prepared) =>
+      this.#core.media.sendGallery(targetRoomId, files, prepared)
+    );
+
+  async #sendMedia<
+    T extends Pick<
+      SendAttachmentOptions,
+      'caption' | 'formattedCaption' | 'mentions' | 'silentReply'
+    >,
+  >(targetRoomId: string, options: T, send: (prepared: T) => Promise<void>): Promise<void> {
     await this.#beforeSend();
     const outgoing = this.#personaFor(
       targetRoomId,
@@ -462,11 +453,10 @@ export class Conversation {
       options.formattedCaption ?? null
     );
     const reply = this.#consumeReply();
-    await this.#core.media.sendGallery(targetRoomId, files, {
+    await send({
       ...options,
       caption: options.caption == null ? options.caption : outgoing.body,
       formattedCaption: outgoing.formatted,
-      persona: outgoing.persona,
       mentions: {
         room: options.mentions?.room ?? false,
         user_ids: withReplyAuthor(options.mentions?.user_ids ?? [], reply),
@@ -474,9 +464,10 @@ export class Conversation {
       inReplyTo: reply?.eventId ?? null,
       silentReply: reply?.silentReply ?? options.silentReply ?? false,
       threadRoot: this.#threadRoot,
+      persona: outgoing.persona,
     });
     this.#afterSend(targetRoomId);
-  };
+  }
 
   readonly sendSticker = async (
     targetRoomId: string,

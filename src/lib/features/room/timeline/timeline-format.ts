@@ -250,7 +250,7 @@ export function unreadCountAfter(items: readonly TimelineItemView[], index: numb
   return count;
 }
 
-function virtualItem(
+export function virtualItem(
   id: string,
   content: TimelineItemContentView,
   timestamp = 0

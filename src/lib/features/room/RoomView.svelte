@@ -53,6 +53,7 @@
   import { RoomMemberLoader } from '#lib/rooms/room-members.svelte.js';
   import { provideRoomCosmetics, RoomCosmetics } from '#lib/rooms/room-cosmetics.svelte.js';
   import { activeRoomTimeline } from '#lib/rooms/timeline.svelte.js';
+  import { roomHasUnread } from '#lib/rooms/unread.js';
   import { AppLayout } from '#lib/ui/app-layout.svelte.js';
   import { BREAKPOINTS } from '#lib/ui/breakpoints.js';
   import { composerClearance } from '#lib/ui/composer-clearance.svelte.js';
@@ -598,11 +599,7 @@
   /** The `?event=` the effect below has handed to the timeline. */
   let openedRoomId: string | null = null;
   let timelineRoomId = $derived(resolvedRoom?.room_id);
-  let roomHasUnread = $derived(
-    (resolvedRoom?.unread ?? 0) > 0 ||
-      (resolvedRoom?.highlight ?? 0) > 0 ||
-      (resolvedRoom?.marked_unread ?? false)
-  );
+  let unread = $derived(resolvedRoom !== undefined && roomHasUnread(resolvedRoom));
 
   $effect(() => {
     const activeRoomId = timelineRoomId;
@@ -622,10 +619,7 @@
       if (openedRoomId === activeRoomId) return false;
       openedRoomId = activeRoomId;
       return (
-        eventId === null &&
-        notifiedEventId === null &&
-        roomHasUnread &&
-        preferences.openRoomsAtUnread
+        eventId === null && notifiedEventId === null && unread && preferences.openRoomsAtUnread
       );
     });
     if (!loaded) {
@@ -942,7 +936,7 @@
         onRequestFuture={requestFuture}
         onRead={readActions.markRead}
         onFullyRead={readActions.setFullyRead}
-        hasUnread={resolvedRoom === undefined || roomHasUnread}
+        hasUnread={resolvedRoom === undefined || unread}
         mentionEventIds={unreadMentions.ids}
         onLoadReadMarker={readActions.loadReadMarker}
         onRequestUnread={requestUnread}

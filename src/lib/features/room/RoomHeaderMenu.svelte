@@ -25,6 +25,7 @@
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n } from '#lib/i18n.js';
   import { copyRoomLink, type PermalinkFormat } from '#lib/rooms/permalink.js';
+  import { roomHasUnread } from '#lib/rooms/unread.js';
   import ActionMenu from '#lib/ui/primitives/ActionMenu.svelte';
   import ActionMenuItem from '#lib/ui/primitives/ActionMenuItem.svelte';
   import ActionMenuSeparator from '#lib/ui/primitives/ActionMenuSeparator.svelte';
@@ -83,9 +84,7 @@
 
   let open = $state(false);
   let opened = $state(false);
-  let unread = $derived(
-    (room?.unread ?? 0) > 0 || (room?.highlight ?? 0) > 0 || (room?.marked_unread ?? false)
-  );
+  let unread = $derived(room !== null && roomHasUnread(room));
 
   function copyLink(format: PermalinkFormat): void {
     if (!room) return;

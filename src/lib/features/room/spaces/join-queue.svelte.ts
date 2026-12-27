@@ -1,3 +1,4 @@
+import { clamp } from '#lib/clamp.js';
 import { SvelteSet } from 'svelte/reactivity';
 
 import { CoreError } from '#src/transport';
@@ -17,7 +18,7 @@ export function retryDelay(error: unknown, attempt: number): number | null {
   if (!(error instanceof CoreError) || error.detail.code !== 'rate_limited') return null;
   const hinted = error.detail.retry_after_ms;
   const delay = hinted ?? Math.min(BACKOFF_BASE_MS * 2 ** attempt, BACKOFF_CAP_MS);
-  return Math.min(Math.max(delay, MIN_DELAY_MS), MAX_DELAY_MS);
+  return clamp(delay, MIN_DELAY_MS, MAX_DELAY_MS);
 }
 
 export class JoinQueue {

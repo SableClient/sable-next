@@ -18,6 +18,7 @@
   import type { RoomSession } from './room-session.svelte';
   import ActionMenuSeparator from '#lib/ui/primitives/ActionMenuSeparator.svelte';
   import { copyRoomLink } from '#lib/rooms/permalink.ts';
+  import { roomHasUnread } from '#lib/rooms/unread.js';
   import { useCoreClient } from '#lib/core/context.ts';
   import { preferences } from '#lib/settings/preferences.svelte.ts';
   import { copyText } from '#lib/platform/clipboard.ts';
@@ -51,7 +52,7 @@
 
   const core = useCoreClient();
 
-  let unread = $derived(room.unread > 0 || room.highlight > 0 || room.marked_unread);
+  let unread = $derived(roomHasUnread(room));
 
   async function copyLink(): Promise<void> {
     await copyRoomLink(core, room);

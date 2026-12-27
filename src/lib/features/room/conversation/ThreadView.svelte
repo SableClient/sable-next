@@ -7,7 +7,6 @@
   import BackIcon from 'phosphor-svelte/lib/CaretLeftIcon';
 
   import { page } from '$app/state';
-  import { readText, writeText } from '#lib/platform/local-json.js';
   import { useCoreClient } from '#lib/core/context.js';
   import { personaSpaces } from '#lib/features/composer/persona-spaces.js';
   import { i18n } from '#lib/i18n.js';
@@ -19,6 +18,7 @@
   import PanelHeader from '#lib/ui/primitives/PanelHeader.svelte';
   import PanelHeaderButton from '#lib/ui/primitives/PanelHeaderButton.svelte';
   import ResizeHandle from '#lib/ui/primitives/ResizeHandle.svelte';
+  import { PanelWidth, remFromPixels } from '#lib/ui/panel-width.svelte.js';
   import { SwipeBack } from '#lib/ui/swipe-back.svelte.js';
 
   import ConversationComposer from './ConversationComposer.svelte';
@@ -31,13 +31,6 @@
   import TimelineList from '../timeline/TimelineList.svelte';
   import ThreadSidebarActions from './ThreadSidebarActions.svelte';
   import type { TimelineCallbacks } from '../timeline/timeline-row.svelte.js';
-  import {
-    clampThreadPanelWidth,
-    MIN_THREAD_PANEL_WIDTH,
-    MAX_THREAD_PANEL_WIDTH,
-    THREAD_PANEL_WIDTH_STEP,
-    remFromPointerDelta,
-  } from './thread-panel-width.js';
 
   interface Props {
     roomId: string;
@@ -87,9 +80,8 @@
   let composer = $state<ConversationComposer>();
   let timelineList = $state<TimelineList>();
   let panel = $state<HTMLElement>();
-  const widthStorageKey = 'sable-thread-panel-width';
-  const storedWidth = Number.parseFloat(readText(widthStorageKey) ?? '');
-  let width = $state(Number.isFinite(storedWidth) ? clampThreadPanelWidth(storedWidth) : 27.5);
+  const panelWidth = new PanelWidth('sable-thread-panel-width', 27.5, 15.625, 37.5);
+  panelWidth.restore();
   const swipe = new SwipeBack({
     width: () => panel?.clientWidth ?? 0,
     onDismiss: () => onClose(),
@@ -267,7 +259,7 @@
   in:panelIn|global={{ cover: !sidePanel, stage }}
   out:panelOut|global={{ cover: !sidePanel, stage }}
   class={['thread-view', { 'side-panel': sidePanel, swiping: swipe.swiping }]}
-  style:width={sidePanel ? `${width}rem` : undefined}
+  style:width={sidePanel ? `${panelWidth.width}rem` : undefined}
   style:transform={swipe.transform}
   aria-label={i18n.t('timeline.thread')}
   tabindex="-1"
@@ -309,19 +301,15 @@
 
   {#if sidePanel}
     <ResizeHandle
-      value={width}
-      min={MIN_THREAD_PANEL_WIDTH}
-      max={MAX_THREAD_PANEL_WIDTH}
-      step={THREAD_PANEL_WIDTH_STEP}
+      value={panelWidth.width}
+      min={panelWidth.min}
+      max={panelWidth.max}
+      step={5}
       label={i18n.t('timeline.resizeThread')}
       grow="left"
-      fromPixels={(pixels) =>
-        remFromPointerDelta(
-          pixels,
-          Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
-        )}
-      onResize={(next) => (width = clampThreadPanelWidth(next))}
-      onCommit={() => writeText(widthStorageKey, String(width))}
+      fromPixels={remFromPixels}
+      onResize={(next) => panelWidth.resize(next)}
+      onCommit={() => panelWidth.commit()}
     />
   {/if}
 
