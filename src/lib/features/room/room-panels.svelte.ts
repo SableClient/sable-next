@@ -126,7 +126,6 @@ export class RoomPanels {
   }
 
   closeThread(desktop: boolean): void {
-    console.log(desktop, this.side);
     this.threadRootId = null;
     if (desktop && desktopThreadsPreferred) this.side = 'threads';
     if (this.side === null) this.#show(this.#home('threads'));
