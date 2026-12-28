@@ -208,6 +208,7 @@ impl Core {
         self.activity.wait_for_background_expiry().await;
     }
 
+    #[cfg(not(target_family = "wasm"))]
     pub fn hold_for_system_call(self: &Arc<Self>) -> impl Future<Output = ()> + Send + use<> {
         self.activity.system_call.send_replace(true);
         let core = self.clone();
