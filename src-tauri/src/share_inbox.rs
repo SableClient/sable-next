@@ -2,7 +2,9 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Response;
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Runtime, State};
+
+use crate::transfers::Transfers;
 
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -126,12 +128,31 @@ pub(crate) async fn share_inbox_read<R: Runtime>(
     batch_id: String,
     file_name: String,
 ) -> Result<Response, String> {
-    validate_component(&batch_id)?;
-    validate_component(&file_name)?;
-    let root = inbox_root(&app)?;
-    read_inbox_file(root, batch_id, file_name)
+    read_shared(&app, batch_id, file_name)
         .await
         .map(Response::new)
+}
+
+#[tauri::command]
+pub(crate) async fn share_inbox_read_held<R: Runtime>(
+    app: AppHandle<R>,
+    transfers: State<'_, Transfers>,
+    transfer: String,
+    batch_id: String,
+    file_name: String,
+) -> Result<usize, String> {
+    let bytes = read_shared(&app, batch_id, file_name).await?;
+    Ok(transfers.hold(transfer, bytes))
+}
+
+async fn read_shared<R: Runtime>(
+    app: &AppHandle<R>,
+    batch_id: String,
+    file_name: String,
+) -> Result<Vec<u8>, String> {
+    validate_component(&batch_id)?;
+    validate_component(&file_name)?;
+    read_inbox_file(inbox_root(app)?, batch_id, file_name).await
 }
 
 async fn read_inbox_file(

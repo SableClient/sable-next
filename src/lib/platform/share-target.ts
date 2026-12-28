@@ -1,6 +1,8 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
+import { invokeBytes } from './raw-invoke.js';
+
 export interface SharedItem {
   kind: string;
   text?: string;
@@ -33,9 +35,8 @@ export async function drainSharedContent(): Promise<SharedBatch[]> {
   }
 }
 
-export async function readSharedFile(batchId: string, fileName: string): Promise<Uint8Array> {
-  const bytes = await invoke<ArrayBuffer>('share_inbox_read', { batchId, fileName });
-  return new Uint8Array(bytes);
+export function readSharedFile(batchId: string, fileName: string): Promise<Uint8Array> {
+  return invokeBytes('share_inbox_read', { batchId, fileName });
 }
 
 export async function clearSharedBatch(batchId: string): Promise<void> {

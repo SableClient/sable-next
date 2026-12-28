@@ -15,6 +15,11 @@
       "allow": [{ "path": "$APPCACHE/outgoing-share/*" }]
     },
     {
+      "identifier": "fs:allow-open",
+      "allow": [{ "path": "$APPCACHE/outgoing-share/*" }]
+    },
+    "fs:allow-write",
+    {
       "identifier": "fs:allow-remove",
       "allow": [{ "path": "$APPCACHE/outgoing-share/*" }]
     }

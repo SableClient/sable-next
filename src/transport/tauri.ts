@@ -7,7 +7,7 @@ import { commandFailed, type Transport } from './index';
 import { createStallMonitor } from './stall-monitor';
 import { recordDebugLog } from '#lib/observability/debug-log.svelte.js';
 import { wasmLogLevel } from '#lib/observability/wasm-log.js';
-import { rawInvoke } from '#lib/platform/raw-invoke.js';
+import { invokeBytes, rawInvoke } from '#lib/platform/raw-invoke.js';
 import { resetWebStorage } from '#lib/platform/session-storage.js';
 
 async function carry<T>(
@@ -82,14 +82,7 @@ export function createTauriTransport(): Transport {
 
     async fetchMedia(source, width, height, background = false) {
       try {
-        // `Response` on the Rust side makes this an ArrayBuffer rather than JSON.
-        const bytes = await invoke<ArrayBuffer>('fetch_media', {
-          source,
-          width,
-          height,
-          background,
-        });
-        return new Uint8Array(bytes);
+        return await invokeBytes('fetch_media', { source, width, height, background });
       } catch (error) {
         throw commandFailed(error as RpcError, 'fetch_media');
       }

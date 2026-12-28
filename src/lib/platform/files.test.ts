@@ -25,12 +25,12 @@ const mocks = vi.hoisted(() => ({
     getMetadata: vi.fn(),
     PublicGeneralPurposeDir: { Download: 'Download' },
     PublicImageDir: { Pictures: 'Pictures' },
-    readFile: vi.fn(),
+    openReadFileStream: vi.fn(),
+    openWriteFileStream: vi.fn(),
     removeFile: vi.fn(),
     scanPublicFile: vi.fn(),
     setPublicFilePending: vi.fn(),
     showOpenFilePicker: vi.fn(),
-    writeFile: vi.fn(),
   },
   dialogOpen: vi.fn(),
   dialogSave: vi.fn(),
@@ -81,14 +81,16 @@ beforeEach(() => {
   mocks.androidFs.createNewPublicImageFile.mockReset();
   mocks.androidFs.showOpenFilePicker.mockReset();
   mocks.androidFs.getMetadata.mockReset();
-  mocks.androidFs.readFile.mockReset();
+  mocks.androidFs.openReadFileStream.mockReset();
   mocks.androidFs.removeFile.mockReset();
   mocks.androidFs.scanPublicFile.mockReset();
   mocks.androidFs.setPublicFilePending.mockReset();
-  mocks.androidFs.writeFile.mockReset();
+  mocks.androidFs.openWriteFileStream.mockReset();
   mocks.androidFs.createNewPublicFile.mockResolvedValue({ uri: 'content://downloads/file' });
   mocks.androidFs.createNewPublicImageFile.mockResolvedValue({ uri: 'content://pictures/file' });
-  mocks.androidFs.writeFile.mockResolvedValue(undefined);
+  mocks.androidFs.openWriteFileStream.mockImplementation(() =>
+    Promise.resolve(new WritableStream())
+  );
   mocks.androidFs.setPublicFilePending.mockResolvedValue(undefined);
   mocks.androidFs.scanPublicFile.mockResolvedValue(undefined);
   mocks.fsWriteFile.mockReset();
@@ -227,7 +229,9 @@ test('Android opens the platform picker and preserves the provider metadata', as
     mimeType: 'image/jpeg',
     lastModified: new Date(1_700_000_000_000),
   });
-  mocks.androidFs.readFile.mockResolvedValue(new Uint8Array([1, 2, 3]));
+  mocks.androidFs.openReadFileStream.mockResolvedValue(
+    new Blob([new Uint8Array([1, 2, 3])]).stream()
+  );
 
   const files = await pickFiles('image/*,video/*');
 
@@ -239,6 +243,7 @@ test('Android opens the platform picker and preserves the provider metadata', as
   expect(files?.map(({ name, type, lastModified }) => ({ name, type, lastModified }))).toEqual([
     { name: 'photo.jpg', type: 'image/jpeg', lastModified: 1_700_000_000_000 },
   ]);
+  expect(await files?.[0]?.bytes()).toEqual(new Uint8Array([1, 2, 3]));
 });
 
 test('Android uses the document picker for arbitrary attachments', async () => {
@@ -347,6 +352,10 @@ test('Android retries a public image under a new name when MediaStore refuses th
   mocks.androidFs.createNewPublicImageFile
     .mockRejectedValueOnce(new Error('Failed to build unique file'))
     .mockResolvedValueOnce({ uri: 'content://pictures/second' });
+  const written: Uint8Array[] = [];
+  mocks.androidFs.openWriteFileStream.mockResolvedValue(
+    new WritableStream<Uint8Array>({ write: (chunk) => void written.push(chunk) })
+  );
 
   await expect(saveImageToPhotos('https://example.org/image.png', 'image.png')).resolves.toBe(
     'saved'
@@ -358,10 +367,10 @@ test('Android retries a public image under a new name when MediaStore refuses th
     'image/png',
     { isPending: true, requestPermission: true }
   );
-  expect(mocks.androidFs.writeFile).toHaveBeenCalledWith(
-    { uri: 'content://pictures/second' },
-    new Uint8Array([1, 2, 3])
-  );
+  expect(mocks.androidFs.openWriteFileStream).toHaveBeenCalledWith({
+    uri: 'content://pictures/second',
+  });
+  expect(written).toEqual([new Uint8Array([1, 2, 3])]);
 });
 
 test('Android retries the whole save when MediaStore runs out of names on publishing (#1441)', async () => {

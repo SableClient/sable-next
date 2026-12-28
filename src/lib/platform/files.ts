@@ -1,11 +1,12 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import type { FsUri } from 'tauri-plugin-android-fs-api';
 
 import { imageMime as sniffImageMime } from '#lib/media-signatures.js';
 import { appMime } from '#lib/mime.js';
 
 import { electronBridge } from './electron.js';
 import type { FileFilter } from './file-dialog-types.js';
-import { isIos, isNativeMobile } from './os.js';
+import { isAndroid, isIos, isNativeMobile } from './os.js';
 import { rawInvoke } from './raw-invoke.js';
 
 export type SaveOutcome = 'saved' | 'cancelled' | 'failed';
@@ -228,7 +229,7 @@ export async function shareFile(
 export async function writeCacheFile(
   folder: string,
   name: string,
-  bytes: Uint8Array
+  bytes: Uint8Array<ArrayBuffer>
 ): Promise<string> {
   const [{ appCacheDir, join }, { mkdir, writeFile }] = await Promise.all([
     import('@tauri-apps/api/path'),
@@ -237,8 +238,21 @@ export async function writeCacheFile(
   const directory = await join(await appCacheDir(), folder);
   await mkdir(directory, { recursive: true });
   const path = await join(directory, cacheName(name));
-  await writeFile(path, bytes);
+  // Android passes a whole array through the Java heap as JSON.
+  await writeFile(path, isAndroid() ? inPieces(bytes) : bytes);
   return path;
+}
+
+function inPieces(bytes: Uint8Array<ArrayBuffer>): ReadableStream<Uint8Array<ArrayBuffer>> {
+  const size = 256 * 1024;
+  let offset = 0;
+  return new ReadableStream({
+    pull(controller) {
+      if (offset < bytes.length) controller.enqueue(bytes.subarray(offset, offset + size));
+      else controller.close();
+      offset += size;
+    },
+  });
 }
 
 function cacheName(name: string): string {
@@ -256,7 +270,7 @@ async function saveAndroidFile(
   directory: 'Download' | 'Pictures',
   filename: string,
   mime: string,
-  bytes: Uint8Array
+  bytes: Uint8Array<ArrayBuffer>
 ): Promise<void> {
   const AndroidFs = await import('tauri-plugin-android-fs-api');
   const create = (name: string) =>
@@ -272,7 +286,7 @@ async function saveAndroidFile(
   const save = async (name: string): Promise<void> => {
     const uri = await create(name);
     try {
-      await AndroidFs.writeFile(uri, bytes);
+      await inPieces(bytes).pipeTo(await AndroidFs.openWriteFileStream(uri));
       await AndroidFs.setPublicFilePending(uri, false);
       await AndroidFs.scanPublicFile(uri);
     } catch (error) {
@@ -357,6 +371,12 @@ export async function pickFiles(
   }
 }
 
+/** The plugin's `readFile` passes the whole file through the Java heap at once. */
+export async function readAndroidFile(uri: FsUri | string): Promise<Blob> {
+  const { openReadFileStream } = await import('tauri-plugin-android-fs-api');
+  return new Response(await openReadFileStream(uri)).blob();
+}
+
 async function pickAndroidFiles(
   accept: string,
   onFailure?: (error: unknown) => void
@@ -378,8 +398,7 @@ async function pickAndroidFiles(
           if (metadata.type !== 'File') return null;
 
           const name = metadata.name || `attachment-${String(index + 1)}`;
-          const bytes = await AndroidFs.readFile(uri);
-          return new File([bytes], name, {
+          return new File([await readAndroidFile(uri)], name, {
             type:
               metadata.mimeType && metadata.mimeType !== 'application/octet-stream'
                 ? metadata.mimeType
