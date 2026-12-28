@@ -287,7 +287,13 @@
   );
   const systemCalls = new SystemCalls(callSession);
   systemCalls.track();
-  const incomingCalls = new IncomingCalls(core, (answer) => void joinSystemAnswer(answer));
+  const incomingCalls = new IncomingCalls(
+    core,
+    (answer) => void joinSystemAnswer(answer),
+    (uuid) => {
+      systemCalls.ended(uuid);
+    }
+  );
 
   async function joinSystemAnswer({ uuid, callId, roomId, hasVideo }: SystemAnswer): Promise<void> {
     // eslint-disable-next-line svelte/no-navigation-without-resolve -- roomSectionPath() resolves the route itself

@@ -101,6 +101,7 @@ const stateOf = (snapshot: NativeCallSnapshot, identity: string): CallTransportS
   screenShareEnabled: snapshot.screenShareEnabled,
   error: snapshot.lastError?.message,
   errorCode: snapshot.lastError?.code,
+  disconnectReason: snapshot.connectionState === 'idle' ? 'CLIENT_INITIATED' : undefined,
 });
 
 export type NativeTransport = CallTransport & { readonly callId: string };

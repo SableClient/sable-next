@@ -40,14 +40,20 @@ export class IncomingCalls {
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- never rendered from
   readonly #finished = new Set<string>();
   readonly #onSystemAnswer: (answer: SystemAnswer) => void;
+  readonly #onSystemEnd: (uuid: string) => void;
   #ringtone: Promise<NotificationSound> | undefined;
   #unsubscribe: (() => void) | undefined;
   #stopSystemActions: (() => void) | undefined;
   #started = false;
 
-  constructor(client: CoreClient, onSystemAnswer: (answer: SystemAnswer) => void = () => {}) {
+  constructor(
+    client: CoreClient,
+    onSystemAnswer: (answer: SystemAnswer) => void = () => {},
+    onSystemEnd: (uuid: string) => void = () => {}
+  ) {
     this.#client = client;
     this.#onSystemAnswer = onSystemAnswer;
+    this.#onSystemEnd = onSystemEnd;
   }
 
   start(): () => void {
@@ -145,6 +151,7 @@ export class IncomingCalls {
 
   #onSystemAction(action: SystemCallAction): void {
     if (!this.#started || (action.action !== 'answer' && action.action !== 'end')) return;
+    if (action.action === 'end') this.#onSystemEnd(action.uuid);
     const call = this.calls.find(
       (entry) =>
         this.#systemKey(entry.notificationEventId) === action.uuid ||

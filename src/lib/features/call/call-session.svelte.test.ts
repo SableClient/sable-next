@@ -360,6 +360,25 @@ test('a call tears down after a successful join reports disconnected', async () 
   expect(retry.lifecycle).toBe('active');
 });
 
+test('a call hung up from the system call screen is left without a failure', async () => {
+  const { client, transport, emitTransportState, leaveCall } = harness();
+  const session = new CallSession(client, { createTransport: () => transport });
+  await session.join('!room:example.org', { microphone: true, camera: false });
+
+  emitTransportState({
+    ...idleTransportState(),
+    connection: 'disconnected',
+    disconnectReason: 'CLIENT_INITIATED',
+  });
+
+  await vi.waitFor(() => {
+    expect(session.lifecycle).toBe('idle');
+  });
+  expect(session.failure).toBeNull();
+  expect(session.roomId).toBeNull();
+  expect(leaveCall).toHaveBeenCalledOnce();
+});
+
 test('a call server blocked by the local network fails with its own message', async () => {
   const { client, transport } = harness();
   vi.mocked(client.rpc.calls.join).mockResolvedValueOnce({

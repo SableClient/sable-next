@@ -121,6 +121,28 @@ test('native screen audio is exposed separately from the microphone', async () =
   });
 });
 
+test('a system hang-up is told apart from a dropped connection', async () => {
+  const transport = await createNativeTransport('7', 'self');
+  await transport?.connect({
+    url: 'wss://sfu.example.org',
+    token: 'jwt',
+    microphoneEnabled: true,
+    cameraEnabled: false,
+    encryptionKeys: [],
+  });
+  const emit = plugin.listenNativeCallSnapshot.mock.lastCall?.[0];
+
+  emit?.(snapshot(90, { connectionState: 'idle' }));
+  expect(transport?.getState()).toMatchObject({
+    connection: 'disconnected',
+    disconnectReason: 'CLIENT_INITIATED',
+  });
+
+  emit?.(snapshot(91, { connectionState: 'failed' }));
+  expect(transport?.getState().connection).toBe('disconnected');
+  expect(transport?.getState().disconnectReason).toBeUndefined();
+});
+
 test('the native transport reports our own participant with its camera', async () => {
   const transport = await createNativeTransport('7', '@kris:example.org:PHONE');
   await transport?.connect({

@@ -1003,6 +1003,9 @@ pub(crate) enum Lifecycle {
     EnterBackground,
     EnterForeground,
     BecomeActive,
+    SystemCallPending,
+    SystemCallSettled,
+    SystemAnswerExpired,
 }
 
 /// tao's `Focused` follows the key window, which also changes in the background.
@@ -1026,6 +1029,18 @@ pub(crate) fn observe_lifecycle(handler: impl Fn(Lifecycle) + 'static) {
             (
                 UIApplicationDidBecomeActiveNotification,
                 Lifecycle::BecomeActive,
+            ),
+            (
+                objc2_foundation::ns_string!("LivekitMobileSystemCallPending"),
+                Lifecycle::SystemCallPending,
+            ),
+            (
+                objc2_foundation::ns_string!("LivekitMobileSystemCallSettled"),
+                Lifecycle::SystemCallSettled,
+            ),
+            (
+                objc2_foundation::ns_string!("LivekitMobileSystemAnswerExpired"),
+                Lifecycle::SystemAnswerExpired,
             ),
         ]
     };

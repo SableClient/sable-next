@@ -479,6 +479,10 @@ export class CallSession {
           }
         }
         if (state.connection === 'disconnected' && this.lifecycle === 'active') {
+          if (state.disconnectReason === 'CLIENT_INITIATED') {
+            void this.leave();
+            return;
+          }
           telemetry.terminal(
             'call.transport.disconnected',
             new TransportDisconnectError(state.disconnectReason ?? 'UNKNOWN')

@@ -618,6 +618,26 @@ fn follow_ios_lifecycle(core: &Arc<Core>) {
         ios::Lifecycle::BecomeActive => {
             preparation.borrow_mut().take();
         }
+        ios::Lifecycle::SystemCallPending => hold_for_system_call(&core),
+        ios::Lifecycle::SystemCallSettled => core.release_system_call(),
+        ios::Lifecycle::SystemAnswerExpired => tracing::warn!(
+            reported = true,
+            app_active = core.is_app_active(),
+            "an answered system call was not joined in time"
+        ),
+    });
+}
+
+#[cfg(target_os = "ios")]
+fn hold_for_system_call(core: &Arc<Core>) {
+    let expiring = core.clone();
+    let task = ios::BackgroundTask::begin_until_dropped("System call", move || {
+        expiring.expire_background();
+    });
+    let hold = core.hold_for_system_call();
+    tauri::async_runtime::spawn(async move {
+        hold.await;
+        drop(task);
     });
 }
 

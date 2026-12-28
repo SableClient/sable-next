@@ -181,6 +181,49 @@ async fn an_expired_background_closes_the_stores_under_a_running_sync() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_system_call_reopens_the_stores_in_the_background_until_it_settles() {
+    let accounts = two_accounts().await;
+    let core = &accounts.core;
+    core.activity.close_stores_when_suspended();
+    settled(core.update_app_active(false)).await;
+    assert!(!core.activity.stores_open());
+
+    let hold = tokio::spawn(core.hold_for_system_call());
+    settled(core.wait_for_stores()).await;
+    assert!(!core.is_app_active());
+    assert!(!core.sync_paused());
+
+    core.release_system_call();
+    settled(hold).await.unwrap();
+    assert!(!core.activity.stores_open());
+
+    settled(core.update_app_active(true)).await;
+    settled(accounts.core.shutdown()).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_system_call_closes_the_stores_when_the_background_time_runs_out() {
+    let accounts = two_accounts().await;
+    let core = &accounts.core;
+    core.activity.close_stores_when_suspended();
+    settled(core.update_app_active(false)).await;
+
+    let hold = tokio::spawn(core.hold_for_system_call());
+    settled(core.wait_for_stores()).await;
+    core.expire_background();
+    settled(hold).await.unwrap();
+    assert!(!core.activity.stores_open());
+
+    let answered = tokio::spawn(core.hold_for_system_call());
+    settled(core.wait_for_stores()).await;
+    settled(core.update_app_active(true)).await;
+    core.release_system_call();
+    settled(answered).await.unwrap();
+    assert!(core.activity.stores_open());
+    settled(accounts.core.shutdown()).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn switching_to_an_account_a_push_is_using_shares_its_client() {
     let accounts = two_accounts().await;
     let core = &accounts.core;

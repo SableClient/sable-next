@@ -362,11 +362,12 @@ test('a cold native decline sends the invitation ID to the core once', async () 
   calls.stop();
 });
 
-test('a cold native video answer preserves metadata and ignores its later end', async () => {
+test('a cold native video answer preserves metadata and its later end declines nothing', async () => {
   system.platform = 'ios';
   const { client, declineCall } = harness();
   const onAnswer = vi.fn();
-  const calls = new IncomingCalls(client, onAnswer);
+  const onEnd = vi.fn();
+  const calls = new IncomingCalls(client, onAnswer, onEnd);
   calls.start();
   await Promise.resolve();
   const action: SystemCallAction = {
@@ -387,6 +388,7 @@ test('a cold native video answer preserves metadata and ignores its later end', 
     roomId: '!cold:example.org',
     hasVideo: true,
   });
+  expect(onEnd).toHaveBeenCalledExactlyOnceWith('cold-uuid');
   expect(declineCall).not.toHaveBeenCalled();
   calls.stop();
 });
