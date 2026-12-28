@@ -82,12 +82,12 @@
     border-radius: var(--radius-inner);
     color: var(--surface-var-on-container);
     cursor: pointer;
-    display: inline-flex;
+    display: none;
     flex: 0 0 auto;
-    height: var(--icon-size-large);
+    height: var(--icon-size-small);
     justify-content: center;
     padding: 0;
-    width: var(--icon-size-large);
+    width: var(--icon-size-small);
   }
 
   .anchor-link:hover {
@@ -125,6 +125,7 @@
         :is(.setting-row, .settings-heading-row, .settings-section-title):is(:hover, :focus-within)
       )
       .anchor-link {
+      display: inline-block;
       opacity: 1;
     }
   }
