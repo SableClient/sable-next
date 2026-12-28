@@ -68,6 +68,7 @@ domains! {
     calendar,
     calls,
     encryption,
+    live_location,
     members,
     messages,
     notifications,

@@ -875,6 +875,9 @@ async fn a_cold_push_in_an_all_messages_room_is_shown_under_a_mentions_default()
     let clear = serde_json::from_str::<serde_json::Value>(&clear).unwrap();
     assert_eq!(clear["content"]["body"], "hello");
     assert_eq!(clear.get(super::NOISY_KEY), None);
+
+    let position = fixture.push("moe.sable.live_location", json!({})).await;
+    assert_eq!(fixture.decrypt("A", &position).await, ColdPush::Discard);
     remove_data_dir(&fixture.data_dir).await;
 }
 

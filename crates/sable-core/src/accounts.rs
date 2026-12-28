@@ -1219,14 +1219,18 @@ impl Core {
         let ended = self.session.current(Session::clone);
         if let Some(ended) = &ended {
             ended.state.ended.cancel();
-            self.session_step("ending calls");
-            // Before a logout revokes the token the hang-up is sent with.
-            let calls = SignedIn::new(Arc::clone(self), ended.clone());
-            if matrix_sdk::timeout::timeout(Box::pin(calls.end_calls()), HANG_UP_TIMEOUT)
+            self.session_step("ending calls and live locations");
+            // Before a logout revokes the token these are sent with.
+            let session = SignedIn::new(Arc::clone(self), ended.clone());
+            let ending = Box::pin(futures_util::future::join(
+                session.end_calls(),
+                session.end_live_locations(),
+            ));
+            if matrix_sdk::timeout::timeout(ending, HANG_UP_TIMEOUT)
                 .await
                 .is_err()
             {
-                tracing::warn!("hanging up the session's calls timed out");
+                tracing::warn!("ending the session's calls and live locations timed out");
             }
             self.session_step("locking room subscriptions");
             let state = &ended.state;

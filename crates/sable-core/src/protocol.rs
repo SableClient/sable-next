@@ -325,6 +325,11 @@ pub enum CoreEvent {
         subscription: SubscriptionId,
         changes: Vec<PinnedViewChange>,
     },
+    /// Every location currently shared live in the room the subscription opened on.
+    LiveLocationsView {
+        subscription: SubscriptionId,
+        shares: Vec<LiveLocationView>,
+    },
     /// The rules in force for the room the subscription opened on, `None` when there are none.
     RoomRulesView {
         subscription: SubscriptionId,
@@ -3319,6 +3324,30 @@ pub struct AudioMetadataView {
     pub artist: Option<String>,
     pub album: Option<String>,
     pub cover_art_blurhash: Option<String>,
+}
+
+/// One device sharing its position. Times are milliseconds since the Unix epoch.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type))]
+pub struct LiveLocationView {
+    #[cfg_attr(feature = "typegen", specta(type = String))]
+    pub user_id: OwnedUserId,
+    pub device_id: String,
+    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
+    pub latitude: f64,
+    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
+    pub longitude: f64,
+    /// The radius in metres the device is within.
+    #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Number>))]
+    pub accuracy: Option<f64>,
+    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
+    pub started_at: u64,
+    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
+    pub ends_at: u64,
+    /// When the position was measured.
+    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
+    pub updated_at: u64,
+    pub this_device: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
