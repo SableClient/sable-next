@@ -18,7 +18,7 @@ pub(crate) fn supported(features: &BTreeSet<FeatureFlag>) -> bool {
     features.iter().any(|feature| feature.as_str() == MSC4354)
 }
 
-pub(super) struct StickySync {
+pub(crate) struct StickySync {
     conn_id: String,
     include_invite_state: bool,
     pos: Option<String>,
@@ -92,6 +92,19 @@ impl Event {
     pub(crate) fn into_value(self) -> Value {
         self.value
     }
+
+    pub(crate) const fn value(&self) -> &Value {
+        &self.value
+    }
+
+    pub(crate) const fn device(&self) -> Option<&OwnedDeviceId> {
+        self.device.as_ref()
+    }
+
+    pub(crate) fn expires_at(&self, now: u64) -> u64 {
+        sticky_expiry(&self.value, now)
+    }
+
     pub(crate) fn apply(
         &self,
         memberships: &mut super::membership::StickyMemberships,
@@ -132,6 +145,15 @@ impl StickySync {
         }
     }
 
+    pub(crate) fn for_live_locations() -> Self {
+        Self {
+            conn_id: "live-locations".to_owned(),
+            include_invite_state: false,
+            pos: None,
+            pending: Vec::new(),
+        }
+    }
+
     fn request(&self, room: &Room, timeout: Duration) -> v5::Request {
         let mut request = v5::Request::new();
         request.pos.clone_from(&self.pos);
@@ -162,7 +184,7 @@ impl StickySync {
         request
     }
 
-    pub(super) async fn sync(
+    pub(crate) async fn sync(
         &mut self,
         room: &Room,
         timeout: Duration,

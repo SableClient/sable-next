@@ -156,7 +156,13 @@ async fn a_plaintext_share_is_ignored_in_an_encrypted_room() {
         )
         .await;
 
-        assert_eq!(f.session.live_locations(&f.room).await.len(), shown);
+        assert_eq!(
+            f.session
+                .live_locations(&f.room, &HashMap::new())
+                .await
+                .len(),
+            shown
+        );
     }
 }
 
@@ -183,9 +189,54 @@ async fn a_share_with_absurd_times_is_brought_back_to_the_longest_one() {
     )
     .await;
 
-    let shares = f.session.live_locations(&f.room).await;
+    let shares = f.session.live_locations(&f.room, &HashMap::new()).await;
     assert!(shares[0].ends_at <= now_ms() + MAX_DURATION_MS);
     assert!(shares[0].updated_at <= now_ms());
+}
+
+#[tokio::test]
+async fn a_share_from_before_a_restart_is_shown_until_it_is_stopped() {
+    let f = fixture(true, false).await;
+    let now = now_ms();
+    let event = |id: &str, sent_at: u64, share: bool| {
+        let mut content = json!({ "msc4354_sticky_key": "PHONE" });
+        if share {
+            content = json!({
+                "msc4354_sticky_key": "PHONE",
+                "started_ts": now,
+                "timeout": 900_000,
+                "org.matrix.msc3488.location": { "uri": PARIS },
+                "org.matrix.msc3488.ts": now,
+            });
+        }
+        json!({
+            "type": EVENT_TYPE,
+            "event_id": id,
+            "sender": "@bob:example.org",
+            "origin_server_ts": sent_at,
+            "msc4354_sticky": { "duration_ms": 600_000 },
+            "content": content,
+        })
+    };
+    Mock::given(method("POST"))
+        .and(path_regex("/sync$"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "pos": "1",
+            "extensions": { "org.matrix.msc4354.sticky_events": { "rooms": {
+                f.room.room_id().as_str(): { "events": [
+                    event("$new", now - 1_000, true),
+                    event("$old", now - 2_000, false),
+                ] },
+            } } },
+        })))
+        .mount(f.server.server())
+        .await;
+
+    let recovered = recover(&f.room).await;
+    assert_eq!(f.session.live_locations(&f.room, &recovered).await.len(), 1);
+
+    sticky_update(&f.room, vec![event("$stop", now, false)]).await;
+    assert_eq!(f.session.live_locations(&f.room, &recovered).await, []);
 }
 
 #[test]

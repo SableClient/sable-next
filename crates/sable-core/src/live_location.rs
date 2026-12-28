@@ -1,23 +1,26 @@
 //! Live location shares carried by sticky events (MSC4354): each device keeps one
 //! event per room up to date, and it expires by itself if the device goes away.
 
+use std::collections::HashMap;
+use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::future::join_all;
 use matrix_sdk::config::RequestConfig;
 use matrix_sdk::executor::spawn;
-use matrix_sdk::ruma::OwnedRoomId;
 use matrix_sdk::ruma::events::location::LocationContent;
+use matrix_sdk::ruma::{DeviceId, OwnedDeviceId, OwnedRoomId, OwnedUserId};
 use matrix_sdk::{Room, RoomState};
-use matrix_sdk_base::sticky::{StickyEvent, StickyEventsUpdate};
+use matrix_sdk_base::sticky::{StickyEventsUpdate, StickyKey};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{Mutex, broadcast, watch};
 use web_time::Instant;
 
 use crate::api::live_location::SubscribeOk;
-use crate::calls::sticky::authenticated_sender_device;
+use crate::calls::sticky::{StickySync, authenticated_sender_device};
 use crate::protocol::{CoreEvent, LiveLocationView, RpcCode, RpcError, SubscriptionId};
 use crate::subscriptions::due;
 use crate::tasks::JoinHandleExt;
@@ -126,32 +129,97 @@ async fn send(room: &Room, share: Option<&ShareContent>) -> Result<(), matrix_sd
     Ok(())
 }
 
-fn view(room: &Room, event: &StickyEvent, encrypted: bool, now: u64) -> Option<LiveLocationView> {
-    if event.key.event_type.to_string() != EVENT_TYPE {
+/// The latest event of a device, without content once the share was stopped.
+struct Recovered {
+    device: Option<OwnedDeviceId>,
+    content: Option<ShareContent>,
+    sent_at: u64,
+    expires_at: u64,
+}
+
+/// The SDK only keeps sticky events in memory, but syncs on from its saved position after a
+/// restart, so the server does not send again the ones from before.
+async fn recover(room: &Room) -> HashMap<StickyKey, Recovered> {
+    let mut latest: HashMap<StickyKey, Recovered> = HashMap::new();
+    if !matches!(room.client().supports_sticky_events().await, Ok(true)) {
+        return latest;
+    }
+    let events = match StickySync::for_live_locations()
+        .sync(room, Duration::ZERO)
+        .await
+    {
+        Ok(events) => events,
+        Err(error) => {
+            tracing::warn!(?error, "earlier live locations not recovered");
+            return latest;
+        }
+    };
+    let now = now_ms();
+    for event in events {
+        let Some((key, sent_at)) = recovered_key(event.value()) else {
+            continue;
+        };
+        if latest
+            .get(&key)
+            .is_some_and(|known| known.sent_at >= sent_at)
+        {
+            continue;
+        }
+        latest.insert(
+            key,
+            Recovered {
+                device: event.device().cloned(),
+                content: ShareContent::deserialize(&event.value()["content"]).ok(),
+                sent_at,
+                expires_at: event.expires_at(now),
+            },
+        );
+    }
+    latest
+}
+
+fn recovered_key(event: &Value) -> Option<(StickyKey, u64)> {
+    if event["type"] != EVENT_TYPE {
         return None;
     }
+    let content = &event["content"];
+    let sticky_key = content
+        .get("msc4354_sticky_key")
+        .or_else(|| content.get("sticky_key"))?
+        .as_str()?;
+    let key = StickyKey {
+        sender: OwnedUserId::deserialize(&event["sender"]).ok()?,
+        event_type: EVENT_TYPE.into(),
+        sticky_key: sticky_key.to_owned(),
+    };
+    Some((key, event["origin_server_ts"].as_u64()?))
+}
+
+fn view(
+    room: &Room,
+    key: &StickyKey,
+    device: Option<&DeviceId>,
+    content: &ShareContent,
+    encrypted: bool,
+    now: u64,
+) -> Option<LiveLocationView> {
     // The homeserver could forge an event that is not encrypted.
-    if encrypted {
-        let device =
-            authenticated_sender_device(event.encryption_info()?, event.key.sender.as_str())?;
-        if device.as_str() != event.key.sticky_key {
-            return None;
-        }
+    if encrypted && device?.as_str() != key.sticky_key {
+        return None;
     }
-    let content: ShareContent = event.raw().get_field("content").ok()??;
     let ends_at = content.ends_at().min(now.saturating_add(MAX_DURATION_MS));
     if ends_at <= now {
         return None;
     }
     let (latitude, longitude) = geo_coordinates(&content.location.uri)?;
     let client = room.client();
-    let this_device = event.key.sender == room.own_user_id()
+    let this_device = key.sender == room.own_user_id()
         && client
             .device_id()
-            .is_some_and(|device| device.as_str() == event.key.sticky_key);
+            .is_some_and(|device| device.as_str() == key.sticky_key);
     Some(LiveLocationView {
-        user_id: event.key.sender.clone(),
-        device_id: event.key.sticky_key.clone(),
+        user_id: key.sender.clone(),
+        device_id: key.sticky_key.clone(),
         latitude,
         longitude,
         accuracy: geo_accuracy(&content.location.uri),
@@ -257,7 +325,7 @@ impl SignedIn {
         let room = self.room(room_id)?;
         let updates = room.sticky_events().subscribe();
         let subscription = self.core().allocate_subscription();
-        let shares = self.live_locations(&room).await;
+        let shares = self.live_locations(&room, &HashMap::new()).await;
         let shown = shares.clone();
         self.register_view(subscription, |session| async move {
             run_view(&session, &room, subscription, updates, shown).await;
@@ -268,14 +336,39 @@ impl SignedIn {
         })
     }
 
-    async fn live_locations(&self, room: &Room) -> Vec<LiveLocationView> {
+    async fn live_locations(
+        &self,
+        room: &Room,
+        recovered: &HashMap<StickyKey, Recovered>,
+    ) -> Vec<LiveLocationView> {
         let encrypted = self.core().room_is_encrypted(room).await.unwrap_or(true);
         let now = now_ms();
-        let mut shares: Vec<_> = room
-            .sticky_events()
-            .live()
+        // Stopped shares included, as they replace a recovered one.
+        let synced = room.sticky_events().unexpired();
+        let mut shares: Vec<_> = synced
             .iter()
-            .filter_map(|event| view(room, event, encrypted, now))
+            .filter(|event| event.key.event_type.to_string() == EVENT_TYPE)
+            .filter_map(|event| {
+                let device = event
+                    .encryption_info()
+                    .and_then(|info| authenticated_sender_device(info, event.key.sender.as_str()));
+                let content = event.raw().get_field("content").ok()??;
+                view(
+                    room,
+                    &event.key,
+                    device.as_deref(),
+                    &content,
+                    encrypted,
+                    now,
+                )
+            })
+            .chain(recovered.iter().filter_map(|(key, share)| {
+                if share.expires_at <= now || synced.iter().any(|event| event.key == *key) {
+                    return None;
+                }
+                let content = share.content.as_ref()?;
+                view(room, key, share.device.as_deref(), content, encrypted, now)
+            }))
             .collect();
         shares.sort_by(|a, b| {
             (a.started_at, &a.user_id, &a.device_id).cmp(&(b.started_at, &b.user_id, &b.device_id))
@@ -351,21 +444,38 @@ async fn run_view(
     mut updates: broadcast::Receiver<StickyEventsUpdate>,
     mut shown: Vec<LiveLocationView>,
 ) {
+    let mut room_updates = room.subscribe_to_updates();
+    let mut recovery = pin!(recover(room));
+    let mut recovering = true;
+    let mut recovered = HashMap::new();
     loop {
         let next_end = shown
             .iter()
             .map(|share| share.ends_at)
+            .chain(recovered.values().map(|share: &Recovered| share.expires_at))
             .min()
-            .map_or_else(Deadline::default, |ends_at| {
-                Deadline::at(Duration::from_millis(ends_at.saturating_sub(now_ms())))
+            .map_or_else(Deadline::default, |end| {
+                Deadline::at(Duration::from_millis(end.saturating_sub(now_ms())))
             });
         tokio::select! {
             update = updates.recv() => if matches!(update, Err(RecvError::Closed)) {
                 return;
             },
+            // The end of a share that was only recovered is no update of the sticky events.
+            update = room_updates.recv(), if !recovered.is_empty() => {
+                if matches!(update, Err(RecvError::Closed)) {
+                    return;
+                }
+            }
+            earlier = &mut recovery, if recovering => {
+                recovering = false;
+                recovered = earlier;
+            }
             () = next_end.due() => {}
         }
-        let shares = session.live_locations(room).await;
+        let now = now_ms();
+        recovered.retain(|_, share| share.expires_at > now);
+        let shares = session.live_locations(room, &recovered).await;
         if shares != shown {
             shown.clone_from(&shares);
             session.emit_if_current(CoreEvent::LiveLocationsView {
