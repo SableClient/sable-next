@@ -32,6 +32,10 @@
   import { provideRecentReactions, RecentReactions } from '#lib/emoji/recents.svelte.js';
   import { JoinRequests, provideJoinRequests } from '#lib/rooms/join-requests.svelte.js';
   import { provideStickerHistory, StickerHistory } from '#lib/emoji/sticker-history.svelte.js';
+  import {
+    LiveLocationSharing,
+    provideLiveLocationSharing,
+  } from '#lib/features/room/live-location.svelte.js';
   import { EventItems, provideEventItems } from '#lib/features/room/messages/event-items.svelte.js';
   import {
     provideRoomScopes,
@@ -221,6 +225,9 @@
   const stickerHistory = new StickerHistory(core);
   provideStickerHistory(stickerHistory);
   provideEventItems(new EventItems(core.rpc.timeline, () => core.session?.user_id ?? null));
+  const liveLocation = new LiveLocationSharing(core);
+  provideLiveLocationSharing(liveLocation);
+  onDestroy(() => liveLocation.dispose());
   const roomScopes = new RoomScopes(core);
   provideRoomScopes(roomScopes);
   onDestroy(() => roomScopes.dispose());

@@ -2,11 +2,15 @@
   import type { MemberView, RoomListItemView } from '#src/generated/protocol';
 
   import { useCoreClient } from '#lib/core/context.js';
+  import { serverSupport } from '#lib/core/server-support.svelte.js';
   import { roomMentionAudience } from '#lib/features/composer/room-mention.js';
   import ScheduledMessages from '#lib/features/composer/ScheduledMessages.svelte';
+  import { i18n } from '#lib/i18n.js';
+  import { toasts } from '#lib/ui/toasts.svelte.js';
 
   import ConversationComposer from './conversation/ConversationComposer.svelte';
   import type { Conversation } from './conversation/conversation.svelte.js';
+  import { useLiveLocationSharing } from './live-location.svelte.js';
   import type { RoomRules } from './room-rules.svelte.js';
   import type { RoomSession } from './room-session.svelte.js';
   import type { TombstoneJoin } from './room-tombstone-join.svelte.js';
@@ -52,6 +56,7 @@
   }: Props = $props();
 
   const core = useCoreClient();
+  const liveLocation = useLiveLocationSharing();
   let schedulingSupported = $state(false);
 
   $effect(() => {
@@ -70,6 +75,17 @@
       alive = false;
     };
   });
+
+  async function shareLive(durationMs: number): Promise<void> {
+    try {
+      const result = await liveLocation.start(roomId, durationMs);
+      if (result === 'denied') toasts.error(i18n.t('room.liveLocationDenied'));
+      else if (result === 'unavailable') toasts.error(i18n.t('room.liveLocationUnavailable'));
+    } catch (error) {
+      console.warn('[sable location] live location not started', error);
+      toasts.error(i18n.t('room.liveLocationStartFailed'));
+    }
+  }
 </script>
 
 {#if tombstoned}
@@ -107,6 +123,9 @@
       )}
       onSchedule={schedulingSupported && room?.encrypted === false
         ? conversation.schedule
+        : undefined}
+      onShareLive={serverSupport(core)?.sticky_events
+        ? (durationMs: number) => void shareLive(durationMs)
         : undefined}
       {canReact}
       {roomName}

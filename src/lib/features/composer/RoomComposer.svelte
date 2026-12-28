@@ -190,6 +190,7 @@
       maxSelections?: number
     ) => Promise<void>;
     onSendLocation?: (roomId: string, body: string, geoUri: string) => Promise<void>;
+    onShareLive?: (durationMs: number) => void;
     onSchedule?: (
       roomId: string,
       body: string,
@@ -236,6 +237,7 @@
     onSendGif,
     onCreatePoll,
     onSendLocation,
+    onShareLive,
     onSchedule,
     onTyping,
     onQuickReact,
@@ -1879,6 +1881,7 @@
   <LocationComposer
     bind:open={locationOpen}
     {roomName}
+    {onShareLive}
     onSend={(body: string, geoUri: string) => {
       void queue.enqueue(async () => {
         try {

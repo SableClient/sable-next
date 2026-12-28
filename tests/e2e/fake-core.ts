@@ -1931,6 +1931,7 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
         next_batch: null,
         prev_batch: null,
       }),
+      'live_location.subscribe': () => ({ subscription: nextSubscription++, shares: [] }),
       'timeline.subscribe_pins': () => ({
         subscription: nextSubscription++,
         pins: { pinned_ids: [], unread: 0, fresh_ids: [] },

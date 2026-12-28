@@ -211,3 +211,20 @@ test('a build without the native plugin takes the button back once it knows', as
     expect(useCurrent()).not.toBeInTheDocument();
   });
 });
+
+test('a live share is offered only where it can be sent, and starts for the chosen time', async () => {
+  geolocation.locationOffered.mockResolvedValue(true);
+  const { view, onSend, user } = await setup();
+  const share = () => screen.queryByRole('button', { name: 'composer.liveLocationShare' });
+  expect(share()).toBeNull();
+
+  const onShareLive = vi.fn();
+  await view.rerender({ onShareLive });
+  await user.click(await screen.findByRole('button', { name: 'composer.liveLocationShare' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'composer.liveLocation1h' }));
+
+  await vi.waitFor(() => {
+    expect(onShareLive).toHaveBeenCalledWith(3_600_000);
+  });
+  expect(onSend).not.toHaveBeenCalled();
+});

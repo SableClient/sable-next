@@ -100,6 +100,7 @@
   import { TombstoneJoin } from './room-tombstone-join.svelte.js';
   import RoomCallStage from './RoomCallStage.svelte';
   import RoomVoiceChat from './RoomVoiceChat.svelte';
+  import RoomLiveLocationBanner from './RoomLiveLocationBanner.svelte';
   import RoomSidePanels from './RoomSidePanels.svelte';
   import RoomDialogs from './RoomDialogs.svelte';
   import { offersCall, RoomCallSupport } from './room-call-support.svelte.js';
@@ -1133,6 +1134,7 @@
         />
       {/if}
     {:else}
+      <RoomLiveLocationBanner roomId={resolvedRoomId} members={memberLoader.members} />
       {@render chat()}
     {/if}
   </div>
