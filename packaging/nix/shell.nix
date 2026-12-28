@@ -8,9 +8,11 @@
   cargo-deny,
   cargo-machete,
   cargo-nextest,
+  deadnix,
   lefthook,
   mise,
   perl,
+  statix,
   typos,
   watchexec,
   electron_45,
@@ -30,9 +32,11 @@ mkShell {
     cargo-deny
     cargo-machete
     cargo-nextest
+    deadnix
     lefthook
     mise
     perl
+    statix
     typos
     watchexec
   ];
