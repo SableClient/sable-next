@@ -2,68 +2,111 @@
 {
   inputs = {
     nixpkgs.url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.zst";
+
+    crane.url = "github:ipetkov/crane";
+
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
-  outputs =
-    {
-      self,
-      nixpkgs,
-      rust-overlay,
-    }:
-    let
-      inherit (nixpkgs) lib;
-      forAllSystems =
-        f:
-        lib.genAttrs [
-          "x86_64-linux"
-          "aarch64-linux"
-          "aarch64-darwin"
-        ] (system: f nixpkgs.legacyPackages.${system});
-    in
-    {
-      packages = forAllSystems (
-        pkgs:
-        let
-          callPackage = lib.callPackageWith (pkgs // packages // { src = self; });
-          packages = {
-            sable-wasm-bindgen-cli = callPackage ./packaging/nix/wasm-bindgen-cli.nix { };
-            sable-unwrapped = callPackage ./packaging/nix/unwrapped.nix { };
-            sable = callPackage ./packaging/nix/sable.nix { };
-            sable-desktop = callPackage ./packaging/nix/desktop.nix { };
-            default = packages.sable;
-          };
-        in
-        packages
-      );
+  outputs = {
+    self,
+    nixpkgs,
+    crane,
+    rust-overlay,
+  }: let
+    inherit (nixpkgs) lib;
 
-      devShells = forAllSystems (pkgs: {
-        default = pkgs.callPackage ./packaging/nix/shell.nix {
-          inherit rust-overlay;
-          inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) sable-unwrapped sable-desktop;
+    forAllSystems = f:
+      lib.genAttrs [
+        "x86_64-linux"
+        "aarch64-linux"
+        "aarch64-darwin"
+      ] (system: let
+        pkgs = import nixpkgs {
+          inherit system;
+          overlays = [(import rust-overlay)];
         };
-      });
 
-      checks = forAllSystems (
-        pkgs:
-        let
-          inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) sable-unwrapped;
-          pnpmCheck =
-            name: script:
-            sable-unwrapped.overrideAttrs {
-              pname = "sable-${name}";
-              postPatch = "";
-              buildPhase = ''
-                pnpm wasm:dev
-                pnpm exec svelte-kit sync
-                pnpm run ${script}
-              '';
-              installPhase = "touch $out";
-            };
-        in
+        toolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+        craneLib = (crane.mkLib pkgs).overrideToolchain toolchain;
+        rust = pkgs.callPackage ./packaging/nix/rust.nix {inherit craneLib;};
+      in
+        f {inherit pkgs toolchain craneLib rust;});
+  in {
+    packages = forAllSystems (
+      {
+        pkgs,
+        craneLib,
+        ...
+      }: let
+        callPackage = lib.callPackageWith (pkgs
+          // packages
+          // {
+            src = self;
+            inherit craneLib;
+          });
+
+        packages = {
+          sable-wasm-bindgen-cli = callPackage ./packaging/nix/wasm-bindgen-cli.nix {};
+          sable-unwrapped = callPackage ./packaging/nix/unwrapped.nix {};
+          sable = callPackage ./packaging/nix/sable.nix {};
+          sable-desktop = callPackage ./packaging/nix/desktop.nix {};
+          default = packages.sable;
+        };
+      in
+        packages
+    );
+
+    devShells = forAllSystems ({
+      pkgs,
+      toolchain,
+      ...
+    }: {
+      default = pkgs.callPackage ./packaging/nix/shell.nix {
+        inherit toolchain;
+        inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) sable-unwrapped sable-desktop;
+      };
+    });
+
+    checks = forAllSystems (
+      {
+        pkgs,
+        craneLib,
+        rust,
+        ...
+      }: let
+        inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) sable-unwrapped;
+
+        sable-clippy = craneLib.cargoClippy (
+          rust.commonArgs
+          // {
+            inherit (rust) cargoArtifacts;
+            cargoClippyExtraArgs = "--all-targets -- -D warnings";
+          }
+        );
+
+        sable-nextest = craneLib.cargoNextest (
+          rust.commonArgs
+          // {
+            inherit (rust) cargoArtifacts;
+          }
+        );
+
+        pnpmCheck = name: script:
+          sable-unwrapped.overrideAttrs {
+            pname = "sable-${name}";
+            postPatch = "";
+            buildPhase = ''
+              pnpm wasm:dev
+              pnpm exec svelte-kit sync
+              pnpm run ${script}
+            '';
+            installPhase = "touch $out";
+          };
+      in
         lib.mapAttrs pnpmCheck {
           lint = "lint";
           fmt = "fmt:check";
@@ -72,8 +115,9 @@
           knip = "knip";
         }
         // {
+          inherit sable-clippy sable-nextest;
           build = self.packages.${pkgs.stdenv.hostPlatform.system}.sable;
         }
-      );
-    };
+    );
+  };
 }
