@@ -42,6 +42,12 @@ pub async fn related_actions<T>(
     event: &Raw<T>,
     actions: Vec<Action>,
 ) -> Vec<Action> {
+    // A room rule another client wrote, or an older Sable, comes without the suppression.
+    if event.get_field::<String>("type").ok().flatten().as_deref()
+        == Some(crate::live_location::EVENT_TYPE)
+    {
+        return Vec::new();
+    }
     let Ok(rules) = room.client().account().push_rules().await else {
         return actions;
     };

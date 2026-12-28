@@ -43,8 +43,14 @@ fn redaction_target(room: &Room, value: &Value) -> Option<OwnedEventId> {
 }
 
 fn authenticated_device(info: Option<&EncryptionInfo>, value: &Value) -> Option<OwnedDeviceId> {
-    let info = info?;
-    if value.get("sender")?.as_str()? != info.sender.as_str() {
+    authenticated_sender_device(info?, value.get("sender")?.as_str()?)
+}
+
+pub(crate) fn authenticated_sender_device(
+    info: &EncryptionInfo,
+    sender: &str,
+) -> Option<OwnedDeviceId> {
+    if sender != info.sender.as_str() {
         return None;
     }
     trusted_sender_device(info)

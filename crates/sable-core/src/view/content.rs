@@ -82,6 +82,17 @@ pub(crate) fn geo_coordinates(geo_uri: &str) -> Option<(f64, f64)> {
         .then_some((latitude, longitude))
 }
 
+/// The accuracy radius in metres, the `u` parameter of RFC 5870.
+pub(crate) fn geo_accuracy(geo_uri: &str) -> Option<f64> {
+    geo_uri
+        .split(';')
+        .skip(1)
+        .filter_map(|parameter| parameter.split_once('='))
+        .find(|(name, _)| name.eq_ignore_ascii_case("u"))
+        .and_then(|(_, value)| value.parse().ok())
+        .filter(|accuracy: &f64| accuracy.is_finite() && *accuracy >= 0.0)
+}
+
 fn poll(state: &PollState, own_user_id: Option<&UserId>) -> PollView {
     let results = state.results();
     // MSC3381 says to assume `m.undisclosed` for a kind we do not recognise, so

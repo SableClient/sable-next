@@ -1158,6 +1158,7 @@ async fn a_room_set_to_all_messages_rings_for_messages_and_not_for_bridge_or_roo
         ("m.room.redaction", false),
         ("m.room.topic", false),
         ("m.call.member", false),
+        ("moe.sable.live_location", false),
     ] {
         let event = Raw::new(&json!({
             "type": event_type, "event_id": "$event", "sender": "@bot:example.org",

@@ -38,6 +38,7 @@ mod lenient;
 mod lifecycle;
 mod link_embeds;
 mod link_previews;
+mod live_location;
 pub mod matrix_html;
 mod media;
 mod media_health;
@@ -353,6 +354,8 @@ pub(crate) struct SessionState {
     operations_done: tokio::sync::Notify,
     tasks_stopped: AtomicBool,
     member_signals: tokio::sync::broadcast::Sender<member_view::MemberSignal>,
+    live_shares: parking_lot::Mutex<HashMap<OwnedRoomId, live_location::ActiveShare>>,
+    live_share_orders: parking_lot::Mutex<HashMap<OwnedRoomId, Arc<Mutex<()>>>>,
     pin_signals: tokio::sync::broadcast::Sender<pin_view::PinSignal>,
     rules_signals: tokio::sync::broadcast::Sender<rules_view::RulesSignal>,
     bridge_badges_signals: tokio::sync::broadcast::Sender<bridge_badges_view::BridgeBadgesSignal>,
@@ -414,6 +417,8 @@ impl Default for SessionState {
             operations_done: tokio::sync::Notify::new(),
             tasks_stopped: AtomicBool::new(false),
             member_signals: tokio::sync::broadcast::channel(256).0,
+            live_shares: parking_lot::Mutex::new(HashMap::new()),
+            live_share_orders: parking_lot::Mutex::new(HashMap::new()),
             pin_signals: tokio::sync::broadcast::channel(256).0,
             rules_signals: tokio::sync::broadcast::channel(64).0,
             bridge_badges_signals: tokio::sync::broadcast::channel(64).0,

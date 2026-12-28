@@ -10,12 +10,14 @@
     latitude: number | null;
     longitude: number | null;
     label?: string;
+    /** Radius in metres drawn around the pin. */
+    accuracy?: number | null;
     zoom?: number;
     /** The pin stays at the centre and the map moves under it, reporting where it settles. */
     onCenter?: (latitude: number, longitude: number, zoom: number) => void;
   }
 
-  let { latitude, longitude, label = '', zoom = 16, onCenter }: Props = $props();
+  let { latitude, longitude, label = '', accuracy = null, zoom = 16, onCenter }: Props = $props();
   let moving = $state(false);
 
   const SETTLE_MS = 250;
@@ -119,6 +121,15 @@
         marker.getElement()?.setAttribute('alt', label);
         map.panTo(coordinates, { animate: false });
       });
+      $effect(() => {
+        if (latitude === null || longitude === null || !accuracy) return;
+        const circle = L.circle([latitude, longitude], {
+          radius: accuracy,
+          className: 'location-accuracy',
+          interactive: false,
+        }).addTo(map);
+        return () => circle.remove();
+      });
       observer = new ResizeObserver(() => map.invalidateSize({ pan: false }));
     }
     observer.observe(node);
@@ -199,6 +210,11 @@
 
   .location-frame :global(.location-marker circle) {
     fill: var(--primary-on-main);
+  }
+
+  .location-map :global(.location-accuracy) {
+    fill: var(--primary-main);
+    stroke: var(--primary-main);
   }
 
   .location-map :global(.leaflet-tile) {
