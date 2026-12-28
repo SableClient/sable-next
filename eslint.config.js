@@ -42,6 +42,7 @@ export default defineConfig([
         { property: 'findLast', message: 'Needs Chrome 97; walk the array backwards.' },
         { property: 'findLastIndex', message: 'Needs Chrome 97; walk the array backwards.' },
         { object: 'Object', property: 'groupBy', message: 'Needs Chrome 117.' },
+        { object: 'URL', property: 'canParse', message: 'Needs Chrome 120; try new URL().' },
         {
           property: 'sender_name',
           message: 'Use senderDisplayName() so a per-message profile name wins.',
