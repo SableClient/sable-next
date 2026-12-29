@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 
-import type { TimelineItemView } from '#src/generated/protocol';
+import type { RoomPermissionsView, TimelineItemView } from '#src/generated/protocol';
 import { RoomTimeline } from '#lib/rooms/timeline.svelte.js';
 import { TimelineWindow } from '#lib/timeline/timeline-window.js';
 
@@ -361,8 +361,7 @@ test.each([false, true])(
         sidePanel,
         readOnly: true,
         canReact: false,
-        canPin: false,
-        canRedactOwn: false,
+        permissions: { can_pin: false, can_redact_own: false } as RoomPermissionsView,
         onClose: () => {},
       },
     });

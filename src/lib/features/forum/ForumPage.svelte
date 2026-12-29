@@ -14,10 +14,7 @@
   import ConversationComposer from '#lib/features/room/conversation/ConversationComposer.svelte';
   import ThreadView from '#lib/features/room/conversation/ThreadView.svelte';
   import { Conversation } from '#lib/features/room/conversation/conversation.svelte.js';
-  import {
-    provideRoomMediaPreviews,
-    RoomMediaPreviews,
-  } from '#lib/features/room/media/room-media-previews.svelte.js';
+  import { followRoomMediaPreviews } from '#lib/features/room/media/room-media-previews.svelte.js';
   import RoomMemberProfileCard from '#lib/features/room/members/RoomMemberProfileCard.svelte';
   import { RoomMemberProfile } from '#lib/features/room/members/room-member-profile.svelte.js';
   import { RoomPowerTags } from '#lib/features/room/settings/room-power-tags.svelte.js';
@@ -29,6 +26,7 @@
   } from '#lib/features/room/timeline/pinned-events.svelte.js';
   import {
     backToRoomList,
+    dropSearchParams,
     leaveRoomView,
     searchInRoom,
     trackRoomEntry,
@@ -46,8 +44,9 @@
   import RoomBannerStrip from '#lib/features/room/RoomBannerStrip.svelte';
   import LeaveRoomDialog from '#lib/features/room/LeaveRoomDialog.svelte';
   import RoomRulesBanner from '#lib/features/room/RoomRulesBanner.svelte';
+  import { RoomReadActions } from '#lib/features/room/room-read-actions.svelte.js';
   import RoomRulesDialog from '#lib/features/room/RoomRulesDialog.svelte';
-  import { RoomRules, provideRoomRulesOpener } from '#lib/features/room/room-rules.svelte.js';
+  import { followRoomRules } from '#lib/features/room/room-rules.svelte.js';
   import { copyRoomLink } from '#lib/rooms/permalink.js';
   import { RoomMemberLoader } from '#lib/rooms/room-members.svelte.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
@@ -94,13 +93,10 @@
   const powerTags = new RoomPowerTags(core, () => resolvedRoomId);
   const pinnedEvents = new PinnedEvents(core.rpc.timeline);
   providePinnedEvents(pinnedEvents);
-  const rules = new RoomRules(core.rpc);
-  rules.follow(core, () => resolvedRoomId);
-  provideRoomRulesOpener(() => {
-    if (rules.view) rules.open = true;
-  });
-  const mediaPreviews = provideRoomMediaPreviews(
-    new RoomMediaPreviews(() => resolvedRoom?.join_rule ?? null)
+  const rules = followRoomRules(core, () => resolvedRoomId);
+  followRoomMediaPreviews(
+    () => resolvedRoomId,
+    () => resolvedRoom?.join_rule ?? null
   );
 
   let resolvedRoom = $derived(findRoomByPathId(roomList.rooms, roomId));
@@ -143,11 +139,7 @@
   let canPost = $derived(!rules.blocking && (permissions?.can_post ?? true));
   let canReact = $derived(!rules.blocking && (permissions?.can_react ?? true));
   let leaveOpen = $state(false);
-  let rulesSourceName = $derived.by(() => {
-    const source = rules.shown?.source_room_id;
-    if (!source || source === resolvedRoomId) return null;
-    return roomList.byId(source)?.name ?? source;
-  });
+  let rulesSourceName = $derived(rules.sourceName(resolvedRoomId, roomList));
 
   const conversation = new Conversation({
     core,
@@ -202,10 +194,6 @@
 
   $effect(() => {
     forumThreads.loadListedReactions();
-  });
-
-  $effect(() => {
-    void mediaPreviews.load(resolvedRoomId);
   });
 
   $effect(() => {
@@ -269,15 +257,12 @@
     });
   });
 
-  async function markRead(eventId: string): Promise<void> {
-    await core.rpc.timeline.markRead({
-      room_id: resolvedRoomId,
-      event_id: eventId,
-      thread_root: null,
-      subscription: forumThreads.roomTimeline.subscriptionId,
-      fully_read: false,
-    });
-  }
+  const readActions = new RoomReadActions(
+    core,
+    () => resolvedRoomId,
+    forumThreads.roomTimeline,
+    () => undefined
+  );
 
   function openThread(eventId: string): void {
     threadRootId = eventId;
@@ -322,12 +307,7 @@
   }
 
   function copyEventLink(eventId: string, format?: 'matrix' | 'external'): void {
-    void copyRoomLink(
-      core,
-      { room_id: resolvedRoomId, canonical_alias: resolvedRoom?.canonical_alias ?? null },
-      eventId,
-      format
-    );
+    void copyRoomLink(core, { room_id: resolvedRoomId, canonical_alias: null }, eventId, format);
   }
 
   function canDeleteThread(thread: (typeof forumThreads.threads)[number]): boolean {
@@ -368,17 +348,8 @@
 
   function clearLinkedEvent(): Promise<void> | undefined {
     if (!page.url.searchParams.has('event') && !linkedThreadId && !page.state.notified) return;
-    const url = new URL(page.url.href);
-    url.searchParams.delete('event');
-    url.searchParams.delete('thread');
     const state = page.state.notified ? { ...page.state, notified: undefined } : page.state;
-    // eslint-disable-next-line svelte/no-navigation-without-resolve -- rewrites the query of the current, already resolved URL
-    return goto(`${url.pathname}${url.search}`, {
-      replace: true,
-      reset: false,
-      state,
-      persistState: page.state.mobileDrawer !== undefined,
-    });
+    return dropSearchParams(['event', 'thread'], state);
   }
 
   function loadMoreThreads(): void {
@@ -458,7 +429,7 @@
 <TimelineReadReceipt
   timeline={forumThreads.roomTimeline}
   visibleEventId={latestEventId}
-  onRead={markRead}
+  onRead={(eventId) => readActions.markRead(eventId, false)}
   enabled={threadRootId === null || threadInPanel}
 />
 <MessageContextMenu menu={messageMenu} />
@@ -549,10 +520,8 @@
         {roomName}
         members={memberLoader.members}
         readOnly={!canPost}
-        canRedactOwn={permissions?.can_redact_own ?? true}
-        canRedactOthers={permissions?.can_redact_others ?? false}
+        {permissions}
         {canReact}
-        canPin={permissions?.can_pin ?? false}
         encrypted={resolvedRoom?.encrypted ?? null}
         onSenderProfile={memberProfile.openProfile}
         onMatrixLink={memberProfile.openLink}

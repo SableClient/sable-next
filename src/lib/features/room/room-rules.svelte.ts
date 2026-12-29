@@ -3,6 +3,7 @@ import { SvelteMap } from 'svelte/reactivity';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import { openView } from '#lib/core/view-subscription.js';
+import type { RoomList } from '#lib/rooms/room-list.svelte.js';
 import type { Rpc, RoomRulesView } from '#src/generated/protocol';
 
 export const ROOM_RULES_EVENT_TYPE = 'computer.gingershaped.msc4534.rules';
@@ -51,6 +52,11 @@ export class RoomRules {
 
   get removed(): boolean {
     return this.shown !== null && this.view === null;
+  }
+
+  sourceName(roomId: string, roomList: Pick<RoomList, 'labelFor'>): string | null {
+    const source = this.shown?.source_room_id;
+    return source && source !== roomId ? roomList.labelFor(source) : null;
   }
 
   review(): void {
@@ -119,3 +125,15 @@ export class RoomRules {
 
 export const [useRoomRulesOpener, provideRoomRulesOpener, hasRoomRulesOpener] =
   createContext<() => void>();
+
+export function followRoomRules(
+  core: Pick<CoreClient, 'rpc' | 'subscribeEvents'>,
+  roomId: () => string
+): RoomRules {
+  const rules = new RoomRules(core.rpc);
+  rules.follow(core, roomId);
+  provideRoomRulesOpener(() => {
+    if (rules.view) rules.open = true;
+  });
+  return rules;
+}

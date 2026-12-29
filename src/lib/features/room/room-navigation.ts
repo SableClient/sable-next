@@ -186,6 +186,21 @@ export function isRoomSwitch(href: string): boolean {
   );
 }
 
+export async function dropSearchParams(
+  names: readonly string[],
+  state: App.PageState = page.state
+): Promise<void> {
+  const url = new URL(page.url.href);
+  for (const name of names) url.searchParams.delete(name);
+  // eslint-disable-next-line svelte/no-navigation-without-resolve -- rewrites the query of the current, already resolved URL
+  await goto(url, {
+    replace: true,
+    reset: false,
+    state,
+    persistState: page.state.mobileDrawer !== undefined,
+  });
+}
+
 function withoutThread(url: URL): string {
   const clean = new URL(url.href);
   clean.searchParams.delete('thread');

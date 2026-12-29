@@ -33,7 +33,12 @@
   import { i18n } from '#lib/i18n.js';
   import { afterOverlayPops, holdOverlayBack } from '#lib/platform/overlay-back.svelte.js';
   import { copyRoomLink, roomSectionPath } from '#lib/rooms/permalink.js';
-  import { backToRoomList, searchInRoom, trackRoomEntry } from './room-navigation.js';
+  import {
+    backToRoomList,
+    dropSearchParams,
+    searchInRoom,
+    trackRoomEntry,
+  } from './room-navigation.js';
   import { isPublicRoom } from '#lib/rooms/public-room.js';
   import { findRoomByPathId, useRoomList } from '#lib/rooms/room-list.svelte.js';
   import { useJoinRequests } from '#lib/rooms/join-requests.svelte.js';
@@ -52,10 +57,7 @@
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import VoiceLobby from '#lib/features/call/VoiceLobby.svelte';
   import { useCallSession, type CallMedia } from '#lib/features/call/call-session.svelte.js';
-  import {
-    provideRoomMediaPreviews,
-    RoomMediaPreviews,
-  } from './media/room-media-previews.svelte.js';
+  import { followRoomMediaPreviews } from './media/room-media-previews.svelte.js';
   import ThreadView from './conversation/ThreadView.svelte';
   import RoomMemberProfileCard from './members/RoomMemberProfileCard.svelte';
   import RoomHeader from './RoomHeader.svelte';
@@ -68,7 +70,7 @@
   import RoomPinMenu from './RoomPinMenu.svelte';
   import RoomPredecessorNotice from './RoomPredecessorNotice.svelte';
   import RoomRulesDialog from './RoomRulesDialog.svelte';
-  import { RoomRules, provideRoomRulesOpener } from './room-rules.svelte.js';
+  import { followRoomRules } from './room-rules.svelte.js';
   import RoomReadReceipts from './timeline/RoomReadReceipts.svelte';
   import ChatBackground from './timeline/ChatBackground.svelte';
   import TimelineList from './timeline/TimelineList.svelte';
@@ -256,16 +258,7 @@
     if (linkedThread === null) return;
     const { href } = page.url;
     void afterOverlayPops().then(() => {
-      if (href !== page.url.href) return;
-      const url = new URL(href);
-      url.searchParams.delete('thread');
-      // eslint-disable-next-line svelte/no-navigation-without-resolve -- rewrites the query of the current URL
-      return goto(url, {
-        replace: true,
-        reset: false,
-        state: page.state,
-        persistState: page.state.mobileDrawer !== undefined,
-      });
+      if (href === page.url.href) return dropSearchParams(['thread']);
     });
   }
 
@@ -388,11 +381,7 @@
     void activeTimeline.stop(timelineOwner);
   });
 
-  const rules = new RoomRules(core.rpc);
-  rules.follow(core, () => resolvedRoomId);
-  provideRoomRulesOpener(() => {
-    if (rules.view) rules.open = true;
-  });
+  const rules = followRoomRules(core, () => resolvedRoomId);
   let callParticipants = $derived(resolvedRoom?.call_participants ?? []);
   let callable = $derived(
     !(call.active && call.roomId === resolvedRoomId) &&
@@ -453,11 +442,7 @@
 
   let canPost = $derived(!rules.blocking && (roomSession.permissions?.can_post ?? true));
   let canReact = $derived(!rules.blocking && (roomSession.permissions?.can_react ?? true));
-  let rulesSourceName = $derived.by(() => {
-    const source = rules.shown?.source_room_id;
-    if (!source || source === resolvedRoomId) return null;
-    return roomList.byId(source)?.name ?? source;
-  });
+  let rulesSourceName = $derived(rules.sourceName(resolvedRoomId, roomList));
   $effect(() => {
     const target = resolvedRoomId;
     if (!target) return;
@@ -475,11 +460,10 @@
     voiceJoin.roomId = null;
     if (callable) untrack(joinCall);
   });
-  const mediaPreviews = new RoomMediaPreviews(() => resolvedRoom?.join_rule ?? null);
-  provideRoomMediaPreviews(mediaPreviews);
-  $effect(() => {
-    void mediaPreviews.load(resolvedRoomId);
-  });
+  followRoomMediaPreviews(
+    () => resolvedRoomId,
+    () => resolvedRoom?.join_rule ?? null
+  );
   provideRoomMemberNames({ displayName: memberDisplayName });
   let senderRoles = $derived.by((): Record<string, SenderRole> => {
     const tags = roomSession.powerTags;
@@ -668,11 +652,7 @@
   }
 
   function copyEventLink(eventId: string, format?: 'matrix' | 'external'): void {
-    const room = {
-      room_id: resolvedRoomId,
-      canonical_alias: resolvedRoom?.canonical_alias ?? null,
-    };
-    void copyRoomLink(core, room, eventId, format);
+    void copyRoomLink(core, { room_id: resolvedRoomId, canonical_alias: null }, eventId, format);
   }
 
   function memberDisplayName(userId: string): string | null {
@@ -1073,10 +1053,8 @@
         {roomName}
         members={memberLoader.members}
         readOnly={!canPost}
-        canRedactOwn={roomSession.permissions?.can_redact_own ?? true}
-        canRedactOthers={roomSession.permissions?.can_redact_others ?? false}
+        permissions={roomSession.permissions}
         {canReact}
-        canPin={roomSession.permissions?.can_pin ?? false}
         encrypted={resolvedRoom?.encrypted ?? null}
         onClose={closeThread}
         onRead={(rootId, item) => threads.markRead(rootId, item)}

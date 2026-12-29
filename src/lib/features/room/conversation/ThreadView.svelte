@@ -1,6 +1,6 @@
 <script lang="ts">
   import { panelIn, panelOut, usePanelStage } from '#lib/ui/motion.js';
-  import type { MemberView, TimelineItemView } from '#src/generated/protocol';
+  import type { MemberView, RoomPermissionsView, TimelineItemView } from '#src/generated/protocol';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import XIcon from 'phosphor-svelte/lib/XIcon';
   import ArrowUpIcon from 'phosphor-svelte/lib/ArrowUpIcon';
@@ -49,10 +49,8 @@
     backLabel?: string;
     members?: readonly MemberView[];
     readOnly?: boolean;
-    canRedactOwn?: boolean;
-    canRedactOthers?: boolean;
+    permissions?: RoomPermissionsView | null;
     canReact?: boolean;
-    canPin?: boolean;
     encrypted?: boolean | null;
     onClose: () => void;
     onRead?: (rootId: string, item: TimelineItemView) => void;
@@ -71,10 +69,8 @@
     backLabel,
     members = [],
     readOnly = false,
-    canRedactOwn = true,
-    canRedactOthers = false,
+    permissions = null,
     canReact = true,
-    canPin = true,
     encrypted = null,
     onClose,
     onRead,
@@ -82,6 +78,7 @@
     onMatrixLink,
     onCopyLink,
   }: Props = $props();
+  let canRedactOwn = $derived(permissions?.can_redact_own ?? true);
   const stage = usePanelStage();
 
   let composer = $state<ConversationComposer>();
@@ -344,8 +341,8 @@
     {members}
     {readOnly}
     {canRedactOwn}
-    {canRedactOthers}
-    {canPin}
+    canRedactOthers={permissions?.can_redact_others ?? false}
+    canPin={permissions?.can_pin ?? false}
     {encrypted}
     callbacks={timelineCallbacks}
     onRequestHistory={requestHistory}
