@@ -30,7 +30,6 @@ vi.mock('#lib/observability/session-telemetry.js', () => ({ reportSessionFailure
 vi.mock('#lib/deployment/deployment.js', async () => {
   const { EMPTY_RUNTIME_CONFIG } = await import('#lib/config/runtime-config.js');
   return {
-    deployment: () => EMPTY_RUNTIME_CONFIG,
     loginConfiguration: () => EMPTY_RUNTIME_CONFIG,
     activateAccountConfiguration: vi.fn(),
     removeAccountConfiguration: vi.fn(),
