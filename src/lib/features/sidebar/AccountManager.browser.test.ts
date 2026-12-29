@@ -101,7 +101,6 @@ async function mount(initial: ProfileView, options: MountOptions = {}) {
     switchAccount: vi.fn().mockResolvedValue(undefined),
     removeAccount: vi.fn().mockResolvedValue(undefined),
     profile: vi.fn((userId: string) => (userId === secondId ? second : initial)),
-    cachedUserProfile: vi.fn(() => null),
   });
   core.commands = core;
   const screen = await render(AccountManagerHarness);
@@ -305,7 +304,6 @@ test('the own profile loads once the core reports it changed after a failed firs
       return () => {};
     }),
     profile: vi.fn(() => null),
-    cachedUserProfile: vi.fn(() => null),
   });
   core.commands = core;
   const screen = await render(AccountManagerHarness);

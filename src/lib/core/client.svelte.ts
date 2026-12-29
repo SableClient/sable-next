@@ -541,10 +541,6 @@ export class CoreClient {
     }
   }
 
-  cachedUserProfile(userId: string, allowStale = false): ProfileView | null {
-    return this.profiles.cached(userId, allowStale);
-  }
-
   /** Reactive read for rendering: the cached profile, refreshed and retried while an effect reads it. */
   profile(userId: string | null | undefined): ProfileView | null {
     return this.profiles.watched(userId);
@@ -569,10 +565,6 @@ export class CoreClient {
 
   refreshUserProfile(userId: string): Promise<ProfileView> {
     return this.profiles.refresh(userId);
-  }
-
-  forgetProfileFailure(userId: string): void {
-    this.profiles.forgetFailure(userId);
   }
 
   /**
@@ -1069,7 +1061,7 @@ export class CoreClient {
     try {
       await this.userProfile(userId);
     } catch (error) {
-      this.forgetProfileFailure(userId);
+      this.profiles.forgetFailure(userId);
       console.debug('[sable core] own profile unavailable', error);
     }
   }

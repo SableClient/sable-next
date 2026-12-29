@@ -1052,13 +1052,12 @@ test('a restored session loads its own profile so a first send has colors and pr
 
   await core.start();
 
+  const request = { method: 'account.user_profile', params: { user_id: session.user_id } };
   await vi.waitFor(() => {
-    expect(core.cachedUserProfile(session.user_id)).toEqual(own);
+    expect(fake.called).toContainEqual(request);
   });
-  expect(fake.called).toContainEqual({
-    method: 'account.user_profile',
-    params: { user_id: session.user_id },
-  });
+  expect(await core.userProfile(session.user_id)).toEqual(own);
+  expect(fake.called.filter((call) => call.method === request.method)).toEqual([request]);
 });
 
 const lanSession: SessionInfo = { ...session, homeserver: 'http://192.168.1.10:8008' };
