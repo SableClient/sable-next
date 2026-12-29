@@ -1,8 +1,7 @@
 <script lang="ts">
   import { mediaPreviewSettings } from '#lib/settings/media-previews.svelte.js';
   import LazyModule from '#lib/ui/LazyModule.svelte';
-  import { onDestroy, onMount, tick, type Snippet, untrack } from 'svelte';
-  import { on } from 'svelte/events';
+  import { onDestroy, onMount, type Snippet, untrack } from 'svelte';
   import { page } from '$app/state';
   import AppShell from '#lib/features/sidebar/AppShell.svelte';
   import SettingsPanel from '#lib/features/settings/SettingsPanel.svelte';
@@ -49,14 +48,9 @@
     trackRouteFocus,
   } from '#lib/features/room/room-navigation.js';
   import { MESSAGE_SEARCH_FIELD_ID } from '#lib/features/search/message-search.svelte.js';
-  import { InviteActions } from '#lib/rooms/invites.svelte.js';
   import { dismissedInvites } from '#lib/rooms/dismissed-invites.svelte.js';
   import { presenceSharing } from '#lib/rooms/presence-sharing.svelte.js';
-  import {
-    presenceOverride,
-    PublishedStatus,
-    statusEdits,
-  } from '#lib/rooms/presence-override.svelte.js';
+  import { presenceOverride } from '#lib/rooms/presence-override.svelte.js';
   import { dmSpaces } from '#lib/rooms/dm-spaces.svelte.js';
   import { spaceNotifications } from '#lib/rooms/space-notifications.svelte.js';
   import { profileOverrides } from '#lib/profile/profile-overrides.svelte.js';
@@ -75,19 +69,8 @@
   import { rememberAfterLogin } from '#lib/auth/after-login.js';
   import { hasPendingSetup } from '#lib/features/auth/setup/setup-record.js';
   import { readText, writeText } from '#lib/platform/local-json.js';
-  import { watchSearchPeers } from '#lib/search/search-peer.js';
   import { runtimeConfig } from '#lib/config/runtime-config.js';
-  import {
-    alertsNatively,
-    forgetLeftNativeConversations,
-    setNativeNotificationPolicy,
-    watchNativePushTokens,
-    watchNativeNotificationActions,
-    watchNativeNotificationClicks,
-    type NativeNotificationTarget,
-  } from '#lib/platform/native-notifications.js';
-  import { deliversWebPush } from '#lib/platform/notifications.js';
-  import { hostsServiceWorker } from '#lib/platform/service-worker.js';
+  import { forgetLeftNativeConversations } from '#lib/platform/native-notifications.js';
   import { followExternalLink } from '#lib/platform/external-links.js';
   import { windowActivity } from '#lib/platform/window-activity.js';
   import { watchNetworkConditions } from '#lib/platform/network-conditions.js';
@@ -105,11 +88,7 @@
   import highlightFavicon from '#lib/assets/res/svg/highlight.svg';
   import { setKeepScreenOn, startSystemBarSync } from '#lib/platform/system-bars.js';
   import { installAndroidBack } from '#lib/platform/android-back.js';
-  import {
-    preferences,
-    readReceiptIsPrivate,
-    setPreference,
-  } from '#lib/settings/preferences.svelte.js';
+  import { preferences, setPreference } from '#lib/settings/preferences.svelte.js';
   import { accountSync } from '#lib/settings/account-sync.svelte.js';
   import { selectSettingsAccount } from '#lib/settings/account-settings.js';
   import {
@@ -117,24 +96,7 @@
     settingsDocument,
     workspaceDocument,
   } from '#lib/settings/sync-documents.js';
-  import {
-    registerNativePush,
-    retryNativePushNow,
-    unregisterNativePush,
-  } from '#lib/features/notifications/native-push.js';
-  import { pushOverride } from '#lib/notifications/push-config.js';
-  import { parseWorkerMessage } from '#lib/notifications/worker-message.js';
-  import { unregisterVoipPusher } from '#lib/features/notifications/voip-push.js';
-  import {
-    callNotificationAction,
-    inviteNotificationAction,
-    NativeNotificationOpener,
-    type NativeNotificationOpen,
-    selectNotificationAccount,
-    performNotificationAction,
-  } from '#lib/features/notifications/native-actions.js';
   import { syncDesktopNotificationSound } from '#lib/features/notifications/desktop-sound.svelte.js';
-  import { trackNotificationOpening } from '#lib/features/notifications/notification-opening.svelte.js';
   import {
     NotificationCenter,
     provideNotificationCenter,
@@ -153,29 +115,12 @@
     effectiveVolume,
     screenVolumeKey,
   } from '#lib/features/call/participant-volumes.svelte.js';
-  import {
-    boundServerIdentity,
-    currentServerUser,
-    forgetPushSessions,
-    PUSH_ACTIVATION_TTL_MS,
-    putPushContentPolicy,
-    putRoomModes,
-    RoomNameWriter,
-  } from '#lib/notifications/room-names.js';
-  import {
-    dropPushSubscription,
-    pusherDisplayName,
-    syncPushSubscription,
-  } from '#lib/features/notifications/web-push.js';
-  import { answerPushEvent, sharePushSession } from '#lib/features/notifications/push-session.js';
-  import { onPermissionGranted } from '#lib/features/notifications/present.js';
-  import { clearPushFailure, recordPushFailure } from '#lib/features/notifications/push-failure.js';
   import CommandPalette from '#lib/ui/shortcuts/CommandPalette.svelte';
   import ToastRegion from '#lib/ui/ToastRegion.svelte';
   import InAppBanners from '#lib/features/notifications/InAppBanners.svelte';
   import { toasts } from '#lib/ui/toasts.svelte.js';
   import ShareTargetSheet from '#lib/features/share/ShareTargetSheet.svelte';
-  import { ShareInbox, watchSharedContent } from '#lib/features/share/share-inbox.svelte.js';
+  import { ShareInbox } from '#lib/features/share/share-inbox.svelte.js';
   import ShortcutsHelpDialog from '#lib/ui/shortcuts/ShortcutsHelpDialog.svelte';
   import { cycleRegion, focusRegion } from '#lib/ui/shortcuts/focus-regions.js';
   import { registerGlobalShortcuts } from '#lib/ui/shortcuts/global-shortcuts.js';
@@ -187,9 +132,16 @@
   import { hasUnread } from '#lib/rooms/unread.js';
   import { switchSpace } from '#lib/features/sidebar/rail-destinations.js';
   import { roomAtOffset, visibleRoomSection } from '#lib/features/sidebar/visible-rooms.svelte.js';
-  import { playSound, type NotificationSound } from '#lib/features/notifications/sound.js';
   import MediaViewerHost from '#lib/ui/media/MediaViewerHost.svelte';
   import ZooAlertControls from '#lib/features/sidebar/ZooAlertControls.svelte';
+  import { trackCallSounds } from '#lib/features/call/call-sounds.svelte.js';
+  import { trackNotificationPolicy } from '#lib/features/notifications/notification-policy.svelte.js';
+  import { NotificationRouter } from '#lib/features/notifications/notification-router.svelte.js';
+  import { trackPushRegistration } from '#lib/features/notifications/push-registration.svelte.js';
+  import { trackPushRoomNames } from '#lib/features/notifications/push-room-names.svelte.js';
+  import { trackSharedContent } from '#lib/features/share/shared-content.svelte.js';
+  import { trackPresence } from '#lib/rooms/presence-publishing.svelte.js';
+  import { trackSearchOptions } from '#lib/search/search-options.svelte.js';
 
   interface Props {
     children: Snippet;
@@ -197,12 +149,6 @@
 
   let { children }: Props = $props();
   const core = useCoreClient();
-  const notificationOpener = new NativeNotificationOpener(core);
-  onDestroy(() => notificationOpener.cancel());
-  let stopSearchPeers: (() => void) | null = null;
-  let searchPeerKey: string | null = null;
-  let searchOptionsReady: Promise<unknown> = Promise.resolve();
-  onDestroy(() => stopSearchPeers?.());
   const roomList = new RoomList(core);
   provideRoomList(roomList);
   const threadSidebar = new ThreadSidebar(core);
@@ -387,22 +333,6 @@
     await goto(roomSectionPath(roomList.rooms, call.roomId));
   }
 
-  async function answerInvite(
-    userId: string,
-    roomId: string,
-    outcome: 'accept' | 'decline'
-  ): Promise<void> {
-    if (!(await selectNotificationAccount(core, userId))) return;
-    await tick();
-    await roomList.start();
-    await roomList.whenListed(roomId, NOTIFIED_ROOM_WAIT_MS);
-    const invite = roomList.rooms.find((room) => room.room_id === roomId);
-    if (invite?.state !== 'invited') return;
-    const answers = new InviteActions(core, roomList);
-    if (outcome === 'accept') await answers.accept(invite);
-    else answers.decline(invite);
-  }
-
   function answerFromNotification(
     roomId: string,
     eventId: string | null,
@@ -431,6 +361,8 @@
       camera: false,
     });
   }
+  const notificationRouter = new NotificationRouter(core, roomList, answerFromNotification);
+
   const appLayout = new AppLayout();
   onNavigate((navigation) => tabTransition(navigation, !appLayout.current));
 
@@ -550,49 +482,7 @@
     if (document.visibilityState === 'visible') void setUnreadBadge(roomList.appBadge);
   }
 
-  let answeredCallRoom = $state<string | null>(null);
-
-  $effect(() => {
-    if (callSession.lifecycle !== 'active') answeredCallRoom = null;
-    else if (callSession.transport.participants.length > 0) answeredCallRoom = callSession.roomId;
-  });
-
-  let ringback = $state<Promise<NotificationSound> | null>(null);
-  const tryStopRinging = () => {
-    void ringback?.then((sound) => {
-      sound.stop();
-      ringback = null;
-    });
-  };
-
-  $effect(() => {
-    if (!preferences.outgoingRingback) return;
-    if (callSession.lifecycle !== 'active') {
-      tryStopRinging();
-      return;
-    }
-    if (callSession.transport.participants.length > 0) {
-      tryStopRinging();
-      return;
-    }
-    if (answeredCallRoom === callSession.roomId) return;
-    if (!roomList.byId(callSession.roomId)?.is_direct) return;
-    if (ringback !== null) return;
-    ringback = playSound('outgoing_call', { loop: true });
-  });
-
-  // Joining and leaving our own call is announced by the session itself.
-  let callParticipants: number | null = null;
-  $effect(() => {
-    if (callSession.lifecycle !== 'active') {
-      callParticipants = null;
-      return;
-    }
-    const count = callSession.transport.participants.length;
-    if (callParticipants !== null && count > callParticipants) void playSound('call_join');
-    else if (callParticipants !== null && count < callParticipants) void playSound('call_leave');
-    callParticipants = count;
-  });
+  trackCallSounds(callSession, roomList);
 
   $effect(() => {
     const state = faviconState(
@@ -636,107 +526,8 @@
     followExternalLink(event, anchor);
   };
 
-  $effect(() => {
-    void core.accountRevision;
-    if (core.status !== 'ready') return;
-
-    const showsNames = streamerMode.notifications === 'show';
-    const showsContent = preferences.notificationContent && showsNames;
-    const alertsEnabled =
-      preferences.systemNotifications && streamerMode.notifications !== 'suppress';
-    const playsSounds = preferences.notificationSounds && !streamerMode.mutesSounds;
-
-    void core.rpc.notifications
-      .setOptions({
-        enabled: alertsEnabled,
-        names: showsNames,
-        content: showsContent,
-        encrypted_content: preferences.notificationEncryptedContent,
-        sounds: playsSounds,
-        notify_once: preferences.notifyOnce,
-        in_app_banners: preferences.inAppBanners,
-      })
-      .catch((error: unknown) => {
-        console.warn('[sable notifications] notification settings not applied', error);
-      });
-
-    void setNativeNotificationPolicy({
-      enabled: alertsEnabled,
-      names: showsNames,
-      content: showsContent,
-      encryptedContent: showsContent && preferences.notificationEncryptedContent,
-      sounds: playsSounds,
-      notifyOnce: preferences.notifyOnce,
-      clearOnRead: preferences.clearNotificationsOnRead,
-      privateReceipts: readReceiptIsPrivate(),
-      quietWhenActiveElsewhere,
-      inAppBanners: preferences.inAppBanners,
-      syncOnPush: preferences.syncOnPush,
-    }).catch((error: unknown) => {
-      console.debug('[sable notifications] native content policy not applied', error);
-    });
-
-    void putPushContentPolicy({
-      enabled: alertsEnabled,
-      names: showsNames,
-      content: showsContent,
-      encryptedContent: preferences.notificationEncryptedContent,
-      notifyOnce: preferences.notifyOnce,
-      clearOnRead: preferences.clearNotificationsOnRead,
-      quietWhenActiveElsewhere,
-      inAppBanners: preferences.inAppBanners,
-    });
-  });
-
-  $effect(() => {
-    void core.accountRevision;
-    const sharing = preferences.searchSharing && typeof RTCPeerConnection !== 'undefined';
-    const peerKey =
-      core.status === 'ready' && sharing
-        ? `${core.session?.account_id}:${core.accountRevision}`
-        : null;
-    if (peerKey !== searchPeerKey) {
-      stopSearchPeers?.();
-      stopSearchPeers = null;
-      searchPeerKey = peerKey;
-    }
-    if (core.status !== 'ready') return;
-    let current = true;
-
-    searchOptionsReady = core.rpc.session.setSearchOptions({
-      disk_budget_mb: Number(preferences.searchIndexLimit),
-      crawler: preferences.searchCrawler,
-      sharing,
-      unmetered_only: preferences.searchUnmeteredOnly,
-      server_search: preferences.serverSearch,
-      tuning: {
-        crawl_pause_ms: Number(preferences.searchCrawlPause) * 1000,
-        trickle_pause_ms: Number(preferences.searchTricklePause) * 1000,
-        flush_interval_secs: Number(preferences.searchFlushInterval),
-        batch: Number(preferences.searchBatchSize),
-        base_events: Number(preferences.searchBaseEvents),
-        max_events: Number(preferences.searchMaxEvents),
-      },
-    });
-    void Promise.all([searchOptionsReady, runtimeConfig()])
-      .then(([, config]) => {
-        if (current && peerKey !== null && stopSearchPeers === null) {
-          stopSearchPeers = watchSearchPeers(core, {
-            stunServers: config.searchSharing.stunServers,
-            beforeStart: async () => {
-              await tick();
-              await searchOptionsReady;
-            },
-          });
-        }
-      })
-      .catch((error: unknown) => {
-        console.warn('[sable search] search options not applied', error);
-      });
-    return () => {
-      current = false;
-    };
-  });
+  trackNotificationPolicy(core);
+  trackSearchOptions(core);
 
   $effect(() => {
     if (core.status !== 'ready') return;
@@ -765,123 +556,8 @@
     });
   });
 
-  const publishedStatus = new PublishedStatus();
-  $effect(() => {
-    void core.accountRevision;
-    if (core.status !== 'ready') return;
-
-    const revised = presenceOverride.supported;
-    const message = revised ? '' : preferences.presenceStatusMessage.trim();
-    const picked = revised ? 'online' : preferences.presence;
-    const presence = preferences.sendPresence ? picked : 'offline';
-    const away = presence === 'online' && (!active || idle);
-    const status = preferences.sendPresence && message ? message : null;
-    const edits = statusEdits.count;
-    const accountId = core.session?.account_id ?? '';
-    const sharing = preferences.sendPresence;
-    const keep = sharing && publishedStatus.keepsServerMessage(accountId);
-    const timer = setTimeout(() => {
-      void core.rpc.account
-        .setPresence({
-          presence: away ? 'unavailable' : presence,
-          status_message: status,
-          keep_status_message: keep,
-        })
-        .then(() => {
-          publishedStatus.published(accountId, sharing, edits);
-        })
-        .catch((error: unknown) => {
-          console.debug('[sable presence] presence not sent', error);
-        });
-    }, PRESENCE_SETTLE_MS);
-    return () => clearTimeout(timer);
-  });
-
-  $effect(() => {
-    void core.accountRevision;
-    const accountId = core.session?.account_id;
-    if (core.status !== 'ready' || !accountId) return;
-
-    const write = (isActive: boolean): void => {
-      deviceActivityWritten = isActive;
-      void core.rpc.account.setDeviceActivity({ active: isActive }).catch((error: unknown) => {
-        console.warn('[sable activity] device activity not written', error);
-      });
-    };
-    if (preferences.pushInactiveTimeout === 'off') {
-      if (deviceActivityWritten) write(false);
-      return;
-    }
-    if (active && !idle) {
-      write(true);
-      const timer = setInterval(() => write(true), DEVICE_ACTIVITY_INTERVAL_MS);
-      return () => clearInterval(timer);
-    }
-
-    const delay = !active && !idle ? Number(preferences.pushInactiveTimeout) * 60_000 : 0;
-    const timer = setTimeout(() => write(false), delay);
-    return () => {
-      clearTimeout(timer);
-    };
-  });
-
-  const pushDeviceName = $derived(pusherDisplayName(core));
-
-  $effect(() => {
-    void core.accountRevision;
-    void pushDeviceName;
-    void preferences.richPushPayloads;
-    void preferences.pushEmbeddedServerUrl;
-    if (core.status !== 'ready') return;
-    void unregisterVoipPusher(core);
-
-    if (!preferences.systemNotifications) {
-      void unregisterNativePush().catch((error: unknown) => {
-        console.debug('[sable notifications] native push not unregistered', error);
-      });
-      return;
-    }
-
-    void registerNativePush(pushOverride(), core.session, core.accounts).catch((error: unknown) => {
-      console.debug('[sable notifications] native push not registered', error);
-    });
-  });
-
-  $effect(() => {
-    if (windowActivity.visible && core.status === 'ready' && preferences.systemNotifications) {
-      void retryNativePushNow();
-    }
-  });
-
-  $effect(() => {
-    if (core.status !== 'ready' || !preferences.systemNotifications) return;
-    return onPermissionGranted(() => void retryNativePushNow());
-  });
-
-  onMount(() => {
-    let disposed = false;
-    let stop: (() => void) | undefined;
-    void watchNativePushTokens(() => {
-      if (core.status === 'ready' && preferences.systemNotifications) {
-        void registerNativePush(pushOverride(), core.session, core.accounts).catch(
-          (error: unknown) => {
-            console.debug('[sable notifications] rotated token not registered', error);
-          }
-        );
-      }
-    })
-      .then((unlisten) => {
-        if (disposed) unlisten();
-        else stop = unlisten;
-      })
-      .catch((error: unknown) => {
-        console.debug('[sable notifications] push token listener not attached', error);
-      });
-    return () => {
-      disposed = true;
-      stop?.();
-    };
-  });
+  trackPresence(core);
+  trackPushRegistration(core);
 
   $effect(() => {
     if (core.status === 'ready') void keepStorage();
@@ -902,208 +578,9 @@
     });
   });
 
-  $effect(() => {
-    if (core.status !== 'ready' || preferences.systemNotifications || !deliversWebPush()) return;
-
-    void dropPushSubscription(core, pushOverride()).catch((error: unknown) => {
-      console.debug('[sable notifications] push not dropped', error);
-    });
-  });
-
-  $effect(() => {
-    void core.session?.user_id;
-    if (core.status !== 'ready' || !deliversWebPush()) return;
-    // The worker acks the MSC4174 validation push with it, whatever the payload format.
-    if (!preferences.systemNotifications) {
-      void forgetPushSessions();
-      return;
-    }
-    return sharePushSession(core);
-  });
-
-  $effect(() => {
-    if (core.status !== 'ready' || !hostsServiceWorker()) return;
-
-    return on(navigator.serviceWorker, 'message', (event) => {
-      const message = event as MessageEvent;
-      const port = message.ports[0];
-      if (parseWorkerMessage(message.data)?.type !== 'sable:push-event' || !port) return;
-      void answerPushEvent(core, message.data).then((fetched) => {
-        port.postMessage(fetched);
-      });
-    });
-  });
-
-  // The browser can rotate a subscription behind our back, so the worker asks
-  // for a fresh look rather than the app polling for one.
-  $effect(() => {
-    if (core.status !== 'ready' || !preferences.systemNotifications || !deliversWebPush()) return;
-
-    // Read before the first await, or a retargeted gateway never re-registers.
-    const override = pushOverride();
-    void pushDeviceName;
-
-    let synced = 0;
-    const resync = (): void => {
-      synced = Date.now();
-      void syncPushSubscription(core, override).then(clearPushFailure, (error: unknown) => {
-        recordPushFailure(error);
-        console.debug('[sable notifications] push not registered', error);
-      });
-    };
-    resync();
-
-    // Retries a validation push missed while suspended, once its token has expired.
-    const stopVisible = on(document, 'visibilitychange', () => {
-      if (document.visibilityState === 'visible' && Date.now() - synced >= PUSH_ACTIVATION_TTL_MS)
-        resync();
-    });
-    const stopGranted = onPermissionGranted(resync);
-    const stopMessages = on(navigator.serviceWorker, 'message', (event) => {
-      const message = parseWorkerMessage((event as MessageEvent).data);
-      if (message?.type === 'sable:push-resubscribe') resync();
-      if (message?.type === 'sable:webpush-ack') {
-        void core.rpc.push
-          .ackWebPusher({ app_id: message.appId, ack_token: message.ackToken })
-          .catch((error: unknown) => {
-            console.debug('[sable notifications] web push not acknowledged', error);
-          });
-      }
-    });
-    return () => {
-      stopVisible();
-      stopGranted();
-      stopMessages();
-    };
-  });
-
-  let pushedRoom = $state<{
-    roomId: string;
-    userId: string | null;
-    eventId: string | null;
-  } | null>(null);
-
-  $effect(() => {
-    if (!hostsServiceWorker()) return;
-
-    return on(navigator.serviceWorker, 'message', (event) => {
-      const message = parseWorkerMessage((event as MessageEvent).data);
-      if (message?.type === 'sable:open-invites') {
-        void selectNotificationAccount(core, message.userId ?? '')
-          .then(() => goto(resolve('/(app)/inbox')))
-          .catch((error: unknown) => {
-            console.debug('[sable notifications] invites not opened', error);
-          });
-        return;
-      }
-      if (message?.type === 'sable:invite-action') {
-        const { roomId, userId, outcome } = message;
-        void answerInvite(userId, roomId, outcome).catch((error: unknown) => {
-          console.debug('[sable notifications] invite not answered', error);
-        });
-        return;
-      }
-      if (message?.type === 'sable:call-action') {
-        const outcome = message.outcome;
-        void openFromNotification(
-          { userId: message.userId, roomId: message.roomId, eventId: message.eventId },
-          (roomId, eventId) => {
-            answerFromNotification(roomId, eventId, outcome);
-          }
-        ).catch((error: unknown) => {
-          console.debug('[sable notifications] call not answered', error);
-        });
-        return;
-      }
-      if (message?.type === 'sable:open-room') {
-        pushedRoom = { roomId: message.roomId, userId: message.userId, eventId: message.eventId };
-      }
-    });
-  });
-
-  $effect(() => {
-    if (core.status !== 'ready' || pushedRoom === null) return;
-
-    const { roomId, userId, eventId } = pushedRoom;
-    pushedRoom = null;
-    const notifiedUser = userId ?? core.session?.user_id;
-    if (!notifiedUser) return;
-    void openFromNotification({ userId: notifiedUser, roomId, eventId }, openNotification).catch(
-      (error: unknown) => {
-        console.warn('[sable notifications] notification not opened', error);
-      }
-    );
-  });
-
-  $effect(() => {
-    const stop = watchSharedContent(shareInbox);
-    if (!('serviceWorker' in navigator)) return stop;
-
-    const off = on(navigator.serviceWorker, 'message', (event) => {
-      const workerMessage = event as MessageEvent;
-      const message = parseWorkerMessage(workerMessage.data);
-      if (message?.type === 'sable:server-user') {
-        workerMessage.ports[0]?.postMessage(boundServerIdentity());
-      } else if (
-        message?.type === 'sable:share' &&
-        (!import.meta.env.VITE_SABLE_SERVER_URL ||
-          (message.serverUserId && message.serverUserId === boundServerIdentity()))
-      ) {
-        if (!import.meta.env.VITE_SABLE_SERVER_URL) {
-          shareInbox.accept(message.text, message.files);
-        } else {
-          void currentServerUser()
-            .then((identity) => {
-              if (identity === message.serverUserId && identity === boundServerIdentity()) {
-                shareInbox.accept(message.text, message.files);
-              }
-            })
-            .catch((error: unknown) => {
-              console.warn('[sable share] shared content could not be verified', error);
-              toasts.error(i18n.t('errors.actionFailed'));
-            });
-        }
-      }
-    });
-    navigator.serviceWorker.controller?.postMessage({ type: 'sable:share-take' });
-
-    return () => {
-      off();
-      stop();
-    };
-  });
-
-  const roomNames = new RoomNameWriter();
-
-  $effect(() => {
-    const names = new Map(
-      roomList.rooms
-        .filter((room) => room.name !== null)
-        .map((room) => [room.room_id, room.name ?? room.room_id])
-    );
-    if (names.size === 0) return;
-
-    roomNames.remember(names);
-  });
-
-  const roomModes = new RoomNameWriter(putRoomModes);
-
-  $effect(() => {
-    const modes = new Map(
-      roomList.rooms.flatMap((room) => {
-        const mode = roomList.notificationMode(room.room_id);
-        return mode === null ? [] : [[room.room_id, mode] as const];
-      })
-    );
-    if (modes.size === 0) return;
-
-    roomModes.remember(modes);
-  });
-
-  onDestroy(() => {
-    roomNames.dispose();
-    roomModes.dispose();
-  });
+  notificationRouter.track();
+  trackSharedContent(shareInbox);
+  trackPushRoomNames(roomList);
 
   $effect(() => {
     void core.accountRevision;
@@ -1118,11 +595,7 @@
       const userId = core.session?.user_id;
       notifications.start(core, (roomId, eventId) => {
         if (!userId) return;
-        void openFromNotification({ userId, roomId, eventId }, openNotification).catch(
-          (error: unknown) => {
-            console.warn('[sable notifications] notification not opened', error);
-          }
-        );
+        notificationRouter.open({ userId, roomId, eventId });
       });
       presence.start(core);
       dismissedInvites.start(core);
@@ -1169,11 +642,6 @@
     return () => clearTimeout(timer);
   });
 
-  const NOTIFIED_ROOM_WAIT_MS = 10_000;
-  const PRESENCE_SETTLE_MS = 2_000;
-  const DEVICE_ACTIVITY_INTERVAL_MS = 60_000;
-  let deviceActivityWritten = false;
-
   $effect(() => {
     const accountId = core.session?.account_id;
     if (core.status !== 'ready' || !accountId || !roomList.ready) return;
@@ -1186,36 +654,6 @@
     }
   });
 
-  async function openFromNotification(
-    target: NativeNotificationTarget,
-    open: NativeNotificationOpen
-  ): Promise<void> {
-    const opening = await trackNotificationOpening(notificationOpener.open(target, open));
-    if (opening === 'unknown_account') toasts.error(i18n.t('nav.notificationAccountMissing'));
-    if (opening === 'switch_failed') toasts.error(i18n.t('nav.switchAccountFailed'));
-  }
-
-  async function openNotification(
-    roomId: string,
-    eventId: string | null,
-    isCurrent: () => boolean
-  ): Promise<void> {
-    await tick();
-    if (!isCurrent()) return;
-    await roomList.start();
-    if (!isCurrent()) return;
-    await roomList.whenListed(roomId, NOTIFIED_ROOM_WAIT_MS);
-    if (!isCurrent()) return;
-    if (roomList.rooms.find((room) => room.room_id === roomId)?.state === 'invited') {
-      await goto(resolve('/(app)/inbox'));
-      return;
-    }
-    // eslint-disable-next-line svelte/no-navigation-without-resolve -- roomSectionPath() resolves the route itself
-    await goto(roomSectionPath(roomList.rooms, roomId), {
-      state: eventId === null ? {} : { notified: eventId },
-    });
-  }
-
   $effect(() => {
     if (core.status !== 'ready' || !roomList.ready) return;
     notifications.retireRead(roomList.rooms, roomList.notificationsFor);
@@ -1223,8 +661,6 @@
 
   let documentVisible = $derived(windowActivity.visible);
   let active = $derived(windowActivity.active);
-  let idle = $derived(windowActivity.idle);
-  let quietWhenActiveElsewhere = $derived(preferences.pushInactiveTimeout !== 'off');
 
   $effect(() => {
     roomList.setPresentationActive(active);
@@ -1233,50 +669,6 @@
   $effect(() => {
     if (core.status !== 'ready') return;
     notifications.readRoom(active ? openRoomId : null);
-  });
-
-  $effect(() => {
-    if (core.status !== 'ready' || !alertsNatively()) return;
-
-    const controller = new AbortController();
-
-    for (const watching of [
-      watchNativeNotificationActions((action) => {
-        const invite = inviteNotificationAction(action);
-        if (invite !== null) {
-          void answerInvite(action.userId, action.roomId, invite).catch((error: unknown) => {
-            console.debug('[sable notifications] invite not answered', error);
-          });
-          return;
-        }
-        const call = callNotificationAction(action);
-        if (call !== null) {
-          void openFromNotification(action, (roomId, eventId) => {
-            answerFromNotification(roomId, eventId, call);
-          }).catch((error: unknown) => {
-            console.debug('[sable notifications] call not answered', error);
-          });
-          return;
-        }
-        void performNotificationAction(core, action).catch((error: unknown) => {
-          console.debug('[sable notifications] action not performed', error);
-        });
-      }, controller.signal),
-      watchNativeNotificationClicks((target) => {
-        void openFromNotification(target, openNotification).catch((error: unknown) => {
-          console.warn('[sable notifications] notification not opened', error);
-        });
-      }, controller.signal),
-    ]) {
-      void watching.catch((error: unknown) => {
-        console.debug('[sable notifications] native listeners not attached', error);
-      });
-    }
-
-    return () => {
-      controller.abort();
-      notificationOpener.cancel();
-    };
   });
 
   const gotoWithComposerFocus = trackRouteFocus();
