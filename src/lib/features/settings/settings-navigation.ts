@@ -26,6 +26,11 @@ export function showSettingsOver(section: string): void {
   void goto(resolve(`settings/${section}`), { shallow: true, state: settingsState(section) });
 }
 
+export function openSettings(shallow: boolean): void {
+  if (shallow) showSettingsOver(defaultSettingsSection());
+  else void goto(resolve('/(app)/settings'));
+}
+
 /** Follows a settings link posted in a room. Phones navigate instead. */
 export function followSettingsLink(
   event: MouseEvent,

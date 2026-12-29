@@ -5,11 +5,7 @@
   import { page } from '$app/state';
   import AppShell from '#lib/features/sidebar/AppShell.svelte';
   import SettingsPanel from '#lib/features/settings/SettingsPanel.svelte';
-  import {
-    defaultSettingsSection,
-    followSettingsLink,
-    showSettingsOver,
-  } from '#lib/features/settings/settings-navigation.js';
+  import { followSettingsLink, openSettings } from '#lib/features/settings/settings-navigation.js';
   import { AppLayout } from '#lib/ui/app-layout.svelte.js';
   import { useCoreClient } from '#lib/core/context.js';
   import {
@@ -19,7 +15,7 @@
     roomListOptions,
   } from '#lib/rooms/room-list.svelte.js';
   import { roomSectionPath } from '#lib/rooms/permalink.js';
-  import { HOME_SECTION, rememberLastRoom, restoredRoomPath } from '#lib/rooms/last-room.js';
+  import { HOME_SECTION, rememberLastRoom } from '#lib/rooms/last-room.js';
   import { provideSpaceSidebar, SpaceSidebar } from '#lib/spaces/sidebar-layout.svelte.js';
   import { OpenRoomSearch, provideOpenRoomSearch } from '#lib/features/room/room-panels.svelte.js';
   import { PersonaStore, providePersonaStore } from '#lib/personas/personas.svelte.js';
@@ -40,14 +36,7 @@
     provideRoomScopes,
     RoomScopes,
   } from '#lib/features/room/messages/message-scope.svelte.js';
-  import {
-    backToRoomList,
-    contextSearchPath,
-    createRoomPath,
-    revealRoomListOnBack,
-    trackRouteFocus,
-  } from '#lib/features/room/room-navigation.js';
-  import { MESSAGE_SEARCH_FIELD_ID } from '#lib/features/search/message-search.svelte.js';
+  import { revealRoomListOnBack } from '#lib/features/room/room-navigation.js';
   import { dismissedInvites } from '#lib/rooms/dismissed-invites.svelte.js';
   import { presenceSharing } from '#lib/rooms/presence-sharing.svelte.js';
   import { presenceOverride } from '#lib/rooms/presence-override.svelte.js';
@@ -122,18 +111,13 @@
   import ShareTargetSheet from '#lib/features/share/ShareTargetSheet.svelte';
   import { ShareInbox } from '#lib/features/share/share-inbox.svelte.js';
   import ShortcutsHelpDialog from '#lib/ui/shortcuts/ShortcutsHelpDialog.svelte';
-  import { cycleRegion, focusRegion } from '#lib/ui/shortcuts/focus-regions.js';
-  import { registerGlobalShortcuts } from '#lib/ui/shortcuts/global-shortcuts.js';
   import { registerDesktopCallShortcuts } from '#lib/features/call/desktop-shortcuts.svelte.js';
   import { paletteState, shortcutsHelpState } from '#lib/ui/shortcuts/palette-state.svelte.js';
   import FindOrJoinDialog from '#lib/features/room/discovery/FindOrJoinDialog.svelte';
-  import { unreadRoomAtOffset, unreadRoomsByPriority } from '#lib/ui/shortcuts/room-jump.js';
-  import { markRoomsRead } from '#lib/features/sidebar/nav-rooms.js';
   import { hasUnread } from '#lib/rooms/unread.js';
-  import { switchSpace } from '#lib/features/sidebar/rail-destinations.js';
-  import { roomAtOffset, visibleRoomSection } from '#lib/features/sidebar/visible-rooms.svelte.js';
   import MediaViewerHost from '#lib/ui/media/MediaViewerHost.svelte';
   import ZooAlertControls from '#lib/features/sidebar/ZooAlertControls.svelte';
+  import { trackAppShortcuts } from '#lib/features/sidebar/app-shortcuts.svelte.js';
   import { trackCallSounds } from '#lib/features/call/call-sounds.svelte.js';
   import { trackNotificationPolicy } from '#lib/features/notifications/notification-policy.svelte.js';
   import { NotificationRouter } from '#lib/features/notifications/notification-router.svelte.js';
@@ -377,8 +361,7 @@
     if (action.kind === 'search') {
       paletteState.open = true;
     } else if (action.kind === 'settings') {
-      if (appLayout.current) showSettingsOver(defaultSettingsSection());
-      else void goto(resolve('/(app)/settings'));
+      openSettings(appLayout.current);
     } else if (accountSwitching && action.accountId !== core.session?.account_id) {
       core
         .switchAccount(action.accountId)
@@ -582,6 +565,19 @@
   trackSharedContent(shareInbox);
   trackPushRoomNames(roomList);
 
+  const accountStores = [
+    presence,
+    dismissedInvites,
+    presenceSharing,
+    presenceOverride,
+    threadSidebar,
+    dmSpaces,
+    spaceNotifications,
+    mediaPreviewSettings,
+    profileOverrides,
+    supporter,
+  ];
+
   $effect(() => {
     void core.accountRevision;
     if (core.status !== 'ready') return;
@@ -597,31 +593,13 @@
         if (!userId) return;
         notificationRouter.open({ userId, roomId, eventId });
       });
-      presence.start(core);
-      dismissedInvites.start(core);
-      presenceSharing.start(core);
-      presenceOverride.start(core);
-      threadSidebar.start();
-      dmSpaces.start(core);
-      spaceNotifications.start(core);
-      mediaPreviewSettings.start(core);
-      profileOverrides.start(core);
-      supporter.start(core);
+      for (const store of accountStores) store.start(core);
     });
     return () => {
       roomList.stop();
       spaceSidebar.stop();
       notifications.stop();
-      presence.stop();
-      dismissedInvites.stop();
-      presenceSharing.stop();
-      presenceOverride.stop();
-      threadSidebar.stop();
-      dmSpaces.stop();
-      spaceNotifications.stop();
-      mediaPreviewSettings.stop();
-      profileOverrides.stop();
-      supporter.stop();
+      for (const store of accountStores) store.stop();
     };
   });
 
@@ -671,156 +649,13 @@
     notifications.readRoom(active ? openRoomId : null);
   });
 
-  const gotoWithComposerFocus = trackRouteFocus();
-
-  function jumpToRoom(roomId: string): void {
-    const path = restoredRoomPath(
-      roomList.rooms,
-      roomId,
-      visibleRoomSection(),
-      preferences.showHome,
-      (spaceId) => roomList.section(spaceId)?.descendants ?? []
-    );
-    void gotoWithComposerFocus(path);
-  }
-
-  $effect(() => {
-    return registerGlobalShortcuts(
-      {
-        'navigation.openRoomSearch': () => {
-          paletteState.open = true;
-        },
-        'app.searchMessages': () => {
-          if (openRoomSearch.run()) return;
-          if (page.url.pathname.startsWith(resolve('search'))) {
-            document.getElementById(MESSAGE_SEARCH_FIELD_ID)?.focus();
-            return;
-          }
-          // eslint-disable-next-line svelte/no-navigation-without-resolve -- contextSearchPath() resolves the route itself
-          void goto(contextSearchPath(roomList.rooms, page.params.roomId, page.params.spaceId));
-        },
-        'app.openBookmarks': () => {
-          void goto(resolve('bookmarks'));
-        },
-        'app.createRoom': () => {
-          const space = findRoomByPathId(roomList.rooms, page.params.spaceId) ?? null;
-          void (
-            space === null
-              ? Promise.resolve(false)
-              : core.rpc.members
-                  .permissions({ room_id: space.room_id })
-                  .then((permissions) => permissions.can_manage_children)
-                  .catch(() => false)
-          ).then((canAddChildren) => {
-            // eslint-disable-next-line svelte/no-navigation-without-resolve -- createRoomPath() resolves the route itself
-            void goto(createRoomPath(roomList.rooms, space, canAddChildren));
-          });
-        },
-        'app.toggleStreamerMode': () => {
-          streamerMode.toggle();
-        },
-        'app.showShortcuts': () => {
-          shortcutsHelpState.open = true;
-        },
-        'call.toggleMute': (event) => {
-          if (event.repeat || callSession.desktopShortcutStatus === 'portal') return;
-          if (callSession.active && callSession.mediaReady) {
-            void callSession.toggleMicrophone();
-          }
-        },
-        'call.pushToTalk': {
-          press: () => {
-            void callSession.setTalking(true);
-          },
-          release: () => {
-            void callSession.setTalking(false);
-          },
-        },
-        'call.toggleDeafen': (event) => {
-          if (event.repeat || callSession.desktopShortcutStatus === 'portal') return;
-          if (callSession.active) callSession.setDeafened(!callSession.deafened);
-        },
-        'call.toggleCamera': () => {
-          if (callSession.active && callSession.mediaReady) {
-            void callSession.setCameraEnabled(!callSession.transport.cameraEnabled);
-          }
-        },
-        'call.toggleScreenShare': () => {
-          if (callSession.active && callSession.mediaReady && callSession.canScreenShare) {
-            void callSession.toggleScreenShare();
-          }
-        },
-        'call.hangUp': () => {
-          if (callSession.active) void callSession.leave();
-        },
-        'app.openSettings': () => {
-          if (appLayout.current) showSettingsOver(defaultSettingsSection());
-          else void goto(resolve('/(app)/settings'));
-        },
-        'navigation.previousRoom': () => {
-          const target = roomAtOffset(openRoomId, -1);
-          if (target) jumpToRoom(target);
-        },
-        'navigation.nextRoom': () => {
-          const target = roomAtOffset(openRoomId, 1);
-          if (target) jumpToRoom(target);
-        },
-        'navigation.previousSpace': () => {
-          switchSpace(-1);
-        },
-        'navigation.nextSpace': () => {
-          switchSpace(1);
-        },
-        'room.markRead': () => {
-          const room = roomList.byId(openRoomId);
-          markRoomsRead([room], core.rpc.timeline);
-        },
-        'room.markAllRead': () => {
-          markRoomsRead(roomList.rooms, core.rpc.timeline);
-        },
-        'room.close': () => {
-          if (openRoomId) backToRoomList();
-        },
-        'navigation.nextUnread': () => {
-          const unread = unreadRoomsByPriority(roomList.rooms, openRoomId, roomList.badgeUnreadFor);
-          const target = unread[0];
-          if (!target) return;
-          jumpToRoom(target.room_id);
-        },
-        'navigation.cycleNextUnread': () => {
-          const target = unreadRoomAtOffset(roomList.rooms, openRoomId, 1, roomList.badgeUnreadFor);
-          if (target) jumpToRoom(target.room_id);
-        },
-        'navigation.focusComposer': () => {
-          focusRegion('composer');
-        },
-        'navigation.focusTimeline': () => {
-          focusRegion('timeline');
-        },
-        'navigation.focusRoomList': () => {
-          focusRegion('rooms');
-        },
-        'navigation.focusSpaces': () => {
-          focusRegion('spaces');
-        },
-        'navigation.nextRegion': () => {
-          cycleRegion(1);
-        },
-        'navigation.previousRegion': () => {
-          cycleRegion(-1);
-        },
-        'navigation.cyclePreviousUnread': () => {
-          const target = unreadRoomAtOffset(
-            roomList.rooms,
-            openRoomId,
-            -1,
-            roomList.badgeUnreadFor
-          );
-          if (target) jumpToRoom(target.room_id);
-        },
-      },
-      (shortcut) => shortcut.category !== 'call' || callSession.active
-    );
+  trackAppShortcuts({
+    core,
+    roomList,
+    callSession,
+    openRoomSearch,
+    appLayout,
+    openRoomId: () => openRoomId,
   });
 
   /* "Always pay the one" is a reference to mtg, "We do what we must because we can" is a reference to portal, "Never show fear no matter the odds" & "It's time to change the world! are references to Deadlock, the rest should be mostly obvious, please note reference additions here */
