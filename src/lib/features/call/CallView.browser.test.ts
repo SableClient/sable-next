@@ -157,6 +157,21 @@ test.each([
   }
 );
 
+test('a portrait camera is letterboxed in a landscape tile', async () => {
+  await page.viewport(1200, 800);
+  const container = await renderCall(activeCall({ nativeVideo: false }));
+  container.style.width = '1000px';
+  const video = container.querySelector<HTMLVideoElement>('.tile video');
+  if (!video) throw new Error('camera not shown');
+
+  const canvas = document.createElement('canvas');
+  [canvas.width, canvas.height] = [90, 160];
+  canvas.getContext('2d')?.fillRect(0, 0, 1, 1);
+  video.srcObject = canvas.captureStream();
+
+  await expect.poll(() => getComputedStyle(video).objectFit).toBe('contain');
+});
+
 async function renderWatchedScreen(width = 1200, height = 800) {
   await page.viewport(width, height);
   const container = await renderCall(

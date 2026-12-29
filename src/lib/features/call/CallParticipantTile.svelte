@@ -112,6 +112,8 @@
   let volume = $derived(participantVolume(volumeKey));
   let volumeOpen = $state(false);
   let revealed = $state(false);
+  let videoWidth = $state(0);
+  let videoHeight = $state(0);
   let element = $state<HTMLLIElement>();
   const fullscreen = callFullscreen(
     () => element,
@@ -255,10 +257,19 @@
     </div>
   {:else if videoOn}
     <video
-      class={['video', { mirrored: participant.local && !screen }]}
+      class={[
+        'video',
+        {
+          mirrored: participant.local && !screen,
+          landscape: videoWidth > videoHeight,
+          portrait: videoHeight > videoWidth,
+        },
+      ]}
       autoplay
       muted
       playsinline
+      bind:videoWidth
+      bind:videoHeight
       {@attach attachVideo}
     ></video>
   {:else if screen}
@@ -541,6 +552,18 @@
 
   .screen .video {
     object-fit: contain;
+  }
+
+  @container (aspect-ratio > 1) {
+    .video.portrait {
+      object-fit: contain;
+    }
+  }
+
+  @container (aspect-ratio < 1) {
+    .video.landscape {
+      object-fit: contain;
+    }
   }
 
   .video.mirrored {
