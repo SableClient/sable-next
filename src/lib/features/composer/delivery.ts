@@ -1,4 +1,5 @@
 import type { SendAttachmentOptions, SendGalleryOptions } from '#lib/core/media.svelte.js';
+import { isRecord } from '#lib/guards.js';
 import { previewKind, type StagedFile } from '#lib/composer/composer-files.js';
 
 import type { ComposerMessage } from '#lib/editor/serialize.js';
@@ -55,4 +56,10 @@ export async function deliver({
 
   if (captioned || (message.body === '' && !sendsEmptyMessage)) return undefined;
   return sendMessage(message);
+}
+
+export function gifSearchQuery(sent: unknown): string | null {
+  return isRecord(sent) && sent.kind === 'gifSearch' && typeof sent.query === 'string'
+    ? sent.query
+    : null;
 }

@@ -1,7 +1,3 @@
-<script module lang="ts">
-  let lastFocusedRow: HTMLElement | undefined;
-</script>
-
 <script lang="ts">
   import { cubicOut } from 'svelte/easing';
   import { MediaQuery } from 'svelte/reactivity';
@@ -24,14 +20,13 @@
   import type { ScheduledAttachment, SendAttachmentOptions } from '#lib/core/media.svelte.js';
   import type { SendGalleryOptions } from '#lib/core/media.svelte.js';
   import { useCoreClient } from '#lib/core/context.js';
-  import type { ConversationSendResult } from '#lib/features/room/conversation/conversation.svelte.js';
   import type { ReplyDirection } from '#lib/features/room/timeline/timeline-format.js';
   import DeleteMessageDialog from '#lib/features/room/messages/DeleteMessageDialog.svelte';
   import { previewSources } from '#lib/features/room/media/link-preview-cache.js';
   import { i18n } from '#lib/i18n.js';
   import { serverNameOf } from '#lib/matrix-id.js';
   import { isPackChange } from '#lib/emoji/load-packs.js';
-  import { capturesFromCamera, pickFiles, withResolvedMime } from '#lib/platform/files.js';
+  import { capturesFromCamera, withResolvedMime } from '#lib/platform/files.js';
   import { isAndroid } from '#lib/platform/os.js';
   import { usePersonaStore } from '#lib/personas/personas.svelte.js';
   import { findRoomByPathId, useRoomList } from '#lib/rooms/room-list.svelte.js';
@@ -53,8 +48,7 @@
   import ComposerLinkConversion from './ComposerLinkConversion.svelte';
   import ComposerOffer from './ComposerOffer.svelte';
   import { OFFER_RULES } from '#lib/editor/offer-rules.js';
-  import { gifSearchAvailable, type GifResult } from '#lib/gif/providers.js';
-  import { runtimeConfig, type RuntimeConfig } from '#lib/config/runtime-config.js';
+  import type { GifResult } from '#lib/gif/providers.js';
   import ComposerBoard from './ComposerBoard.svelte';
   import ComposerContextBanner from './ComposerContextBanner.svelte';
   import ComposerLinkPreviews from './ComposerLinkPreviews.svelte';
@@ -100,21 +94,19 @@
   import { OfferPrompt } from './offer-prompt.svelte';
   import { RowLayout } from './row-layout.svelte';
   import { SuggestionPanel } from './suggestion-panel.svelte';
+  import { BoardState } from './board-state.svelte';
+  import { FilePicker } from './file-picker.svelte';
   import { BotCommandState } from './bot-command-state.svelte';
   import { ComposerSources } from './composer-sources.svelte';
-  import { deliver } from './delivery';
+  import { deliver, gifSearchQuery } from './delivery';
   import { DraftSync } from './draft-sync.svelte';
-  import { MENU_SELECTOR, shouldFocusComposer } from './type-to-focus';
+  import { shouldFocusComposer } from './type-to-focus';
   import { ComposerEditor, type NavigationKey } from '#lib/editor/composer-editor.js';
   import type { ActiveColors, ColorKind, FormatAction } from '#lib/editor/formatting.js';
   import type { EmoteMedia } from '#lib/editor/node-views.js';
   import { composerSchema } from '#lib/editor/schema.js';
   import { emoticonNode } from '#lib/editor/shortcodes.js';
-  import type { BoardTab } from '#lib/ui/primitives/emote-board.js';
-  import { isDialogOpen, isEditableTarget, matchesBinding } from '#lib/ui/shortcuts/binding.js';
-  import { bindingFor } from '#lib/ui/shortcuts/bindings.svelte.js';
-  import { isMacPlatform } from '#lib/ui/shortcuts/global-shortcuts.js';
-  import type { ShortcutId } from '#lib/ui/shortcuts/shortcuts.js';
+  import { isEditableTarget } from '#lib/ui/shortcuts/binding.js';
   import {
     commandTextOf,
     plainEditDoc,
@@ -217,6 +209,15 @@
     threadRoot?: string | null;
   }
 
+  const PANEL_HEADINGS = {
+    '@': 'composer.membersHeading',
+    '#': 'composer.roomsHeading',
+    ':': 'composer.emotesHeading',
+    '+:': 'timeline.addReaction',
+    '/': 'composer.commandsHeading',
+    '!': 'composer.commandsHeading',
+  } as const;
+
   let {
     roomId,
     roomMembers,
@@ -286,41 +287,10 @@
     () => roomId,
     (room, isTyping) => onTyping(room, isTyping)
   );
-  let boardOpen = $state(false);
-  let boardTab = $state<BoardTab>('emoticon');
-  let boardQuery = $state('');
   let recording = $state(false);
   let expanded = $state(false);
   let recordingDraft: ProseMirrorNode | undefined;
   const voiceSupported = isVoiceRecordingSupported();
-
-  function isGifSearchAction(value: unknown): value is ConversationSendResult {
-    return (
-      typeof value === 'object' &&
-      value !== null &&
-      'kind' in value &&
-      value.kind === 'gifSearch' &&
-      'query' in value &&
-      typeof value.query === 'string'
-    );
-  }
-
-  let gifConfig = $state.raw<RuntimeConfig | null>(null);
-  $effect(() => {
-    let cancelled = false;
-    void runtimeConfig().then((loaded) => {
-      if (!cancelled) gifConfig = loaded;
-    });
-    return () => {
-      cancelled = true;
-    };
-  });
-  let canSearchGifs = $derived(
-    onSendGif !== undefined &&
-      gifConfig !== null &&
-      gifConfig.embeds.serviceUrl !== null &&
-      gifSearchAvailable(gifConfig.gifs, preferences.gifProvider, preferences.reuploadGifs)
-  );
 
   let staged = $state.raw<StagedFile[]>([]);
   let inFlight = $state(0);
@@ -335,8 +305,18 @@
   let roomMentionConfirm = $state<number | null>(null);
   let roomMentionConfirmed = false;
   const links = new DraftLinks((convert) => serializeDraft(editor.doc(), richSend, convert));
-  let fileInput = $state<HTMLInputElement | null>(null);
+  const picker = new FilePicker(stage, () => {
+    failure.say(i18n.t('composer.pickFailed'));
+  });
   const layout = new RowLayout(() => editor);
+  const board = new BoardState({
+    row: () => layout.row,
+    sendsGifs: () => onSendGif !== undefined,
+    onBeforeOpen: () => {
+      if (!desktop) blurEditor();
+    },
+  });
+  board.track();
   let pointerHidden = $state(false);
   const shortLayout = $derived(
     compactHeight ||
@@ -587,7 +567,7 @@
       scheduleOpen = false;
       recording = false;
       recordingDraft = undefined;
-      boardOpen = false;
+      board.open = false;
       typing.stop();
     },
   });
@@ -851,10 +831,7 @@
       return;
     }
     const untouched =
-      context?.kind === 'edit' &&
-      prefilledDoc !== undefined &&
-      typed?.eq(prefilledDoc) === true &&
-      staged.length === 0
+      context && staged.length === 0 && isUntouchedEdit()
         ? { body: context.body, formatted: context.html ?? null }
         : null;
     const doc = untouched ? typed : editor.linkStandingOffers();
@@ -904,13 +881,10 @@
             unsent = files;
           },
         });
-        if (isGifSearchAction(action) && !canSearchGifs) {
-          failure.say(i18n.t('composer.gifSearchUnavailable'));
-        } else if (isGifSearchAction(action)) {
-          boardTab = 'gif';
-          boardQuery = action.query;
-          boardOpen = true;
-        }
+        const gifQuery = gifSearchQuery(action);
+        if (gifQuery === null) return;
+        if (board.canSearchGifs) board.searchGifs(gifQuery);
+        else failure.say(i18n.t('composer.gifSearchUnavailable'));
       });
       editor.clearHistory();
     } catch (cause) {
@@ -1031,13 +1005,12 @@
     editor.insert(composerSchema.text(emoji));
   }
 
-  async function pickGifFromBoard(gif: GifResult): Promise<void> {
-    if (!onSendGif) return;
+  async function sendPicked(kind: string, sending: Promise<void>): Promise<void> {
     try {
-      await onSendGif(roomId, gif);
+      await sending;
       failure.clear();
     } catch (cause) {
-      console.debug('[sable composer] gif failed', cause);
+      console.debug(`[sable composer] ${kind} failed`, cause);
       failure.show(cause);
     }
   }
@@ -1045,19 +1018,8 @@
   async function pickFromBoard(image: PackImageView, usage: ImageUsageView): Promise<void> {
     if (usage === 'sticker') {
       if (!onSendSticker) return;
-      try {
-        await onSendSticker(
-          roomId,
-          image.url,
-          image.body ?? image.shortcode,
-          image.info,
-          image.source_pack
-        );
-        failure.clear();
-      } catch (cause) {
-        console.debug('[sable composer] sticker failed', cause);
-        failure.show(cause);
-      }
+      const { url, body, shortcode, info, source_pack } = image;
+      await sendPicked('sticker', onSendSticker(roomId, url, body ?? shortcode, info, source_pack));
       return;
     }
 
@@ -1103,45 +1065,6 @@
         failure.show(cause);
       }
     }
-  }
-
-  let picking = false;
-
-  function pick(accept: string): void {
-    if (picking) return;
-    picking = true;
-    void (async () => {
-      try {
-        const picked = await pickFiles(accept, () => {
-          failure.say(i18n.t('composer.pickFailed'));
-        });
-        if (picked !== null) {
-          await stage(picked);
-          return;
-        }
-
-        if (!fileInput) return;
-        fileInput.accept = accept;
-        fileInput.removeAttribute('capture');
-        fileInput.click();
-      } finally {
-        picking = false;
-      }
-    })();
-  }
-
-  function capture(accept: string): void {
-    if (!fileInput) return;
-    fileInput.accept = accept;
-    fileInput.setAttribute('capture', 'environment');
-    fileInput.click();
-  }
-
-  function stageFromInput(event: Event): void {
-    const input = event.currentTarget;
-    if (!(input instanceof HTMLInputElement)) return;
-    void stage(input.files ? Array.from(input.files) : []);
-    input.value = '';
   }
 
   /** The servers cost a round trip. Only joined rooms are offered by id, so ours can stand in. */
@@ -1213,43 +1136,9 @@
     }
   }
 
-  const boardShortcuts: Array<[ShortcutId, BoardTab]> = [
-    ['composer.toggleEmojiPicker', 'emoticon'],
-    ['composer.toggleStickerPicker', 'sticker'],
-    ['composer.toggleGifPicker', 'gif'],
-  ];
-
-  function canToggleBoard(event: KeyboardEvent): boolean {
-    if (isDialogOpen()) return false;
-    if (layout.row?.contains(event.target as Node | null)) return true;
-    if (isEditableTarget(event.target) || document.querySelector(MENU_SELECTOR) !== null)
-      return false;
-    return !lastFocusedRow?.isConnected || lastFocusedRow === layout.row;
-  }
-
-  function toggleBoard(event: KeyboardEvent): boolean {
-    if (!boardOpen && !canToggleBoard(event)) return false;
-
-    for (const [id, tab] of boardShortcuts) {
-      const binding = bindingFor(id);
-      if (!binding || !matchesBinding(binding, event, isMacPlatform())) continue;
-      if (tab === 'gif' && !canSearchGifs) return false;
-
-      event.preventDefault();
-      if (boardOpen && boardTab === tab) boardOpen = false;
-      else {
-        if (!desktop) blurEditor();
-        boardTab = tab;
-        boardOpen = true;
-      }
-      return true;
-    }
-    return false;
-  }
-
   function handleKeydown(event: KeyboardEvent): void {
     if (readOnly || event.defaultPrevented) return;
-    if (toggleBoard(event)) return;
+    if (board.toggle(event)) return;
     if (!shouldFocusComposer(event)) return;
 
     editor.focus();
@@ -1290,50 +1179,42 @@
     else if (context) onEditNext(context.eventId);
   }
 
+  function isUntouchedEdit(): boolean {
+    return (
+      context?.kind === 'edit' &&
+      prefilledDoc !== undefined &&
+      editor.doc()?.eq(prefilledDoc) === true
+    );
+  }
+
   function navigate(key: NavigationKey): boolean {
     if (offerOpen) return offers.navigate(key);
-    if (!panel.open) {
-      if (
-        key === 'ArrowUp' &&
-        empty &&
-        editor.isPristine() &&
-        staged.length === 0 &&
-        !context &&
-        onEditLast
-      ) {
+    if (panel.open) return panel.navigate(key);
+    if (key === 'Escape' && context) {
+      cancelContext();
+      return true;
+    }
+    if (key === 'ArrowUp' && onEditLast) {
+      if (!context && empty && staged.length === 0 && editor.isPristine()) {
         onEditLast();
         return true;
       }
-      if (
-        key === 'ArrowUp' &&
-        context?.kind === 'edit' &&
-        onEditLast &&
-        prefilledDoc !== undefined &&
-        editor.doc()?.eq(prefilledDoc) &&
-        editor.atTopEdge()
-      ) {
+      if (context && isUntouchedEdit() && editor.atTopEdge()) {
         onEditLast(context.eventId);
         return true;
       }
-      if (
-        key === 'ArrowDown' &&
-        context?.kind === 'edit' &&
-        onEditNext &&
-        prefilledDoc !== undefined &&
-        editor.doc()?.eq(prefilledDoc) &&
-        editor.atBottomEdge()
-      ) {
-        onEditNext(context.eventId);
-        return true;
-      }
-      if (key === 'Escape' && context) {
-        cancelContext();
-        return true;
-      }
-      return false;
     }
-
-    return panel.navigate(key);
+    if (
+      key === 'ArrowDown' &&
+      onEditNext &&
+      context &&
+      isUntouchedEdit() &&
+      editor.atBottomEdge()
+    ) {
+      onEditNext(context.eventId);
+      return true;
+    }
+    return false;
   }
 </script>
 
@@ -1453,7 +1334,7 @@
           bind:this={layout.row}
           onmousedown={focusFromRow}
           onfocusin={(event) => {
-            lastFocusedRow = layout.row;
+            board.rowFocused();
             if (keyboardResizesViewport && isEditableTarget(event.target))
               heldCompactHeight ??= appLayout.compactHeight;
           }}
@@ -1493,8 +1374,8 @@
             <div class="composer-before" bind:this={layout.before}>
               <ComposerDoor
                 {desktop}
-                onPick={pick}
-                onCapture={capturesFromCamera() ? capture : undefined}
+                onPick={(accept) => void picker.pick(accept)}
+                onCapture={capturesFromCamera() ? picker.capture : undefined}
                 onFiles={(files) => void stage(files)}
                 onPoll={onCreatePoll
                   ? () => {
@@ -1520,7 +1401,7 @@
               />
             </div>
             <input
-              bind:this={fileInput}
+              bind:this={picker.input}
               class="composer-file"
               id="composer-file-{uid}"
               name="attachment"
@@ -1528,7 +1409,7 @@
               multiple
               tabindex="-1"
               aria-hidden="true"
-              onchange={stageFromInput}
+              onchange={picker.changed}
             />
             <ComposerField {editor} {showPlaceholder} {placeholder} bind:expanded />
             {#if formattingOpen}
@@ -1571,12 +1452,14 @@
               <ComposerBoard
                 {roomId}
                 {desktop}
-                bind:open={boardOpen}
-                bind:tab={boardTab}
-                bind:query={boardQuery}
+                bind:open={board.open}
+                bind:tab={board.tab}
+                bind:query={board.query}
                 onPick={pickFromBoard}
                 onPickUnicode={pickUnicodeFromBoard}
-                onPickGif={onSendGif ? pickGifFromBoard : undefined}
+                onPickGif={onSendGif
+                  ? (gif) => sendPicked('gif', onSendGif(roomId, gif))
+                  : undefined}
                 onBeforeOpen={!desktop ? blurEditor : undefined}
                 onPicked={desktop ? focusEditorAfterPick : undefined}
                 extras={{
@@ -1614,15 +1497,7 @@
           <ComposerAutocomplete
             id={listboxId}
             {optionId}
-            heading={panel.query.sigil === '@'
-              ? i18n.t('composer.membersHeading', { query: panel.query.query })
-              : panel.query.sigil === '#'
-                ? i18n.t('composer.roomsHeading', { query: panel.query.query })
-                : panel.query.sigil === '+:'
-                  ? i18n.t('timeline.addReaction')
-                  : panel.query.sigil === ':'
-                    ? i18n.t('composer.emotesHeading', { query: panel.query.query })
-                    : i18n.t('composer.commandsHeading', { query: panel.query.query })}
+            heading={i18n.t(PANEL_HEADINGS[panel.query.sigil], { query: panel.query.query })}
             suggestions={panel.suggestions}
             active={panel.active}
             onSelect={commit}
@@ -1657,13 +1532,7 @@
     {onShareLive}
     onSend={(body: string, geoUri: string) => {
       void queue.enqueue(async () => {
-        try {
-          await onSendLocation(roomId, body, geoUri);
-          failure.clear();
-        } catch (cause) {
-          console.debug('[sable composer] location failed', cause);
-          failure.show(cause);
-        }
+        await sendPicked('location', onSendLocation(roomId, body, geoUri));
       });
     }}
   />
