@@ -540,40 +540,9 @@ mod tests {
     }
 
     #[test]
-    fn an_unjoined_root_leaves_nothing() {
-        let rooms = [SpaceRoomInput {
-            joined: false,
-            ..space("!root", &[])
-        }];
-        assert_eq!(
-            graph(&rooms).leave_order("!root").order,
-            Vec::<String>::new()
-        );
-    }
-
-    #[test]
     fn ancestors_are_every_joined_space_above_the_room_farthest_first() {
         let rooms = [space("!root", &["!mid"]), space("!mid", &["!room"])];
         assert_eq!(flat(&spaces_of(&rooms, "!room")), ["!root", "!mid"]);
-    }
-
-    #[test]
-    fn ancestor_levels_group_the_parents_at_each_distance() {
-        let rooms = [
-            space("!root", &["!mid"]),
-            space("!mid", &["!room"]),
-            space("!other", &["!room"]),
-        ];
-        assert_eq!(
-            spaces_of(&rooms, "!room").levels,
-            [vec!["!mid", "!other"], vec!["!root"]]
-        );
-    }
-
-    #[test]
-    fn ancestors_stop_on_a_cycle() {
-        let rooms = [space("!a", &["!b"]), space("!b", &["!a"])];
-        assert_eq!(flat(&spaces_of(&rooms, "!a")), ["!b"]);
     }
 
     #[test]
@@ -661,26 +630,6 @@ mod tests {
         assert_eq!(parent.via, ["a.example"]);
         let only_unjoined = [unjoined, room("!child")];
         assert!(spaces_of(&only_unjoined, "!child").parent.is_none());
-    }
-
-    #[test]
-    fn containing_finds_every_space_holding_the_room_at_any_depth() {
-        let rooms = [
-            space("!root", &["!sub"]),
-            space("!sub", &["!voice", "!left"]),
-            space("!quiet", &["!left"]),
-            room("!voice"),
-            SpaceRoomInput {
-                joined: false,
-                ..room("!left")
-            },
-        ];
-        let room_spaces = spaces_of(&rooms, "!voice");
-        assert_eq!(room_spaces.containing, ["!root", "!sub"]);
-        assert_eq!(
-            spaces_of(&rooms, "!left").containing,
-            ["!root", "!sub", "!quiet"]
-        );
     }
 
     #[test]

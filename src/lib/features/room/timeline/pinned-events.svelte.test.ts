@@ -1,8 +1,9 @@
 import { expect, test, vi } from 'vitest';
 
-import { CoreError, transportFailure } from '#src/transport';
-
-import { pinErrorMessage, PinnedEvents, type PinnedEventCommands } from './pinned-events.svelte.js';
+import { PinnedEvents, type PinnedEventCommands } from './pinned-events.svelte.js';
+import { pinErrorMessage } from './pinned-events.svelte.js';
+import { CoreError } from '#src/transport';
+import { transportFailure } from '#src/transport';
 
 function fakeCore(pinnedEvents = vi.fn(() => Promise.resolve<string[]>([])), setPinned = vi.fn()) {
   return { pinnedEvents, setPinned } as unknown as PinnedEventCommands;

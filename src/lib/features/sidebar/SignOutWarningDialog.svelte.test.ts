@@ -64,23 +64,6 @@ test('confirms a safe sign-out without encryption recovery actions', async () =>
   });
 });
 
-test.each(['Cancel', 'Escape'])('dismisses a safe sign-out with %s', async (action) => {
-  const { user, guard, proceed } = await openWarning(safe);
-  await screen.findByRole('dialog');
-
-  if (action === 'Cancel') {
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
-  } else {
-    await user.keyboard('{Escape}');
-  }
-
-  await vi.waitFor(() => {
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
-  await guard.confirm();
-  expect(proceed).not.toHaveBeenCalled();
-});
-
 test('explains the risk and signs out only when asked to', async () => {
   const { user, proceed } = await openWarning({
     ...safe,

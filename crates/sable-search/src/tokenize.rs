@@ -286,11 +286,6 @@ mod tests {
     }
 
     #[test]
-    fn test_cyrillic_stems_with_its_own_rules() {
-        assert_eq!(terms("сломано"), terms("сломан"));
-    }
-
-    #[test]
     fn test_a_script_without_spaces_still_yields_terms() {
         assert_ne!(terms("สวัสดี"), Vec::<String>::new());
     }

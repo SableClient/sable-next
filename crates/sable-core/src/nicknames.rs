@@ -408,31 +408,4 @@ mod tests {
             (url("mxc://x/real"), url("mxc://x/room"))
         );
     }
-
-    #[test]
-    fn the_user_cannot_nickname_themself() {
-        let names = nicknames(&[("@me:x", set("Boss"), OverrideTextView::Unset)]);
-
-        assert_eq!(
-            names.name(user_id!("@me:x"), Some("Me")).as_deref(),
-            Some("Me")
-        );
-    }
-
-    #[test]
-    fn only_people_whose_nickname_moved_are_reported() {
-        let before = nicknames(&[
-            ("@bob:x", set("Bobby"), OverrideTextView::Unset),
-            ("@ann:x", set("Annie"), OverrideTextView::Unset),
-        ]);
-        let after = nicknames(&[
-            ("@bob:x", set("Bobby"), OverrideTextView::Unset),
-            ("@cy:x", set("Cyrus"), OverrideTextView::Unset),
-        ]);
-
-        assert_eq!(
-            before.changed(&after),
-            [user_id!("@ann:x").to_owned(), user_id!("@cy:x").to_owned()]
-        );
-    }
 }

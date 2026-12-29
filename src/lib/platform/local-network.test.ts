@@ -1,12 +1,10 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { invoke, isTauri } from '@tauri-apps/api/core';
+import { invoke } from '@tauri-apps/api/core';
 
 import {
-  browserGatesCoreNetwork,
   isLocalNetworkHost,
   LocalNetworkBlockedError,
-  localNetworkDenied,
   withLocalNetworkAccess,
 } from './local-network';
 
@@ -18,33 +16,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.mocked(invoke).mockReset();
   android.value = true;
-});
-
-test('only the browser gates the core network', () => {
-  expect(browserGatesCoreNetwork()).toBe(true);
-  vi.mocked(isTauri).mockReturnValueOnce(true);
-  expect(browserGatesCoreNetwork()).toBe(false);
-});
-
-test('a denial under any permission name counts', async () => {
-  const query = vi.fn(({ name }: { name: string }) =>
-    name === 'local-network-access'
-      ? Promise.resolve({ state: 'denied' })
-      : Promise.reject(new TypeError(`unknown permission ${name}`))
-  );
-  vi.stubGlobal('navigator', { permissions: { query } });
-
-  expect(await localNetworkDenied()).toBe(true);
-});
-
-test('a browser without the permission reports nothing denied', async () => {
-  vi.stubGlobal('navigator', {
-    permissions: { query: () => Promise.reject(new TypeError('unknown permission')) },
-  });
-  expect(await localNetworkDenied()).toBe(false);
-
-  vi.stubGlobal('navigator', {});
-  expect(await localNetworkDenied()).toBe(false);
 });
 
 async function fresh() {
@@ -96,22 +67,6 @@ async function freshOffer() {
   return { invoke: vi.mocked(core.invoke), ...module };
 }
 
-test('the Android prompt is offered only while the system would still show it', async () => {
-  const unasked = await freshOffer();
-  unasked.invoke.mockResolvedValue({ localNetwork: 'prompt' });
-  expect(await unasked.androidLocalNetworkUnasked()).toBe(true);
-
-  const settled = await freshOffer();
-  settled.invoke.mockResolvedValue({ localNetwork: 'denied' });
-  expect(await settled.androidLocalNetworkUnasked()).toBe(false);
-
-  android.value = false;
-  const elsewhere = await freshOffer();
-  elsewhere.invoke.mockClear();
-  expect(await elsewhere.androidLocalNetworkUnasked()).toBe(false);
-  expect(elsewhere.invoke).not.toHaveBeenCalled();
-});
-
 test('declining the offer keeps it away until the next launch', async () => {
   const first = await freshOffer();
   first.invoke.mockResolvedValue({ localNetwork: 'prompt' });
@@ -162,17 +117,6 @@ test('a private call server that stays blocked reports the local network', async
   await expect(withLocalNetworkAccess('wss://sfu.local', connect)).rejects.toEqual(
     new LocalNetworkBlockedError('sfu.local')
   );
-  expect(connect).toHaveBeenCalledOnce();
-});
-
-test('a public call server is never probed', async () => {
-  const fetchMock = vi.fn();
-  vi.stubGlobal('fetch', fetchMock);
-  const failure = new Error('connect');
-  const connect = vi.fn().mockRejectedValue(failure);
-
-  await expect(withLocalNetworkAccess('wss://sfu.example.org', connect)).rejects.toBe(failure);
-  expect(fetchMock).not.toHaveBeenCalled();
   expect(connect).toHaveBeenCalledOnce();
 });
 

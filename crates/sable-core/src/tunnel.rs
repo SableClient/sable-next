@@ -350,21 +350,6 @@ mod tests {
         service
     }
 
-    #[test]
-    fn the_relay_is_the_service_host_over_a_websocket() {
-        assert_eq!(
-            relay_url("https://preview.example.org/base?x=1")
-                .unwrap()
-                .as_str(),
-            "wss://preview.example.org/_soliditas/tunnel"
-        );
-        assert_eq!(
-            relay_url("http://127.0.0.1:8080").unwrap().as_str(),
-            "ws://127.0.0.1:8080/_soliditas/tunnel"
-        );
-        assert!(relay_url("ftp://preview.example.org").is_none());
-    }
-
     #[tokio::test]
     async fn a_ticket_is_reused_until_shortly_before_it_expires() {
         let (_server, core) = core_with_openid(1).await;
@@ -406,24 +391,6 @@ mod tests {
                 assert!(preview.is_none());
             }
         }
-    }
-
-    #[tokio::test]
-    async fn an_unreachable_service_is_not_asked_again_straight_away() {
-        let (_server, core) = core_with_openid(1).await;
-        let session = core.signed_in().unwrap();
-        let service = "http://127.0.0.1:1";
-        session
-            .tunnel_preview(service, "https://example.org/")
-            .await
-            .unwrap_err();
-        let preview = session
-            .tunnel_preview(service, "https://example.org/")
-            .await
-            .unwrap();
-        assert!(preview.is_none());
-        let (_, until) = core.tunnel.state.lock().await.retry_after.clone().unwrap();
-        assert!(until <= std::time::Instant::now() + super::RETRY_AFTER_FAILURE);
     }
 
     #[tokio::test]

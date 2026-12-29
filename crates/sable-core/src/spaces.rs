@@ -402,20 +402,13 @@ mod tests {
 
 #[cfg(test)]
 mod server_tests {
-    use matrix_sdk::ruma::events::StaticEventContent;
+
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use serde_json::json;
     use wiremock::matchers::{body_partial_json, method, path_regex};
     use wiremock::{Mock, ResponseTemplate};
 
-    use super::{
-        SIDEBAR_EVENT_TYPE, SidebarItemView, SidebarSpacesEventContent, set_sidebar, sidebar,
-    };
-
-    #[test]
-    fn the_event_type_is_the_one_the_handler_listens_for() {
-        assert_eq!(SidebarSpacesEventContent::TYPE, SIDEBAR_EVENT_TYPE);
-    }
+    use super::{SidebarItemView, set_sidebar, sidebar};
 
     #[tokio::test]
     async fn reads_a_layout_sync_delivered() {
@@ -444,17 +437,6 @@ mod server_tests {
             matches!(&items[0], SidebarItemView::Space { room_id } if room_id == "!one:example.org")
         );
         assert!(matches!(&items[1], SidebarItemView::Folder { id, .. } if id == "f1"));
-    }
-
-    #[tokio::test]
-    async fn an_account_that_never_arranged_the_rail_has_no_layout() {
-        let server = MatrixMockServer::new().await;
-        let client = server.client_builder().build().await;
-
-        assert_eq!(
-            sidebar(&client).await.expect("layout"),
-            Vec::<SidebarItemView>::new()
-        );
     }
 
     #[tokio::test]

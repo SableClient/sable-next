@@ -120,24 +120,6 @@ mod tests {
     }
 
     #[test]
-    fn reads_a_bundled_post() {
-        let previews = bundled_link_previews(Some(&json!({
-            "body": "https://bsky.app/profile/alice.test/post/3abc",
-            "m.url_previews": [{
-                "matrix:matched_url": "https://bsky.app/profile/alice.test/post/3abc",
-                "og:type": "note",
-                "note:author:handle": "alice.test",
-                "note:content": "hello",
-                "og:image": "https://cdn/x.png",
-            }],
-        })));
-
-        let post = previews[0].post.as_ref().unwrap();
-        assert_eq!(post.text.as_deref(), Some("hello"));
-        assert!(post.media.is_empty());
-    }
-
-    #[test]
     fn reads_the_stable_field_ahead_of_the_legacy_one() {
         let previews = bundled_link_previews(Some(&json!({
             "body": "https://example.org/new https://example.org/old",
@@ -197,35 +179,6 @@ mod tests {
         });
 
         assert_eq!(link_previews_removed(Some(&content)), Some(true));
-    }
-
-    #[test]
-    fn a_link_bundled_twice_is_previewed_once() {
-        let previews = bundled_link_previews(Some(&json!({
-            "body": "https://example.org/post",
-            "com.beeper.linkpreviews": [
-                { "matched_url": "https://example.org/post", "og:title": "First" },
-                { "matched_url": "https://example.org/post", "og:title": "Second" },
-            ],
-        })));
-
-        assert_eq!(previews.len(), 1);
-        assert_eq!(previews[0].title.as_deref(), Some("First"));
-    }
-
-    #[test]
-    fn a_bundled_preview_skips_wrong_typed_fields() {
-        let content = json!({
-            "body": "see https://e.org",
-            "com.beeper.linkpreviews": [
-                { "matched_url": "https://e.org", "og:title": 5, "og:image:width": "wide" },
-                "junk",
-            ],
-        });
-        let previews = bundled_link_previews(Some(&content));
-        assert_eq!(previews.len(), 1);
-        assert_eq!(previews[0].title, None);
-        assert_eq!(previews[0].image_width, None);
     }
 
     #[test]

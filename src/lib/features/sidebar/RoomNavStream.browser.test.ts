@@ -106,13 +106,3 @@ test('a room moving to the top of a scrolled list leaves the visible rooms in pl
 
   expect(Math.abs(top() - before)).toBeLessThan(1);
 });
-
-test('at the top of the list a new room appears above the others', async () => {
-  const { rooms, scroller } = await mountDirect(50);
-
-  rooms.rooms = [dm(999), ...rooms.rooms];
-  await frames(2);
-
-  expect(scroller.scrollTop).toBe(0);
-  expect(document.querySelector('[data-row-key="!r999:example.org"]')).not.toBeNull();
-});

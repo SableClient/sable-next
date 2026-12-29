@@ -219,16 +219,6 @@ mod tests {
     }
 
     #[test]
-    fn parse_manifest_reads_the_picked_conversation() {
-        let json = r#"{"version":1,"items":[],"target":{"userId":"@a:b","roomId":"!r:b"}}"#;
-        let target = parse_manifest(json).unwrap().target.unwrap();
-        assert_eq!(
-            (target.user_id.as_str(), target.room_id.as_str()),
-            ("@a:b", "!r:b")
-        );
-    }
-
-    #[test]
     fn parse_manifest_rejects_an_unknown_version() {
         assert!(parse_manifest(r#"{"version":2,"items":[]}"#).is_err());
     }

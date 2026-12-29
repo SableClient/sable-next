@@ -2,7 +2,8 @@ import { expect, test } from 'vitest';
 
 import type { RoomPowerLevelsView } from '#src/generated/protocol';
 
-import { canSendState, effectiveLevel, permissionGroups } from './permission-groups';
+import { canSendState, effectiveLevel } from './permission-groups';
+import { permissionGroups } from './permission-groups';
 
 const levels: RoomPowerLevelsView = {
   ban: 50,

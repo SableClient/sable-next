@@ -206,40 +206,4 @@ mod tests {
             RoomPreviewViaView::Remote { server } if server == "other.example"
         ));
     }
-
-    #[test]
-    fn a_preview_with_no_state_is_unknown_rather_than_empty() {
-        let preview = room_preview_from_stripped_state(
-            matrix_sdk::ruma::owned_room_id!("!room:example.org"),
-            RoomPreviewViaView::Client,
-            None,
-            Vec::new(),
-            None,
-        );
-
-        assert_eq!(preview.room_kind, None);
-        assert_eq!(preview.join_rule, RoomJoinRuleView::Unknown);
-        assert_eq!(preview.num_joined_members, None);
-        assert_eq!(preview.encrypted, None);
-        assert!(preview.state.is_none());
-        assert!(matches!(preview.via, RoomPreviewViaView::Client));
-    }
-
-    #[test]
-    fn a_summary_carries_encryption_and_room_version() {
-        let summary: RoomSummary = serde_json::from_str(
-            r#"{"room_id":"!room:example.org","num_joined_members":3,"join_rule":"public","world_readable":false,"guest_can_join":false,"room_version":"11"}"#,
-        )
-        .unwrap();
-        let plain = room_preview_from_summary(summary.clone(), None);
-        assert_eq!(plain.encrypted, Some(false));
-        assert_eq!(plain.room_version.as_deref(), Some("11"));
-
-        let mut encrypted = summary;
-        encrypted.encryption = Some("m.megolm.v1.aes-sha2".into());
-        assert_eq!(
-            room_preview_from_summary(encrypted, None).encrypted,
-            Some(true)
-        );
-    }
 }

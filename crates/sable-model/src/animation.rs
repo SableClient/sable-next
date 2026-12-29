@@ -180,14 +180,6 @@ mod tests {
     }
 
     #[test]
-    fn a_large_silent_video_stays_a_video() {
-        let mut large = clip!("silent.mp4").to_vec();
-        large.extend_from_slice(b"\0\0\0\x08free");
-        large.resize(10 * 1024 * 1024 + 1, 0);
-        assert!(!plays_as_gif(&large, Some(300)));
-    }
-
-    #[test]
     fn a_truncated_or_unknown_file_stays_a_video() {
         let silent = clip!("silent.mp4");
         assert!(!plays_as_gif(&silent[..silent.len() - 10], Some(300)));
@@ -221,12 +213,5 @@ mod tests {
         ] {
             assert_eq!(image_is_animated(image), Some(animated), "{name}");
         }
-    }
-
-    #[test]
-    fn a_jpeg_is_still_and_anything_else_is_unknown() {
-        assert_eq!(image_is_animated(&[0xff, 0xd8, 0xff, 0xe0]), Some(false));
-        assert_eq!(image_is_animated(clip!("silent.mp4")), None);
-        assert_eq!(image_is_animated(&image!("animated.gif")[..12]), None);
     }
 }

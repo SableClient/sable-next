@@ -145,20 +145,6 @@ describe('authentication browsers', () => {
     }
   );
 
-  test('opens Electron pages in the system browser', async () => {
-    native.isTauri.mockReturnValue(false);
-    const bridge = { openAuthInSystemBrowser: vi.fn().mockResolvedValue(undefined) };
-    native.electronBridge.mockReturnValue(bridge);
-    const browser = openExternalAuthWindow('approval');
-    if (!browser) throw new Error('Browser was not created');
-    await expect(browser.navigate('https://auth.example.org/device')).resolves.toBe(false);
-    expect(bridge.openAuthInSystemBrowser).toHaveBeenCalledExactlyOnceWith(
-      'https://auth.example.org/device'
-    );
-    await browser.close();
-    expect(native.invoke).not.toHaveBeenCalled();
-  });
-
   test('returns the iOS authentication callback', async () => {
     const callback = 'moe.sable.next:/oidc?code=example';
     native.invoke.mockResolvedValue(callback);

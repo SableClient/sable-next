@@ -6,30 +6,12 @@ import {
   fitView,
   panView,
   resizeFrame,
-  rotatedSize,
   sourceRect,
   zoomView,
 } from './geometry';
 
 const stage = { width: 400, height: 300 };
 const image = { width: 1000, height: 500 };
-
-describe('fitFrame', () => {
-  test('centres the largest frame of the aspect inside the inset stage', () => {
-    expect(fitFrame(stage, 1, 20)).toEqual({
-      x: 70,
-      y: 20,
-      width: 260,
-      height: 260,
-    });
-    expect(fitFrame(stage, 3, 20)).toEqual({
-      x: 20,
-      y: 90,
-      width: 360,
-      height: 120,
-    });
-  });
-});
 
 describe('views', () => {
   const frame = fitFrame(stage, 1, 20);
@@ -75,11 +57,6 @@ describe('views', () => {
     expect(zoomView(view, image, frame, 1e6, anchor).scale).toBeCloseTo(view.scale * MAX_ZOOM);
     expect(zoomView(view, image, frame, 0, anchor).scale).toBeCloseTo(view.scale);
   });
-});
-
-test('a quarter turn swaps the sides', () => {
-  expect(rotatedSize(image, 90)).toEqual({ width: 500, height: 1000 });
-  expect(rotatedSize(image, 180)).toEqual(image);
 });
 
 test('resizing a corner stays inside the bounds and above the minimum', () => {

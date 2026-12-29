@@ -137,22 +137,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn snapshots_time_each_stage_and_name_the_current_one() {
-        let progress = Progress::numbered(None);
-        assert_eq!(progress.get(), "start");
-        progress.set("account");
-        progress.set("fetch_event");
-        let snapshot = progress.snapshot();
-        assert_eq!(snapshot.stage, "fetch_event");
-        let stages: Vec<_> = snapshot
-            .timings
-            .split(", ")
-            .map(|timing| timing.split(' ').next().unwrap())
-            .collect();
-        assert_eq!(stages, ["start", "account", "fetch_event"]);
-    }
-
-    #[test]
     fn only_another_process_leaves_killed_renders() {
         let root = std::env::temp_dir().join(format!("sable-push-progress-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);

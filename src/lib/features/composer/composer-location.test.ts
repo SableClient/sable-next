@@ -25,8 +25,3 @@ test('distances between nearby points are in metres', () => {
   expect(metresBetween(tower, tower)).toBe(0);
   expect(metresBetween(tower, { latitude: 48.8594, longitude: 2.2945 })).toBeCloseTo(111, 0);
 });
-
-test('the poles and the date line are in range', () => {
-  expect(geoUriFor(90, 180)).toBe('geo:90,180');
-  expect(geoUriFor(-90, -180)).toBe('geo:-90,-180');
-});

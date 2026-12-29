@@ -2,9 +2,10 @@ import { Window } from 'happy-dom';
 import { expect, test, vi } from 'vitest';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
-import { holdMediaUrl, isOversizedSvg, loadMediaUrl, recoverMediaUrl } from '#lib/ui/media-url.js';
+import { holdMediaUrl, loadMediaUrl, recoverMediaUrl } from '#lib/ui/media-url.js';
 
 import { FormattedBodyImages } from './formatted-body-images';
+import { isOversizedSvg } from '#lib/ui/media-url.js';
 
 vi.mock('#lib/ui/media-url.js', () => ({
   cachedMediaUrl: () => 'blob:fixture',

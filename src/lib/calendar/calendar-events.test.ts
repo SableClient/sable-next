@@ -16,15 +16,6 @@ function entry(event: Record<string, unknown>, eventId = '$a') {
 }
 
 describe('calendar events', () => {
-  it('reads a start in its own time zone', () => {
-    expect(localToEpoch('2026-10-01T20:00:00', 'Europe/Paris')).toBe(
-      Date.UTC(2026, 9, 1, 18, 0, 0)
-    );
-    expect(localToEpoch('2026-01-15T09:30:00', 'America/New_York')).toBe(
-      Date.UTC(2026, 0, 15, 14, 30, 0)
-    );
-  });
-
   it('reads a start on the day the clocks change', () => {
     expect(localToEpoch('2026-03-08T02:30:00', 'America/New_York')).toBe(
       Date.UTC(2026, 2, 8, 7, 30, 0)

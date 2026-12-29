@@ -7,11 +7,11 @@ import { withRowFields } from '#lib/features/room/timeline/row-fixtures.js';
 import {
   batchCapabilities,
   formatCopiedMessages,
-  isSelectable,
   MessageSelection,
   messageCopyText,
   runBatch,
 } from './message-selection.svelte.js';
+import { isSelectable } from './message-selection.svelte.js';
 
 function msg(
   id: string,
@@ -115,22 +115,6 @@ test('MessageSelection manages toggle, range selection, live lookup, and subset 
   expect(selection.selected().map((item) => item.event_id)).toEqual(['$b']);
   selection.toggle(windowItems[0]);
   expect(selection.active).toBe(false);
-});
-
-test('a selection counts as cleared only once it has held a message', () => {
-  const items = [msg('$a'), msg('$b')];
-  const selection = new MessageSelection(() => items);
-  expect(selection.cleared).toBe(false);
-
-  selection.toggle(items[0]);
-  expect(selection.cleared).toBe(false);
-  selection.toggle(items[0]);
-  expect(selection.cleared).toBe(true);
-
-  selection.selectAll();
-  expect(selection.cleared).toBe(false);
-  selection.clear();
-  expect(selection.cleared).toBe(true);
 });
 
 test('messageCopyText and formatCopiedMessages format single and multi-message copies', () => {

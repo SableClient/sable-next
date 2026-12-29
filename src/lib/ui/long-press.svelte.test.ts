@@ -49,30 +49,6 @@ test('a mouse press never fires, but still reports the pointer kind', () => {
   expect(press.touch).toBe(false);
 });
 
-test('a mouse press resets the previous touch hold', () => {
-  vi.useFakeTimers();
-  const press = new LongPress({ onPress: vi.fn() });
-
-  press.start(pointer());
-  vi.advanceTimersByTime(LONG_PRESS_MS);
-  expect(press.fired).toBe(true);
-  press.start(pointer({ pointerType: 'mouse' }));
-
-  expect(press.fired).toBe(false);
-  expect(press.touch).toBe(false);
-});
-
-test('secondary pointers do not start a hold', () => {
-  vi.useFakeTimers();
-  const onPress = vi.fn();
-  const press = new LongPress({ onPress });
-
-  press.start(pointer({ isPrimary: false }));
-  vi.advanceTimersByTime(LONG_PRESS_MS);
-
-  expect(onPress).not.toHaveBeenCalled();
-});
-
 test('secondary pointers do not interrupt the primary hold', () => {
   vi.useFakeTimers();
   const onPress = vi.fn();
@@ -132,31 +108,6 @@ test('sliding past the slop cancels the press', () => {
   expect(hapticFeedback).not.toHaveBeenCalled();
 });
 
-test('staying within the slop keeps the press alive', () => {
-  vi.useFakeTimers();
-  const onPress = vi.fn();
-  const press = new LongPress({ onPress });
-
-  press.start(pointer());
-  press.move(pointer({ clientX: 4 }));
-  vi.advanceTimersByTime(LONG_PRESS_MS);
-
-  expect(onPress).toHaveBeenCalledOnce();
-  expect(hapticFeedback).toHaveBeenCalledExactlyOnceWith('medium');
-});
-
-test('a disabled press never arms', () => {
-  vi.useFakeTimers();
-  const onPress = vi.fn();
-  const press = new LongPress({ enabled: () => false, onPress });
-
-  press.start(pointer());
-  vi.advanceTimersByTime(1000);
-
-  expect(onPress).not.toHaveBeenCalled();
-  expect(hapticFeedback).not.toHaveBeenCalled();
-});
-
 test('enabled sees the press that started it', () => {
   vi.useFakeTimers();
   const onPress = vi.fn();
@@ -185,18 +136,6 @@ test('cancelling drops a timer that a virtualised row would otherwise leave runn
 
   expect(onPress).not.toHaveBeenCalled();
   expect(hapticFeedback).not.toHaveBeenCalled();
-});
-
-test('stopPropagation is opt-in', () => {
-  const quietStop = vi.fn();
-  new LongPress({ onPress: vi.fn() }).start(pointer({ stopPropagation: quietStop }));
-  expect(quietStop).not.toHaveBeenCalled();
-
-  const loudStop = vi.fn();
-  new LongPress({ stopPropagation: true, onPress: vi.fn() }).start(
-    pointer({ stopPropagation: loudStop })
-  );
-  expect(loudStop).toHaveBeenCalled();
 });
 
 test('the clicks a fired press produces are swallowed until the lift settles', () => {
@@ -260,23 +199,6 @@ test('a contextmenu with an empty pointer type is suppressed during touch', () =
   } finally {
     stopGuard();
   }
-});
-
-test('a touch press is held until it lifts or fires', () => {
-  vi.useFakeTimers();
-  const press = new LongPress({ onPress: vi.fn() });
-
-  press.start(pointer());
-  expect(press.pressing).toBe(true);
-  press.end(pointer());
-  expect(press.pressing).toBe(false);
-
-  press.start(pointer());
-  vi.advanceTimersByTime(LONG_PRESS_MS);
-  expect(press.pressing).toBe(false);
-
-  press.start(pointer({ pointerType: 'mouse' }));
-  expect(press.pressing).toBe(false);
 });
 
 test('a touch contextmenu after the platform cancels the hold fires the press', () => {

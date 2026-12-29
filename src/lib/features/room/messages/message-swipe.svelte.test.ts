@@ -1,9 +1,10 @@
 import { setCurrentLanguage } from '#lib/language.svelte.js';
 import { hapticFeedback } from '#lib/platform/haptics.js';
-import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { longThreshold, shortThreshold, type SwipeSlots } from './message-swipe';
 import { MessageSwipe } from './message-swipe.svelte.js';
+import { onTestFinished } from 'vitest';
 
 vi.mock('#lib/platform/haptics.js', () => ({ hapticFeedback: vi.fn() }));
 

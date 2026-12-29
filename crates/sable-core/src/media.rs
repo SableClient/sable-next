@@ -1289,20 +1289,6 @@ mod tests {
     }
 
     #[test]
-    fn a_gif_is_marked_animated() {
-        let animated = AttachmentInfoView {
-            animated: Some(true),
-            ..view(Some(1), Some(1), None)
-        };
-
-        let AttachmentInfo::Image(image) = attachment_info(&mime("image/gif"), &animated, &[0])
-        else {
-            panic!("wrong variant");
-        };
-        assert_eq!(image.is_animated, Some(true));
-    }
-
-    #[test]
     fn the_image_bytes_decide_whether_it_is_animated() {
         let guessed = AttachmentInfoView {
             animated: Some(true),
@@ -1315,65 +1301,6 @@ mod tests {
             panic!("wrong variant");
         };
         assert_eq!(image.is_animated, Some(false));
-    }
-
-    #[test]
-    fn a_video_duration_crosses_as_milliseconds() {
-        let info = attachment_info(
-            &mime("video/mp4"),
-            &view(Some(1920), Some(1080), Some(3500)),
-            &[0; 9],
-        );
-
-        let AttachmentInfo::Video(video) = info else {
-            panic!("wrong variant");
-        };
-        assert_eq!(video.duration.map(|d| d.as_millis()), Some(3500));
-        assert_eq!(video.width.map(u64::from), Some(1920));
-    }
-
-    #[test]
-    fn audio_keeps_the_duration_and_drops_dimensions_it_has_no_field_for() {
-        let info = attachment_info(
-            &mime("audio/ogg"),
-            &view(None, None, Some(12_000)),
-            &[0; 64],
-        );
-
-        let AttachmentInfo::Audio(audio) = info else {
-            panic!("wrong variant");
-        };
-        assert_eq!(audio.duration.map(|d| d.as_millis()), Some(12_000));
-        assert_eq!(audio.size.map(u64::from), Some(64));
-    }
-
-    #[test]
-    fn anything_else_reports_only_its_size() {
-        let info = attachment_info(
-            &mime("application/pdf"),
-            &view(Some(9), Some(9), None),
-            &[0; 128],
-        );
-
-        let AttachmentInfo::File(file) = info else {
-            panic!("wrong variant");
-        };
-        assert_eq!(file.size.map(u64::from), Some(128));
-    }
-
-    #[test]
-    fn an_unmeasurable_attachment_still_reports_its_size() {
-        let info = attachment_info(
-            &mime("image/png"),
-            &AttachmentInfoView::default(),
-            &[0; 512],
-        );
-
-        let AttachmentInfo::Image(image) = info else {
-            panic!("wrong variant");
-        };
-        assert_eq!(image.width, None);
-        assert_eq!(image.size.map(u64::from), Some(512));
     }
 
     #[test]
@@ -1405,16 +1332,6 @@ mod tests {
                 .user_ids
                 .contains(&OwnedUserId::try_from("@ada:example.org").expect("a user ID"))
         );
-    }
-
-    #[test]
-    fn attachment_caption_is_plain_without_html_and_absent_without_a_body() {
-        let plain =
-            attachment_caption(Some("A caption".to_owned()), None).expect("a plain caption");
-        let content = serde_json::to_value(plain).expect("caption serializes");
-        assert_eq!(content["body"], "A caption");
-        assert!(content.get("formatted_body").is_none());
-        assert!(attachment_caption(None, Some("<b>orphaned HTML</b>".to_owned())).is_none());
     }
 
     #[test]

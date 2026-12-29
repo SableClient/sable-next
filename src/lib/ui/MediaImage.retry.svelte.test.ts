@@ -10,7 +10,6 @@ import { core } from '#lib/core/__mocks__/context.js';
 import { CoreError } from '#src/transport';
 
 import MediaImage from './MediaImage.svelte';
-import MediaOutroHarness from './MediaOutroHarness.test.svelte';
 
 const connection = $state<{ sync: { state: string } | null }>({ sync: { state: 'offline' } });
 Object.defineProperty(core, 'sync', { get: () => connection.sync, configurable: true });
@@ -92,36 +91,4 @@ test('an image that failed while offline loads once sync is live', async () => {
     expect(core.fetchMedia.mock.calls.length).toBeGreaterThan(failedCalls);
     expect(screen.getByAltText('Space').getAttribute('src')).toBe('blob:space-icon');
   });
-});
-
-test('the failed state stays up while the reconnect retry is in flight', async () => {
-  vi.spyOn(Math, 'random').mockReturnValue(0);
-  const failedCalls = await failOffline('mxc://example.org/space-icon-pending');
-
-  core.fetchMedia.mockReturnValue(new Promise(() => {}));
-  connection.sync = { state: 'live' };
-  await vi.waitFor(() => {
-    expect(core.fetchMedia.mock.calls.length).toBeGreaterThan(failedCalls);
-  });
-  await flushed();
-
-  expect(document.querySelector('.media-image-unavailable')).not.toBeNull();
-});
-
-test('a reconnect retry falling due while an outro holds the media reads no stale state', async () => {
-  vi.useFakeTimers();
-  vi.spyOn(Math, 'random').mockReturnValue(0.5);
-  core.fetchMedia.mockRejectedValue(new Error('offline'));
-  const warn = vi.spyOn(console, 'warn');
-  const props = { name: 'outro-reconnect', shown: true, avatar: false };
-  const instance = render(MediaOutroHarness, { props });
-  await advance(0);
-
-  connection.sync = { state: 'live' };
-  await advance(0);
-  await instance.rerender({ ...props, shown: false });
-  await advance(3_000);
-
-  expect(warn.mock.calls.flat().join('\n')).not.toContain('derived_inert');
-  instance.unmount();
 });

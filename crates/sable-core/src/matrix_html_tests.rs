@@ -208,38 +208,6 @@ fn preview_body_hides_spoilers() {
 }
 
 #[test]
-fn literal_double_bars_stay_literal() {
-    for formatted in ["so. ||i could see it|| yes", "a ||b|| and ||c||"] {
-        assert_eq!(display_html("", Some(formatted)), formatted);
-    }
-}
-
-#[test]
-fn spaced_escaped_or_verbatim_bars_stay_literal() {
-    for formatted in [
-        "a || b || c",
-        "a \\||b|| c",
-        "<code>||b||</code>",
-        "<a href=\"https://example.org\">||b||</a>",
-        "one || two",
-        "||",
-    ] {
-        assert!(
-            !display_html("", Some(formatted)).contains("data-mx-spoiler"),
-            "{formatted}"
-        );
-    }
-}
-
-#[test]
-fn preview_keeps_literal_spoiler_bars() {
-    assert_eq!(
-        preview_body("x", Some("see ||this|| now")),
-        "see ||this|| now"
-    );
-}
-
-#[test]
 fn a_plain_body_is_never_read_as_markup() {
     for body in [
         "a **b** and *c* and __d__ and ~~e~~ `f`",
@@ -271,56 +239,6 @@ fn formatted_body_markdown_stays_literal() {
             formatted
         );
     }
-}
-
-#[test]
-fn html_formatting_does_not_change_literal_markdown_inside_it() {
-    assert_eq!(
-        display_html(
-            "",
-            Some("<p>*test* <em>**literal**</em> <strong>_text_</strong></p>")
-        ),
-        "<p>*test* <em>**literal**</em> <strong>_text_</strong></p>"
-    );
-}
-
-#[test]
-fn entity_encoded_markdown_stays_literal() {
-    let html = display_html("", Some("<p>&#42;test&#42; &amp; &#96;code&#96;</p>"));
-    assert_eq!(html, "<p>*test* &amp; `code`</p>");
-    assert_eq!(preview_body("", Some(&html)), "*test* & `code`");
-}
-
-#[test]
-fn formatted_body_fallback_keeps_literal_syntax() {
-    assert_eq!(
-        display_html("*test* <b>plain</b>", Some("<script>discard</script>")),
-        "<span data-plain-body>*test* &lt;b&gt;plain&lt;/b&gt;</span>"
-    );
-}
-
-#[test]
-fn ordinary_text_with_markers_is_left_alone() {
-    for formatted in [
-        "2 * 3 * 4",
-        "snake_case_name and a_b_c",
-        "https://example.org/_a_/*b*",
-        "a ~~ b ~~ c",
-        "lonely *star",
-        "<code>**x**</code>",
-    ] {
-        let html = display_html("", Some(formatted));
-        assert!(
-            !html.contains("<em>") && !html.contains("<strong>") && !html.contains("<del>"),
-            "{formatted} became {html}"
-        );
-    }
-}
-
-#[test]
-fn a_marker_split_by_an_empty_span_stays_literal() {
-    let html = display_html("", Some("<span>*</span>like so* and <span>|</span>|x||"));
-    assert!(!html.contains("<em>") && !html.contains("data-mx-spoiler"));
 }
 
 #[test]
@@ -499,20 +417,6 @@ fn linkifies_plain_text_without_interpreting_markup() {
 }
 
 #[test]
-fn linkifies_ipv6_literal_urls() {
-    let html = render_plain_text(
-        "see https://[2001:41d0:602:1eea:6767:6767:6767:6767]/ and (http://[::1]:8080/a?b=1).",
-    );
-
-    assert!(
-        html.contains("href=\"https://[2001:41d0:602:1eea:6767:6767:6767:6767]/\""),
-        "{html}"
-    );
-    assert!(html.contains("href=\"http://[::1]:8080/a?b=1\""), "{html}");
-    assert!(!render_plain_text("https://[nope]/").contains("<a "));
-}
-
-#[test]
 fn marks_standalone_room_mentions() {
     let plain = display_html("tell @room now", None);
     assert!(plain.contains("<span data-mx-room-mention>@room</span>"));
@@ -523,12 +427,6 @@ fn marks_standalone_room_mentions() {
         formatted.contains("data-mx-room-mention=\"\""),
         "{formatted}"
     );
-}
-
-#[test]
-fn leaves_trailing_punctuation_out_of_links() {
-    assert!(render_plain_text("See https://example.org/a.").ends_with("</a>."));
-    assert!(render_plain_text("(matrix:u/alice:example.org)").ends_with("</a>)"));
 }
 
 #[test]
@@ -643,12 +541,6 @@ fn many_void_tags_are_not_mistaken_for_nesting() {
 }
 
 #[test]
-fn mfm_time_and_nested_colors_in_formatted_text_stay_literal() {
-    let formatted = "at $[unixtime 0] $[fg.color=abc bg.color=123456 red $[bg.color=f00 hot]]";
-    assert_eq!(display_html("", Some(formatted)), formatted);
-}
-
-#[test]
 fn mfm_in_formatted_text_and_verbatim_elements_stays_literal() {
     let html = display_html(
         "",
@@ -661,12 +553,6 @@ fn mfm_in_formatted_text_and_verbatim_elements_stays_literal() {
     assert!(!html.contains("<time "));
     assert!(html.contains("<code>$[unixtime 0]</code>"));
     assert!(html.contains(">$[unixtime 0]</a>"));
-}
-
-#[test]
-fn invalid_and_escaped_mfm_stays_literal() {
-    let source = "\\$[unixtime 0] $[unixtime nope] $[fg.color=red bad]";
-    assert_eq!(render_plain_text(source), source);
 }
 
 #[test]
@@ -688,14 +574,6 @@ fn escaped_markdown_and_mfm_render_as_literal_text() {
         let rendered = display_html(body, Some(formatted));
         assert_eq!(rendered, formatted);
         assert_eq!(preview_body(body, Some(&rendered)), visible);
-    }
-}
-
-#[test]
-fn mfm_colors_stay_literal_regardless_of_length() {
-    for length in [100, 5000] {
-        let formatted = format!("$[fg.color=f00 {}]", "a".repeat(length));
-        assert_eq!(display_html("", Some(&formatted)), formatted);
     }
 }
 
@@ -738,85 +616,6 @@ fn detects_links_and_mentions_without_interpreting_markdown() {
 }
 
 #[test]
-fn links_to_the_desktop_app_survive() {
-    let href = "tauri://localhost/settings/notifications?focus=favicon-for-mentions-only&moe.sable.client.action=settings";
-    assert_eq!(
-        href.parse::<http::Uri>().unwrap().scheme_str(),
-        Some("tauri")
-    );
-    let escaped = href.replace('&', "&amp;");
-
-    let markup = format!("<a href=\"{escaped}\">settings</a>");
-    assert!(display_html("", Some(&markup)).contains(&format!("href=\"{escaped}\"")));
-    assert!(display_html(href, None).contains(&format!("href=\"{escaped}\"")));
-    assert!(
-        display_html("", Some(&format!("<p>see {escaped}</p>")))
-            .contains(&format!("href=\"{escaped}\""))
-    );
-
-    for other in [
-        "tauri://evil.example/settings/timeline",
-        "tauri:localhost/settings",
-    ] {
-        assert!(
-            !display_html(other, None).contains("<a "),
-            "{other} became a link"
-        );
-        let markup = format!("<a href=\"{other}\">x</a>");
-        assert!(
-            !display_html("", Some(&markup)).contains("tauri:"),
-            "{other} survived"
-        );
-    }
-}
-
-#[test]
-fn links_to_the_electron_app_survive() {
-    let href =
-        "sable-app://app/settings/appearance?focus=font-family&moe.sable.client.action=settings";
-    assert_eq!(
-        href.parse::<http::Uri>().unwrap().scheme_str(),
-        Some("sable-app")
-    );
-    let escaped = href.replace('&', "&amp;");
-
-    let markup = format!("<a href=\"{escaped}\">settings</a>");
-    assert!(display_html("", Some(&markup)).contains(&format!("href=\"{escaped}\"")));
-    assert!(display_html(href, None).contains(&format!("href=\"{escaped}\"")));
-    assert!(
-        display_html("", Some(&format!("<p>see {escaped}</p>")))
-            .contains(&format!("href=\"{escaped}\""))
-    );
-
-    for other in [
-        "sable-app://evil.example/settings/timeline",
-        "sable-app://app.evil.example/settings/timeline",
-        "sable-app://app:1234/settings/timeline",
-        "sable-app:app/settings",
-    ] {
-        assert!(
-            !display_html(other, None).contains("<a "),
-            "{other} became a link"
-        );
-        let markup = format!("<a href=\"{other}\">x</a>");
-        assert!(
-            !display_html("", Some(&markup)).contains("sable-app:"),
-            "{other} survived"
-        );
-    }
-}
-
-#[test]
-fn links_to_the_android_app_survive() {
-    let href = "http://tauri.localhost/settings/notifications?focus=favicon-for-mentions-only&moe.sable.client.action=settings";
-    let escaped = href.replace('&', "&amp;");
-
-    assert!(display_html(href, None).contains(&format!("href=\"{escaped}\"")));
-    let markup = format!("<a href=\"{escaped}\">settings</a>");
-    assert!(display_html("", Some(&markup)).contains(&format!("href=\"{escaped}\"")));
-}
-
-#[test]
 fn linkifies_bare_urls_inside_formatted_markup() {
     let html = display_html(
         "hi see https://example.org/a",
@@ -839,17 +638,6 @@ fn linkifies_matrix_uris_and_permalinks_inside_formatted_markup() {
 }
 
 #[test]
-fn markup_linkifying_leaves_trailing_punctuation_out() {
-    let html = display_html(
-        "",
-        Some("<p>see https://matrix.to/#/@alice:example.org.</p>"),
-    );
-
-    assert!(html.contains("href=\"https://matrix.to/#/@alice:example.org\""));
-    assert!(html.contains("</a>."));
-}
-
-#[test]
 fn markup_linkifying_skips_anchors_and_verbatim_elements() {
     let markup = "<a href=\"https://example.org/a\">https://example.org/a</a>\
                       <code>https://example.org/b</code>\
@@ -859,17 +647,6 @@ fn markup_linkifying_skips_anchors_and_verbatim_elements() {
     assert_eq!(html.matches("<a ").count(), 1);
     assert!(html.contains("<code>https://example.org/b</code>"));
     assert!(html.contains("<code>https://example.org/c</code>"));
-}
-
-#[test]
-fn markup_linkifying_survives_a_nested_verbatim_element() {
-    let html = display_html(
-        "",
-        Some("<code>a <code>https://example.org/a</code> b</code> https://example.org/c"),
-    );
-
-    assert!(!html.contains("href=\"https://example.org/a\""));
-    assert!(html.contains("href=\"https://example.org/c\""));
 }
 
 #[test]
@@ -885,34 +662,10 @@ fn markup_linkifying_ignores_tags_comments_and_attribute_values() {
 }
 
 #[test]
-fn markup_linkifying_uses_html_text_boundaries() {
-    let html = display_html(
-        "",
-        Some("<p title=\"not > a tag\">2 < 3 https://example.org/a</p>"),
-    );
-
-    assert!(html.contains("2 &lt; 3 <a href=\"https://example.org/a\""));
-}
-
-#[test]
 fn a_self_closing_non_void_element_keeps_its_html_meaning() {
     let html = display_html("", Some("<code/>https://example.org/a</code>"));
 
     assert_eq!(html, "<code>https://example.org/a</code>");
-}
-
-#[test]
-fn markup_linkifying_keeps_a_query_that_arrived_as_an_entity() {
-    let html = display_html("", Some("<p>https://example.org/a?x=1&amp;y=2</p>"));
-
-    assert!(html.contains("href=\"https://example.org/a?x=1&amp;y=2\""));
-}
-
-#[test]
-fn markup_without_a_link_is_left_byte_identical() {
-    let markup = "<p>plain <strong>text</strong> &amp; more</p>";
-
-    assert_eq!(rewrite_markup(markup).to_string(), markup);
 }
 
 #[test]

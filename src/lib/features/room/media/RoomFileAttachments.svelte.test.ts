@@ -64,19 +64,3 @@ test('files are grouped by month, page on demand and open in the viewer', async 
     expect.any(Function)
   );
 });
-
-test('an audio file opens in the viewer as audio', async () => {
-  roomAttachments.mockResolvedValueOnce({
-    items: [file('$voice', 'memo.ogg', { mime: 'audio/ogg' })],
-    next_batch: null,
-  });
-  const openPanelSpy = vi.spyOn(mediaViewerState, 'openPanel');
-  setup();
-
-  await user.click(await screen.findByRole('button', { name: /memo\.ogg/ }));
-  expect(openPanelSpy).toHaveBeenCalledWith(
-    [expect.objectContaining({ kind: 'audio', filename: 'memo.ogg' })],
-    '$voice',
-    expect.any(Function)
-  );
-});

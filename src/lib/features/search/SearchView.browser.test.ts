@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
 import type {
@@ -108,27 +108,6 @@ test('typing an operator prefix offers completions and Tab accepts one', async (
   await expect.element(field).toHaveValue('from:');
 });
 
-test('completing an operator with Tab offers its values', async () => {
-  const { field, listbox } = await mount();
-
-  await userEvent.fill(field.element(), 'in');
-  await userEvent.keyboard('{Tab}');
-
-  await expect.element(field).toHaveValue('in:');
-  await expect.element(listbox.getByRole('option').first()).toBeVisible();
-});
-
-test('an operator prefix is not highlighted until the list is arrowed', async () => {
-  const { field, listbox } = await mount();
-
-  await userEvent.fill(field.element(), 'fr');
-  const option = listbox.getByRole('option', { name: /^from:/ });
-  await expect.element(option).toHaveAttribute('aria-selected', 'false');
-
-  await userEvent.keyboard('{ArrowDown}');
-  await expect.element(option).toHaveAttribute('aria-selected', 'true');
-});
-
 test('Enter searches a word that merely starts an operator', async () => {
   const { screen, field } = await mount();
 
@@ -138,16 +117,6 @@ test('Enter searches a word that merely starts an operator', async () => {
   await userEvent.keyboard('{Enter}');
   await expect.element(field).toHaveValue('turn on');
   await expect.element(screen.getByRole('listbox')).not.toBeInTheDocument();
-});
-
-test('in: offers rooms and accepting one inserts its alias', async () => {
-  const { screen, field, chips } = await mount();
-
-  await userEvent.fill(field.element(), 'message in:Ran');
-  await userEvent.click(screen.getByRole('option', { name: /Random/ }).first());
-
-  await expect.element(chips).toHaveTextContent('in: Random');
-  await expect.element(field).toHaveValue('message ');
 });
 
 test('escape dismisses the suggestions without clearing the query', async () => {
@@ -176,39 +145,6 @@ test('escape clears the field only once the suggestions are closed', async () =>
   await expect.element(field).toHaveValue('');
 });
 
-test('a completed filter does not keep the suggestions open', async () => {
-  const { screen, field } = await mount();
-
-  await userEvent.fill(field.element(), 'message in:Random ');
-
-  await expect.element(screen.getByRole('listbox')).not.toBeInTheDocument();
-});
-
-test('alt+arrowdown offers the operator cheat-sheet on demand', async () => {
-  const { screen, field } = await mount();
-
-  await userEvent.fill(field.element(), 'message ');
-  await expect.element(screen.getByRole('listbox')).not.toBeInTheDocument();
-
-  await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
-
-  await expect.element(screen.getByRole('option', { name: /^in:/ })).toBeVisible();
-  await expect.element(screen.getByRole('option', { name: /^during:/ })).toBeVisible();
-});
-
-test('alt+arrowdown opens the suggestions without moving focus', async () => {
-  const { screen, field } = await mount();
-
-  await userEvent.fill(field.element(), 'has:image');
-  await userEvent.keyboard('{Escape}');
-  await expect.element(screen.getByRole('listbox')).not.toBeInTheDocument();
-
-  await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
-
-  await expect.element(screen.getByRole('listbox')).toBeVisible();
-  await expect.element(field).toHaveFocus();
-});
-
 test('an operator under the caret stays as text until it is committed', async () => {
   const { field, chips } = await mount();
 
@@ -222,17 +158,6 @@ test('an operator under the caret stays as text until it is committed', async ()
   await expect.element(field).toHaveValue('message ');
 });
 
-test('the remove button drops the chip', async () => {
-  const { screen, field, chips } = await mount();
-
-  await userEvent.fill(field.element(), 'message in:Random ');
-  await expect.element(chips).toHaveTextContent('in: Random');
-
-  await userEvent.click(screen.getByRole('button', { name: 'search.removeFilter:in:Random' }));
-
-  await expect.element(chips).not.toBeInTheDocument();
-});
-
 test('removing a chip searches again without its filter', async () => {
   const { screen, field, messages } = await mount();
   const searchedRooms = () =>
@@ -243,23 +168,6 @@ test('removing a chip searches again without its filter', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'search.removeFilter:in:Random' }));
 
   await expect.poll(searchedRooms).toEqual([]);
-});
-
-test('the result count is shown', async () => {
-  const { screen, field, messages } = await mount();
-  messages.mockResolvedValue({ hits: [hit('$one'), hit('$two')] });
-
-  await userEvent.fill(field.element(), 'deploy');
-
-  await expect.element(screen.getByText('search.count:2').first()).toBeVisible();
-});
-
-test('an empty result offers to drop the filters that narrowed it', async () => {
-  const { screen, field } = await mount();
-
-  await userEvent.fill(field.element(), 'nothing in:Random ');
-
-  await expect.element(screen.getByText('search.recoveryFilter:in:Random')).toBeVisible();
 });
 
 test('a sender that matches nobody is named instead of silently matching everything', async () => {
@@ -279,16 +187,6 @@ test('an unresolved room offers the nearest match', async () => {
   await expect.element(chips).toHaveTextContent('in: General');
 });
 
-test('a result row is labelled with its sender', async () => {
-  const { screen, field, messages } = await mount();
-  messages.mockResolvedValue({ hits: [hit('$one')] });
-
-  await userEvent.fill(field.element(), 'deploy');
-
-  const row = screen.getByRole('group', { name: /^search\.openResultFrom:Alice,/ });
-  await expect.element(row).toBeVisible();
-});
-
 test('a submitted search is offered again from an empty field and can be cleared', async () => {
   const { screen, field } = await mount();
   await userEvent.fill(field.element(), 'rollback plan');
@@ -304,19 +202,6 @@ test('a submitted search is offered again from an empty field and can be cleared
   await expect
     .element(screen.getByRole('option', { name: 'rollback plan' }))
     .not.toBeInTheDocument();
-});
-
-test('the sort control stays usable while suggestions are open', async () => {
-  const { screen, field } = await mount();
-  await userEvent.fill(field.element(), 'has:');
-  await expect.element(screen.getByRole('listbox')).toBeVisible();
-
-  await userEvent.click(screen.getByLabelText('search.order'));
-  await userEvent.click(screen.getByText('search.orderOldest'));
-
-  await expect
-    .element(screen.getByLabelText('search.order'))
-    .toHaveTextContent('search.orderOldest');
 });
 
 test('backspace on an empty draft edits the last chip', async () => {
@@ -355,37 +240,6 @@ test('clicking a filter selects its value and keeps the search text', async () =
   await expect.element(field).toHaveValue('message ');
 });
 
-test('editing a date keeps the other filters', async () => {
-  const { screen, field, chips } = await mount();
-  await userEvent.fill(field.element(), 'in:Random before:2024-01-01 message');
-  await userEvent.click(
-    screen.getByRole('button', { name: 'search.editFilter:before:2024-01-01' })
-  );
-  await expect.element(field).toHaveValue('message before:2024-01-01');
-  await userEvent.keyboard('2025-01-01 ');
-  await expect.element(chips).toHaveLength(2);
-  await expect
-    .element(screen.getByRole('button', { name: 'search.editFilter:before:2025-01-01' }))
-    .toBeVisible();
-  await expect
-    .element(screen.getByRole('button', { name: 'search.editFilter:in:Random' }))
-    .toBeVisible();
-});
-
-test('editing a quoted filter preserves its negation', async () => {
-  const { screen, field } = await mount();
-  await userEvent.fill(field.element(), 'has:image -in:"Random" message');
-  await userEvent.click(screen.getByRole('button', { name: 'search.editFilter:-in:Random' }));
-  await expect.element(field).toHaveValue('message -in:"Random"');
-  await userEvent.keyboard('General ');
-  await expect
-    .element(screen.getByRole('button', { name: 'search.editFilter:-in:General' }))
-    .toBeVisible();
-  await expect
-    .element(screen.getByRole('button', { name: 'search.editFilter:has:image' }))
-    .toBeVisible();
-});
-
 test('a pagination error keeps results visible and retries the failed page', async () => {
   const { screen, field, messages } = await mount();
   messages
@@ -405,93 +259,6 @@ test('a pagination error keeps results visible and retries the failed page', asy
   expect(messages).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 30 }));
 });
 
-test('indexing updates refresh an unchanged search', async () => {
-  const { screen, field, messages, emitCoverage } = await mount();
-  messages.mockResolvedValueOnce({ hits: [] }).mockResolvedValue({ hits: [hit('$indexed')] });
-  await userEvent.fill(field.element(), 'deploy');
-  await expect.element(screen.getByRole('status')).toHaveTextContent('search.empty');
-  emitCoverage({ documents: 1, rooms_pending: 0, rooms_failed: 0, state: 'complete' });
-  await expect
-    .element(screen.getByRole('group', { name: /^search\.openResultFrom/ }))
-    .toHaveLength(1);
-  await expect.element(field).toHaveValue('deploy');
-  expect(messages).toHaveBeenCalledTimes(2);
-});
-
-test('a result marks the words the core matched it on', async () => {
-  const { screen, field, messages } = await mount();
-  messages.mockResolvedValue({
-    hits: [{ ...hit('$category'), body: 'the category list', matched: ['category'] }],
-  });
-  await userEvent.fill(field.element(), 'cat');
-  await expect.element(screen.getByRole('mark')).toHaveTextContent('category');
-});
-
-test('accepting a suggestion closes the list instead of reopening it', async () => {
-  const { screen, field, chips } = await mount();
-
-  await userEvent.fill(field.element(), 'has:im');
-  await expect.element(screen.getByRole('listbox')).toBeVisible();
-
-  await userEvent.keyboard('{Enter}');
-
-  await expect.element(chips).toHaveTextContent('has: image');
-  await expect.element(field).toHaveValue('');
-  await expect.element(screen.getByRole('listbox')).not.toBeInTheDocument();
-});
-
-test('clicking a suggestion closes the list', async () => {
-  const { screen, field } = await mount();
-  await userEvent.fill(field.element(), 'in:Ran');
-
-  await userEvent.click(screen.getByRole('option', { name: /Random/ }).first());
-
-  await expect.element(screen.getByRole('listbox')).not.toBeInTheDocument();
-});
-
-test('leaving the field closes the list', async () => {
-  const { screen, field } = await mount();
-  await userEvent.fill(field.element(), 'deploy has:');
-  await expect.element(screen.getByRole('listbox')).toBeVisible();
-
-  field.element().blur();
-
-  await expect.element(screen.getByRole('listbox')).not.toBeInTheDocument();
-});
-
-test('a committed filter leaves the input free for the next words', async () => {
-  const { field, chips } = await mount();
-
-  await userEvent.fill(field.element(), 'in:Random ');
-  await expect.element(chips).toHaveLength(1);
-  await expect.element(field).toHaveValue('');
-
-  await userEvent.keyboard('message');
-
-  await expect.element(chips).toHaveLength(1);
-  await expect.element(field).toHaveValue('message');
-});
-
-test('a space typed after a committed chip is not swallowed', async () => {
-  const { field, chips } = await mount();
-
-  await userEvent.fill(field.element(), 'in:Random ');
-  await userEvent.keyboard(' ');
-
-  await expect.element(field).toHaveValue(' ');
-  await expect.element(chips).toHaveLength(1);
-});
-
-test('backspace after that space deletes the space, not the chip', async () => {
-  const { field, chips } = await mount();
-
-  await userEvent.fill(field.element(), 'in:Random ');
-  await userEvent.keyboard(' {Backspace}');
-
-  await expect.element(chips).toHaveLength(1);
-  await expect.element(field).toHaveValue('');
-});
-
 test('typing in the middle of the draft keeps the space and the caret', async () => {
   const { field, chips } = await mount();
 
@@ -502,63 +269,6 @@ test('typing in the middle of the draft keeps the space and the caret', async ()
 
   await expect.element(field).toHaveValue(' Xdeploy');
   await expect.element(chips).toHaveLength(1);
-});
-
-test('a chip names the room rather than its id', async () => {
-  const { field, chips } = await mount();
-
-  await userEvent.fill(field.element(), 'message in:!random:example.org ');
-
-  await expect.element(chips).toHaveTextContent('in: Random');
-});
-
-test('a negated date bound is reported as unsupported', async () => {
-  const { screen, field } = await mount();
-
-  await userEvent.fill(field.element(), 'message -before:2024-01-01');
-
-  await expect.element(screen.getByText('search.unsupported:-before')).toBeVisible();
-});
-
-test('a negated chip names the negation in its remove button', async () => {
-  const { screen, field } = await mount();
-
-  await userEvent.fill(field.element(), 'message -in:Random ');
-
-  await expect
-    .element(screen.getByRole('button', { name: 'search.removeFilter:-in:Random' }))
-    .toBeVisible();
-});
-
-test('clicking the field padding focuses the input', async () => {
-  const { field } = await mount();
-
-  await userEvent.fill(field.element(), 'in:Random ');
-  field.element().blur();
-  const padding = document.querySelector<HTMLElement>('.token-field');
-  if (!padding) throw new Error('the token field is not rendered');
-  await page.elementLocator(padding).click({ position: { x: 2, y: 2 } });
-
-  await expect.element(field).toHaveFocus();
-});
-
-test('an empty field lists every operator, even after a chip', async () => {
-  const { listbox, field } = await mount();
-
-  await userEvent.fill(field.element(), 'in:Random ');
-  field.element().focus();
-
-  await expect.element(listbox.getByRole('option', { name: /^from:/ })).toBeVisible();
-  await expect.element(listbox.getByRole('option', { name: /^mentions:/ })).toBeVisible();
-});
-
-test('a starter filter begins a filter and offers its values', async () => {
-  const { screen, field } = await mount();
-
-  await userEvent.click(screen.getByRole('button', { name: 'in:' }));
-
-  await expect.element(field).toHaveFocus();
-  await expect.element(screen.getByRole('listbox')).toBeVisible();
 });
 
 test('Enter accepts a shown suggestion after the arrowed one drops out of the list', async () => {

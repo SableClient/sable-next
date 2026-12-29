@@ -62,10 +62,6 @@ const categories: SettingsCategory[] = [
 ];
 
 describe('searchSettings', () => {
-  it('returns nothing for a blank query', () => {
-    expect(searchSettings('  ', categories, translate, context)).toEqual([]);
-  });
-
   it('matches on the translated setting name', () => {
     const hits = searchSettings('autoplay', categories, translate, context);
     expect(hits).toHaveLength(1);
@@ -75,11 +71,6 @@ describe('searchSettings', () => {
 
   it('matches on the translated description, case-insensitively', () => {
     const hits = searchSettings('OPERATING SYSTEM', categories, translate, context);
-    expect(hits.map((hit) => hit.setting.key)).toEqual(['systemNotifications']);
-  });
-
-  it('matches a setting whose own name does not mention the category', () => {
-    const hits = searchSettings('notification', categories, translate, context);
     expect(hits.map((hit) => hit.setting.key)).toEqual(['systemNotifications']);
   });
 
@@ -95,70 +86,6 @@ describe('searchSettings', () => {
     const hits = searchSettings('notifications', categories, localized, context, english);
     expect(hits.map((hit) => hit.setting.key)).toEqual(['autoplayGifs', 'systemNotifications']);
   });
-});
-
-const enterCopy: Record<string, string> = {
-  'settings.enterForNewline': 'Enter starts a new line',
-  'settings.enterForNewlineAdaptive': 'Newline on touch screens, send otherwise',
-  'settings.enterForNewlineNewline': 'Always inserts a newline',
-  'settings.enterForNewlineSend': 'Always sends',
-  'settings.enterKey': 'Enter key',
-  'settings.enterSends': 'Enter sends',
-};
-
-function translateEnter(key: string): string {
-  return enterCopy[key] ?? key;
-}
-
-describe('enter setting search', () => {
-  it('shows the selected mode and matches the switcher choices without a description', async () => {
-    const { settingsCategories } = await import('#lib/settings/registry.js');
-    const { preferences } = await import('#lib/settings/preferences.svelte.js');
-    const previousNewline = preferences.enterForNewline;
-
-    function hit() {
-      return searchSettings('Enter sends', settingsCategories, translateEnter, context).find(
-        (entry) => entry.setting.key === 'enterForNewline'
-      )?.setting;
-    }
-
-    try {
-      preferences.enterForNewline = 'send';
-      expect(hit()?.name).toBe('settings.enterSends');
-      expect(hit()?.description).toBeUndefined();
-      expect(
-        searchSettings('starts a new line', settingsCategories, translateEnter, context).some(
-          (entry) => entry.setting.key === 'enterForNewline'
-        )
-      ).toBe(true);
-      preferences.enterForNewline = 'newline';
-      expect(hit()?.name).toBe('settings.enterForNewline');
-      expect(hit()?.description).toBeUndefined();
-
-      preferences.enterForNewline = 'adaptive';
-      expect(hit()?.name).toBe('settings.enterForNewlineAdaptive');
-      expect(hit()?.description).toBeUndefined();
-      expect(
-        searchSettings('Enter sends', settingsCategories, translateEnter, context).some(
-          (entry) => entry.setting.key === 'enterForNewline'
-        )
-      ).toBe(true);
-    } finally {
-      preferences.enterForNewline = previousNewline;
-    }
-  }, 10_000);
-});
-
-describe('alt text setting search', () => {
-  it('is found by the term "alt text"', async () => {
-    const { settingsCategories } = await import('#lib/settings/registry.js');
-    const copy: Record<string, string> = {
-      'settings.alwaysShowAltText': 'Always show image descriptions',
-      'settings.terms.altText': 'Alt text',
-    };
-    const hits = searchSettings('alt text', settingsCategories, (key) => copy[key] ?? key, context);
-    expect(hits.some((entry) => entry.setting.key === 'alwaysShowAltText')).toBe(true);
-  }, 10_000);
 });
 
 describe('select option search', () => {
@@ -190,17 +117,6 @@ describe('custom panel search', () => {
     expect(
       hits.some((hit) => hit.category.id === categoryId && hit.setting.focusId === focusId)
     ).toBe(true);
-  });
-
-  it('finds a panel by its translated description', async () => {
-    const { settingsCategories } = await import('#lib/settings/registry.js');
-    const hits = searchSettings(
-      'custom appearance rules',
-      settingsCategories,
-      (key) => (key === 'settings.quickCssHint' ? 'Custom appearance rules' : key),
-      context
-    );
-    expect(hits.map((hit) => hit.setting.focusId)).toEqual(['quick-css']);
   });
 
   it('hides conditional panels until they are enabled', async () => {

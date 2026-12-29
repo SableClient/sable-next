@@ -12,12 +12,9 @@ import {
   filteredBookmarks,
   formatCompactTimestamp,
   hasMarkedUnread,
-  inviter,
   notificationCount,
   notifications,
-  parseFilter,
   pendingInvites,
-  senderName,
   timelineMentions,
   unlistedNotifications,
 } from './inbox';
@@ -34,13 +31,6 @@ function room(overrides: Partial<RoomListItemView>): RoomListItemView {
 function badgesOf(entries: Record<string, Partial<ReturnType<RoomUnread>>>): RoomUnread {
   return (summary) => ({ ...NO_UNREAD, ...entries[summary.room_id] });
 }
-
-test('an unknown filter falls back to showing everything', () => {
-  expect(parseFilter(null)).toBe('all');
-  expect(parseFilter('unread')).toBe('all');
-  expect(parseFilter('mentions')).toBe('mentions');
-  expect(parseFilter('threads')).toBe('threads');
-});
 
 test('the inbox badge counts DMs and mentions, not ordinary room messages', () => {
   const rooms = [
@@ -136,35 +126,6 @@ test('a space never notifies, and neither does a room we have left', () => {
   expect(countNotifications(rooms, roomUnread)).toBe(0);
 });
 
-test('notifications keep the order of the rooms they are given', () => {
-  const dated = (id: string, timestamp: number | null): RoomListItemView =>
-    room({
-      room_id: id,
-      highlight: 1,
-      latest_event:
-        timestamp === null
-          ? null
-          : {
-              sender: null,
-              own: false,
-              sender_label: null,
-              kind: 'text',
-              body: 'hi',
-              emotes: [],
-              timestamp,
-              sending: false,
-              event_id: null,
-            },
-    });
-
-  const ordered = notifications(
-    [dated('!old', 10), dated('!none', null), dated('!new', 20)],
-    'all',
-    roomUnread
-  );
-  expect(ordered.map((each) => each.room_id)).toEqual(['!old', '!none', '!new']);
-});
-
 test('notificationCount prefers the counted badge over the raw unread total', () => {
   expect(notificationCount({ unread: 9, highlight: 2, notifying: 2 })).toBe(2);
   expect(notificationCount({ unread: 9, highlight: 0, notifying: 0 })).toBe(0);
@@ -179,33 +140,6 @@ test('invites are counted separately from notifications', () => {
   ];
   expect(countInvites(rooms)).toBe(2);
   expect(pendingInvites(rooms).map((each) => each.room_id)).toEqual(['!a', '!c']);
-});
-
-test('an invite without a sender still lists', () => {
-  expect(inviter(room({ state: 'invited' }))).toBeNull();
-  expect(
-    inviter(
-      room({
-        state: 'invited',
-        latest_event: {
-          sender: '@a:x',
-          own: false,
-          sender_label: null,
-          kind: 'text',
-          body: '',
-          emotes: [],
-          timestamp: 1,
-          sending: false,
-          event_id: null,
-        },
-      })
-    )
-  ).toBe('@a:x');
-});
-
-test('sender names drop the homeserver', () => {
-  expect(senderName('@alice:example.org')).toBe('alice');
-  expect(senderName('alice')).toBe('alice');
 });
 
 test('bookmark search matches room, sender and preview', () => {

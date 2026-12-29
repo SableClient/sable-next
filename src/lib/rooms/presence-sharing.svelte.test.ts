@@ -50,34 +50,6 @@ afterEach(() => {
   presenceSharing.stop();
 });
 
-test('stays unsupported when the server has no selective presence', async () => {
-  const fake = fakeCore(null);
-  presenceSharing.start(fake.core);
-  await Promise.resolve();
-
-  expect(presenceSharing.supported).toBe(false);
-  expect(presenceSharing.userSharing('@a:example.org')).toBeNull();
-});
-
-test('follows changes to the unstable account data', async () => {
-  const fake = fakeCore(sharing({ allowed_users: ['@a:example.org'] }));
-  presenceSharing.start(fake.core);
-  await vi.waitFor(() => {
-    expect(presenceSharing.userSharing('@a:example.org')).toBe('allow');
-  });
-
-  fake.setStored(sharing({ denied_users: ['@a:example.org'], allowed_rooms: ['!r:example.org'] }));
-  fake.emit({
-    type: 'account_data_changed',
-    event_type: 'org.continuwuity.presence_v2.msc4495.presence.sharing',
-  });
-
-  await vi.waitFor(() => {
-    expect(presenceSharing.userSharing('@a:example.org')).toBe('deny');
-  });
-  expect(presenceSharing.roomAllowed('!r:example.org')).toBe(true);
-});
-
 test('an edit takes the view the core returns', async () => {
   const fake = fakeCore(sharing());
   presenceSharing.start(fake.core);

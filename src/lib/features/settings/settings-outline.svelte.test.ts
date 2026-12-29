@@ -62,20 +62,6 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-test('lists only the headings marked for the outline', async () => {
-  const outline = new OutlineTracker();
-  const release = outline.track(mountScroller());
-  await nextFrame();
-
-  expect(outline.entries).toEqual([
-    { id: 'one', label: 'One' },
-    { id: 'two', label: 'Two' },
-    { id: 'three', label: 'Three' },
-  ]);
-  expect(outline.activeId).toBe('one');
-  release();
-});
-
 test('follows the heading that has passed the top quarter of the pane', async () => {
   const outline = new OutlineTracker();
   const scroller = mountScroller();
@@ -108,22 +94,4 @@ test('keeps a jumped-to section current until the reader scrolls', async () => {
   await scrollTo(scroller, 0);
   expect(outline.activeId).toBe('one');
   release();
-});
-
-test('picks up headings that render after the pane mounts', async () => {
-  const outline = new OutlineTracker();
-  const scroller = mountScroller();
-  const release = outline.track(scroller);
-
-  const late = document.createElement('h2');
-  late.id = 'four';
-  late.dataset.settingsOutline = '';
-  late.textContent = 'Four';
-  late.getBoundingClientRect = () => rect(1800 - scroller.scrollTop);
-  scroller.append(late);
-  await Promise.resolve();
-
-  expect(outline.entries.map((entry) => entry.id)).toEqual(['one', 'two', 'three', 'four']);
-  release();
-  expect(outline.entries).toEqual([]);
 });

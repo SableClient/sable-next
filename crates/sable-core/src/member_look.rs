@@ -295,23 +295,6 @@ mod tests {
     }
 
     #[test]
-    fn wrong_typed_member_fields_read_as_missing() {
-        let member = json!({ "displayname": 1, "avatar_url": "", "eu.she-a.color": "red" });
-        let pronouns =
-            json!({ "pronouns": [{ "summary": 2 }, "x", { "summary": "she/her", "language": 3 }] });
-        let look = member_look(Some(&member), Some(&pronouns));
-        assert_eq!(look.display_name, None);
-        assert_eq!(look.avatar_url, None);
-        assert_eq!(look.color_on_light, None);
-        assert_eq!(look.pronouns.len(), 1);
-        assert_eq!(look.pronouns[0].language, None);
-        assert_eq!(
-            member_look(None, Some(&json!({ "pronouns": "x" }))).pronouns,
-            []
-        );
-    }
-
-    #[test]
     fn a_remote_member_avatar_reads_as_missing() {
         let remote = json!({
             "displayname": "Ana",

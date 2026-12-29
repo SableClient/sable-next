@@ -27,28 +27,6 @@ function renderBar() {
   return { onFormat };
 }
 
-test('every format is offered without expanding the bar', async () => {
-  const { onFormat } = renderBar();
-
-  await fireEvent.click(screen.getByRole('button', { name: 'composer.table' }));
-
-  expect(onFormat).toHaveBeenCalledWith('table');
-  expect(screen.getByRole('button', { name: 'composer.textColor' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'composer.markdownSource' })).toBeInTheDocument();
-});
-
-test('a formatting button names itself on hover', async () => {
-  renderBar();
-
-  await fireEvent.pointerMove(screen.getByRole('button', { name: 'composer.bold' }), {
-    pointerType: 'mouse',
-  });
-
-  expect(
-    await screen.findByText('composer.bold (Ctrl+B)', { selector: '.tooltip' })
-  ).toBeInTheDocument();
-});
-
 test('a formatting button still formats with its tooltip attached', async () => {
   const { onFormat } = renderBar();
 

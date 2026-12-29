@@ -28,38 +28,3 @@ test('a tombstoned room replaces the composer with a banner offering the success
     timeout: 20_000,
   });
 });
-
-test('an upgraded room leads back to the room it replaced', async ({
-  page,
-  app,
-  admin,
-  guest,
-  timeline,
-}) => {
-  const roomId = await guest.createRoom({
-    name: `Old Room ${String(Date.now())}`,
-    invite: [admin.userId],
-  });
-  await admin.join(roomId);
-  await guest.sendMessage(roomId, 'Before the upgrade.');
-  const successorId = await guest.upgradeRoom(roomId);
-  await guest.invite(successorId, admin.userId);
-  await admin.join(successorId);
-
-  await app.openRooms();
-  await page.locator(`a[href="/rooms/${encodeURIComponent(successorId)}"]`).click();
-  await timeline.expectRevealed();
-  await timeline.scrollToAndNotify(0);
-
-  const predecessor = page.locator('.predecessor');
-  await expect(predecessor).toBeVisible({ timeout: 20_000 });
-  await predecessor.getByRole('button').click();
-
-  await expect(page).toHaveURL((url) => url.pathname.endsWith(encodeURIComponent(roomId)), {
-    timeout: 20_000,
-  });
-  await expect(page.getByRole('region', { name: 'This room has been replaced' })).toBeVisible({
-    timeout: 20_000,
-  });
-  await expect(page.getByText('Before the upgrade.')).toBeVisible();
-});

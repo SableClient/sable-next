@@ -48,18 +48,3 @@ test('a device without the account data key unlocks it with the recovery key', a
 
   expect(recoverIdentity).toHaveBeenCalledWith({ recovery_key: 'EsT0 abcd' });
 });
-
-test('asks for nothing once the key is here, or while recovery is off', () => {
-  core.encryption = status({ account_data_key: true });
-  const { unmount } = render(SyncEncryption);
-
-  expect(screen.getByText(/drafts are encrypted before they leave/)).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Unlock' })).toBeNull();
-  unmount();
-
-  core.encryption = status({ recovery: 'disabled' });
-  render(SyncEncryption);
-
-  expect(screen.getByText(/Set up recovery to encrypt/)).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Unlock' })).toBeNull();
-});

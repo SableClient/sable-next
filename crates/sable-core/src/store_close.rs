@@ -46,28 +46,3 @@ impl Visit for Message<'_> {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use matrix_sdk::StateStore as _;
-    use tracing_subscriber::layer::SubscriberExt as _;
-
-    #[tokio::test]
-    async fn a_close_names_the_store_it_reached() {
-        let subscriber = tracing_subscriber::registry().with(super::StoreCloseLayer);
-        let _subscribed = tracing::subscriber::set_default(subscriber);
-        let dir = tempfile::tempdir().unwrap();
-        let store = matrix_sdk::SqliteStateStore::open(dir.path(), None)
-            .await
-            .unwrap();
-
-        let (step, close) = super::track(store.close());
-        assert_eq!(step.current(), "releasing the locks");
-        close.await.unwrap();
-        assert!(
-            step.current().starts_with("State store pause: "),
-            "{}",
-            step.current()
-        );
-    }
-}

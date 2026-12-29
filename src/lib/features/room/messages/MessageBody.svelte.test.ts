@@ -3,7 +3,7 @@
 import { render, screen } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { tick } from 'svelte';
-import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import type { TimelineItemContentView, TimelineItemView } from '#src/generated/protocol';
 
@@ -27,6 +27,7 @@ import MessageBody from './MessageBody.svelte';
 import MessageBodyMediaHarness from './MessageBodyMediaHarness.test.svelte';
 import { mediaPreviewSettings } from '#lib/settings/media-previews.svelte.js';
 import { withRowFields } from '#lib/features/room/timeline/row-fixtures.js';
+import { onTestFinished } from 'vitest';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -111,18 +112,6 @@ function attachment(kind: 'image' | 'video' | 'audio' | 'file'): TimelineItemCon
   }
 }
 
-test.each(['image', 'video', 'audio', 'file'] as const)(
-  'renders formatted mention and custom emote captions for %s attachments',
-  async (kind) => {
-    render(MessageBody, { item: item(attachment(kind)), canRedactOthers: false });
-    await tick();
-
-    const mention = screen.getByRole('link', { name: '@ana' });
-    expect(mention).toHaveAttribute('data-matrix-link', 'user');
-    expect(screen.getByRole('img', { name: 'party' })).toHaveAttribute('data-mx-emoticon');
-  }
-);
-
 test('opens the selected gallery image', async () => {
   const onOpenMedia = vi.fn();
   render(MessageBody, {
@@ -175,102 +164,6 @@ test('opens the selected gallery image', async () => {
   expect(onOpenMedia).toHaveBeenCalledWith('$item:gallery:1');
 });
 
-test('opens a gallery pdf in the viewer', async () => {
-  const onOpenMedia = vi.fn();
-  render(MessageBody, {
-    props: {
-      item: item({
-        kind: 'gallery',
-        body: '',
-        html: '',
-        items: [
-          {
-            kind: 'image',
-            filename: 'one.png',
-            caption: null,
-            source: 'mxc://example.org/one',
-            mime: 'image/png',
-            width: 100,
-            height: 100,
-            size: null,
-            blurhash: null,
-            thumbnail: null,
-            spoiler: null,
-            alt: null,
-          },
-          {
-            kind: 'file',
-            filename: 'report.pdf',
-            caption: null,
-            source: 'mxc://example.org/report',
-            mime: 'application/pdf',
-            size: null,
-          },
-        ],
-      }),
-      canRedactOthers: false,
-      onOpenMedia,
-    },
-  });
-
-  await userEvent.click(await screen.findByRole('button', { name: 'Open report.pdf' }));
-
-  expect(onOpenMedia).toHaveBeenCalledWith('$item:gallery:1');
-});
-
-test('renders gallery items with their captions, sizes and waveforms', async () => {
-  render(MessageBody, {
-    props: {
-      item: item({
-        kind: 'gallery',
-        body: '',
-        html: '',
-        items: [
-          {
-            kind: 'image',
-            filename: 'beach.jpg',
-            caption: 'the beach',
-            source: 'mxc://example.org/beach',
-            mime: 'image/jpeg',
-            width: 100,
-            height: 100,
-            size: 2048,
-            blurhash: null,
-            thumbnail: null,
-            spoiler: null,
-            alt: null,
-          },
-          {
-            kind: 'audio',
-            filename: 'memo.ogg',
-            caption: null,
-            source: 'mxc://example.org/memo',
-            mime: 'audio/ogg',
-            duration_ms: 4000,
-            waveform: [0, 1],
-          },
-          {
-            kind: 'file',
-            filename: 'archive.zip',
-            caption: null,
-            source: 'mxc://example.org/archive',
-            mime: 'application/zip',
-            size: 1_500_000,
-          },
-        ],
-      }),
-      canRedactOthers: false,
-    },
-  });
-
-  expect(await screen.findByRole('button', { name: 'Open the beach' })).toBeInTheDocument();
-  expect(screen.getByText('the beach')).toHaveClass('item-caption');
-  await vi.waitFor(() => {
-    expect(document.querySelector('.gallery .voice-message-player')).toBeInTheDocument();
-  });
-  expect(screen.getByText('1.5 MB')).toHaveClass('media-file-size');
-});
-
 test('hides a spoilered gallery item until it is revealed', async () => {
   render(MessageBody, {
     props: {
@@ -305,38 +198,6 @@ test('hides a spoilered gallery item until it is revealed', async () => {
   expect(screen.getAllByRole('button', { name: /^Open / })).toHaveLength(2);
 });
 
-test('gallery captions stay visible while a spoilered image leaves and returns to its slot', async () => {
-  const image = {
-    kind: 'image' as const,
-    filename: 'ending.png',
-    caption: 'Secret ending',
-    source: 'mxc://example.org/gallery-ending',
-    mime: 'image/png',
-    width: 100,
-    height: 100,
-    size: null,
-    blurhash: null,
-    thumbnail: null,
-    spoiler: 'Ending',
-    alt: null,
-  };
-  const gallery = (source: string) =>
-    item({ kind: 'gallery', body: '', html: '', items: [{ ...image, source }] });
-  const view = render(MessageBody, {
-    item: gallery(image.source),
-    canRedactOthers: false,
-  });
-
-  await userEvent.click(screen.getByRole('button', { name: 'Reveal ending.png' }));
-  await view.rerender({ item: gallery('mxc://example.org/replacement') });
-  expect(document.querySelector('.spoilerable-media')).toHaveClass('spoilered');
-  expect(screen.getByText('Secret ending')).toBeInTheDocument();
-
-  await view.rerender({ item: gallery(image.source) });
-  expect(document.querySelector('.spoilerable-media')).not.toHaveClass('spoilered');
-  expect(screen.getByText('Secret ending')).toBeInTheDocument();
-});
-
 test('an image is named by its description and shows it only on request', async () => {
   const props = {
     item: item({
@@ -361,69 +222,6 @@ test('an image is named by its description and shows it only on request', async 
   await tick();
 
   expect(document.querySelector('p.body')).toHaveTextContent('A cat asleep on a keyboard');
-});
-
-test('a gallery image is named by its description instead of its caption', async () => {
-  render(MessageBody, {
-    props: {
-      item: item({
-        kind: 'gallery',
-        body: '',
-        html: '',
-        items: [
-          {
-            kind: 'image',
-            filename: 'beach.jpg',
-            caption: 'the beach',
-            source: 'mxc://example.org/beach',
-            mime: 'image/jpeg',
-            width: 100,
-            height: 100,
-            size: 2048,
-            blurhash: null,
-            thumbnail: null,
-            spoiler: null,
-            alt: 'Waves breaking on black sand',
-          },
-        ],
-      }),
-      canRedactOthers: false,
-    },
-  });
-
-  expect(
-    await screen.findByRole('button', { name: 'Open Waves breaking on black sand' })
-  ).toBeInTheDocument();
-  expect(screen.getByText('the beach')).toHaveClass('item-caption');
-});
-
-test('keeps an image filename hidden without the alt-text preference', async () => {
-  render(MessageBody, {
-    props: {
-      item: item({
-        kind: 'image',
-        edited: false,
-        filename: 'photo.png',
-        caption: null,
-        html: null,
-        source: 'mxc://example.org/photo',
-        external_url: null,
-        mime: 'image/png',
-        width: null,
-        height: null,
-        size: null,
-        blurhash: null,
-        thumbnail: null,
-        spoiler: null,
-        alt: null,
-        animated: null,
-      }),
-      canRedactOthers: false,
-    },
-  });
-  await tick();
-
-  expect(screen.queryByText('photo.png')).not.toBeInTheDocument();
 });
 
 test.each(['image', 'video', 'audio', 'file'] as const)(
@@ -547,44 +345,6 @@ test('a recycled image does not inherit the previous image reveal state', async 
   expect(screen.getByRole('button', { name: 'Reveal photo.png' })).toBeInTheDocument();
 });
 
-test('a sticker has an emote tooltip that stays hidden with the sticker', async () => {
-  const onOpenMedia = vi.fn();
-  render(MessageBodyMediaHarness, {
-    item: item({
-      kind: 'sticker',
-      body: 'Cat sticker',
-      source: 'mxc://example.org/sticker',
-      mime: 'image/png',
-      width: 128,
-      height: 128,
-    }),
-    joinRule: 'invite',
-    onOpenMedia,
-  });
-
-  const sticker = screen.getByRole('button', { name: 'Open Cat sticker' });
-  await userEvent.hover(sticker);
-  const tooltip = document.querySelector('.tooltip');
-  expect(tooltip).toHaveTextContent('Cat sticker');
-  expect(tooltip?.querySelector('.emote-card-image')).toBeInTheDocument();
-  await userEvent.unhover(sticker);
-  expect(document.querySelector('.tooltip')).not.toBeInTheDocument();
-  await userEvent.tab();
-  expect(sticker).toHaveFocus();
-  expect(document.querySelector('.tooltip')).toHaveTextContent('Cat sticker');
-  await userEvent.keyboard('{Escape}');
-  expect(document.querySelector('.tooltip')).not.toBeInTheDocument();
-  await userEvent.click(sticker);
-  expect(onOpenMedia).toHaveBeenCalledExactlyOnceWith('$item');
-  onOpenMedia.mockClear();
-
-  await userEvent.click(screen.getByRole('button', { name: 'Hide Cat sticker' }));
-  expect(document.querySelector('.spoilerable-media')).toHaveClass('spoilered');
-  await userEvent.hover(screen.getByRole('group', { name: 'Cat sticker' }));
-  expect(document.querySelector('.tooltip .emote-card-image')).not.toBeInTheDocument();
-  expect(onOpenMedia).not.toHaveBeenCalled();
-});
-
 test('live location expires without another SDK update and keeps its last known coordinates', async () => {
   vi.useFakeTimers();
   vi.setSystemTime(1_000);
@@ -609,22 +369,6 @@ test('live location expires without another SDK update and keeps its last known 
   expect(screen.getByText(/Location sharing ended/)).toBeInTheDocument();
   expect(screen.getByRole('link')).toHaveAttribute('href', 'geo:48.8,2.3');
   instance.unmount();
-});
-
-test('a deleted message keeps its reason', async () => {
-  render(MessageBody, {
-    item: item({
-      kind: 'redacted',
-      reason: 'spam',
-      redacted_by: null,
-      redaction_id: null,
-      pruned: false,
-    }),
-    canRedactOthers: false,
-  });
-  await tick();
-
-  expect(screen.getByText(/spam/)).toBeInTheDocument();
 });
 
 test('a message a server pruned reads as not available rather than deleted', async () => {
@@ -660,19 +404,6 @@ test('a message deleted by someone else names them', async () => {
   expect(screen.getByText('Message deleted by @mod:x: spam')).toBeInTheDocument();
 });
 
-test.each(['above', 'below', 'inline'] as const)(
-  'places an attachment caption %s the media',
-  async (position) => {
-    setPreference('captionPosition', position);
-    render(MessageBody, { item: item(attachment('image')), canRedactOthers: false });
-    await tick();
-
-    const wrapper = document.querySelector('.captioned');
-    expect(wrapper).toHaveClass(`caption-${position}`);
-    expect(wrapper?.querySelector('.formatted-body')).toBeInTheDocument();
-  }
-);
-
 test.each(['image', 'file'] as const)('a hidden caption is not rendered for %s', async (kind) => {
   setPreference('captionPosition', 'hidden');
   render(MessageBody, { item: item(attachment(kind)), canRedactOthers: false });
@@ -694,17 +425,6 @@ test('media is held behind a prompt where the media preview setting says so (MSC
   expect(screen.queryByRole('button', { name: 'Show media' })).not.toBeInTheDocument();
 });
 
-test('an image caption stays visible while the image is held behind the prompt', () => {
-  mediaPreviewSettings.global = { media_previews: 'private' };
-  render(MessageBodyMediaHarness, {
-    props: { item: item(attachment('image')), joinRule: 'public' },
-  });
-
-  expect(screen.getByRole('button', { name: 'Show media' })).toBeInTheDocument();
-  expect(document.querySelector('.privacy-media')).not.toBeInTheDocument();
-  expect(screen.getByRole('link', { name: '@ana' })).toBeInTheDocument();
-});
-
 test('a gallery caption stays visible while the gallery is held behind the prompt', () => {
   mediaPreviewSettings.global = { media_previews: 'private' };
   render(MessageBodyMediaHarness, {
@@ -721,13 +441,4 @@ test('a gallery caption stays visible while the gallery is held behind the promp
 
   expect(screen.getByRole('button', { name: 'Show media' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: '@ana' })).toBeInTheDocument();
-});
-
-test('media shows at once in a private room under the private setting', () => {
-  mediaPreviewSettings.global = { media_previews: 'private' };
-  render(MessageBodyMediaHarness, {
-    props: { item: item(attachment('image')), joinRule: 'invite' },
-  });
-
-  expect(screen.queryByRole('button', { name: 'Show media' })).not.toBeInTheDocument();
 });

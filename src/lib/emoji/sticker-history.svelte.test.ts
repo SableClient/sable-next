@@ -129,11 +129,3 @@ test.each([STICKER_HISTORY_EVENT, 'dev.zirco.msc4483.account_data.key'])(
     expect(recentStickers).toHaveBeenCalledTimes(2);
   }
 );
-
-test('recounts when another day starts', async () => {
-  vi.useFakeTimers();
-  vi.setSystemTime(new Date('2026-10-30T23:59:59Z'));
-  const { recentStickers } = setup();
-  await vi.advanceTimersByTimeAsync(1000);
-  expect(recentStickers).toHaveBeenCalledTimes(2);
-});

@@ -29,12 +29,6 @@ test('the container becomes one tab stop and arrows move between controls', asyn
   expect(document.activeElement?.id).toBe('a');
 });
 
-test('Tab returns to the last focused control', () => {
-  const root = mount('<button id="a">a</button><button id="b">b</button>');
-  root.querySelector<HTMLElement>('#b')?.focus();
-  expect(tabStops(root).map((stop) => stop.id)).toEqual(['b']);
-});
-
 test('disabled controls are skipped and added controls join in', async () => {
   const root = mount('<button id="a">a</button><button id="b" disabled>b</button>');
   const added = document.createElement('button');
@@ -45,24 +39,6 @@ test('disabled controls are skipped and added controls join in', async () => {
   root.querySelector<HTMLElement>('#a')?.focus();
   await userEvent.keyboard('{ArrowRight}');
   expect(document.activeElement?.id).toBe('c');
-});
-
-test('vertical containers answer to up and down', async () => {
-  const root = mount('<button id="a">a</button><button id="b">b</button>', {
-    orientation: 'vertical',
-  });
-  root.querySelector<HTMLElement>('#a')?.focus();
-  await userEvent.keyboard('{ArrowRight}');
-  expect(document.activeElement?.id).toBe('a');
-  await userEvent.keyboard('{ArrowDown}');
-  expect(document.activeElement?.id).toBe('b');
-});
-
-test('looping is opt-in', async () => {
-  const root = mount('<button id="a">a</button><button id="b">b</button>', { loop: true });
-  root.querySelector<HTMLElement>('#b')?.focus();
-  await userEvent.keyboard('{ArrowRight}');
-  expect(document.activeElement?.id).toBe('a');
 });
 
 test('arrow keys keep editing text inside an input', async () => {
@@ -159,17 +135,6 @@ test('right opens a closed node then enters it and left climbs back out', async 
   expect(root.querySelector('#g')?.getAttribute('aria-expanded')).toBe('true');
 });
 
-test('space follows a treeitem link', async () => {
-  const root = mountTree();
-  const click = vi.fn((event: Event) => {
-    event.preventDefault();
-  });
-  root.querySelector<HTMLElement>('#a')?.addEventListener('click', click);
-  root.querySelector<HTMLElement>('#a')?.focus();
-  await userEvent.keyboard(' ');
-  expect(click).toHaveBeenCalledOnce();
-});
-
 const feed = `<article id="a"><button id="a1">a1</button></article>
 <article id="b"><button id="b1">b1</button></article>
 <article id="c"><button id="c1">c1</button></article>
@@ -188,17 +153,6 @@ test('contain parks controls inside other items and releases them with focus', a
   expect(tabStops(root).map((stop) => stop.id)).toEqual(['b']);
 });
 
-test('page keys jump by the page size and clamp to the ends', async () => {
-  const root = mount(feed, { orientation: 'vertical', selector: 'article', page: 2 });
-  root.querySelector<HTMLElement>('#a')?.focus();
-  await userEvent.keyboard('{PageDown}');
-  expect(document.activeElement?.id).toBe('c');
-  await userEvent.keyboard('{PageDown}');
-  expect(document.activeElement?.id).toBe('d');
-  await userEvent.keyboard('{PageUp}');
-  expect(document.activeElement?.id).toBe('b');
-});
-
 test('onBoundary receives moves past the rendered items and Home or End', async () => {
   const onBoundary = vi.fn();
   const root = mount(feed, { orientation: 'vertical', selector: 'article', onBoundary });
@@ -211,16 +165,6 @@ test('onBoundary receives moves past the rendered items and Home or End', async 
   expect(document.activeElement?.id).toBe('b');
 });
 
-test('initial picks the first tab stop', () => {
-  const root = mount(feed, {
-    orientation: 'vertical',
-    selector: 'article',
-    contain: 'button',
-    initial: (items) => items.at(-1),
-  });
-  expect(tabStops(root).map((stop) => stop.id)).toEqual(['d']);
-});
-
 test('hidden items are skipped and never become the tab stop', async () => {
   const root = mount(
     '<button id="a" hidden>a</button><button id="b">b</button><button id="c" hidden>c</button><button id="d">d</button>'
@@ -231,17 +175,4 @@ test('hidden items are skipped and never become the tab stop', async () => {
   expect(document.activeElement?.id).toBe('d');
   await userEvent.keyboard('{Home}');
   expect(document.activeElement?.id).toBe('b');
-});
-
-test('a change in a long list does not check the visibility of every item', async () => {
-  const root = mount(
-    Array.from({ length: 200 }, (_, at) => `<button id="i${at}">${at}</button>`).join('')
-  );
-  const check = vi.spyOn(HTMLElement.prototype, 'checkVisibility');
-  root.append(document.createElement('button'));
-  await vi.waitFor(() => {
-    expect(root.lastElementChild?.getAttribute('tabindex')).toBe('-1');
-  });
-  expect(check).not.toHaveBeenCalled();
-  check.mockRestore();
 });

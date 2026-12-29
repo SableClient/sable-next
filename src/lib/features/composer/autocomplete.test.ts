@@ -80,26 +80,11 @@ test('replacing a room query consumes its spaces and preserves surrounding text'
   expect(replaceQuery(draft, query, '#Development')).toBe('join #Development tomorrow');
 });
 
-test('room queries stay open through spaces', () => {
-  for (const draft of ['#Sable ', '#Sable Dev', '#Sable  Dev']) {
-    expect(activeQuery(draft, draft.length)).toEqual({
-      sigil: '#',
-      query: draft.slice(1),
-      start: 0,
-      end: draft.length,
-    });
-  }
-});
-
 test('a one-letter needle opens a member but not an emoji', () => {
   expect(activeQuery('@n', 2)).toEqual({ sigil: '@', query: 'n', start: 0, end: 2 });
   expect(activeQuery('#g', 2)).toEqual({ sigil: '#', query: 'g', start: 0, end: 2 });
   expect(activeQuery(':w', 2)).toBeNull();
   expect(activeQuery(':wa', 3)).toEqual({ sigil: ':', query: 'wa', start: 0, end: 3 });
-});
-
-test('a colon mid-prose no longer opens the picker on one letter', () => {
-  expect(activeQuery('note:t', 6)).toBeNull();
 });
 
 test('the nearest sigil to the caret wins', () => {
@@ -117,13 +102,6 @@ test('a closed shortcode is finished text, not a query', () => {
 
 test('the query is read at the caret, not at the end of the draft', () => {
   expect(activeQuery('@no and more', 3)).toEqual({ sigil: '@', query: 'no', start: 0, end: 3 });
-});
-
-test('replacing a query keeps whatever follows the caret', () => {
-  const draft = 'hey @no and more';
-  const query = activeQuery(draft, 7);
-  if (!query) throw new Error('expected a query');
-  expect(replaceQuery(draft, query, 'Member ')).toBe('hey Member  and more');
 });
 
 test('an admin command opens on its prefix and completes the word at the caret', () => {

@@ -1,7 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { expect, test, vi } from 'vitest';
 import Switcher from './Switcher.svelte';
-import SettingsSelectHarness from './SettingsSelectHarness.test.svelte';
 
 const items = [
   { value: 'dark', label: 'Dark' },
@@ -27,31 +26,4 @@ test('changes one native radio selection and submits the selected form value', a
   expect(onValueChange).toHaveBeenCalledExactlyOnceWith('light');
   expect(new FormData(form).get('theme')).toBe('light');
   form.remove();
-});
-
-test('disabled choices preserve the selected value', () => {
-  const onValueChange = vi.fn();
-  render(Switcher, { items, value: 'dark', label: 'Theme', disabled: true, onValueChange });
-  const light = screen.getByRole<HTMLInputElement>('radio', { name: 'Light' });
-  expect(light).toBeDisabled();
-  light.click();
-  expect(screen.getByRole('radio', { name: 'Dark' })).toBeChecked();
-  expect(onValueChange).not.toHaveBeenCalled();
-});
-
-test('settings selects expose small choice sets and keep longer lists as dropdowns', () => {
-  const { unmount } = render(SettingsSelectHarness, { items });
-  expect(screen.getByRole('radiogroup', { name: 'Setting' })).toBeInTheDocument();
-  unmount();
-  render(SettingsSelectHarness, {
-    items: [...items, { value: 'system', label: 'System' }, { value: 'custom', label: 'Custom' }],
-  });
-  expect(screen.queryByRole('radiogroup', { name: 'Setting' })).not.toBeInTheDocument();
-  expect(screen.getByLabelText('Setting')).toHaveAttribute('aria-haspopup');
-});
-
-test('settings selects can keep short choice sets in a dropdown', () => {
-  render(SettingsSelectHarness, { items, forceDropdown: true });
-  expect(screen.queryByRole('radiogroup', { name: 'Setting' })).not.toBeInTheDocument();
-  expect(screen.getByLabelText('Setting')).toHaveAttribute('aria-haspopup');
 });

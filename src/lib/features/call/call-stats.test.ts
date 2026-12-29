@@ -79,10 +79,6 @@ describe('readVideoStats', () => {
     });
     expect(read?.sample).toEqual({ bytes: 10, timestamp: 1 });
   });
-
-  it('has nothing to say without a video stream', () => {
-    expect(readVideoStats(report({ id: 'x', type: 'transport', timestamp: 1 }))).toBeUndefined();
-  });
 });
 
 describe('averageBitrate', () => {

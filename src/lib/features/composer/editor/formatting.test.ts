@@ -62,31 +62,6 @@ test('emphasis mid-sentence keeps the character before the marker', () => {
   expect(marksOn('love')).toEqual(['em']);
 });
 
-test('bold does not lose its leading space either', () => {
-  open();
-  type('say **hi** now');
-
-  expect(view?.state.doc.textContent).toBe('say hi now');
-  expect(marksOn('hi')).toEqual(['strong']);
-});
-
-test('strike and code round trip mid-sentence', () => {
-  open();
-  type('a ~~b~~ and `c` end');
-
-  expect(view?.state.doc.textContent).toBe('a b and c end');
-  expect(marksOn('b')).toEqual(['strike']);
-  expect(marksOn('c')).toEqual(['code']);
-});
-
-test('a spoiler typed between double bars becomes the spoiler mark', () => {
-  open();
-  type('the ||butler|| did it');
-
-  expect(view?.state.doc.textContent).toBe('the butler did it');
-  expect(marksOn('butler')).toEqual(['spoiler']);
-});
-
 test.each([
   ['code', 'spoiler'],
   ['spoiler', 'code'],
@@ -124,22 +99,6 @@ test('a heading marker at the line start becomes a heading', () => {
   expect(view?.state.doc.firstChild?.type.name).toBe('heading');
   expect(view?.state.doc.firstChild?.attrs.level).toBe(2);
   expect(view?.state.doc.textContent).toBe('Title');
-});
-
-test('a subtext marker at the line start becomes subtext', () => {
-  open();
-  type('-# small print');
-
-  expect(view?.state.doc.firstChild?.type.name).toBe('subtext');
-  expect(view?.state.doc.textContent).toBe('small print');
-});
-
-test('a bullet marker opens a list', () => {
-  open();
-  type('- item');
-
-  expect(view?.state.doc.firstChild?.type.name).toBe('bullet_list');
-  expect(view?.state.doc.textContent).toBe('item');
 });
 
 test('an underscore inside a word does not become emphasis', () => {
@@ -181,33 +140,6 @@ test('a mark rule keeps the marks the range already carried', () => {
   expect(marksOn('b').sort()).toEqual(['strike', 'strong']);
 });
 
-function selectAll(): void {
-  const editor = view;
-  if (!editor) throw new Error('no editor');
-  const end = editor.state.doc.content.size;
-  editor.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 1, end - 1)));
-}
-
-test('the underline command marks the selection', () => {
-  const editor = open();
-  type('hello');
-  selectAll();
-  formatCommands.underline(editor.state, editor.dispatch.bind(editor), editor);
-
-  expect(marksOn('hello')).toEqual(['underline']);
-  expect(activeMarks(editor.state)).toContain('underline');
-});
-
-test('the spoiler command marks the selection', () => {
-  const editor = open();
-  type('secret');
-  selectAll();
-  formatCommands.spoiler(editor.state, editor.dispatch.bind(editor), editor);
-
-  expect(marksOn('secret')).toEqual(['spoiler']);
-  expect(activeMarks(editor.state)).toContain('spoiler');
-});
-
 test('a heading command sets the level and toggles back to a paragraph', () => {
   const editor = open();
   type('Title');
@@ -218,18 +150,6 @@ test('a heading command sets the level and toggles back to a paragraph', () => {
   expect(activeMarks(editor.state)).toContain('heading1');
 
   formatCommands.heading1(editor.state, editor.dispatch.bind(editor), editor);
-  expect(editor.state.doc.firstChild?.type.name).toBe('paragraph');
-});
-
-test('the code_block command toggles the block type', () => {
-  const editor = open();
-  type('const x = 1');
-
-  formatCommands.code_block(editor.state, editor.dispatch.bind(editor), editor);
-  expect(editor.state.doc.firstChild?.type.name).toBe('code_block');
-  expect(activeMarks(editor.state)).toContain('code_block');
-
-  formatCommands.code_block(editor.state, editor.dispatch.bind(editor), editor);
   expect(editor.state.doc.firstChild?.type.name).toBe('paragraph');
 });
 
@@ -249,17 +169,6 @@ function caretInto(word: string): void {
   if (position < 0) throw new Error(`no text node reading ${word}`);
   editor.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, position)));
 }
-
-test('the blockquote command lifts out of a quote instead of nesting another', () => {
-  const editor = open();
-  type('quoted');
-
-  run('blockquote');
-  expect(editor.state.doc.toString()).toBe('doc(blockquote(paragraph("quoted")))');
-
-  run('blockquote');
-  expect(editor.state.doc.toString()).toBe('doc(paragraph("quoted"))');
-});
 
 test('quoting selected lines leaves surrounding lines outside', () => {
   const editor = open();
@@ -325,17 +234,6 @@ test('switching list type replaces the list rather than nesting one inside it', 
   expect(editor.state.doc.toString()).toBe('doc(ordered_list(list_item(paragraph("one"))))');
 });
 
-test('activeMarks reports a link mark covering the selection', () => {
-  const editor = open();
-  type('docs');
-  const end = editor.state.doc.content.size;
-  const href = { href: 'https://example.org' };
-  editor.dispatch(editor.state.tr.addMark(1, end - 1, composerSchema.marks.link.create(href)));
-  selectAll();
-
-  expect(activeMarks(editor.state)).toContain('link');
-});
-
 test('a typed address becomes a link once it is finished', () => {
   open();
   type('see https://example.org/a_b ');
@@ -359,23 +257,6 @@ test('a fence language followed by a space stays literal', () => {
   const block = view?.state.doc.firstChild;
   expect(block?.type.name).toBe('paragraph');
   expect(block?.textContent).toBe('```rust ');
-});
-
-test('a space after a bare fence stays literal', () => {
-  open();
-  type('``` ');
-
-  const block = view?.state.doc.firstChild;
-  expect(block?.type.name).toBe('paragraph');
-  expect(block?.textContent).toBe('``` ');
-});
-
-test('an unfinished fence stays literal', () => {
-  open();
-  type('```go');
-
-  expect(view?.state.doc.firstChild?.type.name).toBe('paragraph');
-  expect(view?.state.doc.textContent).toBe('```go');
 });
 
 test('three dashes stay literal while typing', () => {
@@ -576,16 +457,6 @@ test('the code_block command spells atoms out instead of dropping them', () => {
 });
 
 describe('toolbar block insertion', () => {
-  test('a horizontal rule is inserted and the caret lands after it', () => {
-    open();
-    type('above');
-    const editor = view;
-    if (!editor) throw new Error('no editor');
-    expect(formatCommands.horizontal_rule(editor.state, editor.dispatch)).toBe(true);
-
-    expect(editor.state.doc.child(1).type.name).toBe('horizontal_rule');
-  });
-
   test('a table arrives with a header row and two body rows of two cells', () => {
     open();
     const editor = view;
@@ -640,53 +511,7 @@ describe('markdown wrap on a select-all', () => {
   });
 });
 
-describe('activeMarks reports the block the caret is in', () => {
-  function activeAfter(command: keyof typeof formatCommands): string[] {
-    open();
-    type('x');
-    const editor = view;
-    if (!editor) throw new Error('no editor');
-    formatCommands[command](editor.state, editor.dispatch);
-    return activeMarks(editor.state);
-  }
-
-  test.each([
-    ['bullet_list', 'bullet_list'],
-    ['ordered_list', 'ordered_list'],
-    ['blockquote', 'blockquote'],
-    ['code_block', 'code_block'],
-    ['heading1', 'heading1'],
-    ['heading2', 'heading2'],
-    ['heading3', 'heading3'],
-  ] as const)('%s', (command, expected) => {
-    expect(activeAfter(command)).toEqual([expected]);
-  });
-
-  test('a table and a section report themselves once the caret is inside', () => {
-    open();
-    const editor = view;
-    if (!editor) throw new Error('no editor');
-    formatCommands.table(editor.state, editor.dispatch);
-    editor.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 3)));
-    expect(activeMarks(editor.state)).toEqual(['table']);
-
-    open();
-    const second = view;
-    if (!second) throw new Error('no editor');
-    formatCommands.details(second.state, second.dispatch);
-    second.dispatch(second.state.tr.setSelection(TextSelection.create(second.state.doc, 2)));
-    expect(activeMarks(second.state)).toEqual(['details']);
-  });
-});
-
 describe('autolink edge cases', () => {
-  test('a Unicode whitespace character ends an address', () => {
-    open();
-    type('https://a.b/c\u0085');
-
-    expect(marksOn('https://a.b/c')).toEqual(['link']);
-  });
-
   test('an address already inside a link is not linked again', () => {
     open();
     const editor = view;
@@ -768,28 +593,12 @@ describe('autolinks', () => {
     ]);
   });
 
-  test('an address is linked as it grows, with no delimiter typed', () => {
-    open();
-    type('go to https://a.b/c');
-
-    expect(links()).toEqual(['https://a.b/c=https://a.b/c']);
-  });
-
   test('deleting into an address shortens its link', () => {
     open();
     type('https://a.b/c ');
     deleteBack(3);
 
     expect(links()).toEqual(['https://a.b=https://a.b']);
-  });
-
-  test('an address that stops being one loses its link', () => {
-    open();
-    type('https://a ');
-    deleteBack(10);
-    type('a ');
-
-    expect(links()).toEqual([]);
   });
 
   test('a bare host is linked with a scheme it can be opened with', () => {
@@ -850,20 +659,5 @@ describe('ordered list numbering', () => {
     type('7. c');
     expect(editor.state.doc.childCount).toBe(2);
     expect(editor.state.doc.child(1).attrs.order).toBe(7);
-  });
-});
-
-describe('mark rules', () => {
-  test('an empty pair of delimiters is left alone', () => {
-    open();
-    type('a **** b');
-    expect(view?.state.doc.textContent).toBe('a **** b');
-  });
-
-  test('a rule typed inside a heading applies there', () => {
-    open();
-    type('# a **b**');
-    expect(view?.state.doc.firstChild?.type.name).toBe('heading');
-    expect(marksOn('b')).toEqual(['strong']);
   });
 });

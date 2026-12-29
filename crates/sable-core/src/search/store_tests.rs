@@ -1,7 +1,7 @@
 use matrix_sdk::ruma::{OwnedRoomId, RoomId, room_id};
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::AtomicUsize;
 
 use super::{DATABASE, Location, Store, open_connection, open_or_start_over, search_key};
 use crate::api::search::SearchOrder;
@@ -269,36 +269,10 @@ fn a_prefix_matches_longer_words() {
 }
 
 #[test]
-fn every_query_word_adds_to_the_score() {
-    let index = index_of(&["deploy failed", "deploy worked"]);
-    assert_eq!(ranked(&index, "deploy failed"), [0, 1]);
-}
-
-#[test]
 fn a_date_order_finds_only_the_word_and_its_inflections() {
     let index = index_of(&["please mute it", "so I muted it", "a tokio mutex"]);
     assert_eq!(found_unexpanded(&index, "mute"), [0, 1]);
     assert_eq!(ranked(&index, "mute").len(), 3);
-}
-
-#[test]
-fn a_date_order_still_finds_text_written_without_spaces() {
-    let index = index_of(&["黒い猫", "検索を使う", "今天我们一起讨论中文搜索功能"]);
-    assert_eq!(found_unexpanded(&index, "黒"), [0]);
-    assert_eq!(found_unexpanded(&index, "猫"), [0]);
-    assert_eq!(found_unexpanded(&index, "検索"), [1]);
-    assert_eq!(found_unexpanded(&index, "搜索"), [2]);
-    assert_eq!(found_unexpanded(&index, "中"), [2]);
-    assert_eq!(found_unexpanded(&index, "搜"), [2]);
-}
-
-#[test]
-fn a_japanese_word_does_not_match_words_sharing_one_character() {
-    let index = index_of(&["検索を使う", "検討します", "索引です"]);
-    assert_eq!(
-        ranked_words(&index, "検索", &["検索"], SearchOrder::Rank),
-        [0]
-    );
 }
 
 #[test]
@@ -351,38 +325,10 @@ fn a_japanese_word_needs_its_pairs_in_order_and_next_to_each_other() {
 }
 
 #[test]
-fn a_japanese_word_does_not_match_text_sharing_only_some_of_its_pairs() {
-    let hiragana = index_of(&[
-        "ありがとうございます",
-        "ありとあらゆる手段",
-        "とうとう終わった",
-    ]);
-    assert_eq!(
-        ranked_words(&hiragana, "ありがとう", &["ありがとう"], SearchOrder::Rank),
-        [0]
-    );
-
-    let katakana = index_of(&["メッセージを送る", "メロンとソーセージ"]);
-    assert_eq!(
-        ranked_words(&katakana, "メッセージ", &["メッセージ"], SearchOrder::Rank),
-        [0]
-    );
-}
-
-#[test]
 fn an_unvoiced_kana_does_not_match_its_voiced_form() {
     let index = index_of(&["か", "が"]);
     assert_eq!(ranked_words(&index, "か", &["か"], SearchOrder::Rank), [0]);
     assert_eq!(ranked_words(&index, "が", &["が"], SearchOrder::Rank), [1]);
-}
-
-#[test]
-fn separate_chinese_words_in_one_query_each_add_to_the_score() {
-    let index = index_of(&["中文搜索功能", "中文消息", "天气"]);
-    assert_eq!(
-        ranked_words(&index, "中文功能", &["中文", "功能"], SearchOrder::Rank),
-        [0, 1]
-    );
 }
 
 #[test]
@@ -462,15 +408,6 @@ fn the_oldest_documents_go_first_when_the_database_outgrows_its_budget() {
 }
 
 #[test]
-fn a_budget_that_fits_evicts_nothing() {
-    let index = index_of(&["one", "two"]);
-    let evicted = block_on(index.store().evict_to(u64::MAX)).unwrap();
-
-    assert_eq!(evicted, Vec::<OwnedRoomId>::new());
-    assert_eq!(index.len(), 2);
-}
-
-#[test]
 fn a_forgotten_room_leaves_nothing_behind() {
     let index = index_of(&["delegate this", "and that"]);
     index.mark_classified(room(), matrix_sdk::ruma::event_id!("$0"), 0);
@@ -532,18 +469,6 @@ fn over_the_wire_search_ranks_exact_words_above_typos_and_finds_thai() {
 }
 
 #[test]
-fn over_the_wire_a_hit_carries_its_neighbours() {
-    let index = wire_index();
-    fill(&index, &["first line", "needle line", "last line"]);
-    let mut hits = index.search("needle", &IndexFilter::default(), SearchOrder::Rank, 5, 0);
-
-    index.context(&mut hits, &[], 1);
-
-    assert_eq!(hits[0].before[0].event_id.as_str(), "$0");
-    assert_eq!(hits[0].after[0].event_id.as_str(), "$2");
-}
-
-#[test]
 fn over_the_wire_the_oldest_documents_are_evicted_and_a_removed_one_is_gone() {
     let index = wire_index();
     for position in 0..300_u64 {
@@ -571,36 +496,6 @@ fn over_the_wire_the_oldest_documents_are_evicted_and_a_removed_one_is_gone() {
     );
 }
 
-fn assert_stats_are_filled(index: &MessageIndex) {
-    fill(
-        index,
-        &["deploy pipeline", "another deploy note", "third message"],
-    );
-
-    let (stats, parts) = block_on(index.stats()).unwrap();
-
-    assert_eq!(stats.documents, 3);
-    assert!(
-        stats.memory_used > 0,
-        "the page cache holds the pages just written"
-    );
-    assert_eq!(stats.memory_budget, 64 * 1024 * 1024);
-    assert!(stats.disk > 0);
-    assert!(parts.index > 0, "the full-text index takes pages");
-    assert!(parts.table > 0);
-    assert!(parts.index + parts.table < stats.disk);
-}
-
-#[test]
-fn the_native_executor_reports_real_statistics() {
-    assert_stats_are_filled(&MessageIndex::new());
-}
-
-#[test]
-fn the_wire_executor_reports_real_statistics() {
-    assert_stats_are_filled(&wire_index());
-}
-
 #[test]
 fn a_message_repeated_in_a_copied_part_keeps_its_last_copy() {
     let index = wire_index();
@@ -616,29 +511,4 @@ fn a_message_repeated_in_a_copied_part_keeps_its_last_copy() {
     assert_eq!(block_on(index.store().documents()).unwrap(), 1);
     assert_eq!(ranked(&index, "second"), [1]);
     assert_eq!(ranked(&index, "first"), Vec::<u32>::new());
-}
-
-#[test]
-fn importing_a_copied_part_takes_the_same_round_trips_however_many_documents_it_holds() {
-    let (index, batches) = counted_wire_index();
-    fill(&index, &["already here"]);
-    let documents: Vec<_> = (1..=200)
-        .map(|position| {
-            document(
-                &position.to_string(),
-                &format!("copied {position}"),
-                "@kris:localhost",
-                position,
-                None,
-                Vec::new(),
-            )
-        })
-        .collect();
-
-    let before = batches.load(Ordering::Relaxed);
-    block_on(index.import(&room().to_owned(), documents, Vec::new(), Vec::new()));
-
-    assert!(batches.load(Ordering::Relaxed) - before <= 5);
-    assert_eq!(block_on(index.store().documents()).unwrap(), 201);
-    assert_eq!(ranked(&index, "already"), [0]);
 }

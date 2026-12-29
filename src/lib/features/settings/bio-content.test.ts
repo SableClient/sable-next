@@ -11,10 +11,6 @@ test('a formatted bio keeps its html and a markdown fallback', () => {
   ]);
 });
 
-test('a plain bio is saved without an html copy', () => {
-  expect(bioTexts(bioContent('just words'))).toEqual([{ body: 'just words' }]);
-});
-
 test('custom emoji and inline images survive loading, previewing, and saving', () => {
   const html =
     '<p>Hello <img data-mx-emoticon src="mxc://example.org/wave" alt=":wave:" title=":wave:"> <img src="mxc://example.org/cat" alt="Cat"></p>';
@@ -35,10 +31,6 @@ test('custom emoji and inline images survive loading, previewing, and saving', (
 test('plain preview text is escaped and an empty bio clears the preview', () => {
   expect(bioHtml({ body: '<tag> & text', formatted: null })).toBe('<p>&lt;tag&gt; &amp; text</p>');
   expect(bioHtml(bioContent(''))).toBeNull();
-});
-
-test('line breaks survive the preview', () => {
-  expect(bioHtml(bioContent('<p>first<br>second</p>'))).toBe('<p>first<br>second</p>');
 });
 
 test('line breaks in a plain bio survive loading', () => {

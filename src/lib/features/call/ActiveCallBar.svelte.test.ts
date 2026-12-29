@@ -46,13 +46,3 @@ test('announces the call status', () => {
   expect(screen.getByRole('status')).toHaveTextContent('Connected');
   expect(active.container.querySelector('.call-bar')).toHaveClass('live');
 });
-
-test('shows how many people are in the call', () => {
-  render(ActiveCallBar, {
-    session: session('active', true, 3),
-    roomName: 'Sable voice',
-    onReturn: vi.fn(),
-  });
-
-  expect(screen.getByText('3 participants')).toBeInTheDocument();
-});

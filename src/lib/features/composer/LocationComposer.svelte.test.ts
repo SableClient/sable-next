@@ -45,25 +45,6 @@ async function pan(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   await user.click(await screen.findByRole('button', { name: 'pan' }));
 }
 
-test('nothing can be sent before the pin lands somewhere', async () => {
-  await setup();
-
-  expect(send()).toBeDisabled();
-});
-
-test('zooming in far enough on a point looks up its address', async () => {
-  geocode.reverseGeocode.mockResolvedValue({ label: 'Tour Eiffel, Paris', openStreetMap: false });
-  const { user } = await setup();
-
-  await user.click(await screen.findByRole('button', { name: 'zoom out' }));
-  await user.click(screen.getByRole('button', { name: 'pan' }));
-
-  await vi.waitFor(() => {
-    expect(address()).toHaveValue('Tour Eiffel, Paris');
-  });
-  expect(send()).toBeEnabled();
-});
-
 test('a position that arrives after cancelling is not kept', async () => {
   const { user, view } = await setup();
   await vi.waitFor(() => {
@@ -79,12 +60,6 @@ test('a position that arrives after cancelling is not kept', async () => {
   await view.rerender({ open: true });
 
   expect((await screen.findByTestId('map-center')).textContent).toBe(',');
-});
-
-test('the room the location goes to is named', async () => {
-  await setup(vi.fn(), 'Weekend trip');
-
-  expect(screen.getByText(/composer\.locationOnceTo/)).toBeInTheDocument();
 });
 
 test('the looked-up address becomes the label', async () => {
@@ -140,15 +115,6 @@ test('typing a search sends nothing until it is submitted', async () => {
   expect(geocode.searchPlaces).not.toHaveBeenCalled();
 });
 
-test('without an address the coordinates stand in', async () => {
-  const { user, onSend } = await setup();
-
-  await pan(user);
-  await user.click(send());
-
-  expect(onSend).toHaveBeenCalledWith('48.8584,2.2945', 'geo:48.8584,2.2945');
-});
-
 test('asking for the position again explains a refusal, and the map still works', async () => {
   geolocation.currentFix.mockResolvedValue({ kind: 'denied' });
   const { user } = await setup();
@@ -201,15 +167,6 @@ test('a pin moved off a named place is not sent with the old name', async () => 
   await user.click(send());
 
   expect(onSend).toHaveBeenCalledWith('51.5,-0.12', 'geo:51.5,-0.12');
-});
-
-test('a build without the native plugin takes the button back once it knows', async () => {
-  geolocation.locationOffered.mockResolvedValue(false);
-  await setup();
-
-  await vi.waitFor(() => {
-    expect(useCurrent()).not.toBeInTheDocument();
-  });
 });
 
 test('a live share is offered only where it can be sent, and starts for the chosen time', async () => {

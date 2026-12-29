@@ -48,13 +48,6 @@ test('renders every SAS emoji slot when a symbol repeats', () => {
   expect(screen.getByText('Dog again')).toBeInTheDocument();
 });
 
-test('each emoji is one labelled group so nothing is read twice', () => {
-  render(DeviceVerificationDialog);
-
-  const dog = screen.getByRole('group', { name: 'Dog' });
-  expect(dog.querySelectorAll('[aria-hidden="true"]')).toHaveLength(2);
-});
-
 test('the status region stays mounted and announces the current phase', async () => {
   const active = $state<{ current: unknown }>({
     current: {

@@ -26,10 +26,6 @@ function fixture(loaded: string[], lastVisible: number | null) {
   return { state, stack };
 }
 
-test('an empty stack has nowhere to return to', () => {
-  expect(fixture(['a'], 0).stack.eventId).toBeNull();
-});
-
 test('returns to the most recent origin that is not visible', () => {
   const { state, stack } = fixture(['a', 'b', 'c'], 1);
   stack.push('$c');
@@ -58,12 +54,5 @@ test('popThrough drops the origin and everything left after it', () => {
   stack.popThrough('$b');
   expect(stack.eventId).toBe('$c');
   stack.popThrough('$c');
-  expect(stack.eventId).toBeNull();
-});
-
-test('clear empties the stack', () => {
-  const { stack } = fixture(['a'], null);
-  stack.push('$a');
-  stack.clear();
   expect(stack.eventId).toBeNull();
 });

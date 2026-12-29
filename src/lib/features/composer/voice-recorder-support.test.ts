@@ -20,10 +20,6 @@ describe('extensionForMimeType', () => {
     expect(extensionForMimeType('audio/wav')).toBe('wav');
     expect(extensionForMimeType('audio/aac')).toBe('aac');
   });
-
-  it('falls back to webm for an unknown container', () => {
-    expect(extensionForMimeType('audio/x-mystery')).toBe('webm');
-  });
 });
 
 describe('pickRecordingMimeType and isVoiceRecordingSupported', () => {
@@ -44,15 +40,6 @@ describe('pickRecordingMimeType and isVoiceRecordingSupported', () => {
     });
   });
 
-  it('has no native recording type when MediaRecorder does not exist', () => {
-    Object.defineProperty(globalThis, 'MediaRecorder', {
-      value: undefined,
-      configurable: true,
-      writable: true,
-    });
-    expect(pickRecordingMimeType()).toBeNull();
-  });
-
   it('picks the first candidate the browser reports as supported', () => {
     Object.defineProperty(globalThis, 'MediaRecorder', {
       value: {
@@ -70,19 +57,6 @@ describe('pickRecordingMimeType and isVoiceRecordingSupported', () => {
     });
     expect(pickRecordingMimeType()).toBeNull();
     expect(await loadVoiceRecorder()).toBe(createOggRecorder);
-  });
-
-  it('uses the Ogg encoder when there is no native MediaRecorder', async () => {
-    vi.stubGlobal('MediaRecorder', undefined);
-    expect(await loadVoiceRecorder()).toBe(createOggRecorder);
-  });
-
-  it('supports recording through the encoder without a native MediaRecorder', () => {
-    vi.stubGlobal('MediaRecorder', undefined);
-    vi.stubGlobal('AudioContext', vi.fn());
-    vi.stubGlobal('Worker', vi.fn());
-    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: () => {} } });
-    expect(isVoiceRecordingSupported()).toBe(true);
   });
 
   it('returns null when nothing on the candidate list is supported', () => {

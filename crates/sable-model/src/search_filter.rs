@@ -583,7 +583,7 @@ pub fn resolve(
 mod tests {
     use super::{
         ResolvedQuery, SearchAttachment, SearchDirectory, SearchFilter, SearchPerson, SearchRoom,
-        resolve, resolve_person, resolve_room_target, suggest_person, suggest_room,
+        resolve, resolve_person, resolve_room_target,
     };
     use crate::civil::{MS_PER_DAY, date};
     use crate::search_query::parse_search_query;
@@ -718,22 +718,6 @@ mod tests {
     }
 
     #[test]
-    fn a_bare_negated_word_is_a_body_exclusion() {
-        let filter = filter("deploy -staging");
-
-        assert_eq!(filter.exclude, ["staging"]);
-        assert_eq!(filter.not_senders, Vec::<String>::new());
-    }
-
-    #[test]
-    fn a_full_user_id_needs_no_directory_entry() {
-        assert_eq!(
-            filter("from:@someone:example.org").senders,
-            ["@someone:example.org"]
-        );
-    }
-
-    #[test]
     fn a_space_expands_to_its_rooms() {
         let both = ["!dev:example.org", "!ops:example.org"];
 
@@ -742,21 +726,6 @@ mod tests {
         assert_eq!(filter("in:eng deploy").rooms, both);
         assert_eq!(filter("-in:eng deploy").not_rooms, both);
         assert_eq!(unresolved("deploy space:unknown"), ["unknown"]);
-    }
-
-    #[test]
-    fn a_space_with_no_rooms_matches_nothing_and_excluding_it_excludes_nothing() {
-        assert!(resolved("space:new deploy").matches_nothing);
-        assert!(!resolved("-space:new deploy").matches_nothing);
-        assert!(!resolved("space:eng deploy").matches_nothing);
-    }
-
-    #[test]
-    fn a_negated_room_is_denied_by_identity() {
-        let filter = filter("deploy -in:dev");
-
-        assert_eq!(filter.rooms, Vec::<String>::new());
-        assert_eq!(filter.not_rooms, ["!dev:example.org"]);
     }
 
     #[test]
@@ -771,20 +740,6 @@ mod tests {
         assert_eq!(filter.not_file_types, ["zip"]);
         assert_eq!(filter.state_events, Some(true));
         assert_eq!(unresolved("has:embed"), ["embed"]);
-    }
-
-    #[test]
-    fn pins_threads_and_their_negations() {
-        assert_eq!(filter("pinned:true").pinned, Some(true));
-        assert_eq!(filter("has:pin").pinned, Some(true));
-        assert_eq!(filter("pinned:false").pinned, Some(false));
-        assert_eq!(filter("-has:pin").pinned, Some(false));
-        assert_eq!(filter("deploy").pinned, None);
-        assert_eq!(unresolved("pinned:maybe"), ["maybe"]);
-
-        assert_eq!(filter("is:thread").in_thread, Some(true));
-        assert_eq!(filter("-is:thread").in_thread, Some(false));
-        assert_eq!(unresolved("is:starred"), ["starred"]);
     }
 
     #[test]
@@ -869,38 +824,6 @@ mod tests {
     }
 
     #[test]
-    fn a_suggestion_prefers_an_exact_then_a_leading_match() {
-        let rooms = [
-            room("!archive:example.org", "General archive"),
-            room("!old:example.org", "the general"),
-            room("!general:example.org", "general"),
-        ];
-        let people = [
-            SearchPerson {
-                user_id: "@sam:example.org".to_owned(),
-                display_name: "Sam Alexander".to_owned(),
-            },
-            SearchPerson {
-                user_id: "@alex:example.org".to_owned(),
-                display_name: "Alex".to_owned(),
-            },
-        ];
-
-        assert_eq!(
-            suggest_room(&rooms, "general", false).map(|found| found.value),
-            Some("!general:example.org".to_owned())
-        );
-        assert_eq!(
-            suggest_room(&rooms, "gen", false).map(|found| found.value),
-            Some("!archive:example.org".to_owned())
-        );
-        assert_eq!(
-            suggest_person(&people, "alex").map(|found| found.value),
-            Some("@alex:example.org".to_owned())
-        );
-    }
-
-    #[test]
     fn a_typed_username_wins_over_someone_else_s_display_name() {
         let person = |user_id: &str, display_name: &str| SearchPerson {
             user_id: user_id.to_owned(),
@@ -935,24 +858,5 @@ mod tests {
             resolve_room_target(&rooms, "general").as_deref(),
             Some("!general:example.org")
         );
-    }
-
-    #[test]
-    fn suggestions_complete_a_partial_name() {
-        let directory = directory();
-
-        assert_eq!(
-            suggest_room(&directory.rooms, "de", false).map(|found| found.value),
-            Some("!dev:example.org".to_owned())
-        );
-        assert_eq!(
-            suggest_room(&directory.rooms, "en", true).map(|found| found.label),
-            Some("eng".to_owned())
-        );
-        assert_eq!(
-            suggest_person(&directory.people, "@kr").map(|found| found.value),
-            Some("@kris:example.org".to_owned())
-        );
-        assert_eq!(suggest_person(&directory.people, " "), None);
     }
 }

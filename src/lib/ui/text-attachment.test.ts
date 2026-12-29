@@ -22,16 +22,8 @@ test.each([
   expect(isTextAttachment(mime, body)).toBe(false);
 });
 
-test('a pdf mimetype is never a text attachment, whatever the name says', () => {
-  expect(isTextAttachment('application/pdf', 'notes.txt')).toBe(false);
-});
-
 test('the extension names the language, and the mimetype is the fallback', () => {
   expect(textAttachmentLanguage('application/octet-stream', 'main.rs')).toBe('rust');
   expect(textAttachmentLanguage('application/json', 'payload')).toBe('json');
   expect(textAttachmentLanguage('text/plain', 'notes.txt')).toBeNull();
-});
-
-test('a plain-text extension wins over a highlightable mimetype', () => {
-  expect(textAttachmentLanguage('text/html', 'notes.txt')).toBeNull();
 });

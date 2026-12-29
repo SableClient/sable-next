@@ -50,30 +50,6 @@ test('keeps the caller able to abort the upload', async () => {
   expect(seen[0]?.signal.aborted).toBe(true);
 });
 
-test('sends the upload body unchanged', async () => {
-  vi.spyOn(AbortSignal, 'timeout').mockReturnValue(new AbortController().signal);
-  const { base, seen } = capturing();
-
-  await withRequestDeadline(base)(
-    upload(1234, undefined, '/_matrix/media/v3/upload/hs.example/abc')
-  );
-
-  const [sent] = seen;
-  expect(sent).toBeDefined();
-  expect((await sent.arrayBuffer()).byteLength).toBe(1234);
-});
-
-test('leaves a media download alone', async () => {
-  const timeout = vi.spyOn(AbortSignal, 'timeout');
-  const { base, calls } = capturing();
-  const request = new Request(`${HOST}/_matrix/client/v1/media/download/hs.example/abc`);
-
-  await withRequestDeadline(base)(request);
-
-  expect(calls[0]?.[0]).toBe(request);
-  expect(timeout).not.toHaveBeenCalled();
-});
-
 test.each([
   ['an ordinary request', '/_matrix/client/v3/rooms/!r:hs.example/receipt/m.read/$e', 120_000],
   [

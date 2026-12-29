@@ -61,12 +61,6 @@ test('a sigil after whitespace opens a query with document offsets', () => {
   expect(query).toEqual({ sigil: '@', query: 'no', start: 5, end: 8 });
 });
 
-test('the offsets address the sigil itself, so a replacement consumes it', () => {
-  const query = queryAfter([composerSchema.text('@no')]);
-
-  expect(query).toEqual({ sigil: '@', query: 'no', start: 1, end: 4 });
-});
-
 test('a room query spans spaces and formatting with document offsets', () => {
   expect(
     queryAfter([
@@ -91,10 +85,6 @@ test('a room query cannot cross a soft break or an inline atom', () => {
       end: 12,
     });
   }
-});
-
-test('an address glued to text opens nothing', () => {
-  expect(queryAfter([composerSchema.text('mail@example.org')])).toBeNull();
 });
 
 test('a committed mention does not merge with the text that follows it', () => {

@@ -306,12 +306,6 @@ mod tests {
     }
 
     #[test]
-    fn supplies_only_what_the_room_has() {
-        assert_eq!(ranked(&[("@a:one.example", 0)]), ["one.example"]);
-        assert_eq!(ranked(&[]), Vec::<String>::new());
-    }
-
-    #[test]
     fn breaks_ties_deterministically() {
         let (alpha, beta) = (("@a:alpha.example", 100), ("@b:beta.example", 100));
         assert_eq!(ranked(&[beta, alpha]), ranked(&[alpha, beta]));

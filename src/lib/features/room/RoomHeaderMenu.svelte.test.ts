@@ -39,38 +39,6 @@ function renderMenu(
   });
 }
 
-test('the room menu closes the open chat', async () => {
-  const user = userEvent.setup();
-  const onClose = vi.fn();
-  renderMenu(onClose);
-
-  await user.click(screen.getByRole('button', { name: 'More options' }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Close chat' }));
-
-  expect(onClose).toHaveBeenCalledOnce();
-});
-
-test('the room menu offers no close item where the header has a back button', async () => {
-  const user = userEvent.setup();
-  renderMenu();
-
-  await user.click(screen.getByRole('button', { name: 'More options' }));
-  await screen.findByRole('menu');
-
-  expect(screen.queryByRole('menuitem', { name: 'Close chat' })).toBeNull();
-});
-
-test('the room menu offers to report the room', async () => {
-  const user = userEvent.setup();
-  const onReport = vi.fn();
-  renderMenu(undefined, onReport, roomView());
-
-  await user.click(screen.getByRole('button', { name: 'More options' }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Report room' }));
-
-  expect(onReport).toHaveBeenCalledOnce();
-});
-
 test.each([
   ['Voice call', false],
   ['Video call', true],

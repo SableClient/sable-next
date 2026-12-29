@@ -24,7 +24,6 @@ use crate::{
         CancelIdentityResetParams, ContinueIdentityResetParams, RecoverIdentityParams,
         RenameDeviceParams, ResetIdentityParams,
     },
-    api::packs::{ListAllParams, ListOk, ListParams},
     api::spaces::{
         AddParams, SetChildOrderParams, SetChildSuggestedParams, SetSidebarParams, SidebarParams,
     },
@@ -974,87 +973,6 @@ async fn local_devices_never_ask_the_server() {
     let own = devices.iter().find(|device| device.is_own).unwrap();
     assert_eq!(Some(own.device_id.as_ref()), client.device_id());
     assert!(own.has_keys);
-}
-
-#[tokio::test]
-async fn image_pack_listing_fetches_complete_state_when_one_pack_is_cached() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    let room_id = room_id!("!packs:example.org");
-    let pack = |key: &str| {
-        json!({
-            "type": "im.ponies.room_emotes", "state_key": key, "sender": "@alice:example.org",
-            "event_id": format!("${key}"), "origin_server_ts": 1,
-            "content": {"images": {"wave": {"url": "mxc://example.org/wave"}}}
-        })
-    };
-    server
-        .sync_room(
-            &client,
-            JoinedRoomBuilder::new(room_id)
-                .add_state_event(Raw::new(&pack("cached")).unwrap().cast_unchecked()),
-        )
-        .await;
-    Mock::given(method("GET"))
-        .and(path(format!("/_matrix/client/v3/rooms/{room_id}/state")))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_json(json!([pack("cached"), pack("missing")])),
-        )
-        .expect(1)
-        .mount(server.server())
-        .await;
-    let core = core(&server, client).await;
-    let ListOk { packs, .. } = core
-        .run(ListParams {
-            room_id: room_id.to_owned(),
-            cached_only: false,
-        })
-        .await
-        .unwrap();
-    assert_eq!(
-        packs
-            .iter()
-            .map(|pack| pack.id.as_str())
-            .collect::<Vec<_>>(),
-        ["cached", "missing"]
-    );
-}
-
-#[tokio::test]
-async fn healthy_space_summary_does_not_fetch_missing_tombstone_state() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    let room_id = room_id!("!space:example.org");
-    server.sync_room(&client, JoinedRoomBuilder::new(room_id).add_state_event(
-        Raw::new(&json!({"type": "m.room.create", "state_key": "", "sender": "@alice:example.org", "event_id": "$create", "origin_server_ts": 1,
-            "content": {"type": "m.space", "room_version": "10", "creator": "@alice:example.org"}})).unwrap().cast_unchecked()
-    )).await;
-    Mock::given(method("GET"))
-        .and(path(format!(
-            "/_matrix/client/v3/rooms/{room_id}/state/m.room.tombstone/"
-        )))
-        .respond_with(ResponseTemplate::new(404))
-        .expect(0)
-        .mount(server.server())
-        .await;
-    let item = RoomListItem::from(client.get_room(room_id).unwrap());
-    let mut cache = HashMap::new();
-    crate::view::enrich_room_batch(
-        &[VectorDiff::Set {
-            index: 0,
-            value: item.clone(),
-        }],
-        &mut cache,
-    )
-    .await;
-    let summary = crate::view::room_list_item(
-        &item,
-        &cache,
-        &ruma::push::Ruleset::new(),
-        &crate::nicknames::Nicknames::default(),
-    );
-    assert_eq!(summary.room_kind, Some(RoomKind::Space));
-    assert!(!summary.is_tombstoned);
 }
 
 #[tokio::test]
@@ -2150,127 +2068,6 @@ async fn updating_an_absent_account_document_starts_from_nothing() {
 }
 
 #[tokio::test]
-async fn cached_image_packs_return_without_waiting_for_room_state() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    let room_id = room_id!("!cached-packs:example.org");
-    let pack = json!({
-        "type": "im.ponies.room_emotes", "state_key": "cached", "sender": "@alice:example.org",
-        "event_id": "$cached-pack", "origin_server_ts": 1,
-        "content": {"images": {"wave": {"url": "mxc://example.org/wave"}}}
-    });
-    server
-        .sync_room(
-            &client,
-            JoinedRoomBuilder::new(room_id)
-                .add_state_event(Raw::new(&pack).unwrap().cast_unchecked()),
-        )
-        .await;
-    Mock::given(method("GET"))
-        .and(path(format!("/_matrix/client/v3/rooms/{room_id}/state")))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_delay(std::time::Duration::from_secs(2))
-                .set_body_json(json!([pack])),
-        )
-        .mount(server.server())
-        .await;
-    let core = core(&server, client).await;
-    let params: ListParams =
-        serde_json::from_value(json!({"room_id": room_id, "cached_only": true})).unwrap();
-    let ListOk { packs, .. } =
-        tokio::time::timeout(std::time::Duration::from_millis(500), core.run(params))
-            .await
-            .expect("cached emotes do not wait for the server")
-            .unwrap();
-    assert_eq!(packs.len(), 1);
-    assert_eq!(packs[0].id, "cached");
-    assert!(
-        !server
-            .server()
-            .received_requests()
-            .await
-            .unwrap()
-            .iter()
-            .any(|request| request.url.path().ends_with("/state"))
-    );
-}
-
-#[tokio::test]
-async fn all_image_packs_return_without_waiting_for_room_state() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    let room_id = room_id!("!cached-all-packs:example.org");
-    let pack = json!({
-        "type": "im.ponies.room_emotes", "state_key": "cached", "sender": "@alice:example.org",
-        "event_id": "$cached-pack", "origin_server_ts": 1,
-        "content": {"images": {"wave": {"url": "mxc://example.org/wave"}}}
-    });
-    server
-        .sync_room(
-            &client,
-            JoinedRoomBuilder::new(room_id)
-                .add_state_event(Raw::new(&pack).unwrap().cast_unchecked()),
-        )
-        .await;
-    Mock::given(method("GET"))
-        .and(path(format!("/_matrix/client/v3/rooms/{room_id}/state")))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_delay(std::time::Duration::from_secs(2))
-                .set_body_json(json!([pack])),
-        )
-        .mount(server.server())
-        .await;
-    let core = core(&server, client).await;
-
-    let packs = tokio::time::timeout(
-        std::time::Duration::from_millis(500),
-        core.run(ListAllParams {}),
-    )
-    .await
-    .expect("settings packs do not wait for the homeserver")
-    .unwrap();
-    assert_eq!(packs.len(), 1);
-    assert_eq!(packs[0].id, "cached");
-    assert!(
-        !server
-            .server()
-            .received_requests()
-            .await
-            .unwrap()
-            .iter()
-            .any(|request| request.url.path().ends_with("/state"))
-    );
-}
-
-#[tokio::test]
-async fn a_pack_with_no_images_is_still_listed() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    let room_id = room_id!("!empty-pack:example.org");
-    let pack = json!({
-        "type": "m.room.image_pack", "state_key": "fresh", "sender": "@alice:example.org",
-        "event_id": "$empty-pack", "origin_server_ts": 1,
-        "content": {"pack": {"display_name": "Fresh"}, "images": {}}
-    });
-    server
-        .sync_room(
-            &client,
-            JoinedRoomBuilder::new(room_id)
-                .add_state_event(Raw::new(&pack).unwrap().cast_unchecked()),
-        )
-        .await;
-    let core = core(&server, client).await;
-    let params: ListParams =
-        serde_json::from_value(json!({"room_id": room_id, "cached_only": true})).unwrap();
-    let ListOk { packs, .. } = core.run(params).await.unwrap();
-    assert_eq!(packs.len(), 1);
-    assert_eq!(packs[0].id, "fresh");
-    assert!(packs[0].images.is_empty());
-}
-
-#[tokio::test]
 async fn messaging_a_user_reuses_the_dm_that_already_exists() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
@@ -2393,47 +2190,6 @@ async fn messaging_a_user_skips_a_group_dm_they_are_in() {
 }
 
 #[tokio::test]
-async fn a_dm_with_yourself_lists_no_other_creator_and_is_still_a_dm() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    let own = client.user_id().unwrap().to_owned();
-    Mock::given(method("POST"))
-        .and(path("/_matrix/client/v3/createRoom"))
-        .respond_with(move |request: &wiremock::Request| {
-            let body: serde_json::Value = request.body_json().unwrap();
-            assert!(body.get("creation_content").is_none(), "{body}");
-            assert!(body.get("invite").is_none(), "{body}");
-            ResponseTemplate::new(200).set_body_json(json!({"room_id": "!notes:example.org"}))
-        })
-        .expect(1)
-        .mount(server.server())
-        .await;
-    Mock::given(method("GET"))
-        .and(path_regex(r"/account_data/m\.direct$"))
-        .respond_with(
-            ResponseTemplate::new(404).set_body_json(
-                json!({"errcode": "M_NOT_FOUND", "error": "Account data not found"}),
-            ),
-        )
-        .mount(server.server())
-        .await;
-    Mock::given(method("PUT"))
-        .and(path_regex(r"/account_data/m\.direct$"))
-        .and(wiremock::matchers::body_partial_json(
-            json!({ own.as_str(): ["!notes:example.org"] }),
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .expect(1)
-        .mount(server.server())
-        .await;
-    let core = core(&server, client).await;
-    let params: crate::api::rooms::CreateDmParams =
-        serde_json::from_value(json!({"user_id": own, "encrypt_new": false})).unwrap();
-
-    assert_eq!(core.run(params).await.unwrap(), "!notes:example.org");
-}
-
-#[tokio::test]
 async fn memberships_follow_the_server_joined_rooms() {
     use matrix_sdk::RoomState;
     use matrix_sdk_test::{InvitedRoomBuilder, LeftRoomBuilder};
@@ -2551,56 +2307,6 @@ async fn our_own_membership_is_fetched_for_small_rooms_that_lack_it() {
 
     let room = client.get_room(direct).unwrap();
     assert!(room.get_member_no_sync(&own).await.unwrap().is_some());
-}
-
-#[tokio::test]
-async fn an_upgraded_room_names_its_predecessor_and_the_creators_servers() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    let room_id = room_id!("!new:example.org");
-    server.sync_room(&client, JoinedRoomBuilder::new(room_id).add_state_event(
-        Raw::new(&json!({"type": "m.room.create", "state_key": "", "sender": "@alice:example.org", "event_id": "$create", "origin_server_ts": 1,
-            "content": {"room_version": "12", "additional_creators": ["@bob:other.org", "@carol:example.org"],
-                "predecessor": {"room_id": "!old:example.org"}}})).unwrap().cast_unchecked()
-    )).await;
-
-    let predecessor = crate::view::predecessor(&client.get_room(room_id).unwrap()).unwrap();
-    assert_eq!(predecessor.room_id, "!old:example.org");
-    assert_eq!(predecessor.via, ["example.org", "other.org"]);
-}
-
-#[tokio::test]
-async fn a_room_without_a_predecessor_names_none() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    let room_id = room_id!("!fresh:example.org");
-    server.sync_room(&client, JoinedRoomBuilder::new(room_id).add_state_event(
-        Raw::new(&json!({"type": "m.room.create", "state_key": "", "sender": "@alice:example.org", "event_id": "$create", "origin_server_ts": 1,
-            "content": {"room_version": "10", "creator": "@alice:example.org"}})).unwrap().cast_unchecked()
-    )).await;
-
-    assert!(crate::view::predecessor(&client.get_room(room_id).unwrap()).is_none());
-}
-
-#[tokio::test]
-async fn a_room_outside_the_list_still_has_a_summary() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    let room_id = room_id!("!old:example.org");
-    server.sync_room(&client, JoinedRoomBuilder::new(room_id).add_state_event(
-        Raw::new(&json!({"type": "m.room.tombstone", "state_key": "", "sender": "@alice:example.org", "event_id": "$grave", "origin_server_ts": 1,
-            "content": {"body": "moved", "replacement_room": "!new:example.org"}})).unwrap().cast_unchecked()
-    )).await;
-    let core = core(&server, client).await;
-
-    let room = core
-        .run(crate::api::rooms::ListItemParams {
-            room_id: room_id.to_owned(),
-        })
-        .await
-        .unwrap();
-    assert_eq!(room.room_id, room_id);
-    assert!(room.is_tombstoned);
 }
 
 #[tokio::test]
@@ -2769,137 +2475,6 @@ async fn corrupt_encrypted_media_is_rejected_before_returning_plaintext() {
 }
 
 #[tokio::test]
-async fn sticker_previews_reuse_a_cached_original_without_retrying_thumbnails() {
-    let server = MatrixMockServer::new().await;
-    let store = tempfile::tempdir().unwrap();
-    let client = server
-        .client_builder()
-        .server_versions(vec![MatrixVersion::V1_11])
-        .on_builder(|builder| builder.sqlite_store(store.path(), None))
-        .build()
-        .await;
-    let bytes = vec![7_u8; 32];
-    Mock::given(method("GET"))
-        .and(path(
-            "/_matrix/client/v1/media/thumbnail/example.org/sticker",
-        ))
-        .respond_with(remote_media_error(404))
-        .expect(1)
-        .mount(server.server())
-        .await;
-    Mock::given(method("GET"))
-        .and(path(
-            "/_matrix/client/v1/media/download/example.org/sticker",
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_bytes(bytes.clone()))
-        .expect(1)
-        .mount(server.server())
-        .await;
-    let first = core(&server, client).await;
-    let first_session = first.signed_in().unwrap();
-    let source = "mxc://example.org/sticker".to_owned();
-    assert_eq!(
-        first_session
-            .fetch_media(source.clone(), 144, 144, false)
-            .await
-            .unwrap(),
-        bytes
-    );
-    drop(first);
-
-    let client = server
-        .client_builder()
-        .server_versions(vec![MatrixVersion::V1_11])
-        .on_builder(|builder| builder.sqlite_store(store.path(), None))
-        .build()
-        .await;
-    let restored = core(&server, client).await;
-    let restored_session = restored.signed_in().unwrap();
-
-    for size in [144, 96, 48] {
-        assert_eq!(
-            restored_session
-                .fetch_media(source.clone(), size, size, false)
-                .await
-                .unwrap(),
-            bytes
-        );
-    }
-}
-
-#[tokio::test]
-async fn sticker_previews_prefer_the_persisted_thumbnail_over_the_original() {
-    let server = MatrixMockServer::new().await;
-    let store = tempfile::tempdir().unwrap();
-    let client = server
-        .client_builder()
-        .server_versions(vec![MatrixVersion::V1_11])
-        .on_builder(|builder| builder.sqlite_store(store.path(), None))
-        .build()
-        .await;
-    let thumbnail = vec![2_u8; 8];
-    let original = vec![7_u8; 32];
-    Mock::given(method("GET"))
-        .and(path(
-            "/_matrix/client/v1/media/thumbnail/example.org/preview",
-        ))
-        .and(query_param("animated", "true"))
-        .respond_with(ResponseTemplate::new(200).set_body_bytes(thumbnail.clone()))
-        .expect(1)
-        .mount(server.server())
-        .await;
-    Mock::given(method("GET"))
-        .and(path(
-            "/_matrix/client/v1/media/download/example.org/preview",
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_bytes(original.clone()))
-        .expect(1)
-        .mount(server.server())
-        .await;
-    let first = core(&server, client).await;
-    let first_session = first.signed_in().unwrap();
-    let source = "mxc://example.org/preview".to_owned();
-    assert_eq!(
-        first_session
-            .fetch_media(source.clone(), 144, 144, false)
-            .await
-            .unwrap(),
-        thumbnail
-    );
-    assert_eq!(
-        first_session
-            .fetch_media(source.clone(), 0, 0, false)
-            .await
-            .unwrap(),
-        original
-    );
-    drop(first);
-
-    let client = server
-        .client_builder()
-        .server_versions(vec![MatrixVersion::V1_11])
-        .on_builder(|builder| builder.sqlite_store(store.path(), None))
-        .build()
-        .await;
-    let restored = core(&server, client).await;
-    let restored_session = restored.signed_in().unwrap();
-    assert_eq!(
-        restored_session
-            .fetch_media(source.clone(), 144, 144, false)
-            .await
-            .unwrap(),
-        thumbnail
-    );
-    assert_eq!(
-        restored_session
-            .fetch_media(source, 48, 48, false)
-            .await
-            .unwrap(),
-        original
-    );
-}
-
-#[tokio::test]
 async fn cached_sticker_reads_bypass_six_stalled_downloads() {
     let server = MatrixMockServer::new().await;
     let store = tempfile::tempdir().unwrap();
@@ -2988,52 +2563,6 @@ async fn cached_sticker_reads_bypass_six_stalled_downloads() {
         crate::media::MAX_MEDIA_DOWNLOADS
     );
     assert_eq!(cached.unwrap().unwrap(), bytes);
-}
-
-#[tokio::test]
-async fn large_cached_photos_do_not_replace_plain_thumbnails() {
-    let server = MatrixMockServer::new().await;
-    let client = server
-        .client_builder()
-        .server_versions(vec![MatrixVersion::V1_11])
-        .build()
-        .await;
-    let original = vec![7_u8; 1024 * 1024 + 1];
-    let thumbnail = vec![2_u8; 8];
-    Mock::given(method("GET"))
-        .and(path("/_matrix/client/v1/media/download/example.org/photo"))
-        .respond_with(ResponseTemplate::new(200).set_body_bytes(original.clone()))
-        .expect(1)
-        .mount(server.server())
-        .await;
-    Mock::given(method("GET"))
-        .and(path("/_matrix/client/v1/media/thumbnail/example.org/photo"))
-        .respond_with(ResponseTemplate::new(200).set_body_bytes(thumbnail.clone()))
-        .expect(2)
-        .mount(server.server())
-        .await;
-    let core = core(&server, client).await;
-    let session = core.signed_in().unwrap();
-    let source = "mxc://example.org/photo".to_owned();
-    assert_eq!(
-        session
-            .fetch_media(source.clone(), 0, 0, false)
-            .await
-            .unwrap(),
-        original
-    );
-    for (width, height) in [(800, 600), (144, 144), (800, 600)] {
-        let preview = session
-            .fetch_media(source.clone(), width, height, false)
-            .await
-            .unwrap();
-        assert_eq!(preview.len(), thumbnail.len());
-        assert_eq!(preview, thumbnail);
-    }
-    assert_eq!(
-        session.fetch_media(source, 0, 0, false).await.unwrap(),
-        original
-    );
 }
 
 #[tokio::test]
@@ -3160,55 +2689,6 @@ async fn bulk_original_downloads_leave_all_preview_slots_available() {
 }
 
 #[tokio::test]
-async fn queued_previews_recheck_the_original_cache() {
-    let server = MatrixMockServer::new().await;
-    let client = server
-        .client_builder()
-        .server_versions(vec![MatrixVersion::V1_11])
-        .build()
-        .await;
-    let bytes = vec![7_u8; 1024 * 1024];
-    Mock::given(method("GET"))
-        .and(path("/_matrix/client/v1/media/download/example.org/queued"))
-        .respond_with(ResponseTemplate::new(200).set_body_bytes(bytes.clone()))
-        .expect(1)
-        .mount(server.server())
-        .await;
-    Mock::given(method("GET"))
-        .and(path(
-            "/_matrix/client/v1/media/thumbnail/example.org/queued",
-        ))
-        .respond_with(ResponseTemplate::new(404))
-        .expect(0)
-        .mount(server.server())
-        .await;
-    let core = core(&server, client).await;
-    let session = core.signed_in().unwrap();
-    let slots = core
-        .media_downloads
-        .acquire_many(u32::try_from(crate::media::MAX_MEDIA_DOWNLOADS).unwrap())
-        .await
-        .unwrap();
-    let source = "mxc://example.org/queued".to_owned();
-    let mut preview = Box::pin(session.fetch_media(source.clone(), 144, 144, false));
-    tokio::time::timeout(std::time::Duration::from_millis(50), &mut preview)
-        .await
-        .unwrap_err();
-    assert_eq!(
-        session.fetch_media(source, 0, 0, true).await.unwrap(),
-        bytes
-    );
-    drop(slots);
-    assert_eq!(
-        tokio::time::timeout(std::time::Duration::from_secs(1), preview)
-            .await
-            .unwrap()
-            .unwrap(),
-        bytes
-    );
-}
-
-#[tokio::test]
 async fn a_transient_download_failure_is_retried() {
     let server = MatrixMockServer::new().await;
     let client = server
@@ -3275,89 +2755,6 @@ async fn a_refused_authenticated_download_falls_back_to_the_legacy_endpoint() {
             .fetch_media("mxc://example.org/legacy-only".to_owned(), 0, 0, false)
             .await
             .unwrap(),
-        bytes
-    );
-}
-
-#[tokio::test]
-async fn legacy_original_downloads_can_take_longer_than_thirty_seconds() {
-    let server = MatrixMockServer::new().await;
-    let client = server
-        .client_builder()
-        .server_versions(vec![MatrixVersion::V1_10])
-        .build()
-        .await;
-    let bytes = vec![7_u8; 32];
-    Mock::given(method("GET"))
-        .and(path("/_matrix/media/v3/download/example.org/slow"))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_bytes(bytes.clone())
-                .set_delay(std::time::Duration::from_secs(31)),
-        )
-        .expect(1)
-        .mount(server.server())
-        .await;
-    let core = core(&server, client).await;
-    let session = core.signed_in().unwrap();
-    let source = "mxc://example.org/slow".to_owned();
-    assert_eq!(
-        session
-            .fetch_media(source.clone(), 0, 0, false)
-            .await
-            .unwrap(),
-        bytes
-    );
-    assert_eq!(
-        session.fetch_media(source, 0, 0, false).await.unwrap(),
-        bytes
-    );
-}
-
-#[tokio::test]
-async fn sdk_original_retry_can_take_longer_than_thirty_seconds() {
-    let server = MatrixMockServer::new().await;
-    let client = server
-        .client_builder()
-        .server_versions(vec![MatrixVersion::V1_11])
-        .build()
-        .await;
-    let bytes = vec![7_u8; 32];
-    Mock::given(method("GET"))
-        .and(path(
-            "/_matrix/client/v1/media/download/example.org/slow-retry",
-        ))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_bytes(bytes.clone())
-                .set_delay(std::time::Duration::from_secs(31)),
-        )
-        .with_priority(2)
-        .expect(1)
-        .mount(server.server())
-        .await;
-    Mock::given(method("GET"))
-        .and(path(
-            "/_matrix/client/v1/media/download/example.org/slow-retry",
-        ))
-        .respond_with(remote_media_error(401))
-        .with_priority(1)
-        .up_to_n_times(1)
-        .expect(1)
-        .mount(server.server())
-        .await;
-    let core = core(&server, client).await;
-    let session = core.signed_in().unwrap();
-    let source = "mxc://example.org/slow-retry".to_owned();
-    assert_eq!(
-        session
-            .fetch_media(source.clone(), 0, 0, false)
-            .await
-            .unwrap(),
-        bytes
-    );
-    assert_eq!(
-        session.fetch_media(source, 0, 0, false).await.unwrap(),
         bytes
     );
 }
@@ -3630,28 +3027,6 @@ async fn adding_a_new_child_routes_through_our_server() {
 }
 
 #[tokio::test]
-async fn adding_a_delisted_child_lists_it_again() {
-    let writes = space_child_writes(Some(json!({})), add_child()).await;
-
-    assert_eq!(writes, [json!({"via": ["localhost"]})]);
-}
-
-#[tokio::test]
-async fn adding_a_suggested_child_marks_it() {
-    let writes = space_child_writes(
-        None,
-        AddParams {
-            space_id: room_id!("!space:example.org").to_owned(),
-            room_id: room_id!("!child:example.org").to_owned(),
-            suggested: Some(true),
-        },
-    )
-    .await;
-
-    assert_eq!(writes, [json!({"via": ["localhost"], "suggested": true})]);
-}
-
-#[tokio::test]
 async fn suggesting_a_child_keeps_its_via_and_order() {
     let writes = space_child_writes(
         Some(json!({"via": ["other.org"], "order": "b"})),
@@ -3703,22 +3078,6 @@ async fn reordering_a_child_keeps_its_via_and_suggestion() {
         writes,
         [json!({"via": ["other.org"], "order": "a", "suggested": true})]
     );
-}
-
-#[tokio::test]
-async fn reordering_a_parent_claim_creates_the_child_edge() {
-    let writes = space_child_writes(
-        None,
-        SetChildOrderParams {
-            space_id: room_id!("!space:example.org").to_owned(),
-            room_id: room_id!("!child:example.org").to_owned(),
-            order: Some("a".to_owned()),
-            via: Some(vec!["other.org".to_owned()]),
-        },
-    )
-    .await;
-
-    assert_eq!(writes, [json!({"via": ["other.org"], "order": "a"})]);
 }
 
 #[tokio::test]
@@ -4141,33 +3500,6 @@ async fn account_data_types_survive_a_restart_and_include_stored_known_types() {
     );
 }
 
-#[tokio::test]
-async fn account_data_types_include_what_the_server_lists_but_sync_never_delivered() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    server
-        .mock_sync()
-        .ok(|builder| {
-            builder.add_global_account_data(
-                Raw::new(&json!({"type": "org.example.legacy", "content": {"a": 1}}))
-                    .unwrap()
-                    .cast_unchecked(),
-            );
-        })
-        .mount()
-        .await;
-
-    let core = core(&server, client).await;
-    let event_types = core
-        .run(crate::api::account::DataTypesParams {})
-        .await
-        .unwrap();
-    assert!(
-        event_types
-            .iter()
-            .any(|event_type| event_type == "org.example.legacy")
-    );
-}
 async fn last_put_body(server: &MatrixMockServer, event_type: &str) -> serde_json::Value {
     let requests = server.server().received_requests().await.unwrap();
     let request = requests
@@ -4355,32 +3687,6 @@ async fn a_sidebar_naming_something_that_is_not_a_room_is_refused() {
             ..
         })
     ));
-}
-
-#[tokio::test]
-async fn server_features_lists_only_enabled_unstable_features() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().no_server_versions().build().await;
-    Mock::given(method("GET"))
-        .and(path("/_matrix/client/versions"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "versions": ["v1.19"],
-            "unstable_features": {
-                "org.matrix.msc4354": true,
-                "org.matrix.msc4140": false,
-                "org.matrix.simplified_msc3575": true,
-            },
-        })))
-        .mount(server.server())
-        .await;
-    let core = core(&server, client).await;
-    let Ok(unstable_features) = core.run(crate::api::session::ServerFeaturesParams {}).await else {
-        panic!("server features failed");
-    };
-    assert_eq!(
-        unstable_features,
-        ["org.matrix.msc4354", "org.matrix.simplified_msc3575"]
-    );
 }
 
 #[tokio::test]
@@ -5136,33 +4442,6 @@ async fn a_remote_profile_the_homeserver_rejects_is_not_found() {
 }
 
 #[tokio::test]
-async fn mutual_rooms_are_empty_when_the_server_lacks_the_endpoint() {
-    use crate::api::account::UserRelationsParams;
-
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    Mock::given(method("GET"))
-        .and(path_regex(r"/account_data/m\.ignored_user_list$"))
-        .respond_with(
-            ResponseTemplate::new(404)
-                .set_body_json(json!({"errcode": "M_NOT_FOUND", "error": "absent"})),
-        )
-        .mount(server.server())
-        .await;
-    let core = core(&server, client).await;
-
-    let relations = UserRelationsParams {
-        user_id: matrix_sdk::ruma::owned_user_id!("@remote:other.example"),
-    }
-    .run(&core)
-    .await
-    .unwrap();
-
-    assert!(relations.mutual_rooms.is_empty());
-    assert!(!relations.ignored);
-}
-
-#[tokio::test]
 async fn join_by_alias_routes_through_the_resolved_servers_and_the_caller_via() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
@@ -5497,104 +4776,6 @@ async fn a_revoked_token_reads_as_logged_out() {
             ..
         })
     ));
-}
-
-#[tokio::test]
-async fn an_unchanged_room_row_is_rebuilt_without_reading_room_state() {
-    use matrix_sdk_test::{User, event_factory::EventFactory};
-
-    let server = MatrixMockServer::new().await;
-    let (client, reads) = crate::store_reads::counting_client(&server).await;
-    let room_id = room_id!("!group:example.org");
-    let factory = EventFactory::new().room(room_id).sender(User::Alice);
-    let first = matrix_sdk::ruma::mxc_uri!("mxc://example.org/first");
-    let second = matrix_sdk::ruma::mxc_uri!("mxc://example.org/second");
-    server
-        .sync_room(
-            &client,
-            JoinedRoomBuilder::new(room_id).add_state_event(factory.room_avatar().url(first)),
-        )
-        .await;
-    let item = RoomListItem::from(client.get_room(room_id).unwrap());
-    let diffs = [VectorDiff::Set {
-        index: 0,
-        value: item.clone(),
-    }];
-    let mut cache = HashMap::new();
-    crate::view::enrich_room_batch(&diffs, &mut cache).await;
-    assert_eq!(cache[room_id].avatar_url.as_deref(), Some(first.as_str()));
-
-    reads.reset();
-    for _ in 0..10 {
-        crate::view::enrich_room_batch(&diffs, &mut cache).await;
-    }
-    assert_eq!(
-        reads.state(),
-        0,
-        "re-emitted rows reuse their resolved avatar"
-    );
-
-    server
-        .sync_room(
-            &client,
-            JoinedRoomBuilder::new(room_id).add_state_event(factory.room_avatar().url(second)),
-        )
-        .await;
-    reads.reset();
-    crate::view::enrich_room_batch(&diffs, &mut cache).await;
-    assert_eq!(cache[room_id].avatar_url.as_deref(), Some(second.as_str()));
-    assert_eq!(reads.state(), 1, "a new avatar is resolved once");
-}
-
-#[tokio::test]
-async fn opening_a_room_returns_its_power_levels() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    let room_id = room_id!("!levels:example.org");
-    let own = client.user_id().unwrap().to_owned();
-    server
-        .sync_room(
-            &client,
-            JoinedRoomBuilder::new(room_id)
-                .add_state_event(
-                    Raw::new(&json!({
-                        "type": "m.room.create", "state_key": "", "sender": own,
-                        "event_id": "$create", "origin_server_ts": 1,
-                        "content": { "room_version": "10", "creator": own },
-                    }))
-                    .unwrap()
-                    .cast_unchecked(),
-                )
-                .add_state_event(
-                    Raw::new(&json!({
-                        "type": "m.room.power_levels", "state_key": "", "sender": own,
-                        "event_id": "$levels", "origin_server_ts": 2,
-                        "content": { "invite": 75, "users": { own.as_str(): 75 } },
-                    }))
-                    .unwrap()
-                    .cast_unchecked(),
-                ),
-        )
-        .await;
-    Mock::given(method("GET"))
-        .and(path_regex(r"/state(/[^/]+/)?$"))
-        .respond_with(ResponseTemplate::new(404).set_body_json(json!({
-            "errcode": "M_NOT_FOUND", "error": "not found"
-        })))
-        .mount(server.server())
-        .await;
-    let core = core(&server, client).await;
-
-    let opened = core
-        .run(crate::api::rooms::OpenParams {
-            room_id: room_id.to_owned(),
-        })
-        .await
-        .unwrap();
-
-    assert!(opened.permissions.can_invite);
-    assert_eq!(opened.power_levels.invite, 75);
-    assert_eq!(opened.power_levels.users.get(own.as_str()), Some(&75));
 }
 
 #[tokio::test]

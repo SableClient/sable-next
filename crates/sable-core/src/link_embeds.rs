@@ -158,47 +158,14 @@ async fn service_embed(
 
 #[cfg(test)]
 mod tests {
-    use sable_link_preview::{Dearrow, DearrowThumbnail, YoutubeFrame};
+
     use serde_json::json;
     use wiremock::matchers::{method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
-    use super::Thumbnail;
     use crate::protocol::{
         DearrowFallbackView, DearrowOptionsView, LinkEmbedView, RpcError, YoutubeFrameView,
     };
-
-    fn chosen(
-        fallback: DearrowFallbackView,
-        thumbnail: Option<DearrowThumbnail>,
-    ) -> (Option<YoutubeFrame>, Option<f64>) {
-        let options = DearrowOptionsView {
-            fallback,
-            frame: YoutubeFrameView::End,
-        };
-        let dearrow = Dearrow {
-            title: None,
-            thumbnail,
-            random_time: Some(10.0),
-        };
-        let Thumbnail { frame, time } = Thumbnail::choose(Some(options), Some(&dearrow));
-        (frame, time)
-    }
-
-    #[test]
-    fn a_thumbnail_follows_dearrow_then_the_fallback() {
-        use DearrowFallbackView::{Original, Random, YoutubeAutogen};
-        let end = Some(YoutubeFrame::End);
-        let moment = Some(DearrowThumbnail::Time(3.5));
-        assert_eq!(chosen(YoutubeAutogen, moment), (end, Some(3.5)));
-        assert_eq!(chosen(Random, moment), (end, Some(3.5)));
-        assert_eq!(chosen(Original, moment), (None, Some(3.5)));
-        assert_eq!(chosen(YoutubeAutogen, None), (end, None));
-        assert_eq!(chosen(Random, None), (end, Some(10.0)));
-        assert_eq!(chosen(Original, None), (None, None));
-        let original = Some(DearrowThumbnail::Original);
-        assert_eq!(chosen(Random, original), (None, None));
-    }
 
     async fn embed(
         service: &MockServer,

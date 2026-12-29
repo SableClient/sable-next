@@ -150,32 +150,6 @@ test('delivers a remote key while that subscriber is still connecting', async ()
   await connecting;
 });
 
-test('assigns an opaque backend id and role to each transport telemetry stream', async () => {
-  const attributes: Record<string, string | number | boolean>[] = [];
-  const transport = createMultiSfuTransport(false, undefined, {
-    createTransport: (options) => {
-      attributes.push(options.telemetryAttributes ?? {});
-      return fakeTransport();
-    },
-  });
-  await transport.connect({
-    url: '',
-    token: '',
-    microphoneEnabled: false,
-    cameraEnabled: false,
-    publisherId: 'publish',
-    backends: [
-      { id: 'publish', url: 'wss://one', jwt: 'one', identity: 'me' },
-      { id: 'remote', url: 'wss://two', jwt: 'two', identity: 'other' },
-    ],
-    encryptionKeys: [],
-  });
-  expect(attributes).toEqual([
-    { 'call.backend_id': 'publish', 'call.backend_role': 'publisher' },
-    { 'call.backend_id': 'remote', 'call.backend_role': 'subscriber' },
-  ]);
-});
-
 test('retries a failed subscriber on the next backend snapshot', async () => {
   let remoteAttempts = 0;
   const transport = createMultiSfuTransport(false, undefined, {

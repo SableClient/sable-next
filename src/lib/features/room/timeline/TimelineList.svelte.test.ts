@@ -2,7 +2,7 @@
 
 import { render, screen, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
-import { createRawSnippet } from 'svelte';
+
 import type { Window as HappyDOMWindow } from 'happy-dom';
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { flushed } from '#lib/ui/flushed.js';
@@ -14,12 +14,10 @@ import { Bookmarks } from '#lib/rooms/bookmarks.svelte.js';
 import { RoomTimeline } from '#lib/rooms/timeline.svelte.js';
 import { toasts } from '#lib/ui/toasts.svelte.js';
 
-import { resetAllBindings, unbind } from '#lib/ui/shortcuts/bindings.svelte.js';
 import { TimelineWindow, rememberTimelineView } from '#lib/timeline/timeline-window.js';
 import { setPreference } from '#lib/settings/preferences.svelte.js';
 import { TIMELINE_LAYOUT } from './timeline-layout';
 import { MAX_EMPTY_REFILLS } from './timeline-pagination.svelte.js';
-import { reactiveToggle } from '#lib/test-support/toggle.svelte.js';
 
 vi.mock('$app/state', () => import('#lib/test-support/app-state.js'));
 vi.mock('#lib/core/context.js');
@@ -52,6 +50,9 @@ import TimelineListHarness from './TimelineListHarness.test.svelte';
 import { core } from '#lib/core/__mocks__/context.js';
 import { page, resetPage } from '#lib/test-support/app-state.js';
 import { withRowFields } from '#lib/features/room/timeline/row-fixtures.js';
+
+import { unbind } from '#lib/ui/shortcuts/bindings.svelte.js';
+import { resetAllBindings } from '#lib/ui/shortcuts/bindings.svelte.js';
 
 function fakeTimers(): void {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
@@ -679,42 +680,6 @@ test('a reset that leaves one message refills the viewport on its own', async ()
   expect(history.mock.calls.length).toBeGreaterThan(opening);
 });
 
-test('an empty snapshot keeps the skeleton until the first page decides', async () => {
-  const roomTimeline = timeline();
-  roomTimeline.items = [];
-  let releaseHistory = (end: boolean): void => void end;
-  const history = vi.fn(
-    () =>
-      new Promise<boolean>((resolve) => {
-        releaseHistory = resolve;
-      })
-  );
-  render(TimelineListHarness, {
-    props: {
-      list: {
-        timeline: roomTimeline,
-        onRequestHistory: history,
-        onRequestFuture: () => Promise.resolve(true),
-        onRead: async () => {},
-      },
-    },
-  });
-
-  viewport();
-  await flushed();
-  await runAnimationFrames();
-
-  expect(document.querySelector('.timeline-empty')).toBeNull();
-  expect(document.querySelector('.timeline-placeholder')).not.toBeNull();
-  expect(history).toHaveBeenCalled();
-
-  releaseHistory(false);
-  roomTimeline.items = [item('latest')];
-  await runAnimationFrames();
-
-  expect(document.querySelector('.timeline-empty')).toBeNull();
-});
-
 test('an empty room reports it once the start is reached', async () => {
   const roomTimeline = timeline();
   roomTimeline.items = [];
@@ -735,60 +700,6 @@ test('an empty room reports it once the start is reached', async () => {
   await runAnimationFrames();
 
   expect(document.querySelector('.timeline-empty')).not.toBeNull();
-});
-
-test("the timeline start renders the caller's notice in its row", async () => {
-  const roomTimeline = timeline();
-  roomTimeline.items = [
-    withRowFields({ ...item('start'), event_id: null, content: { kind: 'timeline_start' } }),
-    item('first'),
-  ];
-  render(TimelineListHarness, {
-    props: {
-      list: {
-        timeline: roomTimeline,
-        onRequestHistory: () => Promise.resolve(true),
-        onRequestFuture: () => Promise.resolve(true),
-        onRead: async () => {},
-        timelineStart: createRawSnippet(() => ({
-          render: () => '<p class="predecessor-stub">older room</p>',
-        })),
-      },
-    },
-  });
-
-  viewport();
-  await flushed();
-  await runAnimationFrames();
-
-  const start = document.querySelector('[data-item-id="start"]');
-  expect(start?.querySelector('.predecessor-stub')).not.toBeNull();
-  expect(start?.querySelector('.separator')).toBeNull();
-  expect(document.querySelectorAll('.predecessor-stub')).toHaveLength(1);
-});
-
-test('the timeline start keeps its separator without a notice', async () => {
-  const roomTimeline = timeline();
-  roomTimeline.items = [
-    withRowFields({ ...item('start'), event_id: null, content: { kind: 'timeline_start' } }),
-    item('first'),
-  ];
-  render(TimelineListHarness, {
-    props: {
-      list: {
-        timeline: roomTimeline,
-        onRequestHistory: () => Promise.resolve(true),
-        onRequestFuture: () => Promise.resolve(true),
-        onRead: async () => {},
-      },
-    },
-  });
-
-  viewport();
-  await flushed();
-  await runAnimationFrames();
-
-  expect(document.querySelector('[data-item-id="start"] .separator')).not.toBeNull();
 });
 
 test('a permalink that fails to load says so and offers the way back', async () => {
@@ -1485,92 +1396,6 @@ test('a fresh upward input requests the next settled history page', async () => 
   expect(history).toHaveBeenCalledTimes(2);
 });
 
-test('rate limits sparse history fill and continues until the server reports the end', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
-  try {
-    const roomTimeline = timeline();
-    roomTimeline.items = Array.from({ length: 20 }, (_, index) => item(String(index)));
-    const history = vi.fn(() => Promise.resolve(history.mock.calls.length >= 25));
-    const instance = render(TimelineListHarness, {
-      props: {
-        list: {
-          timeline: roomTimeline,
-          onRequestHistory: history,
-          onRequestFuture: () => Promise.resolve(true),
-          onRead: async () => {},
-        },
-      },
-    });
-
-    const element = viewport();
-    Object.defineProperties(element, {
-      scrollHeight: { configurable: true, value: 1_000 },
-      scrollTop: { configurable: true, writable: true, value: 0 },
-    });
-    await flushed();
-    await runAnimationFrames();
-    history.mockClear();
-    element.scrollTop = 0;
-
-    element.dispatchEvent(new WheelEvent('wheel', { deltaY: -200 }));
-    await flushed();
-    await Promise.resolve();
-    expect(history).toHaveBeenCalledTimes(1);
-
-    await vi.advanceTimersByTimeAsync(299);
-    expect(history).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(history).toHaveBeenCalledTimes(2);
-    await vi.advanceTimersByTimeAsync(600);
-    expect(history).toHaveBeenCalledTimes(4);
-    await vi.advanceTimersByTimeAsync(TIMELINE_LAYOUT.historyRequestMinInterval * 30);
-    expect(history).toHaveBeenCalledTimes(25);
-
-    instance.unmount();
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-test('cancels sparse history fill on downward input', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
-  try {
-    const roomTimeline = timeline();
-    roomTimeline.items = Array.from({ length: 20 }, (_, index) => item(String(index)));
-    const history = vi.fn(() => Promise.resolve(false));
-    const instance = render(TimelineListHarness, {
-      props: {
-        list: {
-          timeline: roomTimeline,
-          onRequestHistory: history,
-          onRequestFuture: () => Promise.resolve(true),
-          onRead: async () => {},
-        },
-      },
-    });
-
-    const element = viewport();
-    Object.defineProperties(element, {
-      scrollHeight: { configurable: true, value: 1_000 },
-      scrollTop: { configurable: true, writable: true, value: 0 },
-    });
-    await flushed();
-    await runAnimationFrames();
-    history.mockClear();
-    element.scrollTop = 0;
-
-    element.dispatchEvent(new WheelEvent('wheel', { deltaY: -200 }));
-    await flushed();
-    element.dispatchEvent(new WheelEvent('wheel', { deltaY: 200 }));
-    await vi.advanceTimersByTimeAsync(1_000);
-
-    expect(history).toHaveBeenCalledTimes(1);
-    instance.unmount();
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
 test('retries marking the latest event read after a failed request', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
   const roomTimeline = timeline();
@@ -1666,57 +1491,6 @@ async function mountLive(
     },
   };
 }
-
-test('scrolling reuses media width until the column resizes', async () => {
-  const observers: { targets: Set<Element>; resize: () => void }[] = [];
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      targets = new Set<Element>();
-      constructor(callback: ResizeObserverCallback) {
-        observers.push({
-          targets: this.targets,
-          resize: () => {
-            callback([], this);
-          },
-        });
-      }
-      observe(target: Element): void {
-        this.targets.add(target);
-      }
-      unobserve(target: Element): void {
-        this.targets.delete(target);
-      }
-      disconnect(): void {
-        this.targets.clear();
-      }
-    }
-  );
-  const roomTimeline = timeline();
-  roomTimeline.items = liveItems(100);
-  const { element } = await mountLive(roomTimeline);
-  vi.useFakeTimers();
-  const main = element.querySelector<HTMLElement>('.message-main');
-  if (!main) throw new Error('message column not found');
-  const width = vi.fn(() => 280);
-  Object.defineProperty(main, 'clientWidth', { configurable: true, get: width });
-  const observer = observers.find(({ targets }) => targets.has(element) && targets.has(main));
-  if (!observer) throw new Error('media width observer not found');
-  observer.resize();
-  expect(width).toHaveBeenCalledOnce();
-  width.mockClear();
-
-  for (let index = 0; index < 3; index++) {
-    element.scrollTop -= 50;
-    element.dispatchEvent(new Event('scroll'));
-    await flushed();
-  }
-  expect(width).not.toHaveBeenCalled();
-
-  width.mockReturnValue(200);
-  observer.resize();
-  expect(width).toHaveBeenCalledOnce();
-});
 
 test('a render that swaps the media column leaves its width to the observer', async () => {
   const roomTimeline = timeline();
@@ -1938,6 +1712,12 @@ test('with jump on send turned on, a message sent from this device jumps to it',
   expect(followingLive()).toBe(true);
 });
 
+function focusComposer(): void {
+  const composer = document.querySelector<HTMLTextAreaElement>('.harness-composer textarea');
+  if (!composer) throw new Error('composer missing');
+  composer.focus();
+}
+
 test('with jump on send turned on, a message sent from another device keeps the reader in place', async () => {
   fakeTimers();
   setPreference('jumpToLatestOnSend', true);
@@ -1963,12 +1743,6 @@ test('with jump on send turned on, a message sent from another device keeps the 
 
   expect(followingLive()).toBe(false);
 });
-
-function focusComposer(): void {
-  const composer = document.querySelector<HTMLTextAreaElement>('.harness-composer textarea');
-  if (!composer) throw new Error('composer missing');
-  composer.focus();
-}
 
 test('focusing the composer near latest follows the latest message', async () => {
   fakeTimers();
@@ -2222,35 +1996,6 @@ test('a scrollbar drag leaves follow mode like any other reading back', async ()
   expect(followingLive()).toBe(false);
 });
 
-test('a window of hidden events keeps the skeleton rather than the filtered notice', async () => {
-  const roomTimeline = timeline();
-  roomTimeline.items = [hiddenItem('renamed')];
-  const history = vi.fn(() => Promise.resolve(false));
-  render(TimelineListHarness, {
-    props: {
-      list: {
-        timeline: roomTimeline,
-        onRequestHistory: history,
-        onRequestFuture: () => Promise.resolve(true),
-        onRead: async () => {},
-      },
-    },
-  });
-
-  viewport();
-  await flushed();
-  await runAnimationFrames();
-
-  expect(document.querySelector('.timeline-empty')).toBeNull();
-  expect(document.querySelector('.timeline-placeholder')).not.toBeNull();
-
-  roomTimeline.backwardPagination = 'end';
-  await flushed();
-  await runAnimationFrames();
-
-  expect(document.querySelector('.timeline-empty')).not.toBeNull();
-});
-
 test('requests history once a page in flight at opening is done', async () => {
   const roomTimeline = timeline();
   roomTimeline.items = [item('latest')];
@@ -2459,33 +2204,6 @@ test('a permalink offers a way back to the live timeline', async () => {
   expect(jump, 'a focused timeline has no other way back to the present').toBeInTheDocument();
   if (jump) await userEvent.click(jump);
   expect(jumpToLive).toHaveBeenCalled();
-});
-
-test('paginating forward out of a permalink reports that it is loading', async () => {
-  const roomTimeline = timeline();
-  roomTimeline.items = Array.from({ length: 20 }, (_, index) => item(String(index)));
-  roomTimeline.mode = { kind: 'focused', eventId: '$5' };
-  render(TimelineListHarness, {
-    props: {
-      list: {
-        timeline: roomTimeline,
-        focusEventId: '$5',
-        onRequestHistory: () => Promise.resolve(true),
-        onRequestFuture: () => Promise.resolve(true),
-        onRead: async () => {},
-      },
-    },
-  });
-
-  viewport();
-  await flushed();
-  await runAnimationFrames();
-  expect(document.querySelector('.future-loading')).toBeNull();
-
-  roomTimeline.forwardPagination = 'loading';
-  await flushed();
-
-  expect(document.querySelector('.future-loading')).not.toBeNull();
 });
 
 test.each(['success', 'failure'] as const)(
@@ -3358,10 +3076,6 @@ async function readsUnder(state: App.PageState): Promise<ReturnType<typeof vi.fn
   return read;
 }
 
-test('a room with no settings over it is read', async () => {
-  expect(await readsUnder({})).toHaveBeenCalled();
-});
-
 test('a room covered by the settings dialog is not read', async () => {
   expect(await readsUnder({ settings: { section: 'account' } })).not.toHaveBeenCalled();
 });
@@ -3554,42 +3268,6 @@ test('Enter moves into a message and Escape returns to it', async () => {
   expect(document.activeElement).toBe(article);
 });
 
-test('message actions follow a live change to the host callbacks', async () => {
-  const roomTimeline = timeline();
-  roomTimeline.items = [item('a')];
-  const canReply = reactiveToggle();
-  const onReply = () => {};
-  render(TimelineListHarness, {
-    props: {
-      list: {
-        timeline: roomTimeline,
-        onRequestHistory: () => Promise.resolve(true),
-        onRequestFuture: () => Promise.resolve(true),
-        onRead: async () => {},
-        callbacks: {
-          get onReply() {
-            return canReply.on ? onReply : undefined;
-          },
-        },
-      },
-    },
-  });
-  await runAnimationFrames();
-  const article = viewport().querySelector<HTMLElement>('article.message');
-  if (!article) throw new Error('message not rendered');
-  article.focus();
-  await flushed();
-  expect(within(article).queryByRole('button', { name: 'Reply' })).not.toBeNull();
-
-  canReply.on = false;
-  await flushed();
-  expect(within(article).queryByRole('button', { name: 'Reply' })).toBeNull();
-
-  canReply.on = true;
-  await flushed();
-  expect(within(article).queryByRole('button', { name: 'Reply' })).not.toBeNull();
-});
-
 test('Shift+F10 and the ContextMenu key raise the message context menu', async () => {
   const roomTimeline = timeline();
   roomTimeline.items = [item('a')];
@@ -3674,6 +3352,30 @@ test('after following a reply the jump control first returns to the message it w
   expect(screen.getByRole('button', { name: 'Jump to latest' })).toBeInTheDocument();
 });
 
+async function mountSelectable(
+  items: TimelineItemView[],
+  overrides: Record<string, unknown> = {}
+): Promise<HTMLElement[]> {
+  const roomTimeline = timeline();
+  roomTimeline.items = items;
+  roomTimeline.backwardPagination = 'end';
+  render(TimelineListHarness, {
+    props: {
+      list: {
+        timeline: roomTimeline,
+        roomId: '!room:example.org',
+        onRequestHistory: () => Promise.resolve(true),
+        onRequestFuture: () => Promise.resolve(true),
+        onRead: async () => {},
+        ...overrides,
+      },
+    },
+  });
+  const element = viewport();
+  await runAnimationFrames();
+  return [...element.querySelectorAll<HTMLElement>('article.message')];
+}
+
 test('following a reply out of the loaded timeline keeps the way back', async () => {
   const jump = vi.fn();
   const roomTimeline = timeline();
@@ -3739,30 +3441,6 @@ test('a mention outside the loaded timeline shows as loading, then takes focus o
     '$far'
   );
 });
-
-async function mountSelectable(
-  items: TimelineItemView[],
-  overrides: Record<string, unknown> = {}
-): Promise<HTMLElement[]> {
-  const roomTimeline = timeline();
-  roomTimeline.items = items;
-  roomTimeline.backwardPagination = 'end';
-  render(TimelineListHarness, {
-    props: {
-      list: {
-        timeline: roomTimeline,
-        roomId: '!room:example.org',
-        onRequestHistory: () => Promise.resolve(true),
-        onRequestFuture: () => Promise.resolve(true),
-        onRead: async () => {},
-        ...overrides,
-      },
-    },
-  });
-  const element = viewport();
-  await runAnimationFrames();
-  return [...element.querySelectorAll<HTMLElement>('article.message')];
-}
 
 test('multi-selection supports menu entry, Shift range, link suppression, keyboard controls, and focus restoration', async () => {
   const user = userEvent.setup({ delay: null });

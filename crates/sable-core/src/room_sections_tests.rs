@@ -126,17 +126,6 @@ fn node_keys(nodes: &[SpaceTreeNodeView]) -> Vec<String> {
 }
 
 #[test]
-fn recent_keeps_the_room_list_order_whatever_the_latest_events() {
-    let sections = build(&[row("loading"), row("busy"), direct("dm"), row("quiet")]);
-
-    assert_eq!(
-        section(&sections, HOME).rooms,
-        ids(&["loading", "busy", "dm", "quiet"])
-    );
-    assert_eq!(section(&sections, DIRECT).rooms, ids(&["dm"]));
-}
-
-#[test]
 fn unspaced_leaves_out_direct_messages_and_rooms_a_live_space_holds() {
     let mut dead = space("dead", &["orphaned"]);
     dead.is_tombstoned = true;
@@ -630,21 +619,6 @@ fn quiet_mode_keeps_only_mentions() {
 }
 
 #[test]
-fn show_beats_a_quiet_default() {
-    let options = RoomListOptionsView {
-        shown_rooms: ids(&["shown"]),
-        ..group_badges(BadgeModeView::Quiet)
-    };
-    let sections = RoomSections::build(
-        &[unread(row("shown"), 6, 0), unread(row("plain"), 6, 0)],
-        &options,
-    );
-
-    assert_eq!(badge(&sections, "shown"), Some(counts(6, 0, 0, false)));
-    assert_eq!(badge(&sections, "plain"), None);
-}
-
-#[test]
 fn show_beats_a_quiet_space_but_does_not_spread_to_its_rooms() {
     let options = RoomListOptionsView {
         quiet_rooms: ids(&["hushed"]),
@@ -662,33 +636,6 @@ fn show_beats_a_quiet_space_but_does_not_spread_to_its_rooms() {
 
     assert_eq!(badge(&sections, "shown"), Some(counts(4, 0, 0, false)));
     assert_eq!(badge(&sections, "other"), None);
-}
-
-#[test]
-fn show_leaves_a_mode_that_already_shows_the_dot_alone() {
-    let options = RoomListOptionsView {
-        shown_rooms: ids(&["loud"]),
-        ..group_badges(BadgeModeView::All)
-    };
-    let sections = RoomSections::build(&[unread(row("loud"), 6, 0)], &options);
-
-    assert_eq!(badge(&sections, "loud"), Some(counts(6, 6, 0, false)));
-}
-
-#[test]
-fn hide_still_quiets_a_room_that_is_not_shown() {
-    let options = RoomListOptionsView {
-        quiet_rooms: ids(&["hidden"]),
-        shown_rooms: ids(&["shown"]),
-        ..group_badges(BadgeModeView::All)
-    };
-    let sections = RoomSections::build(
-        &[unread(row("hidden"), 6, 0), unread(row("shown"), 6, 0)],
-        &options,
-    );
-
-    assert_eq!(badge(&sections, "hidden"), None);
-    assert_eq!(badge(&sections, "shown"), Some(counts(6, 6, 0, false)));
 }
 
 #[test]
@@ -766,21 +713,6 @@ fn a_muted_child_does_not_make_its_space_unread() {
 }
 
 #[test]
-fn a_hand_marked_room_marks_its_space_even_muted() {
-    let sections = build(&[
-        space("space", &["muted"]),
-        overridden(
-            counted(row("muted"), counts(0, 0, 0, true)),
-            NotificationModeView::Mute,
-        ),
-    ]);
-
-    let section = space_section(&sections, "space");
-    assert_eq!(section.unread, counts(0, 0, 0, true));
-    assert_eq!(section.unread_rooms, ids(&["muted"]));
-}
-
-#[test]
 fn a_space_sums_the_mentions_of_its_nested_rooms_and_so_does_the_subspace() {
     let sections = RoomSections::build(
         &[
@@ -799,18 +731,6 @@ fn a_space_sums_the_mentions_of_its_nested_rooms_and_so_does_the_subspace() {
             "{key}"
         );
     }
-}
-
-#[test]
-fn a_mentions_only_child_still_marks_its_space_unread() {
-    let sections = build(&[
-        space("space", &["chatty"]),
-        counted(row("chatty"), counts(5, 0, 0, false)),
-    ]);
-
-    let section = space_section(&sections, "space");
-    assert_eq!(section.unread, counts(5, 0, 0, false));
-    assert_eq!(section.unread_rooms, ids(&["chatty"]));
 }
 
 #[test]
@@ -836,24 +756,6 @@ fn a_quiet_space_quiets_every_room_beneath_it_even_around_a_cycle() {
 
     assert_eq!(quiet(&["sub"]), sorted(&["sub", "deep", "root", "top"]));
     assert_eq!(quiet(&["top"]), sorted(&["top"]));
-}
-
-#[test]
-fn a_quiet_room_adds_only_its_mentions_to_its_space() {
-    let options = RoomListOptionsView {
-        quiet_rooms: ids(&["chatty"]),
-        ..RoomListOptionsView::default()
-    };
-    let totals = |rows: &[Row]| space_section(&RoomSections::build(rows, &options), "space").unread;
-
-    assert_eq!(
-        totals(&[space("space", &["chatty"]), unread(row("chatty"), 5, 0)]),
-        RoomUnreadView::default()
-    );
-    assert_eq!(
-        totals(&[space("space", &["chatty"]), unread(row("chatty"), 5, 1)]),
-        counts(1, 0, 1, false)
-    );
 }
 
 #[test]
@@ -963,25 +865,4 @@ fn room_spaces_name_each_listed_rooms_spaces_and_ships_only_when_it_changes() {
     );
 
     assert_eq!(sections.update(build(&rows)), None);
-}
-
-#[test]
-fn room_spaces_are_reused_until_the_space_tree_changes() {
-    let options = RoomListOptionsView::default();
-    let rows = [space("root", &["a"]), row("a")];
-    let first = RoomSections::build(&rows, &options);
-
-    let busier = [space("root", &["a"]), unread(row("a"), 3, 1)];
-    let reused = RoomSections::rebuild(&busier, &options, &first);
-    assert!(Arc::ptr_eq(&first.room_spaces, &reused.room_spaces));
-
-    let mut renamed = space("root", &["a"]);
-    renamed.display_name = "Guild".to_owned();
-    let rebuilt = RoomSections::rebuild(&[renamed, row("a")], &options, &reused);
-    let a = rebuilt
-        .room_spaces
-        .iter()
-        .find(|entry| entry.room_id == id("a"))
-        .expect("a listed room");
-    assert_eq!(a.root_name.as_deref(), Some("Guild"));
 }

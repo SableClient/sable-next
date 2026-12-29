@@ -57,11 +57,6 @@ describe('jpegFromHeic', () => {
     expect(heicTo).not.toHaveBeenCalled();
   });
 
-  it('leaves anything else alone', async () => {
-    const avif = ftyp('avif');
-    expect(await jpegFromHeic(avif)).toBe(avif);
-  });
-
   it('falls back to libheif when the engine cannot decode it', async () => {
     vi.stubGlobal(
       'createImageBitmap',

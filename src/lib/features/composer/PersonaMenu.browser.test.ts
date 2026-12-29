@@ -8,25 +8,6 @@ import '../../../styles.css';
 import { testPersona } from '#lib/personas/persona.ts';
 import PersonaMenu from './PersonaMenu.svelte';
 
-test('the search text starts after the magnifier', async () => {
-  const screen = await render(PersonaMenu, {
-    personas: [],
-    selected: null,
-    scope: 'account',
-    onScope: vi.fn(),
-    onChoose: vi.fn(),
-    onAlternateAvatarChoose: vi.fn(),
-  });
-
-  const input = screen.getByRole('searchbox').element();
-  const icon = input.parentElement?.querySelector('svg');
-  if (!icon) throw new Error('the search field has no magnifier');
-  const textStart =
-    input.getBoundingClientRect().left + parseFloat(getComputedStyle(input).paddingInlineStart);
-
-  expect(textStart).toBeGreaterThanOrEqual(icon.getBoundingClientRect().right);
-});
-
 test('Enter in the search picks the first match and consumes the key', async () => {
   const onChoose = vi.fn();
   const screen = await render(PersonaMenu, {

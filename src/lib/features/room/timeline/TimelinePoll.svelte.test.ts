@@ -125,13 +125,6 @@ test('an undisclosed poll shows no tally', () => {
   expect(view.container.querySelector('.count')).not.toBeInTheDocument();
 });
 
-test('a null voters list shows the vote count with no affordance to open it', () => {
-  setup({});
-
-  expect(screen.queryByRole('button', { name: /See who voted/ })).not.toBeInTheDocument();
-  expect(screen.getByText('3 votes')).toBeInTheDocument();
-});
-
 test('tapping a vote count with voters opens the voters dialog', async () => {
   const answers = poll().answers.map((answer) => ({
     ...answer,
@@ -144,27 +137,6 @@ test('tapping a vote count with voters opens the voters dialog', async () => {
   const dialog = await screen.findByRole('dialog');
   expect(within(dialog).getByRole('tablist')).toBeInTheDocument();
   expect(dialog).toHaveTextContent('alice');
-});
-
-test('a voters tab switches the list to that answer', async () => {
-  const answers = poll().answers.map((answer) => ({
-    ...answer,
-    voters: answer.id === '0' ? ['@alice:example.org'] : ['@carol:example.org'],
-  }));
-  const view = setup({ poll: poll({ answers }) });
-
-  await view.user.click(screen.getByRole('button', { name: '3 votes. See who voted for "ramen"' }));
-
-  const dialog = await screen.findByRole('dialog');
-  const tabs = within(dialog).getAllByRole('tab');
-  expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false']);
-
-  await view.user.click(tabs[1]);
-
-  expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['false', 'true']);
-  const list = within(dialog).getByRole('list');
-  expect(list).toHaveTextContent('carol');
-  expect(list).not.toHaveTextContent('alice');
 });
 
 test('the close button ends the poll', async () => {

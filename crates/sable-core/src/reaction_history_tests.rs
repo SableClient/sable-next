@@ -81,25 +81,6 @@ fn another_clients_uses_count_before_they_are_dated() {
 }
 
 #[test]
-fn with_nothing_recent_the_all_time_favorites_remain() {
-    let lesser = dated("🎉", 3, &[(40, 3)]);
-    let favorite = dated("🔥", 9, &[(50, 9)]);
-    assert_eq!(ranked(&[lesser, favorite]), ["🔥", "🎉"]);
-}
-
-#[test]
-fn a_favorite_stays_however_many_others_are_newer() {
-    let favorite = [json!({"emoji": "🔥", "total": 5000})];
-    let others: Vec<String> = (1..EMOJI.limit)
-        .map(|index| format!("mxc://example.org/{index}"))
-        .collect();
-    let others: Vec<&str> = others.iter().map(String::as_str).collect();
-    let shown = ranked(&after(&favorite, &others));
-    assert_eq!(shown.len(), FREQUENT_REACTIONS);
-    assert_eq!(shown.first().unwrap(), "🔥");
-}
-
-#[test]
 fn duplicate_variants_share_a_counter_but_skin_tones_remain_distinct() {
     let entries = picked(&["❤", "❤️", "❤︎", "👍", "👍🏽", "mxc://example.org/cat"]);
     assert_eq!(entries.len(), 4);

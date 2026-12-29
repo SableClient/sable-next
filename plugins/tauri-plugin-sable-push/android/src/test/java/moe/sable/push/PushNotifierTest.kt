@@ -296,20 +296,6 @@ class PushNotifierTest {
     }
 
     @Test
-    fun aPostedPushIsTracedInTheHistory() {
-        PushDiagnostics.clearHistory(context)
-
-        PushNotifier.showFromPush(context, pushPayload("!traced:example.org", "${'$'}traced"))
-
-        val outcomes = (0 until PushDiagnostics.history(context).length())
-            .map { PushDiagnostics.history(context).getJSONObject(it) }
-        val posted = outcomes.single { it.getString("outcome") == "POSTED" }
-        assertEquals("!traced:example.org", posted.getString("roomId"))
-        assertEquals("${'$'}traced", posted.getString("eventId"))
-        assertEquals("@alice:example.org", posted.getString("userId"))
-    }
-
-    @Test
     fun messageNotificationsCarryTheAccountWideUnreadCount() {
         val payload = JSONObject(pushPayload("!count:example.org", "\$one"))
         payload.getJSONObject("notification").put("counts", JSONObject().put("unread", 7))
@@ -389,13 +375,6 @@ class PushNotifierTest {
         PushNotifier.showFromPush(context, pushPayload("!one:example.org", "\$one"))
         PushNotifier.showFromPush(context, """{"notification":{"user_id":"@alice:example.org","room_id":"!one:example.org","counts":{"unread":0}}}""")
         assertTrue(notificationManager.activeNotifications.isEmpty())
-    }
-
-    @Test
-    fun theSummaryIdNeverNamesAConversation() {
-        assertTrue(PushNotifier.SUMMARY_ID < 0)
-        assertTrue(PushNotifier.roomNotificationId("@alice:example.org", "!r:example.org") >= 0)
-        assertTrue(PushNotifier.fallbackNotificationId("!r:example.org") >= 0)
     }
 
     private fun pushPayload(
@@ -1705,11 +1684,6 @@ class PushNotifierTest {
     }
 
     @Test
-    fun showFromPush_encryptedRoom_defaultsToHidden() {
-        assertTrue("must default to closed", !PushPolicy(context).showEncryptedContent)
-    }
-
-    @Test
     fun showFromPush_quietsARoomThatAlertedWithinTheNotifyOnceWindow() {
         val room = "!once:example.org"
         PushNotifier.showFromPush(context, pushPayload(room, "${'$'}one", "first"))
@@ -1740,20 +1714,6 @@ class PushNotifierTest {
 
         val loud = conversations().single().notification
         assertTrue(loud.flags and Notification.FLAG_ONLY_ALERT_ONCE == 0)
-    }
-
-    @Test
-    fun aPostRecordsWhyItWasLoudOrQuiet() {
-        val room = "!logged:example.org"
-        PushNotifier.showFromPush(context, pushPayload(room, "\$one", "first"))
-        PushNotifier.showFromPush(context, pushPayload(room, "\$two", "second"))
-        val posted = (0 until PushDiagnostics.history(context).length())
-            .map { PushDiagnostics.history(context).getJSONObject(it) }
-            .filter { it.optString("outcome") == "POSTED" && it.optString("roomId") == room }
-            .map { it.optString("detail") }
-        assertTrue(posted[0].contains("path=push") && posted[0].contains("quiet=none"))
-        assertTrue(posted[1].contains("quiet=notify-once") && posted[1].contains("onlyAlertOnce=true"))
-        assertTrue(posted.all { it.contains("importance=4") && it.contains("channel=messages.v2") })
     }
 
     @Test

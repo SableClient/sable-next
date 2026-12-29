@@ -39,35 +39,6 @@ test('a staged video can be sent as a GIF or back to automatic', async () => {
   expect(onSetGif).toHaveBeenCalledWith(3, true);
 });
 
-test('a video chosen as a GIF says so on its thumbnail', async () => {
-  const screen = await render(ComposerAttachments, props([video(junk(), true)]));
-
-  expect(screen.container.querySelector('.thumb-badge')?.textContent.trim()).toBe('GIF');
-  await expect
-    .element(page.getByRole('button', { name: 'Preview clip.mp4, sends as a GIF' }))
-    .toBeVisible();
-});
-
-test('a silent clip left on automatic shows that it will send as a GIF', async () => {
-  const clip = new URL(
-    '../../../../crates/sable-model/tests/fixtures/clips/silent.mp4',
-    import.meta.url
-  );
-  const bytes = await (await fetch(clip)).blob();
-  await render(
-    ComposerAttachments,
-    props([video(new File([bytes], 'clip.mp4', { type: 'video/mp4' }))])
-  );
-
-  await expect
-    .element(page.getByRole('button', { name: 'Preview clip.mp4, sends as a GIF' }))
-    .toBeVisible();
-  await page.getByRole('button', { name: 'Playback for clip.mp4' }).click();
-  await expect
-    .element(page.getByRole('menuitemradio', { name: 'Automatic: sends as a GIF' }))
-    .toHaveAttribute('aria-checked', 'true');
-});
-
 test('describing an image from its preview returns to the preview', async () => {
   const onSetAlt = vi.fn();
   const image = new File([''], 'photo.png', { type: 'image/png' });

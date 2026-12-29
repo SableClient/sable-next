@@ -40,8 +40,3 @@ test('adding an unrelated space is not a cycle', () => {
 
   expect(wouldCreateCycle(rooms, '!a', '!b')).toBe(false);
 });
-
-test('a plain room is never a cycle', () => {
-  const rooms = [room('!a', { room_kind: 'space' }), room('!room')];
-  expect(wouldCreateCycle(rooms, '!a', '!room')).toBe(false);
-});

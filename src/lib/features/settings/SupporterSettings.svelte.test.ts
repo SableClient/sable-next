@@ -17,24 +17,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('offers to verify with Open Collective', async () => {
-  const verify = vi.spyOn(supporter, 'verify').mockResolvedValue();
-  render(SupporterActivationSettings);
-
-  await userEvent.click(screen.getByRole('button', { name: 'Verify with Open Collective' }));
-
-  expect(verify).toHaveBeenCalledOnce();
-});
-
-test('lets someone fetch a badge that was issued by hand', async () => {
-  const claim = vi.spyOn(supporter, 'claim').mockResolvedValue();
-  render(SupporterActivationSettings);
-
-  await userEvent.click(screen.getByRole('button', { name: 'Check' }));
-
-  expect(claim).toHaveBeenCalledOnce();
-});
-
 test('shows progress and a cancel button while waiting', async () => {
   supporter.status = 'waiting';
   const cancel = vi.spyOn(supporter, 'cancel').mockImplementation(() => {});

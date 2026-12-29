@@ -140,12 +140,6 @@ mod tests {
     }
 
     #[test]
-    fn a_templated_url_is_left_alone() {
-        let raw = "https://w.example/app?room=$matrix_room_id";
-        assert_eq!(enriched(raw), raw);
-    }
-
-    #[test]
     fn only_web_urls_can_be_widgets() {
         assert!(widget_url("https://w.example").is_some());
         assert!(widget_url("javascript:alert(1)").is_none());

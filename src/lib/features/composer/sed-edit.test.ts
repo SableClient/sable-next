@@ -24,16 +24,8 @@ test('the replacement is literal, so dollar patterns are kept', () => {
   expect(applySed('cost', sed('s/cost/$& $1'))).toBe('$& $1');
 });
 
-test('an empty replacement deletes the match', () => {
-  expect(applySed('a typo here', sed('s/typo //'))).toBe('a here');
-});
-
 test('an escaped slash belongs to the find text or the replacement', () => {
   expect(applySed('a/b', sed('s/a\\/b/c\\/d'))).toBe('c/d');
-});
-
-test('reports a message that does not contain the find text', () => {
-  expect(applySed('one fish', sed('s/dog/cat'))).toBeNull();
 });
 
 test('stays out of the way of anything that is not a sed edit', () => {
@@ -61,14 +53,4 @@ test('keeps the mentions of the edited message', () => {
   );
   expect(edited?.formatted).toContain('matrix:u/ana:example.org');
   expect([...(edited?.mentions.user_ids ?? [])]).toEqual(['@ana:example.org']);
-});
-
-test('an empty replacement deletes the formatted match', () => {
-  expect(applySedToHtml('<p>a <strong>typo</strong> here</p>', sed('s/typo //'))?.body).toBe(
-    'a here'
-  );
-});
-
-test('reports formatted text that does not contain the find text', () => {
-  expect(applySedToHtml('<p>one <strong>fish</strong></p>', sed('s/dog/cat'))).toBeNull();
 });

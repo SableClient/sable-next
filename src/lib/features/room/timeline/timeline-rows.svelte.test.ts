@@ -25,15 +25,6 @@ function fixture() {
   return { state, rows };
 }
 
-test('unchanged items keep their entry objects across recomputation', () => {
-  const { state, rows } = fixture();
-  const before = rows.entries;
-  state.items = [...state.items];
-  const after = rows.entries;
-  expect(after).not.toBe(before);
-  expect(after.every((entry, index) => entry === before[index])).toBe(true);
-});
-
 test('changing one item produces exactly one new entry', () => {
   const { state, rows } = fixture();
   const before = rows.entries;

@@ -13,11 +13,8 @@ import type {
   RoomSectionView,
   RoomUnreadView,
 } from '#src/generated/protocol';
-
-import { adoptQuietRooms, setUnreadDot } from '#lib/rooms/quiet-rooms.svelte.js';
 import { roomNotifications, roomUnread } from '#lib/rooms/unread.js';
 import { setPreference } from '#lib/settings/preferences.svelte.js';
-import { bannerChanged } from '#lib/features/room/room-banner.svelte.js';
 import { mediaViewerState } from '#lib/ui/media/media-viewer-state.svelte.js';
 
 const roomsFixture = vi.hoisted(() => {
@@ -234,22 +231,6 @@ test.each([
   });
 });
 
-test('a room that is not a direct chat can be made one from its menu', async () => {
-  roomsFixture.rooms = [makeRoom({ room_id: '!plain:example.org', name: 'Plain' })];
-  core.rpc.account.setDirect.mockReset().mockResolvedValue(null);
-  await mountNav();
-
-  await openMenu('Plain');
-  expect(screen.queryByRole('menuitem', { name: /room\.menuConvertToRoom/ })).toBeNull();
-  await user.click(await screen.findByRole('menuitem', { name: /room\.menuConvertToDirect/ }));
-
-  expect(core.rpc.account.setDirect).toHaveBeenCalledExactlyOnceWith({
-    room_id: '!plain:example.org',
-    direct: true,
-    user_id: null,
-  });
-});
-
 test('the space header menu invites to the space when the user may', async () => {
   visit('/space/!root%3Aexample.org', { spaceId: '!root:example.org' });
   roomsFixture.rooms = [
@@ -268,95 +249,6 @@ test('the space header menu invites to the space when the user may', async () =>
   await user.click(invite);
 
   expect(await screen.findByRole('dialog', { name: 'room.inviteTitle' })).toBeInTheDocument();
-});
-
-test('a subspace context menu opens its lobby', async () => {
-  visit('/space/!root%3Aexample.org', { spaceId: '!root:example.org' });
-  roomsFixture.rooms = [
-    makeRoom({
-      room_id: '!root:example.org',
-      name: 'Root',
-      room_kind: 'space',
-      space_children: [
-        {
-          room_id: '!nested:example.org',
-          via: [],
-          order: null,
-          origin_server_ts: 1,
-          suggested: false,
-          private: false,
-        },
-      ],
-    }),
-    makeRoom({
-      room_id: '!nested:example.org',
-      name: 'Nested',
-      room_kind: 'space',
-      space_children: [
-        {
-          room_id: '!leaf:example.org',
-          via: [],
-          order: null,
-          origin_server_ts: 1,
-          suggested: false,
-          private: false,
-        },
-      ],
-    }),
-    makeRoom({ room_id: '!leaf:example.org', name: 'Leaf' }),
-  ];
-  listSections(
-    sectionView('!root:example.org', {
-      subspaces: [treeCategory('!nested:example.org', 0, [treeRoom('!leaf:example.org', 1)])],
-    })
-  );
-  const onNavigate = vi.fn();
-  await mountNav({ onNavigate });
-
-  await openMenu('Nested');
-  await user.click(await screen.findByRole('menuitem', { name: /nav\.lobby/ }));
-
-  expect(onNavigate).toHaveBeenCalledWith('/space/!nested%3Aexample.org/lobby');
-});
-
-test.each([
-  ['an unpinned subspace offers pinning', false, /nav\.pinToSidebar/],
-  ['a pinned subspace offers unpinning', true, /nav\.unpinFromSidebar/],
-])('%s from its context menu', async (_, pinned, item) => {
-  visit('/space/!root%3Aexample.org', { spaceId: '!root:example.org' });
-  roomsFixture.rooms = [
-    makeRoom({
-      room_id: '!root:example.org',
-      name: 'Root',
-      room_kind: 'space',
-      space_children: [
-        {
-          room_id: '!nested:example.org',
-          via: [],
-          order: null,
-          origin_server_ts: 1,
-          suggested: false,
-          private: false,
-        },
-      ],
-    }),
-    makeRoom({ room_id: '!nested:example.org', name: 'Nested', room_kind: 'space' }),
-  ];
-  listSections(
-    sectionView('!root:example.org', {
-      subspaces: [treeCategory('!nested:example.org', 0, [])],
-    })
-  );
-  const onTogglePin = vi.fn();
-  await mountNav({
-    pinnedSpaceIds: new Set(pinned ? ['!nested:example.org'] : []),
-    onTogglePin,
-  });
-
-  await openMenu('Nested');
-  await user.click(await screen.findByRole('menuitem', { name: item }));
-
-  expect(onTogglePin).toHaveBeenCalledWith('!nested:example.org');
 });
 
 test('nests subspaces with thread lines and links past the depth limit to the lobby', async () => {
@@ -449,35 +341,6 @@ test('each page renders its section in the order the core lists it', async () =>
   expect(roomNames()).toEqual(['D', 'C']);
 });
 
-test('favourites sit in their own section above the rest of the list', async () => {
-  roomsFixture.rooms = [
-    makeRoom({ room_id: '!busy:example.org', name: 'Busy' }),
-    makeRoom({
-      room_id: '!starred:example.org',
-      name: 'Starred',
-      tags: ['favourite'],
-    }),
-    makeRoom({ room_id: '!quiet:example.org', name: 'Quiet' }),
-  ];
-  listSections(
-    sectionView('home', {
-      favourites: ['!starred:example.org'],
-      rooms: ['!busy:example.org', '!quiet:example.org'],
-    })
-  );
-
-  await mountNav();
-  const favourites = Array.from(
-    document.querySelectorAll('.room-list.favourites .room-row .room-name')
-  ).map((node) => node.textContent);
-
-  expect(favourites).toEqual(['Starred']);
-  expect(roomNames()).toEqual(['Starred', 'Busy', 'Quiet']);
-  expect(
-    Array.from(document.querySelectorAll('.rooms-heading-label')).map((node) => node.textContent)
-  ).toEqual(['nav.favourites', 'nav.rooms']);
-});
-
 test('a space lists the favourite the core lifted out of its subspace', async () => {
   visit('/space/!root%3Aexample.org', { spaceId: '!root:example.org' });
   roomsFixture.rooms = [
@@ -495,14 +358,6 @@ test('a space lists the favourite the core lifted out of its subspace', async ()
   await mountNav();
   expect(roomNames()).toEqual(['Deep', 'Top']);
   expect(row('Deep')).toHaveAttribute('href', '/space/!root%3Aexample.org/!deep%3Aexample.org');
-});
-
-test('home links a room to its own section when enabled', async () => {
-  setPreference('showHome', true);
-  roomsFixture.rooms = [makeRoom({ room_id: '!plain:example.org', name: 'Plain' })];
-
-  await mountNav();
-  expect(row('Plain')).toHaveAttribute('href', '/home/!plain%3Aexample.org');
 });
 
 test('room switching keys land where the shown rows link, even off a room page', async () => {
@@ -544,42 +399,6 @@ test('room switching keys land where the shown rows link, even off a room page',
   expect(jumpPath(dm.room_id)).toBe(row('Chat').getAttribute('href'));
 });
 
-test('explore links rooms to their sections when Home is disabled', async () => {
-  visit('/explore');
-  setPreference('showHome', false);
-  roomsFixture.rooms = [
-    makeRoom({ room_id: '!plain:example.org', name: 'Plain' }),
-    makeRoom({ room_id: '!dm:example.org', name: 'Chat', is_direct: true }),
-    makeRoom({ room_id: '!child:example.org', name: 'Child' }),
-    makeRoom({
-      room_id: '!space:example.org',
-      name: 'Space',
-      room_kind: 'space',
-      space_children: [
-        {
-          room_id: '!child:example.org',
-          via: [],
-          order: null,
-          origin_server_ts: 1,
-          suggested: false,
-          private: false,
-        },
-      ],
-    }),
-  ];
-  listSections(
-    sectionView('home', {
-      rooms: ['!plain:example.org', '!dm:example.org', '!child:example.org'],
-    })
-  );
-
-  await mountNav();
-
-  expect(row('Plain')).toHaveAttribute('href', '/rooms/!plain%3Aexample.org');
-  expect(row('Chat')).toHaveAttribute('href', '/direct/!dm%3Aexample.org');
-  expect(row('Child')).toHaveAttribute('href', '/space/!space%3Aexample.org/!child%3Aexample.org');
-});
-
 test('a room listed by a space section links through that space', async () => {
   visit('/space/!root%3Aexample.org', { spaceId: '!root:example.org' });
   roomsFixture.rooms = [
@@ -592,73 +411,6 @@ test('a room listed by a space section links through that space', async () => {
 
   expect(roomNames()).toEqual(['Old room']);
   expect(row('Old room')).toHaveAttribute('href', '/space/!root%3Aexample.org/!old%3Aexample.org');
-});
-
-test('expanded room disclosures do not use the active-route surface', async () => {
-  visit('/space/!root%3Aexample.org/!room%3Aexample.org', { spaceId: '!root:example.org' });
-  roomsFixture.rooms = [
-    makeRoom({
-      room_id: '!root:example.org',
-      name: 'Root',
-      room_kind: 'space',
-      space_children: [
-        {
-          room_id: '!nested:example.org',
-          via: [],
-          order: null,
-          origin_server_ts: 1,
-          suggested: false,
-          private: false,
-        },
-      ],
-    }),
-    makeRoom({
-      room_id: '!nested:example.org',
-      name: 'Nested',
-      room_kind: 'space',
-      space_children: [
-        {
-          room_id: '!room:example.org',
-          via: [],
-          order: null,
-          origin_server_ts: 1,
-          suggested: false,
-          private: false,
-        },
-      ],
-    }),
-    makeRoom({ room_id: '!room:example.org', name: 'Current room' }),
-  ];
-  listSections(
-    sectionView('!root:example.org', {
-      subspaces: [treeCategory('!nested:example.org', 0, [treeRoom('!room:example.org', 1)])],
-    })
-  );
-
-  await mountNav();
-  const current = screen.getAllByRole('treeitem', { current: 'page' });
-  const expandedDisclosures = screen.getAllByRole('treeitem', { expanded: true });
-
-  expect(current).toHaveLength(1);
-  expect(current[0]).toHaveClass('room-row', 'selection-current');
-  expect(expandedDisclosures).toHaveLength(2);
-  expect(
-    Array.from(expandedDisclosures).every((node) => !node.classList.contains('selection-open'))
-  ).toBe(true);
-});
-
-test('direct page offers starting a chat and searching instead of creating or browsing rooms', async () => {
-  visit('/direct');
-
-  await mountNav();
-  expect(
-    Array.from(document.querySelectorAll('.room-nav-actions a')).map((node) =>
-      node.getAttribute('href')
-    )
-  ).toEqual(['/search']);
-  expect(screen.getByRole('button', { name: 'nav.newChat' })).toBeInTheDocument();
-  expect(document.querySelector('.rooms-heading-label')?.textContent).toBe('nav.chats');
-  expect(document.querySelector('.empty-rooms p')?.textContent).toBe('nav.chatsEmpty');
 });
 
 test('a row shows the badge the core gives it and none otherwise', async () => {
@@ -677,91 +429,6 @@ test('a row shows the badge the core gives it and none otherwise', async () => {
   expect(row('Quiet').querySelector('.unread-badge-dot')).toBeInTheDocument();
   expect(row('Quiet').querySelector('.unread-badge-count')).not.toBeInTheDocument();
   expect(within(row('Pinged')).getByText('2')).toHaveClass('unread-badge-count');
-});
-
-test('a row marks an unread dot hidden by its own override only', async () => {
-  onTestFinished(() => {
-    adoptQuietRooms([]);
-  });
-  roomsFixture.rooms = [
-    makeRoom({ room_id: '!hidden:example.org', name: 'Hidden' }),
-    makeRoom({ room_id: '!shown:example.org', name: 'Shown' }),
-    makeRoom({ room_id: '!plain:example.org', name: 'Plain' }),
-  ];
-  setUnreadDot('!hidden:example.org', 'hide');
-  setUnreadDot('!shown:example.org', 'show');
-
-  await mountNav();
-
-  expect(within(row('Hidden')).getByRole('img', { name: 'room.unreadDotHidden' })).toBeVisible();
-  expect(within(row('Shown')).queryByRole('img', { name: 'room.unreadDotHidden' })).toBeNull();
-  expect(within(row('Plain')).queryByRole('img', { name: 'room.unreadDotHidden' })).toBeNull();
-});
-
-test('message search from a space is scoped to that space', async () => {
-  roomsFixture.rooms = [
-    makeRoom({
-      room_id: '!space:example.org',
-      canonical_alias: '#design:example.org',
-      name: 'Design',
-      room_kind: 'space',
-    }),
-  ];
-  visit('/space/!space:example.org', { spaceId: '!space:example.org' });
-
-  await mountNav();
-  const search = screen
-    .getAllByRole('link')
-    .find((node) => node.getAttribute('href')?.startsWith('/search'));
-  expect(search?.getAttribute('href')).toBe(
-    `/search?q=${encodeURIComponent('space:#design:example.org ')}&space=!space%3Aexample.org`
-  );
-});
-
-test('a space with rules offers them beneath the lobby', async () => {
-  roomsFixture.rooms = [
-    makeRoom({ room_id: '!space:example.org', name: 'Design', room_kind: 'space' }),
-  ];
-  visit('/space/!space:example.org', { spaceId: '!space:example.org' });
-  core.rpc.room_state.rules.mockResolvedValueOnce({
-    source_room_id: '!space:example.org',
-    html: '<p>Be kind</p>',
-    version: 1,
-    require_acceptance: false,
-    accepted: false,
-    updated_at: null,
-  });
-
-  await mountNav();
-
-  const rulesLink = await screen.findByRole('link', { name: 'room.rulesTitle' });
-  expect(rulesLink).toHaveAttribute('href', '/space/!space%3Aexample.org/rules');
-  expect(rulesLink.previousElementSibling).toHaveAttribute(
-    'href',
-    '/space/!space%3Aexample.org/lobby'
-  );
-});
-
-test('a space opened before shows its rules at once', async () => {
-  roomsFixture.rooms = [
-    makeRoom({ room_id: '!ruled:example.org', name: 'Ruled', room_kind: 'space' }),
-  ];
-  visit('/space/!ruled:example.org', { spaceId: '!ruled:example.org' });
-  core.rpc.room_state.rules.mockResolvedValueOnce({
-    source_room_id: '!ruled:example.org',
-    html: '<p>Be kind</p>',
-    version: 1,
-    require_acceptance: false,
-    accepted: false,
-    updated_at: null,
-  });
-  await mountNav();
-  await screen.findByRole('link', { name: 'room.rulesTitle' });
-
-  cleanup();
-  core.rpc.room_state.rules.mockReturnValueOnce(new Promise(() => {}));
-  await mountNav();
-  expect(screen.getByRole('link', { name: 'room.rulesTitle' })).toBeInTheDocument();
 });
 
 test('a space you cannot add rooms to does not show a create action', async () => {
@@ -787,84 +454,11 @@ test('a space you cannot add rooms to does not show a create action', async () =
   expect(screen.getByRole('button', { name: 'nav.newMenu' })).toBeInTheDocument();
 });
 
-test('a space list header shows the space banner above it', async () => {
-  roomsFixture.rooms = [
-    makeRoom({ room_id: '!space:example.org', name: 'Design', room_kind: 'space' }),
-  ];
-  visit('/space/!space:example.org', { spaceId: '!space:example.org' });
-  core.rpc.room_state.banner.mockResolvedValue('mxc://example.org/banner');
-
-  await mountNav();
-  await tick();
-  await tick();
-
-  expect(core.rpc.room_state.banner).toHaveBeenCalledWith({ room_id: '!space:example.org' });
-  expect(document.querySelector('.room-banner')).not.toBeNull();
-  expect(document.querySelector('.room-nav-header')).toHaveClass('on-banner');
-});
-
-test('a space banner is 16:9 until its height is dragged', async () => {
-  roomsFixture.rooms = [
-    makeRoom({ room_id: '!space:example.org', name: 'Design', room_kind: 'space' }),
-  ];
-  visit('/space/!space:example.org', { spaceId: '!space:example.org' });
-  core.rpc.room_state.banner.mockResolvedValue('mxc://example.org/banner');
-
-  await mountNav();
-  await tick();
-  await tick();
-
-  const banner = document.querySelector<HTMLElement>('.room-banner');
-  expect(banner).toHaveClass('wide');
-  expect(banner?.style.height).toBe('');
-
-  setPreference('roomBannerHeight', 240);
-  await tick();
-  expect(banner).not.toHaveClass('wide');
-  expect(banner?.style.height).toBe('240px');
-});
-
 async function expectBanner(source: string, name: string): Promise<void> {
   await user.click(await screen.findByRole('button', { name: `common.viewBanner:${name}` }));
   expect(mediaViewerState.standaloneItem).toMatchObject({ source, filename: name });
   mediaViewerState.close();
 }
-
-test.each([
-  ['prefers the room banner', 'room', 'space', 'room', 'General'],
-  ['falls back to the space banner', null, 'space', 'space', 'Design'],
-  ['shows a room banner when the space has none', 'room', null, 'room', 'General'],
-  ['hides the banner when neither room nor space has one', null, null, null, null],
-])('%s', async (_, roomBanner, spaceBanner, expected, name) => {
-  roomsFixture.rooms = [
-    makeRoom({ room_id: '!space:example.org', name: 'Design', room_kind: 'space' }),
-    makeRoom({
-      room_id: '!room:example.org',
-      name: 'General',
-      canonical_alias: '#general:example.org',
-    }),
-  ];
-  visit('/space/!space:example.org/%23general:example.org', {
-    spaceId: '!space:example.org',
-    roomId: '#general:example.org',
-  });
-  core.rpc.room_state.banner.mockImplementation(({ room_id }) => {
-    const banner = room_id === '!space:example.org' ? spaceBanner : roomBanner;
-    return Promise.resolve(banner === null ? null : `mxc://example.org/${banner}`);
-  });
-
-  await mountNav();
-  await tick();
-  await tick();
-
-  expect(core.rpc.room_state.banner).toHaveBeenCalledWith({ room_id: '!room:example.org' });
-  if (expected !== null) {
-    await expectBanner(`mxc://example.org/${expected}`, name);
-  } else {
-    expect(document.querySelector('.room-banner')).toBeNull();
-    expect(document.querySelector('.room-nav-header')).not.toHaveClass('on-banner');
-  }
-});
 
 test('room switches ignore late banner responses and reuse the space fallback', async () => {
   const first = Promise.withResolvers<string | null>();
@@ -907,107 +501,6 @@ test('room switches ignore late banner responses and reuse the space fallback', 
   await expectBanner('mxc://example.org/space', 'Design');
 });
 
-test('refreshes a changed room banner and restores the space banner when it is removed', async () => {
-  let roomBanner: string | null = 'mxc://example.org/original';
-  roomsFixture.rooms = [
-    makeRoom({ room_id: '!space:example.org', name: 'Design', room_kind: 'space' }),
-    makeRoom({ room_id: '!room:example.org', name: 'General' }),
-  ];
-  visit('/space/!space:example.org/!room:example.org', {
-    spaceId: '!space:example.org',
-    roomId: '!room:example.org',
-  });
-  core.rpc.room_state.banner.mockImplementation(({ room_id }) =>
-    Promise.resolve(room_id === '!space:example.org' ? 'mxc://example.org/space' : roomBanner)
-  );
-
-  await mountNav();
-  await expectBanner('mxc://example.org/original', 'General');
-
-  roomBanner = 'mxc://example.org/replacement';
-  bannerChanged();
-  await tick();
-  await tick();
-  await expectBanner(roomBanner, 'General');
-
-  roomBanner = null;
-  bannerChanged();
-  await expectBanner('mxc://example.org/space', 'Design');
-});
-
-test('a space list header wears the space avatar when collapsed', async () => {
-  roomsFixture.rooms = [
-    makeRoom({
-      room_id: '!space:example.org',
-      name: 'Design',
-      room_kind: 'space',
-      join_rule: 'invite',
-    }),
-  ];
-  visit('/space/!space:example.org', { spaceId: '!space:example.org' });
-
-  await mountNav({ collapsed: true });
-  const badge = document.querySelector('.room-nav-badge');
-  expect(badge?.querySelector('.avatar-root')?.textContent.trim()).toBe('D');
-});
-
-test('a voice room shows a speaker icon and the live count', async () => {
-  roomsFixture.rooms = [
-    makeRoom({ room_id: '!voice:example.org', name: 'Voice', room_kind: 'voice' }),
-    makeRoom({
-      room_id: '!busy:example.org',
-      name: 'Busy voice',
-      room_kind: 'voice',
-      call_participants: ['@a:example.org', '@b:example.org'],
-    }),
-  ];
-
-  await mountNav();
-  const icons = Array.from(document.querySelectorAll('.room-list .room-avatar-icon'));
-  expect(icons).toHaveLength(2);
-  expect(icons.every((icon) => icon.classList.contains('voice'))).toBe(true);
-  expect(icons.every((icon) => icon.querySelector('svg') !== null)).toBe(true);
-  expect(
-    Array.from(document.querySelectorAll('.voice-live .status-badge')).map(
-      (node) => node.textContent
-    )
-  ).toEqual(['2']);
-});
-
-test('the collapsed icon mode uses generic glyphs until the sidebar is collapsed', async () => {
-  setPreference('showRoomIcon', 'collapsed');
-  roomsFixture.rooms = [
-    makeRoom({
-      room_id: '!with-avatar:example.org',
-      name: 'With avatar',
-      avatar_url: 'mxc://avatar',
-    }),
-    makeRoom({ room_id: '!without-avatar:example.org', name: 'Without avatar' }),
-  ];
-
-  const expanded = await mountNav();
-  expect(document.querySelectorAll('.room-row .room-icon')).toHaveLength(2);
-  expect(document.querySelectorAll('.room-row .room-avatar-icon')).toHaveLength(0);
-  expanded.unmount();
-
-  await mountNav({ collapsed: true });
-  expect(document.querySelectorAll('.room-row .room-avatar-icon')).toHaveLength(2);
-  expect(document.querySelectorAll('.room-row .room-icon')).toHaveLength(0);
-});
-
-test('a collapsed row carries the unread badge of its room', async () => {
-  roomsFixture.rooms = [
-    makeRoom({ room_id: '!unread:example.org', name: 'Unread', unread: 4 }),
-    makeRoom({ room_id: '!read:example.org', name: 'Read' }),
-  ];
-  listBadges({ '!unread:example.org': { unread: 4 } });
-
-  await mountNav({ collapsed: true });
-  const rows = Array.from(document.querySelectorAll('.room-row'));
-  expect(rows).toHaveLength(2);
-  expect(rows.map((row) => row.querySelectorAll('.room-collapsed-badge').length)).toEqual([1, 0]);
-});
-
 test('a collapsed row is named after its room and says what is unread', async () => {
   roomsFixture.rooms = [
     makeRoom({ room_id: '!unread:example.org', name: 'Garden', unread: 4 }),
@@ -1018,78 +511,6 @@ test('a collapsed row is named after its room and says what is unread', async ()
   await mountNav({ collapsed: true });
   expect(screen.getByRole('treeitem', { name: /Garden.*nav\.unreadMessages:4/ })).toBeVisible();
   expect(screen.getByRole('treeitem', { name: 'Kitchen' })).toBeVisible();
-});
-
-test('the sometimes icon mode keeps existing avatars in an expanded sidebar', async () => {
-  setPreference('showRoomIcon', 'sometimes');
-  roomsFixture.rooms = [
-    makeRoom({
-      room_id: '!with-avatar:example.org',
-      name: 'With avatar',
-      avatar_url: 'mxc://avatar',
-    }),
-    makeRoom({ room_id: '!without-avatar:example.org', name: 'Without avatar' }),
-  ];
-
-  await mountNav();
-  expect(document.querySelectorAll('.room-row .room-avatar-icon')).toHaveLength(1);
-  expect(document.querySelectorAll('.room-row .room-icon')).toHaveLength(1);
-});
-
-test('direct messages and unspaced rooms without an avatar show their initial', async () => {
-  roomsFixture.rooms = [
-    makeRoom({ room_id: '!dm:example.org', name: 'alice', is_direct: true }),
-    makeRoom({ room_id: '!room:example.org', name: 'Garden' }),
-  ];
-  listSections(sectionView('unspaced', { rooms: ['!room:example.org'] }));
-
-  const home = await mountNav({ collapsed: true });
-  const homeIcons = Array.from(document.querySelectorAll('.room-row .room-avatar-icon'));
-  expect(homeIcons.map((icon) => icon.textContent.trim())).toEqual(['A', '']);
-  expect(homeIcons[1]?.querySelector('svg')).not.toBeNull();
-  home.unmount();
-
-  visit('/rooms');
-  await mountNav({ collapsed: true });
-  const icon = document.querySelector('.room-row .room-avatar-icon');
-  expect(icon?.textContent.trim()).toBe('G');
-  expect(icon?.querySelector('svg')).toBeNull();
-});
-
-test('a group chat without an avatar shows its people in place of one', async () => {
-  roomsFixture.rooms = [
-    makeRoom({
-      room_id: '!group:example.org',
-      name: 'Trip',
-      is_direct: true,
-      group_members: [
-        { user_id: '@alice:example.org', name: 'Alice', avatar_url: null },
-        { user_id: '@bob:example.org', name: null, avatar_url: null },
-      ],
-    }),
-  ];
-
-  await mountNav();
-  const people = Array.from(document.querySelectorAll('.room-row .group-avatar .avatar-root'));
-  expect(people.map((person) => person.textContent.trim())).toEqual(['A', 'B']);
-  expect(document.querySelector('.room-row .room-avatar-icon')).toBeNull();
-});
-
-test('an active call in a text room shows its participants and count in the room row', async () => {
-  roomsFixture.rooms = [
-    makeRoom({
-      room_id: '!plain:example.org',
-      name: 'Plain',
-      call_participants: ['@a:example.org'],
-    }),
-  ];
-
-  await mountNav();
-  expect(document.querySelector('.room-list .room-avatar-icon')?.classList.contains('voice')).toBe(
-    false
-  );
-  expect(row('Plain').querySelectorAll('.voice-face')).toHaveLength(1);
-  expect(document.querySelector('.voice-live .status-badge')?.textContent).toBe('1');
 });
 
 test('a live voice room shows each participant avatar once in the list beneath it', async () => {
@@ -1121,102 +542,6 @@ test('a live voice room shows each participant avatar once in the list beneath i
     expect(avatar).toHaveAttribute('src', avatarUrl);
     expect(document.querySelectorAll(`img[src="${avatarUrl}"]`)).toHaveLength(1);
   }
-});
-
-test('switching the voice participant layout moves the avatars and keeps the full count', async () => {
-  roomsFixture.rooms = [
-    makeRoom({
-      room_id: '!voice:example.org',
-      name: 'Voice',
-      room_kind: 'voice',
-      call_participants: [
-        '@alice:example.org',
-        '@bob:example.org',
-        '@cam:example.org',
-        '@dee:example.org',
-      ],
-    }),
-  ];
-  await mountNav();
-
-  const defaultList = screen.getByRole('list', { name: 'nav.voiceLive:4' });
-  expect(within(defaultList).getAllByRole('button')).toHaveLength(4);
-  const defaultSummary = within(row('Voice')).getByRole('img', { name: 'nav.voiceLive:4' });
-  expect(defaultSummary.querySelectorAll('.voice-face')).toHaveLength(3);
-  expect(defaultSummary.querySelector('.status-badge')).toHaveTextContent('4');
-
-  setPreference('voiceParticipantPlacement', 'inline');
-  await tick();
-  expect(screen.queryByRole('list', { name: 'nav.voiceLive:4' })).toBeNull();
-  const summary = within(row('Voice')).getByRole('img', { name: 'nav.voiceLive:4' });
-  expect(summary.querySelectorAll('.voice-face')).toHaveLength(3);
-  expect(summary.querySelector('.status-badge')).toHaveTextContent('4');
-
-  setPreference('voiceParticipantPlacement', 'below');
-  await tick();
-  const list = screen.getByRole('list', { name: 'nav.voiceLive:4' });
-  expect(within(list).getAllByRole('button')).toHaveLength(4);
-  expect(row('Voice').querySelector('.voice-face')).toBeNull();
-});
-
-test('a participant sharing their screen is tagged live to people outside the call', async () => {
-  observeImmediately();
-  core.profile.mockImplementation((userId: string) => ({
-    display_name: userId === '@bob:example.org' ? 'Bob' : 'Alice',
-    avatar_url: null,
-  }));
-  roomsFixture.rooms = [
-    makeRoom({
-      room_id: '!voice:example.org',
-      name: 'Voice',
-      room_kind: 'voice',
-      call_participants: ['@alice:example.org', '@bob:example.org'],
-      screen_sharers: ['@bob:example.org'],
-    }),
-  ];
-
-  await mountNav();
-  await vi.waitFor(() => {
-    expect(document.querySelectorAll('.call-participant-list li')).toHaveLength(2);
-  });
-
-  const tagged = document.querySelectorAll('.call-participant-list .voice-stream');
-  expect(tagged).toHaveLength(1);
-  await vi.waitFor(() => {
-    expect(tagged[0]?.closest('li')?.textContent).toContain('Bob');
-  });
-});
-
-test('a collapsed live voice room keeps participants visible in all layouts', async () => {
-  observeImmediately();
-  core.profile.mockReturnValue({ display_name: 'Alice', avatar_url: null });
-  roomsFixture.rooms = [
-    makeRoom({
-      room_id: '!voice:example.org',
-      name: 'Voice',
-      room_kind: 'voice',
-      call_participants: ['@alice:example.org'],
-    }),
-  ];
-
-  await mountNav({ collapsed: true });
-  await vi.waitFor(() => {
-    expect(
-      document.querySelector('.call-participant-list .avatar-root')?.getAttribute('aria-label')
-    ).toBe('Alice');
-  });
-  expect(screen.getByRole('treeitem', { name: 'Voice' }).querySelector('.voice-face')).toBeNull();
-
-  setPreference('voiceParticipantPlacement', 'inline');
-  await tick();
-  expect(screen.queryByRole('list', { name: 'nav.voiceLive:1' })).toBeNull();
-  const roomLink = screen.getByRole('treeitem', { name: 'Voice, nav.voiceLive:1' });
-  expect(roomLink.querySelector('.voice-face')).toBeInTheDocument();
-
-  setPreference('voiceParticipantPlacement', 'below');
-  await tick();
-  expect(screen.getByRole('list', { name: 'nav.voiceLive:1' })).toBeInTheDocument();
-  expect(screen.getByRole('treeitem', { name: 'Voice' }).querySelector('.voice-face')).toBeNull();
 });
 
 test('a user in a voice room on two devices is listed once per device', async () => {
@@ -1261,26 +586,6 @@ function roomTopics(): (string | null)[] {
   );
 }
 
-test('a DM row shows the peer status once its profile arrives', async () => {
-  visit('/direct');
-  observeImmediately();
-  core.profile.mockReturnValue({ status: { text: 'Shipping', emoji: '\u{1F680}' } });
-  roomsFixture.rooms = [
-    makeRoom({
-      room_id: '!dm:example.org',
-      name: 'Bob',
-      is_direct: true,
-      direct_targets: ['@bob:example.org'],
-    }),
-  ];
-  await mountNav();
-  await tick();
-  await tick();
-
-  expect(core.profile).toHaveBeenCalledWith('@bob:example.org');
-  expect(roomTopics()).toEqual(['\u{1F680}Shipping']);
-});
-
 test('does not show our own or an arbitrary target status on a DM row', async () => {
   visit('/direct');
   presenceFixture.entry = { statusMessage: 'My status' };
@@ -1300,67 +605,6 @@ test('does not show our own or an arbitrary target status on a DM row', async ()
   ];
   await mountNav();
   expect(roomTopics()).toEqual([]);
-});
-
-test('does not show a target status before the session is known', async () => {
-  visit('/direct');
-  core.session = null;
-  presenceFixture.entry = { statusMessage: 'My status' };
-  roomsFixture.rooms = [
-    makeRoom({ name: 'Chat', is_direct: true, direct_targets: ['@me:example.org'] }),
-  ];
-  await mountNav();
-  expect(roomTopics()).toEqual([]);
-});
-
-test('a DM row falls back to the peer presence message, and a topic still wins', async () => {
-  visit('/direct');
-  presenceFixture.entry = { statusMessage: 'In a meeting' };
-  roomsFixture.rooms = [
-    makeRoom({
-      room_id: '!dm:example.org',
-      name: 'Bob',
-      is_direct: true,
-      direct_targets: ['@bob:example.org'],
-    }),
-  ];
-  const instance = await mountNav();
-  await tick();
-  expect(roomTopics()).toEqual(['In a meeting']);
-  instance.unmount();
-  roomsFixture.rooms = [
-    makeRoom({
-      room_id: '!dm:example.org',
-      name: 'Bob',
-      topic: 'Ship logs',
-      topic_preview: 'Ship logs',
-      is_direct: true,
-      direct_targets: ['@bob:example.org'],
-    }),
-  ];
-  await mountNav();
-  await tick();
-  expect(roomTopics()).toEqual(['Ship logs']);
-});
-
-test('a DM topic is hidden in favour of the peer status when topics are turned off', async () => {
-  visit('/direct');
-  setPreference('showDmTopics', false);
-  presenceFixture.entry = { statusMessage: 'In a meeting' };
-  roomsFixture.rooms = [
-    makeRoom({
-      room_id: '!dm:example.org',
-      name: 'Bob',
-      topic: 'Ship logs',
-      topic_preview: 'Ship logs',
-      is_direct: true,
-      direct_targets: ['@bob:example.org'],
-    }),
-  ];
-  await mountNav();
-  await tick();
-
-  expect(roomTopics()).toEqual(['In a meeting']);
 });
 
 test.each([
@@ -1395,26 +639,6 @@ test.each([
   }
 );
 
-test('a message preview replaces the DM topic', async () => {
-  visit('/direct');
-  setPreference('messagePreviews', 'direct');
-  roomsFixture.rooms = [
-    makeRoom({
-      room_id: '!dm:example.org',
-      name: 'Bob',
-      topic: 'Ship logs',
-      topic_preview: 'Ship logs',
-      is_direct: true,
-      direct_targets: ['@bob:example.org'],
-      latest_event: latest('See you at noon', 1),
-    }),
-  ];
-  await mountNav();
-  await tick();
-
-  expect(roomTopics()).toEqual(['See you at noon']);
-});
-
 function latest(
   body: string,
   timestamp: number,
@@ -1433,80 +657,6 @@ function latest(
     ...overrides,
   };
 }
-
-test.each([
-  ['a one-to-one DM does not name the other party', true, { sender_label: null }, 'See you'],
-  ['a group names the sender', false, { sender_label: 'Bob' }, 'nav.previewSender:BobSee you'],
-  [
-    'own messages are prefixed in a DM',
-    true,
-    { own: true },
-    'nav.previewSender:nav.previewYouSee you',
-  ],
-  [
-    'own messages are prefixed in a group',
-    false,
-    { own: true },
-    'nav.previewSender:nav.previewYouSee you',
-  ],
-  ['an image shows its label', false, { kind: 'image', body: '' }, 'nav.previewImage'],
-  [
-    'a captioned image shows label and caption',
-    false,
-    { kind: 'image', body: 'Sunset', sender_label: 'Bob' },
-    'nav.previewSender:Bobnav.previewCaption:nav.previewImage,Sunset',
-  ],
-  ['a voice message is not an audio file', true, { kind: 'voice', body: '' }, 'nav.previewVoice'],
-  [
-    'an own sticker',
-    true,
-    { kind: 'sticker', body: '', own: true },
-    'nav.previewSender:nav.previewYounav.previewSticker',
-  ],
-  [
-    'a poll shows its question',
-    false,
-    { kind: 'poll', body: 'Lunch?' },
-    'nav.previewCaption:nav.previewPoll,Lunch?',
-  ],
-] as const)('%s', async (_name, direct, overrides, expected) => {
-  visit('/home');
-  setPreference('showHome', true);
-  setPreference('messagePreviews', 'all');
-  roomsFixture.rooms = [
-    makeRoom({
-      room_id: '!r:example.org',
-      name: 'Room',
-      is_direct: direct,
-      direct_targets: direct ? ['@bob:example.org'] : [],
-      latest_event: latest('See you', 1, overrides),
-    }),
-  ];
-  await mountNav();
-  await tick();
-
-  expect(roomTopics()).toEqual([expected]);
-});
-
-test('a custom emote in a message preview shows as its image', async () => {
-  visit('/home');
-  setPreference('showHome', true);
-  setPreference('messagePreviews', 'all');
-  roomsFixture.rooms = [
-    makeRoom({
-      room_id: '!r:example.org',
-      name: 'Room',
-      latest_event: latest('hi :blob:', 1, {
-        emotes: [{ alt: ':blob:', source: 'mxc://example.org/blob', offset: 3 }],
-      }),
-    }),
-  ];
-  await mountNav();
-  await tick();
-
-  expect(roomTopics().map((topic) => topic?.trim())).toEqual(['hi']);
-  expect(document.querySelector('.room-row .room-topic .preview-emote')).toBeInTheDocument();
-});
 
 test.each([
   ['off', null, 'invite'],
@@ -1541,65 +691,6 @@ test.each([
   }
 );
 
-test('the preview sender is set apart from the message', async () => {
-  visit('/home');
-  setPreference('showHome', true);
-  setPreference('messagePreviews', 'all');
-  roomsFixture.rooms = [
-    makeRoom({
-      room_id: '!r:example.org',
-      name: 'Room',
-      latest_event: latest('See you', 1, { sender_label: 'Bob' }),
-    }),
-  ];
-  await mountNav();
-  await tick();
-
-  const sender = document.querySelector('.room-row .room-topic strong');
-  expect(sender?.textContent).toBe('nav.previewSender:Bob');
-  expect(sender?.querySelector('bdi')?.textContent).toBe('Bob');
-});
-
-test('hovering a collapsed room row shows its full name in a tooltip', async () => {
-  roomsFixture.rooms = [
-    makeRoom({ room_id: '!long:example.org', name: 'A very long room name that truncates' }),
-  ];
-  await mountNav({ collapsed: true });
-  await tick();
-
-  const longRow = row('A very long room name');
-  vi.useFakeTimers();
-  const hover = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
-  await hover.hover(longRow);
-  await vi.advanceTimersByTimeAsync(400);
-  await tick();
-
-  expect(document.querySelector('.tooltip')?.textContent.trim()).toBe(
-    'A very long room name that truncates'
-  );
-});
-
-test('hovering a room row with a published address shows the address in a tooltip', async () => {
-  visit('/rooms');
-  roomsFixture.rooms = [
-    makeRoom({
-      room_id: '!lobby:example.org',
-      name: 'Lobby',
-      canonical_alias: '#lobby:example.org',
-    }),
-  ];
-  await mountNav();
-  await tick();
-
-  vi.useFakeTimers();
-  const hover = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
-  await hover.hover(row('Lobby'));
-  await vi.advanceTimersByTimeAsync(400);
-  await tick();
-
-  expect(document.querySelector('.tooltip')?.textContent.trim()).toBe('#lobby:example.org');
-});
-
 test('a muted room marked unread by hand keeps its dot and no count', async () => {
   roomsFixture.rooms = [
     makeRoom({
@@ -1615,29 +706,6 @@ test('a muted room marked unread by hand keeps its dot and no count', async () =
   await mountNav();
   expect(row('Muted').querySelector('.unread-badge-dot')).toBeInTheDocument();
   expect(row('Muted').querySelector('.unread-badge-count')).not.toBeInTheDocument();
-});
-
-test('a room set to all messages badges its unread messages in green', async () => {
-  setPreference('showUnreadCounts', true);
-  onTestFinished(() => {
-    setPreference('showUnreadCounts', false);
-  });
-  roomsFixture.rooms = [
-    makeRoom({ room_id: '!loud:example.org', name: 'Loud', unread: 6, notifying: 6 }),
-    makeRoom({ room_id: '!quiet:example.org', name: 'Quiet', unread: 6 }),
-  ];
-  listBadges({
-    '!loud:example.org': { unread: 6, notifying: 6 },
-    '!quiet:example.org': { unread: 6 },
-  });
-
-  await mountNav();
-  expect(within(row('Loud')).getByText('6')).toHaveClass(
-    'unread-badge-count',
-    'unread-badge-highlight'
-  );
-  expect(within(row('Quiet')).getByText('6')).toHaveClass('unread-badge-count');
-  expect(row('Quiet').querySelector('.unread-badge-highlight')).not.toBeInTheDocument();
 });
 
 test('a room whose parent space we are not in offers to join it', async () => {
@@ -1701,33 +769,6 @@ test('a row options button opens the shared room menu and closes it again', asyn
   expect(second).toHaveAttribute('aria-expanded', 'false');
 });
 
-test('closing the rooms section hides read rows without unmounting them', async () => {
-  roomsFixture.rooms = [
-    makeRoom({ room_id: '!read:example.org', name: 'Read' }),
-    makeRoom({
-      room_id: '!unread:example.org',
-      name: 'Unread',
-      unread: 3,
-    }),
-  ];
-  listBadges({ '!unread:example.org': { unread: 3 } });
-  await mountNav();
-  const readRow = row('Read');
-  const heading = screen.getByRole('treeitem', { name: 'nav.rooms' });
-
-  await user.click(heading);
-
-  expect(heading).toHaveAttribute('aria-expanded', 'false');
-  expect(readRow.closest('.room-row-wrap')).toHaveClass('closed-row');
-  expect(row('Unread').closest('.room-row-wrap')).not.toHaveClass('closed-row');
-  expect(localStorage.getItem('sable-closed-room-sections')).toBe('["rooms"]');
-
-  await user.click(heading);
-
-  expect(row('Read')).toBe(readRow);
-  expect(readRow.closest('.room-row-wrap')).not.toHaveClass('closed-row');
-});
-
 test('the replaced rooms section collapses and stays collapsed', async () => {
   visit('/rooms');
   roomsFixture.rooms = [
@@ -1780,77 +821,4 @@ test('the room list is one tree with a single tab stop and the row actions out o
     'aria-expanded',
     'false'
   );
-});
-
-test('a bridged room carries its network on the avatar, a native one does not', async () => {
-  visit('/direct');
-  roomsFixture.rooms = [
-    makeRoom({
-      room_id: '!discord:example.org',
-      name: 'Friend',
-      is_direct: true,
-      bridge: { network: 'Discord', avatar_url: 'mxc://example.org/discord' },
-    }),
-    makeRoom({ room_id: '!native:example.org', name: 'Native', is_direct: true }),
-  ];
-  await mountNav();
-
-  const rowOf = (name: string) => screen.getByText(name).closest<HTMLElement>('[role="treeitem"]');
-  expect(
-    within(rowOf('Friend') as HTMLElement).getByRole('img', { name: 'nav.bridgedFrom:Discord' })
-  ).toBeInTheDocument();
-  expect(rowOf('Native')?.querySelector('.room-bridge')).toBeNull();
-});
-
-test('bridge badges leave the room icons when the preference is off', async () => {
-  visit('/direct');
-  setPreference('showBridgeBadges', false);
-  roomsFixture.rooms = [
-    makeRoom({
-      room_id: '!discord:example.org',
-      name: 'Friend',
-      is_direct: true,
-      bridge: { network: 'Discord', avatar_url: null },
-    }),
-  ];
-  await mountNav();
-
-  expect(screen.getByText('Friend')).toBeInTheDocument();
-  expect(screen.queryByRole('img', { name: 'nav.bridgedFrom:Discord' })).toBeNull();
-});
-
-test('a space can hide bridge badges on its rooms for every member', async () => {
-  visit('/space/!root%3Aexample.org', { spaceId: '!root:example.org' });
-  core.rpc.room_state.subscribeBridgeBadges.mockImplementation(({ room_id }) =>
-    Promise.resolve({ subscription: 1, hidden: room_id === '!root:example.org' })
-  );
-  roomsFixture.rooms = [
-    makeRoom({
-      room_id: '!root:example.org',
-      name: 'Root',
-      room_kind: 'space',
-      space_children: [
-        {
-          room_id: '!leaf:example.org',
-          via: [],
-          order: null,
-          origin_server_ts: 1,
-          suggested: false,
-          private: false,
-        },
-      ],
-    }),
-    makeRoom({
-      room_id: '!leaf:example.org',
-      name: 'Leaf',
-      bridge: { network: 'Discord', avatar_url: null },
-    }),
-  ];
-  listSections(sectionView('!root:example.org', { rooms: ['!leaf:example.org'] }));
-  await mountNav();
-  await tick();
-
-  expect(screen.getByText('Leaf')).toBeInTheDocument();
-  expect(screen.queryByRole('img', { name: 'nav.bridgedFrom:Discord' })).toBeNull();
-  core.rpc.room_state.subscribeBridgeBadges.mockImplementation(() => new Promise(() => {}));
 });

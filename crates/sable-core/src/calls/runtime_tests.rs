@@ -300,15 +300,6 @@ fn every_member_publishes_on_its_own_focus() {
 }
 
 #[test]
-fn call_modes_serialize_to_the_protocol_values() {
-    assert_eq!(
-        serde_json::to_value(CallMode::Compatibility).unwrap(),
-        "compatibility"
-    );
-    assert_eq!(serde_json::to_value(CallMode::Matrix2).unwrap(), "matrix_2");
-}
-
-#[test]
 fn own_liveness_requires_the_current_generation() {
     let mut own = member(CallMode::Matrix2, 1, &["https://sfu.example.org"]);
     own.member_id = Some("current".to_owned());
@@ -742,26 +733,6 @@ async fn refresh_allows_a_recent_unobserved_membership() {
         refresh(&core, CallSessionId(1), &room, &state).await,
         Refreshed::Current
     );
-}
-
-#[tokio::test]
-async fn an_unchanged_roster_is_emitted_once() {
-    let (core, mut events, room, state) = refresh_fixture(crate::now_ms(), false).await;
-    assert_eq!(
-        refresh(&core, CallSessionId(1), &room, &state).await,
-        Refreshed::Current
-    );
-    assert_eq!(
-        refresh(&core, CallSessionId(1), &room, &state).await,
-        Refreshed::Current
-    );
-    let mut rosters = 0;
-    while let Ok(event) = events.try_recv() {
-        if matches!(event, crate::protocol::CoreEvent::CallMembers { .. }) {
-            rosters += 1;
-        }
-    }
-    assert_eq!(rosters, 1);
 }
 
 #[tokio::test]

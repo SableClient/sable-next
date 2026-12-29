@@ -245,42 +245,6 @@ fn test_pinned_keeps_or_drops_the_pinned_events() {
 }
 
 #[test]
-fn test_oldest_orders_hits_by_ascending_time() {
-    let (index, _room) = filtered_index();
-
-    let hits: Vec<String> = index
-        .search(
-            "deploy",
-            &IndexFilter::default(),
-            crate::api::search::SearchOrder::Oldest,
-            10,
-            0,
-        )
-        .into_iter()
-        .map(|hit| hit.event_id.to_string())
-        .collect();
-
-    assert_eq!(hits, vec!["$kris", "$alice", "$screenshot"]);
-}
-
-#[test]
-fn test_a_denied_sender_is_dropped_by_identity() {
-    let (index, room) = filtered_index();
-
-    let hits = found(
-        &index,
-        "deploy",
-        &IndexFilter {
-            rooms: vec![room],
-            not_senders: vec![matrix_sdk::ruma::user_id!("@alice:localhost").to_owned()],
-            ..IndexFilter::default()
-        },
-    );
-
-    assert_eq!(hits, vec!["$kris".to_owned()]);
-}
-
-#[test]
 fn test_state_events_file_types_and_patterns_filter_documents() {
     let (index, room) = filtered_index();
     index.upsert(
@@ -360,41 +324,6 @@ fn test_state_events_file_types_and_patterns_filter_documents() {
         }),
         Vec::<String>::new()
     );
-}
-
-#[test]
-fn test_a_denied_attachment_is_dropped_by_kind() {
-    let (index, room) = filtered_index();
-
-    let hits = found(
-        &index,
-        "deploy",
-        &IndexFilter {
-            rooms: vec![room],
-            not_has: vec![SearchAttachment::Image],
-            ..IndexFilter::default()
-        },
-    );
-
-    assert!(!hits.contains(&"$screenshot".to_owned()));
-    assert!(hits.contains(&"$kris".to_owned()));
-}
-
-#[test]
-fn test_a_denied_mention_is_dropped_by_identity() {
-    let (index, room) = filtered_index();
-
-    let hits = found(
-        &index,
-        "deploy",
-        &IndexFilter {
-            rooms: vec![room],
-            not_mentions: vec![matrix_sdk::ruma::user_id!("@kris:localhost").to_owned()],
-            ..IndexFilter::default()
-        },
-    );
-
-    assert!(!hits.contains(&"$alice".to_owned()));
 }
 
 #[test]

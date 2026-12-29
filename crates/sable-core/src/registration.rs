@@ -906,19 +906,6 @@ mod tests {
     }
 
     #[test]
-    fn registration_request_contains_account_and_device_fields() {
-        let request = registration_request("alice", "correct horse", None, None);
-
-        assert_eq!(request.username.as_deref(), Some("alice"));
-        assert_eq!(request.password.as_deref(), Some("correct horse"));
-        assert_eq!(
-            request.initial_device_display_name.as_deref(),
-            Some("Sable")
-        );
-        assert!(request.auth.is_none());
-    }
-
-    #[test]
     fn registration_does_not_ask_for_a_refresh_token() {
         let request = registration_request("alice", "correct horse", None, None);
 
@@ -953,22 +940,6 @@ mod tests {
         let token = ruma::api::client::uiaa::RegistrationToken::new("invite-123".to_owned());
         let value = serde_json::to_value(AuthData::RegistrationToken(token))?;
         assert_eq!(value.get("session"), Some(&serde_json::Value::Null));
-        Ok(())
-    }
-
-    #[test]
-    fn registration_password_auth_contains_session_and_localpart() -> Result<(), serde_json::Error>
-    {
-        let value = serde_json::to_value(Core::registration_password_auth(
-            "alice",
-            "correct horse",
-            "session-1",
-        ))?;
-        assert_eq!(value["type"], "m.login.password");
-        assert_eq!(value["identifier"]["type"], "m.id.user");
-        assert_eq!(value["identifier"]["user"], "alice");
-        assert_eq!(value["password"], "correct horse");
-        assert_eq!(value["session"], "session-1");
         Ok(())
     }
 

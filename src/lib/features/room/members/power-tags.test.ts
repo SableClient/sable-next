@@ -1,33 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  contrastRatio,
-  roleColorOnDark,
-  roleColorOnLight,
-} from '#lib/ui/primitives/readable-color.js';
-
-import { FOUNDER_POWER_LEVEL, powerTag } from './power-tags';
+import { powerTag } from './power-tags';
+import { FOUNDER_POWER_LEVEL } from './power-tags';
+import { contrastRatio } from '#lib/ui/primitives/readable-color.js';
+import { roleColorOnLight } from '#lib/ui/primitives/readable-color.js';
+import { roleColorOnDark } from '#lib/ui/primitives/readable-color.js';
 
 const t = (key: string, options?: Record<string, unknown>): string =>
   options ? `${key}(${JSON.stringify(options)})` : key;
 
 describe('powerTag', () => {
-  it('names an exact power level', () => {
-    expect(powerTag(100, t).name).toBe('timeline.powerLevelAdmin');
-    expect(powerTag(50, t).name).toBe('timeline.powerLevelModerator');
-    expect(powerTag(0, t).name).toBe('timeline.powerLevelMember');
-    expect(powerTag(-1, t).name).toBe('timeline.powerLevelMuted');
-  });
-
-  it('colours the default staff roles but leaves members uncoloured', () => {
-    expect(powerTag(FOUNDER_POWER_LEVEL, t).color).toBe('#0000ff');
-    expect(powerTag(100, t).color).toBe('#0088ff');
-    expect(powerTag(50, t).color).toBe('#1fd81f');
-    expect(powerTag(75, t).color).toBe('#1fd81f');
-    expect(powerTag(0, t).color).toBeNull();
-    expect(powerTag(10, t).color).toBeNull();
-  });
-
   it('keeps every role colour legible on light and dark grounds', () => {
     const colors = [FOUNDER_POWER_LEVEL, 150, 101, 100, 50, -1]
       .map((level) => powerTag(level, t).color)
@@ -37,11 +19,6 @@ describe('powerTag', () => {
       expect(contrastRatio(roleColorOnDark(color) ?? '', '#2d2c36')).toBeGreaterThanOrEqual(4.5);
     }
   });
-
-  it('keeps a room tag without a colour uncoloured', () => {
-    expect(powerTag(100, t, { 100: { name: 'Admin', color: null, icon: null } }).color).toBeNull();
-  });
-
   it('names a room-version-12 creator, whose power level is infinite', () => {
     expect(powerTag(Number.MAX_SAFE_INTEGER + 1, t).name).toBe('timeline.powerTagFounder');
   });

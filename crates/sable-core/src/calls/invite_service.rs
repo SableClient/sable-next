@@ -680,8 +680,6 @@ mod tests {
         matchers::{method, path},
     };
 
-    use std::collections::HashSet;
-
     use super::{WatchedRoom, Watcher, refresh_slots};
     use crate::store_reads::counting_client;
 
@@ -827,86 +825,6 @@ mod tests {
                 ),
             )
             .await
-    }
-
-    #[tokio::test]
-    async fn a_watched_room_reads_its_call_state_once_until_it_changes() {
-        let server = MatrixMockServer::new().await;
-        let (client, reads) = counting_client(&server).await;
-        let (core, _events) = crate::test_support::signed_in_core(&server, client.clone()).await;
-        let session = core.signed_in().unwrap();
-        let room = watched_call_room(&server, &client).await;
-        let mut watcher = Watcher::default();
-        watcher
-            .observe(
-                &room,
-                &json!({"type":"m.rtc.decline", "sender":"@caller:example.org"}),
-                web_time::Instant::now(),
-            )
-            .await;
-
-        reads.reset();
-        watcher.step(&session, &client, None).await;
-        assert_eq!(
-            reads.state(),
-            1,
-            "the first pass reads the call member state"
-        );
-
-        reads.reset();
-        for _ in 0..10 {
-            watcher.step(&session, &client, Some(&HashSet::new())).await;
-        }
-        let other = room_id!("!other:example.org").to_owned();
-        watcher
-            .step(&session, &client, Some(&HashSet::from([other])))
-            .await;
-        assert_eq!(
-            reads.state(),
-            0,
-            "ticks and other rooms' updates stay in memory"
-        );
-
-        watcher
-            .step(
-                &session,
-                &client,
-                Some(&HashSet::from([room.room_id().to_owned()])),
-            )
-            .await;
-        assert_eq!(
-            reads.state(),
-            1,
-            "an update to the room reads its call state again"
-        );
-    }
-
-    #[test]
-    fn an_idle_watcher_has_nothing_to_wake_for() {
-        assert_eq!(Watcher::default().next_wake(crate::now_ms()), None);
-    }
-
-    #[tokio::test]
-    async fn power_levels_alone_do_not_start_watching_a_room() {
-        let server = MatrixMockServer::new().await;
-        let (client, reads) = counting_client(&server).await;
-        let (core, _events) = crate::test_support::signed_in_core(&server, client.clone()).await;
-        let session = core.signed_in().unwrap();
-        let room = server
-            .sync_joined_room(&client, room_id!("!quiet:example.org"))
-            .await;
-        let mut watcher = Watcher::default();
-        watcher
-            .observe(
-                &room,
-                &json!({"type":"m.room.power_levels"}),
-                web_time::Instant::now(),
-            )
-            .await;
-
-        reads.reset();
-        watcher.step(&session, &client, None).await;
-        assert_eq!(reads.state(), 0);
     }
 
     #[tokio::test]

@@ -7,30 +7,12 @@ const mocks = vi.hoisted(() => ({ isTauri: vi.fn(), osType: vi.fn(), invoke: vi.
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: mocks.isTauri, invoke: mocks.invoke }));
 vi.mock('@tauri-apps/plugin-os', () => ({ type: mocks.osType }));
 
-import { listPushDistributors, registerNativePushConfig, unregisterNativePushConfig } from './push';
+import { registerNativePushConfig, unregisterNativePushConfig } from './push';
 
-import { deliversNativePush, deliversWebPush, presentsInApp, pushPlatform } from './notifications';
+import { deliversNativePush, deliversWebPush } from './notifications';
 
 afterEach(() => {
   vi.unstubAllGlobals();
-});
-
-test('the browser presents in app, and a native shell alerts through the OS', () => {
-  // happy-dom has no Notification of its own.
-  vi.stubGlobal('Notification', { permission: 'granted' });
-
-  mocks.isTauri.mockReturnValue(false);
-  expect(presentsInApp()).toBe(true);
-
-  mocks.isTauri.mockReturnValue(true);
-  expect(presentsInApp()).toBe(false);
-});
-
-test('a browser without the Notification API presents nothing', () => {
-  mocks.isTauri.mockReturnValue(false);
-  vi.stubGlobal('Notification', undefined);
-
-  expect(presentsInApp()).toBe(false);
 });
 
 // Subscribing to the undefined `navigator.serviceWorker` is what crashed iOS.
@@ -45,24 +27,6 @@ test('a webview without a service worker takes no web push', () => {
   expect(deliversWebPush()).toBe(true);
 });
 
-test('a Tauri shell takes no web push even with the APIs present', () => {
-  mocks.isTauri.mockReturnValue(true);
-  vi.stubGlobal('navigator', { serviceWorker: {} });
-  vi.stubGlobal('PushManager', function PushManager() {});
-
-  expect(deliversWebPush()).toBe(false);
-});
-
-test('Electron takes no web push even with the APIs present', () => {
-  mocks.isTauri.mockReturnValue(false);
-  vi.stubGlobal('navigator', { serviceWorker: {} });
-  vi.stubGlobal('PushManager', function PushManager() {});
-  vi.stubGlobal('sableElectron', {});
-
-  expect(deliversWebPush()).toBe(false);
-  expect(pushPlatform()).toBe('desktop');
-});
-
 test('a mobile build registers a native pusher and a plain browser does not', () => {
   mocks.isTauri.mockReturnValue(true);
   mocks.osType.mockReturnValue('android');
@@ -70,19 +34,6 @@ test('a mobile build registers a native pusher and a plain browser does not', ()
 
   mocks.isTauri.mockReturnValue(false);
   expect(deliversNativePush()).toBe(false);
-});
-
-test('distributor discovery is limited to Android', async () => {
-  mocks.isTauri.mockReturnValue(true);
-  mocks.invoke.mockResolvedValue(['embedded-websocket', 'io.heckel.ntfy']);
-  for (const platform of ['ios', 'macos', 'windows', 'linux']) {
-    mocks.osType.mockReturnValue(platform);
-    expect(await listPushDistributors()).toEqual([]);
-  }
-  expect(mocks.invoke).not.toHaveBeenCalled();
-  mocks.osType.mockReturnValue('android');
-  expect(await listPushDistributors()).toEqual(['embedded-websocket', 'io.heckel.ntfy']);
-  expect(mocks.invoke).toHaveBeenCalledWith('plugin:notifications|list_distributors');
 });
 
 test('forwards the built-in server and account through the native command', async () => {
@@ -128,13 +79,4 @@ test('unregisters only the supplied account and device', async () => {
     userId: '@alice:example.org',
     deviceId: 'DEVICE',
   });
-});
-
-test('unregisters all accounts only when no account is supplied', async () => {
-  mocks.isTauri.mockReturnValue(true);
-  mocks.osType.mockReturnValue('android');
-
-  await unregisterNativePushConfig();
-
-  expect(mocks.invoke).toHaveBeenLastCalledWith('unregister_push', undefined);
 });

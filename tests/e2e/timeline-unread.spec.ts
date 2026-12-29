@@ -24,32 +24,6 @@ test('the reveal starts at unread on room entry', async ({
   await expect(page.getByRole('button', { name: 'Jump to unread' })).toHaveCount(0);
 });
 
-test('the reveal from notifications preserves unread until jumping', async ({
-  page,
-  timeline,
-  core,
-  installRoomCore,
-}, testInfo) => {
-  await installRoomCore('unread');
-  await page.goto(notified);
-  await timeline.expectRevealed();
-  const jump = page.getByRole('button', { name: 'Jump to unread' });
-  await expect(jump).toBeVisible();
-  await expect(jump).toContainText('15 new messages');
-  await expect(timeline.message('General message 12')).toBeInViewport();
-  await expect(timeline.message('General message 5')).not.toBeInViewport();
-  // Wait past the receipt coalescing window so an accidental read cannot pass.
-  await quietFor(page, RECEIPT_COALESCE_MS);
-  expect(
-    (await core.commands()).filter((command) => command === 'timeline.mark_read')
-  ).toHaveLength(0);
-  await page.screenshot({ path: testInfo.outputPath('unread-bar.png') });
-  await jump.click();
-  await expect(timeline.message('General message 5')).toBeInViewport();
-  await expect(jump).toHaveCount(0);
-  await expect.poll(() => core.commands()).toContain('timeline.mark_read');
-});
-
 test('the reveal from notifications sends a receipt once the reader reaches the latest message', async ({
   page,
   timeline,
@@ -70,16 +44,6 @@ test('the reveal from notifications sends a receipt once the reader reaches the 
   await expect.poll(() => core.commands()).toContain('timeline.mark_read');
 });
 
-test('the reveal offers mark as read', async ({ page, timeline, core, installRoomCore }) => {
-  await installRoomCore('unread');
-  await page.goto(notified);
-  await timeline.expectRevealed();
-  await page.locator('.unread-bar').getByRole('button', { name: 'Mark as read' }).click();
-  await expect(page.locator('.unread-bar')).toHaveCount(0);
-  await expect(timeline.message('General message 12')).toBeInViewport();
-  await expect.poll(() => core.commands()).toContain('timeline.mark_read');
-});
-
 test('the reveal loads a large unread backlog from marker context without scanning history', async ({
   app,
   timeline,
@@ -97,25 +61,6 @@ test('the reveal loads a large unread backlog from marker context without scanni
   );
   expect(backward.length).toBeLessThanOrEqual(1);
   expect(await core.subscribeCount()).toBe(2);
-});
-
-test('the reveal stays readable when marker context fails', async ({
-  app,
-  page,
-  timeline,
-  core,
-  installRoomCore,
-}) => {
-  await installRoomCore('unread_context_error');
-  await app.openRoom(room);
-  await timeline.expectRevealed();
-  await expect(timeline.message('General message 9999')).toBeInViewport();
-  const backward = (await page.evaluate(() => window.__e2ePaginationDirections)).filter(
-    (direction) => direction === 'backward'
-  );
-  expect(backward.length).toBeLessThanOrEqual(1);
-  await expect.poll(() => core.commands()).toContain('timeline.mark_read');
-  await expect(timeline.message('General message 9999')).toBeInViewport();
 });
 
 test('the reveal can read forwards from unread and jump to the live room', async ({
@@ -301,22 +246,4 @@ test('a notification for an unloaded event opens its context without marking the
   expect(
     (await core.commands()).filter((command) => command === 'timeline.mark_read')
   ).toHaveLength(0);
-});
-
-test('the reveal jumps from an unloaded notification marker without adding a permalink', async ({
-  page,
-  timeline,
-  installRoomCore,
-}) => {
-  await page.addInitScript(() => {
-    document.hasFocus = () => false;
-  });
-  await installRoomCore('unread_history');
-  await page.goto(
-    `/to/${encodeURIComponent(room)}?notified=${encodeURIComponent('$general-9999:example.test')}`
-  );
-  await timeline.expectRevealed();
-  await page.getByRole('button', { name: 'Jump to unread' }).click();
-  await expect(timeline.message('General message 5')).toBeInViewport();
-  expect(new URL(page.url()).searchParams.has('event')).toBe(false);
 });

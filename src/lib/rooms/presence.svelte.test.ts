@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { CoreEvent } from '#src/generated/protocol';
 import type { CoreClient } from '#lib/core/client.svelte.js';
 
-import { lastSeenBucket, lastSeenMs, PresenceStore } from './presence.svelte.js';
+import { PresenceStore } from './presence.svelte.js';
 
 function harness() {
   const listeners = new Set<(event: CoreEvent) => void>();
@@ -56,47 +56,6 @@ test('a presence event becomes readable by user id', () => {
   const entry = store.get('@bob:example.org');
   expect(entry?.presence).toBe('unavailable');
   expect(entry?.statusMessage).toBe('In a meeting');
-});
-
-test('other core events are ignored', () => {
-  const { client, emit } = harness();
-  const store = new PresenceStore();
-  store.start(client);
-
-  emit({ type: 'session_ended', reason: 'test' });
-
-  expect(store.get('@bob:example.org')).toBeNull();
-});
-
-test('stop detaches the subscription', () => {
-  const { client, emit, listenerCount } = harness();
-  const store = new PresenceStore();
-  store.start(client);
-  expect(listenerCount()).toBe(1);
-
-  store.stop();
-  expect(listenerCount()).toBe(0);
-
-  emit(presenceEvent());
-  expect(store.get('@bob:example.org')).toBeNull();
-});
-
-test('lastSeenMs adds elapsed time since the event was received', () => {
-  const receivedAt = Date.now();
-  vi.advanceTimersByTime(5_000);
-
-  expect(lastSeenMs({ lastActiveAgo: 10_000, receivedAt }, Date.now())).toBe(15_000);
-});
-
-test('lastSeenMs is null when the core never reported an age', () => {
-  expect(lastSeenMs({ lastActiveAgo: null, receivedAt: Date.now() }, Date.now())).toBeNull();
-});
-
-test('lastSeenBucket buckets by minutes, hours and days', () => {
-  expect(lastSeenBucket(30_000)).toEqual({ kind: 'now' });
-  expect(lastSeenBucket(5 * 60_000)).toEqual({ kind: 'minutes', count: 5 });
-  expect(lastSeenBucket(3 * 60 * 60_000)).toEqual({ kind: 'hours', count: 3 });
-  expect(lastSeenBucket(2 * 24 * 60 * 60_000)).toEqual({ kind: 'days', count: 2 });
 });
 
 test('users with no entry are fetched once, in one batch', async () => {

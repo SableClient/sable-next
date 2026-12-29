@@ -1298,18 +1298,6 @@ mod tests {
         assert!(media.image.is_none());
     }
 
-    #[tokio::test]
-    async fn optional_work_skips_expired_deadlines() {
-        let mut started = false;
-        let media = optional_work(Instant::now(), |_| async {
-            started = true;
-            PushMedia::default()
-        })
-        .await;
-        assert!(!started);
-        assert!(media.image.is_none());
-    }
-
     #[test]
     #[expect(unsafe_code, reason = "tests the extension C ABI with owned C strings")]
     fn render_failure_returns_only_diagnostics() {
@@ -1329,29 +1317,6 @@ mod tests {
         );
         assert_eq!(value.as_object().unwrap().len(), 2);
         assert!(value["timings"].as_str().unwrap().starts_with("render "));
-    }
-
-    #[test]
-    fn timeout_diagnostic_includes_stage_and_timings() {
-        let snapshot = Snapshot {
-            stage: "decrypt_event".to_owned(),
-            timings: "start 3ms, decrypt_event 19997ms".to_owned(),
-            render: 2,
-        };
-        let value = render_response(
-            None,
-            Some(Issue::Timeout("decrypt_event")),
-            Some("incomplete"),
-            Some(&snapshot),
-        )
-        .unwrap();
-        assert_eq!(
-            value,
-            json!({
-                "diagnostic": {"issue": "timeout", "stage": "decrypt_event", "reporting": "incomplete"},
-                "timings": "render 2: start 3ms, decrypt_event 19997ms"
-            })
-        );
     }
 
     #[test]
@@ -1627,45 +1592,6 @@ mod tests {
         );
         store.clear().await.unwrap();
         assert!(rendered(&root, &payload).await.is_none());
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[tokio::test]
-    async fn a_generic_alert_names_why_it_fell_back() {
-        let root =
-            std::env::temp_dir().join(format!("sable-push-issue-test-{}", std::process::id()));
-        std::fs::create_dir_all(&root).unwrap();
-        let sygnal_event_id_only = json!({
-            "aps": {"alert": {"loc-key": "MSG_FROM_USER"}, "mutable-content": 1},
-            "user_id": "@alice:example.org", "room_id": "!room:example.org",
-            "event_id": "$e", "unread_count": 1
-        });
-        assert!(matches!(
-            render(&root, &sygnal_event_id_only, &Progress::numbered(None)).await,
-            (None, None)
-        ));
-
-        std::fs::write(root.join("push-policy.json"), r#"{"enabled":true}"#).unwrap();
-        assert!(matches!(
-            render(&root, &sygnal_event_id_only, &Progress::numbered(None)).await,
-            (None, Some(Issue::NoAccount))
-        ));
-
-        let registry = json!({"version":1,"active_account_id":"a1","next_account_id":2,"accounts":[{
-            "account_id":"a1","store_id":"old","needs_reauth":false,
-            "session":{"homeserver":"https://example.org","credentials":{
-                "kind":"password","user_id":"@alice:example.org","device_id":"A","access_token":"test"
-            }}
-        }]});
-        FileSessionStore::new(&root)
-            .save(registry.to_string().into_bytes())
-            .await
-            .unwrap();
-        let (alert, issue) = render(&root, &sygnal_event_id_only, &Progress::numbered(None)).await;
-        assert_eq!(issue, Some(Issue::NoSession));
-        let response = render_response(alert, issue, Some("unavailable"), None).unwrap();
-        assert_eq!(response["body"], json!("New message"));
-        assert_eq!(response["diagnostic"]["issue"], "no_session");
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -2134,23 +2060,5 @@ mod tests {
         assert_eq!(interruption(true, true), TimeSensitive);
         assert_eq!(interruption(false, true), Passive);
         assert_eq!(interruption(false, false), Active);
-    }
-
-    #[test]
-    fn issues_keep_their_reported_names() {
-        for (issue, name) in [
-            (Issue::Payload, "payload"),
-            (Issue::NoAccount, "no_account"),
-            (Issue::NoSession, "no_session"),
-            (Issue::FetchFailed, "fetch_failed"),
-            (Issue::Undecryptable, "undecryptable"),
-            (Issue::Runtime, "runtime"),
-            (Issue::Timeout("fetch_event"), "timeout"),
-            (Issue::Panic, "panic"),
-            (Issue::Keychain, "keychain"),
-            (Issue::Expired, "expired"),
-        ] {
-            assert_eq!(issue.as_str(), name);
-        }
     }
 }

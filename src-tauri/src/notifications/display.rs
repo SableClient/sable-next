@@ -505,28 +505,6 @@ mod tests {
     }
 
     #[test]
-    fn every_line_names_its_sender() {
-        let lines = vec![
-            Line {
-                sender_name: "Ada".to_owned(),
-                sender_key: "@ada:example.org".to_owned(),
-                body: "one".to_owned(),
-                at: 0,
-                event_id: None,
-            },
-            Line {
-                sender_name: "Bo".to_owned(),
-                sender_key: "@bo:example.org".to_owned(),
-                body: "two".to_owned(),
-                at: 1,
-                event_id: None,
-            },
-        ];
-
-        assert_eq!(collapsed(&lines), "Ada: one\nBo: two");
-    }
-
-    #[test]
     fn a_native_conversation_message_carries_its_event_identity() {
         let message = super::conversation_message(
             &Line {

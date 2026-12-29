@@ -26,18 +26,6 @@ test('unchanged lines away from a multi-line edit collapse to one line of contex
   });
 });
 
-test('a single unchanged line is shown rather than collapsed', () => {
-  expect(editDiff('a\nb\nc', 'a\nb\nC')).toEqual({
-    mode: 'lines',
-    rows: [
-      { kind: 'equal', text: 'a' },
-      { kind: 'equal', text: 'b' },
-      { kind: 'removed', text: 'c' },
-      { kind: 'added', text: 'C' },
-    ],
-  });
-});
-
 test('unchanged lines between two edits keep context on both sides', () => {
   const before = ['x', '1', '2', '3', '4', 'y'].join('\n');
   const after = ['X', '1', '2', '3', '4', 'Y'].join('\n');

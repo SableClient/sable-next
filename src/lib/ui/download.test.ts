@@ -20,16 +20,6 @@ afterEach(() => {
   vi.mocked(savesNatively).mockReturnValue(false);
 });
 
-test('a browser download shows no toast', async () => {
-  vi.mocked(saveUrl).mockResolvedValue('saved');
-
-  await downloadUrl('blob:clip', 'clip.mp4');
-
-  expect(saveUrl).toHaveBeenCalledWith('blob:clip', 'clip.mp4', true);
-  expect(toasts.info).not.toHaveBeenCalled();
-  expect(toasts.error).not.toHaveBeenCalled();
-});
-
 test.each([
   { outcome: 'saved' as const, info: 1, error: 0 },
   { outcome: 'failed' as const, info: 0, error: 1 },

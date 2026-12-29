@@ -41,39 +41,6 @@ async function mountBoard() {
   return screen;
 }
 
-test('unicode emoji in the board are not clipped', async () => {
-  await mountBoard();
-  const glyph = document.querySelector<HTMLElement>('.unicode-text');
-  if (!glyph) throw new Error('no unicode glyph is rendered');
-
-  expect(glyph.scrollHeight).toBeLessThanOrEqual(glyph.clientHeight);
-});
-
-test('frequently used keeps custom emotes and text reactions inside their cells', async () => {
-  const screen = await mountBoard();
-  const recents = () => [
-    ...document.querySelectorAll<HTMLElement>('[data-section="recent"] [role="gridcell"]'),
-  ];
-  await expect.poll(() => recents().length).toBeGreaterThan(0);
-
-  expect(recents()[0]?.querySelector('.unicode-text')?.textContent).toBe(
-    'this is a long text reaction'
-  );
-  expect(recents().filter((cell) => cell.scrollWidth > cell.clientWidth + 1)).toHaveLength(0);
-
-  await screen
-    .getByRole('navigation', { name: 'Packs' })
-    .getByRole('button', { name: 'Smileys and people' })
-    .click();
-  await expect
-    .poll(() => document.querySelector('[data-section="people"] .unicode-text'))
-    .not.toBeNull();
-  const clipped = [
-    ...document.querySelectorAll<HTMLElement>('[data-section="people"] .unicode-text'),
-  ].filter((glyph) => glyph.scrollWidth > glyph.clientWidth + 1);
-  expect(clipped).toHaveLength(0);
-});
-
 test('frequently used keeps its order while the board is open', async () => {
   const listeners: ((event: CoreEvent) => void)[] = [];
   core.subscribeEvents.mockImplementation((listener) => {

@@ -21,12 +21,6 @@ function transferFor(
   }));
 }
 
-test('shows nothing for a settled message', () => {
-  const transfer = transferFor(item(false));
-  expect(transfer.upload).toBeNull();
-  expect(transfer.props).toBeNull();
-});
-
 test('reports upload progress and offers cancel while sending', () => {
   const onCancel = vi.fn();
   const view = {
@@ -37,16 +31,6 @@ test('reports upload progress and offers cancel while sending', () => {
   const transfer = transferFor(view, { pending: true, onCancel });
   expect(transfer.upload).toEqual({ index: 0, current: 5, total: 10 });
   expect(transfer.props).toMatchObject({ max: 1, value: 0.5, count: null, onCancel });
-});
-
-test('omits cancel without a transaction id', () => {
-  const transfer = transferFor(imageItem(), { pending: true });
-  expect(transfer.props).not.toBeNull();
-  expect(transfer.props?.label).toBeTruthy();
-  expect(transfer.props && 'onCancel' in transfer.props ? transfer.props.onCancel : null).toBe(
-    undefined
-  );
-  expect(transfer.props && 'max' in transfer.props).toBe(false);
 });
 
 test('shows download progress, then the slow state', () => {

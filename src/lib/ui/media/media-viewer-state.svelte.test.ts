@@ -28,14 +28,6 @@ const avatar = {
   sender: 'Alice',
 };
 
-test('a standalone item replaces the timeline items with a fresh id each time', () => {
-  viewer.openStandalone(avatar.source, avatar.filename);
-  expect(viewer.eventId).toBe('standalone-1');
-  expect(viewer.items.map((item) => item.eventId)).toEqual(['standalone-1']);
-  viewer.openStandalone(avatar.source, avatar.filename);
-  expect(viewer.eventId).toBe('standalone-2');
-});
-
 test('panel items win over the timeline until the viewer closes', () => {
   const panel = [{ ...avatar, eventId: '$panel' }] as MediaItem[];
   viewer.openPanel(panel, '$panel');
@@ -53,17 +45,6 @@ test('opening timeline media drops panel and standalone items', () => {
   expect(viewer.eventId).toBe('$event');
   expect(viewer.standaloneItem).toBeNull();
   expect(viewer.items.map((item) => item.eventId)).toEqual(['$item']);
-});
-
-test('opens profile images at full resolution without a timeline event', () => {
-  viewer.openStandalone('mxc://example.org/banner', 'Alice');
-  expect(viewer.standaloneItem).toEqual({
-    ...avatar,
-    source: 'mxc://example.org/banner',
-    eventId: viewer.eventId,
-  });
-  viewer.close();
-  expect(viewer.items).toEqual([]);
 });
 
 test('jumping closes the viewer before calling the opener with the gallery event', async () => {

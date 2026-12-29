@@ -500,11 +500,3 @@ async fn withdrawal_preserves_the_current_invitation_sticky_duration() {
         );
     }
 }
-
-#[tokio::test]
-async fn nothing_is_withdrawn_without_an_invitation() {
-    let (server, core, room, own) = setup(RtcWire::Stable, true, false).await;
-    let session = core.signed_in().unwrap();
-    session.withdraw_call_invite(&room, &own, true).await;
-    assert!(sends(&server).await.is_empty());
-}

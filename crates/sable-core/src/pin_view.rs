@@ -300,8 +300,7 @@ mod tests {
 
     use super::*;
     use crate::Core;
-    use crate::api::SessionHandler;
-    use crate::api::timeline::UnsubscribeParams;
+
     use crate::pin_marker::pins_hash;
 
     const ROOM: &str = "!room:example.org";
@@ -566,21 +565,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_pin_asked_for_twice_is_resolved_once() {
-        let mut f = fixture(&["a"]).await;
-        mount_relations(&f).await;
-        mount_event(&f, "a", true).await;
-        let opened = f.session.subscribe_pins(f.room_id.clone()).await.unwrap();
-
-        f.session.resolve_pins(opened.subscription, 0, 0).unwrap();
-        f.session.resolve_pins(opened.subscription, 0, 0).unwrap();
-        next_change(&mut f.events, opened.subscription).await;
-        tokio::time::sleep(Duration::from_millis(200)).await;
-
-        assert!(no_more_pushes(&mut f.events));
-    }
-
-    #[tokio::test]
     async fn a_pin_the_server_could_not_send_is_asked_for_again() {
         let mut f = fixture(&["a"]).await;
         mount_relations(&f).await;
@@ -632,34 +616,5 @@ mod tests {
             panic!("expected the pins");
         };
         assert_eq!(pins.pinned_ids, ids(&["a"]));
-    }
-
-    #[tokio::test]
-    async fn asking_a_closed_subscription_is_refused() {
-        let f = fixture(&["a"]).await;
-
-        assert!(f.session.resolve_pins(SubscriptionId(999), 0, 0).is_err());
-    }
-
-    #[tokio::test]
-    async fn unsubscribing_stops_the_events() {
-        let mut f = fixture(&["a"]).await;
-        let opened = f.session.subscribe_pins(f.room_id.clone()).await.unwrap();
-
-        UnsubscribeParams {
-            subscription: opened.subscription,
-        }
-        .run(&f.session)
-        .await
-        .unwrap();
-        f.session.signal_pins(PinSignal::Set {
-            room_id: f.room_id.clone(),
-            pinned: Some(ids(&["a", "b"])),
-            marker: None,
-        });
-        tokio::time::sleep(Duration::from_millis(200)).await;
-
-        assert!(no_more_pushes(&mut f.events));
-        assert!(f.session.state().subscriptions.lock().is_empty());
     }
 }

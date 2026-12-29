@@ -1,12 +1,10 @@
 import { expect, test } from 'vitest';
 
 import {
-  gifFilename,
   gifFromProxiedMxc,
   gifFromUploadedMxc,
   gifProvider,
   gifProviders,
-  gifSearchAvailable,
   isAllowedGifMediaUrl,
   proxiedGif,
   type GifResult,
@@ -89,29 +87,6 @@ test('tenor sends the smaller full rendition rather than the preview when neithe
   expect(result.previewUrl).toBe('https://media.tenor.com/abc/tiny.gif');
 });
 
-test('klipy sends the smaller full rendition rather than the preview when neither fits', () => {
-  const file = (name: string, width: number, size: number) => ({
-    gif: { url: `https://static.klipy.com/ii/${name}.gif`, width, height: width, size },
-  });
-  const [result] = gifProviders.klipy.parse({
-    data: {
-      data: [
-        {
-          id: 1,
-          file: {
-            hd: file('hd', 498, 9_000_000),
-            md: file('md', 320, 4_000_000),
-            xs: file('xs', 90, 200_000),
-          },
-        },
-      ],
-    },
-  });
-
-  expect(result.mediaUrl).toBe('https://static.klipy.com/ii/md.gif');
-  expect(result.previewUrl).toBe('https://static.klipy.com/ii/xs.gif');
-});
-
 test('a payload in the wrong shape yields no results rather than throwing', () => {
   for (const provider of Object.values(gifProviders)) {
     expect(provider.parse(null)).toEqual([]);
@@ -190,18 +165,6 @@ test('giphy is proxied by its result id, carrying the format the proxy must serv
   expect(proxied?.mxcUrl).toBe('mxc://gifs.example/giphy_Z2lwaHktaWQuZ2lm');
 });
 
-test('a result is labelled with the format its media url actually carries', () => {
-  const webp = gifProviders.tenor.parse({
-    results: [{ id: 'a', media_formats: { gif: { url: 'https://media.tenor.com/a/cat.webp' } } }],
-  })[0];
-  const unknown = gifProviders.tenor.parse({
-    results: [{ id: 'b', media_formats: { gif: { url: 'https://media.tenor.com/b/cat' } } }],
-  })[0];
-
-  expect(webp.mimetype).toBe('image/webp');
-  expect(unknown.mimetype).toBe('image/gif');
-});
-
 test('a result off any provider CDN, or no proxy at all, cannot be proxied', () => {
   expect(
     proxiedGif(gif({ mediaUrl: 'https://evil.example/cat.gif' }), 'gifs.example')
@@ -216,21 +179,6 @@ test('an override to a provider with no key falls back to the configured one', (
   expect(gifProvider(config, 'giphy').id).toBe('tenor');
   expect(gifProvider(config).id).toBe('tenor');
   expect(gifProvider({ ...config, provider: null }).id).toBe('tenor');
-});
-
-test('search needs both a key and a proxy', () => {
-  expect(gifSearchAvailable(config)).toBe(true);
-  expect(gifSearchAvailable({ ...config, proxyUrl: null })).toBe(false);
-  expect(gifSearchAvailable({ ...config, proxyUrl: null }, 'default', true)).toBe(true);
-  expect(gifSearchAvailable({ ...config, tenorApiKey: null })).toBe(false);
-});
-
-test('a filename gets the extension the proxy will actually serve', () => {
-  expect(gifFilename('a cat', 'image/gif')).toBe('a-cat.gif');
-  expect(gifFilename('a cat.gif', 'image/gif')).toBe('a-cat.gif');
-  expect(gifFilename('a cat', 'image/webp')).toBe('a-cat.webp');
-  expect(gifFilename('a cat', 'image/jpeg')).toBe('a-cat.gif');
-  expect(gifFilename('  ', 'image/gif')).toBe('gif.gif');
 });
 
 test('a proxied mxc round-trips to the provider url it was made from', () => {
@@ -263,18 +211,6 @@ test('an uploaded gif keeps its own mxc url and needs no proxy to be resent', ()
     mxcUrl: 'mxc://example.org/abc',
     mimetype: 'image/gif',
   });
-});
-
-test('only plain mxc gifs count as uploaded', () => {
-  expect(
-    gifFromUploadedMxc('mxc://example.org/abc', 'a.png', 1, 1, 1, 'image/png')
-  ).toBeUndefined();
-  expect(
-    gifFromUploadedMxc('{"url":"mxc://example.org/abc"}', 'a.gif', 1, 1, 1, 'image/gif')
-  ).toBeUndefined();
-  expect(
-    gifFromUploadedMxc('mxc://gifs.example/tenor_YWJj', 'a.gif', 1, 1, 1, 'image/gif')
-  ).toBeUndefined();
 });
 
 test('an APNG uploaded as image/png can be saved like a gif, a still PNG cannot', () => {

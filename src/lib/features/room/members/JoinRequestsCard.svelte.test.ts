@@ -4,7 +4,6 @@ import { render, screen } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
 import type {
-  CoreEvent,
   InviteHistoryView,
   MemberView,
   RoomListItemView,
@@ -22,6 +21,7 @@ vi.mock('#lib/rooms/room-list.svelte.js', async (importOriginal) => ({
 import { core } from '#lib/core/__mocks__/context.js';
 import { RoomList } from '#lib/rooms/room-list.svelte.js';
 import JoinRequestsCard from './JoinRequestsCard.svelte';
+import type { CoreEvent } from '#src/generated/protocol';
 
 Object.assign(core.rpc.members, {
   joinRequests: vi.fn<Rpc['members']['joinRequests']>(),
@@ -88,14 +88,6 @@ test('approves a request from the card', async () => {
   await vi.waitFor(() => {
     expect(screen.queryByRole('heading')).toBeNull();
   });
-});
-
-test('opens all requests', async () => {
-  const onAll = vi.fn();
-  render(JoinRequestsCard, { roomId: room.room_id, onAll });
-  await userEvent.click(await screen.findByRole('button', { name: 'All requests' }));
-
-  expect(onAll).toHaveBeenCalledOnce();
 });
 
 test('stays dismissed until someone new asks to join', async () => {

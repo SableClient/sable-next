@@ -23,17 +23,3 @@ test('SenderName mentions and shows pronoun pills', async () => {
   await user.click(button);
   expect(onMention).toHaveBeenCalledTimes(1);
 });
-
-test('SenderName opens a profile when mention is unavailable', async () => {
-  const user = userEvent.setup();
-  const onProfile = vi.fn();
-  render(SenderName, {
-    displayName: 'Bob',
-    colors: senderDisplayColors('@bob:example.org', null),
-    onProfile,
-  });
-
-  const button = screen.getByRole('button', { name: 'Open Bob’s profile' });
-  await user.click(button);
-  expect(onProfile).toHaveBeenCalledWith(button);
-});

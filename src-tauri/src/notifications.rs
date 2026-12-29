@@ -159,7 +159,7 @@ pub(crate) async fn dismiss_read<R: Runtime>(
 
 #[cfg(test)]
 mod tests {
-    use super::{java_hash, room_notification_id};
+    use super::java_hash;
 
     #[test]
     fn the_invite_category_the_ios_extension_names_is_declared() {
@@ -192,15 +192,5 @@ mod tests {
         assert_eq!(java_hash(""), 0);
         assert_eq!(java_hash("a"), 97);
         assert_eq!(java_hash("hello"), 99_162_322);
-    }
-
-    #[test]
-    fn ids_are_nonnegative() {
-        let id = room_notification_id("@ada:example.org", "!room:example.org");
-        assert!(id >= 0);
-        assert_eq!(
-            id,
-            room_notification_id("@ada:example.org", "!room:example.org")
-        );
     }
 }

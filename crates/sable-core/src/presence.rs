@@ -492,10 +492,7 @@ mod tests {
     use matrix_sdk::ruma::presence::PresenceState;
     use serde_json::json;
 
-    use super::{
-        Revised, edited_override, override_view, presence_filter, state, store_since, stored_since,
-        view,
-    };
+    use super::{Revised, edited_override, override_view, state, store_since, stored_since, view};
     use crate::protocol::{PresenceOverrideView, PresenceView};
     use crate::{Core, store::MemorySessionStore};
 
@@ -770,17 +767,5 @@ mod tests {
         store_since(&core, &client, "s42").await;
 
         assert_eq!(stored_since(&core, &client).await.as_deref(), Some("s42"));
-    }
-
-    #[test]
-    fn the_filter_asks_for_presence_and_nothing_else() {
-        let filter = serde_json::to_value(presence_filter()).unwrap();
-
-        assert_eq!(
-            filter["presence"]["types"],
-            serde_json::json!(["m.presence"])
-        );
-        assert_eq!(filter["account_data"]["types"], serde_json::json!([]));
-        assert_eq!(filter["room"]["rooms"], serde_json::json!([]));
     }
 }

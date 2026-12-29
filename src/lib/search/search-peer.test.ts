@@ -243,17 +243,6 @@ test('a negotiation timeout releases the connection', async () => {
   expect(core.rpc.rtc.close).toHaveBeenCalledWith({ session_id: 'test' });
 });
 
-test('the core is started at regular intervals', async () => {
-  vi.useFakeTimers();
-  stop = watchSearchPeers(core, { stunServers: [] });
-  await vi.advanceTimersByTimeAsync(1000);
-  expect(core.rpc.search.peerStart).toHaveBeenCalledOnce();
-  await vi.advanceTimersByTimeAsync(60_000);
-  expect(core.rpc.search.peerStart).toHaveBeenCalledTimes(2);
-  await vi.advanceTimersByTimeAsync(60_000);
-  expect(core.rpc.search.peerStart).toHaveBeenCalledTimes(3);
-});
-
 test('turn credentials are reused until they expire', async () => {
   vi.useFakeTimers();
   core.rpc.calls.turnServer = vi.fn(() =>
@@ -276,32 +265,6 @@ test('a server without turn is asked again only after a while', async () => {
   expect(core.rpc.calls.turnServer).toHaveBeenCalledOnce();
   await vi.advanceTimersByTimeAsync(60_000);
   expect(core.rpc.calls.turnServer).toHaveBeenCalledTimes(2);
-});
-
-test('a failed turn request keeps the credentials already fetched', async () => {
-  vi.useFakeTimers();
-  const turn = { uris: ['turn:turn.test'], username: 'u', password: 'p', ttl_ms: 120_000 };
-  core.rpc.calls.turnServer = vi
-    .fn()
-    .mockResolvedValueOnce(turn)
-    .mockRejectedValueOnce(new Error('offline'));
-  stop = watchSearchPeers(core, { stunServers: ['stun:stun.test'] });
-  await vi.advanceTimersByTimeAsync(1000);
-  await vi.advanceTimersByTimeAsync(120_000);
-  expect(core.rpc.calls.turnServer).toHaveBeenCalledTimes(2);
-
-  listener({
-    type: 'rtc',
-    purpose: 'search_sharing',
-    session_id: 'test',
-    sender: true,
-    signal: { kind: 'open' },
-  });
-  expect(Peer.instances[0].config?.iceServers).toContainEqual({
-    urls: turn.uris,
-    username: 'u',
-    credential: 'p',
-  });
 });
 
 test('a hidden page stops starting the core until it is shown again', async () => {

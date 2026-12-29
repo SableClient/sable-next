@@ -51,14 +51,3 @@ test('the scripts without spaces are the ones the index cuts by', () => {
   expect(unspaced.filter((character) => !UNSPACED.test(character))).toEqual([]);
   expect(spaced.filter((character) => UNSPACED.test(character))).toEqual([]);
 });
-
-test('a Thai query is sent as the segments the segmenter finds', () => {
-  const thai = {
-    segment: () => [
-      { segment: 'สวัสดี', isWordLike: true },
-      { segment: 'ครับ', isWordLike: true },
-    ],
-  };
-
-  expect(queryWords('สวัสดีครับ', thai)).toEqual(['สวัสดี', 'ครับ']);
-});

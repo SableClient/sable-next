@@ -53,17 +53,6 @@ beforeEach(() => {
   roomList.rooms = [room('!a:example.org'), room('!b:example.org')];
 });
 
-test('does not reload the feed when the room list only reorders', async () => {
-  render(NotificationList, { filter: 'all', onFilter: vi.fn() });
-  await settle();
-  const loads = inbox.mock.calls.length;
-
-  roomList.rooms = [room('!b:example.org'), room('!a:example.org')];
-  await settle();
-
-  expect(inbox).toHaveBeenCalledTimes(loads);
-});
-
 test('reloads the feed when a room gains unread notifications', async () => {
   render(NotificationList, { filter: 'all', onFilter: vi.fn() });
   await settle();

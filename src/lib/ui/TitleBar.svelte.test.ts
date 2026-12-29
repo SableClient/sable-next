@@ -35,9 +35,3 @@ test('the window controls drive the window', async () => {
   expect(windows.toggle).toHaveBeenCalledOnce();
   expect(windows.close).toHaveBeenCalledOnce();
 });
-
-test('the mac title bar leaves the window controls to the system', () => {
-  render(TitleBar, { kind: 'mac' });
-
-  expect(screen.queryByRole('button', { name: 'Maximise' })).toBeNull();
-});

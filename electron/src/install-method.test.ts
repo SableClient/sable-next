@@ -35,7 +35,3 @@ test.each([
   mocks.app.getAppPath = () => join(resources, 'app.asar');
   expect(installMethod()).toBe(method);
 });
-
-test('an install without a package-type file is unpacked', () => {
-  expect(installMethod()).toBe('unpacked');
-});

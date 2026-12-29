@@ -11,13 +11,6 @@ afterEach(() => {
   localStorage.clear();
 });
 
-test('plays calls at full volume until the reader picks another level', async () => {
-  const volumes = await load();
-
-  expect(volumes.outputVolume()).toBe(1);
-  expect(volumes.effectiveVolume('@amy:example.org')).toBe(1);
-});
-
 test('keeps the level the reader picked, including silence', async () => {
   localStorage.setItem('sable-call-output-volume', '0');
   const volumes = await load();

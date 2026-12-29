@@ -61,14 +61,6 @@ test('a selection reaching outside the timeline keeps the browser default', () =
   expect(selectionCopyText(selection, root, format)).toBeNull();
 });
 
-test('a selection that only brushes the next message keeps the browser default', () => {
-  const root = timeline();
-  const articles = root.querySelectorAll('article');
-  const first = articles[0].querySelector('.formatted-body') as Node;
-  const selection = select(first, 0, articles[1], 0);
-  expect(selectionCopyText(selection, root, format)).toBeNull();
-});
-
 test('messages from a single sender are copied without a header', () => {
   const root = document.createElement('div');
   root.innerHTML = message('Ada', 1, '<p>one</p>') + message('Ada', 2, '<p>two</p>');

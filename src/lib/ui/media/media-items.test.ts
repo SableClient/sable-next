@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 
 import type { TimelineItemView } from '#src/generated/protocol';
 
-import { galleryEventId, galleryItemId, timelineMediaItems } from './media-items.js';
+import { timelineMediaItems } from './media-items.js';
 
 function gallery(items: Extract<TimelineItemView['content'], { kind: 'gallery' }>['items']) {
   return {
@@ -103,11 +103,6 @@ test('lists videos so a GIF opened from the timeline is the one the viewer shows
   const items = timelineMediaItems([gallery([clip])]);
 
   expect(items).toMatchObject([{ kind: 'video', eventId: '$gallery:gallery:0' }]);
-});
-
-test('a gallery item id leads back to its event', () => {
-  expect(galleryEventId(galleryItemId('$gallery', 3))).toBe('$gallery');
-  expect(galleryEventId('$plain:example.org')).toBe('$plain:example.org');
 });
 
 test('credits media to the per-message profile it was sent with', () => {

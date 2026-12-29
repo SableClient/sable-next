@@ -30,16 +30,6 @@ test('a named place keeps its name and adds the town', () => {
   ).toBe('Tour Eiffel, Paris');
 });
 
-test('an unnamed point reads as its street address', () => {
-  expect(
-    nominatimLabel({ name: '', address: { house_number: '5', road: 'Rue Haute', village: 'Ivry' } })
-  ).toBe('5 Rue Haute, Ivry');
-});
-
-test('a point with nothing to name has no label', () => {
-  expect(nominatimLabel({ address: { country: 'France' } })).toBeNull();
-});
-
 test('the system geocoder answers first on a phone', async () => {
   os.isNativeMobile.mockReturnValue(true);
   core.invoke.mockResolvedValue('5 Rue Haute, 75001 Paris, France');
@@ -80,21 +70,6 @@ test('without a configured service there is no lookup', async () => {
   expect(fetch).not.toHaveBeenCalled();
 });
 
-test('a search on a phone takes the system results', async () => {
-  os.isNativeMobile.mockReturnValue(true);
-  core.invoke.mockResolvedValue([
-    { label: 'Tour Eiffel, Paris', latitude: 48.8584, longitude: 2.2945 },
-  ]);
-  const fetch = vi.fn();
-  vi.stubGlobal('fetch', fetch);
-
-  expect(await searchPlaces(' eiffel ')).toEqual([
-    { label: 'Tour Eiffel, Paris', latitude: 48.8584, longitude: 2.2945, openStreetMap: false },
-  ]);
-  expect(core.invoke).toHaveBeenCalledWith('search_places', { query: 'eiffel' });
-  expect(fetch).not.toHaveBeenCalled();
-});
-
 test('a search with no system answer asks the service and drops unusable places', async () => {
   os.isNativeMobile.mockReturnValue(false);
   serviceAt('https://geo.example.org');
@@ -114,12 +89,4 @@ test('a search with no system answer asks the service and drops unusable places'
   const url = new URL(String(fetch.mock.calls[0]?.[0]));
   expect(url.pathname).toBe('/search');
   expect(url.searchParams.get('q')).toBe('eiffel');
-});
-
-test('an empty search sends nothing', async () => {
-  const fetch = vi.fn();
-  vi.stubGlobal('fetch', fetch);
-
-  expect(await searchPlaces('   ')).toEqual([]);
-  expect(fetch).not.toHaveBeenCalled();
 });

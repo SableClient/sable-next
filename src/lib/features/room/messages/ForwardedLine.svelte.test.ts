@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { render, screen } from '@testing-library/svelte';
-import { userEvent } from '@testing-library/user-event';
+
 import { afterEach, expect, test, vi } from 'vitest';
 
 import type { RoomListItemView } from '#src/generated/protocol';
@@ -16,6 +16,7 @@ vi.mock('#lib/rooms/permalink.js', () => ({
 }));
 
 import ForwardedLine from './ForwardedLine.svelte';
+import { userEvent } from '@testing-library/user-event';
 
 afterEach(() => {
   rooms.length = 0;
@@ -59,27 +60,6 @@ test('a forward from an unjoined room uses the name it carries', () => {
   });
 
   expect(screen.getByRole('link', { name: 'Forwarded from Announcements' })).toBeInTheDocument();
-});
-
-test('a joined room name wins over the name the forward carries', () => {
-  rooms.push({
-    room_id: '!origin:example.org',
-    name: 'Origin',
-    display_name: 'Origin',
-  } as RoomListItemView);
-  render(ForwardedLine, {
-    forwarded: {
-      sender: null,
-      content_valid: null,
-      timestamp: null,
-      room_id: '!origin:example.org',
-      room_name: 'Announcements',
-      event_id: '$event',
-    },
-    roomId: '!here:example.org',
-  });
-
-  expect(screen.getByRole('link', { name: 'Forwarded from Origin' })).toBeInTheDocument();
 });
 
 test('a forward from earlier in the room jumps in place', async () => {

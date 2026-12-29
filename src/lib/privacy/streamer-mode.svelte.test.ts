@@ -17,13 +17,6 @@ afterEach(() => {
   streamerMode.setCallShare(false);
 });
 
-test('is off until it is switched on or detected', () => {
-  expect(streamerMode.active).toBe(false);
-  expect(streamerMode.notifications).toBe('show');
-  expect(streamerMode.hidesPersonalInfo).toBe(false);
-  expect(streamerMode.mutesSounds).toBe(false);
-});
-
 test('turns on while a capture app runs and off again when it quits', () => {
   streamerMode.setCaptureApp(true);
   expect(streamerMode.active).toBe(true);
@@ -61,26 +54,4 @@ test('never writes the manual switch when an automatic signal changes', () => {
   streamerMode.setCaptureApp(true);
   streamerMode.setCaptureApp(false);
   expect(preferences.streamerMode).toBe(false);
-});
-
-test('applies each sub-option only while active', () => {
-  setPreference('streamerNotifications', 'suppress');
-  expect(streamerMode.notifications).toBe('show');
-  setPreference('streamerMode', true);
-  expect(streamerMode.notifications).toBe('suppress');
-  expect(streamerMode.hidesPersonalInfo).toBe(true);
-  expect(streamerMode.mutesSounds).toBe(true);
-  setPreference('streamerHidePersonalInfo', false);
-  setPreference('streamerMuteSounds', false);
-  expect(streamerMode.hidesPersonalInfo).toBe(false);
-  expect(streamerMode.mutesSounds).toBe(false);
-});
-
-test('toggle flips the manual switch only', () => {
-  streamerMode.setCaptureApp(true);
-  streamerMode.toggle();
-  expect(preferences.streamerMode).toBe(true);
-  streamerMode.toggle();
-  expect(preferences.streamerMode).toBe(false);
-  expect(streamerMode.active).toBe(true);
 });

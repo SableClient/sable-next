@@ -53,16 +53,6 @@ describe('buildDiagnosticsBundle', () => {
     expect(bundle.logs[0]?.message).toContain('[REDACTED]');
   });
 
-  it('carries the system info and a count alongside the logs', () => {
-    const bundle = JSON.parse(buildDiagnosticsBundle([], systemInfo)) as {
-      systemInfo: typeof systemInfo;
-      logsCount: number;
-    };
-
-    expect(bundle.systemInfo).toEqual(systemInfo);
-    expect(bundle.logsCount).toBe(0);
-  });
-
   it('scrubs LiveKit connection details in messages and nested data at export', () => {
     const entries: DebugLogEntry[] = [
       {

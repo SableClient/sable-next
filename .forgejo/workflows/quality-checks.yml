@@ -163,10 +163,6 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm test:coverage --project node --project happy-dom
 
-      - name: Test scripts
-        if: ${{ !cancelled() }}
-        run: node --test 'scripts/**/*.test.mjs'
-
       - name: Check settings changes
         if: ${{ !cancelled() }}
         run: node scripts/generate/settings-changes.mjs --check

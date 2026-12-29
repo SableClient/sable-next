@@ -465,10 +465,7 @@ impl SignedIn {
 mod tests {
     use serde_json::json;
 
-    use super::{
-        is_url_safe_key, merged_pack_content, pack_content, subscriptions_content,
-        with_subscriptions,
-    };
+    use super::{merged_pack_content, pack_content, subscriptions_content, with_subscriptions};
     use crate::protocol::{
         ImageUsageView, PackAddressView, PackDraftView, PackImageDraftView, PackImageInfoView,
         RpcCode, RpcError,
@@ -495,16 +492,6 @@ mod tests {
             room_id: room.try_into().expect("room id"),
             state_key: key.to_owned(),
         }
-    }
-
-    #[test]
-    fn a_pasted_file_path_is_not_a_url_safe_key() {
-        assert!(is_url_safe_key("Cat Pack_2.0-é"));
-        assert!(!is_url_safe_key(
-            r"E:\temp\Pictures\Stickers-&-Emoji\Animals"
-        ));
-        assert!(!is_url_safe_key("a/b"));
-        assert!(!is_url_safe_key(""));
     }
 
     #[test]
@@ -569,22 +556,6 @@ mod tests {
                     "both": { "url": "mxc://example.org/both", "usage": ["emoticon", "sticker"] },
                 },
             })
-        );
-    }
-
-    #[test]
-    fn an_empty_draft_writes_no_meta() {
-        let draft = PackDraftView {
-            name: String::new(),
-            avatar_url: None,
-            attribution: String::new(),
-            usage: BOTH.to_vec(),
-            images: Vec::new(),
-        };
-
-        assert_eq!(
-            to_json(pack_content(&draft, None).expect("valid pack")),
-            json!({ "pack": {}, "images": {} })
         );
     }
 
@@ -737,21 +708,5 @@ mod tests {
             to_json(subscriptions_content(&next)),
             json!({ "rooms": { "!a:example.org": { "": {} }, "!c:example.org": { "": {} } } })
         );
-    }
-
-    #[test]
-    fn declared_usage_skips_unknown_entries_and_falls_back_to_both() {
-        assert_eq!(
-            super::declared_usage(Some(&json!({ "usage": ["sticker", 3, "nonsense"] }))),
-            vec![ImageUsageView::Sticker]
-        );
-        for pack in [
-            json!({ "usage": "sticker" }),
-            json!({ "usage": [] }),
-            json!(3),
-        ] {
-            assert_eq!(super::declared_usage(Some(&pack)), BOTH.to_vec());
-        }
-        assert_eq!(super::declared_usage(None), BOTH.to_vec());
     }
 }

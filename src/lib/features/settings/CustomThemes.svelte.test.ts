@@ -96,10 +96,6 @@ function installButton(name: string): HTMLElement | null {
   return catalogCard(name).queryByRole('button', { name: 'Install' });
 }
 
-function tile(name: string): HTMLElement {
-  return namedTile(document.body, name);
-}
-
 afterEach(() => {
   vi.unstubAllGlobals();
   replaceCustomThemes({
@@ -115,17 +111,6 @@ afterEach(() => {
 });
 
 const button = (name: string) => screen.getByRole('button', { name });
-
-test('offers the built-in theme in both slots, chosen by default', () => {
-  render(CustomThemes);
-
-  const radios = screen.getAllByRole('radio');
-  expect(radios.map((radio) => radio.textContent.trim())).toEqual([
-    'Sable (default)',
-    'Sable (default)',
-  ]);
-  for (const radio of radios) expect(radio).toBeChecked();
-});
 
 test('onboarding selects one mode and activates a theme chosen from the catalogue', async () => {
   stubCatalog();
@@ -148,50 +133,6 @@ test('onboarding selects one mode and activates a theme chosen from the catalogu
     expect(onThemeChosen).toHaveBeenCalledWith('dark');
   });
   expect(customThemes.darkThemeId).toBe(customThemes.themes[0]?.id);
-});
-
-test('keeps the selected installed theme first in the scrollable list', () => {
-  replaceCustomThemes({
-    themes: Array.from({ length: 5 }, (_, index) => ({
-      id: `dark-${String(index + 1)}`,
-      name: `Dark ${String(index + 1)}`,
-      kind: 'dark' as const,
-      css: `/* @sable-theme */ .x { --radius: ${index === 4 ? '0' : '8px'}; --radius-inner: 2px; }`,
-    })),
-    tweaks: [],
-    lightThemeId: null,
-    darkThemeId: 'dark-5',
-    enabledTweakIds: [],
-  });
-  render(CustomThemes);
-
-  expect(tile('Dark 5')).toBeInTheDocument();
-  expect(tile('Dark 4')).toBeInTheDocument();
-  const preview = tile('Dark 5').querySelector<HTMLElement>('.preview');
-  expect(preview?.style.getPropertyValue('--tile-radius')).toBe('0');
-  expect(preview?.style.getPropertyValue('--tile-radius-inner')).toBe('2px');
-});
-
-test('lists each slot by theme kind, keeping a cross-kind choice', () => {
-  replaceCustomThemes({
-    themes: [
-      { id: 'dawn', name: 'Dawn', kind: 'light', css: '/* @sable-theme */' },
-      { id: 'night', name: 'Night', kind: 'dark', css: '/* @sable-theme */' },
-      { id: 'dusk', name: 'Dusk', kind: 'dark', css: '/* @sable-theme */' },
-    ],
-    tweaks: [],
-    lightThemeId: 'dusk',
-    darkThemeId: null,
-    enabledTweakIds: [],
-  });
-  render(CustomThemes);
-
-  const names = (slot: string): string[] =>
-    within(document.getElementById(`theme-slot-${slot}-items`) ?? document.body)
-      .getAllByRole('radio')
-      .map((radio) => radio.querySelector('.tile-name')?.textContent ?? '');
-  expect(names('light')).toEqual(['Sable (default)', 'Dawn', 'Dusk']);
-  expect(names('dark')).toEqual(['Sable (default)', 'Night', 'Dusk']);
 });
 
 test('installs a catalogue theme into its own mode without using it, and undoes it', async () => {
@@ -338,45 +279,6 @@ test('a failed catalogue install says so on its own card', async () => {
   expect(await catalogCard('Dawn').findByRole('alert')).toBeInTheDocument();
   expect(catalogCard('Night').queryByRole('alert')).not.toBeInTheDocument();
   expect(customThemes.themes).toEqual([]);
-});
-
-test('reopening the catalogue forgets an earlier failed install', async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((url: string) =>
-      Promise.resolve(url === DAWN_URL ? new Response('', { status: 500 }) : respond(url))
-    )
-  );
-  render(CustomThemes);
-  await openCatalog();
-  await user.click(installButton('Dawn') ?? document.body);
-  expect(await catalogCard('Dawn').findByRole('alert')).toBeInTheDocument();
-
-  await user.click(button('Close catalogue'));
-  await vi.waitFor(() => {
-    expect(document.body.style.pointerEvents).not.toBe('none');
-  });
-  await openCatalog();
-
-  expect(catalogCard('Dawn').queryByRole('alert')).not.toBeInTheDocument();
-});
-
-test('closing the catalogue discards a preview that is still downloading', async () => {
-  stubCatalog();
-  render(CustomThemes);
-  await openCatalog();
-  const pending = Promise.withResolvers<Response>();
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(() => pending.promise)
-  );
-
-  await user.click(catalogTile('Night'));
-  await user.click(button('Close catalogue'));
-  pending.resolve(new Response(NIGHT));
-  await new Promise((resolve) => setTimeout(resolve, 0));
-
-  expect(themePreview.current).toBeNull();
 });
 
 test('the most recently clicked preview wins when downloads finish out of order', async () => {

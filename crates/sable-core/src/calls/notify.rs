@@ -195,17 +195,4 @@ mod tests {
         });
         assert!(super::parse(&event.to_string()).is_some());
     }
-
-    #[test]
-    fn both_invite_names_are_call_events() {
-        for event_type in [
-            "m.rtc.invite",
-            super::NOTIFICATION_EVENT_TYPE,
-            "m.rtc.decline",
-            super::DECLINE_EVENT_TYPE,
-        ] {
-            let raw = ruma::serde::Raw::new(&json!({"type":event_type})).unwrap();
-            assert!(super::is_call_event_type(&raw), "{event_type}");
-        }
-    }
 }

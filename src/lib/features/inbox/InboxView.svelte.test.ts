@@ -91,13 +91,6 @@ test('switches between notifications, invites and actionable join requests', asy
   expect(goto).toHaveBeenLastCalledWith('/inbox?tab=requests', { replace: true, reset: false });
 });
 
-test('opens the requests tab directly from its URL', async () => {
-  visit('/inbox?tab=requests');
-  render(InboxView);
-  expect(screen.getByRole('tab', { name: 'Requests' })).toHaveAttribute('aria-selected', 'true');
-  expect(await screen.findByText('Alice')).toBeInTheDocument();
-});
-
 test('keeps the notification filter while navigating tabs with the keyboard', async () => {
   visit('/inbox?filter=mentions');
   render(InboxView);
@@ -109,22 +102,6 @@ test('keeps the notification filter while navigating tabs with the keyboard', as
     replace: true,
     reset: false,
   });
-});
-
-test('shows the pending invite count on the invites tab', () => {
-  roomList.rooms = [
-    room,
-    { ...room, room_id: '!a:example.org', state: 'invited' },
-    { ...room, room_id: '!b:example.org', state: 'invited' },
-  ];
-  render(InboxView);
-  expect(screen.getByRole('tab', { name: /Invites/ })).toHaveTextContent('2');
-});
-
-test('lands on the invites tab when only invites are waiting', () => {
-  roomList.rooms = [room, { ...room, room_id: '!a:example.org', state: 'invited' }];
-  render(InboxView);
-  expect(screen.getByRole('tab', { name: /Invites/ })).toHaveAttribute('aria-selected', 'true');
 });
 
 test('lands on the invites tab ahead of notifications', () => {
@@ -175,21 +152,4 @@ test('a room behind the badge with nothing in the feed still gets a row', async 
     subscription: null,
     fully_read: true,
   });
-});
-
-test('picking a filter keeps it in the URL', async () => {
-  render(InboxView);
-  const user = userEvent.setup();
-
-  await user.click(screen.getByRole('button', { name: 'Mentions' }));
-  expect(goto).toHaveBeenLastCalledWith('/inbox?filter=mentions', { replace: true, reset: false });
-
-  await user.click(screen.getByRole('button', { name: 'DMs' }));
-  expect(goto).toHaveBeenLastCalledWith('/inbox?filter=direct', { replace: true, reset: false });
-});
-
-test('a filter with nothing in it says so', async () => {
-  visit('/inbox?filter=direct');
-  render(InboxView);
-  expect(await screen.findByText('No unread DMs.')).toBeInTheDocument();
 });

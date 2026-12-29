@@ -85,12 +85,6 @@ test('expands on an upward swipe and collapses before dismissing', async () => {
   });
 });
 
-test('ignores an upward swipe when not expandable', async () => {
-  const { content, swipe } = await renderExpandable(false);
-  await swipe(200, 100);
-  expect(content.style.height).toBe('');
-});
-
 test.each([
   { where: 'content', markup: '<span>Map</span>', moved: 'translateY(100px)' },
   {

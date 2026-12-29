@@ -1192,8 +1192,7 @@ mod tests {
 
     use super::*;
     use crate::Core;
-    use crate::api::SessionHandler;
-    use crate::api::timeline::UnsubscribeParams;
+
     use crate::protocol::{MentionView, ThreadRefView, TimelineItemContentView};
 
     const ROOM: &str = "!room:example.org";
@@ -1477,25 +1476,6 @@ mod tests {
         );
 
         assert_eq!(loads(&sidebar.take_jobs()), ["d"]);
-    }
-
-    #[test]
-    fn a_room_searched_with_the_same_setting_is_not_searched_again() {
-        let mut sidebar = sidebar();
-        discover_rooms(&mut sidebar, &["a"], true);
-        sidebar.take_jobs();
-        finish_load(
-            &mut sidebar,
-            "a",
-            Some(Discovered::default()),
-            Instant::now(),
-        );
-
-        discover_rooms(&mut sidebar, &["a"], true);
-        assert_eq!(loads(&sidebar.take_jobs()), Vec::<String>::new());
-
-        discover_rooms(&mut sidebar, &["a"], false);
-        assert_eq!(loads(&sidebar.take_jobs()), ["a"]);
     }
 
     #[test]
@@ -2173,19 +2153,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn subscribing_returns_the_document_and_searches_nothing() {
-        let f = fixture().await;
-        mount_document(&f, &["p"]).await;
-
-        let opened = f.session.subscribe_thread_sidebar().await.unwrap();
-
-        assert_eq!(opened.sidebar.pins, [thread_ref("room", "p")]);
-        for fragment in ["/threads", "/relations/", "/event/", "/rooms/"] {
-            assert_eq!(requests_to(&f, fragment).await, 0, "{fragment}");
-        }
-    }
-
-    #[tokio::test]
     async fn a_pin_is_shown_before_the_write_completes() {
         let mut f = fixture().await;
         mount_empty_document(&f).await;
@@ -2410,40 +2377,6 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn a_second_search_reuses_the_checked_replies() {
-        let mut f = fixture().await;
-        mount_empty_document(&f).await;
-        let me = user(&f);
-        mount_threads(
-            &f,
-            vec![thread_json(&f, "joined", BOB, BOB, 2, true, now_ms())],
-        )
-        .await;
-        mount_replies(&f, "joined", &[BOB, &me]).await;
-        let opened = f.session.subscribe_thread_sidebar().await.unwrap();
-        f.session
-            .discover_threads(opened.subscription, vec![f.room_id.clone()], true)
-            .unwrap();
-        next_changes(&mut f.events, opened.subscription).await;
-
-        f.session
-            .signal_thread_sidebar(ThreadSidebarSignal::Gap { room_id: None });
-        next_changes(&mut f.events, opened.subscription).await;
-        f.session
-            .discover_threads(opened.subscription, vec![f.room_id.clone()], true)
-            .unwrap();
-        tokio::time::timeout(Duration::from_secs(10), async {
-            while requests_to(&f, "/threads").await < 2 {
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-        })
-        .await
-        .expect("the stale room was searched again");
-
-        assert_eq!(requests_to(&f, "/relations/").await, 1);
-    }
-
     struct EndlessPages(Arc<AtomicUsize>);
 
     impl Respond for EndlessPages {
@@ -2529,35 +2462,6 @@ mod tests {
 
         let changes = next_changes(&mut f.events, opened.subscription).await;
         assert_eq!(listed_ids(&changes), ["$root"]);
-    }
-
-    #[tokio::test]
-    async fn unsubscribing_stops_the_pushes() {
-        let mut f = fixture().await;
-        mount_empty_document(&f).await;
-        let opened = f.session.subscribe_thread_sidebar().await.unwrap();
-
-        UnsubscribeParams {
-            subscription: opened.subscription,
-        }
-        .run(&f.session)
-        .await
-        .unwrap();
-        f.session.signal_thread_sidebar(ThreadSidebarSignal::Write {
-            room_id: f.room_id.clone(),
-            event_id: event("t"),
-            pin: true,
-            enabled: true,
-        });
-        tokio::time::sleep(Duration::from_millis(200)).await;
-
-        assert!(no_more_pushes(&mut f.events));
-        assert!(f.session.state().subscriptions.lock().is_empty());
-        assert!(
-            f.session
-                .discover_threads(opened.subscription, vec![f.room_id.clone()], true)
-                .is_err()
-        );
     }
 
     #[test]

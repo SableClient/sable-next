@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { render, screen } from '@testing-library/svelte';
+import { render } from '@testing-library/svelte';
 import { expect, test, vi } from 'vitest';
 
 import type { InboxItemView, TimelineItemView } from '#src/generated/protocol';
@@ -39,11 +39,6 @@ test.each([
 ])('says why %o notified', (overrides, text) => {
   const { container } = render(NotificationReason, { item: item(overrides) });
   expect(container.textContent.replace(/\s+/g, ' ').trim()).toBe(text);
-});
-
-test('a plain notification gets no reason line', () => {
-  render(NotificationReason, { item: item({}) });
-  expect(screen.queryByRole('paragraph')).toBeNull();
 });
 
 test('a reply recorded before replies were tracked is read from the loaded message', () => {

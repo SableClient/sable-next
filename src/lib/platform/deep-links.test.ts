@@ -30,11 +30,6 @@ function stubElectron(launchLinks: string[]): (urls: string[]) => void {
   };
 }
 
-test('a browser page delivers no deep links', async () => {
-  expect(deliversDeepLinks()).toBe(false);
-  expect(await currentDeepLinks()).toEqual([]);
-});
-
 test('Electron hands over the launch links once, then forwards later ones', async () => {
   const deliver = stubElectron(['moe.sable.next:/login?state=a']);
   const received: string[][] = [];

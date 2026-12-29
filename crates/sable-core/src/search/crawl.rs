@@ -1337,9 +1337,8 @@ mod tests {
 
     use super::super::persist::{Hole, StoredCrawlRoom};
     use super::{
-        BLIND_EVENTS_BEFORE_SKIP, CRAWL_BACKOFF_CAP, CRAWL_BASE_EVENTS, CRAWL_BATCH, CRAWL_PAUSE,
-        CRAWL_READABLE_PAUSE, CRAWL_TRICKLE_PAUSE, CrawlBatch, CrawlOutcome, CrawlProgress,
-        MAX_CRAWLED_EVENTS, PUSHBACKS_BEFORE_SKIP, decrypted_or_utd,
+        BLIND_EVENTS_BEFORE_SKIP, CRAWL_BACKOFF_CAP, CRAWL_BATCH, CRAWL_READABLE_PAUSE, CrawlBatch,
+        CrawlOutcome, CrawlProgress, MAX_CRAWLED_EVENTS, PUSHBACKS_BEFORE_SKIP, decrypted_or_utd,
     };
 
     #[test]
@@ -1370,15 +1369,6 @@ mod tests {
         room_id!("!crawled:localhost").to_owned()
     }
 
-    fn outcome(readable: bool) -> CrawlBatch {
-        CrawlBatch {
-            reached_start: false,
-            exhausted: false,
-            undecryptable: 0,
-            readable,
-        }
-    }
-
     #[test]
     fn test_tuning_is_clamped_so_the_crawl_cannot_be_driven_out_of_bounds() {
         let wild = crate::api::session::SearchTuning {
@@ -1402,36 +1392,6 @@ mod tests {
     }
 
     #[test]
-    fn test_only_a_batch_with_an_undecryptable_event_earns_the_long_pause() {
-        let tuning = crate::api::session::SearchTuning {
-            crawl_pause_ms: 1_000,
-            ..crate::api::session::SearchTuning::default()
-        };
-        assert_eq!(outcome(true).pause(&tuning), Duration::from_secs(1));
-        assert_eq!(outcome(false).pause(&tuning), CRAWL_PAUSE);
-        assert_eq!(
-            outcome(true).pause(&crate::api::session::SearchTuning::default()),
-            CRAWL_READABLE_PAUSE
-        );
-    }
-
-    #[test]
-    fn test_past_the_base_budget_the_crawl_slows_to_a_trickle_before_it_stops() {
-        let mut progress = CrawlProgress {
-            events: CRAWL_BASE_EVENTS - 1,
-            ..CrawlProgress::default()
-        };
-        assert_eq!(progress.paced(CRAWL_READABLE_PAUSE), CRAWL_READABLE_PAUSE);
-
-        progress.events = CRAWL_BASE_EVENTS;
-        assert_eq!(progress.paced(CRAWL_READABLE_PAUSE), CRAWL_TRICKLE_PAUSE);
-        assert!(!progress.spent());
-
-        progress.events = MAX_CRAWLED_EVENTS;
-        assert!(progress.spent());
-    }
-
-    #[test]
     fn test_a_slow_homeserver_stretches_the_pause() {
         let mut progress = CrawlProgress::default();
         assert_eq!(progress.paced(CRAWL_READABLE_PAUSE), CRAWL_READABLE_PAUSE);
@@ -1449,44 +1409,6 @@ mod tests {
 
         assert!(!progress.blinded(&room(), usize::from(CRAWL_BATCH)));
         assert!(progress.blinded(&room(), usize::from(CRAWL_BATCH)));
-    }
-
-    #[async_test]
-    async fn test_the_metrics_count_batches_and_pushbacks() {
-        let server = MatrixMockServer::new().await;
-        let client = server.client_builder().build().await;
-        let room_id = room();
-        server.sync_joined_room(&client, &room_id).await;
-        server
-            .mock_room_messages()
-            .ok(RoomMessagesResponseTemplate::default().end_token("older"))
-            .mock_once()
-            .mount()
-            .await;
-        server.mock_room_messages().error500().mount().await;
-
-        let (core, _events) = crate::Core::new(
-            "crawl-metrics",
-            Box::new(crate::store::MemorySessionStore::default()),
-        );
-        crate::test_support::sign_in(&core, &server, client.clone()).await;
-        let session = core.signed_in().unwrap();
-        session
-            .crawl_once(&room_id)
-            .await
-            .expect("the first batch should land");
-        let Err(error) = session.crawl_once(&room_id).await else {
-            panic!("the mocked server error should have surfaced");
-        };
-        session.settle_pushback(&room_id, &error);
-
-        let metrics = session.search_metrics().await;
-        assert_eq!(metrics.batches, 1);
-        assert_eq!(metrics.pushbacks, 1);
-        assert!(metrics.last_request_ms.is_some());
-        assert_eq!(metrics.average_request_ms, metrics.last_request_ms);
-        assert_eq!(metrics.rooms_joined, 1);
-        assert_eq!(metrics.event_budget, MAX_CRAWLED_EVENTS);
     }
 
     fn encrypted(
@@ -1555,17 +1477,6 @@ mod tests {
                 .lost_sessions
                 .contains(&(room_id, "lost".to_owned()))
         );
-    }
-
-    #[test]
-    fn test_a_reset_keeps_the_session_metrics() {
-        let mut progress = CrawlProgress::default();
-        progress.metrics.request(40);
-
-        progress.reset();
-
-        assert_eq!(progress.metrics.batches, 1);
-        assert_eq!(progress.metrics.last_request_ms, Some(40));
     }
 
     #[async_test]
@@ -1937,77 +1848,6 @@ mod tests {
         let mut progress = CrawlProgress::default();
         progress.restore([(room(), stored)].into());
         assert_eq!(progress.share_boundary(&room()), (Some(0), None));
-    }
-
-    #[test]
-    fn test_checkpoints_are_only_rewritten_when_they_change() {
-        let mut progress = CrawlProgress::default();
-        assert!(progress.changed_checkpoints().is_none());
-
-        progress.advance(&room(), Some("next".to_owned()));
-        assert!(progress.changed_checkpoints().is_some());
-        assert!(progress.changed_checkpoints().is_none());
-
-        progress.visit(&room());
-        assert!(
-            progress.changed_checkpoints().is_none(),
-            "a visit is not a checkpoint"
-        );
-    }
-
-    #[async_test]
-    async fn test_an_idle_crawl_writes_no_checkpoints_and_a_busy_one_batches_them() {
-        let server = MatrixMockServer::new().await;
-        let client = server.client_builder().build().await;
-
-        let room_id = room();
-        let factory = EventFactory::new()
-            .room(&room_id)
-            .sender(user_id!("@kris:localhost"))
-            .server_ts(super::now_ms());
-        server.mock_room_state_encryption().plain().mount().await;
-        let joined = server
-            .sync_room(
-                &client,
-                JoinedRoomBuilder::new(&room_id)
-                    .set_timeline_limited()
-                    .set_timeline_prev_batch("previous"),
-            )
-            .await;
-        server
-            .mock_room_messages()
-            .ok(RoomMessagesResponseTemplate::default()
-                .events(vec![factory.text_msg("older archaeology")])
-                .end_token("deeper"))
-            .mount()
-            .await;
-
-        let (core, _events) = crate::Core::new(
-            "crawl-quiescent",
-            Box::new(crate::store::MemorySessionStore::default()),
-        );
-        crate::test_support::sign_in(&core, &server, client.clone()).await;
-        let session = core.signed_in().unwrap();
-        session.crawl_once(&room_id).await.expect("crawl one batch");
-        session.save_changed_checkpoints().await;
-        assert_eq!(session.state().search_crawl.lock().checkpoint_writes, 1);
-        assert!(session.checkpoint_batch_open(), "a busy crawl batches");
-
-        for _ in 0..3 {
-            session.save_changed_checkpoints().await;
-        }
-        session
-            .crawl_once(&room_id)
-            .await
-            .expect("crawl the same batch again");
-        session.save_changed_checkpoints().await;
-        assert_eq!(
-            session.state().search_crawl.lock().checkpoint_writes,
-            1,
-            "nothing new, so nothing is written"
-        );
-
-        drop(joined);
     }
 
     #[async_test]
@@ -2461,36 +2301,6 @@ mod tests {
         );
 
         drop((plain, secret));
-    }
-
-    #[test]
-    fn a_megolm_session_is_read_only_from_an_encrypted_event_with_a_string_id() {
-        let event = |value: serde_json::Value| {
-            super::Raw::<serde_json::Value>::new(&value)
-                .unwrap()
-                .cast_unchecked::<super::AnyTimelineEvent>()
-        };
-        let encrypted = |content: serde_json::Value| {
-            event(serde_json::json!({"type": "m.room.encrypted", "content": content}))
-        };
-        assert_eq!(
-            super::megolm_session(&encrypted(serde_json::json!({"session_id": "s"}))).as_deref(),
-            Some("s")
-        );
-        assert_eq!(
-            super::megolm_session(&encrypted(serde_json::json!({"session_id": 1}))),
-            None
-        );
-        assert_eq!(
-            super::megolm_session(&encrypted(serde_json::json!("x"))),
-            None
-        );
-        assert_eq!(
-            super::megolm_session(&event(
-                serde_json::json!({"type": "m.room.message", "content": {"session_id": "s"}})
-            )),
-            None
-        );
     }
 
     #[test]

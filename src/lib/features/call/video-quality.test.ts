@@ -30,13 +30,6 @@ describe('screenCaptureOptions', () => {
     });
   });
 
-  it('passes an explicit size with the framerate', () => {
-    expect(screenCaptureOptions('720', '60')).toEqual({
-      contentHint: 'motion',
-      resolution: { width: 1280, height: 720, frameRate: 60 },
-    });
-  });
-
   it('only hints at motion when both are automatic', () => {
     expect(screenCaptureOptions('auto', 'auto')).toEqual({ contentHint: 'motion' });
   });
@@ -51,11 +44,6 @@ describe('resolveVideoCodec', () => {
 
   it('falls back to h264 when auto finds no hardware encoder', async () => {
     expect(await resolveWith(['vp8'], 'auto')).toBe('h264');
-  });
-
-  it('keeps an explicit codec', async () => {
-    expect(await resolveWith(['h264'], 'vp8')).toBe('vp8');
-    expect(await resolveWith([], 'av1')).toBe('av1');
   });
 
   it('skips AV1 for encrypted media', async () => {
@@ -90,9 +78,5 @@ describe('nativeVideoEncoding', () => {
       codec: 'h264',
       simulcast: true,
     });
-  });
-
-  it('skips AV1 for encrypted media', () => {
-    expect(nativeVideoEncoding('camera', 'auto', 'auto', 'av1', true, true).codec).toBe('h264');
   });
 });

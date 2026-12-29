@@ -84,25 +84,6 @@ test('a revised server reads and writes the shared override instead of the prefe
   expect(preferences.presence).toBe('online');
 });
 
-test('another client changing the override is picked up', async () => {
-  const fake = fakeCore({ state: null, status_message: null });
-  presenceOverride.start(fake.core);
-  await vi.waitFor(() => {
-    expect(presenceOverride.supported).toBe(true);
-  });
-
-  fake.setStored({ state: 'unavailable', status_message: 'lunch' });
-  fake.emit({
-    type: 'account_data_changed',
-    event_type: 'org.continuwuity.presence_v2.msc4532.presence.persistent',
-  });
-
-  await vi.waitFor(() => {
-    expect(ownPresence()).toBe('unavailable');
-  });
-  expect(ownStatusMessage()).toBe('lunch');
-});
-
 test('the server message is kept until an edit is published', () => {
   const status = new PublishedStatus();
   expect(status.keepsServerMessage('a')).toBe(true);

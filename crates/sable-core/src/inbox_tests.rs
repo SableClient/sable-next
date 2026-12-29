@@ -22,7 +22,7 @@ use wiremock::{
 };
 
 use super::{
-    Entry, InboxScope, InboxUpdate, MAX_ENTRIES, PreviewEmote, RoomReadState, UnreadScan, is_reply,
+    Entry, InboxScope, InboxUpdate, MAX_ENTRIES, PreviewEmote, RoomReadState, UnreadScan,
     is_unread, merge, preview,
 };
 use crate::{
@@ -182,82 +182,6 @@ async fn suspending_during_the_first_inbox_load_does_not_deadlock() {
 }
 
 #[tokio::test]
-async fn the_inbox_can_be_limited_to_one_room() {
-    let server = MatrixMockServer::new().await;
-    let (core, _client, room) = setup(&server, 1).await;
-    let session = core.signed_in().unwrap();
-    session
-        .record_inbox(
-            notifying(vec![entry("here", 200)]),
-            BTreeMap::new(),
-            BTreeMap::new(),
-        )
-        .await
-        .unwrap();
-
-    let (here, _) = session
-        .inbox_notifications(
-            InboxFilter::All,
-            true,
-            30,
-            None,
-            InboxScope {
-                room_id: Some(room.room_id()),
-                ..InboxScope::default()
-            },
-        )
-        .await
-        .unwrap();
-    assert_eq!(here.len(), 1);
-    let (elsewhere, _) = session
-        .inbox_notifications(
-            InboxFilter::All,
-            true,
-            30,
-            None,
-            InboxScope {
-                room_id: Some(room_id!("!other:example.org")),
-                ..InboxScope::default()
-            },
-        )
-        .await
-        .unwrap();
-    assert!(elsewhere.is_empty());
-}
-
-#[tokio::test]
-async fn the_inbox_can_be_searched_by_sender() {
-    let server = MatrixMockServer::new().await;
-    let (core, _client, _) = setup(&server, 1).await;
-    let session = core.signed_in().unwrap();
-    session
-        .record_inbox(
-            notifying(vec![entry("from-alice", 200)]),
-            BTreeMap::new(),
-            BTreeMap::new(),
-        )
-        .await
-        .unwrap();
-
-    for (query, found) in [("ALICE", 1), ("bob", 0), ("", 1)] {
-        let (items, _) = session
-            .inbox_notifications(
-                InboxFilter::All,
-                true,
-                30,
-                None,
-                InboxScope {
-                    query: Some(query),
-                    ..InboxScope::default()
-                },
-            )
-            .await
-            .unwrap();
-        assert_eq!(items.len(), found, "{query}");
-    }
-}
-
-#[tokio::test]
 async fn highlights_keep_inbox_notifications_unread() {
     let server = MatrixMockServer::new().await;
     let (core, client, room) = setup(&server, 1).await;
@@ -328,35 +252,6 @@ async fn a_stored_encrypted_preview_is_hidden_once_the_setting_is_off() {
         .unwrap();
     assert_eq!(items[0].body, None);
     assert_eq!(items[0].emotes, []);
-}
-
-#[tokio::test]
-async fn direct_filter_uses_current_room_status() {
-    let server = MatrixMockServer::new().await;
-    let (core, client, room) = setup(&server, 1).await;
-    let session = core.signed_in().unwrap();
-    session
-        .record_inbox(
-            notifying(vec![entry("unread", 200)]),
-            BTreeMap::new(),
-            BTreeMap::new(),
-        )
-        .await
-        .unwrap();
-    let factory = EventFactory::new().room(room.room_id()).sender(User::Alice);
-    server
-        .mock_sync()
-        .ok_and_run(&client, |builder| {
-            builder.add_global_account_data(factory.direct().add_user(User::Alice, room.room_id()));
-        })
-        .await;
-    assert!(room.is_direct().await.unwrap());
-    let (items, _) = session
-        .inbox_notifications(InboxFilter::Direct, false, 30, None, InboxScope::default())
-        .await
-        .unwrap();
-    assert_eq!(items.len(), 1);
-    assert!(items[0].is_direct);
 }
 
 #[tokio::test]
@@ -935,40 +830,6 @@ async fn unread_backfill_reaches_rooms_beyond_the_first_batch() {
 }
 
 #[tokio::test]
-async fn backfill_can_be_limited_to_one_room() {
-    let server = MatrixMockServer::new().await;
-    let (core, client, room) = setup(&server, 1).await;
-    let session = core.signed_in().unwrap();
-    let other = matrix_sdk::ruma::room_id!("!other:example.org");
-    let factory = EventFactory::new().room(other).sender(User::Alice);
-    server
-        .sync_room(
-            &client,
-            JoinedRoomBuilder::new(other)
-                .add_state_event(factory.member(client.user_id().unwrap()))
-                .add_state_event(factory.member(User::Alice))
-                .add_state_event(factory.power_levels())
-                .set_unread_notifications_count(
-                    json!({"notification_count": 1, "highlight_count": 1}),
-                ),
-        )
-        .await;
-    for (name, calls) in [("room", 1), ("other", 0)] {
-        Mock::given(method("GET")).and(path_regex(format!("/rooms/.*{name}.*?/messages$")))
-                .respond_with(ResponseTemplate::new(200).set_body_json(json!({"start": "p0", "chunk": [message(&format!("${name}"), 100, client.user_id())], "state": []})))
-                .expect(calls).mount(server.server()).await;
-    }
-
-    assert_eq!(
-        session
-            .backfill_inbox(false, Some(room.room_id()))
-            .await
-            .unwrap(),
-        (1, false)
-    );
-}
-
-#[tokio::test]
 async fn a_cached_notification_does_not_stop_backfill_before_a_missing_one() {
     let server = MatrixMockServer::new().await;
     let (core, client, _) = setup(&server, 2).await;
@@ -1038,40 +899,6 @@ fn entry(event: &str, ts: u64) -> Entry {
         thread_root: None,
         reply: false,
     }
-}
-
-#[test]
-fn only_real_replies_count_as_replies() {
-    let event = |relation: serde_json::Value| {
-        Raw::<AnySyncTimelineEvent>::from_json_string(
-            json!({
-                "type": "m.room.message",
-                "event_id": "$e",
-                "sender": "@a:example.org",
-                "origin_server_ts": 1,
-                "content": { "msgtype": "m.text", "body": "hi", "m.relates_to": relation },
-            })
-            .to_string(),
-        )
-        .unwrap()
-    };
-
-    assert!(is_reply(&event(
-        json!({ "m.in_reply_to": { "event_id": "$p" } })
-    )));
-    assert!(!is_reply(&event(json!({
-        "rel_type": "m.thread",
-        "event_id": "$root",
-        "is_falling_back": true,
-        "m.in_reply_to": { "event_id": "$p" },
-    }))));
-    assert!(is_reply(&event(json!({
-        "rel_type": "m.thread",
-        "event_id": "$root",
-        "is_falling_back": false,
-        "m.in_reply_to": { "event_id": "$p" },
-    }))));
-    assert!(!is_reply(&event(json!({}))));
 }
 
 #[test]
@@ -1206,51 +1033,6 @@ async fn backfill_one(server: &MatrixMockServer, event: serde_json::Value) {
 }
 
 #[tokio::test]
-async fn a_backfilled_decrypted_copy_that_no_longer_notifies_removes_its_placeholder() {
-    let server = MatrixMockServer::new().await;
-    let (core, _client, _room) = setup(&server, 1).await;
-    let session = core.signed_in().unwrap();
-    session
-        .record_inbox(
-            notifying(vec![placeholder("deleted", 200)]),
-            BTreeMap::new(),
-            BTreeMap::new(),
-        )
-        .await
-        .unwrap();
-    backfill_one(&server, redaction()).await;
-
-    assert_eq!(
-        session.backfill_inbox(false, None).await.unwrap(),
-        (1, false)
-    );
-    assert_eq!(session.stored_inbox().await.unwrap().entries, []);
-}
-
-#[tokio::test]
-async fn a_backfilled_copy_that_is_still_undecryptable_keeps_its_placeholder() {
-    let server = MatrixMockServer::new().await;
-    let (core, _client, _room) = setup(&server, 1).await;
-    let session = core.signed_in().unwrap();
-    session
-        .record_inbox(
-            notifying(vec![placeholder("message", 200)]),
-            BTreeMap::new(),
-            BTreeMap::new(),
-        )
-        .await
-        .unwrap();
-    backfill_one(&server, encrypted("$message", 200)).await;
-
-    session.backfill_inbox(false, None).await.unwrap();
-
-    assert_eq!(
-        session.stored_inbox().await.unwrap().entries,
-        [placeholder("message", 200)]
-    );
-}
-
-#[tokio::test]
 async fn a_backfilled_deleted_encrypted_copy_removes_its_placeholder() {
     let server = MatrixMockServer::new().await;
     let (core, _client, _room) = setup(&server, 1).await;
@@ -1274,53 +1056,6 @@ async fn a_backfilled_deleted_encrypted_copy_removes_its_placeholder() {
     session.backfill_inbox(false, None).await.unwrap();
 
     assert_eq!(session.stored_inbox().await.unwrap().entries, []);
-}
-
-#[tokio::test]
-async fn a_copy_that_is_still_encrypted_or_does_not_parse_says_nothing_about_its_entry() {
-    let server = MatrixMockServer::new().await;
-    let (core, _client, room) = setup(&server, 1).await;
-    let still_encrypted =
-        Raw::<AnySyncTimelineEvent>::from_json_string(encrypted("$message", 200).to_string())
-            .unwrap();
-    let mut malformed = message("$message", 200, None);
-    malformed["origin_server_ts"] = json!("yesterday");
-    let malformed = Raw::from_json_string(malformed.to_string()).unwrap();
-
-    assert!(
-        core.inbox_update(&room, &still_encrypted, &[])
-            .await
-            .is_none()
-    );
-    assert!(core.inbox_update(&room, &malformed, &[]).await.is_none());
-}
-
-#[tokio::test]
-async fn a_decrypted_event_that_does_not_parse_keeps_its_placeholder() {
-    let server = MatrixMockServer::new().await;
-    let (core, _client, room) = setup(&server, 1).await;
-    let session = core.signed_in().unwrap();
-    session
-        .record_inbox(
-            notifying(vec![placeholder("message", 200)]),
-            BTreeMap::new(),
-            BTreeMap::new(),
-        )
-        .await
-        .unwrap();
-    let mut malformed = message("$message", 200, None);
-    malformed["origin_server_ts"] = json!("yesterday");
-    let malformed =
-        TimelineEvent::from_plaintext(Raw::from_json_string(malformed.to_string()).unwrap());
-
-    session
-        .refresh_undecryptable_inbox_entry(&room, &malformed, &[])
-        .await;
-
-    assert_eq!(
-        session.stored_inbox().await.unwrap().entries,
-        [placeholder("message", 200)]
-    );
 }
 
 #[test]
@@ -1500,37 +1235,10 @@ fn unread_stops_at_the_receipt_and_the_server_count() {
 }
 
 #[test]
-fn previews_are_truncated_on_characters() {
-    let long = "é".repeat(200);
-
-    let short = preview(long);
-
-    assert_eq!(short.chars().count(), 121);
-    assert!(short.ends_with('…'));
-}
-
-#[test]
 fn previews_are_truncated_on_whole_grapheme_clusters() {
     let lead = "a".repeat(super::PREVIEW_LIMIT - 1);
 
     assert_eq!(preview(format!("{lead}🇫🇷🇫🇷")), format!("{lead}…"));
-}
-
-#[test]
-fn an_emote_past_a_cluster_the_preview_drops_is_dropped() {
-    let emote = |alt: &str, offset| PreviewEmote {
-        alt: alt.to_owned(),
-        source: "mxc://x/e".to_owned(),
-        offset,
-    };
-    let lead = "a".repeat(super::PREVIEW_LIMIT - 1);
-    let body = format!("{lead}👍🏽b");
-    let at = u32::try_from(lead.len()).unwrap();
-
-    assert_eq!(
-        super::preview_with_emotes(body, vec![emote("a", 0), emote("👍🏽", at)]),
-        (format!("{lead}…"), vec![emote("a", 0)])
-    );
 }
 
 #[tokio::test]

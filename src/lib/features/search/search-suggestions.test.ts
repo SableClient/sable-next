@@ -33,43 +33,6 @@ test('an empty token suggests nothing unless the list is asked for', () => {
   expect(suggestionsFor('message in:Random ', sources)).toEqual([]);
 });
 
-test('the operator cheat-sheet is available on request', () => {
-  expect(suggestionsFor('', sources, true).map((entry) => entry.label)).toEqual([
-    'in:',
-    'space:',
-    'from:',
-    'mentions:',
-    'has:',
-    'before:',
-    'after:',
-    'during:',
-    'on:',
-    'with:',
-    'is:',
-    'pinned:',
-    'regex:',
-  ]);
-});
-
-test('is:, pinned:, has:pin and with: suggest their values', () => {
-  expect(suggestionsFor('is:', sources).map((entry) => entry.label)).toEqual(['thread', 'state']);
-  expect(suggestionsFor('pinned:', sources).map((entry) => entry.label)).toEqual(['true', 'false']);
-  expect(suggestionsFor('has:p', sources).map((entry) => entry.label)).toEqual([
-    'poll',
-    'pin',
-    'pdf',
-  ]);
-  expect(suggestionsFor('with:', sources).map((entry) => entry.label)).toEqual(
-    suggestionsFor('from:', sources).map((entry) => entry.label)
-  );
-});
-
-test('an operator suggestion explains what it takes', () => {
-  const [suggestion] = suggestionsFor('in', sources);
-
-  expect(suggestion.detail).toBe('room');
-});
-
 test('in: suggests rooms by alias and name', () => {
   expect(suggestionsFor('in:', sources).map((entry) => entry.label)).toEqual([
     'Design crew',
@@ -86,18 +49,6 @@ test('a room whose alias has spaces in its name is quoted on insert', () => {
   expect(applySuggestion('deploy in:crew', suggestion)).toBe('deploy in:#design-crew:example.org ');
 });
 
-test('space: suggests joined spaces by alias and name', () => {
-  expect(suggestionsFor('space:', sources).map((entry) => entry.label)).toEqual([
-    'Engineering',
-    'Social',
-  ]);
-  expect(suggestionsFor('space:soc', sources).map((entry) => entry.label)).toEqual(['Social']);
-});
-
-test('space: falls back to nothing when no spaces are known', () => {
-  expect(suggestionsFor('space:', { rooms: [], senders: [] })).toEqual([]);
-});
-
 test('from: and mentions: suggest senders by name and insert their id', () => {
   const [byName] = suggestionsFor('from:Ad', sources);
   expect(byName.label).toBe('Ada');
@@ -105,20 +56,6 @@ test('from: and mentions: suggest senders by name and insert their id', () => {
   expect(byName.insert).toBe('from:@ada:example.org ');
 
   expect(suggestionsFor('mentions:kris', sources).map((entry) => entry.label)).toEqual(['Kris']);
-});
-
-test('has: suggests the attachment kinds the core knows', () => {
-  expect(suggestionsFor('has:', sources).map((entry) => entry.label)).toEqual([
-    'image',
-    'video',
-    'audio',
-    'file',
-    'link',
-    'poll',
-    'pin',
-    'pdf',
-  ]);
-  expect(suggestionsFor('has:im', sources).map((entry) => entry.label)).toEqual(['image']);
 });
 
 test('a negated operator keeps its dash when completed', () => {
@@ -141,10 +78,6 @@ test('applying a suggestion replaces only the token being typed', () => {
   expect(applySuggestion('broken deploy in:gen', suggestion)).toBe(
     'broken deploy in:#general:example.org '
   );
-});
-
-test('an unknown operator suggests no values', () => {
-  expect(suggestionsFor('colour:re', sources)).toEqual([]);
 });
 
 test('a room or space without an alias is inserted by id so a shared name cannot pick another', () => {

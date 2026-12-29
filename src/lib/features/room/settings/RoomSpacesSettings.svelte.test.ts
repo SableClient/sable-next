@@ -24,9 +24,9 @@ vi.mock('#lib/rooms/room-list.svelte.js', async (importOriginal) => ({
 }));
 
 import { core as baseCore } from '#lib/core/__mocks__/context.js';
-import { spaceChild } from '#lib/test-support/room-views.js';
 
 import RoomSpacesSettings from './RoomSpacesSettings.svelte';
+import { spaceChild } from '#lib/test-support/room-views.js';
 
 const core = baseCore;
 Object.assign(baseCore.rpc.room_state, {

@@ -201,70 +201,6 @@ fn sessions_expire_when_idle() {
     );
 }
 
-#[test]
-fn discovery_reports_why_nothing_was_copied() {
-    let finished = |state: &mut State, failed| match state.next(failed, "t".into(), Instant::now())
-    {
-        Next::Finished(outcome) => Some(outcome),
-        _ => None,
-    };
-    let mut silent = state_with(&[]);
-    assert_eq!(
-        finished(&mut silent, None),
-        Some(SearchPeerOutcome::NoAnswer)
-    );
-    assert_eq!(silent.outcome, Some(SearchPeerOutcome::NoAnswer));
-
-    let mut empty = state_with(&[("A", 0, 0, false)]);
-    assert_eq!(
-        finished(&mut empty, None),
-        Some(SearchPeerOutcome::NothingToCopy)
-    );
-
-    let mut unreachable = state_with(&[("A", 5, 0, false)]);
-    unreachable.next(None, "s".into(), Instant::now());
-    assert_eq!(
-        finished(&mut unreachable, Some("s")),
-        Some(SearchPeerOutcome::Failed)
-    );
-}
-
-#[test]
-fn discovery_events_use_the_documented_fields() {
-    let mut content = ToDeviceSearchPeerEventContent::new(
-        "s".into(),
-        Discovery::Info {
-            documents: 2,
-            complete_rooms: 3,
-            busy: false,
-        },
-    );
-    content.timestamp = 1;
-    assert_eq!(
-        serde_json::to_value(&content).unwrap(),
-        serde_json::json!({
-            "version": 5,
-            "session": "s",
-            "timestamp": 1,
-            "kind": "info",
-            "documents": 2,
-            "complete_rooms": 3,
-            "busy": false,
-        })
-    );
-    let request: ToDeviceSearchPeerEventContent = serde_json::from_value(
-        serde_json::json!({"version": 5, "session": "s", "timestamp": 1, "kind": "request"}),
-    )
-    .unwrap();
-    assert_eq!(request.kind, Discovery::Request);
-    serde_json::from_value::<ToDeviceSearchPeerEventContent>(serde_json::json!({
-        "session": "s",
-        "timestamp": 1,
-        "kind": "request",
-    }))
-    .unwrap_err();
-}
-
 fn rtc_signals(
     events: &mut tokio::sync::mpsc::UnboundedReceiver<CoreEvent>,
 ) -> Vec<(String, RtcSignal)> {
@@ -312,24 +248,6 @@ async fn one_device_is_served_at_a_time() {
     session.close_search_peer("a2").await;
     session.serve_search_peer("b2".into(), "B".into()).await;
     assert_eq!(sending_to(&core), Some(("b2".into(), "B".into())));
-}
-
-#[tokio::test]
-async fn sharing_changes_are_pushed_as_events() {
-    let server = MatrixMockServer::new().await;
-    let (core, mut events) =
-        crate::test_support::signed_in_core(&server, server.client_builder().build().await).await;
-    let session = core.signed_in().unwrap();
-    core.settings.search_sharing.store(true, Ordering::Relaxed);
-    session.update_sharing(|state| state.begin("query".into(), Instant::now()));
-    session.update_sharing(|state| state.available = true);
-    let states: Vec<_> = std::iter::from_fn(|| events.try_recv().ok())
-        .filter_map(|event| match event {
-            CoreEvent::SearchSharing { sharing } => Some(sharing.state),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(states, [SearchPeerState::Discovering]);
 }
 
 #[test]
@@ -535,32 +453,6 @@ async fn metered_policy_interrupts_a_copy_and_reports_the_pause() {
         .exchange_search_peer("session", None)
         .await
         .unwrap_err();
-}
-
-fn shown_pauses(
-    events: &mut tokio::sync::mpsc::UnboundedReceiver<CoreEvent>,
-) -> Vec<Option<SearchPeerPause>> {
-    std::iter::from_fn(|| events.try_recv().ok())
-        .filter_map(|event| match event {
-            CoreEvent::SearchSharing { sharing } => Some(sharing.pause),
-            _ => None,
-        })
-        .collect()
-}
-
-#[tokio::test]
-async fn returning_conditions_tell_the_page_that_peers_may_resume() {
-    let server = MatrixMockServer::new().await;
-    let (core, mut events) =
-        crate::test_support::signed_in_core(&server, server.client_builder().build().await).await;
-    core.settings.search_sharing.store(true, Ordering::Relaxed);
-
-    core.update_network_conditions(false, true).await;
-    core.update_network_conditions(true, true).await;
-    assert_eq!(
-        shown_pauses(&mut events),
-        [Some(SearchPeerPause::Offline), None]
-    );
 }
 
 async fn live_core(

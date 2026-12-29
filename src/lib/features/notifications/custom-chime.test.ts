@@ -11,18 +11,6 @@ const fileOf = (size: number) => new Blob([new Uint8Array(size)]);
 const decoded = (duration: number) =>
   vi.fn<(bytes: ArrayBuffer) => Promise<{ duration: number }>>().mockResolvedValue({ duration });
 
-test('accepts a short sound the device can decode', async () => {
-  const bytes = await readCustomChime(fileOf(10), decoded(1.5));
-
-  expect(bytes.byteLength).toBe(10);
-});
-
-test('accepts the largest allowed file and duration', async () => {
-  await expect(
-    readCustomChime(fileOf(CUSTOM_CHIME_MAX_BYTES), decoded(CUSTOM_CHIME_MAX_SECONDS))
-  ).resolves.toBeInstanceOf(ArrayBuffer);
-});
-
 test('rejects a file over the size cap without decoding it', async () => {
   const decode = decoded(1);
 

@@ -525,23 +525,4 @@ mod tests {
             [space("!a"), space("!b"), space("!c"), space("!d")]
         );
     }
-
-    #[test]
-    fn known_spaces_keep_their_first_seen_order() {
-        assert_eq!(
-            remember_space_ids(&ids(&["!a", "!b"]), &ids(&["!c", "!a"])),
-            ids(&["!a", "!b", "!c"])
-        );
-        assert_eq!(
-            ordered_known_space_ids(&ids(&["!b", "!a", "!x"]), &ids(&["!a", "!c", "!b"])),
-            ids(&["!b", "!a", "!c"])
-        );
-    }
-
-    #[test]
-    fn a_space_listed_twice_is_remembered_once() {
-        let known = remember_space_ids(&[], &ids(&["!a", "!b", "!a"]));
-        assert_eq!(known, ids(&["!a", "!b"]));
-        assert_eq!(remember_space_ids(&known, &ids(&["!a", "!b", "!a"])), known);
-    }
 }

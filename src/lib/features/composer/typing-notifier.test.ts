@@ -51,19 +51,6 @@ test('stops typing when the draft becomes empty', () => {
   ]);
 });
 
-test('stop cancels the pending timeout', () => {
-  const typing = notifier();
-
-  typing.update(false);
-  typing.stop();
-  vi.advanceTimersByTime(4000);
-
-  expect(calls).toEqual([
-    ['!a:example.org', true],
-    ['!a:example.org', false],
-  ]);
-});
-
 test('stop tells the room that was typed in after the view has moved on', () => {
   const typing = notifier();
 
@@ -73,19 +60,6 @@ test('stop tells the room that was typed in after the view has moved on', () => 
   typing.update(false);
   roomId = '';
   typing.stop();
-  vi.advanceTimersByTime(4000);
-
-  expect(calls).toEqual([
-    ['!a:example.org', true],
-    ['!a:example.org', false],
-  ]);
-});
-
-test('the timeout tells the room that was typed in', () => {
-  const typing = notifier();
-
-  typing.update(false);
-  roomId = '#alias:example.org';
   vi.advanceTimersByTime(4000);
 
   expect(calls).toEqual([

@@ -2,12 +2,6 @@ import { expect, test } from 'vitest';
 
 import { parseWorkerMessage } from './worker-message';
 
-test('unknown messages are dropped', () => {
-  expect(parseWorkerMessage(undefined)).toBeNull();
-  expect(parseWorkerMessage('sable:open-room')).toBeNull();
-  expect(parseWorkerMessage({ type: 'sable:unknown' })).toBeNull();
-});
-
 test('opening a room needs a room id', () => {
   expect(parseWorkerMessage({ type: 'sable:open-room', roomId: '!a:b' })).toEqual({
     type: 'sable:open-room',

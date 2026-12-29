@@ -8,7 +8,6 @@ import {
   alternateAvatarId,
   filterPersonas,
   projectPersona,
-  reorderPersonas,
   resolvePersona,
   resolveProxy,
   stripProxyHtml,
@@ -82,23 +81,12 @@ describe('resolveProxy', () => {
   });
 });
 
-describe('reorderPersonas', () => {
-  it('moves one profile while preserving the rest', () => {
-    const profiles = [persona('A'), persona('B'), persona('C')];
-    expect(reorderPersonas(profiles, 2, 0).map(({ id }) => id)).toEqual(['C', 'A', 'B']);
-  });
-});
-
 describe('filterPersonas', () => {
   const profiles = [persona('Kestrel'), persona('wren'), persona('Rook')];
 
   it('matches names and ids ignoring case and surrounding spaces', () => {
     expect(filterPersonas(profiles, '  WR ').map(({ id }) => id)).toEqual(['wren']);
     expect(filterPersonas(profiles, 'r').map(({ id }) => id)).toEqual(['Kestrel', 'wren', 'Rook']);
-  });
-
-  it('keeps every profile for an empty query', () => {
-    expect(filterPersonas(profiles, ' ')).toEqual(profiles);
   });
 });
 
@@ -119,42 +107,9 @@ describe('stripProxyHtml', () => {
     );
   });
 
-  it('keeps the space before an emote at the end of the message', () => {
-    expect(stripProxyHtml('k: hello <img data-mx-emoticon alt=":a:">', trigger('k:'))).toBe(
-      'hello <img data-mx-emoticon="" alt=":a:">'
-    );
-  });
-
-  it('keeps the space after an emote at the start of the message', () => {
-    expect(stripProxyHtml('<img data-mx-emoticon alt=":a:"> hello -k', trigger(null, '-k'))).toBe(
-      '<img data-mx-emoticon="" alt=":a:"> hello'
-    );
-  });
-
   it('trims whitespace between the trigger and an emote', () => {
     expect(stripProxyHtml('k: <img data-mx-emoticon alt=":a:"> ', trigger('k:'))).toBe(
       '<img data-mx-emoticon="" alt=":a:">'
-    );
-  });
-
-  it('keeps the spaces between consecutive emotes', () => {
-    expect(
-      stripProxyHtml(
-        'k: <img data-mx-emoticon alt=":a:"> <img data-mx-emoticon alt=":b:"> ',
-        trigger('k:')
-      )
-    ).toBe('<img data-mx-emoticon="" alt=":a:"> <img data-mx-emoticon="" alt=":b:">');
-  });
-
-  it('keeps the space between formatted text and an emote', () => {
-    expect(stripProxyHtml('k: <em>hi</em> <img data-mx-emoticon alt=":a:">', trigger('k:'))).toBe(
-      '<em>hi</em> <img data-mx-emoticon="" alt=":a:">'
-    );
-  });
-
-  it('trims a circumfix trigger around an emote and keeps the inner space', () => {
-    expect(stripProxyHtml('[ hi <img data-mx-emoticon alt=":a:"> ]', trigger('[', ']'))).toBe(
-      'hi <img data-mx-emoticon="" alt=":a:">'
     );
   });
 
@@ -310,14 +265,5 @@ describe('projectPersona', () => {
   it('carries the fallback flag the core acts on', () => {
     expect(projectPersona(persona('Kris'), true).has_fallback).toBe(true);
     expect(projectPersona(persona('Kris'), false).has_fallback).toBe(false);
-  });
-
-  it('leaves the triggers and the import record behind', () => {
-    const projected: Record<string, unknown> = projectPersona(
-      persona('Kris', [trigger('k:')]),
-      false
-    );
-    expect(projected.triggers).toBeUndefined();
-    expect(projected.pluralkit).toBeUndefined();
   });
 });

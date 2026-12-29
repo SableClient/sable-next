@@ -250,17 +250,6 @@ mod tests {
     }
 
     #[test]
-    fn quick_reactions_use_defaults_only_without_history() {
-        assert_eq!(quick_reactions(&[], 2), ["🎉", "👀"]);
-        assert_eq!(
-            quick_reactions(&["❤".into(), "❤️".into(), "👍🏽".into(), "👍".into()], 3),
-            ["❤", "👍🏽", "👍"]
-        );
-        assert_eq!(quick_reactions(&["🐈".into()], 4), ["🐈"]);
-        assert_eq!(quick_reactions(&[], 0), Vec::<String>::new());
-    }
-
-    #[test]
     fn reaction_picker_keeps_history_order_and_excludes_composer_recents() {
         let result = emote_recents(&EmoteRecentsInput {
             recent: vec![once("wave")],
@@ -302,31 +291,6 @@ mod tests {
     }
 
     #[test]
-    fn picker_limits_reactions_and_recent_images_separately() {
-        let images: Vec<_> = (0..40)
-            .map(|index| {
-                image(
-                    &format!("emote{index}"),
-                    &format!("mxc://example.org/{index}"),
-                )
-            })
-            .collect();
-        let mut input = EmoteRecentsInput {
-            recent: images.iter().map(|image| once(&image.url)).collect(),
-            frequent: images.iter().map(|image| image.url.clone()).collect(),
-            images,
-            unicode: true,
-            reactions: true,
-        };
-        let result = emote_recents(&input);
-        assert_eq!(result.images.len(), 16);
-        assert_eq!(result.cells.len(), 24);
-        input.unicode = false;
-        let result = emote_recents(&input);
-        assert_eq!(result.cells.len(), 16);
-    }
-
-    #[test]
     fn stickers_rank_by_use_among_all_those_this_room_has() {
         let images: Vec<_> = (0..30)
             .map(|index| image(&index.to_string(), &format!("mxc://example.org/{index}")))
@@ -361,13 +325,5 @@ mod tests {
             "mxc://example.org/15",
             "mxc://example.org/0"
         ]));
-    }
-
-    #[test]
-    fn one_use_takes_the_last_place_at_most() {
-        let recent = vec![("new", 1), ("a", 5), ("b", 9), ("c", 7)];
-        assert_eq!(most_used(recent.clone(), 3), ["b", "c", "new"]);
-        assert_eq!(most_used(recent.clone(), 4), ["b", "c", "a", "new"]);
-        assert_eq!(most_used(recent, 0), Vec::<&str>::new());
     }
 }

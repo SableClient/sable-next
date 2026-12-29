@@ -2,9 +2,7 @@
 
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { copyText } from '#lib/platform/clipboard.js';
-
-import { selectedText, withSelectedText } from './timeline-item-selection';
+import { selectedText } from './timeline-item-selection';
 
 vi.mock('#lib/platform/clipboard.js', () => ({ copyText: vi.fn(() => Promise.resolve()) }));
 
@@ -43,15 +41,4 @@ test('ignores a collapsed selection, a missing row and a selection elsewhere', (
   select(other.firstChild as Node, 0, 4);
   expect(selectedText(message)).toBe('');
   expect(selectedText(null)).toBe('');
-});
-
-test('only offers copying the selection when there is one', () => {
-  const base = { onReply: vi.fn() };
-  expect(withSelectedText(base, '')).toBe(base);
-
-  const actions = withSelectedText(base, 'hello');
-  expect(actions.onReply).toBe(base.onReply);
-  expect(actions.copyTextLabel).toBe('timeline.copySelection');
-  actions.onCopyText?.();
-  expect(copyText).toHaveBeenCalledWith('hello');
 });

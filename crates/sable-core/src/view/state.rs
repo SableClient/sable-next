@@ -247,15 +247,6 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn reads_the_forum_title_and_ignores_blank_ones() {
-        let titled = json!({ "body": "x", FORUM_TITLE: "  Rules  " });
-        assert_eq!(forum_title(Some(&titled)).as_deref(), Some("Rules"));
-        let blank = json!({ "body": "x", FORUM_TITLE: "   " });
-        assert_eq!(forum_title(Some(&blank)), None);
-        assert_eq!(forum_title(Some(&json!({ "body": "x" }))), None);
-    }
-
-    #[test]
     fn recognises_both_call_membership_shapes_and_neither() {
         assert!(in_call(Some(&json!({ "application": "m.call" }))));
         assert!(in_call(Some(

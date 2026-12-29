@@ -5,6 +5,7 @@
       "entry": [
         "i18next.config.ts",
         "scripts/**/*.mjs",
+        "infra/web/worker.mjs",
         "tests/e2e/global.setup.ts",
         "tests/e2e/global.teardown.ts",
         "tests/e2e/search-peer-live.mjs",
@@ -18,7 +19,6 @@
           "tests/e2e/playwright.preload.config.ts",
           "tests/e2e/playwright.migration.config.ts",
           "tests/e2e/playwright.auth.config.ts",
-          "tests/e2e/playwright.drag-list.config.ts",
           "tests/e2e/playwright.orca.config.ts"
         ]
       },
@@ -33,7 +33,13 @@
       ]
     },
     "electron": {
-      "entry": ["after-pack.mjs", "src/main.ts", "src/preload.ts", "src/core-host.ts", "merge-mac-manifests.mjs"],
+      "entry": [
+        "after-pack.mjs",
+        "merge-mac-manifests.mjs",
+        "src/main.ts",
+        "src/preload.ts",
+        "src/core-host.ts"
+      ],
       "ignoreUnresolved": ["./sable_node.node"]
     }
   },

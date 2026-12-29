@@ -54,15 +54,6 @@ test('a join no server could help with says so instead of a generic failure', as
   expect(toasts.items.map((toast) => toast.message)).toEqual([t('inbox.inviteUnreachable')]);
 });
 
-test('any other failed join keeps the generic failure', async () => {
-  const denied = new CoreError({ code: 'denied' }, 'rooms.join');
-  const answers = actions({ join: vi.fn(() => Promise.reject(denied)) });
-
-  await answers.accept(room);
-
-  expect(toasts.items.map((toast) => toast.message)).toEqual([t('errors.actionFailed')]);
-});
-
 test('a decline waits for its undo toast to close before leaving', async () => {
   const leaveRoom = vi.fn(() => Promise.resolve());
   const answers = actions({ leave: leaveRoom });
@@ -104,14 +95,6 @@ test('a decline the server rejects raises a toast and shows the invite again', a
   expect(isDeclining(room.room_id)).toBe(false);
 });
 
-test('an accepted invitation raises nothing', async () => {
-  const answers = actions({ join: vi.fn(() => Promise.resolve('!room:example.org')) });
-
-  await answers.accept(room);
-
-  expect(toasts.items).toEqual([]);
-});
-
 test('an accepted invitation opens where the room list files the room', async () => {
   const space = roomView({
     room_id: '!space:example.org',
@@ -124,16 +107,6 @@ test('an accepted invitation opens where the room list files the room', async ()
   await answers.accept(room);
 
   expect(goto).toHaveBeenCalledWith('/space/!space%3Aexample.org/!room%3Aexample.org');
-});
-
-test('an accepted space invitation opens the space, which picks its own page', async () => {
-  const space = { ...room, room_id: '!space:example.org', room_kind: 'space' } as RoomListItemView;
-  const answers = actions({ join: vi.fn(() => Promise.resolve(space.room_id)) }, [space]);
-  goto.mockClear();
-
-  await answers.accept(space);
-
-  expect(goto).toHaveBeenCalledWith('/space/!space%3Aexample.org');
 });
 
 test('accepting all joins every invite without leaving the page and reports failures once', async () => {

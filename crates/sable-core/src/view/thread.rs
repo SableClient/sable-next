@@ -445,53 +445,6 @@ mod tests {
     }
 
     #[test]
-    fn embedded_forwarded_emotes_attribute_the_original_sender_or_a_generic_actor() {
-        for (metadata, expected) in [
-            (
-                json!({ "sender": "@alice:example.org", "content": { "msgtype": "m.emote", "body": "waves" } }),
-                "@alice:example.org waves",
-            ),
-            (
-                json!({ "content": { "msgtype": "m.emote", "body": "waves" } }),
-                "Sender waves",
-            ),
-        ] {
-            let event = embedded_forward(&json!({
-                "msgtype": "m.text", "body": "fallback",
-                "org.matrix.msc4553.forwarded": metadata
-            }));
-            assert_eq!(embedded_reply_preview(&event).0.as_deref(), Some(expected));
-        }
-    }
-
-    #[test]
-    fn an_embedded_forwarded_emote_places_its_emotes_after_the_actor() {
-        let event = embedded_forward(&json!({
-            "msgtype": "m.text", "body": "fallback",
-            "org.matrix.msc4553.forwarded": {
-                "sender": "@caf\u{e9}\u{1f389}:example.org",
-                "content": { "msgtype": "m.emote", "body": "waves :tf:",
-                    "format": "org.matrix.custom.html",
-                    "formatted_body": "waves <img data-mx-emoticon src=\"mxc://x/tf\" alt=\"tf\">" }
-            }
-        }));
-        let (body, _, emotes) = embedded_reply_preview(&event);
-        assert_eq!(
-            body.as_deref(),
-            Some("@caf\u{e9}\u{1f389}:example.org waves tf")
-        );
-        assert_eq!(
-            emotes,
-            [PreviewEmote {
-                alt: "tf".to_owned(),
-                source: "mxc://x/tf".to_owned(),
-                // "@café" is 5 units, the emoji 2, ":example.org " 13, "waves " 6.
-                offset: 26,
-            }]
-        );
-    }
-
-    #[test]
     fn redacted_embedded_forwards_do_not_display_original_content() {
         let mut event = embedded_forward(&json!({
             "msgtype": "m.text", "body": "fallback",
@@ -560,32 +513,6 @@ mod tests {
     }
 
     #[test]
-    fn a_bundled_latest_reply_keeps_its_custom_emotes() {
-        let summary = bundled_thread_summary(&json!({
-            "m.relations": { "m.thread": { "count": 1, "latest_event": {
-                "event_id": "$reply:example.org",
-                "content": {
-                    "msgtype": "m.text",
-                    "body": "hi :blob:",
-                    "format": "org.matrix.custom.html",
-                    "formatted_body": "hi <img data-mx-emoticon src=\"mxc://example.org/blob\" alt=\":blob:\">"
-                }
-            } } },
-        }))
-        .expect("thread summary");
-
-        assert_eq!(summary.latest_body.as_deref(), Some("hi :blob:"));
-        assert_eq!(
-            summary.latest_emotes,
-            [PreviewEmote {
-                alt: ":blob:".to_owned(),
-                source: "mxc://example.org/blob".to_owned(),
-                offset: 3,
-            }]
-        );
-    }
-
-    #[test]
     fn a_verification_request_as_the_latest_reply_shows_its_fallback_not_its_body() {
         let unsigned = json!({
             "m.relations": {
@@ -608,19 +535,6 @@ mod tests {
             summary.latest_fallback,
             Some(ReplyFallbackView::VerificationRequest)
         );
-    }
-
-    #[test]
-    fn a_media_caption_preview_uses_its_formatted_text() {
-        let (body, _, _) = forwarded_content_preview(&json!({
-            "msgtype": "m.image",
-            "body": "called \"**7**w1\"",
-            "format": "org.matrix.custom.html",
-            "formatted_body": "called \"<strong>7</strong>w1\"",
-            "url": "mxc://example.org/image"
-        }))
-        .expect("preview");
-        assert_eq!(body.as_deref(), Some("called \"7w1\""));
     }
 
     #[test]

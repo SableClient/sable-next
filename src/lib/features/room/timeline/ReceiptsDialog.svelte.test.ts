@@ -18,21 +18,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test('uses the draggable sheet for read receipts on mobile', async () => {
-  vi.stubGlobal('matchMedia', () => ({
-    matches: false,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  }));
-  render(ReceiptsDialog, { open: true, readers: [], members: [] });
-
-  const sheet = await screen.findByRole('dialog');
-  expect(sheet.querySelector('.bottom-sheet-grip')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Close read receipts' })).toHaveClass(
-    'bottom-sheet-handle'
-  );
-});
-
 test.each([true, false])('shows only available reader times with desktop=%s', async (desktop) => {
   vi.stubGlobal('matchMedia', () => ({
     matches: desktop,

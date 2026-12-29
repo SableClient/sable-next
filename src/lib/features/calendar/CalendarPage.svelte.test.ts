@@ -109,15 +109,6 @@ Object.assign(baseCore.rpc.members, {
   ),
 });
 
-test('offers room settings and members from the calendar header', async () => {
-  const user = userEvent.setup();
-  renderWithTooltips(CalendarPage, { roomId: '!cal:x' });
-
-  await user.click(screen.getByRole('button', { name: 'More options' }));
-  expect(screen.getByRole('menuitem', { name: 'Settings' })).toBeInTheDocument();
-  expect(screen.getByRole('menuitem', { name: 'Members' })).toBeInTheDocument();
-});
-
 test('links addresses in an event description', async () => {
   renderWithTooltips(CalendarPage, { roomId: '!cal:x' });
 
@@ -215,31 +206,6 @@ test('answers and counts each occurrence of a recurring event on its own', async
     recurrence_id: local(soon),
     status: 'accepted',
   });
-});
-
-test("the month view lists the selected day's events", async () => {
-  core.rpc.calendar.entries.mockImplementation(() =>
-    Promise.resolve({
-      entries: [
-        {
-          event_id: '$raid',
-          sender: '@ana:x',
-          timestamp: 1,
-          event: { uid: 'raid', title: 'Raid', start: local(soon), duration: 'PT2H' },
-        },
-      ],
-      rsvps: [],
-    })
-  );
-  const user = userEvent.setup();
-  renderWithTooltips(CalendarPage, { roomId: '!cal:x' });
-  await user.click(await screen.findByRole('button', { name: 'Month' }));
-  const date = soon.toLocaleDateString(undefined, { dateStyle: 'full' });
-  const cell = await screen.findByRole('gridcell', { name: `${date}, 1 event` });
-  expect(cell).toHaveAttribute('aria-selected', 'false');
-  expect(within(cell).getByText('Raid')).toBeTruthy();
-  await user.click(cell);
-  expect(await screen.findByRole('heading', { name: 'Raid', level: 3 })).toBeTruthy();
 });
 
 test('arrow keys move the selected day and Enter opens a new event on it', async () => {

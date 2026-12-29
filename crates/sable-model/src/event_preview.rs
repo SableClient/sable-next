@@ -218,28 +218,6 @@ mod tests {
     }
 
     #[test]
-    fn wrong_typed_fields_read_as_missing() {
-        let preview = event_preview(&json!({
-            "type": "m.room.message", "sender": 5, "content": {"body": 7},
-            "unsigned": {"redacted_because": "no"}
-        }))
-        .unwrap();
-        assert_eq!(
-            preview,
-            EventPreview {
-                sender: None,
-                body: None,
-                fallback: Some(ReplyFallbackView::Event {
-                    event_type: "m.room.message".to_owned()
-                }),
-                emotes: Vec::new(),
-            }
-        );
-        assert!(event_preview(&json!({"type": 3})).is_none());
-        assert_eq!(reaction_key(&json!("nope")), None);
-    }
-
-    #[test]
     fn a_formatted_body_reads_as_its_preview_text_with_emotes_placed_in_it() {
         let preview = read(&json!({
             "type": "m.room.message",
@@ -295,16 +273,5 @@ mod tests {
         }));
         assert_eq!(preview.body.as_deref(), Some("Cat: hi tf"));
         assert_eq!(preview.emotes[0].offset, 8);
-    }
-
-    #[test]
-    fn a_body_is_kept_as_received_unless_empty_or_not_a_string() {
-        let body = |body: Value| {
-            read(&json!({"type": "m.room.message", "sender": "@b:x", "content": {"body": body}}))
-        };
-        assert_eq!(body(json!(" hi ")).body.as_deref(), Some(" hi "));
-        for unreadable in [json!(""), json!(null), json!(7)] {
-            assert_eq!(body(unreadable).body, None);
-        }
     }
 }

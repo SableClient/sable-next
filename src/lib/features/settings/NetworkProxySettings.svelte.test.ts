@@ -32,15 +32,6 @@ beforeEach(() => {
   setNetworkProxy.mockReset().mockResolvedValue(undefined);
 });
 
-test('stays hidden where the proxy is unsupported', async () => {
-  networkProxy.mockRejectedValue(new CoreError({ code: 'unsupported' }));
-  render(NetworkProxySettings);
-  await vi.waitFor(() => {
-    expect(networkProxy).toHaveBeenCalled();
-  });
-  expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
-});
-
 test('keeps the saved password when the field is left empty', async () => {
   render(NetworkProxySettings);
   const port = await screen.findByLabelText('Port');

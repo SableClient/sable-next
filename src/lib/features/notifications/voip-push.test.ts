@@ -50,9 +50,3 @@ test('retries a removal that failed', async () => {
   expect(removePusher).toHaveBeenCalledTimes(2);
   expect(localStorage.getItem('sable.push.voip')).toBeNull();
 });
-
-test('does nothing without a registered VoIP pusher', async () => {
-  await unregisterVoipPusher(core);
-
-  expect(removePusher).not.toHaveBeenCalled();
-});

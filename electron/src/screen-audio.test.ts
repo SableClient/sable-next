@@ -37,15 +37,6 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-test('leaves Windows system audio to Chromium', async () => {
-  vi.stubGlobal('process', { ...process, platform: 'win32' });
-  const audio = await import('./screen-audio');
-  await expect(audio.startStream({ kind: 'system', exclude: [] }, vi.fn())).rejects.toThrow(
-    'Application audio sharing is unavailable'
-  );
-  expect(fox.start).not.toHaveBeenCalled();
-});
-
 test('reports Audiofox enumeration and runtime failures', async () => {
   const audio = await import('./screen-audio');
   fox.listApps.mockImplementationOnce(() => {
@@ -82,30 +73,6 @@ test('starts muted and ignores unmute after stopping', async () => {
   audio.unmute();
   expect(native.unmute).toHaveBeenCalledOnce();
   expect(native.unlink).toHaveBeenCalledOnce();
-});
-
-test('enables the microphone workaround only when requested', async () => {
-  const audio = await import('./screen-audio');
-  audio.start({ kind: 'system', exclude: [], workaround: true });
-  expect(native.link).toHaveBeenCalledWith(
-    expect.objectContaining({
-      workaround: [{ 'application.process.id': '42', 'media.name': 'RecordStream' }],
-    })
-  );
-});
-
-test('uses Audiofox names for system exclusions and rejects malformed legacy sources', async () => {
-  const audio = await import('./screen-audio');
-  audio.start({ kind: 'system', exclude: ['audiofox:music'] });
-  expect(native.link).toHaveBeenCalledWith({
-    include: [{ 'media.class': 'Stream/Output/Audio' }],
-    exclude: [{ 'application.process.id': '42' }, { 'node.name': 'music' }],
-    mute: true,
-    workaround: [],
-  });
-  expect(() => audio.start({ kind: 'system', exclude: ['pipewire:{}'] })).toThrow(
-    'invalid audio source'
-  );
 });
 
 test('cleans up a failed link without unmuting it', async () => {

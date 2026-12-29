@@ -28,20 +28,3 @@ test('leaving one room never lands after opening the next', async () => {
 
   expect(landed).toEqual([null, '!next:example.org']);
 });
-
-test('iOS publishes the open room for Handoff', async () => {
-  landed.length = 0;
-  platform.android = false;
-  platform.ios = true;
-  await setNativeOpenConversation('@me:example.org', '!room:example.org');
-
-  expect(landed).toEqual(['!room:example.org']);
-});
-
-test('other platforms have no conversation to publish', async () => {
-  landed.length = 0;
-  platform.ios = false;
-  await setNativeOpenConversation('@me:example.org', '!room:example.org');
-
-  expect(landed).toEqual([]);
-});

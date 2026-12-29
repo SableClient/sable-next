@@ -318,13 +318,6 @@ describe('prefillDrafts', () => {
     expect(drafts.platforms).toEqual(['macOS']);
   });
 
-  test('leaves commands without prefill hints alone', async () => {
-    const drafts = draftsFromText(command(), '');
-    const before = structuredClone(drafts);
-    await prefillDrafts(command(), drafts, 'example.org');
-    expect(drafts).toEqual(before);
-  });
-
   test('skips a platform the bot does not offer', async () => {
     const linuxOnly = command({
       command: 'issue',

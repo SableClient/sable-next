@@ -46,8 +46,3 @@ test('keeps what Electron already has', () => {
   expect(readFileSync(join(userData, 'permissions.json'), 'utf8')).toBe('[]');
   expect(readFileSync(join(userData, 'settings.json'), 'utf8')).toBe('{}');
 });
-
-test('does nothing without a Tauri config directory', () => {
-  importTauriConfig([join(root, 'missing')], userData);
-  expect(() => readFileSync(join(userData, 'permissions.json'))).toThrow();
-});

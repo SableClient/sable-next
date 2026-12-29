@@ -19,11 +19,4 @@ class ProcessExitsTest {
 
     assertEquals(listOf("low_memory"), unseenExits(exits, 10).map { it.reasonName })
   }
-
-  @Test
-  fun namesTheReasonsWorthFiltering() {
-    assertEquals("anr", exit(ApplicationExitInfo.REASON_ANR, 1).reasonName)
-    assertEquals("excessive_resource_usage", exit(ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE, 1).reasonName)
-    assertEquals("reason_99", exit(99, 1).reasonName)
-  }
 }

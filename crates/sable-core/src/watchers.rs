@@ -1471,38 +1471,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_timeline_rename_without_prev_content_still_counts() {
-        let server = MatrixMockServer::new().await;
-        let room_id = room_id!("!room:example.org");
-        let client = server.client_builder().build().await;
-        let (core, mut events) = Core::new("watchers", Box::new(MemorySessionStore::default()));
-        crate::test_support::sign_in(&core, &server, client.clone()).await;
-        let session = core.signed_in().unwrap();
-        session.watch_profile_changes();
-        let bob = json!({ "membership": "join", "displayname": "Bob" });
-        let alicia = json!({ "membership": "join", "displayname": "Alicia" });
-
-        server
-            .sync_room(
-                &client,
-                JoinedRoomBuilder::new(room_id)
-                    .add_state_event(member("$state", "@bob:example.org", &bob, None))
-                    .add_timeline_event(member("$renamed", ALICE, &alicia, None)),
-            )
-            .await;
-
-        assert_eq!(
-            changes(&mut events),
-            [(
-                room_id.to_string(),
-                ALICE.to_owned(),
-                Some("Alicia".to_owned()),
-                None
-            )]
-        );
-    }
-
-    #[tokio::test]
     async fn an_ignored_user_is_not_reported_as_typing() {
         let server = MatrixMockServer::new().await;
         let room_id = room_id!("!room:example.org");

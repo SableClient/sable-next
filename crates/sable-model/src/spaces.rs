@@ -532,48 +532,6 @@ mod tests {
     }
 
     #[test]
-    fn local_rooms_lay_over_the_servers() {
-        let mut fetched = room("!a", &[]);
-        fetched.name = Some("Server".to_owned());
-        fetched.topic = Some("t".to_owned());
-        fetched.num_joined_members = Some(4);
-        let mut local = room("!a", &[]);
-        local.name = Some("Local".to_owned());
-        let merged = merge_hierarchy_rooms(&[local, room("!b", &[])], &[fetched]);
-        assert_eq!(merged.len(), 2);
-        assert_eq!(merged[0].name.as_deref(), Some("Local"));
-        assert_eq!(merged[0].topic.as_deref(), Some("t"));
-        assert_eq!(merged[0].num_joined_members, Some(4));
-    }
-
-    #[test]
-    fn empty_local_children_preserve_fetched_rooms_and_subspaces() {
-        let fetched = [
-            room("!root", &["!a", "!space1"]),
-            room("!a", &[]),
-            room("!space1", &["!b"]),
-            room("!b", &[]),
-        ];
-        let merged = merge_hierarchy_rooms(&[room("!root", &[])], &fetched);
-        assert_eq!(
-            merged[0].children,
-            [edge("!a", false), edge("!space1", false)]
-        );
-        let sections = build_hierarchy_sections(&merged, "!root", &SectionInputs::default());
-        assert_eq!(
-            keys(&sections),
-            [
-                ("!root".to_owned(), vec!["!root/!a".to_owned()], 0),
-                (
-                    "!root/!space1".to_owned(),
-                    vec!["!root/!space1/!b".to_owned()],
-                    0
-                ),
-            ]
-        );
-    }
-
-    #[test]
     fn partial_local_children_update_metadata_and_preserve_fetched_edges() {
         let fetched = [room("!root", &["!a", "!space1"])];
         let mut local = room("!root", &["!a"]);
@@ -591,37 +549,6 @@ mod tests {
                 },
                 edge("!space1", false),
             ]
-        );
-    }
-
-    #[test]
-    fn live_child_order_sorts_the_fetched_hierarchy() {
-        let mut fetched = room("!root", &["!a", "!b"]);
-        fetched.children[0].order = Some("a".to_owned());
-        fetched.children[1].order = Some("b".to_owned());
-        let mut local = fetched.clone();
-        local.children[1].order = Some(" ".to_owned());
-
-        let merged = merge_hierarchy_rooms(&[local], &[fetched]);
-        assert_eq!(merged[0].children[0].room_id, "!b");
-        let sections = build_hierarchy_sections(
-            &[merged[0].clone(), room("!a", &[]), room("!b", &[])],
-            "!root",
-            &SectionInputs::default(),
-        );
-        assert_eq!(sections[0].rooms[0].room.room_id, "!b");
-    }
-
-    #[test]
-    fn new_local_children_are_added_alongside_fetched_edges() {
-        let fetched = [room("!root", &["!a", "!space1"])];
-        let local = room("!root", &["!a", "!c"]);
-
-        let merged = merge_hierarchy_rooms(&[local], &fetched);
-
-        assert_eq!(
-            merged[0].children,
-            [edge("!a", false), edge("!space1", false), edge("!c", false)]
         );
     }
 

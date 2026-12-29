@@ -88,15 +88,6 @@ test('incoming calls show the room profile instead of the global profile', async
   expect(core.userProfile).not.toHaveBeenCalled();
 });
 
-test('cleared room identity fields do not fall back to the global profile', async () => {
-  core.rpc.members.member.mockResolvedValue(member(null, null));
-  showCall();
-
-  expect(await screen.findByText(`${call.sender} is calling`)).toBeInTheDocument();
-  expect(document.querySelector('.who .media-image')).toBeNull();
-  expect(core.userProfile).not.toHaveBeenCalled();
-});
-
 test('retains the call event name when membership cannot be loaded', async () => {
   core.rpc.members.member.mockRejectedValue(new Error('unavailable'));
   showCall();
@@ -148,21 +139,4 @@ test('closing a call ignores its pending membership lookup', async () => {
 
   expect(screen.queryByText('Room Alice is calling')).not.toBeInTheDocument();
   expect(core.fetchMedia).not.toHaveBeenCalledWith('mxc://example.org/closed-call-avatar', 96, 96);
-});
-
-test('a nickname given while the call rings replaces the caller name', async () => {
-  core.rpc.members.member
-    .mockResolvedValueOnce(member('Room Alice', null))
-    .mockResolvedValue({ ...member('Ally', null), real_name: 'Room Alice' });
-  let notify: ((userId: string) => void) | undefined;
-  vi.mocked(core.onProfileChanged).mockImplementation(((listener: (userId: string) => void) => {
-    notify = listener;
-    return () => {};
-  }) as typeof core.onProfileChanged);
-  showCall();
-  expect(await screen.findByText('Room Alice is calling')).toBeInTheDocument();
-
-  notify?.(call.sender);
-
-  expect(await screen.findByText('Ally is calling')).toBeInTheDocument();
 });

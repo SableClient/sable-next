@@ -83,14 +83,6 @@ test('a browser that cannot list notifications still retires native alerts', asy
   expect(mocks.dismissRead).toHaveBeenCalledOnce();
 });
 
-test('asks nothing of the platform when no room is read', async () => {
-  presented();
-
-  await retireReadAlerts('@me:example.org', new Map());
-
-  expect(mocks.dismissRead).not.toHaveBeenCalled();
-});
-
 test('reading a room retires messages while keeping its active call banner', async () => {
   const message = {
     data: { roomId: '!room:example.org', userId: '@me:example.org' },

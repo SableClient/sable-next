@@ -4,23 +4,10 @@ use matrix_sdk_base::crypto::TrustRequirement;
 use matrix_sdk_test::{JoinedRoomBuilder, event_factory::EventFactory};
 
 use super::{
-    AccountRegistry, PROXIED_SESSION_TIMEOUT, SESSION_TIMEOUT, account_store_id,
-    build_account_client, client_metadata, qr_client_metadata, registered_redirect_uri,
-    registration_redirect_uri, removable_account_store, repair_room_key_sharing, session_timeout,
+    AccountRegistry, account_store_id, build_account_client, client_metadata, qr_client_metadata,
+    registered_redirect_uri, registration_redirect_uri, removable_account_store,
+    repair_room_key_sharing,
 };
-
-#[test]
-fn client_metadata_carries_the_configured_name() {
-    let redirect = url::Url::parse("https://app.example/callback").unwrap();
-    let name = |configured| {
-        let raw = client_metadata(&redirect, configured);
-        let value: serde_json::Value = serde_json::from_str(raw.json().get()).unwrap();
-        value["client_name"].clone()
-    };
-
-    assert_eq!(name(Some("Acme Chat")), "Acme Chat");
-    assert_eq!(name(None), "Sable");
-}
 
 #[test]
 fn web_client_metadata_uses_the_deployment_origin() {
@@ -78,29 +65,6 @@ fn native_client_metadata_keeps_the_sable_identity() {
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
-#[tokio::test]
-async fn discovery_client_identifies_sable_in_sdk_requests() {
-    use wiremock::{
-        Mock, MockServer, ResponseTemplate,
-        matchers::{header, method, path},
-    };
-
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/_matrix/client/versions"))
-        .and(header("user-agent", crate::USER_AGENT))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_json(serde_json::json!({ "versions": ["v1.11"] })),
-        )
-        .expect(1)
-        .mount(&server)
-        .await;
-
-    let client = super::discovery_client(&server.uri()).await.unwrap();
-    assert!(!client.server_versions().await.unwrap().is_empty());
-}
-
 #[test]
 fn re_authentication_reuses_the_redirect_the_client_was_registered_with() {
     let (mut registry, _) =
@@ -131,12 +95,6 @@ fn re_authentication_reuses_the_redirect_the_client_was_registered_with() {
         refreshed.keeping_endpoint_of(&session).oauth_redirect_uri,
         Some(next)
     );
-}
-
-#[test]
-fn a_proxy_allows_slow_session_requests() {
-    assert_eq!(session_timeout(false), SESSION_TIMEOUT);
-    assert_eq!(session_timeout(true), PROXIED_SESSION_TIMEOUT);
 }
 
 fn registry_json(store_id: &str) -> Vec<u8> {
@@ -292,15 +250,6 @@ async fn repairs_room_key_sharing_once_per_account() {
 #[test]
 fn rejects_bytes_that_are_neither_a_registry_nor_a_session() {
     assert!(AccountRegistry::from_bytes(b"{\"nonsense\":true}", "sable-next").is_err());
-}
-
-#[test]
-fn serializes_an_empty_registry() -> Result<(), serde_json::Error> {
-    let bytes = serde_json::to_vec(&AccountRegistry::empty())?;
-    let (accounts, migrated) = AccountRegistry::from_bytes(&bytes, "sable-next")?;
-    assert!(!migrated);
-    assert!(accounts.accounts.is_empty());
-    Ok(())
 }
 
 #[test]

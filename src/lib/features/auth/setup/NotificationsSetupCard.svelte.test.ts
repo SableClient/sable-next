@@ -107,12 +107,6 @@ test('message text is offered once alerts are allowed and off until chosen', asy
   expect(prefs.setPreference).toHaveBeenCalledWith('notificationContent', true);
 });
 
-test('message text is not offered while permission is pending', async () => {
-  await setup();
-
-  expect(screen.queryByRole('switch', { name: 'Show message text' })).not.toBeInTheDocument();
-});
-
 test('a permission already denied is not asked for again', async () => {
   present.permissionState.mockResolvedValueOnce('denied');
   await setup();

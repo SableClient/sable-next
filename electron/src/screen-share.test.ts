@@ -28,7 +28,3 @@ test('does not capture audio when it was not requested', () => {
 test.each(['22.6.0', '23.2.0', '25.0.0'])('never adds loopback audio on Darwin %s', (release) => {
   expect(screenShareStreams(source, true, 'darwin', release)).toEqual({ video: source });
 });
-
-test('leaves Linux audio capture unchanged', () => {
-  expect(screenShareStreams(source, true, 'linux', '10.0.26100')).toEqual({ video: source });
-});

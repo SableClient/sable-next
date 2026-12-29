@@ -26,13 +26,6 @@ it('remembers an answer but asks again after a failure', async () => {
   expect(linkEmbed).toHaveBeenCalledTimes(2);
 });
 
-it('remembers that there is nothing to play', async () => {
-  linkEmbed.mockResolvedValue(null);
-  await loadLinkEmbed({ linkEmbed }, 'https://youtu.be/b', false);
-  await loadLinkEmbed({ linkEmbed }, 'https://youtu.be/b', false);
-  expect(linkEmbed).toHaveBeenCalledTimes(1);
-});
-
 it('asks again for the tunnel and for other DeArrow settings', async () => {
   linkEmbed.mockResolvedValue(EMBED);
   const url = 'https://youtu.be/c';

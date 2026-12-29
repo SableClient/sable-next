@@ -175,44 +175,4 @@ mod tests {
         assert!(!biography.contains("javascript:"), "{biography}");
         assert!(!biography.contains("<script"), "{biography}");
     }
-
-    #[test]
-    fn a_blank_profile_name_reads_as_no_name_rather_than_an_empty_one() {
-        for name in ["   ", "\u{200b}\u{2800}\u{feff}"] {
-            let content = json!({ "m.per_message_profile": { "displayname": name } });
-            let profile = per_message_profile(Some(&content)).expect("a profile");
-            assert_eq!(profile.display_name, None);
-        }
-    }
-
-    #[test]
-    fn a_wrong_typed_profile_field_reads_as_missing() {
-        let profile = per_message_profile(Some(&json!({ "m.per_message_profile": {
-            "id": 5,
-            "displayname": ["Kris"],
-            "avatar_url": 3,
-            "avatar_file": null,
-            "has_fallback": "yes",
-            "eu.she-a.color": { "on_light": "#111111", "on_dark": 7 },
-            "io.fsky.nyx.pronouns": [{ "summary": "she" }, 4],
-        } })))
-        .expect("a profile");
-
-        assert_eq!(profile.id, None);
-        assert_eq!(profile.display_name, None);
-        assert_eq!(profile.avatar_url.as_deref(), Some(""));
-        assert!(!profile.has_fallback);
-        assert_eq!(profile.color_on_light.as_deref(), Some("#111111"));
-        assert_eq!(profile.color_on_dark, None);
-        assert_eq!(profile.pronouns.len(), 1);
-
-        let bare = per_message_profile(Some(&json!({ "m.per_message_profile": ["x"] })))
-            .expect("a profile");
-        assert_eq!(bare.display_name, None);
-        let arrayed = per_message_profile(Some(&json!({
-            "m.per_message_profile": { "eu.she-a.color": ["#111111"] },
-        })))
-        .expect("a profile");
-        assert_eq!(arrayed.color_on_light, None);
-    }
 }

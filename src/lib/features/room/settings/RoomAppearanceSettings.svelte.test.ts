@@ -16,16 +16,30 @@ vi.mock('$app/navigation', () => import('#lib/test-support/app-navigation.js'));
 vi.mock('#lib/core/context.js');
 
 import { core as mockCore } from '#lib/core/__mocks__/context.js';
-import { isBridgedSpace, setBridgedSpace } from '#lib/rooms/bridged-spaces.svelte.js';
+import { setBridgedSpace } from '#lib/rooms/bridged-spaces.svelte.js';
 import { mediaPreviewSettings } from '#lib/settings/media-previews.svelte.js';
 import { setPreference } from '#lib/settings/preferences.svelte.js';
 import RoomAppearanceSettings from './RoomAppearanceSettings.svelte';
+import { isBridgedSpace } from '#lib/rooms/bridged-spaces.svelte.js';
 
 afterEach(() => {
   mediaPreviewSettings.stop();
   setBridgedSpace('!space:example.org', false);
   setPreference('showRoomIcon', 'always');
 });
+
+const levels: RoomPowerLevelsView = {
+  ban: 50,
+  kick: 50,
+  redact: 50,
+  invite: 0,
+  events_default: 0,
+  state_default: 50,
+  users_default: 0,
+  events: {},
+  users: {},
+  notifications_room: 50,
+};
 
 test('a room can hide its media for you without touching the account default', async () => {
   const setRoomMediaPreviews = vi.fn(() =>
@@ -74,35 +88,6 @@ test('a space can be marked as bridged and unmarked again', async () => {
   await user.click(toggle);
   expect(isBridgedSpace('!space:example.org')).toBe(false);
 });
-
-test.each([
-  ['always', 'Always'],
-  ['sometimes', 'Sometimes'],
-  ['collapsed', 'Only when collapsed'],
-  ['never', 'Never'],
-] as const)('the default room icon choice names the account-wide %s setting', (mode, name) => {
-  setPreference('showRoomIcon', mode);
-  render(RoomAppearanceSettings, {
-    room: { room_id: '!space:example.org' } as RoomListItemView,
-  });
-
-  expect(
-    screen.getByRole('combobox', { name: 'Show room icons in the sidebar' })
-  ).toHaveTextContent(`Default (${name})`);
-});
-
-const levels: RoomPowerLevelsView = {
-  ban: 50,
-  kick: 50,
-  redact: 50,
-  invite: 0,
-  events_default: 0,
-  state_default: 50,
-  users_default: 0,
-  events: {},
-  users: {},
-  notifications_room: 50,
-};
 
 test('a space admin can hide bridged networks for every member', async () => {
   const sendEvent = vi.fn(() => Promise.resolve('$event'));

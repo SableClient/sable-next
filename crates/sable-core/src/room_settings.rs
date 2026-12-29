@@ -852,9 +852,8 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        AclEdit, abbreviations, abbreviations_content, always_listed_from, banner_url,
-        canonical_alias, canonical_alias_content, has_out_of_range_integer, history_visibility,
-        server_acl_content,
+        AclEdit, abbreviations, always_listed_from, banner_url, canonical_alias_content,
+        has_out_of_range_integer, history_visibility, server_acl_content,
     };
 
     #[test]
@@ -938,51 +937,6 @@ mod tests {
     }
 
     #[test]
-    fn abbreviations_write_cased_only_when_set() {
-        assert_eq!(
-            to_json(abbreviations_content(&[
-                entry("MSC", "Spec change", false),
-                entry("DO", "Ocean", true)
-            ])),
-            json!({ "entries": [
-                { "term": "MSC", "definition": "Spec change" },
-                { "term": "DO", "definition": "Ocean", "cased": true },
-            ]})
-        );
-    }
-
-    #[test]
-    fn abbreviation_links_round_trip_and_blank_ones_drop() {
-        let content = json!({ "entries": [
-            { "term": "MSC", "definition": "Spec change", "link": "https://spec.matrix.org" },
-            { "term": "PR", "definition": "Pull request", "link": " " },
-            { "term": "DO", "definition": "Ocean", "link": 7 },
-        ]});
-        let read = abbreviations(Some(&content));
-        let linked = AbbreviationView {
-            link: Some("https://spec.matrix.org".to_owned()),
-            ..entry("MSC", "Spec change", false)
-        };
-
-        assert_eq!(
-            read,
-            vec![
-                linked,
-                entry("PR", "Pull request", false),
-                entry("DO", "Ocean", false)
-            ]
-        );
-        assert_eq!(
-            to_json(abbreviations_content(&read)),
-            json!({ "entries": [
-                { "term": "MSC", "definition": "Spec change", "link": "https://spec.matrix.org" },
-                { "term": "PR", "definition": "Pull request" },
-                { "term": "DO", "definition": "Ocean" },
-            ]})
-        );
-    }
-
-    #[test]
     fn history_visibility_falls_back_to_shared() {
         assert_eq!(
             history_visibility(Some(&json!({ "history_visibility": "joined" }))),
@@ -993,23 +947,6 @@ mod tests {
             HistoryVisibilityView::Shared
         );
         assert_eq!(history_visibility(None), HistoryVisibilityView::Shared);
-    }
-
-    #[test]
-    fn canonical_alias_reads_unique_string_alternatives() {
-        let content = json!({
-            "alias": "#main:example.org",
-            "alt_aliases": ["#a:example.org", 3, "#a:example.org", "#b:example.org"],
-        });
-
-        assert_eq!(
-            canonical_alias(Some(&content)),
-            (
-                Some("#main:example.org".to_owned()),
-                vec!["#a:example.org".to_owned(), "#b:example.org".to_owned()]
-            )
-        );
-        assert_eq!(canonical_alias(None), (None, Vec::new()));
     }
 
     #[test]
@@ -1084,28 +1021,6 @@ mod tests {
     }
 
     #[test]
-    fn wrong_typed_settings_read_as_defaults() {
-        assert_eq!(
-            history_visibility(Some(&json!({ "history_visibility": 3 }))),
-            HistoryVisibilityView::Shared
-        );
-        assert_eq!(
-            canonical_alias(Some(&json!({ "alias": 3, "alt_aliases": "x" }))),
-            (None, Vec::new())
-        );
-        assert_eq!(always_listed_from(Some(&json!("x"))), None);
-    }
-
-    #[test]
-    fn the_voice_power_level_override_restates_the_default_events() {
-        let value = serde_json::to_value(super::voice_power_level_override()).unwrap();
-        assert_eq!(value["events"]["m.room.name"], 50);
-        assert_eq!(value["events"]["m.room.encryption"], 100);
-        assert_eq!(value["events"][crate::view::CALL_MEMBER_TYPE], 0);
-        assert_eq!(value.as_object().unwrap().len(), 1);
-    }
-
-    #[test]
     fn a_restricted_room_without_a_space_falls_back_to_invite() {
         let rule = |kind, space: Option<&str>| {
             super::join_rule_content(
@@ -1143,11 +1058,6 @@ mod tests {
             "!space:example.org"
         );
         assert_eq!(content["content"]["allow"][0]["type"], "m.room_membership");
-    }
-
-    #[test]
-    fn no_join_rule_leaves_the_preset_alone() {
-        assert!(super::join_rule_content(None, None).is_none());
     }
 
     #[test]

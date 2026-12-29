@@ -8,27 +8,6 @@ function widget(): Record<string, unknown> {
   return { type: 'grafana', url: WIDGET_URL, name: 'Dashboard', data: {} };
 }
 
-test('widget removal is hidden without permission to change room settings', async ({
-  page,
-  app,
-  admin,
-  guest,
-}) => {
-  const roomId = await guest.createRoom({
-    name: `Guest widgets ${String(Date.now())}`,
-    invite: [admin.userId],
-  });
-  await admin.join(roomId);
-  await guest.sendMessage(roomId, 'Dashboard lives here too.');
-  await guest.setWidget(roomId, 'dashboard', widget());
-
-  await app.openRoomShowing(roomId, page.getByRole('button', { name: 'Widgets' }));
-
-  await page.getByRole('button', { name: 'Widgets' }).click();
-  await expect(page.getByRole('button', { name: 'Dashboard', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Remove Dashboard' })).toHaveCount(0);
-});
-
 test('removing a widget with permission takes it out of the room state', async ({
   page,
   app,

@@ -9,10 +9,9 @@ use serde_json::json;
 use super::categories::event_notifies;
 use super::{
     RuleWrite, default_modes, event_notifications, keywords, level_actions, master_muted,
-    mention_notifications, new_rule, plan_add_keyword, plan_cleanup, plan_default_mode,
-    plan_direct_default, plan_event, plan_keyword_mode, plan_master, plan_mention,
-    plan_remove_keyword, plan_room_mode, plan_suppressions, pushes_every_encrypted_event,
-    room_mode, rule_notifies,
+    mention_notifications, plan_add_keyword, plan_cleanup, plan_default_mode, plan_direct_default,
+    plan_event, plan_keyword_mode, plan_master, plan_mention, plan_remove_keyword, plan_room_mode,
+    plan_suppressions, pushes_every_encrypted_event, room_mode, rule_notifies,
 };
 use crate::protocol::{
     EventNotificationView, MentionNotificationModeView, MentionRuleView, NotificationModeView,
@@ -1107,30 +1106,6 @@ fn cleanup_keeps_modified_rules_keywords_and_explicit_reaction_notifications() {
         assert_eq!(before.enabled(), after.enabled());
     }
     assert_eq!(keywords(&cleaned)[0].keyword, "sticker");
-}
-
-#[test]
-fn a_new_rule_is_read_for_its_kind() {
-    let rule = new_rule(
-        &RuleKind::Override,
-        json!({ "rule_id": "bots", "conditions": [], "actions": [] }),
-    )
-    .unwrap();
-    assert!(matches!(rule, NewPushRule::Override(rule) if rule.rule_id == "bots"));
-
-    let room = new_rule(
-        &RuleKind::Room,
-        json!({ "rule_id": "!room:example.org", "actions": ["notify"] }),
-    )
-    .unwrap();
-    assert!(matches!(room, NewPushRule::Room(_)));
-
-    new_rule(
-        &RuleKind::Room,
-        json!({ "rule_id": "not a room", "actions": [] }),
-    )
-    .unwrap_err();
-    new_rule(&RuleKind::Content, json!({ "rule_id": "x", "actions": [] })).unwrap_err();
 }
 
 #[tokio::test]

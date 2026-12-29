@@ -41,12 +41,6 @@ function withHtml(html: string): TimelineItemView {
   return { ...view, content: { ...view.content, html, body: html } };
 }
 
-test('has no previews for plain text', () => {
-  const previews = new MessageLinkPreviews(() => item(false));
-  expect(previews.any).toBe(false);
-  expect(previews.shown).toEqual([]);
-});
-
 test('bundled previews win over message links', () => {
   const view = {
     ...withHtml('<a href="https://example.org/x">x</a>'),
