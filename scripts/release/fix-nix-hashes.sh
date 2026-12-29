@@ -5,13 +5,9 @@ cd "$(dirname "$0")/../.."
 log=$(mktemp)
 
 # Only the fixed-output derivations carry hashes, so there's no need to build the app.
-# A second pass fixes the wasm-bindgen-cli vendor hash after its crate hash.
 for attempt in 1 2 3; do
   if nix build -L --keep-going --no-link \
-    .#sable-unwrapped.pnpmDeps \
-    .#sable-unwrapped.cargoDeps \
-    .#sable-wasm-bindgen-cli.src \
-    .#sable-wasm-bindgen-cli.cargoDeps 2>&1 | tee "$log" >&2; then
+    .#sable-unwrapped.cargoDeps 2>&1 | tee "$log" >&2; then
     exit 0
   fi
   mismatches=$(grep -E '(specified|got):' "$log" | grep -oE 'sha256-\S+' | paste - - || true)

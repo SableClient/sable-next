@@ -4,9 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'pnpm-lock.yaml'
       - '**/Cargo.lock'
-      - 'packaging/nix/wasm-bindgen-cli.nix'
       - 'rust-toolchain.toml'
       - 'flake.lock'
   workflow_dispatch:

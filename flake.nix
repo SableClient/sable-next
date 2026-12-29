@@ -5,6 +5,11 @@
 
     crane.url = "github:ipetkov/crane";
 
+    importPnpmLock = {
+      url = "git+https://tangled.org/scrumplex.net/importPnpmLock.nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -15,6 +20,7 @@
     self,
     nixpkgs,
     crane,
+    importPnpmLock,
     rust-overlay,
   }: let
     inherit (nixpkgs) lib;
@@ -27,7 +33,10 @@
       ] (system: let
         pkgs = import nixpkgs {
           inherit system;
-          overlays = [(import rust-overlay)];
+          overlays = [
+            rust-overlay.overlays.default
+            importPnpmLock.overlays.default
+          ];
         };
 
         toolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
@@ -37,7 +46,13 @@
         f {inherit pkgs toolchain craneLib rust;});
 
     cargoLock = lib.importTOML ./Cargo.lock;
-    wasmBindgen = lib.findFirst (p: p.name == "wasm-bindgen") (throw "wasm-bindgen not found in Cargo.lock") cargoLock.package;
+
+    wasmBindgen =
+      lib.findFirst
+      (p: p.name == "wasm-bindgen")
+      (throw "wasm-bindgen not found in Cargo.lock")
+      cargoLock.package;
+
     wasmBindgenCliAttr = "wasm-bindgen-cli_" + lib.replaceStrings ["."] ["_"] wasmBindgen.version;
   in {
     packages = forAllSystems (
@@ -114,7 +129,7 @@
         lib.mapAttrs pnpmCheck {
           lint = "lint";
           fmt = "fmt:check";
-          test = "test";
+          test = "test --project node --project happy-dom";
           typecheck = "check";
           knip = "knip";
         }
