@@ -1,6 +1,6 @@
 import type { TimelineItemView } from '#src/generated/protocol';
 
-import { virtualItem } from './timeline-format.js';
+import { virtualItem } from './virtual-item.js';
 
 export function previewMessage(
   id: string,
