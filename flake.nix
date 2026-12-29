@@ -41,9 +41,9 @@
 
         toolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
         craneLib = (crane.mkLib pkgs).overrideToolchain toolchain;
-        rust = pkgs.callPackage ./packaging/nix/rust.nix {inherit craneLib;};
+        sableCrates = pkgs.callPackage ./packaging/nix/rust.nix {inherit craneLib;};
       in
-        f {inherit pkgs toolchain craneLib rust;});
+        f {inherit pkgs toolchain craneLib sableCrates;});
 
     cargoLock = lib.importTOML ./Cargo.lock;
 
@@ -59,7 +59,7 @@
       {
         pkgs,
         craneLib,
-        rust,
+        sableCrates,
         ...
       }: let
         callPackage = lib.callPackageWith (pkgs
@@ -74,7 +74,7 @@
           sable-unwrapped = callPackage ./packaging/nix/unwrapped.nix {};
           sable = callPackage ./packaging/nix/sable.nix {};
           sable-desktop = callPackage ./packaging/nix/desktop.nix {};
-          sable-wasm-raw = rust.wasm;
+          sable-wasm-raw = sableCrates.wasm;
           default = packages.sable;
         };
       in
@@ -84,10 +84,11 @@
     devShells = forAllSystems ({
       pkgs,
       toolchain,
+      sableCrates,
       ...
     }: {
       default = pkgs.callPackage ./packaging/nix/shell.nix {
-        inherit toolchain;
+        inherit toolchain sableCrates;
         inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) sable-unwrapped sable-desktop;
       };
     });
@@ -96,23 +97,23 @@
       {
         pkgs,
         craneLib,
-        rust,
+        sableCrates,
         ...
       }: let
         inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) sable-unwrapped;
 
         sable-clippy = craneLib.cargoClippy (
-          rust.commonArgs
+          sableCrates.commonArgs
           // {
-            inherit (rust) cargoArtifacts;
+            inherit (sableCrates) cargoArtifacts;
             cargoClippyExtraArgs = "--all-targets -- -D warnings";
           }
         );
 
         sable-nextest = craneLib.cargoNextest (
-          rust.commonArgs
+          sableCrates.commonArgs
           // {
-            inherit (rust) cargoArtifacts;
+            inherit (sableCrates) cargoArtifacts;
           }
         );
 
@@ -121,7 +122,7 @@
             pname = "sable-${name}";
             postPatch = "";
             buildPhase = ''
-              pnpm wasm:dev
+              pnpm wasm:build
               pnpm exec svelte-kit sync
               pnpm run ${script}
             '';

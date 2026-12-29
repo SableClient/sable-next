@@ -65,15 +65,18 @@ if (cli.trim() !== `wasm-bindgen ${version}`) {
   throw new Error(`Expected wasm-bindgen ${version} from Cargo.lock, found ${cli.trim()}`);
 }
 
-const environment = release ? await releaseEnvironment() : undefined;
-await run(
-  'cargo',
-  [...cargoArgs, '--package', 'sable-wasm', '--package', 'sable-model-wasm'],
-  environment
-);
-await run('cargo', [...cargoArgs, '--package', 'sable-search-worker'], environment);
+if (!process.env.SABLE_WASM_PREBUILT) {
+  const environment = release ? await releaseEnvironment() : undefined;
+  await run(
+    'cargo',
+    [...cargoArgs, '--package', 'sable-wasm', '--package', 'sable-model-wasm'],
+    environment
+  );
+  await run('cargo', [...cargoArgs, '--package', 'sable-search-worker'], environment);
+}
 
-const built = `${await targetDirectory()}/wasm32-unknown-unknown/${profile}`;
+const built =
+  process.env.SABLE_WASM_PREBUILT || `${await targetDirectory()}/wasm32-unknown-unknown/${profile}`;
 const output = process.env.SABLE_WASM_OUTPUT ?? 'src/generated/wasm';
 
 async function bindgen(input, name, { optimize, features = [] }) {

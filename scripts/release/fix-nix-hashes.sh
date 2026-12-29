@@ -7,7 +7,7 @@ log=$(mktemp)
 # Only the fixed-output derivations carry hashes, so there's no need to build the app.
 for attempt in 1 2 3; do
   if nix build -L --keep-going --no-link \
-    .#sable-unwrapped.cargoDeps 2>&1 | tee "$log" >&2; then
+    .#sable-desktop.cargoDeps 2>&1 | tee "$log" >&2; then
     exit 0
   fi
   mismatches=$(grep -E '(specified|got):' "$log" | grep -oE 'sha256-\S+' | paste - - || true)

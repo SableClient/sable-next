@@ -3,6 +3,7 @@
   stdenv,
   mkShell,
   toolchain,
+  sableCrates,
   sable-unwrapped,
   sable-desktop,
   cargo-deny,
@@ -50,7 +51,7 @@ mkShell {
 
   env =
     {
-      inherit (sable-unwrapped.env) CC_wasm32_unknown_unknown AR_wasm32_unknown_unknown;
+      inherit (sableCrates.wasm) CC_wasm32_unknown_unknown AR_wasm32_unknown_unknown;
       # mise only runs the tasks, every tool comes from this shell.
       MISE_ENABLE_TOOLS = "";
     }

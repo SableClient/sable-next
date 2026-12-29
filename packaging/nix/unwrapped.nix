@@ -2,13 +2,11 @@
   lib,
   stdenv,
   src,
-  rustPlatform,
   importPnpmLock,
   iplConfigHook,
   sable-wasm-bindgen-cli,
+  sable-wasm-raw,
   binaryen,
-  lld,
-  llvmPackages,
   nodejs_26,
   pnpm_12,
 }:
@@ -21,11 +19,6 @@ stdenv.mkDerivation (finalAttrs: {
   __darwinAllowLocalNetworking = true;
   strictDeps = true;
 
-  cargoDeps = rustPlatform.fetchCargoVendor {
-    inherit (finalAttrs) src;
-    hash = "sha256-Kf6zlZxaDHaon6ATtNjy+mGN/MTWUFGLbx92yqOuMnw=";
-  };
-
   mitmCache = importPnpmLock {
     inherit (finalAttrs) pname version;
     lockFile = ../../pnpm-lock.yaml;
@@ -37,16 +30,11 @@ stdenv.mkDerivation (finalAttrs: {
     nodejs_26
     sable-wasm-bindgen-cli
     binaryen
-    lld
-    rustPlatform.rust.rustc
-    rustPlatform.rust.cargo
-    rustPlatform.cargoSetupHook
   ];
 
   env = {
-    CC_wasm32_unknown_unknown = lib.getExe llvmPackages.clang-unwrapped;
-    AR_wasm32_unknown_unknown = lib.getExe' llvmPackages.bintools-unwrapped "llvm-ar";
     SABLE_FOSS = "1";
+    SABLE_WASM_PREBUILT = "${sable-wasm-raw}/lib";
     VITE_APP_VERSION = finalAttrs.version;
   };
 

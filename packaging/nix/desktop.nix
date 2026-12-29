@@ -5,6 +5,7 @@
   rustPlatform,
   iplConfigHook,
   sable-unwrapped,
+  actool,
   autoPatchelfHook,
   aws-lc,
   darwin,
@@ -30,12 +31,17 @@
 in
   stdenv.mkDerivation (finalAttrs: {
     pname = "sable-desktop";
-    inherit (sable-unwrapped) version cargoDeps mitmCache prePnpmInstall;
+    inherit (sable-unwrapped) version mitmCache prePnpmInstall;
     inherit src;
 
     __structuredAttrs = true;
     __darwinAllowLocalNetworking = true;
     strictDeps = true;
+
+    cargoDeps = rustPlatform.fetchCargoVendor {
+      inherit (finalAttrs) src;
+      hash = "sha256-Kf6zlZxaDHaon6ATtNjy+mGN/MTWUFGLbx92yqOuMnw=";
+    };
 
     postPatch = lib.optionalString stdenv.hostPlatform.isDarwin ''
       # --deep does not exist in nixpkgs' codesign
@@ -54,7 +60,7 @@ in
         rustPlatform.cargoSetupHook
         makeWrapper
       ]
-      ++ lib.optionals stdenv.hostPlatform.isDarwin [darwin.sigtool]
+      ++ lib.optionals stdenv.hostPlatform.isDarwin [actool darwin.sigtool]
       ++ lib.optionals stdenv.hostPlatform.isLinux [autoPatchelfHook];
 
     buildInputs =
