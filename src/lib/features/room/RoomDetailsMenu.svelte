@@ -1,27 +1,17 @@
 <script lang="ts">
   import { i18n } from '#lib/i18n.ts';
   import ActionMenu from '#lib/ui/primitives/ActionMenu.svelte';
-  import ActionMenuItem from '#lib/ui/primitives/ActionMenuItem.svelte';
+  import ActionMenuAction from '#lib/ui/primitives/ActionMenuAction.svelte';
   import PanelHeaderButton from '#lib/ui/primitives/PanelHeaderButton.svelte';
   import type { RoomListItemView } from '#src/generated/protocol';
-  import ChecksIcon from 'phosphor-svelte/lib/ChecksIcon';
-  import CircleDashedIcon from 'phosphor-svelte/lib/CircleDashedIcon';
-  import ClockCounterClockwiseIcon from 'phosphor-svelte/lib/ClockCounterClockwiseIcon';
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon';
-  import FingerprintIcon from 'phosphor-svelte/lib/FingerprintIcon';
-  import FlagIcon from 'phosphor-svelte/lib/FlagIcon';
-  import GearIcon from 'phosphor-svelte/lib/GearIcon';
   import IconContext from 'phosphor-svelte/lib/IconContext';
   import LinkIcon from 'phosphor-svelte/lib/LinkIcon';
-  import SignOutIcon from 'phosphor-svelte/lib/SignOutIcon';
-  import UserPlusIcon from 'phosphor-svelte/lib/UserPlusIcon';
   import type { RoomSession } from './room-session.svelte';
   import ActionMenuSeparator from '#lib/ui/primitives/ActionMenuSeparator.svelte';
-  import { copyRoomLink } from '#lib/rooms/permalink.ts';
   import { roomHasUnread } from '#lib/rooms/unread.js';
   import { useCoreClient } from '#lib/core/context.ts';
-  import { preferences } from '#lib/settings/preferences.svelte.ts';
-  import { copyText } from '#lib/platform/clipboard.ts';
+  import { roomActions } from './room-actions.js';
   import RoomNotificationSubmenu from './RoomNotificationSubmenu.svelte';
 
   interface Props {
@@ -53,18 +43,19 @@
   const core = useCoreClient();
 
   let unread = $derived(roomHasUnread(room));
-
-  async function copyLink(): Promise<void> {
-    await copyRoomLink(core, room);
-  }
-
-  async function copyId(): Promise<void> {
-    try {
-      await copyText(room.room_id);
-    } catch (error) {
-      console.debug('[sable room] copy id failed', error);
-    }
-  }
+  let actions = $derived(
+    roomActions(core, room, {
+      unread,
+      canInvite: roomSession.permissions?.can_invite ?? false,
+      onMarkRead,
+      onMarkUnread,
+      onInvite,
+      onSettings,
+      onJumpToTime,
+      onReport,
+      onLeave,
+    })
+  );
 </script>
 
 <ActionMenu bind:open label={i18n.t('common.moreOptions')} class="room-options-menu">
@@ -80,57 +71,28 @@
 
   <IconContext values={{ 'aria-hidden': 'true' }}>
     {#if unread}
-      <ActionMenuItem onSelect={onMarkRead}>
-        <ChecksIcon />
-        {i18n.t('common.markAsRead')}
-      </ActionMenuItem>
+      <ActionMenuAction action={actions.markRead} />
     {:else}
-      <ActionMenuItem onSelect={onMarkUnread}>
-        <CircleDashedIcon />
-        {i18n.t('room.menuMarkUnread')}
-      </ActionMenuItem>
+      <ActionMenuAction action={actions.markUnread} />
     {/if}
     <RoomNotificationSubmenu roomId={room.room_id} />
 
     <ActionMenuSeparator />
 
-    <ActionMenuItem disabled={!roomSession.permissions?.can_invite} onSelect={onInvite}>
-      <UserPlusIcon />
-      {i18n.t('room.menuInvite')}
-    </ActionMenuItem>
+    <ActionMenuAction action={actions.invite} />
 
     <ActionMenuSeparator />
 
-    <ActionMenuItem onSelect={copyLink}>
-      <LinkIcon />
-      {i18n.t('room.menuCopyLink')}
-    </ActionMenuItem>
-    {#if preferences.developerTools}
-      <ActionMenuItem onSelect={copyId}>
-        <FingerprintIcon />
-        {i18n.t('room.menuCopyId')}
-      </ActionMenuItem>
-    {/if}
-    <ActionMenuItem onSelect={onSettings}>
-      <GearIcon />
-      {i18n.t('room.menuSettings')}
-    </ActionMenuItem>
-    {#if onJumpToTime}
-      <ActionMenuItem onSelect={onJumpToTime}>
-        <ClockCounterClockwiseIcon />
-        {i18n.t('room.menuJumpToTime')}
-      </ActionMenuItem>
-    {/if}
+    <ActionMenuAction
+      action={{ ...actions.copyExternalLink, label: 'room.menuCopyLink', icon: LinkIcon }}
+    />
+    <ActionMenuAction action={actions.copyId} />
+    <ActionMenuAction action={actions.settings} />
+    <ActionMenuAction action={actions.jumpToTime} />
 
     <ActionMenuSeparator />
 
-    <ActionMenuItem destructive onSelect={onReport}>
-      <FlagIcon />
-      {room.room_kind === 'space' ? i18n.t('room.menuReportSpace') : i18n.t('room.menuReport')}
-    </ActionMenuItem>
-    <ActionMenuItem destructive onSelect={onLeave}>
-      <SignOutIcon />
-      {room.room_kind === 'space' ? i18n.t('room.menuLeaveSpace') : i18n.t('room.menuLeave')}
-    </ActionMenuItem>
+    <ActionMenuAction action={actions.report} />
+    <ActionMenuAction action={actions.leave} />
   </IconContext>
 </ActionMenu>
