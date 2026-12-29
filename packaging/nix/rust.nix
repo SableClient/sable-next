@@ -3,6 +3,7 @@
   stdenv,
   craneLib,
   rustPlatform,
+  llvmPackages,
   aws-lc,
   libayatana-appindicator,
   libpulseaudio,
@@ -73,4 +74,25 @@
   };
 
   cargoArtifacts = craneLib.buildDepsOnly commonArgs;
-in {inherit src commonArgs cargoArtifacts;}
+
+  wasmArgs = {
+    pname = "sable-wasm";
+    version = "0";
+    inherit src;
+
+    doCheck = false;
+    strictDeps = true;
+
+    cargoExtraArgs = "--locked -p sable-wasm -p sable-model-wasm -p sable-search-worker";
+
+    CARGO_BUILD_TARGET = "wasm32-unknown-unknown";
+    CARGO_PROFILE = "wasm-release";
+
+    AR_wasm32_unknown_unknown = lib.getExe' llvmPackages.bintools-unwrapped "llvm-ar";
+    CC_wasm32_unknown_unknown = lib.getExe llvmPackages.clang-unwrapped;
+  };
+
+  # cargoCheckCommand = true is a no-op, clippy is not needed on the release profile.
+  wasmCargoArtifacts = craneLib.buildDepsOnly (wasmArgs // {cargoCheckCommand = "true";});
+  wasm = craneLib.buildPackage (wasmArgs // {cargoArtifacts = wasmCargoArtifacts;});
+in {inherit src commonArgs cargoArtifacts wasm;}

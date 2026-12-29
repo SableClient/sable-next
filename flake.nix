@@ -59,6 +59,7 @@
       {
         pkgs,
         craneLib,
+        rust,
         ...
       }: let
         callPackage = lib.callPackageWith (pkgs
@@ -73,6 +74,7 @@
           sable-unwrapped = callPackage ./packaging/nix/unwrapped.nix {};
           sable = callPackage ./packaging/nix/sable.nix {};
           sable-desktop = callPackage ./packaging/nix/desktop.nix {};
+          sable-wasm-raw = rust.wasm;
           default = packages.sable;
         };
       in
