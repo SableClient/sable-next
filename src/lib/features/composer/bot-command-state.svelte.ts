@@ -40,7 +40,8 @@ export class BotCommandState {
   readonly adminPrefix = $derived(
     this.admin === 'escaped' ? `\\${ADMIN_PREFIX} ` : `${ADMIN_PREFIX} `
   );
-  readonly #offered = $derived.by(() => (this.options.enabled() ? this.sources.botCommands : []));
+  readonly #enabled = $derived.by(() => this.options.enabled());
+  readonly #offered = $derived.by(() => (this.#enabled ? this.sources.botCommands : []));
   readonly #serverBot = $derived.by(() =>
     this.admin === 'adminRoom' && this.core.session ? adminBot(this.core.session.user_id) : null
   );
@@ -50,7 +51,7 @@ export class BotCommandState {
   readonly server = $derived.by(() => {
     if (this.#advertised.length > 0) return this.#advertised;
     const { adminCommands } = this.sources;
-    if (!this.options.enabled() || !this.admin || !adminCommands || !this.core.session) return [];
+    if (!this.#enabled || !this.admin || !adminCommands || !this.core.session) return [];
     return adminBotCommands(adminCommands, adminBot(this.core.session.user_id), this.admin);
   });
   readonly slash = $derived(this.#offered.filter((command) => command.sender !== this.#serverBot));
