@@ -9,7 +9,8 @@
         "tests/e2e/global.teardown.ts",
         "tests/e2e/search-peer-live.mjs",
         "crates/sable-node/tests/native-lifecycle.mjs",
-        "src/transport/create.native.ts"
+        "src/transport/create.native.ts",
+        ".storybook/model-2-stub.ts"
       ],
       "playwright": {
         "config": [
@@ -23,14 +24,16 @@
       },
       "ignoreDependencies": [
         "@fontsource-variable/cascadia-code",
+        "@fontsource-variable/vazirmatn",
         "@sableclient/twemoji-font",
         "wrangler",
         "@sentry/browser",
+        "@sentry/svelte",
         "electron-builder"
       ]
     },
     "electron": {
-      "entry": ["after-pack.mjs", "src/main.ts", "src/preload.ts", "src/core-host.ts"],
+      "entry": ["after-pack.mjs", "src/main.ts", "src/preload.ts", "src/core-host.ts", "merge-mac-manifests.mjs"],
       "ignoreUnresolved": ["./sable_node.node"]
     }
   },
@@ -42,7 +45,8 @@
     "dsymutil",
     "cc",
     "strip",
-    "package"
+    "package",
+    "knope"
   ],
   "ignore": ["scripts/build/csp.d.mts"],
   "ignoreUnresolved": ["/src/lib/model/model.ts", "/src/lib/search/search-peer.ts"],
