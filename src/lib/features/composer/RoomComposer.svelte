@@ -28,7 +28,6 @@
   import type { ReplyDirection } from '#lib/features/room/timeline/timeline-format.js';
   import DeleteMessageDialog from '#lib/features/room/messages/DeleteMessageDialog.svelte';
   import { previewSources } from '#lib/features/room/media/link-preview-cache.js';
-  import { outgoingPreviewableLinks } from '#lib/features/room/media/link-preview.js';
   import { i18n } from '#lib/i18n.js';
   import { serverNameOf } from '#lib/matrix-id.js';
   import { isPackChange } from '#lib/emoji/load-packs.js';
@@ -52,9 +51,8 @@
   import ComposerAttachments from './ComposerAttachments.svelte';
   import ComposerAutocomplete from './ComposerAutocomplete.svelte';
   import ComposerLinkConversion from './ComposerLinkConversion.svelte';
-  import ComposerOffer, { type OfferChoice } from './ComposerOffer.svelte';
+  import ComposerOffer from './ComposerOffer.svelte';
   import { OFFER_RULES } from '#lib/editor/offer-rules.js';
-  import type { ComposerOffer as Offer } from '#lib/editor/offers.js';
   import { gifSearchAvailable, type GifResult } from '#lib/gif/providers.js';
   import { runtimeConfig, type RuntimeConfig } from '#lib/config/runtime-config.js';
   import ComposerBoard from './ComposerBoard.svelte';
@@ -76,11 +74,7 @@
   import ComposerSpoilerDialog from './ComposerSpoilerDialog.svelte';
   import LocationComposer from './LocationComposer.svelte';
   import ScheduleComposer from './ScheduleComposer.svelte';
-  import type {
-    AutocompleteQuery,
-    AutocompleteSigil,
-    Suggestion,
-  } from '#lib/editor/autocomplete.js';
+  import type { AutocompleteSigil, Suggestion } from '#lib/editor/autocomplete.js';
   import { formattedForEditing, type ComposerContext } from '#lib/composer/composer-context.js';
   import {
     readBotCommand,
@@ -101,13 +95,17 @@
     unstageFile,
     type StagedFile,
   } from '#lib/composer/composer-files.js';
-  import { isMultiline } from './composer-multiline';
+  import { ComposerFailure } from './composer-failure.svelte';
+  import { DraftLinks, serializeDraft } from './draft-links.svelte';
+  import { OfferPrompt } from './offer-prompt.svelte';
+  import { RowLayout } from './row-layout.svelte';
+  import { SuggestionPanel } from './suggestion-panel.svelte';
   import { BotCommandState } from './bot-command-state.svelte';
   import { ComposerSources } from './composer-sources.svelte';
   import { deliver } from './delivery';
   import { DraftSync } from './draft-sync.svelte';
   import { MENU_SELECTOR, shouldFocusComposer } from './type-to-focus';
-  import { ComposerEditor } from '#lib/editor/composer-editor.js';
+  import { ComposerEditor, type NavigationKey } from '#lib/editor/composer-editor.js';
   import type { ActiveColors, ColorKind, FormatAction } from '#lib/editor/formatting.js';
   import type { EmoteMedia } from '#lib/editor/node-views.js';
   import { composerSchema } from '#lib/editor/schema.js';
@@ -123,7 +121,7 @@
     serializeComposer,
     serializePlain,
   } from '#lib/editor/serialize.js';
-  import { isServerScheduleUnsupported, ScheduledOriginalKept, sendFailure } from './send-failure';
+  import { isServerScheduleUnsupported, ScheduledOriginalKept } from './send-failure';
   import { SendQueue } from './send-queue';
   import { outgoingFile } from './outgoing-file';
   import {
@@ -134,7 +132,7 @@
     type BotCommand,
     type BotCommandInvocation,
   } from './bot-commands';
-  import { parseSlash, SlashError } from './slash-commands';
+  import { parseSlash } from './slash-commands';
   import { editStep, replyStep } from './step-shortcuts';
   import { suggestionNode } from './suggestion-node';
   import { rememberSuggestion } from './suggestion-usage';
@@ -288,8 +286,6 @@
     () => roomId,
     (room, isTyping) => onTyping(room, isTyping)
   );
-  let draftLinks = $state.raw<string[]>([]);
-  let draftLinksTimeout: ReturnType<typeof setTimeout> | undefined;
   let boardOpen = $state(false);
   let boardTab = $state<BoardTab>('emoticon');
   let boardQuery = $state('');
@@ -328,9 +324,7 @@
 
   let staged = $state.raw<StagedFile[]>([]);
   let inFlight = $state(0);
-  let error = $state<string | null>(null);
-  let retry = $state<{ text: string; run: () => void } | null>(null);
-  let securityLink = $state<string | null>(null);
+  const failure = new ComposerFailure();
   let pollOpen = $state(false);
   let locationOpen = $state(false);
   let scheduleOpen = $state(false);
@@ -340,19 +334,14 @@
   let deleteEditOpen = $state(false);
   let roomMentionConfirm = $state<number | null>(null);
   let roomMentionConfirmed = false;
-  let convertibleLinks = $state(false);
-  let convertMatrixLinks = $state(true);
+  const links = new DraftLinks((convert) => serializeDraft(editor.doc(), richSend, convert));
   let fileInput = $state<HTMLInputElement | null>(null);
-  let rowEl = $state<HTMLElement>();
-  let beforeEl = $state<HTMLElement>();
-  let afterEl = $state<HTMLElement>();
-  let measurerEl = $state<HTMLElement>();
-  let multiline = $state(false);
+  const layout = new RowLayout(() => editor);
   let pointerHidden = $state(false);
   const shortLayout = $derived(
-    compactHeight || (!expanded && composerShort && (!multiline || preferences.alwaysInlineEditor))
+    compactHeight ||
+      (!expanded && composerShort && (!layout.multiline || preferences.alwaysInlineEditor))
   );
-  let layoutFrame: number | undefined;
   let empty = $state(true);
   let showPlaceholder = $state(true);
   let shorthandHint = $state<ProxyMatch | null>(null);
@@ -363,12 +352,6 @@
   let richText = $derived(preferences.richTextComposer);
   let richSend = $derived(richText && !sourceMode);
   let configuredRich = preferences.richTextComposer;
-  let query = $state.raw<AutocompleteQuery | null>(null);
-  let dismissedAt = $state<number | null>(null);
-  let offer = $state.raw<Offer | null>(null);
-  let dismissedOffer = $state<string | null>(null);
-  let offerIndex = $state(0);
-  let activeIndex = $state(0);
   let previousContext: ComposerContext | null = untrack(() => restoredContext);
   let deleteEditTarget = $state.raw<ComposerContext | null>(null);
   let members = $derived(roomMembers?.length ? roomMembers : sources.loadedMembers);
@@ -438,45 +421,25 @@
       ...(context?.kind !== 'edit' && !editingScheduled ? (['/'] as const) : []),
     ])
   );
-  let panelOpen = $derived(query !== null && dismissedAt !== query.start);
-  const offerKeyOf = (current: Offer) =>
-    `${current.rule.id}:${String(current.from)}:${current.text}`;
-  let offerOpen = $derived(
-    !panelOpen &&
-      offer !== null &&
-      preferences[offer.rule.mode] === 'ask' &&
-      dismissedOffer !== offerKeyOf(offer)
+  const panel = new SuggestionPanel(
+    (query) =>
+      suggestionsFor(
+        query,
+        members,
+        sources.emotes,
+        roomList.rooms,
+        i18n.t,
+        commands.admin,
+        commands.adminTree,
+        commands.slash,
+        roomList.roomSpaces
+      ),
+    commit
   );
-  let offerChoices = $derived(
-    offer
-      ? [
-          { choice: 'once' as const, label: i18n.t(offer.rule.strings.once) },
-          {
-            choice: 'always' as const,
-            label: i18n.t(offer.rule.strings.always),
-            hint: i18n.t(offer.rule.strings.alwaysHint),
-          },
-          {
-            choice: 'never' as const,
-            label: i18n.t(offer.rule.strings.never),
-            hint: i18n.t(offer.rule.strings.neverHint),
-          },
-        ]
-      : []
-  );
-  let suggestions = $derived(
-    suggestionsFor(
-      query,
-      members,
-      sources.emotes,
-      roomList.rooms,
-      i18n.t,
-      commands.admin,
-      commands.adminTree,
-      commands.slash,
-      roomList.roomSpaces
-    )
-  );
+  const offers = new OfferPrompt((offer) => {
+    editor.acceptOffer(offer);
+  });
+  let offerOpen = $derived(!panel.open && offers.pending);
 
   $effect(() => {
     if (!onSendBotCommand) return;
@@ -492,7 +455,7 @@
     core.subscribeEvents((event) => {
       if (!isPackChange(event)) return;
       sources.forgetEmotes();
-      if (query?.sigil === ':' || query?.sigil === '+:') void sources.loadEmotes();
+      if (panel.query?.sigil === ':' || panel.query?.sigil === '+:') void sources.loadEmotes();
     })
   );
 
@@ -501,10 +464,9 @@
   });
 
   $effect(() => {
-    if (query?.sigil === '!' && commands.admin && !sources.adminCommands)
+    if (panel.query?.sigil === '!' && commands.admin && !sources.adminCommands)
       void sources.loadAdminCatalog();
   });
-  let active = $derived(Math.min(activeIndex, Math.max(0, suggestions.length - 1)));
   let placeholder = $derived(
     staged.length > 0
       ? i18n.t(
@@ -533,15 +495,14 @@
     describedBy: hintId,
     listboxId,
     activeOptionId: () =>
-      panelOpen && suggestions.length > 0
-        ? optionId(active)
+      panel.open && panel.suggestions.length > 0
+        ? optionId(panel.active)
         : offerOpen
-          ? optionId(offerIndex)
+          ? optionId(offers.index)
           : null,
     offers: OFFER_RULES,
     onOffer: (next) => {
-      if (next?.from !== offer?.from || next?.text !== offer?.text) offerIndex = 0;
-      offer = next;
+      offers.show(next);
     },
     editable: () => !readOnly,
     onSubmit: () => {
@@ -554,19 +515,18 @@
       if (change.colors.fg !== activeColors.fg || change.colors.bg !== activeColors.bg) {
         activeColors = change.colors;
       }
-      activeIndex = 0;
+      panel.selectFirst();
       if (change.docChanged) {
         roomMentionConfirm = null;
         typing.update(empty);
-        scheduleDraftLinks();
+        links.schedule();
         shorthandHinting();
-        scheduleLayout();
+        layout.schedule();
         draft.schedulePersist();
       }
     },
     onQuery: (next) => {
-      if (!next) dismissedAt = null;
-      query = next;
+      panel.show(next);
       if (next?.sigil === '@') void sources.loadMembers();
       if (next?.sigil === ':' || next?.sigil === '+:') void sources.loadEmotes();
       if (next?.sigil === '/' || (next?.sigil === '!' && commands.admin === 'adminRoom')) {
@@ -592,39 +552,13 @@
   });
 
   $effect(() => {
-    void panelOpen;
-    void active;
-    void suggestions.length;
+    void panel.open;
+    void panel.active;
+    void panel.suggestions.length;
     editor.syncActiveOption();
   });
 
-  function updateLayout(): void {
-    const editable = editor.editable();
-    if (!rowEl || !measurerEl || !editable) return;
-    multiline = isMultiline({
-      text: editor.text(),
-      row: rowEl,
-      before: beforeEl,
-      after: afterEl,
-      editable,
-      measurer: measurerEl,
-    });
-  }
-
-  function scheduleLayout(): void {
-    if (layoutFrame !== undefined) return;
-    layoutFrame = requestAnimationFrame(() => {
-      layoutFrame = undefined;
-      updateLayout();
-    });
-  }
-
-  $effect(() => {
-    if (!rowEl || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(scheduleLayout);
-    for (const element of [rowEl, beforeEl, afterEl]) if (element) observer.observe(element);
-    return () => observer.disconnect();
-  });
+  layout.track();
 
   $effect(() => {
     const next = richText;
@@ -647,8 +581,7 @@
     onLeave: () => {
       prefilledFor = null;
       prefilledDoc = undefined;
-      error = null;
-      retry = null;
+      failure.clear();
       pollOpen = false;
       locationOpen = false;
       scheduleOpen = false;
@@ -664,8 +597,8 @@
   });
 
   onDestroy(() => {
-    if (layoutFrame !== undefined) cancelAnimationFrame(layoutFrame);
-    if (draftLinksTimeout) clearTimeout(draftLinksTimeout);
+    layout.dispose();
+    links.dispose();
     typing.stop();
     queue.dispose();
     draft.dispose();
@@ -726,7 +659,7 @@
     filled?: ArgumentDrafts
   ): void {
     commands.open(command, args, prefix, filled);
-    error = null;
+    failure.clear();
   }
 
   $effect(() => {
@@ -768,7 +701,7 @@
     const targetKey = draftKey();
     const accountId = core.session?.account_id ?? '';
     inFlight += 1;
-    error = null;
+    failure.clear();
     try {
       await queue.enqueue(() => onSendBotCommand(targetRoomId, command.sender, body, invocation));
       if (readBotCommand(targetKey, accountId)?.command === command) {
@@ -778,7 +711,7 @@
       return true;
     } catch (cause) {
       console.debug('[sable composer] bot command failed', cause);
-      if (targetRoomId === roomId) error = failureText(cause);
+      if (targetRoomId === roomId) failure.show(cause);
       return false;
     } finally {
       inFlight -= 1;
@@ -856,36 +789,14 @@
   let shownLinks = $derived.by(() => {
     const sources = previewSources(encrypted);
     if (!sources.server && !sources.client) return [];
-    return draftLinks.filter((url) => !dismissedPreviews.includes(url));
+    return links.urls.filter((url) => !dismissedPreviews.includes(url));
   });
-
-  function scheduleDraftLinks(): void {
-    if (draftLinksTimeout) clearTimeout(draftLinksTimeout);
-    draftLinksTimeout = setTimeout(() => {
-      const doc = editor.doc();
-      const message = doc ? serializeDraft(doc, richSend, convertMatrixLinks) : null;
-      draftLinks = message ? outgoingPreviewableLinks(message.formatted, message.body) : [];
-      convertibleLinks =
-        serializeDraft(doc, richSend, true).formatted !==
-        serializeDraft(doc, richSend, false).formatted;
-      if (!convertibleLinks) convertMatrixLinks = true;
-    }, 300);
-  }
 
   function shorthandHinting(): void {
     if (!preferences.personaProxying || !preferences.personaPicker) return;
     const doc = editor.doc();
     const message = doc ? (richSend ? serializeComposer(doc) : serializePlain(doc)) : null;
     shorthandHint = message?.body ? (resolveProxy(personas.personas, message.body) ?? null) : null;
-  }
-
-  function failureText(cause: unknown, failure = sendFailure(cause)): string {
-    const text = i18n.t(failure.key, failure.values);
-    securityLink =
-      cause instanceof SlashError && cause.key === 'composer.slashShareHistory.no_cross_signing'
-        ? text
-        : null;
-    return text;
   }
 
   /** A send outlives a room switch, so its failure is put back in the room it was meant for. */
@@ -914,24 +825,6 @@
     return false;
   }
 
-  function failRetryably(cause: unknown, run: () => void): void {
-    const failure = sendFailure(cause);
-    error = failureText(cause, failure);
-    retry = failure.retryable ? { text: error, run } : null;
-  }
-
-  function serializeDraft(doc: ProseMirrorNode | undefined, rich: boolean, convertLinks: boolean) {
-    if (!doc) {
-      return {
-        body: '',
-        formatted: null,
-        mentions: { user_ids: [], room: false },
-        imageSourcePacks: [],
-      };
-    }
-    return rich ? serializeComposer(doc, convertLinks) : serializePlain(doc, convertLinks);
-  }
-
   async function send(): Promise<void> {
     if (readOnly) return;
     if (editingScheduled) {
@@ -952,7 +845,7 @@
     if (
       roomMentionAudience !== null &&
       !roomMentionConfirmed &&
-      serializeDraft(typed, richSend, convertMatrixLinks).mentions.room
+      serializeDraft(typed, richSend, links.convert).mentions.room
     ) {
       roomMentionConfirm = roomMentionAudience;
       return;
@@ -966,7 +859,7 @@
         : null;
     const doc = untouched ? typed : editor.linkStandingOffers();
     const rich = richSend;
-    const convertLinks = convertMatrixLinks;
+    const convertLinks = links.convert;
     const attachmentsCancelEdit = context?.kind === 'edit' && staged.length > 0;
     const sentEdit = context?.kind === 'edit' && !attachmentsCancelEdit ? context.eventId : null;
     const captionEdit = editingCaption && !attachmentsCancelEdit;
@@ -977,11 +870,9 @@
     const accountId = core.session?.account_id ?? '';
 
     inFlight += 1;
-    error = null;
+    failure.clear();
     editor.clear();
-    draftLinks = [];
-    convertibleLinks = false;
-    convertMatrixLinks = true;
+    links.reset();
     expanded = false;
     sourceMode = editor.leaveSource();
     staged = [];
@@ -1014,7 +905,7 @@
           },
         });
         if (isGifSearchAction(action) && !canSearchGifs) {
-          error = i18n.t('composer.gifSearchUnavailable');
+          failure.say(i18n.t('composer.gifSearchUnavailable'));
         } else if (isGifSearchAction(action)) {
           boardTab = 'gif';
           boardQuery = action.query;
@@ -1035,7 +926,7 @@
         }
       }
       if (restoreUnsent(targetKey, accountId, doc, unsent)) {
-        failRetryably(cause, () => void send());
+        failure.show(cause, () => void send());
       }
     } finally {
       inFlight -= 1;
@@ -1046,7 +937,7 @@
     if (!onSchedule || !hasContent || readOnly) return;
 
     const doc = editor.doc();
-    const message = serializeDraft(doc, richSend, convertMatrixLinks);
+    const message = serializeDraft(doc, richSend, links.convert);
     if (message.body === '' && staged.length === 0) return;
     if (dueTs <= Date.now()) return;
 
@@ -1070,20 +961,22 @@
       );
       await onSchedule(target, message.body, message.formatted, dueTs, files);
       editor.clearHistory();
-      error = null;
+      failure.clear();
     } catch (cause) {
       console.debug('[sable composer] schedule failed', cause);
       if (cause instanceof ScheduledOriginalKept) {
         if (target !== roomId) return;
         editor.clearHistory();
-        error = i18n.t('composer.scheduledOriginalKept');
+        failure.say(i18n.t('composer.scheduledOriginalKept'));
         return;
       }
       if (!restoreUnsent(targetKey, accountId, doc, attachments)) return;
-      error = i18n.t(
-        attachments.length > 0 && isServerScheduleUnsupported(cause)
-          ? 'composer.scheduleAttachmentUnsupported'
-          : 'composer.scheduleFailed'
+      failure.say(
+        i18n.t(
+          attachments.length > 0 && isServerScheduleUnsupported(cause)
+            ? 'composer.scheduleAttachmentUnsupported'
+            : 'composer.scheduleFailed'
+        )
       );
     }
   }
@@ -1105,7 +998,7 @@
     void stopRecording();
     const target = roomId;
     inFlight += 1;
-    error = null;
+    failure.clear();
 
     try {
       await queue.enqueue(async () => {
@@ -1113,7 +1006,7 @@
       });
     } catch (cause) {
       console.debug('[sable composer] voice message failed', cause);
-      if (target === roomId) failRetryably(cause, () => void sendVoice(file));
+      if (target === roomId) failure.show(cause, () => void sendVoice(file));
     } finally {
       inFlight -= 1;
     }
@@ -1142,10 +1035,10 @@
     if (!onSendGif) return;
     try {
       await onSendGif(roomId, gif);
-      error = null;
+      failure.clear();
     } catch (cause) {
       console.debug('[sable composer] gif failed', cause);
-      error = failureText(cause);
+      failure.show(cause);
     }
   }
 
@@ -1160,10 +1053,10 @@
           image.info,
           image.source_pack
         );
-        error = null;
+        failure.clear();
       } catch (cause) {
         console.debug('[sable composer] sticker failed', cause);
-        error = failureText(cause);
+        failure.show(cause);
       }
       return;
     }
@@ -1183,10 +1076,12 @@
       if (!current() || readOnly) return;
       const tooLarge = upload_size !== null && files.find((file) => file.size > upload_size);
       if (tooLarge) {
-        error = i18n.t('composer.tooLarge', {
-          name: tooLarge.name,
-          limit: formatByteSize(upload_size),
-        });
+        failure.say(
+          i18n.t('composer.tooLarge', {
+            name: tooLarge.name,
+            limit: formatByteSize(upload_size),
+          })
+        );
         return;
       }
 
@@ -1195,7 +1090,7 @@
         await tick();
       }
 
-      error = null;
+      failure.clear();
       staged = stageFiles(
         staged,
         files.map(withResolvedMime),
@@ -1205,8 +1100,7 @@
       if (desktop) editor.focus();
     } catch (cause) {
       if (current()) {
-        const failure = sendFailure(cause);
-        error = i18n.t(failure.key, failure.values);
+        failure.show(cause);
       }
     }
   }
@@ -1219,7 +1113,7 @@
     void (async () => {
       try {
         const picked = await pickFiles(accept, () => {
-          error = i18n.t('composer.pickFailed');
+          failure.say(i18n.t('composer.pickFailed'));
         });
         if (picked !== null) {
           await stage(picked);
@@ -1263,7 +1157,7 @@
   }
 
   function commit(suggestion: Suggestion): void {
-    const current = query;
+    const current = panel.query;
     if (!current) return;
     if (current.sigil === '+:') {
       if (quickReactEnabled) void quickReact(suggestion);
@@ -1308,14 +1202,14 @@
       : undefined;
     editor.clear();
     typing.stop();
-    error = null;
+    failure.clear();
     try {
       await onQuickReact(target, image?.url ?? suggestion.insert, image?.source_pack ?? null);
       if (roomId === target && editor.isEmpty()) editor.clearHistory();
     } catch (cause) {
       if (roomId !== target) return;
       if (doc && editor.isEmpty()) editor.setDoc(doc);
-      error = failureText(cause);
+      failure.show(cause);
     }
   }
 
@@ -1327,10 +1221,10 @@
 
   function canToggleBoard(event: KeyboardEvent): boolean {
     if (isDialogOpen()) return false;
-    if (rowEl?.contains(event.target as Node | null)) return true;
+    if (layout.row?.contains(event.target as Node | null)) return true;
     if (isEditableTarget(event.target) || document.querySelector(MENU_SELECTOR) !== null)
       return false;
-    return !lastFocusedRow?.isConnected || lastFocusedRow === rowEl;
+    return !lastFocusedRow?.isConnected || lastFocusedRow === layout.row;
   }
 
   function toggleBoard(event: KeyboardEvent): boolean {
@@ -1364,7 +1258,7 @@
   function stepReply(event: KeyboardEvent): void {
     if (
       !onReplyStep ||
-      panelOpen ||
+      panel.open ||
       context?.kind === 'edit' ||
       editingScheduled ||
       event.defaultPrevented
@@ -1381,7 +1275,7 @@
     if (
       !onEditLast ||
       !onEditNext ||
-      panelOpen ||
+      panel.open ||
       editingScheduled ||
       event.defaultPrevented ||
       (context && context.kind !== 'edit') ||
@@ -1396,42 +1290,9 @@
     else if (context) onEditNext(context.eventId);
   }
 
-  function chooseOffer(choice: OfferChoice): void {
-    const current = offer;
-    if (!current) return;
-    if (choice !== 'never') editor.acceptOffer(current);
-    if (choice === 'once') return;
-    const key = current.rule.mode;
-    setPreference(key, choice);
-    const notice =
-      choice === 'always' ? current.rule.strings.enabled : current.rule.strings.disabled;
-    toasts.undoable(i18n.t(notice), {
-      label: i18n.t('common.undo'),
-      onUndo: () => {
-        setPreference(key, 'ask');
-      },
-    });
-  }
-
-  function navigateOffer(key: 'ArrowUp' | 'ArrowDown' | 'Enter' | 'Tab' | 'Escape'): boolean {
-    if (!offer) return false;
-    if (key === 'Escape') {
-      dismissedOffer = offerKeyOf(offer);
-      return true;
-    }
-    if (key === 'ArrowDown' || key === 'ArrowUp') {
-      const step = key === 'ArrowDown' ? 1 : offerChoices.length - 1;
-      offerIndex = (offerIndex + step) % offerChoices.length;
-      return true;
-    }
-    if (key === 'Enter') return false;
-    chooseOffer(offerChoices[offerIndex].choice);
-    return true;
-  }
-
-  function navigate(key: 'ArrowUp' | 'ArrowDown' | 'Enter' | 'Tab' | 'Escape'): boolean {
-    if (offerOpen) return navigateOffer(key);
-    if (!panelOpen) {
+  function navigate(key: NavigationKey): boolean {
+    if (offerOpen) return offers.navigate(key);
+    if (!panel.open) {
       if (
         key === 'ArrowUp' &&
         empty &&
@@ -1472,24 +1333,7 @@
       return false;
     }
 
-    if (key === 'Escape') {
-      dismissedAt = query?.start ?? null;
-      return true;
-    }
-
-    if (suggestions.length === 0) return false;
-
-    if (key === 'ArrowDown') {
-      activeIndex = (active + 1) % suggestions.length;
-      return true;
-    }
-    if (key === 'ArrowUp') {
-      activeIndex = (active - 1 + suggestions.length) % suggestions.length;
-      return true;
-    }
-
-    commit(suggestions[active]);
-    return true;
+    return panel.navigate(key);
   }
 </script>
 
@@ -1548,21 +1392,21 @@
         {#if onDismissPreview && context?.kind !== 'edit' && shownLinks.length > 0}
           <ComposerLinkPreviews urls={shownLinks} onDismiss={onDismissPreview} {loadLinkPreview} />
         {/if}
-        {#if error}
+        {#if failure.message}
           <ComposerError
-            message={error}
-            onRetry={retry?.text === error ? retry.run : undefined}
-            action={securityLink === error
+            message={failure.message}
+            onRetry={failure.retry}
+            action={failure.needsSecuritySettings
               ? {
                   label: i18n.t('composer.openSecuritySettings'),
                   run: () => {
-                    error = null;
+                    failure.clear();
                     showSettingsOver(SETTINGS_DEVICES_SECTION);
                   },
                 }
               : undefined}
             onDismiss={() => {
-              error = null;
+              failure.clear();
             }}
           />
         {/if}
@@ -1606,10 +1450,10 @@
             { short: shortLayout, 'formatting-open': formattingOpen || formattingClosing },
           ]}
           hidden={commands.active !== null}
-          bind:this={rowEl}
+          bind:this={layout.row}
           onmousedown={focusFromRow}
           onfocusin={(event) => {
-            lastFocusedRow = rowEl;
+            lastFocusedRow = layout.row;
             if (keyboardResizesViewport && isEditableTarget(event.target))
               heldCompactHeight ??= appLayout.compactHeight;
           }}
@@ -1646,7 +1490,7 @@
                 shorthandHint={shorthandHint ?? undefined}
               />
             {/snippet}
-            <div class="composer-before" bind:this={beforeEl}>
+            <div class="composer-before" bind:this={layout.before}>
               <ComposerDoor
                 {desktop}
                 onPick={pick}
@@ -1723,7 +1567,7 @@
                 }}
               />
             {/snippet}
-            <div class="composer-after" bind:this={afterEl}>
+            <div class="composer-after" bind:this={layout.after}>
               <ComposerBoard
                 {roomId}
                 {desktop}
@@ -1766,37 +1610,39 @@
             </div>
           {/if}
         </form>
-        {#if panelOpen && query}
+        {#if panel.open && panel.query}
           <ComposerAutocomplete
             id={listboxId}
             {optionId}
-            heading={query.sigil === '@'
-              ? i18n.t('composer.membersHeading', { query: query.query })
-              : query.sigil === '#'
-                ? i18n.t('composer.roomsHeading', { query: query.query })
-                : query.sigil === '+:'
+            heading={panel.query.sigil === '@'
+              ? i18n.t('composer.membersHeading', { query: panel.query.query })
+              : panel.query.sigil === '#'
+                ? i18n.t('composer.roomsHeading', { query: panel.query.query })
+                : panel.query.sigil === '+:'
                   ? i18n.t('timeline.addReaction')
-                  : query.sigil === ':'
-                    ? i18n.t('composer.emotesHeading', { query: query.query })
-                    : i18n.t('composer.commandsHeading', { query: query.query })}
-            {suggestions}
-            {active}
+                  : panel.query.sigil === ':'
+                    ? i18n.t('composer.emotesHeading', { query: panel.query.query })
+                    : i18n.t('composer.commandsHeading', { query: panel.query.query })}
+            suggestions={panel.suggestions}
+            active={panel.active}
             onSelect={commit}
           />
-        {:else if offerOpen && offer}
+        {:else if offerOpen && offers.offer}
           <ComposerOffer
             id={listboxId}
             {optionId}
-            heading={i18n.t(offer.rule.strings.heading, { text: offer.text })}
-            target={offer.rule.apply(offer.match).href.replace(/^https:\/\//u, '')}
-            choices={offerChoices}
-            active={offerIndex}
-            onChoose={chooseOffer}
+            heading={i18n.t(offers.offer.rule.strings.heading, { text: offers.offer.text })}
+            target={offers.offer.rule.apply(offers.offer.match).href.replace(/^https:\/\//u, '')}
+            choices={offers.choices}
+            active={offers.index}
+            onChoose={(choice) => {
+              offers.choose(choice);
+            }}
           />
-        {:else if convertibleLinks}
-          <ComposerLinkConversion bind:checked={convertMatrixLinks} />
+        {:else if links.convertible}
+          <ComposerLinkConversion bind:checked={links.convert} />
         {/if}
-        <div class="composer-measurer" bind:this={measurerEl} aria-hidden="true"></div>
+        <div class="composer-measurer" bind:this={layout.measurer} aria-hidden="true"></div>
         <p class="screen-reader-only" id={hintId}>{keyboardHint}</p>
         <p class="screen-reader-only" aria-live="polite">{contextAnnouncement}</p>
       </div>
@@ -1813,10 +1659,10 @@
       void queue.enqueue(async () => {
         try {
           await onSendLocation(roomId, body, geoUri);
-          error = null;
+          failure.clear();
         } catch (cause) {
           console.debug('[sable composer] location failed', cause);
-          error = failureText(cause);
+          failure.show(cause);
         }
       });
     }}
