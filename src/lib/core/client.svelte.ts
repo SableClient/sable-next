@@ -22,6 +22,8 @@ import {
   createRpc,
 } from '#src/generated/protocol';
 
+import { grantLocalNetworkAccess, homeserverUrl } from './homeserver.js';
+import { LocalNetwork } from './local-network.svelte.js';
 import { createMedia } from './media.svelte.js';
 import { ProfileStore } from './profile-store.js';
 import { invalidatePacks, isPackAccountDataEvent } from '#lib/emoji/load-packs.js';
@@ -50,16 +52,7 @@ import { MemberPreviews } from '#lib/rooms/member-previews.svelte.js';
 import { clearRecentSearches } from '#lib/search/recent-searches.svelte.js';
 import { reportCoreFailure } from '#lib/observability/core-failure.js';
 import { reportSessionFailure } from '#lib/observability/session-telemetry.js';
-import {
-  browserGatesCoreNetwork,
-  probeFromPage,
-  requestAndroidLocalNetwork,
-  androidLocalNetworkUnasked,
-  declineAndroidLocalNetwork,
-  localNetworkDenied,
-  isLocalNetworkHost,
-  LocalNetworkBlockedError,
-} from '#lib/platform/local-network.js';
+import { browserGatesCoreNetwork, LocalNetworkBlockedError } from '#lib/platform/local-network.js';
 import { sleep } from '#lib/sleep.js';
 
 type WellKnownResponse = { 'm.homeserver'?: { base_url?: unknown } };
@@ -68,9 +61,6 @@ export type { CreateRoomOptions } from './api/rooms.js';
 
 const relationsCacheFreshMs = 60 * 1000;
 const SLOW_START_MS = 15_000;
-const LOCAL_NETWORK_SETTLED_MS = 30_000;
-const LOCAL_NETWORK_CONFIRM_MS = 5000;
-const LOCAL_NETWORK_REPEATS = 3;
 const MAX_RELATIONS_CACHE_ENTRIES = 128;
 
 async function discoverBaseUrl(origin: URL): Promise<string | null> {
@@ -86,24 +76,6 @@ async function discoverBaseUrl(origin: URL): Promise<string | null> {
       error: error instanceof Error ? error.name : 'unknown',
     });
     return null;
-  }
-}
-
-function homeserverUrl(homeserver: string): URL {
-  return new URL(homeserver.includes('://') ? homeserver : `https://${homeserver}`);
-}
-
-async function grantLocalNetworkAccess(baseUrl: string): Promise<boolean> {
-  try {
-    await probeFromPage(new URL('_matrix/client/versions', homeserverUrl(baseUrl)), {
-      mode: 'cors',
-    });
-    return true;
-  } catch (error) {
-    console.warn('[sable auth] homeserver unreachable from the page', {
-      error: error instanceof Error ? error.name : 'unknown',
-    });
-    return false;
   }
 }
 
@@ -215,9 +187,6 @@ export class CoreClient {
   oauthMetadata = $state.raw<OAuthMetadataView | null | undefined>(undefined);
   qrGrantSupported = $state(false);
   unresponsive = $state(false);
-  localNetworkBlocked = $state<string | null>(null);
-  /** The homeserver an Android user can let Sable look for on the local network. */
-  localNetworkOffer = $state<string | null>(null);
   accountRevision = $state(0);
 
   private transport: Transport | null = null;
@@ -230,10 +199,6 @@ export class CoreClient {
   private readonly accountChannel =
     typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('sable-active-account');
   /* eslint-disable svelte/prefer-svelte-reactivity */
-  private localNetworkClearTimer: ReturnType<typeof setTimeout> | null = null;
-  private offlineSpell = 0;
-  private reachableOfflineSpells: number[] = [];
-  private pageProbe: { spell: number; reachable: Promise<boolean> } | null = null;
   private readonly relationsCache = new QuickLRU<
     string,
     { accountId: string | null; relations: UserRelations }
@@ -243,6 +208,8 @@ export class CoreClient {
   /* eslint-enable svelte/prefer-svelte-reactivity */
 
   private stopAccountChannel: (() => void) | null = null;
+
+  readonly localNetwork = new LocalNetwork(this);
 
   readonly media = createMedia(() => this.ensureTransport());
 
@@ -886,11 +853,7 @@ export class CoreClient {
     this.qrGrantSupported = false;
     this.searchCoverage = null;
     this.searchCoverageUnavailable = false;
-    this.cancelLocalNetworkClear();
-    this.localNetworkBlocked = null;
-    this.localNetworkOffer = null;
-    this.reachableOfflineSpells = [];
-    this.pageProbe = null;
+    this.localNetwork.reset();
   }
 
   /** Both events fire only on a change, so a session that starts unverified
@@ -1129,29 +1092,7 @@ export class CoreClient {
     if (reconnected) {
       this.profiles.retryFailed(this.session?.user_id);
     }
-    if (status.state !== 'offline') {
-      this.offlineSpell += 1;
-      this.localNetworkOffer = null;
-      if (this.localNetworkBlocked !== null) {
-        this.localNetworkClearTimer ??= setTimeout(() => {
-          this.localNetworkClearTimer = null;
-          this.localNetworkBlocked = null;
-        }, LOCAL_NETWORK_SETTLED_MS);
-      }
-      return;
-    }
-    this.cancelLocalNetworkClear();
-    if (browserGatesCoreNetwork()) void this.checkLocalNetwork();
-    else if (navigator.onLine) void this.offerLocalNetwork();
-  }
-
-  private async offerLocalNetwork(): Promise<void> {
-    const session = this.session;
-    if (!session) return;
-    const revision = this.accountRevision;
-    if (!(await androidLocalNetworkUnasked())) return;
-    if (revision !== this.accountRevision || this.sync?.state !== 'offline') return;
-    this.localNetworkOffer = homeserverUrl(session.homeserver).hostname;
+    this.localNetwork.update(status);
   }
 
   async retrySync(): Promise<void> {
@@ -1160,56 +1101,6 @@ export class CoreClient {
     } catch (error) {
       console.debug('[sable core] sync retry failed', error);
     }
-  }
-
-  async allowLocalNetwork(): Promise<void> {
-    this.localNetworkOffer = null;
-    await requestAndroidLocalNetwork();
-  }
-
-  declineLocalNetwork(): void {
-    this.localNetworkOffer = null;
-    declineAndroidLocalNetwork();
-  }
-
-  private async checkLocalNetwork(): Promise<void> {
-    const session = this.session;
-    if (!session) return;
-    const host = homeserverUrl(session.homeserver).hostname;
-    if (!isLocalNetworkHost(host)) return;
-    const revision = this.accountRevision;
-    const spell = this.offlineSpell;
-    const blocked =
-      (await this.probeHomeserver(session.homeserver, spell)) ||
-      (navigator.onLine && (await localNetworkDenied()));
-    if (!blocked) return;
-    const now = Date.now();
-    this.reachableOfflineSpells = this.reachableOfflineSpells
-      .filter((at) => now - at < LOCAL_NETWORK_SETTLED_MS)
-      .concat(now);
-    if (this.reachableOfflineSpells.length < LOCAL_NETWORK_REPEATS) {
-      await sleep(LOCAL_NETWORK_CONFIRM_MS);
-    }
-    if (
-      revision !== this.accountRevision ||
-      spell !== this.offlineSpell ||
-      this.sync?.state !== 'offline'
-    ) {
-      return;
-    }
-    this.localNetworkBlocked = host;
-  }
-
-  private probeHomeserver(homeserver: string, spell: number): Promise<boolean> {
-    if (this.pageProbe?.spell !== spell) {
-      this.pageProbe = { spell, reachable: grantLocalNetworkAccess(homeserver) };
-    }
-    return this.pageProbe.reachable;
-  }
-
-  private cancelLocalNetworkClear(): void {
-    if (this.localNetworkClearTimer !== null) clearTimeout(this.localNetworkClearTimer);
-    this.localNetworkClearTimer = null;
   }
 
   private readonly handleEvent = (event: CoreEvent): void => {
