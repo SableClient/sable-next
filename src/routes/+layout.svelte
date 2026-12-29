@@ -2,7 +2,6 @@
   import PageTitle from '#lib/ui/primitives/PageTitle.svelte';
   import { onMount } from 'svelte';
   import { watchMatrixLinks } from '#lib/rooms/native-links.js';
-  import { on } from 'svelte/events';
   import type { Snippet } from 'svelte';
   import { isTauri } from '@tauri-apps/api/core';
   import { goto } from '$app/navigation';
@@ -31,9 +30,9 @@
   import { blockEdgeNavigation } from '#lib/platform/edge-navigation.js';
   import { lockNativeZoom } from '#lib/platform/viewport-zoom.js';
   import { systemDark } from '#lib/platform/system-theme.js';
-  import { hostsServiceWorker, registerServiceWorker } from '#lib/platform/service-worker.js';
+  import { registerServiceWorker } from '#lib/platform/service-worker.js';
   import { notificationPermalink } from '#lib/notifications/notification-link.js';
-  import { parseWorkerMessage } from '#lib/notifications/worker-message.js';
+  import { onWorkerMessage } from '#lib/notifications/worker-message.js';
   import { guardTouchClicks } from '#lib/ui/trailing-click.js';
   import { applyDesktopWindowSettings, titleBarKind } from '#lib/platform/window-decorations.js';
   import { electronBridge } from '#lib/platform/electron.js';
@@ -180,17 +179,13 @@
     }
   });
 
-  $effect(() => {
-    if (!hostsServiceWorker()) return;
-
-    return on(navigator.serviceWorker, 'message', (event) => {
-      if (page.route.id?.startsWith('/(app)')) return;
-      const message = parseWorkerMessage((event as MessageEvent).data);
-      if (message?.type !== 'sable:open-room') return;
+  $effect(() =>
+    onWorkerMessage((message) => {
+      if (message.type !== 'sable:open-room' || page.route.id?.startsWith('/(app)')) return;
       // eslint-disable-next-line svelte/no-navigation-without-resolve -- notificationPermalink() resolves the route itself
       void goto(notificationPermalink(message.roomId, message.eventId, message.userId));
-    });
-  });
+    })
+  );
 
   $effect(() => {
     document.documentElement.dataset.clientDecorations = titleBar ?? 'off';

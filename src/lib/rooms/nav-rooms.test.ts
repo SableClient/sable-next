@@ -4,7 +4,12 @@ import type { RoomListItemView, RpcParams, Rpc } from '#src/generated/protocol';
 
 import { roomView } from '#lib/test-support/room-views.js';
 
-import { claimedRoomIds, isActiveSpace, markRoomUnread, markRoomsRead } from './nav-rooms.js';
+import {
+  claimedRoomIds,
+  isActiveSpace,
+  markRoomUnread,
+  markRoomsRead,
+} from '#lib/rooms/nav-rooms.js';
 
 function room(overrides: Partial<RoomListItemView>): RoomListItemView {
   return roomView({ room_id: '!r', ...overrides });
