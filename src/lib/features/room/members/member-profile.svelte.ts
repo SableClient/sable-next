@@ -27,17 +27,16 @@ export class MemberProfile {
     this.#failed = false;
   }
 
-  showPmp(userId: string, anchor: HTMLElement, pmp: PerMessageProfileView): void {
-    void this.show(userId, anchor);
-    this.pmp = pmp;
-  }
-
-  async show(userId: string, anchor: HTMLElement): Promise<void> {
+  async show(
+    userId: string,
+    anchor: HTMLElement,
+    pmp: PerMessageProfileView | null = null
+  ): Promise<void> {
     const request = ++this.#request;
     this.userId = userId;
     this.anchor = anchor;
     this.open = true;
-    this.pmp = null;
+    this.pmp = pmp;
     this.#failed = false;
     try {
       await this.core.shownProfile(userId, true);

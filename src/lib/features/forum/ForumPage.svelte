@@ -1,6 +1,6 @@
 <script lang="ts">
   import { roomPermissionsFor } from '#lib/rooms/room-permissions.svelte.js';
-  import { tick, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import XIcon from 'phosphor-svelte/lib/XIcon';
   import PageTitle from '#lib/ui/primitives/PageTitle.svelte';
   import { MediaQuery } from 'svelte/reactivity';
@@ -18,6 +18,9 @@
     provideRoomMediaPreviews,
     RoomMediaPreviews,
   } from '#lib/features/room/media/room-media-previews.svelte.js';
+  import RoomMemberProfileCard from '#lib/features/room/members/RoomMemberProfileCard.svelte';
+  import { RoomMemberProfile } from '#lib/features/room/members/room-member-profile.svelte.js';
+  import { RoomPowerTags } from '#lib/features/room/settings/room-power-tags.svelte.js';
   import { donateSentMessage } from '#lib/features/share/donate-sent-message.js';
   import {
     PinnedEvents,
@@ -86,6 +89,9 @@
     () => resolvedRoomId,
     () => threadRootId !== null
   );
+  const memberProfile = new RoomMemberProfile(core, roomList);
+  onDestroy(() => memberProfile.close());
+  const powerTags = new RoomPowerTags(core, () => resolvedRoomId);
   const pinnedEvents = new PinnedEvents(core.rpc.timeline);
   providePinnedEvents(pinnedEvents);
   const rules = new RoomRules(core.rpc);
@@ -183,6 +189,7 @@
   $effect(() => {
     void resolvedRoomId;
     untrack(() => conversation.followRoom());
+    memberProfile.close();
     composing = false;
     query = '';
     openedLinkedThread = null;
@@ -547,11 +554,21 @@
         {canReact}
         canPin={permissions?.can_pin ?? false}
         encrypted={resolvedRoom?.encrypted ?? null}
+        onSenderProfile={memberProfile.openProfile}
+        onMatrixLink={memberProfile.openLink}
         onCopyLink={copyEventLink}
         onClose={closeThread}
       />
     {/key}
   {/if}
+
+  <RoomMemberProfileCard
+    card={memberProfile}
+    roomId={resolvedRoomId}
+    members={memberLoader.members}
+    {permissions}
+    powerTags={powerTags.current}
+  />
 </main>
 
 <RoomRulesDialog
@@ -560,6 +577,7 @@
   sourceName={rulesSourceName}
   isSpace={false}
   onLeave={() => (leaveOpen = true)}
+  onMatrixLink={memberProfile.openLink}
 />
 
 <LeaveRoomDialog

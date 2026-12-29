@@ -48,8 +48,8 @@
     FOUNDER_POWER_LEVEL,
     isValidPowerLevel,
     needsPowerConfirmation,
-    type PowerLevelTagMap,
   } from './power-level-tags';
+  import { RoomPowerTags } from './room-power-tags.svelte.js';
   import SpaceApplySettings from './SpaceApplySettings.svelte';
 
   interface Props {
@@ -81,11 +81,12 @@
   let inviting = $state<string | null>(null);
   let invitedIds = $state.raw<string[]>([]);
   let inviteFailed = $state(false);
-  let powerTags = $state.raw<PowerLevelTagMap>({});
   const memberProfile = new MemberProfile(core);
   let run = 0;
 
   let roomId = $derived(room?.room_id ?? null);
+  const loadedTags = new RoomPowerTags(core, () => roomId);
+  let powerTags = $derived(loadedTags.current ?? {});
   let ownPowerLevel = $derived(permissions?.own_power_level ?? 0);
   let canSetPower = $derived(permissions?.can_change_power_levels ?? false);
   let selfId = $derived(core.session?.user_id ?? null);
@@ -130,24 +131,6 @@
       if (event.type === 'members_changed' && event.room_id === roomId) void load();
     })
   );
-
-  $effect(() => {
-    const target = roomId;
-    if (!target) return;
-    let current = true;
-    void core.rpc.members
-      .powerLevelTags({ room_id: target })
-      .then((tags) => {
-        if (current) powerTags = tags;
-      })
-      .catch((error: unknown) => {
-        console.debug('[sable room] power level tags unavailable', error);
-        if (current) powerTags = {};
-      });
-    return () => {
-      current = false;
-    };
-  });
 
   $effect(() => {
     directory.search(inviteQuery);

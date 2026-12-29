@@ -1,10 +1,9 @@
 <script lang="ts">
   import PageTitle from '#lib/ui/primitives/PageTitle.svelte';
-  import { matrixLinkAction } from '#lib/rooms/matrix-link.js';
   import { MediaQuery } from 'svelte/reactivity';
   import { onDestroy, onMount, untrack } from 'svelte';
   import { on } from 'svelte/events';
-  import type { RoomListItemView, PerMessageProfileView } from '#src/generated/protocol';
+  import type { RoomListItemView } from '#src/generated/protocol';
   import { goto } from '$app/navigation';
   import { setPageState } from '#lib/platform/page-state.js';
   import { page } from '$app/state';
@@ -33,19 +32,10 @@
   import { usePersonaStore } from '#lib/personas/personas.svelte.js';
   import { i18n } from '#lib/i18n.js';
   import { afterOverlayPops, holdOverlayBack } from '#lib/platform/overlay-back.svelte.js';
-  import {
-    matrixLinkPath,
-    copyRoomLink,
-    jumpRoomPath,
-    roomSectionPath,
-  } from '#lib/rooms/permalink.js';
+  import { copyRoomLink, roomSectionPath } from '#lib/rooms/permalink.js';
   import { backToRoomList, searchInRoom, trackRoomEntry } from './room-navigation.js';
   import { isPublicRoom } from '#lib/rooms/public-room.js';
-  import {
-    findRoomByPathId,
-    roomPathParamFromId,
-    useRoomList,
-  } from '#lib/rooms/room-list.svelte.js';
+  import { findRoomByPathId, useRoomList } from '#lib/rooms/room-list.svelte.js';
   import { useJoinRequests } from '#lib/rooms/join-requests.svelte.js';
   import { ThreadRoots } from '#lib/rooms/thread-roots.svelte.js';
   import { useThreadSidebar } from '#lib/features/sidebar/thread-sidebar.svelte.js';
@@ -67,7 +57,7 @@
     RoomMediaPreviews,
   } from './media/room-media-previews.svelte.js';
   import ThreadView from './conversation/ThreadView.svelte';
-  import MentionProfile from './members/MentionProfile.svelte';
+  import RoomMemberProfileCard from './members/RoomMemberProfileCard.svelte';
   import RoomHeader from './RoomHeader.svelte';
   import RoomHeaderActions from './RoomHeaderActions.svelte';
   import { openSettingsOver } from '#lib/features/settings/settings-navigation.js';
@@ -87,15 +77,13 @@
   import { memberListChanges } from './settings/member-list.svelte.js';
   import { provideSenderRoles, type SenderRole } from './members/sender-roles.js';
   import { powerTag } from './members/power-tags';
-  import { splitVia } from '#lib/rooms/join-address.js';
-  import type { MatrixLink } from '#lib/rooms/matrix-link.js';
   import { RoomSession } from './room-session.svelte.js';
   import { roomPermissionsFor } from '#lib/rooms/room-permissions.svelte.js';
   import { RoomPins, provideRoomPins } from './room-pins.svelte.js';
   import { useEventItems } from './messages/event-items.svelte.js';
   import { RoomReadActions } from './room-read-actions.svelte.js';
   import { RoomUnreadMentions } from './room-unread-mentions.svelte.js';
-  import { MemberProfile } from './members/member-profile.svelte.js';
+  import { RoomMemberProfile } from './members/room-member-profile.svelte.js';
   import { RoomPanels, useOpenRoomSearch } from './room-panels.svelte.js';
   import { TombstoneJoin } from './room-tombstone-join.svelte.js';
   import RoomCallStage from './RoomCallStage.svelte';
@@ -118,11 +106,11 @@
   const core = useCoreClient();
   const panels = new RoomPanels();
   const openRoomSearch = useOpenRoomSearch();
-  const memberProfile = new MemberProfile(core);
-  onDestroy(() => memberProfile.close());
   trackRoomEntry();
   const personas = usePersonaStore();
   const roomList = useRoomList();
+  const memberProfile = new RoomMemberProfile(core, roomList, (id) => jumpToEvent(id));
+  onDestroy(() => memberProfile.close());
   const joinRequests = useJoinRequests(core, roomList);
   const presenceStore = usePresenceStore();
   const timelineOwner = Symbol('room-view');
@@ -261,7 +249,7 @@
     threadEventId = null;
     openedLinkedThread = null;
     handledLinkedThread = null;
-    closeProfile();
+    memberProfile.close();
   });
 
   function clearLinkedThread(): void {
@@ -675,73 +663,8 @@
     panels.toggleWidgets();
   }
 
-  function closeProfile(): void {
-    memberProfile.close();
-  }
-
   function mentionUser(userId: string, name: string): void {
     composer?.insertMention(userId, name);
-  }
-
-  function openProfile(
-    userId: string,
-    anchor: HTMLElement,
-    pmp?: PerMessageProfileView | null
-  ): void {
-    if (pmp) {
-      memberProfile.showPmp(userId, anchor, pmp);
-    } else {
-      void memberProfile.show(userId, anchor);
-    }
-  }
-
-  function handleMatrixLink(link: MatrixLink, anchor: HTMLAnchorElement): void {
-    if (matrixLinkAction(anchor.href, link) !== null) {
-      const target = matrixLinkPath(anchor.href);
-      if (target !== null) {
-        // eslint-disable-next-line svelte/no-navigation-without-resolve -- matrixLinkPath resolves the permalink route
-        void afterOverlayPops().then(() => goto(target));
-      }
-      return;
-    }
-    if (link.kind === 'user') {
-      openProfile(link.user_id, anchor);
-      return;
-    }
-
-    // The href carries `?via=` inside the fragment, which the parsed link drops.
-    const { via } = splitVia(anchor.href);
-    const fromHome = preferences.showHome && (page.route.id?.startsWith('/(app)/home') ?? false);
-    const target = jumpRoomPath(
-      roomList.rooms,
-      link.room_id,
-      fromHome,
-      link.kind === 'event' ? link.event_id : null,
-      via,
-      page.params.spaceId ? roomPathParamFromId(page.params.spaceId) : null
-    );
-    if (link.kind === 'event' && target === `${page.url.pathname}${page.url.search}`) {
-      jumpToEvent(link.event_id);
-      return;
-    }
-    void afterOverlayPops().then(() =>
-      // eslint-disable-next-line svelte/no-navigation-without-resolve -- jumpRoomPath() resolves the route itself
-      goto(target, {
-        replace: phone && new URL(target, page.url.href).pathname === page.url.pathname,
-      })
-    );
-  }
-
-  function handleProfileLink(link: MatrixLink, anchor: HTMLAnchorElement): void {
-    if (
-      link.kind === 'user' &&
-      memberProfile.anchor &&
-      matrixLinkAction(anchor.href, link) === null
-    ) {
-      openProfile(link.user_id, memberProfile.anchor);
-      return;
-    }
-    handleMatrixLink(link, anchor);
   }
 
   function copyEventLink(eventId: string, format?: 'matrix' | 'external'): void {
@@ -888,9 +811,9 @@
   }
   const timelineCallbacks: TimelineCallbacks = {
     onMarkUnread: readActions.markUnreadFrom,
-    onMatrixLink: handleMatrixLink,
+    onMatrixLink: memberProfile.openLink,
     onCopyLink: copyEventLink,
-    onSenderProfile: openProfile,
+    onSenderProfile: memberProfile.openProfile,
     onMentionUser: mentionUser,
     onRetrySend: conversation.retrySend,
     onCancelSend: conversation.cancelSend,
@@ -975,7 +898,7 @@
               timestamps={latestReceiptItem?.read_timestamps}
               members={receiptMembers}
               visible={timelineAtBottom}
-              onMemberProfile={openProfile}
+              onMemberProfile={memberProfile.openProfile}
             />
           {/if}
         {/snippet}
@@ -1157,8 +1080,8 @@
         encrypted={resolvedRoom?.encrypted ?? null}
         onClose={closeThread}
         onRead={(rootId, item) => threads.markRead(rootId, item)}
-        onSenderProfile={openProfile}
-        onMatrixLink={handleMatrixLink}
+        onSenderProfile={memberProfile.openProfile}
+        onMatrixLink={memberProfile.openLink}
         onCopyLink={copyEventLink}
       />
     {/key}
@@ -1181,8 +1104,8 @@
     {canManageWidgets}
     onOpenThread={openThread}
     onJump={jumpToEvent}
-    onMatrixLink={handleMatrixLink}
-    onMemberProfile={openProfile}
+    onMatrixLink={memberProfile.openLink}
+    onMemberProfile={memberProfile.openProfile}
   />
 
   {#if resolvedRoom}
@@ -1193,8 +1116,8 @@
       {memberLoader}
       rules={rules.view}
       {rulesSourceName}
-      onMatrixLink={handleMatrixLink}
-      onMemberProfile={openProfile}
+      onMatrixLink={memberProfile.openLink}
+      onMemberProfile={memberProfile.openProfile}
       onJump={jumpToEvent}
       onMarkRead={readActions.markRoomRead}
       onMarkUnread={readActions.markRoomUnread}
@@ -1220,7 +1143,7 @@
     bind:leaveOpen
     bind:settingsOpen
     onJump={jumpToEvent}
-    onMatrixLink={handleMatrixLink}
+    onMatrixLink={memberProfile.openLink}
   />
 
   <RoomRulesDialog
@@ -1229,32 +1152,15 @@
     sourceName={rulesSourceName}
     isSpace={resolvedRoom?.room_kind === 'space'}
     onLeave={() => (leaveOpen = true)}
-    onMatrixLink={handleMatrixLink}
+    onMatrixLink={memberProfile.openLink}
   />
 
-  <MentionProfile
-    open={memberProfile.open}
-    onOpenChange={(open: boolean) => {
-      if (open) memberProfile.open = true;
-      else closeProfile();
-    }}
-    userId={memberProfile.userId}
-    anchor={memberProfile.anchor}
-    member={memberLoader.members.find((member) => member.user_id === memberProfile.userId) ?? null}
+  <RoomMemberProfileCard
+    card={memberProfile}
     roomId={resolvedRoomId}
-    ownPowerLevel={memberLoader.members.find((member) => member.user_id === core.session?.user_id)
-      ?.power_level ?? 0}
+    members={memberLoader.members}
     permissions={roomSession.permissions}
     powerTags={roomSession.powerTags}
-    profile={memberProfile.profile}
-    pmp={memberProfile.pmp}
-    failed={memberProfile.failed}
-    onMatrixLink={handleProfileLink}
-    onOpenMainAccount={() => {
-      if (memberProfile.userId && memberProfile.anchor) {
-        openProfile(memberProfile.userId, memberProfile.anchor);
-      }
-    }}
   />
 </main>
 

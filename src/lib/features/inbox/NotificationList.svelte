@@ -150,8 +150,7 @@
     pmp?: PerMessageProfileView | null
   ): void {
     profileRoomId = roomId;
-    if (pmp) memberProfile.showPmp(userId, anchor, pmp);
-    else void memberProfile.show(userId, anchor);
+    void memberProfile.show(userId, anchor, pmp);
   }
 
   function handleMatrixLink(roomId: string, link: MatrixLink, anchor: HTMLAnchorElement): void {
