@@ -35,6 +35,10 @@
         rust = pkgs.callPackage ./packaging/nix/rust.nix {inherit craneLib;};
       in
         f {inherit pkgs toolchain craneLib rust;});
+
+    cargoLock = lib.importTOML ./Cargo.lock;
+    wasmBindgen = lib.findFirst (p: p.name == "wasm-bindgen") (throw "wasm-bindgen not found in Cargo.lock") cargoLock.package;
+    wasmBindgenCliAttr = "wasm-bindgen-cli_" + lib.replaceStrings ["."] ["_"] wasmBindgen.version;
   in {
     packages = forAllSystems (
       {
@@ -50,7 +54,7 @@
           });
 
         packages = {
-          sable-wasm-bindgen-cli = callPackage ./packaging/nix/wasm-bindgen-cli.nix {};
+          sable-wasm-bindgen-cli = pkgs.${wasmBindgenCliAttr};
           sable-unwrapped = callPackage ./packaging/nix/unwrapped.nix {};
           sable = callPackage ./packaging/nix/sable.nix {};
           sable-desktop = callPackage ./packaging/nix/desktop.nix {};
