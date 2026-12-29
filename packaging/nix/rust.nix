@@ -95,4 +95,37 @@
   # cargoCheckCommand = true is a no-op, clippy is not needed on the release profile.
   wasmCargoArtifacts = craneLib.buildDepsOnly (wasmArgs // {cargoCheckCommand = "true";});
   wasm = craneLib.buildPackage (wasmArgs // {cargoArtifacts = wasmCargoArtifacts;});
-in {inherit src commonArgs cargoArtifacts wasm;}
+
+  addonsArgs = {
+    pname = "sable-electron-addons";
+    version = "0";
+    inherit src;
+
+    doCheck = false;
+    strictDeps = true;
+
+    cargoExtraArgs = "--locked -p sable-node -p sable-audiofox";
+
+    CARGO_PROFILE = "release";
+    NIX_OUTPATH_USED_AS_RANDOM_SEED = "uwusabluwu";
+
+    buildInputs =
+      [
+        aws-lc
+        sqlcipher
+      ]
+      ++ lib.optionals stdenv.hostPlatform.isLinux [
+        openssl
+        pipewire
+        libpulseaudio
+        stdenv.cc.cc.lib
+      ];
+
+    nativeBuildInputs = [
+      pkg-config
+      rustPlatform.bindgenHook
+    ];
+  };
+  addonsCargoArtifacts = craneLib.buildDepsOnly (addonsArgs // {cargoCheckCommand = "true";});
+  addons = craneLib.buildPackage (addonsArgs // {cargoArtifacts = addonsCargoArtifacts;});
+in {inherit src commonArgs cargoArtifacts wasm addons;}

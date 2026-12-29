@@ -75,6 +75,7 @@
           sable = callPackage ./packaging/nix/sable.nix {};
           sable-desktop = callPackage ./packaging/nix/desktop.nix {};
           sable-wasm-raw = sableCrates.wasm;
+          sable-electron-addons = sableCrates.addons;
           default = packages.sable;
         };
       in
