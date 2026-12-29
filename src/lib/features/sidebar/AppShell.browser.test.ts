@@ -28,8 +28,7 @@ beforeEach(() => {
     accounts: [],
     crashed: null,
     deviceList: [],
-    localNetworkBlocked: null,
-    localNetworkOffer: null,
+    localNetwork: { blocked: null, offer: null },
     verification: null,
   });
   visit('/inbox');

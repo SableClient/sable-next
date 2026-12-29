@@ -41,10 +41,10 @@
     if (core.unresponsive) {
       return { kind: 'warn' as const, text: i18n.t('errors.coreUnresponsive') };
     }
-    if (core.localNetworkBlocked !== null) {
+    if (core.localNetwork.blocked !== null) {
       return {
         kind: 'warn' as const,
-        text: i18n.t('errors.localNetworkBlocked', { host: core.localNetworkBlocked }),
+        text: i18n.t('errors.localNetworkBlocked', { host: core.localNetwork.blocked }),
       };
     }
     if (core.sync?.state === 'error') {
@@ -53,10 +53,10 @@
         text: i18n.t('errors.syncFailed', { message: core.sync.message }),
       };
     }
-    if (offlineSettled && core.localNetworkOffer !== null) {
+    if (offlineSettled && core.localNetwork.offer !== null) {
       return {
         kind: 'offer' as const,
-        text: i18n.t('errors.localNetworkOffer', { host: core.localNetworkOffer }),
+        text: i18n.t('errors.localNetworkOffer', { host: core.localNetwork.offer }),
       };
     }
     if (offlineSettled) {
@@ -87,10 +87,10 @@
         {i18n.t('common.reload')}
       </Button>
     {:else if notice.kind === 'offer'}
-      <Button size="small" variant="ghost" onclick={() => core.declineLocalNetwork()}>
+      <Button size="small" variant="ghost" onclick={() => core.localNetwork.decline()}>
         {i18n.t('errors.localNetworkDecline')}
       </Button>
-      <Button size="small" onclick={() => void core.allowLocalNetwork()}>
+      <Button size="small" onclick={() => void core.localNetwork.allow()}>
         {i18n.t('errors.localNetworkAllow')}
       </Button>
     {:else if notice.kind === 'retry'}

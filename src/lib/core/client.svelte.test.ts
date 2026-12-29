@@ -1052,13 +1052,12 @@ test('a restored session loads its own profile so a first send has colors and pr
 
   await core.start();
 
+  const request = { method: 'account.user_profile', params: { user_id: session.user_id } };
   await vi.waitFor(() => {
-    expect(core.cachedUserProfile(session.user_id)).toEqual(own);
+    expect(fake.called).toContainEqual(request);
   });
-  expect(fake.called).toContainEqual({
-    method: 'account.user_profile',
-    params: { user_id: session.user_id },
-  });
+  expect(await core.userProfile(session.user_id)).toEqual(own);
+  expect(fake.called.filter((call) => call.method === request.method)).toEqual([request]);
 });
 
 const lanSession: SessionInfo = { ...session, homeserver: 'http://192.168.1.10:8008' };
@@ -1087,17 +1086,17 @@ test('an offline core with a homeserver the page reaches reports the browser blo
   vi.useFakeTimers();
   fake.emit({ type: 'sync_status', state: 'offline' });
   await vi.advanceTimersByTimeAsync(5000);
-  expect(core.localNetworkBlocked).toBe('192.168.1.10');
+  expect(core.localNetwork.blocked).toBe('192.168.1.10');
 
   fake.emit({ type: 'sync_status', state: 'live' });
   fake.emit({ type: 'sync_status', state: 'offline' });
   await vi.advanceTimersByTimeAsync(5000);
   expect(fetchMock).toHaveBeenCalledTimes(3);
-  expect(core.localNetworkBlocked).toBe('192.168.1.10');
+  expect(core.localNetwork.blocked).toBe('192.168.1.10');
 
   fake.emit({ type: 'sync_status', state: 'live' });
   vi.advanceTimersByTime(30_000);
-  expect(core.localNetworkBlocked).toBeNull();
+  expect(core.localNetwork.blocked).toBeNull();
   vi.useRealTimers();
 });
 
@@ -1110,10 +1109,10 @@ test('a short offline spell with a homeserver the page reaches is not blamed on 
   fake.emit({ type: 'sync_status', state: 'live' });
   fake.emit({ type: 'sync_status', state: 'offline' });
   await vi.advanceTimersByTimeAsync(4000);
-  expect(core.localNetworkBlocked).toBeNull();
+  expect(core.localNetwork.blocked).toBeNull();
 
   await vi.advanceTimersByTimeAsync(1000);
-  expect(core.localNetworkBlocked).toBe('192.168.1.10');
+  expect(core.localNetwork.blocked).toBe('192.168.1.10');
   vi.useRealTimers();
 });
 
@@ -1126,11 +1125,11 @@ test('a homeserver the page reaches that keeps dropping sync reports the browser
     await vi.advanceTimersByTimeAsync(100);
     fake.emit({ type: 'sync_status', state: 'live' });
   }
-  expect(core.localNetworkBlocked).toBeNull();
+  expect(core.localNetwork.blocked).toBeNull();
 
   fake.emit({ type: 'sync_status', state: 'offline' });
   await vi.advanceTimersByTimeAsync(100);
-  expect(core.localNetworkBlocked).toBe('192.168.1.10');
+  expect(core.localNetwork.blocked).toBe('192.168.1.10');
   vi.useRealTimers();
 });
 
@@ -1142,7 +1141,7 @@ test('an offline core reports the browser blocking it when the permission was de
   fake.emit({ type: 'sync_status', state: 'offline' });
   await vi.advanceTimersByTimeAsync(5000);
 
-  expect(core.localNetworkBlocked).toBe('192.168.1.10');
+  expect(core.localNetwork.blocked).toBe('192.168.1.10');
   vi.useRealTimers();
 });
 
@@ -1157,7 +1156,7 @@ test('an offline core the page cannot reach either is just offline', async () =>
   });
   await new Promise((resolve) => setTimeout(resolve, 0));
 
-  expect(core.localNetworkBlocked).toBeNull();
+  expect(core.localNetwork.blocked).toBeNull();
 });
 
 test('an offline public homeserver is never blamed on the browser blocking local network access', async () => {
@@ -1172,7 +1171,7 @@ test('an offline public homeserver is never blamed on the browser blocking local
   await vi.advanceTimersByTimeAsync(5000);
 
   expect(fetchMock).toHaveBeenCalledOnce();
-  expect(core.localNetworkBlocked).toBeNull();
+  expect(core.localNetwork.blocked).toBeNull();
   vi.useRealTimers();
 });
 
@@ -1187,7 +1186,7 @@ test('a page probe from an earlier offline spell is not reused once the homeserv
   fake.emit({ type: 'sync_status', state: 'offline' });
   await vi.advanceTimersByTimeAsync(5000);
 
-  expect(core.localNetworkBlocked).toBeNull();
+  expect(core.localNetwork.blocked).toBeNull();
   vi.useRealTimers();
 });
 
