@@ -78,7 +78,7 @@
   cargoArtifacts = craneLib.buildDepsOnly commonArgs;
 
   wasmArgs = {
-    pname = "sable-wasm";
+    pname = "sable-wasm-raw";
     version = "0";
     inherit src;
 

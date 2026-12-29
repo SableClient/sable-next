@@ -71,13 +71,17 @@
           });
 
         packages = {
+          default = packages.sable;
+
+          sable-electron-addons = sableCrates.addons;
+          sable-wasm-raw = sableCrates.wasm;
+
           sable-wasm-bindgen-cli = pkgs.${wasmBindgenCliAttr};
+          sable-wasm = callPackage ./packaging/nix/wasm.nix {};
           sable-unwrapped = callPackage ./packaging/nix/unwrapped.nix {};
+
           sable = callPackage ./packaging/nix/sable.nix {};
           sable-desktop = callPackage ./packaging/nix/desktop.nix {};
-          sable-wasm-raw = sableCrates.wasm;
-          sable-electron-addons = sableCrates.addons;
-          default = packages.sable;
         };
       in
         packages
@@ -91,7 +95,7 @@
     }: {
       default = pkgs.callPackage ./packaging/nix/shell.nix {
         inherit toolchain sableCrates;
-        inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) sable-unwrapped sable-desktop;
+        inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) sable-wasm sable-electron-addons sable-unwrapped sable-desktop;
       };
     });
 
@@ -124,7 +128,7 @@
             pname = "sable-${name}";
             postPatch = "";
             buildPhase = ''
-              pnpm wasm:build
+              cp -r --no-preserve=mode ${self.packages.${pkgs.stdenv.hostPlatform.system}.sable-wasm} src/generated/wasm
               pnpm exec svelte-kit sync
               pnpm run ${script}
             '';

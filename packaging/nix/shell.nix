@@ -4,6 +4,8 @@
   mkShell,
   toolchain,
   sableCrates,
+  sable-electron-addons,
+  sable-wasm,
   sable-unwrapped,
   sable-desktop,
   cargo-deny,
@@ -26,6 +28,8 @@ mkShell {
   inputsFrom = [
     sable-unwrapped
     sable-desktop
+    sable-wasm
+    sable-electron-addons
   ];
 
   packages = [

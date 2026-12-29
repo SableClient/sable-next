@@ -2,48 +2,36 @@
   lib,
   stdenv,
   src,
-  importPnpmLock,
   iplConfigHook,
-  sable-wasm-bindgen-cli,
-  sable-wasm-raw,
-  binaryen,
+  sable-wasm,
   nodejs_26,
   pnpm_12,
 }:
 stdenv.mkDerivation (finalAttrs: {
   pname = "sable-unwrapped";
   inherit (lib.importJSON ../../package.json) version;
+  inherit (sable-wasm) mitmCache prePnpmInstall;
   inherit src;
 
   __structuredAttrs = true;
   __darwinAllowLocalNetworking = true;
   strictDeps = true;
 
-  mitmCache = importPnpmLock {
-    inherit (finalAttrs) pname version;
-    lockFile = ../../pnpm-lock.yaml;
-  };
-
   nativeBuildInputs = [
     pnpm_12
     iplConfigHook
     nodejs_26
-    sable-wasm-bindgen-cli
-    binaryen
   ];
 
   env = {
     SABLE_FOSS = "1";
-    SABLE_WASM_PREBUILT = "${sable-wasm-raw}/lib";
     VITE_APP_VERSION = finalAttrs.version;
   };
 
-  # On macOS, pnpm 12 only trusts the proxy certificate through the cafile in .npmrc.
-  prePnpmInstall = lib.optionalString stdenv.hostPlatform.isDarwin ''echo "cafile=$SSL_CERT_FILE" >> "$HOME/.npmrc"'';
-
   buildPhase = ''
     runHook preBuild
-    pnpm build
+    cp -r --no-preserve=mode ${sable-wasm} src/generated/wasm
+    pnpm exec vite build
     runHook postBuild
   '';
 
