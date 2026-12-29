@@ -193,9 +193,6 @@ export class CoreClient {
   private unsubscribeTransport: (() => void) | null = null;
   private startPromise: Promise<void> | null = null;
   private generation = 0;
-  private encryptionEvents = 0;
-  private deviceEvents = 0;
-  private taskEvents = 0;
   private readonly accountChannel =
     typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('sable-active-account');
   /* eslint-disable svelte/prefer-svelte-reactivity */
@@ -856,22 +853,64 @@ export class CoreClient {
     this.localNetwork.reset();
   }
 
-  /** Both events fire only on a change, so a session that starts unverified
-      would otherwise report nothing. */
-  private async primeEncryptionStatus(): Promise<void> {
+  private primeAccount(userId: string): void {
+    const { tasks, deviceList } = this;
+    void this.prime(
+      'encryption status',
+      () => this.rpc.encryption.status(),
+      (status) => {
+        this.encryption ??= status;
+      }
+    );
+    void this.prime(
+      'devices',
+      () => this.rpc.encryption.devices(),
+      ({ devices }) => {
+        if (this.deviceList === deviceList) this.deviceList = devices;
+      }
+    );
+    void this.prime(
+      'sync status',
+      () => this.rpc.session.syncStatus(),
+      (status) => {
+        if (this.sync === null) this.applySyncStatus(status);
+      }
+    );
+    void this.prime(
+      'tasks',
+      () => this.rpc.tasks.list(),
+      (listed) => {
+        if (this.tasks === tasks) this.tasks = listed;
+      }
+    );
+    void this.prime(
+      'OAuth metadata',
+      () => this.rpc.session.oauthMetadata(),
+      (metadata) => {
+        if (this.oauthMetadata === undefined) this.oauthMetadata = metadata;
+      }
+    );
+    void this.prime(
+      'QR grant support',
+      () => this.rpc.session.qrGrantSupported(),
+      (supported) => {
+        this.qrGrantSupported = supported;
+      }
+    );
+    void this.primeOwnProfile(userId);
+  }
+
+  private async prime<T>(
+    name: string,
+    load: () => Promise<T>,
+    apply: (value: T) => void
+  ): Promise<void> {
     const revision = this.accountRevision;
-    const reported = this.encryptionEvents;
-    const reportedDevices = this.deviceEvents;
     try {
-      const [status, devices] = await Promise.all([
-        this.rpc.encryption.status(),
-        this.rpc.encryption.devices(),
-      ]);
-      if (revision !== this.accountRevision) return;
-      if (reported === this.encryptionEvents) this.encryption = status;
-      if (reportedDevices === this.deviceEvents) this.deviceList = devices.devices;
+      const value = await load();
+      if (revision === this.accountRevision) apply(value);
     } catch (error) {
-      console.debug('[sable core] encryption status unavailable', error);
+      console.debug(`[sable core] ${name} unavailable`, error);
     }
   }
 
@@ -888,12 +927,7 @@ export class CoreClient {
     }
     if (session) this.reauthenticationAccountId = null;
     if (changed && session) {
-      void this.primeEncryptionStatus();
-      void this.primeSyncStatus();
-      void this.primeTasks();
-      void this.primeOAuthMetadata();
-      void this.primeQrGrantSupport();
-      void this.primeOwnProfile(session.user_id);
+      this.primeAccount(session.user_id);
       if (browserGatesCoreNetwork()) void grantLocalNetworkAccess(session.homeserver);
     }
     if (changed && broadcast) this.accountChannel?.postMessage(null);
@@ -1040,52 +1074,6 @@ export class CoreClient {
     }
   }
 
-  /** A reloaded page would otherwise miss tasks the core listed before it. */
-  private async primeTasks(): Promise<void> {
-    const revision = this.accountRevision;
-    const reported = this.taskEvents;
-    try {
-      const tasks = await this.rpc.tasks.list();
-      if (revision === this.accountRevision && reported === this.taskEvents) {
-        this.tasks = tasks;
-      }
-    } catch (error) {
-      console.debug('[sable core] tasks unavailable', error);
-    }
-  }
-
-  private async primeSyncStatus(): Promise<void> {
-    const revision = this.accountRevision;
-    try {
-      const status = await this.rpc.session.syncStatus();
-      if (revision !== this.accountRevision || this.sync !== null) return;
-      this.applySyncStatus(status);
-    } catch (error) {
-      console.debug('[sable core] sync status unavailable', error);
-    }
-  }
-
-  private async primeOAuthMetadata(): Promise<void> {
-    const revision = this.accountRevision;
-    try {
-      const metadata = await this.rpc.session.oauthMetadata();
-      if (revision !== this.accountRevision || this.oauthMetadata !== undefined) return;
-      this.oauthMetadata = metadata;
-    } catch (error) {
-      console.debug('[sable core] OAuth metadata unavailable', error);
-    }
-  }
-
-  private async primeQrGrantSupport(): Promise<void> {
-    const revision = this.accountRevision;
-    try {
-      const supported = await this.rpc.session.qrGrantSupported();
-      if (revision === this.accountRevision) this.qrGrantSupported = supported;
-    } catch (error) {
-      console.debug('[sable core] QR grant support unavailable', error);
-    }
-  }
-
   private applySyncStatus(status: SyncStatus): void {
     const reconnected = status.state === 'live' && this.sync?.state !== 'live';
     this.sync = status;
@@ -1119,15 +1107,12 @@ export class CoreClient {
         this.applySyncStatus(event);
         return;
       case 'encryption_status':
-        this.encryptionEvents += 1;
         this.encryption = event.status;
         return;
       case 'devices_changed':
-        this.deviceEvents += 1;
         this.deviceList = event.devices;
         return;
       case 'tasks_changed':
-        this.taskEvents += 1;
         this.tasks = event.tasks;
         return;
       case 'uploads_changed':
