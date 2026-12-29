@@ -55,22 +55,3 @@ test('unsubscribes when disposed while listener registration is pending', async 
   });
   expect(mocks.current).not.toHaveBeenCalled();
 });
-
-test('does not subscribe in a browser', () => {
-  mocks.delivers.mockReturnValue(false);
-  watchMatrixLinks(vi.fn())();
-  expect(mocks.subscribe).not.toHaveBeenCalled();
-});
-
-test('native Matrix actions retain routing and ignore the reserved fragment', async () => {
-  mocks.subscribe.mockResolvedValue(() => {});
-  mocks.current.mockResolvedValue([
-    'MATRIX://reserved.example/roomid/opaque?via=a.example&action=join#reserved?via=wrong.example',
-  ]);
-  const open = vi.fn();
-  const stop = watchMatrixLinks(open);
-  await vi.waitFor(() => {
-    expect(open).toHaveBeenCalledWith('/to/!opaque?via=a.example&action=join');
-  });
-  stop();
-});

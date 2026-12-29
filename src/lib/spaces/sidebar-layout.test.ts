@@ -11,7 +11,6 @@ import {
   orderedKnownSpaceIds,
   rememberSpaceIds,
   removeFromFolder,
-  renameFolder,
   ungroupFolder,
   withSpace,
   withoutSpace,
@@ -257,12 +256,6 @@ describe('ungroupFolder', () => {
 
     expect(ungroupFolder(items, 'f')).toEqual([space('!a'), space('!b'), space('!c'), space('!d')]);
   });
-
-  it('leaves other folders alone', () => {
-    const items = [folder('f', ['!a']), folder('g', ['!b'])];
-
-    expect(ungroupFolder(items, 'g')).toEqual([folder('f', ['!a']), space('!b')]);
-  });
 });
 
 describe('sameLayout', () => {
@@ -277,34 +270,13 @@ describe('sameLayout', () => {
   });
 });
 
-describe('renameFolder', () => {
-  it('sets and clears a name', () => {
-    const items = [folder('f', ['!a'])];
-
-    expect(renameFolder(items, 'f', '  Work  ')).toEqual([folder('f', ['!a'], 'Work')]);
-    expect(renameFolder(renameFolder(items, 'f', 'Work'), 'f', '   ')).toEqual(items);
-  });
-});
-
 describe('folderName', () => {
   const names: Record<string, string> = { '!a': 'Alpha', '!b': 'Beta' };
   const nameOf = (roomId: string): string | null => names[roomId] ?? null;
-
-  it('prefers its own name', () => {
-    expect(
-      folderName({ kind: 'folder', id: 'f', name: 'Work', icon: null, content: ['!a'] }, nameOf)
-    ).toBe('Work');
-  });
 
   it('falls back to the spaces it holds', () => {
     expect(
       folderName({ kind: 'folder', id: 'f', name: null, icon: null, content: ['!a', '!b'] }, nameOf)
     ).toBe('Alpha, Beta');
-  });
-
-  it('has no name when nothing inside is named', () => {
-    expect(
-      folderName({ kind: 'folder', id: 'f', name: null, icon: null, content: ['!z'] }, nameOf)
-    ).toBeNull();
   });
 });

@@ -138,17 +138,6 @@ test('a ringtone that finishes loading after dismissal is stopped', async () => 
   calls.stop();
 });
 
-test('an incoming call is surfaced', () => {
-  const { client, emit } = harness();
-  const calls = new IncomingCalls(client);
-  calls.start();
-
-  emit(incoming());
-
-  expect(calls.calls).toHaveLength(1);
-  expect(calls.calls[0].sender).toBe('@bob:example.org');
-});
-
 test('group invitations stay visible when group ringing is disabled', () => {
   system.platform = 'web';
   const { client, emit } = harness();

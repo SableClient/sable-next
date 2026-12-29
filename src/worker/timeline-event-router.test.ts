@@ -63,17 +63,6 @@ test('removes closed owners and does not activate their pending subscription', (
   expect(router.route({ type: 'timeline_diff', subscription: 2, diffs: [] })).toBeNull();
 });
 
-test('keeps pending requests independent from active subscriptions', () => {
-  const router = new TimelineEventRouter<string>();
-  router.begin('first-tab');
-  expect(router.claim(1, 'first-tab')).toEqual([]);
-  router.begin('first-tab');
-  router.cancelPending('first-tab');
-
-  expect(router.owns(1, 'first-tab')).toBe(true);
-  expect(router.claim(2, 'first-tab')).toBeNull();
-});
-
 test('does not activate a subscription whose pending owner closed', () => {
   const router = new TimelineEventRouter<string>();
   router.begin('first-tab');

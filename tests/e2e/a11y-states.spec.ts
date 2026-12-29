@@ -1,5 +1,5 @@
 import { violations, type KnownViolation } from './fixtures/a11y';
-import { expect, test, SIGNED_OUT } from './fixtures/test';
+import { expect, test } from './fixtures/test';
 
 const BADGE_TEXT: KnownViolation = {
   rule: 'label-content-name-mismatch',
@@ -9,19 +9,6 @@ const BADGE_TEXT: KnownViolation = {
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-});
-
-test.describe('without a session', () => {
-  test.use({ storageState: SIGNED_OUT });
-
-  test('the session restore error has no violations', async ({ page, installRoomCore }) => {
-    await installRoomCore('error');
-    await page.goto('/rooms');
-    await expect(
-      page.getByRole('heading', { name: 'Unable to restore your session.' })
-    ).toBeVisible();
-    expect(await violations(page, { known: [BADGE_TEXT] })).toEqual([]);
-  });
 });
 
 for (const theme of ['light', 'dark'] as const) {

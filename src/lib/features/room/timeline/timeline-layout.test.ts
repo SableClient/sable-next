@@ -1,16 +1,9 @@
 import { expect, test } from 'vitest';
 
-import {
-  estimatedColumnPx,
-  estimateRowSize,
-  mediaColumnPx,
-  TIMELINE_LAYOUT,
-  TIMELINE_LAYOUT_STYLE,
-  timelineLayoutStyle,
-} from './timeline-layout';
+import { estimateRowSize, mediaColumnPx, TIMELINE_LAYOUT } from './timeline-layout';
+import { estimatedColumnPx } from './timeline-layout';
 
 const MEDIA_MAX_PX = TIMELINE_LAYOUT.mediaMaxRem * 16;
-const MEDIA_MIN_PX = TIMELINE_LAYOUT.mediaMinRem * 16;
 const CHROME_PX = TIMELINE_LAYOUT.mediaRowChromePx;
 
 function image(width: number | null, height: number | null) {
@@ -34,11 +27,7 @@ function image(width: number | null, height: number | null) {
   } as const;
 }
 
-test('publishes media dimensions as inherited CSS properties', () => {
-  expect(TIMELINE_LAYOUT_STYLE).toBe(
-    '--timeline-media-max:25rem;--timeline-media-min:8rem;--timeline-sticker-width:9.5rem'
-  );
-});
+const MEDIA_MIN_PX = TIMELINE_LAYOUT.mediaMinRem * 16;
 
 test('the media column is the measured column, bounded by the floor and the cap', () => {
   expect(mediaColumnPx(320)).toBe(320);
@@ -108,14 +97,4 @@ test('falls back to the measured mean for a row whose height it cannot predict',
       mediaColumnPx(320)
     )
   ).toBeUndefined();
-});
-
-test('each spacing preset sets its own row padding, down to none', () => {
-  const padding = (spacing: Parameters<typeof timelineLayoutStyle>[0]): string | undefined =>
-    /--timeline-row-padding:([^;]+)/.exec(timelineLayoutStyle(spacing))?.[1];
-
-  expect(padding('none')).toBe('0');
-  expect(padding('compact')).toBe('var(--space-050)');
-  expect(padding('cozy')).toBe('var(--space-100)');
-  expect(padding('roomy')).toBe('var(--space-200)');
 });

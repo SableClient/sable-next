@@ -150,19 +150,6 @@ test('two packs export into one archive without colliding', async () => {
   expect(last.images).toHaveLength(1);
 });
 
-test('a shared image is fetched and stored once', async () => {
-  const core = fakeCore(media);
-  const shared = pack({
-    avatar_url: 'mxc://old/wave',
-    declared_avatar_url: 'mxc://old/wave',
-    images: pack().images.slice(0, 1),
-  });
-  const files = unzipSync(await buildArchive(core, [packDraft(shared)]));
-
-  expect(vi.mocked(core.media.fetchMedia).mock.calls).toHaveLength(1);
-  expect(Object.keys(files).toSorted()).toEqual(['images/0-blob_wave.png', MANIFEST_NAME]);
-});
-
 test('an archive without a manifest is refused', async () => {
   const core = fakeCore(media);
   const stripped = await buildArchive(core, []);

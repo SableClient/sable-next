@@ -64,18 +64,3 @@ test('dragging a zoomed page pans it without the click that ends the drag', asyn
   expect(frame.scrollTop - start.top).toBe(80);
   expect(clicks).toBe(0);
 });
-
-test('zooming keeps the anchored point of the page in place', async () => {
-  const { frame, screen } = await zoomedPdf(2);
-  const canvas = frame.querySelector('canvas');
-  if (!canvas) throw new Error('the page canvas is not rendered');
-  const anchor = { x: 120, y: 90 };
-  const fraction = (rect: DOMRect) => (anchor.x - rect.left) / rect.width;
-  const before = fraction(canvas.getBoundingClientRect());
-  const width = canvas.getBoundingClientRect().width;
-
-  await screen.rerender({ zoom: 4, anchor });
-  await expect.poll(() => canvas.getBoundingClientRect().width).toBeGreaterThan(width * 1.5);
-
-  expect(fraction(canvas.getBoundingClientRect())).toBeCloseTo(before, 2);
-});

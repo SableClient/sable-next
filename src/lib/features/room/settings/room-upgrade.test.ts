@@ -1,13 +1,13 @@
 import { expect, test } from 'vitest';
 
 import {
-  additionalCreatorsSupported,
   readCreate,
   readFounders,
   readReplacementId,
   readTombstone,
   replacementJoinRule,
 } from './room-upgrade';
+import { additionalCreatorsSupported } from './room-upgrade';
 
 test('additional creators arrived in room version 12', () => {
   expect(additionalCreatorsSupported('11')).toBe(false);

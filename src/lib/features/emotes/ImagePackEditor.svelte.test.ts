@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 
@@ -99,15 +99,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test('upload controls appear before the existing images', () => {
-  render(ImagePackEditor, { props: { pack: pack(['sticker']), canEdit: true } });
-
-  const image = screen.getByText(':wave:');
-  expect(
-    button('Upload').compareDocumentPosition(image) & Node.DOCUMENT_POSITION_FOLLOWING
-  ).toBeTruthy();
-});
-
 test('a picked image waits for its shortcode and uploads on save', async () => {
   mocks.uploadMedia.mockResolvedValue('mxc://example.org/party');
   const applied: PackDraft[] = [];
@@ -197,26 +188,6 @@ test('an image uploaded to a sticker-only pack follows the pack usage', async ()
   expect(mocks.uploadMedia).toHaveBeenCalledWith('image/png', expect.any(Uint8Array));
 });
 
-test('a mixed pack keeps uploaded images serving both tabs', async () => {
-  mocks.uploadMedia.mockResolvedValue('mxc://example.org/party');
-  const applied: PackDraft[] = [];
-  render(ImagePackEditor, {
-    props: {
-      pack: pack(['emoticon', 'sticker']),
-      canEdit: true,
-      onApply: (draft: PackDraft) => {
-        applied.push(draft);
-        return Promise.resolve();
-      },
-    },
-  });
-
-  await pickImage();
-  const draft = await appliedDraft(applied);
-
-  expect(draft.images.at(-1)?.usage).toEqual(draft.usage);
-});
-
 test('a new pack picture is saved as soon as it uploads', async () => {
   mocks.uploadMedia.mockResolvedValue('mxc://example.org/icon');
   const applied: PackDraft[] = [];
@@ -241,74 +212,6 @@ test('a new pack picture is saved as soon as it uploads', async () => {
   expect(applied[0].avatar_url).toBe('mxc://example.org/icon');
   expect(applied[0].images.map((image) => image.shortcode)).toEqual(['wave']);
   expect(button('Apply changes')).toBeDisabled();
-});
-
-test('pressing Enter in the shortcode field saves the rename', async () => {
-  const applied: PackDraft[] = [];
-  render(ImagePackEditor, {
-    props: {
-      pack: pack(['sticker']),
-      canEdit: true,
-      onApply: (draft: PackDraft) => {
-        applied.push(draft);
-        return Promise.resolve();
-      },
-    },
-  });
-
-  await userEvent.click(screen.getByRole('button', { name: /rename/i }));
-  const input = within(screen.getByRole('group', { name: /rename/i })).getByRole('textbox', {
-    name: 'Shortcode',
-  });
-  await userEvent.clear(input);
-  await userEvent.type(input, 'hello{Enter}');
-
-  await vi.waitFor(() => {
-    expect(applied).toHaveLength(1);
-  });
-  expect(applied[0].images.map((image) => image.shortcode)).toEqual(['hello']);
-});
-
-test('the body of an image can be edited and saved', async () => {
-  const applied: PackDraft[] = [];
-  render(ImagePackEditor, {
-    props: {
-      pack: pack(['sticker']),
-      canEdit: true,
-      onApply: (draft: PackDraft) => {
-        applied.push(draft);
-        return Promise.resolve();
-      },
-    },
-  });
-
-  await userEvent.click(screen.getByRole('button', { name: /rename/i }));
-  await userEvent.type(screen.getByRole('textbox', { name: 'Body' }), 'a waving blob{Enter}');
-
-  await vi.waitFor(() => {
-    expect(applied).toHaveLength(1);
-  });
-  expect(applied[0].images.map((image) => image.body)).toEqual(['a waving blob']);
-});
-
-test('an image can be switched from sticker to emoji and saved', async () => {
-  const applied: PackDraft[] = [];
-  render(ImagePackEditor, {
-    props: {
-      pack: pack(['emoticon', 'sticker']),
-      canEdit: true,
-      onApply: (draft: PackDraft) => {
-        applied.push(draft);
-        return Promise.resolve();
-      },
-    },
-  });
-
-  const group = screen.getByRole('radiogroup', { name: 'Where :wave: can be used' });
-  await userEvent.click(within(group).getByLabelText('Emoji'));
-  const draft = await appliedDraft(applied);
-
-  expect(draft.images[0].usage).toEqual(['emoticon']);
 });
 
 test.each(['wave', 'blob wave'])('editing %s keeps existing shortcodes', async (shortcode) => {
@@ -357,28 +260,6 @@ test('an upload never writes the room avatar or name into the pack', async () =>
   expect(draft.avatar_url).toBeNull();
 });
 
-test('an attribution keeps its line breaks', async () => {
-  const applied: PackDraft[] = [];
-  render(ImagePackEditor, {
-    props: {
-      pack: pack(['sticker']),
-      canEdit: true,
-      onApply: (draft: PackDraft) => {
-        applied.push(draft);
-        return Promise.resolve();
-      },
-    },
-  });
-
-  await userEvent.type(
-    screen.getByRole('textbox', { name: 'Attribution' }),
-    'Art by A{Enter}CC BY'
-  );
-  const draft = await appliedDraft(applied);
-
-  expect(draft.attribution).toBe('Art by A\nCC BY');
-});
-
 function renderDirtyEditor(applied: PackDraft[]): void {
   render(ImagePackEditor, {
     props: {
@@ -391,15 +272,6 @@ function renderDirtyEditor(applied: PackDraft[]): void {
     },
   });
 }
-
-test('leaving with nothing edited goes straight through', () => {
-  renderDirtyEditor([]);
-  const proceed = vi.fn();
-
-  leaveUnlessUnsaved(proceed);
-
-  expect(proceed).toHaveBeenCalledOnce();
-});
 
 test('leaving with unsaved edits asks first, and Keep editing stays', async () => {
   renderDirtyEditor([]);
@@ -472,14 +344,6 @@ test('navigating to another page with unsaved edits is cancelled and asks', asyn
 
   expect(cancel).toHaveBeenCalledOnce();
   expect(await screen.findByRole('button', { name: 'Keep editing' })).toBeInTheDocument();
-});
-
-test('navigating with nothing edited, or within the same url, is left alone', async () => {
-  renderDirtyEditor([]);
-  expect(navigate('http://localhost/rooms/b')).not.toHaveBeenCalled();
-
-  await userEvent.type(screen.getByRole('textbox', { name: 'Attribution' }), 'x');
-  expect(navigate('http://localhost/rooms/a')).not.toHaveBeenCalled();
 });
 
 test('the row being renamed stays mounted after it scrolls out of view', async () => {

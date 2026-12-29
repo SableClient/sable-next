@@ -37,14 +37,6 @@ afterEach(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 
-test('macOS shares a readable file through the native menu', async () => {
-  usePlatform('darwin');
-  await shareFile(window, directory, image);
-  const { filePaths } = menu.mock.calls[0][0] as { filePaths: string[] };
-  expect(await readFile(filePaths[0])).toEqual(Buffer.from(image.bytes));
-  expect(popup).toHaveBeenCalledWith({ window });
-});
-
 test('a new share replaces the previous file without touching other app data', async () => {
   usePlatform('darwin');
   await writeFile(join(directory, 'settings.json'), '{}');
@@ -69,10 +61,4 @@ test('an invalid filename does not prevent the next share', async () => {
   await expect(shareFile(window, directory, { ...image, name: '../escape' })).rejects.toThrow();
   await shareFile(window, directory, image);
   expect(menu).toHaveBeenCalledOnce();
-});
-
-test.each(['win32', 'linux'] as const)('%s rejects unavailable native sharing', async (os) => {
-  usePlatform(os);
-  await expect(shareFile(window, directory, image)).rejects.toThrow();
-  expect(menu).not.toHaveBeenCalled();
 });

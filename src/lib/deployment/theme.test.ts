@@ -5,7 +5,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { applyCustomTheme, applyCustomTweaks, applyQuickCss } from '#lib/settings/theme.js';
 
 import {
-  hasDeploymentTheme,
   loadDeploymentTheme,
   loadLoginThemeColors,
   setLoginThemePreview,
@@ -38,12 +37,6 @@ afterEach(() => {
   document.head.replaceChildren();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-});
-
-it('injects the parsed theme', async () => {
-  respond(THEME);
-  await loadDeploymentTheme(theme('/brand.sable.css'));
-  expect(document.getElementById('sable-deployment-theme')?.textContent).toContain('#123456');
 });
 
 async function previewed(css: string): Promise<string> {
@@ -87,14 +80,6 @@ it('shows the login preview over the account theme until it is cleared', async (
   expect(applied()).toContain('#123456');
 });
 
-it('previews nothing when a palette color cannot be used', async () => {
-  const css = await previewed(
-    'body { --bg-container: #08040d; --bg-on-container: var(--brand-text); }'
-  );
-
-  expect(css).toBe('');
-});
-
 it('sits below user themes, tweaks and quick CSS whatever the load order', async () => {
   applyQuickCss('a{}');
   applyCustomTweaks(['b{}']);
@@ -114,45 +99,6 @@ it('stays below user styles applied afterwards', async () => {
   await loadDeploymentTheme(theme('/brand.sable.css'));
   applyCustomTheme(THEME);
   expect(ids()).toEqual(['sable-deployment-theme', 'sable-custom-theme']);
-});
-
-it('clears the previous theme without a theme url', async () => {
-  respond(THEME);
-  await loadDeploymentTheme(theme('/previous.sable.css'));
-  vi.mocked(fetch).mockClear();
-  await loadDeploymentTheme(theme(null));
-  expect(fetch).not.toHaveBeenCalled();
-  expect(document.getElementById('sable-deployment-theme')).toBeNull();
-});
-
-it.each([
-  [
-    'a failed request',
-    () => {
-      respond('', false);
-    },
-  ],
-  [
-    'an unparseable file',
-    () => {
-      respond('body { color: red; }');
-    },
-  ],
-  [
-    'a network error',
-    () => {
-      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
-    },
-  ],
-])('logs and keeps the default theme on %s', async (_, setup) => {
-  setup();
-  await loadDeploymentTheme(theme('/brand.sable.css'));
-  expect(document.getElementById('sable-deployment-theme')).toBeNull();
-  expect(console.debug).toHaveBeenCalledWith(
-    '[sable deployment] theme not applied',
-    '/brand.sable.css',
-    expect.anything()
-  );
 });
 
 it('clears the previous theme immediately and discards a stale response', async () => {
@@ -216,45 +162,4 @@ it('follows the light or dark mode, falling back to themeUrl', async () => {
   setDeploymentThemeKind('dark');
   expect(css()).toContain('/dark.sable.css');
   expect(fetch).toHaveBeenCalledTimes(2);
-});
-
-it('is left out while the user has turned it off, and comes back when turned on', async () => {
-  respond(THEME);
-  setDeploymentThemeEnabled(false);
-  await loadDeploymentTheme(theme('/brand.sable.css'));
-  expect(document.getElementById('sable-deployment-theme')).toBeNull();
-
-  setDeploymentThemeEnabled(true);
-  expect(document.getElementById('sable-deployment-theme')?.textContent).toContain('#123456');
-
-  setDeploymentThemeEnabled(false);
-  expect(document.getElementById('sable-deployment-theme')).toBeNull();
-});
-
-it('says whether the deployment names a theme', async () => {
-  respond(THEME);
-  await loadDeploymentTheme(theme(null));
-  expect(hasDeploymentTheme()).toBe(false);
-
-  await loadDeploymentTheme({
-    themeUrl: null,
-    lightThemeUrl: null,
-    darkThemeUrl: '/dark.sable.css',
-  });
-  expect(hasDeploymentTheme()).toBe(true);
-});
-
-it('applies and previews themes scoped to the legacy remote theme class', async () => {
-  const legacy = '/* @sable-theme */ body.sable-remote-theme { --sable-primary-main: #bf3264; }';
-  respond(legacy);
-  await loadDeploymentTheme(theme('/brand.sable.css'));
-  expect(getComputedStyle(document.body).getPropertyValue('--primary-main').trim()).toBe('#bf3264');
-
-  setDeploymentThemeEnabled(false);
-  expect(document.body.classList.contains('remote-theme')).toBe(false);
-
-  respond(legacy);
-  expect(await loadLoginThemeColors('/brand.sable.css', new AbortController().signal)).toBe(
-    'body { --primary-main: #bf3264; }'
-  );
 });

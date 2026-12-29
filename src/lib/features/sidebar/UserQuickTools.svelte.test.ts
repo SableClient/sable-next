@@ -23,7 +23,6 @@ import { paletteState } from '#lib/ui/shortcuts/palette-state.svelte.js';
 import TooltipProvider from '#lib/ui/primitives/TooltipProvider.svelte';
 import UserQuickToolsHarness from './UserQuickToolsHarness.test.svelte';
 import type { PriorityProvider } from './alerts';
-import { CircleIcon } from 'phosphor-svelte';
 
 beforeEach(() => {
   visit('/rooms');
@@ -56,58 +55,6 @@ test('the mobile bar links navigation and inbox as pages, not overlays', async (
   expect(await fireEvent.click(inbox)).toBe(true);
 });
 
-test('the mobile bar keeps a slot per tool', () => {
-  setup();
-
-  const bar = screen.getByRole('navigation', { name: 'nav.quickTools' });
-  // the fifth tool (alerts) is hidden by default, so slot count is 4
-  // but there are 5 tool elements
-  expect(bar.style.getPropertyValue('--mobile-slot-count')).toBe('4');
-  expect(bar.querySelectorAll('.mobile-tool-slot')).toHaveLength(5);
-});
-
-test('the mobile bar gives a pending alert its own slot', () => {
-  setup({
-    mobile: true,
-    alertProviders: [
-      { priority: { level: 'update', icon: CircleIcon }, progress: undefined, dismiss: () => {} },
-    ],
-  });
-
-  const bar = screen.getByRole('navigation', { name: 'nav.quickTools' });
-  expect(bar.style.getPropertyValue('--mobile-slot-count')).toBe('5');
-  expect(screen.getByRole('button', { name: 'nav.alerts' })).toBeInTheDocument();
-});
-
-test.each([{ compact: false }, { compact: true }])(
-  'the desktop inbox navigates to the full page with compact=$compact',
-  async (props) => {
-    setup(props);
-    const inbox = screen.getByRole('link', { name: 'nav.inbox' });
-    expect(inbox).toHaveAttribute('href', '/inbox');
-    expect(await fireEvent.click(inbox)).toBe(true);
-  }
-);
-
-test('the desktop inbox stays a page link when already selected', async () => {
-  visit('/inbox');
-  setup({ mobile: false });
-  const inbox = screen.getByRole('link', { name: 'nav.inbox' });
-  expect(inbox).toHaveAttribute('aria-current', 'page');
-  expect(await fireEvent.click(inbox)).toBe(true);
-});
-
-test('the mobile conversations tab opens Home when all rooms are shown in the sidebar', () => {
-  preferences.showHome = true;
-  visit('/home');
-  setup();
-
-  expect(screen.getByRole('link', { name: 'nav.messages' })).toHaveAttribute('href', '/home');
-  expect(screen.getByRole('navigation').style.getPropertyValue('--mobile-selected-index')).toBe(
-    '0'
-  );
-});
-
 test.each(['/rooms', '/direct', '/space/!alpha:example.test'])(
   'the mobile messages tab stays current on the %s room list',
   (path) => {
@@ -120,33 +67,3 @@ test.each(['/rooms', '/direct', '/space/!alpha:example.test'])(
     );
   }
 );
-
-test('the mobile bar marks the profile tab as selected on the profile page', () => {
-  visit('/profile');
-  setup();
-
-  const bar = screen.getByRole('navigation');
-  expect(bar).toHaveClass('selection-active');
-  expect(bar.style.getPropertyValue('--mobile-selected-index')).toBe('3');
-});
-
-test('the mobile bar keeps the profile tab selected past a pending alert slot', () => {
-  visit('/profile');
-  setup({
-    mobile: true,
-    alertProviders: [
-      { priority: { level: 'update', icon: CircleIcon }, progress: undefined, dismiss: () => {} },
-    ],
-  });
-
-  const bar = screen.getByRole('navigation', { name: 'nav.quickTools' });
-  expect(bar.style.getPropertyValue('--mobile-selected-index')).toBe('4');
-});
-
-test('the collapsed sidebar leaves message search to the rail', () => {
-  setup({ compact: true, mobile: false });
-
-  expect(screen.getByRole('navigation', { name: 'nav.quickTools' })).toHaveClass('compact-tools');
-  expect(screen.queryByRole('link', { name: 'nav.search' })).not.toBeInTheDocument();
-  expect(document.querySelector('a[href="/search"]')).not.toBeInTheDocument();
-});

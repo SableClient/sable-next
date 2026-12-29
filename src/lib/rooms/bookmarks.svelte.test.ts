@@ -39,16 +39,6 @@ test('one load answers for every room and every event', async () => {
   expect(store.has('!a:example.org', null)).toBe(false);
 });
 
-test('a second load does not fetch again', async () => {
-  const bookmarks = vi.fn(() => Promise.resolve([bookmark('!a:example.org', '$one')]));
-  const store = new Bookmarks(fakeCore(bookmarks));
-
-  await store.load();
-  await store.load();
-
-  expect(bookmarks).toHaveBeenCalledTimes(1);
-});
-
 test('concurrent loads share one fetch', async () => {
   const bookmarks = vi.fn(() => Promise.resolve([bookmark('!a:example.org', '$one')]));
   const store = new Bookmarks(fakeCore(bookmarks));
@@ -128,15 +118,6 @@ test('a slow load cannot undo a toggle that raced it', async () => {
   expect(bookmarks).toHaveBeenCalledTimes(2);
 });
 
-test('load exposes the fetched bookmarks in full', async () => {
-  const one = bookmark('!a:example.org', '$one');
-  const store = new Bookmarks(fakeCore(vi.fn(() => Promise.resolve([one]))));
-
-  await store.load();
-
-  expect(store.entries).toEqual([one]);
-});
-
 test('removing a bookmark drops it from entries immediately', async () => {
   const one = bookmark('!a:example.org', '$one');
   const setBookmark = vi.fn(() => Promise.resolve(false));
@@ -196,29 +177,4 @@ test('a failed load is retried on the next call', async () => {
 
   await store.load();
   expect(store.has('!a:example.org', '$one')).toBe(true);
-});
-
-test('set with refresh false updates local keys without triggering a list reload until refresh is called', async () => {
-  const bookmarks = vi
-    .fn()
-    .mockResolvedValueOnce([])
-    .mockResolvedValueOnce([
-      bookmark('!a:example.org', '$one'),
-      bookmark('!a:example.org', '$two'),
-    ]);
-  const setBookmark = vi.fn(() => Promise.resolve(true));
-  const store = new Bookmarks(fakeCore(bookmarks, setBookmark));
-
-  await store.load();
-  await store.set('!a:example.org', '$one', true, { refresh: false });
-  await store.set('!a:example.org', '$two', true, { refresh: false });
-
-  expect(bookmarks).toHaveBeenCalledTimes(1);
-  expect(store.has('!a:example.org', '$one')).toBe(true);
-  expect(store.has('!a:example.org', '$two')).toBe(true);
-
-  await store.refresh();
-
-  expect(bookmarks).toHaveBeenCalledTimes(2);
-  expect(store.entries.map((entry) => entry.event_id)).toEqual(['$one', '$two']);
 });

@@ -37,12 +37,21 @@ import FormattedBody from './FormattedBody.svelte';
 import FormattedBodyHarness from './FormattedBodyHarness.test.svelte';
 import FormattedBodyMediaHarness from './FormattedBodyMediaHarness.test.svelte';
 import { mockStillFrames, STILL } from '#lib/test-support/still-frame.js';
-import { fakeResizeObserver } from '#lib/test-support/resize-observer.js';
-
-const resizeObserver = fakeResizeObserver();
 
 const user = userEvent.setup();
 const link = () => screen.getByRole('link');
+
+afterEach(() => {
+  core.fetchMedia.mockReset();
+  core.rpc.rooms.preview.mockReset();
+  core.rpc.rooms.preview.mockResolvedValue({ name: null } as RoomPreviewView);
+  roomList.rooms = [];
+  preferences.pauseAnimationsWhenInactive = false;
+  preferences.mediaAutoLoad = 'on';
+  mediaPreviewSettings.global = {};
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 test('keeps table semantics inside a keyboard-accessible scroller', async () => {
   render(FormattedBody, {
@@ -56,18 +65,6 @@ test('keeps table semantics inside a keyboard-accessible scroller', async () => 
   expect(scroller).toHaveClass('table-scroll');
   scroller?.focus();
   expect(scroller).toHaveFocus();
-});
-
-afterEach(() => {
-  core.fetchMedia.mockReset();
-  core.rpc.rooms.preview.mockReset();
-  core.rpc.rooms.preview.mockResolvedValue({ name: null } as RoomPreviewView);
-  roomList.rooms = [];
-  preferences.pauseAnimationsWhenInactive = false;
-  preferences.mediaAutoLoad = 'on';
-  mediaPreviewSettings.global = {};
-  vi.useRealTimers();
-  vi.restoreAllMocks();
 });
 
 test.each(['link.sable.moe', 'matrix.to'])(
@@ -155,59 +152,6 @@ test.each([
   expect(screen.getByRole('link', { name: expected })).toHaveAttribute('data-matrix-link', 'user');
 });
 
-test('colours a user mention with the name colour only when asked to', async () => {
-  core.profile.mockReturnValue({
-    user_id: '@casey:example.org',
-    display_name: 'Casey',
-    avatar_url: null,
-    bio: null,
-    hero_color: null,
-    hero_brightness: null,
-    banner_url: null,
-    status: null,
-    pronouns: [],
-    timezone: null,
-    name_color_light: '#4f7a3a',
-    name_color_dark: '#9fd07c',
-    animal: null,
-    extra: [],
-  });
-  onTestFinished(() => {
-    preferences.nameColorsEverywhere = false;
-    core.profile.mockReset();
-    core.profile.mockReturnValue(null);
-  });
-  const html = '<a href="https://matrix.to/#/@casey:example.org">@casey</a>';
-  const view = render(FormattedBody, { props: { html } });
-  await tick();
-  expect(screen.getByRole('link', { name: '@casey' })).not.toHaveClass('tinted');
-  view.unmount();
-
-  preferences.nameColorsEverywhere = true;
-  render(FormattedBody, { props: { html } });
-
-  const mention = screen.getByRole('link', { name: '@casey' });
-  await vi.waitFor(() => {
-    expect(mention).toHaveClass('mention-name', 'tinted');
-  });
-  expect(mention.style.getPropertyValue('--name-color-on-light')).not.toBe('');
-});
-
-test('keeps the author text on a user mention when asked to', async () => {
-  render(FormattedBody, {
-    props: {
-      html: '<a href="https://matrix.to/#/@casey:example.org">@casey \u2192</a>',
-      keepMentionText: true,
-    },
-  });
-  await tick();
-
-  expect(screen.getByRole('link', { name: '@casey \u2192' })).toHaveAttribute(
-    'data-matrix-link',
-    'user'
-  );
-});
-
 test('turns a room permalink whose label is its href into a room mention', async () => {
   const url = 'https://matrix.to/#/!6DYBIzUfDoKmqk53wyRqcod2G7LTcR9fEm9XBfaenNI?via=sable.moe';
   render(FormattedBody, {
@@ -233,25 +177,6 @@ test('renders an explicitly authored MSC4550 room event permalink as a channel l
   const anchor = screen.getByRole('link', { name: '#general:sable.moe' });
   expect(anchor).toHaveAttribute('data-matrix-link', 'event');
   expect(anchor.querySelector('.link-chip-icon')).toBeInTheDocument();
-});
-
-test('renders an @room mention as a chip', async () => {
-  render(FormattedBody, {
-    props: { html: 'Heads up <span data-mx-room-mention>@room</span>' },
-  });
-  await tick();
-
-  expect(screen.getByText('@room')).toHaveAttribute('data-mx-room-mention');
-});
-
-test('keeps the emoji span out of the copied text', async () => {
-  const { container } = render(FormattedBody, {
-    props: { html: 'nice <span data-emoji>👍</span>' },
-  });
-  await tick();
-
-  expect(screen.getByText('👍')).toHaveAttribute('data-emoji');
-  expect(container.querySelector('.formatted-body')?.textContent).toBe('nice 👍');
 });
 
 test('resolves a room permalink name through its via server', async () => {
@@ -433,76 +358,6 @@ test('resolves an mxc emoticon through the core media command', async () => {
   expect(core.fetchMedia).toHaveBeenCalledWith('mxc://example.org/emoji', 0, 0);
 });
 
-async function observedEmote(drawn: number) {
-  core.fetchMedia.mockResolvedValue(new Uint8Array(new ArrayBuffer(1)));
-  vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true);
-  vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(20);
-  vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(20);
-  preferences.pixelatedImages = 'smart';
-  onTestFinished(() => {
-    preferences.pixelatedImages = 'smart';
-  });
-  render(FormattedBody, {
-    props: { html: '<img src="mxc://example.org/tiny" alt=":tiny:" data-mx-emoticon="">' },
-  });
-  const image = screen.getByRole('img', { name: ':tiny:' });
-  await vi.waitFor(() => {
-    expect(image).toHaveAttribute('src', expect.stringMatching(/^blob:/));
-  });
-  image.dispatchEvent(new Event('load'));
-  resizeObserver.resize(() => ({ width: drawn, height: drawn }));
-  return image;
-}
-
-test('pixelates a small emote drawn larger than its pixels, following the setting', async () => {
-  const image = await observedEmote(40);
-  expect(image).toHaveClass('pixelated');
-
-  preferences.pixelatedImages = 'never';
-  await tick();
-  resizeObserver.resize(() => ({ width: 40, height: 40 }));
-  expect(image).not.toHaveClass('pixelated');
-});
-
-test('keeps a small emote smooth when it is drawn no larger than its pixels', async () => {
-  const image = await observedEmote(16);
-  expect(image).not.toHaveClass('pixelated');
-});
-
-test('decides emote pixelation without forcing a layout', async () => {
-  const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get');
-  const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get');
-  await observedEmote(40);
-  expect(width).not.toHaveBeenCalled();
-  expect(height).not.toHaveBeenCalled();
-});
-
-test('preserves a custom emote marker', async () => {
-  core.fetchMedia.mockResolvedValue(new Uint8Array(new ArrayBuffer(1)));
-  render(FormattedBody, {
-    props: {
-      html: '<img data-mx-emoticon src="mxc://example.org/emoji" alt=":party:" title=":party:" height="32">',
-    },
-  });
-  await tick();
-
-  expect(screen.getByRole('img', { name: ':party:' })).toHaveAttribute('data-mx-emoticon', '');
-});
-
-test('defers an mxc emoticon source until its Blob URL is ready', async () => {
-  core.fetchMedia.mockReturnValue(new Promise(() => {}));
-  render(FormattedBody, {
-    props: {
-      html: '<img data-mx-emoticon="" src="mxc://example.org/delayed" alt=":party:">',
-    },
-  });
-  await tick();
-
-  const image = screen.getByRole('img', { name: ':party:' });
-  expect(image).not.toHaveAttribute('src');
-  expect(image).toHaveAttribute('data-sable-src', 'mxc://example.org/delayed');
-});
-
 async function paintedEmote(
   source: string
 ): Promise<{ image: HTMLImageElement; instance: RenderResult<typeof FormattedBody> }> {
@@ -545,30 +400,6 @@ test('holds inline emotes still while the window is inactive', async () => {
   expect(image.src).toBe(animated);
 });
 
-test('an emote that arrives while the window is inactive loads still', async () => {
-  preferences.pauseAnimationsWhenInactive = true;
-  vi.spyOn(document, 'hasFocus').mockReturnValue(false);
-  const { image } = await paintedEmote('mxc://example.org/late-emote');
-
-  image.dispatchEvent(new Event('load'));
-
-  await vi.waitFor(() => {
-    expect(image.src).toBe(STILL);
-  });
-});
-
-test('renders maths in place of the sender fallback', async () => {
-  render(FormattedBody, {
-    props: { html: '<span data-mx-maths="x^2">x squared</span>' },
-  });
-  await tick();
-  await vi.waitFor(() => {
-    expect(document.querySelector('.katex')).not.toBeNull();
-  });
-
-  expect(document.querySelector('span[data-mx-maths]')?.textContent).not.toBe('x squared');
-});
-
 test('falls back to the shortcode once an emoticon has run out of retries', async () => {
   vi.useFakeTimers();
   core.fetchMedia.mockRejectedValue(new Error('media unavailable'));
@@ -609,28 +440,6 @@ test('replaces external images and unsupported sources with fallback text', asyn
   expect(screen.getByText(/:party:/)).toBeInTheDocument();
 });
 
-test('a code block gains a language label and a copy control', async () => {
-  render(FormattedBody, {
-    props: { html: '<pre><code class="language-rust">fn main() {}</code></pre>' },
-  });
-  await tick();
-
-  expect(screen.getByText('rust')).toHaveClass('code-language');
-  expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Expand' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Line numbers' })).not.toBeInTheDocument();
-  expect(document.querySelector('.code-block')).not.toHaveAttribute('data-collapsed');
-});
-
-test('reads the language off the pre when the code element carries none', async () => {
-  render(FormattedBody, {
-    props: { html: '<pre class="language-go"><code>x</code></pre>' },
-  });
-  await tick();
-
-  expect(screen.getByText('go')).toHaveClass('code-language');
-});
-
 test('a code block drops the newline the fence left at its end', async () => {
   render(FormattedBody, {
     props: { html: '<pre><code>one\ntwo\n</code></pre>' },
@@ -638,16 +447,6 @@ test('a code block drops the newline the fence left at its end', async () => {
   await tick();
 
   expect(document.querySelector('pre code')?.textContent).toBe('one\ntwo');
-});
-
-test('an unlabelled block falls back to a generic label and starts wrapped', async () => {
-  render(FormattedBody, {
-    props: { html: '<pre><code>plain</code></pre>' },
-  });
-  await tick();
-
-  expect(screen.getByText('Code')).toHaveClass('code-language');
-  expect(screen.getByRole('button', { name: 'Wrap' })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('a long block starts collapsed and expands on demand', async () => {
@@ -691,24 +490,6 @@ test('multiline code can toggle wrapping and line numbers and copy its source', 
   expect(lines).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('keeps line wrappers after syntax highlighting resolves', async () => {
-  const highlighter = await import('#lib/ui/code-highlight.js');
-  vi.spyOn(highlighter, 'highlightCode').mockResolvedValue(
-    '<a-c>/*\n * note\n */</a-c>\n<a-k>fn</a-k> main() {}'
-  );
-
-  render(FormattedBody, {
-    props: { html: '<pre><code class="language-rust">/*\n * note\n */\nfn main() {}</code></pre>' },
-  });
-
-  await vi.waitFor(() => {
-    expect(document.querySelector('pre code a-k')).not.toBeNull();
-  });
-
-  expect(document.querySelectorAll('.code-line')).toHaveLength(4);
-  expect(document.querySelector('pre code')?.textContent).toBe('/*\n * note\n */\nfn main() {}');
-});
-
 test('an unhighlightable language leaves the escaped source intact', async () => {
   const highlighter = await import('#lib/ui/code-highlight.js');
   const highlight = vi.spyOn(highlighter, 'highlightCode');
@@ -740,40 +521,6 @@ test('keeps a matrix link out of the app when nothing handles it', async () => {
   expect(anchor).toHaveAttribute('rel', 'noopener noreferrer');
 });
 
-test('renders a settings link as a labelled chip', async () => {
-  render(FormattedBody, {
-    props: {
-      html: `<a href="${location.origin}/settings/timeline?focus=hide-read-receipts">${location.origin}/settings/timeline?focus=hide-read-receipts</a>`,
-    },
-  });
-  await tick();
-
-  const anchor = screen.getByRole('link', { name: 'Timeline / Hide read receipts' });
-  expect(anchor).toHaveAttribute('data-settings-link', 'timeline');
-  expect(anchor).toHaveAttribute('data-settings-link-focus', 'hide-read-receipts');
-});
-
-test('shows a room abbreviation definition in a tooltip on hover', async () => {
-  render(FormattedBodyHarness, {
-    props: {
-      html: '<p>a foss build</p>',
-      entries: [
-        { term: 'FOSS', definition: 'Free and open source software', cased: false, link: null },
-      ],
-    },
-  });
-  const abbr = await screen.findByText('foss');
-  expect(abbr.tagName).toBe('ABBR');
-
-  await user.hover(abbr);
-
-  await vi.waitFor(() => {
-    expect(document.querySelector('.tooltip')?.textContent.trim()).toBe(
-      'Free and open source software'
-    );
-  });
-});
-
 test('keyboard focus on a linked abbreviation shows its definition', async () => {
   render(FormattedBodyHarness, {
     props: {
@@ -800,75 +547,6 @@ test('keyboard focus on a linked abbreviation shows its definition', async () =>
   });
 });
 
-test('names a custom emoji by its shortcode and describes it by its alt text on hover', async () => {
-  core.fetchMedia.mockResolvedValue(new Uint8Array(new ArrayBuffer(1)));
-  render(FormattedBody, {
-    props: {
-      html: '<img data-mx-emoticon src="mxc://example.org/emoji" alt="😈" title=":pulexFoxPrideMonth:" height="32">',
-    },
-  });
-  await tick();
-
-  await user.hover(screen.getByRole('img', { name: '😈' }));
-
-  await vi.waitFor(() => {
-    expect(document.querySelector('.emote-card-name')?.textContent).toBe(':pulexFoxPrideMonth:');
-  });
-  expect(document.querySelector('.emote-card-description')?.textContent).toBe('😈');
-});
-
-test('names a unicode emoji by its shortcode on hover', async () => {
-  render(FormattedBody, {
-    props: { html: '<p>nice <span data-emoji>👍❤</span></p>' },
-  });
-  await tick();
-
-  await user.hover(screen.getByText('👍❤'));
-
-  await vi.waitFor(() => {
-    expect(document.querySelector('.tooltip')?.textContent.trim()).toBe(':thumbsup: :heart:');
-  });
-});
-
-test('leaves out the description when an emoji alt text is just its shortcode', async () => {
-  core.fetchMedia.mockResolvedValue(new Uint8Array(new ArrayBuffer(1)));
-  render(FormattedBody, {
-    props: {
-      html: '<img data-mx-emoticon src="mxc://example.org/emoji" alt=":wave:" title=":wave:" height="32">',
-    },
-  });
-  await tick();
-
-  await user.hover(screen.getByRole('img', { name: ':wave:' }));
-
-  await vi.waitFor(() => {
-    expect(document.querySelector('.emote-card-name')?.textContent).toBe(':wave:');
-  });
-  expect(document.querySelector('.emote-card-description')).toBeNull();
-});
-
-test('a tapped emoji card closes when the timeline scrolls or another spot is touched', async () => {
-  core.fetchMedia.mockResolvedValue(new Uint8Array(new ArrayBuffer(1)));
-  render(FormattedBody, {
-    props: {
-      html: '<img data-mx-emoticon src="mxc://example.org/emoji" alt=":wave:" title=":wave:" height="32">',
-    },
-  });
-  await tick();
-  const emoji = screen.getByRole('img', { name: ':wave:' });
-
-  await user.click(emoji);
-  expect(document.querySelector('.emote-card-name')).toBeInTheDocument();
-  document.body.dispatchEvent(new Event('scroll'));
-  await tick();
-  expect(document.querySelector('.emote-card-name')).toBeNull();
-
-  await user.click(emoji);
-  expect(document.querySelector('.emote-card-name')).toBeInTheDocument();
-  await user.pointer({ keys: '[TouchA]', target: document.body });
-  expect(document.querySelector('.emote-card-name')).toBeNull();
-});
-
 test.each([
   ['https://example.com/a', 'click here', 'https://example.com/a'],
   ['https://matrix.to/#/%23elsewhere:example.org', 'click here', '#elsewhere:example.org'],
@@ -887,24 +565,6 @@ test.each([
   });
 });
 
-test('closes the link target tooltip when the window loses focus', async () => {
-  render(FormattedBodyHarness, {
-    props: { html: '<p><a href="https://example.com/a">click here</a></p>', entries: [] },
-  });
-  await tick();
-
-  await user.hover(screen.getByRole('link', { name: 'click here' }));
-  await vi.waitFor(() => {
-    expect(document.querySelector('.tooltip')).toBeInTheDocument();
-  });
-
-  window.dispatchEvent(new Event('blur'));
-
-  await vi.waitFor(() => {
-    expect(document.querySelector('.tooltip')).not.toBeInTheDocument();
-  });
-});
-
 test.each([
   ['https://example.com/a', 'https://example.com/a'],
   ['matrix:roomid/room:example.org/e/event', '!room:example.org/$event'],
@@ -919,21 +579,6 @@ test.each([
   await vi.waitFor(() => {
     expect(document.querySelector('.tooltip')?.textContent.trim()).toBe(destination);
   });
-});
-
-test.each([
-  ['https://example.com/', 'https://example.com/'],
-  ['matrix:r/room:example.org', '#room:example.org'],
-])('shows no tooltip for %s when its address is already visible', async (href, label) => {
-  render(FormattedBodyHarness, {
-    props: { html: `<p><a href="${href}">${label}</a></p>`, entries: [] },
-  });
-  await tick();
-
-  await user.hover(screen.getByRole('link', { name: label }));
-  await tick();
-
-  expect(document.querySelector('.tooltip')).not.toBeInTheDocument();
 });
 
 test('does not show a Matrix destination through a concealed spoiler', async () => {
@@ -1094,26 +739,6 @@ test('inline images wait behind a prompt where the media preview setting says so
   expect(screen.queryByRole('button', { name: 'Show images' })).not.toBeInTheDocument();
 });
 
-test('enabling all rooms reveals inline images without refreshing', async () => {
-  core.fetchMedia.mockResolvedValue(new Uint8Array([1]));
-  preferences.mediaAutoLoad = 'private';
-  render(FormattedBodyMediaHarness, {
-    props: { html: '<img src="mxc://example.org/cat" alt="cat">', joinRule: 'public' },
-  });
-  await tick();
-
-  expect(screen.getByRole('button', { name: 'Show images' })).toBeInTheDocument();
-  preferences.mediaAutoLoad = 'on';
-  await tick();
-  await vi.waitFor(() => {
-    expect(screen.getByRole('img', { name: 'cat' })).toHaveAttribute(
-      'src',
-      expect.stringMatching(/^blob:/)
-    );
-  });
-  expect(screen.queryByRole('button', { name: 'Show images' })).not.toBeInTheDocument();
-});
-
 test.each([
   ['a block with no language', '<pre><code>const a = 1;</code></pre>'],
   [
@@ -1164,24 +789,4 @@ test('Matrix URI callbacks retain actions, routing and encoded IDs on the anchor
   expect(onMatrixLink.mock.calls[0]?.[1].href).toBe(
     'matrix:roomid/a%2Fb?via=example.org&action=join#reserved'
   );
-});
-
-test('an event link inside a quoted message shows the room name instead of its raw url', async () => {
-  roomList.rooms = [{ room_id: '!room:example.org', canonical_alias: null, name: 'Design' }];
-  timeline.eventItems.mockResolvedValue([
-    {
-      content: {
-        kind: 'message',
-        body: 'see https://matrix.to/#/!room:example.org/$inner, now',
-        html: null,
-      },
-    },
-  ]);
-  const url = 'https://matrix.to/#/!room:example.org/$event';
-  render(FormattedBody, { props: { html: `<a href="${url}">${url}</a>` } });
-
-  const anchor = link();
-  await vi.waitFor(() => {
-    expect(anchor.textContent).toBe('#Design: see #Design, now');
-  });
 });

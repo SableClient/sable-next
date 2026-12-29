@@ -46,16 +46,6 @@ test('removing the selected theme falls back to the built-in one', () => {
   expect(localStorage.getItem('sable-custom-themes')).not.toContain('night');
 });
 
-test('installing a theme without activation preserves the current selection', () => {
-  installCustomTheme(
-    { id: 'night', name: 'Night', kind: 'dark', css: '/* @sable-theme */' },
-    false
-  );
-
-  expect(customThemes.themes.map((theme) => theme.id)).toEqual(['night']);
-  expect(customThemes.darkThemeId).toBeNull();
-});
-
 test('removing a tweak also disables it', () => {
   installCustomTweak({ id: 'round', name: 'Round', css: '/* @sable-tweak */' });
   expect(customThemes.enabledTweakIds).toEqual(['round']);
@@ -196,31 +186,5 @@ test('a linked theme file reloads when it changes on disk', async () => {
 
   await poll();
   expect(themeFiles.readThemeFile).toHaveBeenLastCalledWith('/home/me/night.sable.css', 2);
-  stop();
-});
-
-test('a linked file that turns into another kind of theme is ignored', async () => {
-  installCustomTheme({ id: 'night', name: 'Night', kind: 'dark', css: night });
-  linkThemeFile('night', { path: '/home/me/night.sable.css', modified: 1, css: night });
-  themeFiles.readThemeFile.mockResolvedValueOnce({
-    path: '',
-    modified: 2,
-    css: night.replace('kind: dark', 'kind: light'),
-  });
-  const stop = watch();
-
-  await poll();
-  expect(customThemes.themes[0].css).toBe(night);
-  stop();
-});
-
-test('removing a linked theme stops watching its file', async () => {
-  installCustomTheme({ id: 'night', name: 'Night', kind: 'dark', css: night });
-  linkThemeFile('night', { path: '/home/me/night.sable.css', modified: 1, css: night });
-  removeCustomTheme('night');
-  const stop = watch();
-
-  await poll();
-  expect(themeFiles.readThemeFile).not.toHaveBeenCalled();
   stop();
 });

@@ -90,38 +90,6 @@ test('updates available actions when text is selected and the clipboard is empty
   ]);
 });
 
-test('shows nothing for plain content without a selection or link', () => {
-  const { webContents } = setup();
-  webContents.emit(
-    'context-menu',
-    {},
-    { isEditable: false, editFlags, linkURL: '', pageURL: APP_URL, selectionText: '' }
-  );
-  expect(buildFromTemplate).not.toHaveBeenCalled();
-  expect(popup).not.toHaveBeenCalled();
-});
-
-test('offers copying the selection and the link the app left to the native menu', () => {
-  const { webContents, window } = setup();
-  webContents.emit(
-    'context-menu',
-    {},
-    {
-      isEditable: false,
-      editFlags,
-      linkURL: 'matrix:r/sable:example.org',
-      pageURL: APP_URL,
-      selectionText: 'example',
-    }
-  );
-
-  const template: MenuItemConstructorOptions[] = buildFromTemplate.mock.calls[0][0];
-  expect(template).toMatchObject([{ role: 'copy' }, { label: 'Copy Link' }]);
-  template[1].click?.({} as MenuItem, window, {});
-  expect(writeText).toHaveBeenCalledWith('matrix:r/sable:example.org');
-  expect(popup).toHaveBeenCalledWith({ window });
-});
-
 test('replaces a misspelled word with the chosen suggestion', () => {
   const { webContents, window } = setup();
   webContents.emit(

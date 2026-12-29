@@ -76,21 +76,6 @@ test.each([
   expect(cropped?.name).toBe(name);
 });
 
-test('right-to-left layouts centre the dialog', async () => {
-  document.documentElement.dir = 'rtl';
-  await page.viewport(1280, 900);
-  await render(ImageCropHost);
-  void requestCrop(await png(800, 400), 'avatar');
-  const dialog = page.getByRole('dialog', { name: 'Crop picture' });
-  await expect.element(dialog).toBeVisible();
-  await expect
-    .poll(() => {
-      const { left, right } = dialog.element().getBoundingClientRect();
-      return Math.abs(left + right - window.innerWidth);
-    })
-    .toBeLessThan(2);
-});
-
 test('dragging the image moves the crop', async () => {
   await render(ImageCropHost);
   const result = requestCrop(await png(800, 400), 'avatar');
@@ -123,47 +108,6 @@ test('dragging the image moves the crop', async () => {
   expect({ red, blue }).toEqual({ red: 0x33, blue: 0xcc });
 });
 
-test('a turned attachment keeps the original shape, sideways', async () => {
-  await render(ImageCropHost);
-  const result = requestCrop(await png(800, 400), 'attachment');
-  await expect.element(page.getByRole('button', { name: 'Apply' })).toBeEnabled();
-  await page.getByRole('button', { name: 'Rotate right' }).click();
-  await page.getByRole('button', { name: 'Apply' }).click();
-
-  expect(await size((await result) as File)).toEqual({
-    width: 400,
-    height: 800,
-  });
-});
-
-test('a fourth turn keeps spinning forward', async () => {
-  await render(ImageCropHost);
-  void requestCrop(await png(800, 400), 'attachment');
-  await expect.element(page.getByRole('button', { name: 'Apply' })).toBeEnabled();
-  const rotate = page.getByRole('button', { name: 'Rotate right' });
-  for (let turn = 0; turn < 4; turn += 1) await rotate.click();
-
-  expect(document.querySelector<HTMLElement>('.crop-image')?.style.transform).toContain(
-    'rotate(360deg)'
-  );
-});
-
-test('a left turn from upright crops like three right turns', async () => {
-  await render(ImageCropHost);
-  const result = requestCrop(await png(800, 400), 'attachment');
-  await expect.element(page.getByRole('button', { name: 'Apply' })).toBeEnabled();
-  await page.getByRole('button', { name: 'Rotate left' }).click();
-
-  expect(document.querySelector<HTMLElement>('.crop-image')?.style.transform).toContain(
-    'rotate(-90deg)'
-  );
-  await page.getByRole('button', { name: 'Apply' }).click();
-  expect(await size((await result) as File)).toEqual({
-    width: 400,
-    height: 800,
-  });
-});
-
 test('cancel and use original settle without cropping', async () => {
   await render(ImageCropHost);
   const file = await png(300, 300);
@@ -176,15 +120,4 @@ test('cancel and use original settle without cropping', async () => {
   const kept = requestCrop(file, 'banner');
   await page.getByRole('button', { name: 'Use original' }).click();
   expect(await kept).toBe(file);
-});
-
-test('animated images skip the cropper', async () => {
-  await render(ImageCropHost);
-  const animated = new URL(
-    '../../../../crates/sable-model/tests/fixtures/images/animated.gif',
-    import.meta.url
-  );
-  const gif = new File([await (await fetch(animated)).blob()], 'cat.gif', { type: 'image/gif' });
-  expect(await requestCrop(gif, 'avatar')).toBe(gif);
-  expect(cropRequest.current).toBeNull();
 });

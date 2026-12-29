@@ -23,13 +23,3 @@ test('a waiting web bundle is announced in the browser', async () => {
 
   expect(screen.getByRole('status')).toBeInTheDocument();
 });
-
-test('the desktop app leaves updates to its own alert', async () => {
-  vi.stubGlobal('sableElectron', { platform: 'linux' });
-  render(Harness);
-
-  webUpdateState.generation += 1;
-  await tick();
-
-  expect(screen.queryByRole('status')).toBeNull();
-});

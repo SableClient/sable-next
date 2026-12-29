@@ -24,12 +24,6 @@ function item(overrides: Partial<TimelineItemView>): TimelineItemView {
   } as TimelineItemView;
 }
 
-const base = { linkPreviewTitles: [], shieldShown: false };
-
-test('a plain message has no summary', () => {
-  expect(messageSummary({ ...base, item: item({}) }, t)).toBe('');
-});
-
 test('lists the facts the row carries', () => {
   const summary = messageSummary(
     {

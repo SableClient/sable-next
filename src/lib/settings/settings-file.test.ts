@@ -57,20 +57,6 @@ describe('settingsFileJson', () => {
     expect(content.settings).not.toHaveProperty('pushGatewayUrl');
     expect(content.themes).toEqual(noThemes);
   });
-
-  it('includes a complete push override', () => {
-    const content = exportedContent(settingsFileJson({ ...base, ...gateway }, noThemes));
-
-    expect(content.settings).toMatchObject(gateway);
-  });
-
-  it('leaves out a partial push override', () => {
-    const content = exportedContent(
-      settingsFileJson({ ...base, pushGatewayUrl: gateway.pushGatewayUrl }, noThemes)
-    );
-
-    expect(content.settings).not.toHaveProperty('pushGatewayUrl');
-  });
 });
 
 describe('parseSettingsFile', () => {

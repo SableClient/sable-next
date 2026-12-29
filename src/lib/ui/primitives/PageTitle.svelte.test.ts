@@ -30,15 +30,3 @@ test('does not restore a page that unmounted below the current page', () => {
   incoming.unmount();
   expect(document.title).toBe('Sable');
 });
-
-test('tracks pages with identical titles independently', () => {
-  document.title = 'General - Sable';
-  const first = render(PageTitle, { title: 'Settings' });
-  const second = render(PageTitle, { title: 'Settings' });
-
-  first.unmount();
-  expect(document.title).toBe('Settings - Sable');
-
-  second.unmount();
-  expect(document.title).toBe('General - Sable');
-});

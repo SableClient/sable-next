@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { render, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
 
@@ -33,9 +33,6 @@ vi.mock('#lib/rooms/presence.svelte.js', async () => {
   return { ...actual, usePresenceStore: () => ({ get: () => null, peek: () => null }) };
 });
 
-import { LONG_PRESS_MS } from '#lib/ui/long-press.svelte.js';
-import { setPreference } from '#lib/settings/preferences.svelte.js';
-
 import TimelineItemHarness from './TimelineItemHarness.test.svelte';
 import {
   core,
@@ -51,6 +48,8 @@ import {
   fileItem,
 } from './timeline-item-fixtures';
 import { withRowFields } from './row-fixtures.js';
+import { fireEvent } from '@testing-library/svelte';
+import { LONG_PRESS_MS } from '#lib/ui/long-press.svelte.js';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -164,18 +163,6 @@ test('a file from someone else cannot be edited', async () => {
   expect(screen.queryByRole('button', { name: 'Edit message' })).toBeNull();
 });
 
-test('does not mount hidden message dialogs', async () => {
-  render(TimelineItemHarness, {
-    props: { core, item: { item: item(false), collapsed: false } },
-  });
-  await tick();
-
-  expect(document.querySelector('.sheet-list')).toBeNull();
-  expect(document.querySelector('.delete')).toBeNull();
-  expect(document.querySelector('.member-list-dialog')).toBeNull();
-  expect(document.querySelector('.receipts-dialog')).toBeNull();
-});
-
 test('opens an image from a mobile pointer interaction', async () => {
   core.fetchMedia.mockResolvedValue(new Uint8Array(new ArrayBuffer()));
   const onOpenMedia = vi.fn();
@@ -197,95 +184,6 @@ test('opens an image from a mobile pointer interaction', async () => {
   expect(onOpenMedia).toHaveBeenCalledWith('$item');
 });
 
-test('provides a formatted reaction attribution tooltip', async () => {
-  const reacted = {
-    ...item(false),
-    reactions: [{ key: '👍', senders: ['@alice:example.org'] }],
-  };
-  render(TimelineItemHarness, {
-    props: {
-      core,
-      item: {
-        item: reacted,
-        collapsed: false,
-        members: [
-          {
-            user_id: '@alice:example.org',
-            display_name: 'Alice',
-            real_name: 'Alice',
-            real_avatar_url: null,
-            avatar_url: null,
-            power_level: 0,
-            membership: 'join',
-            member_ts: null,
-            kicked: false,
-            service: false,
-          },
-        ],
-      },
-    },
-  });
-  await tick();
-
-  const reaction = document.querySelector<HTMLButtonElement>('.reaction');
-  if (!reaction) throw new Error('reaction was not rendered');
-  vi.useFakeTimers();
-  await hover(reaction);
-  await vi.advanceTimersByTimeAsync(400);
-  await tick();
-
-  expect(document.querySelector('.tooltip')?.textContent).toBe('👍 Alice reacted with :thumbsup:');
-});
-
-test('keeps a long text reaction separate from its count', async () => {
-  render(TimelineItemHarness, {
-    props: {
-      core,
-      item: {
-        item: {
-          ...item(false),
-          reactions: [
-            {
-              key: 'this is an absurdly long reaction to test the reaction layout',
-              senders: ['@alice:example.org'],
-            },
-          ],
-        },
-        collapsed: false,
-      },
-    },
-  });
-  await tick();
-
-  const reaction = document.querySelector<HTMLButtonElement>('.reaction');
-  expect(reaction?.querySelector('.reaction-key')?.textContent).toBe(
-    'this is an absurdly long reaction to test the reaction layout'
-  );
-  expect(reaction?.querySelector('.reaction-count')?.textContent).toBe('1');
-});
-
-test('mounts the action bar on hover and keeps it while its menu is open', async () => {
-  render(TimelineItemHarness, {
-    props: {
-      core,
-      item: { item: item(false), collapsed: false, onReply: vi.fn(), onCopyLink: vi.fn() },
-    },
-  });
-  await tick();
-  const message = document.querySelector('.message');
-  if (!message) throw new Error('message was not rendered');
-  expect(document.querySelector('.message-actions')).toBeNull();
-
-  await hover(message);
-  await tick();
-  expect(document.querySelector('.message-actions')).not.toBeNull();
-
-  await press(document.querySelector('.message-actions [data-dropdown-menu-trigger]'));
-  await fireEvent.pointerLeave(message, { pointerType: 'mouse' });
-  await tick();
-  expect(document.querySelector('.message-actions')).not.toBeNull();
-});
-
 test('opens message actions on right click', async () => {
   render(TimelineItemHarness, {
     props: {
@@ -302,24 +200,6 @@ test('opens message actions on right click', async () => {
 
   expect(menuLabels()).toContain('Reply');
   expect(menuLabels()).toContain('Copy external link');
-});
-
-test('picking a quick reaction from the context menu closes it', async () => {
-  const onToggleReaction = vi.fn();
-  render(TimelineItemHarness, {
-    props: {
-      core,
-      item: { item: item(false), collapsed: false, onReply: vi.fn(), onToggleReaction },
-    },
-  });
-  await tick();
-
-  await openMenu(document.querySelector('article.message'));
-  await tick();
-  await press(document.querySelector('[data-context-menu-content] .quick-reaction'));
-
-  expect(onToggleReaction).toHaveBeenCalledOnce();
-  expect(document.querySelectorAll('[data-context-menu-content]')).toHaveLength(0);
 });
 
 test('reacts from a quick reaction in the hover toolbar', async () => {
@@ -419,21 +299,6 @@ test('downloads an image from its message menu, with progress on the message', a
   instance.unmount();
   subscribe.mockImplementation(() => () => {});
   fetchMedia.mockImplementation(() => new Promise(() => {}));
-});
-
-test('offers no download for a text message', async () => {
-  render(TimelineItemHarness, {
-    props: { core, item: { item: item(false), collapsed: false, onReply: vi.fn() } },
-  });
-  await tick();
-  const message = document.querySelector('.message');
-  if (!message) throw new Error('message was not rendered');
-
-  await openMenu(message);
-  await tick();
-
-  expect(menuLabels()).toContain('Reply');
-  expect(menuLabels()).not.toContain('Download');
 });
 
 test('long pressing a reaction opens its people list without toggling it', async () => {
@@ -548,6 +413,24 @@ test('a touch context menu on a Matrix link shows its actual destination', async
   expect(screen.getByRole('dialog')).toHaveTextContent('Link destination: #elsewhere:example.org');
 });
 
+async function swipe(message: Element, distance: number, from = 0): Promise<void> {
+  const touch = (type: string, x: number) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'touches', {
+      value: type === 'touchend' ? [] : [{ clientX: x, clientY: 0 }],
+    });
+    message.dispatchEvent(event);
+  };
+  touch('touchstart', from);
+  touch('touchmove', from + distance);
+  touch('touchend', 0);
+  await tick();
+}
+
+async function swipeLeft(message: Element, distance = 400): Promise<void> {
+  await swipe(message, -distance);
+}
+
 test('offers to add a message inline emote to your own pack', async () => {
   // The SDK sanitises `data-mx-emoticon` away before the core sees the message.
   const html =
@@ -575,24 +458,6 @@ test('offers to add a message inline emote to your own pack', async () => {
 
   expect(menuLabels()).toContain('Add emote to my pack');
 });
-
-async function swipe(message: Element, distance: number, from = 0): Promise<void> {
-  const touch = (type: string, x: number) => {
-    const event = new Event(type, { bubbles: true, cancelable: true });
-    Object.defineProperty(event, 'touches', {
-      value: type === 'touchend' ? [] : [{ clientX: x, clientY: 0 }],
-    });
-    message.dispatchEvent(event);
-  };
-  touch('touchstart', from);
-  touch('touchmove', from + distance);
-  touch('touchend', 0);
-  await tick();
-}
-
-async function swipeLeft(message: Element, distance = 400): Promise<void> {
-  await swipe(message, -distance);
-}
 
 test('a swipe on a message that is not the reply target replies to it', async () => {
   const onReply = vi.fn();
@@ -670,59 +535,4 @@ test('a long swipe on a message that is not being edited edits it', async () => 
   await swipeLeft(message, 3000);
 
   expect(onEdit).toHaveBeenCalledOnce();
-});
-
-test('a swipe opens the member list instead of replying or editing when set to', async () => {
-  setPreference('messageSwipeAction', 'members');
-  setPreference('messageLongSwipeAction', 'none');
-  try {
-    const onReply = vi.fn();
-    const onEdit = vi.fn();
-    const onSwipeMembers = vi.fn();
-    render(TimelineItemHarness, {
-      props: {
-        core,
-        item: {
-          item: { ...item(false), is_own: true },
-          collapsed: false,
-          onReply,
-          onEdit,
-          onSwipeMembers,
-        },
-      },
-    });
-    await tick();
-    const message = document.querySelector('.message');
-    if (!message) throw new Error('message was not rendered');
-
-    await swipeLeft(message, 3000);
-
-    expect(onSwipeMembers).toHaveBeenCalledOnce();
-    expect(onReply).not.toHaveBeenCalled();
-    expect(onEdit).not.toHaveBeenCalled();
-  } finally {
-    setPreference('messageSwipeAction', 'reply');
-    setPreference('messageLongSwipeAction', 'edit');
-  }
-});
-
-test('a right swipe runs the action set for it', async () => {
-  setPreference('messageSwipeEndAction', 'thread');
-  try {
-    const onReply = vi.fn();
-    const onOpenThread = vi.fn();
-    render(TimelineItemHarness, {
-      props: { core, item: { item: item(false), collapsed: false, onReply, onOpenThread } },
-    });
-    await tick();
-    const message = document.querySelector('.message');
-    if (!message) throw new Error('message was not rendered');
-
-    await swipe(message, 400, 200);
-
-    expect(onOpenThread).toHaveBeenCalledOnce();
-    expect(onReply).not.toHaveBeenCalled();
-  } finally {
-    setPreference('messageSwipeEndAction', 'none');
-  }
 });

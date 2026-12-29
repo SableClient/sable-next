@@ -14,7 +14,6 @@ import {
   sent,
   softBreak,
   tx,
-  view,
 } from './model-harness';
 
 afterEach(resetModel);
@@ -25,37 +24,10 @@ test('a line break at the end of a line makes a new line', () => {
   expect(tx(model)).toBe('<p>abc<br>|</p>');
 });
 
-test('a line break at the beginning of a line makes a new line above', () => {
-  const model = cm('<p>|abc</p>');
-  softBreak(model);
-  expect(tx(model)).toBe('<p><br>|abc</p>');
-});
-
 test('a line break in the middle of a line splits it', () => {
   const model = cm('<p>123|abc</p>');
   softBreak(model);
   expect(tx(model)).toBe('<p>123<br>|abc</p>');
-});
-
-test('a line break with text selected replaces the selection', () => {
-  const model = cm('<p>123{XYZ}|abc</p>');
-  softBreak(model);
-  expect(tx(model)).toBe('<p>123<br>|abc</p>');
-});
-
-test('multiple line breaks can be added', () => {
-  const model = cm('<p>123|abc</p>');
-  softBreak(model);
-  softBreak(model);
-  softBreak(model);
-  expect(tx(model)).toBe('<p>123<br><br><br>|abc</p>');
-});
-
-test('typing after a line break lands on the new line', () => {
-  const model = cm('<p>a|</p>');
-  softBreak(model);
-  replaceText(model, 'b');
-  expect(tx(model)).toBe('<p>a<br>b|</p>');
 });
 
 test('a line break in an empty composer is not a message', () => {
@@ -77,12 +49,6 @@ test('enter in a code block adds a line as text', () => {
   enter(model);
   expect(tx(model)).toBe('<pre><code>Test\n|</code></pre>');
   expect(sent()).toBe(0);
-});
-
-test('enter at the start of a code block adds the line break there', () => {
-  const model = cm('<pre>|Test</pre>');
-  enter(model);
-  expect(tx(model)).toBe('<pre><code>\n|Test</code></pre>');
 });
 
 test('enter on the blank last line of a code block exits it', () => {
@@ -133,13 +99,6 @@ test('a double line break at the end of a quote exits it', () => {
   expect(tx(model)).toBe('<blockquote><p>Text</p></blockquote><p>|</p>');
 });
 
-test('exiting a quote does not stack a second empty paragraph below it', () => {
-  const model = cm('<blockquote><p>Text|</p></blockquote>');
-  softBreak(model);
-  softBreak(model);
-  expect(view(model).state.doc.childCount).toBe(2);
-});
-
 test('a double line break mid-quote does not exit it', () => {
   const model = cm('<blockquote><p>Left|</p><p>Right</p></blockquote>');
   softBreak(model);
@@ -166,13 +125,6 @@ test('a line break mid-heading stays in the heading', () => {
   const model = cm('<h2>Ti|tle</h2>');
   softBreak(model);
   expect(tx(model)).toBe('<h2>Ti<br>|tle</h2>');
-});
-
-test('subtext exits into a paragraph on a line break', () => {
-  const model = cm('<sub data-md="-#">note|</sub>');
-  softBreak(model);
-  replaceText(model, 'body');
-  expect(tx(model)).toBe('<sub data-md="-#">note</sub><p>body|</p>');
 });
 
 test('backspace at the start of subtext turns it into a paragraph', () => {

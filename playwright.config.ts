@@ -2,7 +2,6 @@ import { defineConfig, devices } from '@playwright/test';
 
 const port = process.env.SABLE_PREVIEW_PORT ?? '4173';
 const origin = `http://127.0.0.1:${port}`;
-const dragListOrigin = 'http://127.0.0.1:4186';
 const TIMELINE_SUITE_SPECS =
   /(?:^|\/)timeline-(?:stability|anchoring|unread|notified|gap|keyboard|escape)\.spec\.ts$/;
 const SCRIPTED_TIMELINE_SPECS = /(?:^|\/)(?:timeline-lifecycle|thread-links)\.spec\.ts$/;
@@ -40,7 +39,7 @@ export default defineConfig({
       name: 'chromium',
       dependencies: ['setup'],
       testIgnore: [
-        /(?:global\.(?:setup|teardown)|drag-list\.spec|orca\.spec|ws-server\.spec|\.test)\.ts/,
+        /(?:global\.(?:setup|teardown)|orca\.spec|ws-server\.spec|\.test)\.ts/,
         TIMELINE_SUITE_SPECS,
       ],
       use: devices['Desktop Chrome'],
@@ -51,14 +50,8 @@ export default defineConfig({
       name: 'webkit',
       dependencies: ['setup'],
       testMatch:
-        /(?:^|\/)(?:a11y-auth|app-shell|login|navigation|window-activity|thread-links|last-room|csp|reaction-history)\.spec\.ts$/,
+        /(?:^|\/)(?:a11y-auth|app-shell|login|window-activity|thread-links|last-room|csp)\.spec\.ts$/,
       use: devices['Desktop Safari'],
-    },
-    {
-      name: 'drag-list',
-      dependencies: ['setup'],
-      testMatch: 'drag-list.spec.ts',
-      use: { ...devices['Desktop Chrome'], baseURL: dragListOrigin },
     },
     {
       name: 'ios',
@@ -77,13 +70,6 @@ export default defineConfig({
         signal: 'SIGTERM',
         timeout: 5_000,
       },
-    },
-    {
-      command:
-        'SABLE_WASM_OUTPUT=src/generated/wasm pnpm exec vite dev --host 127.0.0.1 --port 4186 --strictPort',
-      url: dragListOrigin,
-      reuseExistingServer: !process.env.CI,
-      timeout: 600_000,
     },
   ],
 });

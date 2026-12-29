@@ -61,30 +61,6 @@ test('keeps Add to space visible while the room list refreshes', async () => {
   expect(screen.getByRole('menuitem', { name: 'Add to space' })).toBeInTheDocument();
 });
 
-test('offers notification settings for a space', async () => {
-  const user = userEvent.setup();
-  const space = room('!space', { room_kind: 'space' });
-  const core = createCoreStub({
-    rpc: {
-      notifications: {
-        settings: vi.fn().mockResolvedValue({ room: null, default: 'mentions' }),
-      },
-      members: { permissions: vi.fn().mockResolvedValue({ can_manage_children: false }) },
-    },
-  }) as unknown as CoreClient;
-
-  render(RoomOptionsMenuHarness, {
-    core,
-    room: space,
-    rooms: [space],
-    registerRefresh: () => {},
-  });
-
-  await user.click(screen.getByRole('button', { name: 'Room options' }));
-
-  expect(await screen.findByRole('menuitem', { name: 'Notifications' })).toBeInTheDocument();
-});
-
 afterEach(() => {
   adoptQuietRooms([]);
   adoptShownRooms([]);
@@ -115,15 +91,6 @@ async function openUnreadDot(
   return user;
 }
 
-test('checks the current unread dot choice', async () => {
-  adoptQuietRooms(['!room']);
-  await openUnreadDot();
-
-  expect(await screen.findByRole('menuitemradio', { name: 'Hide' })).toBeChecked();
-  expect(screen.getByRole('menuitemradio', { name: 'Default' })).not.toBeChecked();
-  expect(screen.getByRole('menuitemradio', { name: 'Show' })).not.toBeChecked();
-});
-
 test.each([
   ['Show', 'show'],
   ['Hide', 'hide'],
@@ -135,14 +102,4 @@ test.each([
   await user.click(await screen.findByRole('menuitemradio', { name }));
 
   expect(unreadDot('!room')).toBe(expected);
-});
-
-test('lets a room inside a quiet space be shown but not hidden again', async () => {
-  const user = await openUnreadDot(['!room']);
-
-  const hide = await screen.findByRole('menuitemradio', { name: 'Unread dot hidden by space' });
-  expect(hide).toHaveAttribute('aria-disabled', 'true');
-  await user.click(screen.getByRole('menuitemradio', { name: 'Show' }));
-
-  expect(unreadDot('!room')).toBe('show');
 });

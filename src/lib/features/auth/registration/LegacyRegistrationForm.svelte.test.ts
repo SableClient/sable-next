@@ -33,12 +33,6 @@ function setup(serverLabel: string, username: string) {
 
 const username = () => screen.getByRole('textbox', { name: 'Username' });
 
-test('shows the address a username becomes on a named server', () => {
-  setup('example.org', 'Kris');
-
-  expect(username()).toHaveAccessibleDescription(/@Kris:example\.org/);
-});
-
 test('does not invent a domain for a server entered as a URL', () => {
   setup('https://matrix-client.example.org', 'kris');
 

@@ -23,19 +23,13 @@ vi.mock('#lib/rooms/presence.svelte.js', async () => {
   return { ...actual, usePresenceStore: () => ({ get: () => null, peek: () => null }) };
 });
 
-import { setPreference } from '#lib/settings/preferences.svelte.js';
 import { formatMessageTimestamp } from '#lib/ui/date-time.js';
 
 import TimelineItemHarness from './TimelineItemHarness.test.svelte';
-import {
-  core,
-  fileItem,
-  hover,
-  item,
-  replyItem,
-  resetTimelineItemTest,
-} from './timeline-item-fixtures';
+import { core, fileItem, hover, item, resetTimelineItemTest } from './timeline-item-fixtures';
 import { withRowFields } from './row-fixtures.js';
+import { setPreference } from '#lib/settings/preferences.svelte.js';
+import { replyItem } from './timeline-item-fixtures';
 
 afterEach(resetTimelineItemTest);
 

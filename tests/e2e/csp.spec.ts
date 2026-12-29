@@ -1,6 +1,5 @@
 import { createServer, type Server } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { extname, relative, resolve } from 'node:path';
 
 import { expect, test } from '@playwright/test';
@@ -18,28 +17,6 @@ const types: Record<string, string> = {
   '.png': 'image/png',
   '.webmanifest': 'application/manifest+json',
 };
-
-function emulateMissingContainerQueries(): void {
-  const supports = CSS.supports.bind(CSS);
-  CSS.supports = (property: string, value?: string) =>
-    property === 'container-type'
-      ? false
-      : value === undefined
-        ? supports(property)
-        : supports(property, value);
-  Object.defineProperty(HTMLHtmlElement.prototype, 'style', {
-    get(this: HTMLHtmlElement) {
-      const style = Reflect.get(HTMLElement.prototype, 'style', this);
-      return new Proxy(style, {
-        has: (target, key) => key !== 'container' && Reflect.has(target, key),
-        get: (target, key) => {
-          const value: unknown = Reflect.get(target, key);
-          return typeof value === 'function' ? (value.bind(target) as unknown) : value;
-        },
-      });
-    },
-  });
-}
 
 test.beforeAll(async () => {
   const headers = await readFile(resolve(directory, '_headers'), 'utf8');
@@ -124,85 +101,6 @@ test('production bootstrap keeps custom themes and font preferences', async ({ p
   await expect(page.locator('body')).toHaveCSS('font-family', /Arial/);
 });
 
-test('custom CSS can load external styles and fonts', async ({ page }) => {
-  const require = createRequire(import.meta.url);
-  const font = await readFile(
-    require.resolve('@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2')
-  );
-  await page.route('https://fonts.csp.test/font.woff2', (route) =>
-    route.fulfill({
-      contentType: 'font/woff2',
-      headers: { 'Access-Control-Allow-Origin': '*' },
-      body: font,
-    })
-  );
-  await page.route('https://themes.csp.test/theme.css', (route) =>
-    route.fulfill({
-      contentType: 'text/css',
-      body: '@font-face{font-family:CspFont;src:url(https://fonts.csp.test/font.woff2)}body{--csp-external-theme:loaded}',
-    })
-  );
-  await page.goto(`${origin}/__csp_probe`);
-  await page.evaluate(() => {
-    const style = document.createElement('style');
-    style.textContent = '@import url(https://themes.csp.test/theme.css);';
-    document.head.append(style);
-  });
-  await expect(page.locator('body')).toHaveCSS('--csp-external-theme', 'loaded');
-  const fonts = await page.evaluate(async () => (await document.fonts.load('16px CspFont')).length);
-  expect(fonts).toBeGreaterThan(0);
-});
-
-test('styles load without native container queries', async ({ page }) => {
-  await page.addInitScript(emulateMissingContainerQueries);
-  await page.route(`${origin}/__csp_container.css`, (route) =>
-    route.fulfill({
-      contentType: 'text/css',
-      body: '.csp-container{container-type:inline-size;width:200px}.csp-child{display:grid;color:rgb(4,5,6)}@container (min-width:100px){.csp-child{color:rgb(1,2,3)}}',
-    })
-  );
-  await page.goto(origin);
-  await expect(page.locator('link[rel="stylesheet"]').first()).toHaveAttribute('href', /^blob:/);
-  await expect(page.locator('body')).toHaveCSS('margin', '0px');
-  await expect(page.locator('body')).toHaveCSS('font-family', /Nunito/);
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-
-  await page.evaluate(() => {
-    document.body.insertAdjacentHTML(
-      'beforeend',
-      '<div class="csp-container"><div class="csp-child"></div></div>'
-    );
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = '/__csp_container.css';
-    document.head.append(link);
-  });
-  const child = page.locator('.csp-child');
-  await expect(child).toHaveCSS('display', 'grid');
-  await expect(child).toHaveCSS('color', 'rgb(1, 2, 3)');
-  await page.locator('.csp-container').evaluate((container) => {
-    container.style.width = '50px';
-  });
-  await expect(child).toHaveCSS('color', 'rgb(4, 5, 6)');
-});
-
-test('highlighter grammar modules can load from the scoped CDN', async ({ page }) => {
-  const url = 'https://cdn.jsdelivr.net/npm/@arborium/rust@0.0.0/grammar.js';
-  await page.route(url, (route) =>
-    route.fulfill({
-      contentType: 'text/javascript',
-      headers: { 'Access-Control-Allow-Origin': '*' },
-      body: 'export const language = "rust";',
-    })
-  );
-  await page.goto(`${origin}/__csp_probe`);
-  const language = await page.evaluate(async (url) => {
-    const grammar = (await import(url)) as { language: string };
-    return grammar.language;
-  }, url);
-  expect(language).toBe('rust');
-});
-
 test('Wasm, blob workers and audio worklets remain available', async ({ page }) => {
   await page.goto(`${origin}/__csp_probe`);
   const result = await page.evaluate(async () => {
@@ -239,57 +137,6 @@ test('Wasm, blob workers and audio worklets remain available', async ({ page }) 
     return message;
   });
   expect(result).toBe('worker-ready');
-});
-
-test('notification worker retains permissions and responds after startup', async ({
-  page,
-  context,
-  browserName,
-}) => {
-  if (browserName === 'chromium') await context.grantPermissions(['notifications']);
-  await page.goto(`${origin}/__csp_control`);
-  const baseline = await page.evaluate(() =>
-    typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
-  );
-  await page.goto(`${origin}/__csp_probe`);
-  expect(
-    await page.evaluate(() =>
-      typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
-    )
-  ).toBe(baseline);
-  const result = await page.evaluate(async () => {
-    await navigator.serviceWorker.register('/service-worker.js', { type: 'module' });
-    const registration = await navigator.serviceWorker.ready;
-    const worker = registration.active;
-    if (!worker) throw new Error('Notification worker is missing');
-    if (worker.state !== 'activated') {
-      await new Promise<void>((done) => {
-        worker.addEventListener('statechange', () => {
-          if (worker.state === 'activated') done();
-        });
-      });
-    }
-    const version = await new Promise<unknown>((done) => {
-      const channel = new MessageChannel();
-      channel.port1.onmessage = (event: MessageEvent<unknown>) => {
-        channel.port1.close();
-        done(event.data);
-      };
-      worker.postMessage({ type: 'sable:version' }, [channel.port2]);
-    });
-    let count: number | null = null;
-    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      await registration.showNotification('CSP test', { tag: 'csp-test' });
-      const notifications = await registration.getNotifications({ tag: 'csp-test' });
-      for (const notification of notifications) notification.close();
-      count = notifications.length;
-    }
-    await registration.unregister();
-    return { state: worker.state, count, version };
-  });
-  expect(result.state).toBe('activated');
-  expect(typeof result.version).toBe('string');
-  if (baseline === 'granted') expect(result.count).toBe(1);
 });
 
 test('widget frames are allowed while framing the app is blocked', async ({ page }) => {

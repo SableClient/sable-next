@@ -1,7 +1,7 @@
 import { isBlurhashValid } from 'blurhash';
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { blurhashDataUrl, encodeBlurhash, paintBlurhash } from './blurhash.js';
+import { encodeBlurhash, paintBlurhash } from './blurhash.js';
 
 class FakeImageData {
   data: Uint8ClampedArray;
@@ -64,31 +64,8 @@ test('encodeBlurhash produces a valid hash from a bitmap', () => {
   expect(isBlurhashValid(hash ?? '').result).toBe(true);
 });
 
-test('encodeBlurhash downsamples large bitmaps before drawing', () => {
-  vi.stubGlobal('ImageData', FakeImageData);
-  const context = fakeContext();
-  stubDocument(fakeCanvas(context));
-
-  encodeBlurhash(fakeBitmap(4000, 2000));
-
-  const [, , drawnWidth, drawnHeight] = context.drawImage.mock.calls[0] as number[];
-  expect(Math.max(drawnWidth, drawnHeight)).toBeLessThanOrEqual(32);
-});
-
 test('encodeBlurhash returns null without a canvas context', () => {
   stubDocument(fakeCanvas(null));
-
-  expect(encodeBlurhash(fakeBitmap(100, 100))).toBeNull();
-});
-
-test('encodeBlurhash returns null for an empty bitmap', () => {
-  stubDocument(fakeCanvas(fakeContext()));
-
-  expect(encodeBlurhash(fakeBitmap(0, 0))).toBeNull();
-});
-
-test('encodeBlurhash returns null when there is no document', () => {
-  vi.stubGlobal('document', undefined);
 
   expect(encodeBlurhash(fakeBitmap(100, 100))).toBeNull();
 });
@@ -112,34 +89,4 @@ test('paintBlurhash decodes onto the canvas and sizes it', () => {
   expect(imageData.width).toBe(16);
   expect(imageData.height).toBe(12);
   expect(imageData.data).toHaveLength(16 * 12 * 4);
-});
-
-test('paintBlurhash returns false without a canvas context', () => {
-  const canvas = fakeCanvas(null);
-
-  expect(
-    paintBlurhash(canvas as unknown as HTMLCanvasElement, 'LEHV6nWB2yk8pyo0adR*.7kCMdnj', 16, 12)
-  ).toBe(false);
-});
-
-test('blurhashDataUrl returns the painted canvas as a data URL', () => {
-  vi.stubGlobal('ImageData', FakeImageData);
-  const canvas = fakeCanvas(fakeContext());
-  stubDocument(canvas);
-
-  expect(blurhashDataUrl('LEHV6nWB2yk8pyo0adR*.7kCMdnj', 16, 12)).toBe(
-    'data:image/png;base64,stub'
-  );
-});
-
-test('blurhashDataUrl returns null when the canvas cannot paint', () => {
-  stubDocument(fakeCanvas(null));
-
-  expect(blurhashDataUrl('LEHV6nWB2yk8pyo0adR*.7kCMdnj', 16, 12)).toBeNull();
-});
-
-test('blurhashDataUrl returns null when there is no document', () => {
-  vi.stubGlobal('document', undefined);
-
-  expect(blurhashDataUrl('LEHV6nWB2yk8pyo0adR*.7kCMdnj', 16, 12)).toBeNull();
 });

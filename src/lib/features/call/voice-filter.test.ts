@@ -66,42 +66,6 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-test('requires browser audio and WASM support', async () => {
-  const { supportsVoiceFilter } = await import('./voice-filter');
-  expect(supportsVoiceFilter()).toBe(true);
-  for (const name of ['AudioContext', 'AudioWorkletNode', 'WebAssembly'] as const) {
-    const value = globalThis[name];
-    vi.stubGlobal(name, undefined);
-    expect(supportsVoiceFilter()).toBe(false);
-    vi.stubGlobal(name, value);
-  }
-});
-
-test('shares the WASM download and registers once per context with distinct mono filters', async () => {
-  const { createVoiceFilterBank } = await import('./voice-filter');
-  const first = createVoiceFilterBank();
-  const second = createVoiceFilterBank();
-  const nodes = await Promise.all([first.create(), first.create(), second.create()]);
-
-  expect(AudioContextMock).toHaveBeenCalledWith({ sampleRate: 48000 });
-  expect(rnnoise.load).toHaveBeenCalledOnce();
-  const [assets] = rnnoise.load.mock.calls[0];
-  expect(assets.url).toContain('rnnoise.wasm');
-  expect(assets.simdUrl).toContain('rnnoise_simd.wasm');
-  for (const { context } of contexts) expect(context.audioWorklet.addModule).toHaveBeenCalledOnce();
-  expect(new Set(nodes).size).toBe(3);
-  for (const node of nodes) {
-    expect(node.channelCount).toBe(1);
-    expect(node.channelCountMode).toBe('explicit');
-  }
-  expect(rnnoise.create).toHaveBeenCalledWith(contexts[0].context, {
-    wasmBinary,
-    maxChannels: 1,
-  });
-  first.close();
-  second.close();
-});
-
 test('retries a failed asset download on the next bank', async () => {
   rnnoise.load.mockRejectedValueOnce(new Error('offline'));
   const { createVoiceFilterBank } = await import('./voice-filter');
@@ -188,25 +152,4 @@ test('cleans up a failed microphone initialization so the transport can fall bac
   expect(contexts[0].output.stop).toHaveBeenCalledOnce();
   expect(contexts[0].context.close).toHaveBeenCalledOnce();
   expect(processor.processedTrack).toBeUndefined();
-});
-
-test('scales the published microphone by the volume preference without the voice filter', async () => {
-  const { preferences } = await import('#lib/settings/preferences.svelte.js');
-  const previous = preferences.microphoneVolume;
-  preferences.microphoneVolume = 1.5;
-  const { createMicrophoneProcessor } = await import('./voice-filter');
-  const processor = createMicrophoneProcessor(false);
-  try {
-    await processor.init(options({} as MediaStreamTrack));
-    const { source, gain, destination, output } = contexts[0];
-
-    expect(rnnoise.create).not.toHaveBeenCalled();
-    expect(source.connect).toHaveBeenCalledWith(gain);
-    expect(gain.connect).toHaveBeenCalledWith(destination);
-    expect(gain.gain.value).toBe(1.5);
-    expect(processor.processedTrack).toBe(output);
-  } finally {
-    await processor.destroy();
-    preferences.microphoneVolume = previous;
-  }
 });

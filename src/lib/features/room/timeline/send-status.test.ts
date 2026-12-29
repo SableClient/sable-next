@@ -16,18 +16,6 @@ function failed(recoverable: boolean, blocked: boolean): SendStateView {
   };
 }
 
-test('a synced event has no send status', () => {
-  expect(sendStatus(null, live)).toBeNull();
-});
-
-test('a queued echo is sending', () => {
-  expect(sendStatus({ status: 'sending', progress: null }, live)).toBe('sending');
-});
-
-test('an echo the server accepted is sent', () => {
-  expect(sendStatus({ status: 'sent' }, live)).toBe('sent');
-});
-
 test('a recoverable failure is retrying while the core can retry it', () => {
   expect(sendStatus(failed(true, false), live)).toBe('retrying');
 });

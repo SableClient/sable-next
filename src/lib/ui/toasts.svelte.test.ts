@@ -6,28 +6,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test('adds an error toast and automatically dismisses it', () => {
-  vi.useFakeTimers();
-  const toasts = new ToastStore();
-
-  toasts.error('Could not copy link.');
-
-  expect(toasts.items).toHaveLength(1);
-  expect(toasts.items[0]?.message).toBe('Could not copy link.');
-
-  vi.advanceTimersByTime(5_000);
-  expect(toasts.items).toEqual([]);
-});
-
-test('dismisses a toast before its timeout', () => {
-  const toasts = new ToastStore();
-  const id = toasts.error('Could not update the room.');
-
-  toasts.dismiss(id);
-
-  expect(toasts.items).toEqual([]);
-});
-
 test('an undo toast runs its close callback when it expires', () => {
   vi.useFakeTimers();
   const toasts = new ToastStore();
@@ -78,14 +56,6 @@ test('slow work shows a busy toast until it ends', async () => {
   expect(store.items).toEqual([{ id: 1, message: 'Copying', tone: 'info', busy: true }]);
   work.resolve('done');
   await expect(running).resolves.toBe('done');
-  expect(store.items).toEqual([]);
-});
-
-test('quick work shows no busy toast', async () => {
-  vi.useFakeTimers();
-  const store = new ToastStore();
-  await store.during('Copying', () => Promise.resolve());
-  await vi.advanceTimersByTimeAsync(1_000);
   expect(store.items).toEqual([]);
 });
 

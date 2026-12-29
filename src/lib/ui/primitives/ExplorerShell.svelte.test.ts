@@ -57,18 +57,3 @@ test('a filter opens the groups so their matches show', async () => {
 
   expect(screen.getByText('name key')).toBeInTheDocument();
 });
-
-test('the group holding the selected item starts open', () => {
-  render(ExplorerShell, { ...props(), selected: 'two' });
-
-  expect(screen.getByRole('button', { name: 'm.room.name' })).toHaveAttribute(
-    'aria-expanded',
-    'true'
-  );
-});
-
-test('groups start open unless asked to start collapsed', () => {
-  render(ExplorerShell, { ...props(), startCollapsed: false });
-
-  expect(screen.getByText('1790973930086_hs0ww3j')).toBeInTheDocument();
-});

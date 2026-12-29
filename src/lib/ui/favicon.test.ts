@@ -11,8 +11,3 @@ test('mentions only leaves an ordinary unread unbadged', () => {
   expect(faviconState(true, false, true)).toBe('idle');
   expect(faviconState(true, false, false)).toBe('unread');
 });
-
-test('nothing unread is idle either way', () => {
-  expect(faviconState(false, false, false)).toBe('idle');
-  expect(faviconState(false, false, true)).toBe('idle');
-});

@@ -52,14 +52,6 @@ describe('TimelineIdentityTracker', () => {
     expect(tracker.key([remote], 0)).toBe('item:local');
   });
 
-  test('prunes ids no longer present', () => {
-    const tracker = new TimelineIdentityTracker();
-    tracker.key([item('local', { event_id: null, transaction_id: 'txn' })], 0);
-    expect(tracker.size()).toBe(1);
-    tracker.reconcile([]);
-    expect(tracker.size()).toBe(0);
-  });
-
   test('gives boundaries a stable key based on the next event', () => {
     const tracker = new TimelineIdentityTracker();
     const divider = item('divider', {

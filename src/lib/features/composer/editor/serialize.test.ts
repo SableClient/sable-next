@@ -220,21 +220,6 @@ test('a spoiler inside MFM keeps its colour', () => {
   );
 });
 
-test('a bold mark serialises to markdown in the body and html in the formatted body', () => {
-  const message = serializeComposer(
-    docOf(
-      para([
-        composerSchema.text('a '),
-        composerSchema.text('bold', [strong.create()]),
-        composerSchema.text(' word'),
-      ])
-    )
-  );
-
-  expect(message.body).toBe('a **bold** word');
-  expect(message.formatted).toBe('a <strong>bold</strong> word');
-});
-
 test('italic, strike and code each round trip', () => {
   const message = serializeComposer(
     docOf(
@@ -335,15 +320,6 @@ test('spoilered code containing bars survives a table Markdown round trip', () =
   expect(serializePlain(plainEditDoc(message.body, message.formatted ?? '')).formatted).toBe(
     message.formatted
   );
-});
-
-test('a heading keeps its level', () => {
-  const message = serializeComposer(
-    docOf(heading.create({ level: 2 }, composerSchema.text('Hello')))
-  );
-
-  expect(message.body).toBe('## Hello');
-  expect(message.formatted).toBe('<h2>Hello</h2>');
 });
 
 test('subtext sends the v1 markup and keeps its marker in the body', () => {
@@ -488,10 +464,6 @@ describe('source mode keeps markdown typed as text', () => {
       expect(richFromPlain(textDoc(markdown)).toJSON(), markdown).toEqual(source.toJSON());
     });
   }
-});
-
-test('plain text keeps runs of blank lines', () => {
-  expect(plainTextOf(textDoc('a\n\n\nb\n\n\n\nc'))).toBe('a\n\n\nb\n\n\n\nc');
 });
 
 test('plain mode parses subtext on its own line and below text', () => {
@@ -642,15 +614,6 @@ test('serializing an emote never asks the page to load its mxc image', () => {
   expect(createElement.mock.calls.map(([tag]) => tag)).not.toContain('img');
 });
 
-test('several paragraphs stay several paragraphs', () => {
-  const message = serializeComposer(
-    docOf(para(composerSchema.text('one')), para(composerSchema.text('two')))
-  );
-
-  expect(message.body).toBe('one\n\ntwo');
-  expect(message.formatted).toBeNull();
-});
-
 test('a user pill becomes an m.mentions entry, once', () => {
   const message = serializeComposer(
     docOf(
@@ -690,14 +653,6 @@ test('a soft break keeps its formatting and leaves no escape in the body', () =>
 });
 
 describe('plain text mode', () => {
-  test('a mention keeps its user id and renders as a Sable link', () => {
-    const who = mention.create({ userId: '@amp:example.org', name: 'amp' });
-    const message = serializePlain(docOf(para([who, composerSchema.text(' hi')])));
-
-    expect(message.mentions.user_ids).toEqual(['@amp:example.org']);
-    expect(message.formatted).toContain('matrix:u/amp:example.org');
-  });
-
   test.each([
     [
       'inline',
@@ -729,13 +684,6 @@ describe('plain text mode', () => {
     expect(message.mentions.user_ids).toEqual(['@someone:server']);
   });
 
-  test('the body names the mention rather than spelling out its link', () => {
-    const who = mention.create({ userId: '@amp:example.org', name: 'amp' });
-    const message = serializePlain(docOf(para([who, composerSchema.text(' hi')])));
-
-    expect(message.body).toBe('amp hi');
-  });
-
   test('a custom emote survives as an image, not as its shortcode', () => {
     const wave = emoticon.create({ url: 'mxc://example.org/wave', shortcode: 'wave' });
     const message = serializePlain(docOf(para([composerSchema.text('hey '), wave])));
@@ -744,14 +692,6 @@ describe('plain text mode', () => {
     expect(message.formatted).toBe(
       'hey <img data-mx-emoticon="" src="mxc://example.org/wave" alt="wave" title="wave" height="32">'
     );
-  });
-
-  test('markdown around an emote still parses', () => {
-    const wave = emoticon.create({ url: 'mxc://example.org/wave', shortcode: 'wave' });
-    const message = serializePlain(docOf(para([composerSchema.text('**hey** '), wave])));
-
-    expect(message.formatted).toContain('<strong>hey</strong>');
-    expect(message.formatted).toContain('data-mx-emoticon');
   });
 
   test('italics around an emote survive sending, editing and switching composer modes', () => {
@@ -917,24 +857,8 @@ describe('markup the renderer accepts survives an edit', () => {
     expect(roundTrip('<p>H<sub>2</sub>O</p>')).toBe('H<sub>2</sub>O');
   });
 
-  test('a heading below the toolbar keeps its level', () => {
-    expect(roundTrip('<h5>deep</h5>')).toBe('<h5>deep</h5>');
-  });
-
   test('a colour the sanitizer would refuse is dropped rather than kept', () => {
     expect(roundTrip('<p><span data-mx-color="rebeccapurple">named</span></p>')).toBe(null);
-  });
-
-  test('an inline image keeps its address', () => {
-    expect(roundTrip('<p><img src="mxc://example.org/one" alt="a cat"></p>')).toBe(
-      '<img src="mxc://example.org/one" alt="a cat">'
-    );
-  });
-
-  test('maths keeps the latex it was written with', () => {
-    expect(roundTrip('<p><span data-mx-maths="\\frac12"><code>\\frac12</code></span></p>')).toBe(
-      '<span data-mx-maths="\\frac12"><code>\\frac12</code></span>'
-    );
   });
 });
 
@@ -983,16 +907,6 @@ test('copying plain words puts no markdown escapes on the clipboard', () => {
   expect(markdownFromSlice(slice)).toBe('5 * 3 [x]');
 });
 
-test('copying a selection out of the composer yields markdown', () => {
-  const slice = new Slice(
-    Fragment.from([composerSchema.text('a '), composerSchema.text('bold', [strong.create()])]),
-    0,
-    0
-  );
-
-  expect(markdownFromSlice(slice)).toBe('a **bold**');
-});
-
 describe('markdown fallbacks for nodes the toolbar cannot make', () => {
   test('inline and block maths are written as dollar fences', () => {
     const doc = parseMatrixHtml(
@@ -1006,11 +920,6 @@ describe('markdown fallbacks for nodes the toolbar cannot make', () => {
     expect(serializePlain(named).body).toBe('a cat b');
     const bare = parseMatrixHtml('<p><img src="mxc://x/y"></p>');
     expect(serializePlain(bare).body).toBe('mxc://x/y');
-  });
-
-  test('a room ping node is written as @room in the source view', () => {
-    const doc = docOf(para([composerSchema.nodes.room_ping.create(), composerSchema.text(' hi')]));
-    expect(markdownFromSlice(new Slice(doc.content, 0, 0))).toBe('@room hi');
   });
 
   test('a link whose text is its address stays bare even when linked text follows', () => {

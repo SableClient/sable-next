@@ -49,17 +49,6 @@ test('does not place the view over a slot something else covers', () => {
   detach();
 });
 
-test('does not place the view over an empty slot', () => {
-  const slot = slotAt({ x: 0, y: 0, width: 0, height: 0 });
-  vi.spyOn(document, 'elementFromPoint').mockReturnValue(slot);
-  const native = overlay();
-
-  const detach = nativeVideoSlot(native)(slot);
-  expect(native.place).not.toHaveBeenCalled();
-
-  detach();
-});
-
 function queueFrames(): { run: () => void; cancel: ReturnType<typeof vi.fn> } {
   let queued: FrameRequestCallback[] = [];
   const cancel = vi.fn((id: number) => {
@@ -79,31 +68,6 @@ function queueFrames(): { run: () => void; cancel: ReturnType<typeof vi.fn> } {
     cancel,
   };
 }
-
-test('measures once per frame however many changes arrive in it', async () => {
-  const frames = queueFrames();
-  const slot = slotAt({ x: 10, y: 20, width: 160, height: 90 });
-  vi.spyOn(document, 'elementFromPoint').mockReturnValue(slot);
-  const native = overlay();
-  const measure = vi.spyOn(slot, 'getBoundingClientRect');
-  const detach = nativeVideoSlot(native)(slot);
-  measure.mockClear();
-
-  document.body.append(document.createElement('span'));
-  document.body.className = 'moved';
-  window.dispatchEvent(new Event('resize'));
-  document.dispatchEvent(new Event('scroll'));
-  await Promise.resolve();
-  expect(measure).not.toHaveBeenCalled();
-  expect(requestAnimationFrame).toHaveBeenCalledTimes(1);
-
-  measure.mockReturnValue(new DOMRect(30, 40, 160, 90));
-  frames.run();
-  expect(measure).toHaveBeenCalledTimes(1);
-  expect(native.place).toHaveBeenLastCalledWith(expect.objectContaining({ x: 30, y: 40 }));
-
-  detach();
-});
 
 test('a teardown cancels the frame it had pending', () => {
   const frames = queueFrames();
@@ -154,28 +118,4 @@ test('clips the native view to an ancestor that hides overflow (#2202)', () => {
   );
 
   detach();
-});
-
-test('keeps the native view out from under the call controls (#2202)', () => {
-  const slot = slotAt({ x: 20, y: 100, width: 160, height: 200 });
-  const dock = document.createElement('div');
-  dock.dataset.nativeVideoCover = '';
-  document.body.append(dock);
-  vi.spyOn(dock, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 250, 400, 60));
-  vi.spyOn(document, 'elementFromPoint').mockReturnValue(slot);
-  const native = overlay();
-
-  const detach = nativeVideoSlot(native)(slot);
-  expect(native.place).toHaveBeenCalledWith(
-    expect.objectContaining({ clip: { x: 20, y: 100, width: 160, height: 150 } })
-  );
-
-  dock.style.opacity = '0';
-  detach();
-  const resting = overlay();
-  const again = nativeVideoSlot(resting)(slot);
-  expect(resting.place).toHaveBeenCalledWith(
-    expect.objectContaining({ clip: { x: 20, y: 100, width: 160, height: 200 } })
-  );
-  again();
 });

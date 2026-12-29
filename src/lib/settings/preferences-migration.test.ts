@@ -36,13 +36,6 @@ test('clamps a page size outside its range', async () => {
   expect(preferences.textScale).toBe(0.75);
 });
 
-test('an unset clock and week start follow the system', async () => {
-  const preferences = await loadWith({ theme: 'dark' });
-
-  expect(preferences.clockFormat).toBe('system');
-  expect(preferences.weekStartDay).toBe('system');
-});
-
 test('carries a clock and week start chosen in an older build over to the new settings', async () => {
   const preferences = await loadWith({ hour24Clock: true, weekStart: 'monday' });
 

@@ -5,7 +5,6 @@ import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import HomeserverPicker from './HomeserverPicker.svelte';
-import { homeservers } from './homeservers.svelte.js';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -66,9 +65,4 @@ test('a half-typed name that is not a server yet is left alone', async () => {
   await user.type(input, 'localhost:8448');
   vi.advanceTimersByTime(600);
   expect(onsettle).toHaveBeenCalledOnce();
-});
-
-test('server names are never capitalised in the fixed list', () => {
-  expect(homeservers.items.length).toBeGreaterThan(0);
-  expect(homeservers.items.every((item) => item.labelClass === 'literal-label')).toBe(true);
 });

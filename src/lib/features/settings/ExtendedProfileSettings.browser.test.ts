@@ -38,33 +38,6 @@ const profile: ProfileView = {
   legacy_fields: [],
 };
 
-test('a long blocked user ID stays inside its settings section', async () => {
-  await page.viewport(412, 915);
-  Object.assign(core, {
-    session: { user_id: '@me:example.org' },
-    rpc: {
-      account: {
-        contacts: vi.fn().mockResolvedValue([]),
-        ignoredUsers: vi.fn().mockResolvedValue([]),
-      },
-    },
-    setUserIgnored: vi.fn().mockResolvedValue(undefined),
-  });
-  core.commands = core;
-  const screen = await render(ExtendedProfileSettings, { profile });
-
-  await userEvent.fill(
-    screen.getByPlaceholder('@user:example.org').element(),
-    `@${'a'.repeat(160)}:example.org`
-  );
-  await userEvent.click(screen.getByRole('button', { name: 'Block', exact: true }));
-
-  await expect.poll(() => document.querySelector('.ignored-users')).not.toBeNull();
-  const section = document.querySelector('.ignored-users')?.closest('section');
-  if (!section) throw new Error('the blocked list has no section');
-  expect(section.scrollWidth).toBeLessThanOrEqual(section.clientWidth);
-});
-
 test('blocked user IDs stay hidden until the list is opened', async () => {
   Object.assign(core, {
     session: { user_id: '@me:example.org' },

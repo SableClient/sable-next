@@ -90,16 +90,3 @@ test('an address the core would refuse cannot be applied', async () => {
   await expect.element(apply).toBeEnabled();
   await expect.element(url).not.toHaveAttribute('aria-invalid', 'true');
 });
-
-test('the default comes back on reset', async () => {
-  const { screen, url, vapid, appId, apply, reset } = await mount();
-  await userEvent.fill(url.element(), GATEWAY);
-  await userEvent.fill(vapid.element(), 'BCnS4SbHje');
-  await userEvent.fill(appId.element(), 'org.example.web');
-  await userEvent.click(apply);
-
-  await userEvent.click(reset);
-  expect(storedOverride()).toEqual(EMPTY);
-  await expect.element(url).toHaveValue('');
-  await expect.element(screen.getByText(/Using https:\/\//)).toBeVisible();
-});

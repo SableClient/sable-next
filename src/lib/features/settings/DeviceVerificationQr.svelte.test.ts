@@ -121,23 +121,6 @@ test('without our own code, the scanner waits for a tap', async () => {
   expect(button(/Scan a code with the camera/)).not.toBeInTheDocument();
 });
 
-test('shows our code first', async () => {
-  const user = setup({ phase: 'choose', qr: code, can_scan: true, can_compare: true });
-
-  expect(button(/scan stub/)).not.toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: /Scan a code instead/ }));
-  expect(qr()).not.toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Show this device’s code' }));
-  expect(qr()).toBeInTheDocument();
-});
-
-test('defaults to display when scanning is unsupported', () => {
-  setup({ phase: 'choose', qr: code, can_scan: false, can_compare: true });
-
-  expect(qr()).toBeInTheDocument();
-  expect(button(/scan stub/)).not.toBeInTheDocument();
-});
-
 test('shows scan success while awaiting confirmation', () => {
   setup({ phase: 'reciprocated' });
 

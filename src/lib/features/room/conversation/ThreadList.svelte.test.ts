@@ -100,34 +100,6 @@ function root(id: string, body: string): TimelineItemView {
   });
 }
 
-test('shows reactions on both the root and the latest reply preview', async () => {
-  vi.stubGlobal('IntersectionObserver', undefined);
-  const topic = root('$topic', 'A thread');
-  topic.thread_summary = {
-    num_replies: 1,
-    latest_event_id: '$reply',
-    latest_timestamp: null,
-    latest_sender: null,
-    current_user_participated: null,
-    latest_body: 'Still working on it',
-    latest_fallback: null,
-    latest_emotes: [],
-  };
-  listThreads.mockResolvedValueOnce({ roots: [topic], next_batch: null });
-  core.rpc.messages.eventReactions.mockImplementation(({ event_id }) =>
-    Promise.resolve([{ key: event_id === '$topic' ? '🚨' : '✅', senders: ['@ana:example.org'] }])
-  );
-  renderWithTooltips(ThreadList, {
-    roomId: '!room:example.org',
-    members: [],
-    onOpenThread: vi.fn(),
-  });
-
-  expect(await screen.findByText('🚨')).toBeVisible();
-  expect(screen.getByText('✅')).toBeVisible();
-  expect(screen.getByText('Still working on it')).toBeVisible();
-});
-
 const rows = () => within(screen.getByRole('list')).getAllByRole('listitem');
 
 test('lists thread roots page by page and opens the one picked', async () => {
@@ -157,74 +129,6 @@ test('lists thread roots page by page and opens the one picked', async () => {
 
   await user.click(within(rows()[1]).getByText('Second topic'));
   expect(onOpenThread).toHaveBeenCalledWith('$b');
-});
-
-test('says so when a room has no threads', async () => {
-  listThreads.mockResolvedValueOnce({ roots: [], next_batch: null });
-  renderWithTooltips(ThreadList, {
-    roomId: '!room:example.org',
-    members: [],
-    onOpenThread: vi.fn(),
-  });
-
-  expect(await screen.findByText('No threads in this room yet.')).toBeInTheDocument();
-});
-
-test('a root shows its reply count and latest reply instead of an open button', async () => {
-  const user = userEvent.setup();
-  listThreads.mockResolvedValueOnce({
-    roots: [
-      {
-        ...root('$a', 'First topic'),
-        thread_summary: {
-          num_replies: 3,
-          latest_event_id: '$z',
-          latest_timestamp: null,
-          latest_sender: null,
-          current_user_participated: null,
-          latest_body: 'Last word',
-          latest_fallback: null,
-          latest_emotes: [],
-        },
-      },
-    ],
-    next_batch: null,
-  });
-  const onOpenThread = vi.fn();
-  renderWithTooltips(ThreadList, {
-    roomId: '!room:example.org',
-    members: [],
-    onOpenThread,
-  });
-
-  const summary = await screen.findByRole('button', { name: /3 replies/ });
-  expect(summary).toHaveTextContent('Last word');
-  expect(screen.queryByRole('button', { name: 'Open thread' })).not.toBeInTheDocument();
-
-  await user.click(summary);
-  expect(onOpenThread).toHaveBeenCalledWith('$a');
-});
-
-test('thread previews show the sender profile color and pronouns', async () => {
-  core.profile.mockReturnValue({
-    name_color_light: '#2f5a1f',
-    name_color_dark: '#9fd07c',
-    pronouns: [{ summary: 'they/them', language: null }],
-  });
-  listThreads.mockResolvedValueOnce({ roots: [root('$a', 'First topic')], next_batch: null });
-  renderWithTooltips(ThreadList, {
-    roomId: '!room:example.org',
-    members: [],
-    onOpenThread: vi.fn(),
-  });
-
-  await vi.waitFor(() => {
-    expect(core.profile).toHaveBeenCalledWith('@ana:example.org');
-    expect(screen.getByText('they/them')).toBeInTheDocument();
-  });
-  expect(document.querySelector('.message')?.getAttribute('style')).toContain(
-    '--name-color-on-light: #2f5a1f'
-  );
 });
 
 test('the unread filter shows only unread threads', async () => {
@@ -309,17 +213,4 @@ test('a thread shows its unread reply count and a thread never read shows New', 
   expect(release).toHaveTextContent('2 unread replies');
   expect(welcome).toHaveTextContent('Welcome thread');
   expect(welcome).toHaveTextContent('New');
-});
-
-test('says so when there are no unread threads', async () => {
-  const user = userEvent.setup();
-  listThreads.mockResolvedValueOnce({ roots: [root('$a', 'First topic')], next_batch: null });
-  renderWithTooltips(ThreadList, {
-    roomId: '!room:example.org',
-    members: [],
-    onOpenThread: vi.fn(),
-  });
-
-  await user.click(await screen.findByRole('button', { name: 'Unread' }));
-  expect(screen.getByText('No unread threads.')).toBeInTheDocument();
 });

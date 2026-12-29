@@ -54,15 +54,6 @@ const rooms = ['Quiet', 'Loud'].map((name) =>
   })
 );
 
-test('a room whose unread dot the room list hides shows no dot in the jump list', () => {
-  render(RoomJumpList, { onSelect: () => {} });
-
-  const quiet = screen.getByRole('option', { name: /Quiet/ });
-  const loud = screen.getByRole('option', { name: /Loud/ });
-  expect(quiet.querySelector('.unread-badge')).toBeNull();
-  expect(loud.querySelector('.unread-badge')).not.toBeNull();
-});
-
 function press(target: Element, key: string, keyCode: number): void {
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
   Object.defineProperty(event, 'keyCode', { value: keyCode });

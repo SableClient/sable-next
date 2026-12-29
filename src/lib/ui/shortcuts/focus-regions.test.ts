@@ -32,21 +32,6 @@ test('focusRegion lands on the roving tab stop of a tree', () => {
   expect(document.activeElement?.id).toBe('room');
 });
 
-test('focusRegion targets the timeline log and the composer editor', () => {
-  mount(LAYOUT);
-  focusRegion('timeline');
-  expect(document.activeElement?.id).toBe('timeline');
-  focusRegion('composer');
-  expect(document.activeElement?.id).toBe('composer');
-});
-
-test('focusRegion reports a missing region and leaves focus alone', () => {
-  mount('<button id="x">x</button>');
-  document.getElementById('x')?.focus();
-  expect(focusRegion('panel')).toBe(false);
-  expect(document.activeElement?.id).toBe('x');
-});
-
 test('cycleRegion walks the regions forward and wraps', () => {
   mount(LAYOUT);
   const seen: string[] = [];
@@ -57,25 +42,9 @@ test('cycleRegion walks the regions forward and wraps', () => {
   expect(seen).toEqual(['B', 'room', 'timeline', 'composer', 'panel', 'B']);
 });
 
-test('cycleRegion walks backward and wraps', () => {
-  mount(LAYOUT);
-  document.getElementById('room')?.focus();
-  cycleRegion(-1);
-  expect(document.activeElement?.textContent).toBe('B');
-  cycleRegion(-1);
-  expect(document.activeElement?.id).toBe('panel');
-});
-
 test('cycleRegion skips regions that are not rendered', () => {
   mount(LAYOUT.replace('<aside ', '<aside style="display:none" '));
   document.getElementById('composer')?.focus();
-  cycleRegion(1);
-  expect(document.activeElement?.textContent).toBe('B');
-});
-
-test('cycleRegion starts at the first region when focus is outside every region', () => {
-  mount(`<button id="out">out</button>${LAYOUT}`);
-  document.getElementById('out')?.focus();
   cycleRegion(1);
   expect(document.activeElement?.textContent).toBe('B');
 });

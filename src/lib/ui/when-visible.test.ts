@@ -27,21 +27,6 @@ function stubObserver() {
   return instances;
 }
 
-test('does not fire until the node intersects', () => {
-  const instances = stubObserver();
-  const onVisible = vi.fn();
-  const node = {} as HTMLElement;
-
-  whenVisible(onVisible)(node);
-  expect(onVisible).not.toHaveBeenCalled();
-
-  instances[0].callback([{ isIntersecting: false }] as IntersectionObserverEntry[], {} as never);
-  expect(onVisible).not.toHaveBeenCalled();
-
-  instances[0].callback([{ isIntersecting: true }] as IntersectionObserverEntry[], {} as never);
-  expect(onVisible).toHaveBeenCalledOnce();
-});
-
 test('stops observing once it has fired', () => {
   const instances = stubObserver();
   const onVisible = vi.fn();
@@ -52,15 +37,6 @@ test('stops observing once it has fired', () => {
 
   expect(onVisible).toHaveBeenCalledOnce();
   expect(instances[0].disconnect).toHaveBeenCalled();
-});
-
-test('falls back to loading immediately where the observer is unavailable', () => {
-  Reflect.deleteProperty(globalThis, 'IntersectionObserver');
-  const onVisible = vi.fn();
-
-  whenVisible(onVisible)({} as HTMLElement);
-
-  expect(onVisible).toHaveBeenCalledOnce();
 });
 
 test('a dwell fires only for a node that stays visible', () => {

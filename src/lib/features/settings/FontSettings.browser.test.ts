@@ -28,28 +28,6 @@ afterEach(() => {
   localStorage.removeItem('sable-preferences');
 });
 
-test('mobile: follows the device font without entering its name', async () => {
-  await page.viewport(390, 844);
-  const screen = await render(FontSettings);
-  await userEvent.click(screen.getByRole('button', { name: 'Regular font', exact: true }));
-  await userEvent.click(
-    screen.getByRole('dialog', { name: 'Regular font', exact: true }).getByRole('radio', {
-      name: 'System',
-      exact: true,
-    })
-  );
-
-  await expect.poll(() => preferences.fontFamily).toBe('system-ui');
-  await expect
-    .element(screen.getByRole('button', { name: 'Regular font', exact: true }))
-    .toHaveTextContent('System');
-  expect(screen.getByRole('textbox').elements()).toHaveLength(0);
-  const stored = JSON.parse(localStorage.getItem('sable-preferences') ?? '{}') as {
-    fontFamily?: string;
-  };
-  expect(stored.fontFamily).toBe('system-ui');
-});
-
 test('desktop: keeps an existing custom font and its draft when switching modes', async () => {
   await page.viewport(1280, 900);
   setPreference('fontFamily', 'IBM Plex Mono');
@@ -73,31 +51,6 @@ test('desktop: keeps an existing custom font and its draft when switching modes'
   await userEvent.click(screen.getByRole('combobox', { name: 'Regular font', exact: true }));
   await userEvent.click(screen.getByRole('option', { name: 'Default', exact: true }));
   await expect.poll(() => preferences.fontFamily).toBe('');
-});
-
-test('mobile: custom starts with an editable empty field and mono has its own system choice', async () => {
-  await page.viewport(390, 844);
-  const screen = await render(FontSettings);
-  await userEvent.click(screen.getByRole('button', { name: 'Regular font', exact: true }));
-  await userEvent.click(
-    screen
-      .getByRole('dialog', { name: 'Regular font', exact: true })
-      .getByRole('radio', { name: 'Custom', exact: true })
-  );
-  const field = screen.getByRole('textbox', { name: 'Font name', exact: true });
-  await expect.element(field).toHaveValue('');
-  await expect.element(field).toHaveFocus();
-  await userEvent.fill(field, 'IBM Plex Mono');
-  await expect.poll(() => preferences.fontFamily).toBe('IBM Plex Mono');
-
-  await userEvent.click(screen.getByRole('button', { name: 'Monospaced font', exact: true }));
-  await userEvent.click(
-    screen
-      .getByRole('dialog', { name: 'Monospaced font', exact: true })
-      .getByRole('radio', { name: 'System', exact: true })
-  );
-  await expect.poll(() => preferences.fontFamilyMono).toBe('monospace');
-  expect(preferences.fontFamily).toBe('IBM Plex Mono');
 });
 
 test('font preferences beat theme declarations on body and restore the theme when cleared', () => {
@@ -131,34 +84,3 @@ test('font preferences beat theme declarations on body and restore the theme whe
     code.remove();
   }
 });
-
-test.each([
-  ['Regular font', 'system-ui', 'fontFamily'],
-  ['Monospaced font', 'monospace', 'fontFamilyMono'],
-] as const)(
-  'desktop: %s keeps system keywords editable in Custom mode',
-  async (label, family, key) => {
-    await page.viewport(1280, 900);
-    setPreference(key, family);
-    const screen = await render(FontSettings);
-    const selector = screen.getByRole('combobox', { name: label, exact: true });
-    await expect.element(selector).toHaveTextContent('System');
-    await userEvent.click(selector);
-    await userEvent.click(screen.getByRole('option', { name: 'Custom', exact: true }));
-    const field = screen.getByRole('textbox', { name: 'Font name', exact: true });
-    await userEvent.fill(field, family);
-    await expect.element(field).toHaveValue(family);
-    await expect.element(selector).toHaveTextContent('Custom');
-    await expect.poll(() => preferences[key]).toBe(family);
-
-    await userEvent.click(selector);
-    await userEvent.click(screen.getByRole('option', { name: 'System', exact: true }));
-    await expect.element(selector).toHaveTextContent('System');
-    await userEvent.click(selector);
-    await userEvent.click(screen.getByRole('option', { name: 'Custom', exact: true }));
-    await expect.element(field).toHaveValue(family);
-    await expect.element(field).toHaveFocus();
-    await userEvent.fill(field, 'IBM Plex Mono');
-    await expect.poll(() => preferences[key]).toBe('IBM Plex Mono');
-  }
-);

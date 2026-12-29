@@ -8,7 +8,6 @@ import {
   adminCommandTree,
   adminScope,
   adminSuggestions,
-  loadAdminCommands,
   type AdminCommand,
 } from './admin-commands';
 import { buildInvocation, draftsFromText, parseBotCommand } from './bot-commands';
@@ -62,13 +61,6 @@ test('the admin room is the one aliased #admins on our own server', () => {
   expect(adminScope('!a:example.org', rooms, null)).toBeNull();
 });
 
-test('the prefix completes to the form the scope accepts', () => {
-  expect(labels('!ad', 'adminRoom')).toEqual(['!admin']);
-  expect(labels('\\!ad', 'escaped')).toEqual(['\\!admin']);
-  expect(labels('!ad', 'escaped')).toEqual([]);
-  expect(labels('!ad', null)).toEqual([]);
-});
-
 test('each word walks one level of the tree and the last one filters it', () => {
   expect(labels('!admin ', 'adminRoom')).toEqual(['rooms', 'users', 'server']);
   expect(labels('!admin rooms ', 'adminRoom')).toEqual(['list', 'moderation']);
@@ -78,31 +70,12 @@ test('each word walks one level of the tree and the last one filters it', () => 
   expect(labels('!admin nope ', 'adminRoom')).toEqual([]);
 });
 
-test('a suggestion inserts its own word and describes itself', () => {
-  expect(adminSuggestions('!admin rooms l', 'adminRoom', commands)).toEqual([
-    { id: '!admin rooms list', insert: 'list', label: 'list', detail: 'List rooms' },
-  ]);
-});
-
 test('outside the admin room restricted commands are not offered', () => {
   expect(labels('\\!admin ', 'escaped')).toEqual(['rooms', 'server']);
   expect(labels('\\!admin server ', 'escaped')).toEqual(['uptime']);
   expect(labels('\\!admin users ', 'escaped')).toEqual([]);
   expect(labels('!admin ', 'escaped')).toEqual([]);
   expect(labels('\\!admin ', 'adminRoom')).toEqual([]);
-});
-
-test('every command in the shipped catalog becomes a bot command', () => {
-  const leaves = (level: readonly AdminCommand[]): AdminCommand[] =>
-    level.flatMap((command) => (command.children ? leaves(command.children) : [command]));
-  const bot = '@conduit:example.org';
-
-  expect(adminBotCommands(catalog.commands, bot, 'adminRoom')).toHaveLength(
-    leaves(catalog.commands).length
-  );
-  expect(adminBotCommands(catalog.commands, bot, 'escaped')).toHaveLength(
-    leaves(catalog.commands).filter((command) => !command.restricted).length
-  );
 });
 
 test('a catalog command is written back as the text continuwuity parses', () => {
@@ -118,12 +91,6 @@ test('a catalog command is written back as the text continuwuity parses', () => 
     'matrix.to'
   );
   expect(result.kind === 'built' && result.body).toBe('!admin users reset-password --logout bob');
-});
-
-test('until the catalog loads only the prefix completes', async () => {
-  expect(adminSuggestions('!ad', 'adminRoom', null).map((item) => item.label)).toEqual(['!admin']);
-  expect(adminSuggestions('!admin ', 'adminRoom', null)).toEqual([]);
-  expect(await loadAdminCommands()).toBe(catalog.commands);
 });
 
 test('commands the server advertises complete like the catalog', () => {

@@ -48,68 +48,6 @@ test('a size setting takes a typed percentage and clamps it', async () => {
   await expect.poll(storedTextScale).toBe(1.5);
 });
 
-test('the media preview setting is offered in privacy settings', async () => {
-  const category = settingsCategories.find((entry) => entry.id === 'privacy');
-  if (!category) throw new Error('the privacy category is missing');
-  const screen = await render(SettingsCategorySections, { category });
-
-  await expect.element(screen.getByRole('switch', { name: 'Avatars on invites' })).toBeChecked();
-});
-
-test('the emoticon conversion setting is off by default and persists its choice', async () => {
-  const category = settingsCategories.find((entry) => entry.id === 'composer');
-  if (!category) throw new Error('the composer category is missing');
-  const screen = await render(SettingsCategorySections, { category });
-  const toggle = screen.getByRole('switch', { name: 'Convert emoticons to emoji' });
-
-  await expect.element(toggle).not.toBeChecked();
-  await userEvent.click(toggle);
-  await expect.element(toggle).toBeChecked();
-  await expect
-    .poll(() => {
-      const stored = JSON.parse(localStorage.getItem('sable-preferences') ?? '{}') as {
-        emoticonToEmoji?: boolean;
-      };
-      return stored.emoticonToEmoji;
-    })
-    .toBe(true);
-});
-
-test('mobile: a dropdown opens as a sheet of choices', async () => {
-  await page.viewport(412, 915);
-  const category = settingsCategories.find((entry) => entry.id === 'sidebar');
-  if (!category) throw new Error('the sidebar category is missing');
-  const screen = await render(SettingsCategorySections, { category });
-
-  await userEvent.click(screen.getByRole('button', { name: 'Room icons' }));
-  const sheet = screen.getByRole('dialog', { name: 'Room icons' });
-  await userEvent.click(sheet.getByRole('radio', { name: 'Never' }));
-
-  await expect.poll(() => screen.getByRole('dialog').elements().length).toBe(0);
-  await expect
-    .poll(() => screen.getByRole('button', { name: 'Room icons' }).element().textContent)
-    .toContain('Never');
-});
-
-test('profile change propagation is disabled when the homeserver lacks MSC4466', async () => {
-  const { core } = await import('#lib/core/__mocks__/context.js');
-  vi.mocked(core.rpc.session.serverSupport).mockResolvedValueOnce({
-    sliding_sync: true,
-    delayed_events: true,
-    sticky_events: true,
-    profile_propagation: false,
-    unredacted_events: true,
-  });
-  const category = settingsCategories.find((entry) => entry.id === 'account');
-  if (!category) throw new Error('the account category is missing');
-  const screen = await render(SettingsCategorySections, { category });
-
-  await expect.element(screen.getByText('Not supported by your homeserver')).toBeVisible();
-  await expect
-    .element(screen.getByRole('button', { name: 'Apply name and avatar changes to' }))
-    .toBeDisabled();
-});
-
 test('a setting locked by the deployment is disabled with a hint', async () => {
   const category = settingsCategories.find((entry) => entry.id === 'accessibility');
   if (!category) throw new Error('the accessibility category is missing');

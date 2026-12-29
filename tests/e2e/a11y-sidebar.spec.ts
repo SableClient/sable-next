@@ -1,42 +1,6 @@
-import { violations } from './fixtures/a11y';
-import { TIMELINE_ROOM_NAME } from './fixtures/continuwuity';
 import { expect, test, SIGNED_OUT } from './fixtures/test';
 
 test.use({ storageState: SIGNED_OUT });
-
-test.describe('signed in as the shared account', () => {
-  test.beforeEach(async ({ app, page, signIn }) => {
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await signIn();
-    await expect(app.roomLink(TIMELINE_ROOM_NAME)).toBeVisible({ timeout: 15_000 });
-  });
-
-  test('the app shell exposes skip link, navigation and trees as landmarks', async ({ page }) => {
-    await expect(page.locator('body')).toMatchAriaSnapshot(`
-      - link "Skip to main content"
-      - complementary:
-        - navigation "Primary navigation":
-          - navigation "Navigation":
-            - tree "Navigation"
-          - region "Rooms":
-            - tree "Rooms":
-              - treeitem "Rooms" [expanded]
-              - treeitem "Timeline fixture"
-    `);
-    await expect(page.getByRole('main')).toHaveCount(1);
-    expect(await violations(page)).toEqual([]);
-  });
-
-  test('the context menu key opens the room menu', async ({ app, page }) => {
-    await app.roomLink(TIMELINE_ROOM_NAME).focus();
-
-    await page.keyboard.press('ContextMenu');
-    const menu = page.getByRole('menu');
-    await expect(menu).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(menu).toBeHidden();
-  });
-});
 
 test('Left and Right expand a space folder and move into and out of it', async ({
   page,

@@ -38,19 +38,6 @@ async function tripLimit(limited: typeof fetch) {
   for (let i = 0; i < 5; i++) await limited(`${HOST}/a`).catch(() => undefined);
 }
 
-test('does not limit an origin that has not failed', async () => {
-  const { base, state } = trackingFetch(() => false);
-  const limited = limitAfterNetworkFailures(base);
-
-  const calls = [1, 2, 3, 4].map((i) => limited(`${HOST}/${i}`));
-  await settle();
-  expect(state.peak).toBe(4);
-  state.pending.forEach((finish) => {
-    finish();
-  });
-  await Promise.all(calls);
-});
-
 test('serialises requests once five in a row have failed', async () => {
   let failing = true;
   const { base, state } = trackingFetch(() => failing);

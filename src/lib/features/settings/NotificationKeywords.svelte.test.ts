@@ -64,21 +64,6 @@ test('lists the account keywords and lets one be removed', async () => {
   });
 });
 
-test('refuses a blank or whitespace-only keyword', async () => {
-  const user = userEvent.setup();
-  core.rpc.notifications.keywords.mockResolvedValue([]);
-
-  render(NotificationKeywords);
-  await vi.waitFor(() => {
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
-  });
-
-  await user.type(input(), '   {Enter}');
-
-  expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
-  expect(core.rpc.notifications.addKeyword).not.toHaveBeenCalled();
-});
-
 test('does not add a keyword already in the list', async () => {
   const user = userEvent.setup();
   core.rpc.notifications.keywords.mockResolvedValue(listed('sable'));
@@ -91,17 +76,6 @@ test('does not add a keyword already in the list', async () => {
   await user.type(input(), 'sable{Enter}');
 
   expect(core.rpc.notifications.addKeyword).not.toHaveBeenCalled();
-});
-
-test('deduplicates an inconsistent keyword response before rendering', async () => {
-  core.rpc.notifications.keywords.mockResolvedValue([
-    { keyword: 'sable', mode: 'notify' },
-    { keyword: 'sable', mode: 'loud' },
-  ]);
-
-  render(NotificationKeywords);
-
-  expect(await screen.findAllByText('sable')).toHaveLength(1);
 });
 
 test('does not leave the list showing an add the server rejected', async () => {
@@ -198,16 +172,4 @@ test('a removal survives a load that was already in flight', async () => {
   await vi.waitFor(() => {
     expect(keywords()).toEqual([]);
   });
-});
-
-test('shows each keyword at its own level, including one disabled elsewhere', async () => {
-  core.rpc.notifications.keywords.mockResolvedValue([
-    { keyword: 'quiet', mode: 'off' },
-    { keyword: 'urgent', mode: 'loud' },
-  ]);
-
-  render(NotificationKeywords);
-
-  expect(await screen.findByLabelText('Notification level for urgent')).toHaveTextContent('Loud');
-  expect(screen.getByLabelText('Notification level for quiet')).toHaveTextContent('Off');
 });

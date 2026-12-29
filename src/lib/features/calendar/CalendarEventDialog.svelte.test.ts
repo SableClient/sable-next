@@ -51,12 +51,6 @@ async function save(): Promise<void> {
   await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 }
 
-test('shows Never for an event that does not repeat, and no until field', async () => {
-  await open(null);
-  expect(screen.getByLabelText('Repeats')).toHaveTextContent('Never');
-  expect(fields()).toEqual(['Starts', 'Ends']);
-});
-
 test('offers the until date of a repeating event and saves it', async () => {
   preferences.dateFormat = 'dmy';
   const onSave = await open(

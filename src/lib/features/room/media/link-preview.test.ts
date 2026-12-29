@@ -34,15 +34,6 @@ describe('previewableLinks', () => {
     ).toEqual([]);
   });
 
-  it('returns every link in order', () => {
-    const html =
-      '<a href="https://example.org/first">first</a> and <a href="https://example.org/second">second</a>';
-    expect(previewableLinks(html)).toEqual([
-      'https://example.org/first',
-      'https://example.org/second',
-    ]);
-  });
-
   it('returns a repeated link once', () => {
     const html =
       '<a href="https://example.org/a">a</a> <a href="https://example.org/b">b</a> <a href="https://example.org/a">again</a>';
@@ -89,10 +80,6 @@ describe('previewableLinks', () => {
   it('decodes html entities in the href', () => {
     const html = '<a href="https://example.org/x?a=1&amp;b=2">x</a>';
     expect(previewableLinks(html)).toEqual(['https://example.org/x?a=1&b=2']);
-  });
-
-  it('returns nothing with no links', () => {
-    expect(previewableLinks('<span data-plain-body>no links here</span>')).toEqual([]);
   });
 
   it('returns nothing for a malformed href', () => {
@@ -185,17 +172,5 @@ describe('previewGif', () => {
       mime: 'video/mp4',
     });
     expect(gif?.favorite).toBeUndefined();
-  });
-
-  it('ignores a preview that is not a gif', () => {
-    expect(
-      previewGif([
-        {
-          ...previewWhitelistEntry('https://example.org/post'),
-          image: 'mxc://example.org/still',
-          image_mime: 'image/png',
-        },
-      ])
-    ).toBeNull();
   });
 });

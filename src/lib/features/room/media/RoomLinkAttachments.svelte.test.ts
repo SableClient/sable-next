@@ -2,7 +2,7 @@
 
 import { fireEvent, screen } from '@testing-library/svelte';
 import { renderWithTooltips } from '#lib/test-support/render-with-tooltips.js';
-import { userEvent } from '@testing-library/user-event';
+
 import { afterEach, expect, test, vi } from 'vitest';
 
 vi.mock('#lib/core/context.js');
@@ -11,6 +11,7 @@ import { core } from '#lib/core/__mocks__/context.js';
 
 import RoomLinkAttachments from './RoomLinkAttachments.svelte';
 import { links } from './attachment-fixtures';
+import { userEvent } from '@testing-library/user-event';
 
 const roomAttachments = vi.fn();
 Object.assign(core.rpc.rooms, { attachments: roomAttachments });
@@ -18,8 +19,6 @@ Object.assign(core.rpc.rooms, { attachments: roomAttachments });
 afterEach(() => {
   roomAttachments.mockReset();
 });
-
-const user = userEvent.setup();
 
 function setup(props: { onJump?: () => void; onMatrixLink?: () => void } = {}) {
   return renderWithTooltips(RoomLinkAttachments, {
@@ -31,6 +30,8 @@ function setup(props: { onJump?: () => void; onMatrixLink?: () => void } = {}) {
     },
   });
 }
+
+const user = userEvent.setup();
 
 function request(from: string | null) {
   return { room_id: '!room:example.org', kind: 'link', limit: 30, from };

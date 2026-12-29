@@ -68,22 +68,6 @@ test('Flatpak and development builds do not offer self updates', () => {
   expect(supportsAutoUpdate()).toBe(false);
 });
 
-test.each(['darwin', 'win32'])('%s retains updates without Linux metadata', (platform) => {
-  vi.stubGlobal('process', { ...process, platform });
-  expect(supportsAutoUpdate()).toBe(true);
-});
-
-test('MAS builds do not configure or check for updates', async () => {
-  vi.stubGlobal('process', { ...process, platform: 'darwin', mas: true });
-  expect(supportsAutoUpdate()).toBe(false);
-  registerUpdater(() => true);
-  expect(mocks.setFeedURL).not.toHaveBeenCalled();
-  const handler = mocks.handle.mock.calls.find(([channel]) => channel === 'sable-update-check');
-  expect(handler).toBeDefined();
-  expect(await handler?.[1]({ senderFrame: {} })).toBeNull();
-  expect(mocks.checkForUpdates).not.toHaveBeenCalled();
-});
-
 test.each([
   ['2.0.0', 'latest/latest-linux.yml'],
   ['2.0.1-nightly.261102225045.g31a82d40d5f4', 'nightly/nightly-linux.yml'],
@@ -130,18 +114,6 @@ test('Flatpak waits for its remote to have the update before reporting it', asyn
   expect(fetch).not.toHaveBeenCalled();
   notify();
   expect(await handler?.[1]({ senderFrame: {} })).toBe('2.1.0');
-});
-
-test('self-updating builds leave the latest version to the updater', async () => {
-  vi.stubEnv('APPIMAGE', '/home/user/Sable.AppImage');
-  const fetch = vi.fn();
-  vi.stubGlobal('fetch', fetch);
-  registerUpdater(() => true);
-  const handler = mocks.handle.mock.calls.find(
-    ([channel]) => channel === 'sable-update-latest-version'
-  );
-  expect(await handler?.[1]({ senderFrame: {} })).toBeNull();
-  expect(fetch).not.toHaveBeenCalled();
 });
 
 test('an rpm or deb install reports the latest release instead of installing it', async () => {

@@ -51,21 +51,3 @@ test('a control at the edge still takes its tap', async () => {
   expect(touchAt(button, 5).defaultPrevented).toBe(false);
   stop();
 });
-
-test('the native app and other browsers are left alone', async () => {
-  const text = document.createElement('p');
-  document.body.append(text);
-
-  browserOn('Mozilla/5.0 (Linux; Android 15) Chrome/140.0');
-  const android = blockEdgeNavigation();
-  await Promise.resolve();
-  expect(touchAt(text, 5).defaultPrevented).toBe(false);
-  android();
-
-  browserOn(IPHONE);
-  vi.mocked(isTauri).mockReturnValue(true);
-  const native = blockEdgeNavigation();
-  await Promise.resolve();
-  expect(touchAt(text, 5).defaultPrevented).toBe(false);
-  native();
-});

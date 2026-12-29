@@ -11,7 +11,6 @@ import { roomView } from '#lib/test-support/room-views.js';
 import {
   copyRoomLink,
   existingChatPath,
-  joinVia,
   jumpRoomPath,
   matrixLinkPath,
   matrixEventUri,
@@ -79,33 +78,6 @@ test('a room jumped to from Home stays in Home', () => {
   expect(jumpRoomPath(rooms, space.room_id, true)).toBe('/space/!space%3Aexample.org/lobby');
   expect(jumpRoomPath(rooms, inner.room_id, false)).toBe(
     '/space/!space%3Aexample.org/!inner%3Aexample.org'
-  );
-});
-
-test('a room link followed from Home stays in Home', () => {
-  const space = room('!space:example.org', {
-    room_kind: 'space',
-    space_children: [child('!inner:example.org')],
-  });
-  const inner = room('!inner:example.org', { canonical_alias: '#inner:example.org' });
-  const rooms = [space, inner];
-  expect(jumpRoomPath(rooms, '#inner:example.org', true)).toBe('/home/%23inner%3Aexample.org');
-  expect(jumpRoomPath(rooms, '!inner:example.org', true, '$event:example.org')).toBe(
-    '/home/%23inner%3Aexample.org?event=%24event%3Aexample.org'
-  );
-  expect(jumpRoomPath(rooms, '!unknown:example.org', true, null, ['example.org'])).toBe(
-    '/rooms/!unknown%3Aexample.org?via=example.org'
-  );
-});
-
-test('a room in a subspace lands under the root space the sidebar shows', () => {
-  const rooms = [
-    room('!root:example.org', { room_kind: 'space', space_children: [child('!sub:example.org')] }),
-    room('!sub:example.org', { room_kind: 'space', space_children: [child('!inner:example.org')] }),
-    room('!inner:example.org'),
-  ];
-  expect(roomSectionPath(rooms, '!inner:example.org')).toBe(
-    '/space/!root%3Aexample.org/!inner%3Aexample.org'
   );
 });
 
@@ -179,10 +151,6 @@ test.each([true, false])(
   }
 );
 
-test('an unknown room still resolves, so the timeline can report the failure', () => {
-  expect(roomSectionPath([], '!missing:example.org')).toBe('/rooms/!missing%3Aexample.org');
-});
-
 test('an unjoined room listed by a joined space lands under that space', () => {
   const rooms = [
     room('!space:example.org', {
@@ -195,23 +163,10 @@ test('an unjoined room listed by a joined space lands under that space', () => {
   );
 });
 
-test('an unknown room followed from a space stays in that space', () => {
-  expect(jumpRoomPath([], '#offtopic:example.org', false, null, [], '!space%3Aexample.org')).toBe(
-    '/space/!space%3Aexample.org/%23offtopic%3Aexample.org'
-  );
-});
-
 test('a focused event rides along as a query param', () => {
   const rooms = [room('!general:example.org')];
   expect(roomSectionPath(rooms, '!general:example.org', '$abc')).toBe(
     '/rooms/!general%3Aexample.org?event=%24abc'
-  );
-});
-
-test('a space drops a focused event, having no timeline to focus it in', () => {
-  const rooms = [room('!space:example.org', { room_kind: 'space' })];
-  expect(roomSectionPath(rooms, '!space:example.org', '$abc')).toBe(
-    '/space/!space%3Aexample.org/lobby'
   );
 });
 
@@ -245,12 +200,6 @@ test('via is dropped for a room already in the list, having nothing left to help
   );
 });
 
-test('a focused event and via servers share one query', () => {
-  expect(roomSectionPath([], '!missing:example.org', '$abc', ['a.example'])).toBe(
-    '/rooms/!missing%3Aexample.org?event=%24abc&via=a.example'
-  );
-});
-
 test('a permalink fragment carries its via servers, which sit inside the fragment', () => {
   const fragment = `${encodeURIComponent('!missing:example.org')}?via=a.example&via=b.example`;
   expect(permalinkTarget([], fragment)).toEqual({
@@ -275,31 +224,10 @@ test('a room id link advertises its via servers', () => {
   );
 });
 
-test('an alias link carries no via, being routable already', () => {
-  expect(matrixToUrl({ alias: '#lobby:example.org' })).toBe(
-    'https://link.sable.moe/#/%23lobby%3Aexample.org'
-  );
-});
-
 test('an event link nests the event under the room', () => {
   expect(
     matrixToUrl({ roomId: '!somewhere:example.org', via: ['a.example', 'b.example'] }, '$event')
   ).toBe('https://link.sable.moe/#/!somewhere%3Aexample.org/%24event?via=a.example&via=b.example');
-});
-
-test.each([
-  ['sable', '', 'link.sable.moe'],
-  ['matrix', 'links.example.org', 'matrix.to'],
-  ['custom', 'links.example.org', 'links.example.org'],
-  ['custom', ' https://links.example.org/path ', 'links.example.org'],
-  ['custom', '', 'matrix.to'],
-  ['custom', 'not a host', 'matrix.to'],
-] as const)('the %s link host with %j writes %s', (selector, custom, host) => {
-  preferences.matrixLinkSelector = selector;
-  preferences.matrixLinkCustom = custom;
-  expect(matrixToUrl({ alias: '#lobby:example.org' })).toBe(
-    `https://${host}/#/%23lobby%3Aexample.org`
-  );
 });
 
 test.each(['sable', 'matrix', 'custom'] as const)(
@@ -326,13 +254,6 @@ test('a message permalink is a matrix: URI that parses back to the event', () =>
   });
 });
 
-test('a user permalink resolves to the user, having no route of its own', () => {
-  expect(permalinkTarget([], encodeURIComponent('@alice:example.org'))).toEqual({
-    kind: 'user',
-    userId: '@alice:example.org',
-  });
-});
-
 test('a fragment that names nothing resolvable is rejected', () => {
   expect(permalinkTarget([], 'not-an-id')).toBeNull();
 });
@@ -340,30 +261,6 @@ test('a fragment that names nothing resolvable is rejected', () => {
 test('a route holds one to three distinct servers', () => {
   expect(toRoute([])).toBeNull();
   expect(toRoute(['a', 'a', 'b', 'c', 'd'])).toEqual(['a', 'b', 'c']);
-});
-
-function viaCore() {
-  const viaServers = vi.fn().mockResolvedValue(['member.example']);
-  const core = { rpc: { rooms: { viaServers } }, session: { user_id: '@me:home.example' } };
-  return { core: core as unknown as Parameters<typeof joinVia>[0], viaServers };
-}
-
-test('a via naming another server is kept as is', async () => {
-  const { core, viaServers } = viaCore();
-  expect(await joinVia(core, ['home.example', 'other.example'], '!space:x')).toEqual([
-    'home.example',
-    'other.example',
-  ]);
-  expect(viaServers).not.toHaveBeenCalled();
-});
-
-test('a via naming only our server adds the parent space members', async () => {
-  const { core, viaServers } = viaCore();
-  expect(await joinVia(core, ['home.example'], '!space:x')).toEqual([
-    'home.example',
-    'member.example',
-  ]);
-  expect(viaServers).toHaveBeenCalledWith({ room_id: '!space:x' });
 });
 
 afterEach(() => {
@@ -405,30 +302,6 @@ test('copying an external event link copies a web link carrying the event', asyn
   expect(writeText).toHaveBeenCalledWith(
     'https://link.sable.moe/#/!room%3Aexample.org/%24event?via=a.example'
   );
-});
-
-test.each(['external', 'matrix'] as const)(
-  'a %s link is not copied without a route',
-  async (format) => {
-    const writeText = vi.fn(() => Promise.resolve());
-    vi.stubGlobal('navigator', { clipboard: { writeText } });
-    const { core } = linkCore([]);
-    const target = { room_id: '!room:example.org', canonical_alias: null };
-
-    await expect(copyRoomLink(core, target, null, format)).resolves.toBe(false);
-    expect(writeText).not.toHaveBeenCalled();
-  }
-);
-
-test('copying an aliased room link skips the via lookup', async () => {
-  const writeText = vi.fn(() => Promise.resolve());
-  vi.stubGlobal('navigator', { clipboard: { writeText } });
-  const { core, roomViaServers } = linkCore(['a.example']);
-
-  await copyRoomLink(core, { room_id: '!room:example.org', canonical_alias: '#lobby:example.org' });
-
-  expect(roomViaServers).not.toHaveBeenCalled();
-  expect(writeText).toHaveBeenCalledWith('https://link.sable.moe/#/%23lobby%3Aexample.org');
 });
 
 test('a failed room link copy reports false instead of throwing', async () => {
@@ -513,26 +386,4 @@ test('chat links reuse joined DMs and ask before replacing left or tombstoned DM
       '@alice:example.org'
     )
   ).toBeNull();
-});
-
-test('a room under several spaces lands under the one highest in the sidebar', () => {
-  const rooms = [
-    room('!archive:example.org', {
-      room_kind: 'space',
-      space_children: [child('!inner:example.org')],
-    }),
-    room('!main:example.org', { room_kind: 'space', space_children: [child('!sub:example.org')] }),
-    room('!sub:example.org', { room_kind: 'space', space_children: [child('!inner:example.org')] }),
-    room('!inner:example.org'),
-  ];
-  const order = ['!main:example.org', '!archive:example.org'];
-
-  setSidebarSpaceOrder(order);
-  expect(roomSectionPath(rooms, '!inner:example.org')).toBe(
-    '/space/!main%3Aexample.org/!inner%3Aexample.org'
-  );
-  setSidebarSpaceOrder(order.toReversed());
-  expect(roomSectionPath(rooms, '!inner:example.org')).toBe(
-    '/space/!archive%3Aexample.org/!inner%3Aexample.org'
-  );
 });

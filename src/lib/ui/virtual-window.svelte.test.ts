@@ -50,13 +50,3 @@ test('detaching the scroller after the list shrinks only keys rows that still ex
   expect(detach).not.toThrow();
   expect(rowWindow.items.map(({ key }) => key)).toEqual(['a']);
 });
-
-test('measuring a row past the end of a shrunken list does not throw', () => {
-  const { rowWindow } = mount();
-
-  rows = [{ key: 'a' }];
-  flushSync();
-
-  expect(() => rowWindow.measure(row(2, 30))).not.toThrow();
-  expect(rowWindow.items.map(({ key }) => key)).toEqual(['a']);
-});

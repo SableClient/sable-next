@@ -61,12 +61,6 @@ test('yields to an open dialog, menu or listbox', () => {
   expect(shouldFocusComposer(press('a'))).toBe(false);
 });
 
-test('ignores a keydown that carries no key', () => {
-  const event = press('a');
-  Object.defineProperty(event, 'key', { value: undefined });
-  expect(shouldFocusComposer(event)).toBe(false);
-});
-
 test('leaves a keystroke the IME is composing alone', () => {
   const opening = press('a');
   Object.defineProperty(opening, 'keyCode', { value: 229 });

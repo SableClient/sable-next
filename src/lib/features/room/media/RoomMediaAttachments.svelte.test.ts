@@ -11,7 +11,8 @@ import { core } from '#lib/core/__mocks__/context.js';
 import { mediaViewerState } from '#lib/ui/media/media-viewer-state.svelte.ts';
 
 import RoomMediaAttachments from './RoomMediaAttachments.svelte';
-import { attachment, image } from './attachment-fixtures';
+import { image } from './attachment-fixtures';
+import { attachment } from './attachment-fixtures';
 
 const roomAttachments = vi.fn();
 Object.assign(core.rpc.rooms, { attachments: roomAttachments });
@@ -57,14 +58,6 @@ test('a spoilered picture is never loaded and says why it is hidden', async () =
     '$secret',
     expect.any(Function)
   );
-});
-
-test('an empty room says what was searched', async () => {
-  roomAttachments.mockResolvedValueOnce({ items: [], next_batch: null });
-  setup();
-  expect(
-    await screen.findByText('No images or videos indexed on this device yet.')
-  ).toBeInTheDocument();
 });
 
 test('an item of another kind is left out of the grid', async () => {

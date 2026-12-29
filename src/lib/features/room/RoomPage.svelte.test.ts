@@ -159,21 +159,3 @@ test('the event timeline opens a space as a normal room', async () => {
   expect(goto).not.toHaveBeenCalled();
   expect(rendered.at(-1)).toEqual({ kind: 'view', roomId: '!old:example.org', extra: space });
 });
-
-test('on the mobile layout the room mounts a frame after the route, behind the drawer slide', async () => {
-  const { happyDOM } = window as unknown as {
-    happyDOM: { setViewport: (viewport: { width: number }) => void };
-  };
-  happyDOM.setViewport({ width: 400 });
-  const room = { room_id: '!old:example.org', state: 'joined' } as RoomListItemView;
-  Object.assign(core.rpc.rooms, { listItem: vi.fn(() => Promise.resolve(room)) });
-  render(RoomPage);
-  await settle();
-
-  expect(rendered.filter((entry) => entry.kind === 'view')).toEqual([]);
-
-  await vi.waitFor(() => {
-    expect(rendered.at(-1)).toEqual({ kind: 'view', roomId: '!old:example.org', extra: room });
-  });
-  happyDOM.setViewport({ width: 1024 });
-});

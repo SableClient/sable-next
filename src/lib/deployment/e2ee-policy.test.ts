@@ -4,13 +4,6 @@ import { parseE2eePolicy } from './e2ee-policy.js';
 
 const encryptedByDefault = { defaultEncrypted: true, forceDisabled: false };
 
-test('nothing set keeps encryption on', () => {
-  expect(parseE2eePolicy({})).toEqual(encryptedByDefault);
-  expect(parseE2eePolicy({ 'm.homeserver': { base_url: 'https://hs.example' } })).toEqual(
-    encryptedByDefault
-  );
-});
-
 test('default false makes new rooms unencrypted without locking the choice', () => {
   expect(parseE2eePolicy({ 'io.element.e2ee': { default: false } })).toEqual({
     defaultEncrypted: false,

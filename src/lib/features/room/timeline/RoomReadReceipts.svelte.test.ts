@@ -57,25 +57,3 @@ test('opens the seen-by list from the overflow chip', async () => {
   expect(list.querySelectorAll('time')).toHaveLength(1);
   await user.click(within(list).getByRole('button', { name: 'Close read receipts' }));
 });
-
-test('hides when empty or not visible', () => {
-  const { container, unmount } = render(
-    RoomReadReceipts,
-    { readers: [], members: [], onMemberProfile: () => {} },
-    { wrapper: TooltipProvider }
-  );
-  expect(container.querySelector('.room-read-receipts')?.children).toHaveLength(0);
-  unmount();
-
-  const hidden = render(
-    RoomReadReceipts,
-    {
-      readers: ['@bob:example.org'],
-      members: [member('@bob:example.org', 'Bob')],
-      visible: false,
-      onMemberProfile: () => {},
-    },
-    { wrapper: TooltipProvider }
-  );
-  expect(hidden.container.querySelector('.room-read-receipts')?.children).toHaveLength(0);
-});

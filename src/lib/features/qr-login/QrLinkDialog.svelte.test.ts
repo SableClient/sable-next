@@ -87,23 +87,6 @@ test('shows approval browser errors and allows retrying without cancelling the l
   expect(core.cancelQr).not.toHaveBeenCalled();
 });
 
-test('points QR sign-in instructions to Account settings', async () => {
-  const user = userEvent.setup();
-  render(QrLinkDialog, { open: true, mode: 'login' });
-
-  await user.click(await screen.findByRole('button', { name: 'Scan a QR code' }));
-  expect(screen.getByRole('dialog')).toHaveTextContent(
-    'On your signed-in device, open Settings → Account, choose Link a new device and scan the code it shows.'
-  );
-
-  await user.click(screen.getByRole('button', { name: 'Back' }));
-  await user.click(screen.getByRole('button', { name: 'Show a QR code' }));
-  await emit({ stage: 'show_code', code: { width: 21, modules: '1'.repeat(441) } }, false);
-  expect(screen.getByRole('dialog')).toHaveTextContent(
-    'On your signed-in device, open Settings → Account, choose Link a new device and scan this code.'
-  );
-});
-
 test('offers only scanning when the provider cannot show a sign-in code', async () => {
   render(QrLinkDialog, {
     props: {

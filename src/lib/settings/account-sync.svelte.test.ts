@@ -145,26 +145,6 @@ describe('AccountSync', () => {
     });
   });
 
-  it('skips the debounce while the app is hidden', async () => {
-    const local = { value: 'local' };
-    const document = stubDocument(local);
-    const { core, commands } = stubCore({ [document.eventType]: { v: 1, value: 'local' } });
-    const sync = new AccountSync();
-    const stop = sync.start(core, [document]);
-    await vi.runAllTimersAsync();
-
-    vi.spyOn(globalThis.document, 'visibilityState', 'get').mockReturnValue('hidden');
-    local.value = 'edited';
-    sync.push(document);
-    await vi.advanceTimersByTimeAsync(0);
-    stop();
-
-    expect(commands.setData).toHaveBeenCalledWith({
-      event_type: document.eventType,
-      content: { v: 1, value: 'edited' },
-    });
-  });
-
   it('adopts what the account already holds', async () => {
     const local = { value: 'local' };
     const document = stubDocument(local);

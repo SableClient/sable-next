@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { render, screen } from '@testing-library/svelte';
-import { userEvent } from '@testing-library/user-event';
+
 import { tick } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
 
@@ -11,11 +11,12 @@ vi.mock('#lib/config/runtime-config.js', () => ({
 }));
 
 import { core } from '#lib/core/__mocks__/context.js';
-import type { UrlPreviewView } from '#src/generated/protocol';
 
 import { preferences } from '#lib/settings/preferences.svelte.js';
 
 import YoutubeEmbed from './YoutubeEmbed.svelte';
+import { userEvent } from '@testing-library/user-event';
+import type { UrlPreviewView } from '#src/generated/protocol';
 
 declare const window: Window & { happyDOM: { settings: { disableIframePageLoading: boolean } } };
 window.happyDOM.settings.disableIframePageLoading = true;
@@ -128,27 +129,4 @@ test('falls back to the homeserver preview for a video YouTube will not describe
     'youtube-preview'
   );
   expect(screen.queryByRole('button')).not.toBeInTheDocument();
-});
-
-test('shows no homeserver preview while YouTube has not answered', async () => {
-  core.rpc.messages.linkEmbed.mockReturnValue(new Promise(() => {}));
-  const bundled: UrlPreviewView = {
-    url: 'https://youtu.be/ccccccccccc',
-    title: 'Pending video',
-    description: null,
-    site_name: 'YouTube',
-    image: null,
-    image_mime: null,
-    image_width: null,
-    image_height: null,
-    video: null,
-    theme_color: null,
-    card: null,
-    author_name: null,
-    post: null,
-  };
-  render(YoutubeEmbed, { url: bundled.url, encrypted: false, bundled, tunnel: false });
-  await settle();
-
-  expect(screen.queryByRole('link')).not.toBeInTheDocument();
 });

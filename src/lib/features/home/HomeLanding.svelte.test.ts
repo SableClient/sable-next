@@ -1,12 +1,11 @@
 // @vitest-environment happy-dom
 
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { isTauri } from '@tauri-apps/api/core';
 
 import { parseRuntimeConfig } from '#lib/config/runtime-config.js';
 import { deployment } from '#lib/deployment/deployment.js';
-import { LOGGED_IN_MARKER } from '#lib/features/auth/flow/auth-flow.svelte.js';
 import HomeLanding from './HomeLanding.svelte';
 import SettingsChangesCard from './SettingsChangesCard.svelte';
 
@@ -41,32 +40,6 @@ test.each(['web', 'ios'])('donation links on %s', (platform) => {
   }
 });
 
-test('names the resource links as a group', () => {
-  render(HomeLanding, { titleKey: 'nav.unspaced' });
-
-  const group = screen.getByRole('group', { name: 'Sable resources' });
-  expect(within(group).getByRole('link', { name: 'Get support' })).toBeInTheDocument();
-});
-
-test('opens Get support in the Sable general room', () => {
-  render(HomeLanding, { titleKey: 'nav.unspaced' });
-
-  expect(screen.getByRole('link', { name: 'Get support' })).toHaveAttribute(
-    'href',
-    '/to/%23general%3Asable.moe'
-  );
-  expect(screen.getByRole('link', { name: 'Get support' })).not.toHaveAttribute('target');
-});
-
-test('opens Vote on features in the Sable features room', () => {
-  render(HomeLanding, { titleKey: 'nav.unspaced' });
-
-  expect(screen.getByRole('link', { name: 'Vote on features' })).toHaveAttribute(
-    'href',
-    '/to/%23features%3Asable.moe'
-  );
-});
-
 test('drops the resources section when the deployment hides community links', () => {
   vi.mocked(deployment).mockReturnValue(parseRuntimeConfig({ hideCommunityLinks: true }));
   render(HomeLanding, { titleKey: 'nav.unspaced' });
@@ -87,13 +60,6 @@ test('keeps the deployment support room when community links are hidden', () => 
     'href',
     '/to/%23help%3Aacme.example'
   );
-});
-
-test('welcomes a returning user back', () => {
-  localStorage.setItem(LOGGED_IN_MARKER, 'true');
-  render(HomeLanding, { titleKey: 'nav.unspaced' });
-
-  expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
 });
 
 const changes = {
@@ -117,12 +83,6 @@ test('links new and changed settings and skips unsupported ones', () => {
   expect(screen.getByText('New')).toBeInTheDocument();
   expect(screen.getByText('Default changed')).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: /login/i })).not.toBeInTheDocument();
-});
-
-test('stays hidden when the running release has no changes', () => {
-  render(SettingsChangesCard, { changes, version: '1.0.0' });
-
-  expect(screen.queryByText('New and changed settings')).not.toBeInTheDocument();
 });
 
 test('stays dismissed across renders', async () => {

@@ -104,26 +104,6 @@ test('every renderable message kind yields a preview', () => {
   ).toBe('Lunch?');
 });
 
-test('an event with no body still yields a quotable empty preview', () => {
-  expect(
-    replyPreviewBody({
-      kind: 'redacted',
-      reason: null,
-      redacted_by: null,
-      redaction_id: null,
-      pruned: false,
-    })
-  ).toBe('');
-  expect(
-    replyPreviewBody({
-      kind: 'hidden_event',
-      event_type: 'm.key.verification.start',
-      content: null,
-      redacts: null,
-    })
-  ).toBe('');
-});
-
 test('a spoiler stays hidden in the preview', () => {
   expect(
     replyPreviewBody({

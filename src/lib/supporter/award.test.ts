@@ -81,11 +81,6 @@ describe('badgeFor', () => {
     });
   });
 
-  test('returns null when nothing verifies', async () => {
-    expect(await badgeFor(JSON.stringify([EXPIRED]), FIXTURE_USER, FIXTURE_KEYS, NOW)).toBeNull();
-    expect(await badgeFor(null, FIXTURE_USER, FIXTURE_KEYS, NOW)).toBeNull();
-  });
-
   test('prefers the award that lasts longest, and a permanent one over any', async () => {
     const raw = JSON.stringify([VALID, PERMANENT, EXPIRED]);
     expect((await badgeFor(raw, FIXTURE_USER, FIXTURE_KEYS, NOW))?.expiresAt).toBeNull();

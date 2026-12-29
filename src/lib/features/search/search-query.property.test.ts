@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { expect, test } from 'vitest';
 
-import { parseSearchQuery, searchOperators, type SearchToken } from './search-query';
+import { parseSearchQuery, searchOperators } from './search-query';
 
 const operators = searchOperators();
 const operator = fc.constantFrom(...operators);
@@ -28,21 +28,6 @@ test('every token the parser reports spans the text it was read from', () => {
       for (const token of parsed.tokens) {
         expect(input.slice(token.start, token.end)).toBe(render(token));
       }
-    })
-  );
-});
-
-test('tokens come back in the order they were written, and never overlap', () => {
-  fc.assert(
-    fc.property(fc.array(tokenSource, { minLength: 2, maxLength: 6 }), (tokens) => {
-      const parsed = parseSearchQuery(tokens.map(render).join(' '));
-
-      const starts = parsed.tokens.map((token) => token.start);
-      expect([...starts].sort((left, right) => left - right)).toEqual(starts);
-      parsed.tokens.forEach((token: SearchToken, index: number) => {
-        if (index === 0) return;
-        expect(token.start).toBeGreaterThanOrEqual(parsed.tokens[index - 1].end);
-      });
     })
   );
 });

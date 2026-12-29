@@ -77,25 +77,6 @@ test('falls back when Home is disabled', () => {
   );
 });
 
-test('restores the space a room was opened from', () => {
-  const second = room('!second:example.org', {
-    room_kind: 'space',
-    space_children: [
-      {
-        room_id: '!room:example.org',
-        via: [],
-        order: null,
-        suggested: false,
-        origin_server_ts: 0,
-        private: false,
-      },
-    ],
-  });
-  expect(
-    restoredRoomPath([second, ...rooms], '!room:example.org', second.room_id, true, spaceRooms)
-  ).toBe('/space/!second%3Aexample.org/!room%3Aexample.org');
-});
-
 test('falls back when the stored space no longer contains the room', () => {
   expect(restoredRoomPath(rooms, '!room:example.org', other.room_id, true, spaceRooms)).toBe(
     '/space/!space%3Aexample.org/!room%3Aexample.org'

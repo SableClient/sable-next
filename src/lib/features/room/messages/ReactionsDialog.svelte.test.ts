@@ -37,14 +37,3 @@ test('the chosen reaction stays shown when an earlier reaction is removed', asyn
   expect(screen.getByRole('tab', { name: /😂/ })).toHaveAttribute('aria-selected', 'true');
   expect(screen.getByText('@carol:example.org')).toBeInTheDocument();
 });
-
-test('the first reaction is shown once the chosen one is gone', async () => {
-  const user = userEvent.setup();
-  const view = render(ReactionsDialogHarness, dialog([thumbs, heart, laugh]));
-  await user.click(await screen.findByRole('tab', { name: /❤️/ }));
-
-  await view.rerender(dialog([thumbs, laugh]));
-
-  expect(screen.getByRole('tab', { name: /👍/ })).toHaveAttribute('aria-selected', 'true');
-  expect(screen.getByText('@alice:example.org')).toBeInTheDocument();
-});

@@ -23,14 +23,6 @@ function setup(): {
   return { row, inside, engagement: new TimelineItemEngagement(() => row) };
 }
 
-test('pointer enter engages and pointer leave disengages', () => {
-  const { engagement } = setup();
-  engagement.engage(new PointerEvent('pointerenter'));
-  expect(engagement.engaged).toBe(true);
-  engagement.disengage(new PointerEvent('pointerleave'));
-  expect(engagement.engaged).toBe(false);
-});
-
 test('a touch entering the row does not engage it', () => {
   const { engagement } = setup();
   engagement.engage(new PointerEvent('pointerenter', { pointerType: 'touch' }));

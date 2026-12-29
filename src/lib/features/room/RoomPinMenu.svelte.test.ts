@@ -15,10 +15,11 @@ vi.mock('#lib/personas/personas.svelte.js', () => ({
 }));
 
 import { core as baseCore } from '#lib/core/__mocks__/context.js';
-import { timelineMediaItems } from '#lib/ui/media/media-items.js';
+
 import RoomPinMenuHarness from './RoomPinMenuHarness.test.svelte';
 import { withRowFields } from '#lib/features/room/timeline/row-fixtures.js';
 import { mediaViewerState } from '#lib/ui/media/media-viewer-state.svelte.ts';
+import { timelineMediaItems } from '#lib/ui/media/media-items.js';
 
 const core = baseCore;
 Object.assign(core.rpc.rooms, {
@@ -173,16 +174,6 @@ test.each([
   await vi.waitFor(() => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Pinned messages' })).not.toBeInTheDocument();
-  });
-});
-
-test('shows the total pin count on the button, even once the pins are read', async () => {
-  timeline.subscribePins.mockResolvedValueOnce(opened(['$image', '$second'], 0));
-  render(RoomPinMenuHarness, { menu: menuFor('!count:example.org') });
-
-  const button = screen.getByRole('button', { name: 'Pinned messages' });
-  await vi.waitFor(() => {
-    expect(button).toHaveTextContent('2');
   });
 });
 

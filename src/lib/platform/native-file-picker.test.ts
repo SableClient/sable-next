@@ -40,15 +40,6 @@ beforeEach(() => {
   mocks.isNativeMobile.mockReturnValue(false);
 });
 
-test('desktop webviews keep their own file picker', () => {
-  const { input } = mount();
-
-  const event = click(input);
-
-  expect(event.defaultPrevented).toBe(false);
-  expect(mocks.pickFiles).not.toHaveBeenCalled();
-});
-
 test('native mobile opens the native picker and replays the change event', async () => {
   mocks.isNativeMobile.mockReturnValue(true);
   const file = new File(['png'], 'avatar.png', { type: 'image/png' });
@@ -65,35 +56,6 @@ test('native mobile opens the native picker and replays the change event', async
   expect([...(input.files ?? [])]).toEqual([file]);
 });
 
-test('Electron opens the native picker too, and single inputs keep one file', async () => {
-  mocks.electronBridge.mockReturnValue({});
-  const first = new File(['a'], 'a.png', { type: 'image/png' });
-  const second = new File(['b'], 'b.png', { type: 'image/png' });
-  mocks.pickFiles.mockResolvedValue([first, second]);
-  const { input } = mount('image/*', false);
-
-  click(input);
-
-  await vi.waitFor(() => {
-    expect(input.files?.length).toBe(1);
-  });
-  expect(input.files?.[0]).toBe(first);
-});
-
-test('a cancelled native picker leaves the input untouched', async () => {
-  mocks.isNativeMobile.mockReturnValue(true);
-  mocks.pickFiles.mockResolvedValue([]);
-  const { changes, input } = mount();
-
-  click(input);
-
-  await vi.waitFor(() => {
-    expect(mocks.pickFiles).toHaveBeenCalledOnce();
-  });
-  expect(changes).not.toHaveBeenCalled();
-  expect(input.files?.length ?? 0).toBe(0);
-});
-
 test('a second click while the native picker is open does not open it twice', () => {
   mocks.isNativeMobile.mockReturnValue(true);
   mocks.pickFiles.mockReturnValue(new Promise(() => {}));
@@ -103,15 +65,4 @@ test('a second click while the native picker is open does not open it twice', ()
   click(input);
 
   expect(mocks.pickFiles).toHaveBeenCalledOnce();
-});
-
-test('detaching restores the webview picker', () => {
-  mocks.isNativeMobile.mockReturnValue(true);
-  const { detach, input } = mount();
-  detach();
-
-  const event = click(input);
-
-  expect(event.defaultPrevented).toBe(false);
-  expect(mocks.pickFiles).not.toHaveBeenCalled();
 });

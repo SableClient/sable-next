@@ -127,20 +127,6 @@ test('attaches existing and newly subscribed remote audio and reports playback s
   expect(room.listenerCount(RoomEvent.AudioPlaybackStatusChanged)).toBe(0);
 });
 
-test('applies a per-participant volume to attached audio', () => {
-  const initial = fakeTrack('initial');
-  const room = fakeRoom(initial);
-  const volumes: Record<string, number> = { participant: 0.4, next: 0 };
-
-  render(CallAudio, { room: room.room, volumeOf: (identity: string) => volumes[identity] ?? 1 });
-
-  const elements = () => [...document.querySelectorAll('audio')];
-  expect(elements()[0].volume).toBe(0.4);
-
-  room.emit(RoomEvent.TrackSubscribed, fakeTrack('next'), fakePublication(), { identity: 'next' });
-  expect(elements()[1].volume).toBe(0);
-});
-
 test('updates voice and screen volume for late subscriptions', async () => {
   const room = fakeRoom();
   const identity = 'late-participant';

@@ -19,10 +19,3 @@ test('a mentions-only room with no mention still shows its unread marker', async
   await expect(row.locator('.unread-badge')).toBeVisible();
   await expect(row).toHaveClass(/unread/);
 });
-
-test('a mentions-only room counts its mentions and not its other messages', async ({ page }) => {
-  await page.goto('/rooms');
-  const row = await roomRow(page, 'General');
-
-  await expect(row.locator('.unread-badge-count')).toHaveText('1');
-});

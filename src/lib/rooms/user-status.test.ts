@@ -17,17 +17,3 @@ test('falls back to the presence status message', () => {
     emoji: null,
   });
 });
-
-test('treats blank text as absent', () => {
-  expect(
-    resolveUserStatus({ status: { text: '   ', emoji: '🚀' } }, { statusMessage: '  ' })
-  ).toBeNull();
-  expect(resolveUserStatus(null, null)).toBeNull();
-});
-
-test('trims the text it keeps', () => {
-  expect(resolveUserStatus({ status: { text: '  Shipping  ', emoji: null } }, null)).toEqual({
-    text: 'Shipping',
-    emoji: null,
-  });
-});

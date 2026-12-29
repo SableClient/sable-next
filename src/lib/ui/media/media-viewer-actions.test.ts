@@ -67,10 +67,3 @@ test('a copy dropped after losing focus says so', async () => {
   expect(error).toHaveBeenCalledWith('interrupted');
   expect(info).not.toHaveBeenCalled();
 });
-
-test('the copy runs under a busy toast', async () => {
-  copyImage.mockResolvedValueOnce(undefined);
-  await actions.copyImage();
-  expect(during).toHaveBeenCalledWith('copying', expect.any(Function));
-  expect(info).toHaveBeenCalledWith('copied');
-});

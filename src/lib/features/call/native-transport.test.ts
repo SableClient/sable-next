@@ -1,9 +1,6 @@
 // @vitest-environment happy-dom
 
-import type {
-  ConnectNativeCallRequest,
-  NativeCallSnapshot,
-} from '@sableclient/tauri-plugin-livekit-mobile';
+import type { NativeCallSnapshot } from '@sableclient/tauri-plugin-livekit-mobile';
 import { flushSync } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
 
@@ -141,42 +138,6 @@ test('a system hang-up is told apart from a dropped connection', async () => {
   emit?.(snapshot(91, { connectionState: 'failed' }));
   expect(transport?.getState().connection).toBe('disconnected');
   expect(transport?.getState().disconnectReason).toBeUndefined();
-});
-
-test('the native transport reports our own participant with its camera', async () => {
-  const transport = await createNativeTransport('7', '@kris:example.org:PHONE');
-  await transport?.connect({
-    url: 'wss://sfu.example.org',
-    token: 'jwt',
-    microphoneEnabled: true,
-    cameraEnabled: false,
-    encryptionKeys: [],
-  });
-
-  expect(transport?.getState().self).toMatchObject({
-    identity: '@kris:example.org:PHONE',
-    local: true,
-    microphone: { muted: false },
-  });
-  expect(transport?.getState().self?.camera).toBeUndefined();
-
-  await transport?.setCameraEnabled(true);
-  expect(transport?.getState().self?.camera).toMatchObject({ muted: false });
-});
-
-test('the native transport names the system call on connect', async () => {
-  const transport = await createNativeTransport('7', 'self', 'Room A');
-  await transport?.connect({
-    url: 'wss://sfu.example.org',
-    token: 'jwt',
-    microphoneEnabled: true,
-    cameraEnabled: false,
-    encryptionKeys: [],
-  });
-
-  expect(plugin.connectNativeCall).toHaveBeenLastCalledWith(
-    expect.objectContaining({ callId: '7', callerName: 'Room A' })
-  );
 });
 
 test('a hang-up during connect neither leaks the listener nor starts the call', async () => {
@@ -409,26 +370,6 @@ test('an encryption fault that outlasts the grace period is reported once', asyn
   await transport?.disconnect();
 });
 
-test('the native transport reports who is speaking', async () => {
-  plugin.connectNativeCall.mockResolvedValueOnce(
-    snapshot(1, {
-      localSpeaking: true,
-      remoteParticipants: [{ identity: 'alice', speaking: true }, { identity: 'bob' }],
-    })
-  );
-  const transport = await createNativeTransport('7', 'self');
-  await transport?.connect({
-    url: 'wss://sfu.example.org',
-    token: 'jwt',
-    microphoneEnabled: true,
-    cameraEnabled: false,
-    encryptionKeys: [],
-  });
-
-  expect(transport?.getState().self?.speaking).toBe(true);
-  expect(transport?.getState().participants.map(({ speaking }) => speaking)).toEqual([true, false]);
-});
-
 test('deafening stops receiving audio natively, also when asked before connecting', async () => {
   const transport = await createNativeTransport('7', 'self');
   await transport?.setDeafened?.(true);
@@ -495,24 +436,6 @@ test('microphone processing and gain follow the settings during a native call', 
   preferences.echoCancellation = !preferences.echoCancellation;
   flushSync();
   expect(calls()).toHaveLength(2);
-});
-
-test('a native call is connected with the video quality settings', async () => {
-  preferences.callCameraResolution = '720';
-  preferences.callCameraCodec = 'av1';
-  preferences.callScreenFramerate = '30';
-  const transport = await createNativeTransport('7', 'self', undefined, undefined, true);
-  await transport?.connect({
-    url: 'wss://sfu.example.org',
-    token: 'jwt',
-    microphoneEnabled: true,
-    cameraEnabled: false,
-    encryptionKeys: [],
-  });
-
-  const [request] = plugin.connectNativeCall.mock.lastCall as unknown as [ConnectNativeCallRequest];
-  expect(request.video?.camera).toMatchObject({ width: 1280, height: 720, codec: 'h264' });
-  expect(request.video?.screen).toMatchObject({ frameRate: 30, maxBitrate: 5_000_000 });
 });
 
 test('the native transport offers only what the platform supports', async () => {

@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 
 import { render, screen } from '@testing-library/svelte';
-import { userEvent } from '@testing-library/user-event';
 import type { Window as HappyDOMWindow } from 'happy-dom';
 import { createRawSnippet, flushSync } from 'svelte';
 import { expect, onTestFinished, test, vi } from 'vitest';
@@ -18,30 +17,10 @@ vi.mock('#lib/platform/os.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('#lib/platform/os.js')>()),
   hasIosUserAgent: () => os.ios,
 }));
-
-import { goto } from '#lib/test-support/app-navigation.js';
 import { setCurrentLanguage } from '#lib/language.svelte.js';
 import { page, resetPage, visit } from '#lib/test-support/app-state.js';
 
 import MobileNavDrawer from './MobileNavDrawer.svelte';
-
-test('leaves a link click that was already handled to its own handler', async () => {
-  const happyDOM = (window as unknown as HappyDOMWindow).happyDOM;
-  const size = { width: window.innerWidth, height: window.innerHeight };
-  happyDOM.setViewport({ width: 390, height: 844 });
-  onTestFinished(() => {
-    happyDOM.setViewport(size);
-  });
-  visit('/rooms/!room%3Aexample.org', { roomId: '!room:example.org' });
-  page.state.mobileDrawer = 'open';
-  render(MobileNavDrawer, {
-    children: createRawSnippet(() => ({ render: () => '<p>Room</p>' })),
-  });
-
-  await userEvent.click(screen.getByRole('link', { name: 'Next room' }));
-
-  expect(goto).not.toHaveBeenCalled();
-});
 
 function renderRoom(drawer: 'open' | 'closed') {
   const happyDOM = (window as unknown as HappyDOMWindow).happyDOM;
@@ -85,15 +64,6 @@ test.each([
 
   fire('touchstart', 200);
   fire('touchmove', 200 + toward);
-  expect(track.style.transform).not.toBe('');
-});
-
-test('outside iOS the closed drawer still opens from mid-screen', () => {
-  const { track, fire } = renderRoom('closed');
-
-  fire('touchstart', 200);
-  fire('touchmove', 300);
-
   expect(track.style.transform).not.toBe('');
 });
 

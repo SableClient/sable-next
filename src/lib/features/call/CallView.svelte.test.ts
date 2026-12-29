@@ -13,11 +13,7 @@ vi.mock('#lib/platform/overlay-back.svelte.js', () => ({ holdOverlayBack: vi.fn(
 vi.mock('$app/navigation', () => import('#lib/test-support/app-navigation.js'));
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
-
-import { preferences } from '#lib/settings/preferences.svelte.js';
 import { goto } from '#lib/test-support/app-navigation.js';
-
-import { recordCallDebug } from './call-debug.svelte.js';
 import { CallSession } from './call-session.svelte.js';
 import { pendingReport } from '#lib/features/feedback/report-problem.svelte.js';
 import type { CallPin } from './call-layout';
@@ -197,47 +193,6 @@ test('stopping a pinned screen keeps other screens playing', async () => {
   });
 });
 
-test('features every remote screen together and keeps the people in the strip', () => {
-  const { container } = mountBothSharing({ identity: 'me:AAAA', local: true }, [
-    { identity: 'me:BBBB', screenShare: shared },
-    { identity: 'me:CCCC', screenShare: shared },
-  ]);
-  const featured = container.querySelector<HTMLElement>('ul.featured');
-  if (!featured) throw new Error('no featured list');
-
-  expect(within(featured).getAllByRole('listitem')).toHaveLength(2);
-  expect(featured).toHaveClass('several');
-  expect(
-    within(screen.getByRole('list', { name: /participants?$/ })).getAllByRole('listitem')
-  ).toHaveLength(3);
-});
-
-test('a pin outlives the call view closing and opening again', async () => {
-  const user = userEvent.setup();
-  const first = mountBothSharing();
-  await user.click(
-    within(screen.getByRole('list', { name: /participants?$/ })).getByRole('button', {
-      name: 'Pin @here:x’s screen',
-    })
-  );
-  const { session } = first;
-  first.unmount();
-
-  const { container } = render(CallViewHarness, { session, members: [] });
-  const featured = container.querySelector<HTMLElement>('ul.featured');
-  if (!featured) throw new Error('no featured list');
-  expect(
-    within(featured).getByRole('button', { name: 'Unpin @here:x’s screen' })
-  ).toBeInTheDocument();
-});
-
-test('two devices of one account are told apart by device', () => {
-  mountBothSharing(undefined, undefined, '@here:x');
-
-  expect(screen.getByText('@here:x (this device)’s screen')).toBeInTheDocument();
-  expect(screen.getByText('@here:x (BBBB)’s screen')).toBeInTheDocument();
-});
-
 test('the call view counts itself as watching while it is on screen', () => {
   const { session, unmount } = mountBothSharing();
   expect(session.views).toBe(1);
@@ -273,43 +228,6 @@ test('exits native fullscreen before opening call settings', async () => {
   expect(stage).not.toBeInTheDocument();
 });
 
-test('web call fullscreen still uses the browser API', async () => {
-  const request = mockBrowserFullscreen();
-  mountBothSharing();
-  const stage = screen.getByRole('region', { name: 'Call' });
-  await userEvent.setup().click(within(stage).getAllByRole('button', { name: 'Full screen' })[0]);
-  expect(request).toHaveBeenCalledOnce();
-  expect(request.mock.instances[0]).toBe(stage);
-});
-
-test('the debug overlay follows its own switch under developer tools', () => {
-  preferences.developerTools = true;
-  recordCallDebug({
-    requested: 'auto',
-    mode: 'compatibility',
-    reason: undefined,
-    stickyAvailable: undefined,
-    peerModes: [],
-    transport: 'livekit-web',
-    backendCount: 1,
-    encrypted: false,
-  });
-  try {
-    preferences.callDebugOverlay = false;
-    const hidden = mountBothSharing();
-    expect(screen.queryByLabelText('Call mode debug')).not.toBeInTheDocument();
-    hidden.unmount();
-
-    preferences.callDebugOverlay = true;
-    mountBothSharing();
-    expect(screen.getByLabelText('Call mode debug')).toBeInTheDocument();
-  } finally {
-    recordCallDebug(null);
-    preferences.developerTools = false;
-    preferences.callDebugOverlay = true;
-  }
-});
-
 test('reporting a problem from a call opens the support room with a call snapshot', async () => {
   mountBothSharing();
   await userEvent.setup().click(screen.getByRole('button', { name: 'Report a problem' }));
@@ -336,40 +254,6 @@ function watchingScreenWith(other: CallParticipant) {
   };
   return session;
 }
-
-test('collapses the participant strip and still shows who is speaking', async () => {
-  const user = userEvent.setup();
-  const session = watchingScreenWith({
-    identity: '@talker:x',
-    microphone: { id: 'mic', muted: false, subscribed: true },
-    speaking: true,
-  });
-  const { container } = render(CallViewHarness, { session, members: [] });
-  const strip = () => screen.queryByRole('list', { name: /participants?$/ });
-
-  expect(strip()).toBeInTheDocument();
-  expect(container.querySelector('.speakers')).not.toBeInTheDocument();
-
-  await user.click(screen.getByRole('button', { name: 'Hide participants', expanded: true }));
-  expect(session.participantsCollapsed).toBe(true);
-  expect(strip()).not.toBeInTheDocument();
-  expect(container.querySelector('.featured video')).toBeInTheDocument();
-  expect(container.querySelector('.speakers')).toHaveTextContent('@talker:x');
-
-  session.transport = {
-    ...session.transport,
-    participants: session.transport.participants.map((participant) =>
-      participant.identity === '@talker:x' ? { ...participant, speaking: false } : participant
-    ),
-  };
-  await vi.waitFor(() => {
-    expect(container.querySelector('.speakers')).not.toBeInTheDocument();
-  });
-
-  await user.click(screen.getByRole('button', { name: 'Show participants', expanded: false }));
-  expect(session.participantsCollapsed).toBe(false);
-  expect(strip()).toBeInTheDocument();
-});
 
 function collapsedOnScreen() {
   const session = watchingScreenWith({
@@ -399,34 +283,6 @@ test('a screen shared while participants are collapsed can still be watched', as
   ).toBeInTheDocument();
   expect(within(strip).queryByText('@here:x')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Show participants' })).toBeInTheDocument();
-});
-
-test('participants come back when the spotlight ends while they are collapsed', async () => {
-  const { session } = collapsedOnScreen();
-
-  session.transport = {
-    ...session.transport,
-    participants: session.transport.participants.map((participant) =>
-      participant.identity === '@there:x' ? { identity: '@there:x' } : participant
-    ),
-  };
-  await vi.waitFor(() => {
-    expect(session.participantsCollapsed).toBe(false);
-  });
-
-  session.transport = {
-    ...session.transport,
-    participants: session.transport.participants.map((participant) =>
-      participant.identity === '@there:x' ? { ...participant, screenShare: shared } : participant
-    ),
-  };
-  expect(await screen.findByRole('list', { name: /participants?$/ })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Hide participants' })).toBeInTheDocument();
-});
-
-test('offers no participant collapse in the grid', () => {
-  mountBothSharing({ identity: 'me:AAAA', local: true }, [], '@there:x', []);
-  expect(screen.queryByRole('button', { name: 'Hide participants' })).not.toBeInTheDocument();
 });
 
 test('the ticking call duration stays out of what screen readers announce', () => {

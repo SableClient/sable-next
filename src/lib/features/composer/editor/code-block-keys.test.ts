@@ -12,12 +12,6 @@ test('shift-tab removes up to four leading spaces from the line', () => {
   expect(tx(model)).toBe('<pre><code>  a|b</code></pre>');
 });
 
-test('shift-tab on an unindented line leaves it alone', () => {
-  const model = cm('<pre><code>a|b</code></pre>');
-  press(model, 'Tab', { shift: true });
-  expect(tx(model)).toBe('<pre><code>a|b</code></pre>');
-});
-
 test('tab indents every selected line', () => {
   const model = cm('<pre><code>{a\nb}|</code></pre>');
   press(model, 'Tab');

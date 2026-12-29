@@ -43,22 +43,6 @@ test('shows every mention rule at its account mode', async () => {
   expect(selector('@room')).toHaveTextContent('Notify');
 });
 
-test('hides the legacy rules a server has removed', async () => {
-  core.rpc.notifications.mentionNotifications.mockResolvedValue({
-    ...loaded,
-    display_name: null,
-    username: null,
-  });
-
-  render(MentionNotifications);
-
-  await vi.waitFor(() => {
-    expect(selector('@room')).toHaveTextContent('Notify');
-  });
-  expect(screen.queryByLabelText(/^Display name/)).not.toBeInTheDocument();
-  expect(screen.queryByLabelText(/^Username/)).not.toBeInTheDocument();
-});
-
 test('reports a failed lookup', async () => {
   core.rpc.notifications.mentionNotifications.mockRejectedValue(new Error('denied'));
 

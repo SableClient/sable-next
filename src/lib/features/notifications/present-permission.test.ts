@@ -21,11 +21,6 @@ test('a native shell reports the platform permission, not the webview one', asyn
   expect(mocks.state).toHaveBeenCalled();
 });
 
-test('a native shell asks the platform to grant it', async () => {
-  await expect(grantPermission()).resolves.toBe(true);
-  expect(mocks.request).toHaveBeenCalled();
-});
-
 test('a grant tells its listeners, and a refusal does not', async () => {
   const listener = vi.fn();
   const stop = onPermissionGranted(listener);

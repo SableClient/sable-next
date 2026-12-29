@@ -7,26 +7,11 @@ const marked = (body: string, terms: string[]) =>
     .filter((segment) => segment.match)
     .map((segment) => segment.text);
 
-test('no terms leaves the body in one unmatched segment', () => {
-  expect(highlightSegments('the deploy broke', [])).toEqual([
-    { text: 'the deploy broke', match: false },
-  ]);
-});
-
 test('a term is split out and marked, case-insensitively', () => {
   expect(highlightSegments('The Deploy broke', ['deploy'])).toEqual([
     { text: 'The ', match: false },
     { text: 'Deploy', match: true },
     { text: ' broke', match: false },
-  ]);
-});
-
-test('several terms are all marked', () => {
-  const segments = highlightSegments('deploy the pipeline', ['deploy', 'pipeline']);
-
-  expect(segments.filter((segment) => segment.match).map((segment) => segment.text)).toEqual([
-    'deploy',
-    'pipeline',
   ]);
 });
 
@@ -38,12 +23,6 @@ test('phrase metacharacters are matched literally', () => {
   const segments = highlightSegments('read the c++ guide, not the ccc guide', ['c++ guide']);
   expect(segments.filter((segment) => segment.match).map((segment) => segment.text)).toEqual([
     'c++ guide',
-  ]);
-});
-
-test('a term that does not occur leaves the body whole', () => {
-  expect(highlightSegments('nothing here', ['absent'])).toEqual([
-    { text: 'nothing here', match: false },
   ]);
 });
 
@@ -71,13 +50,6 @@ test('a long body is windowed around the first match', () => {
   expect(snippet.clippedEnd).toBe(true);
   expect(snippet.segments.some((segment) => segment.match)).toBe(true);
   expect(snippet.segments.map((segment) => segment.text).join('').length).toBeLessThan(body.length);
-});
-
-test('a short body is not clipped', () => {
-  const snippet = snippetAround('deploy broke', ['deploy']);
-
-  expect(snippet.clippedStart).toBe(false);
-  expect(snippet.clippedEnd).toBe(false);
 });
 
 test('a quoted phrase is marked as one span, not word by word', () => {

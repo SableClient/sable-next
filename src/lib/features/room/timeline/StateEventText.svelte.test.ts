@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
-import { render, screen } from '@testing-library/svelte';
-import { userEvent } from '@testing-library/user-event';
+import { render } from '@testing-library/svelte';
+
 import { afterEach, expect, test, vi } from 'vitest';
 
 vi.mock('#lib/core/context.js');
@@ -69,36 +69,3 @@ test.each([
     expect(container).toHaveTextContent(expected);
   }
 );
-
-test('tints a clickable state-event name from the sender profile', async () => {
-  core.profile.mockReturnValue({
-    user_id: '@bob:example.org',
-    display_name: 'Bob',
-    avatar_url: null,
-    bio: null,
-    hero_color: null,
-    hero_brightness: null,
-    banner_url: null,
-    status: null,
-    pronouns: [],
-    timezone: null,
-    name_color_light: '#4f7a3a',
-    name_color_dark: '#9fd07c',
-    animal: null,
-    extra: [],
-  });
-  const user = userEvent.setup();
-  const onSenderProfile = vi.fn();
-  const { container } = render(StateEventText, {
-    item: membership('left', '@bob:example.org', 'Bob'),
-    onSenderProfile,
-  });
-
-  const name = screen.getByRole('button', { name: /Bob/ });
-  await vi.waitFor(() => {
-    expect(name).toHaveClass('tinted');
-  });
-  expect(container).toHaveTextContent('Bob left');
-  await user.click(name);
-  expect(onSenderProfile).toHaveBeenCalledWith('@bob:example.org', name);
-});

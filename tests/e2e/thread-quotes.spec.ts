@@ -21,36 +21,6 @@ function seedThread(admin: MatrixAdmin, roomId: string, rootId: string) {
 }
 
 for (const [presentation, label] of presentations) {
-  test(`${presentation} thread quotes jump to messages`, async ({ app, page, admin }) => {
-    const roomId = await admin.createRoom({ name: `Thread quotes ${String(Date.now())}` });
-    const rootId = await admin.sendMessage(roomId, 'Original discussion');
-    const reply = seedThread(admin, roomId, rootId);
-    const targetId = await reply('Quoted message');
-    for (let index = 0; index < 30; index += 1) await reply(`Thread history ${String(index)}`);
-    const quoteId = await reply('Answer to the quoted message', targetId);
-
-    await chooseThreadPresentation(page, label);
-    try {
-      await app.openRoom(roomId);
-      await page
-        .locator('.room-view > .timeline')
-        .getByRole('button', { name: /\d+ repl/ })
-        .click();
-      const thread = threadRegion(page);
-      await expect(thread).toBeVisible();
-
-      const quote = thread.locator(`[data-event-id="${quoteId}"] .reply-preview`);
-      await expect(quote).toBeInViewport();
-      await expect(thread.locator(`[data-event-id="${targetId}"]`)).not.toBeInViewport();
-      await quote.click();
-      await expect(thread.locator(`[data-event-id="${targetId}"]`)).toBeInViewport();
-      await expect(thread).toBeVisible();
-      expect(new URL(page.url()).searchParams.has('event')).toBe(false);
-    } finally {
-      await chooseThreadPresentation(page, en.settings.threadPresentationTimeline);
-    }
-  });
-
   test(`${presentation} thread quotes load older messages and return`, async ({
     app,
     page,

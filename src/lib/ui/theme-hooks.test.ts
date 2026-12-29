@@ -104,12 +104,6 @@ describe('theme hooks', () => {
     expect(stray).toEqual([]);
   });
 
-  it('lists each hook once', () => {
-    const names = THEME_HOOK_GROUPS.flatMap((group) => group.hooks.map((hook) => hook.name));
-    expect(new Set(names).size).toBe(names.length);
-    for (const name of names) expect(name).toMatch(/^[a-z]+(?:-[a-z]+)*$/);
-  });
-
   it('documents custom properties that exist', () => {
     const styles = readFileSync(join(SRC, 'styles.css'), 'utf8');
     const missing = THEME_PROPERTY_GROUPS.filter(

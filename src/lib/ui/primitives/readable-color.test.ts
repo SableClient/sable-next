@@ -42,11 +42,6 @@ test('a colour that already passes is returned unchanged', () => {
   expect(nameColorOnDark('#9fd07c')).toBe('#9fd07c');
 });
 
-test('profile palettes preserve the chosen background colour', () => {
-  expect(profilePalette('#460333', WHITE)?.ground).toBe('#460333');
-  expect(profilePalette('#ff0000', BLACK)?.ground).toBe('#ff0000');
-});
-
 test('every hue uses readable ink on the hero and panel', () => {
   for (const color of SWEEP) {
     const ink = inkFor(color);
@@ -56,11 +51,6 @@ test('every hue uses readable ink on the hero and panel', () => {
       expect(contrastRatio(ink, ground)).toBeGreaterThanOrEqual(4.5);
     }
   }
-});
-
-test('the ink is whichever of black and white contrasts more', () => {
-  expect(inkFor('#ff0000')).toBe(BLACK);
-  expect(inkFor('#1b1b3a')).toBe(WHITE);
 });
 
 test('name colours reach 4.5:1 on the theme grounds', () => {

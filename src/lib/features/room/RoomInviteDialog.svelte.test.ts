@@ -79,6 +79,10 @@ test('suggests people from the directory and fills the picked one into the field
   });
 });
 
+const historyVisibility = vi.fn<() => Promise<string>>();
+Object.assign(baseCore.rpc.room_state, { historyVisibility });
+const encrypted = { ...room, encrypted: true } as RoomListItemView;
+
 test('picks a suggestion with the arrow keys and Enter', async () => {
   vi.stubGlobal('matchMedia', () => ({
     matches: false,
@@ -109,10 +113,6 @@ test('picks a suggestion with the arrow keys and Enter', async () => {
   expect(field).toHaveValue('@bob:example.org');
   expect(core.rpc.rooms.invite).not.toHaveBeenCalled();
 });
-
-const historyVisibility = vi.fn<() => Promise<string>>();
-Object.assign(baseCore.rpc.room_state, { historyVisibility });
-const encrypted = { ...room, encrypted: true } as RoomListItemView;
 
 test('says next to the invite button that history goes with the invite', async () => {
   historyVisibility.mockResolvedValue('shared');

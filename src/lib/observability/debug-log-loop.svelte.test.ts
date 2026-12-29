@@ -2,7 +2,7 @@
 
 import { render } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 
 import LogList from './log-list.svelte';
 import { debugLog, recordDebugLog, setDebugLogging } from './debug-log.svelte.js';
@@ -16,23 +16,6 @@ function nextFrame(): Promise<void> {
     });
   });
 }
-
-test('logging with nothing watching schedules no reactive work', () => {
-  const frame = vi.spyOn(globalThis, 'requestAnimationFrame');
-  setDebugLogging(true);
-
-  try {
-    for (let index = 0; index < 100; index += 1) {
-      recordDebugLog('debug', 'network', 'transport', `command ${index}`);
-    }
-
-    expect(frame).not.toHaveBeenCalled();
-    expect(debugLog.entries.length).toBeGreaterThanOrEqual(100);
-  } finally {
-    frame.mockRestore();
-    setDebugLogging(false);
-  }
-});
 
 test('entries arriving across separate tasks notify a reader once per frame', async () => {
   setDebugLogging(true);

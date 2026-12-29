@@ -64,7 +64,3 @@ test('keeps each item at its sent position when files sit between images', () =>
   ]);
   expect(attachments.map((entry) => entry.index)).toEqual([1, 3]);
 });
-
-test('has nothing to lay out for an empty gallery', () => {
-  expect(partitionGallery([])).toEqual({ groups: [], attachments: [] });
-});

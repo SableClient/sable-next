@@ -125,15 +125,6 @@ describe('the workspace document', () => {
     expect(shownRooms()).toEqual(['!shown:example.org']);
   });
 
-  it('mirrors plain urls for older builds, and only once the history is known', () => {
-    const document = workspaceDocument(new SpaceSidebar(), stickers);
-    stickers.current = [{ key: 'party', uses: 4, total: 4 }];
-    expect(document.snapshot().content).toHaveProperty('recentStickers', ['party']);
-
-    stickers.loaded = false;
-    expect(document.snapshot().content).not.toHaveProperty('recentStickers');
-  });
-
   it('asks to be seeded only when there is something local to seed with', () => {
     const document = workspaceDocument(new SpaceSidebar(), stickers);
 

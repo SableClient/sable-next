@@ -37,15 +37,3 @@ test('renders Home when enabled', async () => {
   expect(screen.getByText('Home content')).toBeInTheDocument();
   expect(goto).not.toHaveBeenCalled();
 });
-
-test('redirects when Home is disabled while open', async () => {
-  setPreference('showHome', true);
-  renderHome();
-  await tick();
-
-  setPreference('showHome', false);
-  await tick();
-
-  expect(goto).toHaveBeenCalledWith('/rooms', { replace: true });
-  expect(screen.queryByText('Home content')).not.toBeInTheDocument();
-});

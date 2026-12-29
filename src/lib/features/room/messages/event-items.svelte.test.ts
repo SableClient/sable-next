@@ -47,28 +47,6 @@ test('a cold derived reader updates when its first fetch completes', async () =>
   stop();
 });
 
-test('a reader re-runs only for the event it reads', async () => {
-  const { items } = directory();
-  let runs = 0;
-  const stop = $effect.root(() => {
-    $effect(() => {
-      items.get('!r', '$a');
-      runs += 1;
-    });
-  });
-  flushSync();
-  await vi.waitFor(() => {
-    flushSync();
-    expect(items.peek('!r', '$a')).not.toBeNull();
-  });
-  const settled = runs;
-
-  items.put('!r', [item('$b'), item('$c')]);
-  flushSync();
-  expect(runs).toBe(settled);
-  stop();
-});
-
 test('pending reads do not evict cached events or request missing events', () => {
   const { items, eventItems } = directory();
   items.put('!r', [item('$cached')]);

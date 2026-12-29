@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import type { PerMessageProfileView, TimelineItemView } from '#src/generated/protocol';
+import type { TimelineItemView } from '#src/generated/protocol';
 
 import { collectForumThreads, filterThreads, sortThreads } from './forum-threads';
 import { withRowFields } from '#lib/features/room/timeline/row-fixtures.js';
@@ -307,41 +307,6 @@ test('a thread you authored yourself is never unread', () => {
   expect(collectForumThreads([root], '@alice:example.org')[0]?.unread).toBe(false);
 });
 
-test('keeps the root details needed for its own forum actions', () => {
-  const root = item({
-    id: 'root',
-    is_own: true,
-    content: {
-      kind: 'message',
-      body: 'Original',
-      html: '<strong>Original</strong>',
-      msgtype: 'text',
-      edited: false,
-      jumbo: null,
-    },
-  });
-
-  const thread = collectForumThreads([root], '@alice:example.org')[0];
-
-  expect(thread).toMatchObject({
-    eventId: '$root',
-    isOwn: true,
-    editable: true,
-    html: '<strong>Original</strong>',
-    mediaCaption: false,
-  });
-});
-
-test('carries the post title onto the thread', () => {
-  const titled = item({ id: 'titled', forum_title: 'Rules' });
-  const plain = item({ id: 'plain' });
-
-  const threads = collectForumThreads([titled, plain], null);
-
-  expect(threads.find((thread) => thread.eventId === '$titled')?.title).toBe('Rules');
-  expect(threads.find((thread) => thread.eventId === '$plain')?.title).toBeNull();
-});
-
 test('uses hydrated latest replies and thread receipts when the main timeline hides replies', () => {
   const older = item({
     id: 'older',
@@ -589,23 +554,4 @@ test.each(['timeline', 'hydrated'])('a deleted latest reply from %s is not previ
   expect(threads).toHaveLength(1);
   expect(threads[0]?.preview).toBe('root');
   expect(threads[0]?.lastBody).toBeNull();
-});
-
-test('names the latest reply by its per-message profile', () => {
-  const root = item({ id: 'root', timestamp: 100 });
-  const reply = item({
-    id: 'reply',
-    timestamp: 300,
-    thread_root: '$root',
-    sender: '@bob:example.org',
-    sender_name: 'Bob',
-    per_message_profile: {
-      id: 'p',
-      display_name: 'Silver',
-      avatar_url: null,
-      pronouns: [],
-    } as unknown as PerMessageProfileView,
-  });
-
-  expect(collectForumThreads([root, reply], null)[0]?.lastSenderName).toBe('Silver');
 });

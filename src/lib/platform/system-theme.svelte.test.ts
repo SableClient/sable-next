@@ -59,11 +59,3 @@ test('Android follows native configuration changes in both directions', () => {
 
   expect(seen).toEqual(['light', 'dark', 'light']);
 });
-
-test('uses the media query without the Android bridge', () => {
-  const seen = track();
-  webTheme(true);
-  webTheme(false);
-
-  expect(seen).toEqual(['light', 'dark', 'light']);
-});

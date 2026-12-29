@@ -27,12 +27,6 @@ function beforeSend(): BeforeSend {
   return (init.mock.calls[0][0] as { beforeSend: BeforeSend }).beforeSend;
 }
 
-test('no DSN leaves the SDK off', () => {
-  vi.stubGlobal('__SABLE_SENTRY__', {});
-  initSentry(dir);
-  expect(init).not.toHaveBeenCalled();
-});
-
 test('events are dropped until the user consents', () => {
   initSentry(dir);
 

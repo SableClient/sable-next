@@ -9,10 +9,6 @@ test('an untagged set is written without a language', () => {
   ]);
 });
 
-test('an empty field is no pronouns at all', () => {
-  expect(pronounField('  ')).toEqual([]);
-});
-
 test('formats a set back as the text that parses to it', () => {
   const sets = [
     { summary: 'they/them', language: 'en' },

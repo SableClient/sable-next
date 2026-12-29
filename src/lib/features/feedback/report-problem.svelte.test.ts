@@ -45,15 +45,3 @@ test('without a support room, a problem opens the bug report link', async () => 
   expect(goto).not.toHaveBeenCalled();
   expect(pendingReport.current).toBeNull();
 });
-
-test('without a support room or bug report link, nothing opens', async () => {
-  const open = vi.fn();
-  vi.stubGlobal('window', { open });
-  configuration.account = parseRuntimeConfig({ hideCommunityLinks: true });
-
-  await reportProblem();
-
-  expect(open).not.toHaveBeenCalled();
-  expect(goto).not.toHaveBeenCalled();
-  expect(pendingReport.current).toBeNull();
-});

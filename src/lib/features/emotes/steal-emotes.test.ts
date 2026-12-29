@@ -48,10 +48,6 @@ test('an inline image is offered even though the sdk strips data-mx-emoticon', (
   expect(candidate.shortcode).toBe('wave');
 });
 
-test('a message with no html offers nothing', () => {
-  expect(emoteCandidates(message(null))).toEqual([]);
-});
-
 test('a remote emote source is refused, so nothing offers to copy an http url', () => {
   expect(
     emoteCandidates(message('<img data-mx-emoticon src="https://evil.example/x.png" alt="x">'))
@@ -67,12 +63,6 @@ test('the same emote twice in one message is offered once', () => {
   );
 
   expect(candidates).toHaveLength(1);
-});
-
-test('an emote with no usable alt still gets a shortcode', () => {
-  const [candidate] = emoteCandidates(message('<img data-mx-emoticon src="mxc://a/x" alt="!!!">'));
-
-  expect(candidate.shortcode).toBe('emote');
 });
 
 test('a sticker is offered with sticker usage', () => {

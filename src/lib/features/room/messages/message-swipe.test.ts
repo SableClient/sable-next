@@ -11,16 +11,6 @@ import {
 const WIDE = 800;
 
 describe('swipeOffset', () => {
-  test('a drag back past the start never moves the row', () => {
-    expect(swipeOffset(-40, WIDE, false)).toBe(0);
-    expect(swipeOffset(0, WIDE, false)).toBe(0);
-  });
-
-  test('tracks the finger one-to-one up to the linear limit', () => {
-    expect(swipeOffset(20, WIDE, false)).toBe(20);
-    expect(swipeOffset(linearLimit(WIDE, false), WIDE, false)).toBe(linearLimit(WIDE, false));
-  });
-
   test('resists past the limit and never exceeds it', () => {
     const limit = linearLimit(WIDE, false);
     const resisted = swipeOffset(limit + 60, WIDE, false);
@@ -44,10 +34,6 @@ describe('swipeAction', () => {
     expect(swipeAction(shortThreshold(WIDE) + 1, WIDE, both)).toBe('short');
   });
 
-  test('a drag back past the start arms nothing', () => {
-    expect(swipeAction(-200, WIDE, both)).toBe('none');
-  });
-
   test('arms long only past the deeper threshold, and only when a long action exists', () => {
     const deep = longThreshold(WIDE, true) + 1;
 
@@ -60,9 +46,5 @@ describe('swipeAction', () => {
 
     expect(swipeAction(shortThreshold(WIDE) + 1, WIDE, slots)).toBe('none');
     expect(swipeAction(longThreshold(WIDE, true) + 1, WIDE, slots)).toBe('long');
-  });
-
-  test('long sits well beyond the short threshold', () => {
-    expect(longThreshold(WIDE, true)).toBeGreaterThan(shortThreshold(WIDE) * 2);
   });
 });

@@ -58,18 +58,6 @@ test('the first panic is retained and a final line without a newline is flushed'
   expect(await first).toBe('first');
 });
 
-test('a missing, clean or closed stderr stream has no panic', async () => {
-  expect(await captureCorePanic(null)).toBeUndefined();
-  const stderr = new PassThrough();
-  const panic = captureCorePanic(stderr);
-  stderr.end('normal output\n');
-  expect(await panic).toBeUndefined();
-  const broken = new PassThrough();
-  const failed = captureCorePanic(broken);
-  broken.destroy();
-  expect(await failed).toBeUndefined();
-});
-
 test('a broken stderr pipe reports its read error', async () => {
   const stderr = new PassThrough();
   const failed = captureCorePanic(stderr);

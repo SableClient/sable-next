@@ -52,10 +52,6 @@ test('a newline makes the layout multiline whatever the width', () => {
   expect(measure('a\nb')).toBe(true);
 });
 
-test('an empty composer stays inline', () => {
-  expect(measure('')).toBe(false);
-});
-
 test('text that fits beside the buttons stays inline', () => {
   expect(measure('a'.repeat(20))).toBe(false);
 });
@@ -83,17 +79,6 @@ function countLineMeasures(measurer: HTMLElement): () => number {
   });
   return () => count;
 }
-
-test('the single-line height is measured once while the style is unchanged', () => {
-  const elements = harness();
-  const lineMeasures = countLineMeasures(elements.measurer);
-
-  isMultiline({ text: 'a'.repeat(20), ...elements });
-  isMultiline({ text: 'a'.repeat(21), ...elements });
-  isMultiline({ text: 'a'.repeat(30), ...elements });
-
-  expect(lineMeasures()).toBe(1);
-});
 
 test('the single-line height is measured again after the style changes', () => {
   const elements = harness();

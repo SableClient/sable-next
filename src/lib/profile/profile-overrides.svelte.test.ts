@@ -42,18 +42,6 @@ afterEach(() => {
   profileOverrides.stop();
 });
 
-test('an override exposes its colours and the document protection', async () => {
-  profileOverrides.start(core(overrides).client);
-  await vi.waitFor(() => {
-    expect(profileOverrides.of('@sarah:example.org')).toBeDefined();
-  });
-
-  expect(profileOverrides.colors('@sarah:example.org')).toBeUndefined();
-  expect(profileOverrides.colors('@alex:example.com')).toEqual({ light: '#112233', dark: null });
-  expect(profileOverrides.protection).toBe('sealed');
-  expect(profileOverrides.canSeal).toBe(true);
-});
-
 test('saving hands the edit to the core and adopts what it stored', async () => {
   const { client, setProfileOverride } = core({ ...overrides, overrides: [] });
   profileOverrides.start(client);

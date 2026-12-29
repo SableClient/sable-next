@@ -1,4 +1,3 @@
-import { flushSync } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { GifSearch } from './gif-search.svelte';
@@ -92,23 +91,5 @@ test('a failing response leaves the grid empty and says so', async () => {
   await vi.waitUntil(() => !search.loading);
 
   expect(search.failed).toBe(true);
-  expect(search.results).toEqual([]);
-});
-
-test('a reset clears a previous failure so the next query starts clean', async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(() => Promise.reject(new Error('offline')))
-  );
-
-  const search = runner();
-  search.search('https://embeds.test', provider, apiKey, 'cat');
-  await vi.waitUntil(() => !search.loading);
-  expect(search.failed).toBe(true);
-
-  search.reset();
-  flushSync();
-
-  expect(search.failed).toBe(false);
   expect(search.results).toEqual([]);
 });

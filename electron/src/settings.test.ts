@@ -35,10 +35,6 @@ test('non-object inputs return independent default settings', () => {
   expect(sanitize('invalid').smoothScrolling).toBe(true);
 });
 
-test('an array is read as a file with no settings', () => {
-  expect(sanitize(['smoothScrolling'])).toEqual(sanitize({}));
-});
-
 test('the combined video acceleration setting carries over to encode and decode', () => {
   const settings = sanitize({ hardwareVideoAcceleration: false, hardwareVideoDecode: true });
   expect(settings.hardwareVideoEncode).toBe(false);

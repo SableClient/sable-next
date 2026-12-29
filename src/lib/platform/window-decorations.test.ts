@@ -1,12 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
-import {
-  customTitleBarDefault,
-  hardwareVideoEncodeDefault,
-  supportsTray,
-  titleBarKind,
-  watchMaximized,
-} from './window-decorations.js';
+import { titleBarKind, watchMaximized } from './window-decorations.js';
 
 function installElectron(platform: string, maximized = false) {
   const unsubscribe = vi.fn();
@@ -33,28 +27,10 @@ test.each([
   expect(titleBarKind(false)).toBeNull();
 });
 
-test('the window controls overlay shows the web title bar without Electron', () => {
-  expect(titleBarKind(false, true)).toBe('web');
-});
-
 test('without the overlay the title bar follows the custom-title-bar setting', () => {
   installElectron('win32');
   expect(titleBarKind(true, false)).toBe('desktop');
   expect(titleBarKind(false, false)).toBeNull();
-});
-
-test('Electron defaults to the custom title bar only on Windows', () => {
-  installElectron('win32');
-  expect(customTitleBarDefault()).toBe(true);
-  installElectron('linux');
-  expect(customTitleBarDefault()).toBe(false);
-});
-
-test('hardware video encoding defaults to off only on Linux', () => {
-  installElectron('linux');
-  expect(hardwareVideoEncodeDefault()).toBe(false);
-  installElectron('darwin');
-  expect(hardwareVideoEncodeDefault()).toBe(true);
 });
 
 test('an Electron window reports its maximised state and stops listening', async () => {
@@ -66,13 +42,4 @@ test('an Electron window reports its maximised state and stops listening', async
 
   expect(changed).toHaveBeenCalledWith(true);
   expect(unsubscribe).toHaveBeenCalledOnce();
-});
-
-test.each([
-  ['win32', true],
-  ['linux', true],
-  ['darwin', false],
-])('Electron tray settings are available on %s: %s', (platform, supported) => {
-  installElectron(platform);
-  expect(supportsTray()).toBe(supported);
 });

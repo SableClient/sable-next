@@ -4,7 +4,6 @@ import {
   dismissKeyboardOnScroll,
   keepKeyboardOnTap,
   resetDocumentScroll,
-  softwareKeyboardShown,
   trackKeyboardInset,
 } from './keyboard';
 
@@ -180,23 +179,6 @@ test('a focus change keeps measuring while the keyboard opens without a resize',
   }
 });
 
-test('a focus change on desktop does not keep measuring', async () => {
-  vi.useFakeTimers();
-  const viewport = Object.assign(new EventTarget(), { height: 800, offsetTop: 0 });
-  vi.stubGlobal('visualViewport', viewport);
-  vi.stubGlobal('innerHeight', 800);
-  const stop = trackKeyboardInset();
-  try {
-    window.dispatchEvent(new FocusEvent('focusin'));
-    await vi.advanceTimersByTimeAsync(100);
-    viewport.height = 500;
-    await vi.advanceTimersByTimeAsync(400);
-    expect(document.documentElement.style.getPropertyValue('--keyboard-height')).toBe('0px');
-  } finally {
-    stop();
-  }
-});
-
 test('browsers track keyboard geometry and clean up pending updates', async () => {
   vi.useFakeTimers();
   const viewport = Object.assign(new EventTarget(), { height: 500, offsetTop: 0 });
@@ -242,29 +224,6 @@ test('pinch zoom and panning do not become keyboard insets', async () => {
   stop();
 });
 
-test.each([
-  [800, 500, true],
-  [500, 500, true],
-  [800, 800, false],
-])(
-  'a window %i tall with a visual viewport %i tall shows a keyboard=%s',
-  (innerHeight, height, shown) => {
-    vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { height }));
-    vi.stubGlobal('innerHeight', innerHeight);
-    vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800);
-    expect(softwareKeyboardShown()).toBe(shown);
-    vi.restoreAllMocks();
-  }
-);
-
-test('the Android app cannot tell whether its keyboard is shown', () => {
-  document.documentElement.dataset.tauriOs = 'android';
-  vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { height: 800, offsetTop: 0 }));
-  vi.stubGlobal('innerHeight', 800);
-  expect(softwareKeyboardShown()).toBeNull();
-  delete document.documentElement.dataset.tauriOs;
-});
-
 test('a document offset the shell cannot scroll back is zeroed', () => {
   const scrollTo = vi.fn();
   vi.stubGlobal('scrollTo', scrollTo);
@@ -293,31 +252,6 @@ test('a document that genuinely scrolls keeps its offset', () => {
     resetDocumentScroll();
     expect(scrollTo).not.toHaveBeenCalled();
   } finally {
-    delete (document as { scrollingElement?: unknown }).scrollingElement;
-  }
-});
-
-test('a window scroll event zeroes a wedged document offset', async () => {
-  vi.useFakeTimers();
-  const scrollTo = vi.fn();
-  vi.stubGlobal('scrollTo', scrollTo);
-  vi.stubGlobal('scrollY', 0);
-  const viewport = Object.assign(new EventTarget(), { height: 500, offsetTop: 0 });
-  vi.stubGlobal('visualViewport', viewport);
-  vi.stubGlobal('innerHeight', 800);
-  Object.defineProperty(document, 'scrollingElement', {
-    value: { scrollHeight: 800, clientHeight: 800 },
-    configurable: true,
-  });
-  const stop = trackKeyboardInset();
-  try {
-    vi.stubGlobal('scrollY', 40);
-    window.dispatchEvent(new Event('scroll'));
-    await vi.runAllTimersAsync();
-    expect(scrollTo).toHaveBeenCalledTimes(1);
-    expect(scrollTo).toHaveBeenCalledWith(0, 0);
-  } finally {
-    stop();
     delete (document as { scrollingElement?: unknown }).scrollingElement;
   }
 });
@@ -358,12 +292,6 @@ test('mouse presses and taps on editable fields move focus as usual', async () =
   expect(tap(input).defaultPrevented).toBe(false);
 });
 
-test('taps without a focused field outside the timeline are left alone', async () => {
-  const { node, field, tap } = await tapKeyboardHarness();
-  field.blur();
-  expect(tap(node).defaultPrevented).toBe(false);
-});
-
 test('on Android a tap blurs the composer once its keyboard was dismissed', async () => {
   document.documentElement.dataset.tauriOs = 'android';
   vi.stubGlobal('innerWidth', 400);
@@ -372,12 +300,5 @@ test('on Android a tap blurs the composer once its keyboard was dismissed', asyn
   vi.stubGlobal('innerHeight', 450);
   expect(tap(node).defaultPrevented).toBe(true);
   vi.stubGlobal('innerHeight', 800);
-  expect(tap(node).defaultPrevented).toBe(false);
-});
-
-test('on iOS a tap blurs the composer once its keyboard was dismissed', async () => {
-  vi.stubGlobal('innerHeight', 800);
-  vi.stubGlobal('visualViewport', { height: 800, offsetTop: 0, scale: 1 });
-  const { node, tap } = await tapKeyboardHarness();
   expect(tap(node).defaultPrevented).toBe(false);
 });

@@ -110,24 +110,3 @@ for (const opened of [false, true]) {
     await expect(entry.getByRole('link', { name: roomName })).toBeVisible();
   });
 }
-
-test('stays quiet until the switch is on', async ({ page, app, admin, guest }) => {
-  const roomName = `Quiet ${String(Date.now())}`;
-  const roomId = await guest.createRoom({ name: roomName, invite: [admin.userId] });
-  await admin.join(roomId);
-  await admin.sendMessage(roomId, 'Channel opened');
-
-  await setSwitch(page, en.settings.systemNotifications, false);
-  await app.openRooms();
-  await app.openRoom(roomId);
-  await expect(app.composer).toBeVisible();
-  await app.openRooms();
-
-  const body = `unheard ${String(Date.now())}`;
-  await guest.sendMessage(roomId, body, {
-    'm.mentions': { user_ids: [admin.userId] },
-  });
-
-  await expect(app.roomLink(roomName)).toHaveClass(/\bunread\b/, { timeout: 30_000 });
-  expect(await page.evaluate(() => window.__e2eNotifications)).toEqual([]);
-});

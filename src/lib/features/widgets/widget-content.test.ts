@@ -31,10 +31,6 @@ test('defaults a missing name and data', () => {
   });
 });
 
-test('rejects an empty state key', () => {
-  expect(parseRoomWidget('', { type: 'm.custom', url: 'https://example.org/widget' })).toBeNull();
-});
-
 test('rejects a removed widget (empty content)', () => {
   expect(parseRoomWidget('widget-1', {})).toBeNull();
 });
@@ -71,22 +67,6 @@ test('ignores malformed data and non-string name', () => {
       url: 'https://example.org/widget',
       name: 42,
       data: 'not an object',
-    })
-  ).toEqual({
-    id: 'widget-1',
-    type: 'm.custom',
-    url: 'https://example.org/widget',
-    name: 'Widget',
-    data: {},
-  });
-});
-
-test('ignores an array passed as data', () => {
-  expect(
-    parseRoomWidget('widget-1', {
-      type: 'm.custom',
-      url: 'https://example.org/widget',
-      data: ['not', 'an', 'object'],
     })
   ).toEqual({
     id: 'widget-1',

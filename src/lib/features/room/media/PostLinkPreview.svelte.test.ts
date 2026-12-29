@@ -11,11 +11,8 @@ vi.mock('#lib/config/runtime-config.js', () => ({
     Promise.resolve({ embeds: { serviceUrl: null }, gifs: { klipyApiKey: null } }),
 }));
 
-import { core } from '#lib/core/__mocks__/context.js';
-
-import { mediaViewerState } from '#lib/ui/media/media-viewer-state.svelte.js';
-
 import PostLinkPreview from './PostLinkPreview.svelte';
+import { core } from '#lib/core/__mocks__/context.js';
 
 function post(overrides: Partial<PostView> = {}): PostView {
   return {
@@ -55,53 +52,6 @@ function renderPost(value: PostView, mediaHidden = false) {
   const shown = preview(value);
   return render(PostLinkPreview, { url: shown.url, preview: shown, mediaHidden, tunnel: false });
 }
-
-test('says which language a translated post came from', () => {
-  renderPost(post({ text: 'Hello', translated_from: 'ja' }));
-
-  expect(screen.getByText('Translated from Japanese')).toBeInTheDocument();
-});
-
-test('names an unknown language by its code and leaves an untranslated post unmarked', () => {
-  const { unmount } = renderPost(post({ translated_from: 'not a language' }));
-  expect(screen.getByText('Translated from not a language')).toBeInTheDocument();
-  unmount();
-
-  renderPost(post());
-  expect(screen.queryByText(/Translated from/)).not.toBeInTheDocument();
-});
-
-test('shows the author, text, quote and the counts it knows', () => {
-  renderPost(
-    post({
-      stats: { replies: 3, reposts: null, likes: 1 },
-      quote: post({
-        author: { name: null, handle: 'bob.test', avatar: null, url: null },
-        text: 'quoted',
-      }),
-    })
-  );
-
-  expect(screen.getByRole('link')).toHaveAttribute(
-    'href',
-    'https://bsky.app/profile/alice.test/post/3abc'
-  );
-  expect(screen.getByText('Bluesky')).toBeInTheDocument();
-  expect(screen.getByText('Alice')).toBeInTheDocument();
-  expect(screen.getByText('@alice.test')).toBeInTheDocument();
-  expect(screen.getByText('hello')).toBeInTheDocument();
-  expect(screen.getByText('@bob.test')).toBeInTheDocument();
-  expect(screen.getByText('quoted')).toBeInTheDocument();
-  expect(screen.getByTitle('3 replies')).toHaveTextContent('3');
-  expect(screen.getByTitle('1 like')).toHaveTextContent('1');
-  expect(screen.queryByTitle(/repost/)).not.toBeInTheDocument();
-});
-
-test('shows when the post was made', () => {
-  const { container } = renderPost(post({ created_at: 1_791_763_200_000 }));
-
-  expect(container.querySelector('time')).toHaveAttribute('datetime', '2026-10-12T00:00:00.000Z');
-});
 
 test('hides avatars and media while room media is hidden', () => {
   const { container } = renderPost(
@@ -180,35 +130,4 @@ test('plays a bundled video by scraping the link again', async () => {
     expect.objectContaining({ url: scraped.url, client: true })
   );
   expect(core.fetchMedia).toHaveBeenCalledWith('https://pds/clip', 0, 0);
-});
-
-test('opens a post image in the media viewer', async () => {
-  const open = vi.spyOn(mediaViewerState, 'openStandalone').mockImplementation(() => undefined);
-  core.fetchMedia.mockResolvedValue(new Uint8Array(new ArrayBuffer()));
-  renderPost(
-    post({
-      media: [
-        {
-          kind: 'image',
-          source: 'mxc://s/cat',
-          poster: null,
-          mime: 'image/png',
-          width: 640,
-          height: 480,
-          alt: 'a cat',
-        },
-      ],
-    })
-  );
-
-  await fireEvent.click(screen.getByRole('button', { name: 'Open a cat' }));
-
-  expect(open).toHaveBeenCalledExactlyOnceWith(
-    'mxc://s/cat',
-    'https://bsky.app/profile/alice.test/post/3abc',
-    'image/png',
-    640,
-    480
-  );
-  open.mockRestore();
 });

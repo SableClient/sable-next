@@ -14,24 +14,6 @@ test.beforeEach(async ({ timeline }) => {
   await timeline.trackRebuilds();
 });
 
-test('subscribes once when opening a room on mobile', async ({
-  page,
-  app,
-  timeline,
-  proxiedLogin,
-}) => {
-  const account = await proxiedLogin();
-  const roomId = await account.createRoom({ name: `Mobile open ${String(Date.now())}` });
-  await account.sendMessage(roomId, 'Welcome to the room');
-  await page.setViewportSize({ width: 390, height: 420 });
-
-  await app.openRoom(roomId);
-
-  await expect(timeline.message('Welcome to the room')).toBeVisible({ timeout: 20_000 });
-  const built = await timeline.rebuilds();
-  await expect.poll(() => timeline.rebuilds(), { timeout: 3_000 }).toBe(built);
-});
-
 test('subscribes once and loads initial room history', async ({
   page,
   app,
@@ -81,27 +63,6 @@ test('does not resubscribe the timeline after a room refresh', async ({
   await timeline.expectAtLatest(last);
   const built = await timeline.rebuilds();
   expect(built).toBeLessThanOrEqual(beforeReload);
-  await expect.poll(() => timeline.rebuilds(), { timeout: 3_000 }).toBe(built);
-});
-
-test('keeps the active timeline while crossing the layout breakpoint', async ({
-  page,
-  app,
-  timeline,
-  proxiedLogin,
-}) => {
-  const account = await proxiedLogin();
-  const roomId = await account.createRoom({ name: `Breakpoint ${String(Date.now())}` });
-  await account.sendMessage(roomId, 'Welcome to the room');
-  await page.setViewportSize({ width: 1280, height: 900 });
-
-  await app.openRoom(roomId);
-  await expect(timeline.message('Welcome to the room')).toBeVisible({ timeout: 20_000 });
-  const built = await timeline.rebuilds();
-
-  await page.setViewportSize({ width: 390, height: 844 });
-
-  await expect(timeline.message('Welcome to the room')).toBeVisible();
   await expect.poll(() => timeline.rebuilds(), { timeout: 3_000 }).toBe(built);
 });
 

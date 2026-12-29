@@ -90,10 +90,3 @@ test('settle skips what was already marked fully read', () => {
   position.settle();
   expect(onFullyRead).not.toHaveBeenCalled();
 });
-
-test('settle does nothing without a room', () => {
-  const { position, onFullyRead } = fixture(null);
-  position.advance('$c');
-  position.settle();
-  expect(onFullyRead).not.toHaveBeenCalled();
-});

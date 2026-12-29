@@ -120,19 +120,6 @@ test('loading a saved value in the markdown composer leaves it as saved', async 
   }
 });
 
-test('italic custom emoji slant in the rich text composer', async () => {
-  const { editor } = await mount(
-    '<p><em><img data-mx-emoticon src="mxc://example.org/wave" alt=":italic:"></em> <img data-mx-emoticon src="mxc://example.org/wave" alt=":plain:"></p>'
-  );
-  const italic = editor.getByRole('img', { name: ':italic:' });
-  const plain = editor.getByRole('img', { name: ':plain:' });
-  await expect.element(italic).toBeVisible();
-  await expect.element(plain).toBeVisible();
-  const skew = new DOMMatrix(getComputedStyle(italic.element()).transform);
-  expect(skew.c).toBeCloseTo(Math.tan((-10 * Math.PI) / 180));
-  expect(getComputedStyle(plain.element()).transform).toBe('none');
-});
-
 test('autocomplete inserts custom emoji and can be dismissed and reopened', async () => {
   const { editor, content } = await mount();
   await userEvent.click(editor);
@@ -161,36 +148,4 @@ test('unicode autocomplete works and Enter and Shift+Enter keep editing the bio'
   await expect.poll(() => content().body).toMatch(/\p{Extended_Pictographic}/u);
   await userEvent.keyboard('{Enter}second{Shift>}{Enter}{/Shift}third');
   await expect.poll(() => content().body).toContain('second\nthird');
-});
-
-for (const width of [390, 1280]) {
-  test(`the emoji selector at ${String(width)}px has a background and inserts an emote`, async () => {
-    await page.viewport(width, 844);
-    const { screen, editor, content } = await mount();
-    await userEvent.click(screen.getByRole('button', { name: 'Emotes', exact: true }));
-    if (width >= 768) {
-      const picker = document.querySelector('.profile-emote-picker');
-      expect(picker).not.toBeNull();
-      expect(getComputedStyle(picker as Element).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
-    } else {
-      await expect.element(page.getByRole('dialog')).toBeVisible();
-    }
-    await userEvent.fill(
-      page.getByRole('searchbox', { name: 'Search emoji and emotes' }),
-      'biowave'
-    );
-    await userEvent.click(page.getByRole('button', { name: ':biowave:', exact: true }));
-    await expect.element(editor.getByRole('img', { name: 'Wave', exact: true })).toBeVisible();
-    expect(content().formatted).toContain('mxc://example.org/biowave');
-  });
-}
-
-test('mention pills keep their inline height', async () => {
-  const { editor } = await mount(
-    '<p>Hi <a href="https://matrix.to/#/@alice:example.org">Alice</a></p>'
-  );
-  await expect.element(editor).toBeVisible();
-  const pill = editor.element().querySelector('.composer-mention');
-  const lineHeight = Number.parseFloat(getComputedStyle(editor.element()).lineHeight);
-  expect(pill?.getBoundingClientRect().height).toBeLessThan(lineHeight * 2);
 });

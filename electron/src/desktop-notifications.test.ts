@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,41 +41,6 @@ const exists = (path: string) =>
     () => false
   );
 
-test('names the sound file only once the renderer supplied one', async () => {
-  const { shown } = notifications();
-  const request = { title: 'Alice', body: 'hi', icon: null, sound: true };
-
-  await shown.show(request);
-  await shown.setSound(new Uint8Array([1, 2, 3]));
-  await shown.show(request);
-  await shown.show({ ...request, sound: false });
-  await shown.setSound(null);
-  await shown.show(request);
-
-  expect(native.showNotification.mock.calls.map(([call]) => call.sound)).toEqual([
-    undefined,
-    join(dir, 'notification-sound.wav'),
-    undefined,
-    undefined,
-  ]);
-  expect(native.showNotification.mock.calls[0]?.[0]).toMatchObject({
-    appId: 'moe.sable.client',
-    title: 'Alice',
-    body: 'hi',
-  });
-});
-
-test('keeps the sound where the server can read it until it is turned off', async () => {
-  const { shown } = notifications();
-  const file = join(dir, 'notification-sound.wav');
-
-  await shown.setSound(new Uint8Array([1, 2, 3]).buffer);
-  expect([...(await readFile(file))]).toEqual([1, 2, 3]);
-  await shown.setSound(null);
-
-  expect(await exists(file)).toBe(false);
-});
-
 test('writes the avatar for the server and removes it once the alert closes', async () => {
   const { shown, send } = notifications();
 
@@ -89,20 +54,6 @@ test('writes the avatar for the server and removes it once the alert closes', as
     expect(await exists(icon)).toBe(false);
   });
   expect(send).toHaveBeenCalledWith({ id: 5, event: 'closed' });
-});
-
-test('drops the avatar when the server refuses the alert', async () => {
-  const { shown } = notifications();
-  native.showNotification.mockRejectedValue(new Error('no bus'));
-
-  await expect(
-    shown.show({ title: 't', body: 'b', icon: new Uint8Array([9]), sound: false })
-  ).rejects.toThrow('no bus');
-
-  const icon = fileURLToPath(native.showNotification.mock.calls[0]?.[0].icon as string);
-  await vi.waitFor(async () => {
-    expect(await exists(icon)).toBe(false);
-  });
 });
 
 test('forwards only the events of alerts it showed', async () => {

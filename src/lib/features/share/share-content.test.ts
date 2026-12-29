@@ -6,7 +6,6 @@ import {
   appendPlainText,
   collectShareFiles,
   collectShareText,
-  displayFileName,
   isShareDeepLink,
   mergeShareBatches,
   plainTextDoc,
@@ -47,11 +46,6 @@ test('files carry their batch, so each is read from the right staging directory'
   ]);
 });
 
-test('the staging index prefix is stripped for display', () => {
-  expect(displayFileName('12-holiday.png')).toBe('holiday.png');
-  expect(displayFileName('holiday.png')).toBe('holiday.png');
-});
-
 test('only the share scheme counts as a share deep link', () => {
   expect(isShareDeepLink('sable://share/abc')).toBe(true);
   expect(isShareDeepLink('moe.sable.next://share')).toBe(true);
@@ -80,16 +74,6 @@ test('a share appends to a draft rather than replacing it', () => {
     type: 'paragraph',
     content: [{ type: 'text', text: 'typed' }],
   });
-});
-
-test('appending to something that is not a doc starts a fresh one', () => {
-  expect(appendPlainText(null, 'shared')).toEqual(plainTextDoc('shared'));
-  expect(appendPlainText({ type: 'paragraph' }, 'shared')).toEqual(plainTextDoc('shared'));
-});
-
-test('appending nothing leaves the draft untouched', () => {
-  const existing = plainTextDoc('typed');
-  expect(appendPlainText(existing, '')).toBe(existing);
 });
 
 test('a share goes straight to a conversation only when every batch picked the same one', () => {

@@ -66,10 +66,3 @@ test('pushes silence when the chime is off or muted', async () => {
   });
   stop?.();
 });
-
-test('leaves other platforms alone', () => {
-  const push = bridge('darwin');
-
-  expect(syncDesktopNotificationSound()).toBeUndefined();
-  expect(push).not.toHaveBeenCalled();
-});

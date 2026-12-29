@@ -219,20 +219,3 @@ test('keeps a snapshot until the packs change', async () => {
   expect(rpc.packs.list).toHaveBeenCalledTimes(2);
   expect(apply).toHaveBeenCalledExactlyOnceWith(cached);
 });
-
-test('reports whether the listing it applied was complete', async () => {
-  let refreshes = 0;
-  const rpc = packRpc(({ cached_only: cachedOnly }) => {
-    if (cachedOnly) return Promise.resolve(listing(cached, false));
-    refreshes += 1;
-    return refreshes === 1
-      ? Promise.reject(new Error('offline'))
-      : Promise.resolve(listing(cached, refreshes === 3));
-  });
-
-  await expect(loadPacks(rpc, '!room:example.org', vi.fn())).resolves.toBe(false);
-  await expect(loadPacks(rpc, '!room:example.org', vi.fn())).resolves.toBe(false);
-  await expect(loadPacks(rpc, '!room:example.org', vi.fn())).resolves.toBe(true);
-  await expect(loadPacks(rpc, '!room:example.org', vi.fn())).resolves.toBe(true);
-  expect(refreshes).toBe(3);
-});

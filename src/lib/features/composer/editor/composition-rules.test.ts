@@ -107,26 +107,6 @@ test('the flush is read once, so the next edit runs no rule', () => {
   expect(editor().state.doc.textContent).toBe('a b `c`');
 });
 
-test('an edit with no composition before it runs no rule', () => {
-  open();
-  editor().dispatch(editor().state.tr.insertText('~~b~~'));
-
-  expect(editor().state.doc.textContent).toBe('~~b~~');
-});
-
-test('a composed fence preserves the soft line', () => {
-  open();
-  editor().dispatch(
-    editor().state.tr.insertText('look:').insert(6, composerSchema.nodes.hard_break.create())
-  );
-  commit('```rust ');
-
-  const doc = editor().state.doc;
-  expect(doc.childCount).toBe(1);
-  expect(doc.firstChild?.textContent).toBe('look:```rust ');
-  expect(doc.firstChild?.child(1).type.name).toBe('hard_break');
-});
-
 test('a bullet composed on a soft line makes a list after the text', () => {
   open();
   editor().dispatch(

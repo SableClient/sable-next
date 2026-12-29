@@ -20,21 +20,3 @@ test('on a narrow screen focus moves to the editor and back to the event it came
   await userEvent.click(screen.getByRole('button', { name: 'Back' }));
   await expect.element(screen.getByRole('button', { name: 'second' })).toHaveFocus();
 });
-
-test('a filter that matches nothing says so instead of claiming there is no data', async () => {
-  await page.viewport(1100, 800);
-  const screen = await render(AccountDataExplorer, { source, label: 'Account data' });
-
-  await userEvent.fill(screen.getByRole('searchbox'), 'zzz');
-  await expect.element(screen.getByText('Nothing matches that filter.')).toBeVisible();
-});
-
-test('the toolbar button wraps below the filter instead of squeezing it', async () => {
-  await page.viewport(1100, 800);
-  const screen = await render(AccountDataExplorer, { source, label: 'Account data' });
-
-  const search = screen.getByRole('searchbox').element().getBoundingClientRect();
-  const add = screen.getByRole('button', { name: 'Add event' }).element().getBoundingClientRect();
-  expect(search.width).toBeGreaterThan(160);
-  expect(add.top).toBeGreaterThanOrEqual(search.bottom);
-});

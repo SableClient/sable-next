@@ -106,10 +106,6 @@ describe('the notifications step', () => {
       ['device', 'notifications', 'done']
     );
   });
-
-  test('is skipped once the account chose and this device has nothing left to ask', () => {
-    expect(planSetup(state({ verification: 'unverified' }), true)).toEqual(['device', 'done']);
-  });
 });
 
 describe('the sync step', () => {

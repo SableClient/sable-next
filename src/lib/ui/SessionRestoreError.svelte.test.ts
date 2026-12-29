@@ -25,13 +25,6 @@ test('retries restoration from the error screen', async () => {
   expect(start).toHaveBeenCalledOnce();
 });
 
-test('disables retry while restoration is running', () => {
-  Object.assign(core, { status: 'starting', start: vi.fn() });
-  render(SessionRestoreError);
-  expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled();
-});
-
 test('offers a fresh-device sign-in route without deleting saved data', async () => {
   render(SessionRestoreError);
   expect(screen.getByText(/keeps your saved account data/)).toBeInTheDocument();

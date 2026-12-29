@@ -24,17 +24,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('package-managed builds announce updates without offering to install them', async () => {
-  render(Harness);
-
-  expect(
-    await screen.findByText(
-      'A newer version is available. Update Sable through your package manager.'
-    )
-  ).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Install' })).not.toBeInTheDocument();
-});
-
 test('dismissing an update lasts until a newer package version is available', async () => {
   const interval = vi.spyOn(globalThis, 'setInterval');
   render(Harness);

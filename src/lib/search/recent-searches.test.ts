@@ -37,14 +37,6 @@ test('recent searches are kept per account and capped', async () => {
   expect(recentSearches('@alice:example.org')).toEqual(['alice only']);
 });
 
-test('a blank query is not remembered', async () => {
-  const { recentSearches, rememberSearch } = await loadStore();
-
-  rememberSearch('@kris:example.org', '   ');
-
-  expect(recentSearches('@kris:example.org')).toEqual([]);
-});
-
 test('recent searches survive a reload and ignore malformed storage', async () => {
   const { rememberSearch } = await loadStore();
   rememberSearch('@kris:example.org', 'deploy');

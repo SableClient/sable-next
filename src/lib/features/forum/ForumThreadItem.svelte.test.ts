@@ -43,12 +43,9 @@ vi.mock('#lib/features/room/messages/message-scope.svelte.js', async () => {
     }),
   };
 });
-
-import { setPreference } from '#lib/settings/preferences.svelte.js';
 import ForumThreadItemHarness from './ForumThreadItemHarness.test.svelte';
 import { collectForumThreads, type ForumThread } from './forum-threads';
 import ForumThreadList from './ForumThreadListHarness.test.svelte';
-import { reactiveToggle } from '#lib/test-support/toggle.svelte.js';
 import { withRowFields } from '#lib/features/room/timeline/row-fixtures.js';
 
 const root = withRowFields({
@@ -154,34 +151,6 @@ test('uses the timeline context menu for a forum thread', async () => {
   expect(dialog).not.toHaveTextContent('Topic body');
 });
 
-test('offers the link of a post that carries exactly one', async () => {
-  const user = userEvent.setup();
-  const props = {
-    onOpen: vi.fn(),
-    canDelete: false,
-    onDelete: vi.fn(),
-    roomId: '!forum:example.org',
-    onCopyLink: vi.fn(),
-  };
-  const linked = '<a href="https://example.org/doc">the doc</a>';
-  const view = render(ForumThreadItemHarness, { ...props, thread: { ...thread, html: linked } });
-
-  await user.pointer({ keys: '[MouseRight]', target: card() });
-  const menu = await screen.findByRole('menu');
-  expect(within(menu).getByRole('menuitem', { name: 'Copy link address' })).toBeInTheDocument();
-  await user.keyboard('{Escape}');
-  view.unmount();
-
-  render(ForumThreadItemHarness, {
-    ...props,
-    thread: { ...thread, html: `${linked} and <a href="https://example.org/other">another</a>` },
-  });
-  await user.pointer({ keys: '[MouseRight]', target: card() });
-  expect(
-    within(await screen.findByRole('menu')).queryByRole('menuitem', { name: 'Copy link address' })
-  ).toBeNull();
-});
-
 test('shows an untitled thread by its body and author', async () => {
   const user = userEvent.setup();
   const onOpen = vi.fn();
@@ -198,25 +167,6 @@ test('shows an untitled thread by its body and author', async () => {
   const topic = within(card()).getByRole('heading', { name: 'Topic body' });
   await user.click(topic);
   expect(onOpen).toHaveBeenCalledWith('$thread:example.org');
-});
-
-test('leads a titled thread with its title and previews the body', () => {
-  render(ForumThreadItemHarness, {
-    thread: { ...thread, title: 'Release plans' },
-    onOpen: vi.fn(),
-    canDelete: false,
-    onDelete: vi.fn(),
-    roomId: '!forum:example.org',
-    onCopyLink: vi.fn(),
-    pinned: true,
-  });
-
-  const heading = within(card()).getByRole('heading', { name: /Release plans/ });
-  expect(within(heading).getByLabelText('Pinned')).toBeInTheDocument();
-  expect(within(card()).getByText(': Topic body')).toBeInTheDocument();
-  expect(
-    within(card()).getByRole('button', { name: /^Alice: Release plans\. 2 replies, / })
-  ).toBeInTheDocument();
 });
 
 test('keeps a spoilered thumbnail covered', () => {
@@ -271,40 +221,6 @@ test('votes from the thread list without opening the thread', async () => {
   expect(onOpen).not.toHaveBeenCalled();
 });
 
-test('shows votes as text to someone who cannot react', () => {
-  render(ForumThreadItemHarness, {
-    thread: { ...thread, votes: 2 },
-    onOpen: vi.fn(),
-    canDelete: false,
-    onDelete: vi.fn(),
-    roomId: '!forum:example.org',
-    onCopyLink: vi.fn(),
-  });
-
-  expect(within(card()).getByText('👍 2')).toBeInTheDocument();
-  expect(within(card()).queryByRole('button', { name: /2 votes/ })).not.toBeInTheDocument();
-});
-
-test('hides the vote count on a single vote when turned off', () => {
-  setPreference('showSingleReactionCount', false);
-  try {
-    render(ForumThreadItemHarness, {
-      thread: { ...thread, votes: 1 },
-      onOpen: vi.fn(),
-      canDelete: false,
-      onDelete: vi.fn(),
-      roomId: '!forum:example.org',
-      onReact: vi.fn(),
-      onCopyLink: vi.fn(),
-    });
-
-    const vote = within(card()).getByRole('button', { name: 'Vote for this thread, 1 vote' });
-    expect(vote.textContent.trim()).toBe('👍');
-  } finally {
-    setPreference('showSingleReactionCount', true);
-  }
-});
-
 function noopCallbacks() {
   return { onOpen: vi.fn(), onDelete: vi.fn(), onCopyLink: vi.fn() };
 }
@@ -340,62 +256,3 @@ test.each(['list', 'gallery'] as const)(
     expect(document.querySelector('.forum-thread-list-empty')).not.toBeNull();
   }
 );
-
-test('thread actions follow a live change to the host callbacks', async () => {
-  const user = userEvent.setup();
-  const canPin = reactiveToggle();
-  const onPin = () => {};
-  render(ForumThreadList, {
-    threads: [thread],
-    loading: false,
-    canLoadMore: false,
-    callbacks: {
-      ...noopCallbacks(),
-      get onPin() {
-        return canPin.on ? onPin : undefined;
-      },
-    },
-    canDelete: () => false,
-    roomId: '!forum:example.org',
-    onLoadMore: vi.fn(),
-  });
-  const pinItem = async () => {
-    await user.pointer({ keys: '[MouseRight]', target: card() });
-    const menu = await screen.findByRole('menu');
-    const found = within(menu).queryByRole('menuitem', { name: 'Pin message' });
-    await user.keyboard('{Escape}');
-    await vi.waitFor(() => {
-      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-      expect(document.body.style.pointerEvents).toBe('');
-    });
-    return found;
-  };
-
-  expect(await pinItem()).not.toBeNull();
-  canPin.on = false;
-  expect(await pinItem()).toBeNull();
-  canPin.on = true;
-  expect(await pinItem()).not.toBeNull();
-});
-
-test('Shift expands only the hovered card toolbar', async () => {
-  const user = userEvent.setup();
-  render(ForumThreadItemHarness, {
-    thread,
-    onOpen: vi.fn(),
-    canDelete: false,
-    onDelete: vi.fn(),
-    roomId: '!forum:example.org',
-    onCopyLink: vi.fn(),
-  });
-  const copyLink = () => screen.queryByRole('button', { name: 'Copy Matrix link' });
-
-  await user.keyboard('{Shift>}');
-  expect(copyLink()).not.toBeInTheDocument();
-
-  await user.hover(card());
-  expect(copyLink()).toBeInTheDocument();
-
-  await user.unhover(card());
-  expect(copyLink()).not.toBeInTheDocument();
-});

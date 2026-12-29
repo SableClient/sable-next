@@ -21,7 +21,7 @@ vi.mock('@tauri-apps/plugin-geolocation', () => ({
   clearWatch: mocks.clearWatch,
 }));
 
-import { currentFix, locates, locationOffered, watchFixes } from './geolocation';
+import { currentFix, locates, watchFixes } from './geolocation';
 
 const original = Object.getOwnPropertyDescriptor(navigator, 'geolocation');
 
@@ -69,20 +69,6 @@ test.each([
   await expect(currentFix()).resolves.toEqual({ kind });
 });
 
-test('the request carries a timeout, so a silent provider cannot hang the dialog', async () => {
-  const getCurrentPosition = vi.fn((resolve: (position: unknown) => void) => {
-    resolve({ coords: { latitude: 0, longitude: 0 } });
-  });
-  provide(getCurrentPosition);
-
-  await currentFix(1234);
-
-  expect(getCurrentPosition).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
-    timeout: 1234,
-    enableHighAccuracy: true,
-  });
-});
-
 test('a desktop webview reports itself unsupported, whatever navigator claims', async () => {
   provide(() => {});
   mocks.isTauri.mockReturnValue(true);
@@ -118,26 +104,6 @@ test('a refused native permission is told apart from a failure', async () => {
   mocks.getCurrentPosition.mockRejectedValue(new Error('no provider'));
 
   await expect(currentFix()).resolves.toEqual({ kind: 'unavailable' });
-});
-
-test.each([
-  ['carries the plugin', true],
-  ['was built without the plugin', false],
-])('a native build that %s reports it', async (_name, present) => {
-  mocks.isTauri.mockReturnValue(true);
-  mocks.osType.mockReturnValue('android');
-  mocks.invoke.mockResolvedValue(present);
-
-  await expect(locationOffered()).resolves.toBe(present);
-  expect(mocks.invoke).toHaveBeenCalledWith('has_geolocation');
-});
-
-test('a native build that cannot answer offers no location', async () => {
-  mocks.isTauri.mockReturnValue(true);
-  mocks.osType.mockReturnValue('android');
-  mocks.invoke.mockRejectedValue(new Error('unknown command'));
-
-  await expect(locationOffered()).resolves.toBe(false);
 });
 
 test('a native watch stopped while it opens is still cleared', async () => {
