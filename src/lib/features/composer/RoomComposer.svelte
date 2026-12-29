@@ -85,10 +85,8 @@
     writeBotCommand,
     writeDraft,
     writeEdit,
-    type BotCommandDraft,
   } from '#lib/composer/composer-drafts.svelte.js';
   import {
-    previewKind,
     restoreFile,
     stageFiles,
     replaceFile,
@@ -100,7 +98,9 @@
     type StagedFile,
   } from '#lib/composer/composer-files.js';
   import { isMultiline } from './composer-multiline';
+  import { BotCommandState } from './bot-command-state.svelte';
   import { ComposerSources } from './composer-sources.svelte';
+  import { deliver } from './delivery';
   import { DraftSync } from './draft-sync.svelte';
   import { MENU_SELECTOR, shouldFocusComposer } from './type-to-focus';
   import { ComposerEditor } from './editor/composer-editor';
@@ -123,18 +123,8 @@
   import { SendQueue } from './send-queue';
   import { outgoingFile } from './outgoing-file';
   import {
-    ADMIN_PREFIX,
-    adminBot,
-    adminBotCommands,
-    adminCommandTree,
-    adminScope,
-  } from './admin-commands';
-  import {
     botCommandId,
     buildInvocation,
-    draftsFromText,
-    matchBotCommand,
-    prefillDrafts,
     typedDrafts,
     type ArgumentDrafts,
     type BotCommand,
@@ -378,9 +368,6 @@
   let previousContext: ComposerContext | null = untrack(() => restoredContext);
   let deleteEditTarget = $state.raw<ComposerContext | null>(null);
   let members = $derived(roomMembers?.length ? roomMembers : sources.loadedMembers);
-  let activeBotCommand = $derived(
-    readBotCommand(draftKey(), core.session?.account_id ?? '') ?? null
-  );
 
   let desktop = $derived(appLayout.current);
   let sending = $derived(inFlight > 0);
@@ -428,17 +415,22 @@
       context?.kind !== 'edit' &&
       !editingScheduled
   );
-  let adminRoom = $derived(
-    preferences.botCommands ? adminScope(roomId, roomList.rooms, core.session?.user_id) : null
-  );
-  let admin = $derived(sources.continuwuity ? adminRoom : null);
+  const commands = new BotCommandState(core, roomList, sources, {
+    roomId: () => roomId,
+    draftKey,
+    enabled: () =>
+      onSendBotCommand !== undefined &&
+      preferences.botCommands &&
+      context?.kind !== 'edit' &&
+      !editingScheduled,
+  });
   let sigils = $derived(
     new Set<AutocompleteSigil>([
       '@',
       '#',
       ':',
       ...(quickReactEnabled ? (['+:'] as const) : []),
-      ...(admin !== null ? (['!'] as const) : []),
+      ...(commands.admin !== null ? (['!'] as const) : []),
       ...(context?.kind !== 'edit' && !editingScheduled ? (['/'] as const) : []),
     ])
   );
@@ -468,28 +460,6 @@
         ]
       : []
   );
-  let botCommandsEnabled = $derived(
-    onSendBotCommand !== undefined &&
-      preferences.botCommands &&
-      context?.kind !== 'edit' &&
-      !editingScheduled
-  );
-  let offeredBotCommands = $derived(botCommandsEnabled ? sources.botCommands : []);
-  let serverBot = $derived(
-    admin === 'adminRoom' && core.session ? adminBot(core.session.user_id) : null
-  );
-  let adminPrefix = $derived(admin === 'escaped' ? `\\${ADMIN_PREFIX} ` : `${ADMIN_PREFIX} `);
-  let advertisedAdminCommands = $derived(
-    offeredBotCommands.filter((command) => command.sender === serverBot)
-  );
-  let serverCommands = $derived.by(() => {
-    if (advertisedAdminCommands.length > 0) return advertisedAdminCommands;
-    if (!botCommandsEnabled || !admin || !sources.adminCommands || !core.session) return [];
-    return adminBotCommands(sources.adminCommands, adminBot(core.session.user_id), admin);
-  });
-  let slashBotCommands = $derived(
-    offeredBotCommands.filter((command) => command.sender !== serverBot)
-  );
   let suggestions = $derived(
     suggestionsFor(
       query,
@@ -497,11 +467,9 @@
       sources.emotes,
       roomList.rooms,
       i18n.t,
-      admin,
-      advertisedAdminCommands.length > 0
-        ? adminCommandTree(advertisedAdminCommands)
-        : sources.adminCommands,
-      slashBotCommands,
+      commands.admin,
+      commands.adminTree,
+      commands.slash,
       roomList.roomSpaces
     )
   );
@@ -525,11 +493,12 @@
   );
 
   $effect(() => {
-    if (adminRoom) void sources.loadServerSoftware();
+    if (commands.adminRoom) void sources.loadServerSoftware();
   });
 
   $effect(() => {
-    if (query?.sigil === '!' && admin && !sources.adminCommands) void sources.loadAdminCatalog();
+    if (query?.sigil === '!' && commands.admin && !sources.adminCommands)
+      void sources.loadAdminCatalog();
   });
   let active = $derived(Math.min(activeIndex, Math.max(0, suggestions.length - 1)));
   let placeholder = $derived(
@@ -596,7 +565,7 @@
       query = next;
       if (next?.sigil === '@') void sources.loadMembers();
       if (next?.sigil === ':' || next?.sigil === '+:') void sources.loadEmotes();
-      if (next?.sigil === '/' || (next?.sigil === '!' && admin === 'adminRoom')) {
+      if (next?.sigil === '/' || (next?.sigil === '!' && commands.admin === 'adminRoom')) {
         void sources.loadBotCommands();
       }
     },
@@ -746,25 +715,15 @@
     };
   });
 
-  function storeBotCommand(command: BotCommandDraft | null): void {
-    activeBotCommand = command;
-    writeBotCommand(draftKey(), command, core.session?.account_id ?? '');
-  }
-
   function openBotCommand(
     command: BotCommand,
     args: string,
     prefix: string,
-    filled: ArgumentDrafts = {}
+    filled?: ArgumentDrafts
   ): void {
-    const drafts = $state({ ...draftsFromText(command, args), ...filled });
-    storeBotCommand({ command, drafts, prefix });
-    void prefillDrafts(command, drafts, serverNameOf(core.session?.user_id ?? ''));
+    commands.open(command, args, prefix, filled);
     error = null;
-    void sources.loadMembers();
   }
-
-  let pickedBotCommand: { key: string; command: BotCommand } | null = null;
 
   $effect(() => {
     const report = pendingReport.current;
@@ -778,7 +737,7 @@
     const target = roomId;
     await sources.loadBotCommands();
     if (roomId !== target) return;
-    const command = slashBotCommands.find((entry) => entry.command === 'issue');
+    const command = commands.slash.find((entry) => entry.command === 'issue');
     const field = command?.parameters.find(
       (parameter) => parameter.key === 'description' || parameter.key === 'body'
     );
@@ -791,7 +750,7 @@
   }
 
   function closeBotCommand(): void {
-    storeBotCommand(null);
+    commands.close();
     editor.focus();
   }
 
@@ -827,26 +786,20 @@
     const doc = editor.doc();
     if (!doc) return null;
     const text = commandTextOf(doc).trim();
-    if (admin && text.startsWith(adminPrefix)) return text;
+    if (commands.admin && text.startsWith(commands.adminPrefix)) return text;
     return parseSlash(text, null, matrixLinkHost()).kind === 'unknown' ? text : null;
   }
 
   async function typedBotCommand(text: string): Promise<boolean> {
     const doc = editor.doc();
     const targetRoomId = roomId;
-    await Promise.all([sources.loadBotCommands(), admin ? sources.loadAdminCatalog() : undefined]);
+    await Promise.all([
+      sources.loadBotCommands(),
+      commands.admin ? sources.loadAdminCatalog() : undefined,
+    ]);
     if (roomId !== targetRoomId || (doc && !editor.doc()?.eq(doc))) return true;
-    const picked = pickedBotCommand?.key === draftKey() ? pickedBotCommand.command : undefined;
-    const typed = text.startsWith('/')
-      ? {
-          line: text.slice(1),
-          prefix: '/',
-          commands: picked ? [picked, ...slashBotCommands] : slashBotCommands,
-        }
-      : { line: text.slice(adminPrefix.length), prefix: adminPrefix, commands: serverCommands };
-    const matched = matchBotCommand(typed.line, typed.commands);
+    const matched = commands.match(text);
     if (!matched) return false;
-    pickedBotCommand = null;
 
     const targetKey = draftKey();
     const accountId = core.session?.account_id ?? '';
@@ -856,11 +809,11 @@
     const built = buildInvocation(
       matched.command,
       typedDrafts(matched.command, matched.args),
-      typed.prefix,
+      matched.prefix,
       matrixLinkHost()
     );
     if (built.kind !== 'built') {
-      openBotCommand(matched.command, matched.args, typed.prefix);
+      openBotCommand(matched.command, matched.args, matched.prefix);
     } else if (!(await sendBotCommand(matched.command, text, built.invocation))) {
       restore();
     }
@@ -1038,55 +991,24 @@
           : untouched
             ? { ...serialized, ...untouched }
             : serialized;
-        const captioned = asCaption && unsent.length === 1 && message.body !== '';
-        const gallery =
-          preferences.sendAttachmentsAsGallery &&
-          onSendGallery !== undefined &&
-          unsent.length > 1 &&
-          unsent.every((item) => previewKind(item.file) !== null);
-
-        if (gallery) {
-          await onSendGallery(target, await Promise.all(unsent.map(outgoingFile)), {
-            caption: message.body || null,
-            formattedCaption: message.formatted,
-            mentions: message.mentions,
-            spoilers: unsent.map((item) => item.spoiler),
-            alts: unsent.map((item) => item.alt),
-            gifs: unsent.map((item) => item.gif),
-          });
-          unsent = [];
-          return;
-        }
-
-        while (unsent.length > 0) {
-          const [next, ...rest] = unsent;
-          await onSendAttachment(
-            target,
-            await outgoingFile(next),
-            captioned
-              ? {
-                  caption: message.body,
-                  formattedCaption: message.formatted,
-                  mentions: message.mentions,
-                  spoiler: next.spoiler,
-                  alt: next.alt,
-                  gif: next.gif,
-                }
-              : { spoiler: next.spoiler, alt: next.alt, gif: next.gif }
-          );
-          unsent = rest;
-        }
-
-        if (captioned || (message.body === '' && !captionEdit)) return;
-        const action = message.imageSourcePacks
-          ? await onSend(
-              target,
-              message.body,
-              message.formatted,
-              message.mentions,
-              message.imageSourcePacks
-            )
-          : await onSend(target, message.body, message.formatted, message.mentions);
+        const action = await deliver({
+          message,
+          files: unsent,
+          asCaption,
+          sendsEmptyMessage: captionEdit,
+          sendAttachment: (file, options) => onSendAttachment(target, file, options),
+          sendGallery:
+            preferences.sendAttachmentsAsGallery && onSendGallery
+              ? (files, options) => onSendGallery(target, files, options)
+              : undefined,
+          sendMessage: ({ body, formatted, mentions, imageSourcePacks }) =>
+            imageSourcePacks
+              ? onSend(target, body, formatted, mentions, imageSourcePacks)
+              : onSend(target, body, formatted, mentions),
+          onUnsent: (files) => {
+            unsent = files;
+          },
+        });
         if (isGifSearchAction(action) && !canSearchGifs) {
           error = i18n.t('composer.gifSearchUnavailable');
         } else if (isGifSearchAction(action)) {
@@ -1347,7 +1269,7 @@
 
     const slashBot =
       current.sigil === '/'
-        ? slashBotCommands.find((command) => botCommandId(command) === suggestion.id)
+        ? commands.slash.find((command) => botCommandId(command) === suggestion.id)
         : undefined;
     if (slashBot && slashBot.parameters.length > 0) {
       const args = editor.text().replace(/^\/\S*/, '');
@@ -1355,14 +1277,16 @@
       openBotCommand(slashBot, args, '/');
       return;
     }
-    if (slashBot) pickedBotCommand = { key: draftKey(), command: slashBot };
+    if (slashBot) commands.pick(slashBot);
     const serverCommand =
       current.sigil === '!'
-        ? serverCommands.find((command) => `${adminPrefix}${command.command}` === suggestion.id)
+        ? commands.server.find(
+            (command) => `${commands.adminPrefix}${command.command}` === suggestion.id
+          )
         : undefined;
     if (serverCommand && serverCommand.parameters.length > 0) {
       editor.clear();
-      openBotCommand(serverCommand, '', adminPrefix);
+      openBotCommand(serverCommand, '', commands.adminPrefix);
       return;
     }
 
@@ -1601,19 +1525,18 @@
             onJump={onJumpToContext}
           />
         {/if}
-        {#if activeBotCommand}
-          {#key activeBotCommand}
+        {#if commands.active}
+          {#key commands.active}
             <BotCommandForm
-              command={activeBotCommand.command}
-              drafts={activeBotCommand.drafts}
+              command={commands.active.command}
+              drafts={commands.active.drafts}
               {members}
               rooms={roomList.rooms}
               {sending}
               onCancel={closeBotCommand}
-              prefix={activeBotCommand.prefix}
+              prefix={commands.active.prefix}
               onSubmit={(body: string, invocation: BotCommandInvocation) => {
-                if (activeBotCommand)
-                  void sendBotCommand(activeBotCommand.command, body, invocation);
+                if (commands.active) void sendBotCommand(commands.active.command, body, invocation);
               }}
             />
           {/key}
@@ -1678,7 +1601,7 @@
             'composer-row',
             { short: shortLayout, 'formatting-open': formattingOpen || formattingClosing },
           ]}
-          hidden={activeBotCommand !== null}
+          hidden={commands.active !== null}
           bind:this={rowEl}
           onmousedown={focusFromRow}
           onfocusin={(event) => {
