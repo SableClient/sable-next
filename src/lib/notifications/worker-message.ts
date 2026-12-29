@@ -1,4 +1,6 @@
+import { on } from 'svelte/events';
 import { isRecord } from '#lib/guards.js';
+import { hostsServiceWorker } from '#lib/platform/service-worker.js';
 
 export type WorkerMessage =
   | {
@@ -68,4 +70,15 @@ export function parseWorkerMessage(data: unknown): WorkerMessage | null {
     default:
       return null;
   }
+}
+
+export function onWorkerMessage(
+  handle: (message: WorkerMessage, event: MessageEvent) => void
+): () => void {
+  if (!hostsServiceWorker()) return () => {};
+  return on(navigator.serviceWorker, 'message', (event) => {
+    const workerEvent = event as MessageEvent;
+    const message = parseWorkerMessage(workerEvent.data);
+    if (message) handle(message, workerEvent);
+  });
 }

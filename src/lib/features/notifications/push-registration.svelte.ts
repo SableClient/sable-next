@@ -3,10 +3,9 @@ import { on } from 'svelte/events';
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import { forgetPushSessions, PUSH_ACTIVATION_TTL_MS } from '#lib/notifications/room-names.js';
 import { pushOverride } from '#lib/notifications/push-config.js';
-import { parseWorkerMessage } from '#lib/notifications/worker-message.js';
+import { onWorkerMessage } from '#lib/notifications/worker-message.js';
 import { watchNativePushTokens } from '#lib/platform/native-notifications.js';
 import { deliversWebPush } from '#lib/platform/notifications.js';
-import { hostsServiceWorker } from '#lib/platform/service-worker.js';
 import { windowActivity } from '#lib/platform/window-activity.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
 import { registerNativePush, retryNativePushNow, unregisterNativePush } from './native-push.js';
@@ -95,13 +94,12 @@ export function trackPushRegistration(core: CoreClient): void {
   });
 
   $effect(() => {
-    if (core.status !== 'ready' || !hostsServiceWorker()) return;
+    if (core.status !== 'ready') return;
 
-    return on(navigator.serviceWorker, 'message', (event) => {
-      const message = event as MessageEvent;
-      const port = message.ports.at(0);
-      if (parseWorkerMessage(message.data)?.type !== 'sable:push-event' || !port) return;
-      void answerPushEvent(core, message.data).then((fetched) => {
+    return onWorkerMessage((message, event) => {
+      const port = event.ports.at(0);
+      if (message.type !== 'sable:push-event' || !port) return;
+      void answerPushEvent(core, event.data).then((fetched) => {
         port.postMessage(fetched);
       });
     });
@@ -132,10 +130,9 @@ export function trackPushRegistration(core: CoreClient): void {
         resync();
     });
     const stopGranted = onPermissionGranted(resync);
-    const stopMessages = on(navigator.serviceWorker, 'message', (event) => {
-      const message = parseWorkerMessage((event as MessageEvent).data);
-      if (message?.type === 'sable:push-resubscribe') resync();
-      if (message?.type === 'sable:webpush-ack') {
+    const stopMessages = onWorkerMessage((message) => {
+      if (message.type === 'sable:push-resubscribe') resync();
+      if (message.type === 'sable:webpush-ack') {
         void core.rpc.push
           .ackWebPusher({ app_id: message.appId, ack_token: message.ackToken })
           .catch((error: unknown) => {
