@@ -1,7 +1,6 @@
 import { parseZonedDatetime, unixSecondsOf } from '#lib/model/model.js';
 import { currentLocale } from '#lib/i18n.js';
 
-export type { MfmColorArgs, ZonedInstant } from '#src/generated/protocol';
 export {
   canonicalDatetime,
   isOpaqueMatrixColor,

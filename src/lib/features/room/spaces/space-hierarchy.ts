@@ -6,7 +6,6 @@ export type {
   HierarchyRoom,
   HierarchyRoomView,
   HierarchySection,
-  JoinCandidate,
   LobbyAction,
 } from '#src/generated/protocol';
 export {

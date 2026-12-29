@@ -121,7 +121,6 @@ export interface TextSetting extends BaseSetting {
 }
 
 export type SettingDefinition = BooleanSetting | SelectSetting | RangeSetting | TextSetting;
-export type SettingType = SettingDefinition['type'];
 
 export interface SettingsSectionDefinition {
   id: string;

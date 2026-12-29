@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test';
 
 export const RECEIPT_COALESCE_MS = 650;
-export const LONG_PRESS_HOLD_MS = 800;
 
 export async function nextFrames(page: Page, frames = 3): Promise<void> {
   await page.evaluate(

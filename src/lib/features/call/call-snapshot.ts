@@ -122,5 +122,3 @@ export async function collectCallSnapshot(session: CallSession) {
     video: await videoStats(session.rooms),
   };
 }
-
-export type CallSnapshot = Awaited<ReturnType<typeof collectCallSnapshot>>;

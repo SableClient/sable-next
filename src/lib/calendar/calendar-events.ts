@@ -13,8 +13,6 @@ import { buildCalendarEvent, calendarWallTimes } from '#lib/model/model.js';
 export type { CalendarItem, Frequency } from '#src/generated/protocol';
 export { readCalendarEntries as readEntries, tallyRsvps } from '#lib/model/model.js';
 
-export const RSVP_EVENT = 'moe.sable.calendar.rsvp';
-
 export type RsvpStatus = RsvpStatusView;
 
 const LOCAL_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/;

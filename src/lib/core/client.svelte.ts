@@ -64,7 +64,6 @@ import { sleep } from '#lib/sleep.js';
 
 type WellKnownResponse = { 'm.homeserver'?: { base_url?: unknown } };
 export type { OutgoingMentions } from './api/messages.svelte.js';
-export type { CreateRoomOptions } from './api/rooms.js';
 
 const profileCacheFreshMs = 30 * 60 * 1000;
 const profileFailureRetryMs = 60 * 1000;

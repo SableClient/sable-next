@@ -13,14 +13,8 @@ export type HomeserversConfig = {
   allowCustom: boolean;
 };
 
-export type CallsConfig = v.InferOutput<typeof CallsSchema>;
-export type CodeHighlightConfig = v.InferOutput<typeof CodeHighlightSchema>;
 export type SupporterConfig = v.InferOutput<typeof SupporterSchema>;
-export type EmbedsConfig = v.InferOutput<typeof EmbedsSchema>;
-export type GeocodingConfig = v.InferOutput<typeof GeocodingSchema>;
 export type BrandingConfig = v.InferOutput<typeof BrandingSchema>;
-export type LinksConfig = v.InferOutput<typeof LinksSchema>;
-export type AuthPolicyConfig = v.InferOutput<typeof AuthSchema>;
 export type RuntimeConfig = v.InferOutput<typeof RuntimeSchema>;
 
 export const BUILT_IN_HOMESERVERS: HomeserversConfig = {
