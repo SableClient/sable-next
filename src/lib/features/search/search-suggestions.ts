@@ -1,4 +1,4 @@
-import type { Suggestion } from '../composer/autocomplete';
+import type { Suggestion } from '#lib/editor/autocomplete.js';
 import { searchOperators, type SearchOperator } from './search-query';
 
 export interface SuggestionRoom {

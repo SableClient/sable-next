@@ -1,7 +1,7 @@
 import { serverNameOf } from '#lib/matrix-id.js';
 import type { RoomListItemView } from '#src/generated/protocol';
 
-import type { Suggestion } from './autocomplete';
+import type { Suggestion } from '#lib/editor/autocomplete.js';
 import { parseBotCommand, type BotCommand } from './bot-commands';
 
 export type AdminCommand = {

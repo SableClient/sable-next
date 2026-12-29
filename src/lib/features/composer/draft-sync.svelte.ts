@@ -11,8 +11,8 @@ import {
   type ComposerDraft,
 } from '#lib/composer/composer-drafts.svelte.js';
 
-import type { ComposerEditor } from './editor/composer-editor';
-import { composerSchema } from './editor/schema';
+import type { ComposerEditor } from '#lib/editor/composer-editor.js';
+import { composerSchema } from '#lib/editor/schema.js';
 
 const DRAFT_PERSIST_MS = 500;
 

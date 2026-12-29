@@ -53,8 +53,8 @@
   import ComposerAutocomplete from './ComposerAutocomplete.svelte';
   import ComposerLinkConversion from './ComposerLinkConversion.svelte';
   import ComposerOffer, { type OfferChoice } from './ComposerOffer.svelte';
-  import { OFFER_RULES } from './editor/offer-rules';
-  import type { ComposerOffer as Offer } from './editor/offers';
+  import { OFFER_RULES } from '#lib/editor/offer-rules.js';
+  import type { ComposerOffer as Offer } from '#lib/editor/offers.js';
   import { gifSearchAvailable, type GifResult } from '#lib/gif/providers.js';
   import { runtimeConfig, type RuntimeConfig } from '#lib/config/runtime-config.js';
   import ComposerBoard from './ComposerBoard.svelte';
@@ -76,7 +76,11 @@
   import ComposerSpoilerDialog from './ComposerSpoilerDialog.svelte';
   import LocationComposer from './LocationComposer.svelte';
   import ScheduleComposer from './ScheduleComposer.svelte';
-  import type { AutocompleteQuery, AutocompleteSigil, Suggestion } from './autocomplete';
+  import type {
+    AutocompleteQuery,
+    AutocompleteSigil,
+    Suggestion,
+  } from '#lib/editor/autocomplete.js';
   import { formattedForEditing, type ComposerContext } from '#lib/composer/composer-context.js';
   import {
     readBotCommand,
@@ -103,11 +107,11 @@
   import { deliver } from './delivery';
   import { DraftSync } from './draft-sync.svelte';
   import { MENU_SELECTOR, shouldFocusComposer } from './type-to-focus';
-  import { ComposerEditor } from './editor/composer-editor';
-  import type { ActiveColors, ColorKind, FormatAction } from './editor/formatting';
-  import type { EmoteMedia } from './editor/node-views';
-  import { composerSchema } from './editor/schema';
-  import { emoticonNode } from './editor/shortcodes';
+  import { ComposerEditor } from '#lib/editor/composer-editor.js';
+  import type { ActiveColors, ColorKind, FormatAction } from '#lib/editor/formatting.js';
+  import type { EmoteMedia } from '#lib/editor/node-views.js';
+  import { composerSchema } from '#lib/editor/schema.js';
+  import { emoticonNode } from '#lib/editor/shortcodes.js';
   import type { BoardTab } from '#lib/ui/primitives/emote-board.js';
   import { isDialogOpen, isEditableTarget, matchesBinding } from '#lib/ui/shortcuts/binding.js';
   import { bindingFor } from '#lib/ui/shortcuts/bindings.svelte.js';
@@ -118,7 +122,7 @@
     plainEditDoc,
     serializeComposer,
     serializePlain,
-  } from './editor/serialize';
+  } from '#lib/editor/serialize.js';
   import { isServerScheduleUnsupported, ScheduledOriginalKept, sendFailure } from './send-failure';
   import { SendQueue } from './send-queue';
   import { outgoingFile } from './outgoing-file';

@@ -25,7 +25,7 @@ import {
 } from 'mdast-util-to-markdown';
 import type { Mark, Node as ProseMirrorNode } from 'prosemirror-model';
 
-import { mfmUnixtime } from '../time-markup';
+import { mfmUnixtime } from './time-markup';
 import { composerSchema, ROOM_PING } from './schema';
 
 declare module 'mdast' {

@@ -2,7 +2,7 @@
 
 import { expect, test } from 'vitest';
 
-import { serializeComposer, serializePlain, textDoc } from './editor/serialize';
+import { serializeComposer, serializePlain, textDoc } from './serialize';
 import { parseMfmColor, utcFallbackLabel } from './time-markup';
 
 test('a colour looks for its close within a bounded span', () => {

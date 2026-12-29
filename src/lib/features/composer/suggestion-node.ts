@@ -1,9 +1,9 @@
 import type { PackImageView } from '#src/generated/protocol';
 import type { Node as ProseMirrorNode } from 'prosemirror-model';
 
-import type { Suggestion } from './autocomplete';
-import { composerSchema } from './editor/schema';
-import { emoticonNode } from './editor/shortcodes';
+import type { Suggestion } from '#lib/editor/autocomplete.js';
+import { composerSchema } from '#lib/editor/schema.js';
+import { emoticonNode } from '#lib/editor/shortcodes.js';
 import { emoteSuggestionId, ROOM_MENTION } from './suggestions';
 
 export function suggestionNode(

@@ -1,7 +1,7 @@
 import type { SendAttachmentOptions, SendGalleryOptions } from '#lib/core/media.svelte.js';
 import { previewKind, type StagedFile } from '#lib/composer/composer-files.js';
 
-import type { ComposerMessage } from './editor/serialize';
+import type { ComposerMessage } from '#lib/editor/serialize.js';
 import { outgoingFile } from './outgoing-file';
 
 interface Delivery {

@@ -20,21 +20,21 @@
     AutocompleteQuery,
     AutocompleteSigil,
     Suggestion,
-  } from '#lib/features/composer/autocomplete.js';
+  } from '#lib/editor/autocomplete.js';
   import { suggestionNode } from '#lib/features/composer/suggestion-node.js';
   import { suggestionsFor } from '#lib/features/composer/suggestions.js';
   import { rememberSuggestion } from '#lib/features/composer/suggestion-usage.js';
-  import { ComposerEditor } from '#lib/features/composer/editor/composer-editor.js';
-  import ComposerEditorView from '#lib/features/composer/editor/ComposerEditor.svelte';
-  import type { FormatAction } from '#lib/features/composer/editor/formatting.js';
-  import { composerSchema } from '#lib/features/composer/editor/schema.js';
-  import { emoticonNode } from '#lib/features/composer/editor/shortcodes.js';
+  import { ComposerEditor } from '#lib/editor/composer-editor.js';
+  import ComposerEditorView from '#lib/editor/ComposerEditor.svelte';
+  import type { FormatAction } from '#lib/editor/formatting.js';
+  import { composerSchema } from '#lib/editor/schema.js';
+  import { emoticonNode } from '#lib/editor/shortcodes.js';
   import {
     plainEditDoc,
     serializeComposer,
     serializePlain,
     textDoc,
-  } from '#lib/features/composer/editor/serialize.js';
+  } from '#lib/editor/serialize.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import { cachedMediaUrl, holdMediaUrl, loadMediaUrl } from '#lib/ui/media-url.js';
   import IconButton from '#lib/ui/primitives/IconButton.svelte';

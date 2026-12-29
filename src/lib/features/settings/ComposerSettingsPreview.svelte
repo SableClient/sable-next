@@ -10,13 +10,9 @@
   import ComposerDoor from '#lib/features/composer/ComposerDoor.svelte';
   import ComposerFormatting from '#lib/features/composer/ComposerFormatting.svelte';
   import '#lib/features/composer/composer-chrome.css';
-  import ComposerEditorView from '#lib/features/composer/editor/ComposerEditor.svelte';
-  import { ComposerEditor } from '#lib/features/composer/editor/composer-editor.js';
-  import type {
-    ActiveColors,
-    ColorKind,
-    FormatAction,
-  } from '#lib/features/composer/editor/formatting.js';
+  import ComposerEditorView from '#lib/editor/ComposerEditor.svelte';
+  import { ComposerEditor } from '#lib/editor/composer-editor.js';
+  import type { ActiveColors, ColorKind, FormatAction } from '#lib/editor/formatting.js';
   import { isVoiceRecordingSupported } from '#lib/features/composer/voice-recorder-support.js';
   import { i18n } from '#lib/i18n.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';

@@ -25,7 +25,7 @@ import type {
   ImageSourcePackReferenceView,
 } from '#src/generated/protocol';
 
-import { mfmUnixtime, parseMfmColor, parseMfmUnixtime, utcFallbackLabel } from '../time-markup';
+import { mfmUnixtime, parseMfmColor, parseMfmUnixtime, utcFallbackLabel } from './time-markup';
 import { isOfferLink } from './offer-rules';
 import { composerSchema, parseMatrixHtml, ROOM_PING } from './schema';
 import { docToMarkdown } from './to-markdown';

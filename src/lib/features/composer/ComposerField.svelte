@@ -7,8 +7,8 @@
   import IconButton from '#lib/ui/primitives/IconButton.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
 
-  import ComposerEditorView from './editor/ComposerEditor.svelte';
-  import type { ComposerEditor } from './editor/composer-editor';
+  import ComposerEditorView from '#lib/editor/ComposerEditor.svelte';
+  import type { ComposerEditor } from '#lib/editor/composer-editor.js';
 
   interface Props {
     editor: ComposerEditor;

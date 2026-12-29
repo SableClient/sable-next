@@ -1,7 +1,7 @@
 import { InputRule } from 'prosemirror-inputrules';
 import type { NodeType } from 'prosemirror-model';
 
-import { parseMfmUnixtime, utcFallbackLabel } from '../time-markup';
+import { parseMfmUnixtime, utcFallbackLabel } from './time-markup';
 
 export function mfmTimeInputRule(type: NodeType): InputRule {
   return new InputRule(/\$\[unixtime[ \t]+[^\]\s]+\]$/u, (state, match, start, end) => {

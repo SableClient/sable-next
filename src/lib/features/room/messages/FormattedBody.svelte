@@ -18,11 +18,7 @@
   import Button from '#lib/ui/primitives/Button.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
 
-  import {
-    formatTimeInZone,
-    formatUtcTime,
-    parseZonedDatetime,
-  } from '#lib/features/composer/time-markup.js';
+  import { formatTimeInZone, formatUtcTime, parseZonedDatetime } from '#lib/editor/time-markup.js';
   import { markAbbreviations } from '../abbreviations';
   import { formatMessageTimestamp, formatTime, uses24HourClock } from '#lib/ui/date-time.js';
   import { hasRoomAbbreviations, useRoomAbbreviations } from '../room-abbreviations.svelte.js';

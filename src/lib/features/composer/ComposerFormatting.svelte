@@ -35,8 +35,8 @@
   import { scrollHintX } from '#lib/ui/scroll-hint.js';
 
   import ComposerColorButton from './ComposerColorButton.svelte';
-  import type { ActiveColors, ColorKind, FormatAction } from './editor/formatting';
-  import { MARKDOWN_FORMATS } from './editor/markdown-format';
+  import type { ActiveColors, ColorKind, FormatAction } from '#lib/editor/formatting.js';
+  import { MARKDOWN_FORMATS } from '#lib/editor/markdown-format.js';
 
   interface Props {
     active: readonly FormatAction[];
