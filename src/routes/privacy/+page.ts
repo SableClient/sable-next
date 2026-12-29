@@ -1,6 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 
-import { deployment } from '#lib/deployment/deployment.js';
+import { deployment } from '#lib/deployment/configuration.svelte.js';
 
 import type { PageLoad } from './$types';
 

@@ -27,9 +27,9 @@ vi.mock('#lib/settings/preferences.svelte.js', () => ({
   applyAccountPreferences: mocks.preferences,
 }));
 vi.mock('./theme.svelte.js', () => ({ loadDeploymentTheme: vi.fn() }));
+import { deployment } from './configuration.svelte.js';
 import {
   activateAccountConfiguration,
-  deployment,
   loadDeployment,
   prepareLoginConfiguration,
   loginConfiguration,
