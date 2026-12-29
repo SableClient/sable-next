@@ -6,7 +6,7 @@ import { preferences, setPreference } from '#lib/settings/preferences.svelte.js'
 
 import { memberView } from '#lib/test-support/room-views.js';
 
-import type { AutocompleteQuery } from './autocomplete';
+import type { AutocompleteQuery } from '#lib/editor/autocomplete.js';
 import { parseBotCommand } from './bot-commands';
 import { rememberSuggestion } from './suggestion-usage';
 import { suggestionsFor, type PackEmote } from './suggestions';

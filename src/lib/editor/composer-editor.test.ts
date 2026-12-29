@@ -7,7 +7,7 @@ import { AllSelection, NodeSelection, Selection, TextSelection } from 'prosemirr
 import type { EditorView } from 'prosemirror-view';
 
 import { preferences } from '#lib/settings/preferences.svelte.js';
-import { activeQuery } from '../autocomplete';
+import { activeQuery } from './autocomplete';
 import { ComposerEditor, type ComposerEditorOptions } from './composer-editor';
 import { composerSchema } from './schema';
 import { serializeComposer, serializePlain } from './serialize';

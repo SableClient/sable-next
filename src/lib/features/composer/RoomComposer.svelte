@@ -1,7 +1,3 @@
-<script module lang="ts">
-  let lastFocusedRow: HTMLElement | undefined;
-</script>
-
 <script lang="ts">
   import { cubicOut } from 'svelte/easing';
   import { MediaQuery } from 'svelte/reactivity';
@@ -24,14 +20,12 @@
   import type { ScheduledAttachment, SendAttachmentOptions } from '#lib/core/media.svelte.js';
   import type { SendGalleryOptions } from '#lib/core/media.svelte.js';
   import { useCoreClient } from '#lib/core/context.js';
-  import type { ConversationSendResult } from '#lib/features/room/conversation/conversation.svelte.js';
   import type { ReplyDirection } from '#lib/features/room/timeline/timeline-format.js';
   import DeleteMessageDialog from '#lib/features/room/messages/DeleteMessageDialog.svelte';
   import { previewSources } from '#lib/features/room/media/link-preview-cache.js';
-  import { outgoingPreviewableLinks } from '#lib/features/room/media/link-preview.js';
   import { i18n } from '#lib/i18n.js';
   import { serverNameOf } from '#lib/matrix-id.js';
-  import { capturesFromCamera, pickFiles, withResolvedMime } from '#lib/platform/files.js';
+  import { capturesFromCamera, withResolvedMime } from '#lib/platform/files.js';
   import { isAndroid } from '#lib/platform/os.js';
   import { usePersonaStore } from '#lib/personas/personas.svelte.js';
   import { findRoomByPathId, useRoomList } from '#lib/rooms/room-list.svelte.js';
@@ -51,11 +45,9 @@
   import ComposerAttachments from './ComposerAttachments.svelte';
   import ComposerAutocomplete from './ComposerAutocomplete.svelte';
   import ComposerLinkConversion from './ComposerLinkConversion.svelte';
-  import ComposerOffer, { type OfferChoice } from './ComposerOffer.svelte';
-  import { OFFER_RULES } from './editor/offer-rules';
-  import type { ComposerOffer as Offer } from './editor/offers';
-  import { gifSearchAvailable, type GifResult } from '#lib/gif/providers.js';
-  import { runtimeConfig, type RuntimeConfig } from '#lib/config/runtime-config.js';
+  import ComposerOffer from './ComposerOffer.svelte';
+  import { OFFER_RULES } from '#lib/editor/offer-rules.js';
+  import type { GifResult } from '#lib/gif/providers.js';
   import ComposerBoard from './ComposerBoard.svelte';
   import ComposerContextBanner from './ComposerContextBanner.svelte';
   import ComposerLinkPreviews from './ComposerLinkPreviews.svelte';
@@ -75,7 +67,7 @@
   import ComposerSpoilerDialog from './ComposerSpoilerDialog.svelte';
   import LocationComposer from './LocationComposer.svelte';
   import ScheduleComposer from './ScheduleComposer.svelte';
-  import type { AutocompleteQuery, AutocompleteSigil, Suggestion } from './autocomplete';
+  import type { AutocompleteSigil, Suggestion } from '#lib/editor/autocomplete.js';
   import { formattedForEditing, type ComposerContext } from '#lib/composer/composer-context.js';
   import {
     readBotCommand,
@@ -84,10 +76,8 @@
     writeBotCommand,
     writeDraft,
     writeEdit,
-    type BotCommandDraft,
   } from '#lib/composer/composer-drafts.svelte.js';
   import {
-    previewKind,
     restoreFile,
     stageFiles,
     replaceFile,
@@ -98,48 +88,42 @@
     unstageFile,
     type StagedFile,
   } from '#lib/composer/composer-files.js';
-  import { isMultiline } from './composer-multiline';
+  import { ComposerFailure } from './composer-failure.svelte';
+  import { DraftLinks, serializeDraft } from './draft-links.svelte';
+  import { OfferPrompt } from './offer-prompt.svelte';
+  import { RowLayout } from './row-layout.svelte';
+  import { SuggestionPanel } from './suggestion-panel.svelte';
+  import { BoardState } from './board-state.svelte';
+  import { FilePicker } from './file-picker.svelte';
+  import { BotCommandState } from './bot-command-state.svelte';
   import { ComposerSources } from './composer-sources.svelte';
+  import { deliver, gifSearchQuery } from './delivery';
   import { DraftSync } from './draft-sync.svelte';
-  import { MENU_SELECTOR, shouldFocusComposer } from './type-to-focus';
-  import { ComposerEditor } from './editor/composer-editor';
-  import type { ActiveColors, ColorKind, FormatAction } from './editor/formatting';
-  import type { EmoteMedia } from './editor/node-views';
-  import { composerSchema } from './editor/schema';
-  import { emoticonNode } from './editor/shortcodes';
-  import type { BoardTab } from '#lib/ui/primitives/emote-board.js';
-  import { isDialogOpen, isEditableTarget, matchesBinding } from '#lib/ui/shortcuts/binding.js';
-  import { bindingFor } from '#lib/ui/shortcuts/bindings.svelte.js';
-  import { isMacPlatform } from '#lib/ui/shortcuts/global-shortcuts.js';
-  import type { ShortcutId } from '#lib/ui/shortcuts/shortcuts.js';
+  import { shouldFocusComposer } from './type-to-focus';
+  import { ComposerEditor, type NavigationKey } from '#lib/editor/composer-editor.js';
+  import type { ActiveColors, ColorKind, FormatAction } from '#lib/editor/formatting.js';
+  import type { EmoteMedia } from '#lib/editor/node-views.js';
+  import { composerSchema } from '#lib/editor/schema.js';
+  import { emoticonNode } from '#lib/editor/shortcodes.js';
+  import { isEditableTarget } from '#lib/ui/shortcuts/binding.js';
   import {
     commandTextOf,
     plainEditDoc,
     serializeComposer,
     serializePlain,
-  } from './editor/serialize';
-  import { isServerScheduleUnsupported, ScheduledOriginalKept, sendFailure } from './send-failure';
+  } from '#lib/editor/serialize.js';
+  import { isServerScheduleUnsupported, ScheduledOriginalKept } from './send-failure';
   import { SendQueue } from './send-queue';
   import { outgoingFile } from './outgoing-file';
   import {
-    ADMIN_PREFIX,
-    adminBot,
-    adminBotCommands,
-    adminCommandTree,
-    adminScope,
-  } from './admin-commands';
-  import {
     botCommandId,
     buildInvocation,
-    draftsFromText,
-    matchBotCommand,
-    prefillDrafts,
     typedDrafts,
     type ArgumentDrafts,
     type BotCommand,
     type BotCommandInvocation,
   } from './bot-commands';
-  import { parseSlash, SlashError } from './slash-commands';
+  import { parseSlash } from './slash-commands';
   import { editStep, replyStep } from './step-shortcuts';
   import { suggestionNode } from './suggestion-node';
   import { rememberSuggestion } from './suggestion-usage';
@@ -224,6 +208,15 @@
     threadRoot?: string | null;
   }
 
+  const PANEL_HEADINGS = {
+    '@': 'composer.membersHeading',
+    '#': 'composer.roomsHeading',
+    ':': 'composer.emotesHeading',
+    '+:': 'timeline.addReaction',
+    '/': 'composer.commandsHeading',
+    '!': 'composer.commandsHeading',
+  } as const;
+
   let {
     roomId,
     roomMembers,
@@ -293,49 +286,14 @@
     () => roomId,
     (room, isTyping) => onTyping(room, isTyping)
   );
-  let draftLinks = $state.raw<string[]>([]);
-  let draftLinksTimeout: ReturnType<typeof setTimeout> | undefined;
-  let boardOpen = $state(false);
-  let boardTab = $state<BoardTab>('emoticon');
-  let boardQuery = $state('');
   let recording = $state(false);
   let expanded = $state(false);
   let recordingDraft: ProseMirrorNode | undefined;
   const voiceSupported = isVoiceRecordingSupported();
 
-  function isGifSearchAction(value: unknown): value is ConversationSendResult {
-    return (
-      typeof value === 'object' &&
-      value !== null &&
-      'kind' in value &&
-      value.kind === 'gifSearch' &&
-      'query' in value &&
-      typeof value.query === 'string'
-    );
-  }
-
-  let gifConfig = $state.raw<RuntimeConfig | null>(null);
-  $effect(() => {
-    let cancelled = false;
-    void runtimeConfig().then((loaded) => {
-      if (!cancelled) gifConfig = loaded;
-    });
-    return () => {
-      cancelled = true;
-    };
-  });
-  let canSearchGifs = $derived(
-    onSendGif !== undefined &&
-      gifConfig !== null &&
-      gifConfig.embeds.serviceUrl !== null &&
-      gifSearchAvailable(gifConfig.gifs, preferences.gifProvider, preferences.reuploadGifs)
-  );
-
   let staged = $state.raw<StagedFile[]>([]);
   let inFlight = $state(0);
-  let error = $state<string | null>(null);
-  let retry = $state<{ text: string; run: () => void } | null>(null);
-  let securityLink = $state<string | null>(null);
+  const failure = new ComposerFailure();
   let pollOpen = $state(false);
   let locationOpen = $state(false);
   let scheduleOpen = $state(false);
@@ -345,19 +303,24 @@
   let deleteEditOpen = $state(false);
   let roomMentionConfirm = $state<number | null>(null);
   let roomMentionConfirmed = false;
-  let convertibleLinks = $state(false);
-  let convertMatrixLinks = $state(true);
-  let fileInput = $state<HTMLInputElement | null>(null);
-  let rowEl = $state<HTMLElement>();
-  let beforeEl = $state<HTMLElement>();
-  let afterEl = $state<HTMLElement>();
-  let measurerEl = $state<HTMLElement>();
-  let multiline = $state(false);
+  const links = new DraftLinks((convert) => serializeDraft(editor.doc(), richSend, convert));
+  const picker = new FilePicker(stage, () => {
+    failure.say(i18n.t('composer.pickFailed'));
+  });
+  const layout = new RowLayout(() => editor);
+  const board = new BoardState({
+    row: () => layout.row,
+    sendsGifs: () => onSendGif !== undefined,
+    onBeforeOpen: () => {
+      if (!desktop) blurEditor();
+    },
+  });
+  board.track();
   let pointerHidden = $state(false);
   const shortLayout = $derived(
-    compactHeight || (!expanded && composerShort && (!multiline || preferences.alwaysInlineEditor))
+    compactHeight ||
+      (!expanded && composerShort && (!layout.multiline || preferences.alwaysInlineEditor))
   );
-  let layoutFrame: number | undefined;
   let empty = $state(true);
   let showPlaceholder = $state(true);
   let shorthandHint = $state<ProxyMatch | null>(null);
@@ -368,18 +331,9 @@
   let richText = $derived(preferences.richTextComposer);
   let richSend = $derived(richText && !sourceMode);
   let configuredRich = preferences.richTextComposer;
-  let query = $state.raw<AutocompleteQuery | null>(null);
-  let dismissedAt = $state<number | null>(null);
-  let offer = $state.raw<Offer | null>(null);
-  let dismissedOffer = $state<string | null>(null);
-  let offerIndex = $state(0);
-  let activeIndex = $state(0);
   let previousContext: ComposerContext | null = untrack(() => restoredContext);
   let deleteEditTarget = $state.raw<ComposerContext | null>(null);
   let members = $derived(roomMembers?.length ? roomMembers : sources.loadedMembers);
-  let activeBotCommand = $derived(
-    readBotCommand(draftKey(), core.session?.account_id ?? '') ?? null
-  );
 
   let desktop = $derived(appLayout.current);
   let sending = $derived(inFlight > 0);
@@ -427,83 +381,44 @@
       context?.kind !== 'edit' &&
       !editingScheduled
   );
-  let adminRoom = $derived(
-    preferences.botCommands ? adminScope(roomId, roomList.rooms, core.session?.user_id) : null
-  );
-  let admin = $derived(sources.continuwuity ? adminRoom : null);
+  const commands = new BotCommandState(core, roomList, sources, {
+    roomId: () => roomId,
+    draftKey,
+    enabled: () =>
+      onSendBotCommand !== undefined &&
+      preferences.botCommands &&
+      context?.kind !== 'edit' &&
+      !editingScheduled,
+  });
   let sigils = $derived(
     new Set<AutocompleteSigil>([
       '@',
       '#',
       ':',
       ...(quickReactEnabled ? (['+:'] as const) : []),
-      ...(admin !== null ? (['!'] as const) : []),
+      ...(commands.admin !== null ? (['!'] as const) : []),
       ...(context?.kind !== 'edit' && !editingScheduled ? (['/'] as const) : []),
     ])
   );
-  let panelOpen = $derived(query !== null && dismissedAt !== query.start);
-  const offerKeyOf = (current: Offer) =>
-    `${current.rule.id}:${String(current.from)}:${current.text}`;
-  let offerOpen = $derived(
-    !panelOpen &&
-      offer !== null &&
-      preferences[offer.rule.mode] === 'ask' &&
-      dismissedOffer !== offerKeyOf(offer)
+  const panel = new SuggestionPanel(
+    (query) =>
+      suggestionsFor(
+        query,
+        members,
+        sources.emotes,
+        roomList.rooms,
+        i18n.t,
+        commands.admin,
+        commands.adminTree,
+        commands.slash,
+        roomList.roomSpaces
+      ),
+    commit
   );
-  let offerChoices = $derived(
-    offer
-      ? [
-          { choice: 'once' as const, label: i18n.t(offer.rule.strings.once) },
-          {
-            choice: 'always' as const,
-            label: i18n.t(offer.rule.strings.always),
-            hint: i18n.t(offer.rule.strings.alwaysHint),
-          },
-          {
-            choice: 'never' as const,
-            label: i18n.t(offer.rule.strings.never),
-            hint: i18n.t(offer.rule.strings.neverHint),
-          },
-        ]
-      : []
-  );
-  let botCommandsEnabled = $derived(
-    onSendBotCommand !== undefined &&
-      preferences.botCommands &&
-      context?.kind !== 'edit' &&
-      !editingScheduled
-  );
-  let offeredBotCommands = $derived(botCommandsEnabled ? sources.botCommands : []);
-  let serverBot = $derived(
-    admin === 'adminRoom' && core.session ? adminBot(core.session.user_id) : null
-  );
-  let adminPrefix = $derived(admin === 'escaped' ? `\\${ADMIN_PREFIX} ` : `${ADMIN_PREFIX} `);
-  let advertisedAdminCommands = $derived(
-    offeredBotCommands.filter((command) => command.sender === serverBot)
-  );
-  let serverCommands = $derived.by(() => {
-    if (advertisedAdminCommands.length > 0) return advertisedAdminCommands;
-    if (!botCommandsEnabled || !admin || !sources.adminCommands || !core.session) return [];
-    return adminBotCommands(sources.adminCommands, adminBot(core.session.user_id), admin);
+  const offers = new OfferPrompt((offer) => {
+    editor.acceptOffer(offer);
   });
-  let slashBotCommands = $derived(
-    offeredBotCommands.filter((command) => command.sender !== serverBot)
-  );
-  let suggestions = $derived(
-    suggestionsFor(
-      query,
-      members,
-      sources.emotes,
-      roomList.rooms,
-      i18n.t,
-      admin,
-      advertisedAdminCommands.length > 0
-        ? adminCommandTree(advertisedAdminCommands)
-        : sources.adminCommands,
-      slashBotCommands,
-      roomList.roomSpaces
-    )
-  );
+  let offerOpen = $derived(!panel.open && offers.pending);
 
   $effect(() => {
     if (!onSendBotCommand) return;
@@ -516,13 +431,13 @@
   });
 
   $effect(() => {
-    if (adminRoom) void sources.loadServerSoftware();
+    if (commands.adminRoom) void sources.loadServerSoftware();
   });
 
   $effect(() => {
-    if (query?.sigil === '!' && admin && !sources.adminCommands) void sources.loadAdminCatalog();
+    if (panel.query?.sigil === '!' && commands.admin && !sources.adminCommands)
+      void sources.loadAdminCatalog();
   });
-  let active = $derived(Math.min(activeIndex, Math.max(0, suggestions.length - 1)));
   let placeholder = $derived(
     staged.length > 0
       ? i18n.t(
@@ -551,15 +466,14 @@
     describedBy: hintId,
     listboxId,
     activeOptionId: () =>
-      panelOpen && suggestions.length > 0
-        ? optionId(active)
+      panel.open && panel.suggestions.length > 0
+        ? optionId(panel.active)
         : offerOpen
-          ? optionId(offerIndex)
+          ? optionId(offers.index)
           : null,
     offers: OFFER_RULES,
     onOffer: (next) => {
-      if (next?.from !== offer?.from || next?.text !== offer?.text) offerIndex = 0;
-      offer = next;
+      offers.show(next);
     },
     editable: () => !readOnly,
     onSubmit: () => {
@@ -572,22 +486,21 @@
       if (change.colors.fg !== activeColors.fg || change.colors.bg !== activeColors.bg) {
         activeColors = change.colors;
       }
-      activeIndex = 0;
+      panel.selectFirst();
       if (change.docChanged) {
         roomMentionConfirm = null;
         typing.update(empty);
-        scheduleDraftLinks();
+        links.schedule();
         shorthandHinting();
-        scheduleLayout();
+        layout.schedule();
         draft.schedulePersist();
       }
     },
     onQuery: (next) => {
-      if (!next) dismissedAt = null;
-      query = next;
+      panel.show(next);
       if (next?.sigil === '@') void sources.loadMembers();
       if (next?.sigil === ':' || next?.sigil === '+:') sources.loadEmotes();
-      if (next?.sigil === '/' || (next?.sigil === '!' && admin === 'adminRoom')) {
+      if (next?.sigil === '/' || (next?.sigil === '!' && commands.admin === 'adminRoom')) {
         void sources.loadBotCommands();
       }
     },
@@ -610,39 +523,13 @@
   });
 
   $effect(() => {
-    void panelOpen;
-    void active;
-    void suggestions.length;
+    void panel.open;
+    void panel.active;
+    void panel.suggestions.length;
     editor.syncActiveOption();
   });
 
-  function updateLayout(): void {
-    const editable = editor.editable();
-    if (!rowEl || !measurerEl || !editable) return;
-    multiline = isMultiline({
-      text: editor.text(),
-      row: rowEl,
-      before: beforeEl,
-      after: afterEl,
-      editable,
-      measurer: measurerEl,
-    });
-  }
-
-  function scheduleLayout(): void {
-    if (layoutFrame !== undefined) return;
-    layoutFrame = requestAnimationFrame(() => {
-      layoutFrame = undefined;
-      updateLayout();
-    });
-  }
-
-  $effect(() => {
-    if (!rowEl || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(scheduleLayout);
-    for (const element of [rowEl, beforeEl, afterEl]) if (element) observer.observe(element);
-    return () => observer.disconnect();
-  });
+  layout.track();
 
   $effect(() => {
     const next = richText;
@@ -665,14 +552,13 @@
     onLeave: () => {
       prefilledFor = null;
       prefilledDoc = undefined;
-      error = null;
-      retry = null;
+      failure.clear();
       pollOpen = false;
       locationOpen = false;
       scheduleOpen = false;
       recording = false;
       recordingDraft = undefined;
-      boardOpen = false;
+      board.open = false;
       typing.stop();
     },
   });
@@ -682,8 +568,8 @@
   });
 
   onDestroy(() => {
-    if (layoutFrame !== undefined) cancelAnimationFrame(layoutFrame);
-    if (draftLinksTimeout) clearTimeout(draftLinksTimeout);
+    layout.dispose();
+    links.dispose();
     typing.stop();
     queue.dispose();
     draft.dispose();
@@ -737,25 +623,15 @@
     };
   });
 
-  function storeBotCommand(command: BotCommandDraft | null): void {
-    activeBotCommand = command;
-    writeBotCommand(draftKey(), command, core.session?.account_id ?? '');
-  }
-
   function openBotCommand(
     command: BotCommand,
     args: string,
     prefix: string,
-    filled: ArgumentDrafts = {}
+    filled?: ArgumentDrafts
   ): void {
-    const drafts = $state({ ...draftsFromText(command, args), ...filled });
-    storeBotCommand({ command, drafts, prefix });
-    void prefillDrafts(command, drafts, serverNameOf(core.session?.user_id ?? ''));
-    error = null;
-    void sources.loadMembers();
+    commands.open(command, args, prefix, filled);
+    failure.clear();
   }
-
-  let pickedBotCommand: { key: string; command: BotCommand } | null = null;
 
   $effect(() => {
     const report = pendingReport.current;
@@ -769,7 +645,7 @@
     const target = roomId;
     await sources.loadBotCommands();
     if (roomId !== target) return;
-    const command = slashBotCommands.find((entry) => entry.command === 'issue');
+    const command = commands.slash.find((entry) => entry.command === 'issue');
     const field = command?.parameters.find(
       (parameter) => parameter.key === 'description' || parameter.key === 'body'
     );
@@ -782,7 +658,7 @@
   }
 
   function closeBotCommand(): void {
-    storeBotCommand(null);
+    commands.close();
     editor.focus();
   }
 
@@ -796,7 +672,7 @@
     const targetKey = draftKey();
     const accountId = core.session?.account_id ?? '';
     inFlight += 1;
-    error = null;
+    failure.clear();
     try {
       await queue.enqueue(() => onSendBotCommand(targetRoomId, command.sender, body, invocation));
       if (readBotCommand(targetKey, accountId)?.command === command) {
@@ -806,7 +682,7 @@
       return true;
     } catch (cause) {
       console.debug('[sable composer] bot command failed', cause);
-      if (targetRoomId === roomId) error = failureText(cause);
+      if (targetRoomId === roomId) failure.show(cause);
       return false;
     } finally {
       inFlight -= 1;
@@ -818,26 +694,20 @@
     const doc = editor.doc();
     if (!doc) return null;
     const text = commandTextOf(doc).trim();
-    if (admin && text.startsWith(adminPrefix)) return text;
+    if (commands.admin && text.startsWith(commands.adminPrefix)) return text;
     return parseSlash(text, null, matrixLinkHost()).kind === 'unknown' ? text : null;
   }
 
   async function typedBotCommand(text: string): Promise<boolean> {
     const doc = editor.doc();
     const targetRoomId = roomId;
-    await Promise.all([sources.loadBotCommands(), admin ? sources.loadAdminCatalog() : undefined]);
+    await Promise.all([
+      sources.loadBotCommands(),
+      commands.admin ? sources.loadAdminCatalog() : undefined,
+    ]);
     if (roomId !== targetRoomId || (doc && !editor.doc()?.eq(doc))) return true;
-    const picked = pickedBotCommand?.key === draftKey() ? pickedBotCommand.command : undefined;
-    const typed = text.startsWith('/')
-      ? {
-          line: text.slice(1),
-          prefix: '/',
-          commands: picked ? [picked, ...slashBotCommands] : slashBotCommands,
-        }
-      : { line: text.slice(adminPrefix.length), prefix: adminPrefix, commands: serverCommands };
-    const matched = matchBotCommand(typed.line, typed.commands);
+    const matched = commands.match(text);
     if (!matched) return false;
-    pickedBotCommand = null;
 
     const targetKey = draftKey();
     const accountId = core.session?.account_id ?? '';
@@ -847,11 +717,11 @@
     const built = buildInvocation(
       matched.command,
       typedDrafts(matched.command, matched.args),
-      typed.prefix,
+      matched.prefix,
       matrixLinkHost()
     );
     if (built.kind !== 'built') {
-      openBotCommand(matched.command, matched.args, typed.prefix);
+      openBotCommand(matched.command, matched.args, matched.prefix);
     } else if (!(await sendBotCommand(matched.command, text, built.invocation))) {
       restore();
     }
@@ -890,36 +760,14 @@
   let shownLinks = $derived.by(() => {
     const sources = previewSources(encrypted);
     if (!sources.server && !sources.client) return [];
-    return draftLinks.filter((url) => !dismissedPreviews.includes(url));
+    return links.urls.filter((url) => !dismissedPreviews.includes(url));
   });
-
-  function scheduleDraftLinks(): void {
-    if (draftLinksTimeout) clearTimeout(draftLinksTimeout);
-    draftLinksTimeout = setTimeout(() => {
-      const doc = editor.doc();
-      const message = doc ? serializeDraft(doc, richSend, convertMatrixLinks) : null;
-      draftLinks = message ? outgoingPreviewableLinks(message.formatted, message.body) : [];
-      convertibleLinks =
-        serializeDraft(doc, richSend, true).formatted !==
-        serializeDraft(doc, richSend, false).formatted;
-      if (!convertibleLinks) convertMatrixLinks = true;
-    }, 300);
-  }
 
   function shorthandHinting(): void {
     if (!preferences.personaProxying || !preferences.personaPicker) return;
     const doc = editor.doc();
     const message = doc ? (richSend ? serializeComposer(doc) : serializePlain(doc)) : null;
     shorthandHint = message?.body ? (resolveProxy(personas.personas, message.body) ?? null) : null;
-  }
-
-  function failureText(cause: unknown, failure = sendFailure(cause)): string {
-    const text = i18n.t(failure.key, failure.values);
-    securityLink =
-      cause instanceof SlashError && cause.key === 'composer.slashShareHistory.no_cross_signing'
-        ? text
-        : null;
-    return text;
   }
 
   /** A send outlives a room switch, so its failure is put back in the room it was meant for. */
@@ -948,24 +796,6 @@
     return false;
   }
 
-  function failRetryably(cause: unknown, run: () => void): void {
-    const failure = sendFailure(cause);
-    error = failureText(cause, failure);
-    retry = failure.retryable ? { text: error, run } : null;
-  }
-
-  function serializeDraft(doc: ProseMirrorNode | undefined, rich: boolean, convertLinks: boolean) {
-    if (!doc) {
-      return {
-        body: '',
-        formatted: null,
-        mentions: { user_ids: [], room: false },
-        imageSourcePacks: [],
-      };
-    }
-    return rich ? serializeComposer(doc, convertLinks) : serializePlain(doc, convertLinks);
-  }
-
   async function send(): Promise<void> {
     if (readOnly) return;
     if (editingScheduled) {
@@ -986,21 +816,18 @@
     if (
       roomMentionAudience !== null &&
       !roomMentionConfirmed &&
-      serializeDraft(typed, richSend, convertMatrixLinks).mentions.room
+      serializeDraft(typed, richSend, links.convert).mentions.room
     ) {
       roomMentionConfirm = roomMentionAudience;
       return;
     }
     const untouched =
-      context?.kind === 'edit' &&
-      prefilledDoc !== undefined &&
-      typed?.eq(prefilledDoc) === true &&
-      staged.length === 0
+      context && staged.length === 0 && isUntouchedEdit()
         ? { body: context.body, formatted: context.html ?? null }
         : null;
     const doc = untouched ? typed : editor.linkStandingOffers();
     const rich = richSend;
-    const convertLinks = convertMatrixLinks;
+    const convertLinks = links.convert;
     const attachmentsCancelEdit = context?.kind === 'edit' && staged.length > 0;
     const sentEdit = context?.kind === 'edit' && !attachmentsCancelEdit ? context.eventId : null;
     const captionEdit = editingCaption && !attachmentsCancelEdit;
@@ -1011,11 +838,9 @@
     const accountId = core.session?.account_id ?? '';
 
     inFlight += 1;
-    error = null;
+    failure.clear();
     editor.clear();
-    draftLinks = [];
-    convertibleLinks = false;
-    convertMatrixLinks = true;
+    links.reset();
     expanded = false;
     sourceMode = editor.leaveSource();
     staged = [];
@@ -1029,62 +854,28 @@
           : untouched
             ? { ...serialized, ...untouched }
             : serialized;
-        const captioned = asCaption && unsent.length === 1 && message.body !== '';
-        const gallery =
-          preferences.sendAttachmentsAsGallery &&
-          onSendGallery !== undefined &&
-          unsent.length > 1 &&
-          unsent.every((item) => previewKind(item.file) !== null);
-
-        if (gallery) {
-          await onSendGallery(target, await Promise.all(unsent.map(outgoingFile)), {
-            caption: message.body || null,
-            formattedCaption: message.formatted,
-            mentions: message.mentions,
-            spoilers: unsent.map((item) => item.spoiler),
-            alts: unsent.map((item) => item.alt),
-            gifs: unsent.map((item) => item.gif),
-          });
-          unsent = [];
-          return;
-        }
-
-        while (unsent.length > 0) {
-          const [next, ...rest] = unsent;
-          await onSendAttachment(
-            target,
-            await outgoingFile(next),
-            captioned
-              ? {
-                  caption: message.body,
-                  formattedCaption: message.formatted,
-                  mentions: message.mentions,
-                  spoiler: next.spoiler,
-                  alt: next.alt,
-                  gif: next.gif,
-                }
-              : { spoiler: next.spoiler, alt: next.alt, gif: next.gif }
-          );
-          unsent = rest;
-        }
-
-        if (captioned || (message.body === '' && !captionEdit)) return;
-        const action = message.imageSourcePacks
-          ? await onSend(
-              target,
-              message.body,
-              message.formatted,
-              message.mentions,
-              message.imageSourcePacks
-            )
-          : await onSend(target, message.body, message.formatted, message.mentions);
-        if (isGifSearchAction(action) && !canSearchGifs) {
-          error = i18n.t('composer.gifSearchUnavailable');
-        } else if (isGifSearchAction(action)) {
-          boardTab = 'gif';
-          boardQuery = action.query;
-          boardOpen = true;
-        }
+        const action = await deliver({
+          message,
+          files: unsent,
+          asCaption,
+          sendsEmptyMessage: captionEdit,
+          sendAttachment: (file, options) => onSendAttachment(target, file, options),
+          sendGallery:
+            preferences.sendAttachmentsAsGallery && onSendGallery
+              ? (files, options) => onSendGallery(target, files, options)
+              : undefined,
+          sendMessage: ({ body, formatted, mentions, imageSourcePacks }) =>
+            imageSourcePacks
+              ? onSend(target, body, formatted, mentions, imageSourcePacks)
+              : onSend(target, body, formatted, mentions),
+          onUnsent: (files) => {
+            unsent = files;
+          },
+        });
+        const gifQuery = gifSearchQuery(action);
+        if (gifQuery === null) return;
+        if (board.canSearchGifs) board.searchGifs(gifQuery);
+        else failure.say(i18n.t('composer.gifSearchUnavailable'));
       });
       editor.clearHistory();
     } catch (cause) {
@@ -1100,7 +891,7 @@
         }
       }
       if (restoreUnsent(targetKey, accountId, doc, unsent)) {
-        failRetryably(cause, () => void send());
+        failure.show(cause, () => void send());
       }
     } finally {
       inFlight -= 1;
@@ -1111,7 +902,7 @@
     if (!onSchedule || !hasContent || readOnly) return;
 
     const doc = editor.doc();
-    const message = serializeDraft(doc, richSend, convertMatrixLinks);
+    const message = serializeDraft(doc, richSend, links.convert);
     if (message.body === '' && staged.length === 0) return;
     if (dueTs <= Date.now()) return;
 
@@ -1135,20 +926,22 @@
       );
       await onSchedule(target, message.body, message.formatted, dueTs, files);
       editor.clearHistory();
-      error = null;
+      failure.clear();
     } catch (cause) {
       console.debug('[sable composer] schedule failed', cause);
       if (cause instanceof ScheduledOriginalKept) {
         if (target !== roomId) return;
         editor.clearHistory();
-        error = i18n.t('composer.scheduledOriginalKept');
+        failure.say(i18n.t('composer.scheduledOriginalKept'));
         return;
       }
       if (!restoreUnsent(targetKey, accountId, doc, attachments)) return;
-      error = i18n.t(
-        attachments.length > 0 && isServerScheduleUnsupported(cause)
-          ? 'composer.scheduleAttachmentUnsupported'
-          : 'composer.scheduleFailed'
+      failure.say(
+        i18n.t(
+          attachments.length > 0 && isServerScheduleUnsupported(cause)
+            ? 'composer.scheduleAttachmentUnsupported'
+            : 'composer.scheduleFailed'
+        )
       );
     }
   }
@@ -1170,7 +963,7 @@
     void stopRecording();
     const target = roomId;
     inFlight += 1;
-    error = null;
+    failure.clear();
 
     try {
       await queue.enqueue(async () => {
@@ -1178,7 +971,7 @@
       });
     } catch (cause) {
       console.debug('[sable composer] voice message failed', cause);
-      if (target === roomId) failRetryably(cause, () => void sendVoice(file));
+      if (target === roomId) failure.show(cause, () => void sendVoice(file));
     } finally {
       inFlight -= 1;
     }
@@ -1203,33 +996,21 @@
     editor.insert(composerSchema.text(emoji));
   }
 
-  async function pickGifFromBoard(gif: GifResult): Promise<void> {
-    if (!onSendGif) return;
+  async function sendPicked(kind: string, sending: Promise<void>): Promise<void> {
     try {
-      await onSendGif(roomId, gif);
-      error = null;
+      await sending;
+      failure.clear();
     } catch (cause) {
-      console.debug('[sable composer] gif failed', cause);
-      error = failureText(cause);
+      console.debug(`[sable composer] ${kind} failed`, cause);
+      failure.show(cause);
     }
   }
 
   async function pickFromBoard(image: PackImageView, usage: ImageUsageView): Promise<void> {
     if (usage === 'sticker') {
       if (!onSendSticker) return;
-      try {
-        await onSendSticker(
-          roomId,
-          image.url,
-          image.body ?? image.shortcode,
-          image.info,
-          image.source_pack
-        );
-        error = null;
-      } catch (cause) {
-        console.debug('[sable composer] sticker failed', cause);
-        error = failureText(cause);
-      }
+      const { url, body, shortcode, info, source_pack } = image;
+      await sendPicked('sticker', onSendSticker(roomId, url, body ?? shortcode, info, source_pack));
       return;
     }
 
@@ -1248,10 +1029,12 @@
       if (!current() || readOnly) return;
       const tooLarge = upload_size !== null && files.find((file) => file.size > upload_size);
       if (tooLarge) {
-        error = i18n.t('composer.tooLarge', {
-          name: tooLarge.name,
-          limit: formatByteSize(upload_size),
-        });
+        failure.say(
+          i18n.t('composer.tooLarge', {
+            name: tooLarge.name,
+            limit: formatByteSize(upload_size),
+          })
+        );
         return;
       }
 
@@ -1260,7 +1043,7 @@
         await tick();
       }
 
-      error = null;
+      failure.clear();
       staged = stageFiles(
         staged,
         files.map(withResolvedMime),
@@ -1270,49 +1053,9 @@
       if (desktop) editor.focus();
     } catch (cause) {
       if (current()) {
-        const failure = sendFailure(cause);
-        error = i18n.t(failure.key, failure.values);
+        failure.show(cause);
       }
     }
-  }
-
-  let picking = false;
-
-  function pick(accept: string): void {
-    if (picking) return;
-    picking = true;
-    void (async () => {
-      try {
-        const picked = await pickFiles(accept, () => {
-          error = i18n.t('composer.pickFailed');
-        });
-        if (picked !== null) {
-          await stage(picked);
-          return;
-        }
-
-        if (!fileInput) return;
-        fileInput.accept = accept;
-        fileInput.removeAttribute('capture');
-        fileInput.click();
-      } finally {
-        picking = false;
-      }
-    })();
-  }
-
-  function capture(accept: string): void {
-    if (!fileInput) return;
-    fileInput.accept = accept;
-    fileInput.setAttribute('capture', 'environment');
-    fileInput.click();
-  }
-
-  function stageFromInput(event: Event): void {
-    const input = event.currentTarget;
-    if (!(input instanceof HTMLInputElement)) return;
-    void stage(input.files ? Array.from(input.files) : []);
-    input.value = '';
   }
 
   /** The servers cost a round trip. Only joined rooms are offered by id, so ours can stand in. */
@@ -1328,7 +1071,7 @@
   }
 
   function commit(suggestion: Suggestion): void {
-    const current = query;
+    const current = panel.query;
     if (!current) return;
     if (current.sigil === '+:') {
       if (quickReactEnabled) void quickReact(suggestion);
@@ -1338,7 +1081,7 @@
 
     const slashBot =
       current.sigil === '/'
-        ? slashBotCommands.find((command) => botCommandId(command) === suggestion.id)
+        ? commands.slash.find((command) => botCommandId(command) === suggestion.id)
         : undefined;
     if (slashBot && slashBot.parameters.length > 0) {
       const args = editor.text().replace(/^\/\S*/, '');
@@ -1346,14 +1089,16 @@
       openBotCommand(slashBot, args, '/');
       return;
     }
-    if (slashBot) pickedBotCommand = { key: draftKey(), command: slashBot };
+    if (slashBot) commands.pick(slashBot);
     const serverCommand =
       current.sigil === '!'
-        ? serverCommands.find((command) => `${adminPrefix}${command.command}` === suggestion.id)
+        ? commands.server.find(
+            (command) => `${commands.adminPrefix}${command.command}` === suggestion.id
+          )
         : undefined;
     if (serverCommand && serverCommand.parameters.length > 0) {
       editor.clear();
-      openBotCommand(serverCommand, '', adminPrefix);
+      openBotCommand(serverCommand, '', commands.adminPrefix);
       return;
     }
 
@@ -1371,54 +1116,20 @@
       : undefined;
     editor.clear();
     typing.stop();
-    error = null;
+    failure.clear();
     try {
       await onQuickReact(target, image?.url ?? suggestion.insert, image?.source_pack ?? null);
       if (roomId === target && editor.isEmpty()) editor.clearHistory();
     } catch (cause) {
       if (roomId !== target) return;
       if (doc && editor.isEmpty()) editor.setDoc(doc);
-      error = failureText(cause);
+      failure.show(cause);
     }
-  }
-
-  const boardShortcuts: Array<[ShortcutId, BoardTab]> = [
-    ['composer.toggleEmojiPicker', 'emoticon'],
-    ['composer.toggleStickerPicker', 'sticker'],
-    ['composer.toggleGifPicker', 'gif'],
-  ];
-
-  function canToggleBoard(event: KeyboardEvent): boolean {
-    if (isDialogOpen()) return false;
-    if (rowEl?.contains(event.target as Node | null)) return true;
-    if (isEditableTarget(event.target) || document.querySelector(MENU_SELECTOR) !== null)
-      return false;
-    return !lastFocusedRow?.isConnected || lastFocusedRow === rowEl;
-  }
-
-  function toggleBoard(event: KeyboardEvent): boolean {
-    if (!boardOpen && !canToggleBoard(event)) return false;
-
-    for (const [id, tab] of boardShortcuts) {
-      const binding = bindingFor(id);
-      if (!binding || !matchesBinding(binding, event, isMacPlatform())) continue;
-      if (tab === 'gif' && !canSearchGifs) return false;
-
-      event.preventDefault();
-      if (boardOpen && boardTab === tab) boardOpen = false;
-      else {
-        if (!desktop) blurEditor();
-        boardTab = tab;
-        boardOpen = true;
-      }
-      return true;
-    }
-    return false;
   }
 
   function handleKeydown(event: KeyboardEvent): void {
     if (readOnly || event.defaultPrevented) return;
-    if (toggleBoard(event)) return;
+    if (board.toggle(event)) return;
     if (!shouldFocusComposer(event)) return;
 
     editor.focus();
@@ -1427,7 +1138,7 @@
   function stepReply(event: KeyboardEvent): void {
     if (
       !onReplyStep ||
-      panelOpen ||
+      panel.open ||
       context?.kind === 'edit' ||
       editingScheduled ||
       event.defaultPrevented
@@ -1444,7 +1155,7 @@
     if (
       !onEditLast ||
       !onEditNext ||
-      panelOpen ||
+      panel.open ||
       editingScheduled ||
       event.defaultPrevented ||
       (context && context.kind !== 'edit') ||
@@ -1459,100 +1170,42 @@
     else if (context) onEditNext(context.eventId);
   }
 
-  function chooseOffer(choice: OfferChoice): void {
-    const current = offer;
-    if (!current) return;
-    if (choice !== 'never') editor.acceptOffer(current);
-    if (choice === 'once') return;
-    const key = current.rule.mode;
-    setPreference(key, choice);
-    const notice =
-      choice === 'always' ? current.rule.strings.enabled : current.rule.strings.disabled;
-    toasts.undoable(i18n.t(notice), {
-      label: i18n.t('common.undo'),
-      onUndo: () => {
-        setPreference(key, 'ask');
-      },
-    });
+  function isUntouchedEdit(): boolean {
+    return (
+      context?.kind === 'edit' &&
+      prefilledDoc !== undefined &&
+      editor.doc()?.eq(prefilledDoc) === true
+    );
   }
 
-  function navigateOffer(key: 'ArrowUp' | 'ArrowDown' | 'Enter' | 'Tab' | 'Escape'): boolean {
-    if (!offer) return false;
-    if (key === 'Escape') {
-      dismissedOffer = offerKeyOf(offer);
+  function navigate(key: NavigationKey): boolean {
+    if (offerOpen) return offers.navigate(key);
+    if (panel.open) return panel.navigate(key);
+    if (key === 'Escape' && context) {
+      cancelContext();
       return true;
     }
-    if (key === 'ArrowDown' || key === 'ArrowUp') {
-      const step = key === 'ArrowDown' ? 1 : offerChoices.length - 1;
-      offerIndex = (offerIndex + step) % offerChoices.length;
-      return true;
-    }
-    if (key === 'Enter') return false;
-    chooseOffer(offerChoices[offerIndex].choice);
-    return true;
-  }
-
-  function navigate(key: 'ArrowUp' | 'ArrowDown' | 'Enter' | 'Tab' | 'Escape'): boolean {
-    if (offerOpen) return navigateOffer(key);
-    if (!panelOpen) {
-      if (
-        key === 'ArrowUp' &&
-        empty &&
-        editor.isPristine() &&
-        staged.length === 0 &&
-        !context &&
-        onEditLast
-      ) {
+    if (key === 'ArrowUp' && onEditLast) {
+      if (!context && empty && staged.length === 0 && editor.isPristine()) {
         onEditLast();
         return true;
       }
-      if (
-        key === 'ArrowUp' &&
-        context?.kind === 'edit' &&
-        onEditLast &&
-        prefilledDoc !== undefined &&
-        editor.doc()?.eq(prefilledDoc) &&
-        editor.atTopEdge()
-      ) {
+      if (context && isUntouchedEdit() && editor.atTopEdge()) {
         onEditLast(context.eventId);
         return true;
       }
-      if (
-        key === 'ArrowDown' &&
-        context?.kind === 'edit' &&
-        onEditNext &&
-        prefilledDoc !== undefined &&
-        editor.doc()?.eq(prefilledDoc) &&
-        editor.atBottomEdge()
-      ) {
-        onEditNext(context.eventId);
-        return true;
-      }
-      if (key === 'Escape' && context) {
-        cancelContext();
-        return true;
-      }
-      return false;
     }
-
-    if (key === 'Escape') {
-      dismissedAt = query?.start ?? null;
+    if (
+      key === 'ArrowDown' &&
+      onEditNext &&
+      context &&
+      isUntouchedEdit() &&
+      editor.atBottomEdge()
+    ) {
+      onEditNext(context.eventId);
       return true;
     }
-
-    if (suggestions.length === 0) return false;
-
-    if (key === 'ArrowDown') {
-      activeIndex = (active + 1) % suggestions.length;
-      return true;
-    }
-    if (key === 'ArrowUp') {
-      activeIndex = (active - 1 + suggestions.length) % suggestions.length;
-      return true;
-    }
-
-    commit(suggestions[active]);
-    return true;
+    return false;
   }
 </script>
 
@@ -1592,19 +1245,18 @@
             onJump={onJumpToContext}
           />
         {/if}
-        {#if activeBotCommand}
-          {#key activeBotCommand}
+        {#if commands.active}
+          {#key commands.active}
             <BotCommandForm
-              command={activeBotCommand.command}
-              drafts={activeBotCommand.drafts}
+              command={commands.active.command}
+              drafts={commands.active.drafts}
               {members}
               rooms={roomList.rooms}
               {sending}
               onCancel={closeBotCommand}
-              prefix={activeBotCommand.prefix}
+              prefix={commands.active.prefix}
               onSubmit={(body: string, invocation: BotCommandInvocation) => {
-                if (activeBotCommand)
-                  void sendBotCommand(activeBotCommand.command, body, invocation);
+                if (commands.active) void sendBotCommand(commands.active.command, body, invocation);
               }}
             />
           {/key}
@@ -1612,21 +1264,21 @@
         {#if onDismissPreview && context?.kind !== 'edit' && shownLinks.length > 0}
           <ComposerLinkPreviews urls={shownLinks} onDismiss={onDismissPreview} {loadLinkPreview} />
         {/if}
-        {#if error}
+        {#if failure.message}
           <ComposerError
-            message={error}
-            onRetry={retry?.text === error ? retry.run : undefined}
-            action={securityLink === error
+            message={failure.message}
+            onRetry={failure.retry}
+            action={failure.needsSecuritySettings
               ? {
                   label: i18n.t('composer.openSecuritySettings'),
                   run: () => {
-                    error = null;
+                    failure.clear();
                     showSettingsOver(SETTINGS_DEVICES_SECTION);
                   },
                 }
               : undefined}
             onDismiss={() => {
-              error = null;
+              failure.clear();
             }}
           />
         {/if}
@@ -1669,11 +1321,11 @@
             'composer-row',
             { short: shortLayout, 'formatting-open': formattingOpen || formattingClosing },
           ]}
-          hidden={activeBotCommand !== null}
-          bind:this={rowEl}
+          hidden={commands.active !== null}
+          bind:this={layout.row}
           onmousedown={focusFromRow}
           onfocusin={(event) => {
-            lastFocusedRow = rowEl;
+            board.rowFocused();
             if (keyboardResizesViewport && isEditableTarget(event.target))
               heldCompactHeight ??= appLayout.compactHeight;
           }}
@@ -1710,11 +1362,11 @@
                 shorthandHint={shorthandHint ?? undefined}
               />
             {/snippet}
-            <div class="composer-before" bind:this={beforeEl}>
+            <div class="composer-before" bind:this={layout.before}>
               <ComposerDoor
                 {desktop}
-                onPick={pick}
-                onCapture={capturesFromCamera() ? capture : undefined}
+                onPick={(accept) => void picker.pick(accept)}
+                onCapture={capturesFromCamera() ? picker.capture : undefined}
                 onFiles={(files) => void stage(files)}
                 onPoll={onCreatePoll
                   ? () => {
@@ -1740,7 +1392,7 @@
               />
             </div>
             <input
-              bind:this={fileInput}
+              bind:this={picker.input}
               class="composer-file"
               id="composer-file-{uid}"
               name="attachment"
@@ -1748,7 +1400,7 @@
               multiple
               tabindex="-1"
               aria-hidden="true"
-              onchange={stageFromInput}
+              onchange={picker.changed}
             />
             <ComposerField {editor} {showPlaceholder} {placeholder} bind:expanded />
             {#if formattingOpen}
@@ -1787,16 +1439,18 @@
                 }}
               />
             {/snippet}
-            <div class="composer-after" bind:this={afterEl}>
+            <div class="composer-after" bind:this={layout.after}>
               <ComposerBoard
                 {roomId}
                 {desktop}
-                bind:open={boardOpen}
-                bind:tab={boardTab}
-                bind:query={boardQuery}
+                bind:open={board.open}
+                bind:tab={board.tab}
+                bind:query={board.query}
                 onPick={pickFromBoard}
                 onPickUnicode={pickUnicodeFromBoard}
-                onPickGif={onSendGif ? pickGifFromBoard : undefined}
+                onPickGif={onSendGif
+                  ? (gif) => sendPicked('gif', onSendGif(roomId, gif))
+                  : undefined}
                 onBeforeOpen={!desktop ? blurEditor : undefined}
                 onPicked={desktop ? focusEditorAfterPick : undefined}
                 extras={{
@@ -1830,37 +1484,31 @@
             </div>
           {/if}
         </form>
-        {#if panelOpen && query}
+        {#if panel.open && panel.query}
           <ComposerAutocomplete
             id={listboxId}
             {optionId}
-            heading={query.sigil === '@'
-              ? i18n.t('composer.membersHeading', { query: query.query })
-              : query.sigil === '#'
-                ? i18n.t('composer.roomsHeading', { query: query.query })
-                : query.sigil === '+:'
-                  ? i18n.t('timeline.addReaction')
-                  : query.sigil === ':'
-                    ? i18n.t('composer.emotesHeading', { query: query.query })
-                    : i18n.t('composer.commandsHeading', { query: query.query })}
-            {suggestions}
-            {active}
+            heading={i18n.t(PANEL_HEADINGS[panel.query.sigil], { query: panel.query.query })}
+            suggestions={panel.suggestions}
+            active={panel.active}
             onSelect={commit}
           />
-        {:else if offerOpen && offer}
+        {:else if offerOpen && offers.offer}
           <ComposerOffer
             id={listboxId}
             {optionId}
-            heading={i18n.t(offer.rule.strings.heading, { text: offer.text })}
-            target={offer.rule.apply(offer.match).href.replace(/^https:\/\//u, '')}
-            choices={offerChoices}
-            active={offerIndex}
-            onChoose={chooseOffer}
+            heading={i18n.t(offers.offer.rule.strings.heading, { text: offers.offer.text })}
+            target={offers.offer.rule.apply(offers.offer.match).href.replace(/^https:\/\//u, '')}
+            choices={offers.choices}
+            active={offers.index}
+            onChoose={(choice) => {
+              offers.choose(choice);
+            }}
           />
-        {:else if convertibleLinks}
-          <ComposerLinkConversion bind:checked={convertMatrixLinks} />
+        {:else if links.convertible}
+          <ComposerLinkConversion bind:checked={links.convert} />
         {/if}
-        <div class="composer-measurer" bind:this={measurerEl} aria-hidden="true"></div>
+        <div class="composer-measurer" bind:this={layout.measurer} aria-hidden="true"></div>
         <p class="screen-reader-only" id={hintId}>{keyboardHint}</p>
         <p class="screen-reader-only" aria-live="polite">{contextAnnouncement}</p>
       </div>
@@ -1875,13 +1523,7 @@
     {onShareLive}
     onSend={(body: string, geoUri: string) => {
       void queue.enqueue(async () => {
-        try {
-          await onSendLocation(roomId, body, geoUri);
-          error = null;
-        } catch (cause) {
-          console.debug('[sable composer] location failed', cause);
-          error = failureText(cause);
-        }
+        await sendPicked('location', onSendLocation(roomId, body, geoUri));
       });
     }}
   />

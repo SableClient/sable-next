@@ -1,8 +1,8 @@
 import type { Node as ProseMirrorNode } from 'prosemirror-model';
 import { Transform } from 'prosemirror-transform';
 
-import { parseMatrixHtml } from './editor/schema';
-import { serializeComposer, type ComposerMessage } from './editor/serialize';
+import { parseMatrixHtml } from '#lib/editor/schema.js';
+import { serializeComposer, type ComposerMessage } from '#lib/editor/serialize.js';
 
 export interface SedEdit {
   find: string;

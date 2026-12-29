@@ -10,7 +10,7 @@
   import { MOTION_MS, motionMs } from '#lib/ui/motion.js';
   import { suppressBanners } from '#lib/ui/banner-suppression.svelte.js';
 
-  export type OfferChoice = 'once' | 'always' | 'never';
+  import type { OfferChoice } from './offer-prompt.svelte.js';
 
   interface Props {
     id: string;

@@ -27,9 +27,9 @@ import {
   writeDraft,
   writeEdit,
 } from '#lib/composer/composer-drafts.svelte.js';
-import { ComposerEditor } from './editor/composer-editor';
-import { composerSchema } from './editor/schema';
-import { textDoc } from './editor/serialize';
+import { ComposerEditor } from '#lib/editor/composer-editor.js';
+import { composerSchema } from '#lib/editor/schema.js';
+import { textDoc } from '#lib/editor/serialize.js';
 import { testPersona } from '#lib/personas/persona.js';
 import Harness from './RoomComposerHarness.test.svelte';
 

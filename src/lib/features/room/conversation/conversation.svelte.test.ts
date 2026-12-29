@@ -11,7 +11,7 @@ import type { RoomTimeline } from '#lib/rooms/timeline.svelte.js';
 import { clearDrafts, writeEdit } from '#lib/composer/composer-drafts.svelte.js';
 import { ScheduledOriginalKept } from '#lib/features/composer/send-failure.js';
 import { setPreference } from '#lib/settings/preferences.svelte.js';
-import { composerSchema } from '#lib/features/composer/editor/schema.js';
+import { composerSchema } from '#lib/editor/schema.js';
 
 import * as runtime from '#lib/config/runtime-config.js';
 

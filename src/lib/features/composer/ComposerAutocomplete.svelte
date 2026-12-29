@@ -10,7 +10,7 @@
   import MediaImage from '#lib/ui/MediaImage.svelte';
   import Avatar from '#lib/ui/primitives/Avatar.svelte';
 
-  import type { Suggestion } from './autocomplete';
+  import type { Suggestion } from '#lib/editor/autocomplete.js';
 
   interface Props {
     id: string;

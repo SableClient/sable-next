@@ -4,7 +4,7 @@ import { splitVia } from '#lib/rooms/join-address.js';
 import { mentionUri } from '#lib/model/model.js';
 import { MATRIX_TO, knownLinkPrefixes, parseMatrixLink } from '#lib/rooms/matrix-link.js';
 
-import { canonicalDatetime, isOpaqueMatrixColor, utcFallbackLabel } from '../time-markup';
+import { canonicalDatetime, isOpaqueMatrixColor, utcFallbackLabel } from './time-markup';
 
 const mentionSchemes = ['matrix:u/', 'matrix:r/', 'matrix:roomid/'];
 

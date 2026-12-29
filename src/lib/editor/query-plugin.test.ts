@@ -4,7 +4,7 @@ import type { Node as ProseMirrorNode } from 'prosemirror-model';
 import { EditorState, TextSelection } from 'prosemirror-state';
 import { expect, test } from 'vitest';
 
-import type { AutocompleteQuery } from '../autocomplete';
+import type { AutocompleteQuery } from './autocomplete';
 import { queryKey, queryPlugin } from './query-plugin';
 import { composerSchema } from './schema';
 

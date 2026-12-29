@@ -13,7 +13,7 @@ import { t } from '#lib/i18n.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
 
 import { adminSuggestions, type AdminCommand, type AdminScope } from './admin-commands';
-import type { AutocompleteQuery, Suggestion } from './autocomplete';
+import type { AutocompleteQuery, Suggestion } from '#lib/editor/autocomplete.js';
 import { botCommandId, botCommandNames, type BotCommand } from './bot-commands';
 import { descriptionKey, slashCommandNames } from './slash-commands';
 import { byUsage, usageOf } from './suggestion-usage';

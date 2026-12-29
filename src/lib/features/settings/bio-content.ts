@@ -1,8 +1,8 @@
 import { htmlEscape } from 'escape-goat';
 
 import { isPlainBody } from '#lib/composer/composer-context.js';
-import { parseMatrixHtml } from '#lib/features/composer/editor/schema.js';
-import { serializeComposer } from '#lib/features/composer/editor/serialize.js';
+import { parseMatrixHtml } from '#lib/editor/schema.js';
+import { serializeComposer } from '#lib/editor/serialize.js';
 
 export interface BioContent {
   body: string;

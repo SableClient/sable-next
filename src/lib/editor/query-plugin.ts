@@ -1,6 +1,6 @@
 import { Plugin, PluginKey, type EditorState } from 'prosemirror-state';
 
-import { activeQuery, type AutocompleteQuery, type AutocompleteSigil } from '../autocomplete';
+import { activeQuery, type AutocompleteQuery, type AutocompleteSigil } from './autocomplete';
 import { composerSchema } from './schema';
 
 export const queryKey = new PluginKey<AutocompleteQuery | null>('composer-autocomplete');
