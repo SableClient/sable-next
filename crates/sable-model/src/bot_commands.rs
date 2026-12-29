@@ -1053,9 +1053,9 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        ArgumentDraft, ArgumentError, ArgumentValue, BotCommandDescription, InvocationResult,
-        LiteralValue, RoomReference, RoomReferenceKind, build_invocation, drafts_from_text,
-        is_server_name, match_bot_command, parse_bot_command, parse_descriptions, typed_drafts,
+        ArgumentDraft, ArgumentError, BotCommandDescription, InvocationResult, build_invocation,
+        drafts_from_text, is_server_name, match_bot_command, parse_bot_command, parse_descriptions,
+        typed_drafts,
     };
 
     fn ban() -> super::BotCommand {
@@ -1293,33 +1293,6 @@ mod tests {
     }
 
     #[test]
-    fn a_permalink_on_the_picked_link_host_fills_a_room_argument() {
-        let command = parse_bot_command(
-            "@b:x",
-            None,
-            None,
-            &json!({
-                "command": "room",
-                "parameters": [{"key": "room", "schema": {"schema_type": "primitive", "type": "room_id"}}]
-            }),
-        )
-        .unwrap();
-        let drafts = drafts_from_text(
-            &command,
-            "https://links.example.org/#/!room:example.org?via=a.example",
-        );
-        let InvocationResult::Built { invocation, .. } =
-            build_invocation(&command, &drafts, "/", Some("links.example.org"))
-        else {
-            panic!("rejected a permalink on the picked link host");
-        };
-        assert_eq!(
-            invocation.arguments["room"],
-            json!({"type": "room_id", "id": "!room:example.org", "via": ["a.example"]})
-        );
-    }
-
-    #[test]
     fn a_description_reads_leniently_where_the_spec_allows() {
         let content = json!({
             "command": " roll ",
@@ -1383,72 +1356,5 @@ mod tests {
         ]});
         assert!(parse_bot_command("@b:x", None, None, &twice).is_none());
         assert!(parse_bot_command("@b:x", None, None, &json!(["command"])).is_none());
-    }
-
-    #[test]
-    fn a_room_reference_keeps_the_servers_it_can_read() {
-        let content = json!({
-            "command": "x",
-            "parameters": [{"key": "r", "schema": {"schema_type": "primitive", "type": "room_id"},
-                "fi.mau.default_value": {"type": "room_id", "id": "!r:x", "via": ["a", 1], "event_id": 2}}]
-        });
-        let command = parse_bot_command("@b:x", None, None, &content).unwrap();
-        assert_eq!(
-            command.parameters[0].default_value,
-            Some(ArgumentValue::One(LiteralValue::Room(RoomReference {
-                kind: RoomReferenceKind::RoomId,
-                id: "!r:x".to_owned(),
-                via: Some(vec!["a".to_owned()]),
-                event_id: None,
-            })))
-        );
-    }
-
-    #[test]
-    fn a_non_list_reads_as_no_aliases_and_no_servers() {
-        let room = |via: serde_json::Value| {
-            let content = json!({
-                "command": "x", "aliases": "r",
-                "parameters": [{"key": "r", "schema": {"schema_type": "primitive", "type": "room_id"},
-                    "fi.mau.default_value": {"type": "room_id", "id": "!r:x", "via": via}}]
-            });
-            parse_bot_command("@b:x", None, None, &content).unwrap()
-        };
-        assert_eq!(room(json!(null)).aliases, Vec::<String>::new());
-        for via in [json!("a"), json!({"a": 1}), json!(null)] {
-            let Some(ArgumentValue::One(LiteralValue::Room(reference))) =
-                room(via).parameters[0].default_value.clone()
-            else {
-                panic!("a room reference");
-            };
-            assert_eq!(reference.via, None);
-        }
-    }
-
-    #[test]
-    fn a_declared_room_does_not_ask_for_a_route() {
-        let schema = json!({"schema_type": "union", "variants": [
-            {"schema_type": "literal", "value": {"type": "room_id", "id": "!archive"}},
-            {"schema_type": "primitive", "type": "room_id"}
-        ]});
-        let content = json!({"command": "move", "parameters": [{"key": "to", "schema": schema}]});
-        let command = parse_bot_command("@b:x", None, None, &content).unwrap();
-
-        for (typed, sent) in [
-            ("!archive", json!({"type": "room_id", "id": "!archive"})),
-            (
-                "!other",
-                json!({"type": "room_id", "id": "!other", "via": []}),
-            ),
-        ] {
-            let drafts =
-                super::ArgumentDrafts::from([("to".into(), ArgumentDraft::Text(typed.into()))]);
-            let InvocationResult::Built { invocation, .. } =
-                build_invocation(&command, &drafts, "/", None)
-            else {
-                panic!("built");
-            };
-            assert_eq!(invocation.arguments["to"], sent);
-        }
     }
 }

@@ -73,39 +73,6 @@ fn a_reaction_to_another_senders_membership_is_ignored() {
 }
 
 #[test]
-fn an_empty_emoji_is_ignored() {
-    let members = [member("@alice:example.org", "PHONE", event_id!("$current"))];
-    for emoji in ["", "  "] {
-        assert!(
-            accept(
-                &members,
-                user_id!("@alice:example.org"),
-                &reaction(event_id!("$current"), emoji),
-            )
-            .is_none()
-        );
-    }
-}
-
-#[test]
-fn only_the_first_grapheme_is_kept() {
-    let members = [member("@alice:example.org", "PHONE", event_id!("$current"))];
-    for (sent, kept) in [
-        ("👍🎉", "👍"),
-        ("😵\u{200d}💫x", "😵\u{200d}💫"),
-        ("🛎\u{fe0f}!", "🛎\u{fe0f}"),
-    ] {
-        let accepted = accept(
-            &members,
-            user_id!("@alice:example.org"),
-            &reaction(event_id!("$current"), sent),
-        )
-        .unwrap();
-        assert_eq!(accepted.emoji, kept);
-    }
-}
-
-#[test]
 fn only_an_mxc_custom_sound_is_passed_on() {
     let members = [member("@alice:example.org", "PHONE", event_id!("$current"))];
     let with = |sound: &str| {

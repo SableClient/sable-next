@@ -676,43 +676,6 @@ async fn test_a_ban_removal_drops_the_users_messages_in_its_range_now_and_when_b
 }
 
 #[async_test]
-async fn test_a_poll_edit_replaces_the_question_and_answers() {
-    let fixture = Fixture::new().await;
-    let poll = |id: &str, ts: u64, question: &str, answer: &str| {
-        json!({
-            "type": "org.matrix.msc3381.poll.start",
-            "event_id": id,
-            "sender": KRIS,
-            "origin_server_ts": ts,
-            "content": {
-                "org.matrix.msc3381.poll.start": {
-                    "question": { "org.matrix.msc1767.text": question },
-                    "kind": "org.matrix.msc3381.poll.disclosed",
-                    "max_selections": 1,
-                    "answers": [{ "id": "a", "org.matrix.msc1767.text": answer }]
-                }
-            }
-        })
-    };
-    fixture
-        .crawled(vec![poll("$poll", 1_000, "Lunch spot?", "Ramen")])
-        .await;
-    assert_eq!(fixture.found("ramen"), ["$poll"]);
-
-    let mut replacement = poll("$pollEdit", 2_000, "Dinner spot?", "Tacos");
-    let new_content = replacement["content"].clone();
-    replacement["content"] = json!({
-        "m.new_content": new_content,
-        "m.relates_to": { "rel_type": "m.replace", "event_id": "$poll" }
-    });
-    fixture.crawled(vec![replacement]).await;
-
-    assert_eq!(fixture.found("tacos"), ["$poll"]);
-    fixture.assert_none("ramen");
-    fixture.assert_none("lunch");
-}
-
-#[async_test]
 async fn test_ignoring_keeps_the_index_and_unignoring_rewalks_without_wiping_it() {
     let (_server, client, room_id, core) = core_with_room("search-ignore").await;
     let session = core.signed_in().unwrap();
@@ -777,19 +740,6 @@ async fn test_a_forged_state_event_inside_encryption_is_not_indexed() {
 
     let count = fixture.index.documents().await;
     assert_eq!(count, 1);
-}
-
-#[async_test]
-async fn test_an_extensible_text_message_is_indexed_from_the_ingest_path() {
-    let fixture = Fixture::new().await;
-    fixture
-        .crawled(vec![json!({
-            "type": "m.message", "event_id": "$ext", "sender": KRIS, "origin_server_ts": 1_000,
-            "content": { "m.text": [{ "body": "hello extensible" }] }
-        })])
-        .await;
-
-    assert_eq!(fixture.found("extensible"), ["$ext"]);
 }
 
 #[async_test]

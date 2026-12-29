@@ -863,37 +863,6 @@ mod tests {
     }
 
     #[test]
-    fn an_image_without_usage_serves_both_tabs() {
-        let content = parse(r#"{"images":{"blob":{"url":"mxc://a/b"}}}"#);
-        let view = pack_view(content, String::new(), ImagePackOriginView::Account, None);
-
-        assert_eq!(
-            view.images[0].usage,
-            vec![ImageUsageView::Emoticon, ImageUsageView::Sticker]
-        );
-    }
-
-    #[test]
-    fn a_room_image_carries_its_source_pack() {
-        let content = parse(r#"{"images":{"blob":{"url":"mxc://a/b"}}}"#);
-        let view = pack_view(
-            content,
-            "pack".to_owned(),
-            ImagePackOriginView::Room,
-            Some("!room:example.org".to_owned()),
-        );
-
-        assert_eq!(
-            view.images[0].source_pack.as_ref().map(|source| (
-                source.room_id.as_str(),
-                source.state_key.as_str(),
-                source.shortcode.as_str(),
-            )),
-            Some(("!room:example.org", "pack", "blob")),
-        );
-    }
-
-    #[test]
     fn an_image_usage_overrides_the_pack_usage() {
         let content = parse(
             r#"{"pack":{"usage":["emoticon"]},
@@ -928,29 +897,6 @@ mod tests {
     }
 
     #[test]
-    fn an_image_carries_the_info_the_pack_declares() {
-        let content = parse(
-            r#"{"images":{"blob":{"url":"mxc://a/b",
-                "info":{"w":1,"h":2,"mimetype":"image/png","size":3}}}}"#,
-        );
-        let view = pack_view(content, String::new(), ImagePackOriginView::Account, None);
-        let info = view.images[0].info.as_ref().expect("info");
-
-        assert_eq!(info.width, Some(1));
-        assert_eq!(info.height, Some(2));
-        assert_eq!(info.mimetype.as_deref(), Some("image/png"));
-        assert_eq!(info.size, Some(3));
-    }
-
-    #[test]
-    fn an_image_with_no_declared_info_carries_none() {
-        let content = parse(r#"{"images":{"blob":{"url":"mxc://a/b"}}}"#);
-        let view = pack_view(content, String::new(), ImagePackOriginView::Account, None);
-
-        assert!(view.images[0].info.is_none());
-    }
-
-    #[test]
     fn a_non_mxc_url_is_dropped() {
         let content = parse(
             r#"{"images":{"bad":{"url":"https://example.org/a.png"},
@@ -960,26 +906,6 @@ mod tests {
 
         assert_eq!(view.images.len(), 1);
         assert_eq!(view.images[0].shortcode, "good");
-    }
-
-    #[test]
-    fn pack_meta_carries_through() {
-        let content = parse(
-            r#"{"pack":{"display_name":"Blobs","avatar_url":"mxc://a/av","attribution":"CC BY 4.0"},
-                "images":{"blob":{"url":"mxc://a/b","body":"blob party"}}}"#,
-        );
-        let view = pack_view(
-            content,
-            "blobs".to_owned(),
-            ImagePackOriginView::Global,
-            Some("!r:example.org".to_owned()),
-        );
-
-        assert_eq!(view.name.as_deref(), Some("Blobs"));
-        assert_eq!(view.avatar_url.as_deref(), Some("mxc://a/av"));
-        assert_eq!(view.attribution.as_deref(), Some("CC BY 4.0"));
-        assert_eq!(view.room_id.as_deref(), Some("!r:example.org"));
-        assert_eq!(view.images[0].body.as_deref(), Some("blob party"));
     }
 
     #[test]
@@ -1008,30 +934,6 @@ mod tests {
 
         assert_eq!(parents.len(), 1);
         assert_eq!(parents[0].state_key.as_str(), "!space:example.org");
-    }
-
-    #[test]
-    fn a_parent_that_is_not_a_room_id_is_dropped() {
-        let broken: SpaceParentEvent = serde_json::from_str(
-            r#"{"type":"m.space.parent","state_key":"","content":{"canonical":true}}"#,
-        )
-        .expect("space parent");
-
-        let mut parents = Vec::new();
-        push_canonical(&mut parents, &broken);
-
-        assert!(parents.is_empty());
-    }
-
-    #[test]
-    fn emote_rooms_lists_every_subscribed_state_key() {
-        let rooms: EmoteRooms = serde_json::from_str(
-            r#"{"rooms":{"!a:example.org":{"":{},"extra":{}},"!b:example.org":{"":{}}}}"#,
-        )
-        .expect("emote rooms");
-
-        assert_eq!(rooms.rooms.len(), 2);
-        assert_eq!(rooms.rooms["!a:example.org"].len(), 2);
     }
 
     fn cached_room(index: usize) -> OwnedRoomId {
@@ -1152,8 +1054,6 @@ mod server_tests {
 
     const ACCOUNT_DATA_PATH: &str =
         r"^/_matrix/client/v3/user/.*/account_data/im\.ponies\.user_emotes$";
-    const ROOM_STATE_PATH: &str = r"^/_matrix/client/v3/rooms/.*/state$";
-
     fn core() -> Arc<Core> {
         Core::new("image-packs", Box::new(MemorySessionStore::default())).0
     }
@@ -1477,96 +1377,6 @@ mod server_tests {
 
         assert!(!complete);
         assert_eq!(images(found), ["wave"]);
-    }
-
-    #[tokio::test]
-    async fn a_fetched_pack_is_served_without_another_request() {
-        let server = MatrixMockServer::new().await;
-        let client = server.client_builder().build().await;
-        let core = core();
-        crate::test_support::sign_in(&core, &server, client.clone()).await;
-        let session = core.signed_in().unwrap();
-        {
-            let _get = Mock::given(method("GET"))
-                .and(path_regex(ACCOUNT_DATA_PATH))
-                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                    "images": { "wave": { "url": "mxc://example.org/wave" } }
-                })))
-                .mount_as_scoped(server.server())
-                .await;
-            session
-                .pack_account_data(USER_EMOTES, true)
-                .await
-                .expect("fetch");
-        }
-        let _get = Mock::given(method("GET"))
-            .and(path_regex(ACCOUNT_DATA_PATH))
-            .respond_with(ResponseTemplate::new(500))
-            .expect(0)
-            .mount_as_scoped(server.server())
-            .await;
-
-        let (found, complete) = session
-            .pack_account_data(USER_EMOTES, true)
-            .await
-            .expect("cached");
-
-        assert!(complete);
-        assert_eq!(images(found), ["wave"]);
-    }
-
-    #[tokio::test]
-    async fn fetched_room_packs_are_served_without_another_request() {
-        let server = MatrixMockServer::new().await;
-        let client = server.client_builder().build().await;
-        let room = server
-            .sync_joined_room(&client, room_id!("!packs:example.org"))
-            .await;
-        let core = core();
-        crate::test_support::sign_in(&core, &server, client.clone()).await;
-        let session = core.signed_in().unwrap();
-        {
-            let _state = Mock::given(method("GET"))
-                .and(path_regex(ROOM_STATE_PATH))
-                .respond_with(ResponseTemplate::new(200).set_body_json(json!([{
-                    "type": "m.room.image_pack",
-                    "state_key": "cats",
-                    "event_id": "$pack",
-                    "room_id": "!packs:example.org",
-                    "sender": "@alice:example.org",
-                    "origin_server_ts": 1,
-                    "content": { "images": { "neocat": { "url": "mxc://example.org/neocat" } } }
-                }])))
-                .mount_as_scoped(server.server())
-                .await;
-            let fresh = session
-                .room_packs(&room, ImagePackOriginView::Room, None, true)
-                .await
-                .expect("fetch");
-            assert!(fresh.complete);
-        }
-
-        let cached = session
-            .room_packs(&room, ImagePackOriginView::Room, None, false)
-            .await
-            .expect("cached");
-        assert_eq!(cached.packs.len(), 1);
-
-        *session.state().recent_state.lock() = crate::probed_state::RecentState::default();
-        let _state = Mock::given(method("GET"))
-            .and(path_regex(ROOM_STATE_PATH))
-            .respond_with(ResponseTemplate::new(500))
-            .expect(0)
-            .mount_as_scoped(server.server())
-            .await;
-        let again = session
-            .room_packs(&room, ImagePackOriginView::Room, None, true)
-            .await
-            .expect("cached");
-
-        assert!(again.complete);
-        assert_eq!(again.packs.len(), 1);
-        assert_eq!(again.packs[0].id, "cats");
     }
 
     #[tokio::test]

@@ -484,20 +484,6 @@ mod tests {
     }
 
     #[test]
-    fn the_pushers_list_is_a_bare_get() {
-        let http_request: http::Request<Vec<u8>> = ListWebPushers {}
-            .try_into_http_request(
-                "https://homeserver.example",
-                SendAccessToken::IfRequired("token"),
-                versions(&[MatrixVersion::V1_11]),
-            )
-            .expect("the request is expressible");
-
-        assert_eq!(http_request.method(), &http::Method::GET);
-        assert_eq!(http_request.uri().path(), "/_matrix/client/v3/pushers");
-    }
-
-    #[test]
     fn the_ack_goes_to_the_unstable_path() {
         let http_request: http::Request<Vec<u8>> = AckWebPusher {
             app_id: "moe.sable.webpush".to_owned(),

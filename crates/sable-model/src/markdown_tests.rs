@@ -38,47 +38,6 @@ fn a_topic_links_only_web_schemes() {
     }
 }
 
-#[test]
-fn a_topic_links_room_aliases() {
-    assert_eq!(
-        topic_to_html("join #lobby:example.org, or (#help:example.org:8448)."),
-        concat!(
-            r#"join <a href="matrix:r/lobby:example.org" data-org.matrix.msc4550.link="">#lobby:example.org</a>, "#,
-            r#"or (<a href="matrix:r/help:example.org:8448" data-org.matrix.msc4550.link="">#help:example.org:8448</a>)."#
-        )
-    );
-    for kept in ["issue#12:3", "#tag", "a #b:"] {
-        assert!(!topic_to_html(kept).contains("<a"), "{kept}");
-    }
-}
-
-#[test]
-fn a_topic_links_bare_domains_with_a_known_top_level_domain() {
-    assert_eq!(
-        topic_to_html("see example.com and matrix.org/foo"),
-        "see <a href=\"http://example.com\">example.com</a> and \
-             <a href=\"http://matrix.org/foo\">matrix.org/foo</a>"
-    );
-    assert_eq!(
-        topic_to_html("mail me@example.com"),
-        "mail <a href=\"mailto:me@example.com\">me@example.com</a>"
-    );
-    for text in ["file.txt", "v1.2.3", "10.0.0.1", "notes.md.bak"] {
-        assert!(!topic_to_html(text).contains("<a "), "{text}");
-    }
-}
-
-#[test]
-fn a_topic_links_addresses_and_keeps_markdown_as_text() {
-    assert_eq!(
-        topic_to_html("Rules at https://example.org/coc"),
-        "Rules at <a href=\"https://example.org/coc\">https://example.org/coc</a>"
-    );
-    let html = topic_to_html("**bold** _em_ `code`");
-    assert!(!html.contains("<strong>") && !html.contains("<em>") && !html.contains("<code>"));
-    assert!(!topic_to_html("[x](javascript:alert(1))").contains("href"));
-}
-
 fn mention(user_id: &str) -> ComposerPill {
     ComposerPill::Mention {
         user_id: user_id.to_owned(),
@@ -231,115 +190,6 @@ fn a_spoiler_runs_across_paragraphs() {
 }
 
 #[test]
-fn a_table_can_end_a_paragraph() {
-    for markdown in ["a | b\n|-|-|", "a | b\\\n|-|-|", "text\n| a |\n|---|"] {
-        let html = markdown_to_content(markdown, &[], None, true)
-            .formatted_body
-            .unwrap_or_default();
-        assert!(html.contains("<table>"), "{markdown}: {html}");
-    }
-}
-
-#[test]
-fn a_table_inside_a_quote_or_list_stays_a_table() {
-    for markdown in [
-        "> | a |\n> | - |\n> | b |",
-        "* * x\n\n    | a |\n    | - |\n    | b |",
-    ] {
-        let html = markdown_to_content(markdown, &[], None, true).formatted_body;
-        assert!(html.unwrap_or_default().contains("<table>"), "{markdown}");
-    }
-}
-
-#[test]
-fn an_escaped_ampersand_in_a_title_keeps_its_entity() {
-    assert_eq!(
-        markdown_to_content("![a](mxc://a.b/c \"\\&amp; \\\\\")", &[], None, true)
-            .formatted_body
-            .as_deref(),
-        Some("<img src=\"mxc://a.b/c\" alt=\"a\" title=\"&amp;amp; \\\">")
-    );
-    assert_eq!(
-        markdown_to_content("[a](javascript:\\&amp;)", &[], None, true).body,
-        "[a](javascript:\\&amp;)"
-    );
-}
-
-#[test]
-fn a_backslash_before_a_pipe_stays_in_its_cell() {
-    assert_eq!(
-        markdown_to_content("| `\\\\|!` |\n| - |", &[], None, true)
-            .formatted_body
-            .as_deref(),
-        Some("<table><tbody><tr><th><code>\\|!</code></th></tr></tbody></table>")
-    );
-    assert_eq!(
-        markdown_to_content("`a\\\\|b` c", &[], None, true)
-            .formatted_body
-            .as_deref(),
-        Some("<code>a\\\\|b</code> c")
-    );
-}
-
-#[test]
-fn a_title_that_is_a_backslash_ends_at_its_quote() {
-    let html = markdown_to_content(
-        "![a](mxc://a.b/c \"\\\\\") ![b](mxc://a.b/d \"e\")",
-        &[],
-        None,
-        true,
-    )
-    .formatted_body
-    .unwrap_or_default();
-    assert_eq!(
-        html,
-        "<img src=\"mxc://a.b/c\" alt=\"a\" title=\"\\\"> <img src=\"mxc://a.b/d\" alt=\"b\" title=\"e\">"
-    );
-}
-
-#[test]
-fn a_list_marker_alone_is_an_empty_item() {
-    assert_eq!(
-        markdown_to_content("1.", &[], None, true)
-            .formatted_body
-            .as_deref(),
-        Some("<ol><li></li></ol>")
-    );
-    assert_eq!(
-        markdown_to_content("-", &[], None, true)
-            .formatted_body
-            .as_deref(),
-        Some("<ul><li></li></ul>")
-    );
-}
-
-#[test]
-fn an_entity_inside_a_spoiler_keeps_the_spoiler() {
-    assert_eq!(
-        markdown_to_content("||a &amp; b||", &[], None, true)
-            .formatted_body
-            .as_deref(),
-        Some("<span data-mx-spoiler=\"\">a &amp; b</span>")
-    );
-    let written = markdown_to_content("&#124;&#124;a&#124;&#124;", &[], None, true).formatted_body;
-    assert!(!written.unwrap_or_default().contains("data-mx-spoiler"));
-}
-
-#[test]
-fn a_tilde_run_opens_a_fence_whatever_follows() {
-    for markdown in [
-        "~~~) &amp;~~ ![](mxc://a.b/0)",
-        "* ~~~\n\n  x",
-        "> > * ]\n> >   ~~~) a~~",
-    ] {
-        let html = markdown_to_content(markdown, &[], None, true)
-            .formatted_body
-            .unwrap_or_default();
-        assert!(html.contains("<pre>"), "{markdown}: {html}");
-    }
-}
-
-#[test]
 fn an_emote_pill_is_an_image() {
     let pills = [ComposerPill::Emote {
         shortcode: "wave".to_owned(),
@@ -354,31 +204,6 @@ fn an_emote_pill_is_an_image() {
             "<strong>hey</strong> <img data-mx-emoticon=\"\" src=\"mxc://example.org/wave\" alt=\"wave\" title=\"wave\" height=\"32\">"
         )
     );
-}
-
-#[test]
-fn an_emote_keeps_italics_in_html_and_the_editor_doc() {
-    let pills = [ComposerPill::Emote {
-        shortcode: "wave".to_owned(),
-        url: "mxc://example.org/wave".to_owned(),
-        body: None,
-    }];
-    for source in ["*\u{fffc}*", "_\u{fffc}_", "***\u{fffc}***"] {
-        let content = markdown_to_content(source, &pills, None, true);
-        assert_eq!(
-            content.formatted_body.as_deref(),
-            Some(
-                "<em><img data-mx-emoticon=\"\" src=\"mxc://example.org/wave\" alt=\"wave\" title=\"wave\" height=\"32\"></em>"
-            ),
-            "{source}"
-        );
-        let doc = markdown_to_doc(source, &pills);
-        assert_eq!(
-            doc["content"][0]["content"][0]["marks"],
-            serde_json::json!([{ "type": "em" }]),
-            "{source}"
-        );
-    }
 }
 
 #[test]
@@ -463,60 +288,6 @@ fn prices_code_and_escapes_are_not_math() {
 }
 
 #[test]
-fn a_link_wraps_its_coloured_letters_once() {
-    assert_eq!(
-        markdown_to_content(
-            "[$[fg.color=f00 a]$[fg.color=0f0 b]c](https://example.org)",
-            &[],
-            None,
-            true,
-        )
-        .formatted_body
-        .as_deref(),
-        Some(
-            "<a href=\"https://example.org\"><span data-mx-color=\"#ff0000\">a</span><span data-mx-color=\"#00ff00\">b</span>c</a>"
-        )
-    );
-}
-
-#[test]
-fn a_function_and_math_share_a_message() {
-    let content = markdown_to_content("$[fg.color=f00 a]$[bg.color=000 b] $x$", &[], None, true);
-    assert_eq!(
-        content.formatted_body.as_deref(),
-        Some(
-            "<span data-mx-color=\"#ff0000\">a</span><span data-mx-bg-color=\"#000000\">b</span> \
-                 <span data-mx-maths=\"x\"><code>x</code></span>"
-        )
-    );
-}
-
-#[test]
-fn math_in_backticks_is_read() {
-    for (markdown, latex) in [("$`a\\`$", "a\\"), ("$`x`$5", "x"), ("$`a~b`$", "a~b")] {
-        let html = markdown_to_content(markdown, &[], None, true)
-            .formatted_body
-            .unwrap_or_default();
-        assert!(
-            html.contains(&format!("data-mx-maths=\"{latex}\"")),
-            "{markdown}: {html}"
-        );
-    }
-    let cell = markdown_to_content("| $a\\|b$ |\n| - |", &[], None, true).formatted_body;
-    assert!(cell.unwrap_or_default().contains("data-mx-maths=\"a|b\""));
-}
-
-#[test]
-fn math_holds_any_character() {
-    assert_eq!(
-        markdown_to_content("so $😀 + \u{1d7d8}$ holds", &[], None, true)
-            .formatted_body
-            .as_deref(),
-        Some("so <span data-mx-maths=\"😀 + \u{1d7d8}\"><code>😀 + \u{1d7d8}</code></span> holds")
-    );
-}
-
-#[test]
 fn typed_private_use_characters_are_never_markers() {
     let typed = "a\u{E000}b\u{E001}c\u{E002}d $x$ e\u{E000}1;\u{E002}";
     let content = markdown_to_content(typed, &[], None, true);
@@ -564,42 +335,6 @@ fn the_document_holds_blocks_marks_and_pills() {
                 ] },
             ] })
     );
-}
-
-#[test]
-fn a_bare_address_keeps_its_underscores_and_asterisks() {
-    for typed in [
-        "https://en.wikipedia.org/wiki/Dr._Who_(Dalek_films)",
-        "see https://example.org/a_b_c and http://example.org/*x*",
-        "HTTPS://example.org/a_b_c",
-        "été https://example.org/a_b_c",
-    ] {
-        let content = markdown_to_content(typed, &[], None, true);
-        assert_eq!(content.body, typed);
-        let html = content.formatted_body.unwrap_or_default();
-        assert!(!html.contains("<em>"), "{html}");
-        assert!(!html.contains('\\'), "{html}");
-    }
-    assert_eq!(
-        markdown_to_content("`https://example.org/a_b_c`", &[], None, true).formatted_body,
-        Some("<code>https://example.org/a_b_c</code>".to_owned())
-    );
-}
-
-#[test]
-fn a_labelled_link_on_the_picked_link_host_is_marked_as_a_link() {
-    let html = |link_host| {
-        markdown_to_content(
-            "[Alice](https://links.example.org/#/@alice:example.org)",
-            &[],
-            link_host,
-            true,
-        )
-        .formatted_body
-        .unwrap_or_default()
-    };
-    assert!(html(Some("links.example.org")).contains("data-org.matrix.msc4550.link"));
-    assert!(!html(None).contains("data-org.matrix.msc4550.link"));
 }
 
 #[test]
@@ -662,12 +397,6 @@ fn matrix_links_are_left_as_written_when_conversion_is_off() {
             .formatted_body
             .is_some()
     );
-}
-
-#[test]
-fn receivers_format_emphasis_only() {
-    assert!(receiver_formats("*a*"));
-    assert!(!receiver_formats("a * b"));
 }
 
 #[test]

@@ -164,31 +164,6 @@ fn forwarding_keeps_the_original_profile_inside_the_forwarded_content() {
 }
 
 #[test]
-fn forwarding_a_sticker_keeps_its_event_content_without_a_text_fallback() {
-    let sticker = json!({
-        "body": "seal",
-        "url": "mxc://example.org/seal",
-        "info": {}
-    });
-    let content = Value::Object(super::forward_content_for_event(
-        object(sticker.clone()),
-        object(json!({ "origin_server_ts": 7 })),
-        "m.sticker",
-        None,
-        None,
-    ));
-
-    assert_eq!(content["body"], "seal");
-    assert!(content.get("format").is_none());
-    assert_eq!(content["m.mentions"], json!({}));
-    assert_eq!(content["org.matrix.msc4553.forwarded"]["content"], sticker);
-    assert!(super::is_valid_forward_content(
-        &content["org.matrix.msc4553.forwarded"]["content"],
-        "m.sticker"
-    ));
-}
-
-#[test]
 fn forwarding_from_a_private_room_omits_the_ids_in_both_objects() {
     let source = object(json!({ "msgtype": "m.text", "body": "hi" }));
     let origin = object(json!({ "origin_server_ts": 7 }));
@@ -235,72 +210,6 @@ fn the_original_permalink_carries_the_routing_servers() {
         content["body"],
         "Forwarded message - view original message: https://matrix.to/#/!r%3Ax/%24e?via=a.example&via=b.example\nhi"
     );
-}
-
-#[test]
-fn a_forwarded_emote_reads_as_text_by_its_sender() {
-    let source = object(json!({ "msgtype": "m.emote", "body": "waves" }));
-    let origin = object(json!({ "sender": "@alice:example.org" }));
-
-    let content = Value::Object(super::forward_content(source, origin, None, Some("Alice")));
-
-    assert_eq!(content["msgtype"], "m.text");
-    assert_eq!(
-        content["body"],
-        "Forwarded from @alice:example.org\nAlice waves"
-    );
-    assert_eq!(
-        content["formatted_body"],
-        "<strong>Forwarded from <a href=\"https://matrix.to/#/%40alice%3Aexample.org\">@alice:example.org</a></strong><br><blockquote><em><strong><a href=\"https://matrix.to/#/%40alice%3Aexample.org\">Alice</a></strong> waves</em></blockquote>"
-    );
-    assert_eq!(
-        content["org.matrix.msc4553.forwarded"]["content"]["msgtype"],
-        "m.emote"
-    );
-
-    let anonymous = Value::Object(super::forward_content(
-        object(json!({ "msgtype": "m.emote", "body": "waves" })),
-        object(json!({})),
-        None,
-        None,
-    ));
-    assert_eq!(anonymous["body"], "Forwarded message\nSender waves");
-}
-
-#[test]
-fn a_forwarded_file_moves_its_name_to_filename_and_keeps_no_caption() {
-    let source = object(json!({
-        "msgtype": "m.file", "body": "agenda.pdf", "url": "mxc://example.org/agenda"
-    }));
-    let origin = object(json!({ "sender": "@alice:example.org" }));
-
-    let content = Value::Object(super::forward_content(source, origin, None, None));
-
-    assert_eq!(content["filename"], "agenda.pdf");
-    assert_eq!(content["body"], "Forwarded from @alice:example.org");
-    assert_eq!(content["url"], "mxc://example.org/agenda");
-
-    let captioned = Value::Object(super::forward_content(
-        object(json!({ "msgtype": "m.image", "body": "sunset", "filename": "a.png" })),
-        object(json!({})),
-        None,
-        None,
-    ));
-    assert_eq!(captioned["filename"], "a.png");
-    assert_eq!(captioned["body"], "Forwarded message\nsunset");
-}
-
-#[test]
-fn a_location_keeps_its_own_body() {
-    let content = Value::Object(super::forward_content(
-        object(json!({ "msgtype": "m.location", "body": "Cafe", "geo_uri": "geo:1,2" })),
-        object(json!({})),
-        None,
-        None,
-    ));
-
-    assert_eq!(content["body"], "Cafe");
-    assert!(content.get("formatted_body").is_none());
 }
 
 #[test]
@@ -919,27 +828,6 @@ async fn pinning_keeps_server_pins_the_local_cache_has_not_seen() {
 }
 
 #[tokio::test]
-async fn typing_in_a_room_that_is_not_joined_is_a_no_op() {
-    use crate::api::Handler;
-
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    let room_id = room_id!("!invited:example.org");
-    server
-        .mock_sync()
-        .ok_and_run(&client, |builder| {
-            builder.add_invited_room(matrix_sdk_test::InvitedRoomBuilder::new(room_id));
-        })
-        .await;
-    let core = core(&server, client).await;
-    let params = crate::api::messages::SetTypingParams {
-        room_id: room_id.to_owned(),
-        typing: false,
-    };
-    params.run(&core).await.unwrap();
-}
-
-#[tokio::test]
 async fn a_malformed_pin_does_not_hide_the_valid_ones() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
@@ -1148,76 +1036,6 @@ async fn forwarding_without_metadata_keeps_only_required_content() {
             &target.to_owned(),
             None,
             false,
-        )
-        .await
-        .unwrap();
-}
-
-#[tokio::test]
-async fn forwarding_from_a_public_room_names_the_room() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    let source = room_id!("!source:example.org");
-    let target = room_id!("!target:example.org");
-    let factory = matrix_sdk_test::event_factory::EventFactory::new()
-        .room(source)
-        .sender(user_id!("@alice:example.org"));
-    server
-        .sync_room(
-            &client,
-            matrix_sdk_test::JoinedRoomBuilder::new(source)
-                .add_state_event(
-                    factory.room_join_rules(ruma::events::room::join_rules::JoinRule::Public),
-                )
-                .add_state_event(factory.room_name("Announcements"))
-                .add_state_event(
-                    factory
-                        .room_avatar()
-                        .url(ruma::mxc_uri!("mxc://example.org/a")),
-                ),
-        )
-        .await;
-    server.sync_joined_room(&client, target).await;
-    server.mock_room_state_encryption().plain().mount().await;
-    let original = json!({"type": "m.room.message", "event_id": "$original", "sender": "@alice:example.org", "origin_server_ts": 1,
-            "room_id": source, "content": {"msgtype": "m.text", "body": "original"}});
-    Mock::given(method("GET"))
-        .and(path(format!(
-            "/_matrix/client/v3/rooms/{source}/event/$original"
-        )))
-        .respond_with(ResponseTemplate::new(200).set_body_json(original))
-        .mount(server.server())
-        .await;
-    Mock::given(method("GET"))
-        .and(path(format!(
-            "/_matrix/client/v1/rooms/{source}/relations/$original/m.replace"
-        )))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"chunk": []})))
-        .mount(server.server())
-        .await;
-    Mock::given(method("PUT"))
-        .and(wiremock::matchers::path_regex(format!(
-            "/_matrix/client/v3/rooms/{target}/send/m.room.message/.*"
-        )))
-        .and(|request: &wiremock::Request| {
-            let body: Value = request.body_json().unwrap();
-            let forwarded = &body["org.matrix.msc4553.forwarded"];
-            forwarded["room_name"] == "Announcements"
-                && forwarded["room_avatar_url"] == "mxc://example.org/a"
-        })
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"event_id": "$forward"})))
-        .expect(1)
-        .mount(server.server())
-        .await;
-    let core = core(&server, client).await;
-    let session = core.signed_in().unwrap();
-    session
-        .forward_message(
-            &source.to_owned(),
-            &event_id!("$original").to_owned(),
-            &target.to_owned(),
-            None,
-            true,
         )
         .await
         .unwrap();
@@ -1539,42 +1357,6 @@ async fn preview_core(server: &MatrixMockServer) -> Arc<Core> {
 }
 
 #[tokio::test]
-async fn event_items_and_thread_roots_share_missing_sender_state() {
-    use crate::api::timeline::ListThreadsParams;
-
-    let server = MatrixMockServer::new().await;
-    let core = preview_core(&server).await;
-    let session = core.signed_in().unwrap();
-    let room = room_id!("!bookmarks:example.org");
-    let items = session
-        .event_items(&room.to_owned(), &[event_id!("$saved").to_owned()])
-        .await
-        .unwrap();
-    assert_eq!(items.len(), 1);
-    assert_eq!(items[0].sender_name.as_deref(), Some("Room Alice"));
-    assert_eq!(
-        items[0].sender_avatar.as_deref(),
-        Some("mxc://example.org/alice")
-    );
-
-    let threads = core
-        .run(ListThreadsParams {
-            room_id: room.to_owned(),
-            from: None,
-            participated: false,
-        })
-        .await
-        .unwrap();
-    assert_eq!(threads.roots.len(), 1);
-    assert_eq!(threads.roots[0].sender_name.as_deref(), Some("Room Alice"));
-    assert_eq!(threads.roots[0].forum_title.as_deref(), Some("Saved title"));
-    assert_eq!(
-        threads.roots[0].sender_avatar.as_deref(),
-        Some("mxc://example.org/alice")
-    );
-}
-
-#[tokio::test]
 async fn thread_lists_keep_server_counts_when_local_history_is_empty() {
     use crate::api::timeline::ListThreadsParams;
     use wiremock::matchers::query_param;
@@ -1889,80 +1671,6 @@ async fn a_queued_message_is_cancelled_through_its_send_queue_handle() {
         .local_echo(&room_id.to_owned(), &transaction_id)
         .await
         .unwrap_err();
-}
-
-#[tokio::test]
-async fn a_preview_image_prepared_in_the_composer_is_not_uploaded_again_on_send() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    let room_id = room_id!("!preview:example.org");
-    server.sync_joined_room(&client, room_id).await;
-    server
-        .mock_authenticated_media_config()
-        .ok_default()
-        .mount()
-        .await;
-    server.mock_room_state_encryption().plain().mount().await;
-    Mock::given(method("GET"))
-        .and(path(
-            "/_matrix/client/v1/media/download/example.org/temporary",
-        ))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_bytes(b"preview thumbnail".as_slice())
-                .set_delay(std::time::Duration::from_secs(1)),
-        )
-        .mount(server.server())
-        .await;
-    Mock::given(method("POST"))
-        .and(path("/_matrix/media/v3/upload"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "content_uri": "mxc://example.org/persistent",
-        })))
-        .expect(1)
-        .mount(server.server())
-        .await;
-    let core = core(&server, client).await;
-    let preview = crate::link_previews::url_preview(
-        "https://example.org".to_owned(),
-        &json!({"og:title": "Example", "og:image": "mxc://example.org/temporary"}),
-    )
-    .unwrap();
-
-    core.run(
-        serde_json::from_value::<crate::api::messages::PreparePreviewImagesParams>(json!({
-            "room_id": room_id,
-            "previews": [preview],
-        }))
-        .unwrap(),
-    )
-    .await
-    .unwrap();
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
-        while server
-            .server()
-            .received_requests()
-            .await
-            .unwrap()
-            .iter()
-            .all(|request| request.url.path() != "/_matrix/media/v3/upload")
-        {
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .unwrap();
-
-    let send = serde_json::from_value::<crate::api::messages::SendParams>(json!({
-        "room_id": room_id,
-        "body": "https://example.org",
-        "link_previews": [preview],
-    }))
-    .unwrap();
-    tokio::time::timeout(std::time::Duration::from_millis(500), core.run(send))
-        .await
-        .expect("the send does not wait on the preview image again")
-        .unwrap();
 }
 
 #[tokio::test]

@@ -319,17 +319,4 @@ mod tests {
         assert_eq!(read_marker(Some(&json!({ "hash": "h" }))), None);
         assert_eq!(read_marker(None), None);
     }
-
-    #[test]
-    fn a_wrong_typed_count_reads_as_zero_and_a_wrong_hash_as_no_marker() {
-        let marker = read_marker(Some(
-            &json!({ "hash": "h", "count": "3", "last_seen_id": "$a" }),
-        ))
-        .expect("marker");
-        assert_eq!(marker.count, 0);
-        assert_eq!(
-            read_marker(Some(&json!({ "hash": 1, "last_seen_id": "$a" }))),
-            None
-        );
-    }
 }

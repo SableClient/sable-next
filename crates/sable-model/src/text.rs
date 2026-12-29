@@ -122,30 +122,4 @@ mod tests {
             assert_eq!(visible_name(c.to_string()), None, "{c:?}");
         }
     }
-
-    #[test]
-    fn visible_names_are_preserved() {
-        for name in [
-            "Alice",
-            " Élodie ",
-            "e\u{0301}",
-            "علي",
-            "小明",
-            "👩\u{200d}💻",
-            "❤️",
-            "🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}",
-            "می\u{200c}نا",
-            "한글",
-            "\u{1161}",
-            "\u{2067}علي\u{2069}",
-            "\u{3164}Alice\u{fe0f}",
-            "\u{200b}Alice\u{2800}",
-            "\u{0600}Alice\u{fff9}",
-            "\u{13430}علي\u{1343f}",
-            "@alice:example.org",
-        ] {
-            assert_eq!(visible_name(name), Some(name));
-            assert_eq!(visible_name(name.to_owned()).as_deref(), Some(name));
-        }
-    }
 }

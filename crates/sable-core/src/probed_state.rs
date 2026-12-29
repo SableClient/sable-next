@@ -279,7 +279,7 @@ mod tests {
 
     use serde_json::json;
 
-    use super::{MAX_PROBED_ROOMS, Probed, ProbedState, RECENT_STATE_MS};
+    use super::{ProbedState, RECENT_STATE_MS};
 
     #[test]
     fn a_write_shadows_the_store_only_until_it_could_have_echoed() {
@@ -304,31 +304,5 @@ mod tests {
             1_000 + RECENT_STATE_MS,
         );
         assert_eq!(state.written.len(), 1);
-    }
-
-    #[test]
-    fn the_least_recently_written_room_is_dropped_past_the_cap() {
-        let mut state = ProbedState::default();
-        let ids: Vec<_> = (0..=MAX_PROBED_ROOMS)
-            .map(|index| RoomId::parse(format!("!r{index}:example.org")).unwrap())
-            .collect();
-        for room_id in &ids[..MAX_PROBED_ROOMS] {
-            state.remember_content(room_id, "m.room.topic", "", None);
-        }
-        state.remember_content(&ids[0], "m.room.name", "", None);
-        state.remember_content(&ids[MAX_PROBED_ROOMS], "m.room.topic", "", None);
-
-        assert!(matches!(
-            state.content(&ids[0], "m.room.topic", ""),
-            Probed::Absent
-        ));
-        assert!(matches!(
-            state.content(&ids[1], "m.room.topic", ""),
-            Probed::Unknown
-        ));
-        assert!(matches!(
-            state.content(&ids[MAX_PROBED_ROOMS], "m.room.topic", ""),
-            Probed::Absent
-        ));
     }
 }

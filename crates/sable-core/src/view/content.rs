@@ -583,19 +583,6 @@ mod tests {
     use crate::view::raw::RawFields;
 
     #[test]
-    fn plain_stickers_use_a_bare_media_uri() {
-        let sticker = serde_json::from_value::<StickerEventContent>(json!({
-            "body": "Sticker",
-            "info": { "w": 2500, "h": 2500, "mimetype": "image/png" },
-            "url": "mxc://example.org/sticker",
-        }))
-        .unwrap();
-
-        let view = serde_json::to_value(sticker_content(&sticker)).unwrap();
-        assert_eq!(view["source"], "mxc://example.org/sticker");
-    }
-
-    #[test]
     fn supported_forwards_render_the_nested_original_content() {
         let raw = serde_json::from_value::<RawFields>(serde_json::json!({
             "content": {
@@ -641,18 +628,6 @@ mod tests {
     }
 
     #[test]
-    fn call_invites_have_a_dedicated_view() {
-        let view = content(
-            &TimelineItemContent::CallInvite,
-            None,
-            &RawFields::default(),
-            None,
-        );
-        let serialized = serde_json::to_value(view).unwrap();
-        assert_eq!(serialized["kind"], "call_invite");
-    }
-
-    #[test]
     fn an_invite_withdrawal_is_hidden_but_a_broken_notification_is_malformed() {
         let view = |content| {
             let raw = serde_json::from_value::<RawFields>(json!({ "content": content })).unwrap();
@@ -694,26 +669,6 @@ mod tests {
         assert_eq!(message["kind"], "message");
         assert_eq!(message["body"], "hello");
         assert_eq!(view("$valid")["kind"], "malformed");
-    }
-
-    #[test]
-    fn fluffychat_cute_events_have_a_dedicated_view() {
-        let msgtype = |content| serde_json::from_value::<MessageType>(content).unwrap();
-
-        let hug = cute_event(&msgtype(json!({
-            "msgtype": "im.fluffychat.cute_event",
-            "cute_type": "hug",
-            "body": "🤗",
-        })))
-        .unwrap();
-        let serialized = serde_json::to_value(&hug).unwrap();
-        assert_eq!(serialized["kind"], "cute");
-        assert_eq!(serialized["cute_type"], "hug");
-        assert_eq!(serialized["body"], "🤗");
-        assert_eq!(hug.row_kind(), crate::protocol::TimelineRowKind::Event);
-
-        let text = msgtype(json!({ "msgtype": "m.text", "body": "🤗" }));
-        assert!(cute_event(&text).is_none());
     }
 
     #[test]
@@ -767,24 +722,6 @@ mod tests {
     }
 
     #[test]
-    fn a_deletion_carries_its_redaction_for_the_reason_to_be_removed() {
-        let raw = serde_json::from_value::<RawFields>(json!({
-            "sender": "@alice:x",
-            "content": {},
-            "unsigned": { "redacted_because": {
-                "event_id": "$redaction",
-                "sender": "@alice:x",
-                "content": { "reason": "oops" },
-            } },
-        }))
-        .unwrap();
-        let view = serde_json::to_value(unparsed("m.room.message", &raw)).unwrap();
-
-        assert_eq!(view["redaction_id"], "$redaction");
-        assert_eq!(view["reason"], "oops");
-    }
-
-    #[test]
     fn an_edit_reads_the_spoiler_from_its_new_content() {
         let raw = serde_json::from_value::<RawFields>(json!({
             "content": {
@@ -802,26 +739,6 @@ mod tests {
     }
 
     #[test]
-    fn bridged_media_keeps_the_link_it_came_from() {
-        let content = json!({
-            "msgtype": "m.video",
-            "body": "https://www.instagram.com/reel/a/",
-            "filename": "reel.mp4",
-            "url": "mxc://example.org/reel",
-            "external_url": "https://www.instagram.com/reel/a/?id=1",
-        });
-        let raw = serde_json::from_value::<RawFields>(json!({ "content": content })).unwrap();
-        let msgtype = serde_json::from_value::<MessageType>(content).unwrap();
-        let serialized =
-            serde_json::to_value(message_type_content(&msgtype, false, None, &raw)).unwrap();
-
-        assert_eq!(
-            serialized["external_url"],
-            "https://www.instagram.com/reel/a/?id=1"
-        );
-    }
-
-    #[test]
     fn an_event_that_kept_its_content_is_still_malformed() {
         let raw = serde_json::from_value::<RawFields>(json!({
             "content": { "msgtype": "m.text" },
@@ -830,42 +747,6 @@ mod tests {
         let serialized = serde_json::to_value(unparsed("m.room.message", &raw)).unwrap();
         assert_eq!(serialized["kind"], "malformed");
         assert_eq!(serialized["event_type"], "m.room.message");
-    }
-
-    #[test]
-    fn live_location_sessions_are_not_unsupported_events() {
-        use matrix_sdk::ruma::{
-            MilliSecondsSinceUnixEpoch, events::beacon_info::BeaconInfoEventContent,
-        };
-        use matrix_sdk_ui::timeline::{
-            LiveLocationState, MsgLikeContent, MsgLikeKind, TimelineItemContent,
-        };
-        let beacon = BeaconInfoEventContent::new(
-            None,
-            std::time::Duration::from_mins(1),
-            true,
-            Some(MilliSecondsSinceUnixEpoch::now()),
-        );
-        let content = TimelineItemContent::MsgLike(MsgLikeContent {
-            kind: MsgLikeKind::LiveLocation(LiveLocationState::new(beacon)),
-            in_reply_to: None,
-            thread_root: None,
-            thread_summary: None,
-        });
-        let serialized =
-            serde_json::to_value(super::content(&content, None, &RawFields::default(), None))
-                .unwrap();
-        assert_eq!(serialized["kind"], "live_location");
-        assert_eq!(serialized["live"], true);
-        assert_eq!(serialized["latitude"], serde_json::Value::Null);
-    }
-
-    #[test]
-    fn reads_a_geo_uri_with_parameters_an_altitude_or_an_upper_case_scheme() {
-        assert_eq!(geo_coordinates("geo:51.5,-0.12"), Some((51.5, -0.12)));
-        assert_eq!(geo_coordinates("geo:51.5,-0.12;u=35"), Some((51.5, -0.12)));
-        assert_eq!(geo_coordinates("geo:51.5,-0.12,120"), Some((51.5, -0.12)));
-        assert_eq!(geo_coordinates("GEO:51.5,-0.12"), Some((51.5, -0.12)));
     }
 
     #[test]

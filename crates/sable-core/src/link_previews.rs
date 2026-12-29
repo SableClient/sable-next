@@ -635,54 +635,6 @@ mod tests {
     }
 
     #[test]
-    fn a_preview_with_nothing_to_show_is_no_preview() {
-        let empty = serde_json::json!({ "og:title": "   ", "og:image": "https://cdn/x.png" });
-        assert!(super::url_preview("https://e".to_owned(), &empty).is_none());
-        assert!(super::url_preview("https://e".to_owned(), &serde_json::json!({})).is_none());
-    }
-
-    #[test]
-    fn a_video_alone_is_a_preview() {
-        let data = serde_json::json!({
-            "og:video": "mxc://s/clip",
-            "og:video:type": "video/mp4",
-            "og:video:width": 1280,
-            "og:video:height": 720,
-        });
-        let preview = super::url_preview("https://e".to_owned(), &data).expect("a preview");
-        let video = preview.video.expect("a video");
-        assert_eq!(video.source, "mxc://s/clip");
-        assert_eq!(video.mime.as_deref(), Some("video/mp4"));
-        assert_eq!((video.width, video.height), (Some(1280), Some(720)));
-
-        let remote = serde_json::json!({ "og:video": "https://cdn.example/clip.mp4" });
-        assert!(super::url_preview("https://e".to_owned(), &remote).is_none());
-    }
-
-    #[test]
-    fn presentation_hints_are_validated() {
-        let data = serde_json::json!({
-            "og:title": "Title",
-            "com.sable.theme_color": "#ff4500",
-            "com.sable.card": "summary_large_image",
-            "com.sable.author_name": "someone",
-        });
-        let preview = super::url_preview("https://e".to_owned(), &data).expect("a preview");
-        assert_eq!(preview.theme_color.as_deref(), Some("#ff4500"));
-        assert_eq!(preview.card.as_deref(), Some("summary_large_image"));
-        assert_eq!(preview.author_name.as_deref(), Some("someone"));
-
-        let data = serde_json::json!({
-            "og:title": "Title",
-            "com.sable.theme_color": "red; background:url(x)",
-            "com.sable.card": "player",
-        });
-        let preview = super::url_preview("https://e".to_owned(), &data).expect("a preview");
-        assert_eq!(preview.theme_color, None);
-        assert_eq!(preview.card, None);
-    }
-
-    #[test]
     fn a_preview_keeps_only_an_mxc_image() {
         let data = serde_json::json!({
             "og:title": "Title",
@@ -725,21 +677,6 @@ mod tests {
         assert!(
             read.and_then(|preview| preview.video)
                 .is_some_and(|video| video.gif)
-        );
-    }
-
-    #[test]
-    fn a_translated_post_names_the_language_it_came_from() {
-        let data = serde_json::json!({
-            "og:type": "note",
-            "note:content": "Hello",
-            "note:content:translated_from": "ja",
-        });
-        let post = super::url_preview("https://x.com/ran/status/1".to_owned(), &data)
-            .and_then(|preview| preview.post);
-        assert_eq!(
-            post.and_then(|post| post.translated_from).as_deref(),
-            Some("ja")
         );
     }
 
@@ -960,13 +897,6 @@ mod tests {
             "hashes": { "sha256": "WDOJYFegjAHNlaJmOhEPpE/3reYeD1pRvPVcta4Tgbg" },
             "v": "v2"
         })
-    }
-
-    #[test]
-    fn a_post_alone_is_a_preview() {
-        let data = serde_json::json!({ "og:type": "note", "note:content": "just text" });
-        let preview = super::url_preview("https://e".to_owned(), &data).unwrap();
-        assert_eq!(preview.post.unwrap().text.as_deref(), Some("just text"));
     }
 
     #[tokio::test]

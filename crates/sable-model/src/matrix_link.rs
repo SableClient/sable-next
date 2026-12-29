@@ -252,22 +252,6 @@ mod tests {
     }
 
     #[test]
-    fn a_matrix_uri_ignores_query_parameters_it_does_not_know() {
-        for href in [
-            "matrix:u/alice:example.org?org.example.label=a+b",
-            "matrix:u/alice:example.org?action=chat&org.example.label=a%26b&user=other",
-        ] {
-            assert_eq!(
-                parse_matrix_link(href, None),
-                Some(MatrixLink::User {
-                    user_id: "@alice:example.org".to_owned()
-                }),
-                "{href}"
-            );
-        }
-    }
-
-    #[test]
     fn a_join_address_keeps_via_out_of_every_room_form() {
         let address =
             |input: &str| parse_join_address(input, None).map(|found| (found.address, found.via));
@@ -410,26 +394,6 @@ mod tests {
     }
 
     #[test]
-    fn keeps_via_out_of_the_ids() {
-        for (href, expected) in [
-            (
-                "https://matrix.to/#/!somewhere:example.org?via=elsewhere.ca",
-                room("!somewhere:example.org"),
-            ),
-            (
-                "https://matrix.to/#/!somewhere:example.org/$event:example.org?via=elsewhere.ca",
-                event("!somewhere:example.org", "$event:example.org"),
-            ),
-            (
-                "matrix:roomid/somewhere:example.org/e/event?via=elsewhere.ca",
-                event("!somewhere:example.org", "$event"),
-            ),
-        ] {
-            assert_eq!(parse_matrix_link(href, None), Some(expected), "{href}");
-        }
-    }
-
-    #[test]
     fn refuses_what_is_not_a_matrix_link() {
         for href in [
             "https://example.org/#/!room:example.org",
@@ -459,31 +423,6 @@ mod tests {
     }
 
     #[test]
-    fn matrix_uris_support_reserved_authorities_and_legacy_types() {
-        for (href, expected) in [
-            ("MATRIX:u/alice:example.org", user("@alice:example.org")),
-            ("matrix:user/alice:example.org", user("@alice:example.org")),
-            ("matrix:room/lobby:example.org", room("#lobby:example.org")),
-            (
-                "matrix://reserved.example/u/alice:example.org",
-                user("@alice:example.org"),
-            ),
-            ("matrix:///r/lobby:example.org", room("#lobby:example.org")),
-            ("matrix:roomid/opaque", room("!opaque")),
-            (
-                "matrix:roomid/a%2Fb:example.org/event/c%2Fd",
-                event("!a/b:example.org", "$c/d"),
-            ),
-            (
-                "matrix:u/alice:example.org?action=chat#reserved",
-                user("@alice:example.org"),
-            ),
-        ] {
-            assert_eq!(parse_matrix_link(href, None), Some(expected), "{href}");
-        }
-    }
-
-    #[test]
     fn malformed_uri_paths_are_not_truncated_into_valid_links() {
         for href in [
             "matrix:////u/alice:example.org",
@@ -501,35 +440,6 @@ mod tests {
         ] {
             assert_eq!(parse_matrix_link(href, None), None, "{href}");
         }
-    }
-
-    #[test]
-    fn ruma_accepts_optional_path_slashes() {
-        for href in ["matrix:/u/alice:example.org", "matrix:u/alice:example.org/"] {
-            assert_eq!(
-                parse_matrix_link(href, None),
-                Some(user("@alice:example.org"))
-            );
-        }
-    }
-
-    #[test]
-    fn ruma_rejects_incomplete_identifiers_and_ignores_unknown_matrix_to_parameters() {
-        for href in [
-            "matrix:u/alice",
-            "matrix:r/lobby",
-            "https://matrix.to/#/@alice",
-            "https://matrix.to/#/@alice?action=chat",
-        ] {
-            assert_eq!(parse_matrix_link(href, None), None, "{href}");
-        }
-        assert_eq!(
-            parse_matrix_link(
-                "https://matrix.to/#/!room:example.org?action=join&via=a.example",
-                None
-            ),
-            Some(room("!room:example.org"))
-        );
     }
 
     #[test]

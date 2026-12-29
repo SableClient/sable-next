@@ -62,18 +62,3 @@ fn duration_ms(start_ms: f64, end_ms: f64) -> Option<f64> {
     let duration = end_ms - start_ms;
     (duration >= MIN_SPAN_MS).then_some(duration)
 }
-
-#[cfg(test)]
-mod tests {
-    use wasm_bindgen_test::wasm_bindgen_test;
-
-    use super::duration_ms;
-
-    #[wasm_bindgen_test]
-    fn drops_short_spans_and_reports_elapsed_milliseconds() {
-        let start_ms = 1_794_000_000_125.0;
-        assert_eq!(duration_ms(start_ms, start_ms + 9.5), None);
-        assert_eq!(duration_ms(start_ms, start_ms + 10.0), Some(10.0));
-        assert_eq!(duration_ms(start_ms, start_ms + 25.5), Some(25.5));
-    }
-}

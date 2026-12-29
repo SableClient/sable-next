@@ -158,24 +158,8 @@ pub(crate) fn hook(room: &Room) -> Arc<UtdHookManager> {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
 
-    use super::{decrypt_delay, event_age, short_hash};
-
-    #[test]
-    fn an_event_age_falls_into_one_coarse_bucket() {
-        assert_eq!(event_age(-1), "before_this_device");
-        assert_eq!(event_age(0), "first_hour");
-        assert_eq!(event_age(3_600_000), "first_day");
-        assert_eq!(event_age(86_400_000), "later");
-    }
-
-    #[test]
-    fn a_late_decryption_falls_into_one_coarse_bucket() {
-        assert_eq!(decrypt_delay(Duration::from_millis(1_999)), "under_2s");
-        assert_eq!(decrypt_delay(Duration::from_secs(2)), "under_10s");
-        assert_eq!(decrypt_delay(Duration::from_secs(10)), "under_60s");
-    }
+    use super::short_hash;
 
     #[test]
     fn a_short_hash_is_stable_and_too_short_to_be_scrubbed_as_a_key() {

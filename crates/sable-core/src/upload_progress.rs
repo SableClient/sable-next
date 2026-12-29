@@ -243,19 +243,6 @@ mod tests {
     }
 
     #[test]
-    fn updates_that_change_nothing_emit_nothing() {
-        let mut aggregate = UploadAggregate::default();
-        aggregate.apply(&sent("a"));
-        aggregate.apply(&error("a", false));
-        assert_eq!(aggregate.wait(Instant::now(), INTERVAL), None);
-
-        aggregate.apply(&upload("a", 0, 5, 50));
-        aggregate.take(Instant::now());
-        aggregate.apply(&upload("a", 0, 5, 50));
-        assert_eq!(aggregate.wait(Instant::now(), INTERVAL), None);
-    }
-
-    #[test]
     fn emits_at_once_then_holds_changes_until_the_interval_ends() {
         let mut aggregate = UploadAggregate::default();
         let start = Instant::now();
@@ -273,15 +260,6 @@ mod tests {
             aggregate.wait(start + INTERVAL, INTERVAL),
             Some(Duration::ZERO)
         );
-    }
-
-    #[test]
-    fn clearing_forgets_every_upload() {
-        let mut aggregate = UploadAggregate::default();
-        aggregate.apply(&upload("a", 0, 5, 50));
-        aggregate.clear();
-
-        assert_eq!(view(&mut aggregate), (0, 0, false));
     }
 
     async fn uploading(

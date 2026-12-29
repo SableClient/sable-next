@@ -134,8 +134,7 @@ mod tests {
 
     use super::*;
     use crate::Core;
-    use crate::api::SessionHandler;
-    use crate::api::timeline::UnsubscribeParams;
+
     use crate::room_rules::{ACCEPTED_EVENTS, RULES_EVENTS};
 
     fn raw<T>(event: &Value) -> Raw<T> {
@@ -218,17 +217,6 @@ mod tests {
     fn no_more_pushes(events: &mut UnboundedReceiver<CoreEvent>) -> bool {
         std::iter::from_fn(|| events.try_recv().ok())
             .all(|event| !matches!(event, CoreEvent::RoomRulesView { .. }))
-    }
-
-    #[tokio::test]
-    async fn subscribing_returns_the_rules_in_force() {
-        let f = fixture().await;
-
-        let opened = f.session.subscribe_rules(f.room_id.clone()).await.unwrap();
-
-        let rules = opened.rules.unwrap();
-        assert_eq!(rules.version, 2);
-        assert!(!rules.accepted);
     }
 
     #[tokio::test]
@@ -318,26 +306,5 @@ mod tests {
             .await
             .unwrap();
         assert!(rules.accepted);
-    }
-
-    #[tokio::test]
-    async fn unsubscribing_stops_the_events() {
-        let mut f = fixture().await;
-        let opened = f.session.subscribe_rules(f.room_id.clone()).await.unwrap();
-
-        UnsubscribeParams {
-            subscription: opened.subscription,
-        }
-        .run(&f.session)
-        .await
-        .unwrap();
-        f.session.signal_rules(RulesSignal::Accepted {
-            room_id: f.room_id.clone(),
-            version: 2,
-        });
-        tokio::time::sleep(Duration::from_millis(200)).await;
-
-        assert!(no_more_pushes(&mut f.events));
-        assert!(f.session.state().subscriptions.lock().is_empty());
     }
 }

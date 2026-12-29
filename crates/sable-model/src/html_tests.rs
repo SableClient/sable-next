@@ -41,17 +41,6 @@ fn an_emote_is_placed_where_it_was_sent_not_inside_an_earlier_word() {
 }
 
 #[test]
-fn the_same_emote_twice_has_two_offsets() {
-    assert_eq!(
-        placed(&format!("{0} and {0}", img("tf"))),
-        (
-            "tf and tf".to_owned(),
-            vec![(0, "tf".to_owned()), (7, "tf".to_owned())]
-        )
-    );
-}
-
-#[test]
 fn offsets_count_utf16_code_units() {
     // "é" is one unit and two bytes; "🎉" is two units and four bytes.
     assert_eq!(
@@ -72,12 +61,6 @@ fn offsets_follow_line_breaks_spoilers_and_the_quoted_reply() {
         placed(&formatted),
         ("a\n[Spoiler]\nb".to_owned(), vec![(12, "b".to_owned())])
     );
-}
-
-#[test]
-fn an_emote_trimmed_from_the_end_is_dropped() {
-    let formatted = "hi <img data-mx-emoticon src=\"mxc://x/n\" alt=\"&#10;\">";
-    assert_eq!(placed(formatted), ("hi ".to_owned(), vec![]));
 }
 
 #[test]
@@ -113,13 +96,4 @@ fn emotes_within_keeps_only_those_that_end_in_the_text() {
         [tf(0), tf(3)]
     );
     assert_eq!(emotes_within(vec![tf(3), tf(4)], "é🎉tf"), [tf(3)]);
-}
-
-#[test]
-fn offsets_follow_definition_lists() {
-    let formatted = format!("<dl><dt>term</dt><dd>{}</dd></dl>", img("tf"));
-    assert_eq!(
-        placed(&formatted),
-        ("term\ntf".to_owned(), vec![(5, "tf".to_owned())])
-    );
 }

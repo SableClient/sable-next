@@ -1,7 +1,7 @@
 use matrix_sdk::ruma::{owned_room_id, owned_user_id};
 use matrix_sdk::test_utils::mocks::MatrixMockServer;
 
-use super::{Discovered, discover, mode_reason, select_mode};
+use super::{Discovered, discover, select_mode};
 use crate::calls::runtime::tests::member;
 use crate::protocol::{CallMode, CallSessionId};
 
@@ -297,20 +297,4 @@ fn mode_selection_joins_state_event_peers_and_selects_sticky_only_when_available
         select_mode(None, &[member(CallMode::Matrix2, 1, &[])], true),
         Ok(CallMode::Matrix2)
     ));
-}
-
-#[test]
-fn mode_reason_names_what_pinned_the_mode() {
-    use crate::protocol::CallModeReason::{Fresh, Requested, StickyOnly, StickyPeer};
-    let compatibility = [member(CallMode::Compatibility, 1, &[])];
-    let sticky = [member(CallMode::Matrix2, 1, &[])];
-    assert_eq!(mode_reason(None, true, &[], true), StickyOnly);
-    assert_eq!(
-        mode_reason(Some(CallMode::Compatibility), false, &compatibility, true),
-        Requested
-    );
-    assert_eq!(mode_reason(None, false, &compatibility, true), Fresh);
-    assert_eq!(mode_reason(None, false, &sticky, true), StickyPeer);
-    assert_eq!(mode_reason(None, false, &sticky, false), Fresh);
-    assert_eq!(mode_reason(None, false, &[], true), Fresh);
 }

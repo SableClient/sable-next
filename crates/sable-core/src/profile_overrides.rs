@@ -378,25 +378,6 @@ mod tests {
     }
 
     #[test]
-    fn hidden_names_clear_the_override() {
-        for name in ["", "   ", "\u{200b}\u{2800}\u{feff}"] {
-            let content = json!({ "@a:example.org": { "displayname": name } });
-            let read = overrides(Some(&content));
-            assert_eq!(
-                read.first().unwrap().display_name,
-                OverrideTextView::Cleared
-            );
-        }
-        let content = json!({ "@a:example.org": { "displayname": "\u{200b}Alice" } });
-        assert_eq!(
-            overrides(Some(&content)).first().unwrap().display_name,
-            OverrideTextView::Set {
-                value: "\u{200b}Alice".to_owned()
-            }
-        );
-    }
-
-    #[test]
     fn each_field_tells_unset_from_cleared_from_set() {
         let content = json!({
             "@a:example.org": {

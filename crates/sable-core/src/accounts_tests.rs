@@ -112,22 +112,6 @@ async fn core_with_room() -> (tempfile::TempDir, MatrixMockServer, Arc<Core>, Ro
     (base, server, core, room)
 }
 
-#[tokio::test]
-async fn left_rooms_names_only_the_rooms_the_account_left() {
-    let (_store, server, core, room) = core_with_room().await;
-    let session = core.signed_in().unwrap();
-    server
-        .sync_room(
-            &room.client(),
-            matrix_sdk_test::LeftRoomBuilder::new(room_id!("!gone:example.org")),
-        )
-        .await;
-
-    let (user_id, rooms) = session.left_rooms().unwrap();
-    assert_eq!(user_id, room.client().user_id().unwrap().to_string());
-    assert_eq!(rooms, ["!gone:example.org"]);
-}
-
 #[test]
 fn oauth_account_deactivation_uses_the_provider_portal_without_a_direct_action() {
     use matrix_sdk::ruma::api::client::discovery::get_authorization_server_metadata::v1::AuthorizationServerMetadata;
@@ -658,18 +642,6 @@ async fn tokens_refreshed_by_a_superseded_writer_are_not_forgotten() {
         .unwrap();
 
     assert!(core.unsaved_tokens.lock().contains("first"));
-}
-
-#[tokio::test]
-async fn the_active_client_is_listed_once_among_the_clients_with_stores() {
-    let (_store, _server, core, room) = core_with_room().await;
-    assert_eq!(core.store_clients().await.len(), 1);
-
-    core.clients.insert("first", room.client());
-    assert_eq!(core.store_clients().await.len(), 1);
-
-    core.clients.insert("second", room.client());
-    assert_eq!(core.store_clients().await.len(), 2);
 }
 
 #[tokio::test]

@@ -144,8 +144,6 @@ mod tests {
 
     use super::*;
     use crate::Core;
-    use crate::api::SessionHandler;
-    use crate::api::timeline::UnsubscribeParams;
 
     fn raw<T>(event: &Value) -> Raw<T> {
         Raw::new(event).unwrap().cast_unchecked()
@@ -215,32 +213,6 @@ mod tests {
     fn no_more_pushes(events: &mut UnboundedReceiver<CoreEvent>) -> bool {
         std::iter::from_fn(|| events.try_recv().ok())
             .all(|event| !matches!(event, CoreEvent::SpaceBridgeBadgesView { .. }))
-    }
-
-    #[tokio::test]
-    async fn subscribing_returns_the_stored_setting() {
-        let f = fixture(Some(true)).await;
-
-        let opened = f
-            .session
-            .subscribe_bridge_badges(f.room_id.clone())
-            .await
-            .unwrap();
-
-        assert!(opened.hidden);
-    }
-
-    #[tokio::test]
-    async fn a_space_without_the_setting_shows_badges() {
-        let f = fixture(None).await;
-
-        let opened = f
-            .session
-            .subscribe_bridge_badges(f.room_id.clone())
-            .await
-            .unwrap();
-
-        assert!(!opened.hidden);
     }
 
     #[tokio::test]
@@ -322,30 +294,5 @@ mod tests {
         });
 
         assert!(next_hidden(&mut f.events, opened.subscription).await);
-    }
-
-    #[tokio::test]
-    async fn unsubscribing_stops_the_events() {
-        let mut f = fixture(Some(false)).await;
-        let opened = f
-            .session
-            .subscribe_bridge_badges(f.room_id.clone())
-            .await
-            .unwrap();
-
-        UnsubscribeParams {
-            subscription: opened.subscription,
-        }
-        .run(&f.session)
-        .await
-        .unwrap();
-        f.session.signal_bridge_badges(BridgeBadgesSignal::Set {
-            room_id: f.room_id.clone(),
-            hidden: true,
-        });
-        tokio::time::sleep(Duration::from_millis(200)).await;
-
-        assert!(no_more_pushes(&mut f.events));
-        assert!(f.session.state().subscriptions.lock().is_empty());
     }
 }

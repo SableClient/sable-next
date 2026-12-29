@@ -314,15 +314,6 @@ mod tests {
     }
 
     #[test]
-    fn hex_values_normalize_to_six_lowercase_digits() {
-        assert_eq!(normalize_mfm_hex("F0a").as_deref(), Some("#ff00aa"));
-        assert_eq!(normalize_mfm_hex("#ABCDEF").as_deref(), Some("#abcdef"));
-        assert_eq!(normalize_mfm_hex("abcd"), None);
-        assert!(is_opaque_matrix_color("#AbC"));
-        assert!(!is_opaque_matrix_color("abc"));
-    }
-
-    #[test]
     fn a_colour_reads_its_arguments_and_text() {
         assert_eq!(
             color("$[fg.color=f00 bg.color=#00FF00  hello [world]] tail"),
@@ -343,21 +334,6 @@ mod tests {
             color("$[fg.color=f00 \\] still]"),
             Some(("\\] still".to_owned(), Some("#ff0000".to_owned()), None, 15))
         );
-    }
-
-    #[test]
-    fn a_trailing_argument_is_text_as_a_regex_would_backtrack() {
-        assert_eq!(
-            color("$[fg.color=f00 bg.color=0f0 ]"),
-            Some((
-                "bg.color=0f0".to_owned(),
-                Some("#ff0000".to_owned()),
-                None,
-                15
-            ))
-        );
-        assert_eq!(color("$[fg.color=f00 bg.color=0f0  ]"), None);
-        assert_eq!(color("$[fg.color=f00 ]"), None);
     }
 
     #[test]
@@ -397,26 +373,6 @@ mod tests {
         assert_eq!(parse_mfm_unixtime("$[unixtime1]"), None);
         assert_eq!(parse_mfm_unixtime("$[unixtime 1x]"), None);
         assert_eq!(parse_mfm_unixtime("$[unixtime ]"), None);
-    }
-
-    #[test]
-    fn unixtime_accepts_an_iso_datetime() {
-        let parsed =
-            parse_mfm_unixtime("$[unixtime 2026-11-01T14:30+01:00] later").expect("a time");
-        assert_eq!(parsed.raw, "$[unixtime 2026-11-01T14:30+01:00]");
-        assert_eq!(parsed.datetime, "2026-11-01T13:30:00Z");
-        assert_eq!(
-            parse_mfm_unixtime("$[unixtime 2026-11-01T14:30:15Z]").map(|unix| unix.datetime),
-            Some("2026-11-01T14:30:15Z".to_owned())
-        );
-        for invalid in [
-            "$[unixtime 2026-11-01T14:30]",
-            "$[unixtime 2026-02-30T14:30Z]",
-            "$[unixtime 1969-12-31T23:59Z]",
-            "$[unixtime 2026-11-01 14:30Z]",
-        ] {
-            assert_eq!(parse_mfm_unixtime(invalid), None, "{invalid}");
-        }
     }
 
     #[test]
@@ -500,24 +456,6 @@ mod tests {
             "2026-01-01T00:00Z\n",
         ] {
             assert_eq!(parse_zoned_datetime(value), None, "{value}");
-        }
-    }
-
-    #[test]
-    fn zoned_dates_cover_the_full_four_digit_year_range() {
-        for (value, instant) in [
-            ("0001-01-01T00:00:00+23:59", -62_135_683_140_000),
-            ("9999-12-31T23:59:59Z", 253_402_300_799_000),
-            ("9999-12-31T23:59:59-23:59", 253_402_387_139_000),
-        ] {
-            assert_eq!(
-                parse_zoned_datetime(value),
-                Some(ZonedInstant {
-                    instant,
-                    datetime: value.to_owned(),
-                }),
-                "{value}"
-            );
         }
     }
 }

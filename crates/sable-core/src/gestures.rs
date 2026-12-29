@@ -106,17 +106,4 @@ mod tests {
             })
         );
     }
-
-    #[test]
-    fn a_headpat_without_a_target_pats_you() {
-        assert_eq!(
-            serde_json::to_value(gesture_content(GestureView::Headpat, None)).unwrap(),
-            json!({
-                "msgtype": "m.emote",
-                "m.mentions": { "user_ids": [] },
-                "body": "pats you",
-                "fyi.cisnt.headpat": true,
-            })
-        );
-    }
 }

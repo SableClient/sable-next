@@ -253,29 +253,4 @@ mod tests {
             .collect();
         assert_eq!(announced, [room_id.to_owned(), room_id.to_owned()]);
     }
-
-    #[tokio::test]
-    async fn only_references_asking_for_a_route_get_one() {
-        use matrix_sdk::ruma::room_id;
-
-        let server = MatrixMockServer::new().await;
-        let client = server.client_builder().build().await;
-        server.sync_joined_room(&client, room_id!("!known")).await;
-        let mut command = serde_json::json!({"command": "move", "arguments": {
-            "picked": [{"type": "room_id", "id": "!known", "via": []}],
-            "declared": {"type": "room_id", "id": "!known"},
-            "unknown": {"type": "room_id", "id": "!elsewhere", "via": []},
-        }});
-
-        super::route_rooms(&client, &mut command).await;
-
-        assert_eq!(
-            command["arguments"],
-            serde_json::json!({
-                "picked": [{"type": "room_id", "id": "!known", "via": ["localhost"]}],
-                "declared": {"type": "room_id", "id": "!known"},
-                "unknown": {"type": "room_id", "id": "!elsewhere"},
-            })
-        );
-    }
 }

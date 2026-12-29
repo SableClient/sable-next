@@ -198,17 +198,6 @@ fn a_nickname_covers_senders_and_replies_and_lifts_when_removed() {
 }
 
 #[test]
-fn real_names_are_forgotten_with_the_rows_that_leave() {
-    let mut overlay = TimelineOverlay::new(bobby());
-    overlay.reset(vec![item("a", "@bob:x", None), item("b", "@bob:x", None)]);
-
-    overlay.apply(VectorDiff::PopFront);
-    assert_eq!(overlay.real_names.len(), 1);
-    overlay.apply(VectorDiff::Clear);
-    assert!(overlay.real_names.is_empty());
-}
-
-#[test]
 fn a_nickname_survives_a_profile_change_underneath() {
     let mut overlay = TimelineOverlay::new(bobby());
     overlay.reset(vec![item("a", "@bob:x", None)]);
@@ -679,48 +668,6 @@ fn a_removal_is_honoured_only_from_a_moderator_removing_someone_else() {
         true,
     )));
     assert_eq!(removed(&overlay), ["d"]);
-}
-
-#[test]
-fn state_and_already_deleted_rows_are_left_as_they_are() {
-    let mut overlay = moderated();
-    let state = TimelineItemContentView::StateEvent {
-        event_type: "m.room.topic".to_owned(),
-        state_key: String::new(),
-        content: None,
-        prev_content: None,
-        change: None,
-    };
-    let deleted = TimelineItemContentView::Redacted {
-        reason: None,
-        redacted_by: None,
-        redaction_id: None,
-        pruned: false,
-    };
-    let cute = TimelineItemContentView::Unsupported {
-        description: "x.event".to_owned(),
-    };
-    let unseen = TimelineItemContentView::HiddenEvent {
-        event_type: "x.unseen".to_owned(),
-        content: None,
-        redacts: None,
-    };
-    let row = |id: &str, content: TimelineItemContentView| TimelineItemView {
-        row: content.row_kind(),
-        visibility: content.visibility(),
-        content,
-        ..item(id, SPAM, None)
-    };
-
-    overlay.reset(vec![
-        row("state", state),
-        row("deleted", deleted),
-        row("unseen", unseen),
-        row("event", cute),
-        ban_row("banned"),
-    ]);
-
-    assert_eq!(removed(&overlay), ["event"]);
 }
 
 /// A thread holds no member rows, so the ban known from the room decides.

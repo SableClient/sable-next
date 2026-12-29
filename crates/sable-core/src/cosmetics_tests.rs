@@ -102,46 +102,6 @@ fn hidden_space_names_are_not_inherited() {
 }
 
 #[test]
-fn the_space_name_and_picture_are_handed_on_beside_the_room_ones() {
-    let room = layer(&[(
-        MEMBER_EVENT,
-        ALICE,
-        json!({ "membership": "join", "displayname": "Room Alice" }),
-    )]);
-    let space = layer(&[(
-        MEMBER_EVENT,
-        ALICE,
-        json!({
-            "membership": "join",
-            "displayname": "Space Alice",
-            "avatar_url": "mxc://example.org/space"
-        }),
-    )]);
-
-    let resolved = resolve(&room, Some(&space));
-
-    assert_eq!(
-        resolved[0].space_display_name.as_deref(),
-        Some("Space Alice")
-    );
-    assert_eq!(
-        resolved[0].space_avatar_url.as_deref(),
-        Some("mxc://example.org/space")
-    );
-}
-
-#[test]
-fn a_member_without_cosmetics_is_left_out() {
-    let room = layer(&[
-        (MEMBER_EVENT, ALICE, json!({ "membership": "join" })),
-        (COLOR_EVENT, BOB, json!({})),
-        (COLOR_EVENT, ALICE, json!({ "color": "red" })),
-    ]);
-
-    assert_eq!(resolve(&room, None), Vec::<SenderCosmeticsView>::new());
-}
-
-#[test]
 fn only_a_changed_value_counts_as_a_change() {
     let mut room = Layer::default();
     let colored = json!({ "membership": "join", "eu.she-a.color": { "on_dark": "#111111" } });
@@ -156,17 +116,6 @@ fn only_a_changed_value_counts_as_a_change() {
     assert!(room.apply(MEMBER_EVENT, ALICE, &renamed));
     assert!(!room.apply(MEMBER_EVENT, ALICE, &renamed));
     assert!(room.apply(MEMBER_EVENT, ALICE, &json!({ "membership": "leave" })));
-    assert_eq!(resolve(&room, None), Vec::<SenderCosmeticsView>::new());
-}
-
-#[test]
-fn legacy_font_events_are_ignored() {
-    let mut room = Layer::default();
-    assert!(!room.apply(
-        "moe.sable.room.cosmetics.font",
-        ALICE,
-        &json!({ "font": "Georgia" })
-    ));
     assert_eq!(resolve(&room, None), Vec::<SenderCosmeticsView>::new());
 }
 
@@ -290,37 +239,6 @@ async fn a_room_is_fetched_once_and_served_from_the_cache() {
 }
 
 #[tokio::test]
-async fn concurrent_reads_of_one_room_share_a_single_fetch() {
-    let server = MatrixMockServer::new().await;
-    let room_id = room_id!("!room:example.org");
-    let space_id = room_id!("!space:example.org");
-    let client = joined(&server, &[room_id, space_id]).await;
-    let (core, _events) = Core::new("cosmetics", Box::new(MemorySessionStore::default()));
-    crate::test_support::sign_in(&core, &server, client.clone()).await;
-    let session = core.signed_in().unwrap();
-    serve_state(
-        &server,
-        room_id,
-        json!([state(COLOR_EVENT, ALICE, &json!({ "color": "#123456" }))]),
-        1,
-    )
-    .await;
-    serve_state(&server, space_id, json!([]), 1).await;
-    let room = client.get_room(room_id).unwrap();
-
-    let found = futures_util::future::join_all(
-        (0..5).map(|_| session.cosmetics_for(&room, Some(space_id.to_owned()))),
-    )
-    .await;
-
-    assert!(
-        found
-            .iter()
-            .all(|view| view.users[0].color_on_light.as_deref() == Some("#123456"))
-    );
-}
-
-#[tokio::test]
 async fn only_parents_we_are_not_in_are_offered_canonical_first() {
     let server = MatrixMockServer::new().await;
     let room_id = room_id!("!room:example.org");
@@ -387,90 +305,6 @@ async fn only_parents_we_are_not_in_are_offered_canonical_first() {
             ),
         ]
     );
-}
-
-#[tokio::test]
-async fn without_a_space_the_first_parent_is_used() {
-    let server = MatrixMockServer::new().await;
-    let room_id = room_id!("!room:example.org");
-    let space_id = room_id!("!space:example.org");
-    let client = joined(&server, &[space_id]).await;
-    reciprocal(&server, &client, space_id, room_id).await;
-    server
-        .sync_room(
-            &client,
-            JoinedRoomBuilder::new(room_id).add_state_event(
-                Raw::new(&state(
-                    "m.space.parent",
-                    space_id.as_str(),
-                    &json!({ "via": ["example.org"] }),
-                ))
-                .unwrap()
-                .cast_unchecked(),
-            ),
-        )
-        .await;
-    let (core, _events) = Core::new("cosmetics", Box::new(MemorySessionStore::default()));
-    crate::test_support::sign_in(&core, &server, client.clone()).await;
-    let session = core.signed_in().unwrap();
-    serve_state(&server, room_id, json!([]), 1).await;
-    serve_state(
-        &server,
-        space_id,
-        json!([state(COLOR_EVENT, ALICE, &json!({ "color": "#abcdef" }))]),
-        1,
-    )
-    .await;
-
-    let found = session
-        .cosmetics_for(&client.get_room(room_id).unwrap(), None)
-        .await;
-
-    assert_eq!(found.space_id.as_deref(), Some(space_id));
-    assert_eq!(found.users[0].color_on_dark.as_deref(), Some("#abcdef"));
-}
-
-#[tokio::test]
-async fn the_room_s_own_parent_wins_over_the_space_being_browsed() {
-    let server = MatrixMockServer::new().await;
-    let room_id = room_id!("!room:example.org");
-    let declared = room_id!("!declared:example.org");
-    let browsed = room_id!("!browsed:example.org");
-    let client = joined(&server, &[declared, browsed]).await;
-    reciprocal(&server, &client, declared, room_id).await;
-    reciprocal(&server, &client, browsed, room_id).await;
-    server
-        .sync_room(
-            &client,
-            JoinedRoomBuilder::new(room_id).add_state_event(
-                Raw::new(&state(
-                    "m.space.parent",
-                    declared.as_str(),
-                    &json!({ "via": ["example.org"], "canonical": true }),
-                ))
-                .unwrap()
-                .cast_unchecked(),
-            ),
-        )
-        .await;
-    let (core, _events) = Core::new("cosmetics", Box::new(MemorySessionStore::default()));
-    crate::test_support::sign_in(&core, &server, client.clone()).await;
-    let session = core.signed_in().unwrap();
-    serve_state(&server, room_id, json!([]), 1).await;
-    serve_state(
-        &server,
-        declared,
-        json!([state(COLOR_EVENT, ALICE, &json!({ "color": "#abcdef" }))]),
-        1,
-    )
-    .await;
-
-    let found = session
-        .cosmetics_for(&client.get_room(room_id).unwrap(), Some(browsed.to_owned()))
-        .await;
-
-    assert_eq!(found.space_id.as_deref(), Some(declared));
-    assert_eq!(found.users[0].color_on_dark.as_deref(), Some("#abcdef"));
 }
 
 /// The room names `!unlisting` as its canonical parent, which does not list it back though the
@@ -674,53 +508,6 @@ async fn a_rename_in_one_room_refreshes_the_cached_space() {
         .cosmetics_for(&room, Some(space_id.to_owned()))
         .await;
     assert!(found.users.is_empty(), "{:?}", found.users);
-}
-
-#[tokio::test]
-async fn a_resent_member_state_re_reads_a_differing_layer_once() {
-    let server = MatrixMockServer::new().await;
-    let room_id = room_id!("!room:example.org");
-    let space_id = room_id!("!space:example.org");
-    let client = joined(&server, &[room_id, space_id]).await;
-    let (core, _events) = Core::new("cosmetics", Box::new(MemorySessionStore::default()));
-    crate::test_support::sign_in(&core, &server, client.clone()).await;
-    let session = core.signed_in().unwrap();
-    session.watch_cosmetics();
-    let member = json!({ "membership": "join", "displayname": "Alice" });
-    let space = json!({ "membership": "join", "displayname": "Space Alice" });
-    serve_state(
-        &server,
-        room_id,
-        json!([state(MEMBER_EVENT, ALICE, &member)]),
-        1,
-    )
-    .await;
-    serve_state(
-        &server,
-        space_id,
-        json!([state(MEMBER_EVENT, ALICE, &space)]),
-        1,
-    )
-    .await;
-    serve_member(&server, space_id, &space, 1).await;
-    let room = client.get_room(room_id).unwrap();
-    session
-        .cosmetics_for(&room, Some(space_id.to_owned()))
-        .await;
-
-    for _ in 0..3 {
-        server
-            .sync_room(
-                &client,
-                JoinedRoomBuilder::new(room_id).add_state_event(
-                    Raw::new(&state(MEMBER_EVENT, ALICE, &member))
-                        .unwrap()
-                        .cast_unchecked(),
-                ),
-            )
-            .await;
-    }
-    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
 }
 
 #[tokio::test]

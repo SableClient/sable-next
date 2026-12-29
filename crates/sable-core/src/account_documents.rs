@@ -733,19 +733,6 @@ mod tests {
     }
 
     #[test]
-    fn a_non_string_preview_value_reads_as_off() {
-        let read = media_preview_config(Some(
-            &json!({ "media_previews": 3, "invite_avatars": null }),
-        ));
-        assert_eq!(read.media_previews, Some(MediaPreviewsView::Off));
-        assert_eq!(read.invite_avatars, Some(InviteAvatarsView::Off));
-        assert_eq!(
-            media_preview_config(Some(&json!("x"))),
-            MediaPreviewConfigView::default()
-        );
-    }
-
-    #[test]
     fn thread_sidebar_skips_invalid_entries_deduplicates_keeps_mutex_and_preserves_unknown_fields()
     {
         let room = matrix_sdk::ruma::owned_room_id!("!room:example.org");

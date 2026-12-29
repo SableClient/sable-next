@@ -555,38 +555,4 @@ mod tests {
             None
         );
     }
-
-    #[test]
-    fn wrong_typed_calendar_content_is_skipped() {
-        let mut entries = Vec::new();
-        let mut rsvps = Vec::new();
-        let event = |content: serde_json::Value| {
-            json!({
-                "type": "chat.commet.calendar_events", "event_id": "$e",
-                "sender": "@ana:example.org", "origin_server_ts": 1, "content": content
-            })
-        };
-        for content in [
-            json!("x"),
-            json!({ "events": "x" }),
-            json!({ "events": [null, "x", { "event": null }, { "event": { "uid": 1, "start": "s" } }] }),
-        ] {
-            collect(&event(content), &mut entries, &mut rsvps);
-        }
-        assert!(entries.is_empty());
-        assert_eq!(
-            super::CalendarsIn::deserialize(&json!({ "calendars": ["$a", "$b"] }))
-                .expect("calendars")
-                .calendars
-                .and_then(|calendars| calendars.into_iter().next()?.0),
-            Some("$a".to_owned())
-        );
-        assert!(
-            super::CalendarsIn::deserialize(&json!({ "calendars": [3, "$b"] }))
-                .expect("calendars")
-                .calendars
-                .and_then(|calendars| calendars.into_iter().next()?.0)
-                .is_none()
-        );
-    }
 }

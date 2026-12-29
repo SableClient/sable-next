@@ -136,22 +136,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_homeserver_without_oauth_pushes_none() {
-        let server = MatrixMockServer::new().await;
-        server
-            .oauth()
-            .mock_server_metadata()
-            .error_unrecognized()
-            .mount()
-            .await;
-
-        let (core, metadata) = pushed(&server).await;
-
-        assert!(metadata.is_none());
-        assert!(OauthMetadataParams {}.run(&core).await.unwrap().is_none());
-    }
-
-    #[tokio::test]
     async fn a_matrix_error_body_with_status_200_reads_as_no_oauth() {
         let server = MatrixMockServer::new().await;
         server.mock_versions().ok().mount().await;

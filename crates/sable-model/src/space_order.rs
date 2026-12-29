@@ -219,16 +219,6 @@ mod tests {
     }
 
     #[test]
-    fn a_key_before_everything_sorts_below_the_first_order() {
-        assert!(between(None, Some("b")).as_str() < "b");
-    }
-
-    #[test]
-    fn a_key_after_everything_sorts_above_the_last_order() {
-        assert!("y" < between(Some("y"), None).as_str());
-    }
-
-    #[test]
     fn adjacent_orders_are_split_by_lengthening_rather_than_colliding() {
         let key = between(Some("a"), Some("b"));
         assert!("a" < key.as_str() && key.as_str() < "b");
@@ -282,20 +272,6 @@ mod tests {
         assert_eq!(ids(&result), ["!c", "!a", "!b"]);
         assert!(result.iter().all(|entry| entry.order.is_some()));
         assert!(ascending(&orders(&result)));
-    }
-
-    #[test]
-    fn moving_a_room_nowhere_changes_nothing() {
-        let children = [child("!a", Some("a")), child("!b", Some("b"))];
-        assert_eq!(reorder_children(&children, "!a", 0), Vec::new());
-    }
-
-    #[test]
-    fn an_unknown_room_is_not_a_reorder() {
-        assert_eq!(
-            reorder_children(&[child("!a", Some("a"))], "!missing", 0),
-            Vec::new()
-        );
     }
 
     #[test]

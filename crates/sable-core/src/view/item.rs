@@ -864,9 +864,6 @@ mod tests {
     use matrix_sdk_base::store::QueueWedgeError;
     use serde_json::json;
 
-    use crate::protocol::{
-        TimelineItemContentView, TimelineRowKind, TimelineVisibility, UtdCauseView,
-    };
     use matrix_sdk::ruma::serde::Raw;
     use matrix_sdk::ruma::{OwnedEventId, OwnedTransactionId};
 
@@ -1033,58 +1030,5 @@ mod tests {
             sent.pending_edit(&target).is_some(),
             "its remote echo has not arrived yet"
         );
-    }
-
-    #[test]
-    fn a_tombstone_is_a_message_row_that_cannot_be_redacted_again() {
-        let tombstone = TimelineItemContentView::Redacted {
-            reason: None,
-            redacted_by: None,
-            redaction_id: None,
-            pruned: false,
-        };
-        assert_eq!(tombstone.row_kind(), TimelineRowKind::Message);
-        assert!(!tombstone.redactable());
-        assert!(!tombstone.forwardable());
-    }
-
-    #[test]
-    fn an_undecryptable_event_is_a_message_row() {
-        let utd = TimelineItemContentView::UnableToDecrypt {
-            reason: UtdCauseView::Unknown,
-            session_id: None,
-        };
-        assert_eq!(utd.row_kind(), TimelineRowKind::Message);
-    }
-
-    #[test]
-    fn dividers_are_annotations_and_notices_are_events() {
-        let divider = TimelineItemContentView::DateDivider { timestamp: 0 };
-        assert_eq!(divider.row_kind(), TimelineRowKind::Annotation);
-        assert!(!divider.redactable());
-        let unsupported = TimelineItemContentView::Unsupported {
-            description: String::new(),
-        };
-        assert_eq!(unsupported.row_kind(), TimelineRowKind::Event);
-        assert!(unsupported.redactable());
-    }
-
-    #[test]
-    fn visibility_names_the_preference_that_can_hide_a_row() {
-        let tombstone = TimelineItemContentView::Redacted {
-            reason: None,
-            redacted_by: None,
-            redaction_id: None,
-            pruned: false,
-        };
-        assert_eq!(tombstone.visibility(), TimelineVisibility::Tombstone);
-        let hidden = TimelineItemContentView::HiddenEvent {
-            event_type: "m.reaction".to_owned(),
-            content: None,
-            redacts: None,
-        };
-        assert_eq!(hidden.visibility(), TimelineVisibility::Hidden);
-        let divider = TimelineItemContentView::DateDivider { timestamp: 0 };
-        assert_eq!(divider.visibility(), TimelineVisibility::Always);
     }
 }

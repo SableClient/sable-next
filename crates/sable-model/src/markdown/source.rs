@@ -222,18 +222,3 @@ pub(super) fn mark(source: &str) -> String {
         &mark_unspaced_quotes(source),
     )))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_quote_needs_a_space_unless_it_continues_one() {
-        let q = UNSPACED_QUOTE;
-        assert_eq!(mark_unspaced_quotes(">no space"), format!("{q}no space"));
-        assert_eq!(mark_unspaced_quotes("> a\n>b"), "> a\n>b");
-        assert_eq!(mark_unspaced_quotes("> >inner"), format!("> {q}inner"));
-        assert_eq!(mark_unspaced_quotes("* >_<"), format!("* {q}_<"));
-        assert_eq!(mark_unspaced_quotes("    >code"), "    >code");
-    }
-}

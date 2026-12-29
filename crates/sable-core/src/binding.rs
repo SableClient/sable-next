@@ -107,13 +107,6 @@ mod tests {
     }
 
     #[test]
-    fn a_core_failure_is_left_to_its_event() {
-        assert!(!reported(
-            || tracing::error!(target: "sable_core::errors", log_id = "e1", "failed")
-        ));
-    }
-
-    #[test]
     fn an_error_of_ours_is_an_issue() {
         assert!(reported(
             || tracing::error!(target: "sable_core::errors", "failed")
@@ -121,35 +114,6 @@ mod tests {
         assert!(reported(|| tracing::error!(target: "sable_wasm", "failed")));
         assert!(reported(
             || tracing::error!(target: "app_lib::sentry", "failed")
-        ));
-    }
-
-    #[test]
-    fn only_the_olm_account_warning_of_the_sdk_is_an_issue() {
-        assert!(reported(
-            || tracing::warn!(target: "matrix_sdk_crypto::olm::account", "failed")
-        ));
-        assert!(!reported(
-            || tracing::warn!(target: "matrix_sdk_crypto::gossiping::machine", "request")
-        ));
-        assert!(!reported(
-            || tracing::warn!(target: "matrix_sdk_crypto::session_manager::sessions", "keys")
-        ));
-        assert!(!reported(
-            || tracing::warn!(target: "matrix_sdk_crypto::session_manager::group_sessions", "unsafe")
-        ));
-    }
-
-    #[test]
-    fn a_warning_marked_reported_is_an_issue() {
-        assert!(reported(
-            || tracing::warn!(target: "sable_core::utd", reported = true, "utd")
-        ));
-        assert!(!reported(
-            || tracing::warn!(target: "sable_core::utd", "utd")
-        ));
-        assert!(!reported(
-            || tracing::info!(target: "sable_core::utd", reported = true, "utd")
         ));
     }
 

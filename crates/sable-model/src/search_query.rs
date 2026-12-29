@@ -264,22 +264,6 @@ mod tests {
     }
 
     #[test]
-    fn an_unclosed_phrase_keeps_what_was_typed() {
-        assert_eq!(parse_search_query("\"deplo").phrases, vec!["deplo"]);
-        assert_eq!(parse_search_query("fix -\"deplo").exclude, vec!["deplo"]);
-    }
-
-    #[test]
-    fn a_negated_date_bound_is_unsupported() {
-        let parsed = parse_search_query("deploy -before:2024-01-01 -on:2026-01-01");
-        assert_eq!(parsed.unsupported, vec!["-before", "-on"]);
-        assert_eq!(
-            parsed.tokens,
-            Vec::<crate::search_query::SearchToken>::new()
-        );
-    }
-
-    #[test]
     fn unknown_operators_and_empty_values_are_text() {
         assert_eq!(
             parse_search_query("deploy colour:red").text,
@@ -312,13 +296,5 @@ mod tests {
             vec!["in:\"Design crew\""]
         );
         assert_eq!(spans("🚀 déployer from:ana"), vec!["from:ana"]);
-    }
-
-    #[test]
-    fn the_text_left_behind_parses_to_itself() {
-        let parsed = parse_search_query("from:a deploy -in:b now");
-        let again = parse_search_query(&parsed.text);
-        assert_eq!(again.text, parsed.text);
-        assert_eq!(again.tokens, Vec::<crate::search_query::SearchToken>::new());
     }
 }

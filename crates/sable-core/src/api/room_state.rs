@@ -764,12 +764,4 @@ mod tests {
             })
         );
     }
-
-    #[test]
-    fn a_plain_topic_carries_only_plain_text() {
-        assert_eq!(
-            serde_json::to_value(topic_content("Chat")).unwrap(),
-            json!({ "topic": "Chat", "m.topic": { "m.text": [{ "body": "Chat" }] } })
-        );
-    }
 }

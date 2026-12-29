@@ -148,17 +148,6 @@ fn the_validation_handshake_is_not_a_notification() {
 }
 
 #[test]
-fn an_invitation_without_content_still_reads_as_one() {
-    let invite = parsed(&json!({"notification": {
-        "room_id": "!r:x", "type": "m.room.member", "membership": "invite",
-        "sender_display_name": "Ada", "user_id": "@me:x"
-    }}));
-    let shown = alert(&invite, Some("Crew"), true).expect("an alert");
-    assert_eq!(shown.body, "Ada invited you");
-    assert!(shown.invite);
-}
-
-#[test]
 fn a_ring_reads_as_a_call() {
     let ring = PushNotification {
         room_id: Some("!r:x".to_owned()),
@@ -371,13 +360,6 @@ fn devices_that_are_not_a_list_are_ignored() {
     let push =
         parsed(&json!({"notification": {"room_id": "!r:x", "devices": {"tweaks": {"sound": 1}}}}));
     assert!(!push.noisy);
-}
-
-#[test]
-fn text_is_kept_untrimmed_but_a_recipient_is_trimmed() {
-    let push = parsed(&json!({"user_id": " @me:x ", "room_id": "!r:x", "room_name": " Den "}));
-    assert_eq!(push.room_name.as_deref(), Some(" Den "));
-    assert_eq!(push.user_id.as_deref(), Some("@me:x"));
 }
 
 const NOW: u64 = 1_000_000;

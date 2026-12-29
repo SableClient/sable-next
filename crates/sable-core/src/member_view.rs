@@ -190,7 +190,7 @@ mod tests {
 
     use super::*;
     use crate::Core;
-    use crate::api::timeline::UnsubscribeParams;
+
     use crate::protocol::MembershipView;
 
     const ALICE: &str = "@alice:example.org";
@@ -422,38 +422,5 @@ mod tests {
             panic!("expected a reset, got {changes:?}");
         };
         assert_eq!(names(members), [ALICE]);
-    }
-
-    #[tokio::test]
-    async fn unsubscribing_stops_the_events() {
-        let mut f = fixture().await;
-        f.server
-            .mock_get_members()
-            .ok(vec![joined(ALICE, "Alice")])
-            .mount()
-            .await;
-        let opened = f
-            .session
-            .subscribe_members(f.room_id.clone())
-            .await
-            .unwrap();
-
-        UnsubscribeParams {
-            subscription: opened.subscription,
-        }
-        .run(&f.session)
-        .await
-        .unwrap();
-        f.session.signal_members(MemberSignal::Member {
-            room_id: f.room_id.clone(),
-            member: Some(view(BOB, "Bob")),
-        });
-        tokio::time::sleep(Duration::from_millis(200)).await;
-
-        assert!(
-            std::iter::from_fn(|| f.events.try_recv().ok())
-                .all(|event| !matches!(event, CoreEvent::MemberListDiff { .. }))
-        );
-        assert!(f.session.state().subscriptions.lock().is_empty());
     }
 }

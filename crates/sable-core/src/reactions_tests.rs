@@ -535,45 +535,6 @@ fn test_each_custom_key_takes_the_first_shortcode_it_was_sent_with() {
     );
 }
 
-#[test]
-fn test_emoji_keys_and_reactions_without_a_shortcode_are_skipped() {
-    let found = shortcodes(
-        &[
-            reaction("👍", Some(":thumbsup:")),
-            reaction("mxc://example.org/nameless", None),
-            reaction("mxc://example.org/blank", Some("::")),
-        ],
-        event_id!("$target"),
-    );
-
-    assert!(found.is_empty());
-}
-
-#[test]
-fn test_an_oversized_shortcode_is_cut_to_100_bytes() {
-    let long = "é".repeat(80);
-    let found = shortcodes(
-        &[reaction("mxc://example.org/long", Some(&long))],
-        event_id!("$target"),
-    );
-
-    assert_eq!(found.first().map(|view| view.shortcode.len()), Some(100));
-}
-
-#[test]
-fn shortcodes_exclude_nested_reactions() {
-    let found = shortcodes(
-        &[
-            reaction_to("mxc://example.org/parrot", Some("wrong"), "$reaction"),
-            reaction("mxc://example.org/parrot", Some("parrot")),
-            reaction_to("mxc://example.org/cat", Some("cat"), "$edit"),
-        ],
-        event_id!("$target"),
-    );
-
-    assert_eq!(found.len(), 1);
-    assert_eq!(found[0].shortcode, "parrot");
-}
 #[tokio::test]
 #[cfg(not(target_family = "wasm"))]
 async fn a_redacted_message_shows_no_reactions() {

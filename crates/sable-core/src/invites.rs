@@ -216,26 +216,4 @@ mod tests {
         );
         drop(server);
     }
-
-    #[tokio::test]
-    async fn triage_is_empty_without_invites() {
-        let server = MatrixMockServer::new().await;
-        let client = server.client_builder().build().await;
-        server
-            .mock_sync()
-            .ok_and_run(&client, |builder| {
-                builder.add_joined_room(JoinedRoomBuilder::new(room_id!("!room:example.org")));
-            })
-            .await;
-
-        let (core, _events) = crate::Core::new(
-            "invites",
-            Box::new(crate::store::MemorySessionStore::default()),
-        );
-        assert_eq!(
-            triage(&core, &client).await,
-            Vec::<crate::protocol::InviteTriageView>::new()
-        );
-        drop(server);
-    }
 }

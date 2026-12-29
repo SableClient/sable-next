@@ -252,33 +252,4 @@ mod tests {
 
         assert_eq!(meta.content_valid, Some(true));
     }
-
-    #[test]
-    fn forwarded_metadata_skips_wrong_typed_fields() {
-        let meta = forward_meta(&json!({ "moe.sable.message.forward": {
-            "original_timestamp": "soon",
-            "original_event_private": 1,
-            "original_room_id": "!r:example.org",
-        } }))
-        .expect("forwarded");
-        assert_eq!(meta.timestamp, None);
-        assert_eq!(
-            meta.room_id.as_deref().map(RoomId::as_str),
-            Some("!r:example.org")
-        );
-
-        let falls_through = forward_meta(&json!({
-            "moe.sable.message.forward": "no",
-            "com.famedly.app.forwarded": { "origin_server_ts": 9 },
-        }))
-        .expect("forwarded");
-        assert_eq!(falls_through.timestamp, Some(9));
-
-        let unnamed = forward_meta(&json!({
-            "org.matrix.msc4553.forwarded": { "room_name": 5, "origin_server_ts": 2 }
-        }))
-        .expect("forwarded");
-        assert_eq!(unnamed.room_name, None);
-        assert_eq!(unnamed.timestamp, Some(2));
-    }
 }

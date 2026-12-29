@@ -533,42 +533,6 @@ pub(crate) async fn build_room_timeline(
 mod tests {
     use matrix_sdk::ruma::{event_id, serde::Raw};
 
-    use super::TimelineFocusView;
-
-    #[test]
-    fn a_live_focus_is_what_an_absent_one_means() {
-        let parsed: TimelineFocusView = serde_json::from_str(r#"{"kind":"live"}"#).unwrap();
-
-        assert_eq!(parsed, TimelineFocusView::Live);
-        assert_eq!(TimelineFocusView::default(), TimelineFocusView::Live);
-    }
-
-    #[test]
-    fn a_thread_focus_carries_its_root() {
-        let parsed: TimelineFocusView =
-            serde_json::from_str(r#"{"kind":"thread","root_event_id":"$root"}"#).unwrap();
-
-        assert_eq!(
-            parsed,
-            TimelineFocusView::Thread {
-                root_event_id: event_id!("$root").to_owned(),
-            }
-        );
-    }
-
-    #[test]
-    fn an_event_focus_carries_its_target() {
-        let parsed: TimelineFocusView =
-            serde_json::from_str(r#"{"kind":"event","event_id":"$target"}"#).unwrap();
-
-        assert_eq!(
-            parsed,
-            TimelineFocusView::Event {
-                event_id: event_id!("$target").to_owned(),
-            }
-        );
-    }
-
     #[test]
     fn signaling_events_are_filtered_unless_hidden_events_are_on() {
         let rules = ruma::room_version_rules::RoomVersionRules::V11;

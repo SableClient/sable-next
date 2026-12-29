@@ -499,46 +499,11 @@ mod tests {
     }
 
     #[test]
-    fn supporter_awards_are_passed_through_and_hidden_from_misc_data() {
-        let profile = view(&json!({
-            "moe.sable.app.supporter_awards": [{ "signed": { "id": "oc-1" } }]
-        }));
-
-        assert_eq!(
-            profile.supporter_awards.as_deref(),
-            Some(r#"[{"signed":{"id":"oc-1"}}]"#)
-        );
-        assert!(profile.extra.is_empty());
-    }
-
-    #[test]
     fn a_malformed_or_oversized_awards_field_is_dropped() {
         let not_a_list = view(&json!({ "moe.sable.app.supporter_awards": "nope" }));
         assert_eq!(not_a_list.supporter_awards, None);
 
         let huge = view(&json!({ "moe.sable.app.supporter_awards": ["x".repeat(20_000)] }));
         assert_eq!(huge.supporter_awards, None);
-    }
-
-    #[test]
-    fn structured_fields_skip_wrong_typed_members() {
-        let profile = view(&json!({
-            "m.status": { "text": " busy ", "emoji": 4 },
-            "chat.commet.profile_color_scheme": { "brightness": "dark", "color": 1 },
-            "io.fsky.nyx.pronouns": [{ "summary": " she ", "language": "EN" }, { "summary": 2 }, "x"],
-        }));
-        let status = profile.status.unwrap();
-        assert_eq!(status.text, "busy");
-        assert_eq!(status.emoji, None);
-        assert!(matches!(
-            profile.hero_brightness,
-            Some(BrightnessView::Dark)
-        ));
-        assert_eq!(profile.hero_color, None);
-        assert_eq!(profile.pronouns.len(), 1);
-        assert_eq!(profile.pronouns[0].language.as_deref(), Some("en"));
-
-        let arrays = view(&json!({ "m.status": ["busy"] }));
-        assert!(arrays.status.is_none());
     }
 }

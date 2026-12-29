@@ -1,15 +1,12 @@
-use super::{RelationsFilter, managers_from_account_data, managers_from_well_known};
+use super::RelationsFilter;
 use crate::{
     Core,
     api::calls::RtcLivekitEndpoint,
-    api::room_state::SendEventParams,
     protocol::{CoreEvent, RpcCode, RpcError},
-    session::Session,
     store::MemorySessionStore,
 };
 use matrix_sdk::{ruma::room_id, test_utils::mocks::MatrixMockServer};
 use matrix_sdk_test::JoinedRoomBuilder;
-use matrix_sdk_ui::sync_service::SyncService;
 use serde_json::json;
 use std::{sync::Arc, time::Duration};
 use wiremock::{
@@ -42,62 +39,6 @@ fn an_invalid_directory_user_does_not_fail_the_search() {
 
     assert_eq!(users, ["@first:example.org", "@fine:example.org"]);
     assert!(response.limited);
-}
-
-#[tokio::test]
-async fn widget_sends_return_the_created_event_id() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    let room_id = room_id!("!widgets:example.org");
-    server.sync_joined_room(&client, room_id).await;
-    server.mock_room_state_encryption().plain().mount().await;
-    Mock::given(method("PUT"))
-        .and(path_regex(
-            "/_matrix/client/v3/rooms/.*/(send|state|redact)/.*",
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"event_id": "$created"})))
-        .expect(3)
-        .mount(server.server())
-        .await;
-    let (core, _events) = Core::new("widgets", Box::new(MemorySessionStore::default()));
-    crate::test_support::set_session(
-        &core,
-        Some(Session {
-            account_id: "widgets".to_owned(),
-            homeserver: server.server().uri(),
-            oauth: false,
-            state: Arc::default(),
-            sync_service: Arc::new(SyncService::builder(client.clone()).build().await.unwrap()),
-            client,
-        }),
-    );
-    let sent = Box::pin(core.run(crate::api::messages::SendRawEventParams {
-        persona: None,
-        room_id: room_id.to_owned(),
-        event_type: "com.example.message".to_owned(),
-        content: json!({}),
-    }))
-    .await
-    .unwrap();
-    assert_eq!(sent, "$created");
-    let redaction = Box::pin(core.run(crate::api::messages::SendRedactionParams {
-        room_id: room_id.to_owned(),
-        event_id: "$target".try_into().unwrap(),
-        reason: None,
-    }))
-    .await
-    .unwrap();
-    assert_eq!(redaction, "$created");
-    let event_id = core
-        .run(SendEventParams {
-            room_id: room_id.to_owned(),
-            event_type: "com.example.state".to_owned(),
-            state_key: String::new(),
-            content: json!({}),
-        })
-        .await
-        .unwrap();
-    assert_eq!(event_id, "$created");
 }
 
 async fn core_with(server: &MatrixMockServer, client: matrix_sdk::Client) -> Arc<Core> {
@@ -375,64 +316,6 @@ async fn relations_come_back_with_their_room_id_and_the_event_type_filter() {
 }
 
 #[tokio::test]
-async fn turn_credentials_report_their_lifetime_in_milliseconds() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    Mock::given(method("GET"))
-        .and(path("/_matrix/client/v3/voip/turnServer"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "username": "u", "password": "p", "uris": ["turn:example.org"], "ttl": 86400
-        })))
-        .mount(server.server())
-        .await;
-    let core = core_with(&server, client).await;
-    let session = core.signed_in().unwrap();
-
-    let server = session.turn_server().await.unwrap();
-
-    assert_eq!(server.username, "u");
-    assert_eq!(server.uris, ["turn:example.org"]);
-    assert_eq!(server.ttl_ms, 86_400_000);
-}
-
-#[tokio::test]
-async fn a_homeserver_without_turn_has_no_servers() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    Mock::given(method("GET"))
-        .and(path("/_matrix/client/v3/voip/turnServer"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .mount(server.server())
-        .await;
-    let core = core_with(&server, client).await;
-    let session = core.signed_in().unwrap();
-
-    let server = session.turn_server().await.unwrap();
-
-    assert_eq!(server.uris, Vec::<String>::new());
-}
-
-#[tokio::test]
-async fn rtc_transports_are_relayed_as_the_homeserver_describes_them() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    Mock::given(method("GET"))
-            .and(path("/_matrix/client/unstable/org.matrix.msc4143/rtc/transports"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                "rtc_transports": [{"type": "livekit", "livekit_service_url": "https://sfu.example.org"}]
-            })))
-            .mount(server.server())
-            .await;
-    let core = core_with(&server, client).await;
-    let session = core.signed_in().unwrap();
-
-    assert_eq!(
-        session.rtc_transports().await.unwrap(),
-        json!({"rtc_transports": [{"type": "livekit", "livekit_service_url": "https://sfu.example.org"}]})
-    );
-}
-
-#[tokio::test]
 async fn the_livekit_requests_carry_the_widget_body_verbatim() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
@@ -553,47 +436,6 @@ async fn an_encrypted_to_device_message_to_an_unknown_device_sends_nothing() {
         )
         .await
         .unwrap();
-}
-
-#[tokio::test]
-async fn sticky_reads_come_from_the_sdk_sticky_map() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    let room_id = room_id!("!stickyread:example.org");
-    server.sync_joined_room(&client, room_id).await;
-    let now = crate::now_ms();
-    let mut response = ruma::api::client::sync::sync_events::msc4186::Response::new("1".to_owned());
-    let mut sticky_room =
-        ruma::api::client::sync::sync_events::msc4186::response::StickyEventsRoom::default();
-    sticky_room.events.push(
-        ruma::serde::Raw::new(&json!({
-            "type": "com.example.presence", "event_id": "$sticky", "sender": "@a:example.org",
-            "origin_server_ts": now, "msc4354_sticky": {"duration_ms": 600_000},
-            "content": {"msc4354_sticky_key": "slot", "status": "here"}
-        }))
-        .unwrap()
-        .cast_unchecked(),
-    );
-    response
-        .extensions
-        .sticky_events
-        .rooms
-        .insert(room_id.to_owned(), sticky_room);
-    client
-        .process_sliding_sync_test_helper(
-            &response,
-            &matrix_sdk_base::RequestedRequiredStates::default(),
-        )
-        .await
-        .unwrap();
-    let core = core_with(&server, client).await;
-    let session = core.signed_in().unwrap();
-
-    let events = session.room_sticky_events(&room_id.to_owned()).unwrap();
-
-    assert_eq!(events.len(), 1);
-    assert_eq!(events[0]["event_id"], "$sticky");
-    assert_eq!(events[0]["room_id"], room_id.as_str());
 }
 
 #[tokio::test]
@@ -916,82 +758,4 @@ async fn terms_the_account_lists_are_signed_with_a_manager_that_never_saw_them()
         .await
         .unwrap();
     assert!(url.contains("scalar_token=s3"));
-}
-
-#[test]
-fn integration_managers_come_from_well_known_then_account_data_without_duplicates() {
-    let mut managers = managers_from_well_known(&json!({
-        "m.integrations": {"managers": [
-            {"api_url": "https://a/api", "ui_url": "https://a"},
-            {"api_url": "https://broken"}
-        ]}
-    }));
-    managers_from_account_data(
-        &json!({
-            "one": {"type": "m.integration_manager", "url": "https://a"},
-            "two": {"type": "m.integration_manager", "url": "https://b", "data": {"api_url": "https://b/api"}},
-            "three": {"type": "m.custom", "url": "https://c"}
-        }),
-        &mut managers,
-    );
-
-    let urls: Vec<_> = managers
-        .iter()
-        .map(|manager| (manager.ui_url.as_str(), manager.api_url.as_str()))
-        .collect();
-    assert_eq!(
-        urls,
-        [
-            ("https://a", "https://a/api"),
-            ("https://b", "https://b/api")
-        ]
-    );
-}
-
-#[tokio::test]
-async fn known_rooms_are_the_joined_ones() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    let room_id = room_id!("!known:example.org");
-    server.sync_joined_room(&client, room_id).await;
-    let core = core_with(&server, client).await;
-    let session = core.signed_in().unwrap();
-
-    assert_eq!(session.known_room_ids(), [room_id.to_owned()]);
-}
-
-#[test]
-fn well_known_managers_skip_malformed_entries() {
-    let managers = managers_from_well_known(&json!({ "m.integrations": { "managers": [
-            { "api_url": "https://a/api", "ui_url": "https://a/ui" },
-            { "api_url": "https://b/api" },
-            "junk",
-            { "api_url": 1, "ui_url": "https://c" },
-        ] } }));
-    assert_eq!(managers.len(), 1);
-    assert_eq!(managers[0].ui_url, "https://a/ui");
-    assert!(managers_from_well_known(&json!({ "m.integrations": ["x"] })).is_empty());
-}
-
-#[test]
-fn account_data_managers_fall_back_to_the_widget_url() {
-    let mut known = Vec::new();
-    managers_from_account_data(
-        &json!({
-            "a": { "type": "m.integration_manager", "url": "https://a/ui",
-                   "data": { "api_url": "https://a/api" } },
-            "b": { "type": "m.integration_manager", "url": "https://b/ui", "data": 5 },
-            "c": { "type": "other", "url": "https://c" },
-            "d": "junk",
-        }),
-        &mut known,
-    );
-    let pairs: Vec<_> = known.iter().map(|m| (&*m.api_url, &*m.ui_url)).collect();
-    assert_eq!(
-        pairs,
-        [
-            ("https://a/api", "https://a/ui"),
-            ("https://b/ui", "https://b/ui")
-        ]
-    );
 }

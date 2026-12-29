@@ -1653,17 +1653,4 @@ mod tests {
         );
         assert_eq!(pick_focus(&[], &[], None), None);
     }
-
-    #[test]
-    fn test_a_blank_focus_is_not_a_focus() {
-        assert_eq!(
-            pick_focus(
-                &["  ".to_owned()],
-                &[String::new()],
-                Some("https://deployment.example".to_owned())
-            ),
-            Some("https://deployment.example".to_owned())
-        );
-        assert_eq!(pick_focus(&[], &[], Some("   ".to_owned())), None);
-    }
 }

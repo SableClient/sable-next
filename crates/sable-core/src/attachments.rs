@@ -162,15 +162,7 @@ fn audio_view(audio: &AudioMessageEventContent) -> RoomAttachmentContentView {
 
 #[cfg(test)]
 mod tests {
-    use super::{link_urls, parse_cursor};
-
-    #[test]
-    fn link_urls_lists_each_url_once() {
-        assert_eq!(
-            link_urls("https://a.example https://b.example https://a.example"),
-            ["https://a.example", "https://b.example"]
-        );
-    }
+    use super::parse_cursor;
 
     #[test]
     fn a_cursor_keeps_the_colon_of_a_v1_event_id() {

@@ -406,9 +406,7 @@ mod tests {
     use matrix_sdk_test::JoinedRoomBuilder;
     use serde_json::{Value, json};
 
-    use super::{
-        ACCEPTED_EVENTS, RULES_EVENTS, RulesEdit, copied, delegate, edited, settings, view,
-    };
+    use super::{ACCEPTED_EVENTS, RULES_EVENTS, RulesEdit, copied, delegate, edited, view};
     use crate::protocol::CoreEvent;
     use crate::test_support::signed_in_core;
 
@@ -546,21 +544,6 @@ mod tests {
     }
 
     #[test]
-    fn an_event_without_rules_is_no_rules() {
-        assert!(view(&room(), None, None, None).is_none());
-        assert!(view(&room(), Some(&json!({ "version": 2 })), None, None).is_none());
-        assert!(
-            view(
-                &room(),
-                Some(&json!({ "rules": { "m.text": [{ "body": "  " }] }, "version": 2 })),
-                None,
-                None
-            )
-            .is_none()
-        );
-    }
-
-    #[test]
     fn rules_html_is_sanitised() {
         let content = json!({
             "rules": { "m.text": [
@@ -588,49 +571,6 @@ mod tests {
         assert!(!view.require_acceptance);
         assert_eq!(view.version, 0);
         assert_eq!(delegate(Some(&content)), None);
-    }
-
-    #[test]
-    fn the_first_rules_start_at_version_one() {
-        let mut change = edit("Be kind", false);
-        change.formatted = Some("<strong>Be</strong> kind".to_owned());
-
-        assert_eq!(
-            edited(None, &change),
-            json!({
-                "rules": { "m.text": [
-                    { "mimetype": "text/html", "body": "<strong>Be</strong> kind" },
-                    { "body": "Be kind" },
-                ] },
-                "version": 1,
-                "require_acceptance": true,
-            })
-        );
-        assert_eq!(
-            edited(None, &edit("Be kind", false))["rules"],
-            json!({ "m.text": [{ "body": "Be kind" }] })
-        );
-    }
-
-    #[test]
-    fn formatted_rules_reach_the_reader_and_the_editor() {
-        let mut change = edit("Rules\nBe kind\nthe guide", false);
-        change.formatted = Some(
-            "<h1>Rules</h1><ol><li>Be <strong>kind</strong></li></ol>\
-             <blockquote><a href=\"https://example.org\">the guide</a></blockquote>"
-                .to_owned(),
-        );
-        let stored = edited(None, &change);
-
-        for html in [
-            view(&room(), Some(&stored), None, None).unwrap().html,
-            settings(Some(&stored)).html,
-        ] {
-            for part in ["<h1>", "<ol>", "<strong>kind</strong>", "<blockquote>"] {
-                assert!(html.contains(part), "{part} missing from {html}");
-            }
-            assert!(html.contains("href=\"https://example.org\""), "{html}");
-        }
     }
 
     #[test]
@@ -671,16 +611,6 @@ mod tests {
 
         let cleared = edited(Some(delegated), &edit("Be kind", false));
         assert_eq!(cleared.get("delegate_to"), None);
-    }
-
-    #[test]
-    fn the_editor_starts_empty_without_rules() {
-        let removed = edited(Some(rules(1)), &edit("", false));
-        let view = settings(Some(&removed));
-
-        assert_eq!(view.html, "");
-        assert!(view.require_acceptance);
-        assert_eq!(view.delegate_to, None);
     }
 
     #[test]

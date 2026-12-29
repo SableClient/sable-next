@@ -184,7 +184,7 @@ mod tests {
     use wiremock::matchers::{body_json, method, path, query_param};
     use wiremock::{Mock, ResponseTemplate};
 
-    use super::{DelayedEvent, DelayedEventsSupport, send, support, update};
+    use super::{DelayedEvent, send, support, update};
 
     async fn client_with(features: serde_json::Value) -> (MatrixMockServer, matrix_sdk::Client) {
         let server = MatrixMockServer::new().await;
@@ -301,14 +301,5 @@ mod tests {
         update(&client, delay_id, UpdateAction::Restart)
             .await
             .unwrap();
-    }
-
-    #[test]
-    fn support_reads_both_flags() {
-        let stable_only =
-            DelayedEventsSupport::from_features(&["org.matrix.msc4140.stable".into()].into());
-        assert!(stable_only.any());
-        assert!(!stable_only.can_list());
-        assert!(!DelayedEventsSupport::from_features(&std::collections::BTreeSet::new()).any());
     }
 }

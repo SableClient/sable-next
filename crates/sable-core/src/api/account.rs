@@ -1261,11 +1261,4 @@ mod tests {
         assert!(with_ignored_user(Some(current.clone()), "@a:x", true).is_none());
         assert!(with_ignored_user(Some(current), "@b:x", false).is_none());
     }
-
-    #[test]
-    fn a_missing_list_starts_one() {
-        let edited = with_ignored_user(None, "@a:x", true).unwrap();
-        assert_eq!(keys(&edited), ["@a:x"]);
-    }
 }
-

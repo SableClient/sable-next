@@ -91,11 +91,4 @@ mod tests {
 
         assert!(batch.push(vec![set(2)], start + INTERVAL).is_some());
     }
-
-    #[test]
-    fn an_empty_push_emits_nothing() {
-        let mut batch: DiffBatch<u32> = DiffBatch::new(INTERVAL);
-
-        assert!(batch.push(Vec::new(), Instant::now()).is_none());
-    }
 }

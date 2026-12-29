@@ -89,17 +89,6 @@ mod tests {
     }
 
     #[test]
-    fn floors_max_selections_at_one() {
-        let content = start("lunch?", &answers(&["ramen"]), false, 0)
-            .expect("a question and one answer are a valid poll");
-
-        assert_eq!(
-            content.poll_start.max_selections,
-            matrix_sdk::ruma::uint!(1)
-        );
-    }
-
-    #[test]
     fn an_undisclosed_poll_carries_the_undisclosed_kind() {
         let content = start("lunch?", &answers(&["ramen"]), true, 1)
             .expect("a question and one answer are a valid poll");

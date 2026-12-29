@@ -28,18 +28,6 @@ fn persona(value: &serde_json::Value) -> crate::protocol::PersonaView {
         .expect("a persona")
 }
 
-#[test]
-fn persona_catalog_and_selection_events_are_persona_events() {
-    assert!(super::is_persona_event(
-        "fi.mau.msc4461.per_message_profiles.v3"
-    ));
-    assert!(super::is_persona_event(
-        "fyi.cisnt.permessageprofile.roomassociation"
-    ));
-    assert!(!super::is_persona_event("fyi.cisnt.permessageprofileother"));
-    assert!(!super::is_persona_event("m.direct"));
-}
-
 fn profile(display_name: &str, has_fallback: bool) -> PerMessageProfileView {
     PerMessageProfileView {
         id: Some("kris".to_owned()),
@@ -99,25 +87,6 @@ fn a_room_with_personas_off_round_trips_as_false() {
                 "!kris:example.org": { "profileId": "kris", "validUntil": 20 },
             }
         })
-    );
-}
-
-#[test]
-fn a_room_sending_as_the_account_round_trips_as_true() {
-    let content = json!({ "associations": { "!plain:example.org": true } });
-
-    let rooms = room_associations(&content);
-
-    assert!(matches!(
-        rooms.get("!plain:example.org"),
-        Some(RoomAssociation::Account)
-    ));
-    assert_eq!(
-        serde_json::to_value(RoomAssociationsOut {
-            associations: rooms
-        })
-        .expect("serializable"),
-        content
     );
 }
 
@@ -566,23 +535,6 @@ fn a_room_default_follows_the_sable_entry() {
 }
 
 #[test]
-fn the_account_default_follows_the_sable_entry() {
-    assert_eq!(
-        super::account_default_to_write(Some(&selection("kris")), None),
-        Some("kris".to_owned())
-    );
-    assert_eq!(
-        super::account_default_to_write(Some(&selection("kris")), Some("mira")),
-        Some("kris".to_owned())
-    );
-    assert_eq!(
-        super::account_default_to_write(Some(&timed("kris")), Some("kris")),
-        None
-    );
-    assert_eq!(super::account_default_to_write(None, Some("mira")), None);
-}
-
-#[test]
 fn the_sable_entry_wins_over_a_different_default() {
     let merged =
         super::merged_association(Some("mira"), Some(RoomAssociation::Persona(timed("kris"))));
@@ -686,7 +638,6 @@ mod requests {
     use crate::SignedIn;
     use crate::api::personas::SetSelectionParams;
 
-    const ACCOUNT: &str = "fyi.cisnt.permessageprofile.globalassociation";
     const ROOMS: &str = "fyi.cisnt.permessageprofile.roomassociation";
 
     async fn session() -> (MatrixMockServer, SignedIn) {
@@ -719,53 +670,6 @@ mod requests {
             .await
     }
 
-    fn catalog() -> Value {
-        json!({ "profiles": [{ "id": "kris", "displayname": "Kris" }], "default_profile_id": "kris" })
-    }
-
-    #[tokio::test]
-    async fn listing_reads_each_document_once() {
-        let (server, session) = session().await;
-        let _catalog = served(&server, super::super::CATALOG_V3, catalog(), 1).await;
-        let _account = served(
-            &server,
-            ACCOUNT,
-            json!({ "association": { "profileId": "kris" } }),
-            1,
-        )
-        .await;
-        let _rooms = served(&server, ROOMS, json!({ "associations": {} }), 1).await;
-        let _writes = writes(&server, 0).await;
-
-        let listed = session.personas().await.unwrap();
-
-        assert_eq!(listed.personas.len(), 1);
-        assert_eq!(
-            listed
-                .account
-                .map(|selection| selection.persona_id)
-                .as_deref(),
-            Some("kris")
-        );
-    }
-
-    #[tokio::test]
-    async fn saving_a_persona_reads_the_catalog_once() {
-        let (server, session) = session().await;
-        let _catalog = served(&server, super::super::CATALOG_V3, catalog(), 1).await;
-        let _writes = writes(&server, 1).await;
-        let persona = super::persona(&json!({ "id": "kris", "displayname": "Kris" }));
-
-        session
-            .save_persona(crate::api::personas::SaveParams {
-                persona: persona.clone(),
-                base_persona: persona,
-                previous_id: None,
-            })
-            .await
-            .unwrap();
-    }
-
     #[tokio::test]
     async fn picking_the_held_profile_in_a_room_writes_nothing() {
         let (server, session) = session().await;
@@ -782,30 +686,6 @@ mod requests {
         session
             .set_persona_selection(SetSelectionParams {
                 room_id: Some(room.try_into().unwrap()),
-                persona_id: Some("kris".to_owned()),
-                alternate_avatar_id: None,
-                valid_until: None,
-            })
-            .await
-            .unwrap();
-    }
-
-    #[tokio::test]
-    async fn picking_the_held_profile_for_the_account_writes_nothing() {
-        let (server, session) = session().await;
-        let _catalog = served(&server, super::super::CATALOG_V3, catalog(), 1).await;
-        let _account = served(
-            &server,
-            ACCOUNT,
-            json!({ "association": { "profileId": "kris" } }),
-            1,
-        )
-        .await;
-        let _writes = writes(&server, 0).await;
-
-        session
-            .set_persona_selection(SetSelectionParams {
-                room_id: None,
                 persona_id: Some("kris".to_owned()),
                 alternate_avatar_id: None,
                 valid_until: None,

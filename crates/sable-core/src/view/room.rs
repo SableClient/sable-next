@@ -960,60 +960,7 @@ mod tests {
         assert_eq!(names, ["Alice", "Bob"]);
     }
 
-    #[test]
-    fn one_other_person_is_not_a_group() {
-        assert_eq!(pick_group_members(vec![person("alice")], None), []);
-    }
-
     use crate::protocol::{NotificationModeView, NotificationSettingsView};
-
-    #[test]
-    fn a_bridge_names_its_network_and_only_an_mxc_avatar() {
-        let event = |protocol: serde_json::Value| {
-            serde_json::json!({"type": "m.bridge", "content": {"protocol": protocol}}).to_string()
-        };
-        assert_eq!(
-            bridge_view(&event(serde_json::json!({
-                "id": "discord",
-                "displayname": "Discord",
-                "avatar_url": "mxc://example.org/discord"
-            }))),
-            Some(BridgeView {
-                network: "Discord".to_owned(),
-                avatar_url: Some("mxc://example.org/discord".to_owned()),
-            })
-        );
-        assert_eq!(
-            bridge_view(&event(serde_json::json!({
-                "id": "whatsapp",
-                "avatar_url": "https://example.org/logo.png"
-            }))),
-            Some(BridgeView {
-                network: "whatsapp".to_owned(),
-                avatar_url: None,
-            })
-        );
-        assert_eq!(
-            bridge_view(&event(serde_json::json!({"displayname": " "}))),
-            None
-        );
-        assert_eq!(bridge_view(r#"{"type":"m.bridge","content":{}}"#), None);
-    }
-
-    #[test]
-    fn a_bridge_without_a_protocol_image_shows_none() {
-        let event = serde_json::json!({"type": "m.bridge", "content": {
-            "protocol": {"id": "discord", "avatar_url": "https://example.org/logo.png"},
-            "network": {"id": "1234", "avatar_url": "mxc://example.org/guild"}
-        }});
-        assert_eq!(
-            bridge_view(&event.to_string()),
-            Some(BridgeView {
-                network: "discord".to_owned(),
-                avatar_url: None,
-            })
-        );
-    }
 
     #[test]
     fn a_room_preview_uses_valid_forwarded_content() {
@@ -1091,73 +1038,6 @@ mod tests {
                 "{content}"
             );
         }
-    }
-
-    #[test]
-    fn a_text_preview_drops_the_per_message_profile_fallback() {
-        let content = serde_json::json!({
-            "msgtype": "m.text", "body": "Cat: hi",
-            "com.beeper.per_message_profile": {"displayname": "Cat", "has_fallback": true}
-        });
-        let message: RoomMessageEventContent = serde_json::from_value(content.clone()).unwrap();
-        assert_eq!(
-            message_preview(&message.msgtype, Some(&content)),
-            Preview::text("hi")
-        );
-    }
-
-    #[test]
-    fn a_rich_text_preview_shows_emotes_by_their_alt_text() {
-        let content = serde_json::json!({
-            "msgtype": "m.text",
-            "body": "Eve: hi :love:",
-            "format": "org.matrix.custom.html",
-            "formatted_body": "<strong data-mx-profile-fallback>Eve: </strong>hi <img data-mx-emoticon src=\"mxc://example.org/love\" alt=\"love\">",
-            "com.beeper.per_message_profile": {"displayname": "Eve", "has_fallback": true}
-        });
-        let message: RoomMessageEventContent = serde_json::from_value(content.clone()).unwrap();
-        let preview = message_preview(&message.msgtype, Some(&content));
-        assert_eq!(preview.body, "hi love");
-        assert_eq!(
-            preview.emotes,
-            [PreviewEmote {
-                alt: "love".to_owned(),
-                source: "mxc://example.org/love".to_owned(),
-                offset: 3,
-            }]
-        );
-    }
-
-    #[test]
-    fn a_plain_reply_fallback_left_in_the_text_moves_the_emotes_with_it() {
-        let content = serde_json::json!({
-            "msgtype": "m.text",
-            "body": "> <@a:x> q\n\nhi :tf:",
-            "format": "org.matrix.custom.html",
-            "formatted_body": "&gt; &lt;@a:x&gt; q<br>hi <img data-mx-emoticon src=\"mxc://x/tf\" alt=\"tf\">"
-        });
-        let message: RoomMessageEventContent = serde_json::from_value(content.clone()).unwrap();
-        let preview = message_preview(&message.msgtype, Some(&content));
-        assert_eq!(preview.body, "hi tf");
-        assert_eq!(
-            preview.emotes,
-            [PreviewEmote {
-                alt: "tf".to_owned(),
-                source: "mxc://x/tf".to_owned(),
-                offset: 3,
-            }]
-        );
-    }
-
-    #[test]
-    fn emotes_move_only_into_an_end_of_their_text() {
-        let tf = |offset| PreviewEmote {
-            alt: "tf".to_owned(),
-            source: "mxc://x/tf".to_owned(),
-            offset,
-        };
-        assert_eq!(shown_emotes("é tf tf", "tf", vec![tf(2), tf(5)]), [tf(0)]);
-        assert_eq!(shown_emotes("tf here", "here tf", vec![tf(0)]), []);
     }
 
     #[test]

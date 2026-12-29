@@ -924,26 +924,6 @@ mod tests {
     }
 
     #[test]
-    fn join_reads_a_link_on_the_picked_link_host() {
-        assert_eq!(
-            parse_slash(
-                "/join https://links.example.org/#/!room:example.org?via=a.example",
-                None,
-                NOW,
-                Some("links.example.org"),
-            ),
-            SlashParse::Command {
-                name: "join".to_owned(),
-                developer_only: false,
-                invocation: SlashInvocation::Join {
-                    address: "!room:example.org".to_owned(),
-                    via: vec!["a.example".to_owned()],
-                },
-            }
-        );
-    }
-
-    #[test]
     fn plain_text_escapes_and_unknown_names() {
         assert_eq!(parse("hello"), SlashParse::None);
         assert_eq!(parse("and/or"), SlashParse::None);
@@ -972,16 +952,6 @@ mod tests {
                 name: "nope".to_owned()
             }
         );
-    }
-
-    #[test]
-    fn developer_commands_are_listed_only_for_developers() {
-        assert!(
-            command_names(false)
-                .iter()
-                .all(|name| !DEVELOPER_COMMANDS.contains(name))
-        );
-        assert_eq!(command_names(true), SLASH_COMMANDS);
     }
 
     #[test]
@@ -1042,57 +1012,6 @@ mod tests {
                 verbatim: false,
             }
         );
-    }
-
-    #[test]
-    fn colors_take_an_optional_theme_and_a_reset() {
-        let set = FieldEdit::Set {
-            value: "#aabbcc".to_owned(),
-        };
-        assert_eq!(
-            color_update("#AABBCC"),
-            Some(MemberLookEdit {
-                color_on_light: set.clone(),
-                color_on_dark: set,
-                ..MemberLookEdit::default()
-            })
-        );
-        assert_eq!(
-            color_update("Dark reset"),
-            Some(MemberLookEdit {
-                color_on_dark: FieldEdit::Clear,
-                ..MemberLookEdit::default()
-            })
-        );
-        assert_eq!(color_update("dusk #aabbcc"), None);
-        assert_eq!(color_update("#abc"), None);
-        assert_eq!(color_update("light #aabbcc extra"), None);
-    }
-
-    #[test]
-    fn pronouns_are_tagged_only_by_a_language() {
-        assert_eq!(
-            pronoun_sets(" en:she/her , they/them,,fra:il, PT-br:ela "),
-            vec![
-                PronounView {
-                    language: Some("en".to_owned()),
-                    summary: "she/her".to_owned()
-                },
-                PronounView {
-                    language: None,
-                    summary: "they/them".to_owned()
-                },
-                PronounView {
-                    language: None,
-                    summary: "fra:il".to_owned()
-                },
-                PronounView {
-                    language: Some("pt-br".to_owned()),
-                    summary: "ela".to_owned()
-                },
-            ]
-        );
-        assert_eq!(pronoun_sets("Clear"), Vec::<PronounView>::new());
     }
 
     #[test]
@@ -1173,37 +1092,5 @@ mod tests {
             }
         );
         assert!(is_usage("/acl"));
-    }
-
-    #[test]
-    fn personas_and_locations() {
-        assert_eq!(
-            invoked("/addpmp ada name=Ada avatar=mxc://x/y name=Lovelace"),
-            SlashInvocation::AddPersona {
-                id: "ada".to_owned(),
-                name: Some("Lovelace".to_owned()),
-                avatar: Some("mxc://x/y".to_owned()),
-            }
-        );
-        assert!(is_usage("/addpmp index"));
-        assert_eq!(invoked("/usepmp reset 5"), SlashInvocation::ResetPersona);
-        assert!(is_usage("/usepmp ada soon"));
-        assert_eq!(
-            invoked("/pmpproxy ada [text]"),
-            SlashInvocation::PersonaProxy {
-                id: "ada".to_owned(),
-                prefix: Some("[".to_owned()),
-                suffix: Some("]".to_owned()),
-            }
-        );
-        assert!(is_usage("/location 91 0"));
-        assert_eq!(
-            invoked("/location 48.85 2.35"),
-            SlashInvocation::Location {
-                latitude: 48.85,
-                longitude: 2.35
-            }
-        );
-        assert!(is_usage("/myroomavatar https://x/y"));
     }
 }

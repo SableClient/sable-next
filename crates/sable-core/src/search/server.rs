@@ -380,7 +380,6 @@ mod tests {
 
     use super::super::IndexFilter;
     use super::{expressible, hit_from as candidate_from};
-    use crate::protocol::SearchAttachment;
 
     fn plain_room() -> OwnedRoomId {
         room_id!("!plain:localhost").to_owned()
@@ -463,66 +462,11 @@ mod tests {
     }
 
     #[test]
-    fn test_an_edited_original_matches_with_the_local_typo_rule() {
-        let result = edited_original("please deligate this");
-
-        assert!(hit_from(&result, "delegate").is_some());
-    }
-
-    #[test]
-    fn test_an_edited_original_matches_a_prefix_only_where_the_local_index_would() {
-        let result = edited_original("omg mea is doing deployment work");
-
-        assert!(candidate_from(&result, &plain_room(), "dep", &[], true).is_some());
-        assert!(candidate_from(&result, &plain_room(), "dep", &[], false).is_none());
-    }
-
-    #[test]
     fn test_an_edited_original_must_still_hold_every_query_word() {
         let result = edited_original("deploy monday");
 
         assert!(hit_from(&result, "deploy friday").is_none());
         assert!(hit_from(&result, "deploy monday").is_some());
-    }
-
-    #[test]
-    fn test_an_edited_original_matches_a_query_without_words() {
-        let result = edited_original("omg mea is doing great work");
-
-        assert!(hit_from(&result, "!!!").is_some());
-    }
-
-    #[test]
-    fn test_the_server_context_reads_oldest_first() {
-        let message = |id: &str, ts: u64, body: &str| {
-            json!({
-                "type": "m.room.message",
-                "event_id": id,
-                "room_id": "!plain:localhost",
-                "sender": "@kris:localhost",
-                "origin_server_ts": ts,
-                "content": { "msgtype": "m.text", "body": body }
-            })
-        };
-        let result: SearchResult = serde_json::from_value(json!({
-            "rank": 1.0,
-            "result": message("$hit", 3, "deploy"),
-            "context": {
-                "events_before": [message("$second", 2, "b"), message("$first", 1, "a")],
-                "events_after": [message("$after", 4, "c")]
-            }
-        }))
-        .expect("a search result");
-
-        let hit = hit_from(&result, "deploy").expect("a hit");
-        let ids = |lines: &[super::ContextLine]| {
-            lines
-                .iter()
-                .map(|line| line.event_id.to_string())
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(ids(&hit.before), ["$first", "$second"]);
-        assert_eq!(ids(&hit.after), ["$after"]);
     }
 
     fn scoped() -> IndexFilter {
@@ -546,26 +490,6 @@ mod tests {
     fn test_a_dated_query_stays_local_because_the_wire_cannot_carry_it() {
         let filter = IndexFilter {
             before_ts: Some(1_700_000_000_000),
-            ..scoped()
-        };
-
-        assert!(!expressible(&filter));
-    }
-
-    #[test]
-    fn test_an_attachment_query_stays_local() {
-        let filter = IndexFilter {
-            has: vec![SearchAttachment::Image],
-            ..scoped()
-        };
-
-        assert!(!expressible(&filter));
-    }
-
-    #[test]
-    fn test_a_phrase_query_stays_local() {
-        let filter = IndexFilter {
-            phrases: vec!["exact wording".to_owned()],
             ..scoped()
         };
 

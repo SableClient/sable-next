@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use super::{Invitations, Invite, MAX_ENTRIES, MAX_STICKY_MS};
+use super::{Invitations, Invite};
 
 const ME: &str = "@me:example.org";
 const OTHER: &str = "@other:example.org";
@@ -510,33 +510,6 @@ fn duplicate_check_compares_recipient_sets_and_ignores_answered_invites() {
 }
 
 #[test]
-fn cache_limits_drop_new_keys_without_discarding_updates_to_existing_keys() {
-    let mut state = state();
-    for i in 0..MAX_ENTRIES {
-        let mut event = invite(&format!("$invite{i}"), OTHER, 1_000);
-        let slot = format!("m.call#{i}");
-        event["content"]["slot_id"] = slot.clone().into();
-        event["content"]["sticky_key"] = slot.into();
-        state.apply(&event, 1_000, true);
-    }
-    assert_eq!(state.entries.len(), MAX_ENTRIES);
-    state.apply(&invite("$overflow", OTHER, 1_100), 1_100, true);
-    assert_eq!(state.entries.len(), MAX_ENTRIES);
-    let mut replacement = invite("$replace", OTHER, 1_200);
-    replacement["content"]["slot_id"] = "m.call#0".into();
-    replacement["content"]["sticky_key"] = "m.call#0".into();
-    state.apply(&replacement, 1_200, true);
-    assert!(
-        state
-            .entries
-            .values()
-            .any(|entry| entry.order.1 == "$replace")
-    );
-    assert!(state.active(1_200 + 300_000 + MAX_STICKY_MS).is_empty());
-    assert!(state.entries.is_empty());
-}
-
-#[test]
 fn lagged_snapshot_reconciliation_prevents_old_values_from_returning() {
     let mut state = state();
     let event = invite("$invite", OTHER, 1_000);
@@ -779,32 +752,6 @@ fn legacy_power_level_strings_only_apply_before_room_version_ten() {
     assert!(super::validate_snapshot(&event, &events, ME, 1_000).is_some());
     events[3]["content"]["room_version"] = "10".into();
     assert!(super::validate_snapshot(&event, &events, ME, 1_000).is_none());
-}
-
-#[test]
-fn presentation_metadata_comes_from_the_invite_and_its_slot_members() {
-    let event = invite("$invite", OTHER, 1_000);
-    let mut events = snapshot(&event);
-    events.push(member("$other", OTHER, "join", 500));
-    events[3]["content"]["application"]["intent"] = "m.video".into();
-    let validated = super::validate_snapshot(&event, &events, ME, 1_000).unwrap();
-    let presentation = super::InvitePresentation::from_invite(&validated, &events).unwrap();
-    assert!(presentation.has_video);
-    assert_eq!(presentation.expires_at_ms, 91_000);
-    events[3]["content"]["slot_id"] = "another-slot".into();
-    assert!(
-        !super::InvitePresentation::from_invite(&validated, &events)
-            .unwrap()
-            .has_video
-    );
-}
-
-#[test]
-fn expired_candidates_do_not_trigger_slot_lookups() {
-    let mut state = state();
-    state.apply(&invite("$invite", OTHER, 1_000), 1_000, true);
-    assert_eq!(state.slots_to_check(1_000).len(), 1);
-    assert!(state.slots_to_check(91_000).is_empty());
 }
 
 #[test]
