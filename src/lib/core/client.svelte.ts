@@ -23,13 +23,13 @@ import {
 } from '#src/generated/protocol';
 
 import { createMedia } from './media.svelte.js';
+import { ProfileStore } from './profile-store.js';
 import { invalidatePacks, isPackAccountDataEvent } from '#lib/emoji/load-packs.js';
 import { createTransport } from '#src/transport/create';
 import type { Transport } from '../../transport';
 import { CoreError, isCoreError } from '../../transport';
 import QuickLRU from 'quick-lru';
 import { on } from 'svelte/events';
-import { createSubscriber } from 'svelte/reactivity';
 import { deviceDisplayName, oauthClientName } from '#lib/deployment/policy.js';
 import {
   activateAccountConfiguration,
@@ -66,28 +66,12 @@ type WellKnownResponse = { 'm.homeserver'?: { base_url?: unknown } };
 export type { OutgoingMentions } from './api/messages.svelte.js';
 export type { CreateRoomOptions } from './api/rooms.js';
 
-const profileCacheFreshMs = 30 * 60 * 1000;
-const profileFailureRetryMs = 60 * 1000;
 const relationsCacheFreshMs = 60 * 1000;
 const SLOW_START_MS = 15_000;
 const LOCAL_NETWORK_SETTLED_MS = 30_000;
 const LOCAL_NETWORK_CONFIRM_MS = 5000;
 const LOCAL_NETWORK_REPEATS = 3;
-const MAX_PROFILE_CACHE_ENTRIES = 2000;
 const MAX_RELATIONS_CACHE_ENTRIES = 128;
-const MAX_PROFILE_LOOKUPS = 24;
-const PROFILE_RATE_LIMIT_PAUSE_MS = 1000;
-const PROFILE_CHANGE_NOTIFY_MS = 500;
-const PROFILE_RETRY_AFTER_CAP_MS = 30_000;
-const PROFILE_LOOKUP_DELAY_MS = 300;
-const PROFILE_RETRY_DELAYS_MS = [3000, 10_000, 30_000];
-const SHOWN_PROFILE_MAX_AGE_MS = 2 * 60_000;
-
-interface ProfileWatcher {
-  subscribe: () => void;
-  update: () => void;
-  reload: () => void;
-}
 
 async function discoverBaseUrl(origin: URL): Promise<string | null> {
   try {
@@ -245,40 +229,11 @@ export class CoreClient {
   private taskEvents = 0;
   private readonly accountChannel =
     typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('sable-active-account');
-  /* Nothing renders from these, and a reactive map would make every mounted
-     profile card re-run its effect on any other user's cache write. */
   /* eslint-disable svelte/prefer-svelte-reactivity */
-  private readonly profileCache = new QuickLRU<
-    string,
-    { accountId: string | null; profile: ProfileView; fetchedAt: number }
-  >({ maxSize: MAX_PROFILE_CACHE_ENTRIES });
-  private readonly profileRequests = new Map<
-    string,
-    {
-      accountId: string | null;
-      request: Promise<ProfileView>;
-      waiters: number;
-      cancel: () => void;
-    }
-  >();
-  private readonly profileFailures = new QuickLRU<
-    string,
-    { accountId: string | null; error: unknown }
-  >({ maxSize: MAX_PROFILE_CACHE_ENTRIES, maxAge: profileFailureRetryMs });
-  private readonly profileWatchers = new Map<string, ProfileWatcher>();
-  private readonly profileChangeListeners = new Set<(userId: string) => void>();
-  private readonly changedProfiles = new Set<string>();
-  private profileChangeTimer: ReturnType<typeof setTimeout> | null = null;
   private localNetworkClearTimer: ReturnType<typeof setTimeout> | null = null;
   private offlineSpell = 0;
   private reachableOfflineSpells: number[] = [];
   private pageProbe: { spell: number; reachable: Promise<boolean> } | null = null;
-  private profileLookups = 0;
-  private readonly profileLookupQueue: {
-    resolve: () => void;
-    reject: (reason: unknown) => void;
-  }[] = [];
-  private profileResumeAt = 0;
   private readonly relationsCache = new QuickLRU<
     string,
     { accountId: string | null; relations: UserRelations }
@@ -292,6 +247,11 @@ export class CoreClient {
   readonly media = createMedia(() => this.ensureTransport());
 
   readonly rpc = createRpc((method, params) => this.ensureTransport().call(method, params));
+
+  private readonly profiles = new ProfileStore(
+    () => this.session?.account_id ?? null,
+    (userId) => this.rpc.account.userProfile({ user_id: userId })
+  );
 
   /** One client per transport, for flows that must finish on the transport they started on. */
   readonly #pinned = new WeakMap<Transport, Rpc>();
@@ -618,257 +578,37 @@ export class CoreClient {
   }
 
   cachedUserProfile(userId: string, allowStale = false): ProfileView | null {
-    const cached = this.profileCache.get(userId);
-    return cached?.accountId === (this.session?.account_id ?? null) &&
-      (allowStale || cached.fetchedAt + profileCacheFreshMs > Date.now())
-      ? cached.profile
-      : null;
+    return this.profiles.cached(userId, allowStale);
   }
 
   /** Reactive read for rendering: the cached profile, refreshed and retried while an effect reads it. */
   profile(userId: string | null | undefined): ProfileView | null {
-    if (!userId) return null;
-    let watcher = this.profileWatchers.get(userId);
-    if (!watcher) {
-      const created: ProfileWatcher = {
-        subscribe: () => {},
-        update: () => {},
-        reload: () => {},
-      };
-      created.subscribe = createSubscriber((update) => {
-        created.update = update;
-        const stop = this.watchProfile(userId, created);
-        return () => {
-          stop();
-          if (this.profileWatchers.get(userId) === created) this.profileWatchers.delete(userId);
-        };
-      });
-      this.profileWatchers.set(userId, created);
-      watcher = created;
-    }
-    watcher.subscribe();
-    return this.cachedUserProfile(userId, true);
+    return this.profiles.watched(userId);
   }
 
   /** The profile of something the user just opened: refetched when older than two minutes. */
   shownProfile(userId: string, urgent = false): Promise<ProfileView> {
-    return this.userProfile(userId, urgent, { maxAgeMs: SHOWN_PROFILE_MAX_AGE_MS });
+    return this.profiles.shown(userId, urgent);
   }
 
-  private watchProfile(userId: string, watcher: ProfileWatcher): () => void {
-    let attempt = 0;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let lookup: AbortController | null = null;
-    const stop = () => {
-      if (timer !== null) clearTimeout(timer);
-      timer = null;
-      lookup?.abort();
-      lookup = null;
-    };
-    const fetchProfile = () => {
-      timer = null;
-      const controller = (lookup = new AbortController());
-      this.userProfile(userId, false, { signal: controller.signal }).then(
-        () => {
-          attempt = 0;
-        },
-        (error: unknown) => {
-          if (controller.signal.aborted) return;
-          console.debug('[sable profile] profile unavailable', userId, error);
-          if (attempt >= PROFILE_RETRY_DELAYS_MS.length || isCoreError(error, 'not_found')) return;
-          timer = setTimeout(() => {
-            this.forgetProfileFailure(userId);
-            fetchProfile();
-          }, PROFILE_RETRY_DELAYS_MS[attempt++]);
-        }
-      );
-    };
-    watcher.reload = () => {
-      stop();
-      attempt = 0;
-      timer = setTimeout(fetchProfile, PROFILE_LOOKUP_DELAY_MS);
-    };
-    if (this.cachedUserProfile(userId) === null) watcher.reload();
-    return () => {
-      stop();
-      watcher.reload = () => {};
-    };
-  }
-
-  async userProfile(
+  userProfile(
     userId: string,
     urgent = false,
-    { signal, maxAgeMs = profileCacheFreshMs }: { signal?: AbortSignal; maxAgeMs?: number } = {}
+    options?: { signal?: AbortSignal; maxAgeMs?: number }
   ): Promise<ProfileView> {
-    const accountId = this.session?.account_id ?? null;
-    const cached = this.profileCache.get(userId);
-    if (cached?.accountId === accountId && cached.fetchedAt + maxAgeMs > Date.now()) {
-      return cached.profile;
-    }
-
-    const pending = this.profileRequests.get(userId);
-    if (pending?.accountId === accountId && !urgent) return this.awaitProfile(pending, signal);
-
-    const failure = this.profileFailures.get(userId);
-    if (failure?.accountId === accountId && !urgent) {
-      throw failure.error;
-    }
-
-    const queued: { cancel: (() => void) | null } = { cancel: null };
-    const request = this.lookUpProfile(userId, urgent, (cancelQueued) => {
-      queued.cancel = cancelQueued;
-    })
-      .then((profile) => {
-        if (this.profileRequests.get(userId)?.request === request) {
-          this.profileFailures.delete(userId);
-          this.profileCache.set(userId, {
-            accountId,
-            profile,
-            fetchedAt: Date.now(),
-          });
-          this.profileWatchers.get(userId)?.update();
-        }
-        return profile;
-      })
-      .catch((error: unknown) => {
-        const rateLimited = isCoreError(error, 'rate_limited');
-        const cancelled = error instanceof DOMException && error.name === 'AbortError';
-        if (!rateLimited && !cancelled && this.profileRequests.get(userId)?.request === request) {
-          this.profileFailures.set(
-            userId,
-            { accountId, error },
-            isCoreError(error, 'not_found') ? { maxAge: profileCacheFreshMs } : undefined
-          );
-        }
-        throw error;
-      });
-    const entry = {
-      accountId,
-      request,
-      waiters: 0,
-      cancel: () => {
-        queued.cancel?.();
-      },
-    };
-    this.profileRequests.set(userId, entry);
-    const clearRequest = () => {
-      if (this.profileRequests.get(userId)?.request === request) {
-        this.profileRequests.delete(userId);
-      }
-    };
-    void request.then(clearRequest, clearRequest);
-    return this.awaitProfile(entry, signal);
-  }
-
-  private awaitProfile(
-    entry: { request: Promise<ProfileView>; waiters: number; cancel: () => void },
-    signal?: AbortSignal
-  ): Promise<ProfileView> {
-    entry.waiters += 1;
-    if (!signal) return entry.request;
-    return new Promise<ProfileView>((resolve, reject) => {
-      const onAbort = () => {
-        entry.waiters -= 1;
-        if (entry.waiters === 0) entry.cancel();
-        reject(new DOMException('The profile lookup was cancelled', 'AbortError'));
-      };
-      if (signal.aborted) {
-        onAbort();
-        return;
-      }
-      signal.addEventListener('abort', onAbort, { once: true });
-      const settled = () => {
-        signal.removeEventListener('abort', onAbort);
-      };
-      entry.request.then(resolve, reject).finally(settled);
-    });
+    return this.profiles.load(userId, urgent, options);
   }
 
   onProfileChanged(listener: (userId: string) => void): () => void {
-    this.profileChangeListeners.add(listener);
-    return () => this.profileChangeListeners.delete(listener);
+    return this.profiles.onChanged(listener);
   }
 
   refreshUserProfile(userId: string): Promise<ProfileView> {
-    this.invalidateProfile(userId);
-    return this.userProfile(userId, true);
+    return this.profiles.refresh(userId);
   }
 
   forgetProfileFailure(userId: string): void {
-    this.profileFailures.delete(userId);
-  }
-
-  private invalidateProfile(userId: string): void {
-    const cached = this.profileCache.get(userId);
-    if (cached) cached.fetchedAt = 0;
-    this.profileFailures.delete(userId);
-    this.profileRequests.delete(userId);
-    this.changedProfiles.add(userId);
-    this.profileChangeTimer ??= setTimeout(() => {
-      this.profileChangeTimer = null;
-      const changed = [...this.changedProfiles];
-      this.changedProfiles.clear();
-      for (const id of changed) {
-        this.profileWatchers.get(id)?.reload();
-        for (const listener of this.profileChangeListeners) listener(id);
-      }
-    }, PROFILE_CHANGE_NOTIFY_MS);
-  }
-
-  private async lookUpProfile(
-    userId: string,
-    urgent: boolean,
-    onQueued: (cancel: () => void) => void
-  ): Promise<ProfileView> {
-    if (urgent) return this.requestProfile(userId, true);
-    if (this.profileLookups < MAX_PROFILE_LOOKUPS) this.profileLookups += 1;
-    else {
-      await new Promise<void>((resolve, reject) => {
-        const waiting = { resolve, reject };
-        this.profileLookupQueue.push(waiting);
-        onQueued(() => {
-          const index = this.profileLookupQueue.indexOf(waiting);
-          if (index === -1) return;
-          this.profileLookupQueue.splice(index, 1);
-          reject(new DOMException('The profile lookup was cancelled', 'AbortError'));
-        });
-      });
-    }
-    try {
-      return await this.requestProfile(userId, false);
-    } finally {
-      const next = this.profileLookupQueue.pop();
-      if (next) next.resolve();
-      else this.profileLookups -= 1;
-    }
-  }
-
-  private async requestProfile(userId: string, urgent: boolean): Promise<ProfileView> {
-    for (let retried = false; ; retried = true) {
-      if (!urgent || retried) {
-        for (
-          let wait = this.profileResumeAt - Date.now();
-          wait > 0;
-          wait = this.profileResumeAt - Date.now()
-        ) {
-          await sleep(wait);
-        }
-      }
-      try {
-        return await this.rpc.account.userProfile({ user_id: userId });
-      } catch (error) {
-        if (!(error instanceof CoreError) || error.detail.code !== 'rate_limited') throw error;
-        this.profileResumeAt = Math.max(
-          this.profileResumeAt,
-          Date.now() +
-            Math.min(
-              error.detail.retry_after_ms ?? PROFILE_RATE_LIMIT_PAUSE_MS,
-              PROFILE_RETRY_AFTER_CAP_MS
-            )
-        );
-        if (retried) throw error;
-      }
-    }
+    this.profiles.forgetFailure(userId);
   }
 
   /**
@@ -1070,7 +810,7 @@ export class CoreClient {
   async setProfileField(field: string, value: unknown): Promise<void> {
     await this.rpc.account.setProfileField({ field, value });
     const userId = this.session?.user_id;
-    if (userId) this.invalidateProfile(userId);
+    if (userId) this.profiles.invalidate(userId);
   }
 
   async uploadRoomAvatar(
@@ -1133,12 +873,7 @@ export class CoreClient {
   private resetCachedState(): void {
     clearRoomTimelines(this);
     this.memberPreviews.clear();
-    this.profileCache.clear();
-    this.profileRequests.clear();
-    this.profileFailures.clear();
-    this.changedProfiles.clear();
-    if (this.profileChangeTimer !== null) clearTimeout(this.profileChangeTimer);
-    this.profileChangeTimer = null;
+    this.profiles.clear();
     this.relationsCache.clear();
     this.sync = null;
     this.tasks = [];
@@ -1186,10 +921,7 @@ export class CoreClient {
     this.session = session;
     if (changed) {
       activateAccountConfiguration(session);
-      for (const watcher of this.profileWatchers.values()) {
-        if (session) watcher.reload();
-        watcher.update();
-      }
+      this.profiles.accountChanged();
     }
     if (session) this.reauthenticationAccountId = null;
     if (changed && session) {
@@ -1395,14 +1127,7 @@ export class CoreClient {
     const reconnected = status.state === 'live' && this.sync?.state !== 'live';
     this.sync = status;
     if (reconnected) {
-      const retry = [...this.profileFailures.entries()]
-        .filter(([, failure]) => !isCoreError(failure.error, 'not_found'))
-        .map(([userId]) => userId);
-      const own = this.session?.user_id;
-      if (own && this.cachedUserProfile(own, true) === null && !this.profileRequests.has(own)) {
-        retry.push(own);
-      }
-      for (const userId of retry) this.invalidateProfile(userId);
+      this.profiles.retryFailed(this.session?.user_id);
     }
     if (status.state !== 'offline') {
       this.offlineSpell += 1;
@@ -1521,10 +1246,10 @@ export class CoreClient {
         this.oauthMetadata = event.metadata;
         return;
       case 'profile_changed':
-        this.invalidateProfile(event.user_id);
+        this.profiles.invalidate(event.user_id);
         return;
       case 'nicknames_changed':
-        for (const userId of event.user_ids) this.invalidateProfile(userId);
+        for (const userId of event.user_ids) this.profiles.invalidate(userId);
         return;
       case 'search_coverage':
         this.searchCoverage = event.coverage;
