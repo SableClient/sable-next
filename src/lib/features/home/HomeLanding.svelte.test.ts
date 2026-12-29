@@ -5,15 +5,15 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { isTauri } from '@tauri-apps/api/core';
 
 import { parseRuntimeConfig } from '#lib/config/runtime-config.js';
-import { deployment } from '#lib/deployment/deployment.js';
+import { deployment } from '#lib/deployment/configuration.svelte.js';
 import HomeLanding from './HomeLanding.svelte';
 import SettingsChangesCard from './SettingsChangesCard.svelte';
 
 vi.mock('#lib/core/context.js');
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: vi.fn(() => false) }));
 vi.mock('@tauri-apps/plugin-os', () => ({ type: () => 'ios' }));
-vi.mock('#lib/deployment/deployment.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('#lib/deployment/deployment.js')>()),
+vi.mock('#lib/deployment/configuration.svelte.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#lib/deployment/configuration.svelte.js')>()),
   deployment: vi.fn(),
 }));
 

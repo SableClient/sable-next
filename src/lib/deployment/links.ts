@@ -1,7 +1,7 @@
 import type { RuntimeConfig } from '#lib/config/runtime-config.js';
 import { isIos } from '#lib/platform/os.js';
 
-import { deployment } from './deployment.js';
+import { deployment } from './configuration.svelte.js';
 
 const SABLE_SOURCE_URL = 'https://git.sable.moe/SableClient/sable-next';
 const SABLE_DONATE_URL = 'https://opencollective.com/sable';

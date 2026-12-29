@@ -4,7 +4,7 @@ import { deviceLabel } from '#lib/platform/diagnostics.js';
 import { isNightlyBuild } from '#lib/platform/build-channel.js';
 
 import { appName } from './brand.js';
-import { deployment } from './deployment.js';
+import { deployment } from './configuration.svelte.js';
 
 export function ssoRedirect(
   config: RuntimeConfig = deployment()
