@@ -66,7 +66,6 @@
         callPackage = lib.callPackageWith (pkgs
           // packages
           // {
-            src = self;
             inherit craneLib;
           });
 
@@ -123,8 +122,31 @@
           }
         );
 
-        pnpmCheck = name: script:
+        webCheckSrc = lib.fileset.toSource {
+          root = ./.;
+          fileset = lib.fileset.unions [
+            sable-unwrapped.fileset
+            ./.storybook
+            ./crates/sable-model/tests/fixtures
+            ./crates/sable-search/tests/fixtures
+            ./docs/settings.md
+            ./docs/theming.md
+            ./electron
+            ./i18next.config.ts
+            ./oxfmt.config.ts
+            ./playwright.config.ts
+            ./scripts/build/csp.d.mts
+            ./tests
+            ./vitest.config.ts
+          ];
+        };
+
+        pnpmCheck = name: {
+          script,
+          src ? self,
+        }:
           sable-unwrapped.overrideAttrs {
+            inherit src;
             pname = "sable-${name}";
             postPatch = "";
             buildPhase = ''
@@ -136,11 +158,17 @@
           };
       in
         lib.mapAttrs pnpmCheck {
-          lint = "lint";
-          fmt = "fmt:check";
-          test = "test --project node --project happy-dom";
-          typecheck = "check";
-          knip = "knip";
+          lint.script = "lint";
+          fmt.script = "fmt:check";
+          knip.script = "knip";
+          test = {
+            script = "test --project node --project happy-dom";
+            src = webCheckSrc;
+          };
+          typecheck = {
+            script = "check";
+            src = webCheckSrc;
+          };
         }
         // {
           inherit sable-clippy sable-nextest;

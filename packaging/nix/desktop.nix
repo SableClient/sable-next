@@ -1,7 +1,6 @@
 {
   lib,
   stdenv,
-  src,
   iplConfigHook,
   sable-electron-addons,
   sable-unwrapped,
@@ -31,7 +30,26 @@ in
   stdenv.mkDerivation (finalAttrs: {
     pname = "sable-desktop";
     inherit (sable-unwrapped) version mitmCache prePnpmInstall;
-    inherit src;
+
+    src = lib.fileset.toSource {
+      root = ../../.;
+      fileset = lib.fileset.unions [
+        ../../electron
+        ../../package.json
+        ../../packaging/flatpak
+        ../../patches
+        ../../pnpm-lock.yaml
+        ../../pnpm-workspace.yaml
+        ../../scripts/build/csp.mjs
+        ../../scripts/ci/sentry-cli.mjs
+        ../../scripts/ci/upload-sentry-sourcemaps.mjs
+        ../../src
+        ../../src-tauri/icons/AppIcon.icon
+        ../../src-tauri/icons/icon.ico
+        ../../src-tauri/icons/icon.png
+        ../../src-tauri/tauri.conf.json
+      ];
+    };
 
     __structuredAttrs = true;
     __darwinAllowLocalNetworking = true;

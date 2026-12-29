@@ -1,51 +1,71 @@
 {
   lib,
   stdenv,
-  src,
   iplConfigHook,
   sable-wasm,
   nodejs_26,
   pnpm_12,
-}:
-stdenv.mkDerivation (finalAttrs: {
-  pname = "sable-unwrapped";
-  inherit (lib.importJSON ../../package.json) version;
-  inherit (sable-wasm) mitmCache prePnpmInstall;
-  inherit src;
-
-  __structuredAttrs = true;
-  __darwinAllowLocalNetworking = true;
-  strictDeps = true;
-
-  nativeBuildInputs = [
-    pnpm_12
-    iplConfigHook
-    nodejs_26
+}: let
+  fileset = lib.fileset.unions [
+    ../../electron/package.json
+    ../../package.json
+    ../../patches
+    ../../pnpm-lock.yaml
+    ../../pnpm-workspace.yaml
+    ../../postcss.config.js
+    ../../scripts/build/csp.mjs
+    ../../scripts/build/emoji-data-plugin.mjs
+    ../../src
+    ../../src-tauri/tauri.conf.json
+    ../../static
+    ../../tsconfig.json
+    ../../vite.config.ts
   ];
+in
+  stdenv.mkDerivation (finalAttrs: {
+    pname = "sable-unwrapped";
+    inherit (lib.importJSON ../../package.json) version;
+    inherit (sable-wasm) mitmCache prePnpmInstall;
 
-  env = {
-    SABLE_FOSS = "1";
-    VITE_APP_VERSION = finalAttrs.version;
-  };
+    src = lib.fileset.toSource {
+      inherit fileset;
+      root = ../../.;
+    };
+    passthru = {inherit fileset;};
 
-  buildPhase = ''
-    runHook preBuild
-    cp -r --no-preserve=mode ${sable-wasm} src/generated/wasm
-    pnpm exec vite build
-    runHook postBuild
-  '';
+    __structuredAttrs = true;
+    __darwinAllowLocalNetworking = true;
+    strictDeps = true;
 
-  installPhase = ''
-    runHook preInstall
-    cp -r dist $out
-    runHook postInstall
-  '';
+    nativeBuildInputs = [
+      pnpm_12
+      iplConfigHook
+      nodejs_26
+    ];
 
-  meta = {
-    description = "Sable rewrite in Rust and Svelte. An almost stable Matrix client";
-    homepage = "https://git.sable.moe/SableClient/sable-next";
-    license = lib.licenses.agpl3Plus;
-    maintainers = with lib.maintainers; [quadradical];
-    platforms = lib.platforms.all;
-  };
-})
+    env = {
+      SABLE_FOSS = "1";
+      VITE_APP_VERSION = finalAttrs.version;
+    };
+
+    buildPhase = ''
+      runHook preBuild
+      cp -r --no-preserve=mode ${sable-wasm} src/generated/wasm
+      pnpm exec vite build
+      runHook postBuild
+    '';
+
+    installPhase = ''
+      runHook preInstall
+      cp -r dist $out
+      runHook postInstall
+    '';
+
+    meta = {
+      description = "Sable rewrite in Rust and Svelte. An almost stable Matrix client";
+      homepage = "https://git.sable.moe/SableClient/sable-next";
+      license = lib.licenses.agpl3Plus;
+      maintainers = with lib.maintainers; [quadradical];
+      platforms = lib.platforms.all;
+    };
+  })
