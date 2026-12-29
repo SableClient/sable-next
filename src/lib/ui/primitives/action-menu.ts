@@ -1,4 +1,4 @@
-import { createContext } from 'svelte';
+import { createContext, type Component } from 'svelte';
 
 export interface ActionMenuSurface {
   readonly sheet: boolean;
@@ -18,4 +18,13 @@ export function setActionMenuSurface(surface: ActionMenuSurface): void {
 
 export function useActionMenuSurface(): ActionMenuSurface {
   return hasSurface() ? getSurface() : anchored;
+}
+
+export interface ActionItem {
+  label: string;
+  icon: Component;
+  destructive?: boolean;
+  disabled?: boolean;
+  visible?: boolean;
+  run: () => void;
 }

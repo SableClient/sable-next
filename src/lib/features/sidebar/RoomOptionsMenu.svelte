@@ -1,31 +1,23 @@
 <script lang="ts">
-  import { copyText } from '#lib/platform/clipboard.js';
   import { goto } from '$app/navigation';
   import type { RoomListItemView, RoomTag } from '#src/generated/protocol';
   import ArrowLineUpIcon from 'phosphor-svelte/lib/ArrowLineUpIcon';
   import ArrowUpIcon from 'phosphor-svelte/lib/ArrowUpIcon';
   import ArrowDownIcon from 'phosphor-svelte/lib/ArrowDownIcon';
   import ChatCircleIcon from 'phosphor-svelte/lib/ChatCircleIcon';
-  import CircleDashedIcon from 'phosphor-svelte/lib/CircleDashedIcon';
-  import ChecksIcon from 'phosphor-svelte/lib/ChecksIcon';
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon';
   import EyeSlashIcon from 'phosphor-svelte/lib/EyeSlashIcon';
-  import FingerprintIcon from 'phosphor-svelte/lib/FingerprintIcon';
   import FlagIcon from 'phosphor-svelte/lib/FlagIcon';
-  import GearIcon from 'phosphor-svelte/lib/GearIcon';
   import ImageIcon from 'phosphor-svelte/lib/ImageIcon';
-  import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
-  import LinkIcon from 'phosphor-svelte/lib/LinkIcon';
   import ListBulletsIcon from 'phosphor-svelte/lib/ListBulletsIcon';
   import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon';
   import PushPinSlashIcon from 'phosphor-svelte/lib/PushPinSlashIcon';
   import SignInIcon from 'phosphor-svelte/lib/SignInIcon';
-  import SignOutIcon from 'phosphor-svelte/lib/SignOutIcon';
   import StarIcon from 'phosphor-svelte/lib/StarIcon';
-  import UserPlusIcon from 'phosphor-svelte/lib/UserPlusIcon';
   import UsersThreeIcon from 'phosphor-svelte/lib/UsersThreeIcon';
 
   import RoomInviteDialog from '#lib/features/room/RoomInviteDialog.svelte';
+  import { roomActions } from '#lib/features/room/room-actions.js';
   import RoomNotificationSubmenu from '#lib/features/room/RoomNotificationSubmenu.svelte';
   import { spaceTimelinePath } from '#lib/features/room/event-timeline.js';
 
@@ -33,14 +25,13 @@
   import { joinRoom } from '#lib/core/api/rooms.js';
   import { i18n } from '#lib/i18n.js';
   import IconButton from '#lib/ui/primitives/IconButton.svelte';
-  import { copyRoomLink } from '#lib/rooms/permalink.js';
   import { setUnreadDot, unreadDot, type UnreadDot } from '#lib/rooms/quiet-rooms.svelte.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
-  import { preferences } from '#lib/settings/preferences.svelte.js';
   import { toasts } from '#lib/ui/toasts.svelte.js';
   import type { CursorAnchor } from '#lib/ui/cursor-anchor.js';
   import ActionMenu from '#lib/ui/primitives/ActionMenu.svelte';
   import ActionMenuCheckItem from '#lib/ui/primitives/ActionMenuCheckItem.svelte';
+  import ActionMenuAction from '#lib/ui/primitives/ActionMenuAction.svelte';
   import ActionMenuItem from '#lib/ui/primitives/ActionMenuItem.svelte';
   import ActionMenuSub from '#lib/ui/primitives/ActionMenuSub.svelte';
   import ActionMenuSeparator from '#lib/ui/primitives/ActionMenuSeparator.svelte';
@@ -276,15 +267,33 @@
     markRoomUnread(room.room_id, core.rpc.timeline);
   }
 
-  async function copyId(): Promise<void> {
-    try {
-      await copyText(room.room_id);
-      toasts.info(i18n.t('common.copied'));
-    } catch (error) {
-      console.debug('[sable room] copy id failed', error);
-      toasts.error(i18n.t('errors.copyFailed'));
-    }
-  }
+  let actions = $derived(
+    roomActions(core, room, {
+      unread,
+      canInvite,
+      onMarkRead: markRead,
+      onMarkUnread: markUnread,
+      onInvite: () => {
+        inviteOpen = true;
+      },
+      onSettings: () => {
+        onSettings(room);
+      },
+      onLeave: () => {
+        onLeave(room);
+      },
+    })
+  );
+  let placementActions = $derived(
+    [
+      { label: 'room.menuMoveUp', icon: ArrowUpIcon, run: onMoveUp },
+      { label: 'room.menuMoveDown', icon: ArrowDownIcon, run: onMoveDown },
+      { label: 'nav.pinToSidebar', icon: PushPinIcon, run: onPin },
+      { label: 'nav.unpinFromSidebar', icon: PushPinSlashIcon, run: onUnpin },
+      { label: 'nav.folderRemoveSpace', icon: ArrowLineUpIcon, run: onRemoveFromFolder },
+      { label: 'nav.changeIcon', icon: ImageIcon, run: onChangeIcon },
+    ].flatMap(({ run, ...action }) => (run ? [{ ...action, run }] : []))
+  );
 </script>
 
 {#snippet optionsTrigger({ props }: { props: Record<string, unknown> })}
@@ -310,15 +319,9 @@
 >
   <IconContext values={{ 'aria-hidden': 'true' }}>
     {#if room.room_kind === 'space' || unread}
-      <ActionMenuItem disabled={!unread} onSelect={markRead}>
-        <ChecksIcon />
-        {i18n.t('common.markAsRead')}
-      </ActionMenuItem>
+      <ActionMenuAction action={actions.markRead} />
     {:else}
-      <ActionMenuItem onSelect={markUnread}>
-        <CircleDashedIcon />
-        {i18n.t('room.menuMarkUnread')}
-      </ActionMenuItem>
+      <ActionMenuAction action={actions.markUnread} />
     {/if}
     <ActionMenuSeparator />
     <ActionMenuItem
@@ -370,15 +373,7 @@
 
     <ActionMenuSeparator />
 
-    <ActionMenuItem
-      disabled={!canInvite}
-      onSelect={() => {
-        inviteOpen = true;
-      }}
-    >
-      <UserPlusIcon />
-      {i18n.t('room.menuInvite')}
-    </ActionMenuItem>
+    <ActionMenuAction action={actions.invite} />
     {#if room.room_kind === 'space' && onLobby}
       <ActionMenuItem
         onSelect={() => {
@@ -400,65 +395,14 @@
         {i18n.t('room.menuShowSpaceTimeline')}
       </ActionMenuItem>
     {/if}
-    <ActionMenuItem onSelect={() => void copyRoomLink(core, room, null, 'matrix')}>
-      <LinkIcon />
-      {i18n.t('timeline.copyMatrixLink')}
-    </ActionMenuItem>
-    <ActionMenuItem onSelect={() => void copyRoomLink(core, room, null, 'external')}>
-      <GlobeIcon />
-      {i18n.t('timeline.copyExternalLink')}
-    </ActionMenuItem>
-    {#if preferences.developerTools}
-      <ActionMenuItem onSelect={copyId}>
-        <FingerprintIcon />
-        {i18n.t('room.menuCopyId')}
-      </ActionMenuItem>
-    {/if}
-    <ActionMenuItem
-      onSelect={() => {
-        onSettings(room);
-      }}
-    >
-      <GearIcon />
-      {i18n.t('room.menuSettings')}
-    </ActionMenuItem>
+    <ActionMenuAction action={actions.copyMatrixLink} />
+    <ActionMenuAction action={actions.copyExternalLink} />
+    <ActionMenuAction action={actions.copyId} />
+    <ActionMenuAction action={actions.settings} />
 
-    {#if onMoveUp}
-      <ActionMenuItem onSelect={onMoveUp}>
-        <ArrowUpIcon />
-        {i18n.t('room.menuMoveUp')}
-      </ActionMenuItem>
-    {/if}
-    {#if onMoveDown}
-      <ActionMenuItem onSelect={onMoveDown}>
-        <ArrowDownIcon />
-        {i18n.t('room.menuMoveDown')}
-      </ActionMenuItem>
-    {/if}
-    {#if onPin}
-      <ActionMenuItem onSelect={onPin}>
-        <PushPinIcon />
-        {i18n.t('nav.pinToSidebar')}
-      </ActionMenuItem>
-    {/if}
-    {#if onUnpin}
-      <ActionMenuItem onSelect={onUnpin}>
-        <PushPinSlashIcon />
-        {i18n.t('nav.unpinFromSidebar')}
-      </ActionMenuItem>
-    {/if}
-    {#if onRemoveFromFolder}
-      <ActionMenuItem onSelect={onRemoveFromFolder}>
-        <ArrowLineUpIcon />
-        {i18n.t('nav.folderRemoveSpace')}
-      </ActionMenuItem>
-    {/if}
-    {#if onChangeIcon}
-      <ActionMenuItem onSelect={onChangeIcon}>
-        <ImageIcon />
-        {i18n.t('nav.changeIcon')}
-      </ActionMenuItem>
-    {/if}
+    {#each placementActions as action (action.label)}
+      <ActionMenuAction {action} />
+    {/each}
 
     <RoomNotificationSubmenu roomId={room.room_id} active={opened} />
 
@@ -503,15 +447,7 @@
       </ActionMenuItem>
     {/if}
 
-    <ActionMenuItem
-      destructive
-      onSelect={() => {
-        onLeave(room);
-      }}
-    >
-      <SignOutIcon />
-      {room.room_kind === 'space' ? i18n.t('room.menuLeaveSpace') : i18n.t('room.menuLeave')}
-    </ActionMenuItem>
+    <ActionMenuAction action={actions.leave} />
   </IconContext>
 </ActionMenu>
 

@@ -1,17 +1,14 @@
 <script lang="ts">
   import ArrowsDownUpIcon from 'phosphor-svelte/lib/ArrowsDownUpIcon';
-  import ChecksIcon from 'phosphor-svelte/lib/ChecksIcon';
-  import GearIcon from 'phosphor-svelte/lib/GearIcon';
-  import SignOutIcon from 'phosphor-svelte/lib/SignOutIcon';
-  import UserPlusIcon from 'phosphor-svelte/lib/UserPlusIcon';
   import { onMount } from 'svelte';
   import type { RoomListItemView } from '#src/generated/protocol';
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n } from '#lib/i18n.js';
+  import { roomActions } from '#lib/features/room/room-actions.js';
   import { groupsFavourites, setGroupsFavourites } from '#lib/rooms/favourite-grouping.svelte.js';
   import type { SortKey } from '#lib/rooms/space-sorts.svelte.js';
   import ActionMenuCheckItem from '#lib/ui/primitives/ActionMenuCheckItem.svelte';
-  import ActionMenuItem from '#lib/ui/primitives/ActionMenuItem.svelte';
+  import ActionMenuAction from '#lib/ui/primitives/ActionMenuAction.svelte';
   import ActionMenuSeparator from '#lib/ui/primitives/ActionMenuSeparator.svelte';
   import ActionMenuSub from '#lib/ui/primitives/ActionMenuSub.svelte';
 
@@ -55,12 +52,26 @@
       }
     );
   });
+
+  let actions = $derived(
+    roomActions(core, activeSpace, {
+      unread: !markReadDisabled,
+      canInvite,
+      onMarkRead,
+      onInvite: () => {
+        if (activeSpace) onInvite(activeSpace);
+      },
+      onSettings: () => {
+        if (activeSpace) onSettings(activeSpace);
+      },
+      onLeave: () => {
+        if (activeSpace) onLeave(activeSpace);
+      },
+    })
+  );
 </script>
 
-<ActionMenuItem disabled={markReadDisabled} onSelect={onMarkRead}>
-  <ChecksIcon />
-  {i18n.t('common.markAsRead')}
-</ActionMenuItem>
+<ActionMenuAction action={actions.markRead} />
 <ActionMenuCheckItem
   kind="checkbox"
   closeOnSelect={false}
@@ -81,30 +92,7 @@
 {/if}
 {#if activeSpace}
   <ActionMenuSeparator />
-  <ActionMenuItem
-    disabled={!canInvite}
-    onSelect={() => {
-      onInvite(activeSpace);
-    }}
-  >
-    <UserPlusIcon />
-    {i18n.t('room.menuInvite')}
-  </ActionMenuItem>
-  <ActionMenuItem
-    onSelect={() => {
-      onSettings(activeSpace);
-    }}
-  >
-    <GearIcon />
-    {i18n.t('room.menuSettings')}
-  </ActionMenuItem>
-  <ActionMenuItem
-    destructive
-    onSelect={() => {
-      onLeave(activeSpace);
-    }}
-  >
-    <SignOutIcon />
-    {i18n.t('room.menuLeaveSpace')}
-  </ActionMenuItem>
+  <ActionMenuAction action={actions.invite} />
+  <ActionMenuAction action={actions.settings} />
+  <ActionMenuAction action={actions.leave} />
 {/if}
