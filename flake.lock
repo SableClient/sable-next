@@ -74,6 +74,7 @@
       "original": {
         "owner": "oxalica",
         "repo": "rust-overlay",
+        "rev": "1d4d0e1bdcafcbabe88c47b106d403765008b47e",
         "type": "github"
       }
     },

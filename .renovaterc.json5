@@ -27,8 +27,22 @@
       groupName: 'npm',
     },
     {
-      matchManagers: ['cargo', 'rust-toolchain'],
+      matchManagers: ['cargo'],
       groupName: 'cargo',
+    },
+    {
+      description: 'Rust and rust-overlay move together',
+      matchManagers: ['rust-toolchain'],
+      groupName: 'rust',
+      minimumGroupSize: 2,
+    },
+    {
+      description: 'Git revisions have no release date to check',
+      matchManagers: ['nix'],
+      matchDepNames: ['rust-overlay'],
+      groupName: 'rust',
+      minimumGroupSize: 2,
+      minimumReleaseAge: null,
     },
     {
       description: 'Tauri and its plugins move together',
