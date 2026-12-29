@@ -2,9 +2,9 @@
   lib,
   stdenv,
   src,
-  rustPlatform,
   iplConfigHook,
   sable-unwrapped,
+  sable-electron-addons,
   actool,
   autoPatchelfHook,
   aws-lc,
@@ -15,7 +15,6 @@
   nodejs_26,
   openssl,
   pipewire,
-  pkg-config,
   pnpm_12,
   sqlcipher,
 }: let
@@ -38,11 +37,6 @@ in
     __darwinAllowLocalNetworking = true;
     strictDeps = true;
 
-    cargoDeps = rustPlatform.fetchCargoVendor {
-      inherit (finalAttrs) src;
-      hash = "sha256-Kf6zlZxaDHaon6ATtNjy+mGN/MTWUFGLbx92yqOuMnw=";
-    };
-
     postPatch = lib.optionalString stdenv.hostPlatform.isDarwin ''
       # --deep does not exist in nixpkgs' codesign
       substituteInPlace electron/after-pack.mjs --replace-fail "'--deep', " ""
@@ -53,11 +47,6 @@ in
         pnpm_12
         iplConfigHook
         nodejs_26
-        pkg-config
-        rustPlatform.bindgenHook
-        rustPlatform.rust.rustc
-        rustPlatform.rust.cargo
-        rustPlatform.cargoSetupHook
         makeWrapper
       ]
       ++ lib.optionals stdenv.hostPlatform.isDarwin [actool darwin.sigtool]
@@ -78,6 +67,7 @@ in
     env = {
       ELECTRON_SKIP_BINARY_DOWNLOAD = "1";
       SABLE_BUILD_FLAVOR = "stable";
+      SABLE_ADDONS_PREBUILT = "${sable-electron-addons}/lib";
       VERSION = finalAttrs.version;
     };
 

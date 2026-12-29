@@ -70,7 +70,9 @@
     cargoExtraArgs = "--locked --workspace --exclude app --all-features";
 
     CARGO_PROFILE = "dev";
+    LIBSQLITE3_SYS_USE_PKG_CONFIG = "1";
     NIX_OUTPATH_USED_AS_RANDOM_SEED = "uwusabluwu";
+    OPENSSL_NO_VENDOR = "1";
   };
 
   cargoArtifacts = craneLib.buildDepsOnly commonArgs;
@@ -107,7 +109,9 @@
     cargoExtraArgs = "--locked -p sable-node -p sable-audiofox";
 
     CARGO_PROFILE = "release";
+    LIBSQLITE3_SYS_USE_PKG_CONFIG = "1";
     NIX_OUTPATH_USED_AS_RANDOM_SEED = "uwusabluwu";
+    OPENSSL_NO_VENDOR = "1";
 
     buildInputs =
       [

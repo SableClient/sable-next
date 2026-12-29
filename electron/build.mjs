@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -14,20 +14,23 @@ const release = process.argv.includes('--release');
 const out = join(here, 'dist');
 const addons = process.platform === 'freebsd' ? ['sable_node'] : ['sable_node', 'sable_audiofox'];
 
-execFileSync(
-  'cargo',
-  [
-    'build',
-    ...addons.flatMap((name) => ['-p', name.replace('_', '-')]),
-    ...(release ? ['--release'] : []),
-  ],
-  {
-    cwd: root,
-    stdio: 'inherit',
-  }
-);
+if (!process.env.SABLE_ADDONS_PREBUILT) {
+  execFileSync(
+    'cargo',
+    [
+      'build',
+      ...addons.flatMap((name) => ['-p', name.replace('_', '-')]),
+      ...(release ? ['--release'] : []),
+    ],
+    {
+      cwd: root,
+      stdio: 'inherit',
+    }
+  );
+}
 
 const target = process.env.CARGO_TARGET_DIR ?? join(root, 'target');
+const built = process.env.SABLE_ADDONS_PREBUILT || join(target, release ? 'release' : 'debug');
 mkdirSync(out, { recursive: true });
 for (const name of addons) {
   const library = {
@@ -36,8 +39,10 @@ for (const name of addons) {
     linux: `lib${name}.so`,
     win32: `${name}.dll`,
   }[process.platform];
-  const built = join(target, release ? 'release' : 'debug');
-  copyFileSync(join(built, library), join(out, `${name}.node`));
+  const addon = join(out, `${name}.node`);
+  copyFileSync(join(built, library), addon);
+  // Prebuilt files from the Nix store are read-only.
+  chmodSync(addon, 0o755);
   const pdb = join(built, `${name}.pdb`);
   if (process.platform === 'win32' && existsSync(pdb)) copyFileSync(pdb, join(out, `${name}.pdb`));
 }
