@@ -31,7 +31,6 @@ fn from_codes(codes: &[i32]) -> Option<String> {
         .collect()
 }
 
-/// A key sorting strictly between the two, or `None` once it would outgrow the length limit.
 #[must_use]
 pub fn order_between(before: Option<&str>, after: Option<&str>) -> Option<String> {
     let low: Vec<i32> = before.unwrap_or_default().chars().map(code).collect();
@@ -44,7 +43,8 @@ pub fn order_between(before: Option<&str>, after: Option<&str>) -> Option<String
 
         if upper - lower > 1 {
             result.push(i32::midpoint(lower, upper));
-            return from_codes(&result);
+            return from_codes(&result)
+                .filter(|key| after.is_none_or(|after| key.as_str() < after));
         }
 
         result.push(lower.max(FIRST));
@@ -275,6 +275,12 @@ mod tests {
     }
 
     #[test]
+    fn no_key_is_given_when_nothing_sorts_below_the_next_one() {
+        assert_eq!(order_between(None, Some(" ")), None);
+        assert_eq!(order_between(Some("a"), Some("a ")), None);
+    }
+
+    #[test]
     fn repeatedly_moving_to_the_front_stays_inside_the_key_length_limit() {
         let mut children = vec![
             child("!a", Some("a")),
@@ -285,6 +291,7 @@ mod tests {
         for _ in 0..60 {
             let last = children.last().expect("a child").room_id.clone();
             children = apply(&children, &last, 0);
+            assert!(ascending(&orders(&children)));
             assert!(
                 children
                     .iter()
@@ -292,8 +299,6 @@ mod tests {
                     .all(|order| order.len() <= MAX_LENGTH)
             );
         }
-
-        assert!(ascending(&orders(&children)));
     }
 
     fn edge(order: Option<&str>, origin_server_ts: u64) -> SpaceChildEdge {
