@@ -209,7 +209,10 @@ pub(crate) struct ServerAclContent {
 pub(crate) fn server_acl_content(stored: Option<Value>, edit: &AclEdit) -> ServerAclContent {
     let mut content: ServerAclContent = stored
         .and_then(|stored| serde_json::from_value(stored).ok())
-        .unwrap_or_default();
+        .unwrap_or_else(|| ServerAclContent {
+            allow: vec!["*".to_owned()],
+            ..ServerAclContent::default()
+        });
     content.allow = edited_list(&content.allow, &edit.allow, &edit.remove_allow);
     content.deny = edited_list(&content.deny, &edit.deny, &edit.remove_deny);
     content
@@ -878,6 +881,21 @@ mod tests {
 
     fn owned(entries: &[&str]) -> Vec<String> {
         entries.iter().map(|entry| (*entry).to_owned()).collect()
+    }
+
+    #[test]
+    fn blocking_a_server_in_a_room_without_an_acl_keeps_the_others_allowed() {
+        let edit = AclEdit {
+            allow: Vec::new(),
+            deny: owned(&["bad.example"]),
+            remove_allow: Vec::new(),
+            remove_deny: Vec::new(),
+        };
+
+        assert_eq!(
+            to_json(server_acl_content(None, &edit)),
+            json!({ "allow": ["*"], "deny": ["bad.example"] })
+        );
     }
 
     #[test]
