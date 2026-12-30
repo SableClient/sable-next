@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use matrix_sdk::ruma::OwnedRoomId;
 use matrix_sdk::ruma::events::AnySyncStateEvent;
 use matrix_sdk::ruma::serde::Raw;
+use matrix_sdk::ruma::{OwnedRoomId, UserId};
 use sable_model::color::is_hex_color;
 pub(crate) use sable_model::power_levels::{TAGS_EVENT, level_at, with_level};
 use serde::{Deserialize, Serialize};
@@ -163,6 +163,22 @@ pub(crate) fn power_levels_content(
     content.users = levels.users.clone();
     content.notifications.room = levels.notifications_room;
     content
+}
+
+fn with_member_level(stored: Value, user_id: &UserId, level: i64) -> Value {
+    let mut content = object(Some(stored));
+    let default = content
+        .get("users_default")
+        .and_then(Value::as_i64)
+        .unwrap_or_default();
+    let mut users = object(content.remove("users"));
+    if level == default {
+        users.remove(user_id.as_str());
+    } else {
+        users.insert(user_id.to_string(), level.into());
+    }
+    content.insert("users".to_owned(), Value::Object(users));
+    Value::Object(content)
 }
 
 fn tag_level(key: &str) -> Option<i64> {
@@ -359,6 +375,29 @@ impl SignedIn {
             POWER_LEVELS_EVENT,
             "",
             &power_levels_content(stored, levels),
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub(crate) async fn set_member_power_level(
+        &self,
+        room_id: &OwnedRoomId,
+        user_id: &UserId,
+        level: i32,
+    ) -> Result<(), RpcError> {
+        let Some(stored) = self.state_content(room_id, POWER_LEVELS_EVENT).await? else {
+            self.room(room_id)?
+                .update_power_levels(vec![(user_id, level.into())])
+                .await
+                .or_failed(self.core(), "set_user_power_level")?;
+            return Ok(());
+        };
+        self.send_state(
+            room_id.clone(),
+            POWER_LEVELS_EVENT,
+            "",
+            &with_member_level(stored, user_id, level.into()),
         )
         .await?;
         Ok(())

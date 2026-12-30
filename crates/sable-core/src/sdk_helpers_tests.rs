@@ -833,6 +833,74 @@ async fn a_bridge_that_syncs_after_the_room_is_listed_reaches_its_row() {
 }
 
 #[tokio::test]
+async fn quick_member_level_changes_keep_each_other_and_unknown_fields() {
+    use matrix_sdk::ruma::{RoomVersionId, user_id};
+    use matrix_sdk_test::event_factory::EventFactory;
+
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room_id = room_id!("!levels:example.org");
+    server
+        .sync_room(
+            &client,
+            JoinedRoomBuilder::new(room_id).add_state_event(
+                EventFactory::new().room(room_id).create(user_id!("@admin:example.org"), RoomVersionId::V10),
+            ).add_state_event(
+                Raw::new(&json!({
+                    "type": "m.room.power_levels", "state_key": "", "sender": "@admin:example.org",
+                    "event_id": "$levels", "origin_server_ts": 1,
+                    "content": {
+                        "users": {"@admin:example.org": 100, "@demoted:example.org": 50},
+                        "users_default": 5,
+                        "com.example.extra": {"kept": true}
+                    }
+                }))
+                .unwrap()
+                .cast_unchecked(),
+            ),
+        )
+        .await;
+    Mock::given(method("PUT"))
+        .and(path_regex("/state/m.room.power_levels/?$"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"event_id": "$sent"})))
+        .mount(server.server())
+        .await;
+    let (core, _events) = core_with_events(&server, client).await;
+
+    let set = |user_id: &str, power_level| crate::api::members::SetUserPowerLevelParams {
+        room_id: room_id.to_owned(),
+        user_id: user_id.try_into().unwrap(),
+        power_level,
+    };
+    core.run(set("@first:example.org", 50)).await.unwrap();
+    core.run(set("@second:example.org", 25)).await.unwrap();
+    core.run(set("@demoted:example.org", 5)).await.unwrap();
+
+    let written: serde_json::Value = server
+        .server()
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .rfind(|request| request.method == "PUT")
+        .unwrap()
+        .body_json()
+        .unwrap();
+    assert_eq!(
+        written,
+        json!({
+            "users": {
+                "@admin:example.org": 100,
+                "@first:example.org": 50,
+                "@second:example.org": 25
+            },
+            "users_default": 5,
+            "com.example.extra": {"kept": true}
+        })
+    );
+}
+
+#[tokio::test]
 async fn room_members_use_cached_or_fetched_power_levels() {
     use matrix_sdk::ruma::user_id;
     use matrix_sdk_test::event_factory::EventFactory;

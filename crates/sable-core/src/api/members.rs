@@ -383,10 +383,9 @@ impl SessionHandler for SetUserPowerLevelParams {
     type Ok = ();
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.room(&self.room_id)?
-            .update_power_levels(vec![(&self.user_id, self.power_level.into())])
-            .await
-            .or_failed(session.core(), "set_user_power_level")?;
+        session
+            .set_member_power_level(&self.room_id, &self.user_id, self.power_level)
+            .await?;
         session.signal_members(crate::member_view::MemberSignal::PowerLevelSet {
             room_id: self.room_id,
             user_id: self.user_id,
