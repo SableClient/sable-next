@@ -236,6 +236,7 @@ struct PersonaIn {
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[serde(default, rename = "net.f0rest.last_used")]
     last_used: Option<u64>,
+    #[serde_as(deserialize_as = "DefaultOnError<Option<VecSkipError<_>>>")]
     #[serde(default, rename = "net.f0rest.alternate_avatars")]
     alternate_avatars: Option<Vec<AlternateAvatarIn>>,
     #[serde_as(deserialize_as = "DefaultOnError")]

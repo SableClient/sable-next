@@ -57,6 +57,18 @@ fn persona_edits_add_an_empty_m_mentions_without_overwriting_mentions() {
 }
 
 #[test]
+fn malformed_alternate_avatars_do_not_drop_the_persona() {
+    for avatars in [json!("broken"), json!(["broken"])] {
+        let persona = persona(&json!({
+            "id": "kris",
+            "displayname": "Kris",
+            "net.f0rest.alternate_avatars": avatars,
+        }));
+        assert_eq!(persona.id, "kris");
+    }
+}
+
+#[test]
 fn a_room_with_personas_off_round_trips_as_false() {
     let content = json!({
         "associations": {
