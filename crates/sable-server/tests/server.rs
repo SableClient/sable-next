@@ -1170,3 +1170,21 @@ async fn connection_limit_is_per_user() {
     drop(sockets);
     task.abort();
 }
+
+#[test]
+fn a_piped_password_keeps_its_trailing_space() {
+    use argon2::PasswordVerifier as _;
+    use std::io::Write as _;
+
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_sable-server"))
+        .arg("hash-password")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(b"secret \n").unwrap();
+    let hash = String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap();
+    argon2::Argon2::default()
+        .verify_password(b"secret ", hash.trim())
+        .unwrap();
+}

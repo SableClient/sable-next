@@ -129,7 +129,7 @@ fn read_password_input() -> std::io::Result<String> {
     }
     let mut password = String::new();
     std::io::stdin().read_to_string(&mut password)?;
-    Ok(password.trim_end().to_owned())
+    Ok(password.trim_end_matches(['\r', '\n']).to_owned())
 }
 
 fn prompt_new_password() -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
