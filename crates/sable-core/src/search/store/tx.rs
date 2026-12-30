@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use matrix_sdk::deserialized_responses::TimelineEvent;
-use matrix_sdk::ruma::{EventId, OwnedEventId, RoomId};
+use matrix_sdk::ruma::{EventId, OwnedEventId, OwnedRoomId, RoomId};
 use sable_search::matching::indexed_text;
 use sable_sql::{Rows, Statement, Value, statement};
 
@@ -9,9 +9,7 @@ use super::{Result, SqlError, Store, document_json, int, text};
 use crate::search::document::{Document, adopt_edit, apply_replacement};
 
 pub(in crate::search) fn decode(json: &[u8]) -> Option<Document> {
-    let mut document: Document = serde_json::from_slice(json).ok()?;
-    document.folded = document.body.to_lowercase();
-    Some(document)
+    serde_json::from_slice(json).ok()
 }
 
 fn json_of(row: &[Value], column: usize) -> Option<Document> {
@@ -31,7 +29,7 @@ type PendingEdits = HashMap<OwnedEventId, Rows>;
 /// writes: committed earlier, a write that then fails would never be retried.
 pub(in crate::search) struct RoomTx<'store> {
     store: &'store Store,
-    pub(super) room: String,
+    pub(super) room: OwnedRoomId,
     queued: Vec<Statement>,
     pub(in crate::search) redacted: HashSet<OwnedEventId>,
 }
@@ -58,7 +56,7 @@ impl<'store> RoomTx<'store> {
             .collect();
         Ok(Self {
             store,
-            room: room.as_str().to_owned(),
+            room: room.to_owned(),
             queued: Vec::new(),
             redacted,
         })
@@ -81,16 +79,6 @@ impl<'store> RoomTx<'store> {
         }
         let batch = std::mem::take(&mut self.queued);
         self.store.run(batch).await.map(drop)
-    }
-
-    pub(in crate::search) async fn floor(&mut self) -> Result<u64> {
-        let rows = self
-            .read(statement!(
-                "SELECT floor FROM room WHERE room_id = ?1",
-                self.room.as_str()
-            ))
-            .await?;
-        Ok(rows.first().and_then(|row| int(row, 0)).unwrap_or(0))
     }
 
     pub(in crate::search) fn mark_classified(&mut self, event_id: &EventId, ts: u64) {
@@ -194,7 +182,7 @@ impl<'store> RoomTx<'store> {
         }
         if let Some((id, indexed)) = row {
             if indexed.body == document.body {
-                if !indexed.same_metadata(document) {
+                if indexed != *document {
                     self.queue(statement!(
                         "UPDATE doc SET ts = ?1, sender = ?2, state = ?3, attachment = ?4, json = ?5
                          WHERE id = ?6",
@@ -388,7 +376,7 @@ impl<'store> RoomTx<'store> {
         classified: Vec<(OwnedEventId, u64)>,
         edits: Vec<(OwnedEventId, OwnedEventId)>,
     ) -> Result<()> {
-        let floor = self.floor().await?;
+        let floor = self.store.floor(&self.room).await?;
         for (edit, target) in edits {
             self.queue(statement!(
                 "INSERT OR IGNORE INTO edit (room_id, edit_id, target_id) VALUES (?1, ?2, ?3)",

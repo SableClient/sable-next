@@ -1,6 +1,6 @@
 use crate::SignedIn;
 use crate::api::search::SearchOrder;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use matrix_sdk::EncryptionState;
 use matrix_sdk::Room;
@@ -14,9 +14,7 @@ use matrix_sdk::ruma::events::{
     AnySyncMessageLikeEvent, AnySyncTimelineEvent, AnyTimelineEvent, SyncMessageLikeEvent,
 };
 use matrix_sdk::ruma::serde::Raw;
-use matrix_sdk::ruma::{
-    EventId, MilliSecondsSinceUnixEpoch, OwnedEventId, OwnedRoomId, OwnedUserId, UInt,
-};
+use matrix_sdk::ruma::{EventId, MilliSecondsSinceUnixEpoch, OwnedEventId, OwnedRoomId, UInt};
 
 use super::{
     ContextLine, Hit, IndexFilter, edited_or_own_event_id, expands, indexable_body, replacement_of,
@@ -287,7 +285,7 @@ impl SignedIn {
         };
 
         let wanted = query.offset.saturating_add(query.limit);
-        let mut ignored: HashMap<OwnedUserId, bool> = HashMap::new();
+        let ignored = self.ignored_senders().await;
         let mut seen: HashSet<OwnedEventId> =
             cursor.hits.iter().map(|hit| hit.event_id.clone()).collect();
         let room = client.get_room(query.room_id);
@@ -335,22 +333,8 @@ impl SignedIn {
                     hit.after.clear();
                 }
 
-                let muted = if let Some(muted) = ignored.get(&hit.sender) {
-                    *muted
-                } else {
-                    let muted = client.is_user_ignored(&hit.sender).await;
-                    ignored.insert(hit.sender.clone(), muted);
-                    muted
-                };
-
-                if !muted {
-                    for line in hit.before.iter().chain(&hit.after) {
-                        if !ignored.contains_key(&line.sender) {
-                            let muted = client.is_user_ignored(&line.sender).await;
-                            ignored.insert(line.sender.clone(), muted);
-                        }
-                    }
-                    let shown = |line: &ContextLine| ignored.get(&line.sender) != Some(&true);
+                if !ignored.contains(&hit.sender) {
+                    let shown = |line: &ContextLine| !ignored.contains(&line.sender);
                     hit.before.retain(shown);
                     hit.after.retain(shown);
                     seen.insert(hit.event_id.clone());

@@ -60,8 +60,6 @@ const REDACTABLE_KINDS: [&str; 4] = [
 ];
 
 const DISK_BUDGET: u64 = 512 * 1024 * 1024;
-const HYDRATE_BATCH: usize = 30;
-const HYDRATE_CONCURRENCY: usize = 8;
 const PINNED_FETCH_CONCURRENCY: usize = 4;
 
 pub(super) fn edited_or_own_event_id(original: &OriginalSyncRoomMessageEvent) -> OwnedEventId {

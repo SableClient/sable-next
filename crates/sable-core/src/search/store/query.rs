@@ -10,7 +10,7 @@ use super::{Result, Store, int, text};
 use crate::api::search::SearchOrder;
 use crate::protocol::{RoomAttachmentKind, RoomAttachmentView};
 use crate::search::document::{Document, FoldedTerms};
-use crate::search::{ContextLine, HYDRATE_BATCH, Hit, IndexFilter};
+use crate::search::{ContextLine, Hit, IndexFilter};
 
 /// Larger than any relevance score, so a word as typed outranks its typos and prefixes.
 const EXACT_BONUS: f64 = 1_000.0;
@@ -20,10 +20,7 @@ const SCAN: usize = 256;
 const MAX_SCAN: usize = 4096;
 const ATTACHMENT_SCAN: usize = 128;
 
-pub(in crate::search) enum PageStep {
-    Done(Vec<RoomAttachmentView>, Option<(u64, OwnedEventId)>),
-    Hydrate(Vec<OwnedEventId>),
-}
+pub(in crate::search) type AttachmentPage = (Vec<RoomAttachmentView>, Option<(u64, OwnedEventId)>);
 
 pub(in crate::search) struct Snapshot {
     pub(in crate::search) documents: Vec<Document>,
@@ -325,12 +322,10 @@ impl Store {
         not_senders: &[OwnedUserId],
         before: Option<(u64, &str)>,
         limit: usize,
-        tried: &HashSet<OwnedEventId>,
-    ) -> Result<PageStep> {
+    ) -> Result<AttachmentPage> {
         let (mut ceiling, mut cursor_id) =
             before.map_or((u64::MAX, String::new()), |(ts, id)| (ts, id.to_owned()));
         let mut found: Vec<(u64, OwnedEventId, Vec<RoomAttachmentView>)> = Vec::new();
-        let mut unhydrated = Vec::new();
         'scan: loop {
             let rows = self
                 .rows(statement!(
@@ -345,17 +340,13 @@ impl Store {
                 ))
                 .await?;
             for row in &rows {
-                if found.len() > limit || unhydrated.len() == HYDRATE_BATCH {
+                if found.len() > limit {
                     break 'scan;
                 }
                 let Some(document) = row.get(2).and_then(Value::as_blob).and_then(decode) else {
                     continue;
                 };
                 if not_senders.contains(&document.sender) {
-                    continue;
-                }
-                if document.needs_media(kind) && !tried.contains(&document.event_id) {
-                    unhydrated.push(document.event_id);
                     continue;
                 }
                 let items = document.attachment_items(kind);
@@ -372,9 +363,6 @@ impl Store {
             };
             (ceiling, cursor_id) = last;
         }
-        if !unhydrated.is_empty() {
-            return Ok(PageStep::Hydrate(unhydrated));
-        }
 
         let more = found.len() > limit;
         found.truncate(limit);
@@ -382,7 +370,7 @@ impl Store {
             .last()
             .filter(|_| more)
             .map(|(ts, event_id, _)| (*ts, event_id.clone()));
-        Ok(PageStep::Done(
+        Ok((
             found.into_iter().flat_map(|(_, _, items)| items).collect(),
             next,
         ))

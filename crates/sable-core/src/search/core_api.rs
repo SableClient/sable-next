@@ -11,17 +11,15 @@ use tokio::sync::broadcast::{Receiver, error::RecvError};
 use tracing::warn;
 
 use super::ban;
-use super::document::room_message;
-use super::index::{AttachmentMedia, Hit};
+use super::index::Hit;
 use super::persist;
 use super::server;
-use super::store::{PageStep, Store};
+use super::store::Store;
 use super::{
-    HYDRATE_CONCURRENCY, INGEST_WAIT, INGEST_WAIT_ATTEMPTS, IndexFilter, PINNED_FETCH_CONCURRENCY,
-    START_HOLD, START_QUIET, ignored_user_ids, ingestable_events,
+    INGEST_WAIT, INGEST_WAIT_ATTEMPTS, IndexFilter, PINNED_FETCH_CONCURRENCY, START_HOLD,
+    START_QUIET, ignored_user_ids, ingestable_events,
 };
 use crate::SignedIn;
-use crate::attachments::attachment_contents;
 use crate::protocol::{RoomAttachmentKind, RoomAttachmentView};
 
 #[derive(Default)]
@@ -192,60 +190,12 @@ impl SignedIn {
         before: Option<(u64, &str)>,
         limit: usize,
     ) -> (Vec<RoomAttachmentView>, Option<(u64, OwnedEventId)>) {
-        let mut tried = HashSet::new();
-        loop {
-            let step = self
-                .state()
-                .search_index
-                .lock()
-                .await
-                .attachment_page(room_id, kind, not_senders, before, limit, &tried)
-                .await;
-            match step {
-                PageStep::Done(items, next) => return (items, next),
-                PageStep::Hydrate(event_ids) => {
-                    self.hydrate_media(room_id, &event_ids).await;
-                    tried.extend(event_ids);
-                }
-            }
-        }
-    }
-
-    async fn hydrate_media(&self, room_id: &OwnedRoomId, event_ids: &[OwnedEventId]) {
-        let Some(room) = self.client().get_room(room_id) else {
-            return;
-        };
-        let fetched: Vec<(OwnedEventId, AttachmentMedia)> = stream::iter(event_ids.iter().cloned())
-            .map(|event_id| {
-                let room = room.clone();
-                async move {
-                    let media = room
-                        .load_or_fetch_event(&event_id, None)
-                        .await
-                        .ok()
-                        .and_then(|event| room_message(&event))
-                        .map(|(message, content)| {
-                            attachment_contents(&message.content.msgtype, content.as_ref())
-                        })
-                        .unwrap_or_default();
-                    (event_id, media)
-                }
-            })
-            .buffered(HYDRATE_CONCURRENCY)
-            .collect()
-            .await;
-
-        let session_state = self.state();
-        let index = session_state.search_index.lock().await;
-        for (event_id, media) in fetched {
-            if media.is_empty() {
-                continue;
-            }
-            if let Some(mut document) = index.document(room_id, &event_id).await {
-                document.media = media;
-                index.put(room_id, document).await;
-            }
-        }
+        self.state()
+            .search_index
+            .lock()
+            .await
+            .attachment_page(room_id, kind, not_senders, before, limit)
+            .await
     }
 
     pub(super) async fn wait_for_quiet_start(&self) {
@@ -301,10 +251,10 @@ impl SignedIn {
     /// unignoring makes the crawler walk the rooms again for those.
     pub(super) async fn ignored_users_changed(&self, ignored: &[OwnedUserId]) {
         let store = self.search_store().await;
-        if persist::ignored_unchanged(&store, ignored).await {
+        let previous = persist::saved_ignored(&store).await;
+        if previous.as_deref() == Some(ignored) {
             return;
         }
-        let previous = persist::saved_ignored(&store).await;
         let unignored =
             previous.is_some_and(|previous| previous.iter().any(|user| !ignored.contains(user)));
         if unignored {

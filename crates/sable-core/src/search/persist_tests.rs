@@ -3,8 +3,8 @@ use matrix_sdk::test_utils::mocks::MatrixMockServer;
 use matrix_sdk_test::async_test;
 
 use super::{
-    Cover, StoredCrawl, StoredCrawlRoom, forget_crawl, ignored_unchanged, load_crawl, purge_legacy,
-    save_crawl, save_ignored,
+    Cover, StoredCrawl, StoredCrawlRoom, forget_crawl, load_crawl, purge_legacy, save_crawl,
+    save_ignored, saved_ignored,
 };
 use crate::search::store::Store;
 
@@ -78,10 +78,11 @@ async fn test_the_ignored_users_are_remembered_to_spot_a_change() {
     let store = Store::memory();
     let ignored = [user_id!("@troll:localhost").to_owned()];
 
-    assert!(!ignored_unchanged(&store, &ignored).await);
+    assert_eq!(saved_ignored(&store).await, None);
     save_ignored(&store, &ignored).await;
-    assert!(ignored_unchanged(&store, &ignored).await);
-    assert!(!ignored_unchanged(&store, &[]).await);
+    let saved = saved_ignored(&store).await;
+    assert_eq!(saved.as_deref(), Some(&ignored[..]));
+    assert_ne!(saved.as_deref(), Some(&[][..]));
 }
 
 #[async_test]

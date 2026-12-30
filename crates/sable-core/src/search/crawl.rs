@@ -492,10 +492,7 @@ impl SignedIn {
 
             let Some(room_id) = self.next_room_to_crawl().await else {
                 self.save_changed_checkpoints().await;
-                self.state()
-                    .search_crawl
-                    .lock()
-                    .enter(SearchCrawlPhase::Idle);
+                self.enter_crawl_phase(SearchCrawlPhase::Idle);
                 matrix_sdk::sleep::sleep(CRAWL_IDLE).await;
                 continue;
             };
@@ -528,10 +525,7 @@ impl SignedIn {
                 }
                 Err(error) => {
                     if let Some(delay) = self.settle_pushback(&room_id, &error) {
-                        self.state()
-                            .search_crawl
-                            .lock()
-                            .enter(SearchCrawlPhase::BackingOff);
+                        self.enter_crawl_phase(SearchCrawlPhase::BackingOff);
                         matrix_sdk::sleep::sleep(delay).await;
                         continue;
                     }
@@ -544,37 +538,27 @@ impl SignedIn {
         }
     }
 
+    fn enter_crawl_phase(&self, phase: SearchCrawlPhase) {
+        self.state().search_crawl.lock().enter(phase);
+    }
+
     /// Waits out whatever keeps the crawler from its next room, and says whether it did.
     async fn held_back(&self) -> bool {
         if !self.core().activity.app_active() {
             self.save_changed_checkpoints().await;
-            self.state()
-                .search_crawl
-                .lock()
-                .enter(SearchCrawlPhase::Paused);
+            self.enter_crawl_phase(SearchCrawlPhase::Paused);
             self.core().wait_until_active().await;
             return true;
         }
 
-        if !self.state().search_index.lock().await.ready() {
-            self.state()
-                .search_crawl
-                .lock()
-                .enter(SearchCrawlPhase::Idle);
-            matrix_sdk::sleep::sleep(CRAWL_IDLE).await;
-            return true;
-        }
-
-        if !self
-            .core()
-            .settings
-            .search_crawler_enabled
-            .load(std::sync::atomic::Ordering::Relaxed)
+        if !self.state().search_index.lock().await.ready()
+            || !self
+                .core()
+                .settings
+                .search_crawler_enabled
+                .load(std::sync::atomic::Ordering::Relaxed)
         {
-            self.state()
-                .search_crawl
-                .lock()
-                .enter(SearchCrawlPhase::Idle);
+            self.enter_crawl_phase(SearchCrawlPhase::Idle);
             matrix_sdk::sleep::sleep(CRAWL_IDLE).await;
             return true;
         }
@@ -585,10 +569,7 @@ impl SignedIn {
 
         if !self.core().search_crawl_active() {
             self.save_changed_checkpoints().await;
-            self.state()
-                .search_crawl
-                .lock()
-                .enter(SearchCrawlPhase::Paused);
+            self.enter_crawl_phase(SearchCrawlPhase::Paused);
             if self.core().activity.app_active() {
                 matrix_sdk::sleep::sleep(CRAWL_PAUSE).await;
             } else {
@@ -598,10 +579,7 @@ impl SignedIn {
         }
 
         if self.core().foreground_busy() {
-            self.state()
-                .search_crawl
-                .lock()
-                .enter(SearchCrawlPhase::Yielding);
+            self.enter_crawl_phase(SearchCrawlPhase::Yielding);
             self.core().wait_for_foreground().await;
             return true;
         }
@@ -972,12 +950,7 @@ impl SignedIn {
             let mut progress = self.state().search_crawl.lock();
             if progress.room(room_id).is_some_and(|room| room.anchored) {
                 let jumped = progress.jump(room_id);
-                return Some(CrawlOutcome::Batch(CrawlBatch {
-                    reached_start: !jumped,
-                    exhausted: !jumped,
-                    undecryptable: 0,
-                    readable: true,
-                }));
+                return Some(CrawlOutcome::batch(!jumped, !jumped));
             }
             if chunk
                 .iter()
@@ -985,27 +958,12 @@ impl SignedIn {
             {
                 progress.room_mut(room_id).anchored = true;
             }
-            return below(floor).then_some(CrawlOutcome::Batch(CrawlBatch {
-                reached_start: true,
-                exhausted: true,
-                undecryptable: 0,
-                readable: true,
-            }));
+            return below(floor).then_some(CrawlOutcome::batch(true, true));
         }
         if !below(floor) && below(stop) && self.state().search_crawl.lock().jump(room_id) {
-            return Some(CrawlOutcome::Batch(CrawlBatch {
-                reached_start: false,
-                exhausted: false,
-                undecryptable: 0,
-                readable: true,
-            }));
+            return Some(CrawlOutcome::batch(false, false));
         }
-        below(floor.max(stop)).then_some(CrawlOutcome::Batch(CrawlBatch {
-            reached_start: true,
-            exhausted: true,
-            undecryptable: 0,
-            readable: true,
-        }))
+        below(floor.max(stop)).then_some(CrawlOutcome::batch(true, true))
     }
 
     async fn ingest_page(
@@ -1165,12 +1123,7 @@ impl SignedIn {
         let mut progress = self.state().search_crawl.lock();
         progress.room_mut(room_id).hole = None;
         progress.changed = true;
-        CrawlOutcome::Batch(CrawlBatch {
-            reached_start: false,
-            exhausted: false,
-            undecryptable: 0,
-            readable: true,
-        })
+        CrawlOutcome::batch(false, false)
     }
 
     async fn crawl_event(&self, room: &Room, event: Raw<AnyTimelineEvent>) -> TimelineEvent {
@@ -1393,9 +1346,13 @@ pub(super) struct CrawlBatch {
 
 impl CrawlOutcome {
     const fn gone() -> Self {
+        Self::batch(true, false)
+    }
+
+    const fn batch(reached_start: bool, exhausted: bool) -> Self {
         Self::Batch(CrawlBatch {
-            reached_start: true,
-            exhausted: false,
+            reached_start,
+            exhausted,
             undecryptable: 0,
             readable: true,
         })

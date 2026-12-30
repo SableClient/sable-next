@@ -11,7 +11,7 @@ use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, RoomId};
 use sable_sql::{Rows, Statement, Value, statement};
 
 pub(super) use self::lifecycle::{Removal, Undecrypted};
-pub(super) use self::query::PageStep;
+pub(super) use self::query::AttachmentPage;
 pub(crate) use self::query::expands;
 pub(super) use self::tx::RoomTx;
 use super::document::Document;

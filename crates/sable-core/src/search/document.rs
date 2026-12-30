@@ -26,12 +26,10 @@ use crate::protocol::{
     RoomAttachmentContentView, RoomAttachmentKind, RoomAttachmentView, SearchAttachment,
 };
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub(super) struct Document {
     pub(super) event_id: OwnedEventId,
     pub(super) body: String,
-    #[serde(skip)]
-    pub(super) folded: String,
     pub(super) sender: OwnedUserId,
     pub(super) origin_server_ts: u64,
     pub(super) attachments: Vec<SearchAttachment>,
@@ -52,18 +50,27 @@ pub(super) struct Document {
 }
 
 impl Document {
-    pub(super) fn same_metadata(&self, other: &Self) -> bool {
-        self.sender == other.sender
-            && self.origin_server_ts == other.origin_server_ts
-            && self.attachments == other.attachments
-            && self.has_link == other.has_link
-            && self.mentions == other.mentions
-            && self.in_thread == other.in_thread
-            && self.edited_at == other.edited_at
-            && self.edit_id == other.edit_id
-            && self.encrypted == other.encrypted
-            && self.media == other.media
-            && self.state == other.state
+    fn new(
+        event_id: OwnedEventId,
+        sender: OwnedUserId,
+        origin_server_ts: u64,
+        body: String,
+    ) -> Self {
+        Self {
+            event_id,
+            has_link: contains_link(&body),
+            body,
+            sender,
+            origin_server_ts,
+            attachments: Vec::new(),
+            mentions: Vec::new(),
+            in_thread: false,
+            edited_at: None,
+            edit_id: None,
+            encrypted: None,
+            media: Vec::new(),
+            state: false,
+        }
     }
 
     pub(super) fn is_redacted(&self, redacted: &HashSet<OwnedEventId>) -> bool {
@@ -108,19 +115,6 @@ impl Document {
             .filter(|(_, content)| fits(kind, content))
             .map(|(gallery_index, content)| item(*gallery_index, content.clone()))
             .collect()
-    }
-
-    pub(super) fn needs_media(&self, kind: RoomAttachmentKind) -> bool {
-        self.media.is_empty()
-            && match kind {
-                RoomAttachmentKind::Media => {
-                    self.carries(SearchAttachment::Image) || self.carries(SearchAttachment::Video)
-                }
-                RoomAttachmentKind::File => {
-                    self.carries(SearchAttachment::File) || self.carries(SearchAttachment::Audio)
-                }
-                RoomAttachmentKind::Link => false,
-            }
     }
 
     pub(super) fn carries(&self, attachment: SearchAttachment) -> bool {
@@ -234,29 +228,25 @@ impl Document {
         {
             return false;
         }
+        let folded = self.body.to_lowercase();
         if terms
             .pattern
             .as_ref()
-            .is_some_and(|pattern| !pattern.matches(self))
+            .is_some_and(|pattern| !pattern.matches(&self.body, &folded))
         {
             return false;
         }
         if !terms
             .phrases
             .iter()
-            .all(|phrase| contains_whole(&self.folded, phrase))
+            .all(|phrase| contains_whole(&folded, phrase))
         {
             return false;
         }
-        if terms
+        !terms
             .exclude
             .iter()
-            .any(|term| contains_whole(&self.folded, term))
-        {
-            return false;
-        }
-
-        true
+            .any(|term| contains_whole(&folded, term))
     }
 }
 
@@ -283,12 +273,10 @@ impl BodyPattern {
             .map_or_else(|_| Self::Literal(source.to_lowercase()), Self::Regex)
     }
 
-    fn matches(&self, document: &Document) -> bool {
+    fn matches(&self, body: &str, folded: &str) -> bool {
         match self {
-            Self::Regex(pattern) => {
-                pattern.is_match(&document.body) || pattern.is_match(&document.folded)
-            }
-            Self::Literal(text) => document.folded.contains(text.as_str()),
+            Self::Regex(pattern) => pattern.is_match(body) || pattern.is_match(folded),
+            Self::Literal(text) => folded.contains(text.as_str()),
         }
     }
 }
@@ -385,22 +373,18 @@ pub(super) fn document_of(
     content: Option<&serde_json::Value>,
     encrypted: bool,
 ) -> Document {
-    let body = message_text(&message.content.msgtype, content);
     Document {
-        event_id: message.event_id.clone(),
-        has_link: contains_link(&body),
-        folded: String::new(),
-        body,
-        sender: message.sender.clone(),
-        origin_server_ts: message.origin_server_ts.get().into(),
         attachments: attachments_of(&message.content.msgtype),
         mentions: mentioned_users(message.content.mentions.as_ref()),
         in_thread: matches!(message.content.relates_to, Some(Relation::Thread(_))),
-        edited_at: None,
-        edit_id: None,
         encrypted: Some(encrypted),
         media: attachment_contents(&message.content.msgtype, content),
-        state: false,
+        ..Document::new(
+            message.event_id.clone(),
+            message.sender.clone(),
+            message.origin_server_ts.get().into(),
+            message_text(&message.content.msgtype, content),
+        )
     }
 }
 
@@ -441,14 +425,12 @@ pub(super) fn poll_start_document(message: &AnySyncMessageLikeEvent) -> Option<D
 }
 
 pub(super) fn sticker_document(sticker: &OriginalSyncStickerEvent) -> Document {
-    let mut document = poll_document(
+    Document::new(
         sticker.event_id.clone(),
         sticker.sender.clone(),
         sticker.origin_server_ts.get().into(),
-        std::iter::once(sticker.content.body.as_str()),
-    );
-    document.attachments = Vec::new();
-    document
+        sticker.content.body.clone(),
+    )
 }
 
 fn poll_document<'text>(
@@ -462,20 +444,8 @@ fn poll_document<'text>(
         .collect::<Vec<_>>()
         .join("\n");
     Document {
-        event_id,
-        has_link: contains_link(&body),
-        folded: String::new(),
-        body,
-        sender,
-        origin_server_ts,
         attachments: vec![SearchAttachment::Poll],
-        mentions: Vec::new(),
-        in_thread: false,
-        edited_at: None,
-        edit_id: None,
-        encrypted: None,
-        media: Vec::new(),
-        state: false,
+        ..Document::new(event_id, sender, origin_server_ts, body)
     }
 }
 
@@ -517,31 +487,18 @@ pub(super) fn calendar_document(raw: &serde_json::Value) -> Option<(Document, St
 }
 
 fn plain_document(raw: &serde_json::Value, body: String) -> Option<Document> {
-    Some(Document {
-        event_id: raw
-            .get("event_id")
+    Some(Document::new(
+        raw.get("event_id")
             .and_then(serde_json::Value::as_str)
             .and_then(|id| id.try_into().ok())?,
-        has_link: contains_link(&body),
-        folded: String::new(),
-        body,
-        sender: raw
-            .get("sender")
+        raw.get("sender")
             .and_then(serde_json::Value::as_str)
             .and_then(|id| id.try_into().ok())?,
-        origin_server_ts: raw
-            .get("origin_server_ts")
+        raw.get("origin_server_ts")
             .and_then(serde_json::Value::as_u64)
             .unwrap_or(0),
-        attachments: Vec::new(),
-        mentions: Vec::new(),
-        in_thread: false,
-        edited_at: None,
-        edit_id: None,
-        encrypted: None,
-        media: Vec::new(),
-        state: false,
-    })
+        body,
+    ))
 }
 
 pub(super) fn state_document(
@@ -566,20 +523,14 @@ pub(super) fn state_document(
     .unwrap_or_default()
     .to_owned();
     Document {
-        event_id: state.event_id().to_owned(),
         has_link: false,
-        folded: String::new(),
-        body,
-        sender: state.sender().to_owned(),
-        origin_server_ts: state.origin_server_ts().get().into(),
-        attachments: Vec::new(),
-        mentions: Vec::new(),
-        in_thread: false,
-        edited_at: None,
-        edit_id: None,
-        encrypted: None,
-        media: Vec::new(),
         state: true,
+        ..Document::new(
+            state.event_id().to_owned(),
+            state.sender().to_owned(),
+            state.origin_server_ts().get().into(),
+            body,
+        )
     }
 }
 

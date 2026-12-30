@@ -135,12 +135,6 @@ pub(super) async fn forget_crawl(store: &Store) -> bool {
     }
 }
 
-pub(super) async fn ignored_unchanged(store: &Store, ignored: &[OwnedUserId]) -> bool {
-    saved_ignored(store)
-        .await
-        .is_some_and(|stored| stored == ignored)
-}
-
 pub(super) async fn saved_ignored(store: &Store) -> Option<Vec<OwnedUserId>> {
     read(store, IGNORED_KEY)
         .await

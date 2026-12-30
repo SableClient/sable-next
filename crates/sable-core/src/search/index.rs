@@ -7,7 +7,7 @@ use super::crawl::megolm_session;
 use super::document::{Document, latest_content};
 #[cfg(test)]
 use super::store::RoomTx;
-use super::store::{DiskParts, PageStep, Removal, Result, Stats, Store, Undecrypted};
+use super::store::{AttachmentPage, DiskParts, Removal, Result, Stats, Store, Undecrypted};
 use super::{DISK_BUDGET, INGEST_CHUNK, IndexFilter, is_redacted};
 use crate::protocol::RoomAttachmentKind;
 use matrix_sdk::deserialized_responses::TimelineEvent;
@@ -38,8 +38,6 @@ pub(crate) struct ContextLine {
     pub(crate) sender: OwnedUserId,
     pub(crate) origin_server_ts: u64,
 }
-
-pub(super) type AttachmentMedia = Vec<(Option<u32>, crate::protocol::RoomAttachmentContentView)>;
 
 pub(crate) struct MessageIndex {
     store: Store,
@@ -272,35 +270,14 @@ impl MessageIndex {
         not_senders: &[OwnedUserId],
         before: Option<(u64, &str)>,
         limit: usize,
-        tried: &HashSet<OwnedEventId>,
-    ) -> PageStep {
+    ) -> AttachmentPage {
         self.ok(
             "attachment listing",
             self.store
-                .attachment_page(room_id, kind, not_senders, before, limit, tried)
+                .attachment_page(room_id, kind, not_senders, before, limit)
                 .await,
         )
-        .unwrap_or(PageStep::Done(Vec::new(), None))
-    }
-
-    /// Stores `document` in place of the one with its event id.
-    pub(super) async fn put(&self, room_id: &RoomId, document: Document) {
-        let stored = async {
-            let mut tx = self.store.room(room_id).await?;
-            tx.upsert(&document).await?;
-            tx.commit().await
-        }
-        .await;
-        self.ok("update", stored);
-    }
-
-    pub(super) async fn document(
-        &self,
-        room_id: &RoomId,
-        event_id: &OwnedEventId,
-    ) -> Option<Document> {
-        let found = async { self.store.room(room_id).await?.document(event_id).await }.await;
-        self.ok("lookup", found).flatten()
+        .unwrap_or_default()
     }
 
     /// A failure is only logged: the events stay unclassified, so the next
@@ -352,10 +329,8 @@ impl MessageIndex {
             .collect();
         let mut known = self.store.classified_among(room_id, &ids).await?;
         let removals = self.store.removals(room_id).await?;
-        let (floor, mut redacted) = {
-            let mut tx = self.store.room(room_id).await?;
-            (tx.floor().await?, tx.redacted.clone())
-        };
+        let mut redacted = self.store.room(room_id).await?.redacted;
+        let floor = self.store.floor(room_id).await?;
 
         let mut fresh = 0;
         let mut batch: Vec<Item> = Vec::new();
@@ -530,6 +505,15 @@ fn removed_by_ban(event: &TimelineEvent, ts: u64, removals: &[Removal]) -> bool 
 
 #[cfg(test)]
 impl MessageIndex {
+    pub(super) async fn document(
+        &self,
+        room_id: &RoomId,
+        event_id: &OwnedEventId,
+    ) -> Option<Document> {
+        let found = async { self.store.room(room_id).await?.document(event_id).await }.await;
+        self.ok("lookup", found).flatten()
+    }
+
     pub(super) fn search(
         &self,
         query: &str,
@@ -564,15 +548,11 @@ impl MessageIndex {
         not_senders: &[OwnedUserId],
         before: Option<(u64, &str)>,
         limit: usize,
-    ) -> PageStep {
-        super::exec::block_on(self.store.attachment_page(
-            room_id,
-            kind,
-            not_senders,
-            before,
-            limit,
-            &HashSet::new(),
-        ))
+    ) -> AttachmentPage {
+        super::exec::block_on(
+            self.store
+                .attachment_page(room_id, kind, not_senders, before, limit),
+        )
         .expect("attachment page")
     }
 

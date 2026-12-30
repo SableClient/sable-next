@@ -95,11 +95,6 @@ pub(super) struct PartData {
     data: Vec<u8>,
 }
 
-enum PartMessagePayload {
-    ListParts(ListParts),
-    PartData(PartData),
-}
-
 #[derive(Default, Deserialize, Serialize)]
 #[serde(default)]
 pub(super) struct Saved {
@@ -362,21 +357,9 @@ impl SignedIn {
                     return Ok(None);
                 }
             }
-            (Message::ListParts(part_list), DownloadState::DownloadingRooms(download_state)) => {
-                self.advance_download_state(
-                    *epoch,
-                    download_state,
-                    PartMessagePayload::ListParts(part_list),
-                )
-                .await?
-            }
-            (Message::PartData(part_data), DownloadState::DownloadingRooms(download_state)) => {
-                self.advance_download_state(
-                    *epoch,
-                    download_state,
-                    PartMessagePayload::PartData(part_data),
-                )
-                .await?
+            (message, DownloadState::DownloadingRooms(download_state)) => {
+                self.advance_download_state(*epoch, download_state, message)
+                    .await?
             }
             _ => {
                 return Err(CopyError::Unexpected(
@@ -402,12 +385,12 @@ impl SignedIn {
         &self,
         epoch: u64,
         state: &mut RoomDownloadState,
-        message: PartMessagePayload,
+        message: Message,
     ) -> Result<Option<Message>, CopyError> {
         let (current_room, next_part) = match (&mut state.step, message) {
             (
                 RoomDownloadStep::WaitingForParts { pending_room },
-                PartMessagePayload::ListParts(ListParts { room, parts, cover }),
+                Message::ListParts(ListParts { room, parts, cover }),
             ) => {
                 let pending_room = pending_room.to_owned();
                 if pending_room != room {
@@ -423,7 +406,7 @@ impl SignedIn {
             }
             (
                 RoomDownloadStep::DownloadingParts(parts),
-                PartMessagePayload::PartData(PartData { room, part, data }),
+                Message::PartData(PartData { room, part, data }),
             ) => {
                 if parts.room != room {
                     return Err(CopyError::Unexpected("got parts data for unexpected room"));
