@@ -17,8 +17,6 @@ function room(roomId: string): PublicRoomView {
     room_kind: 'text',
     num_joined_members: 1,
     join_rule: 'public',
-    guest_can_join: false,
-    world_readable: true,
   };
 }
 

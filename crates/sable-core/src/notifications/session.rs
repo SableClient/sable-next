@@ -15,8 +15,8 @@ use super::cold::{
 use super::device_activity::DEVICE_ACTIVITY_EVENT;
 use super::media::{
     PUSH_AVATAR_SIZE, PUSH_IMAGE_HEIGHT, PUSH_IMAGE_WIDTH, PUSH_MEDIA_DIRECTORY,
-    PUSH_MEDIA_RESERVE, PUSH_MEDIA_TIMEOUT, PushImage, PushMedia, cached_push_media,
-    fetch_push_media, message_image, prune_push_media, push_sender_name,
+    PUSH_MEDIA_RESERVE, PushImage, PushMedia, cached_push_media, fetch_push_media, message_image,
+    prune_push_media, push_sender_name,
 };
 use super::push_cache;
 use super::view::fetch_push_event_with;
@@ -629,29 +629,6 @@ pub async fn cold_push_session(
     room_id: &str,
 ) -> Option<PushSession> {
     PushSession::cached(&cold_push_store_dir(data_dir), user_id, device_id, room_id).await
-}
-
-pub async fn cold_push_media(
-    data_dir: &std::path::Path,
-    user_id: &str,
-    device_id: &str,
-    room_id: &str,
-    sender: Option<&str>,
-    payload_name: Option<&str>,
-    content: Option<&serde_json::Value>,
-) -> PushMedia {
-    match PushSession::cached(&cold_push_store_dir(data_dir), user_id, device_id, room_id).await {
-        Some(session) => {
-            let deadline = tokio::time::Instant::now() + PUSH_MEDIA_TIMEOUT;
-            session
-                .media(sender, payload_name, None, content, deadline)
-                .await
-        }
-        None => PushMedia {
-            sender_name: push_sender_name(sender, payload_name, content),
-            ..PushMedia::default()
-        },
-    }
 }
 
 /// Per-message profile, then the nickname override (a cleared one means none), then the avatar

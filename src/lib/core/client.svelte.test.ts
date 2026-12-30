@@ -1819,7 +1819,6 @@ test('keeps newer trust events when the initial status read completes', async ()
   const unknown = {
     verification: 'unknown',
     recovery: 'unknown',
-    cross_signing_ready: false,
     backup_unlocked: false,
     signing_keys: { master: false, self_signing: false, user_signing: false },
     recovery_passphrase: false,
@@ -1857,10 +1856,9 @@ test('keeps newer trust events when the initial status read completes', async ()
 });
 
 test('reads the OAuth metadata at session start and keeps a newer push', async () => {
-  const metadata = { account_management_uri: null, account_management_actions_supported: [] };
+  const metadata = { account_management_uri: null };
   const pushed = {
     account_management_uri: 'https://auth.example.org/account',
-    account_management_actions_supported: ['org.matrix.session_end'],
   };
   let answer: (value: object | null) => void = () => {};
   const fake = fakeTransport({
@@ -1888,7 +1886,6 @@ test('a stale login callback that fails does not discard the first status read',
   const known = {
     verification: 'unverified',
     recovery: 'enabled',
-    cross_signing_ready: true,
     backup_unlocked: false,
     signing_keys: { master: true, self_signing: true, user_signing: true },
     recovery_passphrase: false,

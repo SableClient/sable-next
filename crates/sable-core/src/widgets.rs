@@ -6,11 +6,9 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use crate::lenient::state_json;
-use crate::tasks::JoinHandleExt;
 use futures_util::StreamExt;
 use futures_util::pin_mut;
 use matrix_sdk::RoomState;
-use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::api::client::delayed_events::update_delayed_event::UpdateAction;
 use matrix_sdk::ruma::api::client::relations::{
     get_relating_events, get_relating_events_with_rel_type,
@@ -28,7 +26,7 @@ use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::to_device::DeviceIdOrAllDevices;
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, OwnedUserId, TransactionId, UInt};
 use matrix_sdk_base::crypto::CollectStrategy;
-use serde::{Deserialize as _, Serialize};
+use serde::Deserialize as _;
 use serde_json::Value;
 use serde_with::{DefaultOnError, serde_as};
 use tokio::sync::broadcast::error::RecvError;
@@ -128,6 +126,7 @@ fn with_room_id(mut event: Value, room_id: &ruma::RoomId) -> Value {
     event
 }
 
+#[derive(serde::Deserialize)]
 struct IntegrationManager {
     api_url: String,
     ui_url: String,
@@ -147,13 +146,7 @@ struct WellKnownIn {
 #[serde(default)]
 struct IntegrationsIn {
     #[serde_as(deserialize_as = "DefaultOnError<Vec<ObjectOnly>>")]
-    managers: Vec<Option<ManagerIn>>,
-}
-
-#[derive(serde::Deserialize)]
-struct ManagerIn {
-    api_url: String,
-    ui_url: String,
+    managers: Vec<Option<IntegrationManager>>,
 }
 
 async fn fetch_well_known(client: &matrix_sdk::Client, base: &url::Url) -> Option<Value> {
@@ -181,10 +174,6 @@ fn managers_from_well_known(well_known: &Value) -> Vec<IntegrationManager> {
         .managers
         .into_iter()
         .flatten()
-        .map(|manager| IntegrationManager {
-            api_url: manager.api_url,
-            ui_url: manager.ui_url,
-        })
         .collect()
 }
 
@@ -284,14 +273,6 @@ fn pending_policies(terms: &Value, accepted: &[String]) -> Vec<TermsPolicyView> 
             })
         })
         .collect()
-}
-
-#[derive(Serialize)]
-struct ScalarRegisterOut {
-    access_token: String,
-    token_type: String,
-    matrix_server_name: String,
-    expires_in: u64,
 }
 
 fn accepted_urls(content: Option<Value>) -> Vec<String> {
@@ -916,13 +897,13 @@ impl SignedIn {
             .post(format!("{}/register", api_url.trim_end_matches('/')))
             .header("Content-Type", "application/json")
             .body(
-                serde_json::to_string(&ScalarRegisterOut {
-                    access_token: token.access_token,
-                    token_type: token.token_type,
-                    matrix_server_name: token.matrix_server_name,
-                    expires_in: token.expires_in_ms / 1000,
+                serde_json::json!({
+                    "access_token": token.access_token,
+                    "token_type": token.token_type,
+                    "matrix_server_name": token.matrix_server_name,
+                    "expires_in": token.expires_in_ms / 1000,
                 })
-                .ok()?,
+                .to_string(),
             )
             .send()
             .await
@@ -993,28 +974,25 @@ impl SignedIn {
             }
         });
 
-        self.track_session_task(spawn(feed_sticky_events(self.clone())).abort_on_drop());
+        self.track_session_task(feed_sticky_events(self.clone()));
 
         let core = self.clone();
         let messages = client.subscribe_to_custom_to_device_messages(Vec::new());
-        self.track_session_task(
-            spawn(async move {
-                pin_mut!(messages);
-                while let Some(message) = messages.next().await {
-                    if !*core.core().settings.widget_feed.borrow() {
-                        continue;
-                    }
-                    let Ok(event) = serde_json::from_str::<Value>(message.raw.json().get()) else {
-                        continue;
-                    };
-                    core.emit_if_current(CoreEvent::WidgetToDevice {
-                        event,
-                        encrypted: message.encryption_info.is_some(),
-                    });
+        self.track_session_task(async move {
+            pin_mut!(messages);
+            while let Some(message) = messages.next().await {
+                if !*core.core().settings.widget_feed.borrow() {
+                    continue;
                 }
-            })
-            .abort_on_drop(),
-        );
+                let Ok(event) = serde_json::from_str::<Value>(message.raw.json().get()) else {
+                    continue;
+                };
+                core.emit_if_current(CoreEvent::WidgetToDevice {
+                    event,
+                    encrypted: message.encryption_info.is_some(),
+                });
+            }
+        });
     }
 
     pub(crate) async fn openid_token(&self) -> Result<OpenIdTokenView, RpcError> {

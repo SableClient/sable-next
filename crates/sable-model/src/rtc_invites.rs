@@ -444,12 +444,16 @@ impl Invitations {
         }
     }
 
-    #[must_use]
-    pub fn outgoing(&self, user: &str, now: u64) -> Vec<Invite> {
+    fn live_invites(&self, now: u64) -> impl Iterator<Item = &Invite> {
         self.entries
             .values()
-            .filter(|entry| !entry.removed && entry.expires > now)
+            .filter(move |entry| !entry.removed && entry.expires > now)
             .filter_map(|entry| entry.invite.as_ref())
+    }
+
+    #[must_use]
+    pub fn outgoing(&self, user: &str, now: u64) -> Vec<Invite> {
+        self.live_invites(now)
             .filter(|invite| {
                 invite.sender == user
                     && invite.expires > now
@@ -461,10 +465,7 @@ impl Invitations {
 
     #[must_use]
     pub fn is_active_for(&self, id: &str, user: &str, now: u64) -> bool {
-        self.entries
-            .values()
-            .filter(|entry| !entry.removed && entry.expires > now)
-            .filter_map(|entry| entry.invite.as_ref())
+        self.live_invites(now)
             .filter(|invite| self.slots.get(&invite.slot) == Some(&true))
             .chain(self.legacy.values())
             .any(|invite| {
@@ -524,10 +525,7 @@ impl Invitations {
 
     #[must_use]
     pub fn slots_to_check(&self, now: u64) -> HashSet<String> {
-        self.entries
-            .values()
-            .filter(|entry| !entry.removed && entry.expires > now)
-            .filter_map(|entry| entry.invite.as_ref())
+        self.live_invites(now)
             .filter(|invite| invite.expires > now)
             .map(|invite| invite.slot.clone())
             .collect()
@@ -536,10 +534,7 @@ impl Invitations {
     /// When the first invitation still counting lapses, or `None` once none can.
     #[must_use]
     pub fn next_expiry(&self, now: u64) -> Option<u64> {
-        self.entries
-            .values()
-            .filter(|entry| !entry.removed && entry.expires > now)
-            .filter_map(|entry| entry.invite.as_ref())
+        self.live_invites(now)
             .chain(self.legacy.values())
             .chain(self.shown.values())
             .map(|invite| invite.expires)
@@ -558,10 +553,7 @@ impl Invitations {
         self.legacy_declines.retain(|_, expires| *expires > now);
         self.seen.retain(|_, expires| *expires > now);
         let mut invites: Vec<_> = self
-            .entries
-            .values()
-            .filter(|entry| !entry.removed && entry.expires > now)
-            .filter_map(|entry| entry.invite.as_ref())
+            .live_invites(now)
             .filter(|invite| {
                 invite.expires > now
                     && self.slots.get(&invite.slot) == Some(&true)

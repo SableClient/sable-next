@@ -1,10 +1,10 @@
 use sable_model::text::visible_name;
 
-use crate::api::account::AvatarEditView;
+use crate::api::account::{AvatarEditView, SetProfileOverrideParams};
 use matrix_sdk::ruma::OwnedUserId;
 use serde::Deserialize;
 use serde_json::{Map, Value};
-use serde_with::{DefaultOnError, serde_as};
+use serde_with::DefaultOnError;
 
 use crate::Core;
 use crate::SignedIn;
@@ -34,28 +34,23 @@ enum Stored<T> {
     Unset,
 }
 
-#[serde_as]
+#[serde_with::apply(_ => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Deserialize)]
 struct OverrideEntryIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "displayname")]
+    #[serde(rename = "displayname")]
     display_name: Stored<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "avatar_url")]
+    #[serde(rename = "avatar_url")]
     avatar: Stored<Value>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "eu.she-a.color")]
+    #[serde(rename = "eu.she-a.color")]
     color: Stored<ColorIn>,
 }
 
-#[serde_as]
+#[serde_with::apply(_ => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Default, Deserialize)]
 struct ColorIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     on_light: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     on_dark: Option<String>,
 }
 
@@ -155,12 +150,6 @@ pub(crate) async fn notification_avatar(
     }
 }
 
-pub(crate) struct OverrideEdit {
-    pub(crate) display_name: FieldEdit,
-    pub(crate) avatar: AvatarEditView,
-    pub(crate) color: FieldEdit,
-}
-
 fn apply_text(entry: &mut Map<String, Value>, key: &str, edit: &FieldEdit) {
     match edit {
         FieldEdit::Keep => {}
@@ -174,7 +163,8 @@ fn apply_text(entry: &mut Map<String, Value>, key: &str, edit: &FieldEdit) {
 }
 
 /// Fields we do not model survive; a user left with nothing is dropped.
-pub(crate) fn edited_overrides(stored: Option<Value>, user_id: &str, edit: &OverrideEdit) -> Value {
+pub(crate) fn edited_overrides(stored: Option<Value>, edit: &SetProfileOverrideParams) -> Value {
+    let user_id = edit.user_id.as_str();
     let mut content = object(stored);
     let mut entry = object(content.remove(user_id));
     apply_text(&mut entry, "displayname", &edit.display_name);
@@ -285,15 +275,14 @@ impl SignedIn {
     /// devices' copy.
     pub(crate) async fn set_profile_override(
         &self,
-        user_id: &OwnedUserId,
-        edit: &OverrideEdit,
+        edit: &SetProfileOverrideParams,
     ) -> Result<ProfileOverridesView, RpcError> {
         let _guard = self.state().account_data_writes.lock().await;
         let stored = self.stored_overrides().await?;
         if stored.protection == SealStateView::Locked {
             return Err(RpcCode::DocumentLocked.into());
         }
-        let content = edited_overrides(stored.content, user_id.as_str(), edit);
+        let content = edited_overrides(stored.content, edit);
         let event_type = if stored.sealed_type {
             self.set_sealed_account_data_locked(UNSTABLE_PROFILE_OVERRIDES_EVENT, &content)
                 .await?;
@@ -329,15 +318,17 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
-    use crate::api::account::AvatarEditView;
+    use crate::api::account::{AvatarEditView, SetProfileOverrideParams};
     use matrix_sdk::ruma::events::room::MediaSource;
+    use matrix_sdk::ruma::owned_user_id;
     use serde_json::json;
 
-    use super::{OverrideEdit, edited_overrides, overrides};
+    use super::{edited_overrides, overrides};
     use crate::protocol::{FieldEdit, OverrideColorView, OverrideTextView};
 
-    fn keep() -> OverrideEdit {
-        OverrideEdit {
+    fn keep() -> SetProfileOverrideParams {
+        SetProfileOverrideParams {
+            user_id: owned_user_id!("@a:example.org"),
             display_name: FieldEdit::Keep,
             avatar: AvatarEditView::Keep,
             color: FieldEdit::Keep,
@@ -363,14 +354,14 @@ mod tests {
 
     #[test]
     fn an_edit_writes_the_color_as_both_themes() {
-        let edit = OverrideEdit {
+        let edit = SetProfileOverrideParams {
             color: FieldEdit::Set {
                 value: "#abcdef".to_owned(),
             },
             ..keep()
         };
         assert_eq!(
-            edited_overrides(None, "@a:example.org", &edit),
+            edited_overrides(None, &edit),
             json!({ "@a:example.org": {
                 "eu.she-a.color": { "on_light": "#abcdef", "on_dark": "#abcdef" }
             }})
@@ -458,7 +449,7 @@ mod tests {
             "@a:example.org": { "displayname": "A", "x.extra": 1 },
             "@b:example.org": { "displayname": "B" },
         });
-        let edit = OverrideEdit {
+        let edit = SetProfileOverrideParams {
             display_name: FieldEdit::Set {
                 value: "Ay".to_owned(),
             },
@@ -467,7 +458,7 @@ mod tests {
             },
             ..keep()
         };
-        let next = edited_overrides(Some(stored), "@a:example.org", &edit);
+        let next = edited_overrides(Some(stored), &edit);
         assert_eq!(
             next["@a:example.org"],
             json!({
@@ -477,13 +468,14 @@ mod tests {
             })
         );
 
-        let reset = OverrideEdit {
+        let reset = SetProfileOverrideParams {
+            user_id: owned_user_id!("@b:example.org"),
             display_name: FieldEdit::Clear,
             avatar: AvatarEditView::Clear,
             color: FieldEdit::Clear,
         };
         assert_eq!(
-            edited_overrides(Some(next), "@b:example.org", &reset).get("@b:example.org"),
+            edited_overrides(Some(next), &reset).get("@b:example.org"),
             None
         );
     }

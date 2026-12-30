@@ -17,7 +17,7 @@
   import { loadE2eePolicy } from '#lib/deployment/e2ee-policy.svelte.js';
   import { i18n } from '#lib/i18n.js';
   import { isUserId } from '#lib/guards.js';
-  import type { CreateJoinRuleView, RoomKind, RoomVersionsView } from '#src/generated/protocol';
+  import type { JoinRuleView, RoomKind, RoomVersionsView } from '#src/generated/protocol';
   import { roomPathParamFromId, useRoomList } from '#lib/rooms/room-list.svelte.js';
   import Alert from '#lib/ui/primitives/Alert.svelte';
   import Button from '#lib/ui/primitives/Button.svelte';
@@ -35,7 +35,7 @@
   import { additionalCreatorsSupported } from '../settings/room-upgrade';
   import { validateRoomAliasLocalpart, type RoomAliasLocalpartError } from './room-alias-localpart';
 
-  type PrivateJoinRule = Exclude<CreateJoinRuleView, 'public'>;
+  type PrivateJoinRule = Exclude<JoinRuleView, 'public'>;
 
   interface Props {
     /** Preselects the parent space, so creating from inside a space stays there. */
@@ -92,7 +92,7 @@
     if (joinRuleChoice === 'knock_restricted' && !knockRestrictedSupported) return 'invite';
     return joinRuleChoice;
   });
-  let joinRuleToSend: CreateJoinRuleView | null = $derived(
+  let joinRuleToSend: JoinRuleView | null = $derived(
     access === 'public' || effectiveJoinRule === 'invite' ? null : effectiveJoinRule
   );
   let aliasTrimmed = $derived(alias.trim());

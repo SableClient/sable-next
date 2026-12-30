@@ -399,33 +399,25 @@ async fn fetch_state(client: &matrix_sdk::Client, parent: OwnedRoomId) -> Option
     )
 }
 
-#[serde_as]
+#[serde_with::apply(Option => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Deserialize)]
 struct StateEventIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "type")]
+    #[serde(rename = "type")]
     kind: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     state_key: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     sender: Option<String>,
     #[serde(default)]
     content: Value,
 }
 
-#[serde_as]
+#[serde_with::apply(Option => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Default, Deserialize)]
 struct CreateContentIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "type")]
+    #[serde(rename = "type")]
     kind: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     room_version: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     creator: Option<String>,
     #[serde_as(deserialize_as = "DefaultOnError<VecSkipError<_>>")]
     #[serde(default)]

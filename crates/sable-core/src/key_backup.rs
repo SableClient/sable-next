@@ -333,7 +333,6 @@ impl SignedIn {
     }
 
     pub(crate) fn watch_backup_preference(&self) {
-        use crate::tasks::JoinHandleExt;
         use futures_util::StreamExt;
         use matrix_sdk::encryption::backups::BackupState;
 
@@ -341,17 +340,14 @@ impl SignedIn {
         let core = self.clone();
         let client = client.clone();
         let mut states = client.encryption().backups().state_stream();
-        self.track_session_task(
-            matrix_sdk::executor::spawn(async move {
-                core.honor_backup_preference().await;
-                while let Some(state) = states.next().await {
-                    if matches!(state, Ok(BackupState::Enabled)) {
-                        core.honor_backup_preference().await;
-                    }
+        self.track_session_task(async move {
+            core.honor_backup_preference().await;
+            while let Some(state) = states.next().await {
+                if matches!(state, Ok(BackupState::Enabled)) {
+                    core.honor_backup_preference().await;
                 }
-            })
-            .abort_on_drop(),
-        );
+            }
+        });
     }
 }
 

@@ -1,7 +1,5 @@
 use std::time::Duration;
 
-use crate::tasks::JoinHandleExt;
-use matrix_sdk::executor::spawn;
 use matrix_sdk::{
     Client, SessionChange,
     config::RequestConfig,
@@ -19,88 +17,85 @@ impl SignedIn {
             return;
         }
         let session = self.clone();
-        self.track_session_task(
-            spawn(async move {
-                let client = session.client().clone();
-                let sync = session.sync_service();
-                let account_id = session.session().account_id.clone();
+        self.track_session_task(async move {
+            let client = session.client().clone();
+            let sync = session.sync_service();
+            let account_id = session.session().account_id.clone();
+            if !session.is_current() {
+                return;
+            }
+            client.send_queue().set_enabled(false).await;
+            session.emit_if_current(CoreEvent::AccountLockChanged {
+                account_id: account_id.clone(),
+                locked: true,
+            });
+            if session
+                .core()
+                .supervise("pause locked account", {
+                    let sync = sync.clone();
+                    let generation = session.generation();
+                    move |core, _| {
+                        Box::pin(async move {
+                            if core.is_current(generation) {
+                                crate::sync_support::stop(&sync).await;
+                            }
+                        })
+                    }
+                })
+                .await
+                .is_err()
+            {
+                return;
+            }
+            let mut delay = Duration::from_secs(30);
+            loop {
+                matrix_sdk::sleep::sleep(delay).await;
                 if !session.is_current() {
                     return;
                 }
-                client.send_queue().set_enabled(false).await;
-                session.emit_if_current(CoreEvent::AccountLockChanged {
-                    account_id: account_id.clone(),
-                    locked: true,
-                });
-                if session
-                    .core()
-                    .supervise("pause locked account", {
-                        let sync = sync.clone();
-                        let generation = session.generation();
-                        move |core, _| {
-                            Box::pin(async move {
-                                if core.is_current(generation) {
-                                    crate::sync_support::stop(&sync).await;
-                                }
-                            })
-                        }
-                    })
-                    .await
-                    .is_err()
-                {
+                let outcome = probe(&client).await;
+                if matches!(outcome, Ok(false)) {
+                    let mut data = UnknownTokenErrorData::new();
+                    data.soft_logout = true;
+                    session.core().handle_session_change(
+                        &SessionChange::UnknownToken(data),
+                        session.generation(),
+                    );
                     return;
                 }
-                let mut delay = Duration::from_secs(30);
-                loop {
-                    matrix_sdk::sleep::sleep(delay).await;
-                    if !session.is_current() {
-                        return;
-                    }
-                    let outcome = probe(&client).await;
-                    if matches!(outcome, Ok(false)) {
-                        let mut data = UnknownTokenErrorData::new();
-                        data.soft_logout = true;
-                        session.core().handle_session_change(
-                            &SessionChange::UnknownToken(data),
-                            session.generation(),
-                        );
-                        return;
-                    }
-                    if matches!(outcome, Ok(true)) {
-                        let generation = session.generation();
-                        let _ = session
-                            .core()
-                            .supervise("resume unlocked account", move |core, supervised| {
-                                Box::pin(async move {
-                                    if !core.is_current(generation) {
-                                        return;
-                                    }
-                                    core.activity.unlock_account();
-                                    client.send_queue().set_enabled(true).await;
-                                    core.activity.start_sync(&supervised, &sync).await;
-                                    core.emit_if_current(
-                                        generation,
-                                        CoreEvent::AccountLockChanged {
-                                            account_id,
-                                            locked: false,
-                                        },
-                                    );
-                                })
+                if matches!(outcome, Ok(true)) {
+                    let generation = session.generation();
+                    let _ = session
+                        .core()
+                        .supervise("resume unlocked account", move |core, supervised| {
+                            Box::pin(async move {
+                                if !core.is_current(generation) {
+                                    return;
+                                }
+                                core.activity.unlock_account();
+                                client.send_queue().set_enabled(true).await;
+                                core.activity.start_sync(&supervised, &sync).await;
+                                core.emit_if_current(
+                                    generation,
+                                    CoreEvent::AccountLockChanged {
+                                        account_id,
+                                        locked: false,
+                                    },
+                                );
                             })
-                            .await;
-                        return;
-                    }
-                    delay = (delay * 2).min(Duration::from_secs(300));
-                    if let Err(error) = outcome
-                        && let Some(ErrorKind::LimitExceeded(limit)) = error.client_api_error_kind()
-                        && let Some(RetryAfter::Delay(retry)) = limit.retry_after.as_ref()
-                    {
-                        delay = delay.max(*retry);
-                    }
+                        })
+                        .await;
+                    return;
                 }
-            })
-            .abort_on_drop(),
-        );
+                delay = (delay * 2).min(Duration::from_secs(300));
+                if let Err(error) = outcome
+                    && let Some(ErrorKind::LimitExceeded(limit)) = error.client_api_error_kind()
+                    && let Some(RetryAfter::Delay(retry)) = limit.retry_after.as_ref()
+                {
+                    delay = delay.max(*retry);
+                }
+            }
+        });
     }
 
     pub(crate) async fn detect_account_lock(&self) -> bool {

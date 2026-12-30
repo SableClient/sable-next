@@ -6,9 +6,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use crate::tasks::JoinHandleExt as _;
 use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
-use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::OwnedUserId;
 use matrix_sdk::ruma::events::{AnySyncMessageLikeEvent, AnySyncStateEvent, TimelineEventType};
 use matrix_sdk::ruma::serde::Raw;
@@ -201,7 +199,7 @@ pub(super) fn watch(core: &SignedIn, client: &Client) {
         }
     });
     core.track_session_handler(client, handler);
-    core.track_session_task(spawn(run(core.clone(), client.clone(), receive)).abort_on_drop());
+    core.track_session_task(run(core.clone(), client.clone(), receive));
 }
 
 async fn run(core: SignedIn, client: Client, mut receive: UnboundedReceiver<Event>) {

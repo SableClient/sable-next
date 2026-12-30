@@ -49,18 +49,6 @@ enum Reply {
     Error { id: Value, error: RpcError },
 }
 
-#[derive(Serialize)]
-struct ServerMessage<'a> {
-    server: ServerInfo<'a>,
-}
-
-#[derive(Serialize)]
-struct ServerInfo<'a> {
-    version: &'a str,
-    run_id: &'a str,
-    user_id: &'a str,
-}
-
 #[derive(Deserialize)]
 pub(crate) struct ResumeQuery {
     user_id: Option<String>,
@@ -391,14 +379,10 @@ async fn greet(
     let (receiver, replayed, reset) = runtime
         .resume_and_subscribe(query.run_id.as_deref(), query.last_received_event)
         .await;
-    let hello = serde_json::to_string(&ServerMessage {
-        server: ServerInfo {
-            version,
-            run_id: &runtime.run_id,
-            user_id,
-        },
+    let hello = serde_json::json!({
+        "server": { "version": version, "run_id": &*runtime.run_id, "user_id": user_id },
     })
-    .ok()?;
+    .to_string();
     if !send_text(outgoing, &hello).await {
         return None;
     }

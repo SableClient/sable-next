@@ -309,15 +309,12 @@ struct RingEvent {
     origin_server_ts: Option<u64>,
 }
 
-#[serde_as]
+#[serde_with::apply(Option => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Deserialize)]
 struct RingContent {
     notification_type: String,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     sender_ts: Option<u64>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     lifetime: Option<u64>,
 }
 
@@ -377,41 +374,24 @@ fn rings(notification: &Value) -> bool {
     })
 }
 
-#[serde_as]
+#[serde_with::apply(Option => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Deserialize)]
 struct PushTarget {
+    #[serde_with(skip_apply)]
     #[serde(default, deserialize_with = "present")]
     user_id: Option<Value>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     room_id: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "type")]
+    #[serde(rename = "type")]
     kind: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     event_id: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     room_name: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     sender: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     sender_display_name: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     sender_avatar_url: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     counts: Option<Counts>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     mention: Option<bool>,
     /// Sygnal's `event_id_only` format moves `counts.unread` here.
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     unread_count: Option<u64>,
 }
 

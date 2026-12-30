@@ -2,11 +2,11 @@
 //! blobs: `WebKit` on iOS keeps a blob's memory after its URL is revoked.
 
 use std::{
-    collections::{HashMap, VecDeque},
     hash::{BuildHasher, RandomState},
     sync::{Arc, LazyLock},
 };
 
+use hashlink::LinkedHashMap;
 use serde::Serialize;
 
 use crate::{
@@ -33,42 +33,28 @@ struct Entry {
 /* Handles are never dropped: the page keeps their URLs for as long as it runs. */
 #[derive(Default)]
 pub(crate) struct Registry {
-    entries: HashMap<String, Entry>,
-    order: VecDeque<String>,
+    entries: LinkedHashMap<String, Entry>,
     retained: usize,
 }
 
 impl Registry {
-    fn touch(&mut self, handle: &str) {
-        if let Some(index) = self.order.iter().position(|held| held == handle) {
-            self.order.remove(index);
-        }
-        self.order.push_back(handle.to_owned());
-    }
-
     fn insert(&mut self, handle: String, entry: Entry) {
         self.retained += entry.bytes.as_ref().map_or(0, |bytes| bytes.len());
-        self.touch(&handle);
         if let Some(previous) = self.entries.insert(handle, entry) {
             self.retained -= previous.bytes.map_or(0, |bytes| bytes.len());
         }
-        while self.retained > MAX_RETAINED_BYTES
-            && let Some(oldest) = self.order.pop_front()
-        {
-            if let Some(bytes) = self
-                .entries
-                .get_mut(&oldest)
-                .and_then(|entry| entry.bytes.take())
-            {
-                self.retained -= bytes.len();
+        for entry in self.entries.values_mut() {
+            if self.retained <= MAX_RETAINED_BYTES {
+                break;
             }
+            self.retained -= entry.bytes.take().map_or(0, |bytes| bytes.len());
         }
     }
 
     fn lookup(&mut self, handle: &str) -> Option<Entry> {
         let entry = self.entries.get(handle)?.clone();
         if entry.bytes.is_some() {
-            self.touch(handle);
+            self.entries.to_back(handle);
         }
         Some(entry)
     }

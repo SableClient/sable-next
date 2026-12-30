@@ -3,7 +3,6 @@ use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId};
 
 use super::SessionHandler;
 use crate::SignedIn;
-use crate::calendar::CalendarAnswer;
 use crate::protocol::{CalendarView, RpcError, RsvpStatusView};
 
 domain! {
@@ -57,12 +56,6 @@ impl SessionHandler for AnswerEventParams {
     type Ok = ();
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        let answer = CalendarAnswer {
-            calendar_event_id: self.calendar_event_id,
-            uid: self.uid,
-            recurrence_id: self.recurrence_id,
-            status: self.status,
-        };
-        session.answer_calendar_event(&self.room_id, &answer).await
+        session.answer_calendar_event(&self).await
     }
 }

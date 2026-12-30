@@ -1,5 +1,7 @@
 //! Inline tokens in markdown-it's order, Sable's inline syntax, and the marks `ProseMirror` gives each run.
 
+use jiff::civil::DateTime;
+
 use crate::mfm::{parse_mfm_color, parse_mfm_unixtime};
 use crate::text::is_space;
 
@@ -259,128 +261,108 @@ fn projection(pieces: &[Piece], lo: usize, hi: usize, limit: usize) -> Vec<(char
     chars
 }
 
-/// A mark written between two copies of a marker, as `||` writes a spoiler.
-struct Delimiter {
-    marker: &'static [char],
-    mark: Mark,
+const SPOILER_LEN: usize = 2;
+
+fn spoiler_at(pieces: &[Piece], index: usize, hi: usize) -> bool {
+    index + SPOILER_LEN <= hi
+        && pieces
+            .get(index..index + SPOILER_LEN)
+            .is_some_and(|marker| marker.iter().all(|piece| piece.glyph('|')))
 }
 
-/// Emphasis and strikethrough are tokens before these are read, so they have no entry.
-const DELIMITERS: &[Delimiter] = &[Delimiter {
-    marker: &['|', '|'],
-    mark: Mark::Spoiler,
-}];
-
-impl Delimiter {
-    const fn len(&self) -> usize {
-        self.marker.len()
+fn next_spoiler(pieces: &[Piece], from: usize, hi: usize) -> Option<usize> {
+    let mut index = from;
+    while index < hi {
+        if pieces.get(index).is_some_and(Piece::opens_link) {
+            index = link_end(pieces, index, hi) + 1;
+            continue;
+        }
+        if spoiler_at(pieces, index, hi) {
+            return Some(index);
+        }
+        index += 1;
     }
+    None
+}
 
-    fn open(&self) -> Piece {
-        Piece::Token(Token::Open(self.mark.clone()))
+fn closing_spoiler(pieces: &[Piece], index: usize, hi: usize) -> Option<usize> {
+    let inner = index + SPOILER_LEN;
+    let close = next_spoiler(pieces, inner, hi)?;
+    inner_valid(pieces, inner, close).then_some(close)
+}
+
+fn open_spoiler(pieces: &[Piece], from: usize) -> Option<usize> {
+    let hi = pieces.len();
+    let mut index = from;
+    while index < hi {
+        let Some(piece) = pieces.get(index) else {
+            break;
+        };
+        if piece.opens_link() {
+            index = link_end(pieces, index, hi) + 1;
+            continue;
+        }
+        if spoiler_at(pieces, index, hi) {
+            let inner = index + SPOILER_LEN;
+            match next_spoiler(pieces, inner, hi) {
+                Some(close) if inner_valid(pieces, inner, close) => {
+                    index = close + SPOILER_LEN;
+                    continue;
+                }
+                None if inner_valid(pieces, inner, hi) => return Some(index),
+                _ => {}
+            }
+        }
+        if piece.glyph('$')
+            && pieces.get(index + 1).is_some_and(|next| next.glyph('['))
+            && let Some(end) = mfm(pieces, index, hi, &mut Vec::new())
+        {
+            index = end;
+            continue;
+        }
+        index += 1;
     }
+    None
+}
 
-    const fn close(&self) -> Piece {
-        Piece::Token(Token::Close(self.mark.rank()))
-    }
-
-    fn at(&self, pieces: &[Piece], index: usize, hi: usize) -> bool {
-        index + self.len() <= hi
-            && self
-                .marker
+/// A marker left open in one paragraph and closed in a later one marks its
+/// part of each, since no mark's element can hold paragraphs.
+fn spoilers_across(texts: &mut [Vec<Piece>]) {
+    let (mut first, mut from) = (0, 0);
+    while let Some(text) = texts.get(first) {
+        let ends = open_spoiler(text, from).and_then(|start| {
+            let (last, end) = texts
                 .iter()
-                .zip(pieces.get(index..).unwrap_or_default())
-                .all(|(c, piece)| piece.glyph(*c))
-    }
-
-    fn next(&self, pieces: &[Piece], from: usize, hi: usize) -> Option<usize> {
-        let mut index = from;
-        while index < hi {
-            if pieces.get(index).is_some_and(Piece::opens_link) {
-                index = link_end(pieces, index, hi) + 1;
-                continue;
+                .enumerate()
+                .skip(first + 1)
+                .find_map(|(at, text)| next_spoiler(text, 0, text.len()).map(|end| (at, end)))?;
+            inner_valid(texts.get(last)?, 0, end).then_some((start, last, end))
+        });
+        let Some((start, last, end)) = ends else {
+            first += 1;
+            from = 0;
+            continue;
+        };
+        for (at, text) in texts.iter_mut().enumerate().take(last + 1).skip(first) {
+            if at == last {
+                text.splice(
+                    end..end + SPOILER_LEN,
+                    [Piece::Token(Token::Close(SPOILER))],
+                );
+            } else {
+                text.push(Piece::Token(Token::Close(SPOILER)));
             }
-            if self.at(pieces, index, hi) {
-                return Some(index);
+            if at == first {
+                text.splice(
+                    start..start + SPOILER_LEN,
+                    [Piece::Token(Token::Open(Mark::Spoiler))],
+                );
+            } else {
+                text.insert(0, Piece::Token(Token::Open(Mark::Spoiler)));
             }
-            index += 1;
         }
-        None
-    }
-
-    fn closing(&self, pieces: &[Piece], index: usize, hi: usize) -> Option<usize> {
-        let inner = index + self.len();
-        let close = self.next(pieces, inner, hi)?;
-        inner_valid(pieces, inner, close).then_some(close)
-    }
-
-    fn left_open(&self, pieces: &[Piece], from: usize) -> Option<usize> {
-        let hi = pieces.len();
-        let mut index = from;
-        while index < hi {
-            let Some(piece) = pieces.get(index) else {
-                break;
-            };
-            if piece.opens_link() {
-                index = link_end(pieces, index, hi) + 1;
-                continue;
-            }
-            if self.at(pieces, index, hi) {
-                let inner = index + self.len();
-                match self.next(pieces, inner, hi) {
-                    Some(close) if inner_valid(pieces, inner, close) => {
-                        index = close + self.len();
-                        continue;
-                    }
-                    None if inner_valid(pieces, inner, hi) => return Some(index),
-                    _ => {}
-                }
-            }
-            if piece.glyph('$')
-                && pieces.get(index + 1).is_some_and(|next| next.glyph('['))
-                && let Some(end) = mfm(pieces, index, hi, &mut Vec::new())
-            {
-                index = end;
-                continue;
-            }
-            index += 1;
-        }
-        None
-    }
-
-    /// A marker left open in one paragraph and closed in a later one marks its
-    /// part of each, since no mark's element can hold paragraphs.
-    fn across(&self, texts: &mut [Vec<Piece>]) {
-        let (mut first, mut from) = (0, 0);
-        while let Some(text) = texts.get(first) {
-            let ends = self.left_open(text, from).and_then(|start| {
-                let (last, end) = texts
-                    .iter()
-                    .enumerate()
-                    .skip(first + 1)
-                    .find_map(|(at, text)| self.next(text, 0, text.len()).map(|end| (at, end)))?;
-                inner_valid(texts.get(last)?, 0, end).then_some((start, last, end))
-            });
-            let Some((start, last, end)) = ends else {
-                first += 1;
-                from = 0;
-                continue;
-            };
-            for (at, text) in texts.iter_mut().enumerate().take(last + 1).skip(first) {
-                if at == last {
-                    text.splice(end..end + self.len(), [self.close()]);
-                } else {
-                    text.push(self.close());
-                }
-                if at == first {
-                    text.splice(start..start + self.len(), [self.open()]);
-                } else {
-                    text.insert(0, self.open());
-                }
-            }
-            first = last;
-            from = end + 2;
-        }
+        first = last;
+        from = end + 2;
     }
 }
 
@@ -400,9 +382,7 @@ pub(super) fn delimiters_across(paragraphs: &mut [&mut Vec<Token>]) {
         .iter_mut()
         .map(|tokens| pieces(std::mem::take(*tokens)))
         .collect();
-    for delimiter in DELIMITERS {
-        delimiter.across(&mut texts);
-    }
+    spoilers_across(&mut texts);
     for (tokens, text) in paragraphs.iter_mut().zip(texts) {
         **tokens = self::tokens(text);
     }
@@ -424,26 +404,15 @@ fn utf16_chars(chars: &[(char, usize)], units: usize) -> usize {
         .count()
 }
 
-const MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-
 /// The composer's English label for a UTC instant: `Nov 14, 2023, 22:13 (UTC)`.
 fn utc_label(datetime: &str) -> String {
-    let field = |range: std::ops::Range<usize>| {
-        datetime
-            .get(range)
-            .and_then(|digits| digits.parse::<usize>().ok())
-    };
-    let name = field(5..7)
-        .and_then(|month| month.checked_sub(1))
-        .and_then(|month| MONTHS.get(month));
-    match (field(0..4), name, field(8..10), datetime.get(11..16)) {
-        (Some(year), Some(name), Some(day), Some(clock)) => {
-            format!("{name} {day}, {year}, {clock} (UTC)")
-        }
-        _ => datetime.to_owned(),
-    }
+    datetime
+        .strip_suffix('Z')
+        .and_then(|local| local.parse::<DateTime>().ok())
+        .map_or_else(
+            || datetime.to_owned(),
+            |at| at.strftime("%b %-d, %-Y, %H:%M (UTC)").to_string(),
+        )
 }
 
 fn mfm(pieces: &[Piece], at: usize, hi: usize, out: &mut Vec<Piece>) -> Option<usize> {
@@ -496,16 +465,13 @@ fn scope(pieces: &[Piece], lo: usize, hi: usize, out: &mut Vec<Piece>) {
             index = end + 1;
             continue;
         }
-        if let Some((delimiter, close)) = DELIMITERS.iter().find_map(|delimiter| {
-            let close = delimiter
-                .at(pieces, index, hi)
-                .then(|| delimiter.closing(pieces, index, hi))??;
-            Some((delimiter, close))
-        }) {
-            out.push(delimiter.open());
-            scope(pieces, index + delimiter.len(), close, out);
-            out.push(delimiter.close());
-            index = close + delimiter.len();
+        if spoiler_at(pieces, index, hi)
+            && let Some(close) = closing_spoiler(pieces, index, hi)
+        {
+            out.push(Piece::Token(Token::Open(Mark::Spoiler)));
+            scope(pieces, index + SPOILER_LEN, close, out);
+            out.push(Piece::Token(Token::Close(SPOILER)));
+            index = close + SPOILER_LEN;
             continue;
         }
         if piece.glyph('$')

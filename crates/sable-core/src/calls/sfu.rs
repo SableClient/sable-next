@@ -98,39 +98,7 @@ pub(crate) async fn provision(
         device_id: device_id.as_str(),
     };
 
-    let http = http_client().ok_or(ProvisionError::Unreachable)?;
-
-    let payload = serde_json::to_vec(&body).map_err(|_| ProvisionError::MalformedResponse)?;
-    let response = http
-        .post(format!("{}/sfu/get", service_url.trim_end_matches('/')))
-        .header("Content-Type", "application/json")
-        .body(payload)
-        .send()
-        .await
-        .map_err(focus_unreachable)?;
-
-    if !response.status().is_success() {
-        return Err(ProvisionError::Refused(response.status().as_u16()));
-    }
-
-    let body = response
-        .text()
-        .await
-        .map_err(|_| ProvisionError::MalformedResponse)?;
-    let provisioned: SfuGetResponse =
-        serde_json::from_str(&body).map_err(|_| ProvisionError::MalformedResponse)?;
-
-    if provisioned.url.is_empty() || provisioned.jwt.is_empty() {
-        return Err(ProvisionError::MalformedResponse);
-    }
-    let (identity, can_publish) = jwt_claims(&provisioned.jwt)?;
-
-    Ok(Provisioned {
-        url: provisioned.url,
-        jwt: provisioned.jwt,
-        identity,
-        can_publish,
-    })
+    provision_request(service_url, "sfu/get", &body).await
 }
 
 pub(crate) async fn provision_matrix2(
@@ -291,30 +259,19 @@ fn jwt_claims(jwt: &str) -> Result<(String, bool), ProvisionError> {
     Ok((payload.sub, payload.video.can_publish.unwrap_or(true)))
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum ProvisionError {
+    #[error("not logged in")]
     NotLoggedIn,
+    #[error("the homeserver would not issue an OpenID token")]
     OpenIdUnavailable,
+    #[error("the focus could not be reached")]
     Unreachable,
+    #[error("the focus refused the token with status {0}")]
     Refused(u16),
+    #[error("the focus returned an unusable token")]
     MalformedResponse,
 }
-
-impl std::fmt::Display for ProvisionError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::NotLoggedIn => f.write_str("not logged in"),
-            Self::OpenIdUnavailable => {
-                f.write_str("the homeserver would not issue an OpenID token")
-            }
-            Self::Unreachable => f.write_str("the focus could not be reached"),
-            Self::Refused(status) => write!(f, "the focus refused the token with status {status}"),
-            Self::MalformedResponse => f.write_str("the focus returned an unusable token"),
-        }
-    }
-}
-
-impl std::error::Error for ProvisionError {}
 
 #[cfg(test)]
 mod tests {

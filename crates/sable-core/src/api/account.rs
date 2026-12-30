@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 
 use super::{Handler, SessionHandler, Json};
 use crate::media::mxc_uri;
-use crate::profile_overrides::OverrideEdit;
 use crate::profiles::profile_view;
 use crate::protocol::{
     BookmarkView, FieldEdit, InviteTriageView, MediaPreviewConfigView, MediaPreviewsView,
@@ -354,33 +353,15 @@ impl SessionHandler for SetDisplayNameParams {
     type Ok = ();
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        let client = session.client();
-        if profile_propagation_supported(
-            &client
-                .unstable_features()
-                .await
-                .or_failed(session.core(), "set_display_name")?,
-        ) {
-            let value = ProfileFieldValue::new(
-                "displayname",
-                serde_json::Value::String(self.name.unwrap_or_default()),
-            )
-            .or_failed(session.core(), "set_display_name")?;
-            let mut request = set_profile_field::v3::Request::new(
-                client.user_id().ok_or(RpcCode::NotLoggedIn)?.to_owned(),
-                value,
-            );
-            request.propagate_to = profile_propagation(self.propagate_to);
-            client
-                .send(request)
-                .await
-                .or_failed(session.core(), "set_display_name")?;
-        } else {
-            client
+        const LABEL: &str = "set_display_name";
+        let name = self.name.as_deref();
+        if !propagate_profile_field(session, "displayname", name, self.propagate_to, LABEL).await? {
+            session
+                .client()
                 .account()
-                .set_display_name(self.name.as_deref())
+                .set_display_name(name)
                 .await
-                .or_failed(session.core(), "set_display_name")?;
+                .or_failed(session.core(), LABEL)?;
         }
 
         Ok(())
@@ -407,42 +388,53 @@ impl SessionHandler for SetAvatarUrlParams {
     type Ok = ();
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
+        const LABEL: &str = "set_avatar_url";
         let url = match self.url {
             Some(url) => Some(mxc_uri(&url)?),
             None => None,
         };
 
-        let client = session.client();
-        if profile_propagation_supported(
-            &client
-                .unstable_features()
-                .await
-                .or_failed(session.core(), "set_avatar_url")?,
-        ) {
-            let value = ProfileFieldValue::new(
-                "avatar_url",
-                serde_json::Value::String(url.map(|url| url.to_string()).unwrap_or_default()),
-            )
-            .or_failed(session.core(), "set_avatar_url")?;
-            let mut request = set_profile_field::v3::Request::new(
-                client.user_id().ok_or(RpcCode::NotLoggedIn)?.to_owned(),
-                value,
-            );
-            request.propagate_to = profile_propagation(self.propagate_to);
-            client
-                .send(request)
-                .await
-                .or_failed(session.core(), "set_avatar_url")?;
-        } else {
-            client
+        let value = url.as_ref().map(|url| url.as_str());
+        if !propagate_profile_field(session, "avatar_url", value, self.propagate_to, LABEL).await? {
+            session
+                .client()
                 .account()
                 .set_avatar_url(url.as_deref())
                 .await
-                .or_failed(session.core(), "set_avatar_url")?;
+                .or_failed(session.core(), LABEL)?;
         }
 
         Ok(())
     }
+}
+
+async fn propagate_profile_field(
+    session: &SignedIn,
+    field: &str,
+    value: Option<&str>,
+    propagate_to: ProfilePropagationView,
+    label: &str,
+) -> Result<bool, RpcError> {
+    let client = session.client();
+    let features = client
+        .unstable_features()
+        .await
+        .or_failed(session.core(), label)?;
+    if !profile_propagation_supported(&features) {
+        return Ok(false);
+    }
+    let value = ProfileFieldValue::new(field, value.unwrap_or_default().into())
+        .or_failed(session.core(), label)?;
+    let mut request = set_profile_field::v3::Request::new(
+        client.user_id().ok_or(RpcCode::NotLoggedIn)?.to_owned(),
+        value,
+    );
+    request.propagate_to = profile_propagation(propagate_to);
+    client
+        .send(request)
+        .await
+        .or_failed(session.core(), label)?;
+    Ok(true)
 }
 
 const fn profile_propagation(view: ProfilePropagationView) -> PropagateTo {
@@ -1011,12 +1003,7 @@ impl SessionHandler for SetProfileOverrideParams {
     type Ok = ProfileOverridesView;
 
     async fn run(self, session: &SignedIn) -> Result<ProfileOverridesView, RpcError> {
-        let edit = OverrideEdit {
-            display_name: self.display_name,
-            avatar: self.avatar,
-            color: self.color,
-        };
-        session.set_profile_override(&self.user_id, &edit).await
+        session.set_profile_override(&self).await
     }
 }
 

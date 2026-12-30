@@ -1886,7 +1886,6 @@
     "stateChangesMore_few": "Показать ещё {{count, number}} изменения",
     "stateChangesMore_many": "Показать ещё {{count, number}} изменений",
     "replyToEvent": "Отправлено событие {{type}}",
-    "unsupported": "Неподдерживаемое событие: {{description}}",
     "newMessages_one": "{{count, number}} новое сообщение",
     "newMessages_few": "{{count, number}} новых сообщения",
     "newMessages_many": "{{count, number}} новых сообщений",

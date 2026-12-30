@@ -2389,7 +2389,6 @@
     "replyToRedaction": "Изтри съобщение",
     "replyToVerificationRequest": "Заяви потвърждение",
     "replyToEvent": "Изпрати събитие {{type}}",
-    "unsupported": "Неподдържано събитие: {{description}}",
     "newMessages_one": "{{count, number}} ново съобщение",
     "newMessages_other": "{{count, number}} нови съобщения",
     "newMessagesUnknown": "Нови съобщения",

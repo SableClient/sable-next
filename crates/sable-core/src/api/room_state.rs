@@ -1,7 +1,6 @@
 
 use matrix_sdk::ruma::OwnedRoomId;
 use matrix_sdk::ruma::api::client::state::get_state_events;
-use matrix_sdk::ruma::events::room::avatar::RoomAvatarEventContent;
 use matrix_sdk::ruma::events::room::topic::RoomTopicEventContent;
 use serde::Serialize;
 use sable_model::bot_commands::BotCommand;
@@ -10,8 +9,6 @@ use super::{SessionHandler, Json};
 use crate::protocol::{AbbreviationView, RpcError, SubscriptionId, HistoryVisibilityView, PresenceHintView, JoinRuleView, RoomRulesSettingsView, RoomRulesView, RoomStateEventView};
 use crate::{ResultExt, account_data, SignedIn};
 use crate::media::mxc_uri;
-use crate::room_rules::RulesEdit;
-use crate::room_settings::AclEdit;
 
 domain! {
     set_name,
@@ -116,7 +113,7 @@ impl SessionHandler for SetAvatarParams {
             }
             // State cannot be deleted, so empty content is the removal.
             None => {
-                room.send_state_event(RoomAvatarEventContent::new())
+                room.remove_avatar()
                     .await
                     .or_failed(session.core(), "clear_room_avatar")?;
             }
@@ -291,13 +288,7 @@ impl SessionHandler for UpdateServerAclParams {
     type Ok = ();
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        let edit = AclEdit {
-            allow: self.allow,
-            deny: self.deny,
-            remove_allow: self.remove_allow,
-            remove_deny: self.remove_deny,
-        };
-        session.update_server_acl(self.room_id, &edit).await
+        session.update_server_acl(&self).await
     }
 }
 
@@ -504,14 +495,7 @@ impl SessionHandler for SetRulesParams {
     type Ok = ();
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        let edit = RulesEdit {
-            body: self.body,
-            formatted: self.formatted,
-            require_acceptance: self.require_acceptance,
-            delegate_to: self.delegate_to,
-            notify: self.notify,
-        };
-        session.set_room_rules(self.room_id, &edit).await
+        session.set_room_rules(&self).await
     }
 }
 

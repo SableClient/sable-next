@@ -150,9 +150,6 @@ pub(crate) fn resolve(room: &Layer, space: Option<&Layer>) -> Vec<SenderCosmetic
                     .or(inherited.color.as_ref())
                     .cloned()
             };
-            let differs = |inherited: &Option<String>, own: &Option<String>| {
-                inherited.clone().filter(|_| inherited != own)
-            };
             let view = SenderCosmeticsView {
                 user_id: user_id.clone(),
                 color_on_light: pick(|entry| &entry.on_light),
@@ -162,14 +159,10 @@ pub(crate) fn resolve(room: &Layer, space: Option<&Layer>) -> Vec<SenderCosmetic
                 } else {
                     own.pronouns.clone()
                 },
-                space_display_name: differs(&inherited.display_name, &own.display_name),
-                space_avatar_url: differs(&inherited.avatar_url, &own.avatar_url),
             };
             let bare = view.color_on_light.is_none()
                 && view.color_on_dark.is_none()
-                && view.pronouns.is_empty()
-                && view.space_display_name.is_none()
-                && view.space_avatar_url.is_none();
+                && view.pronouns.is_empty();
             (!bare).then_some(view)
         })
         .collect()

@@ -1254,7 +1254,6 @@
     "codeLabel": "Code",
     "threadsTitle": "Threads",
     "addReaction": "Reaktion hinzufügen",
-    "unsupported": "Nicht unterstütztes Ereignis: {{description}}",
     "resizeThread": "Threadgröße ändern",
     "eventTimeline": "Ereignisverlauf",
     "back": "Zurück zu Räumen",

@@ -676,7 +676,6 @@ export class Conversation {
       .retrySend({
         room_id: this.#roomId(),
         transaction_id: transactionId,
-        thread_root: this.#threadRoot,
       })
       .catch(failed('retry'));
   };
@@ -686,7 +685,6 @@ export class Conversation {
       .cancelSend({
         room_id: this.#roomId(),
         transaction_id: transactionId,
-        thread_root: this.#threadRoot,
       })
       .catch(failed('cancel'));
   };

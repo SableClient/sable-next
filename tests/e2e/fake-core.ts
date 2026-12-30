@@ -565,7 +565,6 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
     const encryption = (): EncryptionStatusView => ({
       verification: identityConfirmed ? 'verified' : 'unverified',
       recovery: identityConfirmed ? 'enabled' : 'disabled',
-      cross_signing_ready: identityConfirmed,
       backup_unlocked: identityConfirmed,
       signing_keys: {
         master: identityConfirmed,
@@ -1013,7 +1012,6 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
         can_invite: canPost,
         can_kick: canPost,
         can_ban: canPost,
-        can_change_settings: canPost,
         can_pin: canPost,
         can_change_join_rule: canPost,
         can_change_power_levels: canPost,
@@ -1095,7 +1093,6 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
         encryption: {
           verification: workerMode === 'unverified' ? 'unverified' : 'verified',
           recovery: 'enabled',
-          cross_signing_ready: true,
           backup_unlocked: true,
           signing_keys: { master: true, self_signing: true, user_signing: true },
           recovery_passphrase: false,
@@ -1267,7 +1264,6 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
             room_name: bookmarkedRoom?.name ?? null,
             sender: item?.sender ?? null,
             body_preview: item?.content.kind === 'message' ? item.content.body : null,
-            event_ts: item?.timestamp ?? params.now_ms,
             bookmarked_ts: params.now_ms,
           });
         }
@@ -1343,7 +1339,6 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
       'notifications.mention_notifications': () => mentionNotificationModes,
       'notifications.event_notifications': () => eventNotifications,
       'notifications.master_mute': () => masterMute,
-      'notifications.notification': () => null,
       'notifications.keywords': () => notificationKeywords.map((entry) => ({ ...entry })),
       'notifications.push_event': () => ({ kind: 'unavailable' }),
       'notifications.inbox': (params) => {

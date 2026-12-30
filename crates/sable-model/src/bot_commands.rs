@@ -563,7 +563,7 @@ pub fn match_bot_command(line: &str, commands: &[BotCommand]) -> Option<BotComma
     })
 }
 
-fn is_identifier(text: &str, sigil: char, server_required: bool) -> bool {
+pub(crate) fn is_identifier(text: &str, sigil: char, server_required: bool) -> bool {
     let Some(rest) = text.strip_prefix(sigil) else {
         return false;
     };

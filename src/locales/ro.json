@@ -911,7 +911,6 @@
     "profileNameRemoved": "{{user}} și-a șters numele",
     "profileAvatarChanged": "{{user}} și-a schimbat iconița",
     "hiddenEvent": "{{user}} a fost trimis eveniment {{type}}",
-    "unsupported": "Eveniment necunoscut: {{description}}",
     "newMessages_one": "{{count, number}} mesaj nou",
     "newMessages_few": "{{count, number}} mesaje nou",
     "newMessages_other": "{{count, number}} de mesaje noi",

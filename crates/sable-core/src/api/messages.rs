@@ -31,7 +31,6 @@ use crate::protocol::{
     UrlPreviewView,
 };
 use crate::{ResultExt, view, SignedIn};
-use crate::tasks::JoinHandleExt as _;
 
 domain! {
     send,
@@ -571,21 +570,16 @@ impl SessionHandler for ReactParams {
             }
         };
         let shortcode = reaction_shortcode(&key, shortcode.as_deref());
-        let extra = if let Some(source) = image_source_pack_extra(&key, source_pack) {
-            extra_content(
-                None,
-                [
-                    (IMAGE_SOURCE_PACKS, Some(source)),
-                    (REACTION_SHORTCODE, shortcode),
-                    ("m.mentions", Some(empty_mentions())),
-                ],
-            )
-        } else {
-            extra_content(
-                None,
-                [(REACTION_SHORTCODE, shortcode)],
-            )
-        };
+        let source = image_source_pack_extra(&key, source_pack);
+        let mentions = source.is_some().then(empty_mentions);
+        let extra = extra_content(
+            None,
+            [
+                (IMAGE_SOURCE_PACKS, source),
+                (REACTION_SHORTCODE, shortcode),
+                ("m.mentions", mentions),
+            ],
+        );
         let added = if timeline.item_by_event_id(&event_id).await.is_some() {
             timeline
                 .toggle_reaction_with_extra_content(
@@ -702,8 +696,6 @@ impl SessionHandler for ReportParams {
 pub struct RetrySendParams {
     pub room_id: OwnedRoomId,
     pub transaction_id: String,
-    #[serde(default)]
-    pub thread_root: Option<OwnedEventId>,
 }
 
 impl SessionHandler for RetrySendParams {
@@ -728,8 +720,6 @@ impl SessionHandler for RetrySendParams {
 pub struct CancelSendParams {
     pub room_id: OwnedRoomId,
     pub transaction_id: String,
-    #[serde(default)]
-    pub thread_root: Option<OwnedEventId>,
 }
 
 impl SessionHandler for CancelSendParams {
@@ -1008,14 +998,11 @@ impl SessionHandler for PreparePreviewImagesParams {
 
     fn run(self, session: &SignedIn) -> impl Future<Output = Result<(), RpcError>> {
         let prepared = session.clone();
-        session.track_session_task(
-            matrix_sdk::executor::spawn(async move {
-                prepared
-                    .prepare_preview_images(&self.room_id, &self.previews)
-                    .await;
-            })
-            .abort_on_drop(),
-        );
+        session.track_session_task(async move {
+            prepared
+                .prepare_preview_images(&self.room_id, &self.previews)
+                .await;
+        });
         std::future::ready(Ok(()))
     }
 }

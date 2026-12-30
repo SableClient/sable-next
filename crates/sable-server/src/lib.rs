@@ -17,7 +17,7 @@ mod ws;
 use std::{
     collections::{HashMap, VecDeque},
     net::{IpAddr, SocketAddr},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicU8, Ordering},
@@ -102,7 +102,7 @@ pub struct Server {
     oidc_auto_provision: bool,
     oidc_transactions: OidcTransactions,
     version: Arc<str>,
-    frontend: Arc<Frontend>,
+    frontend_dir: Arc<Path>,
     public_url: Arc<str>,
     client_ip_source: ClientIpSource,
     sessions: SessionMemoryStore,
@@ -286,10 +286,6 @@ struct EventBuffer {
     records: VecDeque<Arc<EventRecord>>,
 }
 
-struct Frontend {
-    directory: PathBuf,
-}
-
 impl Server {
     pub fn new(config: Config) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let instance_lock = Arc::new(lock_instance(&config.data_dir)?);
@@ -341,7 +337,7 @@ impl Server {
             oidc_transactions: Arc::new(Mutex::new(HashMap::new())),
             auth,
             version: Arc::from(env!("CARGO_PKG_VERSION")),
-            frontend: Arc::new(Frontend::load(config.frontend_dir)),
+            frontend_dir: Arc::from(config.frontend_dir),
             public_url: Arc::from(config.public_url),
             client_ip_source: config.client_ip_source,
             sessions: SessionMemoryStore::default(),
@@ -392,24 +388,14 @@ impl Server {
     }
 
     pub fn app(&self) -> Router {
-        let mut rate_limit = GovernorConfigBuilder::default();
-        rate_limit
-            .per_second(1)
-            .burst_size(5)
-            .methods(vec![Method::POST]);
-        let rate_limit = rate_limit
-            .key_extractor(ClientIpKeyExtractor)
-            .finish()
-            .unwrap_or_else(|| unreachable!("rate limit constants are non-zero"));
-        let mut oidc_rate_limit = GovernorConfigBuilder::default();
-        oidc_rate_limit
-            .per_second(1)
-            .burst_size(5)
-            .methods(vec![Method::GET]);
-        let oidc_rate_limit = oidc_rate_limit
-            .key_extractor(ClientIpKeyExtractor)
-            .finish()
-            .unwrap_or_else(|| unreachable!("rate limit constants are non-zero"));
+        let rate_limit = |method: Method| {
+            let mut builder = GovernorConfigBuilder::default();
+            builder.per_second(1).burst_size(5).methods(vec![method]);
+            builder
+                .key_extractor(ClientIpKeyExtractor)
+                .finish()
+                .unwrap_or_else(|| unreachable!("rate limit constants are non-zero"))
+        };
         let uploads = Router::new()
             .route("/_sable/upload", post(upload))
             .route("/_sable/send-attachment", post(send_attachment))
@@ -423,12 +409,12 @@ impl Server {
             .route("/_sable/media/forget", post(forget_media))
             .route("/_sable/rtc/{session}", post(rtc_data))
             .merge(uploads);
-        let static_files = ServeDir::new(self.frontend.directory.clone())
+        let static_files = ServeDir::new(&self.frontend_dir)
             .precompressed_gzip()
             .precompressed_br()
             .precompressed_deflate()
             .precompressed_zstd()
-            .fallback(ServeFile::new(self.frontend.directory.join("index.html")));
+            .fallback(ServeFile::new(self.frontend_dir.join("index.html")));
         Router::new()
             .route("/healthz", get(health))
             .route("/_sable/oidc/status", get(oidc_status))
@@ -436,7 +422,7 @@ impl Server {
                 "/_sable/oidc/start",
                 get(oidc_start)
                     .layer::<_, std::convert::Infallible>(ConcurrencyLimitLayer::new(8))
-                    .layer(GovernorLayer::new(oidc_rate_limit))
+                    .layer(GovernorLayer::new(rate_limit(Method::GET)))
                     .layer(middleware::from_fn(extract_client_ip)),
             )
             .route(
@@ -447,7 +433,7 @@ impl Server {
                 "/_sable/auth",
                 get(auth_status)
                     .post(authenticate)
-                    .layer(GovernorLayer::new(rate_limit))
+                    .layer(GovernorLayer::new(rate_limit(Method::POST)))
                     .layer(middleware::from_fn(extract_client_ip)),
             )
             .merge(protected)
@@ -497,7 +483,7 @@ impl Server {
     }
 }
 
-fn create_private_dir(path: &std::path::Path) -> std::io::Result<()> {
+fn create_private_dir(path: &Path) -> std::io::Result<()> {
     let mut builder = std::fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]
@@ -626,12 +612,6 @@ impl UserRuntime {
     }
 }
 
-impl Frontend {
-    const fn load(directory: PathBuf) -> Self {
-        Self { directory }
-    }
-}
-
 async fn health() -> &'static str {
     "ok"
 }
@@ -676,7 +656,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     Ok(())
 }
 
-fn lock_instance(data_dir: &std::path::Path) -> std::io::Result<std::fs::File> {
+fn lock_instance(data_dir: &Path) -> std::io::Result<std::fs::File> {
     std::fs::create_dir_all(data_dir)?;
     let file = std::fs::OpenOptions::new()
         .create(true)

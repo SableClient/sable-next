@@ -234,17 +234,6 @@ pub enum PaginationDirection {
     Forward,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-#[sable_macros::wire]
-#[serde(rename_all = "snake_case")]
-pub enum CreateJoinRuleView {
-    Public,
-    Invite,
-    Knock,
-    Restricted,
-    KnockRestricted,
-}
-
 #[derive(Debug, Clone, Serialize)]
 #[sable_macros::wire]
 #[serde(tag = "state", rename_all = "snake_case")]
@@ -336,15 +325,6 @@ pub enum CoreEvent {
     },
     ThreadsChanged {
         room_id: OwnedRoomId,
-    },
-    ThreadReply {
-        room_id: OwnedRoomId,
-        root_id: OwnedEventId,
-        sender: OwnedUserId,
-        timestamp: u64,
-    },
-    TimelineGap {
-        room_id: Option<OwnedRoomId>,
     },
     TimelinePagination {
         subscription: SubscriptionId,
@@ -1142,17 +1122,10 @@ pub struct RoomSectionsUpdate {
 
 #[derive(Debug, Clone, Copy, Serialize)]
 #[sable_macros::wire]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "wire type mirroring the protocol"
-)]
 pub struct EncryptionStatusView {
     /// Whether *this* device is signed by our own identity.
     pub verification: VerificationStateView,
     pub recovery: RecoveryStateView,
-    /// All three keys held locally, so this device can sign others. False means
-    /// verification must come from another session.
-    pub cross_signing_ready: bool,
     pub signing_keys: SigningKeysView,
     pub backup_unlocked: bool,
     /// The default secret storage key can also be unlocked with a passphrase.
@@ -1354,8 +1327,6 @@ pub struct UserDeviceView {
     pub blocked: bool,
 }
 
-/// `restricted` and `knock_restricted` need an allowed-spaces list, so they are
-/// not settable here.
 #[derive(Debug, Clone, Copy, Deserialize, Serialize)]
 #[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
@@ -1444,8 +1415,6 @@ pub struct PublicRoomView {
     pub room_kind: Option<RoomKind>,
     pub num_joined_members: u32,
     pub join_rule: RoomJoinRuleView,
-    pub guest_can_join: bool,
-    pub world_readable: bool,
 }
 
 /// One room in a space's hierarchy. The root space is included, so a caller can
@@ -1823,8 +1792,6 @@ pub struct SenderCosmeticsView {
     pub color_on_light: Option<String>,
     pub color_on_dark: Option<String>,
     pub pronouns: Vec<PronounView>,
-    pub space_display_name: Option<String>,
-    pub space_avatar_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1853,9 +1820,6 @@ pub struct RoomPermissionsView {
     pub can_invite: bool,
     pub can_kick: bool,
     pub can_ban: bool,
-    /// `m.room.name`, `m.room.topic` and `m.room.avatar` share one level in
-    /// practice, so they are reported together.
-    pub can_change_settings: bool,
     pub can_pin: bool,
     pub can_change_join_rule: bool,
     pub can_change_power_levels: bool,
@@ -2396,10 +2360,6 @@ pub enum TimelineItemContentView {
     },
     ReadMarker,
     TimelineStart,
-    /// Unmodelled, kept as a stub so wire indices stay aligned with the SDK's.
-    Unsupported {
-        description: String,
-    },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -3322,7 +3282,6 @@ pub struct SessionInfo {
 #[sable_macros::wire]
 pub struct OAuthMetadataView {
     pub account_management_uri: Option<String>,
-    pub account_management_actions_supported: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -3406,7 +3365,6 @@ pub struct BookmarkView {
     pub room_name: Option<String>,
     pub sender: Option<String>,
     pub body_preview: Option<String>,
-    pub event_ts: u64,
     pub bookmarked_ts: u64,
 }
 

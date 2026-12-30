@@ -672,7 +672,6 @@
     "replyToRedaction": "A supprimé un message",
     "replyToVerificationRequest": "A demandé une vérification",
     "replyToEvent": "A envoyé un événement {{type}}",
-    "unsupported": "Événement non pris en charge : {{description}}",
     "newMessages_one": "{{count, number}} nouveau message",
     "newMessages_many": "",
     "newMessages_other": "{{count, number}} nouveaux messages",

@@ -32,6 +32,27 @@ pub(crate) fn describe(error: &jni::errors::Error) -> String {
     error.to_string()
 }
 
+fn with_activity<T>(
+    call: impl FnOnce(&mut jni::Env<'_>, &Global<JClass<'static>>) -> jni::errors::Result<T>,
+) -> Result<T, String> {
+    let vm = JAVA_VM.get().ok_or("java vm not initialized")?;
+    let class = MAIN_ACTIVITY
+        .get()
+        .ok_or("activity class not initialized")?;
+    vm.attach_current_thread(|env| call(env, class))
+        .map_err(|error| describe(&error))
+}
+
+async fn on_activity<T: Send + 'static>(
+    call: impl FnOnce(&mut jni::Env<'_>, &Global<JClass<'static>>) -> jni::errors::Result<T>
+    + Send
+    + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(move || with_activity(call))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
 pub(crate) fn attach_activity(core: &Arc<sable_core::Core>) {
     let mut activity = ACTIVITY
         .lock()
@@ -69,32 +90,24 @@ pub(crate) async fn open_in_app_auth_url(
     if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
         return Err("authentication requires an HTTP or HTTPS URL".into());
     }
-    tauri::async_runtime::spawn_blocking(move || {
-        let vm = JAVA_VM.get().ok_or("java vm not initialized")?;
-        let class = MAIN_ACTIVITY
-            .get()
-            .ok_or("activity class not initialized")?;
-        vm.attach_current_thread(|env| {
-            let id = env.new_string(id)?;
-            let url = env.new_string(parsed.as_str())?;
-            let result = env
-                .call_static_method(
-                    class,
-                    jni_str!("openAuthUrlNative"),
-                    jni_sig!("(Ljava/lang/String;Ljava/lang/String;Z)Z"),
-                    &[
-                        JValue::Object(&id),
-                        JValue::Object(&url),
-                        JValue::Bool(sheet),
-                    ],
-                )
-                .and_then(jni::JValueOwned::z);
-            caught(env, result)
-        })
-        .map_err(|error| describe(&error))
+    on_activity(move |env, class| {
+        let id = env.new_string(id)?;
+        let url = env.new_string(parsed.as_str())?;
+        let result = env
+            .call_static_method(
+                class,
+                jni_str!("openAuthUrlNative"),
+                jni_sig!("(Ljava/lang/String;Ljava/lang/String;Z)Z"),
+                &[
+                    JValue::Object(&id),
+                    JValue::Object(&url),
+                    JValue::Bool(sheet),
+                ],
+            )
+            .and_then(jni::JValueOwned::z);
+        caught(env, result)
     })
     .await
-    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -102,103 +115,70 @@ pub(crate) async fn reverse_geocode(
     latitude: f64,
     longitude: f64,
 ) -> Result<Option<String>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let vm = JAVA_VM.get().ok_or("java vm not initialized")?;
-        let class = MAIN_ACTIVITY
-            .get()
-            .ok_or("activity class not initialized")?;
-        vm.attach_current_thread(|env| {
-            let result = env.call_static_method(
-                class,
-                jni_str!("reverseGeocodeNative"),
-                jni_sig!("(DD)Ljava/lang/String;"),
-                &[JValue::Double(latitude), JValue::Double(longitude)],
-            );
-            let label = caught(env, result)?.l()?;
-            if label.is_null() {
-                return Ok(None);
-            }
-            env.cast_local::<JString<'_>>(label)?
-                .try_to_string(env)
-                .map(Some)
-        })
-        .map_err(|error| describe(&error))
+    on_activity(move |env, class| {
+        let result = env.call_static_method(
+            class,
+            jni_str!("reverseGeocodeNative"),
+            jni_sig!("(DD)Ljava/lang/String;"),
+            &[JValue::Double(latitude), JValue::Double(longitude)],
+        );
+        let label = caught(env, result)?.l()?;
+        if label.is_null() {
+            return Ok(None);
+        }
+        env.cast_local::<JString<'_>>(label)?
+            .try_to_string(env)
+            .map(Some)
     })
     .await
-    .map_err(|error| error.to_string())?
 }
 
 /// Places the system geocoder knows by that name, as JSON from `searchPlacesNative`.
 #[tauri::command]
 pub(crate) async fn search_places(query: String) -> Result<serde_json::Value, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let vm = JAVA_VM.get().ok_or("java vm not initialized")?;
-        let class = MAIN_ACTIVITY
-            .get()
-            .ok_or("activity class not initialized")?;
-        let listed = vm
-            .attach_current_thread(|env| {
-                let query = env.new_string(query)?;
-                let result = env.call_static_method(
-                    class,
-                    jni_str!("searchPlacesNative"),
-                    jni_sig!("(Ljava/lang/String;)Ljava/lang/String;"),
-                    &[JValue::Object(&query)],
-                );
-                let listed = caught(env, result)?.l()?;
-                env.cast_local::<JString<'_>>(listed)?.try_to_string(env)
-            })
-            .map_err(|error| describe(&error))?;
-        serde_json::from_str(&listed).map_err(|error| error.to_string())
+    let listed = on_activity(move |env, class| {
+        let query = env.new_string(query)?;
+        let result = env.call_static_method(
+            class,
+            jni_str!("searchPlacesNative"),
+            jni_sig!("(Ljava/lang/String;)Ljava/lang/String;"),
+            &[JValue::Object(&query)],
+        );
+        let listed = caught(env, result)?.l()?;
+        env.cast_local::<JString<'_>>(listed)?.try_to_string(env)
     })
-    .await
-    .map_err(|error| error.to_string())?
+    .await?;
+    serde_json::from_str(&listed).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
 pub(crate) async fn close_in_app_auth_window(id: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let vm = JAVA_VM.get().ok_or("java vm not initialized")?;
-        let class = MAIN_ACTIVITY
-            .get()
-            .ok_or("activity class not initialized")?;
-        vm.attach_current_thread(|env| {
-            let id = env.new_string(id)?;
-            let result = env.call_static_method(
-                class,
-                jni_str!("closeAuthWindowNative"),
-                jni_sig!("(Ljava/lang/String;)V"),
-                &[JValue::Object(&id)],
-            );
-            caught(env, result.map(|_| ()))
-        })
-        .map_err(|error| describe(&error))
+    on_activity(move |env, class| {
+        let id = env.new_string(id)?;
+        let result = env.call_static_method(
+            class,
+            jni_str!("closeAuthWindowNative"),
+            jni_sig!("(Ljava/lang/String;)V"),
+            &[JValue::Object(&id)],
+        );
+        caught(env, result.map(|_| ()))
     })
     .await
-    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
 pub(crate) async fn copy_image_to_clipboard(image: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let vm = JAVA_VM.get().ok_or("java vm not initialized")?;
-        let class = MAIN_ACTIVITY
-            .get()
-            .ok_or("activity class not initialized")?;
-        vm.attach_current_thread(|env| {
-            let image = env.new_string(image)?;
-            let result = env.call_static_method(
-                class,
-                jni_str!("copyImageToClipboardNative"),
-                jni_sig!("(Ljava/lang/String;)V"),
-                &[JValue::Object(&image)],
-            );
-            caught(env, result.map(|_| ()))
-        })
-        .map_err(|error| describe(&error))
+    on_activity(move |env, class| {
+        let image = env.new_string(image)?;
+        let result = env.call_static_method(
+            class,
+            jni_str!("copyImageToClipboardNative"),
+            jni_sig!("(Ljava/lang/String;)V"),
+            &[JValue::Object(&image)],
+        );
+        caught(env, result.map(|_| ()))
     })
     .await
-    .map_err(|error| error.to_string())?
 }
 
 #[unsafe(no_mangle)]
@@ -298,27 +278,18 @@ pub(crate) extern "system" fn Java_moe_sable_client_MainActivity_nativeInitSyste
 /// `light` asks for the icon treatment a light background needs: dark icons.
 #[tauri::command]
 pub(crate) async fn recent_media(limit: i32, request: bool) -> Result<serde_json::Value, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let vm = JAVA_VM.get().ok_or("java vm not initialized")?;
-        let class = MAIN_ACTIVITY
-            .get()
-            .ok_or("activity class not initialized")?;
-        let listed = vm
-            .attach_current_thread(|env| {
-                let result = env.call_static_method(
-                    class,
-                    jni_str!("recentMediaNative"),
-                    jni_sig!("(IZ)Ljava/lang/String;"),
-                    &[JValue::Int(limit), JValue::Bool(request)],
-                );
-                let listed = caught(env, result)?.l()?;
-                env.cast_local::<JString<'_>>(listed)?.try_to_string(env)
-            })
-            .map_err(|error| describe(&error))?;
-        serde_json::from_str(&listed).map_err(|error| error.to_string())
+    let listed = on_activity(move |env, class| {
+        let result = env.call_static_method(
+            class,
+            jni_str!("recentMediaNative"),
+            jni_sig!("(IZ)Ljava/lang/String;"),
+            &[JValue::Int(limit), JValue::Bool(request)],
+        );
+        let listed = caught(env, result)?.l()?;
+        env.cast_local::<JString<'_>>(listed)?.try_to_string(env)
     })
-    .await
-    .map_err(|error| error.to_string())?
+    .await?;
+    serde_json::from_str(&listed).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -362,12 +333,8 @@ pub(crate) fn set_window_background(color: i32) -> Result<(), String> {
 }
 
 pub(crate) fn keep_uploads_alive(uploads: sable_core::protocol::UploadsView) -> Result<(), String> {
-    let vm = JAVA_VM.get().ok_or("java vm not initialized")?;
-    let class = MAIN_ACTIVITY
-        .get()
-        .ok_or("activity class not initialized")?;
     let long = |bytes: u64| JValue::Long(i64::try_from(bytes).unwrap_or(i64::MAX));
-    vm.attach_current_thread(|env| {
+    with_activity(|env, class| {
         let result = env.call_static_method(
             class,
             jni_str!("reportUploadsNative"),
@@ -376,7 +343,6 @@ pub(crate) fn keep_uploads_alive(uploads: sable_core::protocol::UploadsView) -> 
         );
         caught(env, result.map(|_| ()))
     })
-    .map_err(|error| describe(&error))
 }
 
 pub(crate) fn set_sentry_enabled(enabled: bool) -> Result<(), String> {
@@ -384,11 +350,7 @@ pub(crate) fn set_sentry_enabled(enabled: bool) -> Result<(), String> {
 }
 
 fn set_webview_proxy(proxy: Option<&str>) -> Result<(), String> {
-    let vm = JAVA_VM.get().ok_or("java vm not initialized")?;
-    let class = MAIN_ACTIVITY
-        .get()
-        .ok_or("activity class not initialized")?;
-    vm.attach_current_thread(|env| {
+    with_activity(|env, class| {
         let proxy = match proxy {
             Some(proxy) => JObject::from(JString::from_str(env, proxy)?),
             None => JObject::null(),
@@ -401,7 +363,6 @@ fn set_webview_proxy(proxy: Option<&str>) -> Result<(), String> {
         );
         caught(env, result.map(|_| ()))
     })
-    .map_err(|error| describe(&error))
 }
 
 fn call_activity_bool(method: &str, value: bool) -> Result<(), String> {
@@ -413,13 +374,8 @@ fn call_activity(
     signature: MethodSignature<'static, 'static>,
     value: JValue<'_>,
 ) -> Result<(), String> {
-    let vm = JAVA_VM.get().ok_or("java vm not initialized")?;
-    let class = MAIN_ACTIVITY
-        .get()
-        .ok_or("activity class not initialized")?;
-    vm.attach_current_thread(|env| {
+    with_activity(|env, class| {
         let result = env.call_static_method(class, JNIString::new(method), signature, &[value]);
         caught(env, result.map(|_| ()))
     })
-    .map_err(|error| describe(&error))
 }

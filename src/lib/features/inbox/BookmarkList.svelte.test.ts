@@ -33,7 +33,6 @@ test('a cold bookmark preview keeps its room sender and loads global colors with
       event_id: '$item',
       sender: '@alice:example.org',
       body_preview: 'Fallback body',
-      event_ts: 0,
       bookmarked_ts: 0,
     } satisfies BookmarkView,
   ]);

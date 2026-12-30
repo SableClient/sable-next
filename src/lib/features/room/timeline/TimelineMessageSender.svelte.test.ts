@@ -336,8 +336,6 @@ test.each([
                 color_on_light: null,
                 color_on_dark: null,
                 pronouns: [],
-                space_display_name: 'Other Alice',
-                space_avatar_url: 'mxc://example.org/other-identity',
               },
             ],
           }),

@@ -2,8 +2,6 @@
 
 use std::collections::HashMap;
 
-use crate::tasks::JoinHandleExt;
-use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::{OwnedUserId, UserId};
 
 use crate::Core;
@@ -268,15 +266,12 @@ pub(crate) fn reads_from(event_type: &str) -> bool {
 impl SignedIn {
     pub(crate) fn watch_nicknames(&self) {
         let core = self.clone();
-        self.track_session_task(
-            spawn(async move {
-                loop {
-                    core.reload_nicknames().await;
-                    core.core().nicknames_stale.notified().await;
-                }
-            })
-            .abort_on_drop(),
-        );
+        self.track_session_task(async move {
+            loop {
+                core.reload_nicknames().await;
+                core.core().nicknames_stale.notified().await;
+            }
+        });
     }
 
     pub(crate) async fn reload_nicknames(&self) {

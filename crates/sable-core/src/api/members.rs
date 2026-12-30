@@ -276,10 +276,9 @@ impl SessionHandler for SyncPowerLevelsFromSpaceParams {
     type Ok = SyncPowerLevelsFromSpaceOk;
 
     async fn run(self, session: &SignedIn) -> Result<SyncPowerLevelsFromSpaceOk, RpcError> {
-        let (levels, tags) = session
+        session
             .sync_power_levels_from_space(self.room_id, self.space_id, self.levels)
-            .await?;
-        Ok(SyncPowerLevelsFromSpaceOk { levels, tags })
+            .await
     }
 }
 
@@ -289,7 +288,7 @@ pub struct SyncChildPowerLevelsParams {
     pub child_ids: Vec<OwnedRoomId>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Default, Serialize)]
 #[sable_macros::wire(inline)]
 pub struct SyncChildPowerLevelsOk {
     pub updated: u32,
@@ -300,13 +299,9 @@ impl SessionHandler for SyncChildPowerLevelsParams {
     type Ok = SyncChildPowerLevelsOk;
 
     async fn run(self, session: &SignedIn) -> Result<SyncChildPowerLevelsOk, RpcError> {
-        let result = session
+        session
             .sync_child_power_levels(self.space_id, &self.child_ids)
-            .await?;
-        Ok(SyncChildPowerLevelsOk {
-            updated: result.updated,
-            skipped: result.skipped,
-        })
+            .await
     }
 }
 
@@ -503,14 +498,7 @@ impl SessionHandler for SetLookParams {
     type Ok = ();
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        let edit = crate::member_look::LookEdit {
-            display_name: self.display_name,
-            avatar_url: self.avatar_url,
-            color_on_light: self.color_on_light,
-            color_on_dark: self.color_on_dark,
-        };
-        session.set_member_look(self.room_id, self.in_parent_space, edit)
-            .await
+        session.set_member_look(&self).await
     }
 }
 

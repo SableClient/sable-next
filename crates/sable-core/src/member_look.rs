@@ -1,4 +1,4 @@
-use crate::api::members::LookParams;
+use crate::api::members::{LookParams, SetLookParams};
 use matrix_sdk::ruma::OwnedRoomId;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -10,14 +10,7 @@ use crate::lenient::object;
 use crate::protocol::{FieldEdit, MemberLookView, PronounView, RpcCode, RpcError};
 use crate::room_settings::EmptyContent;
 
-pub(crate) struct LookEdit {
-    pub(crate) display_name: FieldEdit,
-    pub(crate) avatar_url: FieldEdit,
-    pub(crate) color_on_light: FieldEdit,
-    pub(crate) color_on_dark: FieldEdit,
-}
-
-impl LookEdit {
+impl SetLookParams {
     fn touches_colors(&self) -> bool {
         self.color_on_light != FieldEdit::Keep || self.color_on_dark != FieldEdit::Keep
     }
@@ -114,7 +107,7 @@ pub(crate) fn member_look(member: Option<&Value>, pronouns: Option<&Value>) -> M
     }
 }
 
-pub(crate) fn edited_member(member: Option<Value>, edit: &LookEdit) -> Value {
+pub(crate) fn edited_member(member: Option<Value>, edit: &SetLookParams) -> Value {
     let mut fields = object(member);
     apply(&mut fields, "displayname", &edit.display_name);
     apply(&mut fields, "avatar_url", &edit.avatar_url);
@@ -196,18 +189,15 @@ impl SignedIn {
         Ok(member_look(member.as_ref(), pronouns.as_ref()))
     }
 
-    pub(crate) async fn set_member_look(
-        &self,
-        room_id: OwnedRoomId,
-        in_parent_space: bool,
-        edit: LookEdit,
-    ) -> Result<(), RpcError> {
-        let target = self.look_target(room_id, in_parent_space).await?;
+    pub(crate) async fn set_member_look(&self, edit: &SetLookParams) -> Result<(), RpcError> {
+        let target = self
+            .look_target(edit.room_id.clone(), edit.in_parent_space)
+            .await?;
         let user_id = self.own_user()?;
         let member = self
             .room_state_event_content(target.clone(), MEMBER_EVENT.to_owned(), user_id.clone())
             .await?;
-        let content = edited_member(member, &edit);
+        let content = edited_member(member, edit);
         self.send_state(target.clone(), MEMBER_EVENT, &user_id, &content)
             .await?;
         if edit.touches_colors() {
@@ -238,9 +228,10 @@ impl SignedIn {
 
 #[cfg(test)]
 mod tests {
+    use matrix_sdk::ruma::owned_room_id;
     use serde_json::json;
 
-    use super::{LookEdit, edited_member, member_look, pronouns_content};
+    use super::{SetLookParams, edited_member, member_look, pronouns_content};
     use crate::protocol::{FieldEdit, MemberLookView, PronounView};
 
     fn set(value: &str) -> FieldEdit {
@@ -249,8 +240,10 @@ mod tests {
         }
     }
 
-    fn keep_all() -> LookEdit {
-        LookEdit {
+    fn keep_all() -> SetLookParams {
+        SetLookParams {
+            room_id: owned_room_id!("!room:example.org"),
+            in_parent_space: false,
             display_name: FieldEdit::Keep,
             avatar_url: FieldEdit::Keep,
             color_on_light: FieldEdit::Keep,
@@ -312,7 +305,7 @@ mod tests {
     #[test]
     fn keeps_unrelated_member_fields_and_forces_join() {
         let member = json!({ "membership": "leave", "displayname": "Ana", "reason": "x" });
-        let edit = LookEdit {
+        let edit = SetLookParams {
             avatar_url: set("mxc://a/b"),
             ..keep_all()
         };
@@ -331,7 +324,7 @@ mod tests {
     #[test]
     fn an_empty_value_removes_the_field() {
         let member = json!({ "displayname": "Ana", "avatar_url": "mxc://a/b" });
-        let edit = LookEdit {
+        let edit = SetLookParams {
             display_name: set(""),
             avatar_url: FieldEdit::Clear,
             ..keep_all()
@@ -346,7 +339,7 @@ mod tests {
     #[test]
     fn a_colour_edit_merges_with_the_other_theme() {
         let member = json!({ "eu.she-a.color": { "on_light": "#111111", "on_dark": "#222222" } });
-        let edit = LookEdit {
+        let edit = SetLookParams {
             color_on_dark: set("#333333"),
             ..keep_all()
         };
@@ -363,7 +356,7 @@ mod tests {
     #[test]
     fn clearing_every_colour_drops_the_field() {
         let member = json!({ "eu.she-a.color": { "on_light": "#111111" } });
-        let edit = LookEdit {
+        let edit = SetLookParams {
             color_on_light: FieldEdit::Clear,
             color_on_dark: FieldEdit::Clear,
             ..keep_all()

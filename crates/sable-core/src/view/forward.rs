@@ -29,11 +29,7 @@ pub(super) fn forwarded(event: &EventTimelineItem, raw: &RawFields) -> Option<Fo
     if event.latest_edit_json().is_none() {
         return forward_meta(raw.content.as_ref()?);
     }
-    let original = event
-        .original_json()?
-        .deserialize_as_unchecked::<OriginalContent>()
-        .ok()?;
-    forward_meta(original.content.as_ref()?)
+    forward_meta(&original_content(event)?)
 }
 
 #[serde_as]

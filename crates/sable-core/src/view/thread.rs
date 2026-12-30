@@ -4,7 +4,7 @@ use matrix_sdk::ruma::events::room::message::{MessageType, RoomMessageEventConte
 use matrix_sdk::ruma::events::sticker::StickerEventContent;
 use matrix_sdk::ruma::{MilliSecondsSinceUnixEpoch, OwnedEventId};
 use matrix_sdk_ui::timeline::{
-    EmbeddedEvent, MsgLikeContent, MsgLikeKind, TimelineDetails, TimelineEventItemId,
+    EmbeddedEvent, MsgLikeContent, MsgLikeKind, Profile, TimelineDetails, TimelineEventItemId,
     TimelineItemContent,
 };
 use serde::Deserialize as _;
@@ -24,6 +24,17 @@ pub(super) const fn msg_like(content: &TimelineItemContent) -> Option<&MsgLikeCo
         TimelineItemContent::MsgLike(msg) => Some(msg),
         _ => None,
     }
+}
+
+pub(super) fn profile_name(profile: &TimelineDetails<Profile>) -> Option<String> {
+    let TimelineDetails::Ready(profile) = profile else {
+        return None;
+    };
+    profile
+        .display_name
+        .as_deref()
+        .and_then(visible_name)
+        .map(str::to_owned)
 }
 
 /// The event `content` replies to, while the SDK holds no body for it.
@@ -61,14 +72,7 @@ pub(super) fn in_reply_to(content: &TimelineItemContent) -> Option<ReplyView> {
         event_id: reply.event_id.clone(),
         sender,
         sender_mentioned,
-        sender_name: embedded.and_then(|event| match &event.sender_profile {
-            TimelineDetails::Ready(profile) => profile
-                .display_name
-                .as_deref()
-                .and_then(visible_name)
-                .map(str::to_owned),
-            _ => None,
-        }),
+        sender_name: embedded.and_then(|event| profile_name(&event.sender_profile)),
         body,
         fallback,
         emotes,

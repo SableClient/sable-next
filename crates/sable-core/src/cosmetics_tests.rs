@@ -1,5 +1,5 @@
 use matrix_sdk::ruma::serde::Raw;
-use matrix_sdk::ruma::{OwnedRoomId, RoomId, room_id};
+use matrix_sdk::ruma::{OwnedRoomId, RoomId, UserId, room_id};
 use matrix_sdk::test_utils::mocks::MatrixMockServer;
 use matrix_sdk_test::JoinedRoomBuilder;
 use serde_json::{Value, json};
@@ -8,6 +8,7 @@ use wiremock::{Mock, ResponseTemplate};
 
 use super::{COLOR_EVENT, Layer, MEMBER_EVENT, PRONOUNS_EVENT, resolve};
 use crate::Core;
+use crate::SignedIn;
 use crate::protocol::{CoreEvent, PronounView, SenderCosmeticsView};
 use crate::store::MemorySessionStore;
 
@@ -75,30 +76,25 @@ fn the_room_wins_over_the_space_per_field() {
                 color_on_light: Some("#222222".to_owned()),
                 color_on_dark: Some("#111111".to_owned()),
                 pronouns: vec![pronoun("she/her", None)],
-                space_display_name: None,
-                space_avatar_url: None,
             },
             SenderCosmeticsView {
                 user_id: BOB.try_into().unwrap(),
                 color_on_light: Some("#555555".to_owned()),
                 color_on_dark: Some("#555555".to_owned()),
                 pronouns: Vec::new(),
-                space_display_name: None,
-                space_avatar_url: None,
             },
         ]
     );
 }
 
 #[test]
-fn hidden_space_names_are_not_inherited() {
-    let room = layer(&[(MEMBER_EVENT, ALICE, json!({ "displayname": "Alice" }))]);
+fn hidden_names_are_not_kept() {
     let space = layer(&[(
         MEMBER_EVENT,
         ALICE,
         json!({ "displayname": "\u{200b}\u{2800}" }),
     )]);
-    assert_eq!(resolve(&room, Some(&space)), Vec::new());
+    assert!(space.users.is_empty());
 }
 
 #[test]
@@ -163,6 +159,15 @@ async fn serve_state(server: &MatrixMockServer, room_id: &RoomId, events: Value,
         .expect(times)
         .mount(server.server())
         .await;
+}
+
+fn cached_name(session: &SignedIn, room_id: &RoomId) -> Option<String> {
+    let layer = session.cosmetics_cache().get(room_id)?;
+    layer
+        .users
+        .get(<&UserId>::try_from(ALICE).ok()?)?
+        .display_name
+        .clone()
 }
 
 async fn serve_member(server: &MatrixMockServer, room_id: &RoomId, content: &Value, times: u64) {
@@ -504,10 +509,10 @@ async fn a_rename_in_one_room_refreshes_the_cached_space() {
             break;
         }
     }
-    let found = session
-        .cosmetics_for(&room, Some(space_id.to_owned()))
-        .await;
-    assert!(found.users.is_empty(), "{:?}", found.users);
+    assert_eq!(
+        cached_name(&session, space_id).as_deref(),
+        Some("New Alice")
+    );
 }
 
 #[tokio::test]
@@ -545,11 +550,8 @@ async fn a_rename_leaves_a_space_name_set_on_purpose() {
 
     rename(&server, &client, room_id, &old, &new).await;
 
-    let found = session
-        .cosmetics_for(&room, Some(space_id.to_owned()))
-        .await;
     assert_eq!(
-        found.users[0].space_display_name.as_deref(),
+        cached_name(&session, space_id).as_deref(),
         Some("Space Alice")
     );
 }

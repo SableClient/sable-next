@@ -1,4 +1,8 @@
-use std::time::{Duration, Instant};
+use std::{
+    collections::HashMap,
+    net::IpAddr,
+    time::{Duration, Instant},
+};
 
 use axum::{
     Extension,
@@ -20,14 +24,14 @@ pub(super) struct OidcCallback {
 }
 
 pub(super) async fn oidc_status(State(server): State<Server>) -> Response {
-    let mut response = axum::Json(
-        serde_json::json!({ "oidc": server.oidc.is_some(), "local": server.auth.local_enabled() }),
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        axum::Json(serde_json::json!({
+            "oidc": server.oidc.is_some(),
+            "local": server.auth.local_enabled(),
+        })),
     )
-    .into_response();
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
+        .into_response()
 }
 
 pub(super) async fn oidc_start(
@@ -38,38 +42,15 @@ pub(super) async fn oidc_start(
     let Some(oidc) = &server.oidc else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    {
-        let mut transactions = server.oidc_transactions.lock().await;
-        transactions.retain(|_, (created, _, _)| created.elapsed() < Duration::from_secs(600));
-        if let Some(previous) = oidc_cookie(&headers) {
-            transactions.remove(&previous);
-        }
-        if transactions.len() >= 1024
-            || transactions
-                .values()
-                .filter(|(_, owner, _)| *owner == ip)
-                .count()
-                >= 5
-        {
-            return StatusCode::SERVICE_UNAVAILABLE.into_response();
-        }
+    if !has_room(&mut *server.oidc_transactions.lock().await, &headers, ip) {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
     }
     let Ok((url, transaction)) = oidc.start().await else {
         return StatusCode::BAD_GATEWAY.into_response();
     };
     let cookie = uuid::Uuid::new_v4().to_string();
     let mut transactions = server.oidc_transactions.lock().await;
-    transactions.retain(|_, (created, _, _)| created.elapsed() < Duration::from_secs(600));
-    if let Some(previous) = oidc_cookie(&headers) {
-        transactions.remove(&previous);
-    }
-    if transactions.len() >= 1024
-        || transactions
-            .values()
-            .filter(|(_, owner, _)| *owner == ip)
-            .count()
-            >= 5
-    {
+    if !has_room(&mut transactions, &headers, ip) {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     }
     transactions.insert(cookie.clone(), (Instant::now(), ip, transaction));
@@ -80,6 +61,23 @@ pub(super) async fn oidc_start(
         response.headers_mut().append(header::SET_COOKIE, value);
     }
     response
+}
+
+fn has_room(
+    transactions: &mut HashMap<String, (Instant, IpAddr, crate::oidc::Transaction)>,
+    headers: &HeaderMap,
+    ip: IpAddr,
+) -> bool {
+    transactions.retain(|_, (created, _, _)| created.elapsed() < Duration::from_secs(600));
+    if let Some(previous) = oidc_cookie(headers) {
+        transactions.remove(&previous);
+    }
+    transactions.len() < 1024
+        && transactions
+            .values()
+            .filter(|(_, owner, _)| *owner == ip)
+            .count()
+            < 5
 }
 
 fn oidc_cookie(headers: &HeaderMap) -> Option<String> {
@@ -126,14 +124,14 @@ pub(super) async fn oidc_callback(
     if server.auth.login(&session, &user_id, None).await.is_err() {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
-    let mut response = axum::response::Redirect::to("/").into_response();
-    response.headers_mut().append(
-        header::SET_COOKIE,
-        HeaderValue::from_static(
+    (
+        [(
+            header::SET_COOKIE,
             "__Host-sable_oidc=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0",
-        ),
-    );
-    response
+        )],
+        axum::response::Redirect::to("/"),
+    )
+        .into_response()
 }
 
 #[cfg(test)]
@@ -141,7 +139,7 @@ mod tests {
     use super::*;
     use crate::{config::Config, oidc, sessions::SessionMemoryStore};
     use axum_client_ip::ClientIpSource;
-    use std::{net::IpAddr, sync::Arc};
+    use std::sync::Arc;
 
     #[test]
     fn oidc_cookie_is_read_from_multiple_cookie_headers() {

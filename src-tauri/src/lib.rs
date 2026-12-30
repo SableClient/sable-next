@@ -381,7 +381,11 @@ async fn test_notification(
 
 /// The webview sends `camelCase`, the iOS push extension reads the `snake_case` file.
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all(serialize = "snake_case", deserialize = "camelCase"))]
+#[cfg_attr(target_os = "android", serde(rename_all = "camelCase"))]
+#[cfg_attr(
+    not(target_os = "android"),
+    serde(rename_all(serialize = "snake_case", deserialize = "camelCase"))
+)]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "independent notification switches"
@@ -408,33 +412,8 @@ async fn set_notification_policy(
     #[cfg(target_os = "android")]
     {
         use tauri_plugin_sable_push::SablePushExt;
-        let NotificationPolicy {
-            enabled,
-            names,
-            content,
-            encrypted_content,
-            sounds,
-            notify_once,
-            clear_on_read,
-            private_receipts,
-            quiet_when_active_elsewhere,
-            in_app_banners,
-            sync_on_push,
-        } = policy;
         app.sable_push()
-            .set_policy(tauri_plugin_sable_push::Policy {
-                enabled,
-                names,
-                content,
-                encrypted_content,
-                sounds,
-                notify_once,
-                clear_on_read,
-                private_receipts,
-                quiet_when_active_elsewhere,
-                in_app_banners,
-                sync_on_push,
-            })
+            .set_policy(policy)
             .await
             .map_err(|_| RpcCode::Unavailable)?;
     }

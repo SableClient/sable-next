@@ -135,41 +135,37 @@ impl SignedIn {
         let session = self.clone();
         let room_list_service = sync_service.room_list_service();
         let mut sync_states = sync_service.state();
-        self.track_session_task(
-            spawn(async move {
-                let all_rooms = match room_list_service.all_rooms().await {
-                    Ok(all_rooms) => all_rooms,
-                    Err(error) => {
-                        tracing::warn!(?error, "room list loading state unavailable");
+        self.track_session_task(async move {
+            let all_rooms = match room_list_service.all_rooms().await {
+                Ok(all_rooms) => all_rooms,
+                Err(error) => {
+                    tracing::warn!(?error, "room list loading state unavailable");
+                    return;
+                }
+            };
+            let mut loading = all_rooms.loading_state();
+            let loaded =
+                |state: &RoomListLoadingState| matches!(state, RoomListLoadingState::Loaded { .. });
+            let running = |state: &SyncState| matches!(state, SyncState::Running);
+            while !loaded(&loading.get()) {
+                while !running(&sync_states.get()) {
+                    if sync_states.next().await.is_none() {
                         return;
                     }
-                };
-                let mut loading = all_rooms.loading_state();
-                let loaded = |state: &RoomListLoadingState| {
-                    matches!(state, RoomListLoadingState::Loaded { .. })
-                };
-                let running = |state: &SyncState| matches!(state, SyncState::Running);
-                while !loaded(&loading.get()) {
-                    while !running(&sync_states.get()) {
-                        if sync_states.next().await.is_none() {
-                            return;
-                        }
-                    }
-                    let attempt = async {
-                        tokio::select! {
-                            () = first_match(&mut loading, loaded) => {}
-                            () = first_match(&mut sync_states, |state| !running(state)) => {}
-                        }
-                        Ok::<_, RpcError>(())
-                    };
-                    let _ = session
-                        .task_list()
-                        .track(TaskKind::FirstSync, attempt)
-                        .await;
                 }
-            })
-            .abort_on_drop(),
-        );
+                let attempt = async {
+                    tokio::select! {
+                        () = first_match(&mut loading, loaded) => {}
+                        () = first_match(&mut sync_states, |state| !running(state)) => {}
+                    }
+                    Ok::<_, RpcError>(())
+                };
+                let _ = session
+                    .task_list()
+                    .track(TaskKind::FirstSync, attempt)
+                    .await;
+            }
+        });
     }
 
     /// Restarts a stalled sync with backoff and reports each state change.
@@ -184,98 +180,94 @@ impl SignedIn {
         let support_client = client.clone();
         // `Subscriber::next` yields only on *change*, so emit the first by hand.
         session.emit_sync_status(states.get());
-        self.track_session_task(
-            spawn(async move {
-                let mut failures = 0u32;
-                let mut running_since = None::<Instant>;
-                let rules_cleaned = Arc::new(AtomicBool::new(false));
-                let mut after_running = None;
-                loop {
-                    // The SDK's offline mode already polls the server and resumes by itself; only
-                    // an OS-reported outage, which blocks every restart, needs this probe.
-                    let next = if matches!(states.get(), SyncState::Offline)
-                        && !session.core().activity.network_available()
-                    {
-                        matrix_sdk::timeout::timeout(states.next(), OFFLINE_RECHECK).await
-                    } else {
-                        Ok(states.next().await)
-                    };
-                    let Ok(next) = next else {
-                        if server_reachable(&support_client).await {
-                            session.core().retry_sync(&restarted).await;
-                        }
-                        continue;
-                    };
-                    let Some(state) = next else {
-                        break;
-                    };
-                    if session.core().sync_paused() {
-                        continue;
+        self.track_session_task(async move {
+            let mut failures = 0u32;
+            let mut running_since = None::<Instant>;
+            let rules_cleaned = Arc::new(AtomicBool::new(false));
+            let mut after_running = None;
+            loop {
+                // The SDK's offline mode already polls the server and resumes by itself; only
+                // an OS-reported outage, which blocks every restart, needs this probe.
+                let next = if matches!(states.get(), SyncState::Offline)
+                    && !session.core().activity.network_available()
+                {
+                    matrix_sdk::timeout::timeout(states.next(), OFFLINE_RECHECK).await
+                } else {
+                    Ok(states.next().await)
+                };
+                let Ok(next) = next else {
+                    if server_reachable(&support_client).await {
+                        session.core().retry_sync(&restarted).await;
                     }
-                    let idle = matches!(state, SyncState::Idle);
-                    let failed = matches!(state, SyncState::Error(_) | SyncState::Terminated);
-                    let running = matches!(state, SyncState::Running);
-                    let steady = if running {
-                        running_since.get_or_insert_with(Instant::now);
-                        false
-                    } else {
-                        running_since
-                            .take()
-                            .is_some_and(|since| since.elapsed() >= SYNC_BACKOFF_RESET)
-                    };
-                    session.emit_sync_status(state);
-                    if running {
-                        let session = session.clone();
-                        let rules_cleaned = rules_cleaned.clone();
-                        after_running = Some(
-                            spawn(
-                                async move {
-                                    session.after_sync_running(&rules_cleaned).await;
-                                }
-                                .instrument(tracing::info_span!(
-                                    target: "sable_core::tasks",
-                                    "sync.running"
-                                )),
-                            )
-                            .abort_on_drop(),
-                        );
-                    }
-
-                    if !session.core().sync_allowed() {
-                        continue;
-                    }
-                    if idle {
-                        session.core().resume_sync(&restarted).await;
-                    } else if failed {
-                        after_running.take();
-                        if session.detect_account_lock().await {
-                            continue;
-                        }
-                        if matches!(
-                            session.core().require_sliding_sync(&support_client).await,
-                            Err(RpcError {
-                                code: RpcCode::SlidingSyncUnsupported,
-                                ..
-                            })
-                        ) {
-                            restarted.stop().await;
-                            session.emit_if_current(CoreEvent::SyncStatus(SyncStatus::Error {
-                                message: "This homeserver does not support Sliding Sync."
-                                    .to_owned(),
-                            }));
-                            return;
-                        }
-                        if steady {
-                            failures = 0;
-                        }
-                        retry_backoff(failures).await;
-                        failures = failures.saturating_add(1);
-                        session.core().resume_sync(&restarted).await;
-                    }
+                    continue;
+                };
+                let Some(state) = next else {
+                    break;
+                };
+                if session.core().sync_paused() {
+                    continue;
                 }
-            })
-            .abort_on_drop(),
-        );
+                let idle = matches!(state, SyncState::Idle);
+                let failed = matches!(state, SyncState::Error(_) | SyncState::Terminated);
+                let running = matches!(state, SyncState::Running);
+                let steady = if running {
+                    running_since.get_or_insert_with(Instant::now);
+                    false
+                } else {
+                    running_since
+                        .take()
+                        .is_some_and(|since| since.elapsed() >= SYNC_BACKOFF_RESET)
+                };
+                session.emit_sync_status(state);
+                if running {
+                    let session = session.clone();
+                    let rules_cleaned = rules_cleaned.clone();
+                    after_running = Some(
+                        spawn(
+                            async move {
+                                session.after_sync_running(&rules_cleaned).await;
+                            }
+                            .instrument(tracing::info_span!(
+                                target: "sable_core::tasks",
+                                "sync.running"
+                            )),
+                        )
+                        .abort_on_drop(),
+                    );
+                }
+
+                if !session.core().sync_allowed() {
+                    continue;
+                }
+                if idle {
+                    session.core().resume_sync(&restarted).await;
+                } else if failed {
+                    after_running.take();
+                    if session.detect_account_lock().await {
+                        continue;
+                    }
+                    if matches!(
+                        session.core().require_sliding_sync(&support_client).await,
+                        Err(RpcError {
+                            code: RpcCode::SlidingSyncUnsupported,
+                            ..
+                        })
+                    ) {
+                        restarted.stop().await;
+                        session.emit_if_current(CoreEvent::SyncStatus(SyncStatus::Error {
+                            message: "This homeserver does not support Sliding Sync.".to_owned(),
+                        }));
+                        return;
+                    }
+                    if steady {
+                        failures = 0;
+                    }
+                    retry_backoff(failures).await;
+                    failures = failures.saturating_add(1);
+                    session.core().resume_sync(&restarted).await;
+                }
+            }
+        });
     }
 
     pub(crate) fn watch_account_data(&self) {
@@ -328,60 +320,57 @@ impl SignedIn {
         let mut updates = queue.subscribe();
         let core = self.clone();
 
-        self.track_session_task(
-            spawn(async move {
-                let mut failures = 0u32;
-                let mut sending = std::collections::HashMap::new();
-                loop {
-                    let recoverable = tokio::select! {
-                        update = updates.recv() => match update {
-                            Ok(update) => {
-                                track_sending(core.core(), &mut sending, &update.update);
-                                if matches!(update.update, RoomSendQueueUpdate::SentEvent { .. }) {
-                                    failures = 0;
-                                }
-                                continue;
+        self.track_session_task(async move {
+            let mut failures = 0u32;
+            let mut sending = std::collections::HashMap::new();
+            loop {
+                let recoverable = tokio::select! {
+                    update = updates.recv() => match update {
+                        Ok(update) => {
+                            track_sending(core.core(), &mut sending, &update.update);
+                            if matches!(update.update, RoomSendQueueUpdate::SentEvent { .. }) {
+                                failures = 0;
                             }
-                            Err(RecvError::Lagged(_)) => {
-                                sending.clear();
-                                continue;
-                            }
-                            Err(RecvError::Closed) => break,
-                        },
-                        error = errors.recv() => match error {
-                            Ok(error) => {
-                                if matches!(&*error.error, matrix_sdk::Error::Http(http)
-                                    if matches!(**http, matrix_sdk::HttpError::Reqwest(_)))
-                                {
-                                    core.set_sync_fresh(false);
-                                }
-                                error.is_recoverable
-                            }
-                            Err(RecvError::Lagged(_)) => true,
-                            Err(RecvError::Closed) => break,
-                        },
-                    };
-
-                    if !recoverable {
-                        continue;
-                    }
-
-                    while errors.try_recv().is_ok() {}
-
-                    failures = failures.saturating_add(1);
-                    retry_backoff(failures).await;
-                    // Unlocking re-enables the queue itself; a paused sync retries once it resumes.
-                    core.core().wait_until_sync_resumes().await;
-                    if !core.core().activity.account_locked() {
-                        if failures == 1 {
-                            sending.values().for_each(crate::ForegroundWork::renew);
+                            continue;
                         }
-                        queue.set_enabled(true).await;
-                    }
+                        Err(RecvError::Lagged(_)) => {
+                            sending.clear();
+                            continue;
+                        }
+                        Err(RecvError::Closed) => break,
+                    },
+                    error = errors.recv() => match error {
+                        Ok(error) => {
+                            if matches!(&*error.error, matrix_sdk::Error::Http(http)
+                                if matches!(**http, matrix_sdk::HttpError::Reqwest(_)))
+                            {
+                                core.set_sync_fresh(false);
+                            }
+                            error.is_recoverable
+                        }
+                        Err(RecvError::Lagged(_)) => true,
+                        Err(RecvError::Closed) => break,
+                    },
+                };
+
+                if !recoverable {
+                    continue;
                 }
-            })
-            .abort_on_drop(),
-        );
+
+                while errors.try_recv().is_ok() {}
+
+                failures = failures.saturating_add(1);
+                retry_backoff(failures).await;
+                // Unlocking re-enables the queue itself; a paused sync retries once it resumes.
+                core.core().wait_until_sync_resumes().await;
+                if !core.core().activity.account_locked() {
+                    if failures == 1 {
+                        sending.values().for_each(crate::ForegroundWork::renew);
+                    }
+                    queue.set_enabled(true).await;
+                }
+            }
+        });
     }
 
     pub(crate) async fn watch_notifications(&self) {
@@ -402,18 +391,15 @@ impl SignedIn {
 
         let core = self.clone();
         let client = client.clone();
-        self.track_session_task(
-            spawn(async move {
-                let _route_guard = route_guard;
-                let Some(mut notifier) = ForegroundNotifier::new(core, client).await else {
-                    return;
-                };
-                while let Some((notification, room)) = pending.recv().await {
-                    notifier.handle(notification, &room).await;
-                }
-            })
-            .abort_on_drop(),
-        );
+        self.track_session_task(async move {
+            let _route_guard = route_guard;
+            let Some(mut notifier) = ForegroundNotifier::new(core, client).await else {
+                return;
+            };
+            while let Some((notification, room)) = pending.recv().await {
+                notifier.handle(notification, &room).await;
+            }
+        });
     }
 
     fn watch_redecrypted_notifications(&self, notifications: NotificationSender) {
@@ -424,103 +410,92 @@ impl SignedIn {
         let mut reports = event_cache.subscribe_to_decryption_reports();
         let core = self.clone();
         let client = client.clone();
-        self.track_session_task(
-            spawn(async move {
-                while let Some(report) = reports.next().await {
-                    let Ok(RedecryptorReport::ResolvedUtds { room_id, events }) = report else {
+        self.track_session_task(async move {
+            while let Some(report) = reports.next().await {
+                let Ok(RedecryptorReport::ResolvedUtds { room_id, events }) = report else {
+                    continue;
+                };
+                let Some(room) = client.get_room(&room_id) else {
+                    continue;
+                };
+                let Some(event_cache) = client.event_cache() else {
+                    return;
+                };
+                let Ok((cache, _drop_handles)) = event_cache.room(&room_id).await else {
+                    continue;
+                };
+                for event_id in events {
+                    let Ok(Some(event)) = cache.find_event(&event_id).await else {
                         continue;
                     };
-                    let Some(room) = client.get_room(&room_id) else {
-                        continue;
+                    let actions = match event.push_actions() {
+                        Some(actions) => actions.to_vec(),
+                        None => room
+                            .event_push_actions(event.raw())
+                            .await
+                            .ok()
+                            .flatten()
+                            .unwrap_or_default(),
                     };
-                    let Some(event_cache) = client.event_cache() else {
+                    let actions =
+                        crate::push_rules::related_actions(&room, event.raw(), actions).await;
+                    core.refresh_undecryptable_inbox_entry(&room, &event, &actions)
+                        .await;
+                    if let Some(notification) =
+                        redecrypted_notification(&event, actions, MilliSecondsSinceUnixEpoch::now())
+                        && notifications.send((notification, room.clone())).is_err()
+                    {
                         return;
-                    };
-                    let Ok((cache, _drop_handles)) = event_cache.room(&room_id).await else {
-                        continue;
-                    };
-                    for event_id in events {
-                        let Ok(Some(event)) = cache.find_event(&event_id).await else {
-                            continue;
-                        };
-                        let actions = match event.push_actions() {
-                            Some(actions) => actions.to_vec(),
-                            None => room
-                                .event_push_actions(event.raw())
-                                .await
-                                .ok()
-                                .flatten()
-                                .unwrap_or_default(),
-                        };
-                        let actions =
-                            crate::push_rules::related_actions(&room, event.raw(), actions).await;
-                        core.refresh_undecryptable_inbox_entry(&room, &event, &actions)
-                            .await;
-                        if let Some(notification) = redecrypted_notification(
-                            &event,
-                            actions,
-                            MilliSecondsSinceUnixEpoch::now(),
-                        ) && notifications.send((notification, room.clone())).is_err()
-                        {
-                            return;
-                        }
                     }
                 }
-            })
-            .abort_on_drop(),
-        );
+            }
+        });
     }
 
     pub(crate) fn watch_notification_settings(&self) {
         let core = self.clone();
-        self.track_session_task(
-            spawn(async move {
-                let Ok(rules) = core.push_rules().await else {
-                    return;
-                };
-                let mut changes = rules.subscribe();
-                while let Ok(()) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) =
-                    changes.recv().await
-                {
-                    core.emit_if_current(CoreEvent::NotificationSettingsChanged);
-                }
-            })
-            .abort_on_drop(),
-        );
+        self.track_session_task(async move {
+            let Ok(rules) = core.push_rules().await else {
+                return;
+            };
+            let mut changes = rules.subscribe();
+            while let Ok(()) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) =
+                changes.recv().await
+            {
+                core.emit_if_current(CoreEvent::NotificationSettingsChanged);
+            }
+        });
     }
 
     pub(crate) fn watch_room_keys(&self) {
         let client = self.client();
         let core = self.clone();
         let client = client.clone();
-        self.track_session_task(
-            spawn(async move {
-                // The stream ends when the SDK rebuilds its crypto machine, which it does after
-                // another process wrote to the crypto store.
-                while let Some(keys) = client.encryption().room_keys_received_stream().await {
-                    pin_mut!(keys);
-                    while let Some(received) = keys.next().await {
-                        match received {
-                            Ok(keys) => {
-                                let rooms: BTreeSet<&RoomId> =
-                                    keys.iter().map(|key| &*key.room_id).collect();
-                                for room in rooms {
-                                    core.refresh_encrypted_replies(Some(room), |session| {
-                                        keys.iter().any(|key| {
-                                            &*key.room_id == room && key.session_id == session
-                                        })
+        self.track_session_task(async move {
+            // The stream ends when the SDK rebuilds its crypto machine, which it does after
+            // another process wrote to the crypto store.
+            while let Some(keys) = client.encryption().room_keys_received_stream().await {
+                pin_mut!(keys);
+                while let Some(received) = keys.next().await {
+                    match received {
+                        Ok(keys) => {
+                            let rooms: BTreeSet<&RoomId> =
+                                keys.iter().map(|key| &*key.room_id).collect();
+                            for room in rooms {
+                                core.refresh_encrypted_replies(Some(room), |session| {
+                                    keys.iter().any(|key| {
+                                        &*key.room_id == room && key.session_id == session
                                     })
-                                    .await;
-                                }
+                                })
+                                .await;
                             }
-                            Err(_) => core.refresh_encrypted_replies(None, |_| true).await,
                         }
+                        Err(_) => core.refresh_encrypted_replies(None, |_| true).await,
                     }
-                    core.refresh_encrypted_replies(None, |_| true).await;
                 }
-            })
-            .abort_on_drop(),
-        );
+                core.refresh_encrypted_replies(None, |_| true).await;
+            }
+        });
     }
 
     /// `Encryption::devices_stream` owns the crypto machine it came from. A machine the SDK
@@ -546,61 +521,51 @@ impl SignedIn {
         let backups = client.encryption().backups().state_stream().map(drop);
 
         let core = self.clone();
-        self.track_session_task(
-            spawn(async move {
-                let changes = stream::select(verification, stream::select(recovery, backups));
-                pin_mut!(changes);
-                loop {
-                    core.emit_if_current(CoreEvent::EncryptionStatus {
-                        status: crate::verification::encryption_status(&client).await,
-                    });
-                    if changes.next().await.is_none() {
-                        break;
-                    }
+        self.track_session_task(async move {
+            let changes = stream::select(verification, stream::select(recovery, backups));
+            pin_mut!(changes);
+            loop {
+                core.emit_if_current(CoreEvent::EncryptionStatus {
+                    status: crate::verification::encryption_status(&client).await,
+                });
+                if changes.next().await.is_none() {
+                    break;
                 }
-            })
-            .abort_on_drop(),
-        );
+            }
+        });
     }
 
     pub(crate) fn watch_devices(&self) {
         let client = self.client();
         let core = self.clone();
         let watched = client.clone();
-        self.track_session_task(
-            spawn(async move {
-                let mut known = None;
-                while let Some(updates) = core.identity_changes().await {
-                    pin_mut!(updates);
-                    loop {
-                        let devices = crate::verification::local_own_devices(&watched).await;
-                        if known.as_ref().is_some_and(|known| *known != devices) {
-                            core.emit_if_current(CoreEvent::EncryptionStatus {
-                                status: crate::verification::encryption_status(&watched).await,
-                            });
-                            core.emit_if_current(CoreEvent::DevicesChanged {
-                                devices: devices.clone(),
-                            });
-                        }
-                        known = Some(devices);
-                        if updates.next().await.is_none() {
-                            break;
-                        }
+        self.track_session_task(async move {
+            let mut known = None;
+            while let Some(updates) = core.identity_changes().await {
+                pin_mut!(updates);
+                loop {
+                    let devices = crate::verification::local_own_devices(&watched).await;
+                    if known.as_ref().is_some_and(|known| *known != devices) {
+                        core.emit_if_current(CoreEvent::EncryptionStatus {
+                            status: crate::verification::encryption_status(&watched).await,
+                        });
+                        core.emit_if_current(CoreEvent::DevicesChanged {
+                            devices: devices.clone(),
+                        });
+                    }
+                    known = Some(devices);
+                    if updates.next().await.is_none() {
+                        break;
                     }
                 }
-            })
-            .abort_on_drop(),
-        );
+            }
+        });
     }
 
     pub(crate) fn watch_joined_invites(&self) {
         let client = self.client();
-        self.track_session_task(
-            spawn(crate::rooms::reconcile_joined_invites(client.clone())).abort_on_drop(),
-        );
-        self.track_session_task(
-            spawn(crate::rooms::poll_memberships(self.clone(), client.clone())).abort_on_drop(),
-        );
+        self.track_session_task(crate::rooms::reconcile_joined_invites(client.clone()));
+        self.track_session_task(crate::rooms::poll_memberships(self.clone(), client.clone()));
     }
 
     pub(crate) fn watch_profile_changes(&self) {
@@ -755,12 +720,6 @@ impl SignedIn {
                     };
                     core.signal_thread_sidebar(ThreadSidebarSignal::Reply {
                         room_id: room.room_id().to_owned(),
-                        root_id: root_id.clone(),
-                        sender: sender.clone(),
-                        timestamp: timestamp.0.into(),
-                    });
-                    core.emit_if_current(CoreEvent::ThreadReply {
-                        room_id: room.room_id().to_owned(),
                         root_id,
                         sender,
                         timestamp: timestamp.0.into(),
@@ -773,30 +732,24 @@ impl SignedIn {
     pub(crate) fn watch_timeline_gaps(&self) {
         let core = self.clone();
         let mut updates = self.client().subscribe_to_all_room_updates();
-        self.track_session_task(
-            spawn(async move {
-                use tokio::sync::broadcast::error::RecvError;
-                loop {
-                    let gaps = match updates.recv().await {
-                        Ok(updates) => updates
-                            .joined
-                            .into_iter()
-                            .filter(|(_, update)| update.timeline.limited)
-                            .map(|(room_id, _)| Some(room_id))
-                            .collect(),
-                        Err(RecvError::Lagged(_)) => vec![None],
-                        Err(RecvError::Closed) => break,
-                    };
-                    for room_id in gaps {
-                        core.signal_thread_sidebar(ThreadSidebarSignal::Gap {
-                            room_id: room_id.clone(),
-                        });
-                        core.emit_if_current(CoreEvent::TimelineGap { room_id });
-                    }
+        self.track_session_task(async move {
+            use tokio::sync::broadcast::error::RecvError;
+            loop {
+                let gaps = match updates.recv().await {
+                    Ok(updates) => updates
+                        .joined
+                        .into_iter()
+                        .filter(|(_, update)| update.timeline.limited)
+                        .map(|(room_id, _)| Some(room_id))
+                        .collect(),
+                    Err(RecvError::Lagged(_)) => vec![None],
+                    Err(RecvError::Closed) => break,
+                };
+                for room_id in gaps {
+                    core.signal_thread_sidebar(ThreadSidebarSignal::Gap { room_id });
                 }
-            })
-            .abort_on_drop(),
-        );
+            }
+        });
     }
 
     /// The SDK drops a redaction's reason from an item it redacts live, so the reason is
@@ -1507,9 +1460,10 @@ mod tests {
         let server = MatrixMockServer::new().await;
         let room_id = room_id!("!room:example.org");
         let client = server.client_builder().build().await;
-        let (core, mut events) = Core::new("watchers", Box::new(MemorySessionStore::default()));
+        let (core, _events) = Core::new("watchers", Box::new(MemorySessionStore::default()));
         crate::test_support::sign_in(&core, &server, client.clone()).await;
         let session = core.signed_in().unwrap();
+        let mut signals = session.state().thread_sidebar_signals.subscribe();
         session.watch_thread_replies();
         let message = |event_id: &str, relation: Value| -> Raw<super::AnySyncTimelineEvent> {
             Raw::new(&json!({
@@ -1535,9 +1489,9 @@ mod tests {
             )
             .await;
 
-        let replies: Vec<_> = std::iter::from_fn(|| events.try_recv().ok())
-            .filter_map(|event| match event {
-                CoreEvent::ThreadReply {
+        let replies: Vec<_> = std::iter::from_fn(|| signals.try_recv().ok())
+            .filter_map(|signal| match signal {
+                super::ThreadSidebarSignal::Reply {
                     room_id,
                     root_id,
                     sender,
@@ -1568,9 +1522,10 @@ mod tests {
         let busy = room_id!("!busy:example.org");
         let quiet = room_id!("!quiet:example.org");
         let client = server.client_builder().build().await;
-        let (core, mut events) = Core::new("watchers", Box::new(MemorySessionStore::default()));
+        let (core, _events) = Core::new("watchers", Box::new(MemorySessionStore::default()));
         crate::test_support::sign_in(&core, &server, client.clone()).await;
         let session = core.signed_in().unwrap();
+        let mut signals = session.state().thread_sidebar_signals.subscribe();
         session.watch_timeline_gaps();
 
         server
@@ -1583,9 +1538,11 @@ mod tests {
             .await;
         tokio::task::yield_now().await;
 
-        let gaps: Vec<_> = std::iter::from_fn(|| events.try_recv().ok())
-            .filter_map(|event| match event {
-                CoreEvent::TimelineGap { room_id } => Some(room_id.map(|id| id.to_string())),
+        let gaps: Vec<_> = std::iter::from_fn(|| signals.try_recv().ok())
+            .filter_map(|signal| match signal {
+                super::ThreadSidebarSignal::Gap { room_id } => {
+                    Some(room_id.map(|id| id.to_string()))
+                }
                 _ => None,
             })
             .collect();

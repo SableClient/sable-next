@@ -8,8 +8,7 @@ use std::{
 };
 
 use crate::tasks::JoinHandleExt;
-use futures_util::future::{self, Either};
-use futures_util::{Stream, StreamExt, pin_mut};
+use futures_util::{Stream, StreamExt, future, pin_mut};
 use matrix_sdk::SendOutsideWasm;
 use matrix_sdk::event_cache::{PaginationStatus, RoomEventCacheUpdate};
 use matrix_sdk::executor::spawn;
@@ -47,11 +46,6 @@ use crate::timeline_overlay::{BanRedaction, LiveRedaction, ReplyFallback, Timeli
 use crate::timelines::{AggregationScope, aggregation_items, build_room_timeline};
 use crate::view;
 use crate::{Core, SignedIn, Subscription, SubscriptionKind, Task};
-
-enum Wake {
-    Diffs(Option<Vec<VectorDiff<Arc<TimelineItem>>>>),
-    Queue(Result<RoomSendQueueUpdate, RecvError>),
-}
 
 async fn next_queue_update(
     updates: &mut Option<broadcast::Receiver<RoomSendQueueUpdate>>,
@@ -584,20 +578,17 @@ impl TimelineWorker {
         pin_mut!(stream);
         let mut highlights = view::KnownHighlights::default();
         loop {
-            let wake = {
-                let update = next_queue_update(&mut self.queue_updates);
-                pin_mut!(update);
-                match future::select(stream.next(), update).await {
-                    Either::Left((diffs, _)) => Wake::Diffs(diffs),
-                    Either::Right((update, _)) => Wake::Queue(update),
+            tokio::select! {
+                biased;
+                diffs = stream.next() => {
+                    let Some(diffs) = diffs else { break };
+                    self.on_diffs(diffs, &mut highlights).await;
                 }
-            };
-            match wake {
-                Wake::Diffs(Some(diffs)) => self.on_diffs(diffs, &mut highlights).await,
-                Wake::Diffs(None) => break,
-                Wake::Queue(Ok(update)) => self.on_queue_update(&update).await,
-                Wake::Queue(Err(RecvError::Lagged(_))) => self.resync_queue().await,
-                Wake::Queue(Err(RecvError::Closed)) => self.queue_updates = None,
+                update = next_queue_update(&mut self.queue_updates) => match update {
+                    Ok(update) => self.on_queue_update(&update).await,
+                    Err(RecvError::Lagged(_)) => self.resync_queue().await,
+                    Err(RecvError::Closed) => self.queue_updates = None,
+                },
             }
         }
     }
@@ -1016,7 +1007,7 @@ impl SignedIn {
         name: Option<&str>,
         avatar: Option<&str>,
     ) {
-        self.overlay_room(room_id, |overlay| {
+        self.overlay_room(Some(room_id), |overlay| {
             overlay.set_profile(
                 user_id.to_owned(),
                 name.map(str::to_owned),
@@ -1030,20 +1021,9 @@ impl SignedIn {
         nicknames: &crate::nicknames::Nicknames,
         users: &[OwnedUserId],
     ) {
-        let session_state = self.state();
-        let subscriptions = session_state.subscriptions.lock();
-        for (subscription, entry) in subscriptions.iter() {
-            let Some(overlay) = entry.overlay.as_ref() else {
-                continue;
-            };
-            let diffs = overlay.lock().set_nicknames(nicknames.clone(), users);
-            if !diffs.is_empty() {
-                self.core().emit(CoreEvent::TimelineDiff {
-                    subscription: *subscription,
-                    diffs,
-                });
-            }
-        }
+        self.overlay_room(None, |overlay| {
+            overlay.set_nicknames(nicknames.clone(), users)
+        });
     }
 
     /// Shows why `redacted` was deleted in every open timeline of the room.
@@ -1053,7 +1033,7 @@ impl SignedIn {
         redacted: &EventId,
         redaction: &LiveRedaction,
     ) {
-        self.overlay_room(room_id, |overlay| {
+        self.overlay_room(Some(room_id), |overlay| {
             overlay.set_redaction_reason(redacted.to_owned(), redaction.clone())
         });
     }
@@ -1061,7 +1041,7 @@ impl SignedIn {
     /// Drops the reason of `redacted` from every open timeline of the room, should it be a
     /// redaction.
     pub(crate) fn overlay_scrubbed_redaction(&self, room_id: &RoomId, redacted: &EventId) {
-        self.overlay_room(room_id, |overlay| {
+        self.overlay_room(Some(room_id), |overlay| {
             overlay.scrub_redaction_reasons([redacted])
         });
     }
@@ -1074,7 +1054,7 @@ impl SignedIn {
         ban: Option<&BanRedaction>,
         redactors: Option<&ruma::events::room::power_levels::RoomPowerLevels>,
     ) {
-        self.overlay_room(room_id, |overlay| {
+        self.overlay_room(Some(room_id), |overlay| {
             overlay.set_ban_redaction(user_id, ban.cloned(), redactors.cloned())
         });
     }
@@ -1104,20 +1084,20 @@ impl SignedIn {
         replied: &EventId,
         stand_in: &ReplyFallback,
     ) {
-        self.overlay_room(room_id, |overlay| {
+        self.overlay_room(Some(room_id), |overlay| {
             overlay.set_reply(replied.to_owned(), stand_in.clone())
         });
     }
 
     pub(crate) fn overlay_room(
         &self,
-        room_id: &RoomId,
+        room_id: Option<&RoomId>,
         change: impl Fn(&mut TimelineOverlay) -> Vec<crate::protocol::VectorDiff<TimelineItemView>>,
     ) {
         let session_state = self.state();
         let subscriptions = session_state.subscriptions.lock();
         for (subscription, entry) in subscriptions.iter() {
-            if entry.kind.room().is_none_or(|room| room != room_id) {
+            if room_id.is_some_and(|room_id| entry.kind.room().is_none_or(|room| room != room_id)) {
                 continue;
             }
             let Some(overlay) = entry.overlay.as_ref() else {
@@ -1196,8 +1176,8 @@ impl SignedIn {
 
     async fn fill_reply(&self, room_id: &OwnedRoomId, replied: &OwnedEventId) {
         match self.event_source(room_id, replied, false).await {
-            Ok((source, ..)) => {
-                let stand_in = serde_json::from_str(&source)
+            Ok(event) => {
+                let stand_in = serde_json::from_str(&event.source)
                     .ok()
                     .and_then(|source| ReplyFallback::from_source(&source));
                 if let Some(stand_in) = stand_in {
@@ -1271,33 +1251,24 @@ impl SignedIn {
 
         let core = self.clone();
         let task = spawn(async move {
-            use tokio::sync::broadcast::error::RecvError;
-
             loop {
-                let update = match updates.recv().await {
-                    Ok(update) => update,
+                let events = match updates.recv().await {
+                    Ok(RoomEventCacheUpdate::UpdateTimelineEvents(update)) => update
+                        .diffs
+                        .into_iter()
+                        .flat_map(diff_events)
+                        .collect::<Vec<_>>(),
+                    Ok(_) => continue,
                     Err(RecvError::Lagged(_)) => {
                         // The missed updates are gone, so what the cache holds now is resent.
                         let Ok((cached, resubscribed)) = resync.subscribe().await else {
                             break;
                         };
                         updates = resubscribed;
-                        let cached = scope.retain(cached, &lookup).await;
-                        let items = aggregation_items(cached, &rules, own_user_id.as_deref());
-                        if !items.is_empty() {
-                            core.core().emit(CoreEvent::TimelineAggregations {
-                                subscription,
-                                items,
-                            });
-                        }
-                        continue;
+                        cached
                     }
                     Err(RecvError::Closed) => break,
                 };
-                let RoomEventCacheUpdate::UpdateTimelineEvents(update) = update else {
-                    continue;
-                };
-                let events = update.diffs.into_iter().flat_map(diff_events).collect();
                 let events = scope.retain(events, &lookup).await;
                 let items = aggregation_items(events, &rules, own_user_id.as_deref());
                 if !items.is_empty() {
@@ -1333,13 +1304,7 @@ impl SignedIn {
     }
 
     fn remember_warm(&self, room_id: OwnedRoomId) {
-        let session_state = self.state();
-        let mut warm = session_state.warm_rooms.lock();
-        warm.retain(|warmed| *warmed != room_id);
-        warm.push_back(room_id);
-        while warm.len() > MAX_WARM_ROOMS {
-            warm.pop_front();
-        }
+        self.state().warm_rooms.lock().insert(room_id, ());
     }
 
     pub(crate) fn drop_open_subscriptions(&self) -> impl Future<Output = ()> + use<> {
@@ -1392,7 +1357,13 @@ impl SignedIn {
             subscriptions
                 .values()
                 .filter_map(|subscription| subscription.kind.room().cloned())
-                .chain(session_state.warm_rooms.lock().iter().cloned())
+                .chain(
+                    session_state
+                        .warm_rooms
+                        .lock()
+                        .iter()
+                        .map(|(room_id, ())| room_id.clone()),
+                )
                 .chain(session_state.pushed_room.lock().clone())
                 .collect::<std::collections::BTreeSet<_>>()
         };

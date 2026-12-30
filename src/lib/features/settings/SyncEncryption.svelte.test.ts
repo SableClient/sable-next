@@ -24,7 +24,6 @@ function status(overrides: Partial<EncryptionStatusView>): EncryptionStatusView 
   return {
     verification: 'verified',
     recovery: 'enabled',
-    cross_signing_ready: true,
     backup_unlocked: true,
     signing_keys: { master: true, self_signing: true, user_signing: true },
     recovery_passphrase: false,

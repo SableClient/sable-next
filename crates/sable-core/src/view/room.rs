@@ -12,10 +12,7 @@ use matrix_sdk::ruma::events::room::member::MembershipState;
 use matrix_sdk::ruma::events::room::message::{MessageType, RoomMessageEventContent};
 use matrix_sdk::ruma::events::room::topic::PossiblyRedactedRoomTopicEventContent;
 use matrix_sdk::ruma::events::sticker::StickerEventContent;
-use matrix_sdk::ruma::events::{
-    AnyMessageLikeEventContent, AnySyncMessageLikeEvent, AnySyncTimelineEvent, StateEventType,
-    SyncMessageLikeEvent,
-};
+use matrix_sdk::ruma::events::{AnyMessageLikeEventContent, AnySyncTimelineEvent, StateEventType};
 use matrix_sdk::ruma::push::Ruleset;
 use matrix_sdk::ruma::{EventId, OwnedMxcUri, OwnedRoomId, OwnedUserId, RoomId, UserId};
 use matrix_sdk_ui::{eyeball_im, room_list_service::RoomListItem};
@@ -444,27 +441,10 @@ fn remote_preview(event: &RemoteLatestEventValue) -> Option<Preview> {
         return Some(preview);
     }
     let content = raw.as_ref().and_then(|raw| raw.get("content"));
-    let any = event.raw().deserialize().ok()?;
-
-    let AnySyncTimelineEvent::MessageLike(message) = any else {
+    let AnySyncTimelineEvent::MessageLike(message) = event.raw().deserialize().ok()? else {
         return None;
     };
-
-    match message {
-        AnySyncMessageLikeEvent::RoomMessage(SyncMessageLikeEvent::Original(original)) => {
-            Some(message_preview(&original.content.msgtype, content))
-        }
-        AnySyncMessageLikeEvent::Sticker(SyncMessageLikeEvent::Original(_)) => {
-            Some(Preview::labelled(LatestEventKind::Sticker, None))
-        }
-        AnySyncMessageLikeEvent::UnstablePollStart(SyncMessageLikeEvent::Original(original)) => {
-            Some(Preview::labelled(
-                LatestEventKind::Poll,
-                Some(&original.content.poll_start().question.text),
-            ))
-        }
-        _ => None,
-    }
+    content_preview(&message.original_content()?, content)
 }
 
 fn local_preview(local: &LocalLatestEventValue) -> Option<Preview> {
@@ -473,11 +453,16 @@ fn local_preview(local: &LocalLatestEventValue) -> Option<Preview> {
     if let Some(preview) = raw.as_ref().and_then(forwarded_room_preview) {
         return Some(preview);
     }
-    let content = local.content.deserialize().ok()?;
+    content_preview(&local.content.deserialize().ok()?, raw.as_ref())
+}
 
+fn content_preview(
+    content: &AnyMessageLikeEventContent,
+    raw: Option<&serde_json::Value>,
+) -> Option<Preview> {
     match content {
         AnyMessageLikeEventContent::RoomMessage(message) => {
-            Some(message_preview(&message.msgtype, raw.as_ref()))
+            Some(message_preview(&message.msgtype, raw))
         }
         AnyMessageLikeEventContent::Sticker(_) => {
             Some(Preview::labelled(LatestEventKind::Sticker, None))

@@ -1,6 +1,7 @@
 //! Turns a parsed search query into the filter the index runs, resolving the
 //! names typed after `in:`, `from:` and the rest against what the client knows.
 
+use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use regex_lite::{Regex, RegexBuilder};
@@ -160,10 +161,7 @@ fn rank(room: &SearchRoom) -> u8 {
 }
 
 fn best<'a>(rooms: impl Iterator<Item = &'a SearchRoom>) -> Option<&'a SearchRoom> {
-    rooms.fold(None, |winner: Option<&SearchRoom>, room| match winner {
-        Some(winner) if rank(winner) <= rank(room) => Some(winner),
-        _ => Some(room),
-    })
+    rooms.min_by_key(|room| rank(room))
 }
 
 fn localpart(id: &str) -> &str {
@@ -319,16 +317,11 @@ pub fn suggest_room(
             .map(|alias| match_strength(alias.trim_start_matches('#'), wanted));
         name.max(alias).flatten()
     };
-    let candidates = rooms
+    let (_, room) = rooms
         .iter()
         .filter(|room| room.is_space == spaces_only)
-        .filter_map(|room| strength(room).map(|strength| (strength, room)));
-    let strongest = candidates.clone().map(|(strength, _)| strength).max()?;
-    let room = best(
-        candidates
-            .filter(|(strength, _)| *strength == strongest)
-            .map(|(_, room)| room),
-    )?;
+        .filter_map(|room| strength(room).map(|strength| (strength, room)))
+        .min_by_key(|(strength, room)| (Reverse(*strength), rank(room)))?;
     let value = room
         .canonical_alias
         .clone()
@@ -353,10 +346,7 @@ pub fn suggest_person(people: &[SearchPerson], value: &str) -> Option<TargetSugg
             let name = match_strength(&person.display_name.to_lowercase(), wanted);
             id.max(name).map(|strength| (strength, person))
         })
-        .fold(None, |kept: Option<(u8, &SearchPerson)>, next| match kept {
-            Some(kept) if kept.0 >= next.0 => Some(kept),
-            _ => Some(next),
-        })
+        .min_by_key(|(strength, _)| Reverse(*strength))
         .map(|(_, person)| TargetSuggestion {
             label: person.display_name.clone(),
             value: person.user_id.clone(),
@@ -371,14 +361,6 @@ fn match_strength(text: &str, wanted: &str) -> Option<u8> {
     } else {
         text.contains(wanted).then_some(0)
     }
-}
-
-fn later(current: Option<u64>, next: u64) -> u64 {
-    current.map_or(next, |current| current.max(next))
-}
-
-fn earlier(current: Option<u64>, next: u64) -> u64 {
-    current.map_or(next, |current| current.min(next))
 }
 
 struct Resolution<'a, F> {
@@ -499,11 +481,9 @@ impl<F: Fn(i32, u32, u32) -> Option<i64>> Resolution<'_, F> {
             return self.unresolved(token);
         };
         let filter = &mut self.resolved.filter;
-        if let Some(from) = from {
-            filter.after_ts = Some(later(filter.after_ts, from));
-        }
+        filter.after_ts = filter.after_ts.max(from);
         if let Some(to) = to {
-            filter.before_ts = Some(earlier(filter.before_ts, to));
+            filter.before_ts = Some(filter.before_ts.map_or(to, |held| held.min(to)));
         }
     }
 

@@ -65,54 +65,32 @@ struct IndexIn {
     revision: Option<u64>,
 }
 
-#[serde_as]
+#[serde_with::apply(Option => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Deserialize)]
 struct ItemIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     room_id: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     event_id: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     room_name: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     sender: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     body_preview: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    event_ts: Option<u64>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     bookmarked_ts: Option<u64>,
 }
 
-#[serde_as]
+#[serde_with::apply(Option => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Default, Deserialize)]
 struct SourceEventIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     origin_server_ts: Option<u64>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     sender: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     content: Option<SourceContentIn>,
 }
 
-#[serde_as]
+#[serde_with::apply(Option => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Deserialize)]
 struct SourceContentIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     body: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     msgtype: Option<String>,
 }
 
@@ -165,7 +143,6 @@ impl SignedIn {
                 room_name: item.room_name,
                 sender: item.sender,
                 body_preview: item.body_preview,
-                event_ts: item.event_ts.unwrap_or(0),
                 bookmarked_ts: item.bookmarked_ts.unwrap_or(0),
             });
         }
@@ -344,7 +321,6 @@ mod tests {
         .unwrap();
         assert_eq!(item.room_id.as_deref(), Some("!r:x"));
         assert_eq!(item.event_id, None);
-        assert_eq!(item.event_ts, Some(2));
         assert_eq!(item.sender, None);
 
         let source: SourceEventIn = serde_json::from_value(

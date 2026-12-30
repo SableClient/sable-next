@@ -437,41 +437,30 @@ fn sticky_timing(
     Some((order_expires_at_ms, expires_at_ms))
 }
 
-#[serde_as]
+#[serde_with::apply(Option => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Deserialize)]
 struct StickyEventIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "type")]
+    #[serde(rename = "type")]
     kind: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     content: Option<StickyContentIn>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     sender: Option<OwnedUserId>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     event_id: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     origin_server_ts: Option<u64>,
+    #[serde_with(skip_apply)]
     #[serde(default, deserialize_with = "sable_model::field::present")]
     msc4354_sticky: Option<StickyField>,
+    #[serde_with(skip_apply)]
     #[serde(default, deserialize_with = "sable_model::field::present")]
     sticky: Option<StickyField>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     unsigned: Option<StickyUnsignedIn>,
 }
 
-#[serde_as]
+#[serde_with::apply(Option => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Deserialize)]
 struct StickyContentIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     sticky_key: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     msc4354_sticky_key: Option<String>,
 }
 

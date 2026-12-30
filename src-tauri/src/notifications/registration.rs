@@ -180,14 +180,14 @@ pub(crate) async fn register_push<R: Runtime>(
         return Err(PushRegistrationError::NoSession);
     };
     let current = (user_id.clone(), device_id.clone());
-    #[cfg(target_os = "android")]
-    declare_push_accounts(app, &config, &current).await;
     let accounts: std::collections::BTreeSet<_> = config
         .accounts
         .iter()
         .map(|account| (account.user_id.clone(), account.device_id.clone()))
         .chain(std::iter::once(current))
         .collect();
+    #[cfg(target_os = "android")]
+    declare_push_accounts(app, &accounts).await;
     let mut failure = None;
     for identity in accounts {
         if let Err(error) = register_account_push(app, &config, &root, &identity).await {

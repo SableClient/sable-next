@@ -470,15 +470,9 @@ impl SessionHandler for EventSourceParams {
     type Ok = EventSourceOk;
 
     async fn run(self, session: &SignedIn) -> Result<EventSourceOk, RpcError> {
-        let (source, encrypted, original, encryption) = session
+        session
             .event_source(&self.room_id, &self.event_id, self.include_original)
-            .await?;
-        Ok(EventSourceOk {
-            source,
-            encrypted,
-            original,
-            encryption,
-        })
+            .await
     }
 }
 

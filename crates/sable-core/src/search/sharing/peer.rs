@@ -4,13 +4,11 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use crate::tasks::JoinHandleExt;
 use base64::Engine as _;
 use matrix_sdk::Client;
 use matrix_sdk::deserialized_responses::EncryptionInfo;
 use matrix_sdk::encryption::VerificationState;
 use matrix_sdk::encryption::identities::Device;
-use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::events::macros::EventContent;
 use matrix_sdk::ruma::events::{AnyToDeviceEventContent, StaticEventContent};
 use matrix_sdk::ruma::serde::Raw;
@@ -431,37 +429,30 @@ impl SignedIn {
         self.track_session_handler(client, handle);
 
         let weak = self.downgrade();
-        self.track_session_task(
-            spawn(async move {
-                loop {
-                    matrix_sdk::sleep::sleep(Duration::from_secs(1)).await;
-                    let Some(core) = weak.upgrade() else { return };
-                    core.core().wait_until_active().await;
-                    if !core.is_current() {
-                        return;
-                    }
-                    core.tick_search_peers().await;
+        self.track_session_task(async move {
+            loop {
+                matrix_sdk::sleep::sleep(Duration::from_secs(1)).await;
+                let Some(core) = weak.upgrade() else { return };
+                core.core().wait_until_active().await;
+                if !core.is_current() {
+                    return;
                 }
-            })
-            .abort_on_drop(),
-        );
+                core.tick_search_peers().await;
+            }
+        });
 
         let weak = self.downgrade();
         let mut verification = client.encryption().verification_state();
-        self.track_session_task(
-            spawn(async move {
-                let mut previous = verification.get();
-                while let Some(state) = verification.next().await {
-                    if previous == VerificationState::Unverified
-                        && state == VerificationState::Verified
-                    {
-                        verified(&weak).await;
-                    }
-                    previous = state;
+        self.track_session_task(async move {
+            let mut previous = verification.get();
+            while let Some(state) = verification.next().await {
+                if previous == VerificationState::Unverified && state == VerificationState::Verified
+                {
+                    verified(&weak).await;
                 }
-            })
-            .abort_on_drop(),
-        );
+                previous = state;
+            }
+        });
     }
 
     async fn receive_search_peer(

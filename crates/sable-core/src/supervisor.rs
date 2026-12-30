@@ -2,7 +2,9 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 use std::time::Duration;
 
+use matrix_sdk::SendOutsideWasm;
 use matrix_sdk::executor::spawn;
+use matrix_sdk_common::BoxFuture;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::Core;
@@ -18,14 +20,9 @@ pub(crate) struct Supervised<'job> {
 }
 
 #[cfg(not(target_family = "wasm"))]
-pub(crate) type JobFuture<'job, T> = futures_util::future::BoxFuture<'job, T>;
+type Job = Box<dyn for<'job> FnOnce(Arc<Core>, Supervised<'job>) -> BoxFuture<'job, ()> + Send>;
 #[cfg(target_family = "wasm")]
-pub(crate) type JobFuture<'job, T> = futures_util::future::LocalBoxFuture<'job, T>;
-
-#[cfg(not(target_family = "wasm"))]
-type Job = Box<dyn for<'job> FnOnce(Arc<Core>, Supervised<'job>) -> JobFuture<'job, ()> + Send>;
-#[cfg(target_family = "wasm")]
-type Job = Box<dyn for<'job> FnOnce(Arc<Core>, Supervised<'job>) -> JobFuture<'job, ()>>;
+type Job = Box<dyn for<'job> FnOnce(Arc<Core>, Supervised<'job>) -> BoxFuture<'job, ()>>;
 
 struct Queued {
     name: &'static str,
@@ -147,7 +144,7 @@ thread_local! {
 }
 
 #[cfg(target_family = "wasm")]
-struct PolledJob<'job>(JobFuture<'job, ()>);
+struct PolledJob<'job>(BoxFuture<'job, ()>);
 
 #[cfg(target_family = "wasm")]
 impl Future for PolledJob<'_> {
@@ -249,10 +246,10 @@ impl Core {
         job: F,
     ) -> Result<T, RpcError>
     where
-        F: for<'job> FnOnce(Arc<Core>, Supervised<'job>) -> JobFuture<'job, T>
-            + MaybeSend
+        F: for<'job> FnOnce(Arc<Core>, Supervised<'job>) -> BoxFuture<'job, T>
+            + SendOutsideWasm
             + 'static,
-        T: MaybeSend + 'static,
+        T: SendOutsideWasm + 'static,
     {
         if self.supervisor.nested(name) {
             return Err(RpcCode::Unavailable.into());
@@ -275,8 +272,8 @@ impl Core {
 
     pub(crate) fn supervise_later<F>(self: &Arc<Self>, name: &'static str, job: F)
     where
-        F: for<'job> FnOnce(Arc<Core>, Supervised<'job>) -> JobFuture<'job, ()>
-            + MaybeSend
+        F: for<'job> FnOnce(Arc<Core>, Supervised<'job>) -> BoxFuture<'job, ()>
+            + SendOutsideWasm
             + 'static,
     {
         let job: Job = Box::new(job);
@@ -294,15 +291,6 @@ fn queue_stopped(job: &'static str) -> RpcError {
     tracing::warn!(job, "the lifecycle queue has stopped");
     RpcCode::Unavailable.into()
 }
-
-#[cfg(not(target_family = "wasm"))]
-pub(crate) trait MaybeSend: Send {}
-#[cfg(not(target_family = "wasm"))]
-impl<T: Send> MaybeSend for T {}
-#[cfg(target_family = "wasm")]
-pub(crate) trait MaybeSend {}
-#[cfg(target_family = "wasm")]
-impl<T> MaybeSend for T {}
 
 #[cfg(test)]
 impl Core {

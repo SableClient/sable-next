@@ -7,7 +7,7 @@ use matrix_sdk::ruma::{EventId, OwnedEventId, OwnedRoomId, OwnedUserId, UserId};
 use sable_model::truncate::truncate_graphemes;
 use serde::Deserialize;
 use serde_json::{Map, Value};
-use serde_with::{DefaultOnError, serde_as};
+use serde_with::DefaultOnError;
 
 use crate::ResultExt;
 use crate::SignedIn;
@@ -18,28 +18,21 @@ use crate::widgets::RelationsFilter;
 const MAX_SHORTCODE_BYTES: usize = 100;
 const RELATIONS_PAGE_SIZE: u32 = 100;
 
-#[serde_as]
+#[serde_with::apply(_ => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Default, Deserialize)]
 struct ContentIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "m.relates_to")]
+    #[serde(rename = "m.relates_to")]
     relates_to: Option<RelationIn>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     shortcode: Option<String>,
 }
 
-#[serde_as]
+#[serde_with::apply(_ => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Deserialize)]
 struct RelationIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     rel_type: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     event_id: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     key: Option<String>,
 }
 

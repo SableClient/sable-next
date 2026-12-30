@@ -2,12 +2,10 @@ use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use matrix_sdk::executor::spawn;
 use tokio::sync::watch;
 
 use crate::SignedIn;
 use crate::protocol::{CoreEvent, RpcError, TaskKind, TaskView};
-use crate::tasks::JoinHandleExt;
 
 /// Work that finishes sooner is reported only where it started.
 const SLOW_TASK: Duration = Duration::from_secs(3);
@@ -125,15 +123,12 @@ impl SignedIn {
     pub(crate) fn watch_task_list(&self) {
         let mut changes = self.task_list().tasks.subscribe();
         let session = self.clone();
-        self.track_session_task(
-            spawn(async move {
-                while changes.changed().await.is_ok() {
-                    let tasks = changes.borrow_and_update().clone();
-                    session.emit_if_current(CoreEvent::TasksChanged { tasks });
-                }
-            })
-            .abort_on_drop(),
-        );
+        self.track_session_task(async move {
+            while changes.changed().await.is_ok() {
+                let tasks = changes.borrow_and_update().clone();
+                session.emit_if_current(CoreEvent::TasksChanged { tasks });
+            }
+        });
     }
 }
 

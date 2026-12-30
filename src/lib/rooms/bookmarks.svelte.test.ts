@@ -12,7 +12,6 @@ function bookmark(roomId: string, eventId: string): BookmarkView {
     room_name: null,
     sender: null,
     body_preview: null,
-    event_ts: 0,
     bookmarked_ts: 0,
   };
 }

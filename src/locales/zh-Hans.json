@@ -1124,7 +1124,6 @@
     "unreadCount_other": "{{count, number}} 条新消息",
     "predecessorOpen": "查看更早的消息",
     "readMarker": "消息读取到此为止",
-    "unsupported": "不支持的事件：{{description}}",
     "liveLocationEnded": "位置共享已结束",
     "frequentlyUsed": "常用",
     "jumpToOriginal": "跳转到原始消息",

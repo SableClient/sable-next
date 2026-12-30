@@ -1,8 +1,6 @@
 use std::time::Duration;
 
-use crate::tasks::JoinHandleExt;
 use futures_util::stream::{self, StreamExt};
-use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::OwnedUserId;
 use matrix_sdk::ruma::api::FeatureFlag;
 use matrix_sdk::ruma::api::client::filter::{FilterDefinition, RoomFilter};
@@ -70,10 +68,6 @@ pub(crate) fn view(state: &PresenceState, currently_active: Option<bool>) -> Pre
     }
 }
 
-#[expect(
-    deprecated,
-    reason = "legacy servers only accept online and unavailable"
-)]
 pub(crate) fn state(view: PresenceView, revised: bool) -> PresenceState {
     let state = match view {
         PresenceView::Online => PresenceState::Active,
@@ -84,11 +78,7 @@ pub(crate) fn state(view: PresenceView, revised: bool) -> PresenceState {
     if revised {
         state
     } else {
-        match state {
-            PresenceState::Active => PresenceState::Online,
-            PresenceState::Idle | PresenceState::Busy => PresenceState::Unavailable,
-            state => state,
-        }
+        state.as_legacy_state()
     }
 }
 
@@ -192,16 +182,13 @@ pub(crate) fn edited_override(
 }
 
 fn override_state(view: PresenceView, revised: Revised) -> String {
-    let name = match view {
-        PresenceView::Online => "active",
-        PresenceView::Unavailable => "idle",
-        PresenceView::Busy => "busy",
-        PresenceView::Offline => return "offline".to_owned(),
-    };
+    let state = state(view, true);
+    let name = state.as_str();
     match revised {
-        Revised::Stable => name.to_owned(),
-        Revised::Unstable => format!("{UNSTABLE_PREFIX}{name}"),
+        Revised::Stable => name.strip_prefix(UNSTABLE_PREFIX).unwrap_or(name),
+        Revised::Unstable => name,
     }
+    .to_owned()
 }
 
 fn presence_filter() -> FilterDefinition {
@@ -325,68 +312,63 @@ impl SignedIn {
         let core = self.clone();
         let client = client.clone();
 
-        self.track_session_task(
-            spawn(async move {
-                let mut since = stored_since(core.core(), &client).await;
-                let revised = core.revised_presence().await.is_some();
-                let mut failures = 0u32;
+        self.track_session_task(async move {
+            let mut since = stored_since(core.core(), &client).await;
+            let revised = core.revised_presence().await.is_some();
+            let mut failures = 0u32;
 
-                loop {
-                    core.core().wait_until_active().await;
-                    let mut request = sync_events::v3::Request::new();
-                    request.filter =
-                        Some(sync_events::v3::Filter::FilterDefinition(presence_filter()));
-                    request.since.clone_from(&since);
-                    request.timeout = Some(POLL_TIMEOUT);
-                    request.set_presence = core.sync_presence().await;
-                    request.revised_presence = revised;
+            loop {
+                core.core().wait_until_active().await;
+                let mut request = sync_events::v3::Request::new();
+                request.filter = Some(sync_events::v3::Filter::FilterDefinition(presence_filter()));
+                request.since.clone_from(&since);
+                request.timeout = Some(POLL_TIMEOUT);
+                request.set_presence = core.sync_presence().await;
+                request.revised_presence = revised;
 
-                    match client
-                        .send(request)
-                        .with_request_config(
-                            matrix_sdk::config::RequestConfig::short_retry()
-                                .timeout(REQUEST_TIMEOUT),
-                        )
-                        .await
-                    {
-                        Ok(response) => {
-                            failures = 0;
-                            for raw in response.presence.events {
-                                let Ok(event) = raw.deserialize() else {
-                                    continue;
-                                };
-                                core.emit_if_current(presence_event(&event));
-                            }
-                            if since.as_deref() != Some(response.next_batch.as_str()) {
-                                store_since(core.core(), &client, &response.next_batch).await;
-                                since = Some(response.next_batch);
-                            }
+                match client
+                    .send(request)
+                    .with_request_config(
+                        matrix_sdk::config::RequestConfig::short_retry().timeout(REQUEST_TIMEOUT),
+                    )
+                    .await
+                {
+                    Ok(response) => {
+                        failures = 0;
+                        for raw in response.presence.events {
+                            let Ok(event) = raw.deserialize() else {
+                                continue;
+                            };
+                            core.emit_if_current(presence_event(&event));
                         }
-                        Err(error) => {
-                            tracing::debug!("presence sync failed: {error}");
-                            failures = failures.saturating_add(1);
-                            if since.is_some()
-                                && error.as_client_api_error().is_some_and(|error| {
-                                    error.status_code == http::StatusCode::BAD_REQUEST
-                                })
-                            {
-                                since = None;
-                            }
+                        if since.as_deref() != Some(response.next_batch.as_str()) {
+                            store_since(core.core(), &client, &response.next_batch).await;
+                            since = Some(response.next_batch);
                         }
                     }
-
-                    if !core.is_current() {
-                        break;
+                    Err(error) => {
+                        tracing::debug!("presence sync failed: {error}");
+                        failures = failures.saturating_add(1);
+                        if since.is_some()
+                            && error.as_client_api_error().is_some_and(|error| {
+                                error.status_code == http::StatusCode::BAD_REQUEST
+                            })
+                        {
+                            since = None;
+                        }
                     }
-
-                    if failures > 0 {
-                        crate::watchers::retry_backoff(failures).await;
-                    }
-                    matrix_sdk::sleep::sleep(POLL_GAP).await;
                 }
-            })
-            .abort_on_drop(),
-        );
+
+                if !core.is_current() {
+                    break;
+                }
+
+                if failures > 0 {
+                    crate::watchers::retry_backoff(failures).await;
+                }
+                matrix_sdk::sleep::sleep(POLL_GAP).await;
+            }
+        });
     }
 
     pub(crate) async fn fetch_presence(&self, user_ids: Vec<OwnedUserId>) {

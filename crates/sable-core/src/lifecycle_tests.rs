@@ -430,20 +430,16 @@ async fn an_ended_session_is_quiesced_once_its_tasks_and_methods_are_gone() {
             self.0.store(true, std::sync::atomic::Ordering::SeqCst);
         }
     }
-    use crate::tasks::JoinHandleExt as _;
 
     let accounts = two_accounts().await;
     let core = &accounts.core;
     let session = core.signed_in().unwrap();
     let gone = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let held = Gone(gone.clone());
-    session.track_session_task(
-        tokio::spawn(async move {
-            let _held = held;
-            std::future::pending::<()>().await;
-        })
-        .abort_on_drop(),
-    );
+    session.track_session_task(async move {
+        let _held = held;
+        std::future::pending::<()>().await;
+    });
     let method = session.begin_operation();
 
     let ended = core.end_session().await.unwrap();

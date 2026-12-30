@@ -239,7 +239,7 @@ impl SignedIn {
                         if BRIDGE_EVENT_TYPES.contains(&event_type.as_str())
                             && room.encryption_state().is_encrypted()
                         {
-                            core.overlay_room(room.room_id(), TimelineOverlay::set_bridged);
+                            core.overlay_room(Some(room.room_id()), TimelineOverlay::set_bridged);
                         }
                         if let Some(state_key) = raw.get_field::<String>("state_key").ok().flatten()
                         {

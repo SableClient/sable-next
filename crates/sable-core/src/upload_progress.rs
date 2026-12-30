@@ -2,7 +2,6 @@ use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
 use futures_util::stream;
-use matrix_sdk::executor::spawn;
 use matrix_sdk::send_queue::RoomSendQueueUpdate;
 use ruma::{OwnedTransactionId, RoomId};
 use tokio::sync::broadcast::{Receiver, error::RecvError};
@@ -12,7 +11,6 @@ use web_time::Instant;
 use crate::SignedIn;
 use crate::protocol::{CoreEvent, UploadsView};
 use crate::subscriptions::due;
-use crate::tasks::JoinHandleExt;
 
 const EMIT_INTERVAL: Duration = Duration::from_millis(250);
 
@@ -103,47 +101,44 @@ impl SignedIn {
     pub(crate) fn watch_upload_progress(&self) {
         let mut queues = self.client().send_queue().subscribe();
         let session = self.clone();
-        self.track_session_task(
-            spawn(async move {
-                let mut aggregate = UploadAggregate::default();
-                let mut rooms = StreamMap::new();
-                let unsent = session
-                    .client()
-                    .state_store()
-                    .load_rooms_with_unsent_requests()
-                    .await
-                    .unwrap_or_default();
-                for room_id in unsent {
-                    if let Some(updates) = session.room_uploads(&room_id).await {
-                        rooms.insert(room_id, Box::pin(updates_of(updates)));
-                    }
+        self.track_session_task(async move {
+            let mut aggregate = UploadAggregate::default();
+            let mut rooms = StreamMap::new();
+            let unsent = session
+                .client()
+                .state_store()
+                .load_rooms_with_unsent_requests()
+                .await
+                .unwrap_or_default();
+            for room_id in unsent {
+                if let Some(updates) = session.room_uploads(&room_id).await {
+                    rooms.insert(room_id, Box::pin(updates_of(updates)));
                 }
-                loop {
-                    tokio::select! {
-                        update = queues.recv() => match update {
-                            Ok(update) => {
-                                if !rooms.contains_key(&update.room_id)
-                                    && let Some(updates) = session.room_uploads(&update.room_id).await
-                                {
-                                    rooms.insert(update.room_id, Box::pin(updates_of(updates)));
-                                }
+            }
+            loop {
+                tokio::select! {
+                    update = queues.recv() => match update {
+                        Ok(update) => {
+                            if !rooms.contains_key(&update.room_id)
+                                && let Some(updates) = session.room_uploads(&update.room_id).await
+                            {
+                                rooms.insert(update.room_id, Box::pin(updates_of(updates)));
                             }
-                            Err(RecvError::Lagged(_)) => {}
-                            Err(RecvError::Closed) => break,
-                        },
-                        Some((_, update)) = rooms.next(), if !rooms.is_empty() => match update {
-                            Some(update) => aggregate.apply(&update),
-                            None => aggregate.clear(),
-                        },
-                        () = due(aggregate.wait(Instant::now(), EMIT_INTERVAL)) => {
-                            let uploads = aggregate.take(Instant::now());
-                            session.emit_if_current(CoreEvent::UploadsChanged { uploads });
                         }
+                        Err(RecvError::Lagged(_)) => {}
+                        Err(RecvError::Closed) => break,
+                    },
+                    Some((_, update)) = rooms.next(), if !rooms.is_empty() => match update {
+                        Some(update) => aggregate.apply(&update),
+                        None => aggregate.clear(),
+                    },
+                    () = due(aggregate.wait(Instant::now(), EMIT_INTERVAL)) => {
+                        let uploads = aggregate.take(Instant::now());
+                        session.emit_if_current(CoreEvent::UploadsChanged { uploads });
                     }
                 }
-            })
-            .abort_on_drop(),
-        );
+            }
+        });
     }
 
     async fn room_uploads(&self, room_id: &RoomId) -> Option<Receiver<RoomSendQueueUpdate>> {

@@ -15,9 +15,12 @@ use crate::protocol::{PinReadStateView, RpcError};
 pub(crate) const PIN_MARKER_EVENT: &str = "moe.sable.app.pins_read_marker";
 const HASH_LENGTH: usize = 10;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[serde_as]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub(crate) struct PinMarker {
     hash: String,
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[serde(default)]
     count: usize,
     last_seen_id: String,
 }
@@ -35,27 +38,8 @@ pub(crate) fn pins_hash(pinned: &[OwnedEventId]) -> String {
         })
 }
 
-#[serde_as]
-#[derive(Deserialize)]
-struct PinMarkerIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    hash: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    count: Option<usize>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    last_seen_id: Option<String>,
-}
-
 pub(crate) fn read_marker(content: Option<&Value>) -> Option<PinMarker> {
-    let marker = PinMarkerIn::deserialize(content?).ok()?;
-    Some(PinMarker {
-        hash: marker.hash?,
-        count: marker.count.unwrap_or_default(),
-        last_seen_id: marker.last_seen_id?,
-    })
+    PinMarker::deserialize(content?).ok()
 }
 
 fn position(pinned: &[OwnedEventId], event_id: &str) -> Option<usize> {
@@ -101,21 +85,6 @@ pub(crate) fn marker_for(pinned: &[OwnedEventId]) -> Option<PinMarker> {
     })
 }
 
-#[derive(Serialize)]
-struct MarkerOut {
-    hash: String,
-    count: usize,
-    last_seen_id: String,
-}
-
-fn marker_content(marker: &PinMarker) -> MarkerOut {
-    MarkerOut {
-        hash: marker.hash.clone(),
-        count: marker.count,
-        last_seen_id: marker.last_seen_id.clone(),
-    }
-}
-
 pub(crate) fn read_state(
     pinned: Vec<OwnedEventId>,
     marker: Option<&PinMarker>,
@@ -151,13 +120,8 @@ impl SignedIn {
         room_id: &OwnedRoomId,
         marker: &PinMarker,
     ) -> Result<(), RpcError> {
-        self.put_room_account_data(
-            &self.room(room_id)?,
-            PIN_MARKER_EVENT,
-            &marker_content(marker),
-            "pin_marker",
-        )
-        .await
+        self.put_room_account_data(&self.room(room_id)?, PIN_MARKER_EVENT, marker, "pin_marker")
+            .await
     }
 
     pub(crate) async fn pin_state(
@@ -251,7 +215,7 @@ mod tests {
     use matrix_sdk::ruma::OwnedEventId;
     use serde_json::json;
 
-    use super::{PinMarker, is_new_pin, marker_content, pins_hash, read_marker, unread_pins};
+    use super::{PinMarker, is_new_pin, pins_hash, read_marker, unread_pins};
 
     fn ids(names: &[&str]) -> Vec<OwnedEventId> {
         names
@@ -301,7 +265,7 @@ mod tests {
     #[test]
     fn the_marker_content_is_the_stored_shape() {
         assert_eq!(
-            serde_json::to_value(marker_content(&marker(&ids(&["a"]), 1, "a"))).unwrap(),
+            serde_json::to_value(marker(&ids(&["a"]), 1, "a")).unwrap(),
             json!({ "hash": pins_hash(&ids(&["a"])), "count": 1, "last_seen_id": "$a" })
         );
     }

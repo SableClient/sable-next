@@ -1,7 +1,7 @@
 use std::io::{IsTerminal, Read};
 use std::path::{Path, PathBuf};
 
-use argon2::{Argon2, Params, PasswordHasher, Version};
+use argon2::{Argon2, PasswordHasher};
 use clap::{Parser, Subcommand};
 
 use crate::config::Config;
@@ -141,10 +141,7 @@ fn prompt_new_password() -> Result<String, Box<dyn std::error::Error + Send + Sy
 }
 
 fn hash_password(password: &str) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
-    let argon2 = Argon2::new(
-        argon2::Algorithm::Argon2id,
-        Version::V0x13,
-        Params::new(19_456, 2, 1, None)?,
-    );
-    Ok(argon2.hash_password(password.as_bytes())?.to_string())
+    Ok(Argon2::default()
+        .hash_password(password.as_bytes())?
+        .to_string())
 }

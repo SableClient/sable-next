@@ -4,11 +4,10 @@ use std::sync::atomic::Ordering;
 
 use matrix_sdk::ruma::push::{Action, RuleKind};
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId};
-use matrix_sdk_ui::notification_client::NotificationProcessSetup;
 use serde::{Deserialize, Serialize};
 
 use super::{Handler, SessionHandler, Json};
-use crate::protocol::{RpcCode, RpcError, DefaultNotificationModesView, EventNotificationView, EventNotificationsView, InboxItemView, KeywordNotificationView, MentionNotificationModeView, MentionNotificationsView, MentionRuleView, NotificationModeView, NotificationSettingsView, NotificationView, PushFetchView};
+use crate::protocol::{RpcCode, RpcError, DefaultNotificationModesView, EventNotificationView, EventNotificationsView, InboxItemView, KeywordNotificationView, MentionNotificationModeView, MentionNotificationsView, MentionRuleView, NotificationModeView, NotificationSettingsView, PushFetchView};
 use crate::{Core, ResultExt, notifications, push_rules, SignedIn};
 
 domain! {
@@ -17,7 +16,6 @@ domain! {
     mention_notifications,
     event_notifications,
     master_mute,
-    notification,
     push_event,
     keywords,
     add_keyword,
@@ -118,33 +116,6 @@ impl SessionHandler for MasterMuteParams {
         Ok(push_rules::master_muted(
             &session.push_rules().await?.snapshot(),
         ))
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct NotificationParams {
-    pub room_id: OwnedRoomId,
-    pub event_id: OwnedEventId,
-}
-
-impl SessionHandler for NotificationParams {
-    /// `null` when the event notifies nobody, or is gone, or cannot be read.
-    type Ok = Option<NotificationView>;
-
-    async fn run(self, session: &SignedIn) -> Result<Option<NotificationView>, RpcError> {
-        let client = session.client();
-        let setup = NotificationProcessSetup::SingleProcess {
-            sync_service: session.sync_service(),
-        };
-
-        Ok(notifications::notification(
-            client,
-            setup,
-            &self.room_id,
-            &self.event_id,
-            &session.core().nicknames(),
-        )
-        .await)
     }
 }
 

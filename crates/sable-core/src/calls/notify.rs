@@ -1,7 +1,8 @@
 use std::time::Duration;
 
-use matrix_sdk::ruma::events::rtc::notification::NotificationType;
-pub(crate) use matrix_sdk::ruma::events::rtc::notification::RtcNotificationEventContent;
+pub(crate) use matrix_sdk::ruma::events::rtc::notification::{
+    NotificationType, RtcNotificationEventContent,
+};
 use matrix_sdk::ruma::events::{Mentions, relation::Reference};
 use matrix_sdk::ruma::{EventId, MilliSecondsSinceUnixEpoch, OwnedUserId};
 
@@ -12,25 +13,16 @@ pub(crate) const DECLINE_EVENT_TYPE: &str = "org.matrix.msc4310.rtc.decline";
 pub(crate) const NOTIFICATION_LIFETIME_MS: u64 = 30_000;
 const ANNOUNCEMENT_FALLBACK_TEXT: &str = "Call started";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum NotificationKind {
-    Ring,
-    Notification,
-}
-
 pub(crate) fn notification_content(
     membership_event_id: &EventId,
-    kind: NotificationKind,
+    kind: NotificationType,
     ring: &[OwnedUserId],
     intent: Option<CallIntent>,
 ) -> RtcNotificationEventContent {
     let mut content = RtcNotificationEventContent::new(
         MilliSecondsSinceUnixEpoch::now(),
         Duration::from_millis(NOTIFICATION_LIFETIME_MS),
-        match kind {
-            NotificationKind::Ring => NotificationType::Ring,
-            NotificationKind::Notification => NotificationType::Notification,
-        },
+        kind,
     );
     let mut mentions = Mentions::with_room_mention();
     mentions.user_ids = ring.iter().cloned().collect();
@@ -42,7 +34,7 @@ pub(crate) fn notification_content(
 
 pub(crate) fn announcement(
     membership_event_id: &EventId,
-    kind: NotificationKind,
+    kind: NotificationType,
     ring: &[OwnedUserId],
     intent: Option<CallIntent>,
 ) -> Option<ruma::serde::Raw<ruma::events::AnyMessageLikeEventContent>> {
@@ -169,7 +161,7 @@ mod tests {
     fn legacy_announcements_keep_the_deployed_wire_format() {
         let raw = super::announcement(
             event_id!("$membership"),
-            super::NotificationKind::Ring,
+            super::NotificationType::Ring,
             &[user_id!("@bob:example.org").to_owned()],
             Some(crate::protocol::CallIntent::Audio),
         )

@@ -5,13 +5,9 @@ use crate::errors::{CoreError, ReportExt};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 
-use matrix_sdk::SupportedPathBuilder;
-use matrix_sdk::{Client, HttpResult};
+use matrix_sdk::Client;
+use ruma::api::client::discovery::get_capabilities;
 use ruma::api::client::push::{Pusher, PusherIds, PusherInit};
-use ruma::api::{
-    Metadata, auth_scheme, client::discovery::get_capabilities, error::IntoHttpError,
-    path_builder::PathBuilder,
-};
 use ruma::push::PushFormat;
 
 use crate::protocol::RegisteredPusherView;
@@ -222,7 +218,17 @@ pub async fn ack(client: &Client, app_id: String, ack_token: String) -> Result<(
 use acknowledge_web_pusher::Request as AckWebPusher;
 
 mod acknowledge_web_pusher {
-    use ruma::api::request;
+    use ruma::{
+        api::{auth_scheme::AccessToken, request},
+        metadata,
+    };
+
+    metadata! {
+        method: POST,
+        rate_limited: false,
+        authentication: AccessToken,
+        path: "/_matrix/client/unstable/org.matrix.msc4174/pushers/ack",
+    }
 
     type Response = super::empty_response::Response;
 
@@ -230,44 +236,6 @@ mod acknowledge_web_pusher {
     pub(super) struct Request {
         pub app_id: String,
         pub ack_token: String,
-    }
-}
-
-impl Metadata for AckWebPusher {
-    const METHOD: http::Method = http::Method::POST;
-    const RATE_LIMITED: bool = false;
-    type Authentication = auth_scheme::AccessToken;
-    type PathBuilder = UnstablePath;
-    const PATH_BUILDER: UnstablePath =
-        UnstablePath("/_matrix/client/unstable/org.matrix.msc4174/pushers/ack");
-}
-
-/// Unstable endpoints do not negotiate versions.
-#[derive(Clone, Copy, Debug)]
-struct UnstablePath(&'static str);
-
-impl PathBuilder for UnstablePath {
-    type Input<'a> = ();
-
-    fn select_path(&self, (): ()) -> Result<&'static str, IntoHttpError> {
-        Ok(self.0)
-    }
-
-    fn all_paths(&self) -> impl Iterator<Item = &'static str> {
-        [self.0].into_iter()
-    }
-
-    fn _path_parameters(&self) -> Vec<&'static str> {
-        Vec::new()
-    }
-}
-
-impl SupportedPathBuilder for UnstablePath {
-    fn get_path_builder_input(
-        _client: &Client,
-        _skip_auth: bool,
-    ) -> impl Future<Output = HttpResult<()>> {
-        std::future::ready(Ok(()))
     }
 }
 

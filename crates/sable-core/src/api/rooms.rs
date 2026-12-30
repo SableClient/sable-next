@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 
-use matrix_sdk::ruma::api::client::alias::create_alias;
 use matrix_sdk::ruma::api::client::discovery::get_capabilities;
 use matrix_sdk::ruma::api::client::discovery::get_capabilities::v3::RoomVersionStability;
 use matrix_sdk::ruma::api::client::membership::invite_user::{
@@ -30,7 +29,7 @@ use crate::search::MAX_SEARCH_RESULTS;
 use crate::room_settings::StateEventOut;
 use crate::room_settings::join_rule_content;
 use crate::room_settings::voice_power_level_override;
-use crate::protocol::{RpcError, CreateJoinRuleView, InviteHistoryView, ShareHistoryView, PresenceHintView, PresencePromptView, PublicRoomView, RoomAttachmentKind, RoomAttachmentView, RoomCosmeticsView, RoomOpenView, RoomPreviewView, RoomListItemView, RoomTag, RoomVersionView, RoomVersionsView, TaskKind};
+use crate::protocol::{RpcError, JoinRuleView, InviteHistoryView, ShareHistoryView, PresenceHintView, PresencePromptView, PublicRoomView, RoomAttachmentKind, RoomAttachmentView, RoomCosmeticsView, RoomOpenView, RoomPreviewView, RoomListItemView, RoomTag, RoomVersionView, RoomVersionsView, TaskKind};
 use crate::view::FORUM_ROOM_TYPE;
 use crate::{Core, ResultExt, power_levels, view, SignedIn};
 
@@ -405,7 +404,7 @@ pub struct CreateParams {
     pub alias: Option<String>,
     pub room_version: Option<String>,
     #[serde(default)]
-    pub join_rule: Option<CreateJoinRuleView>,
+    pub join_rule: Option<JoinRuleView>,
     pub federate: bool,
     #[serde(default)]
     pub is_direct: bool,
@@ -854,7 +853,7 @@ impl SessionHandler for CreateAliasParams {
         let alias = RoomAliasId::parse(self.alias).or_failed(session.core(), "create_room_alias")?;
 
         session.client()
-            .send(create_alias::v3::Request::new(alias, self.room_id))
+            .create_room_alias(&alias, &self.room_id)
             .await
             .or_failed(session.core(), "create_room_alias")?;
 

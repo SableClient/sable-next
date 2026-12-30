@@ -4,6 +4,7 @@ use ruma_common::{
 };
 use serde::Serialize;
 
+use crate::bot_commands::is_identifier;
 use crate::text::{head, is_space, tail};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -158,23 +159,9 @@ pub fn split_via(href: &str) -> ViaSplit {
     }
 }
 
-fn is_address_part(part: &str) -> bool {
-    !part.is_empty() && !part.chars().any(|c| is_space(c) || c == '?')
-}
-
 /// `#alias:server` or `!id`, optionally with a server, as typed.
 fn is_room_address(input: &str) -> bool {
-    if let Some(alias) = input.strip_prefix('#') {
-        return alias
-            .split_once(':')
-            .is_some_and(|(local, server)| is_address_part(local) && is_address_part(server));
-    }
-    input
-        .strip_prefix('!')
-        .is_some_and(|id| match id.split_once(':') {
-            Some((local, server)) => is_address_part(local) && is_address_part(server),
-            None => is_address_part(id),
-        })
+    !input.contains('?') && (is_identifier(input, '#', true) || is_identifier(input, '!', false))
 }
 
 /// A room address or a link naming a room, with the servers it routes through.

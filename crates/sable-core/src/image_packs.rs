@@ -181,9 +181,7 @@ pub fn pack_view(
 use std::collections::{BTreeSet, HashMap};
 
 use crate::lenient::state_json;
-use crate::tasks::JoinHandleExt as _;
 use futures_util::{StreamExt, future, stream};
-use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::api::client::state::get_state_events;
 use matrix_sdk::ruma::events::{
     AnyGlobalAccountDataEvent, AnyGlobalAccountDataEventContent, AnyStateEvent, AnySyncStateEvent,
@@ -418,28 +416,25 @@ impl SignedIn {
 
         let core = self.clone();
         let mut updates = client.subscribe_to_all_room_updates();
-        self.track_session_task(
-            spawn(async move {
-                loop {
-                    match updates.recv().await {
-                        Ok(updates) => {
-                            let session_state = core.state();
-                            let mut cache = session_state.pack_cache.lock();
-                            for (room_id, update) in &updates.joined {
-                                if update.timeline.limited {
-                                    cache.forget_room(room_id);
-                                }
+        self.track_session_task(async move {
+            loop {
+                match updates.recv().await {
+                    Ok(updates) => {
+                        let session_state = core.state();
+                        let mut cache = session_state.pack_cache.lock();
+                        for (room_id, update) in &updates.joined {
+                            if update.timeline.limited {
+                                cache.forget_room(room_id);
                             }
                         }
-                        Err(RecvError::Lagged(_)) => {
-                            core.state().pack_cache.lock().forget_rooms();
-                        }
-                        Err(RecvError::Closed) => break,
                     }
+                    Err(RecvError::Lagged(_)) => {
+                        core.state().pack_cache.lock().forget_rooms();
+                    }
+                    Err(RecvError::Closed) => break,
                 }
-            })
-            .abort_on_drop(),
-        );
+            }
+        });
     }
 
     async fn pack_account_data(

@@ -1,6 +1,4 @@
-use crate::tasks::JoinHandleExt;
 use matrix_sdk::encryption::secret_storage::SecretStore;
-use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::api::client::dehydrated_device::get_dehydrated_device;
 use matrix_sdk::ruma::api::error::ErrorKind;
 use matrix_sdk::ruma::events::{AnyGlobalAccountDataEvent, AnyGlobalAccountDataEventContent};
@@ -62,39 +60,33 @@ impl SignedIn {
     pub(crate) fn resume_dehydrated_device(&self) {
         let client = self.client();
         let client = client.clone();
-        self.track_session_task(
-            spawn(async move {
-                if !wanted(&client).await {
-                    return;
-                }
-                if let Err(error) = client.encryption().dehydrated_devices().resume().await {
-                    tracing::warn!("resuming the dehydrated device failed: {error}");
-                }
-            })
-            .abort_on_drop(),
-        );
+        self.track_session_task(async move {
+            if !wanted(&client).await {
+                return;
+            }
+            if let Err(error) = client.encryption().dehydrated_devices().resume().await {
+                tracing::warn!("resuming the dehydrated device failed: {error}");
+            }
+        });
     }
 
     pub(crate) fn start_dehydrated_device(&self, store: SecretStore) {
         let client = self.client();
         let client = client.clone();
-        self.track_session_task(
-            spawn(async move {
-                if !wanted(&client).await {
-                    return;
-                }
-                let devices = client.encryption().dehydrated_devices();
-                let started = match devices.is_key_stored(&store).await {
-                    Ok(true) => devices.start(&store).await,
-                    Ok(false) => devices.start(&store).create_new_key().await,
-                    Err(error) => Err(error),
-                };
-                if let Err(error) = started {
-                    tracing::warn!("starting the dehydrated device failed: {error}");
-                }
-            })
-            .abort_on_drop(),
-        );
+        self.track_session_task(async move {
+            if !wanted(&client).await {
+                return;
+            }
+            let devices = client.encryption().dehydrated_devices();
+            let started = match devices.is_key_stored(&store).await {
+                Ok(true) => devices.start(&store).await,
+                Ok(false) => devices.start(&store).create_new_key().await,
+                Err(error) => Err(error),
+            };
+            if let Err(error) = started {
+                tracing::warn!("starting the dehydrated device failed: {error}");
+            }
+        });
     }
 
     pub(crate) async fn dehydrated_device(&self) -> Result<DehydratedDeviceView, RpcError> {

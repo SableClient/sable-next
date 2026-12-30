@@ -90,6 +90,7 @@ impl PendingRegistration {
     }
 }
 
+#[derive(Default)]
 struct PendingEmail {
     address: Option<String>,
     client_secret: Option<OwnedClientSecret>,
@@ -201,10 +202,7 @@ fn trusted_submit_url(pending: &PendingRegistration, submit_url: &str) -> Option
 }
 
 fn can_complete_email_out_of_band(versions: &ruma::api::SupportedVersions) -> bool {
-    versions
-        .versions
-        .iter()
-        .any(|version| *version >= ruma::api::MatrixVersion::V1_0)
+    !versions.versions.is_empty()
 }
 
 impl Core {
@@ -331,17 +329,7 @@ impl Core {
                 .iter()
                 .any(|flow| flow.iter().any(|stage| stage == "m.login.email.identity"))
         {
-            pending.email = Some(PendingEmail {
-                address: None,
-                client_secret: None,
-                sid: None,
-                submit_url: None,
-                can_complete_out_of_band: false,
-                send_attempt: 0,
-                id_server: id_server.clone(),
-                id_access_token: id_access_token.clone(),
-                verified: false,
-            });
+            pending.email = Some(PendingEmail::default());
         }
         let Some(email) = pending.email.as_mut() else {
             return;
@@ -428,11 +416,7 @@ impl Core {
                 if flows.is_empty() {
                     return Err(self.failed("register", "UIAA response had no flows"));
                 }
-                let has_email_stage = flows
-                    .iter()
-                    .any(|flow| flow.iter().any(|stage| stage == "m.login.email.identity"));
-                let (id_server, id_access_token) = email_params(&info);
-                *self.sign_in.pending_registration.lock() = Some(PendingRegistration {
+                let mut pending = PendingRegistration {
                     account_id,
                     store_id,
                     attempt_id,
@@ -446,18 +430,10 @@ impl Core {
                     session,
                     flows,
                     completed: info.completed.iter().map(ToString::to_string).collect(),
-                    email: has_email_stage.then_some(PendingEmail {
-                        address: None,
-                        client_secret: None,
-                        sid: None,
-                        submit_url: None,
-                        can_complete_out_of_band: false,
-                        send_attempt: 0,
-                        id_server,
-                        id_access_token,
-                        verified: false,
-                    }),
-                });
+                    email: None,
+                };
+                Self::update_registration_email_params(&mut pending, &info);
+                *self.sign_in.pending_registration.lock() = Some(pending);
                 self.continue_registration(false).await
             }
         }
@@ -722,58 +698,56 @@ impl Core {
             let Some(email) = pending.email.as_ref() else {
                 return Err(self.failed("register_email", "email UIAA state was not initialized"));
             };
-            let Some(submit_url) = email.submit_url.clone() else {
-                return Err(RpcCode::Unavailable.into());
-            };
-            let Some(sid) = email.sid.as_ref().map(ToString::to_string) else {
-                return Err(RpcCode::Unavailable.into());
-            };
-            let Some(client_secret) = email.client_secret.as_ref().map(ToString::to_string) else {
-                return Err(RpcCode::Unavailable.into());
-            };
+            let submit_url = email.submit_url.clone().ok_or(RpcCode::Unavailable)?;
+            let sid = email
+                .sid
+                .as_ref()
+                .map(ToString::to_string)
+                .ok_or(RpcCode::Unavailable)?;
+            let client_secret = email
+                .client_secret
+                .as_ref()
+                .map(ToString::to_string)
+                .ok_or(RpcCode::Unavailable)?;
             (submit_url, sid, client_secret)
         };
-        let Some(submit_url) = trusted_submit_url(pending, &submit_url) else {
-            return Err(RpcCode::EmailVerificationFailed.into());
-        };
+        let submit_url =
+            trusted_submit_url(pending, &submit_url).ok_or(RpcCode::EmailVerificationFailed)?;
         if token.is_empty() || token.chars().count() > 255 {
             return Err(RpcCode::EmailVerificationFailed.into());
         }
 
-        let Ok(payload) = serde_json::to_vec(&SubmitTokenOut {
+        let payload = serde_json::to_vec(&SubmitTokenOut {
             sid,
             client_secret,
             token,
-        }) else {
-            return Err(RpcCode::EmailVerificationFailed.into());
-        };
+        })
+        .map_err(|_| RpcCode::EmailVerificationFailed)?;
         let builder = crate::tls::apply(reqwest::Client::builder());
         #[cfg(not(target_family = "wasm"))]
         let builder = builder
             .redirect(reqwest::redirect::Policy::none())
             .timeout(std::time::Duration::from_secs(15));
-        let Ok(client) = builder.build() else {
-            return Err(RpcCode::EmailVerificationFailed.into());
-        };
-        let Ok(response) = client
+        let client = builder
+            .build()
+            .map_err(|_| RpcCode::EmailVerificationFailed)?;
+        let response = client
             .post(submit_url)
             .header("content-type", "application/json")
             .body(payload)
             .send()
             .await
-        else {
-            return Err(RpcCode::Unavailable.into());
-        };
+            .map_err(|_| RpcCode::Unavailable)?;
         let response_success = response.status().is_success();
-        let Ok(body) = response.bytes().await else {
-            return Err(RpcCode::EmailVerificationFailed.into());
-        };
+        let body = response
+            .bytes()
+            .await
+            .map_err(|_| RpcCode::EmailVerificationFailed)?;
         if !response_success {
             return Err(map_email_submit_error(&body));
         }
-        let Ok(verification) = serde_json::from_slice::<EmailSubmitResponse>(&body) else {
-            return Err(RpcCode::EmailVerificationFailed.into());
-        };
+        let verification = serde_json::from_slice::<EmailSubmitResponse>(&body)
+            .map_err(|_| RpcCode::EmailVerificationFailed)?;
         if !verification.success {
             return Err(RpcCode::EmailVerificationFailed.into());
         }

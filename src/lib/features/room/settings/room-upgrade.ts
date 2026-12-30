@@ -1,4 +1,4 @@
-import type { CreateJoinRuleView, RoomJoinRuleView } from '#src/generated/protocol';
+import type { JoinRuleView, RoomJoinRuleView } from '#src/generated/protocol';
 
 const NO_ADDITIONAL_CREATORS = new Set(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11']);
 
@@ -58,7 +58,7 @@ export function readReplacementId(input: string): string | null {
   return /^![^\s:]+(:\S+)?$/.test(id) ? id : null;
 }
 
-export function replacementJoinRule(rule: RoomJoinRuleView | undefined): CreateJoinRuleView | null {
+export function replacementJoinRule(rule: RoomJoinRuleView | undefined): JoinRuleView | null {
   switch (rule) {
     case 'invite':
     case 'knock':

@@ -6,6 +6,7 @@ use matrix_sdk::ruma::OwnedRoomId;
 use super::{Handler, SessionHandler};
 use crate::SignedIn;
 use crate::Core;
+use crate::personas::RoomAssociation;
 use crate::protocol::{RpcError, PersonaCatalogView, PersonaView};
 
 domain! {
@@ -110,7 +111,8 @@ impl SessionHandler for DisableRoomParams {
     type Ok = ();
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.disable_room_personas(self).await
+        session.set_room_association(self.room_id.as_str(), RoomAssociation::Disabled)
+            .await
     }
 }
 
@@ -123,7 +125,8 @@ impl SessionHandler for AccountRoomParams {
     type Ok = ();
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.account_room_personas(self).await
+        session.set_room_association(self.room_id.as_str(), RoomAssociation::Account)
+            .await
     }
 }
 

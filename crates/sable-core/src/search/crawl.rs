@@ -5,11 +5,9 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
 
-use crate::tasks::JoinHandleExt;
 use matrix_sdk::deserialized_responses::{
     TimelineEvent, UnableToDecryptInfo, UnableToDecryptReason,
 };
-use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::api::Direction;
 use matrix_sdk::ruma::api::client::message::get_message_events;
 use matrix_sdk::ruma::api::error::{ErrorKind, RetryAfter};
@@ -462,7 +460,7 @@ impl SignedIn {
     pub(crate) fn watch_search_crawl(&self) {
         let core = self.clone();
 
-        self.track_session_task(spawn(async move { core.crawl().await }).abort_on_drop());
+        self.track_session_task(async move { core.crawl().await });
     }
 
     async fn crawl(self) {

@@ -29,12 +29,12 @@ pub(crate) use pusher::{gateway, pusher_display_name};
 pub use pusher::{remove_pusher, set_email_pusher, set_pusher};
 #[cfg(not(target_family = "wasm"))]
 pub use session::{
-    PushSession, SentProfile, SentReply, cold_push_active_elsewhere, cold_push_media,
-    cold_push_session, fetch_cold_push_event,
+    PushSession, SentProfile, SentReply, cold_push_active_elsewhere, cold_push_session,
+    fetch_cold_push_event,
 };
 pub use view::{
-    NOISY_KEY, every_encrypted_event_pushed, fetch_push_event, is_backfill, is_read, notification,
-    notifies, uses_direct_push_rules,
+    NOISY_KEY, every_encrypted_event_pushed, fetch_push_event, is_backfill, is_read, notifies,
+    uses_direct_push_rules,
 };
 pub(crate) use view::{
     foreground_notification, invite_notification, is_alertable_kind, raw_is_encrypted,

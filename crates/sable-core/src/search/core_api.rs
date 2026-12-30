@@ -2,11 +2,9 @@ use crate::api::search::SearchOrder;
 use std::collections::{BTreeSet, HashSet};
 use std::sync::atomic::Ordering;
 
-use crate::tasks::JoinHandleExt;
 use futures_util::{StreamExt, stream};
 use matrix_sdk::RoomState;
 use matrix_sdk::event_cache::{RoomEventCacheGenericUpdate, RoomEventCacheUpdate};
-use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::room_version_rules::RedactionRules;
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, OwnedUserId};
 use tokio::sync::broadcast::{Receiver, error::RecvError};
@@ -167,19 +165,16 @@ impl SignedIn {
     pub(crate) fn watch_search_persist(&self) {
         let core = self.clone();
 
-        self.track_session_task(
-            spawn(async move {
-                loop {
-                    let interval = core.state().search_crawl.lock().tuning.flush_interval();
-                    matrix_sdk::sleep::sleep(interval).await;
-                    core.core().wait_until_active().await;
-                    core.core()
-                        .with_open_stores(async || core.enforce_disk_budget().await)
-                        .await;
-                }
-            })
-            .abort_on_drop(),
-        );
+        self.track_session_task(async move {
+            loop {
+                let interval = core.state().search_crawl.lock().tuning.flush_interval();
+                matrix_sdk::sleep::sleep(interval).await;
+                core.core().wait_until_active().await;
+                core.core()
+                    .with_open_stores(async || core.enforce_disk_budget().await)
+                    .await;
+            }
+        });
     }
 
     pub(crate) async fn attachment_page(
@@ -285,16 +280,13 @@ impl SignedIn {
         let client = client.clone();
         let mut changes = client.subscribe_to_ignore_user_list_changes();
 
-        self.track_session_task(
-            spawn(async move {
-                while changes.next().await.is_some() {
-                    let mut ignored = core.ignored_senders().await;
-                    ignored.sort();
-                    core.ignored_users_changed(&ignored).await;
-                }
-            })
-            .abort_on_drop(),
-        );
+        self.track_session_task(async move {
+            while changes.next().await.is_some() {
+                let mut ignored = core.ignored_senders().await;
+                ignored.sort();
+                core.ignored_users_changed(&ignored).await;
+            }
+        });
     }
 
     /// Ignored users are filtered when searching, so the index keeps their
@@ -323,41 +315,38 @@ impl SignedIn {
         let client = client.clone();
         let store_id = store_id.to_owned();
 
-        self.track_session_task(
-            spawn(async move {
-                let Some(event_cache) = client.event_cache() else {
-                    return;
-                };
-                let mut updates = event_cache.subscribe_to_room_generic_updates();
+        self.track_session_task(async move {
+            let Some(event_cache) = client.event_cache() else {
+                return;
+            };
+            let mut updates = event_cache.subscribe_to_room_generic_updates();
 
-                #[cfg(not(target_family = "wasm"))]
-                persist::remove_dictionary(&core.core().store_id).await;
-                // A tab still on an older version keeps the delete blocked until it closes.
-                #[cfg(target_family = "wasm")]
-                drop(spawn(persist::remove_dictionary()));
-                core.open_search_index(&store_id).await;
-                core.wait_for_quiet_start().await;
-                core.prime_persisted_rooms().await;
+            #[cfg(not(target_family = "wasm"))]
+            persist::remove_dictionary(&core.core().store_id).await;
+            // A tab still on an older version keeps the delete blocked until it closes.
+            #[cfg(target_family = "wasm")]
+            drop(matrix_sdk::executor::spawn(persist::remove_dictionary()));
+            core.open_search_index(&store_id).await;
+            core.wait_for_quiet_start().await;
+            core.prime_persisted_rooms().await;
 
-                core.watch_search_crawl();
-                core.watch_search_persist();
+            core.watch_search_crawl();
+            core.watch_search_persist();
 
-                while let Some(changes) = core.next_room_changes(&mut updates).await {
-                    for room_id in changes.rooms {
-                        core.core().wait_for_foreground().await;
-                        core.index_changed_room(&room_id).await;
-                    }
-                    if changes.missed > 0 {
-                        warn!(
-                            missed = changes.missed,
-                            "missed room updates, resweeping the search index"
-                        );
-                        core.prime_persisted_rooms().await;
-                    }
+            while let Some(changes) = core.next_room_changes(&mut updates).await {
+                for room_id in changes.rooms {
+                    core.core().wait_for_foreground().await;
+                    core.index_changed_room(&room_id).await;
                 }
-            })
-            .abort_on_drop(),
-        );
+                if changes.missed > 0 {
+                    warn!(
+                        missed = changes.missed,
+                        "missed room updates, resweeping the search index"
+                    );
+                    core.prime_persisted_rooms().await;
+                }
+            }
+        });
     }
 
     async fn next_room_changes(

@@ -5,9 +5,10 @@ use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{OwnedRoomId, RoomId};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use serde_with::{DefaultOnError, serde_as};
+use serde_with::DefaultOnError;
 
 use crate::SignedIn;
+use crate::api::room_state::SetRulesParams;
 use crate::lenient::object;
 use crate::pin_marker::PIN_MARKER_EVENT;
 use crate::pin_view::PinSignal;
@@ -21,20 +22,13 @@ pub(crate) const ACCEPTED_EVENTS: [&str; 2] = [
     "m.room.rules.accepted",
 ];
 
-#[serde_as]
+#[serde_with::apply(_ => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Default, Deserialize)]
 struct RulesIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     rules: Option<RulesText>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     require_acceptance: bool,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     version: i64,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     delegate_to: Option<DelegateIn>,
 }
 
@@ -97,16 +91,8 @@ fn settings(content: Option<&Value>) -> RoomRulesSettingsView {
     }
 }
 
-pub(crate) struct RulesEdit {
-    pub(crate) body: String,
-    pub(crate) formatted: Option<String>,
-    pub(crate) require_acceptance: bool,
-    pub(crate) delegate_to: Option<OwnedRoomId>,
-    pub(crate) notify: bool,
-}
-
 /// Removing the rules keeps `version`, so reinstating them asks everyone again.
-fn edited(stored: Option<Value>, edit: &RulesEdit) -> Value {
+fn edited(stored: Option<Value>, edit: &SetRulesParams) -> Value {
     let previous = read(stored.as_ref());
     let mut content = object(stored);
     let body = edit.body.trim();
@@ -281,11 +267,8 @@ impl SignedIn {
         Ok(settings(self.rules_content(room_id).await?.as_ref()))
     }
 
-    pub(crate) async fn set_room_rules(
-        &self,
-        room_id: OwnedRoomId,
-        edit: &RulesEdit,
-    ) -> Result<(), RpcError> {
+    pub(crate) async fn set_room_rules(&self, edit: &SetRulesParams) -> Result<(), RpcError> {
+        let room_id = edit.room_id.clone();
         let stored = self.rules_content(&room_id).await?;
         let content = edited(stored, edit);
         self.send_state(room_id.clone(), RULES_EVENTS[0], "", &content)
@@ -406,7 +389,8 @@ mod tests {
     use matrix_sdk_test::JoinedRoomBuilder;
     use serde_json::{Value, json};
 
-    use super::{ACCEPTED_EVENTS, RULES_EVENTS, RulesEdit, copied, delegate, edited, view};
+    use super::{ACCEPTED_EVENTS, RULES_EVENTS, copied, delegate, edited, view};
+    use crate::api::room_state::SetRulesParams;
     use crate::protocol::CoreEvent;
     use crate::test_support::signed_in_core;
 
@@ -510,8 +494,9 @@ mod tests {
         owned_room_id!("!room:example.org")
     }
 
-    fn edit(body: &str, notify: bool) -> RulesEdit {
-        RulesEdit {
+    fn edit(body: &str, notify: bool) -> SetRulesParams {
+        SetRulesParams {
+            room_id: room(),
             body: body.to_owned(),
             formatted: None,
             require_acceptance: true,
@@ -667,7 +652,10 @@ mod tests {
         let session = core.signed_in().unwrap();
 
         session
-            .set_room_rules(room_id.to_owned(), &edit("Be kind", false))
+            .set_room_rules(&SetRulesParams {
+                room_id: room_id.to_owned(),
+                ..edit("Be kind", false)
+            })
             .await
             .unwrap();
 

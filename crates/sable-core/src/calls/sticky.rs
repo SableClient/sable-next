@@ -19,6 +19,7 @@ pub(crate) fn supported(features: &BTreeSet<FeatureFlag>) -> bool {
     features.iter().any(|feature| feature.as_str() == MSC4354)
 }
 
+#[derive(Default)]
 pub(crate) struct StickySync {
     conn_id: String,
     include_invite_state: bool,
@@ -131,9 +132,7 @@ impl StickySync {
     pub(super) fn new(session: u32) -> Self {
         Self {
             conn_id: format!("call-{session}"),
-            include_invite_state: false,
-            pos: None,
-            pending: Vec::new(),
+            ..Self::default()
         }
     }
 
@@ -141,17 +140,14 @@ impl StickySync {
         Self {
             conn_id: format!("call-invites-{}", ruma::TransactionId::new()),
             include_invite_state: true,
-            pos: None,
-            pending: Vec::new(),
+            ..Self::default()
         }
     }
 
     pub(crate) fn for_live_locations() -> Self {
         Self {
             conn_id: "live-locations".to_owned(),
-            include_invite_state: false,
-            pos: None,
-            pending: Vec::new(),
+            ..Self::default()
         }
     }
 

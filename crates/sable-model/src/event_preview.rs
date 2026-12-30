@@ -38,29 +38,26 @@ struct Relation {
     key: Option<String>,
 }
 
-#[serde_as]
+#[serde_with::apply(Option => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Default, Deserialize)]
 struct Content {
+    #[serde_with(skip_apply)]
     #[serde_as(deserialize_as = "DefaultOnError<NoneAsEmptyString>")]
     #[serde(default)]
     body: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     msgtype: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     format: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     formatted_body: Option<String>,
+    #[serde_with(skip_apply)]
     #[serde_as(deserialize_as = "DefaultOnError<NoneAsEmptyString>")]
     #[serde(default)]
     shortcode: Option<String>,
+    #[serde_with(skip_apply)]
     #[serde_as(deserialize_as = "DefaultOnError<NoneAsEmptyString>")]
     #[serde(default, rename = "com.beeper.reaction.shortcode")]
     beeper_shortcode: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "m.relates_to")]
+    #[serde(rename = "m.relates_to")]
     relates_to: Option<Relation>,
 }
 
@@ -72,19 +69,14 @@ struct Unsigned {
     redacted_because: Option<Map<String, Value>>,
 }
 
-#[serde_as]
+#[serde_with::apply(Option => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Deserialize)]
 struct Source {
     #[serde(rename = "type")]
     kind: String,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     sender: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     content: Option<Content>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     unsigned: Option<Unsigned>,
 }
 

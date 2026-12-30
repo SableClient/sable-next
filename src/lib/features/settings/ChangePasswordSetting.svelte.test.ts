@@ -3,7 +3,7 @@
 import { render, screen } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
-import type { OAuthMetadataView, Rpc } from '#src/generated/protocol';
+import type { Rpc } from '#src/generated/protocol';
 
 vi.mock('#lib/core/context.js');
 vi.mock('#lib/platform/external-auth.js', () => ({
@@ -85,7 +85,7 @@ test('an OIDC account gets the management link and no form', async () => {
   Object.assign(baseCore, {
     oauthMetadata: {
       account_management_uri: 'https://id.example.org/account',
-    } as OAuthMetadataView,
+    },
   });
   render(ChangePasswordSetting);
 
@@ -104,7 +104,7 @@ test('native apps manage the password in the system browser that holds the accou
   Object.assign(baseCore, {
     oauthMetadata: {
       account_management_uri: 'https://id.example.org/account',
-    } as OAuthMetadataView,
+    },
   });
   render(ChangePasswordSetting);
 

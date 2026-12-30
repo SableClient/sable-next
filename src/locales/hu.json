@@ -647,7 +647,6 @@
     "replyToRedaction": "Törölt egy üzenetet",
     "replyToVerificationRequest": "Ellenőrzést kért",
     "replyToEvent": "{{type}} típusú eseményt küldött",
-    "unsupported": "Nem támogatott esemény: {{description}}",
     "newMessagesUnknown": "Új üzenetek",
     "callInvite": "{{user}} hívásmeghívót küldött",
     "verificationRequest": "{{user}} ellenőrzést kért",

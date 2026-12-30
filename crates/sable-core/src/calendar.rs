@@ -15,6 +15,7 @@ use serde_with::{DefaultOnError, VecSkipError, serde_as};
 
 use crate::ResultExt;
 use crate::SignedIn;
+use crate::api::calendar::AnswerEventParams;
 use crate::protocol::{
     CalendarEntryView, CalendarRsvpView, CalendarView, CoreEvent, RpcError, RsvpStatusView,
 };
@@ -47,13 +48,6 @@ impl RoomCalendar {
     }
 }
 
-pub(crate) struct CalendarAnswer {
-    pub(crate) calendar_event_id: OwnedEventId,
-    pub(crate) uid: String,
-    pub(crate) recurrence_id: Option<String>,
-    pub(crate) status: RsvpStatusView,
-}
-
 #[derive(Serialize)]
 struct RsvpOut {
     uid: String,
@@ -65,7 +59,7 @@ struct RsvpOut {
 }
 
 /// One answer per occurrence, related to the event that carries the entry.
-fn rsvp_content(answer: &CalendarAnswer) -> RsvpOut {
+fn rsvp_content(answer: &AnswerEventParams) -> RsvpOut {
     RsvpOut {
         uid: answer.uid.clone(),
         status: answer.status,
@@ -225,12 +219,11 @@ impl SignedIn {
 
     pub(crate) async fn answer_calendar_event(
         &self,
-        room_id: &OwnedRoomId,
-        answer: &CalendarAnswer,
+        answer: &AnswerEventParams,
     ) -> Result<(), RpcError> {
         let content =
             to_raw_value(&rsvp_content(answer)).or_failed(self.core(), "answer_calendar_event")?;
-        self.room(room_id)?
+        self.room(&answer.room_id)?
             .send_raw(RSVP_EVENT, content)
             .await
             .or_failed(self.core(), "answer_calendar_event")?;
@@ -268,48 +261,34 @@ impl SignedIn {
     }
 }
 
-#[serde_as]
+#[serde_with::apply(Option => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Deserialize)]
 struct EventIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "type")]
+    #[serde(rename = "type")]
     kind: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     event_id: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     sender: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     origin_server_ts: Option<u64>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     content: Option<ContentIn>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     redacts: Option<String>,
 }
 
-#[serde_as]
+#[serde_with::apply(Option => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Deserialize)]
 struct ContentIn {
+    #[serde_with(skip_apply)]
     #[serde(default, deserialize_with = "sable_model::field::present")]
     redacts: Option<RedactsField>,
     #[serde_as(deserialize_as = "DefaultOnError<VecSkipError<_>>")]
     #[serde(default)]
     events: Vec<ItemIn>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     status: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     uid: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "m.relates_to")]
+    #[serde(rename = "m.relates_to")]
     relates_to: Option<RelationIn>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "recurrenceId")]
+    #[serde(rename = "recurrenceId")]
     recurrence_id: Option<String>,
 }
 
@@ -326,14 +305,11 @@ struct RelationIn {
     event_id: Option<String>,
 }
 
-#[serde_as]
+#[serde_with::apply(Option => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Deserialize)]
 struct EntryKeys {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     uid: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     start: Option<String>,
 }
 
@@ -435,13 +411,14 @@ mod tests {
     use serde::Deserialize;
     use serde_json::json;
 
-    use matrix_sdk::ruma::OwnedEventId;
+    use matrix_sdk::ruma::{OwnedEventId, owned_room_id};
 
-    use super::{CalendarAnswer, RsvpStatusView, collect, latest_entries, rsvp_content};
+    use super::{AnswerEventParams, RsvpStatusView, collect, latest_entries, rsvp_content};
 
     #[test]
     fn rsvp_content_relates_by_reference_and_omits_an_absent_recurrence_id() {
-        let mut answer = CalendarAnswer {
+        let mut answer = AnswerEventParams {
+            room_id: owned_room_id!("!room:example.org"),
             calendar_event_id: OwnedEventId::try_from("$new").expect("event id"),
             uid: "raid".to_owned(),
             recurrence_id: None,

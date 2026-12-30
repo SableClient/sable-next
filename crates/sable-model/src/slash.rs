@@ -1,6 +1,9 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::bot_commands::is_identifier;
 use crate::color::is_hex_color;
 use crate::matrix_link::parse_join_address;
 use crate::member_look::{FieldEdit, MemberLookEdit, PronounView};
@@ -272,12 +275,7 @@ const UNFLIP: &str = "┬─┬ ノ( ゜-゜ノ)";
 
 /// `^@[^:\s]+:\S+$`
 fn is_user_id(token: &str) -> bool {
-    token
-        .strip_prefix('@')
-        .and_then(|rest| rest.split_once(':'))
-        .is_some_and(|(local, server)| {
-            !local.is_empty() && !server.is_empty() && !has_space(local) && !has_space(server)
-        })
+    is_identifier(token, '@', true)
 }
 
 /// `^@\*:(\S+)$`
@@ -445,28 +443,18 @@ pub fn pronoun_sets(text: &str) -> Vec<PronounView> {
 }
 
 /// `-flag value value -other value`; a repeated flag starts over.
-fn flag_values(args: &str) -> Vec<(String, Vec<String>)> {
-    let mut values: Vec<(String, Vec<String>)> = Vec::new();
-    let mut flag: Option<String> = None;
+fn flag_values(args: &str) -> BTreeMap<String, Vec<String>> {
+    let mut values: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut flag = None;
     for token in words(args) {
         if let Some(name) = token.strip_prefix('-').filter(|name| !name.is_empty()) {
-            values.retain(|(held, _)| held != name);
-            values.push((name.to_owned(), Vec::new()));
-            flag = Some(name.to_owned());
-        } else if let Some(flag) = &flag
-            && let Some((_, held)) = values.iter_mut().find(|(held, _)| held == flag)
-        {
+            values.insert(name.to_owned(), Vec::new());
+            flag = Some(name);
+        } else if let Some(held) = flag.and_then(|flag| values.get_mut(flag)) {
             held.push(token.to_owned());
         }
     }
     values
-}
-
-fn flag(values: &[(String, Vec<String>)], name: &str) -> Option<Vec<String>> {
-    values
-        .iter()
-        .find(|(held, _)| held == name)
-        .map(|(_, values)| values.clone())
 }
 
 fn json_object(text: &str) -> Option<Map<String, Value>> {
@@ -509,8 +497,8 @@ fn bulk_redact(args: &str, now_ms: f64) -> Option<SlashInvocation> {
         (is_space(c) && rest.next() == Some('-') && rest.next().is_some_and(is_word_char))
             .then_some(at)
     });
-    let (target_text, flags) = flags_at.map_or_else(
-        || (args, Vec::new()),
+    let (target_text, mut flags) = flags_at.map_or_else(
+        || (args, BTreeMap::new()),
         |at| {
             (
                 args.get(..at).unwrap_or_default(),
@@ -518,8 +506,7 @@ fn bulk_redact(args: &str, now_ms: f64) -> Option<SlashInvocation> {
             )
         },
     );
-    let past = flag(&flags, "past")?;
-    let past = past.first()?;
+    let past = flags.get("past")?.first()?;
     let unit = past.chars().last()?;
     let unit_ms = match unit {
         'd' => 86_400_000.0,
@@ -552,8 +539,10 @@ fn bulk_redact(args: &str, now_ms: f64) -> Option<SlashInvocation> {
     Some(SlashInvocation::BulkRedact {
         targets,
         after_ts: after_ts as i64,
-        event_types: flag(&flags, "t").unwrap_or_default(),
-        reason: flag(&flags, "r").and_then(|reason| non_empty(&reason.join(" "))),
+        event_types: flags.remove("t").unwrap_or_default(),
+        reason: flags
+            .remove("r")
+            .and_then(|reason| non_empty(&reason.join(" "))),
     })
 }
 
@@ -680,11 +669,11 @@ fn persona_proxy(args: &str) -> Option<SlashInvocation> {
 }
 
 fn acl(args: &str) -> Option<SlashInvocation> {
-    let flags = flag_values(args);
-    let allow = flag(&flags, "a").unwrap_or_default();
-    let deny = flag(&flags, "d").unwrap_or_default();
-    let remove_allow = unique(flag(&flags, "ra").unwrap_or_default());
-    let remove_deny = unique(flag(&flags, "rd").unwrap_or_default());
+    let mut flags = flag_values(args);
+    let allow = flags.remove("a").unwrap_or_default();
+    let deny = flags.remove("d").unwrap_or_default();
+    let remove_allow = unique(flags.remove("ra").unwrap_or_default());
+    let remove_deny = unique(flags.remove("rd").unwrap_or_default());
     if allow.is_empty() && deny.is_empty() && remove_allow.is_empty() && remove_deny.is_empty() {
         return None;
     }

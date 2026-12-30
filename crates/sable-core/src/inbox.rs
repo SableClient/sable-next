@@ -6,10 +6,8 @@ use hashlink::LinkedHashSet;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::Ordering;
 
-use crate::tasks::JoinHandleExt;
 use matrix_sdk::Room;
 use matrix_sdk::deserialized_responses::TimelineEvent;
-use matrix_sdk::executor::spawn;
 use matrix_sdk::room::MessagesOptions;
 use matrix_sdk::ruma::events::receipt::{ReceiptThread, ReceiptType};
 use matrix_sdk::ruma::events::room::redaction::SyncRoomRedactionEvent;
@@ -352,33 +350,24 @@ async fn stored_receipts(
             }
         }
     }
-    if receipts.is_empty() {
-        return Ok(StoredReceipts {
-            key,
-            events: receipts,
-            cached_ts: Some(0),
-        });
-    }
-    let targets: std::collections::BTreeSet<OwnedEventId> = receipts.keys().cloned().collect();
-    let client = room.client();
-    if let Some(bytes) = client
-        .state_store()
-        .get_custom_value(key.as_bytes())
-        .await?
-        && let Ok((known, ts)) =
-            serde_json::from_slice::<(std::collections::BTreeSet<OwnedEventId>, u64)>(&bytes)
-        && known == targets
-    {
-        return Ok(StoredReceipts {
-            key,
-            events: receipts,
-            cached_ts: Some(ts),
-        });
-    }
+    let cached_ts = if receipts.is_empty() {
+        Some(0)
+    } else {
+        let targets: std::collections::BTreeSet<OwnedEventId> = receipts.keys().cloned().collect();
+        room.client()
+            .state_store()
+            .get_custom_value(key.as_bytes())
+            .await?
+            .and_then(|bytes| {
+                serde_json::from_slice::<(std::collections::BTreeSet<OwnedEventId>, u64)>(&bytes)
+                    .ok()
+            })
+            .and_then(|(known, ts)| (known == targets).then_some(ts))
+    };
     Ok(StoredReceipts {
         key,
         events: receipts,
-        cached_ts: None,
+        cached_ts,
     })
 }
 
@@ -713,16 +702,13 @@ impl Core {
 impl SignedIn {
     pub(crate) fn watch_inbox_persist(&self) {
         let session = self.clone();
-        self.track_session_task(
-            spawn(async move {
-                loop {
-                    session.state().inbox.changed.notified().await;
-                    matrix_sdk::sleep::sleep(INBOX_FLUSH_INTERVAL).await;
-                    session.flush_inbox().await;
-                }
-            })
-            .abort_on_drop(),
-        );
+        self.track_session_task(async move {
+            loop {
+                session.state().inbox.changed.notified().await;
+                matrix_sdk::sleep::sleep(INBOX_FLUSH_INTERVAL).await;
+                session.flush_inbox().await;
+            }
+        });
     }
 
     async fn record_inbox(

@@ -41,7 +41,8 @@ use super::profile::per_message_profile;
 use super::raw::RawFields;
 use super::state::forum_title;
 use super::thread::{
-    bundled_thread_summary, in_reply_to, merge_thread_summary, msg_like, thread_summary,
+    bundled_thread_summary, in_reply_to, merge_thread_summary, msg_like, profile_name,
+    thread_summary,
 };
 
 #[derive(Default)]
@@ -373,8 +374,7 @@ impl TimelineItemContentView {
             | Self::Membership { .. }
             | Self::ProfileChange { .. }
             | Self::StateEvent { .. }
-            | Self::HiddenEvent { .. }
-            | Self::Unsupported { .. } => TimelineRowKind::Event,
+            | Self::HiddenEvent { .. } => TimelineRowKind::Event,
         }
     }
 
@@ -436,14 +436,7 @@ pub(crate) const fn forged_state(encrypted: bool, content: &TimelineItemContent)
 
 fn shared_by(event: &EventTimelineItem) -> Option<SharedByView> {
     let user_id = event.forwarder()?.to_owned();
-    let name = match event.forwarder_profile() {
-        Some(TimelineDetails::Ready(profile)) => profile
-            .display_name
-            .as_deref()
-            .and_then(visible_name)
-            .map(str::to_owned),
-        _ => None,
-    };
+    let name = event.forwarder_profile().and_then(profile_name);
     Some(SharedByView { user_id, name })
 }
 
@@ -703,10 +696,7 @@ pub fn timeline_item(
                 transaction_id: event.transaction_id().map(ToString::to_string),
                 send_state: event.send_state().map(send_state),
                 sender: Some(event.sender().to_owned()),
-                sender_name: profile
-                    .and_then(|p: &Profile| p.display_name.as_deref())
-                    .and_then(visible_name)
-                    .map(str::to_owned),
+                sender_name: profile_name(event.sender_profile()),
                 sender_avatar: profile
                     .and_then(|p: &Profile| p.avatar_url.as_ref())
                     .map(ToString::to_string),

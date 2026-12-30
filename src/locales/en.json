@@ -1291,7 +1291,6 @@
     "replyToRedaction": "Deleted a message",
     "replyToVerificationRequest": "Requested verification",
     "replyToEvent": "Sent a {{type}} event",
-    "unsupported": "Unsupported event: {{description}}",
     "newMessages_one": "{{count, number}} new message",
     "newMessages_other": "{{count, number}} new messages",
     "newMessagesUnknown": "New messages",

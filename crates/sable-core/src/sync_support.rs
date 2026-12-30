@@ -1,7 +1,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::tasks::JoinHandleExt;
 use futures_util::future::{Either, select};
 use matrix_sdk::executor::spawn;
 use matrix_sdk::{Client, config::RequestConfig};
@@ -76,74 +75,69 @@ impl SignedIn {
         let client = client.clone();
         let sync_service = sync_service.clone();
 
-        self.track_session_task(
-            spawn(async move {
-                let mut states = sync_service.state();
-                let quiet = SYNC_QUIET.min(stall);
-                let mut silent = Duration::ZERO;
-                loop {
-                    // Nothing to catch while paused. A resume the OS-reported outage refused changes
-                    // no state, and it is the one the probe below is for.
-                    session.core().wait_until_sync_resumes().await;
-                    // A state change restarts the wait, so a sync that just started is not
-                    // charged for the time it was stopped.
-                    let beat = std::pin::pin!(client.wait_for_sync());
-                    let changed = std::pin::pin!(states.next());
-                    match matrix_sdk::timeout::timeout(select(beat, changed), quiet).await {
-                        Ok(Either::Right((None, _))) => break,
-                        Ok(Either::Left(_)) => {
-                            silent = Duration::ZERO;
-                            session.set_sync_fresh(true);
-                            continue;
-                        }
-                        Ok(_) => {
-                            silent = Duration::ZERO;
-                            continue;
-                        }
-                        Err(_) => {
-                            session.set_sync_fresh(false);
-                            silent += quiet;
-                            if silent < stall {
-                                continue;
-                            }
-                            silent = Duration::ZERO;
-                        }
-                    }
-                    if !session.core().activity.network_available()
-                        && !session.core().sync_paused()
-                        && crate::watchers::server_reachable(&client).await
-                    {
-                        tracing::warn!("the server answers on a network reported gone");
-                        session.core().retry_sync(&sync_service).await;
+        self.track_session_task(async move {
+            let mut states = sync_service.state();
+            let quiet = SYNC_QUIET.min(stall);
+            let mut silent = Duration::ZERO;
+            loop {
+                // Nothing to catch while paused. A resume the OS-reported outage refused changes
+                // no state, and it is the one the probe below is for.
+                session.core().wait_until_sync_resumes().await;
+                // A state change restarts the wait, so a sync that just started is not
+                // charged for the time it was stopped.
+                let beat = std::pin::pin!(client.wait_for_sync());
+                let changed = std::pin::pin!(states.next());
+                match matrix_sdk::timeout::timeout(select(beat, changed), quiet).await {
+                    Ok(Either::Right((None, _))) => break,
+                    Ok(Either::Left(_)) => {
+                        silent = Duration::ZERO;
+                        session.set_sync_fresh(true);
                         continue;
                     }
-                    let stalled = sync_service.clone();
-                    if session
-                        .core()
-                        .supervise("restart stalled sync", move |core, _| {
-                            Box::pin(async move {
-                                if core.is_current_sync(&stalled)
-                                    && matches!(stalled.state().get(), State::Running)
-                                    && core.sync_allowed()
-                                {
-                                    tracing::warn!(
-                                        "no sync response for {stall:?}, restarting sync"
-                                    );
-                                    if stop(&stalled).await {
-                                        start(&stalled).await;
-                                    }
-                                }
-                            })
-                        })
-                        .await
-                        .is_err()
-                    {
-                        return;
+                    Ok(_) => {
+                        silent = Duration::ZERO;
+                        continue;
+                    }
+                    Err(_) => {
+                        session.set_sync_fresh(false);
+                        silent += quiet;
+                        if silent < stall {
+                            continue;
+                        }
+                        silent = Duration::ZERO;
                     }
                 }
-            })
-            .abort_on_drop(),
-        );
+                if !session.core().activity.network_available()
+                    && !session.core().sync_paused()
+                    && crate::watchers::server_reachable(&client).await
+                {
+                    tracing::warn!("the server answers on a network reported gone");
+                    session.core().retry_sync(&sync_service).await;
+                    continue;
+                }
+                let stalled = sync_service.clone();
+                if session
+                    .core()
+                    .supervise("restart stalled sync", move |core, _| {
+                        Box::pin(async move {
+                            if core.is_current_sync(&stalled)
+                                && matches!(stalled.state().get(), State::Running)
+                                && core.sync_allowed()
+                            {
+                                tracing::warn!("no sync response for {stall:?}, restarting sync");
+                                if stop(&stalled).await {
+                                    start(&stalled).await;
+                                }
+                            }
+                        })
+                    })
+                    .await
+                    .is_err()
+                {
+                    return;
+                }
+            }
+        });
     }
 
     pub(crate) fn watch_ignored_history(&self, sync_service: &Arc<SyncService>) {
@@ -153,38 +147,35 @@ impl SignedIn {
         let sync_service = sync_service.clone();
         let mut changes = client.subscribe_to_ignore_user_list_changes();
 
-        self.track_session_task(
-            spawn(async move {
-                while changes.next().await.is_some() {
-                    let (client, sync_service) = (client.clone(), sync_service.clone());
-                    if core
-                        .core()
-                        .supervise("reload after an ignore change", move |core, supervised| {
-                            Box::pin(async move {
-                                if !core.is_current_sync(&sync_service) {
-                                    return;
-                                }
-                                if let Some(event_cache) = client.event_cache()
-                                    && let Err(error) = event_cache.clear_all_rooms().await
-                                {
-                                    tracing::warn!(
-                                        %error,
-                                        "clearing the event cache after an ignore change"
-                                    );
-                                }
-                                sync_service.expire_sessions().await;
-                                core.activity.start_sync(&supervised, &sync_service).await;
-                            })
+        self.track_session_task(async move {
+            while changes.next().await.is_some() {
+                let (client, sync_service) = (client.clone(), sync_service.clone());
+                if core
+                    .core()
+                    .supervise("reload after an ignore change", move |core, supervised| {
+                        Box::pin(async move {
+                            if !core.is_current_sync(&sync_service) {
+                                return;
+                            }
+                            if let Some(event_cache) = client.event_cache()
+                                && let Err(error) = event_cache.clear_all_rooms().await
+                            {
+                                tracing::warn!(
+                                    %error,
+                                    "clearing the event cache after an ignore change"
+                                );
+                            }
+                            sync_service.expire_sessions().await;
+                            core.activity.start_sync(&supervised, &sync_service).await;
                         })
-                        .await
-                        .is_err()
-                    {
-                        return;
-                    }
+                    })
+                    .await
+                    .is_err()
+                {
+                    return;
                 }
-            })
-            .abort_on_drop(),
-        );
+            }
+        });
     }
 
     pub(crate) async fn server_features(&self) -> Result<Vec<String>, RpcError> {

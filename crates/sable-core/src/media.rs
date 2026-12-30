@@ -49,29 +49,18 @@ const MEDIA_THUMBNAIL_TIMEOUT: Duration = Duration::from_secs(30);
 const MEDIA_RETRY_DELAYS: [Duration; 2] = [Duration::from_millis(500), Duration::from_millis(1500)];
 const UNSIZED_PROGRESS_STEP: u64 = 256 * 1024;
 
-fn attachment_data(bytes: &mut &[u8]) -> Result<(Vec<u8>, Option<Thumbnail>), RpcError> {
-    use std::io::Read;
+fn read_array<const N: usize>(bytes: &mut &[u8]) -> Result<[u8; N], RpcError> {
+    let (array, rest) = bytes.split_first_chunk().ok_or(RpcCode::InvalidMedia)?;
+    *bytes = rest;
+    Ok(*array)
+}
 
-    let mut size = [0; 8];
-    let mut thumbnail_size = [0; 8];
-    let mut width = [0; 4];
-    let mut height = [0; 4];
-    bytes
-        .read_exact(&mut size)
+fn attachment_data(bytes: &mut &[u8]) -> Result<(Vec<u8>, Option<Thumbnail>), RpcError> {
+    let size = usize::try_from(u64::from_le_bytes(read_array(bytes)?))
         .map_err(|_| RpcCode::InvalidMedia)?;
-    bytes
-        .read_exact(&mut thumbnail_size)
-        .map_err(|_| RpcCode::InvalidMedia)?;
-    bytes
-        .read_exact(&mut width)
-        .map_err(|_| RpcCode::InvalidMedia)?;
-    bytes
-        .read_exact(&mut height)
-        .map_err(|_| RpcCode::InvalidMedia)?;
-    let size = usize::try_from(u64::from_le_bytes(size)).map_err(|_| RpcCode::InvalidMedia)?;
-    let thumbnail_size = u64::from_le_bytes(thumbnail_size);
-    let width = u32::from_le_bytes(width);
-    let height = u32::from_le_bytes(height);
+    let thumbnail_size = u64::from_le_bytes(read_array(bytes)?);
+    let width = u32::from_le_bytes(read_array(bytes)?);
+    let height = u32::from_le_bytes(read_array(bytes)?);
     let data = bytes
         .split_off(..size)
         .ok_or(RpcCode::InvalidMedia)?

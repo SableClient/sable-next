@@ -6,7 +6,7 @@ use matrix_sdk::ruma::events::image_pack::rooms::{ImagePackRoomsEventContent, Ro
 use sable_model::shortcodes::{self, normalize_shortcode, unique_shortcode};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use serde_with::{DefaultOnError, VecSkipError, serde_as};
+use serde_with::{DefaultOnError, VecSkipError, serde_as, skip_serializing_none};
 
 use crate::ResultExt;
 use crate::SignedIn;
@@ -17,7 +17,7 @@ use crate::protocol::{
     ImageUsageView, PackAddressView, PackDraftView, PackImageDraftView, PackImageInfoView, RpcCode,
     RpcError,
 };
-use crate::room_settings::EmptyContent;
+use crate::room_settings::{EmptyContent, edited_list};
 
 const ALL_USAGES: [ImageUsageView; 2] = [ImageUsageView::Emoticon, ImageUsageView::Sticker];
 
@@ -25,15 +25,14 @@ fn same_usage(left: &[ImageUsageView], right: &[ImageUsageView]) -> bool {
     left.len() == right.len() && left.iter().all(|usage| right.contains(usage))
 }
 
+#[skip_serializing_none]
 #[derive(Serialize)]
 struct InfoOut {
-    #[serde(rename = "w", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "w")]
     width: Option<u32>,
-    #[serde(rename = "h", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "h")]
     height: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     mimetype: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     size: Option<u32>,
 }
 
@@ -49,14 +48,12 @@ fn info_content(info: Option<&PackImageInfoView>) -> Option<InfoOut> {
         .then_some(out)
 }
 
+#[skip_serializing_none]
 #[derive(Serialize)]
 struct ImageOut {
     url: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
     body: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     usage: Option<Vec<ImageUsageView>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     info: Option<InfoOut>,
 }
 
@@ -70,15 +67,12 @@ fn image_content(image: &PackImageDraftView, pack_usage: &[ImageUsageView]) -> I
     }
 }
 
+#[skip_serializing_none]
 #[derive(Serialize)]
 struct PackOut {
-    #[serde(skip_serializing_if = "Option::is_none")]
     display_name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     avatar_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     attribution: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     usage: Option<Vec<ImageUsageView>>,
 }
 
@@ -191,20 +185,6 @@ pub(crate) fn subscription_addresses(rooms: &EmoteRooms) -> Vec<PackAddressView>
         })
         .flatten()
         .collect()
-}
-
-pub(crate) fn with_subscriptions(
-    current: &[PackAddressView],
-    added: &[PackAddressView],
-    removed: &[PackAddressView],
-) -> Vec<PackAddressView> {
-    let mut kept: Vec<PackAddressView> = Vec::new();
-    for address in current.iter().chain(added) {
-        if !kept.contains(address) && !removed.contains(address) {
-            kept.push(address.clone());
-        }
-    }
-    kept
 }
 
 #[expect(
@@ -451,7 +431,7 @@ impl SignedIn {
                     .or_failed(self.core(), label)?,
                 None => Vec::new(),
             };
-            next = with_subscriptions(&current, added, removed);
+            next = edited_list(&current, added, removed);
             serde_json::to_value(subscriptions_content(&next))
                 .map(Some)
                 .or_failed(self.core(), label)
@@ -465,11 +445,12 @@ impl SignedIn {
 mod tests {
     use serde_json::json;
 
-    use super::{merged_pack_content, pack_content, subscriptions_content, with_subscriptions};
+    use super::{merged_pack_content, pack_content, subscriptions_content};
     use crate::protocol::{
         ImageUsageView, PackAddressView, PackDraftView, PackImageDraftView, PackImageInfoView,
         RpcCode, RpcError,
     };
+    use crate::room_settings::edited_list;
 
     fn to_json(content: impl serde::Serialize) -> serde_json::Value {
         serde_json::to_value(content).expect("serializes")
@@ -694,7 +675,7 @@ mod tests {
             address("!a:example.org", ""),
             address("!b:example.org", "x"),
         ];
-        let next = with_subscriptions(
+        let next = edited_list(
             &current,
             &[address("!a:example.org", ""), address("!c:example.org", "")],
             &[address("!b:example.org", "x")],

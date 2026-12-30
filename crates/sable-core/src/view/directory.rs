@@ -19,8 +19,6 @@ pub fn public_room(chunk: &PublicRoomsChunk) -> PublicRoomView {
         room_kind: RoomKind::from_room_type(chunk.room_type.as_ref()),
         num_joined_members: u32::try_from(chunk.num_joined_members).unwrap_or(u32::MAX),
         join_rule: join_rule_kind_view(&chunk.join_rule),
-        guest_can_join: chunk.guest_can_join,
-        world_readable: chunk.world_readable,
     }
 }
 

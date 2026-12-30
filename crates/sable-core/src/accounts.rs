@@ -4,9 +4,6 @@ use crate::api::session::SwitchAccountParams;
 use crate::errors::CoreResultExt as _;
 use std::sync::{Arc, atomic::Ordering};
 
-use crate::tasks::JoinHandleExt;
-use matrix_sdk::executor::spawn;
-
 use matrix_sdk::ruma::api::client::discovery::get_authorization_server_metadata::v1::AuthorizationServerMetadata;
 use matrix_sdk::ruma::api::client::uiaa::{AuthData, AuthType, Password, UiaaInfo, UserIdentifier};
 
@@ -1489,14 +1486,11 @@ impl Core {
         signed_in.watch_nicknames();
         signed_in.watch_redactions();
         let repair_client = client.clone();
-        signed_in.track_session_task(
-            spawn(async move {
-                if let Err(error) = crate::rooms::migrate_saved_tombstones(&repair_client).await {
-                    tracing::warn!("could not migrate saved tombstones: {error}");
-                }
-            })
-            .abort_on_drop(),
-        );
+        signed_in.track_session_task(async move {
+            if let Err(error) = crate::rooms::migrate_saved_tombstones(&repair_client).await {
+                tracing::warn!("could not migrate saved tombstones: {error}");
+            }
+        });
         watch_room_metadata(&signed_in);
         signed_in.watch_joined_invites();
         signed_in.watch_send_queue();
@@ -1625,7 +1619,7 @@ impl Core {
 
             #[cfg(target_family = "wasm")]
             {
-                drop(spawn(async move {
+                drop(matrix_sdk::executor::spawn(async move {
                     if let Err(error) = core
                         .persist_refreshed(&client, &homeserver, &account_id, generation)
                         .await
@@ -1966,17 +1960,14 @@ impl SignedIn {
             return;
         };
         let client = client.clone();
-        self.track_session_task(
-            spawn(async move {
-                if let Err(error) = client.encryption().request_user_identity(&user_id).await {
-                    tracing::warn!(
-                        operation = "verification",
-                        "could not refresh own device list: {error}"
-                    );
-                }
-            })
-            .abort_on_drop(),
-        );
+        self.track_session_task(async move {
+            if let Err(error) = client.encryption().request_user_identity(&user_id).await {
+                tracing::warn!(
+                    operation = "verification",
+                    "could not refresh own device list: {error}"
+                );
+            }
+        });
     }
 
     pub(crate) fn watch_session_changes(
@@ -1984,26 +1975,23 @@ impl SignedIn {
         mut changes: tokio::sync::broadcast::Receiver<matrix_sdk::SessionChange>,
     ) {
         let session = self.clone();
-        self.track_session_task(
-            spawn(async move {
-                loop {
-                    match changes.recv().await {
-                        Ok(change) => {
-                            if session
-                                .core()
-                                .handle_session_change(&change, session.generation())
-                            {
-                                return;
-                            }
-                            session.retry_unsaved_tokens().await;
+        self.track_session_task(async move {
+            loop {
+                match changes.recv().await {
+                    Ok(change) => {
+                        if session
+                            .core()
+                            .handle_session_change(&change, session.generation())
+                        {
+                            return;
                         }
-                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
-                        Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
+                        session.retry_unsaved_tokens().await;
                     }
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
                 }
-            })
-            .abort_on_drop(),
-        );
+            }
+        });
     }
 
     /// Runs once the replacing session holds `store_id`, so no replaced store is still open.
@@ -2016,24 +2004,17 @@ impl SignedIn {
             return;
         };
         let session = self.clone();
-        self.track_session_task(
-            spawn(async move {
-                for account_id in replaced {
-                    if let Err(error) = session
-                        .core()
-                        .retire_replaced_account(&account_id, &base)
-                        .await
-                    {
-                        tracing::warn!(
-                            account_id,
-                            ?error,
-                            "a replaced account waits to be retired"
-                        );
-                    }
+        self.track_session_task(async move {
+            for account_id in replaced {
+                if let Err(error) = session
+                    .core()
+                    .retire_replaced_account(&account_id, &base)
+                    .await
+                {
+                    tracing::warn!(account_id, ?error, "a replaced account waits to be retired");
                 }
-            })
-            .abort_on_drop(),
-        );
+            }
+        });
     }
 
     /// The SDK only logs a failed save, and the refresh token it replaced is spent, so the next

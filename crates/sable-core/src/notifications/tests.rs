@@ -1490,16 +1490,10 @@ async fn mount_thumbnails(
 }
 
 async fn media(fixture: &ColdFixture, content: Option<&serde_json::Value>) -> super::PushMedia {
-    super::cold_push_media(
-        &fixture.data_dir,
-        "@alice:example.org",
-        "A",
-        COLD_ROOM,
-        Some("@sender:example.org"),
-        None,
-        content,
-    )
-    .await
+    session(fixture)
+        .await
+        .media(Some("@sender:example.org"), None, None, content, soon())
+        .await
 }
 
 #[tokio::test]
@@ -1779,17 +1773,17 @@ async fn push_sender_names_follow_plain_and_sealed_profile_overrides() {
         );
         drop(session);
         assert_eq!(
-            super::cold_push_media(
-                &fixture.data_dir,
-                "@alice:example.org",
-                "A",
-                COLD_ROOM,
-                Some("@sender:example.org"),
-                Some("Payload"),
-                None
-            )
-            .await
-            .sender_name,
+            self::session(&fixture)
+                .await
+                .media(
+                    Some("@sender:example.org"),
+                    Some("Payload"),
+                    None,
+                    None,
+                    soon()
+                )
+                .await
+                .sender_name,
             expected
         );
     }

@@ -11,6 +11,7 @@ use serde_with::{DefaultOnError, serde_as};
 
 use crate::ResultExt;
 use crate::SignedIn;
+use crate::api::members::{SyncChildPowerLevelsOk, SyncPowerLevelsFromSpaceOk};
 use crate::lenient::object;
 use crate::protocol::{
     CoreEvent, PowerLevelAction, PowerLevelLocation, PowerLevelTagView, PowerLevelTagsView,
@@ -115,30 +116,22 @@ struct NotificationsContent {
     extra: Map<String, Value>,
 }
 
-#[serde_as]
+#[serde_with::apply(_ => #[serde_as(deserialize_as = "DefaultOnError")])]
+#[serde_with::serde_as]
 #[derive(Default, Deserialize, Serialize)]
 #[serde(default)]
 pub(crate) struct PowerLevelsContent {
-    #[serde_as(deserialize_as = "DefaultOnError")]
     ban: i64,
-    #[serde_as(deserialize_as = "DefaultOnError")]
     kick: i64,
-    #[serde_as(deserialize_as = "DefaultOnError")]
     redact: i64,
-    #[serde_as(deserialize_as = "DefaultOnError")]
     invite: i64,
-    #[serde_as(deserialize_as = "DefaultOnError")]
     events_default: i64,
-    #[serde_as(deserialize_as = "DefaultOnError")]
     state_default: i64,
-    #[serde_as(deserialize_as = "DefaultOnError")]
     users_default: i64,
-    #[serde_as(deserialize_as = "DefaultOnError")]
     events: BTreeMap<String, i64>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
     users: BTreeMap<String, i64>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
     notifications: NotificationsContent,
+    #[serde_with(skip_apply)]
     #[serde(flatten)]
     extra: Map<String, Value>,
 }
@@ -186,17 +179,12 @@ fn tag_level(key: &str) -> Option<i64> {
     ((-MAX_SAFE_LEVEL..=MAX_SAFE_LEVEL).contains(&level) || level == FOUNDER_LEVEL).then_some(level)
 }
 
-#[serde_as]
+#[serde_with::apply(_ => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Deserialize)]
 struct TagIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     name: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     color: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     icon: Option<IconIn>,
 }
 
@@ -292,12 +280,6 @@ pub(crate) fn with_tags_from(stored: Option<Value>, source: Option<Value>) -> Va
     Value::Object(content)
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct ChildSync {
-    pub(crate) updated: u32,
-    pub(crate) skipped: u32,
-}
-
 impl SignedIn {
     pub(crate) fn watch_power_levels(&self) {
         self.on_event({
@@ -355,21 +337,12 @@ impl SignedIn {
         ))
     }
 
-    async fn state_content(
-        &self,
-        room_id: &OwnedRoomId,
-        event_type: &str,
-    ) -> Result<Option<Value>, RpcError> {
-        self.room_state_event_content(room_id.clone(), event_type.to_owned(), String::new())
-            .await
-    }
-
     async fn write_power_levels(
         &self,
         room_id: &OwnedRoomId,
         levels: &RoomPowerLevelsView,
     ) -> Result<(), RpcError> {
-        let stored = self.state_content(room_id, POWER_LEVELS_EVENT).await?;
+        let stored = self.room_state(room_id, POWER_LEVELS_EVENT).await?;
         self.send_state(
             room_id.clone(),
             POWER_LEVELS_EVENT,
@@ -386,7 +359,7 @@ impl SignedIn {
         user_id: &UserId,
         level: i32,
     ) -> Result<(), RpcError> {
-        let Some(stored) = self.state_content(room_id, POWER_LEVELS_EVENT).await? else {
+        let Some(stored) = self.room_state(room_id, POWER_LEVELS_EVENT).await? else {
             self.room(room_id)?
                 .update_power_levels(vec![(user_id, level.into())])
                 .await
@@ -426,7 +399,7 @@ impl SignedIn {
         room_id: &OwnedRoomId,
     ) -> Result<PowerLevelTagsView, RpcError> {
         Ok(parse_tags(
-            self.state_content(room_id, TAGS_EVENT).await?.as_ref(),
+            self.room_state(room_id, TAGS_EVENT).await?.as_ref(),
         ))
     }
 
@@ -436,7 +409,7 @@ impl SignedIn {
         level: i64,
         tag: Option<&PowerLevelTagView>,
     ) -> Result<PowerLevelTagsView, RpcError> {
-        let next = with_tag(self.state_content(&room_id, TAGS_EVENT).await?, level, tag)
+        let next = with_tag(self.room_state(&room_id, TAGS_EVENT).await?, level, tag)
             .or_failed(self.core(), "power_level_tag")?;
         self.send_state(room_id, TAGS_EVENT, "", &next).await?;
         Ok(parse_tags(Some(&next)))
@@ -447,7 +420,7 @@ impl SignedIn {
         room_id: &OwnedRoomId,
         source: Option<Value>,
     ) -> Result<(), RpcError> {
-        let stored = self.state_content(room_id, TAGS_EVENT).await?;
+        let stored = self.room_state(room_id, TAGS_EVENT).await?;
         self.send_state(
             room_id.clone(),
             TAGS_EVENT,
@@ -463,14 +436,14 @@ impl SignedIn {
         room_id: OwnedRoomId,
         space_id: OwnedRoomId,
         base: Option<RoomPowerLevelsView>,
-    ) -> Result<(RoomPowerLevelsView, PowerLevelTagsView), RpcError> {
+    ) -> Result<SyncPowerLevelsFromSpaceOk, RpcError> {
         let current = match base {
             Some(levels) => levels,
             None => self.power_levels_view(&room_id).await?,
         };
         let (user_id, own_level) = self.own_power_level(&room_id).await?;
         let space_levels = self.power_levels_view(&space_id).await?;
-        let space_tags = self.state_content(&space_id, TAGS_EVENT).await?;
+        let space_tags = self.room_state(&space_id, TAGS_EVENT).await?;
 
         let next = synced_from_space(&current, &space_levels, &user_id, own_level);
         self.write_power_levels(&room_id, &next).await?;
@@ -480,7 +453,7 @@ impl SignedIn {
             self.sync_tags_from(&room_id, space_tags).await?;
         }
         let tags = self.power_level_tags(&room_id).await?;
-        Ok((next, tags))
+        Ok(SyncPowerLevelsFromSpaceOk { levels: next, tags })
     }
 
     async fn sync_child(
@@ -510,10 +483,10 @@ impl SignedIn {
         &self,
         space_id: OwnedRoomId,
         child_ids: &[OwnedRoomId],
-    ) -> Result<ChildSync, RpcError> {
+    ) -> Result<SyncChildPowerLevelsOk, RpcError> {
         let space_levels = self.power_levels_view(&space_id).await?;
-        let space_tags = self.state_content(&space_id, TAGS_EVENT).await?;
-        let mut result = ChildSync::default();
+        let space_tags = self.room_state(&space_id, TAGS_EVENT).await?;
+        let mut result = SyncChildPowerLevelsOk::default();
         for child_id in child_ids {
             match self
                 .sync_child(child_id, &space_levels, space_tags.as_ref())

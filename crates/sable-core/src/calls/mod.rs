@@ -732,12 +732,9 @@ impl SignedIn {
 
     pub(crate) fn prefetch_call_well_known(&self) {
         let client = self.client().clone();
-        self.track_session_task(
-            spawn(async move {
-                let _ = client.well_known_rtc_transports().await;
-            })
-            .abort_on_drop(),
-        );
+        self.track_session_task(async move {
+            let _ = client.well_known_rtc_transports().await;
+        });
     }
 
     async fn retract_membership(
@@ -843,9 +840,9 @@ impl SignedIn {
             tracing::warn!("call invitation not sent: no open call slot or sticky event support");
         } else {
             let kind = if direct {
-                notify::NotificationKind::Ring
+                notify::NotificationType::Ring
             } else {
-                notify::NotificationKind::Notification
+                notify::NotificationType::Notification
             };
             let targets: Vec<_> = if direct {
                 users

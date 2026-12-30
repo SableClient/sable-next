@@ -6,7 +6,7 @@ use matrix_sdk::ruma::api::client::account::change_password::v3::Request as Chan
 use matrix_sdk::ruma::api::client::account::request_password_change_token_via_email::v3::Request as PasswordEmailRequest;
 use matrix_sdk::ruma::api::client::discovery::get_capabilities;
 use matrix_sdk::ruma::api::client::uiaa::{
-    AuthData, AuthType, EmailIdentity, Password, ThirdpartyIdCredentials, UiaaInfo, UserIdentifier,
+    AuthData, AuthType, Password, ThirdpartyIdCredentials, UiaaInfo, UserIdentifier,
 };
 use matrix_sdk::ruma::api::error::ErrorKind;
 use matrix_sdk::ruma::{ClientSecret, OwnedClientSecret, OwnedSessionId, SessionId, UInt};
@@ -17,28 +17,18 @@ use crate::api::auth::RequestPasswordResetEmailOk;
 use crate::protocol::{RpcCode, RpcError};
 use crate::{Core, session};
 
-#[derive(serde::Serialize)]
-#[serde(tag = "type")]
-enum EmailIdentityOut<'a> {
-    #[serde(rename = "m.login.email.identity")]
-    EmailIdentity {
-        threepid_creds: &'a ThirdpartyIdCredentials,
-        session: Option<&'a str>,
-    },
-}
-
 /// ruma gives `EmailIdentity` no constructor, so it is read back from its wire form.
 pub(crate) fn email_identity(
     creds: &ThirdpartyIdCredentials,
     session: Option<&str>,
 ) -> Option<AuthData> {
-    let wire = serde_json::to_value(EmailIdentityOut::EmailIdentity {
-        threepid_creds: creds,
-        session,
-    })
-    .ok()?;
-    let identity: EmailIdentity = serde_json::from_value(wire).ok()?;
-    Some(AuthData::EmailIdentity(identity))
+    serde_json::from_value(serde_json::json!({
+        "type": "m.login.email.identity",
+        "threepid_creds": creds,
+        "session": session,
+    }))
+    .ok()
+    .map(AuthData::EmailIdentity)
 }
 
 fn email_identity_auth(

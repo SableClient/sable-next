@@ -1189,13 +1189,10 @@ async fn publish_update(
             signed_in.emit_if_current(event);
         } else {
             let emitter = signed_in.clone();
-            signed_in.track_session_task(
-                spawn(async move {
-                    matrix_sdk::sleep::sleep(USE_KEY_DELAY).await;
-                    emitter.emit_if_current(event);
-                })
-                .abort_on_drop(),
-            );
+            signed_in.track_session_task(async move {
+                matrix_sdk::sleep::sleep(USE_KEY_DELAY).await;
+                emitter.emit_if_current(event);
+            });
         }
     }
 }
@@ -1218,15 +1215,12 @@ pub(super) fn terminate(
 
 fn leave_then_emit(core: &SignedIn, session: CallSessionId, event: CoreEvent) {
     let core = core.clone();
-    core.clone().track_session_task(
-        spawn(async move {
-            if let Err(error) = core.leave_call(session).await {
-                tracing::warn!("could not leave the call: {error:?}");
-            }
-            core.emit_if_current(event);
-        })
-        .abort_on_drop(),
-    );
+    core.clone().track_session_task(async move {
+        if let Err(error) = core.leave_call(session).await {
+            tracing::warn!("could not leave the call: {error:?}");
+        }
+        core.emit_if_current(event);
+    });
 }
 
 fn emit_pending(core: &SignedIn, session: CallSessionId, room_id: &OwnedRoomId, state: &mut State) {

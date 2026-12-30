@@ -4,7 +4,7 @@ use axum::{
     Extension,
     body::Body,
     extract::{FromRequestParts, State},
-    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
+    http::{HeaderMap, Method, StatusCode, header},
     middleware::Next,
     response::{IntoResponse, Response},
 };
@@ -22,11 +22,11 @@ use crate::{Server, SessionRevocation, auth::logout as destroy_session};
 pub(super) struct ServerUserId(String);
 
 pub(super) async fn server_identity(Extension(user): Extension<ServerUserId>) -> Response {
-    let mut response = axum::Json(serde_json::json!({ "id": user.0 })).into_response();
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        axum::Json(serde_json::json!({ "id": user.0 })),
+    )
+        .into_response()
 }
 
 pub(super) async fn auth_status(State(server): State<Server>, session: Session) -> Response {
@@ -50,12 +50,14 @@ pub(super) async fn authenticate(
         .check_basic(credentials.as_ref().map(|TypedHeader(value)| value), permit)
         .await
     else {
-        let mut response = StatusCode::UNAUTHORIZED.into_response();
-        response.headers_mut().insert(
-            header::WWW_AUTHENTICATE,
-            HeaderValue::from_static("Basic realm=\"Sable\", charset=\"UTF-8\""),
-        );
-        return response;
+        return (
+            StatusCode::UNAUTHORIZED,
+            [(
+                header::WWW_AUTHENTICATE,
+                "Basic realm=\"Sable\", charset=\"UTF-8\"",
+            )],
+        )
+            .into_response();
     };
     if server
         .auth

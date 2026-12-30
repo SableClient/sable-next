@@ -1,8 +1,9 @@
-use serde::Serialize;
+use serde::de::{IntoDeserializer, value};
+use serde::{Deserialize, Serialize};
 
 use crate::text::is_space;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum SearchOperator {
@@ -38,29 +39,8 @@ impl SearchOperator {
         Self::Regex,
     ];
 
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::In => "in",
-            Self::Space => "space",
-            Self::From => "from",
-            Self::Mentions => "mentions",
-            Self::Has => "has",
-            Self::Before => "before",
-            Self::After => "after",
-            Self::During => "during",
-            Self::On => "on",
-            Self::With => "with",
-            Self::Is => "is",
-            Self::Pinned => "pinned",
-            Self::Regex => "regex",
-        }
-    }
-
     fn parse(name: &str) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|operator| operator.name() == name)
+        Self::deserialize(IntoDeserializer::<value::Error>::into_deserializer(name)).ok()
     }
 
     const fn is_date(self) -> bool {

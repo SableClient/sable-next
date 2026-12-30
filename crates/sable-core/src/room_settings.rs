@@ -5,8 +5,9 @@ use crate::SignedIn;
 use crate::api::room_state::EnableEncryptionParams;
 use crate::api::room_state::SetHistoryVisibilityParams;
 use crate::api::room_state::SetMemberListThresholdParams;
+use crate::api::room_state::UpdateServerAclParams;
 use crate::probed_state::Probed;
-use crate::protocol::{CoreEvent, CreateJoinRuleView, RoomStateEventView, RpcCode, RpcError};
+use crate::protocol::{CoreEvent, JoinRuleView, RoomStateEventView, RpcCode, RpcError};
 use crate::view;
 use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
 use matrix_sdk::ruma::api::client::state::get_state_event_for_key;
@@ -46,20 +47,9 @@ fn read<T: Default + serde::de::DeserializeOwned>(content: Option<&Value>) -> T 
         .unwrap_or_default()
 }
 
-#[serde_as]
-#[derive(Default, Deserialize)]
-struct HistoryVisibilityIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    history_visibility: Option<String>,
-}
-
 /// The spec's default when the event is missing or unreadable.
 pub(crate) fn history_visibility(content: Option<&Value>) -> HistoryVisibilityView {
-    match read::<HistoryVisibilityIn>(content)
-        .history_visibility
-        .as_deref()
-    {
+    match content.and_then(|content| content.get("history_visibility")?.as_str()) {
         Some("invited") => HistoryVisibilityView::Invited,
         Some("joined") => HistoryVisibilityView::Joined,
         Some("world_readable") => HistoryVisibilityView::WorldReadable,
@@ -80,12 +70,7 @@ struct CanonicalAliasIn {
 
 pub(crate) fn canonical_alias(content: Option<&Value>) -> (Option<String>, Vec<String>) {
     let content = read::<CanonicalAliasIn>(content);
-    let mut alternatives: Vec<String> = Vec::new();
-    for entry in content.alt_aliases {
-        if !alternatives.contains(&entry) {
-            alternatives.push(entry);
-        }
-    }
+    let alternatives = edited_list(&content.alt_aliases, &[], &[]);
     (content.alias, alternatives)
 }
 
@@ -117,73 +102,37 @@ pub(crate) fn canonical_alias_content(
     alias: Option<&str>,
     alternatives: &[String],
 ) -> CanonicalAliasOut {
-    let mut rest: Vec<String> = Vec::new();
-    for entry in alternatives {
-        if Some(entry.as_str()) != alias && !rest.contains(entry) {
-            rest.push(entry.clone());
-        }
-    }
+    let alias = alias.map(ToOwned::to_owned);
     CanonicalAliasOut {
-        alias: alias.map(ToOwned::to_owned),
-        alt_aliases: rest,
+        alt_aliases: edited_list(alternatives, &[], alias.as_slice()),
+        alias,
     }
 }
-
-#[serde_as]
-#[derive(Default, Deserialize)]
-struct BannerIn {
-    #[serde(default, deserialize_with = "sable_model::field::present")]
-    url: Option<UrlField>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    content: Option<NestedBannerIn>,
-}
-
-#[serde_as]
-#[derive(Deserialize)]
-struct NestedBannerIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    url: Option<String>,
-}
-
-/// Present even when wrong-typed, so the nested url only applies to a missing one.
-#[serde_as]
-#[derive(Deserialize)]
-struct UrlField(#[serde_as(deserialize_as = "DefaultOnError")] Option<String>);
 
 /// Older writers nested the url under `content`.
 pub(crate) fn banner_url(content: Option<&Value>) -> Option<String> {
-    let banner = read::<BannerIn>(content);
-    banner
-        .url
-        .map_or_else(|| banner.content.and_then(|nested| nested.url), |url| url.0)
+    let content = content?;
+    content
+        .get("url")
+        .or_else(|| content.get("content")?.get("url"))?
+        .as_str()
         .filter(|url| url.starts_with("mxc://"))
-}
-
-#[serde_as]
-#[derive(Default, Deserialize)]
-struct MemberListIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    always_listed_from: Option<i64>,
+        .map(ToOwned::to_owned)
 }
 
 pub(crate) fn always_listed_from(content: Option<&Value>) -> Option<i64> {
-    read::<MemberListIn>(content)
-        .always_listed_from
+    content?
+        .get("always_listed_from")?
+        .as_i64()
         .filter(|level| (-MAX_SAFE_INTEGER..=MAX_SAFE_INTEGER).contains(level))
 }
 
-pub(crate) struct AclEdit {
-    pub(crate) allow: Vec<String>,
-    pub(crate) deny: Vec<String>,
-    pub(crate) remove_allow: Vec<String>,
-    pub(crate) remove_deny: Vec<String>,
-}
-
-fn edited_list(current: &[String], added: &[String], removed: &[String]) -> Vec<String> {
-    let mut list: Vec<String> = Vec::new();
+pub(crate) fn edited_list<T: Clone + PartialEq>(
+    current: &[T],
+    added: &[T],
+    removed: &[T],
+) -> Vec<T> {
+    let mut list: Vec<T> = Vec::new();
     for entry in current.iter().chain(added) {
         if !removed.contains(entry) && !list.contains(entry) {
             list.push(entry.clone());
@@ -206,7 +155,10 @@ pub(crate) struct ServerAclContent {
 }
 
 /// Adds and removes server globs, keeping every other field of the event.
-pub(crate) fn server_acl_content(stored: Option<Value>, edit: &AclEdit) -> ServerAclContent {
+pub(crate) fn server_acl_content(
+    stored: Option<Value>,
+    edit: &UpdateServerAclParams,
+) -> ServerAclContent {
     let mut content: ServerAclContent = stored
         .and_then(|stored| serde_json::from_value(stored).ok())
         .unwrap_or_else(|| ServerAclContent {
@@ -226,20 +178,13 @@ struct AbbreviationsIn {
     entries: Vec<AbbreviationIn>,
 }
 
-#[serde_as]
+#[serde_with::apply(_ => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Deserialize)]
 struct AbbreviationIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     term: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     definition: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     cased: Option<bool>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     link: Option<String>,
 }
 
@@ -290,7 +235,7 @@ pub(crate) fn abbreviations_content(entries: &[AbbreviationView]) -> Abbreviatio
 }
 
 impl SignedIn {
-    async fn room_state(
+    pub(crate) async fn room_state(
         &self,
         room_id: &OwnedRoomId,
         event_type: &str,
@@ -427,12 +372,15 @@ impl SignedIn {
 
     pub(crate) async fn update_server_acl(
         &self,
-        room_id: OwnedRoomId,
-        edit: &AclEdit,
+        edit: &UpdateServerAclParams,
     ) -> Result<(), RpcError> {
-        let stored = self.room_state(&room_id, SERVER_ACL_EVENT).await?;
-        self.write_room_state(room_id, SERVER_ACL_EVENT, &server_acl_content(stored, edit))
-            .await
+        let stored = self.room_state(&edit.room_id, SERVER_ACL_EVENT).await?;
+        self.write_room_state(
+            edit.room_id.clone(),
+            SERVER_ACL_EVENT,
+            &server_acl_content(stored, edit),
+        )
+        .await
     }
 
     pub(crate) async fn room_abbreviations(
@@ -483,7 +431,7 @@ pub(crate) struct StateEventOut<C> {
 }
 
 pub(crate) fn join_rule_content(
-    rule: Option<CreateJoinRuleView>,
+    rule: Option<JoinRuleView>,
     parent_space: Option<&RoomId>,
 ) -> Option<InitialStateEvent<RoomJoinRulesEventContent>> {
     let restricted = || {
@@ -491,13 +439,11 @@ pub(crate) fn join_rule_content(
             .map(|space| Restricted::new(vec![AllowRule::room_membership(space.to_owned())]))
     };
     let join_rule = match rule? {
-        CreateJoinRuleView::Public => JoinRule::Public,
-        CreateJoinRuleView::Invite => JoinRule::Invite,
-        CreateJoinRuleView::Knock => JoinRule::Knock,
-        CreateJoinRuleView::Restricted => {
-            restricted().map_or(JoinRule::Invite, JoinRule::Restricted)
-        }
-        CreateJoinRuleView::KnockRestricted => {
+        JoinRuleView::Public => JoinRule::Public,
+        JoinRuleView::Invite => JoinRule::Invite,
+        JoinRuleView::Knock => JoinRule::Knock,
+        JoinRuleView::Restricted => restricted().map_or(JoinRule::Invite, JoinRule::Restricted),
+        JoinRuleView::KnockRestricted => {
             restricted().map_or(JoinRule::Invite, JoinRule::KnockRestricted)
         }
     };
@@ -848,15 +794,15 @@ impl SignedIn {
 mod tests {
     use super::state_event_content;
 
-    use matrix_sdk::ruma::RoomId;
+    use matrix_sdk::ruma::{RoomId, owned_room_id};
 
-    use crate::protocol::CreateJoinRuleView;
+    use crate::protocol::JoinRuleView;
 
     use serde_json::json;
 
     use super::{
-        AclEdit, abbreviations, always_listed_from, banner_url, canonical_alias_content,
-        has_out_of_range_integer, history_visibility, server_acl_content,
+        UpdateServerAclParams, abbreviations, always_listed_from, banner_url,
+        canonical_alias_content, has_out_of_range_integer, history_visibility, server_acl_content,
     };
 
     #[test]
@@ -885,7 +831,8 @@ mod tests {
 
     #[test]
     fn blocking_a_server_in_a_room_without_an_acl_keeps_the_others_allowed() {
-        let edit = AclEdit {
+        let edit = UpdateServerAclParams {
+            room_id: owned_room_id!("!room:example.org"),
             allow: Vec::new(),
             deny: owned(&["bad.example"]),
             remove_allow: Vec::new(),
@@ -902,7 +849,8 @@ mod tests {
     fn an_acl_edit_adds_once_removes_and_keeps_other_fields() {
         let stored =
             json!({ "allow": ["*"], "deny": ["bad.example", 3], "allow_ip_literals": false });
-        let edit = AclEdit {
+        let edit = UpdateServerAclParams {
+            room_id: owned_room_id!("!room:example.org"),
             allow: owned(&["*", "good.example"]),
             deny: owned(&["worse.example"]),
             remove_allow: Vec::new(),
@@ -1052,20 +1000,20 @@ mod tests {
                 .to_owned()
         };
 
-        assert_eq!(rule(CreateJoinRuleView::Restricted, None), "invite");
-        assert_eq!(rule(CreateJoinRuleView::KnockRestricted, None), "invite");
+        assert_eq!(rule(JoinRuleView::Restricted, None), "invite");
+        assert_eq!(rule(JoinRuleView::KnockRestricted, None), "invite");
         assert_eq!(
-            rule(CreateJoinRuleView::Restricted, Some("!s:example.org")),
+            rule(JoinRuleView::Restricted, Some("!s:example.org")),
             "restricted"
         );
-        assert_eq!(rule(CreateJoinRuleView::Knock, None), "knock");
-        assert_eq!(rule(CreateJoinRuleView::Public, None), "public");
+        assert_eq!(rule(JoinRuleView::Knock, None), "knock");
+        assert_eq!(rule(JoinRuleView::Public, None), "public");
     }
 
     #[test]
     fn a_restricted_room_allows_the_parent_space() {
         let content = super::join_rule_content(
-            Some(CreateJoinRuleView::Restricted),
+            Some(JoinRuleView::Restricted),
             Some(<&RoomId>::try_from("!space:example.org").expect("a room id")),
         )
         .map(|rule| serde_json::to_value(rule).expect("serializes"))

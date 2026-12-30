@@ -212,36 +212,6 @@ pub async fn every_encrypted_event_pushed(client: &Client) -> bool {
         .is_ok_and(|rules| crate::push_rules::pushes_every_encrypted_event(&rules))
 }
 
-pub async fn notification(
-    client: &Client,
-    setup: NotificationProcessSetup,
-    room_id: &RoomId,
-    event_id: &EventId,
-    nicknames: &Nicknames,
-) -> Option<NotificationView> {
-    let notifications = NotificationClient::new(client.clone(), setup).await.ok()?;
-
-    match related_notification(&notifications, client, room_id, event_id).await {
-        Ok(NotificationStatus::Event(item)) if item.actions.as_deref().is_some_and(notifies) => {
-            let content = event_content(&item);
-            let mut view = view(
-                client.user_id()?.to_owned(),
-                room_id,
-                event_id,
-                *item,
-                content.as_ref(),
-            );
-            if let Some(room) = client.get_room(room_id) {
-                apply_direct(&room, &mut view).await;
-            }
-            nicknames.apply_notification(&mut view);
-            apply_per_message_profile(&mut view, content.as_ref());
-            Some(view)
-        }
-        _ => None,
-    }
-}
-
 pub(crate) async fn foreground_notification(
     notifications: &NotificationClient,
     room: &matrix_sdk::Room,

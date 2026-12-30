@@ -27,24 +27,6 @@ pub(crate) struct QrSlots {
     continuation: parking_lot::Mutex<Option<ContinuationMessageSender>>,
 }
 
-impl QrSlots {
-    fn set_check_code(&self, sender: CheckCodeSender) {
-        *self.check_code.lock() = Some(sender);
-    }
-
-    fn set_continuation(&self, sender: ContinuationMessageSender) {
-        *self.continuation.lock() = Some(sender);
-    }
-
-    fn take_check_code(&self) -> Option<CheckCodeSender> {
-        self.check_code.lock().take()
-    }
-
-    fn take_continuation(&self) -> Option<ContinuationMessageSender> {
-        self.continuation.lock().take()
-    }
-}
-
 /// Forwards a flow's progress; `drain` makes sure the last updates go out before the flow's final event.
 struct Watch {
     _task: Task,
@@ -141,7 +123,7 @@ fn generated(slots: &QrSlots, state: GeneratedQrProgress) -> QrLoginProgressView
     match state {
         GeneratedQrProgress::QrReady(data) => shown(&data),
         GeneratedQrProgress::QrScanned(sender) => {
-            slots.set_check_code(sender);
+            *slots.check_code.lock() = Some(sender);
             QrLoginProgressView::EnterCheckCode
         }
     }
@@ -177,7 +159,7 @@ fn grant_view<Q>(
             verification_uri,
             continuation_sender,
         } => {
-            slots.set_continuation(continuation_sender);
+            *slots.continuation.lock() = Some(continuation_sender);
             QrLoginProgressView::WaitingForAuth {
                 verification_uri: verification_uri.to_string(),
             }
@@ -341,7 +323,9 @@ impl Core {
     ) -> Result<(), RpcError> {
         let sender = self
             .qr_slots()?
-            .take_check_code()
+            .check_code
+            .lock()
+            .take()
             .ok_or(RpcCode::Unavailable)?;
         sender.send(code).await.or_failed(self, "qr_check_code")
     }
@@ -352,7 +336,9 @@ impl Core {
     ) -> Result<(), RpcError> {
         let sender = self
             .qr_slots()?
-            .take_continuation()
+            .continuation
+            .lock()
+            .take()
             .ok_or(RpcCode::Unavailable)?;
         let sent = if confirm {
             sender.confirm().await

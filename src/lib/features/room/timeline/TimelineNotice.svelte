@@ -243,14 +243,6 @@
     <StateEventText {item} {members} {onSenderProfile} />
     {@render stateTime()}
   </p>
-{:else if item.content.kind === 'unsupported'}
-  <p class="state">
-    {@render stateGutter()}
-    <span class="state-text">
-      {i18n.t('timeline.unsupported', { description: item.content.description })}
-    </span>
-    {@render stateTime()}
-  </p>
 {:else if item.content.kind === 'date_divider'}
   <p class="date-divider"><span>{formatDate(item.content.timestamp)}</span></p>
 {:else if item.content.kind === 'timeline_start'}

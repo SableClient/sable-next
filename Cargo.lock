@@ -8031,6 +8031,7 @@ dependencies = [
  "serde_json",
  "serde_with",
  "sha2 0.11.3",
+ "smart-default",
  "specta",
  "specta-serde",
  "specta-typescript",

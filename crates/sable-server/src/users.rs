@@ -3,7 +3,7 @@ use std::{collections::HashSet, io, path::Path};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub(crate) struct User {
     pub id: String,
     pub username: Option<String>,
@@ -16,6 +16,19 @@ pub(crate) struct User {
     pub session_version: u64,
     #[serde(default)]
     pub identities: Vec<OidcIdentity>,
+}
+
+impl User {
+    fn from_oidc(issuer: &str, subject: &str) -> Self {
+        Self {
+            id: Uuid::new_v4().to_string(),
+            identities: vec![OidcIdentity {
+                issuer: issuer.to_owned(),
+                subject: subject.to_owned(),
+            }],
+            ..Self::default()
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, Hash)]
@@ -58,30 +71,13 @@ impl UserRegistry {
                 id: Uuid::new_v4().to_string(),
                 username: Some(username.to_owned()),
                 password_hash: Some(password_hash.to_owned()),
-                disabled: false,
-                deleted: false,
-                session_version: 0,
-                identities: Vec::new(),
+                ..User::default()
             },
         )
     }
 
     pub(crate) fn add_oidc(path: &Path, issuer: &str, subject: &str) -> io::Result<String> {
-        Self::add(
-            path,
-            User {
-                id: Uuid::new_v4().to_string(),
-                username: None,
-                password_hash: None,
-                disabled: false,
-                deleted: false,
-                session_version: 0,
-                identities: vec![OidcIdentity {
-                    issuer: issuer.to_owned(),
-                    subject: subject.to_owned(),
-                }],
-            },
-        )
+        Self::add(path, User::from_oidc(issuer, subject))
     }
 
     pub(crate) fn provision_oidc(
@@ -100,24 +96,20 @@ impl UserRegistry {
                     id = Some(user.id.clone());
                 }
             } else {
-                let user = User {
-                    id: Uuid::new_v4().to_string(),
-                    username: None,
-                    password_hash: None,
-                    disabled: false,
-                    deleted: false,
-                    session_version: 0,
-                    identities: vec![OidcIdentity {
-                        issuer: issuer.to_owned(),
-                        subject: subject.to_owned(),
-                    }],
-                };
+                let user = User::from_oidc(issuer, subject);
                 id = Some(user.id.clone());
                 registry.users.push(user);
             }
             Ok(())
         })?;
         Ok(id)
+    }
+
+    fn user_mut(&mut self, id: &str) -> io::Result<&mut User> {
+        self.users
+            .iter_mut()
+            .find(|user| user.id == id)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "user not found"))
     }
 
     fn add(path: &Path, user: User) -> io::Result<String> {
@@ -131,11 +123,7 @@ impl UserRegistry {
 
     pub(crate) fn set_disabled(path: &Path, id: &str, disabled: bool) -> io::Result<()> {
         Self::update(path, |registry| {
-            let user = registry
-                .users
-                .iter_mut()
-                .find(|user| user.id == id)
-                .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "user not found"))?;
+            let user = registry.user_mut(id)?;
             if !disabled && user.deleted {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
@@ -152,11 +140,7 @@ impl UserRegistry {
 
     pub(crate) fn mark_deleted(path: &Path, id: &str) -> io::Result<()> {
         Self::update(path, |registry| {
-            let user = registry
-                .users
-                .iter_mut()
-                .find(|user| user.id == id)
-                .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "user not found"))?;
+            let user = registry.user_mut(id)?;
             user.session_version = user.session_version.saturating_add(1);
             user.disabled = true;
             user.deleted = true;
@@ -168,11 +152,7 @@ impl UserRegistry {
 
     pub(crate) fn set_password(path: &Path, id: &str, hash: String) -> io::Result<()> {
         Self::update(path, |registry| {
-            let user = registry
-                .users
-                .iter_mut()
-                .find(|user| user.id == id)
-                .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "user not found"))?;
+            let user = registry.user_mut(id)?;
             if user.username.is_none() {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,

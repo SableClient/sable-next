@@ -5,7 +5,6 @@ use std::sync::{
 };
 use std::time::Duration;
 
-use crate::tasks::JoinHandleExt;
 use base64::Engine;
 use futures_util::StreamExt;
 use matrix_sdk::EncryptionState;
@@ -15,7 +14,6 @@ use matrix_sdk::encryption::verification::{
     VerificationRequest, VerificationRequestState,
 };
 use matrix_sdk::encryption::{CrossSigningResetAuthType, recovery::RecoveryState};
-use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::api::client::uiaa::{AuthType, UserIdentifier};
 use matrix_sdk::ruma::events::GlobalAccountDataEventType;
 use matrix_sdk::ruma::events::key::verification::VerificationMethod;
@@ -208,7 +206,7 @@ impl SignedIn {
     /// Both funnel into one event stream keyed by the flow id.
     pub(crate) fn watch_verification(&self, request: VerificationRequest) {
         let core = self.clone();
-        let task = spawn(async move {
+        self.track_session_task(async move {
             let user_id = request.other_user_id().to_owned();
             let flow_id = request.flow_id().to_owned();
 
@@ -297,9 +295,7 @@ impl SignedIn {
                     }
                 }
             }
-        })
-        .abort_on_drop();
-        self.track_session_task(task);
+        });
     }
 
     fn watch_sas(
@@ -311,7 +307,7 @@ impl SignedIn {
         generation: usize,
     ) {
         let core = self.clone();
-        let task = spawn(async move {
+        self.track_session_task(async move {
             let mut changes = sas.changes();
             core.core()
                 .emit_verification(&user_id, &flow_id, sas_view(&sas, &sas.state()));
@@ -355,14 +351,12 @@ impl SignedIn {
                     break;
                 }
             }
-        })
-        .abort_on_drop();
-        self.track_session_task(task);
+        });
     }
 
     pub(crate) fn watch_qr(&self, user_id: OwnedUserId, flow_id: String, qr: QrVerification) {
         let core = self.clone();
-        let task = spawn(async move {
+        self.track_session_task(async move {
             let changes = qr.changes();
             let mut changes = futures_util::stream::iter([qr.state()]).chain(changes);
 
@@ -396,9 +390,7 @@ impl SignedIn {
                     break;
                 }
             }
-        })
-        .abort_on_drop();
-        self.track_session_task(task);
+        });
     }
 
     /// A signed device that finished a verification without the other one
@@ -790,11 +782,9 @@ fn could_not_sign() -> VerificationView {
 
 pub(crate) async fn encryption_status(client: &matrix_sdk::Client) -> EncryptionStatusView {
     let encryption = client.encryption();
-    let cross_signing = encryption.cross_signing_status().await;
-    let cross_signing_ready = cross_signing
-        .as_ref()
-        .is_some_and(matrix_sdk::encryption::CrossSigningStatus::is_complete);
-    let signing_keys = cross_signing
+    let signing_keys = encryption
+        .cross_signing_status()
+        .await
         .map(|status| SigningKeysView {
             master: status.has_master,
             self_signing: status.has_self_signing,
@@ -824,7 +814,6 @@ pub(crate) async fn encryption_status(client: &matrix_sdk::Client) -> Encryption
             RecoveryState::Incomplete => RecoveryStateView::Incomplete,
             RecoveryState::Unknown => RecoveryStateView::Unknown,
         },
-        cross_signing_ready,
         signing_keys,
         backup_unlocked,
         recovery_passphrase,

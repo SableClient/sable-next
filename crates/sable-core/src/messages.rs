@@ -3,6 +3,7 @@ use sable_model::text::visible_name;
 use crate::api::account::ReportUserParams;
 use crate::api::messages::EditParams;
 use crate::api::rooms::ReportParams;
+use crate::api::timeline::EventSourceOk;
 use std::collections::{HashMap, HashSet};
 
 use futures_util::future::join_all;
@@ -29,6 +30,7 @@ use matrix_sdk::ruma::{
     EventId, MilliSecondsSinceUnixEpoch, OwnedEventId, OwnedRoomId, OwnedUserId, RoomId, UInt,
     UserId,
 };
+use matrix_sdk::send_queue::LocalEchoContent;
 use matrix_sdk_ui::timeline::TimelineEventItemId;
 
 use crate::Core;
@@ -353,27 +355,29 @@ impl SignedIn {
             .subscribe()
             .await
             .or_failed(self.core(), "edit_message")?;
-        if let Some(echo) = echoes
-            .into_iter()
-            .find(|echo| echo.transaction_id == transaction_id)
-            && let matrix_sdk::send_queue::LocalEchoContent::Event {
-                serialized_event, ..
-            } = echo.content
-        {
-            let previous = serialized_event
+        let echo = echoes.into_iter().find_map(|echo| match echo.content {
+            LocalEchoContent::Event {
+                serialized_event,
+                send_handle,
+                ..
+            } if echo.transaction_id == transaction_id => Some((serialized_event, send_handle)),
+            _ => None,
+        });
+        let mut queued = false;
+        if let Some((serialized, handle)) = echo {
+            let previous = serialized
                 .raw()
                 .0
                 .deserialize_as_unchecked::<serde_json::Value>()
                 .or_failed(self.core(), "edit_message")?;
             retain_reply_mention(room, &previous, &previous, &mut edited).await;
+            if let EditedContent::RoomMessage(message) = &edited {
+                queued = self
+                    .core()
+                    .edit_local_message(&handle, &previous, message, persona)
+                    .await?;
+            }
         }
-        let queued = if let EditedContent::RoomMessage(message) = &edited {
-            self.core()
-                .edit_local_message(room, &transaction_id, message.clone(), persona)
-                .await?
-        } else {
-            false
-        };
         if !queued {
             self.timeline_for(&room.room_id().to_owned(), thread_root)
                 .await?
@@ -803,7 +807,7 @@ impl SignedIn {
         room_id: &OwnedRoomId,
         event_id: &OwnedEventId,
         include_original: bool,
-    ) -> Result<(String, bool, Option<String>, Option<String>), RpcError> {
+    ) -> Result<EventSourceOk, RpcError> {
         let event = self
             .room(room_id)?
             .event(event_id, None)
@@ -833,12 +837,12 @@ impl SignedIn {
             Some(info) if include_original => self.encryption_details(room_id, info).await,
             _ => None,
         };
-        Ok((
-            pretty_json(event.raw().json().get()),
+        Ok(EventSourceOk {
+            source: pretty_json(event.raw().json().get()),
             encrypted,
             original,
             encryption,
-        ))
+        })
     }
 
     /// MSC2815: a moderator re-reads the content of an event the server has
@@ -1198,26 +1202,16 @@ impl SignedIn {
 }
 
 /// A wrong-typed field reads as missing; an event that is not an object is skipped.
-#[serde_as]
+#[serde_with::apply(_ => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(serde::Deserialize)]
 struct RawEventHead {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     event_id: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     origin_server_ts: Option<u64>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     sender: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(rename = "type", default)]
+    #[serde(rename = "type")]
     event_type: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     unsigned: Option<serde_json::Map<String, serde_json::Value>>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     state_key: Option<String>,
 }
 

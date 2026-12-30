@@ -95,7 +95,6 @@ pub fn room_permissions(
         can_invite: power_levels.user_can_invite(user_id),
         can_kick: power_levels.user_can_kick(user_id),
         can_ban: power_levels.user_can_ban(user_id),
-        can_change_settings: power_levels.user_can_send_state(user_id, StateEventType::RoomName),
         can_pin: power_levels.user_can_send_state(user_id, StateEventType::RoomPinnedEvents),
         can_change_join_rule: power_levels
             .user_can_send_state(user_id, StateEventType::RoomJoinRules),
