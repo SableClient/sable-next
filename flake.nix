@@ -37,6 +37,19 @@
           overlays = [
             rust-overlay.overlays.default
             importPnpmLock.overlays.default
+            (_: prev: {
+              iplConfigHook = prev.iplConfigHook.overrideAttrs (old: {
+                buildCommand =
+                  old.buildCommand
+                  + ''
+                    substituteInPlace $out/nix-support/setup-hook \
+                      --replace-fail 'patchShebangs node_modules/{*,.*}' \
+                      'patchShebangs node_modules/{*,.*} > /dev/null' \
+                      --replace-fail '--ignore-scripts' '--ignore-scripts --loglevel=warn' \
+                      --replace-fail 'pnpm config list' ':'
+                  '';
+              });
+            })
           ];
         };
 
