@@ -35,7 +35,6 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio_stream::StreamMap;
 
 use crate::calls::sticky;
-use crate::delayed_events::{self, DelayedEvent};
 use crate::protocol::{
     CoreEvent, OpenIdTokenView, PaginationDirection, RelationsView, RpcCode, RpcError,
     TermsPolicyView, TurnServerView, UserDirectoryEntryView,
@@ -449,32 +448,30 @@ impl SignedIn {
             return Err(RpcCode::DelayedEventsUnsupported.into());
         }
         let room = self.room(room_id)?;
-        let client = self.client();
         let delay = Duration::from_millis(delay_ms);
 
-        if state_key.is_none() {
-            if self.core().room_is_encrypted(&room).await? {
-                return Err(RpcCode::EncryptedScheduleUnsupported.into());
-            }
-            if let Some(duration) = sticky_duration_ms {
-                return sticky::send_delayed_event(
-                    client, &room, event_type, content, delay, duration,
-                )
+        if let Some(state_key) = state_key {
+            let response = room
+                .send_state_event_raw(event_type, &state_key, content)
+                .into_delayed(delay)
+                .await
+                .or_failed(self.core(), LABEL)?;
+            return Ok(response.delay_id);
+        }
+        if self.core().room_is_encrypted(&room).await? {
+            return Err(RpcCode::EncryptedScheduleUnsupported.into());
+        }
+        if let Some(duration) = sticky_duration_ms {
+            return sticky::send_delayed_event(&room, event_type, content, delay, duration)
                 .await
                 .or_failed(self.core(), LABEL);
-            }
         }
-        let event = DelayedEvent {
-            room_id: room_id.clone(),
-            event_type: event_type.to_owned(),
-            state_key,
-            content: serde_json::value::to_raw_value(&content).or_failed(self.core(), LABEL)?,
-            delay,
-            sticky_duration_ms: None,
-        };
-        delayed_events::send(client, event)
+        let response = room
+            .send_raw(event_type, content)
+            .into_delayed(delay)
             .await
-            .or_failed(self.core(), LABEL)
+            .or_failed(self.core(), LABEL)?;
+        Ok(response.delay_id)
     }
 
     pub(crate) async fn widget_send_sticky_event(
@@ -497,7 +494,8 @@ impl SignedIn {
         &self,
         RestartDelayedEventParams { delay_id }: RestartDelayedEventParams,
     ) -> Result<(), RpcError> {
-        delayed_events::update(self.client(), delay_id, UpdateAction::Restart)
+        self.client()
+            .update_delayed_event(delay_id, UpdateAction::Restart, None)
             .await
             .or_failed(self.core(), "restart_delayed_event")?;
         Ok(())

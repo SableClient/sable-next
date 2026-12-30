@@ -126,7 +126,6 @@ async fn test_delayed_send_includes_delay_and_sticky_duration() {
         .await;
 
     send_delayed(
-        &room.client(),
         &room,
         json!({"msc4354_sticky_key": "call"}),
         Duration::from_secs(20),
@@ -193,7 +192,6 @@ async fn test_encrypted_delayed_leave_is_not_sent_as_plaintext() {
         .expect("encrypted sticky send");
 
     send_delayed(
-        &alice,
         &room,
         LeaveOut::new(Some("secret-member".to_owned()), LeaveCode::DelayedLeave),
         Duration::from_secs(20),
@@ -494,7 +492,6 @@ async fn test_delayed_send_refreshes_expired_credentials_and_preserves_sticky_qu
         .await;
     assert_eq!(
         send_delayed(
-            &client,
             &room,
             json!({"msc4354_sticky_key":"call"}),
             Duration::from_secs(20)

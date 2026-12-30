@@ -14,7 +14,7 @@ use serde::Serialize;
 
 use crate::ResultExt;
 use crate::SignedIn;
-use crate::delayed_events::{self, DelayedEvent, DelayedEventsSupport};
+use crate::delayed_events::{self, DelayedEventsSupport};
 use crate::protocol::{AttachmentInfoView, RpcCode, RpcError, ScheduledMessageView};
 use crate::view::{SPOILER_PROPERTY, alt_annotation};
 use sable_model::animation::gif_flags;
@@ -160,15 +160,13 @@ impl SignedIn {
         if let Some(profile) = &persona {
             crate::personas::stamp_profile(&mut content, profile);
         }
-        let content =
-            serde_json::value::to_raw_value(&content).or_failed(self.core(), "schedule_message")?;
         self.schedule_room_message(room_id, content, delay_ms).await
     }
 
     async fn schedule_room_message(
         &self,
         room_id: &OwnedRoomId,
-        content: Box<serde_json::value::RawValue>,
+        content: serde_json::Value,
         delay_ms: u64,
     ) -> Result<String, RpcError> {
         if !self.scheduling_supported().await? {
@@ -179,17 +177,12 @@ impl SignedIn {
             return Err(RpcCode::EncryptedScheduleUnsupported.into());
         }
 
-        let event = DelayedEvent {
-            room_id: room_id.clone(),
-            event_type: "m.room.message".to_owned(),
-            state_key: None,
-            content,
-            delay: Duration::from_millis(delay_ms),
-            sticky_duration_ms: None,
-        };
-        delayed_events::send(self.client(), event)
+        let response = room
+            .send_raw("m.room.message", content)
+            .into_delayed(Duration::from_millis(delay_ms))
             .await
-            .or_failed(self.core(), "schedule_message")
+            .or_failed(self.core(), "schedule_message")?;
+        Ok(response.delay_id)
     }
 
     pub(crate) async fn schedule_attachment(
@@ -233,8 +226,6 @@ impl SignedIn {
                 &crate::personas::without_fallback(profile),
             );
         }
-        let content = serde_json::value::to_raw_value(&content)
-            .or_failed(self.core(), "schedule_attachment")?;
         self.schedule_room_message(&room_id, content, delay_ms)
             .await
     }
@@ -243,18 +234,22 @@ impl SignedIn {
         &self,
         CancelScheduledParams { delay_id }: CancelScheduledParams,
     ) -> Result<(), RpcError> {
-        delayed_events::update(self.client(), delay_id, UpdateAction::Cancel)
+        self.client()
+            .update_delayed_event(delay_id, UpdateAction::Cancel, None)
             .await
-            .or_failed(self.core(), "cancel_scheduled_message")
+            .or_failed(self.core(), "cancel_scheduled_message")?;
+        Ok(())
     }
 
     pub(crate) async fn send_scheduled_message_now(
         &self,
         SendScheduledParams { delay_id }: SendScheduledParams,
     ) -> Result<(), RpcError> {
-        delayed_events::update(self.client(), delay_id, UpdateAction::Send)
+        self.client()
+            .update_delayed_event(delay_id, UpdateAction::Send, None)
             .await
-            .or_failed(self.core(), "send_scheduled_message")
+            .or_failed(self.core(), "send_scheduled_message")?;
+        Ok(())
     }
 
     pub(crate) async fn scheduled_messages(

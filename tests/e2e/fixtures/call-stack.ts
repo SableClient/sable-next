@@ -8,7 +8,7 @@ const execFileAsync = promisify(execFile);
 
 const HOMESERVER_IMAGE = 'ghcr.io/continuwuity/continuwuity:latest';
 const LIVEKIT_IMAGE = 'livekit/livekit-server:v1.13.11';
-const JWT_IMAGE = 'ghcr.io/element-hq/lk-jwt-service:latest';
+const JWT_IMAGE = 'ghcr.io/element-hq/lk-jwt-service:0.10.1';
 const PROXY_IMAGE = 'caddy:2';
 
 const NETWORK = 'sable-e2e-call';

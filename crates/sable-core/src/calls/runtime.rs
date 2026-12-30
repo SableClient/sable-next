@@ -288,8 +288,10 @@ async fn retract(core: &SignedIn, room: &Room, own: &CallMember, delay: Option<S
         return;
     };
     if left {
-        if let Err(error) =
-            crate::delayed_events::update(core.client(), delay, UpdateAction::Cancel).await
+        if let Err(error) = core
+            .client()
+            .update_delayed_event(delay, UpdateAction::Cancel, None)
+            .await
         {
             tracing::debug!("could not cancel the delayed leave: {error}");
         }
@@ -307,7 +309,6 @@ struct Published {
 
 async fn send_delayed_leave(room: &Room, own: &CallMember) -> Result<String, matrix_sdk::Error> {
     sticky::send_delayed_event(
-        &room.client(),
         room,
         own.wire.member_event_type(),
         sticky::LeaveOut::for_wire(
@@ -1627,9 +1628,10 @@ async fn refresh_encrypted_hangup(
     match &*delay {
         super::DelayState::Left => return,
         super::DelayState::Armed(id) => {
-            let result =
-                crate::delayed_events::update(&room.client(), id.clone(), UpdateAction::Cancel)
-                    .await;
+            let result = room
+                .client()
+                .update_delayed_event(id.clone(), UpdateAction::Cancel, None)
+                .await;
             if result.is_err() {
                 return;
             }

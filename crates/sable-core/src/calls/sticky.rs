@@ -478,17 +478,20 @@ pub(super) async fn send(
     send_wire(room, content, super::membership::RtcWire::Deployed).await
 }
 
+async fn ensure_encryption_known(room: &Room) -> Result<(), matrix_sdk::Error> {
+    if room.latest_encryption_state().await?.is_unknown() {
+        return Err(matrix_sdk::Error::InsufficientData);
+    }
+    Ok(())
+}
+
 pub(super) async fn send_wire(
     room: &Room,
     content: impl serde::Serialize,
     wire: super::membership::RtcWire,
 ) -> Result<OwnedEventId, matrix_sdk::Error> {
     let content = serde_json::to_value(content)?;
-    match room.latest_encryption_state().await? {
-        matrix_sdk::EncryptionState::NotEncrypted => {}
-        state if state.is_encrypted() => {}
-        _ => return Err(matrix_sdk::Error::InsufficientData),
-    }
+    ensure_encryption_known(room).await?;
     Ok(room
         .send_raw(wire.member_event_type(), content)
         .with_sticky_duration(Duration::from_millis(STICKY_DURATION_MS.into()))
@@ -499,13 +502,11 @@ pub(super) async fn send_wire(
 
 #[cfg(test)]
 pub(super) async fn send_delayed(
-    client: &Client,
     room: &Room,
     content: impl serde::Serialize,
     delay: Duration,
 ) -> Result<String, matrix_sdk::Error> {
     send_delayed_event(
-        client,
         room,
         super::membership::RTC_MEMBER_EVENT_TYPE,
         content,
@@ -516,32 +517,20 @@ pub(super) async fn send_delayed(
 }
 
 pub(crate) async fn send_delayed_event(
-    client: &Client,
     room: &Room,
     event_type: &str,
     content: impl serde::Serialize,
     delay: Duration,
     duration_ms: u32,
 ) -> Result<String, matrix_sdk::Error> {
-    let content = serde_json::value::to_raw_value(&content)?;
-    let (event_type, content) = match room.latest_encryption_state().await? {
-        matrix_sdk::EncryptionState::NotEncrypted => (event_type.to_owned(), content),
-        state if state.is_encrypted() => {
-            let raw = Raw::<ruma::events::AnyMessageLikeEventContent>::from_json(content);
-            let encrypted = Box::pin(room.encrypt_raw_event(event_type, &raw)).await?;
-            ("m.room.encrypted".to_owned(), encrypted.into_json())
-        }
-        _ => return Err(matrix_sdk::Error::InsufficientData),
-    };
-    let event = crate::delayed_events::DelayedEvent {
-        room_id: room.room_id().to_owned(),
-        event_type,
-        state_key: None,
-        content,
-        delay,
-        sticky_duration_ms: Some(duration_ms),
-    };
-    Ok(crate::delayed_events::send(client, event).await?)
+    let content = serde_json::to_value(content)?;
+    ensure_encryption_known(room).await?;
+    Ok(room
+        .send_raw(event_type, content)
+        .with_sticky_duration(Duration::from_millis(duration_ms.into()))
+        .into_delayed(delay)
+        .await?
+        .delay_id)
 }
 
 #[cfg(test)]

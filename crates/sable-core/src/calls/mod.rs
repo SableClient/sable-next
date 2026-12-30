@@ -54,7 +54,7 @@ use serde_with::{DefaultOnError, serde_as};
 
 use crate::ResultExt;
 use crate::api::calls::JoinOk;
-use crate::delayed_events::{self, DelayedEvent, DelayedEventsSupport};
+use crate::delayed_events::DelayedEventsSupport;
 use crate::protocol::{
     CallCompatibilityView, CallMemberView, CallMode, CallSessionId, CallSupportView, RpcCode,
     RpcError, RtcTransportSource,
@@ -1106,9 +1106,11 @@ impl SignedIn {
     }
 
     async fn fire_hangup(&self, delay_id: String) -> Result<(), RpcError> {
-        delayed_events::update(self.client(), delay_id, UpdateAction::Send)
+        self.client()
+            .update_delayed_event(delay_id, UpdateAction::Send, None)
             .await
-            .or_failed(self.core(), "leave_call")
+            .or_failed(self.core(), "leave_call")?;
+        Ok(())
     }
 
     async fn hang_up(&self, call: &CallSession) -> Result<(), RpcError> {
@@ -1130,8 +1132,10 @@ impl SignedIn {
         if call.sticky_member.is_some() {
             let result = self.send_left_membership(call, slot_closed).await;
             if result.is_ok()
-                && let Err(error) =
-                    delayed_events::update(self.client(), delay_id, UpdateAction::Cancel).await
+                && let Err(error) = self
+                    .client()
+                    .update_delayed_event(delay_id, UpdateAction::Cancel, None)
+                    .await
             {
                 tracing::debug!("could not cancel the delayed leave: {error}");
             }
@@ -1181,17 +1185,16 @@ impl SignedIn {
         if !self.delayed_events_support().await.ok()?.any() {
             return None;
         }
-        let event = DelayedEvent {
-            room_id: room_id.clone(),
-            event_type: StateEventType::CallMember.to_string(),
-            state_key: Some(state_key.as_ref().to_owned()),
-            content: serde_json::value::to_raw_value(&left_membership()).ok()?,
-            delay: HANGUP_DELAY,
-            sticky_duration_ms: None,
-        };
+        let room = self.room(room_id).ok()?;
+        let content = serde_json::to_value(left_membership()).ok()?;
+        let event_type = StateEventType::CallMember.to_string();
 
-        match delayed_events::send(self.client(), event).await {
-            Ok(delay_id) => Some(delay_id),
+        match room
+            .send_state_event_raw(&event_type, state_key.as_ref(), content)
+            .into_delayed(HANGUP_DELAY)
+            .await
+        {
+            Ok(response) => Some(response.delay_id),
             Err(error) => {
                 tracing::warn!(
                     ?error,
@@ -1209,8 +1212,9 @@ impl SignedIn {
         loop {
             let client = self.client();
 
-            let Err(error) =
-                delayed_events::update(client, delay_id.to_owned(), UpdateAction::Restart).await
+            let Err(error) = client
+                .update_delayed_event(delay_id.to_owned(), UpdateAction::Restart, None)
+                .await
             else {
                 return Postponed::Restarted;
             };
