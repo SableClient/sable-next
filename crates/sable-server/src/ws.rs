@@ -16,8 +16,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, value::RawValue};
 use tokio::sync::{broadcast, mpsc};
 use tower_sessions::Session;
+use uuid::Uuid;
 
-use crate::{EventRecord, Server, SessionRevocation, UserRuntime, auth_routes::unauthorized};
+use crate::{
+    EventRecord, Server, SessionRevocation, UserRuntime, auth_routes::unauthorized,
+    pages::opens_view,
+};
 
 const MAX_WEBSOCKET_MESSAGE_SIZE: usize = 1024 * 1024;
 const PING_TIMEOUT: Duration = Duration::from_secs(60);
@@ -62,6 +66,7 @@ pub(crate) struct ResumeQuery {
     user_id: Option<String>,
     run_id: Option<String>,
     last_received_event: Option<u64>,
+    page_id: Option<Uuid>,
 }
 
 pub(crate) async fn websocket(
@@ -132,15 +137,26 @@ impl Connection {
         if self.server.shutdown.is_cancelled() || !self.session_valid().await {
             return;
         }
+        let page = match self.query.page_id {
+            Some(page) => {
+                let resuming = self.query.run_id.is_some();
+                Some(self.runtime.pages.lock().await.connect(page, resuming))
+            }
+            None => None,
+        };
+        let expired = page.as_ref().is_some_and(|page| page.expired);
         let (sink, stream) = socket.split();
         let (outgoing, messages) = mpsc::channel(OUTGOING_BUFFER);
         let writer = tokio::spawn(write_socket(sink, messages));
-        if let Some(receiver) = self.greet(&outgoing, &mut revocations).await {
+        if let Some(receiver) = self.greet(expired, &outgoing, &mut revocations).await {
             self.serve(stream, receiver, &outgoing, &mut revocations)
                 .await;
         }
         writer.abort();
         let _ = writer.await;
+        if let Some(page) = page {
+            tokio::spawn(page.close_after_grace(Arc::downgrade(&self.runtime)));
+        }
     }
 
     async fn session_valid(&self) -> bool {
@@ -156,6 +172,7 @@ impl Connection {
     /// None when the socket closes before the greeting is sent.
     async fn greet(
         &self,
+        expired: bool,
         outgoing: &mpsc::Sender<yawc::Frame>,
         revocations: &mut broadcast::Receiver<SessionRevocation>,
     ) -> Option<broadcast::Receiver<Arc<EventRecord>>> {
@@ -164,6 +181,7 @@ impl Connection {
             &self.runtime,
             &self.user_id,
             &self.query,
+            expired,
             outgoing,
         );
         tokio::pin!(greeting);
@@ -252,7 +270,14 @@ impl Connection {
             };
             return try_send_reply(outgoing, &reply);
         };
-        spawn_rpc(&self.server, &self.runtime, request, outgoing, tasks);
+        spawn_rpc(
+            &self.server,
+            &self.runtime,
+            self.query.page_id,
+            request,
+            outgoing,
+            tasks,
+        );
         true
     }
 
@@ -281,7 +306,8 @@ impl Connection {
 
 fn spawn_rpc(
     server: &Server,
-    runtime: &UserRuntime,
+    runtime: &Arc<UserRuntime>,
+    page: Option<Uuid>,
     request: Request,
     outgoing: &mpsc::Sender<yawc::Frame>,
     tasks: &mut tokio::task::JoinSet<()>,
@@ -294,14 +320,22 @@ fn spawn_rpc(
         reject_rate_limited(outgoing, request.id);
         return;
     };
-    let core = runtime.core.clone();
+    let runtime = runtime.clone();
     let outgoing = outgoing.clone();
-    tasks.spawn(async move {
+    let opens_view = request.method.as_deref().is_some_and(opens_view);
+    let work = async move {
         let _permit = permit;
         let _user_permit = user_permit;
         let reply = if let Some(method) = request.method {
-            match core.call(&method, request.params.get()).await {
-                Ok(ok) => Reply::Ok { id: request.id, ok },
+            match runtime.core.call(&method, request.params.get()).await {
+                Ok(ok) => {
+                    if let Some(page) = page {
+                        runtime
+                            .track_view(page, &method, request.params.get(), ok.get())
+                            .await;
+                    }
+                    Reply::Ok { id: request.id, ok }
+                }
                 Err(error) => Reply::Error {
                     id: request.id,
                     error,
@@ -314,7 +348,13 @@ fn spawn_rpc(
             }
         };
         send_reply(&outgoing, reply).await;
-    });
+    };
+    // Aborted halfway, a view would stay open in the core with nobody knowing its id.
+    if opens_view {
+        tokio::spawn(work);
+    } else {
+        tasks.spawn(work);
+    }
 }
 
 fn reject_rate_limited(outgoing: &mpsc::Sender<yawc::Frame>, id: Value) {
@@ -339,12 +379,13 @@ async fn write_socket(
     }
 }
 
-/// Sends the hello and what the client missed, or a reset when the gap is gone.
+/// Sends the hello and what the client missed, or a reset when the gap or its views are gone.
 async fn greet(
     version: &str,
     runtime: &UserRuntime,
     user_id: &str,
     query: &ResumeQuery,
+    expired: bool,
     outgoing: &mpsc::Sender<yawc::Frame>,
 ) -> Option<broadcast::Receiver<Arc<EventRecord>>> {
     let (receiver, replayed, reset) = runtime
@@ -361,7 +402,7 @@ async fn greet(
     if !send_text(outgoing, &hello).await {
         return None;
     }
-    if reset {
+    if reset || expired {
         return send_text(outgoing, RESET_FRAME).await.then_some(receiver);
     }
     for event in replayed {

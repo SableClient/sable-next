@@ -67,6 +67,7 @@ beforeEach(() => {
     reload,
   });
   vi.stubGlobal('WebSocket', FakeWebSocket);
+  vi.stubGlobal('crypto', { randomUUID: () => 'page-1' });
   vi.stubGlobal(
     'fetch',
     vi.fn(() => Promise.resolve(new Response(null, { status: 204 })))
@@ -103,7 +104,7 @@ test('maps websocket RPC replies and server errors', async () => {
   });
   await vi.advanceTimersByTimeAsync(0);
   const socket = FakeWebSocket.instances[0];
-  expect(socket.url).toBe('ws://server.test/ws?user_id=legacy');
+  expect(socket.url).toBe('ws://server.test/ws?user_id=legacy&page_id=page-1');
   socket.open();
 
   const reply = transport.call('session.restore', {});
@@ -123,7 +124,7 @@ test('reconnects with backoff and sends new calls after the socket returns', asy
   await vi.advanceTimersByTimeAsync(250);
 
   const reconnected = FakeWebSocket.instances[1];
-  expect(reconnected.url).toBe('ws://server.test/ws?user_id=legacy&run_id=run-1');
+  expect(reconnected.url).toBe('ws://server.test/ws?user_id=legacy&page_id=page-1&run_id=run-1');
   reconnected.open();
   const pending = transport.call('session.list_accounts', {});
   expect(reconnected.sent).toContain(
@@ -153,7 +154,7 @@ test('reconnects with the run id and last received event', async () => {
   socket.disconnect();
   await vi.advanceTimersByTimeAsync(250);
   expect(FakeWebSocket.instances[1].url).toBe(
-    'ws://server.test/ws?user_id=legacy&run_id=run-1&last_received_event=7'
+    'ws://server.test/ws?user_id=legacy&page_id=page-1&run_id=run-1&last_received_event=7'
   );
   transport.close();
 });

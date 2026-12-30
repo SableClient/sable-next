@@ -9,6 +9,7 @@ mod media;
 mod oidc;
 mod oidc_routes;
 mod outbound;
+mod pages;
 mod sessions;
 mod users;
 mod ws;
@@ -54,6 +55,7 @@ use crate::{
     config::{Config, is_secure_url},
     media::{forget_media, media, rtc_data, send_attachment, send_gallery, upload},
     oidc_routes::{oidc_callback, oidc_start, oidc_status},
+    pages::Pages,
     sessions::SessionMemoryStore,
 };
 
@@ -247,6 +249,7 @@ struct UserRuntime {
     core: Arc<Core>,
     events: broadcast::Sender<Arc<EventRecord>>,
     buffer: Mutex<EventBuffer>,
+    pages: Mutex<Pages>,
     run_id: Arc<str>,
     connections: Arc<Semaphore>,
     rpc_tasks: Arc<Semaphore>,
@@ -542,6 +545,7 @@ impl UserRuntime {
                 next_sequence: 1,
                 records: VecDeque::with_capacity(EVENT_BUFFER),
             }),
+            pages: Mutex::default(),
             run_id: Arc::from(uuid::Uuid::new_v4().to_string()),
             connections: Arc::new(Semaphore::new(MAX_USER_CONNECTIONS)),
             rpc_tasks: Arc::new(Semaphore::new(MAX_USER_RPC_TASKS)),

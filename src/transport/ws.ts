@@ -42,12 +42,18 @@ function errorDetail(value: unknown): RpcError {
   return transportFailure('invalid server error');
 }
 
-function websocketUrl(url: string, runId: string | null, lastReceivedEvent: number): string {
+function websocketUrl(
+  url: string,
+  pageId: string,
+  runId: string | null,
+  lastReceivedEvent: number
+): string {
   const parsed = new URL(url, location.href);
   if (parsed.protocol === 'http:') parsed.protocol = 'ws:';
   if (parsed.protocol === 'https:') parsed.protocol = 'wss:';
   const identity = boundServerIdentity();
   if (identity) parsed.searchParams.set('user_id', identity);
+  parsed.searchParams.set('page_id', pageId);
   if (runId) parsed.searchParams.set('run_id', runId);
   if (lastReceivedEvent > 0)
     parsed.searchParams.set('last_received_event', String(lastReceivedEvent));
@@ -97,6 +103,7 @@ export function createWsTransport(options: WsTransportOptions): Transport {
   const listeners = new Set<(event: CoreEvent) => void>();
   const stallListeners = new Set<(stalled: boolean) => void>();
   const pending = new Map<number, Pending>();
+  const pageId = crypto.randomUUID();
   let socket: ReconnectingWebSocket | null = null;
   let stallTimer: ReturnType<typeof setTimeout> | undefined;
   let nextId = 1;
@@ -192,7 +199,7 @@ export function createWsTransport(options: WsTransportOptions): Transport {
   function connect(): void {
     if (closed || socket) return;
     const next = new ReconnectingWebSocket(
-      () => websocketUrl(options.url, runId, lastReceivedEvent),
+      () => websocketUrl(options.url, pageId, runId, lastReceivedEvent),
       undefined,
       {
         minReconnectionDelay: 250,

@@ -454,6 +454,36 @@ async fn replays_events_and_resets_when_the_run_or_buffer_is_not_available() {
     task.abort();
 }
 
+#[tokio::test]
+async fn a_page_resumes_while_the_server_knows_it_and_reloads_once_forgotten() {
+    let (base, server, task) = start_server().await;
+    let cookie = cookie(&base).await;
+    let page = uuid::Uuid::new_v4();
+    let mut socket = connect(&base, &cookie, &format!("?page_id={page}")).await;
+    let run_id = receive_json(&mut socket).await["server"]["run_id"]
+        .as_str()
+        .expect("run id")
+        .to_owned();
+    drop(socket);
+
+    let query = format!("?page_id={page}&run_id={run_id}");
+    let mut resumed = connect(&base, &cookie, &query).await;
+    assert!(receive_json(&mut resumed).await["server"].is_object());
+    server
+        .core()
+        .emit(sable_core::protocol::CoreEvent::SessionEnded {
+            reason: "live".to_owned(),
+        });
+    assert_eq!(receive_json(&mut resumed).await["event"]["reason"], "live");
+
+    let forgotten = uuid::Uuid::new_v4();
+    let query = format!("?page_id={forgotten}&run_id={run_id}");
+    let mut reset = connect(&base, &cookie, &query).await;
+    assert!(receive_json(&mut reset).await["server"].is_object());
+    assert_eq!(receive_json(&mut reset).await["reset"], true);
+    task.abort();
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn shutdown_cancels_in_flight_http_work() {
