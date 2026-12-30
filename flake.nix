@@ -132,6 +132,8 @@
           sableCrates.commonArgs
           // {
             inherit (sableCrates) cargoArtifacts;
+            nativeBuildInputs = sableCrates.commonArgs.nativeBuildInputs ++ [pkgs.cacert];
+            cargoNextestExtraArgs = "--no-fail-fast";
           }
         );
 
