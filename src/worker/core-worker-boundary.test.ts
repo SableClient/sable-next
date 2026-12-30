@@ -302,6 +302,41 @@ test('cleans up active and pending subscriptions when their ports close', async 
   expect(pending.messages).toEqual([]);
 });
 
+test('releases a core view when its page unsubscribes, closes, or closes while opening', async () => {
+  const released: number[] = [];
+  const opening: ((response: string) => void)[] = [];
+  const boundary = createCoreWorkerBoundary(
+    Promise.resolve(
+      fakeCore((method, params) => {
+        if (method === 'members.subscribe') return new Promise((resolve) => opening.push(resolve));
+        released.push((JSON.parse(params) as { subscription: number }).subscription);
+        return Promise.resolve('null');
+      })
+    )
+  );
+  const open = (id: number) => ({
+    id,
+    call: { method: 'members.subscribe', params: { room_id: '!room' } },
+  });
+  const port = new FakePort();
+  boundary.connect(port);
+  await port.send(open(1));
+  await port.send(open(2));
+  await port.send(open(3));
+  opening[0](JSON.stringify({ subscription: 7, members: [] }));
+  opening[1](JSON.stringify({ subscription: 8, members: [] }));
+  await new Promise((resolve) => setTimeout(resolve));
+
+  await port.send({ id: 4, call: { method: 'timeline.unsubscribe', params: { subscription: 7 } } });
+  expect(port.messages).toContainEqual({ id: 4, ok: null });
+  expect(released).toEqual([7]);
+
+  await port.send({ disconnect: true });
+  opening[2](JSON.stringify({ subscription: 9, members: [] }));
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(released).toEqual([7, 8, 9]);
+});
+
 test('a panic reaches every port and later commands fail instead of hanging', async () => {
   const boundary = createCoreWorkerBoundary(Promise.resolve(fakeCore(() => new Promise(() => {}))));
   const first = new FakePort();

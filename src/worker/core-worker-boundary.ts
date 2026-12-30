@@ -458,7 +458,19 @@ export function createCoreWorkerBoundary(
             }
             throw new Error('Timeline startup overflowed; retry opening the room');
           }
-          const ok: unknown = JSON.parse(await timedCall(instance, method, params));
+          const ok = JSON.parse(await timedCall(instance, method, params)) as {
+            subscription?: unknown;
+          } | null;
+          if (typeof ok?.subscription === 'number') {
+            if (!ports.has(port)) {
+              await instance.call(
+                'timeline.unsubscribe',
+                JSON.stringify({ subscription: ok.subscription })
+              );
+              return;
+            }
+            timelineEvents.own(ok.subscription, port);
+          }
           if (method === 'timeline.unsubscribe') {
             timelineEvents.release(
               (request.call.params as { subscription: SubscriptionId }).subscription

@@ -54,6 +54,10 @@ export class TimelineEventRouter<Owner> {
     return pending;
   }
 
+  own(subscription: SubscriptionId, owner: Owner): void {
+    this.owners.set(subscription, owner);
+  }
+
   release(subscription: SubscriptionId): void {
     this.owners.delete(subscription);
     const pending = this.pending.get(subscription);
