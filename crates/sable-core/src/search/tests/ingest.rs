@@ -62,6 +62,7 @@ fn test_a_hit_carries_its_indexed_neighbours_minus_ignored_senders() {
     index.context(
         &mut hits,
         &[matrix_sdk::ruma::user_id!("@troll:localhost").to_owned()],
+        false,
         1,
     );
 
@@ -75,6 +76,39 @@ fn test_a_hit_carries_its_indexed_neighbours_minus_ignored_senders() {
     assert_eq!(ids(&hits[0].after), ["$alice"]);
     assert_eq!(ids(&hits[1].before), ["$kris"]);
     assert_eq!(ids(&hits[1].after), ["$screenshot"]);
+}
+
+#[test]
+fn test_state_events_are_context_only_for_a_search_that_asks_for_them() {
+    let (index, room) = filtered_index();
+    index.upsert(
+        &room,
+        crate::search::Document {
+            state: true,
+            ..document(
+                "renamed",
+                "renamed the room",
+                "@alice:localhost",
+                1_500,
+                None,
+                Vec::new(),
+            )
+        },
+    );
+    let after = |state_events| {
+        let mut hits = index.search(
+            "pipeline",
+            &crate::search::IndexFilter::default(),
+            crate::api::search::SearchOrder::Rank,
+            1,
+            0,
+        );
+        index.context(&mut hits, &[], state_events, 1);
+        hits[0].after[0].event_id.to_string()
+    };
+
+    assert_eq!(after(false), "$alice");
+    assert_eq!(after(true), "$renamed");
 }
 
 #[async_test]

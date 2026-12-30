@@ -269,6 +269,7 @@ impl Store {
         &self,
         mut hits: Vec<Hit>,
         not_senders: &[OwnedUserId],
+        state_events: bool,
         lines: usize,
     ) -> Result<Vec<Hit>> {
         if lines == 0 {
@@ -281,13 +282,15 @@ impl Store {
                     format!(
                         "SELECT json FROM doc
                          WHERE room_id = ?1 AND (ts {compare} ?2 OR (ts = ?2 AND event_id {compare} ?3))
+                           AND (state = 0 OR ?5)
                          ORDER BY ts {order}, event_id {order} LIMIT ?4"
                     ),
                     hit.room_id.as_str(),
                     hit.origin_server_ts,
                     hit.event_id.as_str(),
                     // Filtered lines are skipped, so ask for more than are wanted.
-                    lines * 8 + not_senders.len()
+                    lines * 8 + not_senders.len(),
+                    state_events
                 ));
             }
         }

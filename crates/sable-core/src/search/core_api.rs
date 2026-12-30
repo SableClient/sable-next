@@ -94,7 +94,14 @@ impl SignedIn {
         let hits = index
             .search_pinned(query, &filter, pinned, order, limit, offset)
             .await;
-        index.fill_context(hits, &filter.not_senders, context).await
+        index
+            .fill_context(
+                hits,
+                &filter.not_senders,
+                filter.state_events.unwrap_or(false),
+                context,
+            )
+            .await
     }
 
     async fn pinned_in_scope(&self, filter: &IndexFilter) -> HashSet<OwnedEventId> {

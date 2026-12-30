@@ -222,7 +222,7 @@ async fn test_a_redaction_removes_the_document_its_context_and_its_attachment_pa
 
     fixture.assert_none("sunset");
     let mut hits = in_room(&fixture.index, &fixture.room_id, "after", 10, 0);
-    fixture.index.context(&mut hits, &[], 3);
+    fixture.index.context(&mut hits, &[], false, 3);
     assert!(
         hits[0]
             .before

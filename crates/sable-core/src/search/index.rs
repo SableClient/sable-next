@@ -253,11 +253,14 @@ impl MessageIndex {
         &self,
         hits: Vec<Hit>,
         not_senders: &[OwnedUserId],
+        state_events: bool,
         lines: usize,
     ) -> Vec<Hit> {
         self.ok(
             "context lookup",
-            self.store.fill_context(hits, not_senders, lines).await,
+            self.store
+                .fill_context(hits, not_senders, state_events, lines)
+                .await,
         )
         .unwrap_or_default()
     }
@@ -573,10 +576,17 @@ impl MessageIndex {
         .expect("attachment page")
     }
 
-    pub(super) fn context(&self, hits: &mut Vec<Hit>, not_senders: &[OwnedUserId], lines: usize) {
+    pub(super) fn context(
+        &self,
+        hits: &mut Vec<Hit>,
+        not_senders: &[OwnedUserId],
+        state_events: bool,
+        lines: usize,
+    ) {
         *hits = super::exec::block_on(self.store.fill_context(
             std::mem::take(hits),
             not_senders,
+            state_events,
             lines,
         ))
         .expect("context");
