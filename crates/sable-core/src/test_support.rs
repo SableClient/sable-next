@@ -64,7 +64,6 @@ pub(crate) async fn sign_in(core: &Core, server: &MatrixMockServer, client: matr
         Some(Session {
             account_id: "test".to_owned(),
             homeserver: server.server().uri(),
-            oauth: false,
             state: Arc::default(),
             sync_service: Arc::new(SyncService::builder(client.clone()).build().await.unwrap()),
             client,

@@ -7,6 +7,7 @@ use serde_json::Value as JsonValue;
 
 use matrix_sdk::SupportedPathBuilder;
 use matrix_sdk::{Client, HttpResult};
+use ruma::api::client::push::{Pusher, PusherIds, PusherInit};
 use ruma::api::{
     Metadata, auth_scheme, client::discovery::get_capabilities, error::IntoHttpError,
     path_builder::PathBuilder,
@@ -60,35 +61,17 @@ pub async fn support(client: &Client) -> Result<Option<String>, CoreError> {
 pub async fn set_pusher(client: &Client, mut pusher: WebPusherView) -> Result<(), CoreError> {
     pusher.device_display_name =
         crate::notifications::pusher_display_name(client, pusher.device_display_name).await;
-    let body = pusher_body(pusher, client.user_id().map(ToString::to_string)).backend()?;
+    let pusher = web_pusher(pusher, client.user_id().map(ToString::to_string)).backend()?;
 
-    client
-        .send(SetWebPusher { body })
-        .await
-        .map(|response| drop(response.body))
-        .backend()
+    client.pusher().set(pusher, true).await.backend()
 }
 
 /// MSC4174's pusher body: `url` is the subscription, not a gateway, and the
 /// server merges `default_payload` into every notification it encrypts.
-fn pusher_body(
-    pusher: WebPusherView,
-    user_id: Option<String>,
-) -> Result<JsonValue, serde_json::Error> {
+fn web_pusher(pusher: WebPusherView, user_id: Option<String>) -> Result<Pusher, serde_json::Error> {
     #[derive(Serialize)]
     struct DefaultPayloadOut {
         user_id: String,
-    }
-
-    #[derive(Serialize)]
-    enum AppDisplayNameOut {
-        Sable,
-    }
-
-    #[derive(Serialize)]
-    enum LangOut {
-        #[serde(rename = "en")]
-        English,
     }
 
     #[derive(Serialize)]
@@ -101,62 +84,21 @@ fn pusher_body(
         default_payload: Option<DefaultPayloadOut>,
     }
 
-    #[derive(Serialize)]
-    #[serde(tag = "kind")]
-    enum BodyOut {
-        #[serde(rename = "org.matrix.msc4174.webpush")]
-        WebPush {
-            pushkey: String,
-            app_id: String,
-            app_display_name: AppDisplayNameOut,
-            device_display_name: String,
-            lang: LangOut,
-            data: DataOut,
-            append: bool,
-        },
-    }
-
-    serde_json::to_value(BodyOut::WebPush {
-        pushkey: pusher.pushkey,
-        app_id: pusher.app_id,
-        app_display_name: AppDisplayNameOut::Sable,
-        device_display_name: pusher.device_display_name,
-        lang: LangOut::English,
-        data: DataOut {
-            url: pusher.endpoint,
-            auth: pusher.auth,
-            format: pusher.event_id_only.then_some(PushFormat::EventIdOnly),
-            default_payload: user_id.map(|user_id| DefaultPayloadOut { user_id }),
-        },
-        append: true,
-    })
-}
-
-use set_web_pusher::Request as SetWebPusher;
-
-mod set_web_pusher {
-    use ruma::{
-        api::{auth_scheme::AccessToken, request},
-        metadata,
+    let data = DataOut {
+        url: pusher.endpoint,
+        auth: pusher.auth,
+        format: pusher.event_id_only.then_some(PushFormat::EventIdOnly),
+        default_payload: user_id.map(|user_id| DefaultPayloadOut { user_id }),
     };
-
-    type Response = super::empty_response::Response;
-
-    metadata! {
-        method: POST,
-        rate_limited: true,
-        authentication: AccessToken,
-        history: {
-            1.0 => "/_matrix/client/r0/pushers/set",
-            1.1 => "/_matrix/client/v3/pushers/set",
-        }
+    Ok(PusherInit {
+        ids: PusherIds::new(pusher.pushkey, pusher.app_id),
+        kind: serde_json::from_value(serde_json::json!({ "kind": PUSHER_KIND, "data": data }))?,
+        app_display_name: "Sable".to_owned(),
+        device_display_name: pusher.device_display_name,
+        profile_tag: None,
+        lang: "en".to_owned(),
     }
-
-    #[request]
-    pub(super) struct Request {
-        #[ruma_api(body)]
-        pub body: serde_json::Value,
-    }
+    .into())
 }
 
 mod empty_response {
@@ -330,14 +272,11 @@ impl SupportedPathBuilder for UnstablePath {
 }
 
 #[cfg(test)]
+#[cfg(not(target_family = "wasm"))]
 mod tests {
-    use std::borrow::Cow;
-    use std::collections::BTreeSet;
 
-    use http::header::CONTENT_TYPE;
-    use matrix_sdk::ruma::api::SupportedVersions;
+    use matrix_sdk::ruma::api::OutgoingRequestExt;
     use matrix_sdk::ruma::api::auth_scheme::SendAccessToken;
-    use matrix_sdk::ruma::api::{MatrixVersion, OutgoingRequestExt};
     use serde_json::json;
 
     use super::*;
@@ -353,13 +292,6 @@ mod tests {
         }
     }
 
-    fn versions(values: &[MatrixVersion]) -> Cow<'_, SupportedVersions> {
-        Cow::Owned(SupportedVersions {
-            versions: values.iter().copied().collect(),
-            features: BTreeSet::new(),
-        })
-    }
-
     #[test]
     fn successful_write_responses_do_not_require_json() {
         for body in [b"".as_slice(), b"{}", b"not JSON"] {
@@ -373,7 +305,10 @@ mod tests {
     #[test]
     fn the_webpush_pusher_body_matches_msc4174() {
         assert_eq!(
-            pusher_body(pusher(), Some("@alice:example.org".to_owned())).unwrap(),
+            serde_json::to_value(
+                web_pusher(pusher(), Some("@alice:example.org".to_owned())).unwrap()
+            )
+            .unwrap(),
             serde_json::json!({
                 "pushkey": "B5Dw",
                 "app_id": "moe.sable.webpush",
@@ -387,7 +322,6 @@ mod tests {
                     "format": "event_id_only",
                     "default_payload": { "user_id": "@alice:example.org" },
                 },
-                "append": true,
             })
         );
     }
@@ -398,7 +332,8 @@ mod tests {
             event_id_only: false,
             ..pusher()
         };
-        let body = pusher_body(rich, Some("@alice:example.org".to_owned())).unwrap();
+        let pusher = web_pusher(rich, Some("@alice:example.org".to_owned())).unwrap();
+        let body = serde_json::to_value(pusher).unwrap();
 
         assert!(body["data"].get("format").is_none());
         assert_eq!(
@@ -440,47 +375,29 @@ mod tests {
         assert_eq!(RegisteredPusherView::from(pusher).endpoint, None);
     }
 
-    #[test]
-    fn the_pusher_is_registered_on_the_versioned_path() {
-        let http_request: http::Request<Vec<u8>> = SetWebPusher {
-            body: pusher_body(pusher(), Some("@alice:example.org".to_owned())).unwrap(),
+    #[tokio::test]
+    async fn registering_the_pusher_does_not_need_a_json_answer() {
+        use wiremock::matchers::{body_partial_json, header, method, path};
+        use wiremock::{Mock, ResponseTemplate};
+
+        for answer in ["", "{}", "not JSON"] {
+            let server = matrix_sdk::test_utils::mocks::MatrixMockServer::new().await;
+            let client = server.client_builder().build().await;
+            Mock::given(method("POST"))
+                .and(path("/_matrix/client/v3/pushers/set"))
+                .and(header("authorization", "Bearer 1234"))
+                .and(body_partial_json(json!({
+                    "pushkey": "B5Dw",
+                    "kind": "org.matrix.msc4174.webpush",
+                    "append": true,
+                })))
+                .respond_with(ResponseTemplate::new(200).set_body_string(answer))
+                .expect(1)
+                .mount(server.server())
+                .await;
+
+            set_pusher(&client, pusher()).await.unwrap();
         }
-        .try_into_http_request(
-            "https://homeserver.example",
-            SendAccessToken::IfRequired("token"),
-            versions(&[MatrixVersion::V1_11]),
-        )
-        .expect("the request is expressible");
-
-        assert_eq!(http_request.method(), &http::Method::POST);
-        assert_eq!(http_request.uri().path(), "/_matrix/client/v3/pushers/set");
-        assert_eq!(
-            http_request.headers().get("Authorization").unwrap(),
-            "Bearer token"
-        );
-        assert_eq!(
-            http_request.headers().get(CONTENT_TYPE).unwrap(),
-            "application/json"
-        );
-        assert_eq!(
-            serde_json::from_slice::<JsonValue>(http_request.body().as_slice()).unwrap(),
-            pusher_body(pusher(), Some("@alice:example.org".to_owned())).unwrap()
-        );
-    }
-
-    #[test]
-    fn old_homeservers_still_get_the_r0_path() {
-        let http_request: http::Request<Vec<u8>> = SetWebPusher {
-            body: pusher_body(pusher(), Some("@alice:example.org".to_owned())).unwrap(),
-        }
-        .try_into_http_request(
-            "https://homeserver.example",
-            SendAccessToken::IfRequired("token"),
-            versions(&[MatrixVersion::V1_0]),
-        )
-        .expect("the request is expressible");
-
-        assert_eq!(http_request.uri().path(), "/_matrix/client/r0/pushers/set");
     }
 
     #[test]

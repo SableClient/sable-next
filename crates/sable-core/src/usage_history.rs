@@ -621,7 +621,6 @@ pub(crate) mod testing {
                 client: client.clone(),
                 sync_service: Arc::new(SyncService::builder(client).build().await.unwrap()),
                 homeserver: server.server().uri(),
-                oauth: false,
                 state: Arc::default(),
             }),
         );

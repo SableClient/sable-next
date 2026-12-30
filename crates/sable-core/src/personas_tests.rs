@@ -452,7 +452,6 @@ async fn an_unreachable_server_serves_the_stored_catalog() {
             client: client.clone(),
             sync_service: Arc::new(SyncService::builder(client.clone()).build().await.unwrap()),
             homeserver: server.server().uri(),
-            oauth: false,
             state: Arc::default(),
         }),
     );

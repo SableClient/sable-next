@@ -11,7 +11,6 @@ use futures_util::StreamExt;
 use futures_util::pin_mut;
 use matrix_sdk::RoomState;
 use matrix_sdk::executor::spawn;
-use matrix_sdk::ruma::api::client::account::request_openid_token;
 use matrix_sdk::ruma::api::client::delayed_events::update_delayed_event::UpdateAction;
 use matrix_sdk::ruma::api::client::relations::{
     get_relating_events, get_relating_events_with_rel_type,
@@ -446,8 +445,7 @@ impl SignedIn {
         sticky_duration_ms: Option<u32>,
     ) -> Result<String, RpcError> {
         const LABEL: &str = "widget_send_delayed_event";
-        let support = self.delayed_events_support().await?;
-        if !support.any() {
+        if !self.delayed_events_support().await?.any() {
             return Err(RpcCode::DelayedEventsUnsupported.into());
         }
         let room = self.room(room_id)?;
@@ -460,7 +458,7 @@ impl SignedIn {
             }
             if let Some(duration) = sticky_duration_ms {
                 return sticky::send_delayed_event(
-                    client, support, &room, event_type, content, delay, duration,
+                    client, &room, event_type, content, delay, duration,
                 )
                 .await
                 .or_failed(self.core(), LABEL);
@@ -474,7 +472,7 @@ impl SignedIn {
             delay,
             sticky_duration_ms: None,
         };
-        delayed_events::send(client, support, event)
+        delayed_events::send(client, event)
             .await
             .or_failed(self.core(), LABEL)
     }
@@ -1022,11 +1020,10 @@ impl SignedIn {
     }
 
     pub(crate) async fn openid_token(&self) -> Result<OpenIdTokenView, RpcError> {
-        let client = self.client();
-        let user_id = client.user_id().ok_or(RpcCode::NotLoggedIn)?.to_owned();
-
-        let response = client
-            .send(request_openid_token::v3::Request::new(user_id))
+        let response = self
+            .client()
+            .account()
+            .request_openid_token()
             .await
             .or_failed(self.core(), "openid_token")?;
 

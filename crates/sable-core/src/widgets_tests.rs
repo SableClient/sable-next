@@ -123,9 +123,11 @@ async fn a_delayed_state_event_carries_the_delay() {
     server.sync_joined_room(&client, room_id).await;
     Mock::given(method("PUT"))
         .and(path_regex(
-            "/_matrix/client/v3/rooms/.*/state/com.example.state/key",
+            "/_matrix/client/unstable/org.matrix.msc4140/rooms/.*/delayed_event/com.example.state/.*",
         ))
-        .and(query_param("org.matrix.msc4140.delay", "5000"))
+        .and(body_json(
+            json!({"delay_ms": 5000, "state_key": "key", "content": {"a": 1}}),
+        ))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"delay_id": "d1"})))
         .expect(1)
         .mount(server.server())
@@ -251,9 +253,8 @@ async fn restarting_a_delayed_event_posts_the_restart_action() {
     let client = server.client_builder().build().await;
     Mock::given(method("POST"))
         .and(path_regex(
-            "/_matrix/client/unstable/org.matrix.msc4140/delayed_events/d3",
+            "/_matrix/client/unstable/org.matrix.msc4140/delayed_events/d3/restart",
         ))
-        .and(body_json(json!({"action": "restart"})))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
         .expect(1)
         .mount(server.server())

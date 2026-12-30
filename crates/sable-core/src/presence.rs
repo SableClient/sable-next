@@ -269,11 +269,7 @@ impl SignedIn {
             .ok_or(matrix_sdk::Error::AuthenticationRequired)?
             .to_owned();
         let status_message = if keep_status_message {
-            client
-                .send(get_presence::v3::Request::new(user_id.clone()))
-                .await?
-                .status
-                .msg
+            client.fetch_presence(&user_id).await?.status.msg
         } else {
             status_message
         };
@@ -402,10 +398,7 @@ impl SignedIn {
                 let core = self.clone();
 
                 async move {
-                    let Ok(response) = client
-                        .send(get_presence::v3::Request::new(user_id.clone()))
-                        .await
-                    else {
+                    let Ok(response) = client.fetch_presence(&user_id).await else {
                         return;
                     };
 

@@ -105,7 +105,6 @@ async fn core_with_room() -> (tempfile::TempDir, MatrixMockServer, Arc<Core>, Ro
             client,
             sync_service,
             homeserver: server.server().uri(),
-            oauth: false,
             state: Arc::default(),
         }),
     );
@@ -608,7 +607,6 @@ async fn refreshed_tokens_that_failed_to_save_are_saved_again() {
             client: client.clone(),
             sync_service: Arc::new(SyncService::builder(client.clone()).build().await.unwrap()),
             homeserver: server.server().uri(),
-            oauth: false,
             state: Arc::default(),
         }),
     );
@@ -1177,7 +1175,6 @@ async fn late_refresh_persists_after_teardown_and_reuses_live_client() {
             client: client.clone(),
             sync_service,
             homeserver: server.server().uri(),
-            oauth: false,
             state: Arc::default(),
         }),
     );

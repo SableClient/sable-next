@@ -16,7 +16,7 @@ use matrix_sdk::encryption::verification::{
 };
 use matrix_sdk::encryption::{CrossSigningResetAuthType, recovery::RecoveryState};
 use matrix_sdk::executor::spawn;
-use matrix_sdk::ruma::api::client::uiaa::{AuthData, AuthType, Password, UserIdentifier};
+use matrix_sdk::ruma::api::client::uiaa::{AuthType, UserIdentifier};
 use matrix_sdk::ruma::events::GlobalAccountDataEventType;
 use matrix_sdk::ruma::events::key::verification::VerificationMethod;
 use matrix_sdk::ruma::events::key::verification::cancel::CancelCode;
@@ -105,9 +105,7 @@ impl SignedIn {
             (CrossSigningResetAuthType::OAuth(info), _) => info.as_auth_data(),
             (CrossSigningResetAuthType::Uiaa(uiaa), Some(password)) => {
                 let user_id = client.user_id().ok_or(RpcCode::NotLoggedIn)?.to_owned();
-                let mut auth = Password::new(UserIdentifier::Matrix(user_id.into()), password);
-                auth.session = Some(uiaa.session().to_owned());
-                AuthData::Password(auth)
+                uiaa.as_password_auth_data(UserIdentifier::Matrix(user_id.into()), password)
             }
             (CrossSigningResetAuthType::Uiaa(_), None) => {
                 return Err(RpcCode::InteractiveAuthRequired {

@@ -1538,7 +1538,6 @@ async fn live_timeline_reports_its_back_pagination_status() {
             client,
             sync_service,
             homeserver: server.server().uri(),
-            oauth: false,
             state: Arc::default(),
         }),
     );
@@ -1945,7 +1944,6 @@ async fn media_config_is_cached_per_account_and_supports_legacy_servers() {
                 client,
                 sync_service,
                 homeserver: server.server().uri(),
-                oauth: false,
                 state: Arc::default(),
             }),
         );
@@ -4667,7 +4665,6 @@ async fn an_ignore_change_resyncs_rooms_with_their_history_gap() {
             client: client.clone(),
             sync_service: sync_service.clone(),
             homeserver: server.server().uri(),
-            oauth: false,
             state: Arc::default(),
         }),
     );

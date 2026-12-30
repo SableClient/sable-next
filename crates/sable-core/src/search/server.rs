@@ -573,7 +573,6 @@ mod tests {
             Some(Session {
                 account_id: "search".to_owned(),
                 homeserver: server.server().uri(),
-                oauth: false,
                 state: Arc::default(),
                 sync_service: Arc::new(SyncService::builder(client.clone()).build().await.unwrap()),
                 client: client.clone(),

@@ -1,7 +1,6 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use matrix_sdk::ruma::api::client::membership::get_mutual_rooms;
 use matrix_sdk::ruma::api::client::profile::{PropagateTo, set_profile_field};
 use matrix_sdk::ruma::profile::{ProfileFieldName, ProfileFieldValue};
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, OwnedUserId, UserId};
@@ -222,17 +221,22 @@ impl SessionHandler for UserRelationsParams {
 async fn fetch_mutual_rooms(
     client: &matrix_sdk::Client,
     user_id: &UserId,
-) -> Result<Vec<MutualRoomView>, matrix_sdk::HttpError> {
+) -> matrix_sdk::Result<Vec<MutualRoomView>> {
     let mut rooms = Vec::new();
-    let mut from = None;
+    let mut from: Option<String> = None;
     loop {
-        let mut request = get_mutual_rooms::v1::Request::new(user_id.to_owned());
-        request.from = from;
-        let response = match client.send(request).await {
+        let response = match client.get_mutual_rooms(user_id, from.as_deref()).await {
             Ok(response) => response,
-            Err(matrix_sdk::HttpError::IntoHttp(
-                ruma::api::error::IntoHttpError::NoUnstablePath,
-            )) => return Ok(Vec::new()),
+            Err(matrix_sdk::Error::Http(error))
+                if matches!(
+                    *error,
+                    matrix_sdk::HttpError::IntoHttp(
+                        ruma::api::error::IntoHttpError::NoUnstablePath
+                    )
+                ) =>
+            {
+                return Ok(Vec::new());
+            }
             Err(error) => return Err(error),
         };
         rooms.extend(response.joined.into_iter().map(|room_id| {

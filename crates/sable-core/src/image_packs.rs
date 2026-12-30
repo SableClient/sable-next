@@ -1119,7 +1119,6 @@ mod server_tests {
                 client,
                 sync_service: service,
                 homeserver: server.server().uri(),
-                oauth: false,
                 state: Arc::default(),
             }),
         );
@@ -1200,7 +1199,6 @@ mod server_tests {
                 client,
                 sync_service: service,
                 homeserver: server.server().uri(),
-                oauth: false,
                 state: Arc::default(),
             }),
         );
@@ -1265,7 +1263,6 @@ mod server_tests {
                 client,
                 sync_service: service,
                 homeserver: server.server().uri(),
-                oauth: false,
                 state: Arc::default(),
             }),
         );

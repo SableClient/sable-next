@@ -120,7 +120,6 @@ async fn setup_room(
             client,
             sync_service,
             homeserver: server.server().uri(),
-            oauth: false,
             state: Arc::default(),
         }),
     );

@@ -69,21 +69,23 @@ fn focus_unreachable(error: impl std::fmt::Display) -> ProvisionError {
     ProvisionError::Unreachable
 }
 
+async fn openid_token(room: &Room) -> Result<request_openid_token::v3::Response, ProvisionError> {
+    room.client()
+        .account()
+        .request_openid_token()
+        .await
+        .map_err(|error| match error {
+            matrix_sdk::Error::AuthenticationRequired => ProvisionError::NotLoggedIn,
+            _ => ProvisionError::OpenIdUnavailable,
+        })
+}
+
 pub(crate) async fn provision(
     room: &Room,
     service_url: &str,
     device_id: &DeviceId,
 ) -> Result<Provisioned, ProvisionError> {
-    let client = room.client();
-    let user_id = client
-        .user_id()
-        .ok_or(ProvisionError::NotLoggedIn)?
-        .to_owned();
-
-    let token = client
-        .send(request_openid_token::v3::Request::new(user_id))
-        .await
-        .map_err(|_| ProvisionError::OpenIdUnavailable)?;
+    let token = openid_token(room).await?;
 
     let body = SfuGetRequest {
         room: room.room_id().as_str(),
@@ -142,10 +144,7 @@ pub(crate) async fn provision_matrix2(
         .user_id()
         .ok_or(ProvisionError::NotLoggedIn)?
         .to_owned();
-    let token = client
-        .send(request_openid_token::v3::Request::new(user_id.clone()))
-        .await
-        .map_err(|_| ProvisionError::OpenIdUnavailable)?;
+    let token = openid_token(room).await?;
     let body = SfuGetTokenRequest {
         room_id: room.room_id().as_str(),
         slot_id: "m.call#ROOM",
@@ -171,17 +170,15 @@ pub(crate) async fn provision_stable(
     slot_id: &str,
     member_id: &str,
 ) -> Result<Provisioned, ProvisionError> {
-    use matrix_sdk::ruma::api::client::rtc::livekit::get_token;
-    let mut request = get_token::v1::Request::new(
-        url.to_owned(),
-        room.room_id().to_owned(),
-        slot_id.to_owned(),
-        member_id.to_owned(),
-    );
-    request.server_name = server_name.map(ToOwned::to_owned);
     let response = room
         .client()
-        .send(request)
+        .rtc_livekit_get_token(
+            url.to_owned(),
+            room.room_id().to_owned(),
+            slot_id.to_owned(),
+            member_id.to_owned(),
+            server_name.map(ToOwned::to_owned),
+        )
         .await
         .map_err(focus_unreachable)?;
     let (identity, can_publish) = jwt_claims(&response.jwt)?;

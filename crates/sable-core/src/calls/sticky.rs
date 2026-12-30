@@ -1,7 +1,6 @@
 use std::collections::{BTreeSet, HashSet};
 use std::time::Duration;
 
-use crate::delayed_events::DelayedEventsSupport;
 use matrix_sdk::deserialized_responses::{EncryptionInfo, VerificationLevel, VerificationState};
 use matrix_sdk::{Client, Room};
 use matrix_sdk_base::sticky::{StickyEvent, StickyEventsUpdate};
@@ -501,14 +500,12 @@ pub(super) async fn send_wire(
 #[cfg(test)]
 pub(super) async fn send_delayed(
     client: &Client,
-    support: DelayedEventsSupport,
     room: &Room,
     content: impl serde::Serialize,
     delay: Duration,
 ) -> Result<String, matrix_sdk::Error> {
     send_delayed_event(
         client,
-        support,
         room,
         super::membership::RTC_MEMBER_EVENT_TYPE,
         content,
@@ -520,7 +517,6 @@ pub(super) async fn send_delayed(
 
 pub(crate) async fn send_delayed_event(
     client: &Client,
-    support: DelayedEventsSupport,
     room: &Room,
     event_type: &str,
     content: impl serde::Serialize,
@@ -545,7 +541,7 @@ pub(crate) async fn send_delayed_event(
         delay,
         sticky_duration_ms: Some(duration_ms),
     };
-    Ok(crate::delayed_events::send(client, support, event).await?)
+    Ok(crate::delayed_events::send(client, event).await?)
 }
 
 #[cfg(test)]

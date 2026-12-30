@@ -773,7 +773,6 @@ async fn schedule_hangup_does_not_write_when_delayed_events_are_unsupported() {
             client: client.clone(),
             sync_service,
             homeserver: server.server().uri(),
-            oauth: false,
             state: Arc::default(),
         }),
     );
@@ -792,12 +791,11 @@ async fn schedule_hangup_does_not_write_when_delayed_events_are_unsupported() {
     );
 
     let requests = server.server().received_requests().await.unwrap();
-    assert!(!requests.iter().any(|request| {
-        request
-            .url
-            .query_pairs()
-            .any(|(key, _)| key == "org.matrix.msc4140.delay")
-    }));
+    assert!(
+        !requests
+            .iter()
+            .any(|request| { request.url.path().contains("/delayed_event/") })
+    );
 }
 
 async fn delayed_leave_fixture() -> (MatrixMockServer, SignedIn, matrix_sdk::Room) {
@@ -825,7 +823,7 @@ async fn a_delayed_leave_the_server_already_sent_is_reported_gone() {
     let (server, session, _room) = delayed_leave_fixture().await;
     Mock::given(method("POST"))
         .and(path(
-            "/_matrix/client/unstable/org.matrix.msc4140/delayed_events/fired",
+            "/_matrix/client/unstable/org.matrix.msc4140/delayed_events/fired/restart",
         ))
         .respond_with(ResponseTemplate::new(404).set_body_json(
             serde_json::json!({"errcode": "M_NOT_FOUND", "error": "Delayed event not found"}),
@@ -847,7 +845,7 @@ async fn renewal_checks_that_the_delayed_leave_is_still_pending() {
     let (server, session, _room) = delayed_leave_fixture().await;
     Mock::given(method("POST"))
         .and(path(
-            "/_matrix/client/unstable/org.matrix.msc4140/delayed_events/fired",
+            "/_matrix/client/unstable/org.matrix.msc4140/delayed_events/fired/restart",
         ))
         .respond_with(ResponseTemplate::new(404).set_body_json(
             serde_json::json!({"errcode": "M_NOT_FOUND", "error": "Delayed event not found"}),
@@ -874,7 +872,7 @@ async fn a_lost_delayed_leave_is_scheduled_again_once() {
     let (server, session, room) = delayed_leave_fixture().await;
     Mock::given(method("PUT"))
         .and(path_regex(
-            r"/rooms/.*/send/org\.matrix\.msc4143\.rtc\.member/.*",
+            r"/rooms/.*/delayed_event/org\.matrix\.msc4143\.rtc\.member/.*",
         ))
         .respond_with(
             ResponseTemplate::new(200).set_body_json(serde_json::json!({"delay_id":"new"})),
@@ -900,7 +898,7 @@ async fn refreshing_a_delayed_leave_cancels_the_old_event_and_respects_hangup() 
     let (server, session, room) = delayed_leave_fixture().await;
     Mock::given(method("POST"))
         .and(path(
-            "/_matrix/client/unstable/org.matrix.msc4140/delayed_events/old",
+            "/_matrix/client/unstable/org.matrix.msc4140/delayed_events/old/cancel",
         ))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
         .expect(1)
@@ -908,7 +906,7 @@ async fn refreshing_a_delayed_leave_cancels_the_old_event_and_respects_hangup() 
         .await;
     Mock::given(method("PUT"))
         .and(path_regex(
-            r"/rooms/.*/send/org\.matrix\.msc4143\.rtc\.member/.*",
+            r"/rooms/.*/delayed_event/org\.matrix\.msc4143\.rtc\.member/.*",
         ))
         .respond_with(
             ResponseTemplate::new(200).set_body_json(serde_json::json!({"delay_id":"new"})),
@@ -1067,7 +1065,6 @@ async fn rejoining_a_call_resumes_sync_after_a_background_leave() {
             client,
             sync_service: sync_service.clone(),
             homeserver: server.server().uri(),
-            oauth: false,
             state: Arc::default(),
         }),
     );

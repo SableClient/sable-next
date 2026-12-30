@@ -13,7 +13,6 @@ use super::{
     Event, LeaveCode, LeaveOut, StickySync, cross_signed_sender_device, live_events, send,
     send_delayed,
 };
-use crate::delayed_events::DelayedEventsSupport;
 
 async fn room() -> (MatrixMockServer, matrix_sdk::Room) {
     let server = MatrixMockServer::new().await;
@@ -120,7 +119,7 @@ async fn test_delayed_send_includes_delay_and_sticky_duration() {
     let (server, room) = room().await;
     Mock::given(method("PUT"))
         .and(path_regex(
-            r"/rooms/.*/send/org\.matrix\.msc4143\.rtc\.member/.*",
+            r"/rooms/.*/delayed_event/org\.matrix\.msc4143\.rtc\.member/.*",
         ))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"delay_id": "$delay"})))
         .mount(server.server())
@@ -128,7 +127,6 @@ async fn test_delayed_send_includes_delay_and_sticky_duration() {
 
     send_delayed(
         &room.client(),
-        DelayedEventsSupport::default(),
         &room,
         json!({"msc4354_sticky_key": "call"}),
         Duration::from_secs(20),
@@ -145,15 +143,12 @@ async fn test_delayed_send_includes_delay_and_sticky_duration() {
             request
                 .url
                 .path()
-                .contains("/send/org.matrix.msc4143.rtc.member/")
+                .contains("/delayed_event/org.matrix.msc4143.rtc.member/")
         })
         .expect("delayed send request");
-    let query = request.url.query_pairs().collect::<Vec<_>>();
-    assert!(query.contains(&("org.matrix.msc4140.delay".into(), "20000".into())));
-    assert!(query.contains(&(
-        "org.matrix.msc4354.sticky_duration_ms".into(),
-        "3600000".into()
-    )));
+    let body: serde_json::Value = serde_json::from_slice(&request.body).unwrap();
+    assert_eq!(body["delay_ms"], 20_000);
+    assert_eq!(body["org.matrix.msc4354.sticky_duration_ms"], 3_600_000);
     assert_eq!(request.headers.get("authorization").unwrap(), "Bearer 1234");
 }
 
@@ -183,7 +178,9 @@ async fn test_encrypted_delayed_leave_is_not_sent_as_plaintext() {
         .sync_joined_room(&alice, room_id!("!sticky:example.org"))
         .await;
     Mock::given(method("PUT"))
-        .and(path_regex(r"/rooms/.*/send/m\.room\.encrypted/.*"))
+        .and(path_regex(
+            r"/rooms/.*/(send|delayed_event)/m\.room\.encrypted/.*",
+        ))
         .respond_with(
             ResponseTemplate::new(200)
                 .set_body_json(json!({"delay_id": "$delay", "event_id": "$sent:example.org"})),
@@ -197,7 +194,6 @@ async fn test_encrypted_delayed_leave_is_not_sent_as_plaintext() {
 
     send_delayed(
         &alice,
-        DelayedEventsSupport::default(),
         &room,
         LeaveOut::new(Some("secret-member".to_owned()), LeaveCode::DelayedLeave),
         Duration::from_secs(20),
@@ -208,13 +204,7 @@ async fn test_encrypted_delayed_leave_is_not_sent_as_plaintext() {
     let requests = server.received_requests().await.unwrap();
     let membership = requests
         .iter()
-        .find(|request| {
-            request.url.path().contains("/send/m.room.encrypted/")
-                && !request
-                    .url
-                    .query_pairs()
-                    .any(|(key, _)| key == "org.matrix.msc4140.delay")
-        })
+        .find(|request| request.url.path().contains("/send/m.room.encrypted/"))
         .expect("encrypted membership request");
     assert!(
         membership.url.query_pairs().any(|(key, value)| key
@@ -224,14 +214,14 @@ async fn test_encrypted_delayed_leave_is_not_sent_as_plaintext() {
     let request = requests
         .iter()
         .find(|request| {
-            request.url.path().contains("/send/m.room.encrypted/")
-                && request
-                    .url
-                    .query_pairs()
-                    .any(|(key, _)| key == "org.matrix.msc4140.delay")
+            request
+                .url
+                .path()
+                .contains("/delayed_event/m.room.encrypted/")
         })
         .expect("encrypted delayed request");
-    let body: serde_json::Value = serde_json::from_slice(&request.body).unwrap();
+    let request_body: serde_json::Value = serde_json::from_slice(&request.body).unwrap();
+    let body = &request_body["content"];
     assert_eq!(body["algorithm"], "m.megolm.v1.aes-sha2");
     assert!(body.get("ciphertext").is_some());
     assert!(!String::from_utf8_lossy(&request.body).contains("secret-member"));
@@ -475,7 +465,7 @@ async fn test_delayed_send_refreshes_expired_credentials_and_preserves_sticky_qu
         .await;
     Mock::given(method("PUT"))
         .and(path_regex(
-            r"/rooms/.*/send/org\.matrix\.msc4143\.rtc\.member/.*",
+            r"/rooms/.*/delayed_event/org\.matrix\.msc4143\.rtc\.member/.*",
         ))
         .and(header("authorization", "Bearer expired"))
         .respond_with(ResponseTemplate::new(401).set_body_json(
@@ -495,7 +485,7 @@ async fn test_delayed_send_refreshes_expired_credentials_and_preserves_sticky_qu
         .await;
     Mock::given(method("PUT"))
         .and(path_regex(
-            r"/rooms/.*/send/org\.matrix\.msc4143\.rtc\.member/.*",
+            r"/rooms/.*/delayed_event/org\.matrix\.msc4143\.rtc\.member/.*",
         ))
         .and(header("authorization", "Bearer fresh"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"delay_id":"cleanup"})))
@@ -505,7 +495,6 @@ async fn test_delayed_send_refreshes_expired_credentials_and_preserves_sticky_qu
     assert_eq!(
         send_delayed(
             &client,
-            DelayedEventsSupport::default(),
             &room,
             json!({"msc4354_sticky_key":"call"}),
             Duration::from_secs(20)
@@ -521,17 +510,14 @@ async fn test_delayed_send_refreshes_expired_credentials_and_preserves_sticky_qu
             request
                 .url
                 .path()
-                .contains("/send/org.matrix.msc4143.rtc.member/")
+                .contains("/delayed_event/org.matrix.msc4143.rtc.member/")
         })
         .collect();
     assert_eq!(sends.len(), 2);
     assert_eq!(sends[0].url, sends[1].url);
     assert_eq!(sends[0].body, sends[1].body);
-    assert!(
-        sends[1].url.query_pairs().any(|(key, value)| key
-            == "org.matrix.msc4354.sticky_duration_ms"
-            && value == "3600000")
-    );
+    let body: serde_json::Value = serde_json::from_slice(&sends[1].body).unwrap();
+    assert_eq!(body["org.matrix.msc4354.sticky_duration_ms"], 3_600_000);
 }
 
 #[async_test]

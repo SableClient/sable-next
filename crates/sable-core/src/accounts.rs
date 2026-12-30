@@ -215,26 +215,10 @@ impl Core {
                 })
                 .await?;
         };
-        let request = async {
-            if session.oauth {
-                session
-                    .client
-                    .oauth()
-                    .logout()
-                    .await
-                    .map_err(|e| e.to_string())
-            } else {
-                session
-                    .client
-                    .matrix_auth()
-                    .logout()
-                    .await
-                    .map(|_| ())
-                    .map_err(|e| e.to_string())
-            }
-        };
         let signed_out =
-            match matrix_sdk::timeout::timeout(Box::pin(request), LOG_OUT_TIMEOUT).await {
+            match matrix_sdk::timeout::timeout(Box::pin(session.client.logout()), LOG_OUT_TIMEOUT)
+                .await
+            {
                 Ok(Ok(())) => true,
                 Ok(Err(error)) => {
                     tracing::warn!("server-side logout failed, clearing locally anyway: {error}");
@@ -1431,7 +1415,6 @@ impl Core {
         supervised: &Supervised<'_>,
     ) -> Result<SignedIn, RpcError> {
         let generation = claimed.value();
-        let oauth = client.oauth().full_session().is_some();
         self.session_step("preparing sync");
         if let Err(error) = session::repair_room_key_sharing(&client).await {
             tracing::warn!(%error, "repairing room key sharing failed");
@@ -1471,7 +1454,6 @@ impl Core {
             client: client.clone(),
             sync_service: sync_service.clone(),
             homeserver: homeserver.clone(),
-            oauth,
             state,
         };
         *self.session.write() = Some(session.clone());

@@ -1036,7 +1036,6 @@ async fn device_rename_updates_pusher_state() {
             client,
             sync_service,
             homeserver: server.uri(),
-            oauth: false,
             state: Arc::default(),
         }),
     );
@@ -2050,9 +2049,9 @@ async fn scheduled_attachments_keep_the_spoiler_on_the_wire() {
     server.sync_joined_room(&client, room_id).await;
     server.mock_room_state_encryption().plain().mount().await;
     Mock::given(method("PUT"))
-        .and(path_regex(r"/rooms/.*/send/m\.room\.message/"))
+        .and(path_regex(r"/rooms/.*/delayed_event/m\.room\.message/"))
         .and(wiremock::matchers::body_partial_json(
-            json!({"msgtype": "m.image", "page.codeberg.everypizza.msc4193.spoiler": true}),
+            json!({"content": {"msgtype": "m.image", "page.codeberg.everypizza.msc4193.spoiler": true}}),
         ))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"delay_id": "spoiled"})))
         .expect(1)
@@ -2451,7 +2450,6 @@ async fn an_original_streams_with_progress_and_is_cached() {
             client,
             sync_service,
             homeserver: server.server().uri(),
-            oauth: false,
             state: Arc::default(),
         }),
     );

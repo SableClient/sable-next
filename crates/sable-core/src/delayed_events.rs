@@ -4,13 +4,9 @@ use std::time::Duration;
 use matrix_sdk::{Client, HttpResult};
 use ruma::api::FeatureFlag;
 use ruma::api::client::delayed_events::update_delayed_event::UpdateAction;
-use ruma::api::client::delayed_events::{
-    DelayParameters, delayed_message_event, delayed_state_event, schedule_delayed_event,
-    update_delayed_event,
-};
+use ruma::api::client::delayed_events::{schedule_delayed_event, update_delayed_event};
+use ruma::events::TimelineEventType;
 use ruma::events::sticky::StickyDurationMs;
-use ruma::events::{MessageLikeEventType, StateEventType, TimelineEventType};
-use ruma::exports::http;
 use ruma::serde::Raw;
 use ruma::{OwnedRoomId, TransactionId};
 use serde_json::value::RawValue as RawJsonValue;
@@ -49,45 +45,6 @@ pub(crate) async fn support(client: &Client) -> HttpResult<DelayedEventsSupport>
     ))
 }
 
-#[derive(Clone, Debug)]
-struct DelayedStickyRequest(delayed_message_event::msc4140::Request, u32);
-
-type DelayedRequest = delayed_message_event::msc4140::Request;
-
-impl ruma::api::Metadata for DelayedStickyRequest {
-    const METHOD: http::Method = DelayedRequest::METHOD;
-    const RATE_LIMITED: bool = DelayedRequest::RATE_LIMITED;
-    type Authentication = <DelayedRequest as ruma::api::Metadata>::Authentication;
-    type PathBuilder = <DelayedRequest as ruma::api::Metadata>::PathBuilder;
-    const PATH_BUILDER: Self::PathBuilder = DelayedRequest::PATH_BUILDER;
-}
-
-impl ruma::api::OutgoingRequest for DelayedStickyRequest {
-    type Body = <DelayedRequest as ruma::api::OutgoingRequest>::Body;
-    type EndpointError = <DelayedRequest as ruma::api::OutgoingRequest>::EndpointError;
-    type IncomingResponse = <DelayedRequest as ruma::api::OutgoingRequest>::IncomingResponse;
-
-    fn try_into_http_request_inner(
-        self,
-        base_url: &str,
-        input: <Self::PathBuilder as ruma::api::path_builder::PathBuilder>::Input<'_>,
-    ) -> Result<http::Request<Self::Body>, ruma::api::error::IntoHttpError> {
-        let mut request = self.0.try_into_http_request_inner(base_url, input)?;
-        let separator = if request.uri().query().is_some() {
-            '&'
-        } else {
-            '?'
-        };
-        let uri = format!(
-            "{}{separator}org.matrix.msc4354.sticky_duration_ms={}",
-            request.uri(),
-            self.1
-        );
-        *request.uri_mut() = uri.parse().map_err(http::Error::from)?;
-        Ok(request)
-    }
-}
-
 pub(crate) struct DelayedEvent {
     pub(crate) room_id: OwnedRoomId,
     pub(crate) event_type: String,
@@ -97,60 +54,17 @@ pub(crate) struct DelayedEvent {
     pub(crate) sticky_duration_ms: Option<u32>,
 }
 
-pub(crate) async fn send(
-    client: &Client,
-    support: DelayedEventsSupport,
-    event: DelayedEvent,
-) -> HttpResult<String> {
-    let DelayedEvent {
-        room_id,
-        event_type,
-        state_key,
-        content,
-        delay,
-        sticky_duration_ms,
-    } = event;
-
-    if support.stable {
-        let mut request = schedule_delayed_event::v3::Request::new_raw(
-            TimelineEventType::from(event_type),
-            room_id,
-            TransactionId::new(),
-            delay,
-            state_key,
-            Raw::from_json(content),
-        );
-        request.sticky_duration_ms = sticky_duration_ms.map(StickyDurationMs::new_clamped);
-        return Ok(client.send(request).await?.delay_id);
-    }
-
-    let parameters = DelayParameters::Timeout { timeout: delay };
-    if let Some(state_key) = state_key {
-        let request = delayed_state_event::msc4140::Request::new_raw(
-            room_id,
-            state_key,
-            StateEventType::from(event_type),
-            parameters,
-            Raw::from_json(content),
-        );
-        return Ok(client.send(request).await?.delay_id);
-    }
-    let request = DelayedRequest::new_raw(
-        room_id,
+pub(crate) async fn send(client: &Client, event: DelayedEvent) -> HttpResult<String> {
+    let mut request = schedule_delayed_event::v3::Request::new_raw(
+        TimelineEventType::from(event.event_type),
+        event.room_id,
         TransactionId::new(),
-        MessageLikeEventType::from(event_type),
-        parameters,
-        Raw::from_json(content),
+        event.delay,
+        event.state_key,
+        Raw::from_json(event.content),
     );
-    Ok(match sticky_duration_ms {
-        Some(duration) => {
-            client
-                .send(DelayedStickyRequest(request, duration))
-                .await?
-                .delay_id
-        }
-        None => client.send(request).await?.delay_id,
-    })
+    request.sticky_duration_ms = event.sticky_duration_ms.map(StickyDurationMs::new_clamped);
+    Ok(client.send(request).await?.delay_id)
 }
 
 pub(crate) async fn update(
@@ -158,17 +72,9 @@ pub(crate) async fn update(
     delay_id: String,
     action: UpdateAction,
 ) -> HttpResult<()> {
-    if support(client).await?.stable {
-        client
-            .send(update_delayed_event::v1::Request::new(delay_id, action))
-            .await?;
-    } else {
-        client
-            .send(update_delayed_event::msc4140_v1::Request::new(
-                delay_id, action,
-            ))
-            .await?;
-    }
+    client
+        .send(update_delayed_event::v1::Request::new(delay_id, action))
+        .await?;
     Ok(())
 }
 
@@ -181,10 +87,10 @@ mod tests {
     use ruma::api::client::delayed_events::update_delayed_event::UpdateAction;
     use ruma::owned_room_id;
     use serde_json::json;
-    use wiremock::matchers::{body_json, method, path, query_param};
+    use wiremock::matchers::{body_json, method, path};
     use wiremock::{Mock, ResponseTemplate};
 
-    use super::{DelayedEvent, send, support, update};
+    use super::{DelayedEvent, send, update};
 
     async fn client_with(features: serde_json::Value) -> (MatrixMockServer, matrix_sdk::Client) {
         let server = MatrixMockServer::new().await;
@@ -236,9 +142,7 @@ mod tests {
             .mount(server.server())
             .await;
 
-        let delay_id = send(&client, support(&client).await.unwrap(), event(None))
-            .await
-            .unwrap();
+        let delay_id = send(&client, event(None)).await.unwrap();
         assert_eq!(delay_id, "d1");
         update(&client, delay_id, UpdateAction::Cancel)
             .await
@@ -266,37 +170,36 @@ mod tests {
             sticky_duration_ms: Some(3_600_000),
             ..event(None)
         };
-        let delay_id = send(&client, support(&client).await.unwrap(), sticky)
-            .await
-            .unwrap();
+        let delay_id = send(&client, sticky).await.unwrap();
         assert_eq!(delay_id, "d3");
     }
 
     #[tokio::test]
-    async fn an_unstable_server_keeps_the_msc4140_endpoints() {
+    async fn an_unstable_server_gets_the_same_requests_on_its_unstable_paths() {
         let (server, client) = client_with(json!({"org.matrix.msc4140": true})).await;
         Mock::given(method("PUT"))
-            .and(path(
-                "/_matrix/client/v3/rooms/!room:example.org/state/m.room.message/key",
+            .and(wiremock::matchers::path_regex(
+                r"^/_matrix/client/unstable/org.matrix.msc4140/rooms/!room:example.org/delayed_event/m.room.message/[^/]+$",
             ))
-            .and(query_param("org.matrix.msc4140.delay", "5000"))
+            .and(body_json(json!({
+                "delay_ms": 5000,
+                "state_key": "key",
+                "content": {"msgtype": "m.text", "body": "later"}
+            })))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({"delay_id": "d2"})))
             .expect(1)
             .mount(server.server())
             .await;
         Mock::given(method("POST"))
             .and(path(
-                "/_matrix/client/unstable/org.matrix.msc4140/delayed_events/d2",
+                "/_matrix/client/unstable/org.matrix.msc4140/delayed_events/d2/restart",
             ))
-            .and(body_json(json!({"action": "restart"})))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
             .expect(1)
             .mount(server.server())
             .await;
 
-        let delay_id = send(&client, support(&client).await.unwrap(), event(Some("key")))
-            .await
-            .unwrap();
+        let delay_id = send(&client, event(Some("key"))).await.unwrap();
         assert_eq!(delay_id, "d2");
         update(&client, delay_id, UpdateAction::Restart)
             .await

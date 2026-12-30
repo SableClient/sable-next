@@ -305,14 +305,9 @@ struct Published {
     postpone: Option<crate::Task>,
 }
 
-async fn send_delayed_leave(
-    room: &Room,
-    support: crate::delayed_events::DelayedEventsSupport,
-    own: &CallMember,
-) -> Result<String, matrix_sdk::Error> {
+async fn send_delayed_leave(room: &Room, own: &CallMember) -> Result<String, matrix_sdk::Error> {
     sticky::send_delayed_event(
         &room.client(),
-        support,
         room,
         own.wire.member_event_type(),
         sticky::LeaveOut::for_wire(
@@ -365,9 +360,9 @@ async fn publish(
         if let Err(blocked) = super::ensure_open_slot(room, encrypted, own.wire).await {
             return Err(slot_error(core, blocked));
         }
-        let support = signed_in.delayed_events_support().await.unwrap_or_default();
-        if support.any() {
-            match send_delayed_leave(room, support, own).await {
+        let support = signed_in.delayed_events_support().await;
+        if support.is_ok_and(crate::delayed_events::DelayedEventsSupport::any) {
+            match send_delayed_leave(room, own).await {
                 Ok(id) => Some(id),
                 Err(error) => {
                     tracing::warn!(?error, "could not schedule a delayed call leave");
@@ -1624,10 +1619,8 @@ async fn refresh_encrypted_hangup(
     own: CallMember,
     delay: Arc<Mutex<super::DelayState>>,
 ) {
-    let Ok(support) = core.delayed_events_support().await else {
-        return;
-    };
-    if !support.any() {
+    let support = core.delayed_events_support().await;
+    if !support.is_ok_and(crate::delayed_events::DelayedEventsSupport::any) {
         return;
     }
     let mut delay = delay.lock().await;
@@ -1644,7 +1637,7 @@ async fn refresh_encrypted_hangup(
         super::DelayState::Unscheduled | super::DelayState::Lost => {}
     }
     *delay = super::DelayState::Lost;
-    match send_delayed_leave(&room, support, &own).await {
+    match send_delayed_leave(&room, &own).await {
         Ok(id) => *delay = super::DelayState::Armed(id),
         Err(error) => tracing::warn!(?error, "could not refresh the delayed call leave"),
     }
@@ -1661,10 +1654,7 @@ async fn restore_hangup(
         return;
     }
     let id = if own.mode == CallMode::Matrix2 {
-        let Ok(support) = core.delayed_events_support().await else {
-            return;
-        };
-        send_delayed_leave(room, support, own)
+        send_delayed_leave(room, own)
             .await
             .inspect_err(|error| tracing::warn!(?error, "could not restore the delayed call leave"))
             .ok()

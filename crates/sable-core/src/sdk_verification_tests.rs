@@ -97,7 +97,6 @@ async fn device(server: &MatrixMockServer, id: &str) -> Device {
             client: client.clone(),
             sync_service,
             homeserver: server.server().uri(),
-            oauth: false,
             state: Arc::default(),
         }),
     );

@@ -229,7 +229,6 @@ pub(super) async fn logged_in(
             client: client.clone(),
             sync_service,
             homeserver: server.server().uri(),
-            oauth: false,
             state: Arc::default(),
         }),
     );

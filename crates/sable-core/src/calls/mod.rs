@@ -1178,8 +1178,7 @@ impl SignedIn {
         room_id: &OwnedRoomId,
         state_key: &CallMemberStateKey,
     ) -> Option<String> {
-        let support = self.delayed_events_support().await.ok()?;
-        if !support.any() {
+        if !self.delayed_events_support().await.ok()?.any() {
             return None;
         }
         let event = DelayedEvent {
@@ -1191,7 +1190,7 @@ impl SignedIn {
             sticky_duration_ms: None,
         };
 
-        match delayed_events::send(self.client(), support, event).await {
+        match delayed_events::send(self.client(), event).await {
             Ok(delay_id) => Some(delay_id),
             Err(error) => {
                 tracing::warn!(

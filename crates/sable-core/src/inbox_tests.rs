@@ -67,7 +67,6 @@ async fn setup_with_events(
             client: client.clone(),
             sync_service: Arc::new(SyncService::builder(client.clone()).build().await.unwrap()),
             homeserver: server.server().uri(),
-            oauth: false,
             state: Arc::default(),
         }),
     );

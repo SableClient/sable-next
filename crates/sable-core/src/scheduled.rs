@@ -174,7 +174,6 @@ impl SignedIn {
         if !self.scheduling_supported().await? {
             return Err(RpcCode::DelayedEventsUnsupported.into());
         }
-        let support = self.delayed_events_support().await?;
         let room = self.room(room_id)?;
         if self.core().room_is_encrypted(&room).await? {
             return Err(RpcCode::EncryptedScheduleUnsupported.into());
@@ -188,7 +187,7 @@ impl SignedIn {
             delay: Duration::from_millis(delay_ms),
             sticky_duration_ms: None,
         };
-        delayed_events::send(self.client(), support, event)
+        delayed_events::send(self.client(), event)
             .await
             .or_failed(self.core(), "schedule_message")
     }

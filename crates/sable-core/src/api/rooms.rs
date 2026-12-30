@@ -1,8 +1,7 @@
 use std::sync::Arc;
 
 
-use matrix_sdk::ruma::api::client::alias::{create_alias, delete_alias};
-use matrix_sdk::ruma::api::client::directory::{get_room_visibility, set_room_visibility};
+use matrix_sdk::ruma::api::client::alias::create_alias;
 use matrix_sdk::ruma::api::client::discovery::get_capabilities;
 use matrix_sdk::ruma::api::client::discovery::get_capabilities::v3::RoomVersionStability;
 use matrix_sdk::ruma::api::client::membership::invite_user::{
@@ -818,13 +817,14 @@ impl SessionHandler for DirectoryVisibilityParams {
     type Ok = bool;
 
     async fn run(self, session: &SignedIn) -> Result<bool, RpcError> {
-        let response = session
-            .client()
-            .send(get_room_visibility::v3::Request::new(self.room_id))
+        let visibility = session
+            .room(&self.room_id)?
+            .privacy_settings()
+            .get_room_visibility()
             .await
             .or_failed(session.core(), "room_directory_visibility")?;
 
-        Ok(response.visibility == Visibility::Public)
+        Ok(visibility == Visibility::Public)
     }
 }
 
@@ -846,11 +846,7 @@ impl SessionHandler for SetDirectoryVisibilityParams {
             Visibility::Private
         };
 
-        session.client()
-            .send(set_room_visibility::v3::Request::new(
-                self.room_id,
-                visibility,
-            ))
+        session.room(&self.room_id)?.privacy_settings().update_room_visibility(visibility)
             .await
             .or_failed(session.core(), "set_room_directory_visibility")?;
 
@@ -919,7 +915,7 @@ impl SessionHandler for DeleteAliasParams {
         let alias = RoomAliasId::parse(self.alias).or_failed(session.core(), "delete_room_alias")?;
 
         session.client()
-            .send(delete_alias::v3::Request::new(alias))
+            .remove_room_alias(&alias)
             .await
             .or_failed(session.core(), "delete_room_alias")?;
 

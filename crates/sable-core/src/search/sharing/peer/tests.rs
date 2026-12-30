@@ -474,7 +474,6 @@ async fn live_core(
                     .unwrap(),
             ),
             homeserver: client.homeserver().to_string(),
-            oauth: false,
             state: Arc::default(),
         }),
     );

@@ -166,7 +166,6 @@ mod tests {
             Some(crate::session::Session {
                 account_id: "a1".to_owned(),
                 homeserver: server.server().uri(),
-                oauth: false,
                 state: std::sync::Arc::default(),
                 sync_service: std::sync::Arc::new(
                     matrix_sdk_ui::sync_service::SyncService::builder(client.clone())

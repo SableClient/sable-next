@@ -423,7 +423,6 @@ async fn nested_reactions_are_ignored() {
                 sync_service: Arc::new(SyncService::builder(client.clone()).build().await.unwrap()),
                 client,
                 homeserver: server.server().uri(),
-                oauth: false,
                 state: Arc::default(),
             }),
         );

@@ -136,7 +136,6 @@ async fn core_for(server: &MatrixMockServer) -> (Arc<Core>, Client, TempDir) {
             client: client.clone(),
             sync_service,
             homeserver: server.server().uri(),
-            oauth: false,
             state: Arc::default(),
         }),
     );
@@ -545,7 +544,6 @@ async fn switching_accounts_during_restore_keeps_keys_and_progress_with_the_owne
         Some(Session {
             account_id: "other".to_owned(),
             homeserver: server.server().uri(),
-            oauth: false,
             state: Arc::default(),
             sync_service: Arc::new(SyncService::builder(other.clone()).build().await.unwrap()),
             client: other.clone(),
@@ -870,7 +868,6 @@ async fn resuming_redecrypts_a_key_another_client_stored() {
             client: client.clone(),
             sync_service: Arc::new(SyncService::builder(client.clone()).build().await.unwrap()),
             homeserver: server.server().uri(),
-            oauth: false,
             state: Arc::default(),
         }),
     );
@@ -959,7 +956,6 @@ async fn a_key_received_after_the_machine_is_rebuilt_redecrypts() {
             client: client.clone(),
             sync_service: Arc::new(SyncService::builder(client.clone()).build().await.unwrap()),
             homeserver: server.server().uri(),
-            oauth: false,
             state: Arc::default(),
         }),
     );

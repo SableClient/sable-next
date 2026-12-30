@@ -11,7 +11,6 @@ use matrix_sdk::media::{MediaFormat, MediaRequestParameters};
 use matrix_sdk::room::edit::EditedContent;
 use matrix_sdk::room::{IncludeRelations, MessagesOptions, RelationsOptions};
 use matrix_sdk::ruma::api::Direction;
-use matrix_sdk::ruma::api::client::reporting::report_user;
 use matrix_sdk::ruma::api::client::room::get_room_event;
 use matrix_sdk::ruma::api::client::room::{report_content, report_room};
 use matrix_sdk::ruma::api::client::state::get_state_event_for_key;
@@ -793,7 +792,7 @@ impl SignedIn {
         ReportUserParams { user_id, reason }: ReportUserParams,
     ) -> Result<(), RpcError> {
         self.client()
-            .send(report_user::v3::Request::new(user_id, reason))
+            .report_user(&user_id, reason)
             .await
             .or_failed(self.core(), "report_user")?;
         Ok(())

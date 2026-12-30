@@ -29,7 +29,6 @@ async fn core_declines_legacy_notifications_but_rejects_invalid_and_own_events()
             client,
             sync_service,
             homeserver: server.server().uri(),
-            oauth: false,
             state: Arc::default(),
         }),
     );
@@ -134,7 +133,6 @@ async fn deployed_non_sticky_invites_reach_the_call_handler_and_push_validation(
             client: client.clone(),
             sync_service,
             homeserver: server.server().uri(),
-            oauth: false,
             state: Arc::default(),
         }),
     );
@@ -366,7 +364,6 @@ async fn declining_a_draft_invite_sends_a_sticky_reference_without_a_local_echo(
             client: client.clone(),
             sync_service: Arc::new(SyncService::builder(client).build().await.unwrap()),
             homeserver: server.server().uri(),
-            oauth: false,
             state: Arc::default(),
         }),
     );

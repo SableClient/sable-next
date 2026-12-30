@@ -127,13 +127,7 @@ fn redacted_event_id(
     redaction: &SyncRoomRedactionEvent,
     rules: &RedactionRules,
 ) -> Option<OwnedEventId> {
-    let original = redaction.as_original()?;
-    let (preferred, fallback) = if rules.content_field_redacts {
-        (&original.content.redacts, &original.redacts)
-    } else {
-        (&original.redacts, &original.content.redacts)
-    };
-    preferred.clone().or_else(|| fallback.clone())
+    Some(redaction.as_original()?.redacts(rules).to_owned())
 }
 
 #[cfg(test)]

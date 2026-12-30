@@ -40,8 +40,6 @@ pub struct Session {
     pub sync_service: Arc<SyncService>,
     /// So a re-persist after a refresh writes the value we established with.
     pub homeserver: String,
-    /// Logging out through the wrong auth API fails.
-    pub oauth: bool,
     pub(crate) state: Arc<crate::SessionState>,
 }
 
@@ -520,10 +518,7 @@ pub(crate) async fn log_out(persisted: &PersistedSession) -> Result<(), CoreErro
         matrix_sdk::store::RoomLoadSettings::default(),
     )
     .await?;
-    match persisted.credentials {
-        Credentials::Password(_) => client.matrix_auth().logout().await.map(|_| ()).backend(),
-        Credentials::OAuth { .. } => client.oauth().logout().await.backend(),
-    }
+    client.logout().await.backend()
 }
 
 async fn restore_credentials_with(
