@@ -595,6 +595,10 @@
       active && sidebarThreads.some((thread) => thread.id === linkedThread)
     )}
     {const revision = $derived(room?.latest_event?.event_id ?? '')}
+    {const threadRoomId = $derived(item.roomId)}
+    {const discoversThreads = $derived(
+      threadSidebar?.ready && room?.state === 'joined' && !collapsed && !closed
+    )}
     <div class={['room-row-wrap', { 'closed-row': closed }]} data-row-key={item.key}>
       <RoomThreadLines threads={item.threads} {collapsed} />
       {#snippet roomTrigger({ props }: { props: Record<string, unknown> })}
@@ -634,8 +638,8 @@
               : roomLabel
             : undefined}
           aria-current={active && !selectedThread ? 'page' : undefined}
-          {@attach threadSidebar && room?.state === 'joined' && !collapsed && !closed
-            ? threadDiscovery(item.roomId, revision, preferences.showActiveThreadsInSidebar)
+          {@attach discoversThreads
+            ? threadDiscovery(threadRoomId, revision, preferences.showActiveThreadsInSidebar)
             : undefined}
           {@attach whenVisible(
             () => {
