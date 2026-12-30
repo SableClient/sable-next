@@ -1425,6 +1425,62 @@ async fn warmed_rooms_join_the_subscription_set_up_to_a_cap() {
 }
 
 #[tokio::test]
+async fn bridge_state_synced_after_an_encrypted_room_opens_reaches_its_timeline() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room_id = room_id!("!late-bridge:example.org");
+    server
+        .mock_room_state_encryption()
+        .encrypted()
+        .mount()
+        .await;
+    server
+        .sync_room(
+            &client,
+            JoinedRoomBuilder::new(room_id).add_state_event(
+                EventFactory::new()
+                    .sender(user_id!("@bot:example.org"))
+                    .room_encryption(),
+            ),
+        )
+        .await;
+
+    let core = core_for(&server, client.clone()).await;
+    let session = core.signed_in().unwrap();
+    session.watch_room_state();
+    let opened = core
+        .run(SubscribeParams {
+            room_id: room_id.to_owned(),
+            focus: TimelineFocusView::Live,
+            hidden_events: false,
+        })
+        .await
+        .unwrap();
+    let bridged = || {
+        let state = session.state();
+        let subscriptions = state.subscriptions.lock();
+        let overlay = subscriptions[&opened.subscription].overlay.clone().unwrap();
+        overlay.lock().is_bridged()
+    };
+    assert!(!bridged());
+
+    let bridge = ruma::serde::Raw::new(&json!({
+        "type": "m.bridge", "state_key": "irc", "event_id": "$bridge",
+        "sender": "@bot:example.org", "origin_server_ts": 1, "content": {"protocol": {"id": "irc"}}
+    }))
+    .unwrap()
+    .cast_unchecked();
+    server
+        .sync_room(
+            &client,
+            JoinedRoomBuilder::new(room_id).add_state_event(bridge),
+        )
+        .await;
+
+    assert!(bridged());
+}
+
+#[tokio::test]
 async fn an_opened_room_stays_subscribed_after_another_room_opens() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;

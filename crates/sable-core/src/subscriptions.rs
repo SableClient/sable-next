@@ -852,9 +852,7 @@ impl SignedIn {
             &local_content,
         )
         .await;
-        let encrypted = room.encryption_state().is_encrypted();
-        let stored_bridge = encrypted && core.stored_bridge(&room).await;
-        if stored_bridge {
+        if room.encryption_state().is_encrypted() && core.stored_bridge(&room).await {
             overlay.lock().set_bridged();
         }
         let (bans, redactors) = BanRedaction::in_room(&room).await;
@@ -888,7 +886,6 @@ impl SignedIn {
             .await;
 
         let threads_task = self.watch_threads(&room_id);
-        let bridge_task = (encrypted && !stored_bridge).then(|| self.watch_bridge(&room));
 
         let mut subscriptions = self.state().subscriptions.lock();
         let Some(entry) = subscriptions.get_mut(&subscription) else {
@@ -897,7 +894,6 @@ impl SignedIn {
         entry.tasks = status_task
             .into_iter()
             .chain(aggregation_task)
-            .chain(bridge_task)
             .chain(threads_task)
             .chain([task])
             .collect();
@@ -964,17 +960,6 @@ impl SignedIn {
         })
     }
 
-    fn watch_bridge(&self, room: &matrix_sdk::Room) -> Task {
-        let core = self.clone();
-        let room = room.clone();
-        spawn(async move {
-            if core.served_bridge(&room).await {
-                core.overlay_room(room.room_id(), TimelineOverlay::set_bridged);
-            }
-        })
-        .abort_on_drop()
-    }
-
     async fn register_timeline(
         &self,
         subscription: SubscriptionId,
@@ -1021,25 +1006,6 @@ impl SignedIn {
         }
         tracing::debug!(%room_id, "subscribe_timeline: subscriptions synced");
         Ok(())
-    }
-
-    /// Sliding sync never asks for bridge state, so the store only has it when
-    /// the timeline carried it.
-    async fn served_bridge(&self, room: &matrix_sdk::Room) -> bool {
-        match self.room_state_snapshot(room.room_id()).await {
-            Ok(snapshot) => snapshot.iter().any(|raw| {
-                raw.get_field::<String>("type")
-                    .ok()
-                    .flatten()
-                    .is_some_and(|event_type| {
-                        view::BRIDGE_EVENT_TYPES.contains(&event_type.as_str())
-                    })
-            }),
-            Err(error) => {
-                tracing::debug!(room = %room.room_id(), %error, "bridge state unavailable");
-                false
-            }
-        }
     }
 
     /// Lays a member's new profile over every open timeline of the room.
@@ -1143,7 +1109,7 @@ impl SignedIn {
         });
     }
 
-    fn overlay_room(
+    pub(crate) fn overlay_room(
         &self,
         room_id: &RoomId,
         change: impl Fn(&mut TimelineOverlay) -> Vec<crate::protocol::VectorDiff<TimelineItemView>>,
