@@ -7,7 +7,7 @@ use serde::Serialize;
 use crate::text::{head, is_space, tail};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum MatrixLink {
     User { user_id: String },
@@ -16,14 +16,14 @@ pub enum MatrixLink {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct JoinAddress {
     pub address: String,
     pub via: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct ViaSplit {
     pub href: String,
     pub via: Vec<String>,

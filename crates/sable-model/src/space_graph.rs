@@ -22,7 +22,7 @@ pub struct SpaceNode<'a> {
 
 /// A room as the web page sends it, with what a lobby shows of it.
 #[derive(Debug, Clone, Default, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(default)]
 pub struct SpaceRoomInput {
     pub room_id: String,
@@ -53,7 +53,7 @@ impl SpaceRoomInput {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct ParentSpace {
     pub space_id: String,
     pub via: Vec<String>,
@@ -61,7 +61,7 @@ pub struct ParentSpace {
 
 /// Where a room sits in the spaces this account has joined.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct RoomSpacesView {
     pub room_id: String,
     pub joined: bool,
@@ -78,7 +78,7 @@ pub struct RoomSpacesView {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct SpaceLeaveOrder {
     pub order: Vec<String>,
     pub room_count: u32,

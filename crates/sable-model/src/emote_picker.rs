@@ -13,7 +13,7 @@ const RECENT_IMAGES: usize = 16;
 pub const FREQUENT_REACTIONS: usize = 24;
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(untagged)]
 pub enum EmoteCell {
     Emoji { emoji: String },
@@ -21,7 +21,7 @@ pub enum EmoteCell {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct RecentUse {
     pub key: String,
     /// Over the last thirty days. `total` breaks ties.
@@ -30,7 +30,7 @@ pub struct RecentUse {
 }
 
 #[derive(Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct EmoteRecentsInput {
     /// Newest first.
     pub recent: Vec<RecentUse>,
@@ -41,7 +41,7 @@ pub struct EmoteRecentsInput {
 }
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct EmoteRecents {
     pub images: Vec<PackImageView>,
     pub cells: Vec<EmoteCell>,
@@ -176,7 +176,7 @@ pub fn emote_recents(input: &EmoteRecentsInput) -> EmoteRecents {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct PackImageView {
     pub shortcode: String,
     pub url: String,
@@ -187,7 +187,7 @@ pub struct PackImageView {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct ImageSourcePackView {
     pub room_id: String,
     pub state_key: String,
@@ -196,20 +196,17 @@ pub struct ImageSourcePackView {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(default)]
 pub struct PackImageInfoView {
-    #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Number>))]
     pub width: Option<u32>,
-    #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Number>))]
     pub height: Option<u32>,
     pub mimetype: Option<String>,
-    #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Number>))]
     pub size: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum ImageUsageView {
     Emoticon,

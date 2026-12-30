@@ -55,6 +55,7 @@ futures-util = { workspace = true }
 tokio-stream = { version = "0.1", default-features = false, features = ["sync"] }
 tokio-util = { workspace = true }
 tracing = { workspace = true }
+sable-macros = { workspace = true }
 specta = { workspace = true, optional = true }
 specta-serde = { workspace = true, optional = true }
 specta-typescript = { workspace = true, optional = true }

@@ -25,7 +25,7 @@ const UNMODELLED_PARTS: [&str; 7] = [
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum Frequency {
     Daily,
@@ -35,7 +35,7 @@ pub enum Frequency {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct NDay {
     /// 0 for Sunday.
     pub day: u8,
@@ -43,14 +43,13 @@ pub struct NDay {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct Recurrence {
     pub frequency: Frequency,
     pub interval: u32,
     pub count: Option<f64>,
     pub until: Option<String>,
     pub by_day: Vec<NDay>,
-    #[cfg_attr(feature = "typegen", specta(type = Vec<specta_typescript::Number>))]
     pub by_month_day: Vec<i64>,
     pub first_day_of_week: u8,
     /// False for a rule part this does not expand; only the start is shown.
@@ -58,7 +57,7 @@ pub struct Recurrence {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct CalendarItem {
     pub event_id: String,
     pub sender: String,
@@ -70,7 +69,6 @@ pub struct CalendarItem {
     /// Wall-clock `YYYY-MM-DDTHH:MM[:SS]` in `time_zone`, or floating if none.
     pub start: String,
     pub time_zone: Option<String>,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub duration_ms: i64,
     pub recurrence: Option<Recurrence>,
     #[cfg_attr(feature = "typegen", specta(type = std::collections::HashMap<String, specta_typescript::Unknown>))]
@@ -78,7 +76,7 @@ pub struct CalendarItem {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum RsvpStatusView {
     Accepted,
@@ -87,19 +85,18 @@ pub enum RsvpStatusView {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct CalendarRsvpView {
     pub sender: String,
     pub calendar_event_id: String,
     pub uid: String,
     pub recurrence_id: Option<String>,
     pub status: String,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub timestamp: u64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct RsvpPeople {
     pub accepted: Vec<String>,
     pub tentative: Vec<String>,
@@ -107,7 +104,7 @@ pub struct RsvpPeople {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct RsvpTally {
     pub accepted: u32,
     pub tentative: u32,
@@ -118,13 +115,12 @@ pub struct RsvpTally {
 
 /// What the event dialog edits, with its start already read as local wall time.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct EventDraft {
     pub title: String,
     pub description: String,
     pub location: String,
     pub start: String,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub duration_ms: i64,
     pub all_day: bool,
     pub frequency: Option<Frequency>,

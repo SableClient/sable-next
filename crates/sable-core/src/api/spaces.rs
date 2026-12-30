@@ -1,6 +1,6 @@
 
 use matrix_sdk::ruma::{OwnedRoomId, RoomId};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::SessionHandler;
 use crate::protocol::{RpcCode, RpcError, SidebarItemView, SpaceHierarchyRoomView, SpaceParentView};
@@ -19,12 +19,9 @@ domain! {
     unjoined_space_parents,
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct AddParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub space_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     #[serde(default)]
     pub suggested: Option<bool>,
@@ -39,12 +36,9 @@ impl SessionHandler for AddParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetChildOrderParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub space_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     #[serde(default)]
     pub order: Option<String>,
@@ -61,12 +55,9 @@ impl SessionHandler for SetChildOrderParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetChildSuggestedParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub space_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub suggested: bool,
     #[serde(default)]
@@ -82,17 +73,15 @@ impl SessionHandler for SetChildSuggestedParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct HierarchyParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub space_id: OwnedRoomId,
     #[serde(default)]
     pub from: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct HierarchyOk {
     pub rooms: Vec<SpaceHierarchyRoomView>,
     /// Pass back as `from` for the next page; `null` at the end.
@@ -108,12 +97,9 @@ impl SessionHandler for HierarchyParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RemoveParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub space_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
@@ -138,8 +124,7 @@ impl SessionHandler for RemoveParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SidebarParams {}
 
 impl SessionHandler for SidebarParams {
@@ -150,8 +135,7 @@ impl SessionHandler for SidebarParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetSidebarParams {
     pub items: Vec<SidebarItemView>,
 }
@@ -170,10 +154,8 @@ impl SessionHandler for SetSidebarParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetAvatarOverrideParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub url: Option<String>,
 }
@@ -187,10 +169,8 @@ impl SessionHandler for SetAvatarOverrideParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RoomHasSpaceParentParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
@@ -204,10 +184,8 @@ impl SessionHandler for RoomHasSpaceParentParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct UnjoinedSpaceParentsParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 

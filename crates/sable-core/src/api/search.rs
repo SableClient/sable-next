@@ -19,8 +19,7 @@ domain! {
     peer_reset,
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct PeerStartParams {}
 
 impl SessionHandler for PeerStartParams {
@@ -30,8 +29,7 @@ impl SessionHandler for PeerStartParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct PeerFindParams {}
 
 impl SessionHandler for PeerFindParams {
@@ -41,8 +39,7 @@ impl SessionHandler for PeerFindParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct PeerResetParams {}
 
 impl SessionHandler for PeerResetParams {
@@ -54,7 +51,7 @@ impl SessionHandler for PeerResetParams {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum SearchOrder {
     #[default]
@@ -63,8 +60,7 @@ pub enum SearchOrder {
     Oldest,
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct MessagesParams {
     pub query: String,
     #[serde(default)]
@@ -83,7 +79,7 @@ pub struct MessagesParams {
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct MessagesOk {
     pub hits: Vec<SearchHitView>,
 }
@@ -131,8 +127,7 @@ impl SessionHandler for MessagesParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct CoverageParams {}
 
 impl SessionHandler for CoverageParams {
@@ -143,8 +138,7 @@ impl SessionHandler for CoverageParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct MetricsParams {}
 
 impl SessionHandler for MetricsParams {

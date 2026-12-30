@@ -69,7 +69,7 @@ domain! {
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum DirectoryRoomType {
     Rooms,
@@ -78,7 +78,7 @@ pub enum DirectoryRoomType {
 
 /// Room types that Sable supports.
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum RoomKind {
     /// No room type
@@ -127,10 +127,8 @@ impl RoomKind {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct OpenParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
@@ -181,10 +179,8 @@ impl SessionHandler for OpenParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ListItemParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
@@ -202,8 +198,7 @@ impl SessionHandler for ListItemParams {
 ///
 /// Describes a room this account has not joined, so a link to one can be
 /// shown before committing to the join.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct PreviewParams {
     /// A room id or an alias, as `JoinRoom` takes.
     pub address: String,
@@ -219,8 +214,7 @@ impl SessionHandler for PreviewParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct JoinParams {
     /// A room id or an alias. A pasted address could be either.
     pub address: String,
@@ -245,10 +239,8 @@ impl SessionHandler for JoinParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct PresencePromptParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
@@ -263,8 +255,7 @@ impl Handler for PresencePromptParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct AnswerPresencePromptParams {
     pub prompt: PresencePromptView,
     pub share: bool,
@@ -280,8 +271,7 @@ impl SessionHandler for AnswerPresencePromptParams {
 
 /// Asks to be let into a `knock` room. A separate endpoint from joining, and
 /// the only one that works when the join rule is `knock`.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct KnockParams {
     pub address: String,
     pub via: Vec<String>,
@@ -302,10 +292,8 @@ impl SessionHandler for KnockParams {
 /// The servers to advertise in a permalink to this room, per the routing
 /// rules in the spec appendices. Empty when the room has a canonical alias,
 /// which is routable on its own.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ViaServersParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
@@ -322,10 +310,8 @@ impl SessionHandler for ViaServersParams {
 }
 
 /// The servers to join a tombstoned room's successor through. Not for links.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct UpgradeServersParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
@@ -342,10 +328,8 @@ impl SessionHandler for UpgradeServersParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct LeaveParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
@@ -366,12 +350,9 @@ impl SessionHandler for LeaveParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct InviteParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub user_id: OwnedUserId,
 }
 
@@ -401,8 +382,7 @@ impl SessionHandler for InviteParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "independent createRoom flags from the wire"
@@ -416,13 +396,10 @@ pub struct CreateParams {
     pub public: bool,
     /// Ignored for a space or a public room.
     pub encrypted: bool,
-    #[cfg_attr(feature = "typegen", specta(type = Vec<String>))]
     pub invite: Vec<OwnedUserId>,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Vec<String>))]
     pub additional_creators: Vec<OwnedUserId>,
     /// Adds an `m.space.child` edge from this space.
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     #[serde(default)]
     pub parent_space: Option<OwnedRoomId>,
     pub alias: Option<String>,
@@ -433,7 +410,6 @@ pub struct CreateParams {
     #[serde(default)]
     pub is_direct: bool,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub predecessor: Option<OwnedRoomId>,
 }
 
@@ -621,10 +597,8 @@ impl SessionHandler for CreateParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct CreateDmParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub user_id: OwnedUserId,
     #[serde(default)]
     pub encrypted: Option<bool>,
@@ -702,8 +676,7 @@ impl SessionHandler for CreateDmParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct VersionsParams {}
 
 impl SessionHandler for VersionsParams {
@@ -735,13 +708,10 @@ impl SessionHandler for VersionsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct UpgradeParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub new_version: String,
-    #[cfg_attr(feature = "typegen", specta(type = Vec<String>))]
     pub additional_creators: Vec<OwnedUserId>,
 }
 
@@ -775,8 +745,7 @@ impl SessionHandler for UpgradeParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct PublicRoomsParams {
     #[serde(default)]
     pub server: Option<String>,
@@ -787,11 +756,10 @@ pub struct PublicRoomsParams {
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct PublicRoomsOk {
     pub rooms: Vec<PublicRoomView>,
     pub next_batch: Option<String>,
-    #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Number>))]
     pub total: Option<u64>,
 }
 
@@ -805,10 +773,8 @@ impl SessionHandler for PublicRoomsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct DirectoryVisibilityParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
@@ -828,10 +794,8 @@ impl SessionHandler for DirectoryVisibilityParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetDirectoryVisibilityParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub public: bool,
 }
@@ -854,10 +818,8 @@ impl SessionHandler for SetDirectoryVisibilityParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct AliasesParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
@@ -879,10 +841,8 @@ impl SessionHandler for AliasesParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct CreateAliasParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub alias: String,
 }
@@ -902,8 +862,7 @@ impl SessionHandler for CreateAliasParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct DeleteAliasParams {
     pub alias: String,
 }
@@ -923,15 +882,13 @@ impl SessionHandler for DeleteAliasParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct CanonicalAliasParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct CanonicalAliasOk {
     pub alias: Option<String>,
     pub alt_aliases: Vec<String>,
@@ -946,10 +903,8 @@ impl SessionHandler for CanonicalAliasParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetCanonicalAliasParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     #[serde(default)]
     pub alias: Option<String>,
@@ -968,12 +923,9 @@ impl SessionHandler for SetCanonicalAliasParams {
 }
 
 /// Points readers of this room at `replacement_room` without upgrading it.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetTombstoneParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub replacement_room: OwnedRoomId,
     pub body: String,
 }
@@ -987,10 +939,8 @@ impl SessionHandler for SetTombstoneParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ReportParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub reason: String,
 }
@@ -1003,10 +953,8 @@ impl SessionHandler for ReportParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetTagParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub tag: RoomTag,
     /// False removes it.
@@ -1036,10 +984,8 @@ impl SessionHandler for SetTagParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct AttachmentsParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub kind: RoomAttachmentKind,
     pub limit: u32,
@@ -1048,7 +994,7 @@ pub struct AttachmentsParams {
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct AttachmentsOk {
     pub items: Vec<RoomAttachmentView>,
     pub next_batch: Option<String>,
@@ -1070,13 +1016,10 @@ impl SessionHandler for AttachmentsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct CosmeticsParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub space_id: Option<OwnedRoomId>,
 }
 

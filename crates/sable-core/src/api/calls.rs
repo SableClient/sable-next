@@ -25,15 +25,14 @@ domain! {
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum RtcLivekitEndpoint {
     GetToken,
     DelegateDelayedLeave,
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct TurnServerParams {}
 
 impl SessionHandler for TurnServerParams {
@@ -44,8 +43,7 @@ impl SessionHandler for TurnServerParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RtcTransportsParams {}
 
 impl SessionHandler for RtcTransportsParams {
@@ -56,11 +54,9 @@ impl SessionHandler for RtcTransportsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RtcLivekitParams {
     pub endpoint: RtcLivekitEndpoint,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Unknown))]
     pub body: serde_json::Value,
 }
 
@@ -72,10 +68,8 @@ impl SessionHandler for RtcLivekitParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct JoinParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     #[serde(default)]
     pub livekit_service_url: Option<String>,
@@ -86,7 +80,7 @@ pub struct JoinParams {
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct JoinOk {
     pub session: CallSessionId,
     pub url: String,
@@ -116,8 +110,7 @@ impl SessionHandler for JoinParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct CompatibilityParams {}
 
 impl SessionHandler for CompatibilityParams {
@@ -128,10 +121,8 @@ impl SessionHandler for CompatibilityParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SupportParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     #[serde(default)]
     pub livekit_service_url: Option<String>,
@@ -146,8 +137,7 @@ impl SessionHandler for SupportParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct LeaveParams {
     pub session: CallSessionId,
 }
@@ -160,8 +150,7 @@ impl Handler for LeaveParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetScreenSharingParams {
     pub session: CallSessionId,
     pub active: bool,
@@ -176,8 +165,7 @@ impl SessionHandler for SetScreenSharingParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetDeafenedParams {
     pub session: CallSessionId,
     pub deafened: bool,
@@ -191,8 +179,7 @@ impl SessionHandler for SetDeafenedParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SendReactionParams {
     pub session: CallSessionId,
     pub emoji: String,
@@ -209,8 +196,7 @@ impl SessionHandler for SendReactionParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ReactionSoundParams {
     pub source: String,
 }
@@ -224,8 +210,7 @@ impl SessionHandler for ReactionSoundParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct OwnKeyInUseParams {
     pub session: CallSessionId,
     pub key_index: u8,
@@ -239,10 +224,8 @@ impl SessionHandler for OwnKeyInUseParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct DeclineParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub notification_event_id: String,
 }

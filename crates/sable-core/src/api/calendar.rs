@@ -1,6 +1,5 @@
 
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId};
-use serde::Deserialize;
 
 use super::SessionHandler;
 use crate::SignedIn;
@@ -13,10 +12,8 @@ domain! {
     answer_event,
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct EntriesParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
@@ -28,14 +25,10 @@ impl SessionHandler for EntriesParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SaveEventParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Unknown))]
     pub event: serde_json::Value,
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     #[serde(default)]
     pub replaces: Option<OwnedEventId>,
 }
@@ -50,12 +43,9 @@ impl SessionHandler for SaveEventParams {
 }
 
 /// `recurrence_id` picks one occurrence of a repeating event.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct AnswerEventParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub calendar_event_id: OwnedEventId,
     pub uid: String,
     #[serde(default)]

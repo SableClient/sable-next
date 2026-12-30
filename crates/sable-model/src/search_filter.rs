@@ -11,7 +11,7 @@ use crate::spaces::SpaceChildEdge;
 use crate::text::{tail, trim};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum SearchAttachment {
     Image,
@@ -23,7 +23,7 @@ pub enum SearchAttachment {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(default)]
 pub struct SearchFilter {
     pub rooms: Vec<String>,
@@ -34,9 +34,7 @@ pub struct SearchFilter {
     pub not_senders: Vec<String>,
     pub not_mentions: Vec<String>,
     pub not_has: Vec<SearchAttachment>,
-    #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Number>))]
     pub after_ts: Option<u64>,
-    #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Number>))]
     pub before_ts: Option<u64>,
     pub phrases: Vec<String>,
     pub exclude: Vec<String>,
@@ -49,7 +47,7 @@ pub struct SearchFilter {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "wire type mirroring the room list"
@@ -67,21 +65,21 @@ pub struct SearchRoom {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct SearchPerson {
     pub user_id: String,
     pub display_name: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct SearchDirectory {
     pub rooms: Vec<SearchRoom>,
     pub people: Vec<SearchPerson>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct ResolvedQuery {
     pub filter: SearchFilter,
     /// Tokens naming nothing this client knows, which must stop the search
@@ -92,7 +90,7 @@ pub struct ResolvedQuery {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct TargetSuggestion {
     pub label: String,
     pub value: String,

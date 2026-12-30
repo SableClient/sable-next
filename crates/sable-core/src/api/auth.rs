@@ -31,7 +31,7 @@ domain! {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LoginIdentifier {
     User { user: String },
@@ -39,15 +39,14 @@ pub enum LoginIdentifier {
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum AuthIntent {
     Login,
     Register,
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct LoginParams {
     #[serde(default)]
     pub reauth_account_id: Option<String>,
@@ -74,8 +73,7 @@ impl Handler for LoginParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct LoginFlowsParams {
     pub homeserver: String,
 }
@@ -88,8 +86,7 @@ impl Handler for LoginFlowsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RegistrationFlowsParams {
     pub homeserver: String,
 }
@@ -102,8 +99,7 @@ impl Handler for RegistrationFlowsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RegisterParams {
     pub homeserver: String,
     pub username: String,
@@ -131,8 +127,7 @@ impl Handler for RegisterParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RequestRegistrationEmailParams {
     pub email: String,
 }
@@ -145,8 +140,7 @@ impl Handler for RequestRegistrationEmailParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SubmitRegistrationEmailParams {
     pub token: String,
 }
@@ -159,8 +153,7 @@ impl Handler for SubmitRegistrationEmailParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ContinueRegistrationParams {}
 
 impl Handler for ContinueRegistrationParams {
@@ -171,8 +164,7 @@ impl Handler for ContinueRegistrationParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct CancelRegistrationParams {}
 
 impl Handler for CancelRegistrationParams {
@@ -187,8 +179,7 @@ impl Handler for CancelRegistrationParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RequestPasswordResetEmailParams {
     pub homeserver: String,
     pub email: String,
@@ -198,7 +189,7 @@ pub struct RequestPasswordResetEmailParams {
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct RequestPasswordResetEmailOk {
     pub client_secret: String,
     pub sid: String,
@@ -213,8 +204,7 @@ impl Handler for RequestPasswordResetEmailParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ResetPasswordParams {
     pub homeserver: String,
     pub client_secret: String,
@@ -232,8 +222,7 @@ impl Handler for ResetPasswordParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct StartOidcLoginParams {
     #[serde(default)]
     pub reauth_account_id: Option<String>,
@@ -254,8 +243,7 @@ impl Handler for StartOidcLoginParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct CompleteOidcLoginParams {
     pub callback_url: String,
 }
@@ -269,8 +257,7 @@ impl Handler for CompleteOidcLoginParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct StartSsoLoginParams {
     #[serde(default)]
     pub reauth_account_id: Option<String>,
@@ -291,8 +278,7 @@ impl Handler for StartSsoLoginParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct CompleteSsoLoginParams {
     pub callback_url: String,
     #[serde(default)]
@@ -310,8 +296,7 @@ impl Handler for CompleteSsoLoginParams {
 
 /// Signs this device in from another one (MSC4108). `scanned` is the
 /// other device's code, base64 encoded; without it this device shows one.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct StartQrLoginParams {
     #[serde(default)]
     pub homeserver: Option<String>,
@@ -329,8 +314,7 @@ impl Handler for StartQrLoginParams {
 }
 
 /// Lets another device sign in to this account (MSC4108).
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct StartQrGrantParams {
     #[serde(default)]
     pub scanned: Option<String>,
@@ -344,8 +328,7 @@ impl SessionHandler for StartQrGrantParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct QrCheckCodeParams {
     pub code: u8,
 }
@@ -358,8 +341,7 @@ impl Handler for QrCheckCodeParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct QrGrantContinueParams {
     pub confirm: bool,
 }
@@ -372,8 +354,7 @@ impl Handler for QrGrantContinueParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct CancelQrParams {}
 
 impl Handler for CancelQrParams {

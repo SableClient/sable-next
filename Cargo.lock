@@ -8021,6 +8021,7 @@ dependencies = [
  "rustls",
  "sable-frostbite",
  "sable-link-preview",
+ "sable-macros",
  "sable-model",
  "sable-search",
  "sable-sql",
@@ -8111,6 +8112,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sable-macros"
+version = "0.1.0"
+dependencies = [
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "sable-model"
 version = "0.1.0"
 dependencies = [
@@ -8130,6 +8139,7 @@ dependencies = [
  "ruma-common",
  "ruma-html",
  "sable-link-preview",
+ "sable-macros",
  "serde",
  "serde_json",
  "serde_with",

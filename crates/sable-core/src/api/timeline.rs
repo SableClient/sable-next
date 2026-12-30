@@ -57,23 +57,21 @@ domain! {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TimelineFocusView {
     #[default]
     Live,
     Event {
-        #[cfg_attr(feature = "typegen", specta(type = String))]
         event_id: OwnedEventId,
     },
     Thread {
-        #[cfg_attr(feature = "typegen", specta(type = String))]
         root_event_id: OwnedEventId,
     },
 }
 
 #[derive(Debug, Default, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct SubscribeRoomListParams {
     #[serde(default)]
     pub options: RoomListOptionsView,
@@ -81,7 +79,7 @@ pub struct SubscribeRoomListParams {
 
 /// The snapshot. Everything after it carries the same `subscription`.
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct SubscribeRoomListOk {
     pub subscription: SubscriptionId,
     pub rooms: Vec<RoomListItemView>,
@@ -95,8 +93,7 @@ impl SessionHandler for SubscribeRoomListParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetRoomListOptionsParams {
     pub options: RoomListOptionsView,
 }
@@ -110,10 +107,8 @@ impl Handler for SetRoomListOptionsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SubscribeParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     #[serde(default)]
     pub focus: TimelineFocusView,
@@ -124,7 +119,7 @@ pub struct SubscribeParams {
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct SubscribeOk {
     pub subscription: SubscriptionId,
     pub items: Vec<TimelineItemView>,
@@ -141,8 +136,7 @@ impl SessionHandler for SubscribeParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct UnsubscribeParams {
     pub subscription: SubscriptionId,
 }
@@ -170,10 +164,8 @@ impl SessionHandler for UnsubscribeParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct WarmRoomsParams {
-    #[cfg_attr(feature = "typegen", specta(type = Vec<String>))]
     pub room_ids: Vec<OwnedRoomId>,
 }
 
@@ -185,8 +177,7 @@ impl SessionHandler for WarmRoomsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct PaginateParams {
     pub subscription: SubscriptionId,
     pub direction: PaginationDirection,
@@ -194,7 +185,7 @@ pub struct PaginateParams {
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct PaginateOk {
     pub direction: PaginationDirection,
     pub reached_end: bool,
@@ -254,15 +245,11 @@ impl SessionHandler for PaginateParams {
 }
 
 /// The details arrive as a timeline diff.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct FetchEventDetailsParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub event_id: OwnedEventId,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub thread_root: Option<OwnedEventId>,
     /// The timeline showing the event, since a linked message's context is not the live one.
     #[serde(default)]
@@ -283,12 +270,9 @@ impl SessionHandler for FetchEventDetailsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct EventItemsParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = Vec<String>))]
     pub event_ids: Vec<OwnedEventId>,
 }
 
@@ -300,20 +284,16 @@ impl SessionHandler for EventItemsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct EventsParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub event_type: String,
     #[serde(default)]
     pub msgtype: Option<String>,
     #[serde(default)]
     pub state_key: Option<String>,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub limit: u32,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub since: Option<OwnedEventId>,
 }
 
@@ -334,12 +314,9 @@ impl SessionHandler for EventsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct TimestampToEventParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub ts: u64,
     pub direction: PaginationDirection,
 }
@@ -365,10 +342,8 @@ impl SessionHandler for TimestampToEventParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ListThreadsParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     #[serde(default)]
     pub from: Option<String>,
@@ -377,7 +352,7 @@ pub struct ListThreadsParams {
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct ListThreadsOk {
     pub roots: Vec<TimelineItemView>,
     pub next_batch: Option<String>,
@@ -457,15 +432,11 @@ impl SignedIn {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ThreadRepliesParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub root_event_id: OwnedEventId,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Number>))]
     pub limit: Option<u32>,
 }
 
@@ -479,18 +450,15 @@ impl SessionHandler for ThreadRepliesParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct EventSourceParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub event_id: OwnedEventId,
     pub include_original: bool,
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct EventSourceOk {
     pub source: String,
     pub encrypted: bool,
@@ -514,12 +482,9 @@ impl SessionHandler for EventSourceParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct UnredactedEventParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub event_id: OwnedEventId,
 }
 
@@ -531,12 +496,9 @@ impl SessionHandler for UnredactedEventParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct EditHistoryParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub event_id: OwnedEventId,
 }
 
@@ -548,16 +510,12 @@ impl SessionHandler for EditHistoryParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct MarkReadParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub event_id: Option<OwnedEventId>,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub thread_root: Option<OwnedEventId>,
     #[serde(default)]
     pub subscription: Option<SubscriptionId>,
@@ -650,12 +608,9 @@ impl SessionHandler for MarkReadParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetFullyReadParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub event_id: OwnedEventId,
 }
 
@@ -670,13 +625,10 @@ impl SessionHandler for SetFullyReadParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct MarkUnreadParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub read_marker: Option<OwnedEventId>,
 }
 
@@ -698,10 +650,8 @@ impl SessionHandler for MarkUnreadParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ReadMarkerParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
@@ -725,18 +675,15 @@ impl SessionHandler for ReadMarkerParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct UnreadDiagnosticsParams {
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Vec<String>))]
     pub thread_roots: Vec<OwnedEventId>,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct TimelineReadDiagnostics {
     pub unread: u32,
     pub notifying: u32,
@@ -745,7 +692,7 @@ pub struct TimelineReadDiagnostics {
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct ThreadReadDiagnostics {
     pub root_event_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -756,7 +703,7 @@ pub struct ThreadReadDiagnostics {
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct UnreadDiagnosticsView {
     pub main: TimelineReadDiagnostics,
     pub server_notifications: u32,
@@ -903,12 +850,9 @@ impl SessionHandler for UnreadDiagnosticsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RoomEventRelationsParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub event_id: OwnedEventId,
     #[serde(default)]
     pub rel_type: Option<String>,
@@ -919,7 +863,6 @@ pub struct RoomEventRelationsParams {
     #[serde(default)]
     pub to: Option<String>,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Number>))]
     pub limit: Option<u32>,
     #[serde(default)]
     pub direction: Option<PaginationDirection>,
@@ -945,10 +888,8 @@ impl SessionHandler for RoomEventRelationsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct PinnedEventsParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
@@ -961,12 +902,9 @@ impl SessionHandler for PinnedEventsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetPinnedParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub event_id: OwnedEventId,
     pub pinned: bool,
 }
@@ -983,17 +921,15 @@ impl SessionHandler for SetPinnedParams {
 }
 
 /// Closed with `timeline.unsubscribe`.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SubscribePinsParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
 /// Later changes arrive as `pinned_view_diff` events for `subscription`. No pin is
 /// resolved until `resolve_pins` asks for it.
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct SubscribePinsOk {
     pub subscription: SubscriptionId,
     pub pins: PinReadStateView,
@@ -1009,8 +945,7 @@ impl SessionHandler for SubscribePinsParams {
 
 /// Resolves the pins at `start..=stop` of the list, newest first. Ones already
 /// resolved or on their way are skipped.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ResolvePinsParams {
     pub subscription: SubscriptionId,
     pub start: u32,
@@ -1030,14 +965,13 @@ impl SessionHandler for ResolvePinsParams {
 }
 
 /// Closed with `timeline.unsubscribe`.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SubscribeThreadSidebarParams {}
 
 /// Later changes arrive as `thread_sidebar_view_diff` events for `subscription`. No room is
 /// searched for threads until `discover_threads` names it.
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct SubscribeThreadSidebarOk {
     pub subscription: SubscriptionId,
     pub sidebar: ThreadSidebarView,
@@ -1053,11 +987,9 @@ impl SessionHandler for SubscribeThreadSidebarParams {
 
 /// Looks for the threads this account is in among `room_ids`, a few rooms at a time. A room
 /// already searched with the same `include_active` is skipped unless it went stale.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct DiscoverThreadsParams {
     pub subscription: SubscriptionId,
-    #[cfg_attr(feature = "typegen", specta(type = Vec<String>))]
     pub room_ids: Vec<OwnedRoomId>,
     /// Whether threads the account took part in or was mentioned in get listed. Pins are
     /// resolved either way.
@@ -1077,12 +1009,9 @@ impl SessionHandler for DiscoverThreadsParams {
 }
 
 /// Marks `pinned_ids`, the list the reader is looking at, as seen.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct MarkPinsSeenParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = Vec<String>))]
     pub pinned_ids: Vec<OwnedEventId>,
 }
 

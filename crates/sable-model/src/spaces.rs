@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::space_order::compare_edges;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum RoomJoinRuleView {
     Public,
@@ -24,13 +24,12 @@ pub enum RoomJoinRuleView {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct SpaceChildEdge {
     pub room_id: String,
     pub via: Vec<String>,
     /// `m.space.child.content.order`, unordered children sort last.
     pub order: Option<String>,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub origin_server_ts: u64,
     /// The parent marked this child as worth surfacing first.
     pub suggested: bool,
@@ -50,7 +49,7 @@ impl SpaceChildEdge {
 /// A room as the lobby knows it, from the server's hierarchy or the local room
 /// list; a local room has no member count.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct HierarchyRoomView {
     pub room_id: String,
     pub canonical_alias: Option<String>,
@@ -66,7 +65,7 @@ pub struct HierarchyRoomView {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct HierarchyRoom {
     pub room: HierarchyRoomView,
     pub suggested: bool,
@@ -78,7 +77,7 @@ pub struct HierarchyRoom {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct HierarchySection {
     /// `None` for the root's own rooms.
     pub space: Option<HierarchyRoomView>,
@@ -98,7 +97,7 @@ pub struct HierarchySection {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct JoinCandidate {
     pub room: HierarchyRoomView,
     pub via: Vec<String>,
@@ -106,7 +105,7 @@ pub struct JoinCandidate {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum LobbyAction {
     Join,
@@ -116,7 +115,7 @@ pub enum LobbyAction {
 /// What the sections depend on besides the rooms. `loaded: None` treats every
 /// level as described; `keep_empty` names subspaces shown even without rooms.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(default)]
 pub struct SectionInputs {
     pub loaded: Option<HashSet<String>>,
@@ -127,14 +126,14 @@ pub struct SectionInputs {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct ChildOrderOverride {
     pub parent_id: String,
     pub children: Vec<SpaceChildEdge>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct SuggestedOverride {
     pub parent_id: String,
     pub room_id: String,

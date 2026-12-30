@@ -2,7 +2,6 @@ use std::future::{self, Future};
 use std::sync::Arc;
 
 use matrix_sdk::ruma::OwnedRoomId;
-use serde::Deserialize;
 
 use super::{Handler, SessionHandler};
 use crate::SignedIn;
@@ -22,8 +21,7 @@ domain! {
     restore_backup,
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ListParams {
     #[serde(default)]
     pub stored: bool,
@@ -41,8 +39,7 @@ impl SessionHandler for ListParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SaveParams {
     pub persona: PersonaView,
     pub base_persona: PersonaView,
@@ -58,8 +55,7 @@ impl SessionHandler for SaveParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RemoveParams {
     pub id: String,
 }
@@ -72,8 +68,7 @@ impl SessionHandler for RemoveParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ReorderParams {
     pub ids: Vec<String>,
 }
@@ -86,17 +81,13 @@ impl SessionHandler for ReorderParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetSelectionParams {
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     #[serde(default)]
     pub room_id: Option<OwnedRoomId>,
     pub persona_id: Option<String>,
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     #[serde(default)]
     pub alternate_avatar_id: Option<String>,
-    #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Number>))]
     #[serde(default)]
     pub valid_until: Option<u64>,
 }
@@ -110,10 +101,8 @@ impl SessionHandler for SetSelectionParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct DisableRoomParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
@@ -125,10 +114,8 @@ impl SessionHandler for DisableRoomParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct AccountRoomParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
@@ -141,8 +128,7 @@ impl SessionHandler for AccountRoomParams {
 }
 
 /// The persona catalog as a backup file's text.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct BackupParams {}
 
 impl SessionHandler for BackupParams {
@@ -154,8 +140,7 @@ impl SessionHandler for BackupParams {
 }
 
 /// Refuses a file that is not a persona backup, without touching anything.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct CheckBackupParams {
     pub backup: String,
 }
@@ -169,8 +154,7 @@ impl Handler for CheckBackupParams {
 }
 
 /// Replaces the persona catalog with the one in a backup file.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RestoreBackupParams {
     pub backup: String,
 }

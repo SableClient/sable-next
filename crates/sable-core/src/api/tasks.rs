@@ -1,6 +1,5 @@
 use std::future::Future;
 
-use serde::Deserialize;
 
 use super::SessionHandler;
 use crate::SignedIn;
@@ -11,8 +10,7 @@ domain! {
     dismiss_failed,
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ListParams {}
 
 impl SessionHandler for ListParams {
@@ -23,8 +21,7 @@ impl SessionHandler for ListParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct DismissFailedParams {}
 
 impl SessionHandler for DismissFailedParams {

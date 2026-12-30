@@ -44,7 +44,7 @@ domain! {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct SearchTuning {
     pub crawl_pause_ms: u32,
     pub trickle_pause_ms: u32,
@@ -54,8 +54,7 @@ pub struct SearchTuning {
     pub max_events: u32,
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RestoreParams {}
 
 impl Handler for RestoreParams {
@@ -66,8 +65,7 @@ impl Handler for RestoreParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ListAccountsParams {}
 
 impl Handler for ListAccountsParams {
@@ -78,8 +76,7 @@ impl Handler for ListAccountsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SwitchAccountParams {
     pub account_id: String,
 }
@@ -92,8 +89,7 @@ impl Handler for SwitchAccountParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RemoveAccountParams {
     pub account_id: String,
 }
@@ -106,8 +102,7 @@ impl Handler for RemoveAccountParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct LogoutParams {}
 
 impl Handler for LogoutParams {
@@ -118,8 +113,7 @@ impl Handler for LogoutParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ResetLocalCacheParams {}
 
 impl Handler for ResetLocalCacheParams {
@@ -136,12 +130,11 @@ impl Handler for ResetLocalCacheParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct HomeserverInfoParams {}
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct HomeserverInfoOk {
     pub homeserver: String,
     pub server: Option<HomeserverSoftwareView>,
@@ -232,8 +225,7 @@ fn federation_host(server_name: &str, delegated: Option<&str>) -> String {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct AccessTokenParams {}
 
 impl Handler for AccessTokenParams {
@@ -247,8 +239,7 @@ impl Handler for AccessTokenParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct OpenIdTokenParams {}
 
 impl SessionHandler for OpenIdTokenParams {
@@ -259,8 +250,7 @@ impl SessionHandler for OpenIdTokenParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SyncStatusParams {}
 
 impl Handler for SyncStatusParams {
@@ -274,8 +264,7 @@ impl Handler for SyncStatusParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RetrySyncParams {}
 
 impl SessionHandler for RetrySyncParams {
@@ -289,8 +278,7 @@ impl SessionHandler for RetrySyncParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct OauthMetadataParams {}
 
 impl SessionHandler for OauthMetadataParams {
@@ -307,8 +295,7 @@ impl SessionHandler for OauthMetadataParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ServerFeaturesParams {}
 
 impl SessionHandler for ServerFeaturesParams {
@@ -319,8 +306,7 @@ impl SessionHandler for ServerFeaturesParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ServerSupportParams {}
 
 impl SessionHandler for ServerSupportParams {
@@ -331,8 +317,7 @@ impl SessionHandler for ServerSupportParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct DelayedEventsSupportedParams {}
 
 impl SessionHandler for DelayedEventsSupportedParams {
@@ -343,8 +328,7 @@ impl SessionHandler for DelayedEventsSupportedParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct QrGrantSupportedParams {}
 
 impl SessionHandler for QrGrantSupportedParams {
@@ -355,8 +339,7 @@ impl SessionHandler for QrGrantSupportedParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "wire type mirroring the protocol"
@@ -416,8 +399,7 @@ impl Handler for SetSearchOptionsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetNetworkConditionsParams {
     pub available: bool,
     pub unmetered: bool,
@@ -433,8 +415,7 @@ impl Handler for SetNetworkConditionsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetAppInForegroundParams {
     pub foreground: bool,
 }
@@ -448,10 +429,8 @@ impl Handler for SetAppInForegroundParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetReadRoomParams {
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     #[serde(default)]
     pub room_id: Option<OwnedRoomId>,
 }
@@ -467,10 +446,8 @@ impl Handler for SetReadRoomParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct IntegrationManagerUrlParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
@@ -482,8 +459,7 @@ impl SessionHandler for IntegrationManagerUrlParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct IntegrationManagerTermsParams {}
 
 impl SessionHandler for IntegrationManagerTermsParams {
@@ -494,8 +470,7 @@ impl SessionHandler for IntegrationManagerTermsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct AcceptIntegrationManagerTermsParams {
     pub urls: Vec<String>,
 }
@@ -508,8 +483,7 @@ impl SessionHandler for AcceptIntegrationManagerTermsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct KnownRoomsParams {}
 
 impl Handler for KnownRoomsParams {
@@ -547,7 +521,7 @@ mod tests {
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct SavedProxyView {
     pub kind: ProxyKind,
     pub host: String,
@@ -557,7 +531,7 @@ pub struct SavedProxyView {
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct NetworkProxyView {
     pub saved: Option<SavedProxyView>,
     /// A saved proxy this device can no longer open, so every connection is blocked.
@@ -568,7 +542,7 @@ pub struct NetworkProxyView {
 
 #[cfg(target_family = "wasm")]
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum ProxyKind {
     Http,
@@ -578,8 +552,7 @@ pub enum ProxyKind {
 #[cfg(not(target_family = "wasm"))]
 use crate::network_proxy::ProxyKind;
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct NetworkProxyParams {}
 
 impl Handler for NetworkProxyParams {
@@ -616,7 +589,7 @@ fn network_proxy(core: &Core) -> Result<NetworkProxyView, RpcError> {
 
 /// `password` left out keeps the saved one.
 #[derive(Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct ProxyInput {
     pub kind: ProxyKind,
     pub host: String,
@@ -627,7 +600,7 @@ pub struct ProxyInput {
 }
 
 #[derive(Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct SetNetworkProxyParams {
     pub proxy: Option<ProxyInput>,
 }

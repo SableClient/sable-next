@@ -29,9 +29,13 @@ ruma-common = { workspace = true, features = ["client", "server"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 serde_with = { workspace = true }
+sable-macros = { workspace = true }
 specta = { workspace = true, optional = true }
 specta-typescript = { workspace = true, optional = true }
 unicode-segmentation = { workspace = true }
+
+[package.metadata.cargo-machete]
+ignored = ["specta"]
 
 [lints]
 workspace = true

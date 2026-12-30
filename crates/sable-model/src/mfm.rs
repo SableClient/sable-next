@@ -13,14 +13,14 @@ use crate::text::{trim, trim_start};
 const MFM_SPAN_LIMIT: usize = 2048;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct MfmColorArgs {
     pub fg: Option<String>,
     pub bg: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct MfmColor {
     pub raw: String,
     pub args: MfmColorArgs,
@@ -30,16 +30,15 @@ pub struct MfmColor {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct MfmUnixtime {
     pub raw: String,
     pub datetime: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct ZonedInstant {
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub instant: i64,
     pub datetime: String,
 }

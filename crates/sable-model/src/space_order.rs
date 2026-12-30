@@ -13,7 +13,7 @@ const MAX_LENGTH: usize = 50;
 
 /// A child and the order string it carries or should carry.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "camelCase")]
 pub struct ChildOrder {
     pub room_id: String,

@@ -6,7 +6,7 @@ use matrix_sdk::ruma::events::room::member::MembershipState;
 use matrix_sdk::ruma::{OwnedDeviceId, OwnedRoomId, OwnedUserId, UserId};
 use matrix_sdk_base::deserialized_responses::MemberEvent;
 use matrix_sdk_base::crypto::olm::InboundGroupSession;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::SessionHandler;
 use crate::key_backup::ReadableBackup;
@@ -45,8 +45,7 @@ domain! {
     cancel_verification,
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct StatusParams {}
 
 impl SessionHandler for StatusParams {
@@ -58,8 +57,7 @@ impl SessionHandler for StatusParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct KeyBackupStatusParams {}
 
 impl SessionHandler for KeyBackupStatusParams {
@@ -70,8 +68,7 @@ impl SessionHandler for KeyBackupStatusParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct DownloadKeyBackupParams {
     pub request_id: String,
 }
@@ -84,8 +81,7 @@ impl SessionHandler for DownloadKeyBackupParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SignOutSafetyParams {}
 
 impl SessionHandler for SignOutSafetyParams {
@@ -96,12 +92,11 @@ impl SessionHandler for SignOutSafetyParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct DevicesParams {}
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct DevicesOk {
     pub devices: Vec<DeviceView>,
 }
@@ -118,10 +113,8 @@ impl SessionHandler for DevicesParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct UserSecurityParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub user_id: OwnedUserId,
 }
 
@@ -133,8 +126,7 @@ impl SessionHandler for UserSecurityParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RecoverIdentityParams {
     pub recovery_key: String,
 }
@@ -159,8 +151,7 @@ impl SessionHandler for RecoverIdentityParams {
 /// First-time cross-signing and key backup. Without it a lone session can
 /// never verify a second. The returned key is unrecoverable, so a UI must
 /// make the user store it.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct EnableRecoveryParams {
     /// A passphrase to unlock the key with. The key is returned either way.
     #[serde(default)]
@@ -214,8 +205,7 @@ impl SessionHandler for EnableRecoveryParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ResetRecoveryKeyParams {
     #[serde(default)]
     pub passphrase: Option<String>,
@@ -241,8 +231,7 @@ impl SessionHandler for ResetRecoveryKeyParams {
 
 /// Destructive from the first call: the key backup and secret storage are
 /// gone before the server is asked for authentication.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ResetIdentityParams {}
 
 impl SessionHandler for ResetIdentityParams {
@@ -254,8 +243,7 @@ impl SessionHandler for ResetIdentityParams {
 }
 
 /// OAuth polls for the approval for up to two minutes.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ContinueIdentityResetParams {
     #[serde(default)]
     pub password: Option<String>,
@@ -270,8 +258,7 @@ impl SessionHandler for ContinueIdentityResetParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct CancelIdentityResetParams {}
 
 impl SessionHandler for CancelIdentityResetParams {
@@ -283,12 +270,10 @@ impl SessionHandler for CancelIdentityResetParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ExportRoomKeysParams {
     pub passphrase: String,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub room_id: Option<OwnedRoomId>,
 }
 
@@ -302,19 +287,16 @@ impl SessionHandler for ExportRoomKeysParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ImportRoomKeysParams {
     pub export: String,
     pub passphrase: String,
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct ImportRoomKeysOk {
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub imported: u64,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub total: u64,
 }
 
@@ -328,10 +310,8 @@ impl SessionHandler for ImportRoomKeysParams {
 
 /// Call without a password first: the server states its terms in an
 /// `interactive_auth_required` error, and only then is there a prompt.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct DeleteDeviceParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub device_id: OwnedDeviceId,
     #[serde(default)]
     pub password: Option<String>,
@@ -346,10 +326,8 @@ impl SessionHandler for DeleteDeviceParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RenameDeviceParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub device_id: OwnedDeviceId,
     pub display_name: String,
 }
@@ -368,10 +346,8 @@ impl SessionHandler for RenameDeviceParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct DiscardRoomKeyParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
@@ -388,12 +364,9 @@ impl SessionHandler for DiscardRoomKeyParams {
 }
 
 /// MSC4268: the recipient only accepts the keys from whoever invited them.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ShareHistoryParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub user_id: OwnedUserId,
 }
 
@@ -508,8 +481,7 @@ async fn bundle_refused(room: &matrix_sdk::Room, own: &UserId, user_id: &UserId)
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct DehydratedDeviceParams {}
 
 impl SessionHandler for DehydratedDeviceParams {
@@ -520,8 +492,7 @@ impl SessionHandler for DehydratedDeviceParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetDehydratedDeviceParams {
     pub enabled: bool,
 }
@@ -536,13 +507,10 @@ impl SessionHandler for SetDehydratedDeviceParams {
 
 /// Our own user id self-verifies another session. Progress arrives as
 /// `CoreEvent::Verification`.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RequestVerificationParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub user_id: OwnedUserId,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub device_id: Option<OwnedDeviceId>,
 }
 
@@ -585,10 +553,8 @@ impl SessionHandler for RequestVerificationParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct WithdrawVerificationParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub user_id: OwnedUserId,
 }
 
@@ -609,12 +575,9 @@ impl SessionHandler for WithdrawVerificationParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetDeviceBlockedParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub user_id: OwnedUserId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub device_id: OwnedDeviceId,
     pub blocked: bool,
 }
@@ -628,10 +591,8 @@ impl SessionHandler for SetDeviceBlockedParams {
 }
 
 /// Also transitions into SAS, so the emoji need no further round trip.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct AcceptVerificationParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub user_id: OwnedUserId,
     pub flow_id: String,
 }
@@ -650,10 +611,8 @@ impl SessionHandler for AcceptVerificationParams {
 }
 
 /// The bytes read from the other device's code, base64 encoded.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ScanVerificationQrParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub user_id: OwnedUserId,
     pub flow_id: String,
     pub data: String,
@@ -669,10 +628,8 @@ impl SessionHandler for ScanVerificationQrParams {
 }
 
 /// Leaves the codes for emoji.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct StartSasVerificationParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub user_id: OwnedUserId,
     pub flow_id: String,
 }
@@ -692,10 +649,8 @@ impl SessionHandler for StartSasVerificationParams {
 }
 
 /// The emoji matched, or the other device showed that it scanned our code.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ConfirmVerificationParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub user_id: OwnedUserId,
     pub flow_id: String,
 }
@@ -713,10 +668,8 @@ impl SessionHandler for ConfirmVerificationParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct CancelVerificationParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub user_id: OwnedUserId,
     pub flow_id: String,
     /// The emoji differed. An attack signal the other side must be told

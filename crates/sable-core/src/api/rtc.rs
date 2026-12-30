@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use serde::Deserialize;
 
 use super::{Handler, SessionHandler};
 use crate::SignedIn;
@@ -12,8 +11,7 @@ domain! {
     close,
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SignalParams {
     pub session_id: String,
     pub signal: RtcSignal,
@@ -26,8 +24,7 @@ impl SessionHandler for SignalParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct CloseParams {
     pub session_id: String,
 }

@@ -34,7 +34,7 @@ pub const PILL: char = '\u{FFFC}';
 
 /// A mention or emote picked from a suggestion rather than typed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ComposerPill {
     Mention {
@@ -65,14 +65,14 @@ impl ComposerPill {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct ComposerMentions {
     pub user_ids: Vec<String>,
     pub room: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct ComposerContent {
     pub body: String,
     pub formatted_body: Option<String>,

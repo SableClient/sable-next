@@ -7,7 +7,7 @@ use crate::member_look::{FieldEdit, MemberLookEdit, PronounView};
 use crate::text::{has_space, is_space, trim, trim_start, words};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum MessageKind {
     #[default]
@@ -17,7 +17,7 @@ pub enum MessageKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum GestureView {
     Hug,
@@ -29,7 +29,7 @@ pub enum GestureView {
 
 /// What a slash command asks for; targets that need the room or account are left to the host.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(tag = "command", rename_all = "snake_case")]
 pub enum SlashInvocation {
     GifSearch {
@@ -127,9 +127,7 @@ pub enum SlashInvocation {
         name: String,
     },
     Location {
-        #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
         latitude: f64,
-        #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
         longitude: f64,
     },
     ShareMyLocation,
@@ -173,7 +171,6 @@ pub enum SlashInvocation {
     },
     BulkRedact {
         targets: Vec<String>,
-        #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
         after_ts: i64,
         event_types: Vec<String>,
         reason: Option<String>,
@@ -181,7 +178,7 @@ pub enum SlashInvocation {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SlashParse {
     None,

@@ -6,7 +6,7 @@ use matrix_sdk::ruma::events::room::join_rules::JoinRule;
 use matrix_sdk::ruma::events::room::member::{MembershipState, RoomMemberEventContent};
 use matrix_sdk::ruma::events::room::power_levels::{RoomPowerLevels, RoomPowerLevelsEventContent};
 use matrix_sdk::ruma::{OwnedRoomId, OwnedUserId};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::SessionHandler;
 use crate::protocol::{
@@ -47,12 +47,9 @@ fn tags_ok(tags: PowerLevelTagsView) -> PowerLevelTagsOk {
         .collect()
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct MemberParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub user_id: OwnedUserId,
 }
 
@@ -70,10 +67,8 @@ impl SessionHandler for MemberParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ListParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     #[serde(default)]
     pub memberships: Vec<MembershipView>,
@@ -136,16 +131,14 @@ impl SessionHandler for ListParams {
 }
 
 /// Closed with `timeline.unsubscribe`.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SubscribeParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
 /// Later changes arrive as `member_list_diff` events for `subscription`.
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct SubscribeOk {
     pub subscription: SubscriptionId,
     pub members: Vec<MemberView>,
@@ -159,12 +152,11 @@ impl SessionHandler for SubscribeParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct JoinRequestsParams {}
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct JoinRequestsOk {
     pub rooms: Vec<JoinRequestRoomView>,
     pub failed: bool,
@@ -212,10 +204,8 @@ impl SessionHandler for JoinRequestsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct PermissionsParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
@@ -227,10 +217,8 @@ impl SessionHandler for PermissionsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct PowerLevelsParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
@@ -248,15 +236,12 @@ impl SessionHandler for PowerLevelsParams {
 }
 
 /// `levels` is what the reader is editing; the store lags our own writes.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetPowerLevelParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     #[serde(default)]
     pub levels: Option<RoomPowerLevelsView>,
     pub location: PowerLevelLocation,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub level: i64,
 }
 
@@ -271,19 +256,16 @@ impl SessionHandler for SetPowerLevelParams {
 
 /// Copies the space's moderation and settings levels, and its role names,
 /// as far as our own level allows.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SyncPowerLevelsFromSpaceParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub space_id: OwnedRoomId,
     #[serde(default)]
     pub levels: Option<RoomPowerLevelsView>,
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct SyncPowerLevelsFromSpaceOk {
     pub levels: RoomPowerLevelsView,
     #[cfg_attr(feature = "typegen", specta(type = BTreeMap<String, PowerLevelTagView>))]
@@ -301,17 +283,14 @@ impl SessionHandler for SyncPowerLevelsFromSpaceParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SyncChildPowerLevelsParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub space_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = Vec<String>))]
     pub child_ids: Vec<OwnedRoomId>,
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct SyncChildPowerLevelsOk {
     pub updated: u32,
     pub skipped: u32,
@@ -331,10 +310,8 @@ impl SessionHandler for SyncChildPowerLevelsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct PowerLevelTagsParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
@@ -347,12 +324,9 @@ impl SessionHandler for PowerLevelTagsParams {
 }
 
 /// No tag removes the role at that level.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetPowerLevelTagParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub level: i64,
     #[serde(default)]
     pub tag: Option<PowerLevelTagView>,
@@ -369,12 +343,9 @@ impl SessionHandler for SetPowerLevelTagParams {
 }
 
 /// Lowering our own cannot be undone. The level to raise it is gone.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetUserPowerLevelParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub user_id: OwnedUserId,
     pub power_level: i32,
 }
@@ -396,12 +367,9 @@ impl SessionHandler for SetUserPowerLevelParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct KickParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub user_id: OwnedUserId,
     #[serde(default)]
     pub reason: Option<String>,
@@ -429,12 +397,9 @@ impl SessionHandler for KickParams {
 
 /// Refuses a knock with a `leave` membership; homeservers refuse to kick
 /// a user who only knocked.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct DenyKnockParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub user_id: OwnedUserId,
 }
 
@@ -454,12 +419,9 @@ impl SessionHandler for DenyKnockParams {
 }
 
 /// Also removes them from the room.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct BanParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub user_id: OwnedUserId,
     #[serde(default)]
     pub reason: Option<String>,
@@ -485,12 +447,9 @@ impl SessionHandler for BanParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct UnbanParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub user_id: OwnedUserId,
     #[serde(default)]
     pub reason: Option<String>,
@@ -510,10 +469,8 @@ impl SessionHandler for UnbanParams {
 }
 
 /// Our own member event and pronouns in one room or space.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct LookParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
@@ -527,10 +484,8 @@ impl SessionHandler for LookParams {
 
 /// Writes our member event once; a colour change also clears the legacy
 /// colour event other clients still read.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetLookParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     #[serde(default)]
     pub in_parent_space: bool,
@@ -559,10 +514,8 @@ impl SessionHandler for SetLookParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetPronounsParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     #[serde(default)]
     pub in_parent_space: bool,

@@ -11,7 +11,7 @@ pub const VERIFICATION_REQUEST_MSGTYPE: &str = "m.key.verification.request";
 
 /// What a quoted event was, when it has no body to show.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ReplyFallbackView {
     Redacted,
@@ -22,7 +22,7 @@ pub enum ReplyFallbackView {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct EventPreview {
     pub sender: Option<String>,
     pub body: Option<String>,

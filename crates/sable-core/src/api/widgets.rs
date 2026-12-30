@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use matrix_sdk::ruma::OwnedRoomId;
-use serde::Deserialize;
 
 use super::{Handler, SessionHandler, Json};
 use crate::SignedIn;
@@ -17,20 +16,15 @@ domain! {
     set_widget_feed,
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SendDelayedEventParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub event_type: String,
     #[serde(default)]
     pub state_key: Option<String>,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Unknown))]
     pub content: serde_json::Value,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub delay_ms: u64,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Number>))]
     pub sticky_duration_ms: Option<u32>,
 }
 
@@ -51,15 +45,11 @@ impl SessionHandler for SendDelayedEventParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SendStickyEventParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub event_type: String,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Unknown))]
     pub content: serde_json::Value,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub sticky_duration_ms: u32,
 }
 
@@ -79,8 +69,7 @@ impl SessionHandler for SendStickyEventParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RestartDelayedEventParams {
     pub delay_id: String,
 }
@@ -93,12 +82,10 @@ impl SessionHandler for RestartDelayedEventParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SendToDeviceParams {
     pub event_type: String,
     pub encrypted: bool,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Unknown))]
     pub messages: serde_json::Value,
 }
 
@@ -111,10 +98,8 @@ impl SessionHandler for SendToDeviceParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RoomStickyEventsParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
@@ -130,8 +115,7 @@ impl Handler for RoomStickyEventsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetWidgetFeedParams {
     pub enabled: bool,
 }

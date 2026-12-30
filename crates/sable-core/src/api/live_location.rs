@@ -1,7 +1,7 @@
 use std::future::ready;
 
 use matrix_sdk::ruma::OwnedRoomId;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::SessionHandler;
 use crate::SignedIn;
@@ -16,14 +16,11 @@ domain! {
 }
 
 /// Replaces the share this device already has in the room. Needs `sticky_events` server support.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct StartParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     /// Carries the accuracy as `;u=<metres>`.
     pub geo_uri: String,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub measured_at: u64,
     pub duration_ms: u32,
 }
@@ -42,13 +39,10 @@ impl SessionHandler for StartParams {
 
 /// Meant for every position the device reports: the core decides which ones are sent.
 /// Answers `false` once the share is over, and the device can stop measuring.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct UpdateParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub geo_uri: String,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub measured_at: u64,
 }
 
@@ -63,10 +57,8 @@ impl SessionHandler for UpdateParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct StopParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
@@ -80,16 +72,14 @@ impl SessionHandler for StopParams {
 }
 
 /// Closed with `timeline.unsubscribe`.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SubscribeParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
 /// Later changes arrive as `live_locations_view` events for `subscription`.
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct SubscribeOk {
     pub subscription: SubscriptionId,
     pub shares: Vec<LiveLocationView>,

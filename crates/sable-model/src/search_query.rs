@@ -3,7 +3,7 @@ use serde::Serialize;
 use crate::text::is_space;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum SearchOperator {
     In,
@@ -71,7 +71,7 @@ impl SearchOperator {
 /// `start` and `end` are UTF-16 offsets, so they index the JS string the
 /// query was typed into.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct SearchToken {
     pub operator: SearchOperator,
     pub value: String,
@@ -81,7 +81,7 @@ pub struct SearchToken {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct ParsedQuery {
     pub text: String,
     pub phrases: Vec<String>,

@@ -4,7 +4,7 @@ use matrix_sdk::ruma::events::room::ImageInfo;
 use matrix_sdk::ruma::events::sticker::StickerEventContent;
 use matrix_sdk::ruma::{OwnedEventId, OwnedMxcUri, OwnedRoomId, OwnedUserId};
 use matrix_sdk_ui::timeline::{Error as TimelineError, RedactError, TimelineEventItemId};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::SessionHandler;
 use crate::link_previews::BUNDLED_LINK_PREVIEWS;
@@ -76,10 +76,8 @@ domain! {
     media_config,
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SendParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub body: String,
     #[serde(default)]
@@ -87,15 +85,12 @@ pub struct SendParams {
     #[serde(default)]
     pub kind: MessageKind,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub thread_root: Option<OwnedEventId>,
     #[serde(default)]
     /// Replying inside a thread needs no extra field: the SDK infers the
     /// thread from the replied-to event.
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub in_reply_to: Option<OwnedEventId>,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Vec<String>))]
     pub mentions: Vec<OwnedUserId>,
     #[serde(default)]
     pub mentions_room: bool,
@@ -110,7 +105,6 @@ pub struct SendParams {
     #[serde(default)]
     pub image_source_packs: Vec<ImageSourcePackReferenceView>,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Unknown>))]
     pub bot_command: Option<serde_json::Value>,
     #[serde(default)]
     pub forum_title: Option<String>,
@@ -200,13 +194,10 @@ impl SessionHandler for SendParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SendRawEventParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub event_type: String,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Unknown))]
     pub content: serde_json::Value,
     #[serde(default)]
     pub persona: Option<PerMessageProfileView>,
@@ -235,12 +226,9 @@ impl SessionHandler for SendRawEventParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SendRedactionParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub event_id: OwnedEventId,
     #[serde(default)]
     pub reason: Option<String>,
@@ -259,10 +247,8 @@ impl SessionHandler for SendRedactionParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SendStickerParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub url: String,
     pub body: String,
@@ -271,10 +257,8 @@ pub struct SendStickerParams {
     #[serde(default)]
     pub source_pack: Option<ImageSourcePackView>,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub in_reply_to: Option<OwnedEventId>,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub thread_root: Option<OwnedEventId>,
     #[serde(default)]
     pub persona: Option<PerMessageProfileView>,
@@ -318,30 +302,23 @@ impl SessionHandler for SendStickerParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SendGifParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     /// `mxc://` only; the core rejects anything else.
     pub url: String,
     pub body: String,
-    #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Number>))]
     #[serde(default)]
     pub width: Option<u32>,
-    #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Number>))]
     pub height: Option<u32>,
     pub mimetype: String,
-    #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Number>))]
     #[serde(default)]
     pub size: Option<u32>,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub in_reply_to: Option<OwnedEventId>,
     #[serde(default)]
     pub silent_reply: bool,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub thread_root: Option<OwnedEventId>,
     #[serde(default)]
     pub persona: Option<PerMessageProfileView>,
@@ -387,15 +364,11 @@ impl SessionHandler for SendGifParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RemoveLinkPreviewsParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub event_id: OwnedEventId,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub thread_root: Option<OwnedEventId>,
 }
 
@@ -412,15 +385,11 @@ impl SessionHandler for RemoveLinkPreviewsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ReprofileParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub event_id: OwnedEventId,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub thread_root: Option<OwnedEventId>,
     #[serde(default)]
     pub persona: Option<PerMessageProfileView>,
@@ -441,12 +410,9 @@ impl SessionHandler for ReprofileParams {
 }
 
 /// `edited` on the view flips once the server has the replacement.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct EditParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     #[serde(default)]
     pub event_id: Option<OwnedEventId>,
     #[serde(default)]
@@ -458,10 +424,8 @@ pub struct EditParams {
     #[serde(default)]
     pub media_caption: bool,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub thread_root: Option<OwnedEventId>,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Vec<String>))]
     pub mentions: Vec<OwnedUserId>,
     #[serde(default)]
     pub mentions_room: bool,
@@ -479,17 +443,13 @@ impl SessionHandler for EditParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RedactParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub event_id: OwnedEventId,
     #[serde(default)]
     pub reason: Option<String>,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub thread_root: Option<OwnedEventId>,
 }
 
@@ -525,12 +485,9 @@ impl SessionHandler for RedactParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct DeleteThreadParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub root_event_id: OwnedEventId,
     #[serde(default)]
     pub reason: Option<String>,
@@ -545,13 +502,10 @@ impl SessionHandler for DeleteThreadParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct BulkRedactParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub senders: Vec<String>,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub after_ts: u64,
     pub event_types: Vec<String>,
     #[serde(default)]
@@ -575,12 +529,9 @@ impl SessionHandler for BulkRedactParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ReactParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub event_id: OwnedEventId,
     pub key: String,
     #[serde(default)]
@@ -588,7 +539,6 @@ pub struct ReactParams {
     #[serde(default)]
     pub shortcode: Option<String>,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub thread_root: Option<OwnedEventId>,
     #[serde(default)]
     pub subscription: Option<SubscriptionId>,
@@ -657,20 +607,16 @@ impl SessionHandler for ReactParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SendLocationParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub body: String,
     pub geo_uri: String,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub in_reply_to: Option<OwnedEventId>,
     #[serde(default)]
     pub silent_reply: bool,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub thread_root: Option<OwnedEventId>,
     #[serde(default)]
     pub persona: Option<PerMessageProfileView>,
@@ -709,14 +655,10 @@ impl SessionHandler for SendLocationParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ForwardParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub event_id: OwnedEventId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub to_room_id: OwnedRoomId,
     #[serde(default)]
     pub include_metadata: Option<bool>,
@@ -739,12 +681,9 @@ impl SessionHandler for ForwardParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ReportParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub event_id: OwnedEventId,
     #[serde(default)]
     pub reason: Option<String>,
@@ -759,14 +698,11 @@ impl SessionHandler for ReportParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RetrySendParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub transaction_id: String,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub thread_root: Option<OwnedEventId>,
 }
 
@@ -788,14 +724,11 @@ impl SessionHandler for RetrySendParams {
 }
 
 /// A local echo is not on the server, so it cannot be redacted.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct CancelSendParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub transaction_id: String,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub thread_root: Option<OwnedEventId>,
 }
 
@@ -820,25 +753,20 @@ impl SessionHandler for CancelSendParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ScheduleParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub body: String,
     #[serde(default)]
     pub formatted: Option<String>,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub delay_ms: u64,
     #[serde(default)]
     pub persona: Option<PerMessageProfileView>,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub in_reply_to: Option<OwnedEventId>,
     #[serde(default)]
     pub silent_reply: bool,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub thread_root: Option<OwnedEventId>,
 }
 
@@ -870,15 +798,12 @@ impl SessionHandler for ScheduleParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ScheduleAttachmentParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub filename: String,
     pub mime: String,
     pub url: String,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub size: u64,
     #[serde(default)]
     pub info: Option<AttachmentInfoView>,
@@ -886,17 +811,14 @@ pub struct ScheduleAttachmentParams {
     pub spoiler: bool,
     #[serde(default)]
     pub alt: Option<String>,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub delay_ms: u64,
     #[serde(default)]
     pub persona: Option<PerMessageProfileView>,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub in_reply_to: Option<OwnedEventId>,
     #[serde(default)]
     pub silent_reply: bool,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub thread_root: Option<OwnedEventId>,
 }
 
@@ -909,11 +831,9 @@ impl SessionHandler for ScheduleAttachmentParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ScheduledParams {
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub room_id: Option<OwnedRoomId>,
 }
 
@@ -925,8 +845,7 @@ impl SessionHandler for ScheduledParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct CancelScheduledParams {
     pub delay_id: String,
 }
@@ -939,8 +858,7 @@ impl SessionHandler for CancelScheduledParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SendScheduledParams {
     pub delay_id: String,
 }
@@ -954,19 +872,15 @@ impl SessionHandler for SendScheduledParams {
 }
 
 /// MSC3381.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct CreatePollParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub question: String,
     pub answers: Vec<String>,
     /// Withholds the tally until the poll closes.
     pub undisclosed: bool,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub max_selections: u32,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub thread_root: Option<OwnedEventId>,
     #[serde(default)]
     pub persona: Option<PerMessageProfileView>,
@@ -1000,18 +914,14 @@ impl SessionHandler for CreatePollParams {
 }
 
 /// Replaces any earlier vote by this account. An empty selection abstains.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct VotePollParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     /// The poll's start event.
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub event_id: OwnedEventId,
     /// The ids of the chosen answers.
     pub answers: Vec<String>,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub thread_root: Option<OwnedEventId>,
 }
 
@@ -1036,15 +946,11 @@ impl SessionHandler for VotePollParams {
 }
 
 /// Irreversible.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct EndPollParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub event_id: OwnedEventId,
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     pub thread_root: Option<OwnedEventId>,
 }
 
@@ -1068,13 +974,10 @@ impl SessionHandler for EndPollParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SendGestureParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub gesture: GestureView,
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     #[serde(default)]
     pub target: Option<OwnedUserId>,
 }
@@ -1093,10 +996,8 @@ impl SessionHandler for SendGestureParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct PreparePreviewImagesParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub previews: Vec<UrlPreviewView>,
 }
@@ -1119,8 +1020,7 @@ impl SessionHandler for PreparePreviewImagesParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct UrlPreviewParams {
     pub url: String,
     #[serde(default)]
@@ -1131,8 +1031,7 @@ pub struct UrlPreviewParams {
     pub tunnel: bool,
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct LinkEmbedParams {
     pub url: String,
     pub service: String,
@@ -1187,11 +1086,9 @@ impl SessionHandler for UrlPreviewParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct FrequentReactionsParams {
     #[serde(default)]
-    #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Unknown>))]
     pub legacy: Option<serde_json::Value>,
     #[serde(default)]
     pub recent: Vec<String>,
@@ -1205,8 +1102,7 @@ impl SessionHandler for FrequentReactionsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RememberEmojiParams {
     pub key: String,
 }
@@ -1219,8 +1115,7 @@ impl SessionHandler for RememberEmojiParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RecentStickersParams {
     pub sync: bool,
     #[serde(default)]
@@ -1238,8 +1133,7 @@ impl SessionHandler for RecentStickersParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RememberStickerParams {
     pub key: String,
     pub sync: bool,
@@ -1253,12 +1147,9 @@ impl SessionHandler for RememberStickerParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct EventReactionsParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub event_id: OwnedEventId,
 }
 
@@ -1270,12 +1161,9 @@ impl SessionHandler for EventReactionsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ReactionShortcodesParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub event_id: OwnedEventId,
 }
 
@@ -1288,15 +1176,11 @@ impl SessionHandler for ReactionShortcodesParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ReactionEventIdsParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub event_id: OwnedEventId,
     pub key: String,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub sender: OwnedUserId,
 }
 
@@ -1311,15 +1195,11 @@ impl SessionHandler for ReactionEventIdsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RedactReactionParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub event_id: OwnedEventId,
     pub key: String,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub sender: OwnedUserId,
 }
 
@@ -1341,10 +1221,8 @@ impl SessionHandler for RedactReactionParams {
 }
 
 /// The server expires it by itself, so a missed `false` is not fatal.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetTypingParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub typing: bool,
 }
@@ -1363,10 +1241,8 @@ impl SessionHandler for SetTypingParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct PrepareToEncryptParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
@@ -1385,15 +1261,13 @@ impl SessionHandler for PrepareToEncryptParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct MediaConfigParams {}
 
 /// A struct rather than a bare `u64`, which the TypeScript export refuses.
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct MediaConfigOk {
-    #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Number>))]
     pub upload_size: Option<u64>,
 }
 

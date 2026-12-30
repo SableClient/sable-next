@@ -2,7 +2,7 @@ use sable_link_preview::{EmbedLink, InstagramKind, parse_public_url};
 use serde::Serialize;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(tag = "provider", rename_all = "snake_case")]
 pub enum EmbedLinkView {
     Youtube { id: String, start: Option<u32> },

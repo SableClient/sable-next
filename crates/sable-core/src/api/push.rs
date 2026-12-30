@@ -20,7 +20,7 @@ domain! {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct PusherView {
     pub pushkey: String,
     pub app_id: String,
@@ -37,7 +37,7 @@ pub struct PusherView {
 
 /// MSC4174 web push: the homeserver encrypts and delivers, so no gateway.
 #[derive(Debug, Clone, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct WebPusherView {
     pub pushkey: String,
     pub app_id: String,
@@ -48,8 +48,7 @@ pub struct WebPusherView {
     pub event_id_only: bool,
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetPusherParams {
     pub pusher: PusherView,
 }
@@ -64,8 +63,7 @@ impl SessionHandler for SetPusherParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetEmailPusherParams {
     pub address: String,
 }
@@ -80,8 +78,7 @@ impl SessionHandler for SetEmailPusherParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RemovePusherParams {
     pub pushkey: String,
     pub app_id: String,
@@ -98,8 +95,7 @@ impl SessionHandler for RemovePusherParams {
 }
 
 /// The homeserver's web push support: a VAPID key means server delivery.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct WebPusherSupportParams {}
 
 impl SessionHandler for WebPusherSupportParams {
@@ -113,8 +109,7 @@ impl SessionHandler for WebPusherSupportParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetWebPusherParams {
     pub pusher: WebPusherView,
 }
@@ -129,8 +124,7 @@ impl SessionHandler for SetWebPusherParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct WebPushersParams {}
 
 impl SessionHandler for WebPushersParams {
@@ -143,8 +137,7 @@ impl SessionHandler for WebPushersParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct PingGatewayParams {
     pub url: String,
 }
@@ -157,8 +150,7 @@ impl Handler for PingGatewayParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SendDiagnosticParams {
     pub pushkey: String,
     pub app_id: String,
@@ -174,8 +166,7 @@ impl SessionHandler for SendDiagnosticParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct AckWebPusherParams {
     pub app_id: String,
     pub ack_token: String,

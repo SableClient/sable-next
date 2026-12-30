@@ -14,7 +14,7 @@ use crate::text::{has_space, is_space, trim, trim_start, words};
 const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum PrimitiveType {
     String,
@@ -44,7 +44,7 @@ impl PrimitiveType {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum RoomReferenceKind {
     RoomId,
@@ -52,7 +52,7 @@ pub enum RoomReferenceKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct RoomReference {
     #[serde(rename = "type")]
     pub kind: RoomReferenceKind,
@@ -62,7 +62,7 @@ pub struct RoomReference {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(untagged)]
 pub enum LiteralValue {
     Boolean(bool),
@@ -72,7 +72,7 @@ pub enum LiteralValue {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(untagged)]
 pub enum ArgumentValue {
     Many(Vec<LiteralValue>),
@@ -80,7 +80,7 @@ pub enum ArgumentValue {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(tag = "schema_type", rename_all = "snake_case")]
 pub enum ScalarSchema {
     Primitive {
@@ -93,7 +93,7 @@ pub enum ScalarSchema {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(tag = "schema_type", rename_all = "snake_case")]
 pub enum ItemSchema {
     Primitive {
@@ -109,7 +109,7 @@ pub enum ItemSchema {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(tag = "schema_type", rename_all = "snake_case")]
 pub enum ParameterSchema {
     Primitive {
@@ -158,7 +158,7 @@ impl ParameterSchema {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct BotCommandParameter {
     pub key: String,
     pub schema: ParameterSchema,
@@ -177,17 +177,16 @@ pub struct BotCommandParameter {
 
 /// An `org.matrix.msc4391.command_description` and who it came from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct BotCommandDescription {
     pub sender: String,
     pub sender_name: Option<String>,
     pub sender_avatar: Option<String>,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Unknown))]
     pub content: Value,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct BotCommand {
     pub sender: String,
     pub sender_name: Option<String>,
@@ -201,7 +200,7 @@ pub struct BotCommand {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(untagged)]
 pub enum ArgumentDraft {
     Flag(bool),
@@ -212,14 +211,14 @@ pub enum ArgumentDraft {
 pub type ArgumentDrafts = BTreeMap<String, ArgumentDraft>;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct BotCommandMatch {
     pub command: BotCommand,
     pub args: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum ArgumentError {
     Required,
@@ -229,7 +228,7 @@ pub enum ArgumentError {
 /// The `org.matrix.msc4391.command` block; an argument leaves out whatever it
 /// does not set, as bots compare these objects field by field.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct BotCommandInvocation {
     pub command: String,
     #[cfg_attr(feature = "typegen", specta(type = BTreeMap<String, specta_typescript::Unknown>))]
@@ -237,7 +236,7 @@ pub struct BotCommandInvocation {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum InvocationResult {
     Built {

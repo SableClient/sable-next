@@ -20,11 +20,10 @@ domain! {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PackTargetView {
     Room {
-        #[cfg_attr(feature = "typegen", specta(type = String))]
         room_id: OwnedRoomId,
         state_key: String,
     },
@@ -32,17 +31,15 @@ pub enum PackTargetView {
     Account,
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ListParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     #[serde(default)]
     pub cached_only: bool,
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct ListOk {
     pub packs: Vec<ImagePackView>,
     pub complete: bool,
@@ -56,8 +53,7 @@ impl SessionHandler for ListParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ListAllParams {}
 
 impl SessionHandler for ListAllParams {
@@ -68,8 +64,7 @@ impl SessionHandler for ListAllParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SaveParams {
     pub target: PackTargetView,
     pub draft: PackDraftView,
@@ -84,10 +79,8 @@ impl SessionHandler for SaveParams {
 }
 
 /// The state key is derived from the name and kept unique in the room.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct CreateRoomPackParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub name: String,
 }
@@ -102,10 +95,8 @@ impl SessionHandler for CreateRoomPackParams {
 }
 
 /// Clears the legacy copy too, or the pack would come back from it.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct DeleteRoomPackParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub state_key: String,
 }
@@ -119,10 +110,8 @@ impl SessionHandler for DeleteRoomPackParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ConvertLegacyParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub state_keys: Vec<String>,
 }
@@ -136,10 +125,8 @@ impl SessionHandler for ConvertLegacyParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RemoveLegacyParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     pub state_keys: Vec<String>,
 }
@@ -154,8 +141,7 @@ impl SessionHandler for RemoveLegacyParams {
 }
 
 /// Merges into the account pack, renaming a shortcode that is taken.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct AddAccountImagesParams {
     pub images: Vec<PackImageDraftView>,
 }
@@ -168,8 +154,7 @@ impl SessionHandler for AddAccountImagesParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SubscriptionsParams {}
 
 impl SessionHandler for SubscriptionsParams {
@@ -180,8 +165,7 @@ impl SessionHandler for SubscriptionsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetSubscriptionsParams {
     pub added: Vec<PackAddressView>,
     pub removed: Vec<PackAddressView>,

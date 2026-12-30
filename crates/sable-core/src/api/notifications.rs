@@ -40,7 +40,7 @@ domain! {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum InboxFilter {
     All,
@@ -49,10 +49,8 @@ pub enum InboxFilter {
     Threads,
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SettingsParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
 }
 
@@ -71,8 +69,7 @@ impl SessionHandler for SettingsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct DefaultModesParams {}
 
 impl SessionHandler for DefaultModesParams {
@@ -85,8 +82,7 @@ impl SessionHandler for DefaultModesParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct MentionNotificationsParams {}
 
 impl SessionHandler for MentionNotificationsParams {
@@ -99,8 +95,7 @@ impl SessionHandler for MentionNotificationsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct EventNotificationsParams {}
 
 impl SessionHandler for EventNotificationsParams {
@@ -113,8 +108,7 @@ impl SessionHandler for EventNotificationsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct MasterMuteParams {}
 
 impl SessionHandler for MasterMuteParams {
@@ -127,12 +121,9 @@ impl SessionHandler for MasterMuteParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct NotificationParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub event_id: OwnedEventId,
 }
 
@@ -157,12 +148,9 @@ impl SessionHandler for NotificationParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct PushEventParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub event_id: OwnedEventId,
 }
 
@@ -183,8 +171,7 @@ impl SessionHandler for PushEventParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct KeywordsParams {}
 
 impl SessionHandler for KeywordsParams {
@@ -197,8 +184,7 @@ impl SessionHandler for KeywordsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct AddKeywordParams {
     pub keyword: String,
 }
@@ -219,8 +205,7 @@ impl SessionHandler for AddKeywordParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct RemoveKeywordParams {
     pub keyword: String,
 }
@@ -242,8 +227,7 @@ impl SessionHandler for RemoveKeywordParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetKeywordModeParams {
     pub keyword: String,
     pub mode: MentionNotificationModeView,
@@ -267,10 +251,8 @@ impl SessionHandler for SetKeywordModeParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetRoomNotificationModeParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
     /// `null` drops the room's own rules so it follows the default again.
     #[serde(default)]
@@ -289,10 +271,8 @@ impl SessionHandler for SetRoomNotificationModeParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetRoomsNotificationModeParams {
-    #[cfg_attr(feature = "typegen", specta(type = Vec<String>))]
     pub room_ids: Vec<OwnedRoomId>,
     #[serde(default)]
     pub mode: Option<NotificationModeView>,
@@ -320,8 +300,7 @@ impl SessionHandler for SetRoomsNotificationModeParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetDefaultModeParams {
     pub direct: bool,
     pub mode: NotificationModeView,
@@ -344,8 +323,7 @@ impl SessionHandler for SetDefaultModeParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetMentionNotificationsParams {
     pub rule: MentionRuleView,
     pub mode: MentionNotificationModeView,
@@ -367,8 +345,7 @@ impl SessionHandler for SetMentionNotificationsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetEventNotificationParams {
     pub event: EventNotificationView,
     pub enabled: bool,
@@ -393,8 +370,7 @@ impl SessionHandler for SetEventNotificationParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetMasterMuteParams {
     pub muted: bool,
 }
@@ -413,16 +389,13 @@ impl SessionHandler for SetMasterMuteParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct InboxParams {
     pub filter: InboxFilter,
     pub include_read: bool,
     pub limit: u32,
-    #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Number>))]
     #[serde(default)]
     pub before_ts: Option<u64>,
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     #[serde(default)]
     pub room_id: Option<OwnedRoomId>,
     #[serde(default)]
@@ -430,7 +403,7 @@ pub struct InboxParams {
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct InboxOk {
     pub items: Vec<InboxItemView>,
     pub has_more: bool,
@@ -464,17 +437,15 @@ impl SessionHandler for InboxParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct BackfillInboxParams {
     pub include_read: bool,
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
     #[serde(default)]
     pub room_id: Option<OwnedRoomId>,
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct BackfillInboxOk {
     pub recorded: u32,
     pub has_more: bool,
@@ -492,8 +463,7 @@ impl SessionHandler for BackfillInboxParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "wire type mirroring the notification preferences"
@@ -530,8 +500,7 @@ impl Handler for SetOptionsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct PushRulesParams {}
 
 impl SessionHandler for PushRulesParams {
@@ -545,8 +514,7 @@ impl SessionHandler for PushRulesParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetPushRuleEnabledParams {
     #[cfg_attr(feature = "typegen", specta(type = String))]
     pub kind: RuleKind,
@@ -570,8 +538,7 @@ impl SessionHandler for SetPushRuleEnabledParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct SetPushRuleActionsParams {
     #[cfg_attr(feature = "typegen", specta(type = String))]
     pub kind: RuleKind,
@@ -596,12 +563,10 @@ impl SessionHandler for SetPushRuleActionsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct AddPushRuleParams {
     #[cfg_attr(feature = "typegen", specta(type = String))]
     pub kind: RuleKind,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Unknown))]
     pub rule: serde_json::Value,
 }
 
@@ -618,8 +583,7 @@ impl SessionHandler for AddPushRuleParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct DeletePushRuleParams {
     #[cfg_attr(feature = "typegen", specta(type = String))]
     pub kind: RuleKind,

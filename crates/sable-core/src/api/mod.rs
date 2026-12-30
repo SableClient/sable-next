@@ -88,12 +88,9 @@ domains! {
 
 /// Raw JSON relayed as is; `unknown` in TypeScript.
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 #[serde(transparent)]
-pub struct Json(
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Unknown))]
-    pub  serde_json::Value,
-);
+pub struct Json(pub serde_json::Value);
 
 /// One RPC method: its params are `Self`, its result `Self::Ok`.
 pub trait Handler: DeserializeOwned {
