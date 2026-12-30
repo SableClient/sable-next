@@ -111,7 +111,7 @@ async fn restored_backups_respect_the_account_preference() {
     }
 }
 
-async fn core_for(server: &MatrixMockServer) -> (Arc<Core>, Client, TempDir) {
+pub(crate) async fn core_for(server: &MatrixMockServer) -> (Arc<Core>, Client, TempDir) {
     let store = tempfile::tempdir().unwrap();
     let store_id = format!(
         "{}-{}",
@@ -163,7 +163,7 @@ async fn import(core: &Arc<Core>, export: &str, passphrase: &str) -> Result<(u64
     Ok((imported, total))
 }
 
-fn outbound_session(room: &RoomId) -> (OutboundGroupSession, Ed25519PublicKey) {
+pub(crate) fn outbound_session(room: &RoomId) -> (OutboundGroupSession, Ed25519PublicKey) {
     let keys = Account::new(user_id!("@sender:example.org")).identity_keys();
     let outbound = OutboundGroupSession::new(
         owned_device_id!("SENDER"),
@@ -175,7 +175,7 @@ fn outbound_session(room: &RoomId) -> (OutboundGroupSession, Ed25519PublicKey) {
     (outbound, keys.ed25519)
 }
 
-async fn exported(
+pub(crate) async fn exported(
     (outbound, signing_key): &(OutboundGroupSession, Ed25519PublicKey),
 ) -> ExportedRoomKey {
     InboundGroupSession::new(

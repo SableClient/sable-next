@@ -5,6 +5,7 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
 
+use futures_util::StreamExt;
 use matrix_sdk::deserialized_responses::{
     TimelineEvent, UnableToDecryptInfo, UnableToDecryptReason,
 };
@@ -15,6 +16,7 @@ use matrix_sdk::ruma::events::AnyTimelineEvent;
 use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, RoomId, UInt};
 use matrix_sdk::{EncryptionState, Room, RoomState};
+use matrix_sdk_base::crypto::{OlmMachine, RoomEventDecryptionResult};
 use tracing::warn;
 
 use super::persist::{self, Cover, Hole, StoredCrawlRoom};
@@ -1014,6 +1016,11 @@ impl SignedIn {
         rules: &ruma::room_version_rules::RedactionRules,
     ) -> Result<usize, CrawlOutcome> {
         let room_id = room.room_id().to_owned();
+        let undecrypted: HashSet<(OwnedRoomId, String)> = events
+            .iter()
+            .filter(|event| event.kind.is_utd())
+            .filter_map(|event| Some((room_id.clone(), megolm_session(event.raw())?)))
+            .collect();
         let mut fresh = 0;
         for chunk in events.chunks(CRAWL_CHUNK) {
             self.core().wait_for_foreground().await;
@@ -1033,7 +1040,117 @@ impl SignedIn {
                 CrawlOutcome::Unwritten
             })?;
         }
+        if !undecrypted.is_empty() {
+            self.index_decryptable(Some(undecrypted)).await;
+        }
         Ok(fresh)
+    }
+
+    async fn index_decryptable(&self, sessions: Option<HashSet<(OwnedRoomId, String)>>) {
+        let Ok(mut waiting) = self.search_store().await.undecrypted_sessions().await else {
+            return;
+        };
+        if let Some(sessions) = sessions {
+            waiting.retain(|session| sessions.contains(session));
+        }
+        if waiting.is_empty() {
+            return;
+        }
+        let Ok(base) = self.base_client().await else {
+            return;
+        };
+        let machine = base.olm_machine().await.clone();
+        let Some(machine) = machine else {
+            return;
+        };
+        for session in waiting {
+            let (room_id, session_id) = &session;
+            let key = machine
+                .store()
+                .get_inbound_group_session(room_id, session_id)
+                .await;
+            if !matches!(key, Ok(Some(_))) {
+                continue;
+            }
+            self.state()
+                .search_crawl
+                .lock()
+                .lost_sessions
+                .remove(&session);
+            self.core().wait_for_foreground().await;
+            if let Err(error) = self.index_session(&machine, room_id, session_id).await {
+                warn!(%room_id, "the search index could not take decrypted events: {error}");
+            }
+        }
+    }
+
+    async fn index_session(
+        &self,
+        machine: &OlmMachine,
+        room_id: &OwnedRoomId,
+        session_id: &str,
+    ) -> super::store::Result<()> {
+        let client = self.client();
+        let (Some(room), Some(event_cache)) = (client.get_room(room_id), client.event_cache())
+        else {
+            return Ok(());
+        };
+        let store = self.search_store().await;
+        let mut events = Vec::new();
+        for event in store.undecrypted(room_id, session_id).await? {
+            let result = machine
+                .try_decrypt_room_event_without_key_request(
+                    event.cast_ref_unchecked(),
+                    room_id,
+                    client.decryption_settings(),
+                )
+                .await;
+            if let Ok(RoomEventDecryptionResult::Decrypted(decrypted)) = result {
+                events.push(TimelineEvent::from_decrypted(decrypted, None));
+            }
+        }
+        if events.is_empty() {
+            return Ok(());
+        }
+        let event_ids: Vec<OwnedEventId> = events
+            .iter()
+            .filter_map(|event| event.event_id().map(ToOwned::to_owned))
+            .collect();
+        let Ok((cache, _drop_handles)) = event_cache.room(room_id).await else {
+            return Ok(());
+        };
+        let rules = room.clone_info().room_version_rules_or_default().redaction;
+        let session_state = self.state();
+        let index = session_state.search_index.lock().await;
+        if room.state() != RoomState::Joined {
+            return Ok(());
+        }
+        index
+            .ingest_with(room_id, events, &cache, &rules, true)
+            .await?;
+        store
+            .forget_undecrypted(room_id, session_id, &event_ids)
+            .await
+    }
+
+    pub(super) fn watch_search_keys(&self) {
+        let core = self.clone();
+
+        self.track_session_task(async move {
+            let client = core.client().clone();
+            while let Some(keys) = client.encryption().room_keys_received_stream().await {
+                futures_util::pin_mut!(keys);
+                core.index_decryptable(None).await;
+                while let Some(received) = keys.next().await {
+                    let sessions = received.ok().map(|keys| {
+                        keys.into_iter()
+                            .map(|key| (key.room_id, key.session_id))
+                            .collect()
+                    });
+                    core.index_decryptable(sessions).await;
+                }
+            }
+        });
     }
 
     fn checkpoint_batch_open(&self) -> bool {
@@ -1311,7 +1428,7 @@ struct EncryptedContent {
     session_id: String,
 }
 
-fn megolm_session(event: &Raw<AnyTimelineEvent>) -> Option<String> {
+pub(super) fn megolm_session<T>(event: &Raw<T>) -> Option<String> {
     if event.get_field::<String>("type").ok().flatten().as_deref() != Some("m.room.encrypted") {
         return None;
     }

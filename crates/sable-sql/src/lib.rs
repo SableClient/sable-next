@@ -285,8 +285,20 @@ pub fn prepare(connection: &Connection, write_ahead_log: bool) -> Result<(), Ope
             "BEGIN; {SCHEMA_SQL} PRAGMA user_version = {SCHEMA}; COMMIT;"
         ))?;
     }
+    connection.execute_batch(UNDECRYPTED_SQL)?;
     Ok(())
 }
+
+#[cfg(feature = "engine")]
+const UNDECRYPTED_SQL: &str = "CREATE TABLE IF NOT EXISTS undecrypted (
+                     room_id TEXT NOT NULL,
+                     session_id TEXT NOT NULL,
+                     event_id TEXT NOT NULL,
+                     ts INTEGER NOT NULL,
+                     event TEXT NOT NULL
+                 );
+                 CREATE UNIQUE INDEX IF NOT EXISTS undecrypted_by_session
+                     ON undecrypted (room_id, session_id, event_id);";
 
 #[cfg(feature = "engine")]
 const SCHEMA_SQL: &str =

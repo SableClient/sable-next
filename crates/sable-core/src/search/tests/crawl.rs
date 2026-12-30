@@ -730,3 +730,96 @@ async fn test_the_crawl_serves_every_room_before_deepening_one() {
     drop(busy_room);
     drop(quiet_room);
 }
+
+#[async_test]
+async fn test_crawled_history_is_found_once_its_keys_arrive() {
+    use crate::room_keys::tests::{core_for, exported, outbound_session};
+    use matrix_sdk::ruma::serde::Raw;
+    use serde_json::json;
+
+    let server = MatrixMockServer::new().await;
+    let (core, client, _store) = core_for(&server).await;
+    let room_id = room_id!("!undecrypted:localhost").to_owned();
+    server.mock_room_state_encryption().plain().mount().await;
+    server
+        .sync_room(
+            &client,
+            JoinedRoomBuilder::new(&room_id)
+                .set_timeline_limited()
+                .set_timeline_prev_batch("previous"),
+        )
+        .await;
+    let (live, restored) = (outbound_session(&room_id), outbound_session(&room_id));
+    let (live_key, restored_key) = (exported(&live).await, exported(&restored).await);
+    let mut history = Vec::new();
+    for (outbound, event_id, body) in [
+        (&live, "$live", "archaeology"),
+        (&restored, "$restored", "palaeontology"),
+    ] {
+        let content = outbound
+            .0
+            .encrypt(
+                "m.room.message",
+                &serde_json::from_value(json!({ "msgtype": "m.text", "body": body })).unwrap(),
+            )
+            .await
+            .content;
+        history.push(
+            Raw::new(&json!({
+                "type": "m.room.encrypted",
+                "event_id": event_id,
+                "room_id": room_id,
+                "sender": "@sender:example.org",
+                "origin_server_ts": crate::search::now_ms(),
+                "content": content,
+            }))
+            .unwrap()
+            .cast_unchecked::<ruma::events::AnyTimelineEvent>(),
+        );
+    }
+    server
+        .mock_room_messages()
+        .ok(RoomMessagesResponseTemplate::default().events(history))
+        .mock_once()
+        .mount()
+        .await;
+    let import = async |key| {
+        client
+            .olm_machine_for_testing()
+            .await
+            .as_ref()
+            .unwrap()
+            .store()
+            .import_exported_room_keys(vec![key], |_, _| {})
+            .await
+            .unwrap();
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let store_id = directory.path().to_str().unwrap();
+
+    let session = core.signed_in().unwrap();
+    session.open_search_index(store_id).await;
+    session.crawl_once(&room_id).await.expect("crawled page");
+    session.watch_search_keys();
+    wait_for_hits(&core, &room_id, "archaeology", 0).await;
+    import(live_key).await;
+    wait_for_hits(&core, &room_id, "archaeology", 1).await;
+    wait_for_hits(&core, &room_id, "palaeontology", 0).await;
+
+    session.state().session_tasks.lock().clear();
+    import(restored_key).await;
+    crate::test_support::set_session(
+        &core,
+        Some(crate::session::Session {
+            state: std::sync::Arc::default(),
+            ..session.session().clone()
+        }),
+    );
+    let reopened = core.signed_in().unwrap();
+    reopened.open_search_index(store_id).await;
+    reopened.watch_search_keys();
+    wait_for_hits(&core, &room_id, "palaeontology", 1).await;
+    let store = reopened.search_store().await;
+    assert!(store.undecrypted_sessions().await.unwrap().is_empty());
+    reopened.state().session_tasks.lock().clear();
+}

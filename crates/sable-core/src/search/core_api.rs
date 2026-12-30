@@ -330,6 +330,7 @@ impl SignedIn {
             core.wait_for_quiet_start().await;
             core.prime_persisted_rooms().await;
 
+            core.watch_search_keys();
             core.watch_search_crawl();
             core.watch_search_persist();
 

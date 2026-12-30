@@ -1,4 +1,8 @@
-use matrix_sdk::ruma::{OwnedEventId, OwnedUserId, RoomId, UserId};
+use std::collections::HashSet;
+
+use matrix_sdk::ruma::events::AnyTimelineEvent;
+use matrix_sdk::ruma::serde::Raw;
+use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, OwnedUserId, RoomId, UserId};
 use sable_sql::statement;
 
 use super::{Result, RoomTx, Store, text};
@@ -77,6 +81,98 @@ impl Store {
 impl Store {
     pub(in crate::search) async fn forget_removals(&self, room_id: &RoomId) -> Result<()> {
         self.remove_meta(&removals_key(room_id)).await
+    }
+}
+
+pub(in crate::search) struct Undecrypted {
+    pub(in crate::search) session_id: String,
+    pub(in crate::search) event_id: OwnedEventId,
+    pub(in crate::search) ts: u64,
+    pub(in crate::search) event: String,
+}
+
+impl Store {
+    pub(in crate::search) async fn keep_undecrypted(
+        &self,
+        room_id: &RoomId,
+        events: Vec<Undecrypted>,
+    ) -> Result<()> {
+        if events.is_empty() {
+            return Ok(());
+        }
+        let statements = events
+            .into_iter()
+            .map(|kept| {
+                statement!(
+                    "INSERT OR IGNORE INTO undecrypted (room_id, session_id, event_id, ts, event)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    room_id.as_str(),
+                    kept.session_id,
+                    kept.event_id.as_str(),
+                    kept.ts,
+                    kept.event
+                )
+            })
+            .collect();
+        self.run(statements).await.map(drop)
+    }
+
+    pub(in crate::search) async fn undecrypted_sessions(
+        &self,
+    ) -> Result<HashSet<(OwnedRoomId, String)>> {
+        let rows = self
+            .rows(statement!(
+                "SELECT DISTINCT room_id, session_id FROM undecrypted"
+            ))
+            .await?;
+        Ok(rows
+            .iter()
+            .filter_map(|row| {
+                Some((
+                    OwnedRoomId::try_from(text(row, 0)?).ok()?,
+                    text(row, 1)?.to_owned(),
+                ))
+            })
+            .collect())
+    }
+
+    pub(in crate::search) async fn undecrypted(
+        &self,
+        room_id: &RoomId,
+        session_id: &str,
+    ) -> Result<Vec<Raw<AnyTimelineEvent>>> {
+        let rows = self
+            .rows(statement!(
+                "SELECT event FROM undecrypted WHERE room_id = ?1 AND session_id = ?2 ORDER BY ts",
+                room_id.as_str(),
+                session_id
+            ))
+            .await?;
+        Ok(rows
+            .iter()
+            .filter_map(|row| Raw::from_json_string(text(row, 0)?.to_owned()).ok())
+            .collect())
+    }
+
+    pub(in crate::search) async fn forget_undecrypted(
+        &self,
+        room_id: &RoomId,
+        session_id: &str,
+        event_ids: &[OwnedEventId],
+    ) -> Result<()> {
+        let statements = event_ids
+            .iter()
+            .map(|event_id| {
+                statement!(
+                    "DELETE FROM undecrypted
+                     WHERE room_id = ?1 AND session_id = ?2 AND event_id = ?3",
+                    room_id.as_str(),
+                    session_id,
+                    event_id.as_str()
+                )
+            })
+            .collect();
+        self.run(statements).await.map(drop)
     }
 }
 

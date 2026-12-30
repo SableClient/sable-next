@@ -132,7 +132,7 @@ impl SignedIn {
 #[cfg(test)]
 #[cfg(not(target_family = "wasm"))]
 #[path = "room_keys_tests.rs"]
-mod tests;
+pub(crate) mod tests;
 
 impl Core {
     #[cfg(not(target_family = "wasm"))]

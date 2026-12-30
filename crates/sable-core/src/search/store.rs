@@ -10,7 +10,7 @@ use std::sync::Arc;
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, RoomId};
 use sable_sql::{Rows, Statement, Value, statement};
 
-pub(super) use self::lifecycle::Removal;
+pub(super) use self::lifecycle::{Removal, Undecrypted};
 pub(super) use self::query::PageStep;
 pub(crate) use self::query::expands;
 pub(super) use self::tx::RoomTx;
@@ -376,6 +376,7 @@ impl Store {
             "edit",
             "redacted",
             "pending_edit",
+            "undecrypted",
             "room",
         ]
         .map(|table| statement!(format!("DELETE FROM {table} WHERE room_id = ?1"), room));
@@ -441,6 +442,11 @@ impl Store {
                     evicted.insert(room_id);
                 }
             }
+            statements.push(statement!(
+                "DELETE FROM undecrypted WHERE rowid IN
+                     (SELECT rowid FROM undecrypted ORDER BY ts
+                      LIMIT (SELECT count(*) / 10 + 1 FROM undecrypted))"
+            ));
             statements.push(statement!("PRAGMA incremental_vacuum"));
             self.run(statements).await?;
         }

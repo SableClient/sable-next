@@ -3,8 +3,8 @@ use matrix_sdk::test_utils::mocks::MatrixMockServer;
 use matrix_sdk_test::async_test;
 
 use super::{
-    Cover, StoredCrawlRoom, forget_crawl, ignored_unchanged, load_crawl, purge_legacy, save_crawl,
-    save_ignored,
+    Cover, StoredCrawl, StoredCrawlRoom, forget_crawl, ignored_unchanged, load_crawl, purge_legacy,
+    save_crawl, save_ignored,
 };
 use crate::search::store::Store;
 
@@ -43,6 +43,34 @@ async fn test_crawl_checkpoints_come_back_as_saved_until_forgotten() {
 
     assert!(forget_crawl(&store).await);
     assert!(load_crawl(&store).await.rooms.is_empty());
+}
+
+#[async_test]
+async fn test_only_rooms_with_undecrypted_history_are_walked_again_after_the_update() {
+    let store = Store::memory();
+    let (read, gapped) = (room_id!("!read:localhost"), room_id!("!gapped:localhost"));
+    let rooms = [
+        (read.to_owned(), checkpoint()),
+        (
+            gapped.to_owned(),
+            StoredCrawlRoom {
+                gapped: true,
+                ..checkpoint()
+            },
+        ),
+    ]
+    .into();
+    let stored = StoredCrawl { version: 5, rooms };
+    store
+        .set_meta("crawl", serde_json::to_vec(&stored).unwrap())
+        .await
+        .unwrap();
+
+    let kept = load_crawl(&store).await;
+    assert_eq!(
+        kept.rooms.into_keys().collect::<Vec<_>>(),
+        [read.to_owned()]
+    );
 }
 
 #[async_test]

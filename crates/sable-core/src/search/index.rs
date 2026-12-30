@@ -3,10 +3,11 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use super::apply::{self, Item, Latest, Planned, Relations};
+use super::crawl::megolm_session;
 use super::document::{Document, latest_content};
 #[cfg(test)]
 use super::store::RoomTx;
-use super::store::{DiskParts, PageStep, Removal, Result, Stats, Store};
+use super::store::{DiskParts, PageStep, Removal, Result, Stats, Store, Undecrypted};
 use super::{DISK_BUDGET, INGEST_CHUNK, IndexFilter, is_redacted};
 use crate::protocol::RoomAttachmentKind;
 use matrix_sdk::deserialized_responses::TimelineEvent;
@@ -356,6 +357,7 @@ impl MessageIndex {
         let mut fresh = 0;
         let mut batch: Vec<Item> = Vec::new();
         let mut relations = Relations::new();
+        let mut undecrypted = Vec::new();
         for event in &chunk {
             let Some(event_id) = event.event_id().map(ToOwned::to_owned) else {
                 continue;
@@ -377,11 +379,19 @@ impl MessageIndex {
             }
             fresh += 1;
 
-            if event.kind.is_utd() {
-                continue;
-            }
             let ts = event.timestamp_raw().map_or(0, |ts| ts.get().into());
             if ts < floor || removed_by_ban(event, ts, &removals) {
+                continue;
+            }
+            if event.kind.is_utd() {
+                if crawled && let Some(session_id) = megolm_session(event.raw()) {
+                    undecrypted.push(Undecrypted {
+                        session_id,
+                        event_id,
+                        ts,
+                        event: event.raw().json().get().to_owned(),
+                    });
+                }
                 continue;
             }
             known.insert(event_id.clone());
@@ -402,6 +412,7 @@ impl MessageIndex {
             }
         }
         self.write_items(room_id, batch).await?;
+        self.store.keep_undecrypted(room_id, undecrypted).await?;
         Ok(fresh)
     }
 
