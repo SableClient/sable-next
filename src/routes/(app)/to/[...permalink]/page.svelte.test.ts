@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 
@@ -31,9 +31,7 @@ test('a cancelled chat prompt stays closed when its history entry pops', async (
   core.userProfile.mockResolvedValue({ display_name: 'Alice', avatar_url: null });
   render(Page);
   const dialog = await screen.findByRole('dialog');
-  const cancel = dialog.querySelector('button[type="button"]');
-  if (!cancel) throw new Error('the confirm dialog has no cancel button');
-  await userEvent.click(cancel);
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
   await vi.waitFor(() => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
