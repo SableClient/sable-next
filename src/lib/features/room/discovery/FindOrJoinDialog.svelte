@@ -1,12 +1,10 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import { resolve } from '$app/paths';
   import { onDestroy, untrack } from 'svelte';
   import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon';
 
   import type { RoomPreviewView, UserDirectoryEntryView } from '#src/generated/protocol';
 
-  import { openDirectMessage } from '#lib/core/api/rooms.js';
   import { useCoreClient } from '#lib/core/context.js';
   import { isUserId } from '#lib/guards.js';
   import { i18n } from '#lib/i18n.js';
@@ -16,8 +14,8 @@
   import { parseJoinAddress } from '#lib/rooms/join-address.js';
   import { joinErrorMessage } from '#lib/rooms/join-errors.js';
   import { joinOrKnockPath, joinOrOfferKnock, knockPagePath } from '#lib/rooms/join-or-knock.js';
-  import { roomSectionPath } from '#lib/rooms/permalink.js';
-  import { roomPathParamFromId, useRoomList } from '#lib/rooms/room-list.svelte.js';
+  import { existingChatPath, roomSectionPath } from '#lib/rooms/permalink.js';
+  import { useRoomList } from '#lib/rooms/room-list.svelte.js';
   import Alert from '#lib/ui/primitives/Alert.svelte';
   import Avatar from '#lib/ui/primitives/Avatar.svelte';
   import Button from '#lib/ui/primitives/Button.svelte';
@@ -27,6 +25,7 @@
   import TextInput from '#lib/ui/primitives/TextInput.svelte';
   import { isComposingKey } from '#lib/ui/shortcuts/binding.js';
 
+  import DirectoryProfile from '../members/DirectoryProfile.svelte';
   import { UserDirectoryLookup } from '../members/user-directory-lookup.svelte.js';
   import UserSuggestionList from '../members/UserSuggestionList.svelte';
   import '#lib/ui/primitives/dialog-body.css';
@@ -35,6 +34,7 @@
   const roomList = useRoomList();
   const directory = new UserDirectoryLookup(core);
   const inputId = $props.id();
+  const hintId = `${inputId}-hint`;
   const listId = `${inputId}-people`;
 
   let value = $state('');
@@ -45,13 +45,16 @@
   let topicClipped = $state(false);
   let topicOpen = $state(false);
   let suggestionList = $state<UserSuggestionList>();
+  let personProfile = $state<DirectoryProfile>();
 
   let room = $derived(parseJoinAddress(value) ?? null);
   let roomKey = $derived(room ? JSON.stringify([room.address, room.via]) : null);
   let term = $derived(room ? '' : value.trim());
   let people = $derived.by<UserDirectoryEntryView[]>(() => {
-    if (!isUserId(term) || directory.results.some((entry) => entry.user_id === term)) {
-      return directory.results;
+    const self = core.session?.user_id;
+    const found = directory.results.filter((entry) => entry.user_id !== self);
+    if (!isUserId(term) || term === self || found.some((entry) => entry.user_id === term)) {
+      return found;
     }
     const typed = {
       user_id: term,
@@ -60,7 +63,7 @@
       real_name: null,
       real_avatar_url: null,
     };
-    return [typed, ...directory.results];
+    return [typed, ...found];
   });
   let listed = $derived(!room && people.length > 0);
   let knock = $derived(preview?.join_rule === 'knock' || preview?.join_rule === 'knock_restricted');
@@ -115,8 +118,12 @@
     directory.cancel();
   });
 
-  async function leaveTo(target: string): Promise<void> {
+  function close(): void {
     findOrJoinState.open = false;
+  }
+
+  async function leaveTo(target: string): Promise<void> {
+    close();
     await afterOverlayPops();
     // eslint-disable-next-line svelte/no-navigation-without-resolve -- every caller passes a resolved path
     await goto(target);
@@ -153,19 +160,15 @@
     topicClipped = node.scrollWidth > node.clientWidth;
   }
 
-  async function message(userId: string): Promise<void> {
-    if (busy) return;
-    busy = true;
-    failed = null;
-    try {
-      const roomId = await openDirectMessage(core, userId);
-      await leaveTo(resolve('/(app)/direct/[roomId]', { roomId: roomPathParamFromId(roomId) }));
-    } catch (error) {
-      console.warn('[sable direct] could not open the chat', error);
-      failed = i18n.t('direct.failed');
-    } finally {
-      busy = false;
+  function showPerson(userId: string): void {
+    const chat = existingChatPath(roomList.rooms, userId);
+    if (chat !== null) {
+      void leaveTo(chat);
+      return;
     }
+    const index = people.findIndex((entry) => entry.user_id === userId);
+    const option = document.getElementById(`${listId}-${String(index)}`);
+    if (option) personProfile?.show(userId, option);
   }
 
   function onKeydown(event: KeyboardEvent): void {
@@ -173,7 +176,9 @@
     if (event.key !== 'Enter') return;
     event.preventDefault();
     if (room) void enterRoom();
-    else if (people[0]) void message(people[0].user_id);
+    else if (people[0] && (!directory.searching || people[0].user_id === term)) {
+      showPerson(people[0].user_id);
+    }
   }
 </script>
 
@@ -184,7 +189,10 @@
 >
   {#snippet children(desktop)}
     <div class={['dialog-body', 'find-or-join', { sheet: !desktop }]}>
-      <h2>{i18n.t('nav.findOrJoin')}</h2>
+      <header>
+        <h2>{i18n.t('nav.findOrJoin')}</h2>
+        {#if directory.searching}<Spinner small label={i18n.t('findOrJoin.searching')} />{/if}
+      </header>
 
       <TextInput
         id={inputId}
@@ -196,6 +204,7 @@
         aria-activedescendant={suggestionList?.activeOptionId()}
         aria-autocomplete="list"
         aria-label={i18n.t('nav.findOrJoin')}
+        aria-describedby={term === '' && !room ? hintId : undefined}
         placeholder={i18n.t('findOrJoin.placeholder')}
         autocomplete="off"
         autocapitalize="none"
@@ -264,15 +273,23 @@
           bind:this={suggestionList}
           id={listId}
           entries={people}
-          disabled={busy}
-          onSelect={(userId) => {
-            void message(userId);
-          }}
+          action={(userId) =>
+            i18n.t(
+              existingChatPath(roomList.rooms, userId) === null
+                ? 'timeline.userProfile'
+                : 'timeline.profileOpenDirect'
+            )}
+          onSelect={showPerson}
         />
       {:else if term !== '' && !directory.searching}
-        <p class="note">{i18n.t('findOrJoin.noPeople')}</p>
+        <p class="note" role="status">
+          {i18n.t(directory.failed ? 'findOrJoin.searchFailed' : 'findOrJoin.noPeople')}
+        </p>
       {:else if term === ''}
-        <p class="note">{i18n.t('findOrJoin.hint')}</p>
+        <div class="note" id={hintId}>
+          <p>{i18n.t('findOrJoin.roomHint')}</p>
+          <p>{i18n.t('findOrJoin.personHint')}</p>
+        </div>
       {/if}
 
       {#if failed}
@@ -308,6 +325,8 @@
   {/snippet}
 </ResponsiveDialog>
 
+<DirectoryProfile bind:this={personProfile} entries={people} {inputId} onLeave={close} />
+
 <style>
   .find-or-join {
     gap: var(--space-400);
@@ -317,6 +336,12 @@
   .find-or-join.sheet {
     padding: 0 var(--space-400);
     width: auto;
+  }
+
+  header {
+    align-items: center;
+    display: flex;
+    justify-content: space-between;
   }
 
   h2 {
@@ -372,7 +397,8 @@
     font-size: var(--font-size-small);
   }
 
-  .note {
+  .note,
+  .note p {
     margin: 0;
   }
 

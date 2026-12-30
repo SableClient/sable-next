@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, assert, expect, test, vi } from 'vitest';
 
 import type { RoomListItemView, RoomPowerLevelsView } from '#src/generated/protocol';
 
@@ -71,22 +71,23 @@ test('a joined parent space opens', async () => {
   const user = userEvent.setup();
   render(RoomSpacesSettings, { room, levels, ownPowerLevel: 0 });
 
-  await user.click(await screen.findByRole('button', { name: 'room.spaceOpen' }));
+  const row = (await screen.findByText('!joined:home.example')).closest('li');
+  assert(row);
+  await user.click(within(row).getByRole('button', { name: 'room.spaceOpen' }));
 
   expect(goto).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('joined'));
 });
 
-test('an unjoined parent space is joined through its via servers, then opened', async () => {
+test('an unjoined parent space opens its preview without joining', async () => {
   const user = userEvent.setup();
   render(RoomSpacesSettings, { room, levels, ownPowerLevel: 0 });
 
-  await user.click(await screen.findByRole('button', { name: 'common.join' }));
+  const row = (await screen.findByText('!other:far.example')).closest('li');
+  assert(row);
+  await user.click(within(row).getByRole('button', { name: 'room.spaceOpen' }));
 
-  expect(core.rpc.rooms.join).toHaveBeenCalledWith({
-    address: '!other:far.example',
-    via: ['far.example'],
-  });
-  expect(goto).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('other'));
+  expect(goto).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/other.*\?via=far\.example/));
+  expect(core.rpc.rooms.join).not.toHaveBeenCalled();
 });
 
 test('making another parent canonical unsets the previous one', async () => {

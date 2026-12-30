@@ -4,7 +4,11 @@ import { render, screen } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import type { RoomPreviewView, UserDirectoryEntryView } from '#src/generated/protocol';
+import type {
+  RoomListItemView,
+  RoomPreviewView,
+  UserDirectoryEntryView,
+} from '#src/generated/protocol';
 
 vi.mock('$app/navigation', () => import('#lib/test-support/app-navigation.js'));
 vi.mock('$app/paths', () => ({
@@ -18,9 +22,14 @@ vi.mock('#lib/platform/overlay-back.svelte.js', () => ({
   holdOverlayBack: () => {},
   afterOverlayPops: () => Promise.resolve(),
 }));
+const roomList = vi.hoisted(() => ({ rooms: [] as RoomListItemView[] }));
 vi.mock('#lib/rooms/room-list.svelte.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useRoomList: () => ({ rooms: [] }),
+  useRoomList: () => roomList,
+}));
+vi.mock('#lib/rooms/presence.svelte.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  usePresenceStore: () => ({ get: () => null }),
 }));
 vi.mock('#lib/core/context.js');
 
@@ -30,6 +39,11 @@ import { core } from '#lib/core/__mocks__/context.js';
 import { setPreference } from '#lib/settings/preferences.svelte.js';
 import FindOrJoinDialog from './FindOrJoinDialog.svelte';
 import { findOrJoinState, openFindOrJoin } from '#lib/ui/find-or-join-state.svelte.js';
+
+Object.assign(core, {
+  session: { user_id: '@me:example.org' },
+  userRelations: () => Promise.resolve({ mutual_rooms: [], ignored: false }),
+});
 
 function preview(overrides: Partial<RoomPreviewView> = {}): RoomPreviewView {
   return {
@@ -68,6 +82,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  roomList.rooms = [];
   findOrJoinState.open = false;
   vi.clearAllMocks();
 });
@@ -151,7 +166,7 @@ test('still joins when the server gives no preview, and reports a failed join', 
   expect(findOrJoinState.open).toBe(true);
 });
 
-test('finds a person by name and opens a chat with them', async () => {
+test('shows the profile of a found person and only starts a chat once confirmed', async () => {
   core.rpc.account.searchUserDirectory.mockResolvedValue({
     limited: false,
     results: [person('@bob:example.org', 'Bob')],
@@ -160,6 +175,10 @@ test('finds a person by name and opens a chat with them', async () => {
 
   const user = await openWith('bob');
   await user.click(await screen.findByRole('option', { name: /Bob/ }));
+  await user.click(await screen.findByRole('button', { name: 'timeline.profileStartDirect' }));
+  const confirm = await screen.findByRole('button', { name: 'direct.submit' });
+  expect(core.rpc.rooms.createDm).not.toHaveBeenCalled();
+  await user.click(confirm);
 
   await vi.waitFor(() => {
     expect(goto).toHaveBeenCalledWith('/direct/!dm%3Aexample.org');
@@ -167,14 +186,14 @@ test('finds a person by name and opens a chat with them', async () => {
   expect(core.rpc.rooms.createDm).toHaveBeenCalledWith(
     expect.objectContaining({ user_id: '@bob:example.org' })
   );
+  expect(findOrJoinState.open).toBe(false);
 });
 
-test('moves through the people with the arrow keys and opens the chosen one', async () => {
+test('moves through the people with the arrow keys and shows the chosen one', async () => {
   core.rpc.account.searchUserDirectory.mockResolvedValue({
     limited: false,
     results: [person('@alice:example.org', 'Alice'), person('@bob:example.org', 'Bob')],
   });
-  core.rpc.rooms.createDm.mockResolvedValue('!dm:example.org');
 
   const user = await openWith('b');
   const bob = await screen.findByRole('option', { name: /Bob/ });
@@ -184,21 +203,58 @@ test('moves through the people with the arrow keys and opens the chosen one', as
   await user.keyboard('{ArrowDown}{ArrowUp}{Enter}');
 
   await vi.waitFor(() => {
-    expect(core.rpc.rooms.createDm).toHaveBeenCalledWith(
-      expect.objectContaining({ user_id: '@bob:example.org' })
-    );
+    expect(core.shownProfile).toHaveBeenCalledWith('@bob:example.org', true);
   });
+  expect(core.rpc.rooms.createDm).not.toHaveBeenCalled();
 });
 
 test('offers a full user id the directory does not list', async () => {
-  core.rpc.rooms.createDm.mockResolvedValue('!dm:example.org');
-
   const user = await openWith('@new:example.org');
   await user.keyboard('{Enter}');
 
   await vi.waitFor(() => {
-    expect(core.rpc.rooms.createDm).toHaveBeenCalledWith(
-      expect.objectContaining({ user_id: '@new:example.org' })
-    );
+    expect(core.shownProfile).toHaveBeenCalledWith('@new:example.org', true);
   });
+  expect(core.rpc.rooms.createDm).not.toHaveBeenCalled();
+});
+
+test('opens an existing one-to-one chat but not a group DM', async () => {
+  const chat = (room_id: string, direct_targets: string[]) =>
+    ({
+      room_id,
+      canonical_alias: null,
+      state: 'joined',
+      is_direct: true,
+      is_tombstoned: false,
+      direct_targets,
+    }) as unknown as RoomListItemView;
+  roomList.rooms = [
+    chat('!group:example.org', ['@bob:example.org', '@carol:example.org']),
+    chat('!alice:example.org', ['@alice:example.org']),
+  ];
+  core.rpc.account.searchUserDirectory.mockResolvedValue({
+    limited: false,
+    results: [person('@alice:example.org', 'Alice'), person('@bob:example.org', 'Bob')],
+  });
+
+  const user = await openWith('b');
+  await user.click(await screen.findByRole('option', { name: /Bob/ }));
+  expect(
+    await screen.findByRole('button', { name: 'timeline.profileStartDirect' })
+  ).toBeInTheDocument();
+  expect(goto).not.toHaveBeenCalled();
+
+  await user.keyboard('{Escape}');
+  await user.click(await screen.findByRole('option', { name: /Alice/ }));
+  await vi.waitFor(() => {
+    expect(goto).toHaveBeenCalledWith('/direct/!alice%3Aexample.org');
+  });
+});
+
+test('tells a failed search from one that found nobody', async () => {
+  core.rpc.account.searchUserDirectory.mockRejectedValue(new Error('offline'));
+
+  await openWith('bob');
+
+  expect(await screen.findByText('findOrJoin.searchFailed')).toBeInTheDocument();
 });

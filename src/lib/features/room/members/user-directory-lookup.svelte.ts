@@ -5,6 +5,7 @@ import type { CoreClient } from '#lib/core/client.svelte.js';
 export class UserDirectoryLookup {
   results = $state.raw<UserDirectoryEntryView[]>([]);
   searching = $state(false);
+  failed = $state(false);
 
   #core: CoreClient;
   #run = 0;
@@ -18,6 +19,7 @@ export class UserDirectoryLookup {
     clearTimeout(this.#timer);
     const current = ++this.#run;
     this.searching = query !== '';
+    this.failed = false;
     if (!query) {
       this.results = [];
       return;
@@ -40,7 +42,10 @@ export class UserDirectoryLookup {
       if (current === this.#run) this.results = results;
     } catch (error) {
       console.warn('[sable room] user directory unavailable', error);
-      if (current === this.#run) this.results = [];
+      if (current === this.#run) {
+        this.results = [];
+        this.failed = true;
+      }
     } finally {
       if (current === this.#run) this.searching = false;
     }

@@ -13,11 +13,11 @@
     /** The listbox id the field names in `aria-controls`. */
     id: string;
     entries: UserDirectoryEntryView[];
-    disabled?: boolean;
+    action?: (userId: string) => string;
     onSelect: (userId: string) => void;
   }
 
-  let { id, entries, disabled = false, onSelect }: Props = $props();
+  let { id, entries, action, onSelect }: Props = $props();
 
   let activeId = $state<string | null>(null);
   let active = $derived(entries.findIndex((entry) => entry.user_id === activeId));
@@ -34,7 +34,7 @@
       const from = active === -1 && event.key === 'ArrowUp' ? 0 : active;
       const step = event.key === 'ArrowDown' ? 1 : entries.length - 1;
       activeId = entries[(from + step) % entries.length]?.user_id ?? null;
-    } else if (event.key === 'Enter' && entries[active] && !disabled) {
+    } else if (event.key === 'Enter' && entries[active]) {
       onSelect(entries[active].user_id);
     } else {
       return false;
@@ -63,8 +63,8 @@
         tabindex="-1"
         data-index={index}
         aria-selected={index === active}
-        {disabled}
         onclick={() => {
+          activeId = entry.user_id;
           onSelect(entry.user_id);
         }}
       >
@@ -73,6 +73,7 @@
           <span class="name">{name}</span>
           <span class="user-id">{redact(entry.user_id)}</span>
         </span>
+        {#if action}<span class="action">{action(entry.user_id)}</span>{/if}
       </button>
     </li>
   {/each}
@@ -93,8 +94,15 @@
     --menu-item-gap: var(--space-200);
   }
 
+  .suggestions :global(.menu-item:hover),
+  .suggestions :global(.menu-item[aria-selected='true']) {
+    background: var(--surface-container-hover);
+    color: var(--surface-on-container);
+  }
+
   .identity {
     display: grid;
+    flex: 1;
     min-width: 0;
   }
 
@@ -103,6 +111,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .action {
+    color: var(--surface-var-on-container);
+    flex: none;
+    font-size: var(--font-size-small);
   }
 
   .user-id {

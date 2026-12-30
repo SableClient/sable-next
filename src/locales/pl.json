@@ -342,7 +342,6 @@
     "settingsJoinRuleRestrictedHint": "Członkowie przestrzeni tego pokoju mogą dołączyć.",
     "settingsJoinRuleKnockRestricted": "Członkowie przestrzeni lub prośba o dołączenie",
     "notifyMentions": "Wzmianki i słowa kluczowe",
-    "menuJoinParentSpace": "Dołącz do {{space}}",
     "menuCopyLink": "Skopiuj link pokoju",
     "leaveBody": "Przestaniesz otrzymywać wiadomości. Ponowne dołączenie wymaga zaproszenia, chyba że to pokój publiczny.",
     "lobbyFailed": "Nie można było załadować katalogu przestrzeni.",

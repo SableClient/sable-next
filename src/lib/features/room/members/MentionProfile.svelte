@@ -4,6 +4,7 @@
     PerMessageProfileView,
     ProfileView,
     RoomPermissionsView,
+    UserDirectoryEntryView,
   } from '#src/generated/protocol';
 
   import type { MatrixLink } from '#lib/rooms/matrix-link.js';
@@ -23,6 +24,7 @@
     permissions?: RoomPermissionsView | null;
     powerTags?: PowerLevelTagMap | null;
     profile?: ProfileView | null;
+    listed?: UserDirectoryEntryView | null;
     pmp?: PerMessageProfileView | null;
     onMatrixLink?: (link: MatrixLink, anchor: HTMLAnchorElement) => void;
     onPowerLevelChange?: (roomId: string, userId: string, level: number) => void;
@@ -30,6 +32,7 @@
     anchor: HTMLElement | null;
     onOpenChange?: (open: boolean) => void;
     onOpenMainAccount?: () => void;
+    onLeave?: () => void;
   }
 
   let {
@@ -41,6 +44,7 @@
     permissions = null,
     powerTags = null,
     profile = null,
+    listed = null,
     pmp = null,
     onMatrixLink,
     onPowerLevelChange,
@@ -48,6 +52,7 @@
     anchor,
     onOpenChange,
     onOpenMainAccount,
+    onLeave,
   }: Props = $props();
   let nestedMenuOpen = $derived.by(() => {
     void open;
@@ -93,11 +98,13 @@
         {permissions}
         {powerTags}
         {profile}
+        {listed}
         {pmp}
         onOpenAccount={onOpenMainAccount}
         onNestedMenuOpenChange={(open) => (nestedMenuOpen = open)}
         {onMatrixLink}
         {onPowerLevelChange}
+        {onLeave}
         {failed}
         variant={sheet ? 'sheet' : 'popover'}
       />

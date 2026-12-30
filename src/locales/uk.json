@@ -78,7 +78,6 @@
     "menuMoveDown": "Перемістити нижче",
     "menuLeave": "Залишити кімнату",
     "menuRemoveFromSpace": "Видалити з {{space}} простору",
-    "menuJoinParentSpace": "Приєднатися до {{space}} простору",
     "menuLeaveSpace": "Залишити простір",
     "menuCopyLink": "Копіювати посилання на кімнату",
     "menuCopyId": "Копіювати ID кімнати",

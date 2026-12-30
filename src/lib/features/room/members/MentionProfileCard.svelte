@@ -8,6 +8,7 @@
     RoomPermissionsView,
     PerMessageProfileView,
     ProfileFieldView,
+    UserDirectoryEntryView,
   } from '#src/generated/protocol';
   import IconContext from 'phosphor-svelte/lib/IconContext';
   import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon';
@@ -37,6 +38,7 @@
   import { openDirectMessage as openDm } from '#lib/core/api/rooms.js';
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n } from '#lib/i18n.js';
+  import { isCoreError } from '#src/transport';
   import { mentionUri } from '#lib/model/model.js';
   import { matrixLinkHost } from '#lib/rooms/matrix-link.js';
   import type { PermalinkFormat } from '#lib/rooms/permalink.js';
@@ -58,6 +60,7 @@
   import Spinner from '#lib/ui/primitives/Spinner.svelte';
   import ProfileCard from '#lib/ui/primitives/ProfileCard.svelte';
 
+  import StartDirectDialog from '#lib/features/direct/StartDirectDialog.svelte';
   import MessageReportDialog from '../messages/MessageReportDialog.svelte';
   import MessageSourceDialog from '../messages/MessageSourceDialog.svelte';
   import MeowlnirBanDialog from './MeowlnirBanDialog.svelte';
@@ -101,11 +104,13 @@
     permissions?: RoomPermissionsView | null;
     powerTags?: PowerLevelTagMap | null;
     profile: ProfileView | null;
+    listed?: UserDirectoryEntryView | null;
     pmp?: PerMessageProfileView | null;
     onOpenAccount?: () => void;
     onNestedMenuOpenChange?: (open: boolean) => void;
     onMatrixLink?: (link: MatrixLink, anchor: HTMLAnchorElement) => void;
     onPowerLevelChange?: (roomId: string, userId: string, level: number) => void;
+    onLeave?: () => void;
     failed?: boolean;
     variant?: 'popover' | 'sheet';
   }
@@ -118,11 +123,13 @@
     permissions = null,
     powerTags = null,
     profile,
+    listed = null,
     pmp = null,
     onOpenAccount,
     onNestedMenuOpenChange,
     onMatrixLink,
     onPowerLevelChange,
+    onLeave,
     failed = false,
     variant = 'popover',
   }: Props = $props();
@@ -174,7 +181,7 @@
     }
   });
 
-  let shown = $derived(roomMember ?? currentProfile);
+  let shown = $derived(roomMember ?? currentProfile ?? listed);
   let realName = $derived(shown?.real_name ?? userId);
   let realAvatar = $derived(shown?.real_avatar_url ?? null);
   let displayName = $derived(shown?.display_name ?? userId);
@@ -227,7 +234,9 @@
   let hasDirect = $derived(hasDirectRoom(roomList.rooms, userId));
   let draft = $state('');
   let sending = $state(false);
-  let sendFailed = $state<'send' | 'open' | null>(null);
+  let sendError = $state<string | null>(null);
+  let firstMessage = '';
+  let dismissed = false;
   let confirmingDirect = $state(false);
 
   function setConfirmingDirect(next: boolean): void {
@@ -276,7 +285,10 @@
     relations.sync(userId, isSelf);
   });
 
-  onDestroy(() => relations.dispose());
+  onDestroy(() => {
+    dismissed = true;
+    relations.dispose();
+  });
 
   function copyProfileLink(format: PermalinkFormat): void {
     const link = format === 'matrix' ? mentionUri(userId, []) : profileLink;
@@ -369,39 +381,48 @@
     );
   }
 
-  async function openDirectMessage(body: string): Promise<void> {
+  async function openDirectMessage(body: string, encrypted?: boolean): Promise<void> {
     if (sending) return;
 
     let step: 'send' | 'open' = 'open';
     sending = true;
-    sendFailed = null;
+    sendError = null;
     try {
-      const dmId = await openDm(core, userId);
+      const dmId = await openDm(core, userId, encrypted);
       if (body) {
         step = 'send';
         await sendMessage(core.rpc, dmId, body);
         draft = '';
         step = 'open';
       }
+      if (dismissed) return;
+      onLeave?.();
       await afterOverlayPops();
       await goto(resolve('/(app)/direct/[roomId]', { roomId: roomPathParamFromId(dmId) }));
     } catch (error) {
       console.warn('[sable profile] could not open a chat', error);
-      sendFailed = step;
-      if (variant === 'popover') toasts.error(i18n.t('timeline.openChatFailed'));
+      sendError = isCoreError(error, 'not_found')
+        ? i18n.t('direct.userNotFound')
+        : i18n.t(step === 'send' ? 'timeline.sendFailed' : 'timeline.openChatFailed');
+      if (variant === 'popover') toasts.error(sendError);
     } finally {
       sending = false;
     }
   }
 
-  function messageUser(): void {
-    if (hasDirect) void openDirectMessage('');
-    else setConfirmingDirect(true);
+  function messageUser(body: string): void {
+    if (hasDirect) {
+      void openDirectMessage(body);
+      return;
+    }
+    firstMessage = body;
+    setConfirmingDirect(true);
   }
 
   function sendDirectMessage(event: SubmitEvent): void {
     event.preventDefault();
-    void openDirectMessage(draft.trim());
+    const body = draft.trim();
+    if (body) messageUser(body);
   }
 </script>
 
@@ -465,6 +486,7 @@
       rooms={relations.rooms}
       status={relations.status}
       onRetry={() => relations.retry()}
+      {onLeave}
       onOpenChange={onNestedMenuOpenChange}
     />
   {/if}
@@ -600,7 +622,7 @@
 {/snippet}
 
 {#snippet messageAction()}
-  <Pill variant="primary" disabled={sending} aria-busy={sending} onclick={messageUser}>
+  <Pill variant="primary" disabled={sending} aria-busy={sending} onclick={() => messageUser('')}>
     {#if sending}
       <Spinner small />
     {:else}
@@ -632,7 +654,7 @@
     bind:draft
     name={displayName}
     {sending}
-    {sendFailed}
+    {sendError}
     onSubmit={sendDirectMessage}
   />
 {/snippet}
@@ -652,7 +674,7 @@
     {onMatrixLink}
     {variant}
     below={profileBelow}
-    headerAction={variant === 'popover' && canMessage ? messageAction : undefined}
+    headerAction={canMessage ? messageAction : undefined}
     composer={variant === 'sheet' && canMessage ? composer : undefined}
   />
 {:else}
@@ -685,7 +707,7 @@
     pronouns={pronounRow}
     children={showFailure || currentProfile?.bio ? bioPanel : undefined}
     footer={extra.length > 0 ? miscData : undefined}
-    headerAction={variant === 'popover' && canMessage ? messageAction : undefined}
+    headerAction={canMessage ? messageAction : undefined}
     composer={variant === 'sheet' && canMessage ? composer : undefined}
     insetBody
     {variant}
@@ -725,17 +747,12 @@
   onOpenChange={(next) => (securityOpen = next)}
 />
 
-<ConfirmDialog
+<StartDirectDialog
   open={confirmingDirect}
   onOpenChange={setConfirmingDirect}
-  title={i18n.t('direct.confirmTitle', { name: displayName })}
-  description={i18n.t('direct.confirmBody')}
-  confirmLabel={i18n.t('direct.submit')}
-  confirmVariant="primary"
-  onConfirm={() => {
-    setConfirmingDirect(false);
-    void openDirectMessage('');
-  }}
+  {userId}
+  name={displayName}
+  onStart={(encrypted) => void openDirectMessage(firstMessage, encrypted)}
 />
 
 <ConfirmDialog

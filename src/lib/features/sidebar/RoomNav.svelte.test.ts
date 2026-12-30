@@ -49,6 +49,7 @@ const roomsFixture = vi.hoisted(() => {
 vi.mock('$app/state', () => import('#lib/test-support/app-state.js'));
 vi.mock('$app/navigation', () => import('#lib/test-support/app-navigation.js'));
 
+import { goto } from '#lib/test-support/app-navigation.js';
 import { visit } from '#lib/test-support/app-state.js';
 vi.mock('#lib/core/context.js');
 
@@ -708,7 +709,7 @@ test('a muted room marked unread by hand keeps its dot and no count', async () =
   expect(row('Muted').querySelector('.unread-badge-count')).not.toBeInTheDocument();
 });
 
-test('a room whose parent space we are not in offers to join it', async () => {
+test('a room whose parent space we are not in offers its preview without joining', async () => {
   roomsFixture.rooms = [makeRoom({ room_id: '!plain:example.org', name: 'Plain' })];
   const unjoinedSpaceParents = vi.fn(() =>
     Promise.resolve([{ room_id: '!parent:example.org', via: ['example.org'] }])
@@ -726,7 +727,7 @@ test('a room whose parent space we are not in offers to join it', async () => {
   });
   await user.click(joinSpace);
   const join = await screen.findByRole('menuitem', {
-    name: 'room.menuJoinParentSpace:Parent',
+    name: 'Parent',
   });
   await user.click(join);
 
@@ -736,8 +737,9 @@ test('a room whose parent space we are not in offers to join it', async () => {
     via: ['example.org'],
   });
   await vi.waitFor(() => {
-    expect(joinRoom).toHaveBeenCalledWith({ address: '!parent:example.org', via: ['example.org'] });
+    expect(goto).toHaveBeenCalledWith('/rooms/!parent%3Aexample.org?via=example.org');
   });
+  expect(joinRoom).not.toHaveBeenCalled();
 });
 
 test('a row options button opens the shared room menu and closes it again', async () => {

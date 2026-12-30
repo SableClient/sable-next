@@ -53,7 +53,7 @@ test('a chat action asks before creating a DM, then navigates after confirmation
   await vi.waitFor(() => {
     expect(core.rpc.rooms.createDm).toHaveBeenCalledWith({
       user_id: '@alice:example.org',
-      encrypted: null,
+      encrypted: true,
       encrypt_new: true,
     });
   });

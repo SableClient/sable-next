@@ -511,7 +511,6 @@
     "menuUnreadHiddenBySpace": "Punkt für ungelesene Nachrichten per Space ausgeblendet",
     "notifyMentionsQuiet": "Nur Erwähnungen, kein Punkt für ungelesene Nachrichten",
     "menuMoveDown": "Nach unten verschieben",
-    "menuJoinParentSpace": "„{{space}}“ beitreten",
     "menuShowSpaceTimeline": "Ereignisse anzeigen",
     "menuCopyId": "Raum-ID kopieren",
     "inviteAcceptLabel": "Einladung zu „{{room}}“ annehmen",
@@ -1356,7 +1355,6 @@
     "profileMutualRooms_other": "{{count, number}} gemeinsame Räume",
     "profileMutualSpaces_one": "Ein gemeinsamer Space",
     "profileMutualSpaces_other": "{{count, number}} gemeinsame Spaces",
-    "openChat": "Unterhaltung öffnen",
     "powerLevelMuted": "Stummgeschaltet",
     "profileUnblock": "Blockierung des Nutzers aufheben",
     "profileBan": "Aus dem Raum bannen",
@@ -2898,7 +2896,6 @@
   },
   "findOrJoin": {
     "placeholder": "#raum:server, ein Link oder ein Name",
-    "hint": "Gib eine Raumadresse, einen Link oder einen Namen ein.",
     "previewUnavailable": "Es ist keine Vorschau für {{address}} verfügbar.",
     "people": "Leute",
     "noPeople": "Niemanden gefunden. Probiere eine ganze Nutzer-ID.",

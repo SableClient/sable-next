@@ -90,6 +90,7 @@
     <Popover.Portal>
       <Popover.Content
         dir={currentDirection()}
+        aria-label={label}
         class={['responsive-popover', popoverClass]}
         {...overlayLayer()}
         customAnchor={trigger ? null : anchor}

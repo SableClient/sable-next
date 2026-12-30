@@ -22,7 +22,7 @@
   import Select from '#lib/ui/primitives/Select.svelte';
   import SettingsRow from '#lib/ui/primitives/SettingsRow.svelte';
   import SettingsSection from '#lib/ui/primitives/SettingsSection.svelte';
-  import Switch from '#lib/ui/primitives/Switch.svelte';
+  import SwitchField from '#lib/ui/primitives/SwitchField.svelte';
   import { isComposingKey } from '#lib/ui/shortcuts/binding.js';
 
   import '#lib/ui/primitives/settings-row.css';
@@ -384,26 +384,19 @@
     {/if}
 
     {#if mode === 'custom' && !policy.current.forceDisabled}
-      <div class="toggle-row">
-        <div>
-          <p class="toggle-label">{i18n.t('common.endToEndEncryption')}</p>
-          <p class="hint">
-            {!encryptable
-              ? i18n.t('room.createEncryptionUnavailable')
-              : encrypted
-                ? i18n.t('room.createEncryptionHint')
-                : i18n.t('room.upgradeEncryptionOff')}
-          </p>
-        </div>
-        <Switch
-          checked={encryptable && encrypted}
-          disabled={upgrading || !encryptable}
-          label={i18n.t('common.endToEndEncryption')}
-          onCheckedChange={(next: boolean) => {
-            encrypted = next;
-          }}
-        />
-      </div>
+      <SwitchField
+        label={i18n.t('common.endToEndEncryption')}
+        checked={encryptable && encrypted}
+        disabled={upgrading || !encryptable}
+        hint={!encryptable
+          ? i18n.t('room.createEncryptionUnavailable')
+          : encrypted
+            ? i18n.t('room.createEncryptionHint')
+            : i18n.t('room.upgradeEncryptionOff')}
+        onCheckedChange={(next) => {
+          encrypted = next;
+        }}
+      />
     {/if}
 
     {#if mode !== 'server'}
@@ -510,17 +503,6 @@
   .hint {
     color: var(--surface-var-on-container);
     font-size: var(--font-size-small);
-    margin: 0;
-  }
-
-  .toggle-row {
-    align-items: center;
-    display: flex;
-    gap: var(--space-300);
-    justify-content: space-between;
-  }
-
-  .toggle-label {
     margin: 0;
   }
 

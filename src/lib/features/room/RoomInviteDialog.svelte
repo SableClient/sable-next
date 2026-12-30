@@ -18,6 +18,7 @@
   import FormField from '#lib/ui/primitives/FormField.svelte';
   import TextInput from '#lib/ui/primitives/TextInput.svelte';
   import { isComposingKey } from '#lib/ui/shortcuts/binding.js';
+  import DirectoryProfile from './members/DirectoryProfile.svelte';
   import { UserDirectoryLookup } from './members/user-directory-lookup.svelte.js';
   import UserSuggestionList from './members/UserSuggestionList.svelte';
 
@@ -54,6 +55,7 @@
   });
   let suggestions = $derived(directory.results.filter((entry) => entry.user_id !== draft.trim()));
   let suggestionList = $state<UserSuggestionList>();
+  let inviteeProfile = $state<DirectoryProfile>();
 
   $effect(() => {
     void roomId;
@@ -202,6 +204,19 @@
       />
     {/if}
 
+    {#if candidate}
+      <Button
+        variant="secondary"
+        size="small"
+        class="start-action"
+        onclick={(event: MouseEvent & { currentTarget: HTMLElement }) => {
+          inviteeProfile?.show(candidate, event.currentTarget);
+        }}
+      >
+        {i18n.t('room.inviteViewProfile')}
+      </Button>
+    {/if}
+
     {#if invalid}
       <Alert variant="critical" role="alert">{i18n.t('common.userIdFormatHint')}</Alert>
     {:else if failed}
@@ -223,7 +238,7 @@
       <Button
         variant="secondary"
         size="small"
-        class="history-action"
+        class="start-action"
         onclick={() => {
           onOpenChange(false);
           showSettingsOver(SETTINGS_DEVICES_SECTION);
@@ -264,6 +279,15 @@
   </div>
 </DialogFrame>
 
+<DirectoryProfile
+  bind:this={inviteeProfile}
+  entries={directory.results}
+  inputId="room-invite-user"
+  onLeave={() => {
+    onOpenChange(false);
+  }}
+/>
+
 <style>
   .invite {
     display: grid;
@@ -286,7 +310,7 @@
     font-size: var(--font-size-small);
   }
 
-  .invite :global(.history-action) {
+  .invite :global(.start-action) {
     justify-self: start;
   }
 </style>

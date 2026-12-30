@@ -30,9 +30,9 @@
   import { spaceTimelinePath } from '#lib/features/room/event-timeline.js';
 
   import { useCoreClient } from '#lib/core/context.js';
-  import { joinRoom } from '#lib/core/api/rooms.js';
   import { i18n } from '#lib/i18n.js';
   import IconButton from '#lib/ui/primitives/IconButton.svelte';
+  import { knockPagePath } from '#lib/rooms/join-or-knock.js';
   import { copyRoomLink } from '#lib/rooms/permalink.js';
   import { setUnreadDot, unreadDot, type UnreadDot } from '#lib/rooms/quiet-rooms.svelte.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
@@ -204,8 +204,9 @@
       });
   }
 
-  function joinParent(parent: { room_id: string; via: string[] }): void {
-    void joinRoom(core.rpc, parent.room_id, parent.via).catch(report);
+  function previewParent(parent: { room_id: string; via: string[] }): void {
+    // eslint-disable-next-line svelte/no-navigation-without-resolve -- knockPagePath() resolves the route itself
+    void goto(knockPagePath(parent.room_id, parent.via));
   }
 
   let opened = $state(false);
@@ -482,11 +483,11 @@
       {#each joinableParents as parent (parent.room_id)}
         <ActionMenuItem
           onSelect={() => {
-            joinParent(parent);
+            previewParent(parent);
           }}
         >
-          <SignInIcon />
-          {i18n.t('room.menuJoinParentSpace', { space: parent.name ?? parent.room_id })}
+          <UsersThreeIcon />
+          {parent.name ?? parent.room_id}
         </ActionMenuItem>
       {/each}
     </ActionMenuSub>

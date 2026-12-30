@@ -5,6 +5,7 @@
 
   import { goto } from '$app/navigation';
   import { i18n } from '#lib/i18n.js';
+  import { afterOverlayPops } from '#lib/platform/overlay-back.svelte.js';
   import { roomSectionPath } from '#lib/rooms/permalink.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
   import ActionMenu from '#lib/ui/primitives/ActionMenu.svelte';
@@ -20,10 +21,11 @@
     rooms: readonly MutualRoomView[];
     status: RelationsStatus;
     onRetry: () => void;
+    onLeave?: () => void;
     onOpenChange?: (open: boolean) => void;
   }
 
-  let { rooms, status, onRetry, onOpenChange }: Props = $props();
+  let { rooms, status, onRetry, onLeave, onOpenChange }: Props = $props();
   const roomList = useRoomList();
 
   let sharedRooms = $derived(rooms.filter((room) => !room.is_space));
@@ -36,9 +38,12 @@
   );
   let label = $derived(i18n.t('timeline.profileMutualRooms', { count: rooms.length }));
 
-  function openRoom(target: string): void {
+  async function openRoom(roomId: string): Promise<void> {
+    const target = roomSectionPath(roomList.rooms, roomId);
+    onLeave?.();
+    await afterOverlayPops();
     // eslint-disable-next-line svelte/no-navigation-without-resolve -- roomSectionPath() resolves the route itself
-    void goto(roomSectionPath(roomList.rooms, target));
+    await goto(target);
   }
 </script>
 
@@ -46,7 +51,7 @@
   {#each group as room (room.room_id)}
     <ActionMenuItem
       onSelect={() => {
-        openRoom(room.room_id);
+        void openRoom(room.room_id);
       }}
     >
       <Avatar

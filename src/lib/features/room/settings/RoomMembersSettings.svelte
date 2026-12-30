@@ -512,7 +512,11 @@
           {#each candidates as entry (entry.user_id)}
             <SettingsRow>
               {#snippet copy()}
-                <MemberIdentityRow userId={entry.user_id} members={noMembers}>
+                <MemberIdentityRow
+                  userId={entry.user_id}
+                  members={noMembers}
+                  onProfile={(userId, anchor) => void memberProfile.show(userId, anchor)}
+                >
                   {#snippet trailing()}
                     <span class="user-id">{redact(entry.user_id)}</span>
                   {/snippet}

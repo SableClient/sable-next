@@ -38,6 +38,6 @@ test('a hovered status leaves the message action clickable', async ({
   await page.locator('.profile-card-user-id').focus();
   await page.locator('.profile-card-status').hover();
   await page.getByRole('button', { name: 'Start DM', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Start chat' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Start DM' }).click();
   await expect(page.locator('.profile-card')).toBeHidden({ timeout: 30_000 });
 });

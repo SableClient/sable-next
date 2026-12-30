@@ -114,10 +114,22 @@ export function roomPathParam(room: RoomListItemView, rooms: readonly RoomListIt
   return roomPathParamFromId(roomPathId(room, rooms));
 }
 
-export function hasDirectRoom(rooms: readonly RoomListItemView[], userId: string): boolean {
-  return rooms.some(
-    (room) => room.is_direct && !room.is_tombstoned && room.direct_targets.includes(userId)
+export function findDirectRoom(
+  rooms: readonly RoomListItemView[],
+  userId: string
+): RoomListItemView | undefined {
+  return rooms.find(
+    (room) =>
+      room.state === 'joined' &&
+      room.is_direct &&
+      !room.is_tombstoned &&
+      room.direct_targets.length === 1 &&
+      room.direct_targets.includes(userId)
   );
+}
+
+export function hasDirectRoom(rooms: readonly RoomListItemView[], userId: string): boolean {
+  return findDirectRoom(rooms, userId) !== undefined;
 }
 
 export function findRoomByPathId(

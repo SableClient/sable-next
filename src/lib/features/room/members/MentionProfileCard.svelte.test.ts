@@ -205,7 +205,8 @@ test.each(['New Alice', null])(
   }
 );
 
-test('sends a direct message from the sheet composer', async () => {
+test('sends a first message in an unencrypted DM once confirmed', async () => {
+  core.rpc.rooms.createDm.mockClear();
   core.rpc.rooms.createDm.mockResolvedValue('!dm:example.org');
   core.rpc.messages.send.mockResolvedValue(null);
   render(MentionProfileCard, {
@@ -220,6 +221,10 @@ test('sends a direct message from the sheet composer', async () => {
   await tick();
 
   await user.type(screen.getByRole('textbox'), 'hi there{Enter}');
+  const dialog = await screen.findByRole('dialog');
+  expect(core.rpc.rooms.createDm).not.toHaveBeenCalled();
+  await user.click(within(dialog).getByRole('switch', { name: 'End-to-end encryption' }));
+  await user.click(within(dialog).getByRole('button', { name: 'Start DM' }));
   await vi.waitFor(() => {
     expect(core.rpc.messages.send).toHaveBeenCalledWith(
       expect.objectContaining({ room_id: '!dm:example.org', body: 'hi there' })
@@ -228,7 +233,7 @@ test('sends a direct message from the sheet composer', async () => {
 
   expect(core.rpc.rooms.createDm).toHaveBeenCalledWith({
     user_id: '@alice:example.org',
-    encrypted: null,
+    encrypted: false,
     encrypt_new: true,
   });
   await vi.waitFor(() => {
@@ -241,6 +246,7 @@ test('opens the existing chat without sending from the Open DM button', async ()
   roomList.rooms = [
     {
       room_id: '!dm:example.org',
+      state: 'joined',
       is_direct: true,
       is_tombstoned: false,
       direct_targets: ['@alice:example.org'],
@@ -294,14 +300,14 @@ test('asks before the Start DM button creates a new chat', async () => {
 
   await user.click(screen.getByRole('button', { name: 'Start DM' }));
   await user.click(
-    within(await screen.findByRole('dialog')).getByRole('button', { name: 'Start chat' })
+    within(await screen.findByRole('dialog')).getByRole('button', { name: 'Start DM' })
   );
   await vi.waitFor(() => {
     expect(goto).toHaveBeenCalledWith(expect.stringContaining('/direct/'));
   });
   expect(core.rpc.rooms.createDm).toHaveBeenCalledWith({
     user_id: '@alice:example.org',
-    encrypted: null,
+    encrypted: true,
     encrypt_new: true,
   });
 });
@@ -327,7 +333,7 @@ test('starting a chat waits for the closed dialog to leave history before naviga
 
   await user.click(screen.getByRole('button', { name: 'Start DM' }));
   await user.click(
-    within(await screen.findByRole('dialog')).getByRole('button', { name: 'Start chat' })
+    within(await screen.findByRole('dialog')).getByRole('button', { name: 'Start DM' })
   );
   await vi.waitFor(() => {
     expect(core.rpc.rooms.createDm).toHaveBeenCalled();

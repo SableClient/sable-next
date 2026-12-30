@@ -7,8 +7,8 @@
   import type { RoomListItemView, RoomPowerLevelsView } from '#src/generated/protocol';
 
   import { useCoreClient } from '#lib/core/context.js';
-  import { joinRoom } from '#lib/core/api/rooms.js';
   import { i18n } from '#lib/i18n.js';
+  import { knockPagePath } from '#lib/rooms/join-or-knock.js';
   import { roomPathParamFromId, useRoomList } from '#lib/rooms/room-list.svelte.js';
   import { listsRoom } from '#lib/rooms/spaces.js';
   import Button from '#lib/ui/primitives/Button.svelte';
@@ -40,7 +40,6 @@
   }
 
   let parents = $state.raw<Entry[]>([]);
-  let joining = $state<string | null>(null);
   let promoting = $state<string | null>(null);
   let run = 0;
 
@@ -100,8 +99,12 @@
       });
   });
 
-  function open(spaceId: string): void {
-    void goto(resolve('/(app)/space/[spaceId]', { spaceId: roomPathParamFromId(spaceId) }));
+  function open({ spaceId, via }: Entry): void {
+    const target = roomList.byId(spaceId)
+      ? resolve('/(app)/space/[spaceId]', { spaceId: roomPathParamFromId(spaceId) })
+      : knockPagePath(spaceId, via);
+    // eslint-disable-next-line svelte/no-navigation-without-resolve -- both paths are resolved
+    void goto(target);
   }
 
   async function makeCanonical(entry: Entry): Promise<void> {
@@ -133,19 +136,6 @@
       promoting = null;
     }
   }
-
-  async function join(entry: Entry): Promise<void> {
-    joining = entry.spaceId;
-    try {
-      await joinRoom(core.rpc, entry.spaceId, entry.via);
-      open(entry.spaceId);
-    } catch (error) {
-      console.warn('[sable room] joining a parent space failed', error);
-      toasts.error(i18n.t('errors.actionFailed'));
-    } finally {
-      joining = null;
-    }
-  }
 </script>
 
 {#if entries.length > 0}
@@ -168,24 +158,14 @@
               {i18n.t('room.spaceMakeCanonical')}
             </Button>
           {/if}
-          {#if roomList.byId(entry.spaceId)}
-            <IconButton
-              label={i18n.t('room.spaceOpen')}
-              size="small"
-              onclick={() => open(entry.spaceId)}
-            >
-              <ArrowRightIcon class="mirror-rtl" />
-            </IconButton>
-          {:else}
-            <Button
-              size="small"
-              loading={joining === entry.spaceId}
-              disabled={entry.via.length === 0}
-              onclick={() => join(entry)}
-            >
-              {i18n.t('common.join')}
-            </Button>
-          {/if}
+          <IconButton
+            label={i18n.t('room.spaceOpen')}
+            size="small"
+            disabled={!roomList.byId(entry.spaceId) && entry.via.length === 0}
+            onclick={() => open(entry)}
+          >
+            <ArrowRightIcon class="mirror-rtl" />
+          </IconButton>
         </li>
       {/each}
     </ul>

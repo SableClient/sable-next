@@ -25,7 +25,7 @@
   import FormField from '#lib/ui/primitives/FormField.svelte';
   import OptionCards from '#lib/ui/primitives/OptionCards.svelte';
   import Select from '#lib/ui/primitives/Select.svelte';
-  import Switch from '#lib/ui/primitives/Switch.svelte';
+  import SwitchField from '#lib/ui/primitives/SwitchField.svelte';
   import TextArea from '#lib/ui/primitives/TextArea.svelte';
   import TextInput from '#lib/ui/primitives/TextInput.svelte';
   import { isComposingKey } from '#lib/ui/shortcuts/binding.js';
@@ -428,57 +428,40 @@
   {/if}
 
   {#if !policy.current.forceDisabled}
-    <div class="row">
-      <div class="row-text">
-        <span class="field-label">{i18n.t('common.endToEndEncryption')}</span>
-        <p class="hint">
-          {encryptable
-            ? i18n.t('room.createEncryptionHint')
-            : i18n.t('room.createEncryptionUnavailable')}
-        </p>
-      </div>
-      <Switch
-        checked={encryptable && encrypted}
-        disabled={!encryptable}
-        label={i18n.t('common.endToEndEncryption')}
-        onCheckedChange={(next: boolean) => {
-          encryptedChoice = next;
-        }}
-      />
-    </div>
+    <SwitchField
+      label={i18n.t('common.endToEndEncryption')}
+      checked={encryptable && encrypted}
+      disabled={!encryptable}
+      hint={encryptable
+        ? i18n.t('room.createEncryptionHint')
+        : i18n.t('room.createEncryptionUnavailable')}
+      onCheckedChange={(next) => {
+        encryptedChoice = next;
+      }}
+    />
   {/if}
 
   <details class="advanced">
     <summary>{i18n.t('room.createAdvancedLabel')}</summary>
     <div class="advanced-content">
-      <div class="row">
-        <div class="row-text">
-          <span class="field-label">{i18n.t('room.createFederationLabel')}</span>
-          <p class="hint">{i18n.t('room.createFederationHint')}</p>
-        </div>
-        <Switch
-          checked={federate}
-          label={i18n.t('room.createFederationLabel')}
-          onCheckedChange={(next: boolean) => {
-            federate = next;
-          }}
-        />
-      </div>
+      <SwitchField
+        hint={i18n.t('room.createFederationHint')}
+        checked={federate}
+        label={i18n.t('room.createFederationLabel')}
+        onCheckedChange={(next: boolean) => {
+          federate = next;
+        }}
+      />
 
       {#if canInviteAsDirect}
-        <div class="row">
-          <div class="row-text">
-            <span class="field-label">{i18n.t('room.createInviteAsDirectLabel')}</span>
-            <p class="hint">{i18n.t('room.createInviteAsDirectHint')}</p>
-          </div>
-          <Switch
-            checked={inviteAsDirect}
-            label={i18n.t('room.createInviteAsDirectLabel')}
-            onCheckedChange={(next: boolean) => {
-              inviteAsDirect = next;
-            }}
-          />
-        </div>
+        <SwitchField
+          hint={i18n.t('room.createInviteAsDirectHint')}
+          checked={inviteAsDirect}
+          label={i18n.t('room.createInviteAsDirectLabel')}
+          onCheckedChange={(next: boolean) => {
+            inviteAsDirect = next;
+          }}
+        />
       {/if}
 
       <FormField fieldId="create-room-version" label={i18n.t('room.createVersionLabel')}>
@@ -642,20 +625,6 @@
     color: var(--crit-main);
     font-size: var(--font-size-small);
     margin: 0;
-  }
-
-  .row {
-    align-items: center;
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-400);
-    justify-content: space-between;
-  }
-
-  .row-text {
-    display: grid;
-    gap: var(--space-100);
-    min-width: 0;
   }
 
   .advanced {

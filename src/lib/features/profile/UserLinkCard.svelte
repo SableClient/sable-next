@@ -6,12 +6,12 @@
 
   import { openDirectMessage } from '#lib/core/api/rooms.js';
   import { useCoreClient } from '#lib/core/context.js';
+  import StartDirectDialog from '#lib/features/direct/StartDirectDialog.svelte';
   import { i18n } from '#lib/i18n.js';
   import { existingChatPath, roomSectionPath } from '#lib/rooms/permalink.js';
   import { hasDirectRoom, useRoomList } from '#lib/rooms/room-list.svelte.js';
   import Avatar from '#lib/ui/primitives/Avatar.svelte';
   import Button from '#lib/ui/primitives/Button.svelte';
-  import ConfirmDialog from '#lib/ui/primitives/ConfirmDialog.svelte';
   import Spinner from '#lib/ui/primitives/Spinner.svelte';
 
   interface Props {
@@ -74,12 +74,12 @@
     });
   });
 
-  async function message(): Promise<void> {
+  async function message(encrypted?: boolean): Promise<void> {
     if (opening) return;
     opening = true;
     failed = false;
     try {
-      const roomId = await openDirectMessage(core, userId);
+      const roomId = await openDirectMessage(core, userId, encrypted);
       const target = roomSectionPath(roomList.rooms, roomId);
       // eslint-disable-next-line svelte/no-navigation-without-resolve -- roomSectionPath() resolves the route itself
       await goto(target, { replace: true });
@@ -113,16 +113,14 @@
   {/if}
 </section>
 
-<ConfirmDialog
-  bind:open={confirming}
-  title={i18n.t('direct.confirmTitle', { name })}
-  description={i18n.t('direct.confirmBody')}
-  confirmLabel={i18n.t('direct.submit')}
-  confirmVariant="primary"
-  onConfirm={() => {
-    confirming = false;
-    void message();
+<StartDirectDialog
+  open={confirming}
+  onOpenChange={(open) => {
+    confirming = open;
   }}
+  {userId}
+  {name}
+  onStart={(encrypted) => void message(encrypted)}
 />
 
 <style>

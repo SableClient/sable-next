@@ -17,7 +17,12 @@ import {
   parseMatrixLink,
 } from '#lib/rooms/matrix-link.js';
 
-import { findRoomByPathId, roomPathParam, roomPathParamFromId } from './room-list.svelte';
+import {
+  findDirectRoom,
+  findRoomByPathId,
+  roomPathParam,
+  roomPathParamFromId,
+} from './room-list.svelte';
 
 let sidebarOrder: readonly string[] = [];
 
@@ -272,13 +277,6 @@ export function existingChatPath(
   rooms: readonly RoomListItemView[],
   userId: string
 ): string | null {
-  const room = rooms.find(
-    (entry) =>
-      entry.state === 'joined' &&
-      entry.is_direct &&
-      !entry.is_tombstoned &&
-      entry.direct_targets.length === 1 &&
-      entry.direct_targets.includes(userId)
-  );
+  const room = findDirectRoom(rooms, userId);
   return room ? roomSectionPath(rooms, room.room_id) : null;
 }
