@@ -541,6 +541,17 @@ pub(crate) async fn refresh_media_previews<'a, S: BuildHasher>(
     }
 }
 
+pub(crate) async fn refresh_bridges<'a, S: BuildHasher>(
+    rooms: impl IntoIterator<Item = &'a RoomListItem>,
+    room_cache: &mut HashMap<OwnedRoomId, RoomInfo, S>,
+) {
+    for room in rooms {
+        if let Some(info) = room_cache.get_mut(room.room_id()) {
+            info.bridge = room_bridge(room).await;
+        }
+    }
+}
+
 pub(crate) fn latest_items(diffs: &[eyeball_im::VectorDiff<RoomListItem>]) -> Vec<&RoomListItem> {
     let mut latest: HashMap<&RoomId, &RoomListItem> = HashMap::new();
     for item in diffs.iter().flat_map(diff_values) {
@@ -579,7 +590,7 @@ pub fn predecessor(room: &Room) -> Option<PredecessorRoomView> {
 }
 
 /// The stable type first, then the name bridges used before MSC2346.
-const BRIDGE_EVENT_TYPES: [&str; 2] = ["m.bridge", "uk.half-shot.bridge"];
+pub(crate) const BRIDGE_EVENT_TYPES: [&str; 2] = ["m.bridge", "uk.half-shot.bridge"];
 
 fn bridge_view(event: &str) -> Option<BridgeView> {
     let event: serde_json::Value = serde_json::from_str(event).ok()?;

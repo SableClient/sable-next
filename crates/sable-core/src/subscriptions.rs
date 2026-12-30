@@ -48,8 +48,6 @@ use crate::timelines::{AggregationScope, aggregation_items, build_room_timeline}
 use crate::view;
 use crate::{Core, SignedIn, Subscription, SubscriptionKind, Task};
 
-const BRIDGE_EVENTS: [&str; 2] = ["m.bridge", "uk.half-shot.bridge"];
-
 enum Wake {
     Diffs(Option<Vec<VectorDiff<Arc<TimelineItem>>>>),
     Queue(Result<RoomSendQueueUpdate, RecvError>),
@@ -166,14 +164,15 @@ impl RoomListWorker {
         (self.client.event_handler_drop_guard(handle), receiver)
     }
 
-    fn watch_row_account_data(
+    fn watch_rows(
         &self,
     ) -> (
-        matrix_sdk::event_handler::EventHandlerDropGuard,
+        [matrix_sdk::event_handler::EventHandlerDropGuard; 2],
         mpsc::UnboundedReceiver<OwnedRoomId>,
     ) {
         let (sender, receiver) = mpsc::unbounded_channel();
-        let handle = self.client.add_event_handler(
+        let bridges = sender.clone();
+        let account_data = self.client.add_event_handler(
             move |raw: ruma::serde::Raw<ruma::events::AnyRoomAccountDataEvent>,
                   room: matrix_sdk::Room| {
                 let sender = sender.clone();
@@ -188,10 +187,27 @@ impl RoomListWorker {
                 }
             },
         );
-        (self.client.event_handler_drop_guard(handle), receiver)
+        let state = self.client.add_event_handler(
+            move |raw: ruma::serde::Raw<ruma::events::AnySyncStateEvent>,
+                  room: matrix_sdk::Room| {
+                let sender = bridges.clone();
+                async move {
+                    let event_type = raw.get_field::<String>("type").ok().flatten();
+                    if event_type.is_some_and(|event_type| {
+                        view::BRIDGE_EVENT_TYPES.contains(&event_type.as_str())
+                    }) {
+                        let _ = sender.send(room.room_id().to_owned());
+                    }
+                }
+            },
+        );
+        (
+            [account_data, state].map(|handle| self.client.event_handler_drop_guard(handle)),
+            receiver,
+        )
     }
 
-    async fn on_row_account_data(
+    async fn on_rows_changed(
         &mut self,
         room_ids: HashSet<OwnedRoomId>,
     ) -> Vec<crate::protocol::VectorDiff<RoomListItemView>> {
@@ -203,6 +219,7 @@ impl RoomListWorker {
             .collect();
         view::enrich_rooms(&rooms, &mut self.room_cache).await;
         view::refresh_media_previews(&rooms, &mut self.room_cache).await;
+        view::refresh_bridges(&rooms, &mut self.room_cache).await;
         self.rows.refresh(
             &rooms,
             &self.room_cache,
@@ -221,7 +238,7 @@ impl RoomListWorker {
         let mut batch = DiffBatch::new(ROOM_LIST_BATCH_INTERVAL);
         self.dm_spaces = self.load_dm_spaces().await;
         let (_handler, mut state_changes) = self.watch_parent_state();
-        let (_account_data_handler, mut row_account_data) = self.watch_row_account_data();
+        let (_row_handlers, mut row_changes) = self.watch_rows();
         loop {
             let held = batch.wait(Instant::now());
             let diffs = tokio::select! {
@@ -262,12 +279,12 @@ impl RoomListWorker {
                     self.on_parent_state_changes(changes).await;
                     self.rows.relink(&self.room_cache, &self.dm_spaces, &self.parents.links)
                 }
-                room_id = row_account_data.recv() => {
+                room_id = row_changes.recv() => {
                     let Some(room_id) = room_id else { break; };
                     let room_ids = std::iter::once(room_id)
-                        .chain(std::iter::from_fn(|| row_account_data.try_recv().ok()))
+                        .chain(std::iter::from_fn(|| row_changes.try_recv().ok()))
                         .collect();
-                    let diffs = self.on_row_account_data(room_ids).await;
+                    let diffs = self.on_rows_changed(room_ids).await;
                     if diffs.is_empty() {
                         continue;
                     }
@@ -1014,7 +1031,9 @@ impl SignedIn {
                 raw.get_field::<String>("type")
                     .ok()
                     .flatten()
-                    .is_some_and(|event_type| BRIDGE_EVENTS.contains(&event_type.as_str()))
+                    .is_some_and(|event_type| {
+                        view::BRIDGE_EVENT_TYPES.contains(&event_type.as_str())
+                    })
             }),
             Err(error) => {
                 tracing::debug!(room = %room.room_id(), %error, "bridge state unavailable");
@@ -1527,7 +1546,7 @@ pub(crate) const fn timeline_pagination_event(
 
 impl Core {
     async fn stored_bridge(&self, room: &matrix_sdk::Room) -> bool {
-        for event_type in BRIDGE_EVENTS {
+        for event_type in view::BRIDGE_EVENT_TYPES {
             let events = self
                 .with_open_stores(async || {
                     room.get_state_events(StateEventType::from(event_type))

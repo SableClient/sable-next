@@ -785,6 +785,54 @@ async fn join_requests_keep_other_rooms_when_members_fail_to_load() {
 }
 
 #[tokio::test]
+async fn a_bridge_that_syncs_after_the_room_is_listed_reaches_its_row() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room_id = room_id!("!bridged:example.org");
+    server.sync_joined_room(&client, room_id).await;
+    let (core, mut events) = core_with_events(&server, client.clone()).await;
+    let SubscribeRoomListOk { subscription, .. } =
+        core.run(SubscribeRoomListParams::default()).await.unwrap();
+    let mut next_network = async || {
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            loop {
+                if let Some(CoreEvent::RoomListDiff { diffs, .. }) = events.recv().await
+                    && let Some(room) = diffs.into_iter().rev().find_map(|diff| match diff {
+                        crate::protocol::VectorDiff::Reset { values } => values.into_iter().next(),
+                        crate::protocol::VectorDiff::Set { value, .. } => Some(value),
+                        _ => None,
+                    })
+                {
+                    break room.bridge.map(|bridge| bridge.network);
+                }
+            }
+        })
+        .await
+        .unwrap()
+    };
+    assert_eq!(next_network().await, None);
+
+    for (event_id, network) in [("$first", "Signal"), ("$second", "Discord")] {
+        server
+            .sync_room(
+                &client,
+                JoinedRoomBuilder::new(room_id).add_state_event(
+                    Raw::new(&json!({
+                        "type": "m.bridge", "state_key": "bridge", "sender": "@bot:example.org",
+                        "event_id": event_id, "origin_server_ts": 1,
+                        "content": {"protocol": {"id": "x", "displayname": network}}
+                    }))
+                    .unwrap()
+                    .cast_unchecked(),
+                ),
+            )
+            .await;
+        while next_network().await.as_deref() != Some(network) {}
+    }
+    core.run(UnsubscribeParams { subscription }).await.unwrap();
+}
+
+#[tokio::test]
 async fn room_members_use_cached_or_fetched_power_levels() {
     use matrix_sdk::ruma::user_id;
     use matrix_sdk_test::event_factory::EventFactory;
