@@ -31,6 +31,24 @@ pub(crate) async fn sticky_update(room: &matrix_sdk::Room, events: Vec<serde_jso
         .unwrap();
 }
 
+pub(crate) async fn sliding_timeline(room: &matrix_sdk::Room, events: Vec<serde_json::Value>) {
+    use ruma::{api::client::sync::sync_events::msc4186 as v5, serde::Raw};
+    let mut response = v5::Response::new("timeline".to_owned());
+    let mut joined = v5::response::Room::new();
+    joined.timeline = events
+        .iter()
+        .map(|event| Raw::new(event).unwrap().cast_unchecked())
+        .collect();
+    response.rooms.insert(room.room_id().to_owned(), joined);
+    room.client()
+        .process_sliding_sync_test_helper(
+            &response,
+            &matrix_sdk_base::RequestedRequiredStates::default(),
+        )
+        .await
+        .unwrap();
+}
+
 pub(crate) async fn signed_in_core(
     server: &MatrixMockServer,
     client: matrix_sdk::Client,

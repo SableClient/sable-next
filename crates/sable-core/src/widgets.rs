@@ -3,7 +3,6 @@ use sable_model::text::visible_name;
 use crate::api::calls::RtcLivekitEndpoint;
 use crate::api::widgets::RestartDelayedEventParams;
 use std::collections::BTreeMap;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use crate::lenient::state_json;
@@ -33,6 +32,8 @@ use matrix_sdk_base::crypto::CollectStrategy;
 use serde::{Deserialize as _, Serialize};
 use serde_json::Value;
 use serde_with::{DefaultOnError, serde_as};
+use tokio::sync::broadcast::error::RecvError;
+use tokio_stream::StreamMap;
 
 use crate::calls::sticky;
 use crate::delayed_events::{self, DelayedEvent};
@@ -978,13 +979,15 @@ impl SignedIn {
             move |raw: Raw<AnySyncTimelineEvent>, room: matrix_sdk::Room| {
                 let core = core.clone();
                 async move {
-                    if !core.core().settings.widget_feed.load(Ordering::Relaxed) {
+                    if !*core.core().settings.widget_feed.borrow() {
                         return;
                     }
                     let Ok(event) = serde_json::from_str::<Value>(raw.json().get()) else {
                         return;
                     };
-                    if event.get("type").and_then(Value::as_str) == Some("m.room.encrypted") {
+                    if event.get("type").and_then(Value::as_str) == Some("m.room.encrypted")
+                        || matrix_sdk_base::sticky::is_tracked(&raw)
+                    {
                         return;
                     }
                     core.emit_if_current(CoreEvent::WidgetRoomEvent {
@@ -994,13 +997,15 @@ impl SignedIn {
             }
         });
 
+        self.track_session_task(spawn(feed_sticky_events(self.clone())).abort_on_drop());
+
         let core = self.clone();
         let messages = client.subscribe_to_custom_to_device_messages(Vec::new());
         self.track_session_task(
             spawn(async move {
                 pin_mut!(messages);
                 while let Some(message) = messages.next().await {
-                    if !core.core().settings.widget_feed.load(Ordering::Relaxed) {
+                    if !*core.core().settings.widget_feed.borrow() {
                         continue;
                     }
                     let Ok(event) = serde_json::from_str::<Value>(message.raw.json().get()) else {
@@ -1031,6 +1036,50 @@ impl SignedIn {
             matrix_server_name: response.matrix_server_name.to_string(),
             expires_in_ms: u64::try_from(response.expires_in.as_millis()).unwrap_or(u64::MAX),
         })
+    }
+}
+
+async fn feed_sticky_events(core: SignedIn) {
+    let client = core.client().clone();
+    let mut enabled = core.core().settings.widget_feed.subscribe();
+    while enabled.wait_for(|enabled| *enabled).await.is_ok() {
+        let mut rooms = client.subscribe_to_all_room_updates();
+        let mut updates = StreamMap::new();
+        sticky::listen_to_joined(&mut updates, &client);
+        loop {
+            tokio::select! {
+                changed = enabled.changed() => {
+                    if changed.is_err() {
+                        return;
+                    }
+                    if !*enabled.borrow_and_update() {
+                        break;
+                    }
+                }
+                update = rooms.recv() => {
+                    if matches!(update, Err(RecvError::Closed)) {
+                        return;
+                    }
+                    sticky::listen_to_joined(&mut updates, &client);
+                }
+                Some((room_id, update)) = updates.next(), if !updates.is_empty() => {
+                    let events = update.map_or_else(
+                        |_| {
+                            client
+                                .get_room(&room_id)
+                                .map(|room| room.sticky_events().unexpired())
+                                .unwrap_or_default()
+                        },
+                        sticky::forwarded,
+                    );
+                    for event in events.iter().filter_map(sticky::event) {
+                        core.emit_if_current(CoreEvent::WidgetRoomEvent {
+                            event: with_room_id(event.into_value(), &room_id),
+                        });
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1072,6 +1121,6 @@ mod tests;
 
 impl Core {
     pub(crate) fn set_widget_feed(&self, enabled: bool) {
-        self.settings.widget_feed.store(enabled, Ordering::Relaxed);
+        self.settings.widget_feed.send_replace(enabled);
     }
 }

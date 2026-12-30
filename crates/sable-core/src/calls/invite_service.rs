@@ -20,7 +20,7 @@ use tokio::sync::broadcast::{
     error::{RecvError, TryRecvError},
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
-use tokio_stream::{StreamExt as _, StreamMap, wrappers::BroadcastStream};
+use tokio_stream::{StreamExt as _, StreamMap};
 use web_time::Instant;
 
 use super::{
@@ -228,9 +228,8 @@ async fn serve(
 ) {
     let mut updates = client.subscribe_to_all_room_updates();
     // A sync that only carries sticky events changes no room, so each joined room is listened to.
-    let mut sticky: StreamMap<ruma::OwnedRoomId, BroadcastStream<StickyEventsUpdate>> =
-        StreamMap::new();
-    listen_to_sticky(&mut sticky, client);
+    let mut sticky_updates = StreamMap::new();
+    sticky::listen_to_joined(&mut sticky_updates, client);
     // Every joined room, once: sticky events may have arrived while nothing was listening.
     watcher.step(core, client, None).await;
     loop {
@@ -249,9 +248,9 @@ async fn serve(
                     Err(RecvError::Lagged(_)) => all = true,
                     Err(RecvError::Closed) => break,
                 }
-                listen_to_sticky(&mut sticky, client);
+                sticky::listen_to_joined(&mut sticky_updates, client);
             }
-            Some((room_id, _)) = sticky.next(), if !sticky.is_empty() => {
+            Some((room_id, _)) = sticky_updates.next(), if !sticky_updates.is_empty() => {
                 touched.insert(room_id);
             }
             () = async {
@@ -262,28 +261,6 @@ async fn serve(
             } => {}
         }
         watcher.step(core, client, (!all).then_some(&touched)).await;
-    }
-}
-
-fn listen_to_sticky(
-    sticky: &mut StreamMap<ruma::OwnedRoomId, BroadcastStream<StickyEventsUpdate>>,
-    client: &Client,
-) {
-    let joined = client.joined_rooms();
-    let keys: HashSet<_> = sticky.keys().cloned().collect();
-    for room in &joined {
-        if !keys.contains(room.room_id()) {
-            sticky.insert(
-                room.room_id().to_owned(),
-                BroadcastStream::new(room.sticky_events().subscribe()),
-            );
-        }
-    }
-    let live: HashSet<_> = joined.iter().map(|room| room.room_id()).collect();
-    for id in keys {
-        if !live.contains(&*id) {
-            sticky.remove(&id);
-        }
     }
 }
 

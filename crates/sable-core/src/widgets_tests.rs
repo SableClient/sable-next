@@ -487,6 +487,46 @@ async fn the_feed_forwards_synced_events_only_while_it_is_on() {
 }
 
 #[tokio::test]
+async fn the_feed_forwards_sticky_events_once_whichever_way_they_sync() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room = server
+        .sync_joined_room(&client, room_id!("!sticky:example.org"))
+        .await;
+    let (core, mut events) = Core::new("widgets", Box::new(MemorySessionStore::default()));
+    crate::test_support::sign_in(&core, &server, client.clone()).await;
+    core.signed_in().unwrap().watch_widget_feed();
+    core.set_widget_feed(true);
+    tokio::task::yield_now().await;
+
+    let member = |id: &str, key: &str, joined: bool| {
+        let mut content = json!({"msc4354_sticky_key": key});
+        if joined {
+            content["application"] = json!("m.call");
+        }
+        json!({
+            "type": "m.rtc.member", "event_id": id, "sender": "@a:example.org",
+            "origin_server_ts": crate::now_ms(), "content": content,
+            "msc4354_sticky": {"duration_ms": 600_000}
+        })
+    };
+    crate::test_support::sticky_update(&room, vec![member("$join", "a", true)]).await;
+    crate::test_support::sticky_update(&room, vec![member("$leave", "a", false)]).await;
+    crate::test_support::sliding_timeline(&room, vec![member("$timeline", "b", true)]).await;
+
+    let mut forwarded = Vec::new();
+    while let Ok(Some(event)) =
+        tokio::time::timeout(Duration::from_millis(300), events.recv()).await
+    {
+        if let CoreEvent::WidgetRoomEvent { event } = event {
+            assert_eq!(event["room_id"], room.room_id().as_str());
+            forwarded.push(event["event_id"].as_str().unwrap().to_owned());
+        }
+    }
+    assert_eq!(forwarded, ["$join", "$leave", "$timeline"]);
+}
+
+#[tokio::test]
 async fn a_widget_state_change_tells_the_room_to_reload_its_widgets() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;

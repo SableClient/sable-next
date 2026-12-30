@@ -1,15 +1,17 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::time::Duration;
 
 use crate::delayed_events::DelayedEventsSupport;
 use matrix_sdk::deserialized_responses::{EncryptionInfo, VerificationLevel, VerificationState};
 use matrix_sdk::{Client, Room};
+use matrix_sdk_base::sticky::{StickyEvent, StickyEventsUpdate};
 use ruma::api::FeatureFlag;
 use ruma::api::client::sync::sync_events::msc4186 as v5;
 use ruma::events::{StateEventType, room::encrypted::OriginalSyncRoomEncryptedEvent};
 use ruma::serde::Raw;
-use ruma::{OwnedDeviceId, OwnedEventId};
+use ruma::{OwnedDeviceId, OwnedEventId, OwnedRoomId};
 use serde_json::Value;
+use tokio_stream::{StreamMap, wrappers::BroadcastStream};
 
 pub(super) const STICKY_DURATION_MS: u32 = 3_600_000;
 const MSC4354: &str = "org.matrix.msc4354";
@@ -333,31 +335,68 @@ pub(crate) fn live_events(room: &Room) -> Vec<Event> {
     room.sticky_events()
         .live()
         .iter()
-        .filter_map(|event| {
-            let object: serde_json::Map<String, Value> =
-                serde_json::from_str(event.raw().json().get()).ok()?;
-            let sticky = if object.contains_key("msc4354_sticky") || object.contains_key("sticky") {
-                None
-            } else {
-                let sent = object.get("origin_server_ts").and_then(Value::as_u64)?;
-                let expires = u64::from(event.expires_at.get());
-                Some(StickyOut {
-                    duration_ms: expires.saturating_sub(sent),
-                })
-            };
-            let value = serde_json::to_value(StampedEventOut {
-                event: object,
-                msc4354_sticky: sticky,
-            })
-            .ok()?;
-            let device = authenticated_device(event.encryption_info().map(AsRef::as_ref), &value);
-            Some(Event {
-                value,
-                device,
-                redacts: None,
-            })
-        })
+        .filter_map(event)
         .collect()
+}
+
+pub(crate) fn event(event: &StickyEvent) -> Option<Event> {
+    let object: serde_json::Map<String, Value> =
+        serde_json::from_str(event.raw().json().get()).ok()?;
+    let sticky = if object.contains_key("msc4354_sticky") || object.contains_key("sticky") {
+        None
+    } else {
+        let sent = object.get("origin_server_ts").and_then(Value::as_u64)?;
+        let expires = u64::from(event.expires_at.get());
+        Some(StickyOut {
+            duration_ms: expires.saturating_sub(sent),
+        })
+    };
+    let value = serde_json::to_value(StampedEventOut {
+        event: object,
+        msc4354_sticky: sticky,
+    })
+    .ok()?;
+    let device = authenticated_device(event.encryption_info().map(AsRef::as_ref), &value);
+    Some(Event {
+        value,
+        device,
+        redacts: None,
+    })
+}
+
+pub(crate) fn forwarded(update: StickyEventsUpdate) -> Vec<StickyEvent> {
+    update
+        .added
+        .into_iter()
+        .chain(update.updated)
+        .chain(
+            update
+                .removed
+                .into_iter()
+                .filter_map(|removal| removal.tombstone),
+        )
+        .collect()
+}
+
+pub(crate) type JoinedStickyUpdates = StreamMap<OwnedRoomId, BroadcastStream<StickyEventsUpdate>>;
+
+pub(crate) fn listen_to_joined(sticky: &mut JoinedStickyUpdates, client: &Client) {
+    let joined = client.joined_rooms();
+    let keys: HashSet<_> = sticky.keys().cloned().collect();
+    for room in &joined {
+        if !keys.contains(room.room_id()) {
+            sticky.insert(
+                room.room_id().to_owned(),
+                BroadcastStream::new(room.sticky_events().subscribe()),
+            );
+        }
+    }
+    let live: HashSet<_> = joined.iter().map(|room| room.room_id()).collect();
+    for id in keys {
+        if !live.contains(&*id) {
+            sticky.remove(&id);
+        }
+    }
 }
 
 #[derive(serde::Serialize)]
