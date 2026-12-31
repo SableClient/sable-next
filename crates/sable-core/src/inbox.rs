@@ -23,7 +23,7 @@ use crate::Core;
 use crate::SignedIn;
 use crate::notifications;
 use crate::preview;
-use crate::protocol::{CoreEvent, InboxItemView, PreviewEmote, RpcCode, RpcError};
+use crate::protocol::{InboxItemView, PreviewEmote, RpcCode, RpcError};
 use crate::push_rules;
 use crate::session::Session;
 use crate::thread_sidebar_view::ThreadSidebarSignal;
@@ -245,6 +245,7 @@ pub(crate) struct Inbox {
     /// The revision last written. Held while writing, so saves land in revision order.
     saved: tokio::sync::Mutex<u64>,
     changed: tokio::sync::Notify,
+    listeners: tokio::sync::watch::Sender<()>,
 }
 
 #[derive(Default)]
@@ -261,6 +262,10 @@ impl InboxCache {
 }
 
 impl Inbox {
+    pub(crate) fn changes(&self) -> tokio::sync::watch::Receiver<()> {
+        self.listeners.subscribe()
+    }
+
     async fn save(&self, write: impl AsyncFnOnce(Vec<u8>) -> Result<(), RpcError>) {
         let mut saved = self.saved.lock().await;
         let (revision, bytes) = {
@@ -758,6 +763,11 @@ impl SignedIn {
         });
     }
 
+    fn signal_inbox(&self) {
+        self.signal_thread_sidebar(ThreadSidebarSignal::Inbox);
+        self.state().inbox.listeners.send_replace(());
+    }
+
     async fn stored_inbox(&self) -> Result<Stored, RpcError> {
         Ok(self.loaded_inbox().await?.stored().clone())
     }
@@ -809,8 +819,7 @@ impl SignedIn {
             .await
         {
             Ok(changed) if changed > 0 => {
-                self.signal_thread_sidebar(ThreadSidebarSignal::Inbox);
-                self.emit_if_current(CoreEvent::InboxChanged);
+                self.signal_inbox();
             }
             Err(error) => warn!(?error, "recording an inbox notification failed"),
             _ => {}
@@ -853,7 +862,6 @@ impl SignedIn {
         filter: InboxFilter,
         include_read: bool,
         limit: u32,
-        before_ts: Option<u64>,
         scope: InboxScope<'_>,
     ) -> Result<(Vec<InboxItemView>, bool), RpcError> {
         let client = self.client();
@@ -926,10 +934,7 @@ impl SignedIn {
                 }
                 None => main_unread(self.core(), client, &entry, read, &mut room_receipts).await?,
             };
-            if !matches(&entry, filter)
-                || (!unread && !include_read)
-                || before_ts.is_some_and(|before| entry.ts >= before)
-            {
+            if !matches(&entry, filter) || (!unread && !include_read) {
                 continue;
             }
             if items.len() == limit {
@@ -1045,8 +1050,7 @@ impl SignedIn {
 
         let added = self.record_inbox(updates, cursors, unread_scans).await?;
         if added > 0 {
-            self.signal_thread_sidebar(ThreadSidebarSignal::Inbox);
-            self.core().emit(CoreEvent::InboxChanged);
+            self.signal_inbox();
         }
         if added > 0 || failure.is_some() {
             tracing::info!(

@@ -637,11 +637,7 @@
     });
   });
 
-  const unreadMentions = new RoomUnreadMentions(
-    core,
-    () => resolvedRoomId,
-    () => resolvedRoom?.highlight
-  );
+  const unreadMentions = new RoomUnreadMentions(core, () => resolvedRoomId);
 
   function toggleWidgets(): void {
     panels.toggleWidgets();

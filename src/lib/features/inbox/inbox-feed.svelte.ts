@@ -1,110 +1,115 @@
-import type { InboxFilter, InboxItemView, Rpc } from '#src/generated/protocol';
-import { SvelteSet } from 'svelte/reactivity';
-import { NOTIFICATION_GROUP_LIMIT } from './inbox';
+import type { CoreClient } from '#lib/core/client.svelte.js';
+import { openView } from '#lib/core/view-subscription.js';
+import type {
+  CoreEvent,
+  InboxFilter,
+  InboxItemView,
+  InboxStatusView,
+} from '#src/generated/protocol';
+import { applyDiffs } from '#src/transport';
 
-export type InboxFeedCommands = Pick<Rpc['notifications'], 'inbox' | 'backfillInbox'>;
+export type InboxFeedCore = Pick<CoreClient, 'rpc' | 'subscribeEvents'>;
+
+type InboxChange = Extract<CoreEvent, { type: 'inbox_view_diff' }>;
 
 export class InboxFeed {
   items = $state.raw<InboxItemView[]>([]);
-  hasMore = $state(false);
-  loaded = $state(false);
-  backfilling = $state(false);
-  checked = $state(false);
+  loadingHistory = $state(false);
+  historyChecked = $state(false);
   olderHistory = $state(true);
-  #loadFailed = $state(false);
-  #backfillFailed = $state(false);
-  failed = $derived(this.#loadFailed || this.#backfillFailed);
-  #revision = 0;
-  #rerun: boolean[] = [];
-  #running: Promise<void> | null = null;
-  #disposed = false;
+  /** Settles once the last query opened has its entries. */
+  opening: Promise<void> = Promise.resolve();
+  #status = $state.raw<InboxStatusView | null>(null);
+  #openFailed = $state(false);
+  #historyFailed = $state(false);
+  loaded = $derived(this.#status !== null || this.#openFailed);
+  hasMore = $derived(this.#status?.has_more ?? false);
+  checking = $derived(this.loadingHistory || (this.#status?.checking ?? false));
+  /** Stays set while a later query of the same feed checks again. */
+  checked = $state(false);
+  failed = $derived(this.#openFailed || this.#historyFailed || (this.#status?.failed ?? false));
+  #close: (() => void) | undefined;
+  #history: Promise<void> | null = null;
 
   /** A feed for `roomId` counts `limit` in events instead of rooms. */
   constructor(
-    private readonly commands: InboxFeedCommands,
+    private readonly core: InboxFeedCore,
     private readonly roomId: string | null = null
   ) {}
 
-  async load(filter: InboxFilter, includeRead: boolean, limit: number, query = ''): Promise<void> {
-    if (this.#disposed) return;
-    const revision = ++this.#revision;
-    try {
-      let queryLimit = this.roomId === null ? limit * NOTIFICATION_GROUP_LIMIT : limit;
-      for (;;) {
-        const page = await this.commands.inbox({
-          filter,
-          include_read: includeRead,
-          limit: queryLimit,
-          before_ts: null,
-          room_id: this.roomId,
-          query: query === '' ? null : query,
-        });
-        if (revision !== this.#revision) return;
-        if (this.roomId !== null) {
-          this.items = page.items;
-          this.hasMore = page.has_more;
-          break;
-        }
-        const groups = new SvelteSet(page.items.map((item) => item.room_id)).size;
-        if (page.has_more && groups < limit && page.items.length >= queryLimit) {
-          queryLimit *= 2;
-          continue;
-        }
-        this.items = page.items;
-        this.hasMore = page.has_more || groups > limit;
-        break;
-      }
-      this.#loadFailed = false;
-    } catch (error) {
-      if (revision !== this.#revision) return;
-      console.warn('[sable inbox] loading notifications failed', error);
-      this.#loadFailed = true;
-    } finally {
-      if (revision === this.#revision) this.loaded = true;
-    }
+  open(filter: InboxFilter, includeRead: boolean, limit: number, query = ''): void {
+    this.#close?.();
+    if (!includeRead) this.#historyFailed = false;
+    this.opening = new Promise((resolve) => {
+      this.#close = openView(this.core, {
+        open: () =>
+          this.core.rpc.notifications.subscribeInbox({
+            filter,
+            include_read: includeRead,
+            limit,
+            room_id: this.roomId,
+            query: query === '' ? null : query,
+          }),
+        select: (event) =>
+          event.type === 'inbox_view_diff'
+            ? { subscription: event.subscription, diffs: [event] }
+            : null,
+        opened: (opened, held) => {
+          this.items = opened.items;
+          this.#openFailed = false;
+          this.#setStatus(opened.status);
+          for (const change of held) this.#apply(change);
+          resolve();
+        },
+        update: (changes) => {
+          for (const change of changes) this.#apply(change);
+        },
+        failed: (error) => {
+          console.warn('[sable inbox] loading notifications failed', error);
+          this.#openFailed = true;
+          resolve();
+        },
+      });
+    });
   }
 
-  backfill(includeRead: boolean): Promise<void> {
-    if (this.#disposed) return Promise.resolve();
-    if (this.#running) {
-      if (!this.#rerun.includes(includeRead)) this.#rerun.push(includeRead);
-      return this.#running;
-    }
-    this.#running = this.#backfill(includeRead).finally(() => {
-      this.#running = null;
+  loadHistory(): Promise<void> {
+    this.#history ??= this.#loadHistory().finally(() => {
+      this.#history = null;
     });
-    return this.#running;
+    return this.#history;
   }
 
   dispose(): void {
-    this.#disposed = true;
-    this.#revision += 1;
-    this.#rerun = [];
+    this.#close?.();
+    this.#close = undefined;
   }
 
-  async #backfill(includeRead: boolean, hadFailure = false): Promise<void> {
-    this.backfilling = true;
+  async #loadHistory(): Promise<void> {
+    this.loadingHistory = true;
     try {
-      let more: boolean;
-      do {
-        const page = await this.commands.backfillInbox({
-          include_read: includeRead,
-          room_id: this.roomId,
-        });
-        if (includeRead) this.olderHistory = page.has_more;
-        more = !includeRead && page.has_more;
-      } while (more && !this.#disposed);
+      const page = await this.core.rpc.notifications.backfillInbox({
+        include_read: true,
+        room_id: this.roomId,
+      });
+      this.olderHistory = page.has_more;
+      this.#historyFailed = false;
     } catch (error) {
-      console.warn('[sable inbox] backfilling notifications failed', error);
-      hadFailure = true;
+      console.warn('[sable inbox] loading older notifications failed', error);
+      this.#historyFailed = true;
     } finally {
-      this.#backfillFailed = hadFailure;
-      this.backfilling = false;
-      this.checked = true;
+      this.loadingHistory = false;
+      this.historyChecked = true;
     }
-    const rerun = this.#rerun.shift();
-    if (rerun !== undefined && !this.#disposed) {
-      await this.#backfill(rerun, hadFailure);
-    }
+  }
+
+  #apply(change: InboxChange): void {
+    if (change.diffs.length > 0) this.items = applyDiffs(this.items, change.diffs);
+    this.#setStatus(change.status);
+  }
+
+  #setStatus(status: InboxStatusView): void {
+    this.#status = status;
+    if (status.checked) this.checked = true;
   }
 }

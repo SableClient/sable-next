@@ -32,6 +32,7 @@ pub(crate) use signed_in::WeakSignedIn;
 mod account_clients;
 pub mod image_packs;
 mod inbox;
+mod inbox_view;
 mod invites;
 mod key_backup;
 mod lenient;

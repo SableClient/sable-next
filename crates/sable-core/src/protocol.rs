@@ -385,7 +385,12 @@ pub enum CoreEvent {
 
     NotificationSettingsChanged,
 
-    InboxChanged,
+    InboxViewDiff {
+        subscription: SubscriptionId,
+        diffs: Vec<VectorDiff<InboxItemView>>,
+        /// As it stands after `diffs`.
+        status: InboxStatusView,
+    },
 
     AccountDataChanged {
         event_type: String,
@@ -3334,7 +3339,7 @@ pub enum SyncStatus {
     Error { message: String },
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[sable_macros::wire]
 #[expect(
     clippy::struct_excessive_bools,
@@ -3354,6 +3359,21 @@ pub struct InboxItemView {
     pub read: bool,
     pub thread_root: Option<String>,
     pub reply: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[sable_macros::wire]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts about one list"
+)]
+pub struct InboxStatusView {
+    pub has_more: bool,
+    /// Reading what the server counts as unread and the inbox does not hold yet.
+    pub checking: bool,
+    /// That has ended at least once, whether or not it worked.
+    pub checked: bool,
+    pub failed: bool,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]

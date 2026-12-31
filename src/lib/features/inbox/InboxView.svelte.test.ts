@@ -59,7 +59,13 @@ Object.assign(core.rpc.members, {
   ),
 });
 Object.assign(core.rpc.notifications, {
-  inbox: vi.fn(() => Promise.resolve({ items: [], has_more: false })),
+  subscribeInbox: vi.fn(() =>
+    Promise.resolve({
+      subscription: 1,
+      items: [],
+      status: { has_more: false, checking: false, checked: true, failed: false },
+    })
+  ),
   backfillInbox: vi.fn(() => Promise.resolve({ recorded: 0, has_more: false })),
 });
 Object.assign(core.rpc.account, { inviteTriage: vi.fn(() => Promise.resolve([])) });

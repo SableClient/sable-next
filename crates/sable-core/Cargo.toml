@@ -68,6 +68,7 @@ tracing-error = "0.2.1"
 parking_lot = { workspace = true, features = ["arc_lock"] }
 reqwest = { version = "0.13", default-features = false, features = ["stream"] }
 ammonia = "4.2.5"
+similar = { version = "3.3", default-features = false, features = ["std"] }
 async-trait = "0.1"
 html-escape = { workspace = true }
 html5ever = { workspace = true }

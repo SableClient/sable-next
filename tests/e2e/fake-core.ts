@@ -1341,7 +1341,7 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
       'notifications.master_mute': () => masterMute,
       'notifications.keywords': () => notificationKeywords.map((entry) => ({ ...entry })),
       'notifications.push_event': () => ({ kind: 'unavailable' }),
-      'notifications.inbox': (params) => {
+      'notifications.subscribe_inbox': (params) => {
         const mention = {
           room_id: room.room_id,
           ts: 1_700_000_000_019,
@@ -1399,7 +1399,11 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
             (params.filter !== 'mentions' || item.highlight) &&
             (params.filter !== 'direct' || item.is_direct)
         );
-        return { items, has_more: false };
+        return {
+          subscription: nextSubscription++,
+          items,
+          status: { has_more: false, checking: false, checked: true, failed: false },
+        };
       },
       'notifications.backfill_inbox': () => ({ recorded: 0, has_more: false }),
       'notifications.add_keyword': (params) => {

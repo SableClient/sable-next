@@ -92,7 +92,7 @@ test('starting opens one view and asks for nothing else', async () => {
       expect(core.rpc.timeline.discoverThreads).not.toHaveBeenCalled();
       expect(core.rpc.timeline.listThreads).not.toHaveBeenCalled();
       expect(core.rpc.timeline.eventItems).not.toHaveBeenCalled();
-      expect(core.rpc.notifications.inbox).not.toHaveBeenCalled();
+      expect(core.rpc.notifications.subscribeInbox).not.toHaveBeenCalled();
       expect(core.rpc.account.setThreadPin).not.toHaveBeenCalled();
     }
   );

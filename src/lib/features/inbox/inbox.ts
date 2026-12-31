@@ -133,20 +133,6 @@ export function hasMarkedUnread(
   );
 }
 
-export function backfillSignal(rooms: readonly RoomListItemView[]): string {
-  return JSON.stringify(
-    rooms
-      .filter((room) => room.unread > 0 || room.notifying > 0 || room.highlight > 0)
-      .map((room) => [
-        room.room_id,
-        room.unread,
-        room.notifying,
-        room.highlight,
-        room.latest_event?.event_id,
-      ])
-  );
-}
-
 export function pendingInvites(rooms: readonly RoomListItemView[]): RoomListItemView[] {
   return rooms.filter((room) => room.state === 'invited');
 }

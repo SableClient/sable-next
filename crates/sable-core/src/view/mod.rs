@@ -39,7 +39,7 @@ pub(crate) use space::space_children;
 pub use space::{hierarchy_child_edges, listing_spaces, restricted_parents, space_hierarchy_room};
 
 pub(crate) use content::{geo_accuracy, geo_coordinates};
-pub(crate) use diff::apply_diff;
+pub(crate) use diff::{apply_diff, list_diff};
 pub(crate) use forward::{FAMEDLY_FORWARDED, FORWARDED, SABLE_FORWARDED};
 pub(crate) use media::{
     SPOILER_PROPERTY, SPOILER_REASON_PROPERTY, alt_annotation, alt_text, gallery_filenames,

@@ -7,7 +7,7 @@ use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId};
 use serde::{Deserialize, Serialize};
 
 use super::{Handler, SessionHandler, Json};
-use crate::protocol::{RpcCode, RpcError, DefaultNotificationModesView, EventNotificationView, EventNotificationsView, InboxItemView, KeywordNotificationView, MentionNotificationModeView, MentionNotificationsView, MentionRuleView, NotificationModeView, NotificationSettingsView, PushFetchView};
+use crate::protocol::{RpcCode, RpcError, DefaultNotificationModesView, EventNotificationView, EventNotificationsView, InboxItemView, InboxStatusView, KeywordNotificationView, MentionNotificationModeView, MentionNotificationsView, MentionRuleView, NotificationModeView, NotificationSettingsView, PushFetchView, SubscriptionId};
 use crate::{Core, ResultExt, notifications, push_rules, SignedIn};
 
 domain! {
@@ -27,7 +27,7 @@ domain! {
     set_mention_notifications,
     set_event_notification,
     set_master_mute,
-    inbox,
+    subscribe_inbox,
     backfill_inbox,
     set_options,
     push_rules,
@@ -360,51 +360,33 @@ impl SessionHandler for SetMasterMuteParams {
     }
 }
 
+/// Closed with `timeline.unsubscribe`.
 #[sable_macros::wire(params)]
-pub struct InboxParams {
+pub struct SubscribeInboxParams {
     pub filter: InboxFilter,
     pub include_read: bool,
+    /// Counts entries with a `room_id`, and rooms without one.
     pub limit: u32,
-    #[serde(default)]
-    pub before_ts: Option<u64>,
     #[serde(default)]
     pub room_id: Option<OwnedRoomId>,
     #[serde(default)]
     pub query: Option<String>,
 }
 
+/// Later changes arrive as `inbox_view_diff` events for `subscription`.
 #[derive(Debug, Serialize)]
 #[sable_macros::wire(inline)]
-pub struct InboxOk {
+pub struct SubscribeInboxOk {
+    pub subscription: SubscriptionId,
     pub items: Vec<InboxItemView>,
-    pub has_more: bool,
+    pub status: InboxStatusView,
 }
 
-impl SessionHandler for InboxParams {
-    type Ok = InboxOk;
+impl SessionHandler for SubscribeInboxParams {
+    type Ok = SubscribeInboxOk;
 
-    async fn run(self, session: &SignedIn) -> Result<InboxOk, RpcError> {
-        let (items, has_more) = session
-            .inbox_notifications(
-                self.filter,
-                self.include_read,
-                self.limit,
-                self.before_ts,
-                crate::inbox::InboxScope {
-                    room_id: self.room_id.as_deref(),
-                    query: self.query.as_deref(),
-                },
-            )
-            .await?;
-        let nicknames = session.core().nicknames();
-        let items = items
-            .into_iter()
-            .map(|mut item| {
-                nicknames.apply_inbox(&mut item);
-                item
-            })
-            .collect();
-        Ok(InboxOk { items, has_more })
+    async fn run(self, session: &SignedIn) -> Result<SubscribeInboxOk, RpcError> {
+        session.subscribe_inbox(self).await
     }
 }
 

@@ -383,7 +383,6 @@ async fn run_job(session: &SignedIn, user: &UserId, job: Job) -> Done {
                     InboxFilter::Mentions,
                     true,
                     MENTION_LIMIT,
-                    None,
                     InboxScope {
                         room_id: None,
                         query: None,

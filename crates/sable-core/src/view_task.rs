@@ -1,5 +1,11 @@
 //! What the core-owned views share: the task that feeds one subscription and
 //! the delay that folds a burst of reload requests into one reload.
+//!
+//! A view subscribes to its signals before its first read, so a change during that read is
+//! applied on top of it rather than lost.
+//!
+//! A future the loop only polls in its `select!` stops while a branch awaits, and can hold a
+//! lock that branch waits for. Spawn it, or keep every branch free of awaits.
 
 use std::future::Future;
 use std::time::Duration;

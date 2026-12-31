@@ -49,6 +49,21 @@ pub(crate) async fn sliding_timeline(room: &matrix_sdk::Room, events: Vec<serde_
         .unwrap();
 }
 
+pub(crate) async fn next_event<T>(
+    events: &mut UnboundedReceiver<CoreEvent>,
+    mut wanted: impl FnMut(CoreEvent) -> Option<T>,
+) -> T {
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        loop {
+            if let Some(found) = wanted(events.recv().await.expect("core events closed")) {
+                return found;
+            }
+        }
+    })
+    .await
+    .expect("the event never came")
+}
+
 pub(crate) async fn signed_in_core(
     server: &MatrixMockServer,
     client: matrix_sdk::Client,

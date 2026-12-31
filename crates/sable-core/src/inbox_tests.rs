@@ -25,24 +25,9 @@ use super::{
     Entry, InboxScope, InboxUpdate, MAX_ENTRIES, PreviewEmote, RoomReadState, UnreadScan,
     is_unread, merge, preview,
 };
-use crate::{
-    Core, CoreEvent, api::notifications::InboxFilter, session::Session, store::MemorySessionStore,
-};
+use crate::{Core, api::notifications::InboxFilter, session::Session, store::MemorySessionStore};
 
 async fn setup(server: &MatrixMockServer, notified: u64) -> (Arc<Core>, Client, Room) {
-    let (core, client, room, _events) = setup_with_events(server, notified).await;
-    (core, client, room)
-}
-
-async fn setup_with_events(
-    server: &MatrixMockServer,
-    notified: u64,
-) -> (
-    Arc<Core>,
-    Client,
-    Room,
-    tokio::sync::mpsc::UnboundedReceiver<CoreEvent>,
-) {
     let client = server.client_builder().build().await;
     let room_id = room_id!("!room:example.org");
     let factory = EventFactory::new().room(room_id).sender(User::Alice);
@@ -59,7 +44,7 @@ async fn setup_with_events(
                 ),
         )
         .await;
-    let (core, events) = Core::new("inbox", Box::new(MemorySessionStore::default()));
+    let (core, _events) = Core::new("inbox", Box::new(MemorySessionStore::default()));
     crate::test_support::set_session(
         &core,
         Some(Session {
@@ -70,16 +55,11 @@ async fn setup_with_events(
             state: Arc::default(),
         }),
     );
-    (core, client, room, events)
+    (core, client, room)
 }
 
 fn notifying(entries: Vec<Entry>) -> Vec<InboxUpdate> {
     entries.into_iter().map(InboxUpdate::Notifies).collect()
-}
-
-fn announced_inbox_change(mut events: tokio::sync::mpsc::UnboundedReceiver<CoreEvent>) -> bool {
-    std::iter::from_fn(|| events.try_recv().ok())
-        .any(|event| matches!(event, CoreEvent::InboxChanged))
 }
 
 fn message(event_id: &str, ts: u64, user: Option<&ruma::UserId>) -> serde_json::Value {
@@ -202,7 +182,7 @@ async fn highlights_keep_inbox_notifications_unread() {
         )
         .await;
     let (items, _) = session
-        .inbox_notifications(InboxFilter::All, false, 30, None, InboxScope::default())
+        .inbox_notifications(InboxFilter::All, false, 30, InboxScope::default())
         .await
         .unwrap();
     assert_eq!(items.len(), 1);
@@ -236,7 +216,7 @@ async fn a_stored_encrypted_preview_is_hidden_once_the_setting_is_off() {
         .notification_encrypted_content
         .store(true, std::sync::atomic::Ordering::Relaxed);
     let (items, _) = session
-        .inbox_notifications(InboxFilter::All, false, 30, None, InboxScope::default())
+        .inbox_notifications(InboxFilter::All, false, 30, InboxScope::default())
         .await
         .unwrap();
     assert_eq!(items[0].body.as_deref(), Some("secret"));
@@ -246,7 +226,7 @@ async fn a_stored_encrypted_preview_is_hidden_once_the_setting_is_off() {
         .notification_encrypted_content
         .store(false, std::sync::atomic::Ordering::Relaxed);
     let (items, _) = session
-        .inbox_notifications(InboxFilter::All, false, 30, None, InboxScope::default())
+        .inbox_notifications(InboxFilter::All, false, 30, InboxScope::default())
         .await
         .unwrap();
     assert_eq!(items[0].body, None);
@@ -358,7 +338,7 @@ async fn a_thread_receipt_marks_its_replies_read_and_threads_filter_them() {
         .unwrap();
 
     let (items, _) = session
-        .inbox_notifications(InboxFilter::Threads, true, 30, None, InboxScope::default())
+        .inbox_notifications(InboxFilter::Threads, true, 30, InboxScope::default())
         .await
         .unwrap();
     let read: Vec<_> = items
@@ -373,7 +353,7 @@ async fn a_thread_receipt_marks_its_replies_read_and_threads_filter_them() {
     );
 
     session
-        .inbox_notifications(InboxFilter::Threads, true, 30, None, InboxScope::default())
+        .inbox_notifications(InboxFilter::Threads, true, 30, InboxScope::default())
         .await
         .unwrap();
     let fetches = server
@@ -428,7 +408,7 @@ async fn a_room_receipt_reads_thread_replies_in_a_room_without_notifications() {
         .unwrap();
 
     let (items, _) = session
-        .inbox_notifications(InboxFilter::All, true, 30, None, InboxScope::default())
+        .inbox_notifications(InboxFilter::All, true, 30, InboxScope::default())
         .await
         .unwrap();
     let read: Vec<_> = items
@@ -478,7 +458,7 @@ async fn a_main_timeline_receipt_leaves_thread_replies_unread() {
         .unwrap();
 
     let (items, _) = session
-        .inbox_notifications(InboxFilter::All, false, 30, None, InboxScope::default())
+        .inbox_notifications(InboxFilter::All, false, 30, InboxScope::default())
         .await
         .unwrap();
     assert_eq!(items.len(), 1);
@@ -529,13 +509,7 @@ async fn a_mention_after_the_receipt_stays_unread_when_the_server_clears_its_cou
         .unwrap();
 
     let (items, _) = session
-        .inbox_notifications(
-            InboxFilter::Mentions,
-            false,
-            30,
-            None,
-            InboxScope::default(),
-        )
+        .inbox_notifications(InboxFilter::Mentions, false, 30, InboxScope::default())
         .await
         .unwrap();
 
@@ -602,7 +576,7 @@ async fn delayed_receipt_does_not_hide_a_newer_unread_message() {
 
     for _ in 0..2 {
         let (items, _) = session
-            .inbox_notifications(InboxFilter::All, false, 30, None, InboxScope::default())
+            .inbox_notifications(InboxFilter::All, false, 30, InboxScope::default())
             .await
             .unwrap();
         assert_eq!(items.len(), 1);
@@ -630,7 +604,7 @@ async fn delayed_receipt_does_not_hide_a_newer_unread_message() {
         )
         .await;
     let (items, _) = session
-        .inbox_notifications(InboxFilter::All, true, 30, None, InboxScope::default())
+        .inbox_notifications(InboxFilter::All, true, 30, InboxScope::default())
         .await
         .unwrap();
     assert_eq!(items.len(), 1);
@@ -682,7 +656,7 @@ async fn an_unfetchable_receipt_event_falls_back_to_the_receipt_time() {
         .unwrap();
 
     let (items, _) = session
-        .inbox_notifications(InboxFilter::All, false, 30, None, InboxScope::default())
+        .inbox_notifications(InboxFilter::All, false, 30, InboxScope::default())
         .await
         .unwrap();
 
@@ -695,7 +669,7 @@ async fn an_unfetchable_receipt_event_falls_back_to_the_receipt_time() {
     );
 
     session
-        .inbox_notifications(InboxFilter::All, false, 30, None, InboxScope::default())
+        .inbox_notifications(InboxFilter::All, false, 30, InboxScope::default())
         .await
         .unwrap();
     let fetches = server
@@ -747,7 +721,7 @@ async fn unread_backfill_resumes_after_five_empty_pages() {
         (0, false)
     );
     let (items, _) = session
-        .inbox_notifications(InboxFilter::All, false, 30, None, InboxScope::default())
+        .inbox_notifications(InboxFilter::All, false, 30, InboxScope::default())
         .await
         .unwrap();
     assert_eq!(items.len(), 1);
@@ -819,7 +793,7 @@ async fn unread_backfill_reaches_rooms_beyond_the_first_batch() {
     );
     assert_eq!(
         session
-            .inbox_notifications(InboxFilter::All, false, 30, None, InboxScope::default())
+            .inbox_notifications(InboxFilter::All, false, 30, InboxScope::default())
             .await
             .unwrap()
             .0
@@ -860,7 +834,7 @@ async fn a_cached_notification_does_not_stop_backfill_before_a_missing_one() {
     );
     assert_eq!(
         session
-            .inbox_notifications(InboxFilter::All, false, 30, None, InboxScope::default())
+            .inbox_notifications(InboxFilter::All, false, 30, InboxScope::default())
             .await
             .unwrap()
             .0
@@ -962,8 +936,9 @@ fn redaction() -> serde_json::Value {
 #[tokio::test]
 async fn a_decrypted_event_that_no_longer_notifies_leaves_the_inbox() {
     let server = MatrixMockServer::new().await;
-    let (core, _client, room, events) = setup_with_events(&server, 1).await;
+    let (core, _client, room) = setup(&server, 1).await;
     let session = core.signed_in().unwrap();
+    let changes = session.state().inbox.changes();
     session
         .record_inbox(
             notifying(vec![placeholder("deleted", 200)]),
@@ -982,14 +957,15 @@ async fn a_decrypted_event_that_no_longer_notifies_leaves_the_inbox() {
 
     assert_eq!(session.stored_inbox().await.unwrap().entries, []);
     assert!(session.state().inbox.cache.lock().await.revision > revision);
-    assert!(announced_inbox_change(events));
+    assert!(changes.has_changed().unwrap());
 }
 
 #[tokio::test]
 async fn a_decrypted_event_that_still_notifies_replaces_its_placeholder() {
     let server = MatrixMockServer::new().await;
-    let (core, _client, room, events) = setup_with_events(&server, 1).await;
+    let (core, _client, room) = setup(&server, 1).await;
     let session = core.signed_in().unwrap();
+    let changes = session.state().inbox.changes();
     session
         .record_inbox(
             notifying(vec![placeholder("message", 200)]),
@@ -1009,7 +985,7 @@ async fn a_decrypted_event_that_still_notifies_replaces_its_placeholder() {
     let entries = session.stored_inbox().await.unwrap().entries;
     assert_eq!(entries.len(), 1);
     assert!(!entries[0].undecryptable);
-    assert!(announced_inbox_change(events));
+    assert!(changes.has_changed().unwrap());
 }
 
 fn encrypted(event_id: &str, ts: u64) -> serde_json::Value {
@@ -1128,8 +1104,9 @@ async fn a_backfilled_redacted_copy_removes_a_decrypted_entry() {
 #[tokio::test]
 async fn a_live_redaction_removes_the_entry_it_deletes() {
     let server = MatrixMockServer::new().await;
-    let (core, client, room, events) = setup_with_events(&server, 1).await;
+    let (core, client, room) = setup(&server, 1).await;
     let session = core.signed_in().unwrap();
+    let changes = session.state().inbox.changes();
     session
         .record_inbox(
             notifying(vec![entry("message", 200)]),
@@ -1156,7 +1133,7 @@ async fn a_live_redaction_removes_the_entry_it_deletes() {
         .await;
 
     assert_eq!(session.stored_inbox().await.unwrap().entries, []);
-    assert!(announced_inbox_change(events));
+    assert!(changes.has_changed().unwrap());
 }
 
 #[test]
