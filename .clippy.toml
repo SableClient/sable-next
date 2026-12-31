@@ -18,5 +18,5 @@ disallowed-methods = [
 ]
 
 await-holding-invalid-types = [
-  { path = "lock_api::mutex::ArcMutexGuard", reason = "a `parking_lot` guard must not be held across `.await`" },
+  { path = "lock_api::mutex::ArcMutexGuard", reason = "a `parking_lot` guard must not be held across `.await`", allow-invalid = true },
 ]

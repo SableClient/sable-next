@@ -25,13 +25,18 @@ if (typeof Animation !== 'undefined') {
 if (typeof window !== 'undefined' && 'happyDOM' in window) {
   // Nothing serves happy-dom's origin, so fetching config.json would dump ECONNREFUSED.
   const { origin } = window.location;
-  (window as unknown as HappyDOMWindow).happyDOM.settings.fetch.interceptor = {
-    beforeAsyncRequest: ({ request, window: happyWindow }) =>
-      Promise.resolve(
+  const { settings } = (window as unknown as HappyDOMWindow).happyDOM;
+  settings.handleDisabledFileLoadingAsSuccess = true;
+  settings.enableIframePageLoading = true;
+  settings.fetch.interceptor = {
+    beforeAsyncRequest: ({ request, window: happyWindow }) => {
+      if (happyWindow.top !== happyWindow) return Promise.resolve(new happyWindow.Response(''));
+      return Promise.resolve(
         new URL(request.url).origin === origin
           ? new happyWindow.Response(null, { status: 404 })
           : undefined
-      ),
+      );
+    },
   };
 }
 

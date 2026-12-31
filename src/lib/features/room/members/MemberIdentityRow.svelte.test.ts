@@ -89,7 +89,10 @@ test('follows profile changes for the shown user', async () => {
   await mountRow({ showStatus: true });
   expect(await screen.findByText('Shipping')).toBeInTheDocument();
 
-  current = { ...current, status: { text: 'On holiday', emoji: null } };
+  current = {
+    ...profileFor('@bob:example.org'),
+    status: { text: 'On holiday', emoji: null },
+  };
 
   expect(await screen.findByText('On holiday')).toBeInTheDocument();
   expect(screen.queryByText('Shipping')).not.toBeInTheDocument();

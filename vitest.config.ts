@@ -85,6 +85,7 @@ export default mergeConfig(
     test: {
       maxWorkers: 4,
       silent: 'passed-only',
+      execArgv: ['--no-experimental-webstorage'],
       setupFiles: ['./tests/vitest-setup.ts'],
       // Async mode schedules updates on animation frames, which would never fire if faked.
       fakeTimers: {

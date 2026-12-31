@@ -14,9 +14,6 @@ import { preferences } from '#lib/settings/preferences.svelte.js';
 
 import TiktokEmbed from './TiktokEmbed.svelte';
 
-declare const window: Window & { happyDOM: { settings: { disableIframePageLoading: boolean } } };
-window.happyDOM.settings.disableIframePageLoading = true;
-
 test('loads nothing from TikTok until the play button is pressed', async () => {
   const user = userEvent.setup();
   const { container } = render(TiktokEmbed, {

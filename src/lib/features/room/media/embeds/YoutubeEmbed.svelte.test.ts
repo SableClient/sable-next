@@ -18,9 +18,6 @@ import YoutubeEmbed from './YoutubeEmbed.svelte';
 import { userEvent } from '@testing-library/user-event';
 import type { UrlPreviewView } from '#src/generated/protocol';
 
-declare const window: Window & { happyDOM: { settings: { disableIframePageLoading: boolean } } };
-window.happyDOM.settings.disableIframePageLoading = true;
-
 afterEach(() => {
   preferences.urlPreviews = false;
   core.rpc.messages.linkEmbed.mockReset();
