@@ -22,8 +22,7 @@ function fakeCore(
 }
 
 function load(core: CoreClient, spaceId: string): SpaceHierarchyLoader {
-  const loader = new SpaceHierarchyLoader(core);
-  loader.reset(spaceId);
+  const loader = new SpaceHierarchyLoader(core, spaceId);
   loader.enqueue([spaceId]);
   return loader;
 }

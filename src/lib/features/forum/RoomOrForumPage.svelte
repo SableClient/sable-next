@@ -40,7 +40,9 @@
 
 {#if room || roomList.ready || (!page.url.searchParams.has('event') && !page.url.searchParams.has('thread'))}
   {#if !roomTimeline && room?.room_kind === 'forum'}
-    <ForumPage {roomId} />
+    {#key room.room_id}
+      <ForumPage {roomId} />
+    {/key}
   {:else if !roomTimeline && room?.room_kind === 'calendar'}
     <CalendarPage {roomId} />
   {:else}

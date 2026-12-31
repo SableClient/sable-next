@@ -107,10 +107,7 @@
     countNotificationsElsewhere(roomList.rooms, resolvedRoomId, roomList.badgeUnreadFor)
   );
   let roomAvatar = $derived(resolvedRoom?.avatar_url ?? null);
-  let threadRootId = $derived.by<string | null>(() => {
-    void resolvedRoomId;
-    return null;
-  });
+  let threadRootId = $state<string | null>(null);
   let linkedEventId = $derived(page.url.searchParams.get('event') ?? page.state.notified ?? null);
   let drawerCovered = $derived(appLayout.drawerCovers(page.state));
   let linkedThreadId = $derived(page.url.searchParams.get('thread'));
@@ -161,7 +158,6 @@
   let composerOpen = $derived(canPost && (composerShown || conversation.sendingEdit));
 
   $effect(() => {
-    autoFills = 0;
     const id = resolvedRoomId;
     void untrack(() => forumThreads.start(id));
     return () => {
@@ -177,16 +173,6 @@
     forumThreads.paginateBackward(50).catch((error: unknown) => {
       console.warn('[sable forum] loading threads failed', error);
     });
-  });
-
-  $effect(() => {
-    void resolvedRoomId;
-    untrack(() => conversation.followRoom());
-    memberProfile.close();
-    composing = false;
-    query = '';
-    openedLinkedThread = null;
-    handledLinkedThread = null;
   });
 
   $effect(() => {
@@ -510,7 +496,7 @@
   </div>
 
   {#if threadRootId !== null}
-    {#key `${resolvedRoomId}:${threadRootId}`}
+    {#key threadRootId}
       <ThreadView
         roomId={resolvedRoomId}
         rootEventId={threadRootId}
