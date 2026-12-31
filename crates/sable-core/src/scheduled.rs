@@ -2,11 +2,15 @@ use crate::api::messages::CancelScheduledParams;
 use crate::api::messages::ScheduleAttachmentParams;
 use crate::api::messages::SendScheduledParams;
 use crate::outgoing::with_relation;
+use std::collections::BTreeSet;
 use std::time::Duration;
 
-use matrix_sdk::ruma::api::client::delayed_events::get_all_delayed_events;
 use matrix_sdk::ruma::api::client::delayed_events::update_delayed_event::UpdateAction;
+use matrix_sdk::ruma::api::client::delayed_events::{
+    DelayedEventData, get_all_delayed_events, get_delayed_event,
+};
 use matrix_sdk::ruma::api::client::discovery::get_capabilities;
+use matrix_sdk::ruma::api::error::ErrorKind;
 use matrix_sdk::ruma::events::room::message::{Relation, RoomMessageEventContent};
 use matrix_sdk::ruma::{OwnedEventId, OwnedMxcUri, OwnedRoomId, UInt};
 use mime::Mime;
@@ -18,6 +22,11 @@ use crate::delayed_events::{self, DelayedEventsSupport};
 use crate::protocol::{AttachmentInfoView, RpcCode, RpcError, ScheduledMessageView};
 use crate::view::{SPOILER_PROPERTY, alt_annotation};
 use sable_model::animation::gif_flags;
+
+const SCHEDULED_IDS_KEY: &[u8] = b"sable.scheduled";
+
+/// What this device scheduled on a server that cannot list it.
+type ScheduledIds = BTreeSet<(OwnedRoomId, String)>;
 
 #[derive(Serialize)]
 struct MediaInfoOut {
@@ -128,10 +137,9 @@ impl SignedIn {
             .or_failed(self.core(), "delayed_events_supported")
     }
 
-    /// Scheduling needs the queue to be listable, and MSC4140 reads a missing
-    /// `m.delayed_events` capability as no support.
+    /// MSC4140 reads a missing `m.delayed_events` capability as no support.
     pub(crate) async fn scheduling_supported(&self) -> Result<bool, RpcError> {
-        if !self.delayed_events_support().await?.can_list() {
+        if !self.delayed_events_support().await?.any() {
             return Ok(false);
         }
         let capabilities = self
@@ -177,12 +185,89 @@ impl SignedIn {
             return Err(RpcCode::EncryptedScheduleUnsupported.into());
         }
 
-        let response = room
+        let can_list = self.delayed_events_support().await?.can_list();
+        let delay_id = room
             .send_raw("m.room.message", content)
             .into_delayed(Duration::from_millis(delay_ms))
             .await
-            .or_failed(self.core(), "schedule_message")?;
-        Ok(response.delay_id)
+            .or_failed(self.core(), "schedule_message")?
+            .delay_id;
+        if !can_list {
+            // The server holds the message by now, so failing here would have it sent twice.
+            let _ = self
+                .edit_scheduled_ids(|ids| {
+                    ids.insert((room_id.clone(), delay_id.clone()));
+                })
+                .await;
+        }
+        Ok(delay_id)
+    }
+
+    async fn scheduled_ids(&self) -> Result<ScheduledIds, RpcError> {
+        let store = self.client().state_store();
+        let bytes = self
+            .core()
+            .with_open_stores(async || store.get_custom_value(SCHEDULED_IDS_KEY).await)
+            .await
+            .or_failed(self.core(), "scheduled_ids")?;
+        Ok(bytes
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default())
+    }
+
+    async fn edit_scheduled_ids(
+        &self,
+        edit: impl FnOnce(&mut ScheduledIds),
+    ) -> Result<(), RpcError> {
+        const LABEL: &str = "edit_scheduled_ids";
+        let _guard = self.state().scheduled_writes.lock().await;
+        let mut ids = self.scheduled_ids().await?;
+        edit(&mut ids);
+        let bytes = serde_json::to_vec(&ids).or_failed(self.core(), LABEL)?;
+        let store = self.client().state_store();
+        self.core()
+            .with_open_stores(async || {
+                store
+                    .set_custom_value_no_read(SCHEDULED_IDS_KEY, bytes)
+                    .await
+            })
+            .await
+            .or_failed(self.core(), LABEL)
+    }
+
+    async fn look_up_scheduled(
+        &self,
+        room_id: Option<&OwnedRoomId>,
+    ) -> Result<Vec<DelayedEventData>, RpcError> {
+        let lookups = self
+            .scheduled_ids()
+            .await?
+            .into_iter()
+            .filter(|(room, _)| room_id.is_none_or(|wanted| room == wanted))
+            .map(|id| async move {
+                let request = get_delayed_event::v1::Request::new(id.1.clone());
+                (id, self.client().send(request).await)
+            });
+        let mut events = Vec::new();
+        let mut gone = ScheduledIds::new();
+        for (id, response) in futures_util::future::join_all(lookups).await {
+            match response {
+                Ok(response) if response.delayed_event.finalized.is_none() => {
+                    events.push(response.delayed_event.into());
+                }
+                Err(error) if error.client_api_error_kind() != Some(&ErrorKind::NotFound) => {
+                    return Err(error).or_failed(self.core(), "scheduled_messages");
+                }
+                _ => {
+                    gone.insert(id);
+                }
+            }
+        }
+        if !gone.is_empty() {
+            self.edit_scheduled_ids(|ids| ids.retain(|id| !gone.contains(id)))
+                .await?;
+        }
+        Ok(events)
     }
 
     pub(crate) async fn schedule_attachment(
@@ -256,17 +341,17 @@ impl SignedIn {
         &self,
         room_id: Option<&OwnedRoomId>,
     ) -> Result<Vec<ScheduledMessageView>, RpcError> {
-        if !self.delayed_events_support().await?.can_list() {
-            return Ok(Vec::new());
-        }
-        let client = self.client();
-        let response = client
-            .send(get_all_delayed_events::msc4140::Request::new())
-            .await
-            .or_failed(self.core(), "scheduled_messages")?;
+        let events = if self.delayed_events_support().await?.can_list() {
+            self.client()
+                .send(get_all_delayed_events::msc4140::Request::new())
+                .await
+                .or_failed(self.core(), "scheduled_messages")?
+                .delayed_events
+        } else {
+            self.look_up_scheduled(room_id).await?
+        };
 
-        Ok(response
-            .delayed_events
+        let mut messages: Vec<_> = events
             .into_iter()
             .filter(|item| item.event_type == ruma::events::TimelineEventType::RoomMessage)
             .filter(|item| item.finalized_ts.is_none())
@@ -309,7 +394,9 @@ impl SignedIn {
                     delay_ms,
                 })
             })
-            .collect())
+            .collect();
+        messages.sort_by_key(|message| message.delivery_ts);
+        Ok(messages)
     }
 }
 

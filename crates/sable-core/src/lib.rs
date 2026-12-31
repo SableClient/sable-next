@@ -349,6 +349,7 @@ pub(crate) struct SessionState {
     inbox: inbox::Inbox,
     account_data_writes: Mutex<()>,
     usage_history_writes: Mutex<()>,
+    scheduled_writes: Mutex<()>,
     rtc: rtc::RtcSessions,
     server_search: parking_lot::Mutex<search::ServerSearch>,
     calls: Mutex<HashMap<protocol::CallSessionId, CallSession>>,

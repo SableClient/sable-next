@@ -82,38 +82,75 @@ async fn a_server_without_the_delayed_events_capability_offers_no_scheduling() {
 }
 
 #[tokio::test]
-async fn a_stable_only_server_offers_no_user_scheduling_because_it_cannot_list() {
+async fn a_stable_only_server_lists_what_this_device_scheduled() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().no_server_versions().build().await;
-    Mock::given(method("GET"))
-        .and(path("/_matrix/client/versions"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "versions": ["v1.13"],
-            "unstable_features": {"org.matrix.msc4140.stable": true}
-        })))
-        .mount(server.server())
+    server
+        .mock_versions()
+        .with_feature("org.matrix.msc4140.stable", true)
+        .ok()
+        .mount()
         .await;
-    let room_id = room_id!("!stable:example.org");
-    server.sync_joined_room(&client, room_id).await;
+    server
+        .mock_get_homeserver_capabilities()
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "capabilities": {"m.delayed_events": {"max_delay_ms": 86_400_000, "max_scheduled": 10}}
+        })))
+        .mount()
+        .await;
+    server.mock_room_state_encryption().plain().mount().await;
+    let room_id = room_id!("!stable:example.org").to_owned();
+    server.sync_joined_room(&client, &room_id).await;
     let core = core_with(&server, client).await;
     let session = core.signed_in().unwrap();
 
-    assert!(!session.scheduling_supported().await.unwrap());
-    assert!(matches!(
-        session
-            .schedule_message(
-                &room_id.to_owned(),
-                ruma::events::room::message::RoomMessageEventContent::text_plain("later"),
-                5000,
-                None,
-            )
-            .await,
-        Err(RpcError {
-            code: RpcCode::DelayedEventsUnsupported,
-            ..
+    let event = |id: &str, since: u64| {
+        json!({
+            "delay_id": id, "room_id": room_id, "type": "m.room.message",
+            "content": {"msgtype": "m.text", "body": id},
+            "delay_ms": 5000, "delayed_since_ts": since
         })
-    ));
-    assert!(session.delayed_events_support().await.unwrap().any());
+    };
+    let mut sent = event("sent", 1000);
+    sent["finalised"] = json!({"event_id": "$sent", "finalised_ts": 6000});
+    let lookups = [
+        ("a-later", 200, event("a-later", 3000), 2),
+        ("b-sooner", 200, event("b-sooner", 2000), 2),
+        ("sent", 200, sent, 1),
+        (
+            "forgotten",
+            404,
+            json!({"errcode": "M_NOT_FOUND", "error": "gone"}),
+            1,
+        ),
+    ];
+    for (id, status, body, times) in lookups {
+        Mock::given(method("PUT"))
+            .and(path_regex(
+                "^/_matrix/client/v3/rooms/.*/delayed_event/m.room.message/",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"delay_id": id})))
+            .up_to_n_times(1)
+            .mount(server.server())
+            .await;
+        Mock::given(method("GET"))
+            .and(path(format!("/_matrix/client/v1/delayed_events/{id}")))
+            .respond_with(ResponseTemplate::new(status).set_body_json(body))
+            .expect(times)
+            .mount(server.server())
+            .await;
+        let content = ruma::events::room::message::RoomMessageEventContent::text_plain(id);
+        session
+            .schedule_message(&room_id, content, 5000, None)
+            .await
+            .unwrap();
+    }
+
+    for _ in 0..2 {
+        let listed = session.scheduled_messages(Some(&room_id)).await.unwrap();
+        let ids: Vec<_> = listed.iter().map(|message| &*message.delay_id).collect();
+        assert_eq!(ids, ["b-sooner", "a-later"]);
+    }
 }
 
 #[tokio::test]
