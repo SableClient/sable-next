@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte';
   import type { PackImageView } from '#src/generated/protocol';
   import { i18n } from '#lib/i18n.js';
-  import EmoteBoard from '#lib/ui/primitives/EmoteBoard.svelte';
+  import EmoteBoard from '#lib/features/emotes/EmoteBoard.svelte';
   import ResponsivePopover from '#lib/ui/primitives/ResponsivePopover.svelte';
 
   interface Props {

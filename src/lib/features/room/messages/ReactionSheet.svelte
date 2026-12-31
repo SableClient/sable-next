@@ -5,7 +5,7 @@
   import { AppLayout } from '#lib/ui/app-layout.svelte.js';
   import type { CursorAnchor } from '#lib/ui/cursor-anchor.js';
   import BottomSheet from '#lib/ui/primitives/BottomSheet.svelte';
-  import EmoteBoard from '#lib/ui/primitives/EmoteBoard.svelte';
+  import EmoteBoard from '#lib/features/emotes/EmoteBoard.svelte';
 
   import ReactionPicker from './ReactionPicker.svelte';
 

@@ -1,7 +1,7 @@
 import { gifSearchAvailable } from '#lib/gif/providers.js';
 import { runtimeConfig, type RuntimeConfig } from '#lib/config/runtime-config.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
-import type { BoardTab } from '#lib/ui/primitives/emote-board.js';
+import type { BoardTab } from '#lib/features/emotes/emote-board.js';
 import { isDialogOpen, isEditableTarget, matchesBinding } from '#lib/ui/shortcuts/binding.js';
 import { bindingFor } from '#lib/ui/shortcuts/bindings.svelte.js';
 import { isMacPlatform } from '#lib/ui/shortcuts/global-shortcuts.js';

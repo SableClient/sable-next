@@ -22,10 +22,10 @@
   import Spinner from '#lib/ui/primitives/Spinner.svelte';
   import TextInput from '#lib/ui/primitives/TextInput.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
-  import { emojiGroupIcons, type BoardTab } from '#lib/ui/primitives/emote-board.js';
+  import { emojiGroupIcons, type BoardTab } from './emote-board.js';
   import { isComposingKey } from '#lib/ui/shortcuts/binding.js';
   import ClockCounterClockwiseIcon from 'phosphor-svelte/lib/ClockCounterClockwiseIcon';
-  import { writeBoardSize, readBoardSize } from '#lib/ui/primitives/board-size.svelte.js';
+  import { writeBoardSize, readBoardSize } from './board-size.svelte.js';
   import { flushSync, tick, untrack } from 'svelte';
   import { VirtualWindow } from '#lib/ui/virtual-window.svelte.js';
 
