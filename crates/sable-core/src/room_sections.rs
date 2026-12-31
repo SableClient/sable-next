@@ -75,7 +75,7 @@ impl RoomSections {
             .collect();
         let push_badge: BTreeMap<_, _> = rows
             .iter()
-            .filter(|row| joined(row) && !is_space(row))
+            .filter(|row| joined(row) && !row.is_tombstoned && !is_space(row))
             .map(|row| {
                 let counts = lists.badge(row);
                 let room = PushBadgeRoom {

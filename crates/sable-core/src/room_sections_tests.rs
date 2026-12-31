@@ -578,12 +578,15 @@ fn mentions_mode_keeps_unread_and_drops_notifying() {
 fn the_app_badge_counts_mentions_in_rooms_that_only_notify_for_mentions() {
     let mut left = unread(row("left"), 4, 4);
     left.state = RoomStateView::Left;
+    let mut replaced = unread(row("replaced"), 4, 4);
+    replaced.is_tombstoned = true;
     let sections = RoomSections::build(
         &[
             unread(row("mentioned"), 6, 2),
             unread(row("plain"), 6, 0),
             unread(direct("dm"), 3, 0),
             left,
+            replaced,
         ],
         &group_badges(BadgeModeView::Mentions),
     );

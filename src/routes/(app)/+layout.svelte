@@ -184,7 +184,7 @@
   import FindOrJoinDialog from '#lib/features/room/discovery/FindOrJoinDialog.svelte';
   import { unreadRoomAtOffset, unreadRoomsByPriority } from '#lib/ui/shortcuts/room-jump.js';
   import { markRoomsRead } from '#lib/features/sidebar/nav-rooms.js';
-  import { hasUnread } from '#lib/rooms/unread.js';
+  import { hasUnread, NO_UNREAD } from '#lib/rooms/unread.js';
   import { switchSpace } from '#lib/features/sidebar/rail-destinations.js';
   import { roomAtOffset, visibleRoomSection } from '#lib/features/sidebar/visible-rooms.svelte.js';
   import { playSound, type NotificationSound } from '#lib/features/notifications/sound.js';
@@ -535,13 +535,6 @@
     highlight: highlightFavicon,
   };
 
-  let countedRooms = $derived(
-    roomList.rooms.filter((room) => room.state === 'joined' && room.room_kind !== 'space')
-  );
-  let unreadTotal = $derived(
-    countedRooms.reduce((total, room) => total + roomList.notificationsFor(room).highlight, 0)
-  );
-
   $effect(() => {
     void setUnreadBadge(roomList.appBadge);
   });
@@ -595,9 +588,10 @@
   });
 
   $effect(() => {
+    const unread = roomList.section(HOME_SECTION)?.unread ?? NO_UNREAD;
     const state = faviconState(
-      countedRooms.some((room) => hasUnread(roomList.badgeUnreadFor(room))),
-      unreadTotal > 0,
+      hasUnread(unread),
+      unread.highlight > 0,
       preferences.faviconForMentionsOnly
     );
     setFavicon(FAVICONS[state]);
