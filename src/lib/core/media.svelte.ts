@@ -95,9 +95,7 @@ export function createMedia(transport: () => Transport) {
           animated: animatedImage(file.type, bytes),
           gif:
             options.gif ??
-            (file.type.startsWith('video/')
-              ? playsAsGif(bytes, measured.info?.duration_ms ?? null)
-              : null),
+            (file.type.startsWith('video/') ? playsAsGif(bytes, measured.info) : null),
         },
         spoiler: options.spoiler ?? false,
         alt: options.alt ?? null,

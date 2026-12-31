@@ -1,5 +1,6 @@
 import type {
   ArgumentDraft,
+  AttachmentInfoView,
   BotCommand,
   BotCommandDescription,
   BotCommandMatch,
@@ -96,8 +97,13 @@ export function imageIsAnimated(bytes: Uint8Array): boolean | null {
 }
 
 /** Whether a video will be sent as a GIF: short, small and without sound. */
-export function playsAsGif(bytes: Uint8Array, durationMs: number | null): boolean {
-  return wasm.playsAsGif(bytes, durationMs ?? undefined);
+export function playsAsGif(bytes: Uint8Array, info: AttachmentInfoView | null): boolean {
+  return wasm.playsAsGif(
+    bytes,
+    info?.duration_ms ?? undefined,
+    info?.width ?? undefined,
+    info?.height ?? undefined
+  );
 }
 
 export function gifMaxBytes(): number {

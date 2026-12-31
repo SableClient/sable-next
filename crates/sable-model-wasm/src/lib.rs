@@ -91,8 +91,13 @@ pub fn image_is_animated(bytes: &[u8]) -> Option<bool> {
 
 #[wasm_bindgen(js_name = playsAsGif)]
 #[must_use]
-pub fn plays_as_gif(bytes: &[u8], duration_ms: Option<u32>) -> bool {
-    sable_model::animation::plays_as_gif(bytes, duration_ms)
+pub fn plays_as_gif(
+    bytes: &[u8],
+    duration_ms: Option<u32>,
+    width: Option<u32>,
+    height: Option<u32>,
+) -> bool {
+    sable_model::animation::plays_as_gif(bytes, duration_ms, width, height)
 }
 
 #[wasm_bindgen(js_name = gifMaxBytes)]

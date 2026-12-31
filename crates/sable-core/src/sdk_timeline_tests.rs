@@ -2286,7 +2286,7 @@ async fn a_silent_clip_is_sent_as_a_gif_unless_the_sender_chose() {
             session.send_attachment(
                 serde_json::from_value(json!({
                     "room_id": room_id, "filename": "clip.mp4", "mime": "video/mp4",
-                    "info": {"duration_ms": 300, "gif": choice},
+                    "info": {"duration_ms": 300, "width": 16, "height": 16, "gif": choice},
                 }))
                 .unwrap(),
                 attachment_bytes(clip),

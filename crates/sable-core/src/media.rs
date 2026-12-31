@@ -406,7 +406,7 @@ impl SignedIn {
         let gif = mime.type_() == mime::VIDEO
             && info
                 .gif
-                .unwrap_or_else(|| plays_as_gif(&bytes, info.duration_ms));
+                .unwrap_or_else(|| plays_as_gif(&bytes, info.duration_ms, info.width, info.height));
 
         let config = AttachmentConfig {
             caption: attachment_caption(caption, formatted_caption),
@@ -493,9 +493,9 @@ impl SignedIn {
             let view = item.info.unwrap_or_default();
             let info = attachment_info(&mime, &view, &bytes);
             let gif = mime.type_() == mime::VIDEO
-                && view
-                    .gif
-                    .unwrap_or_else(|| plays_as_gif(&bytes, view.duration_ms));
+                && view.gif.unwrap_or_else(|| {
+                    plays_as_gif(&bytes, view.duration_ms, view.width, view.height)
+                });
             gallery = gallery.add_item(GalleryItemInfo {
                 filename: item.filename,
                 content_type: mime,
