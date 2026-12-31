@@ -5,6 +5,7 @@ use std::collections::HashSet;
 
 use futures_util::StreamExt;
 use futures_util::stream::FuturesUnordered;
+use matrix_sdk::executor::{JoinHandleExt, spawn};
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId};
 use matrix_sdk_ui::sync_service::State as SyncState;
 use tokio::sync::broadcast::{self, error::RecvError};
@@ -99,12 +100,12 @@ impl SignedIn {
 }
 
 async fn resolve(
-    session: &SignedIn,
-    room_id: &OwnedRoomId,
+    session: SignedIn,
+    room_id: OwnedRoomId,
     ids: Vec<OwnedEventId>,
 ) -> (Vec<OwnedEventId>, Vec<TimelineItemView>, Vec<OwnedEventId>) {
     let (items, unreached) = session
-        .load_event_items(room_id, &ids)
+        .load_event_items(&room_id, &ids)
         .await
         .unwrap_or_else(|error| {
             tracing::debug!(?error, "pins unavailable");
@@ -187,6 +188,7 @@ async fn run(
     let mut shown = read_state(pinned.clone(), marker.as_ref());
     let mut resolution = Resolution::default();
     let mut resolving = FuturesUnordered::new();
+    let look_up = |ids| spawn(resolve(session.clone(), room_id.clone(), ids)).abort_on_drop();
     let mut reload_at = Deadline::default();
     let mut reload_marker = false;
     let emit = |change| {
@@ -225,7 +227,7 @@ async fn run(
                         .skip(start)
                         .take(stop.saturating_add(1).saturating_sub(start));
                     if let Some(missing) = resolution.begin(asked) {
-                        resolving.push(resolve(session, &room_id, missing));
+                        resolving.push(look_up(missing));
                     }
                 }
                 Ok(_) => {}
@@ -242,13 +244,13 @@ async fn run(
                         reload_at.request(RELOAD_DELAY);
                     }
                     if let Some(missing) = resolution.retry(&pinned) {
-                        resolving.push(resolve(session, &room_id, missing));
+                        resolving.push(look_up(missing));
                     }
                 }
                 Some(_) => {}
                 None => return,
             },
-            Some((ids, items, missed)) = resolving.next(), if !resolving.is_empty() => {
+            Some(Ok((ids, items, missed))) = resolving.next(), if !resolving.is_empty() => {
                 let ids = resolution.finish(ids, missed);
                 let listed: HashSet<&OwnedEventId> = pinned.iter().collect();
                 let items: Vec<TimelineItemView> = items
@@ -286,11 +288,12 @@ mod tests {
     use matrix_sdk::ruma::events::{AnyRoomAccountDataEvent, AnySyncStateEvent};
     use matrix_sdk::ruma::serde::Raw;
     use matrix_sdk::ruma::{EventId, OwnedRoomId, room_id};
+    use matrix_sdk::test_utils::client::{mock_session_meta, mock_session_tokens_with_refresh};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use matrix_sdk_test::JoinedRoomBuilder;
     use serde_json::{Value, json};
     use tokio::sync::mpsc::UnboundedReceiver;
-    use wiremock::matchers::{method, path, path_regex};
+    use wiremock::matchers::{header, method, path, path_regex};
     use wiremock::{Mock, ResponseTemplate};
 
     use super::*;
@@ -611,5 +614,77 @@ mod tests {
             panic!("expected the pins");
         };
         assert_eq!(pins.pinned_ids, ids(&["a"]));
+    }
+
+    #[tokio::test]
+    async fn a_reload_does_not_block_on_a_lookup_that_is_renewing_the_login() {
+        let server = MatrixMockServer::new().await;
+        let client = server
+            .client_builder()
+            .unlogged()
+            .on_builder(matrix_sdk::ClientBuilder::handle_refresh_tokens)
+            .build()
+            .await;
+        client
+            .restore_session(matrix_sdk::authentication::matrix::MatrixSession {
+                meta: mock_session_meta(),
+                tokens: mock_session_tokens_with_refresh(),
+            })
+            .await
+            .unwrap();
+        let room_id = room_id!("!room:example.org").to_owned();
+        let (core, mut events) = crate::test_support::signed_in_core(&server, client.clone()).await;
+        let session = core.signed_in().unwrap();
+        server.sync_joined_room(&client, &room_id).await;
+        Mock::given(method("POST"))
+            .and(path("/_matrix/client/v3/refresh"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_delay(RELOAD_DELAY * 3)
+                    .set_body_json(json!({ "access_token": "renewed" })),
+            )
+            .mount(server.server())
+            .await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"/state/m\.room\.pinned_events/"))
+            .and(header("authorization", "Bearer renewed"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(json!({ "pinned": ["$a", "$b"] })),
+            )
+            .mount(server.server())
+            .await;
+        let unavailable = Mock::given(method("GET"))
+            .and(path_regex(r"/state/m\.room\.pinned_events/"))
+            .respond_with(ResponseTemplate::new(403))
+            .mount_as_scoped(server.server())
+            .await;
+        let opened = session.subscribe_pins(room_id.clone()).await.unwrap();
+        drop(unavailable);
+        Mock::given(method("GET"))
+            .respond_with(
+                ResponseTemplate::new(401)
+                    .set_body_json(json!({ "errcode": "M_UNKNOWN_TOKEN", "error": "expired" })),
+            )
+            .with_priority(200)
+            .mount(server.server())
+            .await;
+
+        session.signal(PinSignal::Set {
+            room_id: room_id.clone(),
+            pinned: Some(ids(&["a"])),
+            marker: None,
+        });
+        next_change(&mut events, opened.subscription).await;
+        session.resolve_pins(opened.subscription, 0, 0).unwrap();
+        session.signal(PinSignal::Pinned { room_id });
+
+        let pins = loop {
+            if let PinnedViewChange::Pins { pins } =
+                next_change(&mut events, opened.subscription).await
+            {
+                break pins;
+            }
+        };
+        assert_eq!(pins.pinned_ids, ids(&["a", "b"]));
     }
 }
