@@ -392,6 +392,12 @@
     touch-action: pan-y;
   }
 
+  .thread-view:not(.side-panel) {
+    inset: 0;
+    position: absolute;
+    z-index: 3;
+  }
+
   .thread-view.side-panel {
     border-inline-start: var(--border-width) solid var(--surface-container-line);
     flex: 0 1 auto;
