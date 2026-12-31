@@ -1383,6 +1383,7 @@ test('an attachment is scheduled in an unencrypted room', async () => {
 
   await fireEvent.contextMenu(sendButton());
   await press(screen.getByRole('button', { name: 'In an hour' }));
+  await press(screen.getByRole('button', { name: 'Schedule' }));
   await flushed();
 
   expect(schedule).toHaveBeenCalledExactlyOnceWith(

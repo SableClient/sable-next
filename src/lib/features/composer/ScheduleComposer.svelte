@@ -17,6 +17,7 @@
 
   let { open = $bindable(false), empty, dueTs = null, onSchedule }: Props = $props();
 
+  let heading = $state<HTMLHeadingElement>();
   let moment = $derived(momentOf(dueTs));
 
   let chosen = $derived(scheduleAt(moment.slice(0, 10), moment.slice(11, 16), Date.now()));
@@ -41,6 +42,11 @@
     reset();
   }
 
+  function focusHeading(event: Event): void {
+    event.preventDefault();
+    heading?.focus();
+  }
+
   function submit(): void {
     if (!empty && chosen !== null) confirm(chosen);
   }
@@ -50,10 +56,11 @@
   bind:open
   variant="verification"
   label={i18n.t('composer.scheduleTitle')}
+  onOpenAutoFocus={focusHeading}
   onConfirm={submit}
 >
   <div class="schedule">
-    <h2>{i18n.t('composer.scheduleTitle')}</h2>
+    <h2 bind:this={heading} tabindex="-1">{i18n.t('composer.scheduleTitle')}</h2>
     <p class="explain">{i18n.t('composer.scheduleExplain')}</p>
 
     {#if empty}
@@ -66,7 +73,7 @@
           variant="ghost"
           disabled={empty}
           onclick={() => {
-            confirm(preset.at(Date.now()));
+            moment = momentOf(preset.at(Date.now()));
           }}
         >
           {i18n.t(`composer.schedule${preset.key}`)}
@@ -84,7 +91,7 @@
       <Button type="button" variant="ghost" onclick={cancel}>
         {i18n.t('common.cancel')}
       </Button>
-      <Button type="submit" disabled={empty || chosen === null}>
+      <Button type="submit" variant="primary" disabled={empty || chosen === null}>
         {i18n.t('composer.scheduleConfirm')}
       </Button>
     </DialogActions>
@@ -101,6 +108,7 @@
   h2 {
     font-size: var(--font-size-heading);
     margin: 0;
+    outline: none;
   }
 
   .explain {
