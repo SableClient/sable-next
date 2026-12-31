@@ -21,7 +21,7 @@ use super::membership::{self, CallMember, StickyMemberships};
 use super::{HANGUP_DELAY, USE_KEY_DELAY, reactions, sfu, sticky};
 use crate::CallSession;
 use crate::SignedIn;
-use crate::api::calls::JoinOk;
+use crate::calls::JoinOk;
 use crate::protocol::{
     CallBackendView, CallIntent, CallMemberView, CallMode, CallSessionId, CoreEvent, RpcCode,
     RpcError,

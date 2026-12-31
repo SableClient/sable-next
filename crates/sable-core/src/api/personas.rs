@@ -9,6 +9,8 @@ use crate::Core;
 use crate::personas::RoomAssociation;
 use crate::protocol::{RpcError, PersonaCatalogView, PersonaView};
 
+pub use crate::personas::{ReorderParams, SaveParams, SetSelectionParams};
+
 domain! {
     list,
     save,
@@ -40,14 +42,6 @@ impl SessionHandler for ListParams {
     }
 }
 
-#[sable_macros::wire(params)]
-pub struct SaveParams {
-    pub persona: PersonaView,
-    pub base_persona: PersonaView,
-    #[serde(default)]
-    pub previous_id: Option<String>,
-}
-
 impl SessionHandler for SaveParams {
     type Ok = Vec<PersonaView>;
 
@@ -69,28 +63,12 @@ impl SessionHandler for RemoveParams {
     }
 }
 
-#[sable_macros::wire(params)]
-pub struct ReorderParams {
-    pub ids: Vec<String>,
-}
-
 impl SessionHandler for ReorderParams {
     type Ok = Vec<PersonaView>;
 
     async fn run(self, session: &SignedIn) -> Result<Vec<PersonaView>, RpcError> {
         session.reorder_personas(self).await
     }
-}
-
-#[sable_macros::wire(params)]
-pub struct SetSelectionParams {
-    #[serde(default)]
-    pub room_id: Option<OwnedRoomId>,
-    pub persona_id: Option<String>,
-    #[serde(default)]
-    pub alternate_avatar_id: Option<String>,
-    #[serde(default)]
-    pub valid_until: Option<u64>,
 }
 
 impl SessionHandler for SetSelectionParams {

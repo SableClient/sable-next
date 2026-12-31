@@ -14,6 +14,10 @@ use crate::protocol::{RpcCode, RpcError, DehydratedDeviceView, DeviceView, Encry
 use crate::verification::{self, VERIFICATION_METHODS, encryption_status, sign_out_safety};
 use crate::{ResultExt, SignedIn};
 
+pub use crate::accounts::DeleteDeviceParams;
+pub use crate::room_keys::ImportRoomKeysOk;
+pub use crate::verification::ContinueIdentityResetParams;
+
 domain! {
     status,
     key_backup_status,
@@ -242,13 +246,6 @@ impl SessionHandler for ResetIdentityParams {
     }
 }
 
-/// OAuth polls for the approval for up to two minutes.
-#[sable_macros::wire(params)]
-pub struct ContinueIdentityResetParams {
-    #[serde(default)]
-    pub password: Option<String>,
-}
-
 impl SessionHandler for ContinueIdentityResetParams {
     /// The new recovery key.
     type Ok = String;
@@ -293,28 +290,12 @@ pub struct ImportRoomKeysParams {
     pub passphrase: String,
 }
 
-#[derive(Debug, Serialize)]
-#[sable_macros::wire(inline)]
-pub struct ImportRoomKeysOk {
-    pub imported: u64,
-    pub total: u64,
-}
-
 impl SessionHandler for ImportRoomKeysParams {
     type Ok = ImportRoomKeysOk;
 
     async fn run(self, session: &SignedIn) -> Result<ImportRoomKeysOk, RpcError> {
         session.import_room_keys(&self.export, &self.passphrase).await
     }
-}
-
-/// Call without a password first: the server states its terms in an
-/// `interactive_auth_required` error, and only then is there a prompt.
-#[sable_macros::wire(params)]
-pub struct DeleteDeviceParams {
-    pub device_id: OwnedDeviceId,
-    #[serde(default)]
-    pub password: Option<String>,
 }
 
 impl SessionHandler for DeleteDeviceParams {

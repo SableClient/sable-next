@@ -5,7 +5,7 @@ use matrix_sdk::ruma::directory::PublicRoomsChunk;
 use matrix_sdk::ruma::events::AnyStrippedStateEvent;
 use matrix_sdk::ruma::room::{JoinRuleKind, RoomSummary};
 
-use crate::api::rooms::RoomKind;
+use crate::protocol::RoomKind;
 use crate::protocol::{PublicRoomView, RoomJoinRuleView, RoomPreviewViaView, RoomPreviewView};
 
 #[must_use]

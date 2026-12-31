@@ -7,16 +7,23 @@ use futures_util::StreamExt;
 use futures_util::stream;
 use matrix_sdk::ruma::events::room::join_rules::JoinRule;
 use matrix_sdk::ruma::{OwnedRoomId, OwnedUserId, UserId};
+use serde::Serialize;
 
 use crate::SignedIn;
-use crate::api::SessionHandler;
-use crate::api::members::{ListParams, SubscribeJoinRequestsOk};
 use crate::member_view::MemberSignal;
 use crate::protocol::{
     CoreEvent, JoinRequestRoomView, JoinRequestsView, MembershipView, RpcCode, RpcError,
     SubscriptionId,
 };
 use crate::view_task::{Change, Next, View, try_load};
+
+/// Later changes arrive as `join_requests_view_changed` events for `subscription`.
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct SubscribeJoinRequestsOk {
+    pub subscription: SubscriptionId,
+    pub requests: JoinRequestsView,
+}
 
 const LOAD_CONCURRENCY: usize = 4;
 
@@ -195,12 +202,7 @@ impl SignedIn {
         if !permissions.can_invite && !permissions.can_kick {
             return Ok(None);
         }
-        let members = ListParams {
-            room_id: room_id.clone(),
-            memberships: vec![MembershipView::Knock],
-        }
-        .run(self)
-        .await?;
+        let members = self.list_members(room_id, &[MembershipView::Knock]).await?;
         Ok((!members.is_empty()).then(|| JoinRequestRoomView {
             room_id: room_id.clone(),
             members,

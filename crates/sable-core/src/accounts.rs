@@ -1,9 +1,7 @@
-use crate::api::encryption::DeleteDeviceParams;
-use crate::api::session::RemoveAccountParams;
-use crate::api::session::SwitchAccountParams;
 use crate::errors::CoreResultExt as _;
 use std::sync::{Arc, atomic::Ordering};
 
+use matrix_sdk::ruma::OwnedDeviceId;
 use matrix_sdk::ruma::api::client::discovery::get_authorization_server_metadata::v1::AuthorizationServerMetadata;
 use matrix_sdk::ruma::api::client::uiaa::{AuthData, AuthType, Password, UiaaInfo, UserIdentifier};
 
@@ -19,6 +17,25 @@ use crate::lifecycle::SessionGeneration;
 use crate::search;
 use crate::session;
 use crate::supervisor::Supervised;
+
+/// Call without a password first: the server states its terms in an
+/// `interactive_auth_required` error, and only then is there a prompt.
+#[sable_macros::wire(params)]
+pub struct DeleteDeviceParams {
+    pub device_id: OwnedDeviceId,
+    #[serde(default)]
+    pub password: Option<String>,
+}
+
+#[sable_macros::wire(params)]
+pub struct RemoveAccountParams {
+    pub account_id: String,
+}
+
+#[sable_macros::wire(params)]
+pub struct SwitchAccountParams {
+    pub account_id: String,
+}
 
 /// The other sign-ins of a user that a new one replaces.
 #[derive(Debug, Default)]

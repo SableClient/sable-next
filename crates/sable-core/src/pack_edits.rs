@@ -1,4 +1,3 @@
-use crate::api::packs::PackTargetView;
 use std::collections::{BTreeMap, BTreeSet};
 
 use matrix_sdk::ruma::OwnedRoomId;
@@ -18,6 +17,18 @@ use crate::protocol::{
     RpcError,
 };
 use crate::room_settings::{EmptyContent, edited_list};
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[sable_macros::wire]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PackTargetView {
+    Room {
+        room_id: OwnedRoomId,
+        state_key: String,
+    },
+    /// `im.ponies.user_emotes`, the account's own pack.
+    Account,
+}
 
 const ALL_USAGES: [ImageUsageView; 2] = [ImageUsageView::Emoticon, ImageUsageView::Sticker];
 

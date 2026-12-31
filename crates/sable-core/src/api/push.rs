@@ -1,11 +1,13 @@
 use crate::errors::CoreResultExt as _;
 use std::sync::Arc;
 
-use serde::Deserialize;
 
 use super::{Handler, SessionHandler};
-use crate::protocol::{DiagnosticPushView, RegisteredPusherView, RpcError, WebPushKeys};
+use crate::protocol::{DiagnosticPushView, RegisteredPusherView, RpcError};
 use crate::{Core, notifications, push_check, webpush, SignedIn};
+
+pub use crate::notifications::PusherView;
+pub use crate::webpush::WebPusherView;
 
 domain! {
     set_pusher,
@@ -17,35 +19,6 @@ domain! {
     ping_gateway,
     send_diagnostic,
     ack_web_pusher,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[sable_macros::wire]
-pub struct PusherView {
-    pub pushkey: String,
-    pub app_id: String,
-    /// The gateway's `_matrix/push/v1/notify`.
-    pub url: String,
-    pub device_display_name: String,
-    /// Web push delivery, as `UnifiedPush` and a browser use: `pushkey` is then
-    /// the `p256dh` and the gateway encrypts to these.
-    pub web_push: Option<WebPushKeys>,
-    pub event_id_only: bool,
-    /// False replaces any pusher already holding this key.
-    pub append: bool,
-}
-
-/// MSC4174 web push: the homeserver encrypts and delivers, so no gateway.
-#[derive(Debug, Clone, Deserialize)]
-#[sable_macros::wire]
-pub struct WebPusherView {
-    pub pushkey: String,
-    pub app_id: String,
-    pub device_display_name: String,
-    /// The browser subscription, where a gateway pusher carries a `url`.
-    pub endpoint: String,
-    pub auth: String,
-    pub event_id_only: bool,
 }
 
 #[sable_macros::wire(params)]

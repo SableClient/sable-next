@@ -1,4 +1,4 @@
-use crate::api::search::SearchOrder;
+use crate::search::SearchOrder;
 use std::collections::{BTreeSet, HashSet};
 use std::sync::atomic::Ordering;
 

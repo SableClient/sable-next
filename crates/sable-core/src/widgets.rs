@@ -1,7 +1,6 @@
 use sable_model::text::visible_name;
+use serde::Deserialize;
 
-use crate::api::calls::RtcLivekitEndpoint;
-use crate::api::widgets::RestartDelayedEventParams;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -26,7 +25,6 @@ use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::to_device::DeviceIdOrAllDevices;
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, OwnedUserId, TransactionId, UInt};
 use matrix_sdk_base::crypto::CollectStrategy;
-use serde::Deserialize as _;
 use serde_json::Value;
 use serde_with::{DefaultOnError, serde_as};
 use tokio::sync::broadcast::error::RecvError;
@@ -39,6 +37,19 @@ use crate::protocol::{
 };
 use crate::view::ObjectOnly;
 use crate::{Core, ResultExt, SignedIn};
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[sable_macros::wire]
+#[serde(rename_all = "snake_case")]
+pub enum RtcLivekitEndpoint {
+    GetToken,
+    DelegateDelayedLeave,
+}
+
+#[sable_macros::wire(params)]
+pub struct RestartDelayedEventParams {
+    pub delay_id: String,
+}
 
 const MAX_TIMELINE_EVENTS: usize = 500;
 pub(crate) const WIDGET_STATE_TYPE: &str = "im.vector.modular.widgets";

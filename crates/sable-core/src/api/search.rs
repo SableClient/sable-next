@@ -1,6 +1,6 @@
 
 use searchable::Query;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::SessionHandler;
 use crate::search::MAX_SEARCH_RESULTS;
@@ -8,6 +8,8 @@ use crate::protocol::{
     RpcError, SearchCoverageView, SearchFilter, SearchHitView, SearchMetricsView,
 };
 use crate::{view, SignedIn};
+
+pub use crate::search::SearchOrder;
 
 const MAX_SEARCH_CONTEXT: usize = 3;
 
@@ -49,16 +51,6 @@ impl SessionHandler for PeerResetParams {
         session.forget_search_sharing().await;
         Ok(())
     }
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
-#[sable_macros::wire]
-#[serde(rename_all = "snake_case")]
-pub enum SearchOrder {
-    #[default]
-    Rank,
-    Recent,
-    Oldest,
 }
 
 #[sable_macros::wire(params)]

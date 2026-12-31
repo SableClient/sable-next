@@ -1,10 +1,11 @@
 
 use matrix_sdk::ruma::{OwnedRoomId, RoomId};
-use serde::Serialize;
 
 use super::SessionHandler;
-use crate::protocol::{RpcCode, RpcError, SidebarItemView, SpaceHierarchyRoomView, SpaceParentView};
+use crate::protocol::{RpcCode, RpcError, SidebarItemView, SpaceParentView};
 use crate::{ResultExt, view, SignedIn};
+
+pub use crate::rooms::HierarchyOk;
 
 domain! {
     add,
@@ -78,14 +79,6 @@ pub struct HierarchyParams {
     pub space_id: OwnedRoomId,
     #[serde(default)]
     pub from: Option<String>,
-}
-
-#[derive(Debug, Serialize)]
-#[sable_macros::wire(inline)]
-pub struct HierarchyOk {
-    pub rooms: Vec<SpaceHierarchyRoomView>,
-    /// Pass back as `from` for the next page; `null` at the end.
-    pub next_batch: Option<String>,
 }
 
 impl SessionHandler for HierarchyParams {

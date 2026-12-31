@@ -1,19 +1,21 @@
 use std::collections::BTreeMap;
 
-use matrix_sdk::RoomMemberships;
 
 use matrix_sdk::ruma::events::room::member::{MembershipState, RoomMemberEventContent};
-use matrix_sdk::ruma::events::room::power_levels::{RoomPowerLevels, RoomPowerLevelsEventContent};
 use matrix_sdk::ruma::{OwnedRoomId, OwnedUserId};
-use serde::Serialize;
 
 use super::SessionHandler;
 use crate::protocol::{
-    FieldEdit, JoinRequestsView, MemberLookView, MemberView, MembershipView, PowerLevelLocation,
+    MemberLookView, MemberView, MembershipView, PowerLevelLocation,
     PowerLevelTagView, PowerLevelTagsView, PronounView, RoomPermissionsView, RoomPowerLevelsView,
-    RpcError, SubscriptionId,
+    RpcError,
 };
 use crate::{ResultExt, view, SignedIn};
+
+pub use crate::join_requests_view::SubscribeJoinRequestsOk;
+pub use crate::member_look::{LookParams, SetLookParams};
+pub use crate::member_view::SubscribeOk;
+pub use crate::power_levels::{SyncChildPowerLevelsOk, SyncPowerLevelsFromSpaceOk};
 
 domain! {
     list,
@@ -77,55 +79,7 @@ impl SessionHandler for ListParams {
     type Ok = Vec<MemberView>;
 
     async fn run(self, session: &SignedIn) -> Result<Vec<MemberView>, RpcError> {
-        let room_id = self.room_id;
-        let room = session.room(&room_id)?;
-        let filter = membership_filter(&self.memberships);
-        let members = if session.members_recently_loaded(&room_id) {
-            session.core().with_open_stores(async || room.members_no_sync(filter).await)
-                .await
-        } else {
-            room.members(filter).await
-        }
-        .or_failed(session.core(), "room_members")?;
-        if room.are_members_synced() {
-            session.note_members_loaded(&room_id);
-        }
-        let power_levels = if session
-            .core().with_open_stores(async || room.power_levels().await)
-            .await
-            .is_err()
-        {
-            let content = session
-                .room_state_event_content(room_id, "m.room.power_levels".to_owned(), String::new())
-                .await
-                .ok()
-                .flatten()
-                .and_then(|content| {
-                    serde_json::from_value::<RoomPowerLevelsEventContent>(content).ok()
-                });
-            let rules = room.clone_info().room_version_rules_or_default();
-            content.map(|content| {
-                RoomPowerLevels::new(
-                    content.into(),
-                    &rules.authorization,
-                    room.creators().unwrap_or_default(),
-                )
-            })
-        } else {
-            None
-        };
-
-        let nicknames = session.core().nicknames();
-        Ok(members
-            .iter()
-            .map(|member| {
-                let mut member = view::member_view(member, &nicknames);
-                if let Some(levels) = &power_levels {
-                    member.power_level = view::clamp_power_level(levels.for_user(&member.user_id));
-                }
-                member
-            })
-            .collect())
+        session.list_members(&self.room_id, &self.memberships).await
     }
 }
 
@@ -133,14 +87,6 @@ impl SessionHandler for ListParams {
 #[sable_macros::wire(params)]
 pub struct SubscribeParams {
     pub room_id: OwnedRoomId,
-}
-
-/// Later changes arrive as `member_list_diff` events for `subscription`.
-#[derive(Debug, Serialize)]
-#[sable_macros::wire(inline)]
-pub struct SubscribeOk {
-    pub subscription: SubscriptionId,
-    pub members: Vec<MemberView>,
 }
 
 impl SessionHandler for SubscribeParams {
@@ -154,14 +100,6 @@ impl SessionHandler for SubscribeParams {
 /// Closed with `timeline.unsubscribe`.
 #[sable_macros::wire(params)]
 pub struct SubscribeJoinRequestsParams {}
-
-/// Later changes arrive as `join_requests_view_changed` events for `subscription`.
-#[derive(Debug, Serialize)]
-#[sable_macros::wire(inline)]
-pub struct SubscribeJoinRequestsOk {
-    pub subscription: SubscriptionId,
-    pub requests: JoinRequestsView,
-}
 
 impl SessionHandler for SubscribeJoinRequestsParams {
     type Ok = SubscribeJoinRequestsOk;
@@ -231,14 +169,6 @@ pub struct SyncPowerLevelsFromSpaceParams {
     pub levels: Option<RoomPowerLevelsView>,
 }
 
-#[derive(Debug, Serialize)]
-#[sable_macros::wire(inline)]
-pub struct SyncPowerLevelsFromSpaceOk {
-    pub levels: RoomPowerLevelsView,
-    #[cfg_attr(feature = "typegen", specta(type = BTreeMap<String, PowerLevelTagView>))]
-    pub tags: PowerLevelTagsView,
-}
-
 impl SessionHandler for SyncPowerLevelsFromSpaceParams {
     type Ok = SyncPowerLevelsFromSpaceOk;
 
@@ -253,13 +183,6 @@ impl SessionHandler for SyncPowerLevelsFromSpaceParams {
 pub struct SyncChildPowerLevelsParams {
     pub space_id: OwnedRoomId,
     pub child_ids: Vec<OwnedRoomId>,
-}
-
-#[derive(Debug, Default, Serialize)]
-#[sable_macros::wire(inline)]
-pub struct SyncChildPowerLevelsOk {
-    pub updated: u32,
-    pub skipped: u32,
 }
 
 impl SessionHandler for SyncChildPowerLevelsParams {
@@ -430,35 +353,12 @@ impl SessionHandler for UnbanParams {
     }
 }
 
-/// Our own member event and pronouns in one room or space.
-#[sable_macros::wire(params)]
-pub struct LookParams {
-    pub room_id: OwnedRoomId,
-}
-
 impl SessionHandler for LookParams {
     type Ok = MemberLookView;
 
     async fn run(self, session: &SignedIn) -> Result<MemberLookView, RpcError> {
         session.member_look(self).await
     }
-}
-
-/// Writes our member event once; a colour change also clears the legacy
-/// colour event other clients still read.
-#[sable_macros::wire(params)]
-pub struct SetLookParams {
-    pub room_id: OwnedRoomId,
-    #[serde(default)]
-    pub in_parent_space: bool,
-    #[serde(default)]
-    pub display_name: FieldEdit,
-    #[serde(default)]
-    pub avatar_url: FieldEdit,
-    #[serde(default)]
-    pub color_on_light: FieldEdit,
-    #[serde(default)]
-    pub color_on_dark: FieldEdit,
 }
 
 impl SessionHandler for SetLookParams {
@@ -484,23 +384,4 @@ impl SessionHandler for SetPronounsParams {
         session.set_pronouns(self.room_id, self.in_parent_space, &self.pronouns)
             .await
     }
-}
-
-pub(crate) fn membership_filter(memberships: &[MembershipView]) -> RoomMemberships {
-    if memberships.is_empty() {
-        return RoomMemberships::JOIN;
-    }
-
-    memberships
-        .iter()
-        .fold(RoomMemberships::empty(), |filter, membership| {
-            filter
-                | match membership {
-                    MembershipView::Join => RoomMemberships::JOIN,
-                    MembershipView::Invite => RoomMemberships::INVITE,
-                    MembershipView::Knock => RoomMemberships::KNOCK,
-                    MembershipView::Leave => RoomMemberships::LEAVE,
-                    MembershipView::Ban => RoomMemberships::BAN,
-                }
-        })
 }

@@ -8,8 +8,8 @@ use matrix_sdk::ruma::push::Ruleset;
 use matrix_sdk::ruma::{OwnedRoomId, RoomId};
 use matrix_sdk_ui::room_list_service::RoomListItem;
 
-use crate::api::rooms::RoomKind;
 use crate::nicknames::Nicknames;
+use crate::protocol::RoomKind;
 use crate::protocol::{RoomListItemView, SpaceChildEdge, VectorDiff};
 use crate::push_rules::room_settings;
 use crate::space_parents::ParentSpaceLinks;
@@ -212,7 +212,7 @@ mod tests {
     use matrix_sdk::ruma::{room_id, user_id};
 
     use super::*;
-    use crate::api::rooms::RoomKind;
+    use crate::protocol::RoomKind;
     use crate::protocol::{NotificationModeView, RoomJoinRuleView, RoomStateView};
 
     fn summary(room_id: &RoomId, rules: &Ruleset) -> RoomListItemView {

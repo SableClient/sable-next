@@ -10,8 +10,8 @@ use icu_normalizer::properties::CanonicalCombiningClassMapBorrowed;
 use matrix_sdk::ruma::OwnedRoomId;
 use sable_model::space_graph::{SpaceGraph, SpaceNode};
 
-use crate::api::rooms::RoomKind;
 use crate::notifications::badge::PushBadgeRoom;
+use crate::protocol::RoomKind;
 use crate::protocol::{
     BadgeModeView, NotificationModeView, RoomBadgeView, RoomListItemView, RoomListOptionsView,
     RoomSectionChange, RoomSectionView, RoomSectionsUpdate, RoomSortView, RoomSpacesView,

@@ -21,21 +21,20 @@ use matrix_sdk::ruma::{
     OwnedRoomId, OwnedUserId, RoomAliasId, RoomVersionId,
 };
 use sable_model::rtc_slot::{LEGACY_SLOT_ID, LEGACY_SLOT_TYPE, SLOT_ID, SLOT_TYPE};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::{Handler, SessionHandler};
-use crate::calendar::CALENDAR_ROOM_TYPE;
 use crate::media::is_not_found;
 use crate::search::MAX_SEARCH_RESULTS;
 use crate::room_settings::StateEventOut;
 use crate::room_settings::join_rule_content;
 use crate::room_settings::voice_power_level_override;
-use crate::protocol::{RpcError, JoinRuleView, InviteHistoryView, ShareHistoryView, PresenceHintView, PresencePromptView, PublicRoomView, RoomAttachmentKind, RoomAttachmentView, RoomCosmeticsView, RoomOpenView, RoomPreviewView, RoomListItemView, RoomTag, RoomVersionView, RoomVersionsView, TaskKind};
-use crate::view::FORUM_ROOM_TYPE;
+use crate::protocol::{RpcError, JoinRuleView, InviteHistoryView, ShareHistoryView, PresenceHintView, PresencePromptView, RoomAttachmentKind, RoomAttachmentView, RoomCosmeticsView, RoomOpenView, RoomPreviewView, RoomListItemView, RoomTag, RoomVersionView, RoomVersionsView, TaskKind};
 use crate::{Core, ResultExt, power_levels, view, SignedIn};
 
-const POLICY_ROOM_TYPE: &str = "m.policy";
-const POLICY_ROOM_TYPE_UNSTABLE: &str = "support.feline.policy.lists.msc.v1";
+pub use crate::messages::ReportParams;
+pub use crate::protocol::RoomKind;
+pub use crate::rooms::{DirectoryRoomType, PublicRoomsOk, PublicRoomsParams};
 
 domain! {
     open,
@@ -66,65 +65,6 @@ domain! {
     set_tag,
     attachments,
     cosmetics,
-}
-
-#[derive(Debug, Clone, Copy, Deserialize)]
-#[sable_macros::wire]
-#[serde(rename_all = "snake_case")]
-pub enum DirectoryRoomType {
-    Rooms,
-    Spaces,
-}
-
-/// Room types that Sable supports.
-#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
-#[sable_macros::wire]
-#[serde(rename_all = "snake_case")]
-pub enum RoomKind {
-    /// No room type
-    Text,
-    /// `m.space`
-    Space,
-    /// `org.matrix.msc3417.call`
-    Voice,
-    /// `pl.chrome.forum`
-    Forum,
-    /// `chat.commet.calendar`
-    Calendar,
-    /// `m.policy` / `support.feline.policy.lists.msc.v1`
-    Policy,
-}
-
-impl RoomKind {
-    /// Create a [`RoomKind`] from a [`RoomType`].
-    ///
-    /// Returns None if the room type is unsupported by Sable.
-    #[must_use]
-    pub fn from_room_type(room_type: Option<&RoomType>) -> Option<Self> {
-        match room_type {
-            None => Some(Self::Text),
-            Some(RoomType::Space) => Some(Self::Space),
-            Some(RoomType::Call) => Some(Self::Voice),
-            Some(other) if other.as_str() == FORUM_ROOM_TYPE => Some(Self::Forum),
-            Some(other) if other.as_str() == CALENDAR_ROOM_TYPE => Some(Self::Calendar),
-            Some(other) if other.as_str() == POLICY_ROOM_TYPE => Some(Self::Policy),
-            Some(other) if other.as_str() == POLICY_ROOM_TYPE_UNSTABLE => Some(Self::Policy),
-            Some(_) => None,
-        }
-    }
-
-    /// Convert this [`RoomKind`] to a [`RoomType`].
-    #[must_use]
-    pub fn as_room_type(&self) -> Option<RoomType> {
-        match self {
-            Self::Text => None,
-            Self::Space => Some(RoomType::Space),
-            Self::Voice => Some(RoomType::Call),
-            Self::Forum => Some(RoomType::from(FORUM_ROOM_TYPE)),
-            Self::Calendar => Some(RoomType::from(CALENDAR_ROOM_TYPE)),
-            Self::Policy => Some(RoomType::from(POLICY_ROOM_TYPE)),
-        }
-    }
 }
 
 #[sable_macros::wire(params)]
@@ -757,24 +697,6 @@ impl SessionHandler for UpgradeParams {
     }
 }
 
-#[sable_macros::wire(params)]
-pub struct PublicRoomsParams {
-    #[serde(default)]
-    pub server: Option<String>,
-    pub search: Option<String>,
-    pub since: Option<String>,
-    #[serde(default)]
-    pub room_type: Option<DirectoryRoomType>,
-}
-
-#[derive(Debug, Serialize)]
-#[sable_macros::wire(inline)]
-pub struct PublicRoomsOk {
-    pub rooms: Vec<PublicRoomView>,
-    pub next_batch: Option<String>,
-    pub total: Option<u64>,
-}
-
 impl SessionHandler for PublicRoomsParams {
     type Ok = PublicRoomsOk;
     const ENDS_WITH_SESSION: bool = true;
@@ -949,12 +871,6 @@ impl SessionHandler for SetTombstoneParams {
         session.set_tombstone(self.room_id, &self.replacement_room, &self.body)
             .await
     }
-}
-
-#[sable_macros::wire(params)]
-pub struct ReportParams {
-    pub room_id: OwnedRoomId,
-    pub reason: String,
 }
 
 impl SessionHandler for ReportParams {

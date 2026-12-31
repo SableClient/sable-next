@@ -1,6 +1,6 @@
 use crate::SignedIn;
-use crate::api::session::SearchTuning;
 use crate::now_ms;
+use crate::settings::SearchTuning;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
@@ -1443,7 +1443,7 @@ mod tests {
 
     #[test]
     fn test_tuning_is_clamped_so_the_crawl_cannot_be_driven_out_of_bounds() {
-        let wild = crate::api::session::SearchTuning {
+        let wild = crate::settings::SearchTuning {
             crawl_pause_ms: 0,
             trickle_pause_ms: u32::MAX,
             flush_interval_secs: 0,
@@ -1458,8 +1458,8 @@ mod tests {
         assert_eq!(tuning.batch, u32::from(CRAWL_BATCH));
         assert!(tuning.max_events >= tuning.base_events);
         assert_eq!(
-            crate::api::session::SearchTuning::default().clamped(),
-            crate::api::session::SearchTuning::default()
+            crate::settings::SearchTuning::default().clamped(),
+            crate::settings::SearchTuning::default()
         );
     }
 

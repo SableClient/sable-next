@@ -8,15 +8,25 @@ use futures_util::stream::FuturesUnordered;
 use matrix_sdk::executor::{JoinHandleExt, spawn};
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId};
 use matrix_sdk_ui::sync_service::State as SyncState;
+use serde::Serialize;
 use tokio::sync::broadcast::{self, error::RecvError};
 
 use crate::SignedIn;
-use crate::api::timeline::SubscribePinsOk;
 use crate::pin_marker::{PinMarker, read_state};
+use crate::protocol::PinReadStateView;
 use crate::protocol::{
     CoreEvent, PinnedViewChange, RpcCode, RpcError, SubscriptionId, TimelineItemView,
 };
 use crate::view_task::{Deadline, RELOAD_DELAY};
+
+/// Later changes arrive as `pinned_view_diff` events for `subscription`. No pin is
+/// resolved until `resolve_pins` asks for it.
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct SubscribePinsOk {
+    pub subscription: SubscriptionId,
+    pub pins: PinReadStateView,
+}
 
 pub(crate) const PINNED_EVENTS: &str = "m.room.pinned_events";
 

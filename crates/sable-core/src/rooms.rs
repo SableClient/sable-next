@@ -4,8 +4,6 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-use crate::api::rooms::DirectoryRoomType;
-use crate::api::rooms::PublicRoomsParams;
 use itertools::Itertools;
 use matrix_sdk::config::RequestConfig;
 use matrix_sdk::deserialized_responses::{RawAnySyncOrStrippedState, SyncOrStrippedState};
@@ -31,11 +29,11 @@ use matrix_sdk::ruma::{
 use matrix_sdk::send_queue::{LocalEchoContent, SendHandle};
 use matrix_sdk::{Client, EncryptionState, RoomMemberships, RoomState};
 use matrix_sdk_base::{RawStateEventWithKeys, RoomInfo, RoomInfoNotableUpdateReasons};
+use serde::Deserialize;
+use serde::Serialize;
 
 use crate::ResultExt;
 use crate::SignedIn;
-use crate::api::rooms::PublicRoomsOk;
-use crate::api::spaces::HierarchyOk;
 use crate::errors::CoreResultExt as _;
 use crate::protocol::{
     JoinRuleView, PublicRoomView, RoomPreviewViaView, RoomPreviewView, RpcCode, RpcError,
@@ -44,6 +42,40 @@ use crate::protocol::{
 
 use crate::Core;
 use crate::view;
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[sable_macros::wire]
+#[serde(rename_all = "snake_case")]
+pub enum DirectoryRoomType {
+    Rooms,
+    Spaces,
+}
+
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct PublicRoomsOk {
+    pub rooms: Vec<PublicRoomView>,
+    pub next_batch: Option<String>,
+    pub total: Option<u64>,
+}
+
+#[sable_macros::wire(params)]
+pub struct PublicRoomsParams {
+    #[serde(default)]
+    pub server: Option<String>,
+    pub search: Option<String>,
+    pub since: Option<String>,
+    #[serde(default)]
+    pub room_type: Option<DirectoryRoomType>,
+}
+
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct HierarchyOk {
+    pub rooms: Vec<SpaceHierarchyRoomView>,
+    /// Pass back as `from` for the next page; `null` at the end.
+    pub next_batch: Option<String>,
+}
 
 const HIERARCHY_PAGE_SIZE: u32 = 100;
 const HIERARCHY_MAX_DEPTH: u32 = 1;
@@ -1246,7 +1278,7 @@ mod tests {
     use crate::test_support::{get_match, post, post_match, put_match, raw};
     use matrix_sdk::EncryptionState;
 
-    use super::maybe_encrypted;
+    use super::{PublicRoomsParams, maybe_encrypted};
 
     #[tokio::test]
     async fn a_room_is_previewed_by_the_server_until_it_is_joined() {
@@ -1370,7 +1402,7 @@ mod tests {
         let session = core.signed_in().unwrap();
 
         let page = session
-            .public_rooms(crate::api::rooms::PublicRoomsParams {
+            .public_rooms(PublicRoomsParams {
                 server: Some("other.example.org".to_owned()),
                 search: Some("matrix".to_owned()),
                 since: Some("start".to_owned()),

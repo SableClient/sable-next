@@ -1,7 +1,3 @@
-use crate::api::auth::QrCheckCodeParams;
-use crate::api::auth::QrGrantContinueParams;
-use crate::api::auth::StartQrGrantParams;
-use crate::api::auth::StartQrLoginParams;
 use std::sync::Arc;
 
 use crate::tasks::JoinHandleExt;
@@ -20,6 +16,33 @@ use crate::protocol::{CoreEvent, QrLoginFailureView, QrLoginProgressView, RpcCod
 use crate::session::{self, Credentials, PersistedSession};
 use crate::verification::level_h_code;
 use crate::{Core, SignedIn, Task};
+
+#[sable_macros::wire(params)]
+pub struct QrCheckCodeParams {
+    pub code: u8,
+}
+
+#[sable_macros::wire(params)]
+pub struct QrGrantContinueParams {
+    pub confirm: bool,
+}
+
+/// Lets another device sign in to this account (MSC4108).
+#[sable_macros::wire(params)]
+pub struct StartQrGrantParams {
+    #[serde(default)]
+    pub scanned: Option<String>,
+}
+
+/// Signs this device in from another one (MSC4108). `scanned` is the
+/// other device's code, base64 encoded; without it this device shows one.
+#[sable_macros::wire(params)]
+pub struct StartQrLoginParams {
+    #[serde(default)]
+    pub homeserver: Option<String>,
+    pub redirect_uri: String,
+    pub scanned: Option<String>,
+}
 
 #[derive(Default)]
 pub(crate) struct QrSlots {

@@ -1,9 +1,7 @@
-use crate::api::personas::ReorderParams;
-use crate::api::personas::SaveParams;
-use crate::api::personas::SetSelectionParams;
 use std::collections::{BTreeMap, BTreeSet};
 
 use matrix_sdk::Room;
+use matrix_sdk::ruma::OwnedRoomId;
 use matrix_sdk::ruma::events::room::message::RoomMessageEventContentWithoutRelation;
 use matrix_sdk::ruma::events::{
     AnyMessageLikeEventContent, GlobalAccountDataEventType, MessageLikeEventContent,
@@ -25,6 +23,30 @@ use crate::protocol::{
     PerMessageProfileView, PersonaCatalogView, PersonaSelectionView, PersonaSortFlagsView,
     PersonaTriggerView, PersonaView, PluralkitImportView, PronounView, RpcCode, RpcError,
 };
+
+#[sable_macros::wire(params)]
+pub struct ReorderParams {
+    pub ids: Vec<String>,
+}
+
+#[sable_macros::wire(params)]
+pub struct SaveParams {
+    pub persona: PersonaView,
+    pub base_persona: PersonaView,
+    #[serde(default)]
+    pub previous_id: Option<String>,
+}
+
+#[sable_macros::wire(params)]
+pub struct SetSelectionParams {
+    #[serde(default)]
+    pub room_id: Option<OwnedRoomId>,
+    pub persona_id: Option<String>,
+    #[serde(default)]
+    pub alternate_avatar_id: Option<String>,
+    #[serde(default)]
+    pub valid_until: Option<u64>,
+}
 
 pub(crate) const CATALOG_V3: &str = "fi.mau.msc4461.per_message_profiles.v3";
 const CATALOG_V2: &str = "fi.mau.msc4461.per_message_profiles.v2";

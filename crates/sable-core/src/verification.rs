@@ -1,4 +1,3 @@
-use crate::api::encryption::ContinueIdentityResetParams;
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
@@ -35,6 +34,13 @@ use crate::protocol::{
 };
 
 use crate::Core;
+
+/// OAuth polls for the approval for up to two minutes.
+#[sable_macros::wire(params)]
+pub struct ContinueIdentityResetParams {
+    #[serde(default)]
+    pub password: Option<String>,
+}
 
 const BACKUP_SETTLE_TIMEOUT: Duration = Duration::from_secs(5);
 

@@ -7,8 +7,8 @@ use searchable::Query;
 
 use super::tx::decode;
 use super::{Result, Store, int, text};
-use crate::api::search::SearchOrder;
 use crate::protocol::{RoomAttachmentKind, RoomAttachmentView};
+use crate::search::SearchOrder;
 use crate::search::document::{Document, FoldedTerms};
 use crate::search::{ContextLine, Hit, IndexFilter};
 

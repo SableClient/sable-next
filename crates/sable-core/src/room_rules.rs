@@ -8,12 +8,24 @@ use serde_json::{Map, Value, json};
 use serde_with::DefaultOnError;
 
 use crate::SignedIn;
-use crate::api::room_state::SetRulesParams;
 use crate::lenient::object;
 use crate::pin_marker::PIN_MARKER_EVENT;
 use crate::pin_view::PinSignal;
 use crate::protocol::{RoomRulesSettingsView, RoomRulesView, RpcError};
 use crate::rules_view::RulesSignal;
+
+/// An empty `body` removes the rules. `notify` asks members to accept again.
+#[sable_macros::wire(params)]
+pub struct SetRulesParams {
+    pub room_id: OwnedRoomId,
+    pub body: String,
+    #[serde(default)]
+    pub formatted: Option<String>,
+    pub require_acceptance: bool,
+    #[serde(default)]
+    pub delegate_to: Option<OwnedRoomId>,
+    pub notify: bool,
+}
 
 /// MSC4534 is unmerged, so the unstable type is the one written. Both are read.
 pub(crate) const RULES_EVENTS: [&str; 2] = ["computer.gingershaped.msc4534.rules", "m.room.rules"];
@@ -376,8 +388,7 @@ mod tests {
     use matrix_sdk_test::JoinedRoomBuilder;
     use serde_json::{Value, json};
 
-    use super::{ACCEPTED_EVENTS, RULES_EVENTS, copied, delegate, edited, view};
-    use crate::api::room_state::SetRulesParams;
+    use super::{ACCEPTED_EVENTS, RULES_EVENTS, SetRulesParams, copied, delegate, edited, view};
     use crate::rules_view::RulesSignal;
     use crate::test_support::{get_match, raw, signed_in_core};
 

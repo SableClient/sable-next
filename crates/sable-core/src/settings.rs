@@ -1,7 +1,19 @@
 use std::sync::atomic::AtomicBool;
 
-use crate::api::session::SearchTuning;
+use serde::Deserialize;
+
 use crate::protocol::PresenceView;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[sable_macros::wire]
+pub struct SearchTuning {
+    pub crawl_pause_ms: u32,
+    pub trickle_pause_ms: u32,
+    pub flush_interval_secs: u32,
+    pub batch: u32,
+    pub base_events: u32,
+    pub max_events: u32,
+}
 
 pub(crate) struct Settings {
     pub(crate) notification_names: AtomicBool,

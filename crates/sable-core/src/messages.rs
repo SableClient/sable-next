@@ -1,9 +1,6 @@
 use sable_model::text::visible_name;
+use serde::Serialize;
 
-use crate::api::account::ReportUserParams;
-use crate::api::messages::EditParams;
-use crate::api::rooms::ReportParams;
-use crate::api::timeline::EventSourceOk;
 use std::collections::{HashMap, HashSet};
 
 use futures_util::future::join_all;
@@ -52,6 +49,53 @@ use crate::view::{
     media_annotations, per_message_profile, standalone_item,
 };
 use serde_with::{DefaultOnError, VecSkipError, serde_as};
+
+#[sable_macros::wire(params)]
+pub struct ReportUserParams {
+    pub user_id: OwnedUserId,
+    pub reason: String,
+}
+
+/// `edited` on the view flips once the server has the replacement.
+#[sable_macros::wire(params)]
+pub struct EditParams {
+    pub room_id: OwnedRoomId,
+    #[serde(default)]
+    pub event_id: Option<OwnedEventId>,
+    #[serde(default)]
+    pub transaction_id: Option<String>,
+    pub body: String,
+    pub formatted: Option<String>,
+    #[serde(default)]
+    pub kind: MessageKind,
+    #[serde(default)]
+    pub media_caption: bool,
+    #[serde(default)]
+    pub thread_root: Option<OwnedEventId>,
+    #[serde(default)]
+    pub mentions: Vec<OwnedUserId>,
+    #[serde(default)]
+    pub mentions_room: bool,
+    #[serde(default)]
+    pub persona: Option<PerMessageProfileView>,
+    #[serde(default)]
+    pub forum_title: Option<String>,
+}
+
+#[sable_macros::wire(params)]
+pub struct ReportParams {
+    pub room_id: OwnedRoomId,
+    pub reason: String,
+}
+
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct EventSourceOk {
+    pub source: String,
+    pub encrypted: bool,
+    pub original: Option<String>,
+    pub encryption: Option<String>,
+}
 
 const MSC2815: &str = "fi.mau.msc2815";
 

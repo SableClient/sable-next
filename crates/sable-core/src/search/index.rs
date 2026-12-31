@@ -1,4 +1,4 @@
-use crate::api::search::SearchOrder;
+use crate::search::SearchOrder;
 use std::collections::HashSet;
 use std::time::Duration;
 

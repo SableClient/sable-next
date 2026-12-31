@@ -10,18 +10,26 @@ use matrix_sdk::executor::{JoinHandleExt, spawn};
 use matrix_sdk::ruma::OwnedRoomId;
 use matrix_sdk_ui::sync_service::State as SyncState;
 use sable_model::space_graph::RoomSpacesView;
+use serde::Serialize;
 use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::watch;
 
 use crate::SignedIn;
 use crate::account_documents::SpaceNotifications;
-use crate::api::account::SubscribeSpaceNotificationsOk;
-use crate::api::rooms::RoomKind;
+use crate::protocol::RoomKind;
 use crate::protocol::{
     CoreEvent, NotificationModeView, RoomListItemView, RoomSpaceModeView, RoomStateView, RpcError,
     SpaceNotificationView, SpaceNotificationsView, SubscriptionId,
 };
 use crate::view_task::{Deadline, RELOAD_DELAY};
+
+/// Later changes arrive as `space_notifications_view_changed` events for `subscription`.
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct SubscribeSpaceNotificationsOk {
+    pub subscription: SubscriptionId,
+    pub notifications: SpaceNotificationsView,
+}
 
 type RoomModes = BTreeMap<OwnedRoomId, NotificationModeView>;
 

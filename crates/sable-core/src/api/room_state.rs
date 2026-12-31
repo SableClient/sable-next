@@ -6,9 +6,17 @@ use serde::Serialize;
 use sable_model::bot_commands::BotCommand;
 
 use super::{SessionHandler, Json};
-use crate::protocol::{AbbreviationView, RpcError, SubscriptionId, HistoryVisibilityView, PresenceHintView, JoinRuleView, RoomRulesSettingsView, RoomRulesView, RoomStateEventView};
+use crate::protocol::{AbbreviationView, RpcError, HistoryVisibilityView, PresenceHintView, JoinRuleView, RoomRulesSettingsView, RoomRulesView, RoomStateEventView};
 use crate::{ResultExt, account_data, SignedIn};
 use crate::media::mxc_uri;
+
+pub use crate::bridge_badges_view::SubscribeBridgeBadgesOk;
+pub use crate::room_rules::SetRulesParams;
+pub use crate::room_settings::{
+    EnableEncryptionParams, SetHistoryVisibilityParams, SetMemberListThresholdParams,
+    UpdateServerAclParams,
+};
+pub use crate::rules_view::SubscribeRulesOk;
 
 domain! {
     set_name,
@@ -150,12 +158,6 @@ impl SessionHandler for HistoryVisibilityParams {
     }
 }
 
-#[sable_macros::wire(params)]
-pub struct SetHistoryVisibilityParams {
-    pub room_id: OwnedRoomId,
-    pub visibility: HistoryVisibilityView,
-}
-
 impl SessionHandler for SetHistoryVisibilityParams {
     type Ok = ();
 
@@ -163,12 +165,6 @@ impl SessionHandler for SetHistoryVisibilityParams {
         session.set_history_visibility(self)
             .await
     }
-}
-
-/// Cannot be undone.
-#[sable_macros::wire(params)]
-pub struct EnableEncryptionParams {
-    pub room_id: OwnedRoomId,
 }
 
 impl SessionHandler for EnableEncryptionParams {
@@ -231,13 +227,6 @@ impl SessionHandler for MemberListThresholdParams {
     }
 }
 
-#[sable_macros::wire(params)]
-pub struct SetMemberListThresholdParams {
-    pub room_id: OwnedRoomId,
-    #[serde(default)]
-    pub always_listed_from: Option<i64>,
-}
-
 impl SessionHandler for SetMemberListThresholdParams {
     type Ok = ();
 
@@ -272,16 +261,6 @@ impl SessionHandler for SetPresenceHintParams {
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
         session.set_presence_hint(self.room_id, self.hint).await
     }
-}
-
-/// Server globs to add to and remove from each list.
-#[sable_macros::wire(params)]
-pub struct UpdateServerAclParams {
-    pub room_id: OwnedRoomId,
-    pub allow: Vec<String>,
-    pub deny: Vec<String>,
-    pub remove_allow: Vec<String>,
-    pub remove_deny: Vec<String>,
 }
 
 impl SessionHandler for UpdateServerAclParams {
@@ -412,15 +391,6 @@ pub struct SubscribeRulesParams {
     pub room_id: OwnedRoomId,
 }
 
-/// Later changes arrive as `room_rules_view` events for `subscription`.
-#[derive(Debug, Serialize)]
-#[sable_macros::wire(inline)]
-pub struct SubscribeRulesOk {
-    pub subscription: SubscriptionId,
-    pub rules: Option<RoomRulesView>,
-    pub failed: bool,
-}
-
 impl SessionHandler for SubscribeRulesParams {
     type Ok = SubscribeRulesOk;
 
@@ -433,14 +403,6 @@ impl SessionHandler for SubscribeRulesParams {
 #[sable_macros::wire(params)]
 pub struct SubscribeBridgeBadgesParams {
     pub room_id: OwnedRoomId,
-}
-
-/// Later changes arrive as `space_bridge_badges_view` events for `subscription`.
-#[derive(Debug, Serialize)]
-#[sable_macros::wire(inline)]
-pub struct SubscribeBridgeBadgesOk {
-    pub subscription: SubscriptionId,
-    pub hidden: bool,
 }
 
 impl SessionHandler for SubscribeBridgeBadgesParams {
@@ -477,19 +439,6 @@ impl SessionHandler for OwnRulesParams {
     async fn run(self, session: &SignedIn) -> Result<RoomRulesSettingsView, RpcError> {
         session.room_rules_settings(&self.room_id).await
     }
-}
-
-/// An empty `body` removes the rules. `notify` asks members to accept again.
-#[sable_macros::wire(params)]
-pub struct SetRulesParams {
-    pub room_id: OwnedRoomId,
-    pub body: String,
-    #[serde(default)]
-    pub formatted: Option<String>,
-    pub require_acceptance: bool,
-    #[serde(default)]
-    pub delegate_to: Option<OwnedRoomId>,
-    pub notify: bool,
 }
 
 impl SessionHandler for SetRulesParams {

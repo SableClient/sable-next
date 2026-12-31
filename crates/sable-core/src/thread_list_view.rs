@@ -11,11 +11,11 @@ use futures_util::stream::{self, FuturesUnordered};
 use matrix_sdk::event_cache::{EventCache, RoomEventCacheGenericUpdate};
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, OwnedUserId, RoomId, UserId};
 use matrix_sdk_ui::sync_service::State as SyncState;
+use serde::Serialize;
 use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::{mpsc, oneshot};
 use web_time::Instant;
 
-use crate::api::timeline::{SubscribeThreadsOk, ThreadReadDiagnostics, UnreadDiagnosticsView};
 use crate::protocol::{
     CoreEvent, RpcCode, RpcError, SubscriptionId, ThreadPreviewsView, ThreadReceiptView,
     ThreadReplyView, ThreadUnreadView, ThreadsChange, ThreadsStatusView, TimelineItemView,
@@ -24,6 +24,47 @@ use crate::thread_sidebar_view::ACTIVITY_WINDOW_MS;
 use crate::view::list_diff;
 use crate::view_task::Deadline;
 use crate::{SignedIn, SubscriptionKind, now_ms};
+
+/// The rest arrives as `threads_view_diff` events for `subscription`.
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct SubscribeThreadsOk {
+    pub subscription: SubscriptionId,
+    pub roots: Vec<TimelineItemView>,
+    pub status: ThreadsStatusView,
+}
+
+#[derive(Debug, Serialize)]
+#[sable_macros::wire]
+pub struct ThreadReadDiagnostics {
+    pub root_event_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typegen", specta(optional, type = Option<specta_typescript::Number>))]
+    pub receipt_timestamp: Option<u64>,
+    #[serde(flatten)]
+    pub read: TimelineReadDiagnostics,
+}
+
+#[derive(Debug, Serialize)]
+#[sable_macros::wire]
+pub struct TimelineReadDiagnostics {
+    pub unread: u32,
+    pub notifying: u32,
+    pub highlight: u32,
+    pub receipt_event_id: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[sable_macros::wire]
+pub struct UnreadDiagnosticsView {
+    pub main: TimelineReadDiagnostics,
+    pub server_notifications: u32,
+    pub server_highlights: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typegen", specta(optional, type = Option<specta_typescript::Number>))]
+    pub unthreaded_receipt_timestamp: Option<u64>,
+    pub threads: Vec<ThreadReadDiagnostics>,
+}
 
 const REFRESH_DELAY: Duration = Duration::from_millis(250);
 /// Without previews only the unread count shows, and every message in the room asks for a

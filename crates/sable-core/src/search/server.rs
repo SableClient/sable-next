@@ -1,5 +1,5 @@
 use crate::SignedIn;
-use crate::api::search::SearchOrder;
+use crate::search::SearchOrder;
 use std::collections::HashSet;
 
 use matrix_sdk::EncryptionState;
@@ -565,7 +565,7 @@ mod tests {
                 room_id: &room,
                 query: "deploy",
                 filter: &filter,
-                order: crate::api::search::SearchOrder::Recent,
+                order: crate::search::SearchOrder::Recent,
                 limit: 10,
                 offset: 0,
                 context: 0,

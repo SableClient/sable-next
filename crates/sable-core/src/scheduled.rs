@@ -1,6 +1,3 @@
-use crate::api::messages::CancelScheduledParams;
-use crate::api::messages::ScheduleAttachmentParams;
-use crate::api::messages::SendScheduledParams;
 use crate::outgoing::with_relation;
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -19,9 +16,44 @@ use serde::Serialize;
 use crate::ResultExt;
 use crate::SignedIn;
 use crate::delayed_events::{self, DelayedEventsSupport};
+use crate::protocol::PerMessageProfileView;
 use crate::protocol::{AttachmentInfoView, RpcCode, RpcError, ScheduledMessageView};
 use crate::view::{SPOILER_PROPERTY, alt_annotation};
 use sable_model::animation::gif_flags;
+
+#[sable_macros::wire(params)]
+pub struct CancelScheduledParams {
+    pub delay_id: String,
+}
+
+#[sable_macros::wire(params)]
+pub struct ScheduleAttachmentParams {
+    pub room_id: OwnedRoomId,
+    pub filename: String,
+    pub mime: String,
+    pub url: String,
+    pub size: u64,
+    #[serde(default)]
+    pub info: Option<AttachmentInfoView>,
+    #[serde(default)]
+    pub spoiler: bool,
+    #[serde(default)]
+    pub alt: Option<String>,
+    pub delay_ms: u64,
+    #[serde(default)]
+    pub persona: Option<PerMessageProfileView>,
+    #[serde(default)]
+    pub in_reply_to: Option<OwnedEventId>,
+    #[serde(default)]
+    pub silent_reply: bool,
+    #[serde(default)]
+    pub thread_root: Option<OwnedEventId>,
+}
+
+#[sable_macros::wire(params)]
+pub struct SendScheduledParams {
+    pub delay_id: String,
+}
 
 const SCHEDULED_IDS_KEY: &[u8] = b"sable.scheduled";
 
@@ -161,7 +193,7 @@ impl SignedIn {
         room_id: &OwnedRoomId,
         content: RoomMessageEventContent,
         delay_ms: u64,
-        persona: Option<&crate::protocol::PerMessageProfileView>,
+        persona: Option<&PerMessageProfileView>,
     ) -> Result<String, RpcError> {
         let mut content =
             serde_json::to_value(content).or_failed(self.core(), "schedule_message")?;

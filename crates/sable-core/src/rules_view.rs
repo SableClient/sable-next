@@ -2,11 +2,20 @@
 //! frontend, with an acceptance applied before the account data echo comes back.
 
 use matrix_sdk::ruma::OwnedRoomId;
+use serde::Serialize;
 
 use crate::SignedIn;
-use crate::api::room_state::SubscribeRulesOk;
 use crate::protocol::{CoreEvent, RoomRulesView, RpcError, SubscriptionId};
 use crate::view_task::{Change, Next, View, try_load};
+
+/// Later changes arrive as `room_rules_view` events for `subscription`.
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct SubscribeRulesOk {
+    pub subscription: SubscriptionId,
+    pub rules: Option<RoomRulesView>,
+    pub failed: bool,
+}
 
 #[derive(Debug, Clone)]
 pub(crate) enum RulesSignal {

@@ -1,11 +1,13 @@
 
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId};
 
-use serde::Serialize;
 
 use super::SessionHandler;
 use crate::SignedIn;
-use crate::protocol::{CalendarView, RpcError, RsvpStatusView, SubscriptionId};
+use crate::protocol::RpcError;
+
+pub use crate::calendar::AnswerEventParams;
+pub use crate::calendar_view::SubscribeOk;
 
 domain! {
     subscribe,
@@ -17,15 +19,6 @@ domain! {
 #[sable_macros::wire(params)]
 pub struct SubscribeParams {
     pub room_id: OwnedRoomId,
-}
-
-/// Later changes arrive as `calendar_view` events for `subscription`.
-#[derive(Debug, Serialize)]
-#[sable_macros::wire(inline)]
-pub struct SubscribeOk {
-    pub subscription: SubscriptionId,
-    pub calendar: Option<CalendarView>,
-    pub failed: bool,
 }
 
 impl SessionHandler for SubscribeParams {
@@ -51,17 +44,6 @@ impl SessionHandler for SaveEventParams {
         session.save_calendar_event(&self.room_id, self.event, self.replaces)
             .await
     }
-}
-
-/// `recurrence_id` picks one occurrence of a repeating event.
-#[sable_macros::wire(params)]
-pub struct AnswerEventParams {
-    pub room_id: OwnedRoomId,
-    pub calendar_event_id: OwnedEventId,
-    pub uid: String,
-    #[serde(default)]
-    pub recurrence_id: Option<String>,
-    pub status: RsvpStatusView,
 }
 
 impl SessionHandler for AnswerEventParams {

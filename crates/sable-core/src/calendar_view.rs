@@ -1,13 +1,22 @@
 //! A room's calendar. What this device sends shows before its sync echo.
 
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId};
+use serde::Serialize;
 use serde_json::Value;
 
 use crate::SignedIn;
-use crate::api::calendar::SubscribeOk;
 use crate::calendar::RoomCalendar;
 use crate::protocol::{CalendarView, CoreEvent, RpcError, SubscriptionId};
 use crate::view_task::{Change, Next, View, try_load};
+
+/// Later changes arrive as `calendar_view` events for `subscription`.
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct SubscribeOk {
+    pub subscription: SubscriptionId,
+    pub calendar: Option<CalendarView>,
+    pub failed: bool,
+}
 
 #[derive(Debug, Clone)]
 pub(crate) enum CalendarSignal {
@@ -111,8 +120,9 @@ mod tests {
 
     use super::*;
     use crate::Core;
-    use crate::api::calendar::{AnswerEventParams, SaveEventParams};
-    use crate::calendar::CALENDAR_ROOM_TYPE;
+    use crate::api::calendar::SaveEventParams;
+    use crate::calendar::AnswerEventParams;
+    use crate::protocol::CALENDAR_ROOM_TYPE;
     use crate::protocol::RsvpStatusView;
     use crate::test_support::{next_event, raw};
 

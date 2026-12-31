@@ -6,7 +6,73 @@ mod keys;
 mod membership;
 mod notify;
 mod reactions;
+use crate::protocol::CallBackendView;
+use crate::protocol::CallIntent;
+use crate::protocol::CallModeReason;
 pub(crate) use invite_service::validate_invite;
+
+#[sable_macros::wire(params)]
+pub struct DeclineParams {
+    pub room_id: OwnedRoomId,
+    pub notification_event_id: String,
+}
+
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct JoinOk {
+    pub session: CallSessionId,
+    pub url: String,
+    pub jwt: String,
+    pub identity: String,
+    pub encrypt_media: bool,
+    pub mode: CallMode,
+    pub mode_reason: CallModeReason,
+    pub sticky_available: bool,
+    pub peer_modes: Vec<CallMode>,
+    pub can_publish: bool,
+    pub publisher_id: String,
+    pub backends: Vec<CallBackendView>,
+}
+
+#[sable_macros::wire(params)]
+pub struct OwnKeyInUseParams {
+    pub session: CallSessionId,
+    pub key_index: u8,
+}
+
+#[sable_macros::wire(params)]
+pub struct SendReactionParams {
+    pub session: CallSessionId,
+    pub emoji: String,
+    pub name: String,
+    #[serde(default)]
+    pub sound: Option<String>,
+}
+
+#[sable_macros::wire(params)]
+pub struct SetDeafenedParams {
+    pub session: CallSessionId,
+    pub deafened: bool,
+}
+
+#[sable_macros::wire(params)]
+pub struct SetIntentParams {
+    pub session: CallSessionId,
+    pub intent: CallIntent,
+}
+
+#[sable_macros::wire(params)]
+pub struct SetScreenSharingParams {
+    pub session: CallSessionId,
+    pub active: bool,
+}
+
+#[sable_macros::wire(params)]
+pub struct SupportParams {
+    pub room_id: OwnedRoomId,
+    #[serde(default)]
+    pub livekit_service_url: Option<String>,
+}
 
 pub(crate) struct ValidatedInvite {
     pub(crate) ring: bool,
@@ -26,12 +92,6 @@ pub(crate) use runtime::State as CallRuntimeState;
 mod sfu;
 pub(crate) mod sticky;
 
-use crate::api::calls::DeclineParams;
-use crate::api::calls::SupportParams;
-use crate::api::calls::{
-    OwnKeyInUseParams, SendReactionParams, SetDeafenedParams, SetIntentParams,
-    SetScreenSharingParams,
-};
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
@@ -59,7 +119,6 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::ResultExt;
-use crate::api::calls::JoinOk;
 use crate::delayed_events::DelayedEventsSupport;
 use crate::protocol::{
     CallCompatibilityView, CallMemberView, CallMode, CallSessionId, CallSupportView, RpcCode,
@@ -701,7 +760,7 @@ impl SignedIn {
         room: &Room,
         membership_event_id: &EventId,
         own: &CallMember,
-        intent: Option<crate::protocol::CallIntent>,
+        intent: Option<CallIntent>,
     ) {
         if room.room_type() == Some(RoomType::Call) {
             return;
@@ -1222,7 +1281,7 @@ impl SignedIn {
         room_id: OwnedRoomId,
         livekit_service_url: Option<String>,
         mode: Option<CallMode>,
-        intent: Option<crate::protocol::CallIntent>,
+        intent: Option<CallIntent>,
     ) -> Result<JoinOk, RpcError> {
         runtime::join(self, room_id, livekit_service_url, mode, intent).await
     }

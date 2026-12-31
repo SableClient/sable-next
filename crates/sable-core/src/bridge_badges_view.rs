@@ -2,12 +2,20 @@
 //! and pushes to the frontend.
 
 use matrix_sdk::ruma::OwnedRoomId;
+use serde::Serialize;
 use serde_json::Value;
 
 use crate::SignedIn;
-use crate::api::room_state::SubscribeBridgeBadgesOk;
 use crate::protocol::{CoreEvent, RpcError, SubscriptionId};
 use crate::view_task::{Change, Next, View, try_load};
+
+/// Later changes arrive as `space_bridge_badges_view` events for `subscription`.
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct SubscribeBridgeBadgesOk {
+    pub subscription: SubscriptionId,
+    pub hidden: bool,
+}
 
 pub(crate) const BRIDGE_BADGES_EVENT: &str = "moe.sable.space.bridge_badges";
 

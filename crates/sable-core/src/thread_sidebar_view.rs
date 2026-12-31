@@ -12,19 +12,28 @@ use matrix_sdk::ruma::{
     MilliSecondsSinceUnixEpoch, OwnedEventId, OwnedRoomId, OwnedUserId, UserId,
 };
 use matrix_sdk_ui::sync_service::State as SyncState;
+use serde::Serialize;
 use tokio::sync::broadcast::{self, error::RecvError};
 use web_time::Instant;
 
 use crate::SignedIn;
 use crate::account_documents::apply_thread_sidebar_flag;
-use crate::api::notifications::InboxFilter;
-use crate::api::timeline::SubscribeThreadSidebarOk;
+use crate::inbox::InboxFilter;
 use crate::inbox::InboxScope;
 use crate::protocol::{
     CoreEvent, InboxItemView, RpcCode, RpcError, SubscriptionId, ThreadMentionView,
     ThreadSidebarChange, ThreadSidebarView, ThreadSummaryView, TimelineItemView,
 };
 use crate::view_task::{Deadline, RELOAD_DELAY};
+
+/// Later changes arrive as `thread_sidebar_view_diff` events for `subscription`. No room is
+/// searched for threads until `discover_threads` names it.
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct SubscribeThreadSidebarOk {
+    pub subscription: SubscriptionId,
+    pub sidebar: ThreadSidebarView,
+}
 
 const MAX_REQUESTS: usize = 3;
 const GAP_RECHECK: Duration = Duration::from_mins(5);

@@ -27,12 +27,15 @@ use crate::outgoing::reaction_shortcode;
 use crate::outgoing::sticker_info;
 use crate::outgoing::{gif_content, location_content, message_content};
 use crate::protocol::{
-    AttachmentInfoView, DearrowOptionsView, GestureView, ImageSourcePackReferenceView,
+    DearrowOptionsView, GestureView, ImageSourcePackReferenceView,
     ImageSourcePackView, LinkEmbedView, MessageKind, PackImageInfoView, PerMessageProfileView,
     ReactionGroup, ReactionShortcodeView, RpcCode, RpcError, ScheduledMessageView, SubscriptionId,
     UrlPreviewView,
 };
 use crate::{ResultExt, view, SignedIn};
+
+pub use crate::messages::EditParams;
+pub use crate::scheduled::{CancelScheduledParams, ScheduleAttachmentParams, SendScheduledParams};
 
 domain! {
     send,
@@ -409,32 +412,6 @@ impl SessionHandler for ReprofileParams {
     }
 }
 
-/// `edited` on the view flips once the server has the replacement.
-#[sable_macros::wire(params)]
-pub struct EditParams {
-    pub room_id: OwnedRoomId,
-    #[serde(default)]
-    pub event_id: Option<OwnedEventId>,
-    #[serde(default)]
-    pub transaction_id: Option<String>,
-    pub body: String,
-    pub formatted: Option<String>,
-    #[serde(default)]
-    pub kind: MessageKind,
-    #[serde(default)]
-    pub media_caption: bool,
-    #[serde(default)]
-    pub thread_root: Option<OwnedEventId>,
-    #[serde(default)]
-    pub mentions: Vec<OwnedUserId>,
-    #[serde(default)]
-    pub mentions_room: bool,
-    #[serde(default)]
-    pub persona: Option<PerMessageProfileView>,
-    #[serde(default)]
-    pub forum_title: Option<String>,
-}
-
 impl SessionHandler for EditParams {
     type Ok = ();
 
@@ -793,30 +770,6 @@ impl SessionHandler for ScheduleParams {
     }
 }
 
-#[sable_macros::wire(params)]
-pub struct ScheduleAttachmentParams {
-    pub room_id: OwnedRoomId,
-    pub filename: String,
-    pub mime: String,
-    pub url: String,
-    pub size: u64,
-    #[serde(default)]
-    pub info: Option<AttachmentInfoView>,
-    #[serde(default)]
-    pub spoiler: bool,
-    #[serde(default)]
-    pub alt: Option<String>,
-    pub delay_ms: u64,
-    #[serde(default)]
-    pub persona: Option<PerMessageProfileView>,
-    #[serde(default)]
-    pub in_reply_to: Option<OwnedEventId>,
-    #[serde(default)]
-    pub silent_reply: bool,
-    #[serde(default)]
-    pub thread_root: Option<OwnedEventId>,
-}
-
 impl SessionHandler for ScheduleAttachmentParams {
     /// The delay id.
     type Ok = String;
@@ -840,22 +793,12 @@ impl SessionHandler for ScheduledParams {
     }
 }
 
-#[sable_macros::wire(params)]
-pub struct CancelScheduledParams {
-    pub delay_id: String,
-}
-
 impl SessionHandler for CancelScheduledParams {
     type Ok = ();
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
         session.cancel_scheduled_message(self).await
     }
-}
-
-#[sable_macros::wire(params)]
-pub struct SendScheduledParams {
-    pub delay_id: String,
 }
 
 impl SessionHandler for SendScheduledParams {

@@ -1,4 +1,3 @@
-use crate::api::timeline::TimelineFocusView;
 use std::collections::BTreeSet;
 use std::future::Future;
 use std::sync::Arc;
@@ -19,6 +18,7 @@ use matrix_sdk_ui::timeline::{
     EncryptedMessage, RoomExt, Timeline, TimelineEventFocusThreadMode, TimelineFocus,
     default_event_filter,
 };
+use serde::Deserialize;
 
 use matrix_sdk_base::event_cache::Event;
 use matrix_sdk_common::serde_helpers::{extract_relation, extract_thread_root};
@@ -29,6 +29,20 @@ use crate::protocol::{RpcCode, RpcError, SubscriptionId, TimelineItemView};
 use crate::view::aggregation_item;
 
 use crate::{CachedTimeline, SubscriptionKind, ThreadKey};
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[sable_macros::wire]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum TimelineFocusView {
+    #[default]
+    Live,
+    Event {
+        event_id: OwnedEventId,
+    },
+    Thread {
+        root_event_id: OwnedEventId,
+    },
+}
 
 const MAX_CACHED_INACTIVE_TIMELINES: usize = 4;
 pub(crate) const MAX_CACHED_THREAD_TIMELINES: usize = 4;

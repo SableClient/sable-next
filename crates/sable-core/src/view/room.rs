@@ -17,7 +17,7 @@ use matrix_sdk::ruma::push::Ruleset;
 use matrix_sdk::ruma::{EventId, OwnedMxcUri, OwnedRoomId, OwnedUserId, RoomId, UserId};
 use matrix_sdk_ui::{eyeball_im, room_list_service::RoomListItem};
 
-use crate::api::rooms::RoomKind;
+use crate::protocol::RoomKind;
 use crate::protocol::{
     BridgeView, GroupMemberView, LatestEventKind, LatestEventView, MediaPreviewsView,
     NotificationModeView, NotificationSettingsView, PredecessorRoomView, PreviewEmote,

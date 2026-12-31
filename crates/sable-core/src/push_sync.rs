@@ -220,7 +220,7 @@ mod tests {
         let (core, _events) = crate::test_support::signed_in_core(&server, client).await;
         let session = core.signed_in().unwrap();
         session
-            .warm_rooms(crate::api::timeline::WarmRoomsParams {
+            .warm_rooms(crate::subscriptions::WarmRoomsParams {
                 room_ids: vec![warm.to_owned()],
             })
             .await

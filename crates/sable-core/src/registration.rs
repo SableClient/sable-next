@@ -1,6 +1,3 @@
-use crate::api::auth::RegistrationFlowsParams;
-use crate::api::auth::RequestRegistrationEmailParams;
-use crate::api::auth::SubmitRegistrationEmailParams;
 use matrix_sdk::ruma::api::client::account::IdentityServerInfo;
 use matrix_sdk::ruma::api::client::account::register::v3::Request as RegistrationRequest;
 use matrix_sdk::ruma::api::client::account::request_registration_token_via_email::v3::Request as RegistrationEmailRequest;
@@ -18,6 +15,21 @@ use crate::{Core, protocol, session};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, atomic::Ordering};
 use url::Url;
+
+#[sable_macros::wire(params)]
+pub struct RegistrationFlowsParams {
+    pub homeserver: String,
+}
+
+#[sable_macros::wire(params)]
+pub struct RequestRegistrationEmailParams {
+    pub email: String,
+}
+
+#[sable_macros::wire(params)]
+pub struct SubmitRegistrationEmailParams {
+    pub token: String,
+}
 
 #[derive(Debug, Deserialize)]
 struct EmailSubmitResponse {

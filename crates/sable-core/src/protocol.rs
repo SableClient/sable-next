@@ -20,7 +20,63 @@ pub use sable_model::space_graph::RoomSpacesView;
 pub use sable_model::spaces::{RoomJoinRuleView, SpaceChildEdge};
 use serde::{Deserialize, Serialize};
 
-use crate::api::rooms::RoomKind;
+use matrix_sdk::ruma::room::RoomType;
+
+pub(crate) const FORUM_ROOM_TYPE: &str = "pl.chrome.forum";
+pub(crate) const CALENDAR_ROOM_TYPE: &str = "chat.commet.calendar";
+const POLICY_ROOM_TYPE: &str = "m.policy";
+const POLICY_ROOM_TYPE_UNSTABLE: &str = "support.feline.policy.lists.msc.v1";
+
+/// Room types that Sable supports.
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[sable_macros::wire]
+#[serde(rename_all = "snake_case")]
+pub enum RoomKind {
+    /// No room type
+    Text,
+    /// `m.space`
+    Space,
+    /// `org.matrix.msc3417.call`
+    Voice,
+    /// `pl.chrome.forum`
+    Forum,
+    /// `chat.commet.calendar`
+    Calendar,
+    /// `m.policy` / `support.feline.policy.lists.msc.v1`
+    Policy,
+}
+
+impl RoomKind {
+    /// Create a [`RoomKind`] from a [`RoomType`].
+    ///
+    /// Returns None if the room type is unsupported by Sable.
+    #[must_use]
+    pub fn from_room_type(room_type: Option<&RoomType>) -> Option<Self> {
+        match room_type {
+            None => Some(Self::Text),
+            Some(RoomType::Space) => Some(Self::Space),
+            Some(RoomType::Call) => Some(Self::Voice),
+            Some(other) if other.as_str() == FORUM_ROOM_TYPE => Some(Self::Forum),
+            Some(other) if other.as_str() == CALENDAR_ROOM_TYPE => Some(Self::Calendar),
+            Some(other) if other.as_str() == POLICY_ROOM_TYPE => Some(Self::Policy),
+            Some(other) if other.as_str() == POLICY_ROOM_TYPE_UNSTABLE => Some(Self::Policy),
+            Some(_) => None,
+        }
+    }
+
+    /// Convert this [`RoomKind`] to a [`RoomType`].
+    #[must_use]
+    pub fn as_room_type(&self) -> Option<RoomType> {
+        match self {
+            Self::Text => None,
+            Self::Space => Some(RoomType::Space),
+            Self::Voice => Some(RoomType::Call),
+            Self::Forum => Some(RoomType::from(FORUM_ROOM_TYPE)),
+            Self::Calendar => Some(RoomType::from(CALENDAR_ROOM_TYPE)),
+            Self::Policy => Some(RoomType::from(POLICY_ROOM_TYPE)),
+        }
+    }
+}
 
 #[derive(Debug, Deserialize)]
 #[sable_macros::wire]

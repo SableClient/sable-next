@@ -16,15 +16,25 @@ use serde::{Deserialize, Serialize};
 
 use super::{Handler, SessionHandler, Json};
 use crate::protocol::{
-    EditVersionView, PaginationDirection, PinReadStateView, RelationsView, RoomListItemView,
-    RoomListOptionsView, RpcCode, RpcError, SubscriptionId, ThreadPreviewsView, ThreadReplyView,
-    ThreadSidebarView, ThreadsStatusView, TimelineItemView, UnredactedEventView,
+    EditVersionView, PaginationDirection, PinReadStateView, RelationsView,
+    RoomListOptionsView, RpcCode, RpcError, SubscriptionId, ThreadPreviewsView, ThreadReplyView, TimelineItemView, UnredactedEventView,
 };
 use crate::thread_list_view::ThreadsCommand;
 use crate::thread_receipts::thread_receipts;
 use crate::timelines::receipt_thread_root;
 use crate::widgets::RelationsFilter;
 use crate::{Core, ResultExt, SubscriptionKind, view, SignedIn};
+
+pub use crate::messages::EventSourceOk;
+pub use crate::pin_view::SubscribePinsOk;
+pub use crate::subscriptions::{
+    SubscribeOk, SubscribeParams, SubscribeRoomListOk, WarmRoomsParams,
+};
+pub use crate::thread_list_view::{
+    SubscribeThreadsOk, ThreadReadDiagnostics, TimelineReadDiagnostics, UnreadDiagnosticsView,
+};
+pub use crate::thread_sidebar_view::SubscribeThreadSidebarOk;
+pub use crate::timelines::TimelineFocusView;
 
 domain! {
     subscribe_room_list,
@@ -60,33 +70,11 @@ domain! {
     discover_threads,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[sable_macros::wire]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum TimelineFocusView {
-    #[default]
-    Live,
-    Event {
-        event_id: OwnedEventId,
-    },
-    Thread {
-        root_event_id: OwnedEventId,
-    },
-}
-
 #[derive(Debug, Default, Deserialize)]
 #[sable_macros::wire(inline)]
 pub struct SubscribeRoomListParams {
     #[serde(default)]
     pub options: RoomListOptionsView,
-}
-
-/// The snapshot. Everything after it carries the same `subscription`.
-#[derive(Debug, Serialize)]
-#[sable_macros::wire(inline)]
-pub struct SubscribeRoomListOk {
-    pub subscription: SubscriptionId,
-    pub rooms: Vec<RoomListItemView>,
 }
 
 impl SessionHandler for SubscribeRoomListParams {
@@ -109,25 +97,6 @@ impl Handler for SetRoomListOptionsParams {
         core.room_list_options.send_replace(self.options);
         std::future::ready(Ok(()))
     }
-}
-
-#[sable_macros::wire(params)]
-pub struct SubscribeParams {
-    pub room_id: OwnedRoomId,
-    #[serde(default)]
-    pub focus: TimelineFocusView,
-    /// Relaxes the event filter so events the SDK would otherwise drop
-    /// arrive as `HiddenEvent`. Baked into the timeline, so flipping it
-    /// means re-subscribing.
-    pub hidden_events: bool,
-}
-
-#[derive(Debug, Serialize)]
-#[sable_macros::wire(inline)]
-pub struct SubscribeOk {
-    pub subscription: SubscriptionId,
-    pub items: Vec<TimelineItemView>,
-    pub aggregations: Vec<TimelineItemView>,
 }
 
 impl SessionHandler for SubscribeParams {
@@ -166,11 +135,6 @@ impl SessionHandler for UnsubscribeParams {
         }
         Ok(())
     }
-}
-
-#[sable_macros::wire(params)]
-pub struct WarmRoomsParams {
-    pub room_ids: Vec<OwnedRoomId>,
 }
 
 impl SessionHandler for WarmRoomsParams {
@@ -358,15 +322,6 @@ pub struct SubscribeThreadsParams {
     pub previews: ThreadPreviewsView,
 }
 
-/// The rest arrives as `threads_view_diff` events for `subscription`.
-#[derive(Debug, Serialize)]
-#[sable_macros::wire(inline)]
-pub struct SubscribeThreadsOk {
-    pub subscription: SubscriptionId,
-    pub roots: Vec<TimelineItemView>,
-    pub status: ThreadsStatusView,
-}
-
 impl SessionHandler for SubscribeThreadsParams {
     type Ok = SubscribeThreadsOk;
 
@@ -529,15 +484,6 @@ pub struct EventSourceParams {
     pub room_id: OwnedRoomId,
     pub event_id: OwnedEventId,
     pub include_original: bool,
-}
-
-#[derive(Debug, Serialize)]
-#[sable_macros::wire(inline)]
-pub struct EventSourceOk {
-    pub source: String,
-    pub encrypted: bool,
-    pub original: Option<String>,
-    pub encryption: Option<String>,
 }
 
 impl SessionHandler for EventSourceParams {
@@ -748,38 +694,6 @@ pub struct UnreadDiagnosticsParams {
     #[serde(default)]
     pub thread_roots: Vec<OwnedEventId>,
     pub room_id: OwnedRoomId,
-}
-
-#[derive(Debug, Serialize)]
-#[sable_macros::wire]
-pub struct TimelineReadDiagnostics {
-    pub unread: u32,
-    pub notifying: u32,
-    pub highlight: u32,
-    pub receipt_event_id: Option<String>,
-}
-
-#[derive(Debug, Serialize)]
-#[sable_macros::wire]
-pub struct ThreadReadDiagnostics {
-    pub root_event_id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "typegen", specta(optional, type = Option<specta_typescript::Number>))]
-    pub receipt_timestamp: Option<u64>,
-    #[serde(flatten)]
-    pub read: TimelineReadDiagnostics,
-}
-
-#[derive(Debug, Serialize)]
-#[sable_macros::wire]
-pub struct UnreadDiagnosticsView {
-    pub main: TimelineReadDiagnostics,
-    pub server_notifications: u32,
-    pub server_highlights: u32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "typegen", specta(optional, type = Option<specta_typescript::Number>))]
-    pub unthreaded_receipt_timestamp: Option<u64>,
-    pub threads: Vec<ThreadReadDiagnostics>,
 }
 
 fn count(value: u64) -> u32 {
@@ -1006,15 +920,6 @@ pub struct SubscribePinsParams {
     pub room_id: OwnedRoomId,
 }
 
-/// Later changes arrive as `pinned_view_diff` events for `subscription`. No pin is
-/// resolved until `resolve_pins` asks for it.
-#[derive(Debug, Serialize)]
-#[sable_macros::wire(inline)]
-pub struct SubscribePinsOk {
-    pub subscription: SubscriptionId,
-    pub pins: PinReadStateView,
-}
-
 impl SessionHandler for SubscribePinsParams {
     type Ok = SubscribePinsOk;
 
@@ -1047,15 +952,6 @@ impl SessionHandler for ResolvePinsParams {
 /// Closed with `timeline.unsubscribe`.
 #[sable_macros::wire(params)]
 pub struct SubscribeThreadSidebarParams {}
-
-/// Later changes arrive as `thread_sidebar_view_diff` events for `subscription`. No room is
-/// searched for threads until `discover_threads` names it.
-#[derive(Debug, Serialize)]
-#[sable_macros::wire(inline)]
-pub struct SubscribeThreadSidebarOk {
-    pub subscription: SubscriptionId,
-    pub sidebar: ThreadSidebarView,
-}
 
 impl SessionHandler for SubscribeThreadSidebarParams {
     type Ok = SubscribeThreadSidebarOk;

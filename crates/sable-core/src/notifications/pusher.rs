@@ -4,8 +4,8 @@ use matrix_sdk::ruma::api::client::push::{PusherIds, PusherInit, PusherKind};
 use matrix_sdk::ruma::push::{HttpPusherData, PushFormat};
 use url::Url;
 
-use crate::api::push::PusherView;
 use crate::errors::{CoreError, ReportExt};
+use crate::notifications::PusherView;
 
 pub(crate) const GATEWAY_PATH: &str = "/_matrix/push/v1/notify";
 

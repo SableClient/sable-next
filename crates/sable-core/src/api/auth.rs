@@ -1,12 +1,25 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use serde::{Deserialize, Serialize};
 
 use super::{Handler, SessionHandler};
 use crate::SignedIn;
 use crate::Core;
 use crate::protocol::{RpcError, LoginFlowsView, RegistrationFlowsView, RegistrationResultView};
+
+pub use crate::auth::{
+    AuthIntent, CompleteOidcLoginParams, CompleteSsoLoginParams, LoginFlowsParams, LoginIdentifier,
+    StartOidcLoginParams, StartSsoLoginParams,
+};
+pub use crate::password_reset::{
+    RequestPasswordResetEmailOk, RequestPasswordResetEmailParams, ResetPasswordParams,
+};
+pub use crate::qr_login::{
+    QrCheckCodeParams, QrGrantContinueParams, StartQrGrantParams, StartQrLoginParams,
+};
+pub use crate::registration::{
+    RegistrationFlowsParams, RequestRegistrationEmailParams, SubmitRegistrationEmailParams,
+};
 
 domain! {
     login,
@@ -28,22 +41,6 @@ domain! {
     qr_check_code,
     qr_grant_continue,
     cancel_qr,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[sable_macros::wire]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum LoginIdentifier {
-    User { user: String },
-    Email { address: String },
-}
-
-#[derive(Debug, Clone, Copy, Deserialize)]
-#[sable_macros::wire]
-#[serde(rename_all = "snake_case")]
-pub enum AuthIntent {
-    Login,
-    Register,
 }
 
 #[sable_macros::wire(params)]
@@ -73,22 +70,12 @@ impl Handler for LoginParams {
     }
 }
 
-#[sable_macros::wire(params)]
-pub struct LoginFlowsParams {
-    pub homeserver: String,
-}
-
 impl Handler for LoginFlowsParams {
     type Ok = LoginFlowsView;
 
     async fn run(self, core: &Arc<Core>) -> Result<LoginFlowsView, RpcError> {
         core.login_flows(self).await
     }
-}
-
-#[sable_macros::wire(params)]
-pub struct RegistrationFlowsParams {
-    pub homeserver: String,
 }
 
 impl Handler for RegistrationFlowsParams {
@@ -127,22 +114,12 @@ impl Handler for RegisterParams {
     }
 }
 
-#[sable_macros::wire(params)]
-pub struct RequestRegistrationEmailParams {
-    pub email: String,
-}
-
 impl Handler for RequestRegistrationEmailParams {
     type Ok = RegistrationResultView;
 
     async fn run(self, core: &Arc<Core>) -> Result<RegistrationResultView, RpcError> {
         core.request_registration_email(self).await
     }
-}
-
-#[sable_macros::wire(params)]
-pub struct SubmitRegistrationEmailParams {
-    pub token: String,
 }
 
 impl Handler for SubmitRegistrationEmailParams {
@@ -179,22 +156,6 @@ impl Handler for CancelRegistrationParams {
     }
 }
 
-#[sable_macros::wire(params)]
-pub struct RequestPasswordResetEmailParams {
-    pub homeserver: String,
-    pub email: String,
-    #[serde(default)]
-    pub client_secret: Option<String>,
-    pub send_attempt: u32,
-}
-
-#[derive(Debug, Serialize)]
-#[sable_macros::wire(inline)]
-pub struct RequestPasswordResetEmailOk {
-    pub client_secret: String,
-    pub sid: String,
-}
-
 impl Handler for RequestPasswordResetEmailParams {
     type Ok = RequestPasswordResetEmailOk;
 
@@ -204,15 +165,6 @@ impl Handler for RequestPasswordResetEmailParams {
     }
 }
 
-#[sable_macros::wire(params)]
-pub struct ResetPasswordParams {
-    pub homeserver: String,
-    pub client_secret: String,
-    pub sid: String,
-    pub new_password: String,
-    pub logout_devices: bool,
-}
-
 impl Handler for ResetPasswordParams {
     type Ok = ();
 
@@ -220,17 +172,6 @@ impl Handler for ResetPasswordParams {
         core.reset_password(self)
         .await
     }
-}
-
-#[sable_macros::wire(params)]
-pub struct StartOidcLoginParams {
-    #[serde(default)]
-    pub reauth_account_id: Option<String>,
-    pub homeserver: String,
-    pub redirect_uri: String,
-    pub intent: AuthIntent,
-    #[serde(default)]
-    pub device_display_name: Option<String>,
 }
 
 impl Handler for StartOidcLoginParams {
@@ -243,11 +184,6 @@ impl Handler for StartOidcLoginParams {
     }
 }
 
-#[sable_macros::wire(params)]
-pub struct CompleteOidcLoginParams {
-    pub callback_url: String,
-}
-
 impl Handler for CompleteOidcLoginParams {
     type Ok = String;
 
@@ -255,17 +191,6 @@ impl Handler for CompleteOidcLoginParams {
         core.complete_oidc_login(self).await
             .map(|user_id| user_id.to_string())
     }
-}
-
-#[sable_macros::wire(params)]
-pub struct StartSsoLoginParams {
-    #[serde(default)]
-    pub reauth_account_id: Option<String>,
-    pub homeserver: String,
-    pub redirect_uri: String,
-    #[serde(default)]
-    pub idp_id: Option<String>,
-    pub intent: AuthIntent,
 }
 
 impl Handler for StartSsoLoginParams {
@@ -278,13 +203,6 @@ impl Handler for StartSsoLoginParams {
     }
 }
 
-#[sable_macros::wire(params)]
-pub struct CompleteSsoLoginParams {
-    pub callback_url: String,
-    #[serde(default)]
-    pub device_display_name: Option<String>,
-}
-
 impl Handler for CompleteSsoLoginParams {
     type Ok = String;
 
@@ -292,16 +210,6 @@ impl Handler for CompleteSsoLoginParams {
         core.complete_sso_login(self).await
             .map(|user_id| user_id.to_string())
     }
-}
-
-/// Signs this device in from another one (MSC4108). `scanned` is the
-/// other device's code, base64 encoded; without it this device shows one.
-#[sable_macros::wire(params)]
-pub struct StartQrLoginParams {
-    #[serde(default)]
-    pub homeserver: Option<String>,
-    pub redirect_uri: String,
-    pub scanned: Option<String>,
 }
 
 impl Handler for StartQrLoginParams {
@@ -313,13 +221,6 @@ impl Handler for StartQrLoginParams {
     }
 }
 
-/// Lets another device sign in to this account (MSC4108).
-#[sable_macros::wire(params)]
-pub struct StartQrGrantParams {
-    #[serde(default)]
-    pub scanned: Option<String>,
-}
-
 impl SessionHandler for StartQrGrantParams {
     type Ok = ();
 
@@ -328,22 +229,12 @@ impl SessionHandler for StartQrGrantParams {
     }
 }
 
-#[sable_macros::wire(params)]
-pub struct QrCheckCodeParams {
-    pub code: u8,
-}
-
 impl Handler for QrCheckCodeParams {
     type Ok = ();
 
     async fn run(self, core: &Arc<Core>) -> Result<(), RpcError> {
         core.qr_check_code(self).await
     }
-}
-
-#[sable_macros::wire(params)]
-pub struct QrGrantContinueParams {
-    pub confirm: bool,
 }
 
 impl Handler for QrGrantContinueParams {

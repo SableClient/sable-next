@@ -1,10 +1,13 @@
 
 use matrix_sdk::ruma::OwnedRoomId;
-use serde::{Deserialize, Serialize};
 
 use super::SessionHandler;
 use crate::SignedIn;
-use crate::protocol::{RpcError, ImagePackView, PacksStateView, SubscriptionId, PackAddressView, PackDraftView, PackImageDraftView};
+use crate::protocol::{RpcError, ImagePackView, PackAddressView, PackDraftView, PackImageDraftView};
+
+pub use crate::image_packs::ListOk;
+pub use crate::pack_edits::PackTargetView;
+pub use crate::packs_view::SubscribeOk;
 
 domain! {
     subscribe,
@@ -20,32 +23,11 @@ domain! {
     set_subscriptions,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[sable_macros::wire]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum PackTargetView {
-    Room {
-        room_id: OwnedRoomId,
-        state_key: String,
-    },
-    /// `im.ponies.user_emotes`, the account's own pack.
-    Account,
-}
-
 /// Lists the packs of every room without a `room_id`. Closed with `timeline.unsubscribe`.
 #[sable_macros::wire(params)]
 pub struct SubscribeParams {
     #[serde(default)]
     pub room_id: Option<OwnedRoomId>,
-}
-
-/// Later changes arrive as `image_packs_view` events for `subscription`.
-#[derive(Debug, Serialize)]
-#[sable_macros::wire(inline)]
-pub struct SubscribeOk {
-    pub subscription: SubscriptionId,
-    pub packs: Vec<ImagePackView>,
-    pub state: PacksStateView,
 }
 
 impl SessionHandler for SubscribeParams {
@@ -59,13 +41,6 @@ impl SessionHandler for SubscribeParams {
 #[sable_macros::wire(params)]
 pub struct ListParams {
     pub room_id: OwnedRoomId,
-}
-
-#[derive(Debug, Serialize)]
-#[sable_macros::wire(inline)]
-pub struct ListOk {
-    pub packs: Vec<ImagePackView>,
-    pub complete: bool,
 }
 
 impl SessionHandler for ListParams {

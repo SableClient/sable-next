@@ -1,4 +1,3 @@
-use crate::api::members::{LookParams, SetLookParams};
 use matrix_sdk::ruma::OwnedRoomId;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -9,6 +8,29 @@ use crate::cosmetics::{COLOR_EVENT, MEMBER_COLOR_FIELD, MEMBER_EVENT, PRONOUNS_E
 use crate::lenient::object;
 use crate::protocol::{FieldEdit, MemberLookView, PronounView, RpcCode, RpcError};
 use crate::room_settings::EmptyContent;
+
+/// Our own member event and pronouns in one room or space.
+#[sable_macros::wire(params)]
+pub struct LookParams {
+    pub room_id: OwnedRoomId,
+}
+
+/// Writes our member event once; a colour change also clears the legacy
+/// colour event other clients still read.
+#[sable_macros::wire(params)]
+pub struct SetLookParams {
+    pub room_id: OwnedRoomId,
+    #[serde(default)]
+    pub in_parent_space: bool,
+    #[serde(default)]
+    pub display_name: FieldEdit,
+    #[serde(default)]
+    pub avatar_url: FieldEdit,
+    #[serde(default)]
+    pub color_on_light: FieldEdit,
+    #[serde(default)]
+    pub color_on_dark: FieldEdit,
+}
 
 impl SetLookParams {
     fn touches_colors(&self) -> bool {

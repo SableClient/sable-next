@@ -1,4 +1,3 @@
-use crate::api::account::SetMediaPreviewConfigParams;
 use std::collections::{BTreeMap, BTreeSet};
 
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId};
@@ -13,6 +12,12 @@ use crate::protocol::{
 };
 use crate::thread_sidebar_view::ThreadSidebarSignal;
 use crate::{Core, ResultExt, SignedIn};
+
+/// Merges into the account's config; a field left `None` is kept.
+#[sable_macros::wire(params)]
+pub struct SetMediaPreviewConfigParams {
+    pub config: MediaPreviewConfigView,
+}
 
 const MEDIA_PREVIEW_EVENT: &str = "m.media_preview_config";
 const UNSTABLE_MEDIA_PREVIEW_EVENT: &str = "io.element.msc4278.media_preview_config";

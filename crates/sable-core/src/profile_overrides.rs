@@ -1,6 +1,5 @@
 use sable_model::text::visible_name;
 
-use crate::api::account::{AvatarEditView, SetProfileOverrideParams};
 use matrix_sdk::ruma::OwnedUserId;
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -15,6 +14,29 @@ use crate::protocol::{
     CoreEvent, FieldEdit, OverrideColorView, OverrideTextView, ProfileOverrideView,
     ProfileOverridesView, RpcCode, RpcError, SealStateView,
 };
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[sable_macros::wire]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum AvatarEditView {
+    Keep,
+    Clear,
+    Url {
+        url: String,
+    },
+    /// Encrypted in the webview with the account data key in hand.
+    Encrypted {
+        file: Value,
+    },
+}
+
+#[sable_macros::wire(params)]
+pub struct SetProfileOverrideParams {
+    pub user_id: OwnedUserId,
+    pub display_name: FieldEdit,
+    pub avatar: AvatarEditView,
+    pub color: FieldEdit,
+}
 
 const PROFILE_OVERRIDES_EVENT: &str = "m.profile_overrides";
 const UNSTABLE_PROFILE_OVERRIDES_EVENT: &str = "org.matrix.msc4529.profile_overrides";
@@ -318,12 +340,11 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
-    use crate::api::account::{AvatarEditView, SetProfileOverrideParams};
     use matrix_sdk::ruma::events::room::MediaSource;
     use matrix_sdk::ruma::owned_user_id;
     use serde_json::json;
 
-    use super::{edited_overrides, overrides};
+    use super::{AvatarEditView, SetProfileOverrideParams, edited_overrides, overrides};
     use crate::protocol::{FieldEdit, OverrideColorView, OverrideTextView};
 
     fn keep() -> SetProfileOverrideParams {

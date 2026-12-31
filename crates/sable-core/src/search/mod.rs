@@ -14,6 +14,17 @@ mod server;
 mod store;
 #[cfg(target_family = "wasm")]
 mod store_web;
+use serde::Deserialize;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[sable_macros::wire]
+#[serde(rename_all = "snake_case")]
+pub enum SearchOrder {
+    #[default]
+    Rank,
+    Recent,
+    Oldest,
+}
 
 pub(crate) const MAX_SEARCH_RESULTS: usize = 200;
 

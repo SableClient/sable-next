@@ -10,12 +10,19 @@ use super::{Handler, SessionHandler, Json};
 use crate::media::mxc_uri;
 use crate::profiles::profile_view;
 use crate::protocol::{
-    BookmarkView, FieldEdit, InviteTriageView, MediaPreviewConfigView, MediaPreviewsView,
+    InviteTriageView, MediaPreviewConfigView, MediaPreviewsView,
     MutualRoomView, NotificationModeView, PresenceOverrideView, PresenceSharingEdit,
     PresenceSharingView, PresenceView, ProfileOverridesView, ProfileView, RpcCode, RpcError,
-    SealedAccountDataView, SpaceNotificationsView, SubscriptionId, ThreadSidebarView, UserDirectoryEntryView,
+    SealedAccountDataView, ThreadSidebarView, UserDirectoryEntryView,
 };
 use crate::{Core, ResultExt, SignedIn};
+
+pub use crate::account_documents::SetMediaPreviewConfigParams;
+pub use crate::bookmarks_view::SubscribeBookmarksOk;
+pub use crate::messages::ReportUserParams;
+pub use crate::password_reset::ChangePasswordParams;
+pub use crate::profile_overrides::{AvatarEditView, SetProfileOverrideParams};
+pub use crate::space_notifications_view::SubscribeSpaceNotificationsOk;
 
 domain! {
     set_read_receipts,
@@ -81,14 +88,6 @@ impl SessionHandler for DeactivateAccountParams {
     }
 }
 
-#[derive(Deserialize)]
-#[sable_macros::wire(inline)]
-pub struct ChangePasswordParams {
-    pub current_password: String,
-    pub new_password: String,
-    pub logout_devices: bool,
-}
-
 impl SessionHandler for ChangePasswordParams {
     type Ok = ();
 
@@ -115,21 +114,6 @@ pub enum ProfilePropagationView {
     All,
     Unchanged,
     None,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[sable_macros::wire]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum AvatarEditView {
-    Keep,
-    Clear,
-    Url {
-        url: String,
-    },
-    /// Encrypted in the webview with the account data key in hand.
-    Encrypted {
-        file: serde_json::Value,
-    },
 }
 
 #[sable_macros::wire(params)]
@@ -368,14 +352,6 @@ impl SessionHandler for SetDisplayNameParams {
     }
 }
 
-const MSC4466: &str = "computer.gingershaped.msc4466";
-
-pub(crate) fn profile_propagation_supported(
-    features: &std::collections::BTreeSet<ruma::api::FeatureFlag>,
-) -> bool {
-    features.iter().any(|feature| feature.as_str() == MSC4466)
-}
-
 /// An `mxc:` URI from the carrier's `uploadMedia`. `null` clears it.
 #[sable_macros::wire(params)]
 pub struct SetAvatarUrlParams {
@@ -420,7 +396,7 @@ async fn propagate_profile_field(
         .unstable_features()
         .await
         .or_failed(session.core(), label)?;
-    if !profile_propagation_supported(&features) {
+    if !crate::sync_support::profile_propagation_supported(&features) {
         return Ok(false);
     }
     let value = ProfileFieldValue::new(field, value.unwrap_or_default().into())
@@ -622,12 +598,6 @@ impl SessionHandler for UnignoreUserParams {
     }
 }
 
-#[sable_macros::wire(params)]
-pub struct ReportUserParams {
-    pub user_id: OwnedUserId,
-    pub reason: String,
-}
-
 impl SessionHandler for ReportUserParams {
     type Ok = ();
 
@@ -817,14 +787,6 @@ impl SessionHandler for SetDmSpacesParams {
 #[sable_macros::wire(params)]
 pub struct SubscribeSpaceNotificationsParams {}
 
-/// Later changes arrive as `space_notifications_view_changed` events for `subscription`.
-#[derive(Debug, Serialize)]
-#[sable_macros::wire(inline)]
-pub struct SubscribeSpaceNotificationsOk {
-    pub subscription: SubscriptionId,
-    pub notifications: SpaceNotificationsView,
-}
-
 impl SessionHandler for SubscribeSpaceNotificationsParams {
     type Ok = SubscribeSpaceNotificationsOk;
 
@@ -873,15 +835,6 @@ fn room_id_strings(room_ids: Vec<OwnedRoomId>) -> Vec<String> {
 #[sable_macros::wire(params)]
 pub struct SubscribeBookmarksParams {}
 
-/// Later changes arrive as `bookmarks_view_changed` events for `subscription`.
-#[derive(Debug, Serialize)]
-#[sable_macros::wire(inline)]
-pub struct SubscribeBookmarksOk {
-    pub subscription: SubscriptionId,
-    /// The newest one comes first.
-    pub bookmarks: Vec<BookmarkView>,
-}
-
 impl SessionHandler for SubscribeBookmarksParams {
     type Ok = SubscribeBookmarksOk;
 
@@ -923,12 +876,6 @@ impl SessionHandler for MediaPreviewConfigParams {
     }
 }
 
-/// Merges into the account's config; a field left `None` is kept.
-#[sable_macros::wire(params)]
-pub struct SetMediaPreviewConfigParams {
-    pub config: MediaPreviewConfigView,
-}
-
 impl SessionHandler for SetMediaPreviewConfigParams {
     type Ok = MediaPreviewConfigView;
 
@@ -962,14 +909,6 @@ impl SessionHandler for ProfileOverridesParams {
     async fn run(self, session: &SignedIn) -> Result<ProfileOverridesView, RpcError> {
         session.profile_overrides().await
     }
-}
-
-#[sable_macros::wire(params)]
-pub struct SetProfileOverrideParams {
-    pub user_id: OwnedUserId,
-    pub display_name: FieldEdit,
-    pub avatar: AvatarEditView,
-    pub color: FieldEdit,
 }
 
 impl SessionHandler for SetProfileOverrideParams {

@@ -2,10 +2,6 @@ use sable_model::text::visible_name;
 
 use crate::ResultExt;
 use crate::SignedIn;
-use crate::api::room_state::EnableEncryptionParams;
-use crate::api::room_state::SetHistoryVisibilityParams;
-use crate::api::room_state::SetMemberListThresholdParams;
-use crate::api::room_state::UpdateServerAclParams;
 use crate::image_packs::is_pack_event;
 use crate::packs_view::PacksChanged;
 use crate::probed_state::Probed;
@@ -31,6 +27,35 @@ use serde_with::{DefaultOnError, serde_as};
 use std::collections::{BTreeMap, HashMap};
 
 use crate::protocol::{AbbreviationView, HistoryVisibilityView};
+
+/// Cannot be undone.
+#[sable_macros::wire(params)]
+pub struct EnableEncryptionParams {
+    pub room_id: OwnedRoomId,
+}
+
+#[sable_macros::wire(params)]
+pub struct SetHistoryVisibilityParams {
+    pub room_id: OwnedRoomId,
+    pub visibility: HistoryVisibilityView,
+}
+
+#[sable_macros::wire(params)]
+pub struct SetMemberListThresholdParams {
+    pub room_id: OwnedRoomId,
+    #[serde(default)]
+    pub always_listed_from: Option<i64>,
+}
+
+/// Server globs to add to and remove from each list.
+#[sable_macros::wire(params)]
+pub struct UpdateServerAclParams {
+    pub room_id: OwnedRoomId,
+    pub allow: Vec<String>,
+    pub deny: Vec<String>,
+    pub remove_allow: Vec<String>,
+    pub remove_deny: Vec<String>,
+}
 
 const HISTORY_VISIBILITY_EVENT: &str = "m.room.history_visibility";
 const ENCRYPTION_EVENT: &str = "m.room.encryption";

@@ -3,13 +3,23 @@
 use std::time::Duration;
 
 use matrix_sdk::ruma::OwnedRoomId;
+use serde::Serialize;
 
 use crate::SignedIn;
-use crate::api::packs::{ListOk, SubscribeOk};
+use crate::image_packs::ListOk;
 use crate::protocol::{
     CoreEvent, ImagePackView, PacksStateView, RpcCode, RpcError, SubscriptionId,
 };
 use crate::view_task::{Change, Deadline, Next, View};
+
+/// Later changes arrive as `image_packs_view` events for `subscription`.
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct SubscribeOk {
+    pub subscription: SubscriptionId,
+    pub packs: Vec<ImagePackView>,
+    pub state: PacksStateView,
+}
 
 #[derive(Debug, Clone)]
 pub(crate) struct PacksChanged;

@@ -52,7 +52,7 @@ pub(crate) use room::{
     BRIDGE_EVENT_TYPES, enrich_rooms, latest_items, refresh_bridges, refresh_media_previews,
 };
 pub(crate) use search::search_hit_view;
-pub(crate) use state::{CALL_MEMBER_TYPE, CALL_TYPE, FORUM_ROOM_TYPE, FORUM_TITLE};
+pub(crate) use state::{CALL_MEMBER_TYPE, CALL_TYPE, FORUM_TITLE};
 pub(crate) use thread::{reply_without_body, thread_reply};
 
 #[cfg(test)]

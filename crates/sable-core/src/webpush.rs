@@ -1,6 +1,5 @@
 //! MSC4174 web push. The homeserver encrypts and delivers, and custom pusher data stays raw.
 
-use crate::api::push::WebPusherView;
 use crate::errors::{CoreError, ReportExt};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
@@ -11,6 +10,19 @@ use ruma::api::client::push::{Pusher, PusherIds, PusherInit};
 use ruma::push::PushFormat;
 
 use crate::protocol::RegisteredPusherView;
+
+/// MSC4174 web push: the homeserver encrypts and delivers, so no gateway.
+#[derive(Debug, Clone, Deserialize)]
+#[sable_macros::wire]
+pub struct WebPusherView {
+    pub pushkey: String,
+    pub app_id: String,
+    pub device_display_name: String,
+    /// The browser subscription, where a gateway pusher carries a `url`.
+    pub endpoint: String,
+    pub auth: String,
+    pub event_id_only: bool,
+}
 
 /// The capability name once upstreamed, and the unstable one meanwhile.
 const CAPABILITIES: [&str; 2] = ["m.webpush", "org.matrix.msc4174.webpush"];

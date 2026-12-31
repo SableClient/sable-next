@@ -4,11 +4,14 @@ use std::sync::atomic::Ordering;
 
 use matrix_sdk::ruma::push::{Action, RuleKind};
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::{Handler, SessionHandler, Json};
-use crate::protocol::{RpcCode, RpcError, DefaultNotificationModesView, EventNotificationView, EventNotificationsView, InboxItemView, InboxStatusView, KeywordNotificationView, MentionNotificationModeView, MentionNotificationsView, MentionRuleView, NotificationModeView, NotificationSettingsView, PushFetchView, SubscriptionId};
+use crate::protocol::{RpcCode, RpcError, DefaultNotificationModesView, EventNotificationView, EventNotificationsView, KeywordNotificationView, MentionNotificationModeView, MentionNotificationsView, MentionRuleView, NotificationModeView, NotificationSettingsView, PushFetchView};
 use crate::{Core, ResultExt, notifications, push_rules, SignedIn};
+
+pub use crate::inbox::InboxFilter;
+pub use crate::inbox_view::{SubscribeInboxOk, SubscribeInboxParams};
 
 domain! {
     settings,
@@ -34,16 +37,6 @@ domain! {
     set_push_rule_actions,
     add_push_rule,
     delete_push_rule,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[sable_macros::wire]
-#[serde(rename_all = "snake_case")]
-pub enum InboxFilter {
-    All,
-    Mentions,
-    Direct,
-    Threads,
 }
 
 #[sable_macros::wire(params)]
@@ -325,28 +318,6 @@ impl SessionHandler for SetMasterMuteParams {
 
         Ok(())
     }
-}
-
-/// Closed with `timeline.unsubscribe`.
-#[sable_macros::wire(params)]
-pub struct SubscribeInboxParams {
-    pub filter: InboxFilter,
-    pub include_read: bool,
-    /// Counts entries with a `room_id`, and rooms without one.
-    pub limit: u32,
-    #[serde(default)]
-    pub room_id: Option<OwnedRoomId>,
-    #[serde(default)]
-    pub query: Option<String>,
-}
-
-/// Later changes arrive as `inbox_view_diff` events for `subscription`.
-#[derive(Debug, Serialize)]
-#[sable_macros::wire(inline)]
-pub struct SubscribeInboxOk {
-    pub subscription: SubscriptionId,
-    pub items: Vec<InboxItemView>,
-    pub status: InboxStatusView,
 }
 
 impl SessionHandler for SubscribeInboxParams {

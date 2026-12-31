@@ -1,7 +1,4 @@
 use crate::SignedIn;
-use crate::api::account::ChangePasswordParams;
-use crate::api::auth::RequestPasswordResetEmailParams;
-use crate::api::auth::ResetPasswordParams;
 use matrix_sdk::ruma::api::client::account::change_password::v3::Request as ChangePasswordRequest;
 use matrix_sdk::ruma::api::client::account::request_password_change_token_via_email::v3::Request as PasswordEmailRequest;
 use matrix_sdk::ruma::api::client::discovery::get_capabilities;
@@ -10,12 +7,46 @@ use matrix_sdk::ruma::api::client::uiaa::{
 };
 use matrix_sdk::ruma::api::error::ErrorKind;
 use matrix_sdk::ruma::{ClientSecret, OwnedClientSecret, OwnedSessionId, SessionId, UInt};
+use serde::Deserialize;
+use serde::Serialize;
 
 use std::sync::Arc;
 
-use crate::api::auth::RequestPasswordResetEmailOk;
 use crate::protocol::{RpcCode, RpcError};
 use crate::{Core, session};
+
+#[derive(Deserialize)]
+#[sable_macros::wire(inline)]
+pub struct ChangePasswordParams {
+    pub current_password: String,
+    pub new_password: String,
+    pub logout_devices: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct RequestPasswordResetEmailOk {
+    pub client_secret: String,
+    pub sid: String,
+}
+
+#[sable_macros::wire(params)]
+pub struct RequestPasswordResetEmailParams {
+    pub homeserver: String,
+    pub email: String,
+    #[serde(default)]
+    pub client_secret: Option<String>,
+    pub send_attempt: u32,
+}
+
+#[sable_macros::wire(params)]
+pub struct ResetPasswordParams {
+    pub homeserver: String,
+    pub client_secret: String,
+    pub sid: String,
+    pub new_password: String,
+    pub logout_devices: bool,
+}
 
 /// ruma gives `EmailIdentity` no constructor, so it is read back from its wire form.
 pub(crate) fn email_identity(

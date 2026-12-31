@@ -10,17 +10,39 @@ use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId};
 use matrix_sdk::{Room, RoomState};
 use matrix_sdk_base::RoomInfoNotableUpdate;
 use matrix_sdk_ui::sync_service::State as SyncState;
+use serde::Serialize;
 use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::watch;
 
 use crate::SignedIn;
-use crate::api::notifications::{SubscribeInboxOk, SubscribeInboxParams};
-use crate::inbox::InboxScope;
+use crate::inbox::{InboxFilter, InboxScope};
 use crate::protocol::{
     CoreEvent, InboxItemView, InboxStatusView, RpcError, SubscriptionId, VectorDiff,
 };
 use crate::view::list_diff;
 use crate::view_task::Deadline;
+
+/// Later changes arrive as `inbox_view_diff` events for `subscription`.
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct SubscribeInboxOk {
+    pub subscription: SubscriptionId,
+    pub items: Vec<InboxItemView>,
+    pub status: InboxStatusView,
+}
+
+/// Closed with `timeline.unsubscribe`.
+#[sable_macros::wire(params)]
+pub struct SubscribeInboxParams {
+    pub filter: InboxFilter,
+    pub include_read: bool,
+    /// Counts entries with a `room_id`, and rooms without one.
+    pub limit: u32,
+    #[serde(default)]
+    pub room_id: Option<OwnedRoomId>,
+    #[serde(default)]
+    pub query: Option<String>,
+}
 
 /// How many entries the page shows of each room.
 const ROOM_ITEMS: u32 = 5;

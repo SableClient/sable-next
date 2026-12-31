@@ -11,7 +11,7 @@ use matrix_sdk::ruma::events::space::child::{
 use matrix_sdk::ruma::room::{JoinRuleSummary, RoomSummary as RumaRoomSummary};
 use matrix_sdk::ruma::{OwnedRoomId, RoomId};
 
-use crate::api::rooms::RoomKind;
+use crate::protocol::RoomKind;
 use crate::protocol::{SpaceChildEdge, SpaceHierarchyRoomView};
 
 use super::directory::join_rule_kind_view;

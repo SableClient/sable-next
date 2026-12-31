@@ -200,10 +200,18 @@ impl SignedIn {
             sliding_sync: self.core().sliding_sync_supported(client).await?,
             delayed_events: DelayedEventsSupport::from_features(&features).any(),
             sticky_events: crate::calls::sticky::supported(&features),
-            profile_propagation: crate::api::account::profile_propagation_supported(&features),
+            profile_propagation: profile_propagation_supported(&features),
             unredacted_events: crate::messages::unredacted_events_supported(&features),
         })
     }
+}
+
+const MSC4466: &str = "computer.gingershaped.msc4466";
+
+pub(crate) fn profile_propagation_supported(
+    features: &std::collections::BTreeSet<ruma::api::FeatureFlag>,
+) -> bool {
+    features.iter().any(|feature| feature.as_str() == MSC4466)
 }
 
 /// Synapse only advertises per-user Sliding Sync on an authenticated `/versions`.

@@ -1,12 +1,13 @@
 use std::future::ready;
 
 use matrix_sdk::ruma::OwnedRoomId;
-use serde::Serialize;
 
 use super::SessionHandler;
 use crate::SignedIn;
 use crate::live_location::Fix;
-use crate::protocol::{LiveLocationView, RpcError, SubscriptionId};
+use crate::protocol::RpcError;
+
+pub use crate::live_location::SubscribeOk;
 
 domain! {
     start,
@@ -75,14 +76,6 @@ impl SessionHandler for StopParams {
 #[sable_macros::wire(params)]
 pub struct SubscribeParams {
     pub room_id: OwnedRoomId,
-}
-
-/// Later changes arrive as `live_locations_view` events for `subscription`.
-#[derive(Debug, Serialize)]
-#[sable_macros::wire(inline)]
-pub struct SubscribeOk {
-    pub subscription: SubscriptionId,
-    pub shares: Vec<LiveLocationView>,
 }
 
 impl SessionHandler for SubscribeParams {

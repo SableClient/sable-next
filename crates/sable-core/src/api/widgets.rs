@@ -7,6 +7,8 @@ use crate::SignedIn;
 use crate::Core;
 use crate::protocol::RpcError;
 
+pub use crate::widgets::RestartDelayedEventParams;
+
 domain! {
     send_delayed_event,
     send_sticky_event,
@@ -67,11 +69,6 @@ impl SessionHandler for SendStickyEventParams {
         .await
         .map(|event_id| event_id.to_string())
     }
-}
-
-#[sable_macros::wire(params)]
-pub struct RestartDelayedEventParams {
-    pub delay_id: String,
 }
 
 impl SessionHandler for RestartDelayedEventParams {

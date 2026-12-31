@@ -15,14 +15,23 @@ use serde_with::{DefaultOnError, VecSkipError, serde_as};
 
 use crate::ResultExt;
 use crate::SignedIn;
-use crate::api::calendar::AnswerEventParams;
 use crate::calendar_view::CalendarSignal;
 use crate::protocol::{
-    CalendarEntryView, CalendarRsvpView, CalendarView, RpcError, RsvpStatusView,
+    CALENDAR_ROOM_TYPE, CalendarEntryView, CalendarRsvpView, CalendarView, RpcError, RsvpStatusView,
 };
 use crate::room_settings::EmptyContent;
 
-pub(crate) const CALENDAR_ROOM_TYPE: &str = "chat.commet.calendar";
+/// `recurrence_id` picks one occurrence of a repeating event.
+#[sable_macros::wire(params)]
+pub struct AnswerEventParams {
+    pub room_id: OwnedRoomId,
+    pub calendar_event_id: OwnedEventId,
+    pub uid: String,
+    #[serde(default)]
+    pub recurrence_id: Option<String>,
+    pub status: RsvpStatusView,
+}
+
 pub(crate) const RSVP_EVENT: &str = "moe.sable.calendar.rsvp";
 const CALENDAR_EVENTS: &str = "chat.commet.calendar_events";
 const CALENDAR_CREATE: &str = "chat.commet.calendar_create";

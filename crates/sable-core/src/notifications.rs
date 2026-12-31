@@ -43,3 +43,21 @@ pub(crate) use view::{
 
 #[cfg(test)]
 mod tests;
+use crate::protocol::WebPushKeys;
+use serde::Deserialize;
+
+#[derive(Debug, Clone, Deserialize)]
+#[sable_macros::wire]
+pub struct PusherView {
+    pub pushkey: String,
+    pub app_id: String,
+    /// The gateway's `_matrix/push/v1/notify`.
+    pub url: String,
+    pub device_display_name: String,
+    /// Web push delivery, as `UnifiedPush` and a browser use: `pushkey` is then
+    /// the `p256dh` and the gateway encrypts to these.
+    pub web_push: Option<WebPushKeys>,
+    pub event_id_only: bool,
+    /// False replaces any pusher already holding this key.
+    pub append: bool,
+}

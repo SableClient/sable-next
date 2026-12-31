@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
+use serde::Serialize;
 use serde_with::{InspectError, MapSkipError, serde_as};
 
 use crate::ResultExt;
@@ -11,6 +12,13 @@ use crate::protocol::{
     ImagePackOriginView, ImagePackView, ImageSourcePackView, ImageUsageView, PackImageInfoView,
     PackImageView,
 };
+
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct ListOk {
+    pub packs: Vec<ImagePackView>,
+    pub complete: bool,
+}
 
 pub const USER_EMOTES: &str = "im.ponies.user_emotes";
 pub const ROOM_EMOTES: &str = "im.ponies.room_emotes";
@@ -199,7 +207,6 @@ use matrix_sdk::ruma::{OwnedRoomId, RoomId};
 
 use crate::Core;
 use crate::SignedIn;
-use crate::api::packs::ListOk;
 use crate::packs_view::PacksChanged;
 use crate::protocol::RpcError;
 use tokio::sync::broadcast::error::RecvError;
@@ -1048,7 +1055,7 @@ mod server_tests {
     use wiremock::matchers::{method, path_regex};
     use wiremock::{Mock, ResponseTemplate};
 
-    use super::{AccountDataContent, PackContent, USER_EMOTES};
+    use super::{AccountDataContent, ListOk, PackContent, USER_EMOTES};
     use crate::Core;
     use crate::protocol::ImagePackOriginView;
     use crate::store::MemorySessionStore;
@@ -1123,8 +1130,7 @@ mod server_tests {
             }),
         );
         let session = core.signed_in().unwrap();
-        let crate::api::packs::ListOk { packs, .. } =
-            session.image_packs(room_id.to_owned(), true).await.unwrap();
+        let ListOk { packs, .. } = session.image_packs(room_id.to_owned(), true).await.unwrap();
         assert_eq!(
             packs
                 .iter()
@@ -1201,8 +1207,7 @@ mod server_tests {
             }),
         );
         let session = core.signed_in().unwrap();
-        let crate::api::packs::ListOk { packs, .. } =
-            session.image_packs(room_id.to_owned(), true).await.unwrap();
+        let ListOk { packs, .. } = session.image_packs(room_id.to_owned(), true).await.unwrap();
         assert_eq!(
             packs
                 .iter()
@@ -1263,8 +1268,7 @@ mod server_tests {
             }),
         );
         let session = core.signed_in().unwrap();
-        let crate::api::packs::ListOk { packs, .. } =
-            session.image_packs(room_id.to_owned(), true).await.unwrap();
+        let ListOk { packs, .. } = session.image_packs(room_id.to_owned(), true).await.unwrap();
         let summary = packs
             .iter()
             .map(|pack| {

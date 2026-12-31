@@ -11,13 +11,27 @@ use serde_with::{DefaultOnError, serde_as};
 
 use crate::ResultExt;
 use crate::SignedIn;
-use crate::api::members::{SyncChildPowerLevelsOk, SyncPowerLevelsFromSpaceOk};
 use crate::lenient::object;
 use crate::protocol::{
     CoreEvent, PowerLevelAction, PowerLevelLocation, PowerLevelTagView, PowerLevelTagsView,
     RoomPowerLevelsView, RpcCode, RpcError,
 };
 use crate::view;
+
+#[derive(Debug, Default, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct SyncChildPowerLevelsOk {
+    pub updated: u32,
+    pub skipped: u32,
+}
+
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct SyncPowerLevelsFromSpaceOk {
+    pub levels: RoomPowerLevelsView,
+    #[cfg_attr(feature = "typegen", specta(type = BTreeMap<String, PowerLevelTagView>))]
+    pub tags: PowerLevelTagsView,
+}
 
 pub(crate) const POWER_LEVELS_EVENT: &str = "m.room.power_levels";
 

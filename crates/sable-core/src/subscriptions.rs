@@ -1,6 +1,4 @@
-use crate::api::timeline::SubscribeParams;
-use crate::api::timeline::TimelineFocusView;
-use crate::api::timeline::WarmRoomsParams;
+use crate::timelines::TimelineFocusView;
 use std::{
     collections::{HashMap, HashSet},
     sync::{Arc, atomic::Ordering},
@@ -25,13 +23,13 @@ use matrix_sdk_ui::timeline::{
     Error as TimelineError, EventSendState, EventTimelineItem, SendTarget, Timeline,
     TimelineDetails, TimelineItem, TimelineItemContent,
 };
+use serde::Serialize;
 use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio_stream::{StreamMap, wrappers::BroadcastStream};
 use web_time::Instant;
 
 use crate::ResultExt;
-use crate::api::timeline::{SubscribeOk, SubscribeRoomListOk};
 use crate::notifications;
 use crate::protocol::{
     CoreEvent, RoomListItemView, RoomListOptionsView, RpcCode, RpcError, SubscriptionId,
@@ -47,6 +45,38 @@ use crate::timeline_overlay::{BanRedaction, LiveRedaction, ReplyFallback, Timeli
 use crate::timelines::{AggregationScope, aggregation_items, build_room_timeline};
 use crate::view;
 use crate::{Core, SignedIn, Subscription, SubscriptionKind, Task};
+
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct SubscribeOk {
+    pub subscription: SubscriptionId,
+    pub items: Vec<TimelineItemView>,
+    pub aggregations: Vec<TimelineItemView>,
+}
+
+#[sable_macros::wire(params)]
+pub struct SubscribeParams {
+    pub room_id: OwnedRoomId,
+    #[serde(default)]
+    pub focus: TimelineFocusView,
+    /// Relaxes the event filter so events the SDK would otherwise drop
+    /// arrive as `HiddenEvent`. Baked into the timeline, so flipping it
+    /// means re-subscribing.
+    pub hidden_events: bool,
+}
+
+/// The snapshot. Everything after it carries the same `subscription`.
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct SubscribeRoomListOk {
+    pub subscription: SubscriptionId,
+    pub rooms: Vec<RoomListItemView>,
+}
+
+#[sable_macros::wire(params)]
+pub struct WarmRoomsParams {
+    pub room_ids: Vec<OwnedRoomId>,
+}
 
 async fn next_queue_update(
     updates: &mut Option<broadcast::Receiver<RoomSendQueueUpdate>>,

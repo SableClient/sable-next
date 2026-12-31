@@ -1,7 +1,6 @@
 use sable_model::text::visible_name;
 use sable_model::truncate::truncate_graphemes_to_chars;
 
-use crate::api::notifications::InboxFilter;
 use hashlink::LinkedHashSet;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::Ordering;
@@ -27,6 +26,16 @@ use crate::protocol::{InboxItemView, PreviewEmote, RpcCode, RpcError};
 use crate::push_rules;
 use crate::session::Session;
 use crate::thread_sidebar_view::ThreadSidebarSignal;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[sable_macros::wire]
+#[serde(rename_all = "snake_case")]
+pub enum InboxFilter {
+    All,
+    Mentions,
+    Direct,
+    Threads,
+}
 
 const SCHEMA: u32 = 1;
 const KEY: &[u8] = b"sable.inbox.notifications";

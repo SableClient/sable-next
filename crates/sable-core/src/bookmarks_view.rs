@@ -1,10 +1,20 @@
 //! The account's bookmarks as a view the core keeps current and pushes to the frontend,
 //! also when another device changes them.
 
+use serde::Serialize;
+
 use crate::SignedIn;
-use crate::api::account::SubscribeBookmarksOk;
 use crate::protocol::{BookmarkView, CoreEvent, RpcError, SubscriptionId};
 use crate::view_task::{Change, Next, View};
+
+/// Later changes arrive as `bookmarks_view_changed` events for `subscription`.
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct SubscribeBookmarksOk {
+    pub subscription: SubscriptionId,
+    /// The newest one comes first.
+    pub bookmarks: Vec<BookmarkView>,
+}
 
 #[derive(Debug, Clone)]
 pub(crate) enum BookmarkSignal {

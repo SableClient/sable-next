@@ -19,7 +19,6 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{Mutex, broadcast, watch};
 use web_time::Instant;
 
-use crate::api::live_location::SubscribeOk;
 use crate::calls::sticky::{StickySync, authenticated_sender_device};
 use crate::protocol::{CoreEvent, LiveLocationView, RpcCode, RpcError, SubscriptionId};
 use crate::subscriptions::due;
@@ -27,6 +26,14 @@ use crate::tasks::JoinHandleExt;
 use crate::view::{geo_accuracy, geo_coordinates};
 use crate::view_task::Deadline;
 use crate::{ResultExt, SignedIn, Task, now_ms};
+
+/// Later changes arrive as `live_locations_view` events for `subscription`.
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct SubscribeOk {
+    pub subscription: SubscriptionId,
+    pub shares: Vec<LiveLocationView>,
+}
 
 pub(crate) const EVENT_TYPE: &str = "moe.sable.live_location";
 

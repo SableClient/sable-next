@@ -14,6 +14,9 @@ use crate::protocol::{
 use crate::ResultExt;
 use crate::{Core, SignedIn};
 
+pub use crate::accounts::{RemoveAccountParams, SwitchAccountParams};
+pub use crate::settings::SearchTuning;
+
 domain! {
     restore,
     list_accounts,
@@ -43,17 +46,6 @@ domain! {
     set_network_proxy,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[sable_macros::wire]
-pub struct SearchTuning {
-    pub crawl_pause_ms: u32,
-    pub trickle_pause_ms: u32,
-    pub flush_interval_secs: u32,
-    pub batch: u32,
-    pub base_events: u32,
-    pub max_events: u32,
-}
-
 #[sable_macros::wire(params)]
 pub struct RestoreParams {}
 
@@ -76,22 +68,12 @@ impl Handler for ListAccountsParams {
     }
 }
 
-#[sable_macros::wire(params)]
-pub struct SwitchAccountParams {
-    pub account_id: String,
-}
-
 impl Handler for SwitchAccountParams {
     type Ok = SessionInfo;
 
     async fn run(self, core: &Arc<Core>) -> Result<SessionInfo, RpcError> {
         core.switch_account(self).await
     }
-}
-
-#[sable_macros::wire(params)]
-pub struct RemoveAccountParams {
-    pub account_id: String,
 }
 
 impl Handler for RemoveAccountParams {
