@@ -14,9 +14,10 @@ use crate::api::rooms::RoomKind;
 use crate::notifications::badge::PushBadgeRoom;
 use crate::protocol::{
     BadgeModeView, NotificationModeView, RoomBadgeView, RoomListItemView, RoomListOptionsView,
-    RoomSectionView, RoomSectionsUpdate, RoomSortView, RoomSpacesView, RoomStateView, RoomTag,
-    RoomUnreadView, SpaceChildEdge, SpaceTreeNodeView,
+    RoomSectionChange, RoomSectionView, RoomSectionsUpdate, RoomSortView, RoomSpacesView,
+    RoomStateView, RoomTag, RoomUnreadView, SpaceChildEdge, SpaceTreeNodeView,
 };
+use crate::view::list_diff;
 
 pub(crate) const HOME: &str = "home";
 pub(crate) const UNSPACED: &str = "unspaced";
@@ -27,7 +28,7 @@ type Row = RoomListItemView;
 #[derive(Debug, Default)]
 pub(crate) struct RoomSections {
     sections: BTreeMap<String, RoomSectionView>,
-    badges: Vec<RoomBadgeView>,
+    badges: BTreeMap<OwnedRoomId, RoomUnreadView>,
     quiet_rooms: Vec<OwnedRoomId>,
     app_badge: u32,
     #[cfg_attr(
@@ -67,10 +68,7 @@ impl RoomSections {
             .iter()
             .filter_map(|row| {
                 let counts = lists.badge(row);
-                (counts != RoomUnreadView::default()).then(|| RoomBadgeView {
-                    room_id: row.room_id.clone(),
-                    counts,
-                })
+                (counts != RoomUnreadView::default()).then(|| (row.room_id.clone(), counts))
             })
             .collect();
         let push_badge: BTreeMap<_, _> = rows
@@ -120,8 +118,13 @@ impl RoomSections {
         let sections: Vec<_> = next
             .sections
             .values()
-            .filter(|section| self.sections.get(&section.key) != Some(section))
+            .filter(|section| !self.sections.contains_key(&section.key))
             .cloned()
+            .collect();
+        let changed = next
+            .sections
+            .values()
+            .filter_map(|section| section_change(self.sections.get(&section.key)?, section))
             .collect();
         let removed: Vec<_> = self
             .sections
@@ -129,7 +132,7 @@ impl RoomSections {
             .filter(|key| !next.sections.contains_key(*key))
             .cloned()
             .collect();
-        let badges = (self.badges != next.badges).then(|| next.badges.clone());
+        let badges = badge_changes(&self.badges, &next.badges);
         let quiet_rooms = (self.quiet_rooms != next.quiet_rooms).then(|| next.quiet_rooms.clone());
         let app_badge = (self.app_badge != next.app_badge).then_some(next.app_badge);
         let room_spaces = (!Arc::ptr_eq(&self.room_spaces, &next.room_spaces)
@@ -139,6 +142,7 @@ impl RoomSections {
 
         let update = RoomSectionsUpdate {
             sections,
+            changed,
             removed,
             badges,
             quiet_rooms,
@@ -147,6 +151,40 @@ impl RoomSections {
         };
         (update != RoomSectionsUpdate::default()).then_some(update)
     }
+}
+
+fn section_change(old: &RoomSectionView, new: &RoomSectionView) -> Option<RoomSectionChange> {
+    let diff = |old: &[OwnedRoomId], new: &[OwnedRoomId]| list_diff(old, new, |id| id);
+    (old != new).then(|| RoomSectionChange {
+        key: new.key.clone(),
+        favourites: diff(&old.favourites, &new.favourites),
+        rooms: diff(&old.rooms, &new.rooms),
+        subspaces: (old.subspaces != new.subspaces).then(|| new.subspaces.clone()),
+        calendars: diff(&old.calendars, &new.calendars),
+        invites: diff(&old.invites, &new.invites),
+        unread: new.unread,
+        unread_rooms: diff(&old.unread_rooms, &new.unread_rooms),
+        descendants: diff(&old.descendants, &new.descendants),
+    })
+}
+
+fn badge_changes(
+    old: &BTreeMap<OwnedRoomId, RoomUnreadView>,
+    new: &BTreeMap<OwnedRoomId, RoomUnreadView>,
+) -> Vec<RoomBadgeView> {
+    let cleared = old
+        .keys()
+        .filter(|room_id| !new.contains_key(*room_id))
+        .map(|room_id| (room_id, RoomUnreadView::default()));
+    new.iter()
+        .filter(|(room_id, counts)| old.get(*room_id) != Some(*counts))
+        .map(|(room_id, counts)| (room_id, *counts))
+        .chain(cleared)
+        .map(|(room_id, counts)| RoomBadgeView {
+            room_id: room_id.clone(),
+            counts,
+        })
+        .collect()
 }
 
 const fn joined(row: &Row) -> bool {

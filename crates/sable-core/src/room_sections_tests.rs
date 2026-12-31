@@ -1,7 +1,9 @@
 use matrix_sdk::ruma::OwnedRoomId;
 
 use super::*;
-use crate::protocol::{NotificationSettingsView, RoomJoinRuleView, SpaceChildEdge, SpaceSortView};
+use crate::protocol::{
+    NotificationSettingsView, RoomJoinRuleView, SpaceChildEdge, SpaceSortView, VectorDiff,
+};
 
 fn id(room_id: &str) -> OwnedRoomId {
     OwnedRoomId::try_from(format!("!{room_id}:example.org")).expect("a room id")
@@ -425,13 +427,7 @@ fn badges_follow_the_defaults_and_a_quiet_space_quiets_its_rooms() {
         ],
         &options,
     );
-    let badge = |room_id: &str| {
-        sections
-            .badges
-            .iter()
-            .find(|badge| badge.room_id == id(room_id))
-            .map(|badge| badge.counts)
-    };
+    let badge = |room_id: &str| badge(&sections, room_id);
 
     assert_eq!(sections.quiet_rooms, {
         let mut quiet = ids(&["hushed", "inside"]);
@@ -461,13 +457,53 @@ fn an_update_carries_only_what_changed() {
         .update(build(&[row("a"), row("b")]))
         .expect("a room joined and the space left");
     let keys: Vec<_> = next
-        .sections
+        .changed
         .iter()
         .map(|section| section.key.as_str())
         .collect();
     assert_eq!(keys, vec![HOME, UNSPACED]);
+    assert_eq!(next.sections, []);
     assert_eq!(next.removed, vec![id("space").to_string()]);
-    assert_eq!(next.badges, None);
+    assert_eq!(next.badges, []);
+}
+
+#[test]
+fn a_message_sends_the_moved_room_and_its_badge_rather_than_the_lists() {
+    let names: Vec<_> = (0..50).map(|index| format!("room{index}")).collect();
+    let mut rows: Vec<_> = names.iter().map(|name| row(name)).collect();
+    let mut sections = RoomSections::default();
+    sections.update(build(&rows));
+
+    let messaged = unread(rows.remove(30), 1, 0);
+    rows.insert(0, messaged);
+    let next = sections.update(build(&rows)).expect("a room moved");
+
+    let home = next
+        .changed
+        .iter()
+        .find(|section| section.key == HOME)
+        .expect("home lists the room");
+    assert_eq!(
+        home.rooms,
+        [
+            VectorDiff::Insert {
+                index: 0,
+                value: id("room30")
+            },
+            VectorDiff::Remove { index: 31 },
+        ]
+    );
+    assert_eq!(next.badges.len(), 1);
+
+    rows[0].counts = RoomUnreadView::default();
+    let read = sections.update(build(&rows)).expect("a room was read");
+    assert_eq!(
+        read.badges,
+        [RoomBadgeView {
+            room_id: id("room30"),
+            counts: RoomUnreadView::default()
+        }]
+    );
 }
 
 fn depths(nodes: &[SpaceTreeNodeView], found: &mut Vec<(String, u32)>) {
@@ -550,11 +586,7 @@ fn overridden(mut row: Row, mode: NotificationModeView) -> Row {
 }
 
 fn badge(sections: &RoomSections, room_id: &str) -> Option<RoomUnreadView> {
-    sections
-        .badges
-        .iter()
-        .find(|badge| badge.room_id == id(room_id))
-        .map(|badge| badge.counts)
+    sections.badges.get(&id(room_id)).copied()
 }
 
 fn group_badges(mode: BadgeModeView) -> RoomListOptionsView {
@@ -837,11 +869,16 @@ fn a_nickname_renames_and_re_sorts_a_direct_message() {
         .expect("the direct section changed");
 
     let direct = update
-        .sections
+        .changed
         .iter()
         .find(|section| section.key == DIRECT)
-        .expect("the direct section is resent");
-    assert_eq!(direct.rooms, ids(&["carol", "bob"]));
+        .expect("the direct section changed");
+    assert_eq!(
+        direct.rooms,
+        [VectorDiff::Reset {
+            values: ids(&["carol", "bob"])
+        }]
+    );
 }
 
 #[test]

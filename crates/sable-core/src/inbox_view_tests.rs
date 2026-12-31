@@ -45,9 +45,9 @@ fn a_failed_load_keeps_the_entries_and_a_later_one_clears_the_failure() {
     let mut feed = Feed::default();
     feed.loaded(Ok((vec![item("$a", 1)], false)));
 
-    assert!(
-        feed.loaded(Err(crate::protocol::RpcCode::Unavailable.into()))
-            .is_empty()
+    assert_eq!(
+        feed.loaded(Err(crate::protocol::RpcCode::Unavailable.into())),
+        []
     );
     assert_eq!(feed.items.len(), 1);
     assert!(feed.status().failed);

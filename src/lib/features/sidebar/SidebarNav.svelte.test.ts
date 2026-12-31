@@ -252,9 +252,12 @@ test('adds an incoming unread DM to the navbar and removes it when read', async 
   await tick();
   expect(screen.getByRole('treeitem', { name: 'Alice' })).toBeInTheDocument();
 
-  emit(sectionsUpdate([sectionView('direct', { rooms: [room.room_id] })], { badges: [] }), [
-    { op: 'set', index: 0, value: withCounts({ ...incoming, unread: 0 }) },
-  ]);
+  emit(
+    sectionsUpdate([sectionView('direct', { rooms: [room.room_id] })], {
+      badges: [badgeView(room.room_id, {})],
+    }),
+    [{ op: 'set', index: 0, value: withCounts({ ...incoming, unread: 0 }) }]
+  );
   await tick();
 
   expect(screen.queryByRole('treeitem', { name: 'Alice' })).not.toBeInTheDocument();

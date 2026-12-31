@@ -190,7 +190,11 @@ impl RoomListRows {
             let Some(room) = rooms.iter().find(|room| room.room_id() == row.room_id) else {
                 continue;
             };
-            *row = room_list_item(room, cache, rules, nicknames);
+            let next = room_list_item(room, cache, rules, nicknames);
+            if *row == next {
+                continue;
+            }
+            *row = next;
             diffs.push(VectorDiff::Set {
                 index,
                 value: row.clone(),
@@ -355,10 +359,7 @@ mod tests {
         });
         let links = DmSpaceLinks::from([(chat.to_owned(), vec![space.to_owned()])]);
 
-        assert!(
-            rows.relink(&cache, &links, &ParentSpaceLinks::new())
-                .is_empty()
-        );
+        assert_eq!(rows.relink(&cache, &links, &ParentSpaceLinks::new()), []);
         assert_eq!(rows.rows[0].space_children, [edge]);
     }
 
@@ -417,10 +418,7 @@ mod tests {
             .collect();
         assert_eq!(children, [(chat.as_str(), Vec::<String>::new())]);
         assert!(value.space_children.iter().all(|edge| edge.private));
-        assert!(
-            rows.relink(&cache, &links, &ParentSpaceLinks::new())
-                .is_empty()
-        );
+        assert_eq!(rows.relink(&cache, &links, &ParentSpaceLinks::new()), []);
     }
 
     #[test]
@@ -467,7 +465,7 @@ mod tests {
         };
         assert_eq!(value.notification.room, Some(NotificationModeView::Mute));
         assert_eq!((value.counts.unread, value.counts.highlight), (0, 0));
-        assert!(rows.renotify(&rules, |_| false).is_empty());
+        assert_eq!(rows.renotify(&rules, |_| false), []);
     }
 
     #[test]
@@ -533,9 +531,9 @@ mod tests {
         };
         assert_eq!(value.display_name, "Bobby");
         assert_eq!(value.name.as_deref(), Some("Bob"));
-        assert!(
-            rows.rename(&nicknames, &HashMap::<OwnedRoomId, RoomInfo>::new())
-                .is_empty()
+        assert_eq!(
+            rows.rename(&nicknames, &HashMap::<OwnedRoomId, RoomInfo>::new()),
+            []
         );
     }
 }

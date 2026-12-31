@@ -8,6 +8,7 @@ import type {
   RoomListItemView,
   RoomSpacesView,
   RoomListOptionsView,
+  RoomSectionChange,
   RoomSectionView,
   RoomSectionsUpdate,
   RoomUnreadView,
@@ -56,6 +57,15 @@ function badgeEntries(badges: readonly RoomBadgeView[]): [string, RoomUnreadView
   return badges.map((badge) => [badge.room_id, badge.counts]);
 }
 
+function applyBadges(
+  badges: Iterable<[string, RoomUnreadView]>,
+  changed: readonly RoomBadgeView[]
+): [string, RoomUnreadView][] {
+  return [...new Map([...badges, ...badgeEntries(changed)])].filter(([, counts]) =>
+    Object.values(counts).some(Boolean)
+  );
+}
+
 function roomSpaceEntries(spaces: readonly RoomSpacesView[]): [string, RoomSpacesView][] {
   return spaces.map((entry) => [entry.room_id, entry]);
 }
@@ -64,14 +74,37 @@ function quietOf(roomIds: readonly string[]): ReadonlySet<string> {
   return new Set(roomIds);
 }
 
+function changedSection(section: RoomSectionView, change: RoomSectionChange): RoomSectionView {
+  const list = (
+    key: 'favourites' | 'rooms' | 'calendars' | 'invites' | 'unread_rooms' | 'descendants'
+  ) => (change[key].length > 0 ? applyDiffs(section[key], change[key]) : section[key]);
+  return {
+    key: section.key,
+    favourites: list('favourites'),
+    rooms: list('rooms'),
+    subspaces: change.subspaces ?? section.subspaces,
+    calendars: list('calendars'),
+    invites: list('invites'),
+    unread: change.unread,
+    unread_rooms: list('unread_rooms'),
+    descendants: list('descendants'),
+  };
+}
+
 function applySections(
   sections: ReadonlyMap<string, RoomSectionView>,
   update: RoomSectionsUpdate
 ): ReadonlyMap<string, RoomSectionView> {
-  if (update.sections.length === 0 && update.removed.length === 0) return sections;
+  if (update.sections.length + update.changed.length + update.removed.length === 0) return sections;
   const removed = new Set(update.removed);
+  const changes = new Map(update.changed.map((change) => [change.key, change]));
   return sectionsOf([
-    ...[...sections.values()].filter((section) => !removed.has(section.key)),
+    ...[...sections.values()]
+      .filter((section) => !removed.has(section.key))
+      .map((section) => {
+        const change = changes.get(section.key);
+        return change ? changedSection(section, change) : section;
+      }),
     ...update.sections,
   ]);
 }
@@ -376,20 +409,26 @@ export class RoomList {
   private applyBatches(batches: readonly RoomListBatch[], initial: RoomListItemView[]): void {
     const fresh = !this.roomsReady;
     let sections = fresh ? sectionsOf([]) : this.#sections;
-    let badges: readonly RoomBadgeView[] | null = fresh ? [] : null;
+    const changedBadges: RoomBadgeView[] = [];
     let quiet = fresh ? quietOf([]) : this.quietRoomIds;
     let appBadge = fresh ? 0 : this.appBadge;
     let spaces: readonly RoomSpacesView[] | null = fresh ? [] : null;
     for (const { sections: update } of batches) {
       if (!update) continue;
       sections = applySections(sections, update);
-      if (update.badges) badges = update.badges;
+      changedBadges.push(...update.badges);
       if (update.quiet_rooms) quiet = quietOf(update.quiet_rooms);
       if (update.app_badge !== null) appBadge = update.app_badge;
       if (update.room_spaces) spaces = update.room_spaces;
     }
     this.#sections = sections;
-    if (badges) syncKeyedMap(this.#badges, badgeEntries(badges), shallowEqual);
+    if (fresh || changedBadges.length > 0) {
+      syncKeyedMap(
+        this.#badges,
+        applyBadges(fresh ? [] : this.#badges, changedBadges),
+        shallowEqual
+      );
+    }
     this.quietRoomIds = quiet;
     this.appBadge = appBadge;
     if (spaces) syncKeyedMap(this.#roomSpaces, roomSpaceEntries(spaces));

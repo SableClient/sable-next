@@ -618,7 +618,7 @@ pub enum PresencePromptView {
 
 /// Mirrors `eyeball_im::VectorDiff`, which is not `Type` and whose `Vector<T>`
 /// has to flatten to a plain array on the wire.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[sable_macros::wire]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum VectorDiff<T> {
@@ -901,7 +901,7 @@ pub struct SearchContextView {
 
 // Hand-narrowed, keeping the UI off the SDK's shapes.
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[sable_macros::wire]
 // Independent room capabilities.
 #[expect(
@@ -1113,13 +1113,32 @@ pub struct RoomBadgeView {
     pub counts: RoomUnreadView,
 }
 
-/// Changed sections only. `badges`, `quiet_rooms` and `room_spaces` are whole when present.
+/// What changed in a section the page already has.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[sable_macros::wire]
+pub struct RoomSectionChange {
+    pub key: String,
+    pub favourites: Vec<VectorDiff<OwnedRoomId>>,
+    pub rooms: Vec<VectorDiff<OwnedRoomId>>,
+    /// Whole when present.
+    pub subspaces: Option<Vec<SpaceTreeNodeView>>,
+    pub calendars: Vec<VectorDiff<OwnedRoomId>>,
+    pub invites: Vec<VectorDiff<OwnedRoomId>>,
+    pub unread: RoomUnreadView,
+    pub unread_rooms: Vec<VectorDiff<OwnedRoomId>>,
+    pub descendants: Vec<VectorDiff<OwnedRoomId>>,
+}
+
+/// `quiet_rooms` and `room_spaces` are whole when present.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[sable_macros::wire]
 pub struct RoomSectionsUpdate {
+    /// New sections.
     pub sections: Vec<RoomSectionView>,
+    pub changed: Vec<RoomSectionChange>,
     pub removed: Vec<String>,
-    pub badges: Option<Vec<RoomBadgeView>>,
+    /// Changed badges only, with every count at zero for a room that lost its badge.
+    pub badges: Vec<RoomBadgeView>,
     pub quiet_rooms: Option<Vec<OwnedRoomId>>,
     pub app_badge: Option<u32>,
     pub room_spaces: Option<Vec<RoomSpacesView>>,
@@ -1344,14 +1363,14 @@ pub enum JoinRuleView {
     KnockRestricted,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum RoomTag {
     Favourite,
 }
 
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum RoomStateView {
@@ -2794,7 +2813,7 @@ pub enum PushFetchView {
 }
 
 /// Structured, so arranging and localising the preview stays with the UI.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[sable_macros::wire]
 pub struct LatestEventView {
     pub sender: Option<OwnedUserId>,

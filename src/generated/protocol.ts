@@ -1649,6 +1649,20 @@ export type RoomRulesView = {
 	updated_at: number | null,
 };
 
+/**  What changed in a section the page already has. */
+export type RoomSectionChange = {
+	key: string,
+	favourites: VectorDiff<string>[],
+	rooms: VectorDiff<string>[],
+	/**  Whole when present. */
+	subspaces: SpaceTreeNodeView[] | null,
+	calendars: VectorDiff<string>[],
+	invites: VectorDiff<string>[],
+	unread: RoomUnreadView,
+	unread_rooms: VectorDiff<string>[],
+	descendants: VectorDiff<string>[],
+};
+
 /**  `key` is `home`, `unspaced`, `direct` or a space's room id. */
 export type RoomSectionView = {
 	key: string,
@@ -1664,11 +1678,14 @@ export type RoomSectionView = {
 	descendants: string[],
 };
 
-/**  Changed sections only. `badges`, `quiet_rooms` and `room_spaces` are whole when present. */
+/**  `quiet_rooms` and `room_spaces` are whole when present. */
 export type RoomSectionsUpdate = {
+	/**  New sections. */
 	sections: RoomSectionView[],
+	changed: RoomSectionChange[],
 	removed: string[],
-	badges: RoomBadgeView[] | null,
+	/**  Changed badges only, with every count at zero for a room that lost its badge. */
+	badges: RoomBadgeView[],
 	quiet_rooms: string[] | null,
 	app_badge: number | null,
 	room_spaces: RoomSpacesView[] | null,

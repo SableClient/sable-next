@@ -8,7 +8,12 @@ import { countNotifications, notifications } from '#lib/features/inbox/inbox.js'
 import { RoomList, roomPathId } from './room-list.svelte.js';
 import { withCounts } from './summary-fixtures.js';
 import { roomView } from '#lib/test-support/room-views.js';
-import { badgeView, sectionsUpdate, sectionView } from '#lib/test-support/room-sections.js';
+import {
+  badgeView,
+  NO_COUNTS,
+  sectionsUpdate,
+  sectionView,
+} from '#lib/test-support/room-sections.js';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -88,7 +93,7 @@ test('inbox counts follow badge defaults, and a mute silences it at once', async
   const muted = withCounts({ ...loud, notification: { room: 'mute', default: 'all' } });
   emit({
     diffs: [{ op: 'set', index: 0, value: muted }],
-    sections: sectionsUpdate([], { badges: [], app_badge: 0 }),
+    sections: sectionsUpdate([], { badges: [badgeView('!loud', {})], app_badge: 0 }),
   });
   expect(countNotifications(roomList.rooms, roomList.badgeUnreadFor)).toBe(0);
   expect(roomList.appBadge).toBe(0);
@@ -526,12 +531,29 @@ test('badges, quiet rooms and sections come from the core and replace each other
   expect(roomList.quietRoomIds).toEqual(new Set([quiet.room_id]));
   expect(roomList.section('home')?.rooms).toEqual([quiet.room_id]);
 
-  emit(sectionsUpdate([sectionView('home', { rooms: [] })], { removed: ['direct'] }));
-  expect(roomList.section('home')?.rooms).toEqual([]);
+  emit(
+    sectionsUpdate([], {
+      changed: [
+        {
+          key: 'home',
+          favourites: [],
+          rooms: [{ op: 'insert', index: 0, value: '!new:example.org' }],
+          subspaces: null,
+          calendars: [],
+          invites: [],
+          unread: NO_COUNTS,
+          unread_rooms: [],
+          descendants: [],
+        },
+      ],
+      removed: ['direct'],
+    })
+  );
+  expect(roomList.section('home')?.rooms).toEqual(['!new:example.org', quiet.room_id]);
   expect(roomList.section('direct')).toBeUndefined();
   expect(roomList.badgeUnreadFor(quiet).unread).toBe(1);
 
-  emit(sectionsUpdate([], { badges: [], quiet_rooms: [] }));
+  emit(sectionsUpdate([], { badges: [badgeView(quiet.room_id, {})], quiet_rooms: [] }));
   expect(roomList.badgeUnreadFor(quiet).unread).toBe(0);
   expect(roomList.quietRoomIds.size).toBe(0);
 

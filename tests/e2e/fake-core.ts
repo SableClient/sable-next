@@ -751,6 +751,7 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
               )
             ),
         ],
+        changed: [],
         removed: [],
         badges: rooms
           .filter((entry) => entry.counts.unread > 0 || entry.counts.highlight > 0)
