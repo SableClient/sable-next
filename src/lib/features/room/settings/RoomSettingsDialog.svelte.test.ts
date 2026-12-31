@@ -36,6 +36,7 @@ vi.mock('#lib/ui/unsaved-guard.js', async (importOriginal) => ({
   leaveUnlessUnsaved: guard.leave,
 }));
 
+import './RoomSettings.svelte';
 import RoomSettingsDialog from './RoomSettingsDialog.svelte';
 
 const room: RoomListItemView = withCounts({

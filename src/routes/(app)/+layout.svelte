@@ -5,7 +5,6 @@
   import { on } from 'svelte/events';
   import { page } from '$app/state';
   import AppShell from '#lib/features/sidebar/AppShell.svelte';
-  import SettingsPanel from '#lib/features/settings/SettingsPanel.svelte';
   import {
     defaultSettingsSection,
     followSettingsLink,
@@ -1572,11 +1571,12 @@
       onDecline={(call: IncomingCall) => void incomingCalls.decline(call)}
     />
     {#if page.state.settings}
-      <SettingsPanel
-        shallow
-        section={page.state.settings.section}
-        focus={page.state.settings.focus}
-      />
+      {const settings = $derived(page.state.settings)}
+      <LazyModule load={() => import('#lib/features/settings/SettingsPanel.svelte')}>
+        {#snippet children({ default: SettingsPanel })}
+          <SettingsPanel shallow section={settings.section} focus={settings.focus} />
+        {/snippet}
+      </LazyModule>
     {/if}
     <CommandPalette bind:open={paletteState.open} />
     <FindOrJoinDialog />
