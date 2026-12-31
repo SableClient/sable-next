@@ -23,12 +23,15 @@ mod encryption_details;
 mod errors;
 mod event_lookup;
 mod gestures;
+// Only the generate-types example calls it, and a dev-dependency cannot be optional.
 pub use errors::CoreError;
 pub(crate) use errors::ResultExt;
 #[cfg(target_family = "wasm")]
 pub use search::attach_search_port;
 pub use signed_in::SignedIn;
 pub(crate) use signed_in::WeakSignedIn;
+#[cfg(feature = "typegen")]
+use specta_serde as _;
 mod account_clients;
 pub mod image_packs;
 mod inbox;
