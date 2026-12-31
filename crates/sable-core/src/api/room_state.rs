@@ -1,14 +1,17 @@
-
 use matrix_sdk::ruma::OwnedRoomId;
 use matrix_sdk::ruma::api::client::state::get_state_events;
 use matrix_sdk::ruma::events::room::topic::RoomTopicEventContent;
-use serde::Serialize;
+use sable_macros::rpc;
 use sable_model::bot_commands::BotCommand;
+use serde::Serialize;
 
-use super::{SessionHandler, Json};
-use crate::protocol::{AbbreviationView, RpcError, HistoryVisibilityView, PresenceHintView, JoinRuleView, RoomRulesSettingsView, RoomRulesView, RoomStateEventView};
-use crate::{ResultExt, account_data, SignedIn};
+use super::Json;
 use crate::media::mxc_uri;
+use crate::protocol::{
+    AbbreviationView, HistoryVisibilityView, JoinRuleView, PresenceHintView, RoomRulesSettingsView,
+    RoomRulesView, RoomStateEventView, RpcError,
+};
+use crate::{ResultExt, SignedIn, account_data};
 
 pub use crate::bridge_badges_view::SubscribeBridgeBadgesOk;
 pub use crate::room_rules::SetRulesParams;
@@ -55,30 +58,19 @@ domain! {
     bot_commands,
 }
 
-#[sable_macros::wire(params)]
-pub struct SetNameParams {
-    pub room_id: OwnedRoomId,
-    #[serde(default)]
-    pub name: Option<String>,
-}
-
-impl SessionHandler for SetNameParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        // The spec clears a name with an empty one.
-        session.room(&self.room_id)?
-            .set_name(self.name.unwrap_or_default())
-            .await
-            .or_failed(session.core(), "set_room_name")?;
-        Ok(())
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct SetTopicParams {
-    pub room_id: OwnedRoomId,
-    pub topic: String,
+#[rpc]
+async fn set_name(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    #[serde(default)] name: Option<String>,
+) -> Result<(), RpcError> {
+    // The spec clears a name with an empty one.
+    session
+        .room(&room_id)?
+        .set_name(name.unwrap_or_default())
+        .await
+        .or_failed(session.core(), "set_room_name")?;
+    Ok(())
 }
 
 pub(crate) fn topic_content(topic: &str) -> RoomTopicEventContent {
@@ -88,521 +80,370 @@ pub(crate) fn topic_content(topic: &str) -> RoomTopicEventContent {
     }
 }
 
-impl SessionHandler for SetTopicParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.room(&self.room_id)?
-            .send_state_event(topic_content(&self.topic))
-            .await
-            .or_failed(session.core(), "set_room_topic")?;
-        Ok(())
-    }
+#[rpc]
+async fn set_topic(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    topic: String,
+) -> Result<(), RpcError> {
+    session
+        .room(&room_id)?
+        .send_state_event(topic_content(&topic))
+        .await
+        .or_failed(session.core(), "set_room_topic")?;
+    Ok(())
 }
 
-#[sable_macros::wire(params)]
-pub struct SetAvatarParams {
-    pub room_id: OwnedRoomId,
-    #[serde(default)]
-    pub url: Option<String>,
-}
+#[rpc]
+async fn set_avatar(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    #[serde(default)] url: Option<String>,
+) -> Result<(), RpcError> {
+    let room = session.room(&room_id)?;
 
-impl SessionHandler for SetAvatarParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        let room = session.room(&self.room_id)?;
-
-        match self.url {
-            Some(url) => {
-                room.set_avatar_url(&mxc_uri(&url)?, None)
-                    .await
-                    .or_failed(session.core(), "set_room_avatar")?;
-            }
-            // State cannot be deleted, so empty content is the removal.
-            None => {
-                room.remove_avatar()
-                    .await
-                    .or_failed(session.core(), "clear_room_avatar")?;
-            }
+    match url {
+        Some(url) => {
+            room.set_avatar_url(&mxc_uri(&url)?, None)
+                .await
+                .or_failed(session.core(), "set_room_avatar")?;
         }
-
-        Ok(())
+        // State cannot be deleted, so empty content is the removal.
+        None => {
+            room.remove_avatar()
+                .await
+                .or_failed(session.core(), "clear_room_avatar")?;
+        }
     }
+
+    Ok(())
 }
 
-#[sable_macros::wire(params)]
-pub struct SetJoinRuleParams {
-    pub room_id: OwnedRoomId,
-    pub rule: JoinRuleView,
+#[rpc]
+async fn set_join_rule(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    rule: JoinRuleView,
+) -> Result<(), RpcError> {
+    session.set_room_join_rule(&room_id, rule).await
 }
 
-impl SessionHandler for SetJoinRuleParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.set_room_join_rule(&self.room_id, self.rule).await
-    }
+#[rpc]
+async fn history_visibility(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+) -> Result<HistoryVisibilityView, RpcError> {
+    session.history_visibility(&room_id).await
 }
 
-#[sable_macros::wire(params)]
-pub struct HistoryVisibilityParams {
-    pub room_id: OwnedRoomId,
+#[rpc]
+async fn set_history_visibility(
+    session: &SignedIn,
+    params: SetHistoryVisibilityParams,
+) -> Result<(), RpcError> {
+    session.set_history_visibility(params).await
 }
 
-impl SessionHandler for HistoryVisibilityParams {
-    type Ok = HistoryVisibilityView;
-
-    async fn run(self, session: &SignedIn) -> Result<HistoryVisibilityView, RpcError> {
-        session.history_visibility(&self.room_id).await
-    }
+#[rpc]
+async fn enable_encryption(
+    session: &SignedIn,
+    params: EnableEncryptionParams,
+) -> Result<(), RpcError> {
+    session.enable_encryption(params).await
 }
 
-impl SessionHandler for SetHistoryVisibilityParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.set_history_visibility(self)
-            .await
-    }
+#[rpc]
+async fn banner(session: &SignedIn, room_id: OwnedRoomId) -> Result<Option<String>, RpcError> {
+    session.room_banner(&room_id).await
 }
 
-impl SessionHandler for EnableEncryptionParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.enable_encryption(self).await
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct BannerParams {
-    pub room_id: OwnedRoomId,
-}
-
-impl SessionHandler for BannerParams {
-    type Ok = Option<String>;
-
-    async fn run(self, session: &SignedIn) -> Result<Option<String>, RpcError> {
-        session.room_banner(&self.room_id).await
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct SetBannerParams {
-    pub room_id: OwnedRoomId,
-    #[serde(default)]
-    pub url: Option<String>,
-}
-
-impl SessionHandler for SetBannerParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.set_room_banner(self.room_id, self.url.as_deref())
-            .await
-    }
-}
-
-/// The power level from which members are listed whatever their presence.
-#[sable_macros::wire(params)]
-pub struct MemberListThresholdParams {
-    pub room_id: OwnedRoomId,
+#[rpc]
+async fn set_banner(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    #[serde(default)] url: Option<String>,
+) -> Result<(), RpcError> {
+    session.set_room_banner(room_id, url.as_deref()).await
 }
 
 #[derive(Debug, Serialize)]
 #[sable_macros::wire(inline)]
 #[serde(transparent)]
-pub struct MemberListThresholdOk(
-    pub  Option<i64>,
-);
+pub struct MemberListThresholdOk(pub Option<i64>);
 
-impl SessionHandler for MemberListThresholdParams {
-    type Ok = MemberListThresholdOk;
-
-    async fn run(self, session: &SignedIn) -> Result<MemberListThresholdOk, RpcError> {
-        session.member_list_threshold(&self.room_id)
-            .await
-            .map(MemberListThresholdOk)
-    }
+/// The power level from which members are listed whatever their presence.
+#[rpc]
+async fn member_list_threshold(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+) -> Result<MemberListThresholdOk, RpcError> {
+    session
+        .member_list_threshold(&room_id)
+        .await
+        .map(MemberListThresholdOk)
 }
 
-impl SessionHandler for SetMemberListThresholdParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.set_member_list_threshold(self)
-            .await
-    }
+#[rpc]
+async fn set_member_list_threshold(
+    session: &SignedIn,
+    params: SetMemberListThresholdParams,
+) -> Result<(), RpcError> {
+    session.set_member_list_threshold(params).await
 }
 
-#[sable_macros::wire(params)]
-pub struct PresenceHintParams {
-    pub room_id: OwnedRoomId,
+#[rpc]
+async fn presence_hint(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+) -> Result<PresenceHintView, RpcError> {
+    session.presence_hint(&room_id).await
 }
 
-impl SessionHandler for PresenceHintParams {
-    type Ok = PresenceHintView;
-
-    async fn run(self, session: &SignedIn) -> Result<PresenceHintView, RpcError> {
-        session.presence_hint(&self.room_id).await
-    }
+#[rpc]
+async fn set_presence_hint(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    hint: PresenceHintView,
+) -> Result<(), RpcError> {
+    session.set_presence_hint(room_id, hint).await
 }
 
-#[sable_macros::wire(params)]
-pub struct SetPresenceHintParams {
-    pub room_id: OwnedRoomId,
-    pub hint: PresenceHintView,
+#[rpc]
+async fn update_server_acl(
+    session: &SignedIn,
+    params: UpdateServerAclParams,
+) -> Result<(), RpcError> {
+    session.update_server_acl(&params).await
 }
 
-impl SessionHandler for SetPresenceHintParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.set_presence_hint(self.room_id, self.hint).await
-    }
+#[rpc]
+async fn abbreviations(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+) -> Result<Vec<AbbreviationView>, RpcError> {
+    session.room_abbreviations(&room_id).await
 }
 
-impl SessionHandler for UpdateServerAclParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.update_server_acl(&self).await
-    }
+#[rpc]
+async fn set_abbreviations(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    entries: Vec<AbbreviationView>,
+) -> Result<(), RpcError> {
+    session.set_room_abbreviations(room_id, &entries).await
 }
 
-#[sable_macros::wire(params)]
-pub struct AbbreviationsParams {
-    pub room_id: OwnedRoomId,
+#[rpc]
+async fn event(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    event_type: String,
+    state_key: String,
+) -> Result<Option<Json>, RpcError> {
+    session
+        .room_state_event_content(room_id, event_type, state_key)
+        .await
+        .map(|content| content.map(Json))
 }
 
-impl SessionHandler for AbbreviationsParams {
-    type Ok = Vec<AbbreviationView>;
-
-    async fn run(self, session: &SignedIn) -> Result<Vec<AbbreviationView>, RpcError> {
-        session.room_abbreviations(&self.room_id).await
-    }
+#[rpc]
+async fn events(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    event_type: String,
+) -> Result<Vec<RoomStateEventView>, RpcError> {
+    session.room_state_events(&room_id, &event_type).await
 }
 
-#[sable_macros::wire(params)]
-pub struct SetAbbreviationsParams {
-    pub room_id: OwnedRoomId,
-    pub entries: Vec<AbbreviationView>,
+#[rpc]
+async fn events_raw(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    event_type: String,
+    #[serde(default)] state_key: Option<String>,
+) -> Result<Vec<Json>, RpcError> {
+    session
+        .room_state_events_raw(&room_id, &event_type, state_key.as_deref())
+        .await
+        .map(|events| events.into_iter().map(Json).collect())
 }
 
-impl SessionHandler for SetAbbreviationsParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.set_room_abbreviations(self.room_id, &self.entries)
-            .await
-    }
+#[rpc]
+async fn full_state(session: &SignedIn, room_id: OwnedRoomId) -> Result<Vec<Json>, RpcError> {
+    let client = session.client();
+    let response = client
+        .send(get_state_events::v3::Request::new(room_id))
+        .await
+        .or_failed(session.core(), "room_full_state")?;
+    Ok(response
+        .room_state
+        .iter()
+        .filter_map(|raw| raw.deserialize_as::<serde_json::Value>().ok())
+        .map(Json)
+        .collect())
 }
 
-#[sable_macros::wire(params)]
-pub struct EventParams {
-    pub room_id: OwnedRoomId,
-    pub event_type: String,
-    pub state_key: String,
-}
-
-impl SessionHandler for EventParams {
-    type Ok = Option<Json>;
-
-    async fn run(self, session: &SignedIn) -> Result<Option<Json>, RpcError> {
-        session.room_state_event_content(self.room_id, self.event_type, self.state_key)
-            .await
-            .map(|content| content.map(Json))
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct EventsParams {
-    pub room_id: OwnedRoomId,
-    pub event_type: String,
-}
-
-impl SessionHandler for EventsParams {
-    type Ok = Vec<RoomStateEventView>;
-
-    async fn run(self, session: &SignedIn) -> Result<Vec<RoomStateEventView>, RpcError> {
-        session.room_state_events(&self.room_id, &self.event_type)
-            .await
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct EventsRawParams {
-    pub room_id: OwnedRoomId,
-    pub event_type: String,
-    #[serde(default)]
-    pub state_key: Option<String>,
-}
-
-impl SessionHandler for EventsRawParams {
-    type Ok = Vec<Json>;
-
-    async fn run(self, session: &SignedIn) -> Result<Vec<Json>, RpcError> {
-        session.room_state_events_raw(&self.room_id, &self.event_type, self.state_key.as_deref())
-            .await
-            .map(|events| events.into_iter().map(Json).collect())
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct FullStateParams {
-    pub room_id: OwnedRoomId,
-}
-
-impl SessionHandler for FullStateParams {
-    type Ok = Vec<Json>;
-
-    async fn run(self, session: &SignedIn) -> Result<Vec<Json>, RpcError> {
-        let client = session.client();
-        let response = client
-            .send(get_state_events::v3::Request::new(self.room_id))
-            .await
-            .or_failed(session.core(), "room_full_state")?;
-        Ok(response
-            .room_state
-            .iter()
-            .filter_map(|raw| raw.deserialize_as::<serde_json::Value>().ok())
-            .map(Json)
-            .collect())
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct RulesParams {
-    pub room_id: OwnedRoomId,
-}
-
-impl SessionHandler for RulesParams {
-    type Ok = Option<RoomRulesView>;
-
-    async fn run(self, session: &SignedIn) -> Result<Option<RoomRulesView>, RpcError> {
-        session.room_rules(&self.room_id).await
-    }
+#[rpc]
+async fn rules(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+) -> Result<Option<RoomRulesView>, RpcError> {
+    session.room_rules(&room_id).await
 }
 
 /// Closed with `timeline.unsubscribe`.
-#[sable_macros::wire(params)]
-pub struct SubscribeRulesParams {
-    pub room_id: OwnedRoomId,
-}
-
-impl SessionHandler for SubscribeRulesParams {
-    type Ok = SubscribeRulesOk;
-
-    async fn run(self, session: &SignedIn) -> Result<SubscribeRulesOk, RpcError> {
-        session.subscribe_rules(self.room_id).await
-    }
+#[rpc]
+async fn subscribe_rules(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+) -> Result<SubscribeRulesOk, RpcError> {
+    session.subscribe_rules(room_id).await
 }
 
 /// Closed with `timeline.unsubscribe`.
-#[sable_macros::wire(params)]
-pub struct SubscribeBridgeBadgesParams {
-    pub room_id: OwnedRoomId,
-}
-
-impl SessionHandler for SubscribeBridgeBadgesParams {
-    type Ok = SubscribeBridgeBadgesOk;
-
-    async fn run(self, session: &SignedIn) -> Result<SubscribeBridgeBadgesOk, RpcError> {
-        session.subscribe_bridge_badges(self.room_id).await
-    }
+#[rpc]
+async fn subscribe_bridge_badges(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+) -> Result<SubscribeBridgeBadgesOk, RpcError> {
+    session.subscribe_bridge_badges(room_id).await
 }
 
 /// `room_id` is the view's `source_room_id` and `version` the one it showed.
-#[sable_macros::wire(params)]
-pub struct AcceptRulesParams {
-    pub room_id: OwnedRoomId,
-    pub version: i64,
+#[rpc]
+async fn accept_rules(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    version: i64,
+) -> Result<(), RpcError> {
+    session.accept_room_rules(room_id, version).await
 }
 
-impl SessionHandler for AcceptRulesParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.accept_room_rules(self.room_id, self.version).await
-    }
+#[rpc]
+async fn own_rules(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+) -> Result<RoomRulesSettingsView, RpcError> {
+    session.room_rules_settings(&room_id).await
 }
 
-#[sable_macros::wire(params)]
-pub struct OwnRulesParams {
-    pub room_id: OwnedRoomId,
-}
-
-impl SessionHandler for OwnRulesParams {
-    type Ok = RoomRulesSettingsView;
-
-    async fn run(self, session: &SignedIn) -> Result<RoomRulesSettingsView, RpcError> {
-        session.room_rules_settings(&self.room_id).await
-    }
-}
-
-impl SessionHandler for SetRulesParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.set_room_rules(&self).await
-    }
+#[rpc]
+async fn set_rules(session: &SignedIn, params: SetRulesParams) -> Result<(), RpcError> {
+    session.set_room_rules(&params).await
 }
 
 /// Escape hatch for unmodelled state. `content` is validated only by the
 /// server, so prefer a typed command.
-#[sable_macros::wire(params)]
-pub struct SendEventParams {
-    pub room_id: OwnedRoomId,
-    pub event_type: String,
-    pub state_key: String,
-    pub content: serde_json::Value,
+#[rpc]
+async fn send_event(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    event_type: String,
+    state_key: String,
+    content: serde_json::Value,
+) -> Result<String, RpcError> {
+    session
+        .send_state(room_id, &event_type, &state_key, &content)
+        .await
+        .map(|event_id| event_id.to_string())
 }
 
-impl SessionHandler for SendEventParams {
-    type Ok = String;
+#[rpc]
+async fn account_data(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    event_type: String,
+) -> Result<Option<Json>, RpcError> {
+    let room = session.room(&room_id)?;
+    let event = session
+        .core()
+        .with_open_stores(async || room.account_data(event_type.into()).await)
+        .await
+        .or_failed(session.core(), "room_account_data")?;
 
-    async fn run(self, session: &SignedIn) -> Result<String, RpcError> {
-        session.send_state(self.room_id, &self.event_type, &self.state_key, &self.content)
-            .await
-            .map(|event_id| event_id.to_string())
-    }
+    Ok(event
+        .and_then(|raw| raw.get_field::<serde_json::Value>("content").ok().flatten())
+        .map(Json))
 }
 
-#[sable_macros::wire(params)]
-pub struct AccountDataParams {
-    pub room_id: OwnedRoomId,
-    pub event_type: String,
-}
-
-impl SessionHandler for AccountDataParams {
-    type Ok = Option<Json>;
-
-    async fn run(self, session: &SignedIn) -> Result<Option<Json>, RpcError> {
-        let room = session.room(&self.room_id)?;
-        let event = session
-            .core().with_open_stores(async || room.account_data(self.event_type.into()).await)
-            .await
-            .or_failed(session.core(), "room_account_data")?;
-
-        Ok(event
-            .and_then(|raw| raw.get_field::<serde_json::Value>("content").ok().flatten())
-            .map(Json))
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct AccountDataTypesParams {
-    pub room_id: OwnedRoomId,
-}
-
-impl SessionHandler for AccountDataTypesParams {
-    type Ok = Vec<String>;
-
-    async fn run(self, session: &SignedIn) -> Result<Vec<String>, RpcError> {
-        let client = session.client();
-        let types = account_data::room_server_types(
-            client,
-            &self.room_id,
-            session.sync_presence().await,
-        )
+#[rpc]
+async fn account_data_types(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+) -> Result<Vec<String>, RpcError> {
+    let client = session.client();
+    let types = account_data::room_server_types(client, &room_id, session.sync_presence().await)
         .await
         .or_failed(session.core(), "room_account_data_types")?;
-        Ok(types.into_iter().collect())
-    }
+    Ok(types.into_iter().collect())
 }
 
-#[sable_macros::wire(params)]
-pub struct SetAccountDataParams {
-    pub room_id: OwnedRoomId,
-    pub event_type: String,
-    pub content: serde_json::Value,
+#[rpc]
+async fn set_account_data(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    event_type: String,
+    content: serde_json::Value,
+) -> Result<(), RpcError> {
+    session
+        .put_room_account_data(
+            &session.room(&room_id)?,
+            &event_type,
+            &content,
+            "set_room_account_data",
+        )
+        .await
 }
 
-impl SessionHandler for SetAccountDataParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session
-            .put_room_account_data(
-                &session.room(&self.room_id)?,
-                &self.event_type,
-                &self.content,
-                "set_room_account_data",
-            )
-            .await
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct AccountDataRawParams {
-    pub room_id: OwnedRoomId,
-    pub event_type: String,
-}
-
-impl SessionHandler for AccountDataRawParams {
-    type Ok = Option<Json>;
-
-    async fn run(self, session: &SignedIn) -> Result<Option<Json>, RpcError> {
-        session.room_account_data_raw(&self.room_id, &self.event_type)
-            .await
-            .map(|content| content.map(Json))
-    }
+#[rpc]
+async fn account_data_raw(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    event_type: String,
+) -> Result<Option<Json>, RpcError> {
+    session
+        .room_account_data_raw(&room_id, &event_type)
+        .await
+        .map(|content| content.map(Json))
 }
 
 /// A custom widget whose URL is given the template variables hosts fill in.
-#[sable_macros::wire(params)]
-pub struct AddWidgetParams {
-    pub room_id: OwnedRoomId,
-    pub name: String,
-    pub url: String,
+#[rpc]
+async fn add_widget(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    name: String,
+    url: String,
+) -> Result<String, RpcError> {
+    session.add_room_widget(room_id, &name, &url).await
 }
 
-impl SessionHandler for AddWidgetParams {
-    type Ok = String;
+#[rpc]
+async fn remove_widget(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    widget_id: String,
+) -> Result<(), RpcError> {
+    session.remove_room_widget(room_id, &widget_id).await
+}
 
-    async fn run(self, session: &SignedIn) -> Result<String, RpcError> {
-        session.add_room_widget(self.room_id, &self.name, &self.url)
-            .await
+#[rpc]
+async fn bot_commands(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+) -> Result<Vec<BotCommand>, RpcError> {
+    let client = session.client();
+    let room = session.room(&room_id)?;
+    let mut commands = session
+        .core()
+        .bot_commands_for(client, &room)
+        .await
+        .or_failed(session.core(), "bot_commands")?;
+    let nicknames = session.core().nicknames();
+    for command in &mut commands {
+        nicknames.apply_bot(command);
     }
-}
-
-#[sable_macros::wire(params)]
-pub struct RemoveWidgetParams {
-    pub room_id: OwnedRoomId,
-    pub widget_id: String,
-}
-
-impl SessionHandler for RemoveWidgetParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.remove_room_widget(self.room_id, &self.widget_id)
-            .await
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct BotCommandsParams {
-    pub room_id: OwnedRoomId,
-}
-
-impl SessionHandler for BotCommandsParams {
-    type Ok = Vec<BotCommand>;
-
-    async fn run(self, session: &SignedIn) -> Result<Vec<BotCommand>, RpcError> {
-        let client = session.client();
-        let room = session.room(&self.room_id)?;
-        let mut commands = session
-            .core().bot_commands_for(client, &room)
-            .await
-            .or_failed(session.core(), "bot_commands")?;
-        let nicknames = session.core().nicknames();
-        for command in &mut commands {
-            nicknames.apply_bot(command);
-        }
-        Ok(commands)
-    }
+    Ok(commands)
 }
 
 #[cfg(test)]

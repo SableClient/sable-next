@@ -1,10 +1,10 @@
+use sable_macros::rpc;
+
 use crate::errors::CoreResultExt as _;
 use std::sync::Arc;
 
-
-use super::{Handler, SessionHandler};
 use crate::protocol::{DiagnosticPushView, RegisteredPusherView, RpcError};
-use crate::{Core, notifications, push_check, webpush, SignedIn};
+use crate::{Core, SignedIn, notifications, push_check, webpush};
 
 pub use crate::notifications::PusherView;
 pub use crate::webpush::WebPusherView;
@@ -21,136 +21,77 @@ domain! {
     ack_web_pusher,
 }
 
-#[sable_macros::wire(params)]
-pub struct SetPusherParams {
-    pub pusher: PusherView,
+#[rpc]
+async fn set_pusher(session: &SignedIn, pusher: PusherView) -> Result<(), RpcError> {
+    notifications::set_pusher(session.client(), pusher)
+        .await
+        .or_report(session.core(), "set_pusher")
 }
 
-impl SessionHandler for SetPusherParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        notifications::set_pusher(session.client(), self.pusher)
-            .await
-            .or_report(session.core(), "set_pusher")
-    }
+#[rpc]
+async fn set_email_pusher(session: &SignedIn, address: String) -> Result<(), RpcError> {
+    notifications::set_email_pusher(session.client(), address)
+        .await
+        .or_report(session.core(), "set_email_pusher")
 }
 
-#[sable_macros::wire(params)]
-pub struct SetEmailPusherParams {
-    pub address: String,
-}
-
-impl SessionHandler for SetEmailPusherParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        notifications::set_email_pusher(session.client(), self.address)
-            .await
-            .or_report(session.core(), "set_email_pusher")
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct RemovePusherParams {
-    pub pushkey: String,
-    pub app_id: String,
-}
-
-impl SessionHandler for RemovePusherParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        notifications::remove_pusher(session.client(), self.pushkey, self.app_id)
-            .await
-            .or_report(session.core(), "remove_pusher")
-    }
+#[rpc]
+async fn remove_pusher(
+    session: &SignedIn,
+    pushkey: String,
+    app_id: String,
+) -> Result<(), RpcError> {
+    notifications::remove_pusher(session.client(), pushkey, app_id)
+        .await
+        .or_report(session.core(), "remove_pusher")
 }
 
 /// The homeserver's web push support: a VAPID key means server delivery.
-#[sable_macros::wire(params)]
-pub struct WebPusherSupportParams {}
-
-impl SessionHandler for WebPusherSupportParams {
-    /// `Some` carries the VAPID key subscriptions must be minted under.
-    type Ok = Option<String>;
-
-    async fn run(self, session: &SignedIn) -> Result<Option<String>, RpcError> {
-        webpush::support(session.client())
-            .await
-            .or_report(session.core(), "webpusher_support")
-    }
+// Returns the VAPID key that subscriptions must be made under.
+#[rpc]
+async fn web_pusher_support(session: &SignedIn) -> Result<Option<String>, RpcError> {
+    webpush::support(session.client())
+        .await
+        .or_report(session.core(), "webpusher_support")
 }
 
-#[sable_macros::wire(params)]
-pub struct SetWebPusherParams {
-    pub pusher: WebPusherView,
+#[rpc]
+async fn set_web_pusher(session: &SignedIn, pusher: WebPusherView) -> Result<(), RpcError> {
+    webpush::set_pusher(session.client(), pusher)
+        .await
+        .or_report(session.core(), "set_webpusher")
 }
 
-impl SessionHandler for SetWebPusherParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        webpush::set_pusher(session.client(), self.pusher)
-            .await
-            .or_report(session.core(), "set_webpusher")
-    }
+#[rpc]
+async fn web_pushers(session: &SignedIn) -> Result<Vec<RegisteredPusherView>, RpcError> {
+    webpush::pushers(session.client())
+        .await
+        .or_report(session.core(), "webpushers")
 }
 
-#[sable_macros::wire(params)]
-pub struct WebPushersParams {}
-
-impl SessionHandler for WebPushersParams {
-    type Ok = Vec<RegisteredPusherView>;
-
-    async fn run(self, session: &SignedIn) -> Result<Vec<RegisteredPusherView>, RpcError> {
-        webpush::pushers(session.client())
-            .await
-            .or_report(session.core(), "webpushers")
-    }
+#[rpc]
+async fn ping_gateway(_core: &Arc<Core>, url: String) -> Result<Option<bool>, RpcError> {
+    Ok(push_check::ping_gateway(&url).await)
 }
 
-#[sable_macros::wire(params)]
-pub struct PingGatewayParams {
-    pub url: String,
+#[rpc]
+async fn send_diagnostic(
+    session: &SignedIn,
+    pushkey: String,
+    app_id: String,
+) -> Result<DiagnosticPushView, RpcError> {
+    push_check::send_diagnostic_push(session.client(), &pushkey, &app_id)
+        .await
+        .or_report(session.core(), "send_diagnostic_push")
 }
 
-impl Handler for PingGatewayParams {
-    type Ok = Option<bool>;
-
-    async fn run(self, _core: &Arc<Core>) -> Result<Option<bool>, RpcError> {
-        Ok(push_check::ping_gateway(&self.url).await)
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct SendDiagnosticParams {
-    pub pushkey: String,
-    pub app_id: String,
-}
-
-impl SessionHandler for SendDiagnosticParams {
-    type Ok = DiagnosticPushView;
-
-    async fn run(self, session: &SignedIn) -> Result<DiagnosticPushView, RpcError> {
-        push_check::send_diagnostic_push(session.client(), &self.pushkey, &self.app_id)
-            .await
-            .or_report(session.core(), "send_diagnostic_push")
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct AckWebPusherParams {
-    pub app_id: String,
-    pub ack_token: String,
-}
-
-impl SessionHandler for AckWebPusherParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        webpush::ack(session.client(), self.app_id, self.ack_token)
-            .await
-            .or_report(session.core(), "ack_webpusher")
-    }
+#[rpc]
+async fn ack_web_pusher(
+    session: &SignedIn,
+    app_id: String,
+    ack_token: String,
+) -> Result<(), RpcError> {
+    webpush::ack(session.client(), app_id, ack_token)
+        .await
+        .or_report(session.core(), "ack_webpusher")
 }

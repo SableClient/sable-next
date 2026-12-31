@@ -1,9 +1,10 @@
-
 use matrix_sdk::ruma::OwnedRoomId;
+use sable_macros::rpc;
 
-use super::SessionHandler;
 use crate::SignedIn;
-use crate::protocol::{RpcError, ImagePackView, PackAddressView, PackDraftView, PackImageDraftView};
+use crate::protocol::{
+    ImagePackView, PackAddressView, PackDraftView, PackImageDraftView, RpcError,
+};
 
 pub use crate::image_packs::ListOk;
 pub use crate::pack_edits::PackTargetView;
@@ -24,156 +25,94 @@ domain! {
 }
 
 /// Lists the packs of every room without a `room_id`. Closed with `timeline.unsubscribe`.
-#[sable_macros::wire(params)]
-pub struct SubscribeParams {
-    #[serde(default)]
-    pub room_id: Option<OwnedRoomId>,
+#[rpc]
+async fn subscribe(
+    session: &SignedIn,
+    #[serde(default)] room_id: Option<OwnedRoomId>,
+) -> Result<SubscribeOk, RpcError> {
+    session.subscribe_packs(room_id).await
 }
 
-impl SessionHandler for SubscribeParams {
-    type Ok = SubscribeOk;
-
-    async fn run(self, session: &SignedIn) -> Result<SubscribeOk, RpcError> {
-        session.subscribe_packs(self.room_id).await
-    }
+#[rpc]
+async fn list(session: &SignedIn, room_id: OwnedRoomId) -> Result<ListOk, RpcError> {
+    session.image_packs(room_id, false).await
 }
 
-#[sable_macros::wire(params)]
-pub struct ListParams {
-    pub room_id: OwnedRoomId,
+#[rpc]
+async fn list_all(session: &SignedIn) -> Result<Vec<ImagePackView>, RpcError> {
+    session.all_image_packs().await
 }
 
-impl SessionHandler for ListParams {
-    type Ok = ListOk;
-
-    async fn run(self, session: &SignedIn) -> Result<ListOk, RpcError> {
-        session.image_packs(self.room_id, false).await
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct ListAllParams {}
-
-impl SessionHandler for ListAllParams {
-    type Ok = Vec<ImagePackView>;
-
-    async fn run(self, session: &SignedIn) -> Result<Vec<ImagePackView>, RpcError> {
-        session.all_image_packs().await
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct SaveParams {
-    pub target: PackTargetView,
-    pub draft: PackDraftView,
-}
-
-impl SessionHandler for SaveParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.save_image_pack(self.target, &self.draft).await
-    }
+#[rpc]
+async fn save(
+    session: &SignedIn,
+    target: PackTargetView,
+    draft: PackDraftView,
+) -> Result<(), RpcError> {
+    session.save_image_pack(target, &draft).await
 }
 
 /// The state key is derived from the name and kept unique in the room.
-#[sable_macros::wire(params)]
-pub struct CreateRoomPackParams {
-    pub room_id: OwnedRoomId,
-    pub name: String,
-}
-
-impl SessionHandler for CreateRoomPackParams {
-    type Ok = String;
-
-    async fn run(self, session: &SignedIn) -> Result<String, RpcError> {
-        session.create_room_image_pack(self.room_id, &self.name)
-            .await
-    }
+#[rpc]
+async fn create_room_pack(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    name: String,
+) -> Result<String, RpcError> {
+    session.create_room_image_pack(room_id, &name).await
 }
 
 /// Clears the legacy copy too, or the pack would come back from it.
-#[sable_macros::wire(params)]
-pub struct DeleteRoomPackParams {
-    pub room_id: OwnedRoomId,
-    pub state_key: String,
+#[rpc]
+async fn delete_room_pack(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    state_key: String,
+) -> Result<(), RpcError> {
+    session.delete_room_image_pack(room_id, &state_key).await
 }
 
-impl SessionHandler for DeleteRoomPackParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.delete_room_image_pack(self.room_id, &self.state_key)
-            .await
-    }
+#[rpc]
+async fn convert_legacy(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    state_keys: Vec<String>,
+) -> Result<(), RpcError> {
+    session
+        .convert_legacy_image_packs(&room_id, &state_keys)
+        .await
 }
 
-#[sable_macros::wire(params)]
-pub struct ConvertLegacyParams {
-    pub room_id: OwnedRoomId,
-    pub state_keys: Vec<String>,
-}
-
-impl SessionHandler for ConvertLegacyParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.convert_legacy_image_packs(&self.room_id, &self.state_keys)
-            .await
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct RemoveLegacyParams {
-    pub room_id: OwnedRoomId,
-    pub state_keys: Vec<String>,
-}
-
-impl SessionHandler for RemoveLegacyParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.remove_legacy_image_packs(&self.room_id, &self.state_keys)
-            .await
-    }
+#[rpc]
+async fn remove_legacy(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    state_keys: Vec<String>,
+) -> Result<(), RpcError> {
+    session
+        .remove_legacy_image_packs(&room_id, &state_keys)
+        .await
 }
 
 /// Merges into the account pack, renaming a shortcode that is taken.
-#[sable_macros::wire(params)]
-pub struct AddAccountImagesParams {
-    pub images: Vec<PackImageDraftView>,
+#[rpc]
+async fn add_account_images(
+    session: &SignedIn,
+    images: Vec<PackImageDraftView>,
+) -> Result<(), RpcError> {
+    session.add_account_pack_images(&images).await
 }
 
-impl SessionHandler for AddAccountImagesParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.add_account_pack_images(&self.images).await
-    }
+#[rpc]
+async fn subscriptions(session: &SignedIn) -> Result<Vec<PackAddressView>, RpcError> {
+    session.pack_subscriptions().await
 }
 
-#[sable_macros::wire(params)]
-pub struct SubscriptionsParams {}
-
-impl SessionHandler for SubscriptionsParams {
-    type Ok = Vec<PackAddressView>;
-
-    async fn run(self, session: &SignedIn) -> Result<Vec<PackAddressView>, RpcError> {
-        session.pack_subscriptions().await
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct SetSubscriptionsParams {
-    pub added: Vec<PackAddressView>,
-    pub removed: Vec<PackAddressView>,
-}
-
-impl SessionHandler for SetSubscriptionsParams {
-    type Ok = Vec<PackAddressView>;
-
-    async fn run(self, session: &SignedIn) -> Result<Vec<PackAddressView>, RpcError> {
-        session.set_pack_subscriptions(&self.added, &self.removed)
-            .await
-    }
+#[rpc]
+async fn set_subscriptions(
+    session: &SignedIn,
+    added: Vec<PackAddressView>,
+    removed: Vec<PackAddressView>,
+) -> Result<Vec<PackAddressView>, RpcError> {
+    session.set_pack_subscriptions(&added, &removed).await
 }

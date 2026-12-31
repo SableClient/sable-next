@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
 use matrix_sdk::ruma::OwnedRoomId;
+use sable_macros::rpc;
 
-use super::{Handler, SessionHandler, Json};
-use crate::SignedIn;
+use super::Json;
 use crate::Core;
+use crate::SignedIn;
 use crate::protocol::RpcError;
 
 pub use crate::widgets::RestartDelayedEventParams;
@@ -18,110 +19,71 @@ domain! {
     set_widget_feed,
 }
 
-#[sable_macros::wire(params)]
-pub struct SendDelayedEventParams {
-    pub room_id: OwnedRoomId,
-    pub event_type: String,
-    #[serde(default)]
-    pub state_key: Option<String>,
-    pub content: serde_json::Value,
-    pub delay_ms: u64,
-    #[serde(default)]
-    pub sticky_duration_ms: Option<u32>,
-}
-
-impl SessionHandler for SendDelayedEventParams {
-    /// The delay id.
-    type Ok = String;
-
-    async fn run(self, session: &SignedIn) -> Result<String, RpcError> {
-        session.widget_send_delayed_event(
-            &self.room_id,
-            &self.event_type,
-            self.state_key,
-            self.content,
-            self.delay_ms,
-            self.sticky_duration_ms,
+#[rpc]
+async fn send_delayed_event(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    event_type: String,
+    #[serde(default)] state_key: Option<String>,
+    content: serde_json::Value,
+    delay_ms: u64,
+    #[serde(default)] sticky_duration_ms: Option<u32>,
+) -> Result<String, RpcError> {
+    session
+        .widget_send_delayed_event(
+            &room_id,
+            &event_type,
+            state_key,
+            content,
+            delay_ms,
+            sticky_duration_ms,
         )
         .await
-    }
 }
 
-#[sable_macros::wire(params)]
-pub struct SendStickyEventParams {
-    pub room_id: OwnedRoomId,
-    pub event_type: String,
-    pub content: serde_json::Value,
-    pub sticky_duration_ms: u32,
-}
-
-impl SessionHandler for SendStickyEventParams {
-    /// The event id.
-    type Ok = String;
-
-    async fn run(self, session: &SignedIn) -> Result<String, RpcError> {
-        session.widget_send_sticky_event(
-            &self.room_id,
-            &self.event_type,
-            self.content,
-            self.sticky_duration_ms,
-        )
+#[rpc]
+async fn send_sticky_event(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    event_type: String,
+    content: serde_json::Value,
+    sticky_duration_ms: u32,
+) -> Result<String, RpcError> {
+    session
+        .widget_send_sticky_event(&room_id, &event_type, content, sticky_duration_ms)
         .await
         .map(|event_id| event_id.to_string())
-    }
 }
 
-impl SessionHandler for RestartDelayedEventParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.restart_delayed_event(self).await
-    }
+#[rpc]
+async fn restart_delayed_event(
+    session: &SignedIn,
+    params: RestartDelayedEventParams,
+) -> Result<(), RpcError> {
+    session.restart_delayed_event(params).await
 }
 
-#[sable_macros::wire(params)]
-pub struct SendToDeviceParams {
-    pub event_type: String,
-    pub encrypted: bool,
-    pub messages: serde_json::Value,
+#[rpc]
+async fn send_to_device(
+    session: &SignedIn,
+    event_type: String,
+    encrypted: bool,
+    messages: serde_json::Value,
+) -> Result<(), RpcError> {
+    session
+        .widget_send_to_device(&event_type, encrypted, messages)
+        .await
 }
 
-impl SessionHandler for SendToDeviceParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.widget_send_to_device(&self.event_type, self.encrypted, self.messages)
-            .await
-    }
+#[rpc]
+fn room_sticky_events(core: &Arc<Core>, room_id: OwnedRoomId) -> Result<Vec<Json>, RpcError> {
+    core.signed_in()
+        .and_then(|session| session.room_sticky_events(&room_id))
+        .map(|events| events.into_iter().map(Json).collect())
 }
 
-#[sable_macros::wire(params)]
-pub struct RoomStickyEventsParams {
-    pub room_id: OwnedRoomId,
-}
-
-impl Handler for RoomStickyEventsParams {
-    type Ok = Vec<Json>;
-
-    fn run(self, core: &Arc<Core>) -> impl Future<Output = Result<Vec<Json>, RpcError>> {
-        std::future::ready(
-            core.signed_in()
-                .and_then(|session| session.room_sticky_events(&self.room_id))
-                .map(|events| events.into_iter().map(Json).collect()),
-        )
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct SetWidgetFeedParams {
-    pub enabled: bool,
-}
-
-impl Handler for SetWidgetFeedParams {
-    type Ok = ();
-
-    fn run(self, core: &Arc<Core>) -> impl Future<Output = Result<(), RpcError>> {
-        core.set_widget_feed(self.enabled);
-        std::future::ready(Ok(()))
-    }
+#[rpc]
+fn set_widget_feed(core: &Arc<Core>, enabled: bool) -> Result<(), RpcError> {
+    core.set_widget_feed(enabled);
+    Ok(())
 }

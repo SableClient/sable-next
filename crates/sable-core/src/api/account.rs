@@ -4,16 +4,17 @@ use std::sync::atomic::Ordering;
 use matrix_sdk::ruma::api::client::profile::{PropagateTo, set_profile_field};
 use matrix_sdk::ruma::profile::{ProfileFieldName, ProfileFieldValue};
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, OwnedUserId, UserId};
+use sable_macros::rpc;
 use serde::{Deserialize, Serialize};
 
-use super::{Handler, SessionHandler, Json};
+use super::{Json, SessionHandler};
 use crate::media::mxc_uri;
 use crate::profiles::profile_view;
 use crate::protocol::{
-    InviteTriageView, MediaPreviewConfigView, MediaPreviewsView,
-    MutualRoomView, NotificationModeView, PresenceOverrideView, PresenceSharingEdit,
-    PresenceSharingView, PresenceView, ProfileOverridesView, ProfileView, RpcCode, RpcError,
-    SealedAccountDataView, ThreadSidebarView, UserDirectoryEntryView,
+    InviteTriageView, MediaPreviewConfigView, MediaPreviewsView, MutualRoomView,
+    NotificationModeView, PresenceOverrideView, PresenceSharingEdit, PresenceSharingView,
+    PresenceView, ProfileOverridesView, ProfileView, RpcCode, RpcError, SealedAccountDataView,
+    ThreadSidebarView, UserDirectoryEntryView,
 };
 use crate::{Core, ResultExt, SignedIn};
 
@@ -74,37 +75,22 @@ domain! {
     set_profile_override,
 }
 
-#[sable_macros::wire(params)]
-pub struct DeactivateAccountParams {
-    #[serde(default)]
-    pub password: Option<String>,
+#[rpc]
+async fn deactivate_account(
+    session: &SignedIn,
+    #[serde(default)] password: Option<String>,
+) -> Result<Option<String>, RpcError> {
+    session.deactivate_account(password).await
 }
 
-impl SessionHandler for DeactivateAccountParams {
-    type Ok = Option<String>;
-
-    async fn run(self, session: &SignedIn) -> Result<Option<String>, RpcError> {
-        session.deactivate_account(self.password).await
-    }
+#[rpc]
+async fn change_password(session: &SignedIn, params: ChangePasswordParams) -> Result<(), RpcError> {
+    session.change_password(params).await
 }
 
-impl SessionHandler for ChangePasswordParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.change_password(self).await
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct PasswordChangeEnabledParams {}
-
-impl SessionHandler for PasswordChangeEnabledParams {
-    type Ok = bool;
-
-    async fn run(self, session: &SignedIn) -> Result<bool, RpcError> {
-        session.password_change_enabled().await
-    }
+#[rpc]
+async fn password_change_enabled(session: &SignedIn) -> Result<bool, RpcError> {
+    session.password_change_enabled().await
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -137,32 +123,19 @@ impl SessionHandler for UserProfileParams {
     }
 }
 
-#[sable_macros::wire(params)]
-pub struct UserProfileSourceParams {
-    pub user_id: OwnedUserId,
-}
-
-impl SessionHandler for UserProfileSourceParams {
-    type Ok = String;
-
-    async fn run(self, session: &SignedIn) -> Result<String, RpcError> {
-        let response = session
-            .client()
-            .account()
-            .fetch_user_profile_of(&self.user_id)
-            .await
-            .map_err(|error| session.core().profile_error(&error))?;
-        let fields = response
-            .iter()
-            .map(|(field, value)| (field.as_str().to_owned(), value.clone()))
-            .collect::<serde_json::Map<_, _>>();
-        serde_json::to_string_pretty(&fields).or_failed(session.core(), "user_profile_source")
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct UserRelationsParams {
-    pub user_id: OwnedUserId,
+#[rpc]
+async fn user_profile_source(session: &SignedIn, user_id: OwnedUserId) -> Result<String, RpcError> {
+    let response = session
+        .client()
+        .account()
+        .fetch_user_profile_of(&user_id)
+        .await
+        .map_err(|error| session.core().profile_error(&error))?;
+    let fields = response
+        .iter()
+        .map(|(field, value)| (field.as_str().to_owned(), value.clone()))
+        .collect::<serde_json::Map<_, _>>();
+    serde_json::to_string_pretty(&fields).or_failed(session.core(), "user_profile_source")
 }
 
 #[derive(Debug, Serialize)]
@@ -172,24 +145,24 @@ pub struct UserRelationsOk {
     pub ignored: bool,
 }
 
-impl SessionHandler for UserRelationsParams {
-    type Ok = UserRelationsOk;
+#[rpc]
+async fn user_relations(
+    session: &SignedIn,
+    user_id: OwnedUserId,
+) -> Result<UserRelationsOk, RpcError> {
+    let client = session.client();
+    let ignored = ignored_users(session)
+        .await?
+        .iter()
+        .any(|ignored| ignored == user_id.as_str());
+    let mutual_rooms = fetch_mutual_rooms(client, &user_id)
+        .await
+        .or_failed(session.core(), "user_relations")?;
 
-    async fn run(self, session: &SignedIn) -> Result<UserRelationsOk, RpcError> {
-        let client = session.client();
-        let ignored = ignored_users(session)
-            .await?
-            .iter()
-            .any(|ignored| ignored == self.user_id.as_str());
-        let mutual_rooms = fetch_mutual_rooms(client, &self.user_id)
-            .await
-            .or_failed(session.core(), "user_relations")?;
-
-        Ok(UserRelationsOk {
-            mutual_rooms,
-            ignored,
-        })
-    }
+    Ok(UserRelationsOk {
+        mutual_rooms,
+        ignored,
+    })
 }
 
 async fn fetch_mutual_rooms(
@@ -232,156 +205,110 @@ async fn fetch_mutual_rooms(
     }
 }
 
-#[sable_macros::wire(params)]
-pub struct WellKnownParams {}
+#[rpc]
+async fn well_known(session: &SignedIn) -> Result<Option<Json>, RpcError> {
+    Ok(session.well_known().await?.map(Json))
+}
 
-impl SessionHandler for WellKnownParams {
-    type Ok = Option<Json>;
+#[rpc]
+async fn data_types(session: &SignedIn) -> Result<Vec<String>, RpcError> {
+    session.account_data_types().await
+}
 
-    async fn run(self, session: &SignedIn) -> Result<Option<Json>, RpcError> {
-        Ok(session.well_known().await?.map(Json))
+#[rpc(ends_with_session)]
+async fn data(session: &SignedIn, event_type: String) -> Result<Option<Json>, RpcError> {
+    session
+        .remember_account_data_type(event_type.as_str())
+        .await;
+    let content = session
+        .global_account_data(event_type.into(), "account_data")
+        .await?
+        .and_then(|raw| raw.deserialize_as::<serde_json::Value>().ok());
+    Ok(content.map(Json))
+}
+
+#[rpc]
+async fn set_data(
+    session: &SignedIn,
+    event_type: String,
+    content: serde_json::Value,
+) -> Result<(), RpcError> {
+    // Server-managed since MSC4010.
+    if matches!(event_type.as_str(), "m.push_rules" | "m.fully_read") {
+        return Err(RpcCode::Unsupported.into());
     }
+    let _guard = session.state().account_data_writes.lock().await;
+    session.set_account_data(&event_type, &content).await
 }
 
-#[sable_macros::wire(params)]
-pub struct DataTypesParams {}
-
-impl SessionHandler for DataTypesParams {
-    type Ok = Vec<String>;
-
-    async fn run(self, session: &SignedIn) -> Result<Vec<String>, RpcError> {
-        session.account_data_types().await
-    }
+#[rpc]
+async fn sealed_data(
+    session: &SignedIn,
+    event_type: String,
+) -> Result<SealedAccountDataView, RpcError> {
+    session
+        .remember_account_data_type(event_type.as_str())
+        .await;
+    session.sealed_account_data(&event_type).await
 }
 
-#[sable_macros::wire(params)]
-pub struct DataParams {
-    pub event_type: String,
-}
-
-impl SessionHandler for DataParams {
-    type Ok = Option<Json>;
-    const ENDS_WITH_SESSION: bool = true;
-
-    async fn run(self, session: &SignedIn) -> Result<Option<Json>, RpcError> {
-        session.remember_account_data_type(self.event_type.as_str())
-            .await;
-        let content = session
-            .global_account_data(self.event_type.into(), "account_data")
-            .await?
-            .and_then(|raw| raw.deserialize_as::<serde_json::Value>().ok());
-        Ok(content.map(Json))
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct SetDataParams {
-    pub event_type: String,
-    pub content: serde_json::Value,
-}
-
-impl SessionHandler for SetDataParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        // Server-managed since MSC4010.
-        if matches!(self.event_type.as_str(), "m.push_rules" | "m.fully_read") {
-            return Err(RpcCode::Unsupported.into());
-        }
-        let _guard = session.state().account_data_writes.lock().await;
-        session.set_account_data(&self.event_type, &self.content).await
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct SealedDataParams {
-    pub event_type: String,
-}
-
-impl SessionHandler for SealedDataParams {
-    type Ok = SealedAccountDataView;
-
-    async fn run(self, session: &SignedIn) -> Result<SealedAccountDataView, RpcError> {
-        session.remember_account_data_type(self.event_type.as_str())
-            .await;
-        session.sealed_account_data(&self.event_type).await
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct SetSealedDataParams {
-    pub event_type: String,
-    pub content: serde_json::Value,
-}
-
-impl SessionHandler for SetSealedDataParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.remember_account_data_type(self.event_type.as_str())
-            .await;
-        session.set_sealed_account_data(&self.event_type, &self.content)
-            .await
-    }
+#[rpc]
+async fn set_sealed_data(
+    session: &SignedIn,
+    event_type: String,
+    content: serde_json::Value,
+) -> Result<(), RpcError> {
+    session
+        .remember_account_data_type(event_type.as_str())
+        .await;
+    session.set_sealed_account_data(&event_type, &content).await
 }
 
 /// `null` clears it.
-#[sable_macros::wire(params)]
-pub struct SetDisplayNameParams {
-    #[serde(default)]
-    pub name: Option<String>,
-    pub propagate_to: ProfilePropagationView,
-}
-
-impl SessionHandler for SetDisplayNameParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        const LABEL: &str = "set_display_name";
-        let name = self.name.as_deref();
-        if !propagate_profile_field(session, "displayname", name, self.propagate_to, LABEL).await? {
-            session
-                .client()
-                .account()
-                .set_display_name(name)
-                .await
-                .or_failed(session.core(), LABEL)?;
-        }
-
-        Ok(())
+#[rpc]
+async fn set_display_name(
+    session: &SignedIn,
+    #[serde(default)] name: Option<String>,
+    propagate_to: ProfilePropagationView,
+) -> Result<(), RpcError> {
+    const LABEL: &str = "set_display_name";
+    let name = name.as_deref();
+    if !propagate_profile_field(session, "displayname", name, propagate_to, LABEL).await? {
+        session
+            .client()
+            .account()
+            .set_display_name(name)
+            .await
+            .or_failed(session.core(), LABEL)?;
     }
+
+    Ok(())
 }
 
 /// An `mxc:` URI from the carrier's `uploadMedia`. `null` clears it.
-#[sable_macros::wire(params)]
-pub struct SetAvatarUrlParams {
-    #[serde(default)]
-    pub url: Option<String>,
-    pub propagate_to: ProfilePropagationView,
-}
+#[rpc]
+async fn set_avatar_url(
+    session: &SignedIn,
+    #[serde(default)] url: Option<String>,
+    propagate_to: ProfilePropagationView,
+) -> Result<(), RpcError> {
+    const LABEL: &str = "set_avatar_url";
+    let url = match url {
+        Some(url) => Some(mxc_uri(&url)?),
+        None => None,
+    };
 
-impl SessionHandler for SetAvatarUrlParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        const LABEL: &str = "set_avatar_url";
-        let url = match self.url {
-            Some(url) => Some(mxc_uri(&url)?),
-            None => None,
-        };
-
-        let value = url.as_ref().map(|url| url.as_str());
-        if !propagate_profile_field(session, "avatar_url", value, self.propagate_to, LABEL).await? {
-            session
-                .client()
-                .account()
-                .set_avatar_url(url.as_deref())
-                .await
-                .or_failed(session.core(), LABEL)?;
-        }
-
-        Ok(())
+    let value = url.as_ref().map(|url| url.as_str());
+    if !propagate_profile_field(session, "avatar_url", value, propagate_to, LABEL).await? {
+        session
+            .client()
+            .account()
+            .set_avatar_url(url.as_deref())
+            .await
+            .or_failed(session.core(), LABEL)?;
     }
+
+    Ok(())
 }
 
 async fn propagate_profile_field(
@@ -421,113 +348,76 @@ const fn profile_propagation(view: ProfilePropagationView) -> PropagateTo {
     }
 }
 
-#[sable_macros::wire(params)]
-pub struct SetProfileFieldParams {
-    pub field: String,
-    #[serde(default)]
-    pub value: Option<serde_json::Value>,
-}
-
-impl SessionHandler for SetProfileFieldParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        let account = session.client().account();
-        match self.value {
-            Some(value) => {
-                let value = ProfileFieldValue::new(&self.field, value)
-                    .map_err(|error| session.core().failed_with("set_profile_field_invalid_value", &error))?;
-                account
-                    .set_profile_field(value)
-                    .await
-                    .or_failed(session.core(), "set_profile_field")?;
-            }
-            None => {
-                account
-                    .delete_profile_field(ProfileFieldName::from(self.field.as_str()))
-                    .await
-                    .or_failed(session.core(), "delete_profile_field")?;
-            }
+#[rpc]
+async fn set_profile_field(
+    session: &SignedIn,
+    field: String,
+    #[serde(default)] value: Option<serde_json::Value>,
+) -> Result<(), RpcError> {
+    let account = session.client().account();
+    match value {
+        Some(value) => {
+            let value = ProfileFieldValue::new(&field, value).map_err(|error| {
+                session
+                    .core()
+                    .failed_with("set_profile_field_invalid_value", &error)
+            })?;
+            account
+                .set_profile_field(value)
+                .await
+                .or_failed(session.core(), "set_profile_field")?;
         }
-
-        Ok(())
+        None => {
+            account
+                .delete_profile_field(ProfileFieldName::from(field.as_str()))
+                .await
+                .or_failed(session.core(), "delete_profile_field")?;
+        }
     }
+
+    Ok(())
 }
 
-#[sable_macros::wire(params)]
-pub struct ContactsParams {}
-
-impl SessionHandler for ContactsParams {
-    /// The account's email addresses.
-    type Ok = Vec<String>;
-
-    async fn run(self, session: &SignedIn) -> Result<Vec<String>, RpcError> {
-        Ok(session
-            .client()
-            .account()
-            .get_3pids()
-            .await
-            .or_failed(session.core(), "account_contacts")?
-            .threepids
-            .into_iter()
-            .filter(|identifier| identifier.medium.as_str() == "email")
-            .map(|identifier| identifier.address)
-            .collect())
-    }
+#[rpc]
+async fn contacts(session: &SignedIn) -> Result<Vec<String>, RpcError> {
+    Ok(session
+        .client()
+        .account()
+        .get_3pids()
+        .await
+        .or_failed(session.core(), "account_contacts")?
+        .threepids
+        .into_iter()
+        .filter(|identifier| identifier.medium.as_str() == "email")
+        .map(|identifier| identifier.address)
+        .collect())
 }
 
-#[sable_macros::wire(params)]
-pub struct IgnoredUsersParams {}
-
-impl SessionHandler for IgnoredUsersParams {
-    type Ok = Vec<String>;
-
-    async fn run(self, session: &SignedIn) -> Result<Vec<String>, RpcError> {
-        ignored_users(session).await
-    }
+#[rpc]
+async fn ignored_users(session: &SignedIn) -> Result<Vec<String>, RpcError> {
+    ignored_users(session).await
 }
 
-#[sable_macros::wire(params)]
-pub struct InviteTriageParams {}
-
-impl SessionHandler for InviteTriageParams {
-    type Ok = Vec<InviteTriageView>;
-
-    async fn run(self, session: &SignedIn) -> Result<Vec<InviteTriageView>, RpcError> {
-        Ok(crate::invites::triage(session.core(), session.client()).await)
-    }
+#[rpc]
+async fn invite_triage(session: &SignedIn) -> Result<Vec<InviteTriageView>, RpcError> {
+    Ok(crate::invites::triage(session.core(), session.client()).await)
 }
 
 /// `m.direct` is client-owned account data. Nothing else will correct it.
-#[sable_macros::wire(params)]
-pub struct SetDirectParams {
-    pub room_id: OwnedRoomId,
-    pub direct: bool,
-    #[serde(default)]
-    pub user_id: Option<OwnedUserId>,
-}
-
-impl SessionHandler for SetDirectParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.set_direct(&self.room_id, self.direct, self.user_id)
-            .await
-    }
+#[rpc]
+async fn set_direct(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    direct: bool,
+    #[serde(default)] user_id: Option<OwnedUserId>,
+) -> Result<(), RpcError> {
+    session.set_direct(&room_id, direct, user_id).await
 }
 
 /// Server-side, so it survives a reinstall.
-#[sable_macros::wire(params)]
-pub struct IgnoreUserParams {
-    pub user_id: OwnedUserId,
-}
-
-impl SessionHandler for IgnoreUserParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        edit_ignored_users(session, &self.user_id, true, "ignore_user").await
-    }
+#[rpc]
+async fn ignore_user(session: &SignedIn, user_id: OwnedUserId) -> Result<(), RpcError> {
+    edit_ignored_users(session, &user_id, true, "ignore_user").await
 }
 
 /// The SDK's `ignore_user` round-trips the list through a sorted map, which
@@ -578,114 +468,70 @@ fn with_ignored_user(
     }
     let users = users.as_object_mut()?;
     let changed = if ignore {
-        users.insert(user_id.to_owned(), serde_json::json!({})).is_none()
+        users
+            .insert(user_id.to_owned(), serde_json::json!({}))
+            .is_none()
     } else {
         users.shift_remove(user_id).is_some()
     };
     changed.then_some(serde_json::Value::Object(content))
 }
 
-#[sable_macros::wire(params)]
-pub struct UnignoreUserParams {
-    pub user_id: OwnedUserId,
+#[rpc]
+async fn unignore_user(session: &SignedIn, user_id: OwnedUserId) -> Result<(), RpcError> {
+    edit_ignored_users(session, &user_id, false, "unignore_user").await
 }
 
-impl SessionHandler for UnignoreUserParams {
-    type Ok = ();
+#[rpc]
+async fn report_user(session: &SignedIn, params: ReportUserParams) -> Result<(), RpcError> {
+    session.report_user(params).await
+}
 
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        edit_ignored_users(session, &self.user_id, false, "unignore_user").await
+#[rpc]
+async fn set_device_activity(core: &Arc<Core>, active: bool) -> Result<(), RpcError> {
+    if let Ok(session) = core.signed_in() {
+        crate::notifications::set_device_activity(&session, active).await;
     }
+    Ok(())
 }
 
-impl SessionHandler for ReportUserParams {
-    type Ok = ();
+#[rpc]
+async fn set_presence(
+    core: &Arc<Core>,
+    presence: PresenceView,
+    #[serde(default)] status_message: Option<String>,
+    #[serde(default)] keep_status_message: bool,
+) -> Result<(), RpcError> {
+    core.set_desired_presence(presence);
 
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.report_user(self).await
+    let session = core.signed_in()?;
+    let client = session.client();
+    session
+        .publish_presence(status_message, keep_status_message)
+        .await
+        .or_failed(session.core(), "set_presence")?;
+
+    if let Some(user_id) = client.user_id() {
+        session.fetch_presence(vec![user_id.to_owned()]).await;
     }
+    Ok(())
 }
 
-#[sable_macros::wire(params)]
-pub struct SetPresenceParams {
-    pub presence: PresenceView,
-    #[serde(default)]
-    pub status_message: Option<String>,
-    #[serde(default)]
-    pub keep_status_message: bool,
-}
-
-#[sable_macros::wire(params)]
-pub struct SetDeviceActivityParams {
-    pub active: bool,
-}
-
-impl Handler for SetDeviceActivityParams {
-    type Ok = ();
-
-    async fn run(self, core: &Arc<Core>) -> Result<(), RpcError> {
-        if let Ok(session) = core.signed_in() {
-            crate::notifications::set_device_activity(&session, self.active).await;
-        }
-        Ok(())
-    }
-}
-
-impl Handler for SetPresenceParams {
-    type Ok = ();
-
-    async fn run(self, core: &Arc<Core>) -> Result<(), RpcError> {
-        core.set_desired_presence(self.presence);
-
-        let session = core.signed_in()?;
-        let client = session.client();
-        session.publish_presence(self.status_message, self.keep_status_message)
-            .await
-            .or_failed(session.core(), "set_presence")?;
-
-        if let Some(user_id) = client.user_id() {
-            session.fetch_presence(vec![user_id.to_owned()]).await;
-        }
-        Ok(())
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct SetReadReceiptsParams {
-    pub public: bool,
-}
-
-impl Handler for SetReadReceiptsParams {
-    type Ok = ();
-
-    fn run(self, core: &Arc<Core>) -> impl Future<Output = Result<(), RpcError>> {
-        core.settings.private_receipts.store(!self.public, Ordering::Relaxed);
-        std::future::ready(Ok(()))
-    }
+#[rpc]
+fn set_read_receipts(core: &Arc<Core>, public: bool) -> Result<(), RpcError> {
+    core.settings
+        .private_receipts
+        .store(!public, Ordering::Relaxed);
+    Ok(())
 }
 
 /// Fills in users the presence poll has not pushed yet.
-#[sable_macros::wire(params)]
-pub struct FetchPresenceParams {
-    pub user_ids: Vec<OwnedUserId>,
-}
-
-impl Handler for FetchPresenceParams {
-    type Ok = ();
-
-    async fn run(self, core: &Arc<Core>) -> Result<(), RpcError> {
-        if let Ok(session) = core.signed_in() {
-            session.fetch_presence(self.user_ids).await;
-        }
-        Ok(())
+#[rpc]
+async fn fetch_presence(core: &Arc<Core>, user_ids: Vec<OwnedUserId>) -> Result<(), RpcError> {
+    if let Ok(session) = core.signed_in() {
+        session.fetch_presence(user_ids).await;
     }
-}
-
-#[sable_macros::wire(params)]
-pub struct SearchUserDirectoryParams {
-    pub term: String,
-    #[serde(default)]
-    pub limit: Option<u32>,
+    Ok(())
 }
 
 #[derive(Debug, Serialize)]
@@ -695,45 +541,34 @@ pub struct SearchUserDirectoryOk {
     pub results: Vec<UserDirectoryEntryView>,
 }
 
-impl SessionHandler for SearchUserDirectoryParams {
-    type Ok = SearchUserDirectoryOk;
-
-    async fn run(self, session: &SignedIn) -> Result<SearchUserDirectoryOk, RpcError> {
-        let (limited, mut results) = session.search_user_directory(&self.term, self.limit).await?;
-        let nicknames = session.core().nicknames();
-        for entry in &mut results {
-            nicknames.apply_directory_entry(entry);
-        }
-        Ok(SearchUserDirectoryOk { limited, results })
+#[rpc]
+async fn search_user_directory(
+    session: &SignedIn,
+    term: String,
+    #[serde(default)] limit: Option<u32>,
+) -> Result<SearchUserDirectoryOk, RpcError> {
+    let (limited, mut results) = session.search_user_directory(&term, limit).await?;
+    let nicknames = session.core().nicknames();
+    for entry in &mut results {
+        nicknames.apply_directory_entry(entry);
     }
+    Ok(SearchUserDirectoryOk { limited, results })
 }
 
-#[sable_macros::wire(params)]
-pub struct DismissedInvitesParams {}
-
-impl SessionHandler for DismissedInvitesParams {
-    type Ok = Vec<String>;
-
-    async fn run(self, session: &SignedIn) -> Result<Vec<String>, RpcError> {
-        Ok(room_id_strings(session.dismissed_invites().await?))
-    }
+#[rpc]
+async fn dismissed_invites(session: &SignedIn) -> Result<Vec<String>, RpcError> {
+    Ok(room_id_strings(session.dismissed_invites().await?))
 }
 
-#[sable_macros::wire(params)]
-pub struct SetInviteDismissedParams {
-    pub room_id: OwnedRoomId,
-    pub dismissed: bool,
-}
-
-impl SessionHandler for SetInviteDismissedParams {
-    type Ok = Vec<String>;
-
-    async fn run(self, session: &SignedIn) -> Result<Vec<String>, RpcError> {
-        Ok(room_id_strings(
-            session.set_invite_dismissed(self.room_id, self.dismissed)
-                .await?,
-        ))
-    }
+#[rpc]
+async fn set_invite_dismissed(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    dismissed: bool,
+) -> Result<Vec<String>, RpcError> {
+    Ok(room_id_strings(
+        session.set_invite_dismissed(room_id, dismissed).await?,
+    ))
 }
 
 #[derive(Debug, Serialize)]
@@ -755,76 +590,50 @@ fn dm_space_links(
         .collect()
 }
 
-#[sable_macros::wire(params)]
-pub struct DmSpacesParams {}
-
-impl SessionHandler for DmSpacesParams {
-    type Ok = Vec<DmSpaceLink>;
-
-    async fn run(self, session: &SignedIn) -> Result<Vec<DmSpaceLink>, RpcError> {
-        Ok(dm_space_links(session.dm_spaces().await?))
-    }
+#[rpc]
+async fn dm_spaces(session: &SignedIn) -> Result<Vec<DmSpaceLink>, RpcError> {
+    Ok(dm_space_links(session.dm_spaces().await?))
 }
 
 /// An empty `space_ids` takes the chat out of every space.
-#[sable_macros::wire(params)]
-pub struct SetDmSpacesParams {
-    pub room_id: OwnedRoomId,
-    pub space_ids: Vec<OwnedRoomId>,
-}
-
-impl SessionHandler for SetDmSpacesParams {
-    type Ok = Vec<DmSpaceLink>;
-
-    async fn run(self, session: &SignedIn) -> Result<Vec<DmSpaceLink>, RpcError> {
-        Ok(dm_space_links(
-            session.set_dm_spaces(self.room_id, self.space_ids).await?,
-        ))
-    }
+#[rpc]
+async fn set_dm_spaces(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    space_ids: Vec<OwnedRoomId>,
+) -> Result<Vec<DmSpaceLink>, RpcError> {
+    Ok(dm_space_links(
+        session.set_dm_spaces(room_id, space_ids).await?,
+    ))
 }
 
 /// Closed with `timeline.unsubscribe`.
-#[sable_macros::wire(params)]
-pub struct SubscribeSpaceNotificationsParams {}
-
-impl SessionHandler for SubscribeSpaceNotificationsParams {
-    type Ok = SubscribeSpaceNotificationsOk;
-
-    async fn run(self, session: &SignedIn) -> Result<SubscribeSpaceNotificationsOk, RpcError> {
-        session.subscribe_space_notifications().await
-    }
+#[rpc]
+async fn subscribe_space_notifications(
+    session: &SignedIn,
+) -> Result<SubscribeSpaceNotificationsOk, RpcError> {
+    session.subscribe_space_notifications().await
 }
 
 /// Answers how many rooms take another mode, spaces not counted.
-#[sable_macros::wire(params)]
-pub struct SetSpaceNotificationParams {
-    pub space_id: OwnedRoomId,
-    #[serde(default)]
-    pub mode: Option<NotificationModeView>,
-}
-
-impl SessionHandler for SetSpaceNotificationParams {
-    type Ok = u32;
-
-    async fn run(self, session: &SignedIn) -> Result<u32, RpcError> {
-        session.set_space_mode(self.space_id, self.mode).await
-    }
+#[rpc]
+async fn set_space_notification(
+    session: &SignedIn,
+    space_id: OwnedRoomId,
+    #[serde(default)] mode: Option<NotificationModeView>,
+) -> Result<u32, RpcError> {
+    session.set_space_mode(space_id, mode).await
 }
 
 /// Drops the room's own mode, for the account default when `exempt` and for its space's
 /// mode otherwise.
-#[sable_macros::wire(params)]
-pub struct SetSpaceNotificationExemptParams {
-    pub room_id: OwnedRoomId,
-    pub exempt: bool,
-}
-
-impl SessionHandler for SetSpaceNotificationExemptParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.set_space_exempt(self.room_id, self.exempt).await
-    }
+#[rpc]
+async fn set_space_notification_exempt(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    exempt: bool,
+) -> Result<(), RpcError> {
+    session.set_space_exempt(room_id, exempt).await
 }
 
 fn room_id_strings(room_ids: Vec<OwnedRoomId>) -> Vec<String> {
@@ -832,198 +641,135 @@ fn room_id_strings(room_ids: Vec<OwnedRoomId>) -> Vec<String> {
 }
 
 /// Closed with `timeline.unsubscribe`.
-#[sable_macros::wire(params)]
-pub struct SubscribeBookmarksParams {}
-
-impl SessionHandler for SubscribeBookmarksParams {
-    type Ok = SubscribeBookmarksOk;
-
-    async fn run(self, session: &SignedIn) -> Result<SubscribeBookmarksOk, RpcError> {
-        session.subscribe_bookmarks().await
-    }
+#[rpc]
+async fn subscribe_bookmarks(session: &SignedIn) -> Result<SubscribeBookmarksOk, RpcError> {
+    session.subscribe_bookmarks().await
 }
 
-#[sable_macros::wire(params)]
-pub struct SetBookmarkParams {
-    pub room_id: OwnedRoomId,
-    pub event_id: OwnedEventId,
-    pub bookmarked: bool,
-    pub now_ms: u64,
-}
-
-impl SessionHandler for SetBookmarkParams {
-    /// Whether the event is bookmarked now.
-    type Ok = bool;
-
-    async fn run(self, session: &SignedIn) -> Result<bool, RpcError> {
-        session.set_bookmark(&self.room_id, &self.event_id, self.bookmarked, self.now_ms)
-            .await
-    }
+#[rpc]
+async fn set_bookmark(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    event_id: OwnedEventId,
+    bookmarked: bool,
+    now_ms: u64,
+) -> Result<bool, RpcError> {
+    session
+        .set_bookmark(&room_id, &event_id, bookmarked, now_ms)
+        .await
 }
 
 /// The room's own config when `room_id` is set, the account's otherwise.
-#[sable_macros::wire(params)]
-pub struct MediaPreviewConfigParams {
-    #[serde(default)]
-    pub room_id: Option<OwnedRoomId>,
+#[rpc]
+async fn media_preview_config(
+    session: &SignedIn,
+    #[serde(default)] room_id: Option<OwnedRoomId>,
+) -> Result<MediaPreviewConfigView, RpcError> {
+    session.media_preview_settings(room_id.as_ref()).await
 }
 
-impl SessionHandler for MediaPreviewConfigParams {
-    type Ok = MediaPreviewConfigView;
-
-    async fn run(self, session: &SignedIn) -> Result<MediaPreviewConfigView, RpcError> {
-        session.media_preview_settings(self.room_id.as_ref()).await
-    }
-}
-
-impl SessionHandler for SetMediaPreviewConfigParams {
-    type Ok = MediaPreviewConfigView;
-
-    async fn run(self, session: &SignedIn) -> Result<MediaPreviewConfigView, RpcError> {
-        session.set_media_preview_settings(self).await
-    }
+#[rpc]
+async fn set_media_preview_config(
+    session: &SignedIn,
+    params: SetMediaPreviewConfigParams,
+) -> Result<MediaPreviewConfigView, RpcError> {
+    session.set_media_preview_settings(params).await
 }
 
 /// `None` drops the room's own value so the account's applies.
-#[sable_macros::wire(params)]
-pub struct SetRoomMediaPreviewsParams {
-    pub room_id: OwnedRoomId,
-    pub media_previews: Option<MediaPreviewsView>,
+#[rpc]
+async fn set_room_media_previews(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    media_previews: Option<MediaPreviewsView>,
+) -> Result<MediaPreviewConfigView, RpcError> {
+    session
+        .set_room_media_previews(&room_id, media_previews)
+        .await
 }
 
-impl SessionHandler for SetRoomMediaPreviewsParams {
-    type Ok = MediaPreviewConfigView;
-
-    async fn run(self, session: &SignedIn) -> Result<MediaPreviewConfigView, RpcError> {
-        session.set_room_media_previews(&self.room_id, self.media_previews)
-            .await
-    }
+#[rpc]
+async fn profile_overrides(session: &SignedIn) -> Result<ProfileOverridesView, RpcError> {
+    session.profile_overrides().await
 }
 
-#[sable_macros::wire(params)]
-pub struct ProfileOverridesParams {}
-
-impl SessionHandler for ProfileOverridesParams {
-    type Ok = ProfileOverridesView;
-
-    async fn run(self, session: &SignedIn) -> Result<ProfileOverridesView, RpcError> {
-        session.profile_overrides().await
-    }
-}
-
-impl SessionHandler for SetProfileOverrideParams {
-    type Ok = ProfileOverridesView;
-
-    async fn run(self, session: &SignedIn) -> Result<ProfileOverridesView, RpcError> {
-        session.set_profile_override(&self).await
-    }
+#[rpc]
+async fn set_profile_override(
+    session: &SignedIn,
+    params: SetProfileOverrideParams,
+) -> Result<ProfileOverridesView, RpcError> {
+    session.set_profile_override(&params).await
 }
 
 /// `None` when the homeserver does not support MSC4495.
-#[sable_macros::wire(params)]
-pub struct PresenceSharingParams {}
-
-impl Handler for PresenceSharingParams {
-    type Ok = Option<PresenceSharingView>;
-
-    async fn run(self, core: &Arc<Core>) -> Result<Option<PresenceSharingView>, RpcError> {
-        match core.signed_in() {
-            Ok(session) => session.presence_sharing().await,
-            Err(_) => Ok(None),
-        }
+#[rpc]
+async fn presence_sharing(core: &Arc<Core>) -> Result<Option<PresenceSharingView>, RpcError> {
+    match core.signed_in() {
+        Ok(session) => session.presence_sharing().await,
+        Err(_) => Ok(None),
     }
 }
 
-#[sable_macros::wire(params)]
-pub struct EditPresenceSharingParams {
-    pub edit: PresenceSharingEdit,
-}
-
-impl SessionHandler for EditPresenceSharingParams {
-    type Ok = PresenceSharingView;
-
-    async fn run(self, session: &SignedIn) -> Result<PresenceSharingView, RpcError> {
-        session.edit_presence_sharing(&self.edit).await
-    }
+#[rpc]
+async fn edit_presence_sharing(
+    session: &SignedIn,
+    edit: PresenceSharingEdit,
+) -> Result<PresenceSharingView, RpcError> {
+    session.edit_presence_sharing(&edit).await
 }
 
 /// `None` when the homeserver does not support MSC4532.
-#[sable_macros::wire(params)]
-pub struct PresenceOverrideParams {}
-
-impl Handler for PresenceOverrideParams {
-    type Ok = Option<PresenceOverrideView>;
-
-    async fn run(self, core: &Arc<Core>) -> Result<Option<PresenceOverrideView>, RpcError> {
-        match core.signed_in() {
-            Ok(session) => session.presence_override().await,
-            Err(_) => Ok(None),
-        }
+#[rpc]
+async fn presence_override(core: &Arc<Core>) -> Result<Option<PresenceOverrideView>, RpcError> {
+    match core.signed_in() {
+        Ok(session) => session.presence_override().await,
+        Err(_) => Ok(None),
     }
 }
 
-#[sable_macros::wire(params)]
-pub struct SetPresenceOverrideParams {
-    #[serde(rename = "override")]
-    pub presence_override: PresenceOverrideView,
+#[rpc]
+async fn set_presence_override(
+    session: &SignedIn,
+    #[serde(rename = "override")] presence_override: PresenceOverrideView,
+) -> Result<PresenceOverrideView, RpcError> {
+    session.set_presence_override(&presence_override).await
 }
 
-impl SessionHandler for SetPresenceOverrideParams {
-    type Ok = PresenceOverrideView;
-
-    async fn run(self, session: &SignedIn) -> Result<PresenceOverrideView, RpcError> {
-        session.set_presence_override(&self.presence_override).await
-    }
+#[rpc]
+async fn set_thread_pin(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    event_id: OwnedEventId,
+    pinned: bool,
+) -> Result<ThreadSidebarView, RpcError> {
+    session.set_thread_pin(room_id, event_id, pinned).await
 }
 
-#[sable_macros::wire(params)]
-pub struct SetThreadPinParams {
-    pub room_id: OwnedRoomId,
-    pub event_id: OwnedEventId,
-    pub pinned: bool,
-}
-
-impl SessionHandler for SetThreadPinParams {
-    type Ok = ThreadSidebarView;
-
-    async fn run(self, session: &SignedIn) -> Result<ThreadSidebarView, RpcError> {
-        session.set_thread_pin(self.room_id, self.event_id, self.pinned)
-            .await
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct SetThreadDismissedParams {
-    pub room_id: OwnedRoomId,
-    pub event_id: OwnedEventId,
-    pub dismissed: bool,
-}
-
-impl SessionHandler for SetThreadDismissedParams {
-    type Ok = ThreadSidebarView;
-
-    async fn run(self, session: &SignedIn) -> Result<ThreadSidebarView, RpcError> {
-        session.set_thread_dismissed(self.room_id, self.event_id, self.dismissed)
-            .await
-    }
+#[rpc]
+async fn set_thread_dismissed(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    event_id: OwnedEventId,
+    dismissed: bool,
+) -> Result<ThreadSidebarView, RpcError> {
+    session
+        .set_thread_dismissed(room_id, event_id, dismissed)
+        .await
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::test_support::get;
     use serde_json::json;
 
     use super::with_ignored_user;
+    use crate::test_support::get;
 
     #[cfg(not(target_family = "wasm"))]
     #[tokio::test]
     async fn mutual_rooms_follows_pagination() {
         use matrix_sdk::ruma::{api::MatrixVersion, user_id};
         use matrix_sdk::test_utils::mocks::MatrixMockServer;
-        use wiremock::{
-            ResponseTemplate,
-            matchers::query_param,
-        };
+        use wiremock::{ResponseTemplate, matchers::query_param};
 
         let server = MatrixMockServer::new().await;
         let client = server
@@ -1031,17 +777,21 @@ mod tests {
             .server_versions(vec![MatrixVersion::V1_19])
             .build()
             .await;
-        get(&server, "/_matrix/client/v1/mutual_rooms").and(query_param("user_id", "@bob:example.org")).times(2).with(|request: &wiremock::Request| {
-            let from = request.url.query_pairs().find(|(key, _)| key == "from");
-            let body = match from.as_ref().map(|(_, value)| value.as_ref()) {
-                None => {
-                    json!({"count": 2, "joined": ["!first:example.org"], "next_batch": "next"})
-                }
-                Some("next") => json!({"count": 2, "joined": ["!second:example.org"]}),
-                token => panic!("Unexpected pagination token: {token:?}"),
-            };
-            ResponseTemplate::new(200).set_body_json(body)
-        }).await;
+        get(&server, "/_matrix/client/v1/mutual_rooms")
+            .and(query_param("user_id", "@bob:example.org"))
+            .times(2)
+            .with(|request: &wiremock::Request| {
+                let from = request.url.query_pairs().find(|(key, _)| key == "from");
+                let body = match from.as_ref().map(|(_, value)| value.as_ref()) {
+                    None => {
+                        json!({"count": 2, "joined": ["!first:example.org"], "next_batch": "next"})
+                    }
+                    Some("next") => json!({"count": 2, "joined": ["!second:example.org"]}),
+                    token => panic!("Unexpected pagination token: {token:?}"),
+                };
+                ResponseTemplate::new(200).set_body_json(body)
+            })
+            .await;
 
         let rooms = super::fetch_mutual_rooms(&client, user_id!("@bob:example.org"))
             .await

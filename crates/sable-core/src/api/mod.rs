@@ -40,8 +40,6 @@ macro_rules! domain {
 
 macro_rules! domains {
     ($($domain:ident),* $(,)?) => {
-        $(pub mod $domain;)*
-
         fn route<'a>(
             core: &'a Arc<Core>,
             domain: &str,
@@ -61,6 +59,28 @@ macro_rules! domains {
         }
     };
 }
+
+pub mod account;
+pub mod auth;
+pub mod calendar;
+pub mod calls;
+pub mod encryption;
+pub mod live_location;
+pub mod members;
+pub mod messages;
+pub mod notifications;
+pub mod packs;
+pub mod personas;
+pub mod push;
+pub mod room_state;
+pub mod rooms;
+pub mod rtc;
+pub mod search;
+pub mod session;
+pub mod spaces;
+pub mod tasks;
+pub mod timeline;
+pub mod widgets;
 
 domains! {
     account,

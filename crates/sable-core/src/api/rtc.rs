@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
+use sable_macros::rpc;
 
-use super::{Handler, SessionHandler};
-use crate::SignedIn;
 use crate::Core;
+use crate::SignedIn;
 use crate::protocol::{RpcError, RtcSignal};
 
 domain! {
@@ -11,33 +11,16 @@ domain! {
     close,
 }
 
-#[sable_macros::wire(params)]
-pub struct SignalParams {
-    pub session_id: String,
-    pub signal: RtcSignal,
+#[rpc]
+async fn signal(session: &SignedIn, session_id: String, signal: RtcSignal) -> Result<(), RpcError> {
+    session.signal_rtc(&session_id, signal).await
 }
 
-impl SessionHandler for SignalParams {
-    type Ok = ();
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.signal_rtc(&self.session_id, self.signal).await
+#[rpc]
+async fn close(core: &Arc<Core>, session_id: String) -> Result<(), RpcError> {
+    if let Ok(session) = core.signed_in() {
+        session.close_rtc(&session_id);
+        session.close_search_peer(&session_id).await;
     }
-}
-
-#[sable_macros::wire(params)]
-pub struct CloseParams {
-    pub session_id: String,
-}
-
-impl Handler for CloseParams {
-    type Ok = ();
-    async fn run(self, core: &Arc<Core>) -> Result<(), RpcError> {
-        if let Ok(session) = core.signed_in() {
-            session.close_rtc(&self.session_id);
-            session
-                .close_search_peer(&self.session_id)
-                .await;
-        }
-        Ok(())
-    }
+    Ok(())
 }

@@ -1,8 +1,11 @@
+mod rpc;
+
 use proc_macro::TokenStream;
 use quote::quote;
+use syn::punctuated::Punctuated;
 use syn::{
-    Data, DeriveInput, Error, Field, GenericArgument, Ident, Meta, PathArguments, Type,
-    parse_macro_input, parse_quote,
+    Data, DeriveInput, Error, Field, GenericArgument, Ident, ItemFn, Meta, PathArguments, Token,
+    Type, parse_macro_input, parse_quote,
 };
 
 #[proc_macro_attribute]
@@ -33,6 +36,17 @@ pub fn wire(args: TokenStream, item: TokenStream) -> TokenStream {
         Data::Union(_) => {}
     }
     quote!(#head #item).into()
+}
+
+/// Turns an RPC method into its params type and handler. The first argument is the session or the
+/// core, and the others are the wire params, or one `params` of an existing type.
+#[proc_macro_attribute]
+pub fn rpc(args: TokenStream, item: TokenStream) -> TokenStream {
+    let options = parse_macro_input!(args with Punctuated::<Ident, Token![,]>::parse_terminated);
+    let function = parse_macro_input!(item as ItemFn);
+    rpc::expand(&options, &function)
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
 }
 
 fn annotate(field: &mut Field) {

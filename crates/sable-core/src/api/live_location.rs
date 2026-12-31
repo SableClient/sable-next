@@ -1,8 +1,6 @@
-use std::future::ready;
-
 use matrix_sdk::ruma::OwnedRoomId;
+use sable_macros::rpc;
 
-use super::SessionHandler;
 use crate::SignedIn;
 use crate::live_location::Fix;
 use crate::protocol::RpcError;
@@ -17,71 +15,38 @@ domain! {
 }
 
 /// Replaces the share this device already has in the room. Needs `sticky_events` server support.
-#[sable_macros::wire(params)]
-pub struct StartParams {
-    pub room_id: OwnedRoomId,
+#[rpc(foreground)]
+async fn start(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
     /// Carries the accuracy as `;u=<metres>`.
-    pub geo_uri: String,
-    pub measured_at: u64,
-    pub duration_ms: u32,
-}
-
-impl SessionHandler for StartParams {
-    type Ok = ();
-    const FOREGROUND: bool = true;
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        let fix = Fix::new(self.geo_uri, self.measured_at)?;
-        session
-            .start_live_location(self.room_id, fix, self.duration_ms)
-            .await
-    }
+    geo_uri: String,
+    measured_at: u64,
+    duration_ms: u32,
+) -> Result<(), RpcError> {
+    let fix = Fix::new(geo_uri, measured_at)?;
+    session.start_live_location(room_id, fix, duration_ms).await
 }
 
 /// Meant for every position the device reports: the core decides which ones are sent.
 /// Answers `false` once the share is over, and the device can stop measuring.
-#[sable_macros::wire(params)]
-pub struct UpdateParams {
-    pub room_id: OwnedRoomId,
-    pub geo_uri: String,
-    pub measured_at: u64,
+#[rpc]
+fn update(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+    geo_uri: String,
+    measured_at: u64,
+) -> Result<bool, RpcError> {
+    Fix::new(geo_uri, measured_at).map(|fix| session.update_live_location(&room_id, fix))
 }
 
-impl SessionHandler for UpdateParams {
-    type Ok = bool;
-
-    fn run(self, session: &SignedIn) -> impl Future<Output = Result<bool, RpcError>> {
-        ready(
-            Fix::new(self.geo_uri, self.measured_at)
-                .map(|fix| session.update_live_location(&self.room_id, fix)),
-        )
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct StopParams {
-    pub room_id: OwnedRoomId,
-}
-
-impl SessionHandler for StopParams {
-    type Ok = ();
-    const FOREGROUND: bool = true;
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.stop_live_location(&self.room_id).await
-    }
+#[rpc(foreground)]
+async fn stop(session: &SignedIn, room_id: OwnedRoomId) -> Result<(), RpcError> {
+    session.stop_live_location(&room_id).await
 }
 
 /// Closed with `timeline.unsubscribe`.
-#[sable_macros::wire(params)]
-pub struct SubscribeParams {
-    pub room_id: OwnedRoomId,
-}
-
-impl SessionHandler for SubscribeParams {
-    type Ok = SubscribeOk;
-
-    async fn run(self, session: &SignedIn) -> Result<SubscribeOk, RpcError> {
-        session.subscribe_live_locations(&self.room_id).await
-    }
+#[rpc]
+async fn subscribe(session: &SignedIn, room_id: OwnedRoomId) -> Result<SubscribeOk, RpcError> {
+    session.subscribe_live_locations(&room_id).await
 }
