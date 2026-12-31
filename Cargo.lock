@@ -8427,7 +8427,7 @@ dependencies = [
 [[package]]
 name = "searchable"
 version = "0.1.0"
-source = "git+https://git.sable.moe/SableClient/searchable.git?rev=cbcff8a7b470f87e0d68a160b90f6c4c6520c8b2#cbcff8a7b470f87e0d68a160b90f6c4c6520c8b2"
+source = "git+https://git.sable.moe/SableClient/searchable.git?rev=e4cdc8232088d0fe4d808e69331acdf10465b663#e4cdc8232088d0fe4d808e69331acdf10465b663"
 dependencies = [
  "charabia",
  "rust-stemmers",
