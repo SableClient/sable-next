@@ -645,6 +645,7 @@ impl Core {
             || !(notifications::notifies(actions)
                 || is_dm_message(&event) && dm_notifies(room).await)
             || event.sender() == room.own_user_id()
+            || notifications::is_accepted_invite(&event, room.own_user_id())
         {
             return (!notifications::raw_is_encrypted(raw))
                 .then(|| InboxUpdate::Silent(event.event_id().to_owned()));

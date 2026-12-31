@@ -2,10 +2,11 @@ use matrix_sdk::Client;
 use matrix_sdk::ruma::api::client::state::get_state_event_for_key;
 use matrix_sdk::ruma::events::StateEventType;
 use matrix_sdk::ruma::events::TimelineEventType;
+use matrix_sdk::ruma::events::room::member::MembershipState;
 use matrix_sdk::ruma::events::{AnySyncStateEvent, AnySyncTimelineEvent};
 use matrix_sdk::ruma::push::{Action, Ruleset};
 use matrix_sdk::ruma::serde::Raw;
-use matrix_sdk::ruma::{EventId, MilliSecondsSinceUnixEpoch, OwnedUserId, RoomId};
+use matrix_sdk::ruma::{EventId, MilliSecondsSinceUnixEpoch, OwnedUserId, RoomId, UserId};
 use matrix_sdk_ui::notification_client::{
     NotificationClient, NotificationEvent, NotificationItem, NotificationProcessSetup,
     NotificationStatus, RawNotificationEvent,
@@ -192,6 +193,16 @@ pub(crate) const fn is_alertable_kind(event: &AnySyncTimelineEvent) -> bool {
             | AnySyncTimelineEvent::State(
                 AnySyncStateEvent::RoomTombstone(_) | AnySyncStateEvent::RoomMember(_)
             )
+    )
+}
+
+/// A timeline only holds the user's own invite once they accepted it. A pending one syncs as
+/// stripped state.
+pub(crate) fn is_accepted_invite(event: &AnySyncTimelineEvent, own: &UserId) -> bool {
+    matches!(
+        event,
+        AnySyncTimelineEvent::State(AnySyncStateEvent::RoomMember(member))
+            if member.state_key() == own && *member.membership() == MembershipState::Invite
     )
 }
 

@@ -21,7 +21,10 @@ use wiremock::{
 };
 
 use crate::{
-    Core, notifications,
+    Core,
+    api::notifications::InboxFilter,
+    inbox::InboxScope,
+    notifications,
     protocol::{CoreEvent, NotificationView},
     session::Session,
     store::MemorySessionStore,
@@ -1265,7 +1268,7 @@ async fn push_rules_are_not_written_as_account_data() {
 }
 
 #[tokio::test]
-async fn a_knock_alerts_like_a_join() {
+async fn a_knock_alerts_like_a_join_but_an_accepted_invite_does_not() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
     let room_id = room_id!("!space:example.org");
@@ -1293,15 +1296,22 @@ async fn a_knock_alerts_like_a_join() {
         )
         .unwrap();
 
+    let own = client.user_id().unwrap().as_str();
     let member = |event_id: &str, user: &str, membership: &str| {
+        let sender = if membership == "invite" {
+            "@alice:example.org"
+        } else {
+            user
+        };
         json!({
             "type": "m.room.member", "event_id": event_id, "room_id": room_id,
-            "sender": user, "state_key": user,
+            "sender": sender, "state_key": user,
             "origin_server_ts": MilliSecondsSinceUnixEpoch::now(),
             "content": { "membership": membership }
         })
     };
     for (event_id, user, membership) in [
+        ("$invite", own, "invite"),
         ("$join", "@bob:example.org", "join"),
         ("$knock", "@carol:example.org", "knock"),
     ] {
@@ -1330,11 +1340,20 @@ async fn a_knock_alerts_like_a_join() {
                 );
             })
             .await;
+        if membership == "invite" {
+            continue;
+        }
         let view = next_notification(&mut events).await;
         assert_eq!(
             view.event_id.map(|id| id.to_string()).as_deref(),
             Some(event_id)
         );
     }
+    let (entries, _) = session
+        .inbox_notifications(InboxFilter::All, true, 30, InboxScope::default())
+        .await
+        .unwrap();
+    assert!(entries.iter().all(|entry| entry.event_id != "$invite"));
+    assert_eq!(entries.len(), 2);
     session.state().session_tasks.lock().clear();
 }

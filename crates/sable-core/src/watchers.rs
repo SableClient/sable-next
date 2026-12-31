@@ -997,6 +997,7 @@ impl ForegroundNotifier {
         let now = MilliSecondsSinceUnixEpoch::now();
         if !notifications::is_alertable_kind(&event)
             || Some(event.sender()) == self.client.user_id()
+            || notifications::is_accepted_invite(&event, room.own_user_id())
             || notifications::is_backfill(now, event.origin_server_ts())
             || notifications::is_read(room, event.origin_server_ts()).await
             || !first_alert(
