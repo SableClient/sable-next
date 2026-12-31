@@ -88,7 +88,7 @@
   import RoomVoiceChat from './RoomVoiceChat.svelte';
   import RoomLiveLocationBanner from './RoomLiveLocationBanner.svelte';
   import RoomSidePanels from './RoomSidePanels.svelte';
-  import RoomDialogs from './RoomDialogs.svelte';
+  import RoomDialogs, { type RoomDialog } from './RoomDialogs.svelte';
   import { offersCall, RoomCallSupport } from './room-call-support.svelte.js';
   import { mediaViewerState } from '#lib/ui/media/media-viewer-state.svelte.js';
   import RoomDetailsPanel from './RoomDetailsPanel.svelte';
@@ -147,12 +147,7 @@
         : Promise.resolve(),
     afterSend: (id) => donateSentMessage(core, roomList.byId(id)),
   });
-  let settingsOpen = $state(false);
-  let topicOpen = $state(false);
-  let inviteOpen = $state(false);
-  let jumpOpen = $state(false);
-  let leaveOpen = $state(false);
-  let reportOpen = $state(false);
+  let dialog = $state<RoomDialog | null>(null);
   let detailsOpen = $state(false);
   let timelineAtBottom = $derived.by(() => {
     void roomId;
@@ -239,6 +234,9 @@
     void resolvedRoomId;
     untrack(() => conversation.followRoom());
     conversation.forgetRequestedDetails();
+    dialog = null;
+    detailsOpen = false;
+    pinsOpen = false;
     receiptsOpen = false;
     panels.reset(untrack(() => desktop));
     landing.reset();
@@ -823,7 +821,7 @@
     {backUnread}
     onMembers={toggleMembers}
     onSearch={openSearch}
-    onTopic={() => (topicOpen = true)}
+    onTopic={() => (dialog = 'topic')}
     onHeaderClick={resolvedRoom ? () => (detailsOpen = true) : undefined}
     {phone}
     showMobileActions={mobileThreads}
@@ -846,10 +844,10 @@
         compact={!desktop || phone}
         onMarkRead={readActions.markRoomRead}
         onMarkUnread={readActions.markRoomUnread}
-        onInvite={() => (inviteOpen = true)}
+        onInvite={() => (dialog = 'invite')}
         onMembers={toggleMembers}
-        onSettings={() => (settingsOpen = true)}
-        onJumpToTime={() => (jumpOpen = true)}
+        onSettings={() => (dialog = 'settings')}
+        onJumpToTime={() => (dialog = 'jump')}
         onClose={desktop ? backToRoomList : undefined}
         onAttachments={voiceView ? undefined : toggleAttachments}
         onThreads={phone && !voiceView && !mobileThreads ? toggleThreads : undefined}
@@ -864,8 +862,8 @@
           ? toggleWidgets
           : undefined}
         onRules={rules.view ? () => (rules.open = true) : undefined}
-        onReport={() => (reportOpen = true)}
-        onLeave={() => (leaveOpen = true)}
+        onReport={() => (dialog = 'report')}
+        onLeave={() => (dialog = 'leave')}
       />
     {/snippet}
   </RoomHeader>
@@ -890,7 +888,7 @@
         ratio={callStageRatio}
         {timelineHeight}
         members={memberLoader.members}
-        onInvite={roomSession.permissions?.can_invite ? () => (inviteOpen = true) : undefined}
+        onInvite={roomSession.permissions?.can_invite ? () => (dialog = 'invite') : undefined}
       />
     {/if}
     {#if voiceView}
@@ -975,12 +973,12 @@
       onJump={jumpToEvent}
       onMarkRead={readActions.markRoomRead}
       onMarkUnread={readActions.markRoomUnread}
-      onInvite={() => (inviteOpen = true)}
-      onSettings={() => (settingsOpen = true)}
-      onJumpToTime={() => (jumpOpen = true)}
+      onInvite={() => (dialog = 'invite')}
+      onSettings={() => (dialog = 'settings')}
+      onJumpToTime={() => (dialog = 'jump')}
       onSearch={openSearch}
-      onReport={() => (reportOpen = true)}
-      onLeave={() => (leaveOpen = true)}
+      onReport={() => (dialog = 'report')}
+      onLeave={() => (dialog = 'leave')}
       onOpenThread={landing.openThread}
     />
   {/if}
@@ -990,12 +988,7 @@
     roomId={resolvedRoomId}
     {roomName}
     topic={roomTopic}
-    bind:topicOpen
-    bind:inviteOpen
-    bind:jumpOpen
-    bind:reportOpen
-    bind:leaveOpen
-    bind:settingsOpen
+    bind:dialog
     onJump={jumpToEvent}
     onMatrixLink={memberProfile.openLink}
   />
@@ -1005,7 +998,7 @@
     {roomName}
     sourceName={rulesSourceName}
     isSpace={resolvedRoom?.room_kind === 'space'}
-    onLeave={() => (leaveOpen = true)}
+    onLeave={() => (dialog = 'leave')}
     onMatrixLink={memberProfile.openLink}
   />
 

@@ -112,6 +112,33 @@ test('a notification tapped while its room is open moves to the event', async ({
   expect(new URL(page.url()).search).toBe('');
 });
 
+test('a notification tap that opens another room closes the leave dialog of the first', async ({
+  page,
+  app,
+  timeline,
+  installRoomCore,
+}) => {
+  await installRoomCore('ready');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await app.openRooms();
+  await app.openRoomFromList('General');
+  await timeline.expectRevealed();
+  await page.getByRole('main').getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('menuitem', { name: 'Leave room' }).click();
+  await expect(page.getByRole('dialog', { name: 'Leave' })).toBeVisible();
+
+  await page.evaluate(() => {
+    navigator.serviceWorker.dispatchEvent(
+      new MessageEvent('message', {
+        data: { type: 'sable:open-room', roomId: '!second:example.test' },
+      })
+    );
+  });
+
+  await expect(page).toHaveURL(/\/rooms\/!second%3Aexample.test$/);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
 test('a newer notification tap wins when an older room is listed late', async ({
   page,
   app,

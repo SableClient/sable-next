@@ -1,3 +1,7 @@
+<script lang="ts" module>
+  export type RoomDialog = 'topic' | 'invite' | 'jump' | 'report' | 'leave' | 'settings';
+</script>
+
 <script lang="ts">
   import type { RoomListItemView } from '#src/generated/protocol';
   import { useCoreClient } from '#lib/core/context.js';
@@ -17,12 +21,7 @@
     roomId: string;
     roomName: string;
     topic: string | null;
-    topicOpen: boolean;
-    inviteOpen: boolean;
-    jumpOpen: boolean;
-    reportOpen: boolean;
-    leaveOpen: boolean;
-    settingsOpen: boolean;
+    dialog: RoomDialog | null;
     onJump: (eventId: string) => void;
     onMatrixLink: (link: MatrixLink, anchor: HTMLAnchorElement) => void;
   }
@@ -32,51 +31,45 @@
     roomId,
     roomName,
     topic,
-    topicOpen = $bindable(),
-    inviteOpen = $bindable(),
-    jumpOpen = $bindable(),
-    reportOpen = $bindable(),
-    leaveOpen = $bindable(),
-    settingsOpen = $bindable(),
+    dialog = $bindable(),
     onJump,
     onMatrixLink,
   }: Props = $props();
   const core = useCoreClient();
+
+  function show(name: RoomDialog, open: boolean): void {
+    if (open) dialog = name;
+    else if (dialog === name) dialog = null;
+  }
 </script>
 
 <RoomTopicViewer
-  open={topicOpen}
+  open={dialog === 'topic'}
   {roomName}
   topic={topic ?? ''}
   topicHtml={room?.topic_html ?? null}
-  onOpenChange={(open: boolean) => {
-    topicOpen = open;
-  }}
+  onOpenChange={(open: boolean) => show('topic', open)}
   onMatrixLink={(link, anchor) => {
-    topicOpen = false;
+    show('topic', false);
     onMatrixLink(link, anchor);
   }}
 />
 
 <RoomInviteDialog
-  open={inviteOpen}
+  open={dialog === 'invite'}
   room={room ?? null}
-  onOpenChange={(open: boolean) => {
-    inviteOpen = open;
-  }}
+  onOpenChange={(open: boolean) => show('invite', open)}
 />
 
 <JumpToTimeDialog
-  open={jumpOpen}
+  open={dialog === 'jump'}
   {roomId}
-  onOpenChange={(open: boolean) => {
-    jumpOpen = open;
-  }}
+  onOpenChange={(open: boolean) => show('jump', open)}
   {onJump}
 />
 
 <MessageReportDialog
-  bind:open={reportOpen}
+  bind:open={() => dialog === 'report', (open) => show('report', open)}
   title={i18n.t(room?.room_kind === 'space' ? 'room.menuReportSpace' : 'room.menuReport')}
   hint={i18n.t('room.reportHint')}
   onReport={(reason) => {
@@ -86,18 +79,14 @@
 />
 
 <LeaveRoomDialog
-  open={leaveOpen}
+  open={dialog === 'leave'}
   room={room ?? null}
-  onOpenChange={(open: boolean) => {
-    leaveOpen = open;
-  }}
+  onOpenChange={(open: boolean) => show('leave', open)}
   onLeft={leaveRoomView}
 />
 
 <RoomSettingsDialog
-  open={settingsOpen}
+  open={dialog === 'settings'}
   room={room ?? null}
-  onOpenChange={(open: boolean) => {
-    settingsOpen = open;
-  }}
+  onOpenChange={(open: boolean) => show('settings', open)}
 />
