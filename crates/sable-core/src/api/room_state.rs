@@ -418,6 +418,7 @@ pub struct SubscribeRulesParams {
 pub struct SubscribeRulesOk {
     pub subscription: SubscriptionId,
     pub rules: Option<RoomRulesView>,
+    pub failed: bool,
 }
 
 impl SessionHandler for SubscribeRulesParams {

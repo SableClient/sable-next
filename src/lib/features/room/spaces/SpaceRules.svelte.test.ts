@@ -2,9 +2,9 @@
 
 import { render, screen } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
-import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 
-import type { RoomRulesView } from '#src/generated/protocol';
+import type { CoreEvent, RoomRulesView } from '#src/generated/protocol';
 
 vi.mock('#lib/core/context.js');
 vi.mock('$app/navigation', () => import('#lib/test-support/app-navigation.js'));
@@ -43,28 +43,30 @@ function view(overrides: Partial<RoomRulesView> = {}): RoomRulesView {
   };
 }
 
+function opened(rules: RoomRulesView | null, failed = false) {
+  return { subscription: 4, rules, failed };
+}
+
 beforeEach(() => {
-  core.rpc.room_state.rules.mockReset();
+  core.rpc.room_state.subscribeRules.mockReset();
 });
 
 test('shows the rules a space has set and when they last changed', async () => {
-  core.rpc.room_state.rules.mockResolvedValue(view());
+  core.rpc.room_state.subscribeRules.mockResolvedValue(opened(view()));
 
   render(SpaceRules, { space });
 
   expect(await screen.findByText('Be kind')).toBeVisible();
   expect(await screen.findByText(/^room\.rulesUpdated:/)).toBeVisible();
-  expect(core.rpc.room_state.rules).toHaveBeenCalledWith({ room_id: '!space:example.org' });
+  expect(core.rpc.room_state.subscribeRules).toHaveBeenCalledWith({
+    room_id: '!space:example.org',
+  });
 });
 
 test('offers a retry when the rules cannot be loaded', async () => {
-  const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
-  onTestFinished(() => {
-    debug.mockRestore();
-  });
-  core.rpc.room_state.rules
-    .mockRejectedValueOnce(new Error('offline'))
-    .mockResolvedValueOnce(view());
+  core.rpc.room_state.subscribeRules
+    .mockResolvedValueOnce(opened(null, true))
+    .mockResolvedValueOnce(opened(view()));
 
   render(SpaceRules, { space });
   expect(await screen.findByRole('alert')).toBeVisible();
@@ -72,4 +74,20 @@ test('offers a retry when the rules cannot be loaded', async () => {
   await user.click(screen.getByRole('button', { name: 'common.retry' }));
 
   expect(await screen.findByText('Be kind')).toBeVisible();
+});
+
+test('shows the rules once the core could read them after a failure', async () => {
+  let emit!: (event: CoreEvent) => void;
+  core.subscribeEvents.mockImplementation((listener) => {
+    emit = listener;
+    return () => {};
+  });
+  core.rpc.room_state.subscribeRules.mockResolvedValue(opened(null, true));
+  render(SpaceRules, { space });
+  expect(await screen.findByRole('alert')).toBeVisible();
+
+  emit({ type: 'room_rules_view', ...opened(view()) });
+
+  expect(await screen.findByText('Be kind')).toBeVisible();
+  expect(screen.queryByRole('alert')).toBeNull();
 });

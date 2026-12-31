@@ -10,10 +10,8 @@ use crate::view_task::{Change, Next, View, try_load};
 
 #[derive(Debug, Clone)]
 pub(crate) enum RulesSignal {
-    /// Rules or an acceptance of `room_id` changed.
-    Changed {
-        room_id: OwnedRoomId,
-    },
+    /// The rules of a room, or an acceptance of them, changed.
+    Changed,
     Accepted {
         room_id: OwnedRoomId,
         version: i64,
@@ -22,25 +20,18 @@ pub(crate) enum RulesSignal {
 
 struct Rules {
     room_id: OwnedRoomId,
-    rules: Option<RoomRulesView>,
+    latest: Option<RoomRulesView>,
+    failed: bool,
 }
 
 impl View for Rules {
     type Signal = RulesSignal;
-    type Shown = Option<RoomRulesView>;
+    type Shown = (Option<RoomRulesView>, bool);
 
     fn change(&mut self, change: Change<RulesSignal>) -> Next {
         match change {
-            Change::Signal(RulesSignal::Changed { room_id }) => {
-                let source = self.rules.as_ref().map(|rules| &rules.source_room_id);
-                if room_id == self.room_id || source == Some(&room_id) {
-                    Next::Load
-                } else {
-                    Next::Keep
-                }
-            }
             Change::Signal(RulesSignal::Accepted { room_id, version }) => {
-                if let Some(rules) = &mut self.rules
+                if let Some(rules) = &mut self.latest
                     && rules.source_room_id == room_id
                     && version >= rules.version
                 {
@@ -48,23 +39,26 @@ impl View for Rules {
                 }
                 Next::Send
             }
-            Change::Missed | Change::Online => Next::Load,
+            Change::Signal(RulesSignal::Changed) | Change::Missed | Change::Online => Next::Load,
         }
     }
 
     async fn load(&mut self, session: &SignedIn) -> Result<(), RpcError> {
-        self.rules = session.room_rules(&self.room_id).await?;
+        let read = session.room_rules(&self.room_id).await;
+        self.failed = read.is_err();
+        self.latest = read?;
         Ok(())
     }
 
-    fn shown(&self) -> Option<RoomRulesView> {
-        self.rules.clone()
+    fn shown(&self) -> Self::Shown {
+        (self.latest.clone(), self.failed)
     }
 
-    fn event(subscription: SubscriptionId, rules: Option<RoomRulesView>) -> CoreEvent {
+    fn event(subscription: SubscriptionId, (rules, failed): Self::Shown) -> CoreEvent {
         CoreEvent::RoomRulesView {
             subscription,
             rules,
+            failed,
         }
     }
 }
@@ -79,13 +73,15 @@ impl SignedIn {
         let signals = self.signals::<RulesSignal>();
         let mut view = Rules {
             room_id,
-            rules: None,
+            latest: None,
+            failed: false,
         };
         let failed = !try_load(&mut view, self).await;
-        let (subscription, rules) = self.follow_view(signals, view, failed)?;
+        let (subscription, (rules, failed)) = self.follow_view(signals, view, failed)?;
         Ok(SubscribeRulesOk {
             subscription,
             rules,
+            failed,
         })
     }
 }
@@ -101,6 +97,8 @@ mod tests {
     use matrix_sdk_test::JoinedRoomBuilder;
     use serde_json::{Value, json};
     use tokio::sync::mpsc::UnboundedReceiver;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, ResponseTemplate};
 
     use super::*;
     use crate::Core;
@@ -175,6 +173,7 @@ mod tests {
                     CoreEvent::RoomRulesView {
                         subscription: id,
                         rules,
+                        ..
                     } if id == subscription => return rules,
                     _ => {}
                 }
@@ -276,5 +275,77 @@ mod tests {
             .await
             .unwrap();
         assert!(rules.accepted);
+    }
+
+    #[tokio::test]
+    async fn a_failed_read_is_reported_until_one_works() {
+        let mut f = fixture().await;
+        let room_id = room_id!("!other:example.org").to_owned();
+        f.server.sync_joined_room(&f.client, &room_id).await;
+        Mock::given(method("GET"))
+            .and(path_regex("/state/"))
+            .respond_with(ResponseTemplate::new(502))
+            .mount(f.server.server())
+            .await;
+
+        let opened = f.session.subscribe_rules(room_id.clone()).await.unwrap();
+        assert!(opened.failed);
+        assert_eq!(opened.rules, None);
+
+        f.server
+            .sync_room(
+                &f.client,
+                JoinedRoomBuilder::new(&room_id).add_state_event(rules_event(1, "Be kind")),
+            )
+            .await;
+        let (rules, failed) = crate::test_support::next_event(&mut f.events, |event| match event {
+            CoreEvent::RoomRulesView {
+                subscription,
+                rules,
+                failed,
+            } if subscription == opened.subscription => Some((rules, failed)),
+            _ => None,
+        })
+        .await;
+        assert_eq!(rules.unwrap().version, 1);
+        assert!(!failed);
+    }
+
+    #[tokio::test]
+    async fn rules_given_to_an_empty_source_are_pushed() {
+        let mut f = fixture().await;
+        let space_id = room_id!("!space:example.org").to_owned();
+        let source_id = room_id!("!source:example.org").to_owned();
+        f.server.sync_joined_room(&f.client, &source_id).await;
+        let mut delegating = serde_json::to_value(rules_event(1, "")).unwrap();
+        delegating["content"] = json!({ "delegate_to": { "room": source_id } });
+        f.server
+            .sync_room(
+                &f.client,
+                JoinedRoomBuilder::new(&space_id).add_state_event(raw(&delegating)),
+            )
+            .await;
+        Mock::given(method("GET"))
+            .and(path_regex("/state/"))
+            .respond_with(
+                ResponseTemplate::new(404)
+                    .set_body_json(json!({ "errcode": "M_NOT_FOUND", "error": "" })),
+            )
+            .mount(f.server.server())
+            .await;
+        let opened = f.session.subscribe_rules(space_id).await.unwrap();
+        assert_eq!(opened.rules, None);
+
+        f.server
+            .sync_room(
+                &f.client,
+                JoinedRoomBuilder::new(&source_id).add_state_event(rules_event(1, "Be kind")),
+            )
+            .await;
+
+        let rules = next_rules(&mut f.events, opened.subscription)
+            .await
+            .unwrap();
+        assert_eq!(rules.source_room_id, source_id);
     }
 }

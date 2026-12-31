@@ -12,7 +12,7 @@ use crate::api::room_state::SetRulesParams;
 use crate::lenient::object;
 use crate::pin_marker::PIN_MARKER_EVENT;
 use crate::pin_view::PinSignal;
-use crate::protocol::{CoreEvent, RoomRulesSettingsView, RoomRulesView, RpcError};
+use crate::protocol::{RoomRulesSettingsView, RoomRulesView, RpcError};
 use crate::rules_view::RulesSignal;
 
 /// MSC4534 is unmerged, so the unstable type is the one written. Both are read.
@@ -281,10 +281,7 @@ impl SignedIn {
             }
         }
         self.copy_rules_to_delegates(&room_id, &content).await;
-        self.signal(RulesSignal::Changed {
-            room_id: room_id.clone(),
-        });
-        self.core().emit(CoreEvent::RoomRulesChanged { room_id });
+        self.signal(RulesSignal::Changed);
         Ok(())
     }
 
@@ -340,16 +337,11 @@ impl SignedIn {
     pub(crate) fn watch_room_rules(&self) {
         self.on_event({
             let core = self.clone();
-            move |raw: Raw<AnySyncStateEvent>, room: matrix_sdk::Room| {
+            move |raw: Raw<AnySyncStateEvent>| {
                 let core = core.clone();
                 async move {
                     if event_type(&raw).is_some_and(|kind| RULES_EVENTS.contains(&kind.as_str())) {
-                        core.signal(RulesSignal::Changed {
-                            room_id: room.room_id().to_owned(),
-                        });
-                        core.emit_if_current(CoreEvent::RoomRulesChanged {
-                            room_id: room.room_id().to_owned(),
-                        });
+                        core.signal(RulesSignal::Changed);
                     }
                 }
             }
@@ -364,12 +356,7 @@ impl SignedIn {
                         return;
                     };
                     if ACCEPTED_EVENTS.contains(&kind.as_str()) {
-                        core.signal(RulesSignal::Changed {
-                            room_id: room.room_id().to_owned(),
-                        });
-                        core.emit_if_current(CoreEvent::RoomRulesChanged {
-                            room_id: room.room_id().to_owned(),
-                        });
+                        core.signal(RulesSignal::Changed);
                     } else if kind == PIN_MARKER_EVENT {
                         core.signal(PinSignal::Marker {
                             room_id: room.room_id().to_owned(),
@@ -391,7 +378,7 @@ mod tests {
 
     use super::{ACCEPTED_EVENTS, RULES_EVENTS, copied, delegate, edited, view};
     use crate::api::room_state::SetRulesParams;
-    use crate::protocol::CoreEvent;
+    use crate::rules_view::RulesSignal;
     use crate::test_support::signed_in_core;
 
     fn rules_event(room_id: &RoomId, content: &Value) -> Value {
@@ -468,9 +455,10 @@ mod tests {
         let client = server.client_builder().build().await;
         let room_id = room_id!("!room:example.org");
         server.sync_joined_room(&client, room_id).await;
-        let (core, mut events) = signed_in_core(&server, client.clone()).await;
+        let (core, _events) = signed_in_core(&server, client.clone()).await;
         let session = core.signed_in().unwrap();
         session.watch_room_rules();
+        let mut signals = session.signals::<RulesSignal>();
 
         server
             .sync_room(
@@ -481,13 +469,10 @@ mod tests {
             )
             .await;
 
-        let announced: Vec<OwnedRoomId> = std::iter::from_fn(|| events.try_recv().ok())
-            .filter_map(|event| match event {
-                CoreEvent::RoomRulesChanged { room_id } => Some(room_id),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(announced, [room_id.to_owned(), room_id.to_owned()]);
+        let announced = std::iter::from_fn(|| signals.try_recv().ok())
+            .filter(|signal| matches!(signal, RulesSignal::Changed))
+            .count();
+        assert_eq!(announced, 2);
     }
 
     fn room() -> OwnedRoomId {

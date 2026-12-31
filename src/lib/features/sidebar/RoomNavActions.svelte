@@ -26,6 +26,7 @@
     goToPage,
     scopedSearchPath,
   } from '#lib/features/room/room-navigation.js';
+  import { openRules } from '#lib/features/room/room-rules.svelte.js';
   import { openFindOrJoin } from '#lib/ui/find-or-join-state.svelte.js';
 
   interface Props {
@@ -106,26 +107,11 @@
     hasSpaceRules = spaceId !== null && (knownRules.get(spaceId) ?? false);
     if (!spaceId) return;
 
-    let current = true;
-    const check = () => {
-      void core.rpc.room_state
-        .rules({ room_id: spaceId })
-        .then((rules) => {
-          knownRules.set(spaceId, rules !== null);
-          if (current) hasSpaceRules = rules !== null;
-        })
-        .catch((error: unknown) => {
-          console.debug('[sable nav] space rules unavailable', error);
-        });
-    };
-    check();
-    const stop = core.subscribeEvents((event) => {
-      if (event.type === 'room_rules_changed') check();
+    return openRules(core, spaceId, (rules, failed) => {
+      if (failed) return;
+      hasSpaceRules = rules !== null;
+      knownRules.set(spaceId, hasSpaceRules);
     });
-    return () => {
-      current = false;
-      stop();
-    };
   });
 </script>
 

@@ -31,7 +31,7 @@ const SUBSCRIPTION = 4;
 function setup(opened: RoomRulesView | null, { room = '!room:example.org' } = {}) {
   let emit!: (event: CoreEvent) => void;
   const subscribeRules = vi.fn(() =>
-    Promise.resolve({ subscription: SUBSCRIPTION, rules: opened })
+    Promise.resolve({ subscription: SUBSCRIPTION, rules: opened, failed: false })
   );
   const acceptRules = vi.fn().mockResolvedValue(null);
   const core = {
@@ -56,7 +56,7 @@ function setup(opened: RoomRulesView | null, { room = '!room:example.org' } = {}
     acceptRules,
     cleanup,
     push: (rules: RoomRulesView | null) => {
-      emit({ type: 'room_rules_view', subscription: SUBSCRIPTION, rules });
+      emit({ type: 'room_rules_view', subscription: SUBSCRIPTION, rules, failed: false });
     },
     switchTo: (next: string) => {
       target = next;

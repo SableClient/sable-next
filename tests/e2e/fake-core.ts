@@ -2041,7 +2041,11 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
               ? { replacement_room: successorRoom.room_id, body: null }
               : null,
       'room_state.events': (params) => roomStateEvents(params.room_id, params.event_type),
-      'room_state.subscribe_rules': () => ({ subscription: nextSubscription++, rules: null }),
+      'room_state.subscribe_rules': () => ({
+        subscription: nextSubscription++,
+        rules: null,
+        failed: false,
+      }),
       'room_state.subscribe_bridge_badges': (params) => {
         const content =
           params.room_id === room.room_id

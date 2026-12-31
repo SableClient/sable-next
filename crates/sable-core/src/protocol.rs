@@ -313,6 +313,7 @@ pub enum CoreEvent {
     RoomRulesView {
         subscription: SubscriptionId,
         rules: Option<RoomRulesView>,
+        failed: bool,
     },
     ThreadSidebarViewDiff {
         subscription: SubscriptionId,
@@ -431,10 +432,6 @@ pub enum CoreEvent {
     },
 
     RoomCosmeticsChanged {
-        room_id: OwnedRoomId,
-    },
-
-    RoomRulesChanged {
         room_id: OwnedRoomId,
     },
 
