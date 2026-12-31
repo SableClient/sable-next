@@ -7,7 +7,7 @@ use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, OwnedUserId, UserId};
 use sable_macros::rpc;
 use serde::{Deserialize, Serialize};
 
-use super::{Json, SessionHandler};
+use super::Json;
 use crate::media::mxc_uri;
 use crate::profiles::profile_view;
 use crate::protocol::{
@@ -102,25 +102,30 @@ pub enum ProfilePropagationView {
     None,
 }
 
-#[sable_macros::wire(params)]
-pub struct UserProfileParams {
-    pub user_id: OwnedUserId,
-}
-
-impl SessionHandler for UserProfileParams {
-    type Ok = ProfileView;
-
-    async fn run(self, session: &SignedIn) -> Result<ProfileView, RpcError> {
+#[rpc]
+async fn user_profile(
+    session: &SignedIn,
+    user_id: OwnedUserId,
+    #[serde(default)] max_age_ms: Option<u64>,
+    #[serde(default)] urgent: bool,
+) -> Result<ProfileView, RpcError> {
+    let max_age = max_age_ms.map(std::time::Duration::from_millis);
+    let fetch = || async {
         let response = session
             .client()
             .account()
-            .fetch_user_profile_of(&self.user_id)
+            .fetch_user_profile_of(&user_id)
             .await
             .map_err(|error| session.core().profile_error(&error))?;
-        let mut profile = profile_view(self.user_id, &response);
-        session.core().nicknames().apply_profile(&mut profile);
-        Ok(profile)
-    }
+        Ok(profile_view(user_id.clone(), &response))
+    };
+    let mut profile = session
+        .state()
+        .profiles
+        .get(&user_id, max_age, urgent, fetch)
+        .await?;
+    session.core().nicknames().apply_profile(&mut profile);
+    Ok(profile)
 }
 
 #[rpc]
@@ -282,6 +287,8 @@ async fn set_display_name(
             .or_failed(session.core(), LABEL)?;
     }
 
+    session.forget_own_profile();
+
     Ok(())
 }
 
@@ -307,6 +314,8 @@ async fn set_avatar_url(
             .await
             .or_failed(session.core(), LABEL)?;
     }
+
+    session.forget_own_profile();
 
     Ok(())
 }
@@ -374,6 +383,8 @@ async fn set_profile_field(
                 .or_failed(session.core(), "delete_profile_field")?;
         }
     }
+
+    session.forget_own_profile();
 
     Ok(())
 }

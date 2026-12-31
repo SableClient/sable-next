@@ -3114,7 +3114,14 @@ async fn a_remote_profile_the_homeserver_rejects_is_not_found() {
     let core = core_for(&server, client).await;
 
     let user_id = owned_user_id!("@remote:other.example");
-    let reason = refusal(core.run(account::UserProfileParams { user_id }).await);
+    let reason = refusal(
+        core.run(account::UserProfileParams {
+            user_id,
+            max_age_ms: None,
+            urgent: false,
+        })
+        .await,
+    );
 
     assert!(matches!(reason, RpcCode::NotFound), "{reason:?}");
 }
@@ -3143,6 +3150,33 @@ async fn joined_via(server: &MatrixMockServer) -> Vec<String> {
         .filter(|(key, _)| key == "via")
         .map(|(_, value)| value.into_owned())
         .collect()
+}
+
+#[tokio::test]
+async fn writing_a_profile_field_looks_the_own_profile_up_again() {
+    let (server, client) = server_and_client().await;
+    let user_id = client.user_id().unwrap().to_owned();
+    get_match(&server, r"^/_matrix/client/v3/profile/")
+        .times(2)
+        .json(json!({"displayname": "Me"}))
+        .await;
+    put_match(&server, "/profile/").json(json!({})).await;
+    let core = core_for(&server, client).await;
+    let own_profile = || account::UserProfileParams {
+        user_id: user_id.clone(),
+        max_age_ms: None,
+        urgent: false,
+    };
+
+    core.run(own_profile()).await.unwrap();
+    core.run(own_profile()).await.unwrap();
+    core.run(account::SetProfileFieldParams {
+        field: "displayname".to_owned(),
+        value: Some(json!("New")),
+    })
+    .await
+    .unwrap();
+    core.run(own_profile()).await.unwrap();
 }
 
 #[tokio::test]

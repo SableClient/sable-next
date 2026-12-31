@@ -2719,6 +2719,8 @@ export type Rpc = {
 }) => Promise<null>;
     userProfile: (params: {
 	user_id: string,
+	max_age_ms?: number | null,
+	urgent?: boolean,
 }) => Promise<ProfileView>;
     userProfileSource: (params: {
 	user_id: string,

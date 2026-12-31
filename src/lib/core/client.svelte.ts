@@ -154,9 +154,8 @@ export class CoreClient {
     finish: (userId) => this.finishAuthentication(userId),
   });
 
-  private readonly profiles = new ProfileStore(
-    () => this.session?.account_id ?? null,
-    (userId) => this.rpc.account.userProfile({ user_id: userId })
+  private readonly profiles = new ProfileStore((userId, lookup) =>
+    this.rpc.account.userProfile({ user_id: userId, ...lookup })
   );
 
   /** One client per transport, for flows that must finish on the transport they started on. */
@@ -208,12 +207,8 @@ export class CoreClient {
     return this.profiles.shown(userId, urgent);
   }
 
-  userProfile(
-    userId: string,
-    urgent = false,
-    options?: { signal?: AbortSignal; maxAgeMs?: number }
-  ): Promise<ProfileView> {
-    return this.profiles.load(userId, urgent, options);
+  userProfile(userId: string): Promise<ProfileView> {
+    return this.profiles.load(userId);
   }
 
   onProfileChanged(listener: (userId: string) => void): () => void {
@@ -572,7 +567,7 @@ export class CoreClient {
     this.session = session;
     if (changed) {
       activateAccountConfiguration(session);
-      this.profiles.accountChanged();
+      this.profiles.accountChanged(session !== null);
     }
     if (session) this.reauthenticationAccountId = null;
     if (changed && session) {
@@ -718,7 +713,6 @@ export class CoreClient {
     try {
       await this.userProfile(userId);
     } catch (error) {
-      this.profiles.forgetFailure(userId);
       console.debug('[sable core] own profile unavailable', error);
     }
   }

@@ -640,6 +640,7 @@ impl SignedIn {
                 display_name.as_deref(),
                 avatar_url.as_deref(),
             );
+            self.state().profiles.forget(&user_id);
             self.core().emit(CoreEvent::ProfileChanged {
                 room_id,
                 user_id,

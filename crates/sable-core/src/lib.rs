@@ -74,6 +74,7 @@ mod presence;
 mod presence_sharing;
 mod preview;
 mod probed_state;
+mod profile_cache;
 mod profile_overrides;
 pub mod profiles;
 pub mod protocol;
@@ -298,6 +299,7 @@ pub(crate) struct SessionState {
     messages: messages::State,
     cosmetics: cosmetics::State,
     probed_state: probed_state::State,
+    profiles: profile_cache::ProfileCache,
     session_tasks: parking_lot::Mutex<Vec<Task>>,
     foreground_work: parking_lot::Mutex<Option<Task>>,
     reopen_retry: parking_lot::Mutex<Option<Task>>,

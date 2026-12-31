@@ -111,7 +111,11 @@ impl SignedIn {
         if !matches!(state, SyncState::Running) {
             self.core().sync_fresh.store(false, Ordering::Relaxed);
         }
-        self.emit_if_current(CoreEvent::SyncStatus(self.core().shown_sync_status(state)));
+        let status = self.core().shown_sync_status(state);
+        if matches!(status, SyncStatus::Live) {
+            self.state().profiles.forget_failures();
+        }
+        self.emit_if_current(CoreEvent::SyncStatus(status));
     }
 
     pub(crate) async fn emit_devices(&self, client: &matrix_sdk::Client) {
@@ -687,6 +691,7 @@ impl SignedIn {
             display_name.as_deref(),
             avatar_url.as_deref(),
         );
+        self.state().profiles.forget(&user_id);
         self.emit_if_current(CoreEvent::ProfileChanged {
             room_id: room.room_id().to_owned(),
             user_id,

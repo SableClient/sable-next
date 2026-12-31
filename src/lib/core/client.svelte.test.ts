@@ -1084,8 +1084,7 @@ test('a restored session loads its own profile so a first send has colors and pr
   await vi.waitFor(() => {
     expect(fake.called).toContainEqual(request);
   });
-  expect(await core.userProfile(session.user_id)).toEqual(own);
-  expect(fake.called.filter((call) => call.method === request.method)).toEqual([request]);
+  expect(core.profile(session.user_id)).toEqual(own);
 });
 
 const lanSession: SessionInfo = { ...session, homeserver: 'http://192.168.1.10:8008' };
@@ -1512,49 +1511,6 @@ test('a transient sync error keeps the current session ready', async () => {
   });
 });
 
-test('failed profile lookups cool down across repeated timeline mounts and retry later', async () => {
-  const fake = fakeTransport();
-  const core = createCoreClient(() => fake.transport);
-  const failure = new Error('profile unavailable');
-  const send = fake.call;
-  const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
-  send.mockRejectedValue(failure);
-  try {
-    await expect(core.userProfile('@remote:example.org')).rejects.toBe(failure);
-    await expect(core.userProfile('@remote:example.org')).rejects.toBe(failure);
-    expect(send).toHaveBeenCalledTimes(1);
-
-    now.mockReturnValue(61_001);
-    await expect(core.userProfile('@remote:example.org')).rejects.toBe(failure);
-    expect(send).toHaveBeenCalledTimes(2);
-  } finally {
-    now.mockRestore();
-    core.stop();
-  }
-});
-
-test('a profile the server will not show is remembered as long as a fetched profile', async () => {
-  const fake = fakeTransport();
-  const core = createCoreClient(() => fake.transport);
-  const failure = new CoreError({ code: 'not_found' }, 'user_profile');
-  const send = fake.call;
-  const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
-  send.mockRejectedValue(failure);
-  try {
-    await expect(core.userProfile('@hidden:example.org')).rejects.toBe(failure);
-    now.mockReturnValue(1_800_999);
-    await expect(core.userProfile('@hidden:example.org')).rejects.toBe(failure);
-    expect(send).toHaveBeenCalledTimes(1);
-
-    now.mockReturnValue(1_801_001);
-    await expect(core.userProfile('@hidden:example.org')).rejects.toBe(failure);
-    expect(send).toHaveBeenCalledTimes(2);
-  } finally {
-    now.mockRestore();
-    core.stop();
-  }
-});
-
 test('profile lookups that failed offline are retried when sync goes live', async () => {
   vi.useFakeTimers();
   const fake = fakeTransport();
@@ -1565,7 +1521,6 @@ test('profile lookups that failed offline are retried when sync goes live', asyn
   try {
     core.onProfileChanged(listener);
     fake.emit({ type: 'sync_status', state: 'offline' });
-    await expect(core.userProfile('@remote:example.org')).rejects.toBe(failure);
     await expect(core.userProfile('@remote:example.org')).rejects.toBe(failure);
 
     fake.emit({ type: 'sync_status', state: 'live' });
@@ -1580,7 +1535,7 @@ test('profile lookups that failed offline are retried when sync goes live', asyn
   }
 });
 
-test('a profile change expires the cached profile and tells listeners once', async () => {
+test('a profile change tells listeners once', async () => {
   vi.useFakeTimers();
   const fake = fakeTransport();
   const core = createCoreClient(() => fake.transport);
@@ -1591,8 +1546,6 @@ test('a profile change expires the cached profile and tells listeners once', asy
   try {
     core.onProfileChanged(listener);
     await core.userProfile('@remote:example.org');
-    await core.userProfile('@remote:example.org');
-    expect(fake.call).toHaveBeenCalledTimes(1);
 
     const change: CoreEvent = {
       type: 'profile_changed',
@@ -1616,7 +1569,7 @@ test('a profile change expires the cached profile and tells listeners once', asy
   }
 });
 
-test('a lookup in flight when the profile changes does not refill the cache', async () => {
+test('a lookup in flight when the profile changes is not shown', async () => {
   vi.useFakeTimers();
   const fake = fakeTransport();
   const core = createCoreClient(() => fake.transport);
@@ -1632,153 +1585,10 @@ test('a lookup in flight when the profile changes does not refill the cache', as
       display_name: null,
       avatar_url: null,
     });
-    await vi.advanceTimersByTimeAsync(0);
     await stale;
-    const fresh = core.userProfile('@remote:example.org');
-    await vi.advanceTimersByTimeAsync(150);
-    await expect(fresh).resolves.toEqual({ display_name: 'fresh' });
-  } finally {
-    core.stop();
-    vi.useRealTimers();
-  }
-});
-
-test('profile lookups run a bounded number at a time', async () => {
-  vi.useFakeTimers();
-  const fake = fakeTransport();
-  const core = createCoreClient(() => fake.transport);
-  const release: (() => void)[] = [];
-  fake.call.mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        release.push(() => {
-          resolve({});
-        });
-      })
-  );
-  try {
-    const lookups = Array.from({ length: 26 }, (_, index) =>
-      core.userProfile(`@user${index}:example.org`)
-    );
-    await vi.advanceTimersByTimeAsync(0);
-    expect(fake.call).toHaveBeenCalledTimes(24);
-    for (const resolve of release.splice(0)) resolve();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(fake.call).toHaveBeenCalledTimes(26);
-    for (const resolve of release.splice(0)) resolve();
-    await Promise.all(lookups);
-  } finally {
-    core.stop();
-    vi.useRealTimers();
-  }
-});
-
-test('the newest queued profile lookup runs first', async () => {
-  vi.useFakeTimers();
-  const fake = fakeTransport();
-  const core = createCoreClient(() => fake.transport);
-  const release: (() => void)[] = [];
-  fake.call.mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        release.push(() => {
-          resolve({});
-        });
-      })
-  );
-  try {
-    for (let index = 0; index < 24; index += 1) void core.userProfile(`@old${index}:example.org`);
-    void core.userProfile('@older:example.org');
-    void core.userProfile('@newest:example.org');
-    await vi.advanceTimersByTimeAsync(0);
-    expect(fake.call).toHaveBeenCalledTimes(24);
-    release.shift()?.();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(fake.call).toHaveBeenCalledTimes(25);
-    expect(fake.call.mock.calls[24]?.[1]).toMatchObject({ user_id: '@newest:example.org' });
-  } finally {
-    core.stop();
-    vi.useRealTimers();
-  }
-});
-
-test('a cancelled queued profile lookup is never sent', async () => {
-  vi.useFakeTimers();
-  const fake = fakeTransport();
-  const core = createCoreClient(() => fake.transport);
-  const release: (() => void)[] = [];
-  fake.call.mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        release.push(() => {
-          resolve({});
-        });
-      })
-  );
-  try {
-    for (let index = 0; index < 24; index += 1) void core.userProfile(`@busy${index}:example.org`);
-    const cancelled = new AbortController();
-    const kept = new AbortController();
-    const first = core.userProfile('@shared:example.org', false, { signal: cancelled.signal });
-    const second = core.userProfile('@shared:example.org', false, { signal: kept.signal });
-    const alone = new AbortController();
-    const lonely = core.userProfile('@alone:example.org', false, { signal: alone.signal });
-    await vi.advanceTimersByTimeAsync(0);
-    cancelled.abort();
-    alone.abort();
-    await expect(first).rejects.toMatchObject({ name: 'AbortError' });
-    await expect(lonely).rejects.toMatchObject({ name: 'AbortError' });
-    for (const resolve of release.splice(0)) resolve();
-    await vi.advanceTimersByTimeAsync(0);
-    const requested = fake.call.mock.calls.map(
-      ([, params]) => (params as { user_id: string }).user_id
-    );
-    expect(requested).toContain('@shared:example.org');
-    expect(requested).not.toContain('@alone:example.org');
-    for (const resolve of release.splice(0)) resolve();
-    await expect(second).resolves.toEqual({});
-  } finally {
-    core.stop();
-    vi.useRealTimers();
-  }
-});
-
-test('a rate-limited profile lookup waits out the hint and retries', async () => {
-  vi.useFakeTimers();
-  const fake = fakeTransport();
-  const core = createCoreClient(() => fake.transport);
-  fake.call
-    .mockRejectedValueOnce(new CoreError({ code: 'rate_limited', retry_after_ms: 1000 }))
-    .mockResolvedValueOnce({ user_id: '@remote:example.org' });
-  try {
-    const lookup = core.userProfile('@remote:example.org');
-    await vi.advanceTimersByTimeAsync(999);
-    expect(fake.call).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(1);
-    await expect(lookup).resolves.toEqual({ user_id: '@remote:example.org' });
-    expect(fake.call).toHaveBeenCalledTimes(2);
-  } finally {
-    core.stop();
-    vi.useRealTimers();
-  }
-});
-
-test('a rate limit without a hint pauses every lookup for a second', async () => {
-  vi.useFakeTimers();
-  const fake = fakeTransport();
-  const core = createCoreClient(() => fake.transport);
-  fake.call
-    .mockRejectedValueOnce(new CoreError({ code: 'rate_limited', retry_after_ms: null }))
-    .mockResolvedValue({});
-  try {
-    const first = core.userProfile('@a:example.org');
-    await vi.advanceTimersByTimeAsync(0);
-    const second = core.userProfile('@b:example.org');
-    await vi.advanceTimersByTimeAsync(999);
-    expect(fake.call).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(1);
-    await Promise.all([first, second]);
-    expect(fake.call).toHaveBeenCalledTimes(3);
+    expect(core.profile('@remote:example.org')).toBeNull();
+    await core.userProfile('@remote:example.org');
+    expect(core.profile('@remote:example.org')).toEqual({ display_name: 'fresh' });
   } finally {
     core.stop();
     vi.useRealTimers();
@@ -1949,7 +1759,7 @@ test('a stale login callback that fails does not discard the first status read',
   core.stop();
 });
 
-test('writing a profile field invalidates the cached profile', async () => {
+test('writing a profile field tells listeners the own profile changed', async () => {
   vi.useFakeTimers();
   const fake = fakeTransport({ 'session.restore': session, 'session.list_accounts': [session] });
   const core = createCoreClient(() => fake.transport);
@@ -1961,8 +1771,6 @@ test('writing a profile field invalidates the cached profile', async () => {
     await core.setProfileField('displayname', 'new');
     await vi.advanceTimersByTimeAsync(500);
     expect(listener).toHaveBeenCalledExactlyOnceWith(session.user_id);
-    await core.userProfile(session.user_id);
-    expect(fake.called.filter((call) => call.method === 'account.user_profile')).toHaveLength(2);
   } finally {
     core.stop();
     vi.useRealTimers();
