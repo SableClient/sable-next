@@ -66,17 +66,12 @@ pub(crate) enum ThreadSidebarSignal {
 }
 
 impl SignedIn {
-    /// A broadcast nobody listens to costs nothing, so a session without the sidebar is free.
-    pub(crate) fn signal_thread_sidebar(&self, signal: ThreadSidebarSignal) {
-        let _ = self.state().thread_sidebar_signals.send(signal);
-    }
-
     /// Listening starts before the document is read, so a change during the read is
     /// applied on top of it rather than lost.
     pub(crate) async fn subscribe_thread_sidebar(
         &self,
     ) -> Result<SubscribeThreadSidebarOk, RpcError> {
-        let signals = self.state().thread_sidebar_signals.subscribe();
+        let signals = self.signals::<ThreadSidebarSignal>();
         let subscription = self.core().allocate_subscription();
         let user = self
             .client()
@@ -114,7 +109,7 @@ impl SignedIn {
         {
             return Err(RpcCode::UnknownSubscription.into());
         }
-        self.signal_thread_sidebar(ThreadSidebarSignal::Discover {
+        self.signal(ThreadSidebarSignal::Discover {
             subscription,
             room_ids,
             include_active,
@@ -2157,7 +2152,7 @@ mod tests {
         mount_empty_document(&f).await;
         let opened = f.session.subscribe_thread_sidebar().await.unwrap();
 
-        f.session.signal_thread_sidebar(ThreadSidebarSignal::Write {
+        f.session.signal(ThreadSidebarSignal::Write {
             room_id: f.room_id.clone(),
             event_id: event("t"),
             pin: true,
@@ -2190,8 +2185,7 @@ mod tests {
         assert_eq!(opened.sidebar.pins, Vec::<ThreadRefView>::new());
 
         for _ in 0..3 {
-            f.session
-                .signal_thread_sidebar(ThreadSidebarSignal::Document);
+            f.session.signal(ThreadSidebarSignal::Document);
         }
 
         let changes = next_changes(&mut f.events, opened.subscription).await;

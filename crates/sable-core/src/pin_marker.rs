@@ -141,7 +141,7 @@ impl SignedIn {
         let marker = marker_for(&pinned);
         if let Some(marker) = &marker {
             self.write_pin_marker(room_id, marker).await?;
-            self.signal_pins(PinSignal::Set {
+            self.signal(PinSignal::Set {
                 room_id: room_id.clone(),
                 pinned: None,
                 marker: Some(marker.clone()),
@@ -165,7 +165,7 @@ impl SignedIn {
         };
         match self.set_pinned(room_id, event_id, pinned).await {
             Ok(events) => {
-                self.signal_pins(PinSignal::Set {
+                self.signal(PinSignal::Set {
                     room_id: room_id.clone(),
                     marker: previous_marker.and_then(|_| marker_for(&events)),
                     pinned: Some(events.clone()),

@@ -69,10 +69,6 @@ impl View for BridgeBadges {
 }
 
 impl SignedIn {
-    pub(crate) fn signal_bridge_badges(&self, signal: BridgeBadgesSignal) {
-        let _ = self.state().bridge_badges_signals.send(signal);
-    }
-
     async fn space_hides_badges(&self, room_id: &OwnedRoomId) -> Result<bool, RpcError> {
         let content = self
             .room_state_event_content(
@@ -90,7 +86,7 @@ impl SignedIn {
         &self,
         room_id: OwnedRoomId,
     ) -> Result<SubscribeBridgeBadgesOk, RpcError> {
-        let signals = self.state().bridge_badges_signals.subscribe();
+        let signals = self.signals::<BridgeBadgesSignal>();
         let mut view = BridgeBadges {
             room_id,
             hidden: false,
@@ -244,7 +240,7 @@ mod tests {
             .await
             .unwrap();
 
-        f.session.signal_bridge_badges(BridgeBadgesSignal::Set {
+        f.session.signal(BridgeBadgesSignal::Set {
             room_id: room_id!("!other:example.org").to_owned(),
             hidden: true,
         });
@@ -262,7 +258,7 @@ mod tests {
             .subscribe_bridge_badges(f.room_id.clone())
             .await
             .unwrap();
-        f.session.signal_bridge_badges(BridgeBadgesSignal::Set {
+        f.session.signal(BridgeBadgesSignal::Set {
             room_id: f.room_id.clone(),
             hidden: true,
         });

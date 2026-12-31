@@ -289,28 +289,26 @@ impl SignedIn {
                 async move {
                     let kind = raw.get_field::<String>("type").ok().flatten();
                     if kind.as_deref() == Some(POWER_LEVELS_EVENT) {
-                        core.signal_members(crate::member_view::MemberSignal::PowerLevels {
+                        core.signal(crate::member_view::MemberSignal::PowerLevels {
                             room_id: room.room_id().to_owned(),
                         });
                         core.emit_if_current(CoreEvent::PowerLevelsChanged {
                             room_id: room.room_id().to_owned(),
                         });
                     } else if kind.as_deref() == Some(crate::join_requests_view::JOIN_RULES_EVENT) {
-                        core.signal_members(crate::member_view::MemberSignal::JoinRules {
+                        core.signal(crate::member_view::MemberSignal::JoinRules {
                             room_id: room.room_id().to_owned(),
                         });
                     } else if kind.as_deref() == Some(crate::pin_view::PINNED_EVENTS) {
-                        core.signal_pins(crate::pin_view::PinSignal::Pinned {
+                        core.signal(crate::pin_view::PinSignal::Pinned {
                             room_id: room.room_id().to_owned(),
                         });
                     } else if kind.as_deref()
                         == Some(crate::bridge_badges_view::BRIDGE_BADGES_EVENT)
                     {
-                        core.signal_bridge_badges(
-                            crate::bridge_badges_view::BridgeBadgesSignal::Changed {
-                                room_id: room.room_id().to_owned(),
-                            },
-                        );
+                        core.signal(crate::bridge_badges_view::BridgeBadgesSignal::Changed {
+                            room_id: room.room_id().to_owned(),
+                        });
                     }
                 }
             }

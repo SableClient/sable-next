@@ -198,7 +198,7 @@ async fn a_mode_from_another_device_is_pushed_and_given_to_the_rooms_once() {
         )
         .mount(server.server())
         .await;
-    session.signal_space_notifications(SpaceNotificationSignal::Changed);
+    session.signal(SpaceNotificationSignal::Changed);
 
     let pushed = next_event(&mut events, |event| match event {
         CoreEvent::SpaceNotificationsViewChanged { notifications, .. } => Some(notifications),
@@ -260,7 +260,7 @@ async fn a_mode_removed_on_another_device_is_not_given_back_to_the_rooms() {
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
         .mount(server.server())
         .await;
-    session.signal_space_notifications(SpaceNotificationSignal::Changed);
+    session.signal(SpaceNotificationSignal::Changed);
     tokio::time::sleep(Duration::from_millis(50)).await;
     session.publish_listed_rooms(listed(&[("space", None, &["room"]), ("room", None, &[])]));
 

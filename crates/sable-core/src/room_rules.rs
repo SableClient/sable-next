@@ -226,7 +226,7 @@ impl SignedIn {
             .await?
             .is_some_and(|accepted| accepted >= version)
         {
-            self.signal_rules(RulesSignal::Accepted { room_id, version });
+            self.signal(RulesSignal::Accepted { room_id, version });
             return Ok(());
         }
         self.put_room_account_data(
@@ -240,7 +240,7 @@ impl SignedIn {
             .accepted_rules
             .lock()
             .insert(room_id.clone(), version);
-        self.signal_rules(RulesSignal::Accepted { room_id, version });
+        self.signal(RulesSignal::Accepted { room_id, version });
         Ok(())
     }
 
@@ -281,7 +281,7 @@ impl SignedIn {
             }
         }
         self.copy_rules_to_delegates(&room_id, &content).await;
-        self.signal_rules(RulesSignal::Changed {
+        self.signal(RulesSignal::Changed {
             room_id: room_id.clone(),
         });
         self.core().emit(CoreEvent::RoomRulesChanged { room_id });
@@ -344,7 +344,7 @@ impl SignedIn {
                 let core = core.clone();
                 async move {
                     if event_type(&raw).is_some_and(|kind| RULES_EVENTS.contains(&kind.as_str())) {
-                        core.signal_rules(RulesSignal::Changed {
+                        core.signal(RulesSignal::Changed {
                             room_id: room.room_id().to_owned(),
                         });
                         core.emit_if_current(CoreEvent::RoomRulesChanged {
@@ -364,14 +364,14 @@ impl SignedIn {
                         return;
                     };
                     if ACCEPTED_EVENTS.contains(&kind.as_str()) {
-                        core.signal_rules(RulesSignal::Changed {
+                        core.signal(RulesSignal::Changed {
                             room_id: room.room_id().to_owned(),
                         });
                         core.emit_if_current(CoreEvent::RoomRulesChanged {
                             room_id: room.room_id().to_owned(),
                         });
                     } else if kind == PIN_MARKER_EVENT {
-                        core.signal_pins(PinSignal::Marker {
+                        core.signal(PinSignal::Marker {
                             room_id: room.room_id().to_owned(),
                         });
                     }

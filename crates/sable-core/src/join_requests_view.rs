@@ -142,7 +142,7 @@ impl SignedIn {
     pub(crate) async fn subscribe_join_requests(
         &self,
     ) -> Result<SubscribeJoinRequestsOk, RpcError> {
-        let signals = self.state().member_signals.subscribe();
+        let signals = self.signals::<MemberSignal>();
         let user = self
             .client()
             .user_id()

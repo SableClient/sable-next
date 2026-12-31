@@ -285,13 +285,13 @@ impl SignedIn {
                             core.core().emit(CoreEvent::PersonasChanged);
                         }
                         if event_type == crate::account_documents::THREAD_SIDEBAR_EVENT {
-                            core.signal_thread_sidebar(ThreadSidebarSignal::Document);
+                            core.signal(ThreadSidebarSignal::Document);
                         }
                         if event_type == crate::bookmarks::INDEX_EVENT {
-                            core.signal_bookmarks(crate::bookmarks_view::BookmarkSignal::Index);
+                            core.signal(crate::bookmarks_view::BookmarkSignal::Index);
                         }
                         if event_type == crate::account_documents::SPACE_NOTIFICATIONS_EVENT {
-                            core.signal_space_notifications(SpaceNotificationSignal::Changed);
+                            core.signal(SpaceNotificationSignal::Changed);
                         }
                         core.core()
                             .emit(CoreEvent::AccountDataChanged { event_type });
@@ -622,7 +622,7 @@ impl SignedIn {
                         service,
                         &core.core().nicknames(),
                     );
-                    core.signal_members(crate::member_view::MemberSignal::Member {
+                    core.signal(crate::member_view::MemberSignal::Member {
                         room_id: room.room_id().to_owned(),
                         member: member.clone(),
                     });
@@ -725,7 +725,7 @@ impl SignedIn {
                     ) else {
                         return;
                     };
-                    core.signal_thread_sidebar(ThreadSidebarSignal::Reply {
+                    core.signal(ThreadSidebarSignal::Reply {
                         room_id: room.room_id().to_owned(),
                         root_id,
                         sender,
@@ -753,7 +753,7 @@ impl SignedIn {
                     Err(RecvError::Closed) => break,
                 };
                 for room_id in gaps {
-                    core.signal_thread_sidebar(ThreadSidebarSignal::Gap { room_id });
+                    core.signal(ThreadSidebarSignal::Gap { room_id });
                 }
             }
         });
@@ -1471,7 +1471,7 @@ mod tests {
         let (core, _events) = Core::new("watchers", Box::new(MemorySessionStore::default()));
         crate::test_support::sign_in(&core, &server, client.clone()).await;
         let session = core.signed_in().unwrap();
-        let mut signals = session.state().thread_sidebar_signals.subscribe();
+        let mut signals = session.signals::<super::ThreadSidebarSignal>();
         session.watch_thread_replies();
         let message = |event_id: &str, relation: Value| -> Raw<super::AnySyncTimelineEvent> {
             Raw::new(&json!({
@@ -1533,7 +1533,7 @@ mod tests {
         let (core, _events) = Core::new("watchers", Box::new(MemorySessionStore::default()));
         crate::test_support::sign_in(&core, &server, client.clone()).await;
         let session = core.signed_in().unwrap();
-        let mut signals = session.state().thread_sidebar_signals.subscribe();
+        let mut signals = session.signals::<super::ThreadSidebarSignal>();
         session.watch_timeline_gaps();
 
         server

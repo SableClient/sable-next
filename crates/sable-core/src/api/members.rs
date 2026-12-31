@@ -319,7 +319,7 @@ impl SessionHandler for SetUserPowerLevelParams {
         session
             .set_member_power_level(&self.room_id, &self.user_id, self.power_level)
             .await?;
-        session.signal_members(crate::member_view::MemberSignal::PowerLevelSet {
+        session.signal(crate::member_view::MemberSignal::PowerLevelSet {
             room_id: self.room_id,
             user_id: self.user_id,
             level: self.power_level.into(),

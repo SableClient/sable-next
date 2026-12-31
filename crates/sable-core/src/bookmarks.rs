@@ -199,7 +199,7 @@ impl SignedIn {
             .or_failed(self.core(), "bookmarks")
         })
         .await?;
-        self.signal_bookmarks(signal);
+        self.signal(signal);
 
         Ok(bookmarked)
     }

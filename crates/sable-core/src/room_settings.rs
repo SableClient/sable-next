@@ -582,7 +582,7 @@ impl SignedIn {
             });
         }
         if event_type == crate::bridge_badges_view::BRIDGE_BADGES_EVENT && state_key.is_empty() {
-            self.signal_bridge_badges(crate::bridge_badges_view::BridgeBadgesSignal::Set {
+            self.signal(crate::bridge_badges_view::BridgeBadgesSignal::Set {
                 room_id: room_id.clone(),
                 hidden: crate::bridge_badges_view::hides_badges(Some(content)),
             });

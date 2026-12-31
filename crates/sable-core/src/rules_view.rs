@@ -70,17 +70,13 @@ impl View for Rules {
 }
 
 impl SignedIn {
-    pub(crate) fn signal_rules(&self, signal: RulesSignal) {
-        let _ = self.state().rules_signals.send(signal);
-    }
-
     /// Listening starts before the rules are read, so a change during the read is
     /// applied on top of them rather than lost.
     pub(crate) async fn subscribe_rules(
         &self,
         room_id: OwnedRoomId,
     ) -> Result<SubscribeRulesOk, RpcError> {
-        let signals = self.state().rules_signals.subscribe();
+        let signals = self.signals::<RulesSignal>();
         let mut view = Rules {
             room_id,
             rules: None,
@@ -257,7 +253,7 @@ mod tests {
         let mut f = fixture().await;
         let opened = f.session.subscribe_rules(f.room_id.clone()).await.unwrap();
 
-        f.session.signal_rules(RulesSignal::Accepted {
+        f.session.signal(RulesSignal::Accepted {
             room_id: f.room_id.clone(),
             version: 1,
         });
@@ -271,7 +267,7 @@ mod tests {
     async fn a_change_right_after_subscribing_is_not_lost() {
         let mut f = fixture().await;
         let opened = f.session.subscribe_rules(f.room_id.clone()).await.unwrap();
-        f.session.signal_rules(RulesSignal::Accepted {
+        f.session.signal(RulesSignal::Accepted {
             room_id: f.room_id.clone(),
             version: 2,
         });

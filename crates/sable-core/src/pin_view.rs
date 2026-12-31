@@ -40,18 +40,13 @@ pub(crate) enum PinSignal {
 }
 
 impl SignedIn {
-    /// A broadcast nobody listens to costs nothing, so rooms without a subscription are free.
-    pub(crate) fn signal_pins(&self, signal: PinSignal) {
-        let _ = self.state().pin_signals.send(signal);
-    }
-
     /// Listening starts before the state is read, so a change during the read is
     /// applied on top of it rather than lost.
     pub(crate) async fn subscribe_pins(
         &self,
         room_id: OwnedRoomId,
     ) -> Result<SubscribePinsOk, RpcError> {
-        let signals = self.state().pin_signals.subscribe();
+        let signals = self.signals::<PinSignal>();
         let subscription = self.core().allocate_subscription();
         self.room(&room_id)?;
         let read = self.pin_state(&room_id).await;
@@ -94,7 +89,7 @@ impl SignedIn {
         {
             return Err(RpcCode::UnknownSubscription.into());
         }
-        self.signal_pins(PinSignal::Resolve {
+        self.signal(PinSignal::Resolve {
             subscription,
             start,
             stop,
@@ -431,7 +426,7 @@ mod tests {
             )
             .await;
         for _ in 0..3 {
-            f.session.signal_pins(PinSignal::Pinned {
+            f.session.signal(PinSignal::Pinned {
                 room_id: f.room_id.clone(),
             });
         }
@@ -470,7 +465,7 @@ mod tests {
         let mut f = fixture(&["a"]).await;
         let opened = f.session.subscribe_pins(f.room_id.clone()).await.unwrap();
 
-        f.session.signal_pins(PinSignal::Set {
+        f.session.signal(PinSignal::Set {
             room_id: f.room_id.clone(),
             pinned: Some(ids(&["a", "b"])),
             marker: None,

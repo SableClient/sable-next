@@ -82,9 +82,7 @@ async fn a_bookmark_from_another_device_is_listed_and_known_ones_are_not_read_ag
 
     drop(before);
     let _after = serve_index(&server, &["a", "b"]).await;
-    core.signed_in()
-        .unwrap()
-        .signal_bookmarks(BookmarkSignal::Index);
+    core.signed_in().unwrap().signal(BookmarkSignal::Index);
 
     assert_eq!(
         pushed(&mut events).await,
@@ -100,12 +98,12 @@ async fn a_write_by_this_device_shows_without_reading_the_index_again() {
     let (core, mut events, _opened) = opened(&server).await;
     let session = core.signed_in().unwrap();
 
-    session.signal_bookmarks(BookmarkSignal::Saved(bookmark("b", 1)));
+    session.signal(BookmarkSignal::Saved(bookmark("b", 1)));
     assert_eq!(
         pushed(&mut events).await,
         [bookmark("a", 2), bookmark("b", 1)]
     );
-    session.signal_bookmarks(BookmarkSignal::Removed {
+    session.signal(BookmarkSignal::Removed {
         bookmark_id: "a".to_owned(),
     });
     assert_eq!(pushed(&mut events).await, [bookmark("b", 1)]);
@@ -120,8 +118,8 @@ async fn a_write_that_changes_nothing_is_not_sent_again() {
     let (core, mut events, _opened) = opened(&server).await;
     let session = core.signed_in().unwrap();
 
-    session.signal_bookmarks(BookmarkSignal::Saved(bookmark("a", 2)));
-    session.signal_bookmarks(BookmarkSignal::Saved(bookmark("b", 1)));
+    session.signal(BookmarkSignal::Saved(bookmark("a", 2)));
+    session.signal(BookmarkSignal::Saved(bookmark("b", 1)));
 
     assert_eq!(
         pushed(&mut events).await,
@@ -141,7 +139,7 @@ async fn signals_that_were_missed_read_the_index_again() {
     let _after = serve_index(&server, &["a", "b"]).await;
 
     for _ in 0..1000 {
-        session.signal_bookmarks(BookmarkSignal::Removed {
+        session.signal(BookmarkSignal::Removed {
             bookmark_id: "unknown".to_owned(),
         });
     }
@@ -166,7 +164,7 @@ async fn a_failed_reload_is_repeated_once_sync_runs() {
         .respond_with(ResponseTemplate::new(403))
         .mount_as_scoped(server.server())
         .await;
-    session.signal_bookmarks(BookmarkSignal::Index);
+    session.signal(BookmarkSignal::Index);
     tokio::time::timeout(Duration::from_secs(10), async {
         while refused.received_requests().await.is_empty() {
             tokio::time::sleep(Duration::from_millis(10)).await;

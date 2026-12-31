@@ -24,6 +24,34 @@ use crate::{SignedIn, Subscription, SubscriptionKind};
 /// Each reload reads from the store, so a burst of changes reloads once.
 pub(crate) const RELOAD_DELAY: Duration = Duration::from_millis(500);
 
+const SIGNAL_CAPACITY: usize = 256;
+
+#[derive(Default)]
+pub(crate) struct ViewSignals(parking_lot::Mutex<http::Extensions>);
+
+impl SignedIn {
+    pub(crate) fn signal<S: Clone + Send + Sync + 'static>(&self, signal: S) {
+        if let Some(sender) = self
+            .state()
+            .view_signals
+            .0
+            .lock()
+            .get::<broadcast::Sender<S>>()
+        {
+            let _ = sender.send(signal);
+        }
+    }
+
+    pub(crate) fn signals<S: Clone + Send + Sync + 'static>(&self) -> broadcast::Receiver<S> {
+        self.state()
+            .view_signals
+            .0
+            .lock()
+            .get_or_insert_with(|| broadcast::channel::<S>(SIGNAL_CAPACITY).0)
+            .subscribe()
+    }
+}
+
 pub(crate) enum Change<Signal> {
     Signal(Signal),
     Missed,

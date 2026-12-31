@@ -43,17 +43,13 @@ pub(crate) enum MemberSignal {
 }
 
 impl SignedIn {
-    pub(crate) fn signal_members(&self, signal: MemberSignal) {
-        let _ = self.state().member_signals.send(signal);
-    }
-
     /// Listening starts before the list is read, so a change during the read is
     /// applied on top of it rather than lost.
     pub(crate) async fn subscribe_members(
         &self,
         room_id: OwnedRoomId,
     ) -> Result<SubscribeOk, RpcError> {
-        let signals = self.state().member_signals.subscribe();
+        let signals = self.signals::<MemberSignal>();
         let nicknames = self.core().nickname_changes();
         let subscription = self.core().allocate_subscription();
         let members = self.list_members(&room_id).await.unwrap_or_default();
@@ -311,7 +307,7 @@ mod tests {
             .await
             .unwrap();
 
-        f.session.signal_members(MemberSignal::Member {
+        f.session.signal(MemberSignal::Member {
             room_id: f.room_id.clone(),
             member: Some(view(BOB, "Bob")),
         });
@@ -350,7 +346,7 @@ mod tests {
             .mark_members_missing();
 
         for _ in 0..3 {
-            f.session.signal_members(MemberSignal::Member {
+            f.session.signal(MemberSignal::Member {
                 room_id: f.room_id.clone(),
                 member: None,
             });
@@ -387,7 +383,7 @@ mod tests {
             async move { session.subscribe_members(room_id).await.unwrap() }
         });
         tokio::time::sleep(Duration::from_millis(100)).await;
-        f.session.signal_members(MemberSignal::Member {
+        f.session.signal(MemberSignal::Member {
             room_id: f.room_id.clone(),
             member: Some(view(BOB, "Bob")),
         });

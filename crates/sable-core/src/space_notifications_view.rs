@@ -181,10 +181,6 @@ impl ListedRooms {
 }
 
 impl SignedIn {
-    pub(crate) fn signal_space_notifications(&self, signal: SpaceNotificationSignal) {
-        let _ = self.state().space_notification_signals.send(signal);
-    }
-
     pub(crate) fn publish_listed_rooms(&self, rooms: ListedRooms) {
         self.state().listed_rooms.send_if_modified(|current| {
             let changed = **current != rooms;
@@ -212,7 +208,7 @@ impl SignedIn {
             .await?;
         let rooms = self.state().listed_rooms.borrow().clone();
         let change = rooms.change(&space_id, &before, &after);
-        self.signal_space_notifications(SpaceNotificationSignal::Written(after));
+        self.signal(SpaceNotificationSignal::Written(after));
         self.set_room_modes(change.writes).await?;
         Ok(change.rooms)
     }
@@ -238,7 +234,7 @@ impl SignedIn {
                 }
             })
             .await?;
-        self.signal_space_notifications(SpaceNotificationSignal::Written(after));
+        self.signal(SpaceNotificationSignal::Written(after));
         if exempt {
             self.set_room_modes(no_rule).await?;
         }
@@ -248,7 +244,7 @@ impl SignedIn {
     pub(crate) async fn subscribe_space_notifications(
         &self,
     ) -> Result<SubscribeSpaceNotificationsOk, RpcError> {
-        let signals = self.state().space_notification_signals.subscribe();
+        let signals = self.signals::<SpaceNotificationSignal>();
         let rooms = self.state().listed_rooms.subscribe();
         let subscription = self.core().allocate_subscription();
         let read = self.space_notifications().await;

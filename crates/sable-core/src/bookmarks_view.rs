@@ -66,12 +66,8 @@ impl Bookmarks {
 }
 
 impl SignedIn {
-    pub(crate) fn signal_bookmarks(&self, signal: BookmarkSignal) {
-        let _ = self.state().bookmark_signals.send(signal);
-    }
-
     pub(crate) async fn subscribe_bookmarks(&self) -> Result<SubscribeBookmarksOk, RpcError> {
-        let signals = self.state().bookmark_signals.subscribe();
+        let signals = self.signals::<BookmarkSignal>();
         let mut view = Bookmarks::default();
         view.load(self).await?;
         let (subscription, bookmarks) = self.follow_view(signals, view, false)?;

@@ -765,7 +765,7 @@ impl SignedIn {
     }
 
     fn signal_inbox(&self) {
-        self.signal_thread_sidebar(ThreadSidebarSignal::Inbox);
+        self.signal(ThreadSidebarSignal::Inbox);
         self.state().inbox.listeners.send_replace(());
     }
 

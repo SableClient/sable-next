@@ -566,7 +566,7 @@ impl SignedIn {
         pin: bool,
         enabled: bool,
     ) -> Result<ThreadSidebarView, RpcError> {
-        self.signal_thread_sidebar(ThreadSidebarSignal::Write {
+        self.signal(ThreadSidebarSignal::Write {
             room_id: room_id.clone(),
             event_id: event_id.clone(),
             pin,
@@ -577,7 +577,7 @@ impl SignedIn {
                 apply_thread_sidebar_flag(sidebar, room_id, event_id, pin, enabled);
             })
             .await;
-        self.signal_thread_sidebar(ThreadSidebarSignal::Written {
+        self.signal(ThreadSidebarSignal::Written {
             result: written.as_ref().ok().cloned(),
         });
         written

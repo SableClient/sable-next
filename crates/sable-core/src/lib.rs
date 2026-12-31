@@ -373,24 +373,9 @@ pub(crate) struct SessionState {
     operations: std::sync::atomic::AtomicUsize,
     operations_done: tokio::sync::Notify,
     tasks_stopped: AtomicBool,
-    #[default(tokio::sync::broadcast::channel(256).0)]
-    member_signals: tokio::sync::broadcast::Sender<member_view::MemberSignal>,
     live_shares: parking_lot::Mutex<HashMap<OwnedRoomId, live_location::ActiveShare>>,
     live_share_orders: parking_lot::Mutex<HashMap<OwnedRoomId, Arc<Mutex<()>>>>,
-    #[default(tokio::sync::broadcast::channel(256).0)]
-    pin_signals: tokio::sync::broadcast::Sender<pin_view::PinSignal>,
-    #[default(tokio::sync::broadcast::channel(64).0)]
-    bookmark_signals: tokio::sync::broadcast::Sender<bookmarks_view::BookmarkSignal>,
-    #[default(tokio::sync::broadcast::channel(64).0)]
-    rules_signals: tokio::sync::broadcast::Sender<rules_view::RulesSignal>,
-    #[default(tokio::sync::broadcast::channel(64).0)]
-    bridge_badges_signals: tokio::sync::broadcast::Sender<bridge_badges_view::BridgeBadgesSignal>,
-    #[default(tokio::sync::broadcast::channel(256).0)]
-    thread_sidebar_signals:
-        tokio::sync::broadcast::Sender<thread_sidebar_view::ThreadSidebarSignal>,
-    #[default(tokio::sync::broadcast::channel(64).0)]
-    space_notification_signals:
-        tokio::sync::broadcast::Sender<space_notifications_view::SpaceNotificationSignal>,
+    view_signals: view_task::ViewSignals,
     listed_rooms: watch::Sender<Arc<space_notifications_view::ListedRooms>>,
     task_list: task_list::TaskList,
 }
