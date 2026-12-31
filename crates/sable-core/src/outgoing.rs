@@ -311,6 +311,7 @@ mod tests {
         OutgoingReply, ReplyRelation, gif_content, location_content, message_content,
     };
     use crate::protocol::MessageKind;
+    use crate::test_support::get;
     use crate::view;
     use matrix_sdk::ruma::events::relation::{Reply, Thread};
     use matrix_sdk::ruma::events::room::message::{AddMentions, Relation};
@@ -520,10 +521,7 @@ mod tests {
             test_utils::mocks::MatrixMockServer,
         };
         use serde_json::json;
-        use wiremock::{
-            Mock, ResponseTemplate,
-            matchers::{method, path},
-        };
+
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().build().await;
         let room_id = room_id!("!caption:example.org");
@@ -532,18 +530,17 @@ mod tests {
             "thumbnail_url": "mxc://example.org/thumbnail",
             "thumbnail_info": {"mimetype": "image/png", "w": 80, "h": 60, "size": 123},
             "xyz.amorgan.blurhash": "LEHV6nWB2yk8pyo0adR*.7kCMdnj"});
-        Mock::given(method("GET"))
-            .and(path(format!(
-                "/_matrix/client/v3/rooms/{room_id}/event/$image"
-            )))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                "type": "m.room.message", "event_id": "$image", "room_id": room_id,
-                "sender": client.user_id().unwrap(), "origin_server_ts": 1,
-                "content": {"msgtype": "m.image", "body": "old caption", "filename": "photo.png",
-                    "url": "mxc://example.org/photo", "info": info}
-            })))
-            .mount(server.server())
-            .await;
+        get(
+            &server,
+            format!("/_matrix/client/v3/rooms/{room_id}/event/$image"),
+        )
+        .json(json!({
+            "type": "m.room.message", "event_id": "$image", "room_id": room_id,
+            "sender": client.user_id().unwrap(), "origin_server_ts": 1,
+            "content": {"msgtype": "m.image", "body": "old caption", "filename": "photo.png",
+                "url": "mxc://example.org/photo", "info": info}
+        }))
+        .await;
         let edit = edit_content(
             "new caption".to_owned(),
             Some("<b>new caption</b>".to_owned()),

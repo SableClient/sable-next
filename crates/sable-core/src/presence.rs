@@ -469,6 +469,7 @@ mod tests {
 
     use super::{Revised, edited_override, override_view, state, store_since, stored_since, view};
     use crate::protocol::{PresenceOverrideView, PresenceView};
+    use crate::test_support::{get, get_match, put_match};
     use crate::{Core, store::MemorySessionStore};
 
     #[test]
@@ -561,16 +562,11 @@ mod tests {
     }
 
     async fn advertise(server: &MatrixMockServer, features: serde_json::Value) {
-        use wiremock::matchers::{method, path};
-        use wiremock::{Mock, ResponseTemplate};
-
-        Mock::given(method("GET"))
-            .and(path("/_matrix/client/versions"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+        get(&server, "/_matrix/client/versions")
+            .json(json!({
                 "versions": ["v1.19"],
                 "unstable_features": features,
-            })))
-            .mount(server.server())
+            }))
             .await;
     }
 
@@ -590,25 +586,15 @@ mod tests {
 
     #[tokio::test]
     async fn a_legacy_publish_without_an_edit_keeps_the_server_status_message() {
-        use wiremock::matchers::{method, path_regex};
-        use wiremock::{Mock, ResponseTemplate};
-
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().no_server_versions().build().await;
         advertise(&server, json!({})).await;
-        Mock::given(method("GET"))
-            .and(path_regex(r"/presence/.+/status$"))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .set_body_json(json!({"presence": "online", "status_msg": "set elsewhere"})),
-            )
-            .mount(server.server())
+        get_match(&server, r"/presence/.+/status$")
+            .json(json!({"presence": "online", "status_msg": "set elsewhere"}))
             .await;
-        Mock::given(method("PUT"))
-            .and(path_regex(r"/presence/.+/status$"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-            .expect(1)
-            .mount(server.server())
+        put_match(&server, r"/presence/.+/status$")
+            .once()
+            .json(json!({}))
             .await;
         let (core, _) = crate::test_support::signed_in_core(&server, client).await;
         let session = core.signed_in().unwrap();
@@ -629,9 +615,6 @@ mod tests {
 
     #[tokio::test]
     async fn the_stable_override_falls_back_to_the_unstable_key_and_writes_stable() {
-        use wiremock::matchers::{method, path_regex};
-        use wiremock::{Mock, ResponseTemplate};
-
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().no_server_versions().build().await;
         advertise(
@@ -642,30 +625,24 @@ mod tests {
             }),
         )
         .await;
-        Mock::given(method("GET"))
-            .and(path_regex(format!(
+        get_match(
+            &server,
+            format!(
                 "/account_data/{}$",
                 regex_lite::escape(super::UNSTABLE_PERSISTENT_EVENT)
-            )))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                "state_override": "org.continuwuity.presence_v2.msc4532.busy",
-                "status": {"msg": "away", "emoji": "x"},
-            })))
-            .mount(server.server())
+            ),
+        )
+        .json(json!({
+            "state_override": "org.continuwuity.presence_v2.msc4532.busy",
+            "status": {"msg": "away", "emoji": "x"},
+        }))
+        .await;
+        get_match(&server, r"/account_data/")
+            .refuse(404, "M_NOT_FOUND")
             .await;
-        Mock::given(method("GET"))
-            .and(path_regex(r"/account_data/"))
-            .respond_with(
-                ResponseTemplate::new(404)
-                    .set_body_json(json!({"errcode": "M_NOT_FOUND", "error": "not found"})),
-            )
-            .mount(server.server())
-            .await;
-        Mock::given(method("PUT"))
-            .and(path_regex(r"/account_data/m\.presence\.persistent$"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-            .expect(1)
-            .mount(server.server())
+        put_match(&server, r"/account_data/m\.presence\.persistent$")
+            .once()
+            .json(json!({}))
             .await;
         let (core, _) = crate::test_support::signed_in_core(&server, client).await;
         let session = core.signed_in().unwrap();

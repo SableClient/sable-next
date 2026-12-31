@@ -291,7 +291,7 @@ mod tests {
     use matrix_sdk::test_utils::client::{mock_session_meta, mock_session_tokens_with_refresh};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use matrix_sdk_test::JoinedRoomBuilder;
-    use serde_json::{Value, json};
+    use serde_json::json;
     use tokio::sync::mpsc::UnboundedReceiver;
     use wiremock::matchers::{header, method, path, path_regex};
     use wiremock::{Mock, ResponseTemplate};
@@ -300,12 +300,9 @@ mod tests {
     use crate::Core;
 
     use crate::pin_marker::pins_hash;
+    use crate::test_support::{get_match, post, raw};
 
     const ROOM: &str = "!room:example.org";
-
-    fn raw<T>(event: &Value) -> Raw<T> {
-        Raw::new(event).unwrap().cast_unchecked()
-    }
 
     fn ids(names: &[&str]) -> Vec<OwnedEventId> {
         names
@@ -526,10 +523,8 @@ mod tests {
 
     async fn mount_relations(f: &Fixture) {
         f.server.mock_room_state_encryption().plain().mount().await;
-        Mock::given(method("GET"))
-            .and(path_regex(r"/relations/"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "chunk": [] })))
-            .mount(f.server.server())
+        get_match(&f.server, r"/relations/")
+            .json(json!({ "chunk": [] }))
             .await;
     }
 
@@ -594,10 +589,8 @@ mod tests {
         let mut f = fixture(&["a"]).await;
         let room_id = room_id!("!other:example.org").to_owned();
         f.server.sync_joined_room(&f.client, &room_id).await;
-        Mock::given(method("GET"))
-            .and(path_regex(r"/state/m\.room\.pinned_events/"))
-            .respond_with(ResponseTemplate::new(502))
-            .mount(f.server.server())
+        get_match(&f.server, r"/state/m\.room\.pinned_events/")
+            .with(ResponseTemplate::new(502))
             .await;
 
         let opened = f.session.subscribe_pins(room_id.clone()).await.unwrap();
@@ -636,22 +629,16 @@ mod tests {
         let (core, mut events) = crate::test_support::signed_in_core(&server, client.clone()).await;
         let session = core.signed_in().unwrap();
         server.sync_joined_room(&client, &room_id).await;
-        Mock::given(method("POST"))
-            .and(path("/_matrix/client/v3/refresh"))
-            .respond_with(
+        post(&server, "/_matrix/client/v3/refresh")
+            .with(
                 ResponseTemplate::new(200)
                     .set_delay(RELOAD_DELAY * 3)
                     .set_body_json(json!({ "access_token": "renewed" })),
             )
-            .mount(server.server())
             .await;
-        Mock::given(method("GET"))
-            .and(path_regex(r"/state/m\.room\.pinned_events/"))
+        get_match(&server, r"/state/m\.room\.pinned_events/")
             .and(header("authorization", "Bearer renewed"))
-            .respond_with(
-                ResponseTemplate::new(200).set_body_json(json!({ "pinned": ["$a", "$b"] })),
-            )
-            .mount(server.server())
+            .json(json!({ "pinned": ["$a", "$b"] }))
             .await;
         let unavailable = Mock::given(method("GET"))
             .and(path_regex(r"/state/m\.room\.pinned_events/"))

@@ -155,6 +155,7 @@ impl SignedIn {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_support::put_match;
     use matrix_sdk::send_queue::AbstractProgress;
     use ruma::event_id;
 
@@ -267,8 +268,8 @@ mod tests {
         use matrix_sdk::attachment::AttachmentConfig;
         use matrix_sdk::test_utils::mocks::MatrixMockServer;
         use ruma::{mxc_uri, room_id};
-        use wiremock::matchers::{method, path_regex};
-        use wiremock::{Mock, ResponseTemplate};
+
+        use wiremock::ResponseTemplate;
 
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().build().await;
@@ -284,14 +285,12 @@ mod tests {
             .ok(mxc_uri!("mxc://example.org/file"))
             .mount()
             .await;
-        Mock::given(method("PUT"))
-            .and(path_regex(r"/send/m\.room\.message/"))
-            .respond_with(
+        put_match(&server, r"/send/m\.room\.message/")
+            .with(
                 ResponseTemplate::new(200)
                     .set_delay(sent_after)
                     .set_body_json(serde_json::json!({ "event_id": "$file" })),
             )
-            .mount(server.server())
             .await;
         let room = server
             .sync_joined_room(&client, room_id!("!uploads:example.org"))

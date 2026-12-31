@@ -1,6 +1,6 @@
 use crate::api::encryption::DeleteDeviceParams;
 use crate::session::{self, AccountState, Credentials, PersistedAccount};
-use crate::test_support::wait_until_retired;
+use crate::test_support::{get_match, post, post_match, put_match, wait_until_retired};
 use std::sync::Arc;
 
 use matrix_sdk::{
@@ -268,16 +268,12 @@ async fn servers_without_oauth_keep_legacy_device_deletion() {
         .mount()
         .await;
     server.mock_devices().ok().mount().await;
-    wiremock::Mock::given(wiremock::matchers::method("POST"))
-        .and(wiremock::matchers::path(
-            "/_matrix/client/v3/delete_devices",
-        ))
+    post(&server, "/_matrix/client/v3/delete_devices")
         .and(wiremock::matchers::body_json(
             serde_json::json!({"devices": ["OTHER"]}),
         ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
-        .expect(1)
-        .mount(server.server())
+        .once()
+        .json(serde_json::json!({}))
         .await;
 
     assert!(
@@ -524,17 +520,11 @@ async fn becoming_active_starts_an_idle_sync_service_and_hiding_stops_it() {
 async fn removing_an_inactive_account_signs_its_device_out() {
     use crate::api::session::RemoveAccountParams;
     use crate::session::{AccountRegistry, PersistedAccount, current_session};
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{method, path},
-    };
 
     let (_store, server, core, room) = core_with_room().await;
-    Mock::given(method("POST"))
-        .and(path("/_matrix/client/v3/logout"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
-        .expect(1)
-        .mount(server.server())
+    post(&server, "/_matrix/client/v3/logout")
+        .once()
+        .json(serde_json::json!({}))
         .await;
     let store_id = session::account_store_id(&core.store_id, "second");
     std::fs::create_dir_all(&store_id).unwrap();
@@ -1133,10 +1123,7 @@ async fn a_cache_reset_keeps_the_login_keys_and_search_index_but_not_the_sync_po
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn late_refresh_persists_after_teardown_and_reuses_live_client() {
     use crate::session::{AccountRegistry, PersistedAccount, current_session};
-    use wiremock::{
-        Mock,
-        matchers::{method, path},
-    };
+
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().unlogged().build().await;
     let matrix: matrix_sdk::authentication::matrix::MatrixSession = serde_json::from_value(serde_json::json!({
@@ -1183,9 +1170,9 @@ async fn late_refresh_persists_after_teardown_and_reuses_live_client() {
     let (release, wait) = std::sync::mpsc::sync_channel(1);
     let wait = parking_lot::Mutex::new(wait);
     let received = arrived.clone();
-    Mock::given(method("POST"))
-        .and(path("/_matrix/client/v3/refresh"))
-        .respond_with(move |_: &wiremock::Request| {
+    post(&server, "/_matrix/client/v3/refresh")
+        .once()
+        .with(move |_: &wiremock::Request| {
             received.notify_one();
             wait.lock()
                 .recv_timeout(std::time::Duration::from_secs(10))
@@ -1194,8 +1181,6 @@ async fn late_refresh_persists_after_teardown_and_reuses_live_client() {
                 serde_json::json!({"access_token":"new-access", "refresh_token":"new-refresh"}),
             )
         })
-        .expect(1)
-        .mount(server.server())
         .await;
     let refreshing_client = client.clone();
     let refresh =
@@ -1231,10 +1216,6 @@ async fn late_refresh_persists_after_teardown_and_reuses_live_client() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_refresh_during_an_abandoned_restore_is_saved() {
     use crate::session::{AccountRegistry, Credentials, PersistedAccount, PersistedSession};
-    use wiremock::{
-        Mock,
-        matchers::{method, path_regex},
-    };
 
     let server = MatrixMockServer::new().await;
     server.mock_versions().ok().mount().await;
@@ -1279,12 +1260,8 @@ async fn a_refresh_during_an_abandoned_restore_is_saved() {
         .unwrap();
     drop(seeded);
 
-    Mock::given(method("POST"))
-        .and(path_regex("/refresh$"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(
-            serde_json::json!({"access_token": "new-access", "refresh_token": "new-refresh"}),
-        ))
-        .mount(server.server())
+    post_match(&server, "/refresh$")
+        .json(serde_json::json!({"access_token": "new-access", "refresh_token": "new-refresh"}))
         .await;
     let account = core.accounts().await.unwrap().accounts.remove(0);
     let client = core.open_saved_account(&account).await.unwrap();
@@ -1586,16 +1563,10 @@ async fn a_stale_sign_in_whose_room_keys_cannot_be_carried_stays_registered() {
 
 #[tokio::test]
 async fn retiring_a_stale_sign_in_signs_its_own_device_out() {
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{method, path},
-    };
     let (server, _base, core, first, _events) = restorable_core().await;
-    Mock::given(method("POST"))
-        .and(path("/_matrix/client/v3/logout"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
-        .expect(1)
-        .mount(server.server())
+    post(&server, "/_matrix/client/v3/logout")
+        .once()
+        .json(serde_json::json!({}))
         .await;
     let stale = other_sign_in(&core, &first, "stale");
     let twin = PersistedAccount {
@@ -1621,15 +1592,10 @@ async fn retiring_a_stale_sign_in_signs_its_own_device_out() {
 
 #[tokio::test]
 async fn restoring_does_not_wait_for_a_replaced_device_to_sign_out() {
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{method, path},
-    };
+    use wiremock::ResponseTemplate;
     let (server, _base, core, first, _events) = restorable_core().await;
-    Mock::given(method("POST"))
-        .and(path("/_matrix/client/v3/logout"))
-        .respond_with(ResponseTemplate::new(200).set_delay(std::time::Duration::from_secs(60)))
-        .mount(server.server())
+    post(&server, "/_matrix/client/v3/logout")
+        .with(ResponseTemplate::new(200).set_delay(std::time::Duration::from_secs(60)))
         .await;
     let stale = other_sign_in(&core, &first, "stale");
     let mut registry = core.accounts().await.unwrap();
@@ -1774,16 +1740,11 @@ async fn a_stale_sign_in_of_another_user_keeps_its_store_and_waits() {
 #[tokio::test]
 async fn removing_a_twin_of_the_active_device_leaves_it_signed_in() {
     use crate::api::session::RemoveAccountParams;
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{method, path},
-    };
+
     let (server, _base, core, first, _events) = restorable_core().await;
-    Mock::given(method("POST"))
-        .and(path("/_matrix/client/v3/logout"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
-        .expect(0)
-        .mount(server.server())
+    post(&server, "/_matrix/client/v3/logout")
+        .times(0)
+        .json(serde_json::json!({}))
         .await;
     assert_eq!(core.restore().await.unwrap().unwrap().account_id, "first");
     let twin = PersistedAccount {
@@ -2232,30 +2193,21 @@ async fn a_bookmark_in_an_encrypted_room_stores_no_message_details() {
         .encrypted()
         .mount()
         .await;
-    wiremock::Mock::given(wiremock::matchers::method("GET"))
-        .and(wiremock::matchers::path_regex(r"/event/"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+    get_match(&server, r"/event/")
+        .json(serde_json::json!({
             "type": "m.room.message",
             "event_id": "$secret",
             "room_id": room_id,
             "sender": "@alice:example.org",
             "origin_server_ts": 5,
             "content": { "msgtype": "m.image", "body": "holiday.png" },
-        })))
-        .mount(server.server())
+        }))
         .await;
-    wiremock::Mock::given(wiremock::matchers::method("GET"))
-        .and(wiremock::matchers::path_regex(r"/account_data/"))
-        .respond_with(
-            ResponseTemplate::new(404)
-                .set_body_json(serde_json::json!({"errcode":"M_NOT_FOUND", "error":"not found"})),
-        )
-        .mount(server.server())
+    get_match(&server, r"/account_data/")
+        .refuse(404, "M_NOT_FOUND")
         .await;
-    wiremock::Mock::given(wiremock::matchers::method("PUT"))
-        .and(wiremock::matchers::path_regex(r"/account_data/"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
-        .mount(server.server())
+    put_match(&server, r"/account_data/")
+        .json(serde_json::json!({}))
         .await;
 
     session
@@ -2290,13 +2242,8 @@ async fn encryption_lookup_failure_prevents_plaintext_operations() {
         .expect(3)
         .mount()
         .await;
-    wiremock::Mock::given(wiremock::matchers::method("GET"))
-        .and(wiremock::matchers::path_regex(r"/account_data/"))
-        .respond_with(
-            ResponseTemplate::new(404)
-                .set_body_json(serde_json::json!({"errcode":"M_NOT_FOUND", "error":"not found"})),
-        )
-        .mount(server.server())
+    get_match(&server, r"/account_data/")
+        .refuse(404, "M_NOT_FOUND")
         .await;
 
     let scheduled = session

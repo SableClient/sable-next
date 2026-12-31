@@ -130,12 +130,10 @@ async fn probe(client: &Client) -> Result<bool, matrix_sdk::HttpError> {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_support::get;
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use serde_json::json;
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{method, path},
-    };
+    use wiremock::ResponseTemplate;
 
     #[tokio::test]
     async fn lock_errors_preserve_tokens_and_are_distinct_from_expiry() {
@@ -143,12 +141,10 @@ mod tests {
         let client = server.client_builder().build().await;
         let tokens = client.session_tokens().unwrap();
         let mut changes = client.subscribe_to_session_changes();
-        Mock::given(method("GET"))
-            .and(path("/_matrix/client/v3/account/whoami"))
-            .respond_with(ResponseTemplate::new(401).set_body_json(
+        get(&server, "/_matrix/client/v3/account/whoami")
+            .with(ResponseTemplate::new(401).set_body_json(
                 json!({"errcode": "M_USER_LOCKED", "error": "locked", "soft_logout": true}),
             ))
-            .mount(server.server())
             .await;
         let base = tempfile::tempdir().unwrap();
         let (core, mut events) = crate::Core::new(
@@ -207,10 +203,8 @@ mod tests {
         for user_id in ["@alice:example.org", "@other:example.org"] {
             let server = MatrixMockServer::new().await;
             let client = server.client_builder().build().await;
-            Mock::given(method("GET"))
-                .and(path("/_matrix/client/v3/account/whoami"))
-                .respond_with(ResponseTemplate::new(200).set_body_json(json!({"user_id": user_id})))
-                .mount(server.server())
+            get(&server, "/_matrix/client/v3/account/whoami")
+                .json(json!({"user_id": user_id}))
                 .await;
             assert_eq!(
                 super::probe(&client).await.unwrap(),

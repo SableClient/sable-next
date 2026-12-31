@@ -299,27 +299,24 @@ impl SignedIn {
 mod tests {
     use super::{ScrapedMedia, relay_url};
     use crate::Core;
+    use crate::test_support::{post, post_match};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use serde_json::json;
     use std::sync::Arc;
     use wiremock::{
         Mock, MockServer, ResponseTemplate,
-        matchers::{body_json, method, path, path_regex},
+        matchers::{body_json, path},
     };
 
     async fn core_with_openid(openid_calls: u64) -> (MatrixMockServer, Arc<Core>) {
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().build().await;
-        Mock::given(method("POST"))
-            .and(path_regex(
-                "/_matrix/client/v3/user/.*/openid/request_token",
-            ))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+        post_match(&server, "/_matrix/client/v3/user/.*/openid/request_token")
+            .times(openid_calls)
+            .json(json!({
                 "access_token": "openid", "token_type": "Bearer",
                 "matrix_server_name": "example.org", "expires_in": 3600
-            })))
-            .expect(openid_calls)
-            .mount(server.server())
+            }))
             .await;
         let (core, _events) = crate::test_support::signed_in_core(&server, client).await;
         (server, core)
@@ -328,19 +325,17 @@ mod tests {
     /// Its tunnel endpoint is no WebSocket, so the relay handshake fails.
     async fn ticket_service(status: u16, expires_in_ms: u64, calls: u64) -> MockServer {
         let service = MockServer::start().await;
-        Mock::given(method("POST"))
-            .and(path("/_soliditas/tunnel_ticket"))
+        post(&service, "/_soliditas/tunnel_ticket")
             .and(body_json(json!({
                 "access_token": "openid",
                 "matrix_server_name": "example.org",
                 "expires_in": 3600
             })))
-            .respond_with(
+            .times(calls)
+            .with(
                 ResponseTemplate::new(status)
                     .set_body_json(json!({"ticket": "jwt", "expires_in_ms": expires_in_ms})),
             )
-            .expect(calls)
-            .mount(&service)
             .await;
         Mock::given(path("/_soliditas/preview_url"))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({"og:title": "Hi"})))

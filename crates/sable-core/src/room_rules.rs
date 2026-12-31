@@ -370,7 +370,7 @@ impl SignedIn {
 
 #[cfg(test)]
 mod tests {
-    use matrix_sdk::ruma::serde::Raw;
+
     use matrix_sdk::ruma::{OwnedRoomId, RoomId, owned_room_id, room_id};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use matrix_sdk_test::JoinedRoomBuilder;
@@ -379,7 +379,7 @@ mod tests {
     use super::{ACCEPTED_EVENTS, RULES_EVENTS, copied, delegate, edited, view};
     use crate::api::room_state::SetRulesParams;
     use crate::rules_view::RulesSignal;
-    use crate::test_support::signed_in_core;
+    use crate::test_support::{get_match, raw, signed_in_core};
 
     fn rules_event(room_id: &RoomId, content: &Value) -> Value {
         json!({
@@ -397,10 +397,6 @@ mod tests {
             "type": ACCEPTED_EVENTS[0],
             "content": { "last_accepted_version": version },
         })
-    }
-
-    fn raw<T>(event: &Value) -> Raw<T> {
-        Raw::new(event).unwrap().cast_unchecked()
     }
 
     #[tokio::test]
@@ -614,13 +610,8 @@ mod tests {
         let room_id = room_id!("!room:example.org");
         server.sync_joined_room(&client, room_id).await;
         server.mock_room_state_encryption().plain().mount().await;
-        wiremock::Mock::given(wiremock::matchers::method("GET"))
-            .and(wiremock::matchers::path_regex(r"/state/"))
-            .respond_with(
-                wiremock::ResponseTemplate::new(404)
-                    .set_body_json(json!({ "errcode": "M_NOT_FOUND", "error": "not set" })),
-            )
-            .mount(server.server())
+        get_match(&server, r"/state/")
+            .refuse(404, "M_NOT_FOUND")
             .await;
         server
             .mock_room_send_state()

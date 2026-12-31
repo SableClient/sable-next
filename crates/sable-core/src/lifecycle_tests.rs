@@ -8,6 +8,7 @@ use crate::Core;
 use crate::api::session::SwitchAccountParams;
 use crate::session::{self, AccountRegistry, AccountState, PersistedAccount};
 use crate::store::MemorySessionStore;
+use crate::test_support::post_match;
 
 const SETTLES: Duration = Duration::from_secs(15);
 
@@ -79,9 +80,8 @@ async fn two_accounts() -> Accounts {
 
 async fn keep_syncing(server: &MatrixMockServer, account_id: &'static str) {
     let counter = std::sync::atomic::AtomicU64::new(0);
-    wiremock::Mock::given(wiremock::matchers::method("POST"))
-        .and(wiremock::matchers::path_regex(".*simplified_msc3575/sync$"))
-        .respond_with(move |_: &wiremock::Request| {
+    post_match(&server, ".*simplified_msc3575/sync$")
+        .with(move |_: &wiremock::Request| {
             let n = counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             wiremock::ResponseTemplate::new(200)
                 .set_delay(Duration::from_millis(100))
@@ -104,7 +104,6 @@ async fn keep_syncing(server: &MatrixMockServer, account_id: &'static str) {
                     "extensions": {}
                 }))
         })
-        .mount(server.server())
         .await;
 }
 

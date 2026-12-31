@@ -1,3 +1,4 @@
+use crate::test_support::{get_match, put_match};
 use serde_json::json;
 
 use super::*;
@@ -179,10 +180,7 @@ async fn reaction_history_records_additions_once_and_survives_a_new_core() {
         test_utils::mocks::MatrixMockServer,
     };
     use matrix_sdk_test::{JoinedRoomBuilder, User, event_factory::EventFactory};
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{method, path_regex},
-    };
+    use wiremock::ResponseTemplate;
 
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
@@ -203,30 +201,24 @@ async fn reaction_history_records_additions_once_and_survives_a_new_core() {
         .mount()
         .await;
 
-    Mock::given(method("PUT"))
-        .and(path_regex("/redact/"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"event_id": "$redaction"})))
-        .mount(server.server())
+    put_match(&server, "/redact/")
+        .json(json!({"event_id": "$redaction"}))
         .await;
 
     let other = json!({"emoji": "x-other-client", "total": 4});
     let stored = Arc::new(Mutex::new(json!({"recent_emoji": [other]})));
     let get = stored.clone();
-    Mock::given(method("GET"))
-        .and(path_regex("/account_data/m.recent_emoji$"))
-        .respond_with(move |_: &wiremock::Request| {
+    get_match(&server, "/account_data/m.recent_emoji$")
+        .with(move |_: &wiremock::Request| {
             ResponseTemplate::new(200).set_body_json(get.lock().clone())
         })
-        .mount(server.server())
         .await;
     let put = stored.clone();
-    Mock::given(method("PUT"))
-        .and(path_regex("/account_data/m.recent_emoji$"))
-        .respond_with(move |request: &wiremock::Request| {
+    put_match(&server, "/account_data/m.recent_emoji$")
+        .with(move |request: &wiremock::Request| {
             *put.lock() = request.body_json().unwrap();
             ResponseTemplate::new(200).set_body_json(json!({}))
         })
-        .mount(server.server())
         .await;
     let core = signed_in_as(&server, client.clone()).await;
     let session = core.signed_in().unwrap();
@@ -325,20 +317,16 @@ async fn reaction_history_keeps_offline_counts_and_merges_them_on_reconnect() {
         {"emoji": "🐈", "total": 7},
         {"emoji": "mxc://example.org/wave", "total": 1},
     ]});
-    Mock::given(method("PUT"))
-        .and(path_regex("/account_data/m.recent_emoji$"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .expect(1)
-        .mount(server.server())
+    put_match(&server, "/account_data/m.recent_emoji$")
+        .once()
+        .json(json!({}))
         .await;
     assert_eq!(session.frequent_reactions(None, &[]).await.unwrap(), shown);
     assert_eq!(uploads(&server).await.last(), Some(&expected));
     drop(get);
 
-    Mock::given(method("GET"))
-        .and(path_regex("/account_data/m.recent_emoji$"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(expected))
-        .mount(server.server())
+    get_match(&server, "/account_data/m.recent_emoji$")
+        .json(expected)
         .await;
     assert_eq!(session.frequent_reactions(None, &[]).await.unwrap(), shown);
 }
@@ -347,10 +335,7 @@ async fn reaction_history_keeps_offline_counts_and_merges_them_on_reconnect() {
 #[cfg(not(target_family = "wasm"))]
 async fn another_clients_history_survives_reading_and_picking() {
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{method, path_regex},
-    };
+    use wiremock::{Mock, ResponseTemplate, matchers::method};
 
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
@@ -363,13 +348,11 @@ async fn another_clients_history_survives_reading_and_picking() {
         .unwrap();
     let core = signed_in_as(&server, client.clone()).await;
     let session = core.signed_in().unwrap();
-    Mock::given(method("GET"))
-        .and(path_regex("/account_data/m.recent_emoji$"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+    get_match(&server, "/account_data/m.recent_emoji$")
+        .json(json!({
             "x.other": true,
             "recent_emoji": [{"emoji": "🐈", "total": 7}, {"emoji": "🔥", "total": 84}]
-        })))
-        .mount(server.server())
+        }))
         .await;
     let untouched = Mock::given(method("PUT"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
@@ -382,11 +365,9 @@ async fn another_clients_history_survives_reading_and_picking() {
     );
     drop(untouched);
 
-    Mock::given(method("PUT"))
-        .and(path_regex("/account_data/m.recent_emoji$"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .expect(1)
-        .mount(server.server())
+    put_match(&server, "/account_data/m.recent_emoji$")
+        .once()
+        .json(json!({}))
         .await;
     session.remember_reaction("🔥").await.unwrap();
     assert_eq!(

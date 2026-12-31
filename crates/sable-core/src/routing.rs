@@ -209,15 +209,13 @@ async fn tombstone_server(room: &Room) -> Option<OwnedServerName> {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_support::{get_match, raw};
     use matrix_sdk::ruma::events::AnySyncStateEvent;
     use matrix_sdk::ruma::{OwnedUserId, room_id, serde::Raw};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use matrix_sdk_test::{InvitedRoomBuilder, JoinedRoomBuilder, LeftRoomBuilder};
     use serde_json::{Value, json};
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{method, path_regex},
-    };
+    use wiremock::ResponseTemplate;
 
     use super::*;
 
@@ -236,12 +234,10 @@ mod tests {
     }
 
     fn state(kind: &str, key: &str, sender: &str, content: &Value) -> Raw<AnySyncStateEvent> {
-        Raw::new(&json!({
+        raw(&json!({
             "type": kind, "state_key": key, "event_id": format!("${kind}{key}"),
             "sender": sender, "origin_server_ts": 1, "content": content,
         }))
-        .unwrap()
-        .cast_unchecked()
     }
 
     fn joined(user: &str) -> Raw<AnySyncStateEvent> {
@@ -376,11 +372,7 @@ mod tests {
             let client = server.client_builder().build().await;
             let room_id = room_id!("!opaque");
             server.sync_joined_room(&client, room_id).await;
-            Mock::given(method("GET"))
-                .and(path_regex("/members"))
-                .respond_with(response)
-                .mount(server.server())
-                .await;
+            get_match(&server, "/members").with(response).await;
 
             let route = Route::of(&client.get_room(room_id).unwrap()).await;
 
@@ -394,12 +386,10 @@ mod tests {
         let client = server.client_builder().build().await;
         let (banned, invited, left) =
             (room_id!("!banned"), room_id!("!invited"), room_id!("!left"));
-        let invite = Raw::new(&json!({
+        let invite = raw(&json!({
             "type": "m.room.member", "state_key": client.user_id().unwrap(),
             "sender": "@host:host.example", "content": {"membership": "invite"},
-        }))
-        .unwrap()
-        .cast_unchecked();
+        }));
         let room = JoinedRoomBuilder::new(banned).add_state_event(acl("localhost"));
         server.sync_room(&client, room).await;
         let room = InvitedRoomBuilder::new(invited).add_state_event(invite);

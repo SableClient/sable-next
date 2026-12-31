@@ -14,6 +14,7 @@ use super::{
     live_events, send_delayed_event, send_member,
 };
 use crate::calls::membership::MEMBER_EVENT_TYPE;
+use crate::test_support::{get_match, post, post_match, put_match, raw};
 
 async fn room() -> (MatrixMockServer, matrix_sdk::Room) {
     let server = MatrixMockServer::new().await;
@@ -74,12 +75,8 @@ fn test_a_leave_names_the_member_and_why_it_left() {
 #[async_test]
 async fn test_send_includes_sticky_duration_and_raw_content() {
     let (server, room) = room().await;
-    Mock::given(method("PUT"))
-        .and(path_regex(r"/rooms/.*/send/m\.rtc\.member/.*"))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_json(json!({"event_id": "$sent:example.org"})),
-        )
-        .mount(server.server())
+    put_match(&server, r"/rooms/.*/send/m\.rtc\.member/.*")
+        .json(json!({"event_id": "$sent:example.org"}))
         .await;
 
     send_member(
@@ -116,10 +113,8 @@ async fn test_send_includes_sticky_duration_and_raw_content() {
 #[async_test]
 async fn test_delayed_send_includes_delay_and_sticky_duration() {
     let (server, room) = room().await;
-    Mock::given(method("PUT"))
-        .and(path_regex(r"/rooms/.*/delayed_event/m\.rtc\.member/.*"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"delay_id": "$delay"})))
-        .mount(server.server())
+    put_match(&server, r"/rooms/.*/delayed_event/m\.rtc\.member/.*")
+        .json(json!({"delay_id": "$delay"}))
         .await;
 
     send_delayed_event(
@@ -149,37 +144,25 @@ async fn test_delayed_send_includes_delay_and_sticky_duration() {
 async fn test_encrypted_delayed_leave_is_not_sent_as_plaintext() {
     let server = MatrixMockServer::new().await;
     server.mock_crypto_endpoints_preset().await;
-    Mock::given(method("GET"))
-        .and(path_regex(r"/rooms/.*/members"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"chunk": []})))
-        .mount(server.server())
+    get_match(&server, r"/rooms/.*/members")
+        .json(json!({"chunk": []}))
         .await;
-    Mock::given(method("PUT"))
-        .and(path_regex(r"/sendToDevice/.*"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .mount(server.server())
+    put_match(&server, r"/sendToDevice/.*")
+        .json(json!({}))
         .await;
     let (alice, _) = server.set_up_alice_and_bob_for_encryption().await;
-    Mock::given(method("GET"))
-        .and(path_regex(r"/rooms/.*/state/m\.room\.encryption/?$"))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_json(json!({"algorithm":"m.megolm.v1.aes-sha2"})),
-        )
-        .mount(server.server())
+    get_match(&server, r"/rooms/.*/state/m\.room\.encryption/?$")
+        .json(json!({"algorithm":"m.megolm.v1.aes-sha2"}))
         .await;
     let room = server
         .sync_joined_room(&alice, room_id!("!sticky:example.org"))
         .await;
-    Mock::given(method("PUT"))
-        .and(path_regex(
-            r"/rooms/.*/(send|delayed_event)/m\.room\.encrypted/.*",
-        ))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(json!({"delay_id": "$delay", "event_id": "$sent:example.org"})),
-        )
-        .mount(server.server())
-        .await;
+    put_match(
+        &server,
+        r"/rooms/.*/(send|delayed_event)/m\.room\.encrypted/.*",
+    )
+    .json(json!({"delay_id": "$delay", "event_id": "$sent:example.org"}))
+    .await;
 
     send_member(&room, json!({"msc4354_sticky_key": "member"}))
         .await
@@ -239,15 +222,11 @@ async fn test_encrypted_delayed_leave_is_not_sent_as_plaintext() {
 #[async_test]
 async fn test_sticky_sync_sends_bounded_extensions_and_parses_both_event_locations() {
     let (server, room) = room().await;
-    Mock::given(method("POST"))
-        .and(path_regex(".*sync.*"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "pos": "p1",
-            "rooms": { room.room_id().as_str(): { "timeline": [{"type":"m.room.message","event_id":"$timeline","sender":"@a:example.org","origin_server_ts":1,"content":{}}] } },
-            "extensions": { "org.matrix.msc4354.sticky_events": { "rooms": { room.room_id().as_str(): { "events": [{"type":"m.room.message","event_id":"$sticky","sender":"@a:example.org","origin_server_ts":1,"content":{}}] } } } }
-        })))
-        .mount(server.server())
-        .await;
+    post_match(&server, ".*sync.*").json(json!({
+        "pos": "p1",
+        "rooms": { room.room_id().as_str(): { "timeline": [{"type":"m.room.message","event_id":"$timeline","sender":"@a:example.org","origin_server_ts":1,"content":{}}] } },
+        "extensions": { "org.matrix.msc4354.sticky_events": { "rooms": { room.room_id().as_str(): { "events": [{"type":"m.room.message","event_id":"$sticky","sender":"@a:example.org","origin_server_ts":1,"content":{}}] } } } }
+    })).await;
 
     let mut sync = StickySync::new(42);
     let events = sync
@@ -284,17 +263,15 @@ async fn test_sticky_sync_sends_bounded_extensions_and_parses_both_event_locatio
 #[async_test]
 async fn test_sticky_sync_applies_redactions_in_encrypted_rooms() {
     let (server, room) = room().await;
-    Mock::given(method("POST"))
-        .and(path_regex(".*sync.*"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+    post_match(&server, ".*sync.*")
+        .json(json!({
             "pos": "p1",
             "rooms": { room.room_id().as_str(): { "timeline": [{
                 "type": "m.room.redaction", "event_id": "$redaction",
                 "sender": "@moderator:example.org", "origin_server_ts": 200,
                 "redacts": "$member", "content": {"redacts": "$member"}
             }] } }
-        })))
-        .mount(server.server())
+        }))
         .await;
     let mut memberships = crate::calls::membership::StickyMemberships::default();
     let member = json!({
@@ -330,13 +307,11 @@ async fn test_sticky_sync_resumes_from_the_connection_position() {
         .with_priority(1)
         .mount(server.server())
         .await;
-    Mock::given(method("POST"))
-        .and(path_regex(".*sync.*"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+    post_match(&server, ".*sync.*")
+        .json(json!({
             "pos": "p2",
             "extensions": {"org.matrix.msc4354.sticky_events": {}}
-        })))
-        .mount(server.server())
+        }))
         .await;
     let mut sync = StickySync::new(1);
     for _ in 0..3 {
@@ -387,13 +362,11 @@ async fn test_sticky_sync_accepts_an_empty_initial_extension_and_keeps_its_posit
         .with_priority(1)
         .mount(server.server())
         .await;
-    Mock::given(method("POST"))
-        .and(path_regex(".*sync.*"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+    post_match(&server, ".*sync.*")
+        .json(json!({
             "pos":"p2",
             "extensions": {"org.matrix.msc4354.sticky_events": {"next_batch":"s2"}}
-        })))
-        .mount(server.server())
+        }))
         .await;
     let mut sync = StickySync::new(2);
     sync.sync(&room, Duration::from_secs(1))
@@ -431,16 +404,11 @@ async fn test_sticky_sync_accepts_an_empty_initial_extension_and_keeps_its_posit
 #[async_test]
 async fn test_delayed_send_refreshes_expired_credentials_and_preserves_sticky_query() {
     use matrix_sdk::{SessionTokens, authentication::matrix::MatrixSession};
-    use wiremock::matchers::{header, path};
+    use wiremock::matchers::header;
 
     let server = MatrixMockServer::new().await;
-    Mock::given(method("GET"))
-        .and(path_regex(r"/rooms/.*/state/m\.room\.encryption/?$"))
-        .respond_with(
-            ResponseTemplate::new(404)
-                .set_body_json(json!({"errcode":"M_NOT_FOUND", "error":"not encrypted"})),
-        )
-        .mount(server.server())
+    get_match(&server, r"/rooms/.*/state/m\.room\.encryption/?$")
+        .refuse(404, "M_NOT_FOUND")
         .await;
     let client = server
         .client_builder()
@@ -461,30 +429,21 @@ async fn test_delayed_send_refreshes_expired_credentials_and_preserves_sticky_qu
     let room = server
         .sync_joined_room(&client, room_id!("!sticky:example.org"))
         .await;
-    Mock::given(method("PUT"))
-        .and(path_regex(r"/rooms/.*/delayed_event/m\.rtc\.member/.*"))
+    put_match(&server, r"/rooms/.*/delayed_event/m\.rtc\.member/.*")
         .and(header("authorization", "Bearer expired"))
-        .respond_with(ResponseTemplate::new(401).set_body_json(
+        .once()
+        .with(ResponseTemplate::new(401).set_body_json(
             json!({"errcode":"M_UNKNOWN_TOKEN", "error":"expired", "soft_logout":true}),
         ))
-        .expect(1)
-        .mount(server.server())
         .await;
-    Mock::given(method("POST"))
-        .and(path("/_matrix/client/v3/refresh"))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(json!({"access_token":"fresh", "refresh_token":"new-refresh"})),
-        )
-        .expect(1)
-        .mount(server.server())
+    post(&server, "/_matrix/client/v3/refresh")
+        .once()
+        .json(json!({"access_token":"fresh", "refresh_token":"new-refresh"}))
         .await;
-    Mock::given(method("PUT"))
-        .and(path_regex(r"/rooms/.*/delayed_event/m\.rtc\.member/.*"))
+    put_match(&server, r"/rooms/.*/delayed_event/m\.rtc\.member/.*")
         .and(header("authorization", "Bearer fresh"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"delay_id":"cleanup"})))
-        .expect(1)
-        .mount(server.server())
+        .once()
+        .json(json!({"delay_id":"cleanup"}))
         .await;
     assert_eq!(
         send_delayed_event(
@@ -517,20 +476,16 @@ async fn test_members_in_the_sdk_sticky_map_feed_the_call() {
     let mut response = ruma::api::client::sync::sync_events::msc4186::Response::new("1".to_owned());
     let mut sticky_room =
         ruma::api::client::sync::sync_events::msc4186::response::StickyEventsRoom::default();
-    sticky_room.events.push(
-        ruma::serde::Raw::new(&json!({
-            "type": "m.rtc.member", "sender": "@other:example.org", "event_id": "$member",
-            "origin_server_ts": now, "msc4354_sticky": {"duration_ms": 900_000},
-            "content": {
-                "msc4354_sticky_key": "member", "slot_id": "m.call#room",
-                "application": {"type": "m.call"},
-                "member": {"id": "member", "membership": "join"},
-                "transports": {"published": [{"type": "m.livekit", "url": "wss://sfu.example"}]}
-            }
-        }))
-        .unwrap()
-        .cast_unchecked(),
-    );
+    sticky_room.events.push(raw(&json!({
+        "type": "m.rtc.member", "sender": "@other:example.org", "event_id": "$member",
+        "origin_server_ts": now, "msc4354_sticky": {"duration_ms": 900_000},
+        "content": {
+            "msc4354_sticky_key": "member", "slot_id": "m.call#room",
+            "application": {"type": "m.call"},
+            "member": {"id": "member", "membership": "join"},
+            "transports": {"published": [{"type": "m.livekit", "url": "wss://sfu.example"}]}
+        }
+    })));
     response
         .extensions
         .sticky_events

@@ -1,3 +1,4 @@
+use crate::test_support::{get, get_match, post, post_match, put_match, raw};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     sync::Arc,
@@ -233,10 +234,6 @@ async fn join_without_an_open_slot(
     use matrix_sdk::ruma::{events::AnySyncStateEvent, serde::Raw};
     use matrix_sdk_test::JoinedRoomBuilder;
     use serde_json::json;
-    use wiremock::{
-        Mock,
-        matchers::{method, path_regex},
-    };
 
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
@@ -256,10 +253,8 @@ async fn join_without_an_open_slot(
             ),
         )
         .await;
-    Mock::given(method("GET"))
-        .and(path_regex(r"/state/m\.rtc\.slot/.*"))
-        .respond_with(slot)
-        .mount(server.server())
+    get_match(&server, r"/state/m\.rtc\.slot/.*")
+        .with(slot)
         .await;
 
     let session = crate::test_support::session_for(&server, room.client()).await;
@@ -872,11 +867,9 @@ async fn sync_state(
     client: &matrix_sdk::Client,
     events: Vec<serde_json::Value>,
 ) -> matrix_sdk::Room {
-    use matrix_sdk::ruma::serde::Raw;
-
     let builder = events.iter().fold(
         matrix_sdk_test::JoinedRoomBuilder::new(room_id!("!call:example.org")),
-        |builder, event| builder.add_state_event(Raw::new(event).unwrap().cast_unchecked()),
+        |builder, event| builder.add_state_event(raw(event)),
     );
     server.sync_room(client, builder).await
 }
@@ -1087,19 +1080,13 @@ async fn delayed_leave_fixture() -> (MatrixMockServer, SignedIn, matrix_sdk::Roo
 
 #[tokio::test]
 async fn a_delayed_leave_the_server_already_sent_is_reported_gone() {
-    use wiremock::matchers::{method, path};
-    use wiremock::{Mock, ResponseTemplate};
-
     let (server, session, _room) = delayed_leave_fixture().await;
-    Mock::given(method("POST"))
-        .and(path(
-            "/_matrix/client/unstable/org.matrix.msc4140/delayed_events/fired/restart",
-        ))
-        .respond_with(ResponseTemplate::new(404).set_body_json(
-            serde_json::json!({"errcode": "M_NOT_FOUND", "error": "Delayed event not found"}),
-        ))
-        .mount(server.server())
-        .await;
+    post(
+        &server,
+        "/_matrix/client/unstable/org.matrix.msc4140/delayed_events/fired/restart",
+    )
+    .refuse(404, "M_NOT_FOUND")
+    .await;
 
     assert_eq!(
         session.postpone_hangup("fired").await,
@@ -1109,19 +1096,13 @@ async fn a_delayed_leave_the_server_already_sent_is_reported_gone() {
 
 #[tokio::test]
 async fn a_finalised_delayed_leave_is_reported_gone() {
-    use wiremock::matchers::{method, path};
-    use wiremock::{Mock, ResponseTemplate};
-
     let (server, session, _room) = delayed_leave_fixture().await;
-    Mock::given(method("POST"))
-        .and(path(
-            "/_matrix/client/unstable/org.matrix.msc4140/delayed_events/fired/restart",
-        ))
-        .respond_with(ResponseTemplate::new(409).set_body_json(
-            serde_json::json!({"errcode": "M_UNKNOWN", "error": "Delayed event was already sent"}),
-        ))
-        .mount(server.server())
-        .await;
+    post(
+        &server,
+        "/_matrix/client/unstable/org.matrix.msc4140/delayed_events/fired/restart",
+    )
+    .refuse(409, "M_UNKNOWN")
+    .await;
 
     assert_eq!(
         session.postpone_hangup("fired").await,
@@ -1131,20 +1112,14 @@ async fn a_finalised_delayed_leave_is_reported_gone() {
 
 #[tokio::test]
 async fn renewal_checks_that_the_delayed_leave_is_still_pending() {
-    use wiremock::matchers::{method, path};
-    use wiremock::{Mock, ResponseTemplate};
-
     let (server, session, _room) = delayed_leave_fixture().await;
-    Mock::given(method("POST"))
-        .and(path(
-            "/_matrix/client/unstable/org.matrix.msc4140/delayed_events/fired/restart",
-        ))
-        .respond_with(ResponseTemplate::new(404).set_body_json(
-            serde_json::json!({"errcode": "M_NOT_FOUND", "error": "Delayed event not found"}),
-        ))
-        .expect(1)
-        .mount(server.server())
-        .await;
+    post(
+        &server,
+        "/_matrix/client/unstable/org.matrix.msc4140/delayed_events/fired/restart",
+    )
+    .once()
+    .refuse(404, "M_NOT_FOUND")
+    .await;
     let delay = Mutex::new(super::super::DelayState::Armed("fired".to_owned()));
     assert_eq!(
         super::protect_membership_renewal(&session, &delay).await,
@@ -1158,17 +1133,10 @@ async fn renewal_checks_that_the_delayed_leave_is_still_pending() {
 
 #[tokio::test]
 async fn a_lost_delayed_leave_is_scheduled_again_once() {
-    use wiremock::matchers::{method, path_regex};
-    use wiremock::{Mock, ResponseTemplate};
-
     let (server, session, room) = delayed_leave_fixture().await;
-    Mock::given(method("PUT"))
-        .and(path_regex(r"/rooms/.*/delayed_event/m\.rtc\.member/.*"))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_json(serde_json::json!({"delay_id":"new"})),
-        )
-        .expect(1)
-        .mount(server.server())
+    put_match(&server, r"/rooms/.*/delayed_event/m\.rtc\.member/.*")
+        .once()
+        .json(serde_json::json!({"delay_id":"new"}))
         .await;
     let mut own = member(CallMode::Matrix2, 1, &[]);
     own.member_id = Some("member".to_owned());
@@ -1182,25 +1150,17 @@ async fn a_lost_delayed_leave_is_scheduled_again_once() {
 
 #[tokio::test]
 async fn refreshing_a_delayed_leave_cancels_the_old_event_and_respects_hangup() {
-    use wiremock::matchers::{method, path, path_regex};
-    use wiremock::{Mock, ResponseTemplate};
-
     let (server, session, room) = delayed_leave_fixture().await;
-    Mock::given(method("POST"))
-        .and(path(
-            "/_matrix/client/unstable/org.matrix.msc4140/delayed_events/old/cancel",
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
-        .expect(1)
-        .mount(server.server())
-        .await;
-    Mock::given(method("PUT"))
-        .and(path_regex(r"/rooms/.*/delayed_event/m\.rtc\.member/.*"))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_json(serde_json::json!({"delay_id":"new"})),
-        )
-        .expect(1)
-        .mount(server.server())
+    post(
+        &server,
+        "/_matrix/client/unstable/org.matrix.msc4140/delayed_events/old/cancel",
+    )
+    .once()
+    .json(serde_json::json!({}))
+    .await;
+    put_match(&server, r"/rooms/.*/delayed_event/m\.rtc\.member/.*")
+        .once()
+        .json(serde_json::json!({"delay_id":"new"}))
         .await;
     let mut own = member(CallMode::Matrix2, 1, &[]);
     own.member_id = Some("member".to_owned());
@@ -1218,17 +1178,10 @@ async fn refreshing_a_delayed_leave_cancels_the_old_event_and_respects_hangup() 
 
 #[tokio::test]
 async fn a_screen_share_update_after_hangup_does_not_republish_the_membership() {
-    use wiremock::matchers::{method, path_regex};
-    use wiremock::{Mock, ResponseTemplate};
-
     let (server, _session, room) = delayed_leave_fixture().await;
-    Mock::given(method("PUT"))
-        .and(path_regex(r"/rooms/.*/state/.*call\.member/.*"))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_json(serde_json::json!({"event_id":"$member"})),
-        )
-        .expect(1)
-        .mount(server.server())
+    put_match(&server, r"/rooms/.*/state/.*call\.member/.*")
+        .once()
+        .json(serde_json::json!({"event_id":"$member"}))
         .await;
     let state = parking_lot::Mutex::new(State::new(
         member(CallMode::Compatibility, 1, &["https://focus.example.org"]),
@@ -1256,20 +1209,15 @@ async fn a_screen_share_update_after_hangup_does_not_republish_the_membership() 
 #[tokio::test]
 async fn turning_the_camera_on_updates_the_membership_intent() {
     use crate::protocol::CallIntent;
-    use wiremock::matchers::{body_partial_json, method, path_regex};
-    use wiremock::{Mock, ResponseTemplate};
+    use wiremock::matchers::body_partial_json;
 
     let (server, _session, room) = delayed_leave_fixture().await;
-    Mock::given(method("PUT"))
-        .and(path_regex(r"/rooms/.*/send/m\.rtc\.member/.*"))
+    put_match(&server, r"/rooms/.*/send/m\.rtc\.member/.*")
         .and(body_partial_json(serde_json::json!({
             "application": {"type": "m.call", "intent": "m.video"}
         })))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_json(serde_json::json!({"event_id":"$member"})),
-        )
-        .expect(1)
-        .mount(server.server())
+        .once()
+        .json(serde_json::json!({"event_id":"$member"}))
         .await;
     let mut own = member(CallMode::Matrix2, 1, &["wss://focus.example.org"]);
     own.member_id = Some("member".to_owned());
@@ -1304,9 +1252,6 @@ async fn focus_fixture(
     CallMember,
     parking_lot::Mutex<State>,
 ) {
-    use wiremock::matchers::{method, path, path_regex};
-    use wiremock::{Mock, ResponseTemplate};
-
     let server = MatrixMockServer::new().await;
     server.mock_room_state_encryption().plain().mount().await;
     let client = server
@@ -1322,13 +1267,11 @@ async fn focus_fixture(
         .ok(event_id!("$moved"))
         .mount()
         .await;
-    Mock::given(method("POST"))
-        .and(path_regex(r"/openid/request_token$"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+    post_match(&server, r"/openid/request_token$")
+        .json(serde_json::json!({
             "access_token": "openid", "token_type": "Bearer",
             "matrix_server_name": "example.org", "expires_in": 3600,
-        })))
-        .mount(server.server())
+        }))
         .await;
 
     let mut own = member(CallMode::Compatibility, 5, &["https://old.example.org"]);
@@ -1345,13 +1288,8 @@ async fn focus_fixture(
         "x.{}.x",
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(claims.to_string())
     );
-    Mock::given(method("POST"))
-        .and(path("/sfu/get"))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(serde_json::json!({"url": "wss://oldest.example.org", "jwt": jwt})),
-        )
-        .mount(&sfu)
+    post(&sfu, "/sfu/get")
+        .json(serde_json::json!({"url": "wss://oldest.example.org", "jwt": jwt}))
         .await;
 
     let oldest = CallMember {
@@ -1450,8 +1388,7 @@ async fn join_on_an_sfu_url_only_homeserver(
     Result<crate::api::calls::JoinOk, crate::protocol::RpcError>,
 ) {
     use std::time::Duration;
-    use wiremock::matchers::{body_partial_json, method, path, path_regex};
-    use wiremock::{Mock, ResponseTemplate};
+    use wiremock::matchers::body_partial_json;
 
     let (server, _sfu, room, _, _, _) = focus_fixture(true).await;
     server
@@ -1465,26 +1402,22 @@ async fn join_on_an_sfu_url_only_homeserver(
         .ok(event_id!("$invite"))
         .mount()
         .await;
-    Mock::given(method("GET"))
-        .and(path_regex(r"/rtc/transports$"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+    get_match(&server, r"/rtc/transports$")
+        .json(serde_json::json!({
             "rtc_transports": [{"type": "livekit", "url": "wss://sfu.example.org"}],
-        })))
-        .mount(server.server())
+        }))
         .await;
     let client = room.client();
     let user_id = client.user_id().unwrap().to_owned();
     let member_id = format!("{user_id}:{}", client.device_id().unwrap());
     let jwt = token(&subject(&user_id, &member_id), "r");
-    Mock::given(method("POST"))
-        .and(path(GET_TOKEN))
+    post(&server, GET_TOKEN)
         .and(body_partial_json(serde_json::json!({
             "url": "wss://sfu.example.org", "room_id": room.room_id(),
             "slot_id": "m.call#ROOM", "member_id": member_id,
         })))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"jwt": jwt})))
-        .expect(1)
-        .mount(server.server())
+        .once()
+        .json(serde_json::json!({"jwt": jwt}))
         .await;
     let (core, _events) = crate::test_support::signed_in_core(&server, client).await;
     let session = core.signed_in().unwrap();
@@ -1558,39 +1491,27 @@ async fn a_publisher_refused_on_the_calls_focus_moves_to_its_own() {
 
 #[tokio::test]
 async fn a_matrix2_publisher_moves_to_its_homeservers_sfu_url() {
-    use wiremock::matchers::{body_partial_json, method, path, path_regex};
-    use wiremock::{Mock, ResponseTemplate};
+    use wiremock::matchers::body_partial_json;
 
     let (homeserver, _sfu, room, mut own, _oldest, _state) = focus_fixture(true).await;
     own.mode = CallMode::Matrix2;
     own.slot = SLOT_ID;
     own.member_id = Some("member".to_owned());
     let hashed = super::membership::hashed_identity(&own.user_id, "member");
-    Mock::given(method("GET"))
-        .and(path_regex(r"/rtc/transports$"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+    get_match(&homeserver, r"/rtc/transports$")
+        .json(serde_json::json!({
             "rtc_transports": [{"type": "m.livekit", "url": "wss://own.example.org"}],
-        })))
-        .mount(homeserver.server())
+        }))
         .await;
-    Mock::given(method("POST"))
-        .and(path(GET_TOKEN))
+    post(&homeserver, GET_TOKEN)
         .and(body_partial_json(serde_json::json!({
             "url": "wss://own.example.org", "slot_id": "m.call#room", "member_id": "member",
         })))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(serde_json::json!({"jwt": token(&hashed, "r")})),
-        )
-        .mount(homeserver.server())
+        .json(serde_json::json!({"jwt": token(&hashed, "r")}))
         .await;
-    Mock::given(method("PUT"))
-        .and(path_regex(r"/rooms/.*/send/m\.rtc\.member/"))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_json(serde_json::json!({"event_id": "$moved"})),
-        )
-        .expect(1)
-        .mount(homeserver.server())
+    put_match(&homeserver, r"/rooms/.*/send/m\.rtc\.member/")
+        .once()
+        .json(serde_json::json!({"event_id": "$moved"}))
         .await;
     let session = crate::test_support::session_for(&homeserver, room.client()).await;
 
@@ -1620,8 +1541,7 @@ async fn an_unusable_focus_is_not_advertised() {
 
 #[tokio::test]
 async fn a_stable_focus_token_is_requested_from_the_homeserver() {
-    use wiremock::matchers::{body_partial_json, method, path};
-    use wiremock::{Mock, ResponseTemplate};
+    use wiremock::matchers::body_partial_json;
 
     let (homeserver, _sfu, room, _own, _oldest, _state) = focus_fixture(true).await;
     let claims = serde_json::json!({"sub":"participant", "video":{"room":"room"}});
@@ -1629,18 +1549,17 @@ async fn a_stable_focus_token_is_requested_from_the_homeserver() {
         "x.{}.x",
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(claims.to_string())
     );
-    Mock::given(method("POST"))
-        .and(path(
-            "/_matrix/client/unstable/io.element.msc4195/rtc/livekit/get_token",
-        ))
-        .and(body_partial_json(serde_json::json!({
-            "url":"wss://focus.example.org", "server_name":"remote.example.org",
-            "room_id":room.room_id(), "slot_id":"m.call#room", "member_id":"member",
-        })))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"jwt":jwt})))
-        .expect(1)
-        .mount(homeserver.server())
-        .await;
+    post(
+        &homeserver,
+        "/_matrix/client/unstable/io.element.msc4195/rtc/livekit/get_token",
+    )
+    .and(body_partial_json(serde_json::json!({
+        "url":"wss://focus.example.org", "server_name":"remote.example.org",
+        "room_id":room.room_id(), "slot_id":"m.call#room", "member_id":"member",
+    })))
+    .once()
+    .json(serde_json::json!({"jwt":jwt}))
+    .await;
     let provision = super::sfu::provision_from_homeserver(
         &room,
         "wss://focus.example.org",
@@ -1656,8 +1575,7 @@ async fn a_stable_focus_token_is_requested_from_the_homeserver() {
 
 #[tokio::test]
 async fn a_state_event_call_subscribes_to_another_focus_under_its_publishing_identity() {
-    use wiremock::matchers::{method, path};
-    use wiremock::{Mock, MockServer, ResponseTemplate};
+    use wiremock::MockServer;
 
     let (_homeserver, _sfu, room, own, _oldest, _state) = focus_fixture(true).await;
     let jwt = |sub: &str| {
@@ -1668,20 +1586,12 @@ async fn a_state_event_call_subscribes_to_another_focus_under_its_publishing_ide
         )
     };
     let focus = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/sfu/get"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(
-            serde_json::json!({"url": "wss://remote.example.org", "jwt": jwt(&own.identity)}),
-        ))
-        .mount(&focus)
+    post(&focus, "/sfu/get")
+        .json(serde_json::json!({"url": "wss://remote.example.org", "jwt": jwt(&own.identity)}))
         .await;
-    Mock::given(method("POST"))
-        .and(path("/get_token"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(
-            serde_json::json!({"url": "wss://remote.example.org", "jwt": jwt("hashed")}),
-        ))
-        .expect(0)
-        .mount(&focus)
+    post(&focus, "/get_token")
+        .times(0)
+        .json(serde_json::json!({"url": "wss://remote.example.org", "jwt": jwt("hashed")}))
         .await;
 
     let provisioned = super::provision_focus(&room, &own, &focus.uri(), None)
@@ -1693,8 +1603,7 @@ async fn a_state_event_call_subscribes_to_another_focus_under_its_publishing_ide
 
 #[tokio::test]
 async fn a_remote_focus_cannot_change_the_participant_identity() {
-    use wiremock::matchers::{method, path};
-    use wiremock::{Mock, MockServer, ResponseTemplate};
+    use wiremock::MockServer;
 
     let (_homeserver, _sfu, room, own, _oldest, state) = focus_fixture(true).await;
     let claims = serde_json::json!({"sub": "different", "video": {"room": "r"}});
@@ -1703,13 +1612,8 @@ async fn a_remote_focus_cannot_change_the_participant_identity() {
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(claims.to_string())
     );
     let focus = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/sfu/get"))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(serde_json::json!({"url": "wss://remote.example.org", "jwt": jwt})),
-        )
-        .mount(&focus)
+    post(&focus, "/sfu/get")
+        .json(serde_json::json!({"url": "wss://remote.example.org", "jwt": jwt}))
         .await;
     let (core, _events) = test_session().await;
     super::provision_missing(
@@ -1726,25 +1630,19 @@ async fn a_remote_focus_cannot_change_the_participant_identity() {
 
 #[tokio::test]
 async fn an_sfu_focus_token_comes_from_the_homeserver_and_a_shared_room_is_not_joined_twice() {
-    use wiremock::matchers::{body_partial_json, method, path};
-    use wiremock::{Mock, ResponseTemplate};
+    use wiremock::matchers::body_partial_json;
 
     let (homeserver, _sfu, room, mut own, _oldest, state) = focus_fixture(true).await;
     own.mode = CallMode::Compatibility;
     let member_id = own.member_id.clone().unwrap();
     let hashed = super::membership::hashed_identity(&own.user_id, &member_id);
-    Mock::given(method("POST"))
-        .and(path(GET_TOKEN))
+    post(&homeserver, GET_TOKEN)
         .and(body_partial_json(serde_json::json!({
             "url": "wss://sfu.example.org", "server_name": "example.org",
             "room_id": room.room_id(), "slot_id": "m.call#ROOM", "member_id": member_id,
         })))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(serde_json::json!({"jwt": token(&hashed, "shared")})),
-        )
-        .expect(2)
-        .mount(homeserver.server())
+        .times(2)
+        .json(serde_json::json!({"jwt": token(&hashed, "shared")}))
         .await;
     let publisher = backend_id(&room.room_id().to_owned(), "https://old.example.org");
     state.lock().backends.insert(
@@ -1809,19 +1707,11 @@ async fn a_member_cannot_redirect_the_token_request_for_another_members_sfu() {
 
 #[tokio::test]
 async fn a_focus_cannot_capture_another_members_backend() {
-    use wiremock::matchers::{method, path};
-    use wiremock::{Mock, ResponseTemplate};
-
     let (_homeserver, _sfu, room, own, _oldest, state) = focus_fixture(true).await;
     let jwt = token(&own.identity, "r");
     let focus = wiremock::MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/sfu/get"))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(serde_json::json!({"url": "wss://remote.example", "jwt": jwt})),
-        )
-        .mount(&focus)
+    post(&focus, "/sfu/get")
+        .json(serde_json::json!({"url": "wss://remote.example", "jwt": jwt}))
         .await;
     state.lock().backends.insert(
         "another-member".to_owned(),
@@ -1848,9 +1738,6 @@ async fn a_focus_cannot_capture_another_members_backend() {
 
 #[tokio::test]
 async fn a_remote_sfu_is_joined_once_for_its_homeservers_url_and_service_members() {
-    use wiremock::matchers::{method, path};
-    use wiremock::{Mock, ResponseTemplate};
-
     for (service_first, service_user, joined) in [
         (true, "@service:remote.example", 1),
         (false, "@service:remote.example", 1),
@@ -1862,21 +1749,12 @@ async fn a_remote_sfu_is_joined_once_for_its_homeservers_url_and_service_members
         let url = "wss://sfu.remote.example";
         let hashed =
             super::membership::hashed_identity(&own.user_id, own.member_id.as_deref().unwrap());
-        Mock::given(method("POST"))
-            .and(path(GET_TOKEN))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .set_body_json(serde_json::json!({"jwt": token(&hashed, "shared")})),
-            )
-            .mount(homeserver.server())
+        post(&homeserver, GET_TOKEN)
+            .json(serde_json::json!({"jwt": token(&hashed, "shared")}))
             .await;
         let service = wiremock::MockServer::start().await;
-        Mock::given(method("POST"))
-            .and(path("/sfu/get"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(
-                serde_json::json!({"url": url, "jwt": token(&own.identity, "shared")}),
-            ))
-            .mount(&service)
+        post(&service, "/sfu/get")
+            .json(serde_json::json!({"url": url, "jwt": token(&own.identity, "shared")}))
             .await;
 
         let remote = ruma::server_name!("remote.example").to_owned();
@@ -1916,26 +1794,19 @@ async fn a_remote_sfu_is_joined_once_for_its_homeservers_url_and_service_members
 
 #[tokio::test]
 async fn a_publisher_refused_on_the_calls_focus_moves_to_its_homeservers_sfu_url() {
-    use wiremock::matchers::{method, path, path_regex};
-    use wiremock::{Mock, ResponseTemplate};
-
     let (homeserver, refusing, room, mut own, _oldest, _state) = focus_fixture(false).await;
     own.mode = CallMode::Compatibility;
     own.foci = vec![refusing.uri()];
     let hashed =
         super::membership::hashed_identity(&own.user_id, own.member_id.as_deref().unwrap());
     let jwt = token(&hashed, "r");
-    Mock::given(method("GET"))
-        .and(path_regex(r"/rtc/transports$"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+    get_match(&homeserver, r"/rtc/transports$")
+        .json(serde_json::json!({
             "rtc_transports": [{"type": "livekit", "url": "wss://own.example.org"}],
-        })))
-        .mount(homeserver.server())
+        }))
         .await;
-    Mock::given(method("POST"))
-        .and(path(GET_TOKEN))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"jwt": jwt})))
-        .mount(homeserver.server())
+    post(&homeserver, GET_TOKEN)
+        .json(serde_json::json!({"jwt": jwt}))
         .await;
     let session = crate::test_support::session_for(&homeserver, room.client()).await;
     let state = parking_lot::Mutex::new(State::new(
@@ -2240,8 +2111,6 @@ async fn a_key_older_than_one_already_emitted_for_the_same_index_is_dropped() {
 #[tokio::test]
 async fn a_jwt_service_from_any_source_is_preferred_to_an_sfu_url() {
     use serde_json::json;
-    use wiremock::matchers::{method, path_regex};
-    use wiremock::{Mock, ResponseTemplate};
 
     let sfu = "wss://sfu.example.org";
     let listed = "https://listed.example.org";
@@ -2267,12 +2136,8 @@ async fn a_jwt_service_from_any_source_is_preferred_to_an_sfu_url() {
     ];
     for (source, transports, fallback, expected) in cases {
         let server = MatrixMockServer::new().await;
-        Mock::given(method("GET"))
-            .and(path_regex(r"/rtc/transports$"))
-            .respond_with(
-                ResponseTemplate::new(200).set_body_json(json!({"rtc_transports": transports})),
-            )
-            .mount(server.server())
+        get_match(&server, r"/rtc/transports$")
+            .json(json!({"rtc_transports": transports}))
             .await;
         let client = server.client_builder().build().await;
         let room_id = owned_room_id!("!call:example.org");
@@ -2293,19 +2158,15 @@ async fn a_jwt_service_from_any_source_is_preferred_to_an_sfu_url() {
 #[tokio::test]
 async fn a_malformed_rtc_transport_does_not_hide_the_valid_ones() {
     use serde_json::json;
-    use wiremock::matchers::{method, path_regex};
-    use wiremock::{Mock, ResponseTemplate};
 
     let server = MatrixMockServer::new().await;
-    Mock::given(method("GET"))
-        .and(path_regex(r"/rtc/transports$"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+    get_match(&server, r"/rtc/transports$")
+        .json(json!({
             "rtc_transports": [
                 {"type": "m.livekit"},
                 {"type": "m.livekit", "url": "wss://sfu.example.org"},
             ],
-        })))
-        .mount(server.server())
+        }))
         .await;
     let client = server.client_builder().build().await;
 
@@ -2318,18 +2179,14 @@ async fn a_malformed_rtc_transport_does_not_hide_the_valid_ones() {
 #[tokio::test]
 async fn a_server_without_the_transports_endpoint_falls_back_to_the_well_known() {
     use serde_json::json;
-    use wiremock::matchers::{method, path};
-    use wiremock::{Mock, ResponseTemplate};
 
     let server = MatrixMockServer::new().await;
     let service = "https://well-known.example.org";
-    Mock::given(method("GET"))
-        .and(path("/.well-known/matrix/client"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+    get(&server, "/.well-known/matrix/client")
+        .json(json!({
             "m.homeserver": {"base_url": server.server().uri()},
             "org.matrix.msc4143.rtc_foci": [{"type": "livekit", "livekit_service_url": service}],
-        })))
-        .mount(server.server())
+        }))
         .await;
     let client = server.client_builder().build().await;
     let room_id = owned_room_id!("!call:example.org");

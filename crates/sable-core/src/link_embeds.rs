@@ -160,12 +160,13 @@ async fn service_embed(
 mod tests {
 
     use serde_json::json;
-    use wiremock::matchers::{method, path, query_param};
+    use wiremock::matchers::{method, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     use crate::protocol::{
         DearrowFallbackView, DearrowOptionsView, LinkEmbedView, RpcError, YoutubeFrameView,
     };
+    use crate::test_support::get;
 
     async fn embed(
         service: &MockServer,
@@ -188,21 +189,19 @@ mod tests {
     #[tokio::test]
     async fn the_service_is_asked_without_tracking() {
         let service = MockServer::start().await;
-        Mock::given(method("GET"))
-            .and(path("/_soliditas/embed"))
+        get(&service, "/_soliditas/embed")
             .and(query_param(
                 "url",
                 "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
             ))
             .and(query_param("dearrow", "true"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            .once()
+            .json(json!({
                 "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
                 "title": "Video",
                 "author": "Channel",
                 "dearrow": { "title": "Better", "thumbnail": { "time": 3.5 } },
-            })))
-            .expect(1)
-            .mount(&service)
+            }))
             .await;
         let view = embed(&service, "https://youtu.be/dQw4w9WgXcQ?si=me&t=3", true)
             .await

@@ -1,3 +1,4 @@
+use crate::test_support::{get_match, put_match, raw};
 use std::{sync::Arc, time::Duration};
 
 use matrix_sdk::{
@@ -190,17 +191,15 @@ async fn a_replayed_message_alerts_once() {
         })
     };
     for (event_id, body) in [("$one", "first"), ("$two", "second")] {
-        Mock::given(method("GET"))
-            .and(path_regex(format!(
-                r"/context/.*{}$",
-                event_id.trim_start_matches('$')
-            )))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                "event": message(event_id, body), "events_before": [], "events_after": [],
-                "state": [], "start": "s", "end": "e"
-            })))
-            .mount(server.server())
-            .await;
+        get_match(
+            &server,
+            format!(r"/context/.*{}$", event_id.trim_start_matches('$')),
+        )
+        .json(json!({
+            "event": message(event_id, body), "events_before": [], "events_after": [],
+            "state": [], "start": "s", "end": "e"
+        }))
+        .await;
     }
 
     for (event_id, body) in [("$one", "first"), ("$one", "first"), ("$two", "second")] {
@@ -276,17 +275,15 @@ async fn a_message_delivered_late_by_a_resumed_sync_does_not_alert() {
         ("$live", MilliSecondsSinceUnixEpoch::now()),
     ] {
         let event = message(event_id, sent);
-        Mock::given(method("GET"))
-            .and(path_regex(format!(
-                r"/context/.*{}$",
-                event_id.trim_start_matches('$')
-            )))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                "event": event, "events_before": [], "events_after": [],
-                "state": [], "start": "s", "end": "e"
-            })))
-            .mount(server.server())
-            .await;
+        get_match(
+            &server,
+            format!(r"/context/.*{}$", event_id.trim_start_matches('$')),
+        )
+        .json(json!({
+            "event": event, "events_before": [], "events_after": [],
+            "state": [], "start": "s", "end": "e"
+        }))
+        .await;
         server
             .mock_sync()
             .ok_and_run(&client, |builder| {
@@ -399,17 +396,15 @@ async fn an_existing_bridge_status_rule_is_respected() {
             "sender": bot, "origin_server_ts": MilliSecondsSinceUnixEpoch::now(),
             "content": content
         });
-        Mock::given(method("GET"))
-            .and(path_regex(format!(
-                r"/context/.*{}$",
-                event_id.trim_start_matches('$')
-            )))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                "event": event, "events_before": [], "events_after": [],
-                "state": [], "start": "s", "end": "e"
-            })))
-            .mount(server.server())
-            .await;
+        get_match(
+            &server,
+            format!(r"/context/.*{}$", event_id.trim_start_matches('$')),
+        )
+        .json(json!({
+            "event": event, "events_before": [], "events_after": [],
+            "state": [], "start": "s", "end": "e"
+        }))
+        .await;
         server
             .mock_sync()
             .ok_and_run(&client, |builder| {
@@ -473,13 +468,11 @@ async fn a_message_alerts_when_the_server_reports_no_counts() {
         "sender": User::Alice, "origin_server_ts": MilliSecondsSinceUnixEpoch::now(),
         "content": { "msgtype": "m.text", "body": "hello" }
     });
-    Mock::given(method("GET"))
-        .and(path_regex(r"/context/.*fresh$"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+    get_match(&server, r"/context/.*fresh$")
+        .json(json!({
             "event": message, "events_before": [], "events_after": [],
             "state": [], "start": "s", "end": "e"
-        })))
-        .mount(server.server())
+        }))
         .await;
     server
         .mock_sync()
@@ -555,14 +548,12 @@ async fn sticker_notifications_do_not_block_sync_or_reappear_after_reading() {
         .set_body_json(json!({
             "event": event, "events_before": [], "events_after": [], "state": [], "start": "s", "end": "e"
         }));
-        Mock::given(method("GET"))
-            .and(path_regex(r"/_matrix/client/v3/rooms/.*/context/.*"))
-            .respond_with(move |_: &wiremock::Request| {
+        get_match(&server, r"/_matrix/client/v3/rooms/.*/context/.*")
+            .once()
+            .with(move |_: &wiremock::Request| {
                 context_requested.notify_one();
                 response.clone()
             })
-            .expect(1)
-            .mount(server.server())
             .await;
         tokio::time::timeout(
             Duration::from_millis(500),
@@ -734,16 +725,12 @@ async fn notification_cleanup_reads_the_server_and_retries_a_partial_failure() {
     let client = server.client_builder().build().await;
     let (core, _) = watching(&server, &client).await;
     let session = core.signed_in().unwrap();
-    Mock::given(method("GET"))
-        .and(path_regex(
-            r"/account_data/moe\.sable\.dm_notification_default$",
-        ))
-        .respond_with(
-            ResponseTemplate::new(404)
-                .set_body_json(json!({"errcode":"M_NOT_FOUND", "error":"not set"})),
-        )
-        .mount(server.server())
-        .await;
+    get_match(
+        &server,
+        r"/account_data/moe\.sable\.dm_notification_default$",
+    )
+    .refuse(404, "M_NOT_FOUND")
+    .await;
     let mut remote = Ruleset::server_default(client.user_id().unwrap());
     for id in ["moe.sable.sticker", "moe.sable.sticker_one_to_one"] {
         let mut conditions =
@@ -799,10 +786,8 @@ async fn notification_cleanup_reads_the_server_and_retries_a_partial_failure() {
     remote
         .underride
         .shift_remove("moe.sable.sticker_one_to_one");
-    Mock::given(method("GET"))
-        .and(path_regex(r"/pushrules/$"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"global":remote})))
-        .mount(server.server())
+    get_match(&server, r"/pushrules/$")
+        .json(json!({"global":remote}))
         .await;
     let completed = std::sync::atomic::AtomicBool::new(false);
     session.retry_rule_cleanup(&completed).await;
@@ -826,10 +811,8 @@ async fn notification_cleanup_empties_the_old_dm_default() {
     let (core, _) = watching(&server, &client).await;
     let session = core.signed_in().unwrap();
     let remote = Ruleset::server_default(client.user_id().unwrap());
-    Mock::given(method("GET"))
-        .and(path_regex(r"/pushrules/$"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"global":remote})))
-        .mount(server.server())
+    get_match(&server, r"/pushrules/$")
+        .json(json!({"global":remote}))
         .await;
     let stored = Mock::given(method("GET"))
         .and(path_regex(
@@ -840,24 +823,22 @@ async fn notification_cleanup_empties_the_old_dm_default() {
         })))
         .mount_as_scoped(server.server())
         .await;
-    Mock::given(method("PUT"))
-        .and(path_regex(
-            r"/account_data/moe\.sable\.dm_notification_default$",
-        ))
-        .and(body_json(json!({})))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .expect(1)
-        .mount(server.server())
-        .await;
+    put_match(
+        &server,
+        r"/account_data/moe\.sable\.dm_notification_default$",
+    )
+    .and(body_json(json!({})))
+    .once()
+    .json(json!({}))
+    .await;
     assert!(session.cleanup_notification_rules().await);
     drop(stored);
-    Mock::given(method("GET"))
-        .and(path_regex(
-            r"/account_data/moe\.sable\.dm_notification_default$",
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .mount(server.server())
-        .await;
+    get_match(
+        &server,
+        r"/account_data/moe\.sable\.dm_notification_default$",
+    )
+    .json(json!({}))
+    .await;
     assert!(session.cleanup_notification_rules().await);
     session.state().session_tasks.lock().clear();
 }
@@ -868,14 +849,9 @@ async fn notification_cleanup_does_not_succeed_when_rules_cannot_be_fetched() {
     let client = server.client_builder().build().await;
     let (core, _) = watching(&server, &client).await;
     let session = core.signed_in().unwrap();
-    Mock::given(method("GET"))
-        .and(path_regex(r"/pushrules/$"))
-        .respond_with(
-            ResponseTemplate::new(403)
-                .set_body_json(json!({"errcode":"M_FORBIDDEN", "error":"unavailable"})),
-        )
-        .expect(1)
-        .mount(server.server())
+    get_match(&server, r"/pushrules/$")
+        .once()
+        .refuse(403, "M_FORBIDDEN")
         .await;
     assert!(!session.cleanup_notification_rules().await);
     let completed = std::sync::atomic::AtomicBool::new(false);
@@ -1033,7 +1009,7 @@ async fn a_grown_direct_room_keeps_the_partner_converttodm_chose() {
             builder.add_joined_room(
                 JoinedRoomBuilder::new(room_id)
                     .add_state_bulk(members.iter().map(|member| factory.member(*member).into()))
-                    .add_account_data(ruma::serde::Raw::new(&chosen).unwrap().cast_unchecked())
+                    .add_account_data(raw(&chosen))
                     .set_joined_members_count(3),
             );
             builder.add_global_account_data(factory.direct().add_user(partner.to_owned(), room_id));
@@ -1315,17 +1291,15 @@ async fn a_knock_alerts_like_a_join_but_an_accepted_invite_does_not() {
         ("$join", "@bob:example.org", "join"),
         ("$knock", "@carol:example.org", "knock"),
     ] {
-        Mock::given(method("GET"))
-            .and(path_regex(format!(
-                r"/context/.*{}$",
-                event_id.trim_start_matches('$')
-            )))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                "event": member(event_id, user, membership), "events_before": [],
-                "events_after": [], "state": [], "start": "s", "end": "e"
-            })))
-            .mount(server.server())
-            .await;
+        get_match(
+            &server,
+            format!(r"/context/.*{}$", event_id.trim_start_matches('$')),
+        )
+        .json(json!({
+            "event": member(event_id, user, membership), "events_before": [],
+            "events_after": [], "state": [], "start": "s", "end": "e"
+        }))
+        .await;
         let event = member(event_id, user, membership);
         server
             .mock_sync()

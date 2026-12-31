@@ -10,7 +10,7 @@ use wiremock::{Mock, ResponseTemplate};
 use super::*;
 use crate::api::timeline::TimelineReadDiagnostics;
 use crate::protocol::{ThreadSummaryView, VectorDiff};
-use crate::test_support::{next_event, signed_in_core, thread_root, thread_summary};
+use crate::test_support::{get_match, next_event, signed_in_core, thread_root, thread_summary};
 use crate::view::apply_diff;
 
 const NOW: u64 = ACTIVITY_WINDOW_MS * 2;
@@ -357,14 +357,9 @@ async fn an_open_list_pages_on_request_and_follows_only_its_own_room() {
         })))
         .mount_as_scoped(server.server())
         .await;
-    Mock::given(method("GET"))
-        .and(path_regex("/rooms/.*/threads$"))
+    get_match(&server, "/rooms/.*/threads$")
         .and(query_param("from", "page2"))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(json!({ "chunk": [served("b", now - 1_000)] })),
-        )
-        .mount(server.server())
+        .json(json!({ "chunk": [served("b", now - 1_000)] }))
         .await;
     let (core, mut events) = signed_in_core(&server, client.clone()).await;
     let session = core.signed_in().unwrap();
@@ -385,14 +380,12 @@ async fn an_open_list_pages_on_request_and_follows_only_its_own_room() {
     .await;
 
     drop(first);
-    Mock::given(method("GET"))
-        .and(path_regex("/rooms/.*/threads$"))
+    get_match(&server, "/rooms/.*/threads$")
         .and(query_param_is_missing("from"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+        .once()
+        .json(json!({
             "chunk": [served("c", now + 1_000), served("a", now)], "next_batch": "page2"
-        })))
-        .expect(1)
-        .mount(server.server())
+        }))
         .await;
     sync_message(&server, &client, other, "elsewhere").await;
     tokio::time::sleep(REFRESH_DELAY * 2).await;
@@ -431,12 +424,8 @@ async fn a_list_that_failed_to_open_stays_open_and_can_be_retried() {
     );
 
     drop(failing);
-    Mock::given(method("GET"))
-        .and(path_regex("/rooms/.*/threads$"))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_json(json!({ "chunk": [served("a", now_ms())] })),
-        )
-        .mount(server.server())
+    get_match(&server, "/rooms/.*/threads$")
+        .json(json!({ "chunk": [served("a", now_ms())] }))
         .await;
     session
         .load_threads(opened.subscription, false)

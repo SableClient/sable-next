@@ -588,6 +588,7 @@ fn preview_images(preview: &UrlPreviewView) -> Vec<WantedImage<'_>> {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_support::get;
 
     #[test]
     fn bundles_use_persistent_images_and_include_their_metadata() {
@@ -902,19 +903,15 @@ mod tests {
     #[tokio::test]
     async fn soliditas_preview_asks_the_worker_with_the_url() {
         use wiremock::{
-            Mock, MockServer, ResponseTemplate,
-            matchers::{header, method, path, query_param},
+            MockServer,
+            matchers::{header, query_param},
         };
         let server = MockServer::start().await;
-        Mock::given(method("GET"))
-            .and(path("/_soliditas/preview_url"))
+        get(&server, "/_soliditas/preview_url")
             .and(header("user-agent", crate::USER_AGENT))
             .and(query_param("url", "https://example.org/a?b=1&c=2"))
-            .respond_with(
-                ResponseTemplate::new(200).set_body_json(serde_json::json!({"og:title": "Hi"})),
-            )
-            .expect(1)
-            .mount(&server)
+            .once()
+            .json(serde_json::json!({"og:title": "Hi"}))
             .await;
 
         let data = super::soliditas_preview(

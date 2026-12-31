@@ -1,3 +1,4 @@
+use crate::test_support::{get_match, put_match};
 use std::{sync::Arc, time::Duration};
 
 use futures_util::StreamExt;
@@ -44,10 +45,7 @@ const ELEMENT_SESSION: &str = "gM8i47Xhu0q52xLfgUXzanCMpLinoyVyH7R58cBuVBU";
 #[tokio::test]
 async fn restored_backups_respect_the_account_preference() {
     use matrix_sdk_base::crypto::store::types::BackupDecryptionKey;
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{method, path_regex},
-    };
+    use wiremock::ResponseTemplate;
 
     for (status, preference, enabled) in [
         (200, json!({"enabled": false}), false),
@@ -65,21 +63,15 @@ async fn restored_backups_respect_the_account_preference() {
         ),
     ] {
         let server = MatrixMockServer::new().await;
-        Mock::given(method("GET"))
-            .and(path_regex("/account_data/m.key_backup$"))
-            .respond_with(ResponseTemplate::new(status).set_body_json(preference))
-            .mount(server.server())
+        get_match(&server, "/account_data/m.key_backup$")
+            .with(ResponseTemplate::new(status).set_body_json(preference))
             .await;
-        Mock::given(method("GET"))
-            .and(path_regex(
-                "/account_data/m.org.matrix.custom.backup_disabled$",
-            ))
-            .respond_with(
-                ResponseTemplate::new(404)
-                    .set_body_json(json!({"errcode": "M_NOT_FOUND", "error": "No preference"})),
-            )
-            .mount(server.server())
-            .await;
+        get_match(
+            &server,
+            "/account_data/m.org.matrix.custom.backup_disabled$",
+        )
+        .refuse(404, "M_NOT_FOUND")
+        .await;
         let key = BackupDecryptionKey::new();
         backup_metadata(&server, &key, 0).await;
         let (core, client, _store) = core_for(&server).await;
@@ -243,16 +235,12 @@ async fn backup_metadata(
     key: &matrix_sdk_base::crypto::store::types::BackupDecryptionKey,
     count: u64,
 ) {
-    wiremock::Mock::given(wiremock::matchers::method("GET"))
-        .and(wiremock::matchers::path_regex(
-            r"^/_matrix/client/(r0|v3)/room_keys/version$",
-        ))
-        .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(json!({
+    get_match(&server, r"^/_matrix/client/(r0|v3)/room_keys/version$")
+        .json(json!({
             "algorithm": "m.megolm_backup.v1.curve25519-aes-sha2",
             "auth_data": { "public_key": key.megolm_v1_public_key().to_base64() },
             "version": "1", "count": count, "etag": "1"
-        })))
-        .mount(server.server())
+        }))
         .await;
 }
 
@@ -304,23 +292,16 @@ async fn a_paused_backup_is_resumed_only_once_the_user_agrees() {
     assert!(!client.encryption().backups().are_enabled().await);
 
     // The account turned key backup off, as another client does on request.
-    wiremock::Mock::given(wiremock::matchers::method("GET"))
-        .and(wiremock::matchers::path_regex(
-            "/account_data/m.key_backup$",
-        ))
-        .respond_with(
-            wiremock::ResponseTemplate::new(200).set_body_json(json!({ "enabled": false })),
-        )
-        .mount(server.server())
+    get_match(&server, "/account_data/m.key_backup$")
+        .json(json!({ "enabled": false }))
         .await;
-    wiremock::Mock::given(wiremock::matchers::method("PUT"))
-        .and(wiremock::matchers::path_regex(
-            "/account_data/(m.key_backup|m.org.matrix.custom.backup_disabled)$",
-        ))
-        .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(json!({})))
-        .expect(2)
-        .mount(server.server())
-        .await;
+    put_match(
+        &server,
+        "/account_data/(m.key_backup|m.org.matrix.custom.backup_disabled)$",
+    )
+    .times(2)
+    .json(json!({}))
+    .await;
     let written = async || {
         let requests = server.server().received_requests().await.unwrap();
         requests
@@ -394,13 +375,8 @@ async fn a_utd_report_says_whether_the_backup_holds_the_key() {
         )
         .mount(server.server())
         .await;
-    wiremock::Mock::given(wiremock::matchers::method("GET"))
-        .and(wiremock::matchers::path_regex("/room_keys/keys/.+/.+$"))
-        .respond_with(
-            wiremock::ResponseTemplate::new(404)
-                .set_body_json(json!({"errcode": "M_NOT_FOUND", "error": "No room_keys found"})),
-        )
-        .mount(server.server())
+    get_match(&server, "/room_keys/keys/.+/.+$")
+        .refuse(404, "M_NOT_FOUND")
         .await;
 
     assert_eq!(
@@ -433,15 +409,11 @@ async fn cloud_restore_batches_keys_preserves_backup_notifications_and_can_repea
         sessions.insert(export.session_id, serde_json::to_value(encrypted).unwrap());
     }
     sessions.insert("unreadable".to_owned(), json!({}));
-    wiremock::Mock::given(wiremock::matchers::method("GET"))
-        .and(wiremock::matchers::path_regex(
-            r"^/_matrix/client/(r0|v3)/room_keys/keys$",
-        ))
+    get_match(&server, r"^/_matrix/client/(r0|v3)/room_keys/keys$")
         .and(wiremock::matchers::query_param("version", "1"))
-        .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(json!({
+        .json(json!({
             "rooms": { room: { "sessions": sessions } }
-        })))
-        .mount(server.server())
+        }))
         .await;
     let updates = parking_lot::Mutex::new(Vec::new());
     let result = session
@@ -494,19 +466,15 @@ async fn switching_accounts_during_restore_keeps_keys_and_progress_with_the_owne
         .encrypt(InboundGroupSession::from_export(&exported).unwrap())
         .await
         .unwrap();
-    wiremock::Mock::given(wiremock::matchers::method("GET"))
-        .and(wiremock::matchers::path_regex(
-            "/_matrix/client/(r0|v3)/room_keys/keys$",
-        ))
-        .respond_with(
+    get_match(&server, "/_matrix/client/(r0|v3)/room_keys/keys$")
+        .once()
+        .with(
             wiremock::ResponseTemplate::new(200)
                 .set_delay(Duration::from_millis(100))
                 .set_body_json(json!({
                     "rooms": {room: {"sessions": {exported.session_id: encrypted}}}
                 })),
         )
-        .expect(1)
-        .mount(server.server())
         .await;
     let restore_core = core.clone();
     let restore_core_session = restore_core.signed_in().unwrap();
@@ -626,29 +594,15 @@ async fn absent_cloud_backup_is_distinct_from_network_failure() {
     let (core, client, _store) = core_for(&server).await;
     let session = core.signed_in().unwrap();
     let base = session.base_client().await.unwrap();
-    wiremock::Mock::given(wiremock::matchers::method("GET"))
-        .and(wiremock::matchers::path_regex(
-            r"^/_matrix/client/(r0|v3)/room_keys/version$",
-        ))
-        .respond_with(
-            wiremock::ResponseTemplate::new(404)
-                .set_body_json(json!({ "errcode": "M_NOT_FOUND", "error": "No backup" })),
-        )
-        .mount(server.server())
+    get_match(&server, r"^/_matrix/client/(r0|v3)/room_keys/version$")
+        .refuse(404, "M_NOT_FOUND")
         .await;
     let status = session.core().backup_status(&base, &client).await.unwrap();
     assert_eq!(status.cloud_keys, None);
     assert!(!status.can_restore);
     server.server().reset().await;
-    wiremock::Mock::given(wiremock::matchers::method("GET"))
-        .and(wiremock::matchers::path_regex(
-            r"^/_matrix/client/(r0|v3)/room_keys/version$",
-        ))
-        .respond_with(
-            wiremock::ResponseTemplate::new(403)
-                .set_body_json(json!({ "errcode": "M_FORBIDDEN", "error": "Denied" })),
-        )
-        .mount(server.server())
+    get_match(&server, r"^/_matrix/client/(r0|v3)/room_keys/version$")
+        .refuse(403, "M_FORBIDDEN")
         .await;
     session
         .core()

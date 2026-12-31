@@ -358,6 +358,7 @@ impl SignedIn {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_support::{get, post};
     use matrix_sdk::ruma::{OwnedRoomId, room_id, user_id};
 
     use matrix_sdk::ruma::api::client::search::search_events::v3::SearchResult;
@@ -511,8 +512,6 @@ mod tests {
 
         use matrix_sdk::test_utils::mocks::MatrixMockServer;
         use matrix_sdk_ui::sync_service::SyncService;
-        use wiremock::matchers::{method, path};
-        use wiremock::{Mock, ResponseTemplate};
 
         use crate::{Core, session::Session, store::MemorySessionStore};
 
@@ -521,36 +520,32 @@ mod tests {
         let room = plain_room();
         server.sync_joined_room(&client, &room).await;
         server.mock_room_state_encryption().plain().mount().await;
-        Mock::given(method("POST"))
-            .and(path("/_matrix/client/v3/search"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+        post(&server, "/_matrix/client/v3/search")
+            .json(json!({
                 "search_categories": {"room_events": {
                     "count": 1,
                     "results": [{"rank": 1.0, "result": found}]
                 }}
-            })))
-            .mount(server.server())
+            }))
             .await;
-        Mock::given(method("GET"))
-            .and(path(
-                "/_matrix/client/v3/rooms/!plain:localhost/event/$original",
-            ))
-            .respond_with(ResponseTemplate::new(200).set_body_json(message(
-                "$original",
-                "@kris:localhost",
-                1_000,
-                "omg mea is doing god's work",
-                None,
-            )))
-            .mount(server.server())
-            .await;
-        Mock::given(method("GET"))
-            .and(path(
-                "/_matrix/client/v1/rooms/!plain:localhost/relations/$original/m.replace",
-            ))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"chunk": relations})))
-            .mount(server.server())
-            .await;
+        get(
+            &server,
+            "/_matrix/client/v3/rooms/!plain:localhost/event/$original",
+        )
+        .json(message(
+            "$original",
+            "@kris:localhost",
+            1_000,
+            "omg mea is doing god's work",
+            None,
+        ))
+        .await;
+        get(
+            &server,
+            "/_matrix/client/v1/rooms/!plain:localhost/relations/$original/m.replace",
+        )
+        .json(json!({"chunk": relations}))
+        .await;
 
         let (core, _events) = Core::new("search", Box::new(MemorySessionStore::default()));
         crate::test_support::set_session(

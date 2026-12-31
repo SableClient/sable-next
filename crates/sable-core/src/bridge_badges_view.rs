@@ -102,6 +102,7 @@ impl SignedIn {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_support::raw;
     use std::time::Duration;
 
     use matrix_sdk::ruma::events::AnySyncStateEvent;
@@ -109,15 +110,11 @@ mod tests {
     use matrix_sdk::ruma::{OwnedRoomId, room_id};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use matrix_sdk_test::JoinedRoomBuilder;
-    use serde_json::{Value, json};
+    use serde_json::json;
     use tokio::sync::mpsc::UnboundedReceiver;
 
     use super::*;
     use crate::Core;
-
-    fn raw<T>(event: &Value) -> Raw<T> {
-        Raw::new(event).unwrap().cast_unchecked()
-    }
 
     fn badges_event(id: u32, hidden: bool) -> Raw<AnySyncStateEvent> {
         raw(&json!({

@@ -1175,19 +1175,20 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use matrix_sdk::ruma::serde::Raw;
     use matrix_sdk::ruma::{event_id, room_id};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use serde_json::{Value, json};
     use tokio::sync::mpsc::UnboundedReceiver;
-    use wiremock::matchers::{method, path, path_regex, query_param};
+    use wiremock::matchers::{method, path_regex, query_param};
     use wiremock::{Mock, Request, Respond, ResponseTemplate};
 
     use super::*;
     use crate::Core;
 
     use crate::protocol::ThreadRefView;
-    use crate::test_support::{thread_root as root, thread_summary as summary};
+    use crate::test_support::{
+        get, get_match, put_match, raw, thread_root as root, thread_summary as summary,
+    };
 
     const ROOM: &str = "!room:example.org";
     const ME: &str = "@me:example.org";
@@ -2014,27 +2015,21 @@ mod tests {
             .iter()
             .map(|name| json!({ "room_id": ROOM, "event_id": format!("${name}") }))
             .collect();
-        Mock::given(method("GET"))
-            .and(path_regex(
-                r"/account_data/moe\.sable\.next\.thread_sidebar$",
-            ))
-            .respond_with(
-                ResponseTemplate::new(200).set_body_json(json!({ "pins": pins, "dismissed": [] })),
-            )
-            .mount(f.server.server())
-            .await;
+        get_match(
+            &f.server,
+            r"/account_data/moe\.sable\.next\.thread_sidebar$",
+        )
+        .json(json!({ "pins": pins, "dismissed": [] }))
+        .await;
     }
 
     async fn mount_empty_document(f: &Fixture) {
-        Mock::given(method("GET"))
-            .and(path_regex(
-                r"/account_data/moe\.sable\.next\.thread_sidebar$",
-            ))
-            .respond_with(ResponseTemplate::new(404).set_body_json(
-                json!({ "errcode": "M_NOT_FOUND", "error": "no such account data" }),
-            ))
-            .mount(f.server.server())
-            .await;
+        get_match(
+            &f.server,
+            r"/account_data/moe\.sable\.next\.thread_sidebar$",
+        )
+        .refuse(404, "M_NOT_FOUND")
+        .await;
     }
 
     async fn mount_document_write(f: &Fixture, delay: Duration, ok: bool) {
@@ -2044,13 +2039,12 @@ mod tests {
             ResponseTemplate::new(500)
                 .set_body_json(json!({ "errcode": "M_UNKNOWN", "error": "down" }))
         };
-        Mock::given(method("PUT"))
-            .and(path_regex(
-                r"/account_data/moe\.sable\.next\.thread_sidebar$",
-            ))
-            .respond_with(response.set_delay(delay))
-            .mount(f.server.server())
-            .await;
+        put_match(
+            &f.server,
+            r"/account_data/moe\.sable\.next\.thread_sidebar$",
+        )
+        .with(response.set_delay(delay))
+        .await;
     }
 
     async fn next_changes(
@@ -2227,15 +2221,13 @@ mod tests {
     }
 
     async fn mount_threads(f: &Fixture, chunk: Vec<Value>) {
-        Mock::given(method("GET"))
-            .and(path(format!(
-                "/_matrix/client/v1/rooms/{}/threads",
-                f.room_id
-            )))
-            .and(query_param("include", "participated"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "chunk": chunk })))
-            .mount(f.server.server())
-            .await;
+        get(
+            &f.server,
+            format!("/_matrix/client/v1/rooms/{}/threads", f.room_id),
+        )
+        .and(query_param("include", "participated"))
+        .json(json!({ "chunk": chunk }))
+        .await;
     }
 
     async fn mount_replies(f: &Fixture, name: &str, senders: &[&str]) {
@@ -2250,14 +2242,15 @@ mod tests {
                 })
             })
             .collect();
-        Mock::given(method("GET"))
-            .and(path(format!(
+        get(
+            &f.server,
+            format!(
                 "/_matrix/client/v1/rooms/{}/relations/${name}/m.thread",
                 f.room_id
-            )))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "chunk": chunk })))
-            .mount(f.server.server())
-            .await;
+            ),
+        )
+        .json(json!({ "chunk": chunk }))
+        .await;
     }
 
     fn listed_ids(changes: &[ThreadSidebarChange]) -> Vec<String> {
@@ -2342,10 +2335,8 @@ mod tests {
         let mut f = fixture().await;
         mount_empty_document(&f).await;
         let pages = Arc::new(AtomicUsize::new(0));
-        Mock::given(method("GET"))
-            .and(path_regex(r"/rooms/.*/threads$"))
-            .respond_with(EndlessPages(pages.clone()))
-            .mount(f.server.server())
+        get_match(&f.server, r"/rooms/.*/threads$")
+            .with(EndlessPages(pages.clone()))
             .await;
         let opened = f.session.subscribe_thread_sidebar().await.unwrap();
 
@@ -2380,18 +2371,16 @@ mod tests {
         f.server
             .sync_room(
                 &f.client,
-                matrix_sdk_test::JoinedRoomBuilder::new(&f.room_id).add_timeline_event(
-                    Raw::new(&json!({
+                matrix_sdk_test::JoinedRoomBuilder::new(&f.room_id).add_timeline_event(raw(
+                    &json!({
                         "type": "m.room.message", "event_id": "$reply", "sender": me,
                         "origin_server_ts": now_ms(),
                         "content": {
                             "msgtype": "m.text", "body": "hi",
                             "m.relates_to": { "rel_type": "m.thread", "event_id": "$root" }
                         }
-                    }))
-                    .unwrap()
-                    .cast_unchecked(),
-                ),
+                    }),
+                )),
             )
             .await;
 

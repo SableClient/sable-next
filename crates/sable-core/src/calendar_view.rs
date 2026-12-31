@@ -102,7 +102,7 @@ impl SignedIn {
 #[cfg(test)]
 mod tests {
     use matrix_sdk::ruma::events::{AnySyncStateEvent, AnySyncTimelineEvent, AnyTimelineEvent};
-    use matrix_sdk::ruma::serde::Raw;
+
     use matrix_sdk::ruma::{event_id, room_id};
     use matrix_sdk::test_utils::mocks::{MatrixMockServer, RoomMessagesResponseTemplate};
     use matrix_sdk_test::JoinedRoomBuilder;
@@ -114,11 +114,7 @@ mod tests {
     use crate::api::calendar::{AnswerEventParams, SaveEventParams};
     use crate::calendar::CALENDAR_ROOM_TYPE;
     use crate::protocol::RsvpStatusView;
-    use crate::test_support::next_event;
-
-    fn raw<T>(event: &Value) -> Raw<T> {
-        Raw::new(event).unwrap().cast_unchecked()
-    }
+    use crate::test_support::{next_event, raw};
 
     fn entry(event_id: &str, uid: &str) -> Value {
         json!({

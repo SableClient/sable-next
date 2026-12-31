@@ -1071,6 +1071,7 @@ impl SessionHandler for SetThreadDismissedParams {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_support::get;
     use serde_json::json;
 
     use super::with_ignored_user;
@@ -1081,8 +1082,8 @@ mod tests {
         use matrix_sdk::ruma::{api::MatrixVersion, user_id};
         use matrix_sdk::test_utils::mocks::MatrixMockServer;
         use wiremock::{
-            Mock, ResponseTemplate,
-            matchers::{method, path, query_param},
+            ResponseTemplate,
+            matchers::query_param,
         };
 
         let server = MatrixMockServer::new().await;
@@ -1091,23 +1092,17 @@ mod tests {
             .server_versions(vec![MatrixVersion::V1_19])
             .build()
             .await;
-        Mock::given(method("GET"))
-            .and(path("/_matrix/client/v1/mutual_rooms"))
-            .and(query_param("user_id", "@bob:example.org"))
-            .respond_with(|request: &wiremock::Request| {
-                let from = request.url.query_pairs().find(|(key, _)| key == "from");
-                let body = match from.as_ref().map(|(_, value)| value.as_ref()) {
-                    None => {
-                        json!({"count": 2, "joined": ["!first:example.org"], "next_batch": "next"})
-                    }
-                    Some("next") => json!({"count": 2, "joined": ["!second:example.org"]}),
-                    token => panic!("Unexpected pagination token: {token:?}"),
-                };
-                ResponseTemplate::new(200).set_body_json(body)
-            })
-            .expect(2)
-            .mount(server.server())
-            .await;
+        get(&server, "/_matrix/client/v1/mutual_rooms").and(query_param("user_id", "@bob:example.org")).times(2).with(|request: &wiremock::Request| {
+            let from = request.url.query_pairs().find(|(key, _)| key == "from");
+            let body = match from.as_ref().map(|(_, value)| value.as_ref()) {
+                None => {
+                    json!({"count": 2, "joined": ["!first:example.org"], "next_batch": "next"})
+                }
+                Some("next") => json!({"count": 2, "joined": ["!second:example.org"]}),
+                token => panic!("Unexpected pagination token: {token:?}"),
+            };
+            ResponseTemplate::new(200).set_body_json(body)
+        }).await;
 
         let rooms = super::fetch_mutual_rooms(&client, user_id!("@bob:example.org"))
             .await

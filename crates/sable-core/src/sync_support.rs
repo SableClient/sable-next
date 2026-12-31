@@ -260,28 +260,25 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_support::{get, post};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use serde_json::json;
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{method, path},
-    };
+    use wiremock::ResponseTemplate;
 
     #[tokio::test]
     async fn a_stop_that_runs_late_still_lets_the_sync_start_again() {
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().build().await;
-        Mock::given(method("POST"))
-            .and(path(
-                "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync",
-            ))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .set_body_json(json!({"pos": "0"}))
-                    .set_delay(std::time::Duration::from_millis(200)),
-            )
-            .mount(server.server())
-            .await;
+        post(
+            &server,
+            "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync",
+        )
+        .with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"pos": "0"}))
+                .set_delay(std::time::Duration::from_millis(200)),
+        )
+        .await;
         let sync_service = std::sync::Arc::new(
             matrix_sdk_ui::sync_service::SyncService::builder(client)
                 .build()
@@ -318,14 +315,8 @@ mod tests {
                 || json!({}),
                 |value| json!({"org.matrix.simplified_msc3575": value}),
             );
-            Mock::given(method("GET"))
-                .and(path("/_matrix/client/versions"))
-                .respond_with(
-                    ResponseTemplate::new(200).set_body_json(
-                        json!({"versions": ["v1.19"], "unstable_features": features}),
-                    ),
-                )
-                .mount(server.server())
+            get(&server, "/_matrix/client/versions")
+                .json(json!({"versions": ["v1.19"], "unstable_features": features}))
                 .await;
             let (core, _events) = crate::Core::new(
                 "sync-support",
@@ -345,13 +336,8 @@ mod tests {
         }
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().no_server_versions().build().await;
-        Mock::given(method("GET"))
-            .and(path("/_matrix/client/versions"))
-            .respond_with(
-                ResponseTemplate::new(503)
-                    .set_body_json(json!({"errcode": "M_UNKNOWN", "error": "unavailable"})),
-            )
-            .mount(server.server())
+        get(&server, "/_matrix/client/versions")
+            .refuse(503, "M_UNKNOWN")
             .await;
         let (core, _events) = crate::Core::new(
             "sync-support",
@@ -376,21 +362,18 @@ mod tests {
                 .no_server_versions()
                 .build()
                 .await;
-            Mock::given(method("GET"))
-                .and(path("/_matrix/client/versions"))
-                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            get(&server, "/_matrix/client/versions")
+                .json(json!({
                     "versions": ["v1.15"],
                     "unstable_features": {"org.matrix.simplified_msc3575": false},
-                })))
-                .mount(server.server())
+                }))
                 .await;
-            Mock::given(method("POST"))
-                .and(path(
-                    "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync",
-                ))
-                .respond_with(ResponseTemplate::new(endpoint_status))
-                .mount(server.server())
-                .await;
+            post(
+                &server,
+                "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync",
+            )
+            .with(ResponseTemplate::new(endpoint_status))
+            .await;
             let (core, _events) = crate::Core::new(
                 "sync-support",
                 Box::new(crate::store::MemorySessionStore::default()),
@@ -408,22 +391,19 @@ mod tests {
         for (endpoint_status, supported) in [(200, true), (404, false), (400, false)] {
             let server = MatrixMockServer::new().await;
             let client = server.client_builder().no_server_versions().build().await;
-            Mock::given(method("GET"))
-                .and(path("/_matrix/client/versions"))
-                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            get(&server, "/_matrix/client/versions")
+                .json(json!({
                     "versions": ["v1.15"],
                     "unstable_features": {"org.matrix.simplified_msc3575": false},
-                })))
-                .mount(server.server())
+                }))
                 .await;
-            Mock::given(method("POST"))
-                .and(path(
-                    "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync",
-                ))
-                .and(wiremock::matchers::header_exists("authorization"))
-                .respond_with(ResponseTemplate::new(endpoint_status).set_body_json(json!({})))
-                .mount(server.server())
-                .await;
+            post(
+                &server,
+                "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync",
+            )
+            .and(wiremock::matchers::header_exists("authorization"))
+            .with(ResponseTemplate::new(endpoint_status).set_body_json(json!({})))
+            .await;
             let (core, _events) = crate::Core::new(
                 "sync-support",
                 Box::new(crate::store::MemorySessionStore::default()),

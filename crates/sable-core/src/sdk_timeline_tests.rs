@@ -22,7 +22,7 @@ use matrix_sdk_ui::sync_service::{State as SyncState, SyncService};
 use serde_json::json;
 use wiremock::{
     Mock, ResponseTemplate,
-    matchers::{body_partial_json, method, path, path_regex},
+    matchers::{body_partial_json, method, path},
 };
 
 use super::{
@@ -38,6 +38,7 @@ use crate::api::timeline::{
     MarkReadParams, MarkUnreadParams, ReadMarkerParams, SetPinnedParams, SubscribeOk,
     SubscribeParams, UnsubscribeParams, WarmRoomsParams,
 };
+use crate::test_support::{get, get_match, post, post_match, put, put_match, raw, sent};
 use crate::timelines::build_room_timeline;
 
 #[tokio::test]
@@ -168,7 +169,7 @@ async fn a_redacted_message_in_an_encrypted_room_has_no_shield() {
                 &client,
                 JoinedRoomBuilder::new(room_id)
                     .add_state_event(factory.room_encryption())
-                    .add_timeline_event(ruma::serde::Raw::new(&event).unwrap().cast_unchecked()),
+                    .add_timeline_event(raw(&event)),
             )
             .await;
         let timeline = build_room_timeline(&room, &TimelineFocusView::Live, false)
@@ -221,8 +222,7 @@ async fn a_message_the_server_redacted_on_ban_reads_as_deleted_by_the_moderator(
     let room = server
         .sync_room(
             &client,
-            JoinedRoomBuilder::new(room_id)
-                .add_timeline_event(ruma::serde::Raw::new(&event).unwrap().cast_unchecked()),
+            JoinedRoomBuilder::new(room_id).add_timeline_event(raw(&event)),
         )
         .await;
     let timeline = build_room_timeline(&room, &TimelineFocusView::Live, false)
@@ -275,8 +275,7 @@ async fn a_redacted_redaction_that_lost_its_target_is_not_a_deleted_message() {
     let room = server
         .sync_room(
             &client,
-            JoinedRoomBuilder::new(room_id)
-                .add_timeline_event(ruma::serde::Raw::new(&event).unwrap().cast_unchecked()),
+            JoinedRoomBuilder::new(room_id).add_timeline_event(raw(&event)),
         )
         .await;
     let timeline = build_room_timeline(&room, &TimelineFocusView::Live, false)
@@ -619,18 +618,17 @@ async fn a_forbidden_image_does_not_block_later_messages() {
         queue.set_enabled(false);
         let (_, mut updates) = queue.subscribe().await.unwrap();
 
-        Mock::given(method("PUT"))
-            .and(path_regex(
-                "/_matrix/client/v3/rooms/.*/send/m.room.message/.*",
-            ))
-            .and(body_partial_json(json!({"msgtype": "m.image"})))
-            .respond_with(ResponseTemplate::new(status).set_body_json(json!({
-                "errcode": "M_FORBIDDEN",
-                "error": "Images are not allowed in this room",
-            })))
-            .expect(1)
-            .mount(server.server())
-            .await;
+        put_match(
+            &server,
+            "/_matrix/client/v3/rooms/.*/send/m.room.message/.*",
+        )
+        .and(body_partial_json(json!({"msgtype": "m.image"})))
+        .once()
+        .with(ResponseTemplate::new(status).set_body_json(json!({
+            "errcode": "M_FORBIDDEN",
+            "error": "Images are not allowed in this room",
+        })))
+        .await;
         server
             .mock_room_send()
             .body_matches_partial_json(json!({"msgtype": "m.text"}))
@@ -749,14 +747,9 @@ async fn oversized_direct_sends_return_message_too_large() {
     let room_id = room_id!("!oversized-raw:example.org");
     server.mock_room_state_encryption().plain().mount().await;
     server.sync_joined_room(&client, room_id).await;
-    Mock::given(method("PUT"))
-        .and(path_regex("/_matrix/client/v3/rooms/.*/send/.*"))
-        .respond_with(ResponseTemplate::new(413).set_body_json(json!({
-            "errcode": "M_TOO_LARGE",
-            "error": "Event too large",
-        })))
-        .expect(1)
-        .mount(server.server())
+    put_match(&server, "/_matrix/client/v3/rooms/.*/send/.*")
+        .once()
+        .refuse(413, "M_TOO_LARGE")
         .await;
     let core = core_for(&server, client).await;
 
@@ -821,16 +814,15 @@ async fn custom_room_state_reads_from_the_server_when_not_in_the_store() {
     let event_type = "page.codeberg.everypizza.room.banner";
 
     server.sync_joined_room(&client, room_id).await;
-    Mock::given(method("GET"))
-        .and(path(format!(
-            "/_matrix/client/v3/rooms/{room_id}/state/{event_type}/"
-        )))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "type": event_type,
-            "content": { "url": "mxc://example.org/banner" }
-        })))
-        .mount(server.server())
-        .await;
+    get(
+        &server,
+        format!("/_matrix/client/v3/rooms/{room_id}/state/{event_type}/"),
+    )
+    .json(json!({
+        "type": event_type,
+        "content": { "url": "mxc://example.org/banner" }
+    }))
+    .await;
 
     let (core, _events) = crate::test_support::signed_in_core(&server, client).await;
 
@@ -872,26 +864,19 @@ async fn reopening_a_room_reuses_the_state_it_probed() {
     let room_id = room_id!("!probe:example.org");
     server.sync_joined_room(&client, room_id).await;
 
-    Mock::given(method("GET"))
-        .and(path(format!("/_matrix/client/v3/rooms/{room_id}/state")))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!([{
+    get(&server, format!("/_matrix/client/v3/rooms/{room_id}/state"))
+        .once()
+        .json(json!([{
             "type": "moe.sable.room.abbreviations",
             "state_key": "",
             "sender": "@alice:example.org",
             "event_id": "$abbr",
             "origin_server_ts": 1,
             "content": { "terms": { "HS": "homeserver" } }
-        }])))
-        .expect(1)
-        .mount(server.server())
+        }]))
         .await;
-    Mock::given(method("GET"))
-        .and(path_regex(r"/state/[^/]+/$"))
-        .respond_with(ResponseTemplate::new(404).set_body_json(json!({
-            "errcode": "M_NOT_FOUND",
-            "error": "not found"
-        })))
-        .mount(server.server())
+    get_match(&server, r"/state/[^/]+/$")
+        .refuse(404, "M_NOT_FOUND")
         .await;
 
     let core = core_for(&server, client).await;
@@ -934,11 +919,9 @@ async fn a_synced_state_event_drops_the_room_state_snapshot() {
     let client = server.client_builder().build().await;
     let room_id = room_id!("!snapshot:example.org");
     server.sync_joined_room(&client, room_id).await;
-    Mock::given(method("GET"))
-        .and(path(format!("/_matrix/client/v3/rooms/{room_id}/state")))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
-        .expect(2)
-        .mount(server.server())
+    get(&server, format!("/_matrix/client/v3/rooms/{room_id}/state"))
+        .times(2)
+        .json(json!([]))
         .await;
 
     let core = core_for(&server, client.clone()).await;
@@ -965,12 +948,13 @@ async fn a_limited_sync_right_after_a_member_load_does_not_refetch_members() {
     let client = server.client_builder().build().await;
     let room_id = room_id!("!members:example.org");
     server.sync_joined_room(&client, room_id).await;
-    Mock::given(method("GET"))
-        .and(path(format!("/_matrix/client/v3/rooms/{room_id}/members")))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "chunk": [] })))
-        .expect(1)
-        .mount(server.server())
-        .await;
+    get(
+        &server,
+        format!("/_matrix/client/v3/rooms/{room_id}/members"),
+    )
+    .once()
+    .json(json!({ "chunk": [] }))
+    .await;
     server.mock_room_state_encryption().plain().mount().await;
 
     let core = core_for(&server, client.clone()).await;
@@ -1013,7 +997,7 @@ async fn a_refused_pin_puts_back_the_marker_it_advanced() {
                         .sender(User::Alice)
                         .room_pinned_events(seen.clone()),
                 )
-                .add_account_data(ruma::serde::Raw::new(&marker).unwrap().cast_unchecked()),
+                .add_account_data(raw(&marker)),
         )
         .await;
     let advanced = json!({
@@ -1025,12 +1009,10 @@ async fn a_refused_pin_puts_back_the_marker_it_advanced() {
         "last_seen_id": "$b",
     });
     for body in [advanced, marker["content"].clone()] {
-        Mock::given(method("PUT"))
-            .and(path_regex("/account_data/moe.sable.app.pins_read_marker$"))
+        put_match(&server, "/account_data/moe.sable.app.pins_read_marker$")
             .and(wiremock::matchers::body_json(body))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-            .expect(1)
-            .mount(server.server())
+            .once()
+            .json(json!({}))
             .await;
     }
     server
@@ -1062,28 +1044,20 @@ fn clear_override(user_id: &str) -> crate::api::account::SetProfileOverrideParam
 async fn a_stable_profile_override_is_written_back_plain() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
-    Mock::given(method("GET"))
-        .and(path_regex("/account_data/m.profile_overrides$"))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(json!({ "@s:example.org": { "displayname": "Mum" } })),
-        )
-        .mount(server.server())
+    get_match(&server, "/account_data/m.profile_overrides$")
+        .json(json!({ "@s:example.org": { "displayname": "Mum" } }))
         .await;
-    Mock::given(method("GET"))
-        .and(path_regex(
-            "/account_data/org.matrix.msc4529.profile_overrides$",
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .expect(0)
-        .mount(server.server())
-        .await;
-    Mock::given(method("PUT"))
-        .and(path_regex("/account_data/m.profile_overrides$"))
+    get_match(
+        &server,
+        "/account_data/org.matrix.msc4529.profile_overrides$",
+    )
+    .times(0)
+    .json(json!({}))
+    .await;
+    put_match(&server, "/account_data/m.profile_overrides$")
         .and(wiremock::matchers::body_json(json!({})))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .expect(1)
-        .mount(server.server())
+        .once()
+        .json(json!({}))
         .await;
 
     let core = core_for(&server, client).await;
@@ -1098,28 +1072,20 @@ async fn a_stable_profile_override_is_written_back_plain() {
 async fn a_locked_profile_override_document_refuses_a_write() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
-    Mock::given(method("GET"))
-        .and(path_regex("/account_data/m.profile_overrides$"))
-        .respond_with(ResponseTemplate::new(404).set_body_json(json!({
-            "errcode": "M_NOT_FOUND",
-            "error": "not found"
-        })))
-        .mount(server.server())
+    get_match(&server, "/account_data/m.profile_overrides$")
+        .refuse(404, "M_NOT_FOUND")
         .await;
-    Mock::given(method("GET"))
-        .and(path_regex(
-            "/account_data/org.matrix.msc4529.profile_overrides$",
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "encrypted": { "iv": "iv", "ciphertext": "sealed", "mac": "mac" }
-        })))
-        .mount(server.server())
-        .await;
-    Mock::given(method("PUT"))
-        .and(path_regex("/account_data/"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .expect(0)
-        .mount(server.server())
+    get_match(
+        &server,
+        "/account_data/org.matrix.msc4529.profile_overrides$",
+    )
+    .json(json!({
+        "encrypted": { "iv": "iv", "ciphertext": "sealed", "mac": "mac" }
+    }))
+    .await;
+    put_match(&server, "/account_data/")
+        .times(0)
+        .json(json!({}))
         .await;
 
     let core = core_for(&server, client).await;
@@ -1139,17 +1105,13 @@ async fn account_data_keeps_its_key_order_through_the_editor() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
     let stored = r#"{"zeta":1,"alpha":{"yankee":1,"bravo":2}}"#;
-    Mock::given(method("GET"))
-        .and(path_regex("/account_data/org.example.ordered$"))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(stored, "application/json"))
-        .mount(server.server())
+    get_match(&server, "/account_data/org.example.ordered$")
+        .with(ResponseTemplate::new(200).set_body_raw(stored, "application/json"))
         .await;
-    Mock::given(method("PUT"))
-        .and(path_regex("/account_data/org.example.ordered$"))
+    put_match(&server, "/account_data/org.example.ordered$")
         .and(wiremock::matchers::body_string(stored))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .expect(1)
-        .mount(server.server())
+        .once()
+        .json(json!({}))
         .await;
 
     let core = core_for(&server, client).await;
@@ -1175,18 +1137,12 @@ async fn bookmark_core(
 ) -> (Arc<Core>, MatrixMockServer) {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
-    Mock::given(method("GET"))
-        .and(path_regex("/account_data/pl.chrome.bookmarks.index$"))
-        .respond_with(index)
-        .mount(server.server())
+    get_match(&server, "/account_data/pl.chrome.bookmarks.index$")
+        .with(index)
         .await;
     for (id, response) in items {
-        Mock::given(method("GET"))
-            .and(path_regex(format!(
-                "/account_data/pl.chrome.bookmark.{id}$"
-            )))
-            .respond_with(response.clone())
-            .mount(server.server())
+        get_match(&server, format!("/account_data/pl.chrome.bookmark.{id}$"))
+            .with(response.clone())
             .await;
     }
     let core = core_for(&server, client).await;
@@ -1241,22 +1197,20 @@ async fn a_legacy_pack_is_copied_verbatim_to_the_stable_type() {
     let room_id = room_id!("!packs:example.org");
     server.sync_joined_room(&client, room_id).await;
     let legacy = json!({ "pack": { "display_name": "Neo", "x.custom": 1 }, "images": {} });
-    Mock::given(method("GET"))
-        .and(path(format!(
-            "/_matrix/client/v3/rooms/{room_id}/state/im.ponies.room_emotes/stickers"
-        )))
-        .respond_with(ResponseTemplate::new(200).set_body_json(&legacy))
-        .mount(server.server())
-        .await;
-    Mock::given(method("PUT"))
-        .and(path(format!(
-            "/_matrix/client/v3/rooms/{room_id}/state/m.room.image_pack/stickers"
-        )))
-        .and(wiremock::matchers::body_json(&legacy))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "event_id": "$copy" })))
-        .expect(1)
-        .mount(server.server())
-        .await;
+    get(
+        &server,
+        format!("/_matrix/client/v3/rooms/{room_id}/state/im.ponies.room_emotes/stickers"),
+    )
+    .json(&legacy)
+    .await;
+    put(
+        &server,
+        format!("/_matrix/client/v3/rooms/{room_id}/state/m.room.image_pack/stickers"),
+    )
+    .and(wiremock::matchers::body_json(&legacy))
+    .once()
+    .json(json!({ "event_id": "$copy" }))
+    .await;
 
     let core = core_for(&server, client).await;
     core.run(ConvertLegacyParams {
@@ -1274,27 +1228,23 @@ async fn a_legacy_pack_keyed_by_a_file_path_is_copied_under_a_generated_key() {
     let room_id = room_id!("!packs:example.org");
     server.sync_joined_room(&client, room_id).await;
     let legacy = json!({ "pack": { "display_name": "Animals" }, "images": {} });
-    Mock::given(method("GET"))
-        .and(path_regex(format!(
-            "^/_matrix/client/v3/rooms/{room_id}/state/im.ponies.room_emotes/.+"
-        )))
-        .respond_with(ResponseTemplate::new(200).set_body_json(&legacy))
-        .mount(server.server())
+    get_match(
+        &server,
+        format!("^/_matrix/client/v3/rooms/{room_id}/state/im.ponies.room_emotes/.+"),
+    )
+    .json(&legacy)
+    .await;
+    get(&server, format!("/_matrix/client/v3/rooms/{room_id}/state"))
+        .json(json!([]))
         .await;
-    Mock::given(method("GET"))
-        .and(path(format!("/_matrix/client/v3/rooms/{room_id}/state")))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
-        .mount(server.server())
-        .await;
-    Mock::given(method("PUT"))
-        .and(path(format!(
-            "/_matrix/client/v3/rooms/{room_id}/state/m.room.image_pack/Etemp"
-        )))
-        .and(wiremock::matchers::body_json(&legacy))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "event_id": "$copy" })))
-        .expect(1)
-        .mount(server.server())
-        .await;
+    put(
+        &server,
+        format!("/_matrix/client/v3/rooms/{room_id}/state/m.room.image_pack/Etemp"),
+    )
+    .and(wiremock::matchers::body_json(&legacy))
+    .once()
+    .json(json!({ "event_id": "$copy" }))
+    .await;
 
     let core = core_for(&server, client).await;
     core.run(ConvertLegacyParams {
@@ -1468,12 +1418,10 @@ async fn bridge_state_synced_after_an_encrypted_room_opens_reaches_its_timeline(
     };
     assert!(!bridged());
 
-    let bridge = ruma::serde::Raw::new(&json!({
+    let bridge = raw(&json!({
         "type": "m.bridge", "state_key": "irc", "event_id": "$bridge",
         "sender": "@bot:example.org", "origin_server_ts": 1, "content": {"protocol": {"id": "irc"}}
-    }))
-    .unwrap()
-    .cast_unchecked();
+    }));
     server
         .sync_room(
             &client,
@@ -1735,26 +1683,7 @@ async fn a_sticker_reaches_the_server_as_an_m_sticker_event() {
 
     assert!(matches!(result, Ok(())), "{result:?}");
 
-    let sent = tokio::time::timeout(Duration::from_secs(3), async {
-        loop {
-            let requests = server
-                .server()
-                .received_requests()
-                .await
-                .unwrap_or_default();
-            if let Some(request) = requests
-                .iter()
-                .find(|request| request.url.path().contains("/send/m.sticker/"))
-            {
-                break request
-                    .body_json::<serde_json::Value>()
-                    .expect("sticker body");
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .expect("the send queue flushed the sticker");
+    let sent = sent(&server, "/send/m.sticker/").await;
 
     assert_eq!(sent["url"], "mxc://example.org/blob");
     assert_eq!(sent["body"], "blobwave");
@@ -2122,26 +2051,7 @@ async fn a_gallery_mixing_a_picture_and_a_pdf_sends_each_as_its_own_itemtype() {
         .await
         .unwrap();
 
-    let sent = tokio::time::timeout(Duration::from_secs(3), async {
-        loop {
-            let requests = server
-                .server()
-                .received_requests()
-                .await
-                .unwrap_or_default();
-            if let Some(request) = requests
-                .iter()
-                .find(|request| request.url.path().contains("/send/m.room.message/"))
-            {
-                break request
-                    .body_json::<serde_json::Value>()
-                    .expect("gallery body");
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .expect("the send queue flushed the gallery");
+    let sent = sent(&server, "/send/m.room.message/").await;
 
     assert_eq!(sent["itemtypes"][0]["itemtype"], "m.image");
     assert_eq!(sent["itemtypes"][0][crate::view::SPOILER_PROPERTY], true);
@@ -2219,24 +2129,7 @@ async fn videos_and_galleries_upload_their_thumbnails() {
             .await
             .unwrap();
         }
-        let sent = tokio::time::timeout(Duration::from_secs(3), async {
-            loop {
-                let requests = server
-                    .server()
-                    .received_requests()
-                    .await
-                    .unwrap_or_default();
-                if let Some(request) = requests
-                    .iter()
-                    .find(|request| request.url.path().contains("/send/m.room.message/"))
-                {
-                    break request.body_json::<serde_json::Value>().unwrap();
-                }
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-        })
-        .await
-        .expect("the video was sent");
+        let sent = sent(&server, "/send/m.room.message/").await;
         let items = if gallery {
             sent["itemtypes"].as_array().unwrap().clone()
         } else {
@@ -2298,24 +2191,7 @@ async fn a_silent_clip_is_sent_as_a_gif_unless_the_sender_chose() {
         )
         .await
         .unwrap();
-        let sent = tokio::time::timeout(Duration::from_secs(3), async {
-            loop {
-                let requests = server
-                    .server()
-                    .received_requests()
-                    .await
-                    .unwrap_or_default();
-                if let Some(request) = requests
-                    .iter()
-                    .find(|request| request.url.path().contains("/send/m.room.message/"))
-                {
-                    break request.body_json::<serde_json::Value>().unwrap();
-                }
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-        })
-        .await
-        .expect("the clip was sent");
+        let sent = sent(&server, "/send/m.room.message/").await;
 
         assert_eq!(sent["msgtype"], "m.video");
         assert_eq!(sent["info"]["duration"], 300);
@@ -3339,23 +3215,21 @@ async fn mark_read_body(
     };
     server.sync_room(&client, room).await;
     if event_id.is_some() {
-        Mock::given(method("POST"))
-            .and(path(format!(
-                "/_matrix/client/v3/rooms/{room_id}/read_markers"
-            )))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-            .expect(1)
-            .mount(server.server())
-            .await;
+        post(
+            &server,
+            format!("/_matrix/client/v3/rooms/{room_id}/read_markers"),
+        )
+        .once()
+        .json(json!({}))
+        .await;
     } else {
-        Mock::given(method("POST"))
-            .and(path_regex(format!(
-                r"^/_matrix/client/v3/rooms/{room_id}/receipt/m\.fully_read/.*$"
-            )))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-            .expect(1)
-            .mount(server.server())
-            .await;
+        post_match(
+            &server,
+            format!(r"^/_matrix/client/v3/rooms/{room_id}/receipt/m\.fully_read/.*$"),
+        )
+        .once()
+        .json(json!({}))
+        .await;
     }
 
     let receipt_type = if private_receipt {
@@ -3363,14 +3237,13 @@ async fn mark_read_body(
     } else {
         "m.read"
     };
-    Mock::given(method("POST"))
-        .and(path_regex(format!(
-            r"^/_matrix/client/v3/rooms/{room_id}/receipt/{receipt_type}/.*$"
-        )))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .expect(if event_id.is_some() { 1 } else { 2 })
-        .mount(server.server())
-        .await;
+    post_match(
+        &server,
+        format!(r"^/_matrix/client/v3/rooms/{room_id}/receipt/{receipt_type}/.*$"),
+    )
+    .times(if event_id.is_some() { 1 } else { 2 })
+    .json(json!({}))
+    .await;
 
     dispatch_mark_read(
         &server,
@@ -3430,14 +3303,13 @@ async fn marking_unread_writes_the_room_account_data_flag() {
     server
         .sync_room(&client, JoinedRoomBuilder::new(room_id))
         .await;
-    Mock::given(method("PUT"))
-        .and(path_regex(
-            r"^/_matrix/client/v3/user/.*/rooms/.*/account_data/m\.marked_unread$",
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .expect(1)
-        .mount(server.server())
-        .await;
+    put_match(
+        &server,
+        r"^/_matrix/client/v3/user/.*/rooms/.*/account_data/m\.marked_unread$",
+    )
+    .once()
+    .json(json!({}))
+    .await;
 
     let (core, _events) = crate::test_support::signed_in_core(&server, client).await;
 
@@ -3484,22 +3356,20 @@ async fn marking_unread_from_a_message_walks_the_read_marker_back() {
                 .add_timeline_event(factory.text_msg("second").event_id(event_id!("$second"))),
         )
         .await;
-    Mock::given(method("POST"))
-        .and(path(format!(
-            "/_matrix/client/v3/rooms/{room_id}/read_markers"
-        )))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .expect(1)
-        .mount(server.server())
-        .await;
-    Mock::given(method("PUT"))
-        .and(path_regex(
-            r"^/_matrix/client/v3/user/.*/rooms/.*/account_data/m\.marked_unread$",
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .expect(1)
-        .mount(server.server())
-        .await;
+    post(
+        &server,
+        format!("/_matrix/client/v3/rooms/{room_id}/read_markers"),
+    )
+    .once()
+    .json(json!({}))
+    .await;
+    put_match(
+        &server,
+        r"^/_matrix/client/v3/user/.*/rooms/.*/account_data/m\.marked_unread$",
+    )
+    .once()
+    .json(json!({}))
+    .await;
 
     let (core, _events) = crate::test_support::signed_in_core(&server, client).await;
 
@@ -3572,13 +3442,9 @@ async fn reading_the_last_shown_message_covers_the_hidden_events_after_it() {
                 .add_timeline_event(rtc_member),
         )
         .await;
-    Mock::given(method("POST"))
-        .and(path_regex(
-            r"^/_matrix/client/v3/rooms/.*/receipt/m\.read/.*$",
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .expect(1)
-        .mount(server.server())
+    post_match(&server, r"^/_matrix/client/v3/rooms/.*/receipt/m\.read/.*$")
+        .once()
+        .json(json!({}))
         .await;
 
     dispatch_mark_read(
@@ -3640,22 +3506,20 @@ async fn a_receipt_short_of_the_latest_message_leaves_the_marker() {
                 .add_timeline_event(factory.text_msg("read me").event_id(event_id!("$read"))),
         )
         .await;
-    Mock::given(method("POST"))
-        .and(path_regex(format!(
-            r"^/_matrix/client/v3/rooms/{room_id}/receipt/m\.read/.*$"
-        )))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .expect(1)
-        .mount(server.server())
-        .await;
-    Mock::given(method("POST"))
-        .and(path(format!(
-            "/_matrix/client/v3/rooms/{room_id}/read_markers"
-        )))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .expect(0)
-        .mount(server.server())
-        .await;
+    post_match(
+        &server,
+        format!(r"^/_matrix/client/v3/rooms/{room_id}/receipt/m\.read/.*$"),
+    )
+    .once()
+    .json(json!({}))
+    .await;
+    post(
+        &server,
+        format!("/_matrix/client/v3/rooms/{room_id}/read_markers"),
+    )
+    .times(0)
+    .json(json!({}))
+    .await;
 
     dispatch_mark_read(
         &server,
@@ -4329,10 +4193,8 @@ async fn an_invite_joined_without_a_required_state_member_becomes_joined() {
         matrix_sdk::RoomState::Invited
     );
 
-    Mock::given(method("GET"))
-        .and(path("/_matrix/client/v3/joined_rooms"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"joined_rooms": [room_id]})))
-        .mount(server.server())
+    get(&server, "/_matrix/client/v3/joined_rooms")
+        .json(json!({"joined_rooms": [room_id]}))
         .await;
     let watcher =
         matrix_sdk::executor::spawn(crate::rooms::reconcile_joined_invites(client.clone()));
@@ -4395,13 +4257,8 @@ async fn a_new_calendar_room_is_set_up_by_its_creator() {
     let client = server.client_builder().build().await;
     server.mock_create_room().ok().mock_once().mount().await;
     server.mock_room_state_encryption().plain().mount().await;
-    Mock::given(method("GET"))
-        .and(path_regex(r"/rooms/.*/state/chat\.commet\.calendars/?$"))
-        .respond_with(ResponseTemplate::new(404).set_body_json(json!({
-            "errcode": "M_NOT_FOUND",
-            "error": "Event not found.",
-        })))
-        .mount(server.server())
+    get_match(&server, r"/rooms/.*/state/chat\.commet\.calendars/?$")
+        .refuse(404, "M_NOT_FOUND")
         .await;
     server
         .mock_room_send()
@@ -4410,14 +4267,12 @@ async fn a_new_calendar_room_is_set_up_by_its_creator() {
         .expect(1)
         .mount()
         .await;
-    Mock::given(method("PUT"))
-        .and(path_regex(r"/rooms/.*/state/chat\.commet\.calendars/?$"))
+    put_match(&server, r"/rooms/.*/state/chat\.commet\.calendars/?$")
         .and(wiremock::matchers::body_json(
             json!({ "calendars": ["$calendar"] }),
         ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "event_id": "$state" })))
-        .expect(1)
-        .mount(server.server())
+        .once()
+        .json(json!({ "event_id": "$state" }))
         .await;
 
     let (core, _events) = crate::test_support::signed_in_core(&server, client).await;
@@ -4446,8 +4301,7 @@ async fn a_new_calendar_room_is_set_up_by_its_creator() {
 async fn an_encrypted_private_space_includes_encryption_in_its_creation_request() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
-    Mock::given(method("POST"))
-        .and(path("/_matrix/client/v3/createRoom"))
+    post(&server, "/_matrix/client/v3/createRoom")
         .and(body_partial_json(json!({
             "creation_content": { "type": "m.space" },
             "initial_state": [{
@@ -4456,11 +4310,8 @@ async fn an_encrypted_private_space_includes_encryption_in_its_creation_request(
                 "content": { "algorithm": "m.megolm.v1.aes-sha2" }
             }]
         })))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_json(json!({ "room_id": "!space:example.org" })),
-        )
-        .expect(1)
-        .mount(server.server())
+        .once()
+        .json(json!({ "room_id": "!space:example.org" }))
         .await;
 
     let (core, _events) = crate::test_support::signed_in_core(&server, client).await;
@@ -4645,43 +4496,40 @@ async fn an_ignore_change_resyncs_rooms_with_their_history_gap() {
 
     let trigger = ignore_change.clone();
     let sent = ignore_sent.clone();
-    Mock::given(method("POST"))
-        .and(path(
-            "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync",
-        ))
-        .respond_with(move |request: &wiremock::Request| {
-            let body: serde_json::Value = serde_json::from_slice(&request.body).unwrap();
-            let has_pos = request.url.query_pairs().any(|(key, _)| key == "pos");
-            let mut response = json!({"pos": "1", "lists": {}, "rooms": {}, "extensions": {}});
-            if body["conn_id"] != "encryption" {
-                if !has_pos {
-                    response["rooms"] = if trigger.load(Ordering::SeqCst) {
-                        resync.clone()
-                    } else {
-                        first_sync.clone()
-                    };
-                } else if trigger.load(Ordering::SeqCst) && !sent.swap(true, Ordering::SeqCst) {
-                    response["extensions"] = json!({"account_data": {"global": [{
-                        "type": "m.ignored_user_list",
-                        "content": {"ignored_users": {"@troll:localhost": {}}},
-                    }]}});
-                }
+    post(
+        &server,
+        "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync",
+    )
+    .with(move |request: &wiremock::Request| {
+        let body: serde_json::Value = serde_json::from_slice(&request.body).unwrap();
+        let has_pos = request.url.query_pairs().any(|(key, _)| key == "pos");
+        let mut response = json!({"pos": "1", "lists": {}, "rooms": {}, "extensions": {}});
+        if body["conn_id"] != "encryption" {
+            if !has_pos {
+                response["rooms"] = if trigger.load(Ordering::SeqCst) {
+                    resync.clone()
+                } else {
+                    first_sync.clone()
+                };
+            } else if trigger.load(Ordering::SeqCst) && !sent.swap(true, Ordering::SeqCst) {
+                response["extensions"] = json!({"account_data": {"global": [{
+                    "type": "m.ignored_user_list",
+                    "content": {"ignored_users": {"@troll:localhost": {}}},
+                }]}});
             }
-            ResponseTemplate::new(200)
-                .set_body_json(response)
-                .set_delay(Duration::from_millis(100))
-        })
-        .mount(server.server())
-        .await;
+        }
+        ResponseTemplate::new(200)
+            .set_body_json(response)
+            .set_delay(Duration::from_millis(100))
+    })
+    .await;
     server.mock_room_state_encryption().plain().mount().await;
-    Mock::given(method("GET"))
-        .and(path_regex(r"^/_matrix/client/v3/rooms/.*/messages$"))
+    get_match(&server, r"^/_matrix/client/v3/rooms/.*/messages$")
         .and(wiremock::matchers::query_param("from", "before-h2"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+        .json(json!({
             "start": "before-h2",
             "chunk": [factory.text_msg("h1").event_id(event_id!("$h1")).into_raw_timeline()],
-        })))
-        .mount(server.server())
+        }))
         .await;
 
     let sync_service = session::start_sync(client.clone()).await.unwrap();
@@ -4751,10 +4599,8 @@ async fn message_types_send_the_selected_profile() {
         let room_id = room_id!("!profile:example.org");
         server.sync_joined_room(&client, room_id).await;
         server.mock_room_state_encryption().plain().mount().await;
-        Mock::given(method("PUT"))
-            .and(path_regex(r"^/_matrix/client/v3/rooms/.*/send/"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"event_id": "$sent"})))
-            .mount(server.server())
+        put_match(&server, r"^/_matrix/client/v3/rooms/.*/send/")
+            .json(json!({"event_id": "$sent"}))
             .await;
         let core = core_for(&server, client).await;
         core.run(SubscribeParams {
@@ -4845,14 +4691,12 @@ async fn notification_replies_resolve_room_and_account_profiles() {
             })
             .await;
         for (event_type, content) in documents {
-            Mock::given(method("GET"))
-                .and(path_regex(format!(
-                    "/account_data/{}$",
-                    event_type.replace('.', "\\.")
-                )))
-                .respond_with(ResponseTemplate::new(200).set_body_json(content))
-                .mount(server.server())
-                .await;
+            get_match(
+                &server,
+                format!("/account_data/{}$", event_type.replace('.', "\\.")),
+            )
+            .json(content)
+            .await;
         }
         let (_, profile) = crate::personas::notification_reply(&client, room_id, "hi")
             .await
@@ -4903,14 +4747,12 @@ async fn a_notification_reply_follows_a_profile_shorthand_when_proxying_is_on() 
                 json!({"settings": {"personaProxying": proxying}}),
             ),
         ] {
-            Mock::given(method("GET"))
-                .and(path_regex(format!(
-                    "/account_data/{}$",
-                    event_type.replace('.', "\\.")
-                )))
-                .respond_with(ResponseTemplate::new(200).set_body_json(content))
-                .mount(server.server())
-                .await;
+            get_match(
+                &server,
+                format!("/account_data/{}$", event_type.replace('.', "\\.")),
+            )
+            .json(content)
+            .await;
         }
 
         let (text, profile) = crate::personas::notification_reply(&client, room_id, body)
@@ -5087,8 +4929,7 @@ async fn redacting_a_topic_the_server_already_stripped_leaves_the_room_without_t
     server
         .sync_room(
             &client,
-            JoinedRoomBuilder::new(room_id)
-                .add_state_event(ruma::serde::Raw::new(&topic).unwrap().cast_unchecked()),
+            JoinedRoomBuilder::new(room_id).add_state_event(raw(&topic)),
         )
         .await;
     assert_eq!(client.get_room(room_id).unwrap().topic(), None);
@@ -5104,8 +4945,7 @@ async fn redacting_a_topic_the_server_already_stripped_leaves_the_room_without_t
     let room = server
         .sync_room(
             &client,
-            JoinedRoomBuilder::new(room_id)
-                .add_timeline_event(ruma::serde::Raw::new(&redaction).unwrap().cast_unchecked()),
+            JoinedRoomBuilder::new(room_id).add_timeline_event(raw(&redaction)),
         )
         .await;
 
@@ -5131,12 +4971,10 @@ async fn room_summary_carries_the_rooms_own_media_preview_level() {
     let client = server.client_builder().build().await;
     let room_id = room_id!("!previews:example.org");
     let level = |event_type: &str, level: &str| {
-        ruma::serde::Raw::new(&json!({
+        raw(&json!({
             "type": event_type,
             "content": { "media_previews": level },
         }))
-        .unwrap()
-        .cast_unchecked()
     };
     let unstable = level("io.element.msc4278.media_preview_config", "off");
     server
@@ -5204,13 +5042,8 @@ async fn a_reply_to_a_missing_event_is_fetched_once() {
             ),
         )
         .await;
-    Mock::given(method("GET"))
-        .and(path_regex("/event/.*gone$"))
-        .respond_with(
-            ResponseTemplate::new(404)
-                .set_body_json(json!({"errcode": "M_NOT_FOUND", "error": "gone"})),
-        )
-        .mount(server.server())
+    get_match(&server, "/event/.*gone$")
+        .refuse(404, "M_NOT_FOUND")
         .await;
     let core = core_for(&server, client).await;
     let session = core.signed_in().unwrap();

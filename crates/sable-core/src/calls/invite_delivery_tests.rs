@@ -1,17 +1,14 @@
+use crate::test_support::{put_match, raw};
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use matrix_sdk::Room;
-use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{event_id, room_id, user_id};
 use matrix_sdk::test_utils::mocks::MatrixMockServer;
 use matrix_sdk_test::{JoinedRoomBuilder, event_factory::EventFactory};
 use matrix_sdk_ui::sync_service::SyncService;
 use serde_json::{Value, json};
-use wiremock::{
-    Mock, Request, ResponseTemplate,
-    matchers::{method, path_regex},
-};
+use wiremock::Request;
 
 use super::CallMember;
 use crate::{
@@ -67,18 +64,14 @@ async fn setup_room(
         .ok_and_run(&client, |builder| {
             builder.add_joined_room(
                 JoinedRoomBuilder::new(room_id)
-                    .add_state_event(
-                        Raw::new(&json!({
-                            "type": "m.room.create", "state_key": "", "event_id": "$create",
-                            "origin_server_ts": 1, "sender": client.user_id().unwrap(),
-                            "content": {
-                                "room_version": "10",
-                                "type": voice.then_some("org.matrix.msc3417.call"),
-                            },
-                        }))
-                        .unwrap()
-                        .cast_unchecked(),
-                    )
+                    .add_state_event(raw(&json!({
+                        "type": "m.room.create", "state_key": "", "event_id": "$create",
+                        "origin_server_ts": 1, "sender": client.user_id().unwrap(),
+                        "content": {
+                            "room_version": "10",
+                            "type": voice.then_some("org.matrix.msc3417.call"),
+                        },
+                    })))
                     .add_state_event(factory.member(client.user_id().unwrap()))
                     .add_state_event(factory.member(user_id!("@peer:example.org")))
                     .add_state_event(
@@ -86,7 +79,7 @@ async fn setup_room(
                             .power_levels()
                             .set_users([(client.user_id().unwrap().to_owned(), 100_i8)]),
                     )
-                    .add_state_event(Raw::new(&slot).unwrap().cast_unchecked()),
+                    .add_state_event(raw(&slot)),
             );
             if direct {
                 builder.add_global_account_data(
@@ -98,10 +91,8 @@ async fn setup_room(
         })
         .await;
     let room = client.get_room(room_id).unwrap();
-    Mock::given(method("PUT"))
-        .and(path_regex(r"/rooms/.*/send/.*"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"event_id":"$sent"})))
-        .mount(server.server())
+    put_match(&server, r"/rooms/.*/send/.*")
+        .json(json!({"event_id":"$sent"}))
         .await;
     let own = CallMember {
         user_id: client.user_id().unwrap().to_owned(),
@@ -150,9 +141,7 @@ async fn sticky_update(room: &Room, value: Value) {
         ruma::api::client::sync::sync_events::msc4186::Response::new("next".to_owned());
     let mut events =
         ruma::api::client::sync::sync_events::msc4186::response::StickyEventsRoom::default();
-    events
-        .events
-        .push(Raw::new(&value).unwrap().cast_unchecked());
+    events.events.push(raw(&value));
     response
         .extensions
         .sticky_events
@@ -185,23 +174,19 @@ async fn join_legacy_peer(server: &MatrixMockServer, room: &Room) {
     server
         .mock_sync()
         .ok_and_run(&room.client(), |builder| {
-            builder.add_joined_room(
-                JoinedRoomBuilder::new(room.room_id()).add_state_event(
-                    Raw::new(&json!({
-                        "type": "org.matrix.msc3401.call.member",
-                        "state_key": "_@peer:example.org_PEER_m.call",
-                        "event_id": "$peer-joined", "sender": "@peer:example.org",
-                        "origin_server_ts": now, "content": {
-                            "application": "m.call", "call_id": "", "scope": "m.room",
-                            "device_id": "PEER", "created_ts": now, "expires": 14_400_000,
-                            "focus_active": {"type": "livekit", "focus_selection": "multi_sfu"},
-                            "foci_preferred": [],
-                        },
-                    }))
-                    .unwrap()
-                    .cast_unchecked(),
-                ),
-            );
+            builder.add_joined_room(JoinedRoomBuilder::new(room.room_id()).add_state_event(raw(
+                &json!({
+                    "type": "org.matrix.msc3401.call.member",
+                    "state_key": "_@peer:example.org_PEER_m.call",
+                    "event_id": "$peer-joined", "sender": "@peer:example.org",
+                    "origin_server_ts": now, "content": {
+                        "application": "m.call", "call_id": "", "scope": "m.room",
+                        "device_id": "PEER", "created_ts": now, "expires": 14_400_000,
+                        "focus_active": {"type": "livekit", "focus_selection": "multi_sfu"},
+                        "foci_preferred": [],
+                    },
+                }),
+            )));
         })
         .await;
 }
@@ -302,18 +287,14 @@ async fn a_new_call_invites_peers_who_left_through_legacy_membership() {
     server
         .mock_sync()
         .ok_and_run(&room.client(), |builder| {
-            builder.add_joined_room(
-                JoinedRoomBuilder::new(room.room_id()).add_state_event(
-                    Raw::new(&json!({
-                        "type": "org.matrix.msc3401.call.member",
-                        "state_key": "_@peer:example.org_PEER_m.call",
-                        "event_id": "$peer-left", "sender": "@peer:example.org",
-                        "origin_server_ts": crate::now_ms() + 1, "content": {},
-                    }))
-                    .unwrap()
-                    .cast_unchecked(),
-                ),
-            );
+            builder.add_joined_room(JoinedRoomBuilder::new(room.room_id()).add_state_event(raw(
+                &json!({
+                    "type": "org.matrix.msc3401.call.member",
+                    "state_key": "_@peer:example.org_PEER_m.call",
+                    "event_id": "$peer-left", "sender": "@peer:example.org",
+                    "origin_server_ts": crate::now_ms() + 1, "content": {},
+                }),
+            )));
         })
         .await;
     session

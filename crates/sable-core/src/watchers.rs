@@ -1041,6 +1041,7 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_support::raw;
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -1238,7 +1239,7 @@ mod tests {
         if let Some(previous) = previous {
             event["unsigned"] = json!({ "prev_content": previous });
         }
-        Raw::new(&event).unwrap().cast_unchecked()
+        raw(&event)
     }
 
     fn changes(
@@ -1474,15 +1475,13 @@ mod tests {
         let mut signals = session.signals::<super::ThreadSidebarSignal>();
         session.watch_thread_replies();
         let message = |event_id: &str, relation: Value| -> Raw<super::AnySyncTimelineEvent> {
-            Raw::new(&json!({
+            raw(&json!({
                 "type": "m.room.message",
                 "sender": ALICE,
                 "event_id": event_id,
                 "origin_server_ts": 42,
                 "content": { "msgtype": "m.text", "body": "hi", "m.relates_to": relation },
             }))
-            .unwrap()
-            .cast_unchecked()
         };
 
         server

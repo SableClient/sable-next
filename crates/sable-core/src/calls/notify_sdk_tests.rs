@@ -3,12 +3,9 @@ use std::sync::Arc;
 use matrix_sdk::{ruma::room_id, test_utils::mocks::MatrixMockServer};
 use matrix_sdk_ui::sync_service::SyncService;
 use serde_json::json;
-use wiremock::{
-    Mock, ResponseTemplate,
-    matchers::{body_json, method, path, path_regex},
-};
+use wiremock::matchers::body_json;
 
-use crate::test_support::sticky_update;
+use crate::test_support::{get, post_match, put_match, raw, sticky_update};
 use crate::{Core, api::calls::DeclineParams, session::Session, store::MemorySessionStore};
 
 #[tokio::test]
@@ -38,31 +35,29 @@ async fn core_declines_legacy_notifications_but_rejects_invalid_and_own_events()
         ("$own", own_user_id.as_str(), "notification"),
         ("$invalid", "@caller:example.org", "ring"),
     ] {
-        Mock::given(method("GET"))
-            .and(path(format!(
-                "/_matrix/client/v3/rooms/{room_id}/event/{event_id}"
-            )))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                "type": "org.matrix.msc4075.rtc.notification", "event_id": event_id,
-                "room_id": room_id, "sender": sender, "origin_server_ts": 1000,
-                "content": {"notification_type": notification_type, "sender_ts": 1000,
-                    "m.mentions": {"room": true}}
-            })))
-            .mount(server.server())
-            .await;
-    }
-    Mock::given(method("PUT"))
-        .and(path_regex(
-            r"/rooms/.*/send/org\.matrix\.msc4310\.rtc\.decline/.*",
-        ))
-        .and(body_json(json!({
-            "m.mentions": {},
-            "m.relates_to": {"rel_type": "m.reference", "event_id": "$legacy"},
-        })))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"event_id": "$declined"})))
-        .expect(1)
-        .mount(server.server())
+        get(
+            &server,
+            format!("/_matrix/client/v3/rooms/{room_id}/event/{event_id}"),
+        )
+        .json(json!({
+            "type": "org.matrix.msc4075.rtc.notification", "event_id": event_id,
+            "room_id": room_id, "sender": sender, "origin_server_ts": 1000,
+            "content": {"notification_type": notification_type, "sender_ts": 1000,
+                "m.mentions": {"room": true}}
+        }))
         .await;
+    }
+    put_match(
+        &server,
+        r"/rooms/.*/send/org\.matrix\.msc4310\.rtc\.decline/.*",
+    )
+    .and(body_json(json!({
+        "m.mentions": {},
+        "m.relates_to": {"rel_type": "m.reference", "event_id": "$legacy"},
+    })))
+    .once()
+    .json(json!({"event_id": "$declined"}))
+    .await;
 
     for event_id in ["$own", "$invalid"] {
         core.run(DeclineParams {
@@ -107,7 +102,7 @@ async fn incoming_event(
 #[tokio::test]
 async fn deployed_non_sticky_invites_reach_the_call_handler_and_push_validation() {
     use crate::protocol::CoreEvent;
-    use matrix_sdk::ruma::serde::Raw;
+
     use matrix_sdk_test::{JoinedRoomBuilder, event_factory::EventFactory};
 
     let server = MatrixMockServer::new().await;
@@ -147,18 +142,16 @@ async fn deployed_non_sticky_invites_reach_the_call_handler_and_push_validation(
             "m.mentions":{"user_ids":[own]}}
     });
     assert!(!room.is_direct().await.unwrap());
-    Mock::given(method("GET"))
-        .and(path(format!(
-            "/_matrix/client/v3/rooms/{room_id}/event/$fallback"
-        )))
-        .respond_with(ResponseTemplate::new(200).set_body_json(event.clone()))
-        .mount(server.server())
-        .await;
+    get(
+        &server,
+        format!("/_matrix/client/v3/rooms/{room_id}/event/$fallback"),
+    )
+    .json(event.clone())
+    .await;
     server
         .sync_room(
             &client,
-            JoinedRoomBuilder::new(room_id)
-                .add_timeline_event(Raw::new(&event).unwrap().cast_unchecked()),
+            JoinedRoomBuilder::new(room_id).add_timeline_event(raw(&event)),
         )
         .await;
     assert!(
@@ -169,11 +162,9 @@ async fn deployed_non_sticky_invites_reach_the_call_handler_and_push_validation(
         .await
         .unwrap();
     assert!(validated.ring);
-    Mock::given(method("PUT"))
-        .and(path_regex(r"/send/org\.matrix\.msc4310\.rtc\.decline/"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"event_id":"$declined"})))
-        .expect(1)
-        .mount(server.server())
+    put_match(&server, r"/send/org\.matrix\.msc4310\.rtc\.decline/")
+        .once()
+        .json(json!({"event_id":"$declined"}))
         .await;
     core.run(DeclineParams {
         room_id: room_id.to_owned(),
@@ -198,7 +189,7 @@ async fn deployed_non_sticky_invites_reach_the_call_handler_and_push_validation(
 #[tokio::test]
 async fn sticky_only_invites_are_cancelled_by_withdrawals_and_cross_device_actions() {
     use crate::protocol::CoreEvent;
-    use matrix_sdk::ruma::serde::Raw;
+
     use matrix_sdk_test::{JoinedRoomBuilder, event_factory::EventFactory};
 
     let server = MatrixMockServer::new().await;
@@ -219,7 +210,7 @@ async fn sticky_only_invites_are_cancelled_by_withdrawals_and_cross_device_actio
             JoinedRoomBuilder::new(room_id)
                 .add_state_event(factory.member(client.user_id().unwrap()))
                 .add_state_event(factory.power_levels())
-                .add_state_event(Raw::new(&slot).unwrap().cast_unchecked()),
+                .add_state_event(raw(&slot)),
         )
         .await;
     let (core, mut events) = Core::new("invites", Box::new(MemorySessionStore::default()));
@@ -240,8 +231,7 @@ async fn sticky_only_invites_are_cancelled_by_withdrawals_and_cross_device_actio
         server
             .sync_room(
                 &client,
-                JoinedRoomBuilder::new(room_id)
-                    .add_state_event(Raw::new(&slot).unwrap().cast_unchecked()),
+                JoinedRoomBuilder::new(room_id).add_state_event(raw(&slot)),
             )
             .await;
         let invite = json!({
@@ -280,8 +270,7 @@ async fn sticky_only_invites_are_cancelled_by_withdrawals_and_cross_device_actio
                 server
                     .sync_room(
                         &client,
-                        JoinedRoomBuilder::new(room_id)
-                            .add_state_event(Raw::new(&slot).unwrap().cast_unchecked()),
+                        JoinedRoomBuilder::new(room_id).add_state_event(raw(&slot)),
                     )
                     .await;
             }
@@ -319,43 +308,38 @@ async fn declining_a_draft_invite_sends_a_sticky_reference_without_a_local_echo(
     server
         .sync_room(
             &client,
-            matrix_sdk_test::JoinedRoomBuilder::new(room_id)
-                .add_state_event(ruma::serde::Raw::new(&slot).unwrap().cast_unchecked()),
+            matrix_sdk_test::JoinedRoomBuilder::new(room_id).add_state_event(raw(&slot)),
         )
         .await;
     sticky_update(&room, vec![invite.clone()]).await;
-    Mock::given(method("POST"))
-        .and(path_regex(r"/sync$"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+    post_match(&server, r"/sync$")
+        .json(json!({
             "pos":"decline", "rooms": {room_id.as_str(): {"required_state":[slot]}},
             "extensions":{"org.matrix.msc4354.sticky_events":{"next_batch":"s1",
                 "rooms": {room_id.as_str(): {"events":[invite.clone()]}}}}
-        })))
-        .mount(server.server())
+        }))
         .await;
-    Mock::given(method("GET"))
-        .and(path(format!(
-            "/_matrix/client/v3/rooms/{room_id}/event/$invite"
-        )))
-        .respond_with(ResponseTemplate::new(200).set_body_json(invite))
-        .mount(server.server())
-        .await;
-    Mock::given(method("PUT"))
-        .and(path_regex(
-            r"/rooms/.*/send/org\.matrix\.msc4310\.rtc\.decline/.*",
-        ))
-        .and(wiremock::matchers::query_param(
-            "org.matrix.msc4354.sticky_duration_ms",
-            "300000",
-        ))
-        .and(body_json(
-            json!({"msc4354_sticky_key":"$invite", "sticky_key":"$invite", "m.mentions":{},
-            "m.relates_to":{"rel_type":"m.reference", "event_id":"$invite"}}),
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"event_id":"$declined"})))
-        .expect(1)
-        .mount(server.server())
-        .await;
+    get(
+        &server,
+        format!("/_matrix/client/v3/rooms/{room_id}/event/$invite"),
+    )
+    .json(invite)
+    .await;
+    put_match(
+        &server,
+        r"/rooms/.*/send/org\.matrix\.msc4310\.rtc\.decline/.*",
+    )
+    .and(wiremock::matchers::query_param(
+        "org.matrix.msc4354.sticky_duration_ms",
+        "300000",
+    ))
+    .and(body_json(
+        json!({"msc4354_sticky_key":"$invite", "sticky_key":"$invite", "m.mentions":{},
+        "m.relates_to":{"rel_type":"m.reference", "event_id":"$invite"}}),
+    ))
+    .once()
+    .json(json!({"event_id":"$declined"}))
+    .await;
     let (core, _) = Core::new("decline", Box::new(MemorySessionStore::default()));
     crate::test_support::set_session(
         &core,

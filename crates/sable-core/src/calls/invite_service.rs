@@ -657,17 +657,21 @@ mod tests {
 
     use super::{WatchedRoom, Watcher, refresh_slots};
     use crate::store_reads::counting_client;
+    use crate::test_support::{get, raw};
 
     async fn cached_open_room(server: &MatrixMockServer) -> matrix_sdk::Room {
         let client = server.client_builder().build().await;
         let room_id = room_id!("!slot:example.org");
-        server.sync_room(&client, JoinedRoomBuilder::new(room_id).add_state_event(
-            ruma::serde::Raw::new(&json!({
-                "type":"m.rtc.slot", "event_id":"$cached", "sender":client.user_id().unwrap(),
-                "state_key":"m.call#room", "origin_server_ts":1,
-                "content":{"status":"open", "application":{"type":"m.call"}}
-            })).unwrap().cast_unchecked(),
-        )).await
+        server
+            .sync_room(
+                &client,
+                JoinedRoomBuilder::new(room_id).add_state_event(raw(&json!({
+                    "type":"m.rtc.slot", "event_id":"$cached", "sender":client.user_id().unwrap(),
+                    "state_key":"m.call#room", "origin_server_ts":1,
+                    "content":{"status":"open", "application":{"type":"m.call"}}
+                }))),
+            )
+            .await
     }
 
     #[tokio::test]
@@ -737,15 +741,16 @@ mod tests {
             .invitations
             .slots
             .insert("m.call#room".to_owned(), true);
-        Mock::given(method("GET"))
-            .and(path(format!(
+        get(
+            &server,
+            format!(
                 "/_matrix/client/v3/rooms/{}/state/m.rtc.slot/m.call%23room",
                 room.room_id()
-            )))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"status":"closed"})))
-            .expect(1)
-            .mount(server.server())
-            .await;
+            ),
+        )
+        .once()
+        .json(json!({"status":"closed"}))
+        .await;
 
         refresh_slots(&room, &mut watched).await;
         assert_eq!(watched.invitations.slots.get("m.call#room"), Some(&false));
@@ -759,15 +764,16 @@ mod tests {
         let server = MatrixMockServer::new().await;
         let room = cached_open_room(&server).await;
         let mut watched = pending(&room);
-        Mock::given(method("GET"))
-            .and(path(format!(
+        get(
+            &server,
+            format!(
                 "/_matrix/client/v3/rooms/{}/state/m.rtc.slot/m.call%23room",
                 room.room_id()
-            )))
-            .respond_with(ResponseTemplate::new(404))
-            .expect(1)
-            .mount(server.server())
-            .await;
+            ),
+        )
+        .once()
+        .with(ResponseTemplate::new(404))
+        .await;
 
         refresh_slots(&room, &mut watched).await;
         assert_eq!(watched.invitations.slots.get("m.call#room"), Some(&false));
@@ -789,15 +795,11 @@ mod tests {
         server
             .sync_room(
                 client,
-                JoinedRoomBuilder::new(room_id).add_state_event(
-                    ruma::serde::Raw::new(&json!({
-                        "type":"org.matrix.msc3401.call.member", "event_id":"$member",
-                        "sender":"@caller:example.org", "state_key":"@caller:example.org",
-                        "origin_server_ts":1, "content":{}
-                    }))
-                    .unwrap()
-                    .cast_unchecked(),
-                ),
+                JoinedRoomBuilder::new(room_id).add_state_event(raw(&json!({
+                    "type":"org.matrix.msc3401.call.member", "event_id":"$member",
+                    "sender":"@caller:example.org", "state_key":"@caller:example.org",
+                    "origin_server_ts":1, "content":{}
+                }))),
             )
             .await
     }

@@ -9,7 +9,7 @@ use wiremock::{Mock, MockGuard, ResponseTemplate};
 
 use super::*;
 use crate::Core;
-use crate::test_support::{next_event, signed_in_core};
+use crate::test_support::{get_match, next_event, signed_in_core};
 
 fn bookmark(id: &str, bookmarked_ts: u64) -> BookmarkView {
     BookmarkView {
@@ -32,16 +32,12 @@ async fn serve_index(server: &MatrixMockServer, ids: &[&str]) -> MockGuard {
 }
 
 async fn serve_item(server: &MatrixMockServer, id: &str, bookmarked_ts: u64) {
-    Mock::given(method("GET"))
-        .and(path_regex(format!(
-            "/account_data/pl.chrome.bookmark.{id}$"
-        )))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+    get_match(&server, format!("/account_data/pl.chrome.bookmark.{id}$"))
+        .once()
+        .json(json!({
             "room_id": "!room:example.org", "event_id": format!("${id}"),
             "bookmarked_ts": bookmarked_ts,
-        })))
-        .expect(1)
-        .mount(server.server())
+        }))
         .await;
 }
 

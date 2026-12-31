@@ -1101,14 +1101,15 @@ mod sdk_tests {
     use matrix_sdk::ruma::{device_id, owned_room_id, owned_user_id, room_id, user_id};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use serde_json::json;
-    use wiremock::matchers::{method, path_regex};
-    use wiremock::{Mock, ResponseTemplate};
+
+    use wiremock::ResponseTemplate;
 
     use super::super::membership::CallMember;
     use super::{
         KeyDistributor, OutboundKey, RESHARE_INTERVAL_MS, Rolled, USE_KEY_OVERDUE_MS, now_ms,
     };
     use crate::protocol::CallMode;
+    use crate::test_support::put_match;
     use sable_model::rtc_slot::{LEGACY_SLOT_ID, SLOT_ID};
 
     fn member(user_id: &str, device_id: &str) -> CallMember {
@@ -1158,15 +1159,13 @@ mod sdk_tests {
                 .unwrap()
                 .is_none()
         );
-        Mock::given(method("PUT"))
-            .and(path_regex(r"/sendToDevice/m\.room\.encrypted/"))
-            .respond_with(
+        put_match(&server, r"/sendToDevice/m\.room\.encrypted/")
+            .times(2)
+            .with(
                 ResponseTemplate::new(200)
                     .set_delay(std::time::Duration::from_millis(300))
                     .set_body_json(json!({})),
             )
-            .expect(2)
-            .mount(server.server())
             .await;
 
         let mut distributor = KeyDistributor::new(
@@ -1227,11 +1226,9 @@ mod sdk_tests {
             let room = server
                 .sync_joined_room(&alice, room_id!("!call:example.org"))
                 .await;
-            Mock::given(method("PUT"))
-                .and(path_regex(r"/sendToDevice/m\.room\.encrypted/"))
-                .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-                .expect(expected)
-                .mount(server.server())
+            put_match(&server, r"/sendToDevice/m\.room\.encrypted/")
+                .times(expected)
+                .json(json!({}))
                 .await;
             let mut distributor = KeyDistributor::new(
                 owned_room_id!("!call:example.org"),
@@ -1275,10 +1272,8 @@ mod sdk_tests {
         let room = server
             .sync_joined_room(&alice, room_id!("!call:example.org"))
             .await;
-        Mock::given(method("PUT"))
-            .and(path_regex(r"/sendToDevice/m\.room\.encrypted/"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-            .mount(server.server())
+        put_match(&server, r"/sendToDevice/m\.room\.encrypted/")
+            .json(json!({}))
             .await;
 
         let me = member("@alice:example.org", "ALICE");

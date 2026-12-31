@@ -98,13 +98,13 @@ mod tests {
     use matrix_sdk_test::JoinedRoomBuilder;
     use serde_json::{Value, json};
     use tokio::sync::mpsc::UnboundedReceiver;
-    use wiremock::matchers::{method, path_regex};
-    use wiremock::{Mock, ResponseTemplate};
+
+    use wiremock::ResponseTemplate;
 
     use super::*;
     use crate::Core;
     use crate::image_packs::ROOM_IMAGE_PACK;
-    use crate::test_support::next_event;
+    use crate::test_support::{get_match, next_event};
 
     fn pack_event(name: &str) -> Value {
         json!({
@@ -131,13 +131,8 @@ mod tests {
         let (core, events) = crate::test_support::signed_in_core(&server, client.clone()).await;
         let session = core.signed_in().unwrap();
         session.watch_image_packs();
-        Mock::given(method("GET"))
-            .and(path_regex("/account_data/"))
-            .respond_with(
-                ResponseTemplate::new(404)
-                    .set_body_json(json!({ "errcode": "M_NOT_FOUND", "error": "" })),
-            )
-            .mount(server.server())
+        get_match(&server, "/account_data/")
+            .refuse(404, "M_NOT_FOUND")
             .await;
         let f = Fixture {
             server,
@@ -165,10 +160,8 @@ mod tests {
     }
 
     async fn serve_state(f: &Fixture, response: ResponseTemplate) {
-        Mock::given(method("GET"))
-            .and(path_regex("/rooms/.*/state$"))
-            .respond_with(response)
-            .mount(f.server.server())
+        get_match(&f.server, "/rooms/.*/state$")
+            .with(response)
             .await;
     }
 

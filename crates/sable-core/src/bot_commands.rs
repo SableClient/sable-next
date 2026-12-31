@@ -132,18 +132,17 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
-    use matrix_sdk::ruma::serde::Raw;
+
     use matrix_sdk::ruma::{OwnedRoomId, room_id};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use matrix_sdk_test::JoinedRoomBuilder;
     use serde_json::{Value, json};
-    use wiremock::matchers::{method, path};
-    use wiremock::{Mock, ResponseTemplate};
 
     use super::{COMMAND_DESCRIPTION_EVENT, MEMBER_EVENT};
     use crate::Core;
     use crate::protocol::CoreEvent;
     use crate::store::MemorySessionStore;
+    use crate::test_support::{get, raw};
 
     const BOT: &str = "@bot:example.org";
     const GONE: &str = "@gone:example.org";
@@ -168,9 +167,8 @@ mod tests {
         let (core, _events) = Core::new("bot-commands", Box::new(MemorySessionStore::default()));
         crate::test_support::sign_in(&core, &server, client.clone()).await;
         let session = core.signed_in().unwrap();
-        Mock::given(method("GET"))
-            .and(path(format!("/_matrix/client/v3/rooms/{room_id}/state")))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+        get(&server, format!("/_matrix/client/v3/rooms/{room_id}/state"))
+            .json(json!([
                 state(
                     MEMBER_EVENT,
                     BOT,
@@ -191,8 +189,7 @@ mod tests {
                     GONE,
                     &json!({ "command": "kick" })
                 ),
-            ])))
-            .mount(server.server())
+            ]))
             .await;
 
         let found = session
@@ -222,26 +219,18 @@ mod tests {
             .sync_room(
                 &client,
                 JoinedRoomBuilder::new(room_id)
-                    .add_timeline_event(
-                        Raw::new(&state(
-                            COMMAND_DESCRIPTION_EVENT,
-                            "ban",
-                            BOT,
-                            &json!({ "command": "ban" }),
-                        ))
-                        .unwrap()
-                        .cast_unchecked(),
-                    )
-                    .add_timeline_event(
-                        Raw::new(&state(
-                            MEMBER_EVENT,
-                            BOT,
-                            BOT,
-                            &json!({ "membership": "leave" }),
-                        ))
-                        .unwrap()
-                        .cast_unchecked(),
-                    ),
+                    .add_timeline_event(raw(&state(
+                        COMMAND_DESCRIPTION_EVENT,
+                        "ban",
+                        BOT,
+                        &json!({ "command": "ban" }),
+                    )))
+                    .add_timeline_event(raw(&state(
+                        MEMBER_EVENT,
+                        BOT,
+                        BOT,
+                        &json!({ "membership": "leave" }),
+                    ))),
             )
             .await;
 

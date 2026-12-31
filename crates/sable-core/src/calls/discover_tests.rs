@@ -4,11 +4,8 @@ use matrix_sdk::test_utils::mocks::MatrixMockServer;
 use super::{Discovered, discover, select_mode};
 use crate::calls::runtime::tests::member;
 use crate::protocol::{CallMode, CallModeReason, CallSessionId};
+use crate::test_support::{get_match, post_match, raw};
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one sequential flow kept in a single function"
-)]
 async fn discover_with_peers(
     mode: CallMode,
     peers: &[(u64, &str)],
@@ -18,8 +15,6 @@ async fn discover_with_peers(
     use matrix_sdk::ruma::{events::AnySyncStateEvent, serde::Raw};
     use matrix_sdk_test::JoinedRoomBuilder;
     use serde_json::json;
-    use wiremock::matchers::{method, path_regex};
-    use wiremock::{Mock, ResponseTemplate};
 
     let server = MatrixMockServer::new().await;
     server
@@ -82,28 +77,22 @@ async fn discover_with_peers(
     server.mock_room_state_encryption().plain().mount().await;
     let room = server.sync_room(&client, builder).await;
     if mode == CallMode::Matrix2 {
-        Mock::given(method("POST"))
-            .and(path_regex(".*sync.*"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+        post_match(&server, ".*sync.*")
+            .once()
+            .json(json!({
                 "pos": "p1",
                 "extensions": {"org.matrix.msc4354.sticky_events": {
                     "next_batch": "s1", "rooms": {room_id.as_str(): {"events": sticky_events}}
                 }}
-            })))
-            .expect(1)
-            .mount(server.server())
+            }))
             .await;
     }
     let transports: Vec<_> = own_transport
         .iter()
         .map(|url| json!({"type": "m.livekit", "url": url}))
         .collect();
-    Mock::given(method("GET"))
-        .and(path_regex(".*rtc/transports"))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_json(json!({"rtc_transports": transports})),
-        )
-        .mount(server.server())
+    get_match(&server, ".*rtc/transports")
+        .json(json!({"rtc_transports": transports}))
         .await;
     let core = crate::test_support::session_for(&server, client.clone()).await;
     let discovered = discover(
@@ -206,11 +195,8 @@ async fn discover_call(
     state: Vec<serde_json::Value>,
     sticky: serde_json::Value,
 ) -> CallMode {
-    use matrix_sdk::ruma::serde::Raw;
     use matrix_sdk_test::JoinedRoomBuilder;
     use serde_json::json;
-    use wiremock::matchers::{method, path_regex};
-    use wiremock::{Mock, ResponseTemplate};
 
     let server = MatrixMockServer::new().await;
     server
@@ -256,35 +242,27 @@ async fn discover_call(
             let room = events
                 .iter()
                 .fold(JoinedRoomBuilder::new(&room_id), |room, event| {
-                    room.add_state_event(Raw::new(event).unwrap().cast_unchecked())
+                    room.add_state_event(raw(event))
                 });
             builder.add_joined_room(room);
         })
         .await;
     let room = client.get_room(&room_id).unwrap();
-    Mock::given(method("GET"))
-        .and(path_regex(".*/state/.*rtc.slot/.*"))
-        .respond_with(ResponseTemplate::new(404).set_body_json(json!({
-            "errcode": "M_NOT_FOUND", "error": "not found"
-        })))
-        .mount(server.server())
+    get_match(&server, ".*/state/.*rtc.slot/.*")
+        .refuse(404, "M_NOT_FOUND")
         .await;
-    Mock::given(method("GET"))
-        .and(path_regex(".*rtc/transports"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+    get_match(&server, ".*rtc/transports")
+        .json(json!({
             "rtc_transports": [{"type": "m.livekit", "url": "wss://sfu.example.org"}]
-        })))
-        .mount(server.server())
+        }))
         .await;
-    Mock::given(method("POST"))
-        .and(path_regex(".*sync.*"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+    post_match(&server, ".*sync.*")
+        .json(json!({
             "pos": "p1",
             "extensions": {"org.matrix.msc4354.sticky_events": {
                 "next_batch": "s1", "rooms": {room_id.as_str(): {"events": sticky}}
             }}
-        })))
-        .mount(server.server())
+        }))
         .await;
     let core = crate::test_support::session_for(&server, client).await;
 
@@ -363,8 +341,7 @@ async fn without_legacy_permission_a_call_uses_matrix2_unless_its_slot_is_closed
 
 #[tokio::test]
 async fn a_requested_matrix2_join_does_not_need_the_sticky_sync() {
-    use wiremock::matchers::{method, path_regex};
-    use wiremock::{Mock, ResponseTemplate};
+    use wiremock::ResponseTemplate;
 
     let server = MatrixMockServer::new().await;
     server
@@ -384,17 +361,13 @@ async fn a_requested_matrix2_join_does_not_need_the_sticky_sync() {
     let room = server
         .sync_joined_room(&client, &owned_room_id!("!call:example.org"))
         .await;
-    Mock::given(method("POST"))
-        .and(path_regex(".*sync.*"))
-        .respond_with(ResponseTemplate::new(500))
-        .mount(server.server())
+    post_match(&server, ".*sync.*")
+        .with(ResponseTemplate::new(500))
         .await;
-    Mock::given(method("GET"))
-        .and(path_regex(".*rtc/transports"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+    get_match(&server, ".*rtc/transports")
+        .json(serde_json::json!({
             "rtc_transports": [{"type": "m.livekit", "url": "wss://sfu.example.org"}]
-        })))
-        .mount(server.server())
+        }))
         .await;
     let core = crate::test_support::session_for(&server, client).await;
 

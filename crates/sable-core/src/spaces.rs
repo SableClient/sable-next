@@ -402,6 +402,7 @@ mod tests {
 
 #[cfg(test)]
 mod server_tests {
+    use crate::test_support::{get_match, put_match};
 
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use serde_json::json;
@@ -460,24 +461,20 @@ mod server_tests {
     async fn a_failed_server_read_prevents_a_layout_write() {
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().build().await;
-        Mock::given(method("GET"))
-            .and(path_regex(
-                r"^/_matrix/client/v3/user/.*/account_data/in\.cinny\.spaces$",
-            ))
-            .respond_with(ResponseTemplate::new(403).set_body_json(json!({
-                "errcode": "M_FORBIDDEN", "error": "denied"
-            })))
-            .expect(1)
-            .mount(server.server())
-            .await;
-        Mock::given(method("PUT"))
-            .and(path_regex(
-                r"^/_matrix/client/v3/user/.*/account_data/in\.cinny\.spaces$",
-            ))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-            .expect(0)
-            .mount(server.server())
-            .await;
+        get_match(
+            &server,
+            r"^/_matrix/client/v3/user/.*/account_data/in\.cinny\.spaces$",
+        )
+        .once()
+        .refuse(403, "M_FORBIDDEN")
+        .await;
+        put_match(
+            &server,
+            r"^/_matrix/client/v3/user/.*/account_data/in\.cinny\.spaces$",
+        )
+        .times(0)
+        .json(json!({}))
+        .await;
 
         assert!(set_sidebar(&client, &[]).await.is_err());
     }
@@ -486,22 +483,20 @@ mod server_tests {
     async fn an_unreadable_server_document_prevents_a_layout_write() {
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().build().await;
-        Mock::given(method("GET"))
-            .and(path_regex(
-                r"^/_matrix/client/v3/user/.*/account_data/in\.cinny\.spaces$",
-            ))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
-            .expect(1)
-            .mount(server.server())
-            .await;
-        Mock::given(method("PUT"))
-            .and(path_regex(
-                r"^/_matrix/client/v3/user/.*/account_data/in\.cinny\.spaces$",
-            ))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-            .expect(0)
-            .mount(server.server())
-            .await;
+        get_match(
+            &server,
+            r"^/_matrix/client/v3/user/.*/account_data/in\.cinny\.spaces$",
+        )
+        .once()
+        .json(json!([]))
+        .await;
+        put_match(
+            &server,
+            r"^/_matrix/client/v3/user/.*/account_data/in\.cinny\.spaces$",
+        )
+        .times(0)
+        .json(json!({}))
+        .await;
 
         assert!(set_sidebar(&client, &[]).await.is_err());
     }

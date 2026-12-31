@@ -9,7 +9,7 @@ use wiremock::matchers::{method, path_regex};
 use wiremock::{Mock, ResponseTemplate};
 
 use super::*;
-use crate::test_support::{next_event, signed_in_core};
+use crate::test_support::{get_match, next_event, signed_in_core};
 use NotificationModeView::{All, Mentions, Mute};
 
 const MODES_PATH: &str = "/account_data/moe.sable.space_notifications$";
@@ -190,13 +190,8 @@ async fn a_mode_from_another_device_is_pushed_and_given_to_the_rooms_once() {
     assert_eq!(opened.notifications.rooms, []);
 
     drop(nothing);
-    Mock::given(method("GET"))
-        .and(path_regex(MODES_PATH))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(json!({ "spaces": { "!space:example.org": "mute" } })),
-        )
-        .mount(server.server())
+    get_match(&server, MODES_PATH)
+        .json(json!({ "spaces": { "!space:example.org": "mute" } }))
         .await;
     session.signal(SpaceNotificationSignal::Changed);
 
@@ -255,11 +250,7 @@ async fn a_mode_removed_on_another_device_is_not_given_back_to_the_rooms() {
     session.subscribe_space_notifications().await.unwrap();
 
     drop(muted);
-    Mock::given(method("GET"))
-        .and(path_regex(MODES_PATH))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .mount(server.server())
-        .await;
+    get_match(&server, MODES_PATH).json(json!({})).await;
     session.signal(SpaceNotificationSignal::Changed);
     tokio::time::sleep(Duration::from_millis(50)).await;
     session.publish_listed_rooms(listed(&[("space", None, &["room"]), ("room", None, &[])]));

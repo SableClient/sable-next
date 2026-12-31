@@ -1,11 +1,9 @@
 use matrix_sdk::ruma::room_id;
 use matrix_sdk::test_utils::mocks::MatrixMockServer;
 use serde_json::{Value, json};
-use wiremock::matchers::{method, path_regex};
-use wiremock::{Mock, ResponseTemplate};
 
 use super::*;
-use crate::test_support::{session_for, sticky_update};
+use crate::test_support::{post_match, put_match, session_for, sticky_update};
 
 const PARIS: &str = "geo:48.8584,2.2945";
 
@@ -33,10 +31,8 @@ async fn fixture(sticky: bool, encrypted: bool) -> Fixture {
     } else {
         encryption.plain().mount().await;
     }
-    Mock::given(method("PUT"))
-        .and(path_regex(r"/send/moe\.sable\.live_location/"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "event_id": "$sent" })))
-        .mount(server.server())
+    put_match(&server, r"/send/moe\.sable\.live_location/")
+        .json(json!({ "event_id": "$sent" }))
         .await;
     let client = server.client_builder().no_server_versions().build().await;
     let session = session_for(&server, client.clone()).await;
@@ -218,9 +214,8 @@ async fn a_share_from_before_a_restart_is_shown_until_it_is_stopped() {
             "content": content,
         })
     };
-    Mock::given(method("POST"))
-        .and(path_regex("/sync$"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+    post_match(&f.server, "/sync$")
+        .json(json!({
             "pos": "1",
             "extensions": { "org.matrix.msc4354.sticky_events": { "rooms": {
                 f.room.room_id().as_str(): { "events": [
@@ -228,8 +223,7 @@ async fn a_share_from_before_a_restart_is_shown_until_it_is_stopped() {
                     event("$old", now - 2_000, false),
                 ] },
             } } },
-        })))
-        .mount(f.server.server())
+        }))
         .await;
 
     let recovered = recover(&f.room).await;

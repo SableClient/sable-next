@@ -431,13 +431,13 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
-    use matrix_sdk::ruma::serde::Raw;
+    use crate::test_support::raw;
 
     use super::*;
 
     fn info_for(key: &BackupDecryptionKey) -> get_latest_backup_info::v3::Response {
         get_latest_backup_info::v3::Response::new(
-            Raw::new(&key.to_backup_info()).unwrap().cast_unchecked(),
+            raw(&key.to_backup_info()),
             0u32.into(),
             String::new(),
             "1".to_owned(),

@@ -1041,7 +1041,6 @@ mod tests {
 mod server_tests {
     use std::sync::Arc;
 
-    use matrix_sdk::ruma::serde::Raw;
     use matrix_sdk::ruma::{RoomId, room_id};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use matrix_sdk_test::JoinedRoomBuilder;
@@ -1053,6 +1052,7 @@ mod server_tests {
     use crate::Core;
     use crate::protocol::ImagePackOriginView;
     use crate::store::MemorySessionStore;
+    use crate::test_support::raw;
 
     const ACCOUNT_DATA_PATH: &str =
         r"^/_matrix/client/v3/user/.*/account_data/im\.ponies\.user_emotes$";
@@ -1077,13 +1077,11 @@ mod server_tests {
         let room_id = room_id!("!room:example.org");
         let global_id = room_id!("!global:example.org");
         let pack = |key: &str| {
-            Raw::new(&json!({
+            raw(&json!({
                 "type": "m.room.image_pack", "state_key": key, "event_id": format!("${key}"),
                 "sender": "@alice:example.org", "origin_server_ts": 1,
                 "content": {"images": {"wave": {"url": format!("mxc://example.org/{key}")}}}
             }))
-            .unwrap()
-            .cast_unchecked()
         };
         server
             .sync_room(
@@ -1148,12 +1146,10 @@ mod server_tests {
         let live = room_id!("!live:example.org");
         let old = room_id!("!old:example.org");
         let state = |event_type: &str, key: &str, content: serde_json::Value| {
-            Raw::new(&json!({
+            raw(&json!({
                 "type": event_type, "state_key": key, "event_id": format!("${event_type}{key}"),
                 "sender": "@alice:example.org", "origin_server_ts": 1, "content": content
             }))
-            .unwrap()
-            .cast_unchecked()
         };
         let space = |id: &RoomId, key: &str, tombstoned: bool| {
             let mut events = vec![
@@ -1222,12 +1218,10 @@ mod server_tests {
         let client = server.client_builder().build().await;
         let room_id = room_id!("!room:example.org");
         let state = |event_type: &str, key: &str, content: serde_json::Value| {
-            Raw::new(&json!({
+            raw(&json!({
                 "type": event_type, "state_key": key, "event_id": format!("${event_type}{key}"),
                 "sender": "@alice:example.org", "origin_server_ts": 1, "content": content
             }))
-            .unwrap()
-            .cast_unchecked()
         };
         let images = json!({"wave": {"url": "mxc://example.org/wave"}});
         server

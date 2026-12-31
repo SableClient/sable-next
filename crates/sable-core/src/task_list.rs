@@ -140,13 +140,14 @@ mod tests {
     use serde_json::json;
     use tokio::sync::mpsc::UnboundedReceiver;
     use tokio::sync::oneshot;
-    use wiremock::matchers::{method, path_regex};
-    use wiremock::{Mock, ResponseTemplate};
+
+    use wiremock::ResponseTemplate;
 
     use super::{SLOW_TASK, TaskList};
     use crate::api::SessionHandler;
     use crate::api::rooms::JoinParams;
     use crate::protocol::{CoreEvent, RpcCode, RpcError, TaskKind, TaskView};
+    use crate::test_support::post_match;
 
     fn join(address: &str) -> TaskKind {
         TaskKind::Join {
@@ -253,14 +254,12 @@ mod tests {
     async fn a_slow_join_is_pushed_with_its_failure() {
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().build().await;
-        Mock::given(method("POST"))
-            .and(path_regex("^/_matrix/client/v3/join/"))
-            .respond_with(
+        post_match(&server, "^/_matrix/client/v3/join/")
+            .with(
                 ResponseTemplate::new(403)
                     .set_body_json(json!({"errcode": "M_FORBIDDEN", "error": "Not allowed"}))
                     .set_delay(SLOW_TASK + Duration::from_millis(200)),
             )
-            .mount(server.server())
             .await;
         let (core, mut events) = crate::test_support::signed_in_core(&server, client).await;
         let session = core.signed_in().unwrap();

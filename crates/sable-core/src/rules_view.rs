@@ -95,19 +95,16 @@ mod tests {
     use matrix_sdk::ruma::{OwnedRoomId, room_id};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use matrix_sdk_test::JoinedRoomBuilder;
-    use serde_json::{Value, json};
+    use serde_json::json;
     use tokio::sync::mpsc::UnboundedReceiver;
-    use wiremock::matchers::{method, path_regex};
-    use wiremock::{Mock, ResponseTemplate};
+
+    use wiremock::ResponseTemplate;
 
     use super::*;
     use crate::Core;
 
     use crate::room_rules::{ACCEPTED_EVENTS, RULES_EVENTS};
-
-    fn raw<T>(event: &Value) -> Raw<T> {
-        Raw::new(event).unwrap().cast_unchecked()
-    }
+    use crate::test_support::{get_match, raw};
 
     fn rules_event(version: i64, body: &str) -> Raw<AnySyncStateEvent> {
         raw(&json!({
@@ -282,10 +279,8 @@ mod tests {
         let mut f = fixture().await;
         let room_id = room_id!("!other:example.org").to_owned();
         f.server.sync_joined_room(&f.client, &room_id).await;
-        Mock::given(method("GET"))
-            .and(path_regex("/state/"))
-            .respond_with(ResponseTemplate::new(502))
-            .mount(f.server.server())
+        get_match(&f.server, "/state/")
+            .with(ResponseTemplate::new(502))
             .await;
 
         let opened = f.session.subscribe_rules(room_id.clone()).await.unwrap();
@@ -325,13 +320,8 @@ mod tests {
                 JoinedRoomBuilder::new(&space_id).add_state_event(raw(&delegating)),
             )
             .await;
-        Mock::given(method("GET"))
-            .and(path_regex("/state/"))
-            .respond_with(
-                ResponseTemplate::new(404)
-                    .set_body_json(json!({ "errcode": "M_NOT_FOUND", "error": "" })),
-            )
-            .mount(f.server.server())
+        get_match(&f.server, "/state/")
+            .refuse(404, "M_NOT_FOUND")
             .await;
         let opened = f.session.subscribe_rules(space_id).await.unwrap();
         assert_eq!(opened.rules, None);

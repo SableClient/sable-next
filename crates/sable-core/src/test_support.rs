@@ -1,9 +1,16 @@
 use std::sync::Arc;
+use std::time::Duration;
 
+use matrix_sdk::send_queue::LocalEchoContent;
 use matrix_sdk::test_utils::mocks::MatrixMockServer;
 use matrix_sdk_ui::sync_service::SyncService;
-use ruma::{OwnedEventId, OwnedUserId};
+use ruma::serde::Raw;
+use ruma::{OwnedEventId, OwnedUserId, RoomId};
+use serde::Serialize;
+use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
+use wiremock::matchers::{method, path, path_regex};
+use wiremock::{Match, Mock, MockBuilder, MockServer, Respond, ResponseTemplate, Times};
 
 use crate::protocol::{
     CoreEvent, MentionView, ThreadSummaryView, TimelineItemContentView, TimelineItemView,
@@ -12,14 +19,215 @@ use crate::session::Session;
 use crate::store::MemorySessionStore;
 use crate::{Core, SignedIn};
 
-pub(crate) async fn sticky_update(room: &matrix_sdk::Room, events: Vec<serde_json::Value>) {
-    use ruma::{api::client::sync::sync_events::msc4186 as v5, serde::Raw};
+pub(crate) fn raw<T>(event: &impl Serialize) -> Raw<T> {
+    Raw::new(event).unwrap().cast_unchecked()
+}
+
+/// One endpoint of the fake server. The last call sets the answer.
+pub(crate) struct Endpoint<'a> {
+    server: &'a MockServer,
+    mock: MockBuilder,
+    times: Times,
+}
+
+pub(crate) trait FakeServer {
+    fn mocks(&self) -> &MockServer;
+}
+
+impl FakeServer for MockServer {
+    fn mocks(&self) -> &MockServer {
+        self
+    }
+}
+
+impl FakeServer for MatrixMockServer {
+    fn mocks(&self) -> &MockServer {
+        self.server()
+    }
+}
+
+impl<T: FakeServer> FakeServer for &T {
+    fn mocks(&self) -> &MockServer {
+        (*self).mocks()
+    }
+}
+
+fn endpoint<'a>(
+    server: &'a impl FakeServer,
+    verb: &str,
+    matcher: impl Match + 'static,
+) -> Endpoint<'a> {
+    Endpoint {
+        server: server.mocks(),
+        mock: Mock::given(method(verb)).and(matcher),
+        times: (..).into(),
+    }
+}
+
+pub(crate) fn get(server: &impl FakeServer, at: impl Into<String>) -> Endpoint<'_> {
+    endpoint(server, "GET", path(at))
+}
+
+pub(crate) fn get_match(server: &impl FakeServer, pattern: impl Into<String>) -> Endpoint<'_> {
+    endpoint(server, "GET", path_regex(pattern))
+}
+
+pub(crate) fn put(server: &impl FakeServer, at: impl Into<String>) -> Endpoint<'_> {
+    endpoint(server, "PUT", path(at))
+}
+
+pub(crate) fn put_match(server: &impl FakeServer, pattern: impl Into<String>) -> Endpoint<'_> {
+    endpoint(server, "PUT", path_regex(pattern))
+}
+
+pub(crate) fn post(server: &impl FakeServer, at: impl Into<String>) -> Endpoint<'_> {
+    endpoint(server, "POST", path(at))
+}
+
+pub(crate) fn post_match(server: &impl FakeServer, pattern: impl Into<String>) -> Endpoint<'_> {
+    endpoint(server, "POST", path_regex(pattern))
+}
+
+impl Endpoint<'_> {
+    pub(crate) fn and(self, matcher: impl Match + 'static) -> Self {
+        let mock = self.mock.and(matcher);
+        Self { mock, ..self }
+    }
+
+    pub(crate) fn once(self) -> Self {
+        self.times(1)
+    }
+
+    pub(crate) fn times(self, times: impl Into<Times>) -> Self {
+        let times = times.into();
+        Self { times, ..self }
+    }
+
+    pub(crate) async fn with(self, answer: impl Respond + 'static) {
+        self.mock
+            .respond_with(answer)
+            .expect(self.times)
+            .mount(self.server)
+            .await;
+    }
+
+    pub(crate) async fn json(self, body: impl Serialize) {
+        self.with(ResponseTemplate::new(200).set_body_json(body))
+            .await;
+    }
+
+    pub(crate) async fn refuse(self, status: u16, errcode: &str) {
+        let body = json!({ "errcode": errcode, "error": errcode });
+        self.with(ResponseTemplate::new(status).set_body_json(body))
+            .await;
+    }
+}
+
+/// A client that joined these rooms, none of them encrypted.
+pub(crate) async fn joined_client(
+    server: &MatrixMockServer,
+    rooms: &[&RoomId],
+) -> matrix_sdk::Client {
+    let client = server.client_builder().build().await;
+    for room in rooms {
+        server.sync_joined_room(&client, *room).await;
+    }
+    server.mock_room_state_encryption().plain().mount().await;
+    client
+}
+
+pub(crate) fn message(id: &str, sender: &str, ts: u64, content: Value) -> Value {
+    let mut event = json!({
+        "type": "m.room.message", "event_id": id, "sender": sender, "origin_server_ts": ts,
+    });
+    event["content"] = content;
+    event
+}
+
+/// An edit of `target`.
+pub(crate) fn replacement(
+    id: &str,
+    sender: &str,
+    ts: u64,
+    target: &str,
+    new_content: Value,
+) -> Value {
+    let mut content = json!({
+        "msgtype": "m.text", "body": "* fallback",
+        "m.relates_to": { "rel_type": "m.replace", "event_id": target },
+    });
+    content["m.new_content"] = new_content;
+    message(id, sender, ts, content)
+}
+
+/// Lets the server answer for one message and its edits.
+pub(crate) async fn serve_message(
+    server: &MatrixMockServer,
+    room: &RoomId,
+    message: Value,
+    edits: &[Value],
+) {
+    let id = message["event_id"].as_str().unwrap().to_owned();
+    let in_room = |mut event: Value| {
+        event["room_id"] = json!(room);
+        event
+    };
+    let edits: Vec<_> = edits.iter().cloned().map(in_room).collect();
+    for (endpoint, body) in [
+        (format!("v3/rooms/{room}/event/{id}"), in_room(message)),
+        (
+            format!("v1/rooms/{room}/relations/{id}/m.replace"),
+            json!({ "chunk": edits }),
+        ),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(format!("/_matrix/client/{endpoint}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .mount(server.server())
+            .await;
+    }
+}
+
+/// The body of the first request to a path containing `endpoint`, once it came.
+pub(crate) async fn sent(server: &MatrixMockServer, endpoint: &str) -> Value {
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            let requests = server.server().received_requests().await.unwrap();
+            if let Some(request) = requests
+                .iter()
+                .find(|request| request.url.path().contains(endpoint))
+            {
+                break request.body_json().unwrap();
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the request never came")
+}
+
+/// The contents waiting in a room's send queue.
+pub(crate) async fn queued(room: &matrix_sdk::Room) -> Vec<Value> {
+    let (echoes, _updates) = room.send_queue().subscribe().await.unwrap();
+    echoes
+        .iter()
+        .map(|echo| {
+            let LocalEchoContent::Event {
+                serialized_event, ..
+            } = &echo.content
+            else {
+                panic!("expected a queued message")
+            };
+            serialized_event.raw().0.deserialize_as_unchecked().unwrap()
+        })
+        .collect()
+}
+
+pub(crate) async fn sticky_update(room: &matrix_sdk::Room, events: Vec<Value>) {
+    use ruma::api::client::sync::sync_events::msc4186 as v5;
     let mut response = v5::Response::new("sticky".to_owned());
     let mut sticky = v5::response::StickyEventsRoom::default();
-    sticky.events = events
-        .iter()
-        .map(|event| Raw::new(event).unwrap().cast_unchecked())
-        .collect();
+    sticky.events = events.iter().map(raw).collect();
     response
         .extensions
         .sticky_events
@@ -34,14 +242,11 @@ pub(crate) async fn sticky_update(room: &matrix_sdk::Room, events: Vec<serde_jso
         .unwrap();
 }
 
-pub(crate) async fn sliding_timeline(room: &matrix_sdk::Room, events: Vec<serde_json::Value>) {
-    use ruma::{api::client::sync::sync_events::msc4186 as v5, serde::Raw};
+pub(crate) async fn sliding_timeline(room: &matrix_sdk::Room, events: Vec<Value>) {
+    use ruma::api::client::sync::sync_events::msc4186 as v5;
     let mut response = v5::Response::new("timeline".to_owned());
     let mut joined = v5::response::Room::new();
-    joined.timeline = events
-        .iter()
-        .map(|event| Raw::new(event).unwrap().cast_unchecked())
-        .collect();
+    joined.timeline = events.iter().map(raw).collect();
     response.rooms.insert(room.room_id().to_owned(), joined);
     room.client()
         .process_sliding_sync_test_helper(
@@ -56,7 +261,7 @@ pub(crate) async fn next_event<T>(
     events: &mut UnboundedReceiver<CoreEvent>,
     mut wanted: impl FnMut(CoreEvent) -> Option<T>,
 ) -> T {
-    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+    tokio::time::timeout(Duration::from_secs(10), async {
         loop {
             if let Some(found) = wanted(events.recv().await.expect("core events closed")) {
                 return found;
@@ -91,7 +296,7 @@ pub(crate) async fn sign_in(core: &Core, server: &MatrixMockServer, client: matr
 
 #[cfg(not(target_family = "wasm"))]
 pub(crate) async fn wait_until_retired(core: &Core, account_id: &str) {
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    tokio::time::timeout(Duration::from_secs(5), async {
         while core
             .accounts()
             .await
@@ -100,7 +305,7 @@ pub(crate) async fn wait_until_retired(core: &Core, account_id: &str) {
             .iter()
             .any(|account| account.account_id == account_id)
         {
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
     .await
@@ -154,7 +359,7 @@ pub(crate) fn watch_for_deadlocks() {
             .name("deadlock-watcher".to_owned())
             .spawn(|| {
                 loop {
-                    std::thread::sleep(std::time::Duration::from_secs(1));
+                    std::thread::sleep(Duration::from_secs(1));
                     let deadlocks = parking_lot::deadlock::check_deadlock();
                     if deadlocks.is_empty() {
                         continue;

@@ -173,6 +173,7 @@ pub async fn remove_pusher(
 
 #[cfg(test)]
 mod tests {
+    use crate::test_support::post;
     use matrix_sdk::ruma::{owned_device_id, user_id};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use serde_json::json;
@@ -253,8 +254,7 @@ mod tests {
     #[tokio::test]
     async fn an_email_pusher_registers_the_address_under_m_email() {
         use matrix_sdk::test_utils::client::MockClientBuilder;
-        use wiremock::matchers::{body_json, method, path};
-        use wiremock::{Mock, ResponseTemplate};
+        use wiremock::matchers::body_json;
 
         let server = MatrixMockServer::new().await;
         let client = MockClientBuilder::new(Some(&server.uri()))
@@ -265,8 +265,7 @@ mod tests {
             )
             .build()
             .await;
-        Mock::given(method("POST"))
-            .and(path("/_matrix/client/v3/pushers/set"))
+        post(&server, "/_matrix/client/v3/pushers/set")
             .and(body_json(json!({
                 "kind": "email",
                 "app_id": "m.email",
@@ -277,9 +276,8 @@ mod tests {
                 "data": {},
                 "append": true,
             })))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-            .expect(1)
-            .mount(server.server())
+            .once()
+            .json(json!({}))
             .await;
 
         set_email_pusher(&client, "alice@example.org".to_owned())

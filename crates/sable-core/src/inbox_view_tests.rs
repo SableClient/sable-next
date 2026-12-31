@@ -4,12 +4,10 @@ use matrix_sdk::test_utils::mocks::MatrixMockServer;
 use matrix_sdk_test::{JoinedRoomBuilder, LeftRoomBuilder, User, event_factory::EventFactory};
 use serde_json::json;
 use tokio::sync::mpsc::UnboundedReceiver;
-use wiremock::matchers::{method, path_regex};
-use wiremock::{Mock, ResponseTemplate};
 
 use super::*;
 use crate::api::notifications::InboxFilter;
-use crate::test_support::{next_event, signed_in_core};
+use crate::test_support::{get_match, next_event, signed_in_core};
 use crate::view::apply_diff;
 
 fn item(event_id: &str, ts: u64) -> InboxItemView {
@@ -97,13 +95,8 @@ async fn serve_mentions(server: &MatrixMockServer, client: &Client, room: &str, 
             })
         })
         .collect();
-    Mock::given(method("GET"))
-        .and(path_regex(format!("/rooms/.*{room}.*/messages$")))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(json!({"start": "p0", "chunk": events, "state": []})),
-        )
-        .mount(server.server())
+    get_match(&server, format!("/rooms/.*{room}.*/messages$"))
+        .json(json!({"start": "p0", "chunk": events, "state": []}))
         .await;
 }
 

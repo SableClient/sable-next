@@ -510,7 +510,6 @@ impl SignedIn {
 mod tests {
     use std::collections::BTreeMap;
 
-    use matrix_sdk::ruma::serde::Raw;
     use matrix_sdk::ruma::{OwnedRoomId, room_id};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use matrix_sdk_test::JoinedRoomBuilder;
@@ -523,7 +522,7 @@ mod tests {
     use crate::protocol::{
         CoreEvent, PowerLevelAction, PowerLevelLocation, PowerLevelTagView, RoomPowerLevelsView,
     };
-    use crate::test_support::signed_in_core;
+    use crate::test_support::{raw, signed_in_core};
 
     #[test]
     fn the_join_calls_level_shown_lets_a_member_send_a_call_membership() {
@@ -584,8 +583,7 @@ mod tests {
         server
             .sync_room(
                 &client,
-                JoinedRoomBuilder::new(room_id)
-                    .add_state_event(Raw::new(&create).unwrap().cast_unchecked()),
+                JoinedRoomBuilder::new(room_id).add_state_event(raw(&create)),
             )
             .await;
         let (core, mut events) = signed_in_core(&server, client.clone()).await;
@@ -613,8 +611,8 @@ mod tests {
             .sync_room(
                 &client,
                 JoinedRoomBuilder::new(room_id)
-                    .add_timeline_event(Raw::new(&event).unwrap().cast_unchecked())
-                    .add_timeline_event(Raw::new(&name).unwrap().cast_unchecked()),
+                    .add_timeline_event(raw(&event))
+                    .add_timeline_event(raw(&name)),
             )
             .await;
 

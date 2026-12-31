@@ -176,6 +176,7 @@ fn by_user(members: &[MemberView]) -> HashMap<OwnedUserId, MemberView> {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_support::raw;
     use std::time::Duration;
 
     use matrix_sdk::executor::spawn;
@@ -196,7 +197,7 @@ mod tests {
     const BOB: &str = "@bob:example.org";
 
     fn joined<T>(user_id: &str, name: &str) -> Raw<T> {
-        Raw::new(&json!({
+        raw(&json!({
             "type": "m.room.member",
             "state_key": user_id,
             "sender": user_id,
@@ -205,8 +206,6 @@ mod tests {
             "origin_server_ts": 1,
             "content": { "membership": "join", "displayname": name },
         }))
-        .unwrap()
-        .cast_unchecked()
     }
 
     fn view(user_id: &str, name: &str) -> MemberView {

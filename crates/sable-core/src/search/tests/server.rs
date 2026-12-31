@@ -1,9 +1,8 @@
+use crate::test_support::post;
 use matrix_sdk::ruma::{event_id, room_id, user_id};
 use matrix_sdk::test_utils::mocks::MatrixMockServer;
 use matrix_sdk_test::{JoinedRoomBuilder, async_test, event_factory::EventFactory};
 use serde_json::json;
-use wiremock::matchers::{method, path};
-use wiremock::{Mock, ResponseTemplate};
 
 use super::{logged_in, reingest_whole_room};
 
@@ -47,11 +46,9 @@ async fn test_an_unencrypted_room_is_searched_on_the_homeserver() {
         .sync_room(&client, JoinedRoomBuilder::new(&room_id))
         .await;
 
-    Mock::given(method("POST"))
-        .and(path("/_matrix/client/v3/search"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(one_server_hit(&room_id)))
-        .expect(1)
-        .mount(server.server())
+    post(&server, "/_matrix/client/v3/search")
+        .once()
+        .json(one_server_hit(&room_id))
         .await;
 
     let core = logged_in(&server, &client, "search-server-plain").await;
@@ -106,11 +103,9 @@ async fn test_an_encrypted_room_is_never_searched_on_the_homeserver() {
         )
         .await;
 
-    Mock::given(method("POST"))
-        .and(path("/_matrix/client/v3/search"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(one_server_hit(&room_id)))
-        .expect(0)
-        .mount(server.server())
+    post(&server, "/_matrix/client/v3/search")
+        .times(0)
+        .json(one_server_hit(&room_id))
         .await;
 
     let core = logged_in(&server, &client, "search-server-encrypted").await;
@@ -169,13 +164,8 @@ async fn test_a_homeserver_that_cannot_search_falls_back_to_the_local_index() {
         )
         .await;
 
-    Mock::given(method("POST"))
-        .and(path("/_matrix/client/v3/search"))
-        .respond_with(ResponseTemplate::new(404).set_body_json(json!({
-            "errcode": "M_UNRECOGNIZED",
-            "error": "Unrecognized request"
-        })))
-        .mount(server.server())
+    post(&server, "/_matrix/client/v3/search")
+        .refuse(404, "M_UNRECOGNIZED")
         .await;
 
     let core = logged_in(&server, &client, "search-server-missing").await;
@@ -235,11 +225,9 @@ async fn test_a_filter_only_query_stays_local_even_for_an_unencrypted_room() {
         )
         .await;
 
-    Mock::given(method("POST"))
-        .and(path("/_matrix/client/v3/search"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(one_server_hit(&room_id)))
-        .expect(0)
-        .mount(server.server())
+    post(&server, "/_matrix/client/v3/search")
+        .times(0)
+        .json(one_server_hit(&room_id))
         .await;
 
     let core = logged_in(&server, &client, "search-server-filter-only").await;

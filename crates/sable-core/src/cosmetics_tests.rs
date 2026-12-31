@@ -1,16 +1,14 @@
-use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{OwnedRoomId, RoomId, UserId, room_id};
 use matrix_sdk::test_utils::mocks::MatrixMockServer;
 use matrix_sdk_test::JoinedRoomBuilder;
 use serde_json::{Value, json};
-use wiremock::matchers::{method, path};
-use wiremock::{Mock, ResponseTemplate};
 
 use super::{COLOR_EVENT, Layer, MEMBER_EVENT, PRONOUNS_EVENT, resolve};
 use crate::Core;
 use crate::SignedIn;
 use crate::protocol::{CoreEvent, PronounView, SenderCosmeticsView};
 use crate::store::MemorySessionStore;
+use crate::test_support::{get, raw};
 
 const ALICE: &str = "@alice:example.org";
 const BOB: &str = "@bob:example.org";
@@ -133,31 +131,25 @@ async fn reciprocal(
         .sync_room(
             client,
             JoinedRoomBuilder::new(parent).add_state_bulk([
-                Raw::new(&state(
+                raw(&state(
                     "m.room.create",
                     "",
                     &json!({"type": "m.space", "creator": ALICE, "room_version": "10"}),
-                ))
-                .unwrap()
-                .cast_unchecked(),
-                Raw::new(&state(
+                )),
+                raw(&state(
                     "m.space.child",
                     child.as_str(),
                     &json!({"via": ["example.org"]}),
-                ))
-                .unwrap()
-                .cast_unchecked(),
+                )),
             ]),
         )
         .await;
 }
 
 async fn serve_state(server: &MatrixMockServer, room_id: &RoomId, events: Value, times: u64) {
-    Mock::given(method("GET"))
-        .and(path(format!("/_matrix/client/v3/rooms/{room_id}/state")))
-        .respond_with(ResponseTemplate::new(200).set_body_json(events))
-        .expect(times)
-        .mount(server.server())
+    get(&server, format!("/_matrix/client/v3/rooms/{room_id}/state"))
+        .times(times)
+        .json(events)
         .await;
 }
 
@@ -171,14 +163,13 @@ fn cached_name(session: &SignedIn, room_id: &RoomId) -> Option<String> {
 }
 
 async fn serve_member(server: &MatrixMockServer, room_id: &RoomId, content: &Value, times: u64) {
-    Mock::given(method("GET"))
-        .and(path(format!(
-            "/_matrix/client/v3/rooms/{room_id}/state/m.room.member/{ALICE}"
-        )))
-        .respond_with(ResponseTemplate::new(200).set_body_json(content))
-        .expect(times)
-        .mount(server.server())
-        .await;
+    get(
+        &server,
+        format!("/_matrix/client/v3/rooms/{room_id}/state/m.room.member/{ALICE}"),
+    )
+    .times(times)
+    .json(content)
+    .await;
 }
 
 async fn rename(
@@ -194,8 +185,7 @@ async fn rename(
     server
         .sync_room(
             client,
-            JoinedRoomBuilder::new(room_id)
-                .add_timeline_event(Raw::new(&renamed).unwrap().cast_unchecked()),
+            JoinedRoomBuilder::new(room_id).add_timeline_event(raw(&renamed)),
         )
         .await;
 }
@@ -270,11 +260,7 @@ async fn only_parents_we_are_not_in_are_offered_canonical_first() {
         )
         .await;
     }
-    let parent = |space: &str, content: Value| {
-        Raw::new(&state("m.space.parent", space, &content))
-            .unwrap()
-            .cast_unchecked()
-    };
+    let parent = |space: &str, content: Value| raw(&state("m.space.parent", space, &content));
     server
         .sync_room(
             &client,
@@ -329,35 +315,27 @@ async fn space_inherited_beside_an_unlisting_parent(browse: bool) -> Option<Owne
         .sync_room(
             &client,
             JoinedRoomBuilder::new(unlisting).add_state_bulk([
-                Raw::new(&state(
+                raw(&state(
                     "m.room.create",
                     "",
                     &json!({"type": "m.space", "creator": ALICE, "room_version": "10"}),
-                ))
-                .unwrap()
-                .cast_unchecked(),
-                Raw::new(&state(
+                )),
+                raw(&state(
                     "m.room.member",
                     ALICE,
                     &json!({"membership": "join"}),
-                ))
-                .unwrap()
-                .cast_unchecked(),
+                )),
             ]),
         )
         .await;
     server
         .sync_room(
             &client,
-            JoinedRoomBuilder::new(room_id).add_state_event(
-                Raw::new(&state(
-                    "m.space.parent",
-                    unlisting.as_str(),
-                    &json!({ "via": ["example.org"], "canonical": true }),
-                ))
-                .unwrap()
-                .cast_unchecked(),
-            ),
+            JoinedRoomBuilder::new(room_id).add_state_event(raw(&state(
+                "m.space.parent",
+                unlisting.as_str(),
+                &json!({ "via": ["example.org"], "canonical": true }),
+            ))),
         )
         .await;
     let (core, _events) = Core::new("cosmetics", Box::new(MemorySessionStore::default()));
@@ -407,11 +385,11 @@ async fn a_space_dropping_a_viewed_room_is_announced_for_that_room() {
     server
         .sync_room(
             &client,
-            JoinedRoomBuilder::new(space_id).add_timeline_event(
-                Raw::new(&state("m.space.child", room_id.as_str(), &json!({})))
-                    .unwrap()
-                    .cast_unchecked(),
-            ),
+            JoinedRoomBuilder::new(space_id).add_timeline_event(raw(&state(
+                "m.space.child",
+                room_id.as_str(),
+                &json!({}),
+            ))),
         )
         .await;
 
@@ -443,11 +421,11 @@ async fn a_synced_change_updates_the_cache_and_is_announced() {
     server
         .sync_room(
             &client,
-            JoinedRoomBuilder::new(room_id).add_timeline_event(
-                Raw::new(&state(COLOR_EVENT, ALICE, &json!({ "color": "#123456" })))
-                    .unwrap()
-                    .cast_unchecked(),
-            ),
+            JoinedRoomBuilder::new(room_id).add_timeline_event(raw(&state(
+                COLOR_EVENT,
+                ALICE,
+                &json!({ "color": "#123456" }),
+            ))),
         )
         .await;
 

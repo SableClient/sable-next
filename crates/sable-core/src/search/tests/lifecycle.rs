@@ -1,3 +1,4 @@
+use crate::test_support::raw;
 use matrix_sdk::deserialized_responses::{
     TimelineEvent, UnableToDecryptInfo, UnableToDecryptReason,
 };
@@ -120,7 +121,7 @@ impl Fixture {
 }
 
 fn event(value: &Value) -> TimelineEvent {
-    TimelineEvent::from_plaintext(Raw::new(value).unwrap().cast_unchecked())
+    TimelineEvent::from_plaintext(raw(value))
 }
 
 fn message(id: &str, ts: u64, body: &str) -> Value {
@@ -388,7 +389,7 @@ async fn test_an_undecryptable_event_is_indexed_once_it_decrypts() {
         }
     });
     let undecryptable = TimelineEvent::from_utd(
-        Raw::new(&sealed).unwrap().cast_unchecked(),
+        raw(&sealed),
         UnableToDecryptInfo {
             session_id: Some("late".to_owned()),
             reason: UnableToDecryptReason::Unknown,
@@ -417,7 +418,7 @@ async fn test_an_undecryptable_event_is_indexed_once_it_decrypts() {
 }
 
 fn raw_event(value: &Value) -> Raw<AnyTimelineEvent> {
-    Raw::new(value).unwrap().cast_unchecked()
+    raw(value)
 }
 
 #[async_test]
@@ -718,7 +719,7 @@ async fn test_a_forged_state_event_inside_encryption_is_not_indexed() {
     });
     let decrypted = TimelineEvent::from_decrypted(
         DecryptedRoomEvent {
-            event: Raw::new(&forged).unwrap().cast_unchecked(),
+            event: raw(&forged),
             encryption_info: Arc::new(EncryptionInfo {
                 sender: matrix_sdk::ruma::user_id!("@kris:localhost").to_owned(),
                 sender_device: None,

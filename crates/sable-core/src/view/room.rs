@@ -902,6 +902,7 @@ fn topic_html(content: &PossiblyRedactedRoomTopicEventContent) -> Option<String>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::raw;
 
     fn person(name: &str) -> GroupMemberView {
         GroupMemberView {
@@ -929,13 +930,11 @@ mod tests {
         use serde_json::json;
 
         let member = |user: &str, name: &str| {
-            ruma::serde::Raw::new(&json!({
+            raw(&json!({
                 "type": "m.room.member", "state_key": user, "sender": user,
                 "event_id": format!("$member{name}"), "origin_server_ts": 1,
                 "content": {"membership": "join", "displayname": name},
             }))
-            .unwrap()
-            .cast_unchecked()
         };
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().build().await;

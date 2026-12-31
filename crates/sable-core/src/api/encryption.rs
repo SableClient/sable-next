@@ -710,6 +710,7 @@ impl SessionHandler for CancelVerificationParams {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_support::raw;
     use matrix_sdk::ruma::events::AnySyncStateEvent;
     use matrix_sdk::ruma::serde::Raw;
     use matrix_sdk::ruma::{event_id, room_id, user_id};
@@ -731,7 +732,7 @@ mod tests {
         if let Some(event_id) = replaces_state {
             unsigned["replaces_state"] = Value::from(event_id);
         }
-        Raw::new(&json!({
+        raw(&json!({
             "type": "m.room.member",
             "state_key": "@bob:localhost",
             "sender": "@bob:localhost",
@@ -740,8 +741,6 @@ mod tests {
             "content": { "membership": "join" },
             "unsigned": unsigned,
         }))
-        .unwrap()
-        .cast_unchecked()
     }
 
     /// `None` means we sent the invite.

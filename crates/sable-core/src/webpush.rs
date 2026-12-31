@@ -242,6 +242,7 @@ mod acknowledge_web_pusher {
 #[cfg(test)]
 #[cfg(not(target_family = "wasm"))]
 mod tests {
+    use crate::test_support::{get, post};
 
     use matrix_sdk::ruma::api::OutgoingRequestExt;
     use matrix_sdk::ruma::api::auth_scheme::SendAccessToken;
@@ -345,23 +346,21 @@ mod tests {
 
     #[tokio::test]
     async fn registering_the_pusher_does_not_need_a_json_answer() {
-        use wiremock::matchers::{body_partial_json, header, method, path};
-        use wiremock::{Mock, ResponseTemplate};
+        use wiremock::ResponseTemplate;
+        use wiremock::matchers::{body_partial_json, header};
 
         for answer in ["", "{}", "not JSON"] {
             let server = matrix_sdk::test_utils::mocks::MatrixMockServer::new().await;
             let client = server.client_builder().build().await;
-            Mock::given(method("POST"))
-                .and(path("/_matrix/client/v3/pushers/set"))
+            post(&server, "/_matrix/client/v3/pushers/set")
                 .and(header("authorization", "Bearer 1234"))
                 .and(body_partial_json(json!({
                     "pushkey": "B5Dw",
                     "kind": "org.matrix.msc4174.webpush",
                     "append": true,
                 })))
-                .respond_with(ResponseTemplate::new(200).set_body_string(answer))
-                .expect(1)
-                .mount(server.server())
+                .once()
+                .with(ResponseTemplate::new(200).set_body_string(answer))
                 .await;
 
             set_pusher(&client, pusher()).await.unwrap();
@@ -400,23 +399,13 @@ mod tests {
     /// are the caller's choice, and returns a logged-in client against them.
     async fn homeserver(unstable_features: JsonValue, capabilities: JsonValue) -> Client {
         use matrix_sdk::test_utils::mocks::MatrixMockServer;
-        use wiremock::matchers::{method, path};
-        use wiremock::{Mock, ResponseTemplate};
 
         let server = MatrixMockServer::new().await;
-        Mock::given(method("GET"))
-            .and(path("/_matrix/client/versions"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(
-                json!({"versions": ["v1.11"], "unstable_features": unstable_features}),
-            ))
-            .mount(server.server())
+        get(&server, "/_matrix/client/versions")
+            .json(json!({"versions": ["v1.11"], "unstable_features": unstable_features}))
             .await;
-        Mock::given(method("GET"))
-            .and(path("/_matrix/client/v3/capabilities"))
-            .respond_with(
-                ResponseTemplate::new(200).set_body_json(json!({ "capabilities": capabilities })),
-            )
-            .mount(server.server())
+        get(&server, "/_matrix/client/v3/capabilities")
+            .json(json!({ "capabilities": capabilities }))
             .await;
 
         matrix_sdk::test_utils::client::MockClientBuilder::new(Some(&server.uri()))

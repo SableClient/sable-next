@@ -1243,6 +1243,7 @@ mod tests {
         membership_state_key, pick_focus,
     };
     use crate::protocol::CallMode;
+    use crate::test_support::{get_match, raw};
     use sable_model::rtc_slot::{LEGACY_SLOT_ID, SLOT_ID};
 
     #[test]
@@ -1263,14 +1264,8 @@ mod tests {
 
         let server = matrix_sdk::test_utils::mocks::MatrixMockServer::new().await;
         server.mock_room_state_encryption().plain().mount().await;
-        wiremock::Mock::given(wiremock::matchers::method("GET"))
-            .and(wiremock::matchers::path_regex(
-                r"/rooms/.*/state/.*rtc\.slot/",
-            ))
-            .respond_with(wiremock::ResponseTemplate::new(404).set_body_json(
-                serde_json::json!({"errcode": "M_NOT_FOUND", "error": "Event not found."}),
-            ))
-            .mount(server.server())
+        get_match(&server, r"/rooms/.*/state/.*rtc\.slot/")
+            .refuse(404, "M_NOT_FOUND")
             .await;
         let client = server.client_builder().build().await;
         let room_id = matrix_sdk::ruma::room_id!("!voice:example.org");
@@ -1293,21 +1288,17 @@ mod tests {
             ruma::api::client::sync::sync_events::msc4186::Response::new("1".to_owned());
         let mut sticky_room =
             ruma::api::client::sync::sync_events::msc4186::response::StickyEventsRoom::default();
-        sticky_room.events.push(
-            Raw::new(&json!({
-                "type": super::membership::MEMBER_EVENT_TYPE, "sender": "@other:example.org",
-                "event_id": "$member", "origin_server_ts": now,
-                "msc4354_sticky": {"duration_ms": 900_000},
-                "content": {
-                    "msc4354_sticky_key": "member", "slot_id": SLOT_ID,
-                    "application": {"type": "m.call"},
-                    "member": {"id": "member", "membership": "join"},
-                    "transports": {"published": [{"type": "m.livekit", "url": "wss://sfu.example"}]}
-                }
-            }))
-            .unwrap()
-            .cast_unchecked(),
-        );
+        sticky_room.events.push(raw(&json!({
+            "type": super::membership::MEMBER_EVENT_TYPE, "sender": "@other:example.org",
+            "event_id": "$member", "origin_server_ts": now,
+            "msc4354_sticky": {"duration_ms": 900_000},
+            "content": {
+                "msc4354_sticky_key": "member", "slot_id": SLOT_ID,
+                "application": {"type": "m.call"},
+                "member": {"id": "member", "membership": "join"},
+                "transports": {"published": [{"type": "m.livekit", "url": "wss://sfu.example"}]}
+            }
+        })));
         response
             .extensions
             .sticky_events
@@ -1334,13 +1325,9 @@ mod tests {
         matrix_sdk::test_utils::mocks::MatrixMockServer,
         matrix_sdk::Room,
     ) {
-        use wiremock::matchers::{method, path_regex};
-
         let server = matrix_sdk::test_utils::mocks::MatrixMockServer::new().await;
-        wiremock::Mock::given(method("GET"))
-            .and(path_regex(r"/rooms/.*/state/.*rtc\.slot/"))
-            .respond_with(wiremock::ResponseTemplate::new(status).set_body_json(body))
-            .mount(server.server())
+        get_match(&server, r"/rooms/.*/state/.*rtc\.slot/")
+            .with(wiremock::ResponseTemplate::new(status).set_body_json(body))
             .await;
         let client = server.client_builder().build().await;
         let room = server

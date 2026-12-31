@@ -1,6 +1,5 @@
 use matrix_sdk::ruma::events::room::member::{MembershipState, RoomMemberEvent};
 use matrix_sdk::ruma::room_id;
-use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::test_utils::mocks::MatrixMockServer;
 use matrix_sdk_test::{JoinedRoomBuilder, event_factory::EventFactory};
 use serde_json::json;
@@ -9,7 +8,7 @@ use wiremock::{Mock, ResponseTemplate};
 
 use super::*;
 use crate::protocol::{MemberView, RoomPermissionsView};
-use crate::test_support::{next_event, signed_in_core};
+use crate::test_support::{get_match, next_event, raw, signed_in_core};
 
 const ME: &str = "@me:example.org";
 const ALICE: &str = "@alice:example.org";
@@ -131,24 +130,18 @@ async fn a_knock_that_syncs_is_pushed_and_other_rooms_are_not_read_again() {
                 JoinedRoomBuilder::new(room_id)
                     .add_state_event(factory(room_id).member(&me))
                     .add_state_event(factory(room_id).create(&me, "10".try_into().unwrap()))
-                    .add_state_event(
-                        Raw::new(&json!({
-                            "type": "m.room.join_rules", "state_key": "", "sender": me,
-                            "event_id": "$rules", "origin_server_ts": 1,
-                            "content": {"join_rule": "knock"}
-                        }))
-                        .unwrap()
-                        .cast_unchecked(),
-                    ),
+                    .add_state_event(raw(&json!({
+                        "type": "m.room.join_rules", "state_key": "", "sender": me,
+                        "event_id": "$rules", "origin_server_ts": 1,
+                        "content": {"join_rule": "knock"}
+                    }))),
             )
             .await;
     }
     let own = [factory(asked).member(&me).into_raw::<RoomMemberEvent>()];
-    Mock::given(method("GET"))
-        .and(path_regex("/rooms/.*quiet.*/members$"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "chunk": own })))
-        .expect(1)
-        .mount(server.server())
+    get_match(&server, "/rooms/.*quiet.*/members$")
+        .once()
+        .json(json!({ "chunk": own }))
         .await;
     let before = Mock::given(method("GET"))
         .and(path_regex("/rooms/.*asked.*/members$"))
@@ -170,12 +163,10 @@ async fn a_knock_that_syncs_is_pushed_and_other_rooms_are_not_read_again() {
             .member(&alice)
             .membership(MembershipState::Knock)
     };
-    Mock::given(method("GET"))
-        .and(path_regex("/rooms/.*asked.*/members$"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+    get_match(&server, "/rooms/.*asked.*/members$")
+        .json(json!({
             "chunk": [own[0].clone(), knock().into_raw::<RoomMemberEvent>()]
-        })))
-        .mount(server.server())
+        }))
         .await;
     server
         .sync_room(
