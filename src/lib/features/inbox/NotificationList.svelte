@@ -32,7 +32,7 @@
   import { splitVia } from '#lib/rooms/join-address.js';
   import { afterOverlayPops } from '#lib/platform/overlay-back.svelte.js';
   import InboxSectionHeader from './InboxSectionHeader.svelte';
-  import { markRoomUnread, markRoomsRead } from '#lib/features/sidebar/nav-rooms.js';
+  import { markRoomUnread, markRoomsRead } from '#lib/rooms/nav-rooms.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
   import Button from '#lib/ui/primitives/Button.svelte';
   import IconButton from '#lib/ui/primitives/IconButton.svelte';

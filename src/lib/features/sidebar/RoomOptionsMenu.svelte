@@ -51,7 +51,7 @@
   import AddToSpaceDialog from './AddToSpaceDialog.svelte';
   import { dmSpaces } from '#lib/rooms/dm-spaces.svelte.js';
   import { wouldCreateCycle } from './add-to-space.js';
-  import { markRoomUnread, markRoomsRead } from './nav-rooms.js';
+  import { markRoomUnread, markRoomsRead } from '#lib/rooms/nav-rooms.js';
 
   interface Props {
     room: RoomListItemView;

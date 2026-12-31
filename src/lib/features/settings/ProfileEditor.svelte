@@ -38,7 +38,7 @@
   import '#lib/ui/primitives/settings-row.css';
   import './profile-editor.css';
   import SpaceProfileEditor from './SpaceProfileEditor.svelte';
-  import { isActiveSpace } from '#lib/features/sidebar/nav-rooms.js';
+  import { isActiveSpace } from '#lib/rooms/nav-rooms.js';
   import { bioContent, bioHtml, bioTexts, type BioContent } from './bio-content.js';
   import BioEditor from './BioEditor.svelte';
   import StatusEmojiPicker from './StatusEmojiPicker.svelte';

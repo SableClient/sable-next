@@ -183,7 +183,7 @@
   import { paletteState, shortcutsHelpState } from '#lib/ui/shortcuts/palette-state.svelte.js';
   import FindOrJoinDialog from '#lib/features/room/discovery/FindOrJoinDialog.svelte';
   import { unreadRoomAtOffset, unreadRoomsByPriority } from '#lib/ui/shortcuts/room-jump.js';
-  import { markRoomsRead } from '#lib/features/sidebar/nav-rooms.js';
+  import { markRoomsRead } from '#lib/rooms/nav-rooms.js';
   import { hasUnread, NO_UNREAD } from '#lib/rooms/unread.js';
   import { switchSpace } from '#lib/features/sidebar/rail-destinations.js';
   import { roomAtOffset, visibleRoomSection } from '#lib/features/sidebar/visible-rooms.svelte.js';

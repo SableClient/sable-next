@@ -79,7 +79,7 @@
     type SidebarThread,
   } from './thread-sidebar.svelte.js';
   import RoomVoiceLive from './RoomVoiceLive.svelte';
-  import { claimedRoomIds, markRoomsRead } from './nav-rooms.js';
+  import { claimedRoomIds, markRoomsRead } from '#lib/rooms/nav-rooms.js';
   import { sectionClosed, toggleSection } from './closed-sections.svelte.js';
   import { roomRow, type RoomNavRow } from './nav-rows.js';
   import { VirtualWindow } from '#lib/ui/virtual-window.svelte.js';
