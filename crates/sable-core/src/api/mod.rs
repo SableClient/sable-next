@@ -17,14 +17,14 @@ use crate::{Core, SignedIn};
 macro_rules! domain {
     ($($method:ident),* $(,)?) => {
         pastey::paste! {
-            pub(super) async fn call(
-                core: &std::sync::Arc<crate::Core>,
+            pub(super) fn call<'a>(
+                core: &'a std::sync::Arc<crate::Core>,
                 method: &str,
-                params: &str,
-            ) -> Option<Result<Box<serde_json::value::RawValue>, crate::protocol::RpcError>> {
+                params: &'a str,
+            ) -> Option<super::Reply<'a>> {
                 Some(match method {
                     $(stringify!($method) => {
-                        Box::pin(super::invoke::<[<$method:camel Params>]>(core, params)).await
+                        Box::pin(super::invoke::<[<$method:camel Params>]>(core, params))
                     })*
                     _ => return None,
                 })
@@ -42,14 +42,14 @@ macro_rules! domains {
     ($($domain:ident),* $(,)?) => {
         $(pub mod $domain;)*
 
-        async fn route(
-            core: &Arc<Core>,
+        fn route<'a>(
+            core: &'a Arc<Core>,
             domain: &str,
             method: &str,
-            params: &str,
-        ) -> Option<Result<Box<RawValue>, RpcError>> {
+            params: &'a str,
+        ) -> Option<Reply<'a>> {
             match domain {
-                $(stringify!($domain) => $domain::call(core, method, params).await,)*
+                $(stringify!($domain) => $domain::call(core, method, params),)*
                 _ => None,
             }
         }
@@ -154,6 +154,8 @@ impl Route {
     }
 }
 
+type Reply<'a> = matrix_sdk_common::BoxFuture<'a, Result<Box<RawValue>, RpcError>>;
+
 const SLOW_CALL: Duration = Duration::from_secs(2);
 
 async fn invoke<H: Handler>(core: &Arc<Core>, params: &str) -> Result<Box<RawValue>, RpcError> {
@@ -203,9 +205,10 @@ impl Core {
         let span = tracing::info_span!("rpc", method);
         tracing::Instrument::instrument(
             timed(method, async {
-                route(self, domain, name, params)
-                    .await
-                    .unwrap_or_else(|| Err(RpcCode::Unsupported.into()))
+                match route(self, domain, name, params) {
+                    Some(reply) => reply.await,
+                    None => Err(RpcCode::Unsupported.into()),
+                }
             }),
             span,
         )
