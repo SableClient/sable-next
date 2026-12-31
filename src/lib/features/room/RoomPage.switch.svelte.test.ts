@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { render } from '@testing-library/svelte';
-import { flushSync } from 'svelte';
+import { createRawSnippet, flushSync } from 'svelte';
 import { expect, test, vi } from 'vitest';
 
 import type { RoomListItemView } from '#src/generated/protocol';
@@ -45,8 +45,10 @@ import * as appState from '$app/state';
 
 import RoomPage from './RoomPage.svelte';
 
+const search = createRawSnippet(() => ({ render: () => '<p></p>' }));
+
 test('on the app layout a room switch keeps the same room view', () => {
-  render(RoomPage);
+  render(RoomPage, { search });
   expect(mounted).toEqual(['!a:example.org']);
 
   (appState as unknown as { open: (id: string) => void }).open('!b:example.org');

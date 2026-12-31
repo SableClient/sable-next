@@ -25,7 +25,7 @@
   import { nameColorOnDark, nameColorOnLight } from '#lib/ui/primitives/readable-color.js';
   import { isComposingKey } from '#lib/ui/shortcuts/binding.js';
 
-  import '#lib/features/room/members/sender-identity.css';
+  import '#lib/ui/sender-identity.css';
 
   import PersonaGridItem, { accountPersonaLabel } from './PersonaGridItem.svelte';
   import './persona-grid.css';

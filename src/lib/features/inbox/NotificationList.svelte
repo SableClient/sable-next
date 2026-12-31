@@ -17,13 +17,13 @@
     senderName,
     unlistedNotifications,
     type NotificationFilter,
-  } from './inbox';
-  import { InboxFeed } from './inbox-feed.svelte';
+  } from '#lib/inbox/inbox.js';
+  import { InboxFeed } from '#lib/inbox/inbox-feed.svelte.js';
   import InboxFeedRow from './InboxFeedRow.svelte';
-  import NotificationReason from './NotificationReason.svelte';
+  import NotificationReason from '#lib/features/room/NotificationReason.svelte';
   import MessagePreview from '#lib/features/room/messages/MessagePreview.svelte';
-  import PreviewSegments from '#lib/features/room/messages/PreviewSegments.svelte';
-  import { previewSegments } from '#lib/features/room/messages/reply-preview.js';
+  import PreviewSegments from '#lib/ui/PreviewSegments.svelte';
+  import { previewSegments } from '#lib/timeline/reply-preview.js';
   import { mediaPreviewSettings } from '#lib/settings/media-previews.svelte.js';
   import MentionProfile from '#lib/features/room/members/MentionProfile.svelte';
   import { MemberProfile } from '#lib/features/room/members/member-profile.svelte.js';

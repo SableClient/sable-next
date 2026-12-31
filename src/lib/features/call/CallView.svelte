@@ -18,7 +18,7 @@
 
   import { reportTarget } from '#lib/deployment/links.js';
   import { reportProblem as openProblemReport } from '#lib/features/feedback/report-problem.svelte.js';
-  import { memberIdentity, type MemberIdentity } from '#lib/features/room/members/members.js';
+  import { memberIdentity, type MemberIdentity } from '#lib/rooms/member-identity.js';
   import { buildCallDiagnostics } from '#lib/observability/diagnostics-bundle.js';
   import { copyText } from '#lib/platform/clipboard.js';
   import { toasts } from '#lib/ui/toasts.svelte.js';

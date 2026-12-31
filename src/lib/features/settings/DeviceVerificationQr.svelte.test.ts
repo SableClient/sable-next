@@ -10,7 +10,7 @@ import { CoreError } from '#src/transport';
 vi.mock('#lib/core/context.js');
 vi.mock('$app/navigation', () => import('#lib/test-support/app-navigation.js'));
 vi.mock('$app/state', () => import('#lib/test-support/app-state.js'));
-vi.mock('./VerificationQrScanner.svelte', async () => ({
+vi.mock('#lib/features/qr-login/VerificationQrScanner.svelte', async () => ({
   default: (await import('./ScannerStub.test.svelte')).default,
 }));
 

@@ -14,7 +14,7 @@
   import { nativeFilePicker } from '#lib/platform/native-file-picker.js';
   import ColorSetting from '#lib/ui/ColorSetting.svelte';
   import { i18n } from '#lib/i18n.js';
-  import ChatBackgroundPicker from '#lib/features/settings/ChatBackgroundPicker.svelte';
+  import ChatBackgroundPicker from './ChatBackgroundPicker.svelte';
   import {
     loadRoomBackground,
     roomBackground,

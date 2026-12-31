@@ -33,7 +33,7 @@
   import RoomRowStatus from './RoomRowStatus.svelte';
   import RoomRowText from './RoomRowText.svelte';
   import RoomVoiceLive from './RoomVoiceLive.svelte';
-  import { useThreadSidebar } from './thread-sidebar.svelte.js';
+  import { useThreadSidebar } from '#lib/rooms/thread-sidebar.svelte.js';
   import { unreadLabel } from './unread-label.js';
 
   const WARM_DWELL_MS = 300;

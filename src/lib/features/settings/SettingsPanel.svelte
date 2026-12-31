@@ -7,7 +7,7 @@
   import SettingsSectionContent from './SettingsSectionContent.svelte';
   import SettingsNavigator from './SettingsNavigator.svelte';
   import { SettingsHistory } from './settings-history.js';
-  import { settingsState } from './settings-navigation.js';
+  import { settingsState } from '#lib/settings/settings-navigation.js';
 
   interface Props {
     section: string | null;

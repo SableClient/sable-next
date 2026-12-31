@@ -2,11 +2,8 @@
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import { i18n } from '#lib/i18n.js';
-  import {
-    defaultSettingsSection,
-    openSettingsOver,
-  } from '#lib/features/settings/settings-navigation.js';
-  import { countInvites, countNotifications, hasMarkedUnread } from '#lib/features/inbox/inbox.js';
+  import { defaultSettingsSection, openSettingsOver } from '#lib/settings/settings-navigation.js';
+  import { countInvites, countNotifications, hasMarkedUnread } from '#lib/inbox/inbox.js';
   import { isDeclining } from '#lib/rooms/invites.svelte.js';
   import { dismissedInvites } from '#lib/rooms/dismissed-invites.svelte.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';

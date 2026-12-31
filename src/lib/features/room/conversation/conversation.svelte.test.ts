@@ -25,7 +25,7 @@ import { testPersona } from '#lib/personas/persona.ts';
 import { findOrJoinState } from '#lib/ui/find-or-join-state.svelte.js';
 import { parseJoinAddress } from '#lib/rooms/join-address.js';
 import { SlashError } from '#lib/features/composer/slash-commands.js';
-import { previewWhitelistEntry } from '#lib/features/room/media/link-preview.js';
+import { previewWhitelistEntry } from '#lib/rooms/link-preview.js';
 
 const ROOM = '!room:example.org';
 

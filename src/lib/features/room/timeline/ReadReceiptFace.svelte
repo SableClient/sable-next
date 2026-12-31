@@ -5,7 +5,7 @@
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
 
   import { useSenderColors } from '../members/members.js';
-  import '../members/sender-identity.css';
+  import '#lib/ui/sender-identity.css';
   import ReadReceiptTime from './ReadReceiptTime.svelte';
 
   interface Props {

@@ -10,7 +10,7 @@
 
   import { RoomLiveLocations, useLiveLocationSharing } from './live-location.svelte.js';
   import LiveLocationDialog from './LiveLocationDialog.svelte';
-  import { findMember } from './members/members.js';
+  import { findMember } from '#lib/rooms/member-identity.js';
 
   interface Props {
     roomId: string;

@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { CoreEvent, ThreadSidebarChange } from '#src/generated/protocol';
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import { createCoreStub } from '#lib/core/__mocks__/context.js';
-import { timelineItem } from '../../../../tests/e2e/fixtures/timeline-items';
+import { timelineItem } from '../../../tests/e2e/fixtures/timeline-items';
 
 import { settleFirstRoom } from '#lib/rooms/first-room-gate.js';
 import { setPreference } from '#lib/settings/preferences.svelte.js';

@@ -17,11 +17,25 @@ const PHOSPHOR_BARREL = {
 
 const TOP_FEATURES = ['auth', 'direct', 'home', 'settings', 'sidebar'];
 const PAGE_FEATURES = ['calendar', 'forum', 'inbox', 'search'];
-const BASE_FEATURES = ['app-lock', 'feedback', 'profile', 'share', 'widgets'];
+const BASE_FEATURES = [
+  'app-lock',
+  'call',
+  'composer',
+  'emotes',
+  'feedback',
+  'notifications',
+  'profile',
+  'qr-login',
+  'share',
+  'widgets',
+];
 
 function forbidFeatures(features, above) {
-  return {
-    files: features.map((feature) => `src/lib/features/${feature}/**/*.{ts,svelte}`),
+  return [
+    { files: '*', parent: '\\.\\.' },
+    { files: '*/**/*', parent: '\\.\\./\\.\\.' },
+  ].map(({ files, parent }) => ({
+    files: features.map((feature) => `src/lib/features/${feature}/${files}.{ts,svelte}`),
     ignores: ['**/*.test.{ts,svelte}'],
     rules: {
       'no-restricted-imports': [
@@ -30,7 +44,7 @@ function forbidFeatures(features, above) {
           paths: [PHOSPHOR_BARREL],
           patterns: [
             {
-              regex: `^(?:#lib/features|\\.\\.(?:/\\.\\.)*)/(?:${above.join('|')})/`,
+              regex: `^(?:#lib/features|${parent})/(?:${above.join('|')})/`,
               message:
                 'A feature must not import from a layer above it; move the module down instead.',
             },
@@ -38,7 +52,7 @@ function forbidFeatures(features, above) {
         },
       ],
     },
-  };
+  }));
 }
 
 export default defineConfig([
@@ -117,6 +131,7 @@ export default defineConfig([
     },
   },
   forbidFeatures(PAGE_FEATURES, TOP_FEATURES),
+  forbidFeatures(['room'], [...PAGE_FEATURES, ...TOP_FEATURES]),
   forbidFeatures(BASE_FEATURES, ['room', ...PAGE_FEATURES, ...TOP_FEATURES]),
   {
     files: ['**/*.svelte'],

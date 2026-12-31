@@ -20,7 +20,7 @@
     parseFilter,
     parseInboxTab,
     pendingInvites,
-  } from './inbox';
+  } from '#lib/inbox/inbox.js';
   import InviteList from './InviteList.svelte';
   import JoinRequestList from './JoinRequestList.svelte';
   import NotificationList from './NotificationList.svelte';

@@ -51,17 +51,10 @@ import {
   proxiedGif,
   type GifResult,
 } from '#lib/gif/providers.js';
-import { replyPreviewBody, type ReplyVersion } from '#lib/features/room/messages/reply-preview.js';
+import { replyPreviewBody, type ReplyVersion } from '#lib/timeline/reply-preview.js';
 import { isMediaCaptionContent } from '#lib/features/room/messages/media-caption.js';
-import {
-  outgoingPreviewableLinks,
-  previewWhitelistEntry,
-} from '#lib/features/room/media/link-preview.js';
-import {
-  previewSources,
-  resolveUrlPreview,
-  usesTunnel,
-} from '#lib/features/room/media/link-preview-cache.js';
+import { outgoingPreviewableLinks, previewWhitelistEntry } from '#lib/rooms/link-preview.js';
+import { previewSources, resolveUrlPreview, usesTunnel } from '#lib/rooms/link-preview-cache.js';
 import { projectPersona, senderDisplayName } from '#lib/personas/persona.js';
 import type { PersonaStore } from '#lib/personas/personas.svelte.js';
 import { outgoingPersona } from '#lib/personas/outgoing-persona.js';

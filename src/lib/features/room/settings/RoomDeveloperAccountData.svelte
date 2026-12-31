@@ -1,8 +1,6 @@
 <script lang="ts">
   import { useCoreClient } from '#lib/core/context.js';
-  import AccountDataExplorer, {
-    type AccountDataSource,
-  } from '#lib/features/settings/AccountDataExplorer.svelte';
+  import AccountDataExplorer, { type AccountDataSource } from './AccountDataExplorer.svelte';
   import { i18n } from '#lib/i18n.js';
   import SettingsSection from '#lib/ui/primitives/SettingsSection.svelte';
 

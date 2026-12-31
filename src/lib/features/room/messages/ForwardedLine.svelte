@@ -6,7 +6,7 @@
   import { i18n } from '#lib/i18n.js';
   import { roomSectionPath } from '#lib/rooms/permalink.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
-  import { memberName } from '../members/members';
+  import { memberName } from '#lib/rooms/member-identity.js';
 
   import { formatDate } from '#lib/ui/date-time.js';
 

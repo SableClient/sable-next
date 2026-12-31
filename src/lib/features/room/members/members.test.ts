@@ -6,10 +6,6 @@ import type { PerMessageProfileView, ProfileView } from '#src/generated/protocol
 import { setPreference } from '#lib/settings/preferences.svelte.js';
 import { nameColorOnDark, nameColorOnLight } from '#lib/ui/primitives/readable-color.js';
 
-import { memberIdentity } from './members.js';
-
-import type { MemberView } from '#src/generated/protocol';
-
 const persona = (overrides: Partial<PerMessageProfileView>): PerMessageProfileView =>
   ({
     display_name: null,
@@ -19,24 +15,6 @@ const persona = (overrides: Partial<PerMessageProfileView>): PerMessageProfileVi
     has_fallback: false,
     ...overrides,
   }) as PerMessageProfileView;
-
-const members = [
-  { user_id: '@kris:example.org', display_name: 'Kris', avatar_url: 'mxc://a' },
-  { user_id: '@bob:example.org', display_name: null, avatar_url: null },
-] as unknown as MemberView[];
-
-test('memberIdentity projects the id, name and avatar with the same fallbacks', () => {
-  expect(memberIdentity(members, '@kris:example.org')).toEqual({
-    userId: '@kris:example.org',
-    name: 'Kris',
-    avatar: 'mxc://a',
-  });
-  expect(memberIdentity(members, '@nobody:example.org')).toEqual({
-    userId: '@nobody:example.org',
-    name: '@nobody:example.org',
-    avatar: null,
-  });
-});
 
 test('hiding profile colours lets the role colour show, except on your own name', () => {
   const profile = {

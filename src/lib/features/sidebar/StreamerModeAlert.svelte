@@ -11,7 +11,7 @@
 <script lang="ts">
   import BroadcastIcon from 'phosphor-svelte/lib/BroadcastIcon';
 
-  import { openSettingsOver } from '#lib/features/settings/settings-navigation.js';
+  import { openSettingsOver } from '#lib/settings/settings-navigation.js';
   import { streamerMode } from '#lib/privacy/streamer-mode.svelte.js';
   import { i18n } from '#lib/i18n.js';
   import AlertBanner from '#lib/ui/primitives/AlertBanner.svelte';

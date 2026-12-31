@@ -4,7 +4,7 @@ import { render } from 'vitest-browser-svelte';
 
 import type { VerificationView } from '#src/generated/protocol';
 
-import fixture from './verification-qr.fixture.json' with { type: 'json' };
+import fixture from '#lib/features/qr-login/verification-qr.fixture.json' with { type: 'json' };
 
 vi.mock('#lib/core/context.js', async () => {
   const mock = await import('#lib/core/__mocks__/context.js');

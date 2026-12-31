@@ -21,8 +21,8 @@
   import Switch from '#lib/ui/primitives/Switch.svelte';
   import { holdUnsaved } from '#lib/ui/unsaved-guard.js';
 
-  import BioEditor from '#lib/features/settings/BioEditor.svelte';
-  import { bioContent, bioHtml } from '#lib/features/settings/bio-content.js';
+  import BioEditor from '#lib/features/composer/BioEditor.svelte';
+  import { bioContent, bioHtml } from '#lib/features/composer/bio-content.js';
 
   import FormattedBody from '../messages/FormattedBody.svelte';
   import { ROOM_RULES_EVENT_TYPE } from '../room-rules.svelte.js';

@@ -2,7 +2,7 @@
   import { useCoreClient } from '#lib/core/context.js';
 
   import { useSenderColors } from '../members/members.js';
-  import '../members/sender-identity.css';
+  import '#lib/ui/sender-identity.css';
 
   interface Props {
     anchor: HTMLAnchorElement;

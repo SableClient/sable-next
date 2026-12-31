@@ -4,7 +4,7 @@
   import SettingsAnchorLink from '#lib/ui/primitives/SettingsAnchorLink.svelte';
   import '#lib/ui/primitives/settings-row.css';
 
-  import ChatBackgroundPicker from './ChatBackgroundPicker.svelte';
+  import ChatBackgroundPicker from '#lib/features/room/settings/ChatBackgroundPicker.svelte';
 </script>
 
 <div class="chat-background-settings settings-form">

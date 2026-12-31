@@ -17,7 +17,7 @@
   import RoomPresencePrompt from './RoomPresencePrompt.svelte';
   import RoomRulesBanner from './RoomRulesBanner.svelte';
   import RoomTombstoneBanner from './RoomTombstoneBanner.svelte';
-  import type { ReplyDirection } from './timeline/timeline-format';
+  import type { ReplyDirection } from '#lib/features/composer/step-shortcuts.js';
 
   interface Props {
     conversation: Conversation;

@@ -5,9 +5,9 @@
   import type { MemberView } from '#src/generated/protocol';
 
   import { useCoreClient } from '#lib/core/context.js';
-  import { InboxFeed } from '#lib/features/inbox/inbox-feed.svelte.js';
-  import { senderName } from '#lib/features/inbox/inbox.js';
-  import NotificationReason from '#lib/features/inbox/NotificationReason.svelte';
+  import { InboxFeed } from '#lib/inbox/inbox-feed.svelte.js';
+  import { senderName } from '#lib/inbox/inbox.js';
+  import NotificationReason from './NotificationReason.svelte';
   import { i18n } from '#lib/i18n.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import Button from '#lib/ui/primitives/Button.svelte';

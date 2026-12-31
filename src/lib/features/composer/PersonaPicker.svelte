@@ -11,7 +11,7 @@
 
   import { page } from '$app/state';
   import { useCoreClient } from '#lib/core/context.js';
-  import MessageReproxyDialog from '#lib/features/room/messages/MessageReproxyDialog.svelte';
+  import MessageReproxyDialog from './MessageReproxyDialog.svelte';
   import { i18n } from '#lib/i18n.js';
   import {
     alternateAvatarId,

@@ -4,10 +4,7 @@
   import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon';
   import type { TimelineItemView } from '#src/generated/protocol';
   import { i18n } from '#lib/i18n.js';
-  import {
-    saveThreadSidebarAction,
-    useThreadSidebar,
-  } from '#lib/features/sidebar/thread-sidebar.svelte.js';
+  import { saveThreadSidebarAction, useThreadSidebar } from '#lib/rooms/thread-sidebar.svelte.js';
   import IconButton from '#lib/ui/primitives/IconButton.svelte';
   import PanelHeaderButton from '#lib/ui/primitives/PanelHeaderButton.svelte';
 

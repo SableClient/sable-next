@@ -5,7 +5,7 @@
   import ProfileCard from '#lib/ui/primitives/ProfileCard.svelte';
   import { bioContent } from './bio-content.js';
   import BioEditor from './BioEditor.svelte';
-  import './profile-editor.css';
+  import '#lib/features/settings/profile-editor.css';
 
   let { core, html = '' }: { core: CoreClient; html?: string } = $props();
   provideCoreClient(untrack(() => core));

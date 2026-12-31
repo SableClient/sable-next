@@ -1,7 +1,7 @@
 import type { Node as ProseMirrorNode } from 'prosemirror-model';
 
 import { serializeComposer, serializePlain } from '#lib/editor/serialize.js';
-import { outgoingPreviewableLinks } from '#lib/features/room/media/link-preview.js';
+import { outgoingPreviewableLinks } from '#lib/rooms/link-preview.js';
 
 const SETTLE_MS = 300;
 

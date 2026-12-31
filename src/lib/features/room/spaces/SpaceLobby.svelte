@@ -77,7 +77,7 @@
   } from './space-hierarchy';
   import { dropIndex, reorderChildren, sortEdges, type Reorder } from './space-order';
 
-  import RoomOptionsMenu from '#lib/features/sidebar/RoomOptionsMenu.svelte';
+  import RoomOptionsMenu from '#lib/features/room/RoomOptionsMenu.svelte';
   import { spaceTimelinePath } from '../event-timeline.js';
 
   import AddExistingDialog from './AddExistingDialog.svelte';

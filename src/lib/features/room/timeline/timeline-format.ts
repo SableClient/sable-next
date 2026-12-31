@@ -3,6 +3,7 @@ import type {
   TimelineItemContentView,
   TimelineItemView,
 } from '#src/generated/protocol';
+import type { ReplyDirection } from '#lib/features/composer/step-shortcuts.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
 import type { ReplyPreviewStyle, TimelinePreferences } from '#lib/settings/definitions.js';
 import { dayKey } from '#lib/ui/date-time.js';
@@ -338,8 +339,6 @@ export function latestEventId(items: readonly TimelineItemView[]): string | null
   }
   return null;
 }
-
-export type ReplyDirection = 'older' | 'newer';
 
 function isReplyTarget(item: TimelineItemView, showHiddenEvents: boolean): boolean {
   if (item.event_id === null || isAnnotation(item) || item.content.kind === 'redacted')

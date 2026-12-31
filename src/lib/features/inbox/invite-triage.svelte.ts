@@ -4,7 +4,7 @@ import type { InviteTriageView, RoomListItemView } from '#src/generated/protocol
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import { hasBadWords } from './bad-words';
-import { inviter } from './inbox';
+import { inviter } from '#lib/inbox/inbox.js';
 
 export type InviteGroup = 'known' | 'strangers' | 'spam';
 

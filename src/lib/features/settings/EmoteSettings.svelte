@@ -22,11 +22,15 @@
   import { findCategory, SETTINGS_EMOTES_SECTION } from '#lib/settings/registry.js';
   import SettingsCategorySections from '#lib/features/settings/SettingsCategorySections.svelte';
 
-  import ImagePackEditor from './ImagePackEditor.svelte';
-  import { matchingPacks, packDraft } from './pack-content.js';
-  import { exportPacks } from './pack-transfer.js';
-  import PersonalPackSettings from './PersonalPackSettings.svelte';
-  import { packAddressEqual, packAddressKey, type PackAddress } from './pack-address.js';
+  import ImagePackEditor from '#lib/features/emotes/ImagePackEditor.svelte';
+  import { matchingPacks, packDraft } from '#lib/features/emotes/pack-content.js';
+  import { exportPacks } from '#lib/features/emotes/pack-transfer.js';
+  import PersonalPackSettings from '#lib/features/emotes/PersonalPackSettings.svelte';
+  import {
+    packAddressEqual,
+    packAddressKey,
+    type PackAddress,
+  } from '#lib/features/emotes/pack-address.js';
 
   import '#lib/ui/primitives/settings-row.css';
 

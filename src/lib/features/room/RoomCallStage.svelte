@@ -3,7 +3,7 @@
   import LazyModule from '#lib/ui/LazyModule.svelte';
   import { i18n } from '#lib/i18n.js';
   import { useCallSession } from '#lib/features/call/call-session.svelte.js';
-  import { openSettingsOver } from '#lib/features/settings/settings-navigation.js';
+  import { openSettingsOver } from '#lib/settings/settings-navigation.js';
   import ResizeHandle from '#lib/ui/primitives/ResizeHandle.svelte';
   import type { PanelWidth } from '#lib/ui/panel-width.svelte.js';
 

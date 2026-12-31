@@ -1,14 +1,14 @@
 <script lang="ts">
   import PageTitle from '#lib/ui/primitives/PageTitle.svelte';
   import { MediaQuery } from 'svelte/reactivity';
-  import { onDestroy, onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
   import { on } from 'svelte/events';
   import type { RoomListItemView } from '#src/generated/protocol';
   import { goto } from '$app/navigation';
   import { setPageState } from '#lib/platform/page-state.js';
   import { page } from '$app/state';
 
-  import { countNotificationsElsewhere } from '#lib/features/inbox/inbox.js';
+  import { countNotificationsElsewhere } from '#lib/inbox/inbox.js';
   import { voiceChat, voiceJoin } from '#lib/features/room/voice-chat.svelte.js';
 
   import { useCoreClient } from '#lib/core/context.js';
@@ -18,7 +18,7 @@
     provideRoomAbbreviations,
     RoomAbbreviations,
   } from './room-abbreviations.svelte.js';
-  import { memberName } from './members/members.js';
+  import { memberName } from '#lib/rooms/member-identity.js';
   import { provideRoomMemberNames } from './members/room-member-names.js';
   import { PinnedEvents, providePinnedEvents } from './timeline/pinned-events.svelte.js';
   import { useBookmarks } from '#lib/rooms/bookmarks.svelte.js';
@@ -37,7 +37,7 @@
   import { findRoomByPathId, useRoomList } from '#lib/rooms/room-list.svelte.js';
   import { useJoinRequests } from '#lib/rooms/join-requests.svelte.js';
   import { ThreadRoots } from '#lib/rooms/thread-roots.svelte.js';
-  import { useThreadSidebar } from '#lib/features/sidebar/thread-sidebar.svelte.js';
+  import { useThreadSidebar } from '#lib/rooms/thread-sidebar.svelte.js';
   import { usePresenceStore } from '#lib/rooms/presence.svelte.js';
   import { RoomMemberLoader } from '#lib/rooms/room-members.svelte.js';
   import { provideRoomCosmetics, RoomCosmetics } from '#lib/rooms/room-cosmetics.svelte.js';
@@ -57,7 +57,7 @@
   import RoomMemberProfileCard from './members/RoomMemberProfileCard.svelte';
   import RoomHeader from './RoomHeader.svelte';
   import RoomHeaderActions from './RoomHeaderActions.svelte';
-  import { openSettingsOver } from '#lib/features/settings/settings-navigation.js';
+  import { openSettingsOver } from '#lib/settings/settings-navigation.js';
   import RoomHeaderMenu from './RoomHeaderMenu.svelte';
   import { canSendState } from './settings/permission-groups';
   import { WATCHED_LISTS_EVENT } from '#lib/rooms/meowlnir-config.js';
@@ -98,9 +98,10 @@
     eventId?: string | null;
     notifiedEventId?: string | null;
     room?: RoomListItemView;
+    search: Snippet<[query: string]>;
   }
 
-  let { roomId, eventId = null, notifiedEventId = null, room }: Props = $props();
+  let { roomId, eventId = null, notifiedEventId = null, room, search }: Props = $props();
   const core = useCoreClient();
   const panels = new RoomPanels();
   const openRoomSearch = useOpenRoomSearch();
@@ -958,6 +959,7 @@
     onJump={jumpToEvent}
     onMatrixLink={memberProfile.openLink}
     onMemberProfile={memberProfile.openProfile}
+    {search}
   />
 
   {#if resolvedRoom}

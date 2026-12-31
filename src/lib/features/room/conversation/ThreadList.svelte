@@ -11,7 +11,7 @@
 
   import MessagePreview from '../messages/MessagePreview.svelte';
   import { opensFrom } from '../messages/message-preview';
-  import { replyPreviewBody } from '../messages/reply-preview.js';
+  import { replyPreviewBody } from '#lib/timeline/reply-preview.js';
   import TimelineThreadSummary from '../timeline/TimelineThreadSummary.svelte';
   import ThreadReactionPreview from './ThreadReactionPreview.svelte';
   import ThreadSidebarActions from './ThreadSidebarActions.svelte';

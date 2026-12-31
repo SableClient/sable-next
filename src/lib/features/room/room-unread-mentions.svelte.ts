@@ -1,5 +1,5 @@
-import { InboxFeed, type InboxFeedCore } from '#lib/features/inbox/inbox-feed.svelte.js';
-import { timelineMentions } from '#lib/features/inbox/inbox.js';
+import { InboxFeed, type InboxFeedCore } from '#lib/inbox/inbox-feed.svelte.js';
+import { timelineMentions } from '#lib/inbox/inbox.js';
 import { firstRoomSettled } from '#lib/rooms/first-room-gate.js';
 
 const UNREAD_MENTION_LIMIT = 1000;

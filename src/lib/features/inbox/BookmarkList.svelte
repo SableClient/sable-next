@@ -13,7 +13,12 @@
   import SearchField from '#lib/ui/primitives/SearchField.svelte';
   import { toasts } from '#lib/ui/toasts.svelte.js';
   import { useCoreClient } from '#lib/core/context.js';
-  import { filteredBookmarks, focusRowAt, formatCompactTimestamp, profileName } from './inbox';
+  import {
+    filteredBookmarks,
+    focusRowAt,
+    formatCompactTimestamp,
+    profileName,
+  } from '#lib/inbox/inbox.js';
   import InboxFeedRow from './InboxFeedRow.svelte';
   import MessagePreview from '#lib/features/room/messages/MessagePreview.svelte';
   import InboxSectionHeader from './InboxSectionHeader.svelte';

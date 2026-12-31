@@ -7,7 +7,7 @@
   import '#lib/ui/primitives/settings-row.css';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import { settingsState } from './settings-navigation.js';
+  import { settingsState } from '#lib/settings/settings-navigation.js';
 
   let badge = $derived(supporter.badge);
 

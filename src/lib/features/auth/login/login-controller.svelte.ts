@@ -5,7 +5,7 @@ import {
   authenticationError,
   logAuthenticationFailure,
 } from '#lib/features/auth/registration/registration-errors.js';
-import { loginIdentifier } from './login-identifier';
+import { loginIdentifier } from '#lib/auth/login-identifier.js';
 import { passwordFields } from '../shared/password-fields.svelte.js';
 
 export type LoginField = 'homeserver' | 'username' | 'password';

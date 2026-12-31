@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import type { RoomListItemView } from '#src/generated/protocol';
 
-import { countNotifications, notifications } from '#lib/features/inbox/inbox.js';
+import { countNotifications, notifications } from '#lib/inbox/inbox.js';
 
 import { RoomList, roomPathId } from './room-list.svelte.js';
 import { withCounts } from './summary-fixtures.js';

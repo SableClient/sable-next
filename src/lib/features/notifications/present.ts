@@ -10,7 +10,7 @@ import { appName } from '#lib/deployment/brand.js';
 import { streamerMode } from '#lib/privacy/streamer-mode.svelte.js';
 import { presentsInApp } from '#lib/platform/notifications.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
-import { previewSegments } from '#lib/features/room/messages/reply-preview.js';
+import { previewSegments } from '#lib/timeline/reply-preview.js';
 
 export function suppressesNotifications(): boolean {
   return streamerMode.notifications === 'suppress';

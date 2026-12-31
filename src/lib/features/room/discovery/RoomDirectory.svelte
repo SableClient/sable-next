@@ -11,7 +11,7 @@
   import { runtimeConfig } from '#lib/config/runtime-config.js';
   import { useCoreClient } from '#lib/core/context.js';
   import { joinRoom, knockRoom } from '#lib/core/api/rooms.js';
-  import { userIdServer } from '#lib/features/auth/login/login-identifier.js';
+  import { userIdServer } from '#lib/auth/login-identifier.js';
   import { i18n } from '#lib/i18n.js';
   import { redact } from '#lib/privacy/redact.js';
   import { joinErrorMessage } from '#lib/rooms/join-errors.js';

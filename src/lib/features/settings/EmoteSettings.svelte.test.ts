@@ -12,10 +12,12 @@ vi.mock('$app/state', () => import('#lib/test-support/app-state.js'));
 vi.mock('#lib/rooms/room-list.svelte.js', () => ({
   useRoomList: () => ({ labelFor: () => 'Emoji room' }),
 }));
-vi.mock('./pack-transfer.js', () => ({ exportPacks: vi.fn().mockResolvedValue('saved') }));
+vi.mock('#lib/features/emotes/pack-transfer.js', () => ({
+  exportPacks: vi.fn().mockResolvedValue('saved'),
+}));
 
 import { core } from '#lib/core/__mocks__/context.js';
-import { exportPacks } from './pack-transfer.js';
+import { exportPacks } from '#lib/features/emotes/pack-transfer.js';
 import EmoteSettings from './EmoteSettings.svelte';
 
 const address = { room_id: '!emoji:example.org', state_key: 'animals' };

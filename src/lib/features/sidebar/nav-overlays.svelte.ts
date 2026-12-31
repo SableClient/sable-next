@@ -1,7 +1,7 @@
 import type { RoomListItemView } from '#src/generated/protocol';
 import { cursorAnchor, type CursorAnchor } from '#lib/ui/cursor-anchor.js';
 
-import type { SidebarThread } from './thread-sidebar.svelte.js';
+import type { SidebarThread } from '#lib/rooms/thread-sidebar.svelte.js';
 
 export type NavMenuTarget =
   | { kind: 'room'; room: RoomListItemView; parentSpaceId: string | null }

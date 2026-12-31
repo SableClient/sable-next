@@ -23,7 +23,7 @@ vi.mock('#lib/rooms/presence.svelte.js', async () => {
 });
 
 import { setPreference } from '#lib/settings/preferences.svelte.js';
-import { previewWhitelistEntry } from '../media/link-preview.js';
+import { previewWhitelistEntry } from '#lib/rooms/link-preview.js';
 
 import TimelineItemHarness from './TimelineItemHarness.test.svelte';
 import {

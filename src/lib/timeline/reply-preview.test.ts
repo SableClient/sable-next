@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 
 import type { PerMessageProfileView, TimelineItemContentView } from '#src/generated/protocol';
 import { stripReplyFallback } from '#lib/features/room/members/members.js';
-import { previewSegments, replyPreviewBody } from '#lib/features/room/messages/reply-preview.js';
+import { previewSegments, replyPreviewBody } from './reply-preview.js';
 import { markdownToContent } from '#lib/model/model.js';
 
 const video: TimelineItemContentView = {

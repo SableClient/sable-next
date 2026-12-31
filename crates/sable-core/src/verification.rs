@@ -941,7 +941,7 @@ mod tests {
         std::fs::write(
             concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../../src/lib/features/settings/verification-qr.fixture.json"
+                "/../../src/lib/features/qr-login/verification-qr.fixture.json"
             ),
             serde_json::to_string(&fixture).unwrap(),
         )

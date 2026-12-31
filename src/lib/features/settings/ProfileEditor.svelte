@@ -39,8 +39,13 @@
   import './profile-editor.css';
   import SpaceProfileEditor from './SpaceProfileEditor.svelte';
   import { isActiveSpace } from '#lib/rooms/nav-rooms.js';
-  import { bioContent, bioHtml, bioTexts, type BioContent } from './bio-content.js';
-  import BioEditor from './BioEditor.svelte';
+  import {
+    bioContent,
+    bioHtml,
+    bioTexts,
+    type BioContent,
+  } from '#lib/features/composer/bio-content.js';
+  import BioEditor from '#lib/features/composer/BioEditor.svelte';
   import StatusEmojiPicker from './StatusEmojiPicker.svelte';
   import ColorSetting from '#lib/ui/ColorSetting.svelte';
   import { hexColorOrEmpty } from '#lib/ui/hex-color.js';

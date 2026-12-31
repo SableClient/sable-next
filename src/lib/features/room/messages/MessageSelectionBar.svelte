@@ -33,10 +33,10 @@
   import { rovingFocus } from '#lib/ui/roving-focus.js';
   import { toasts } from '#lib/ui/toasts.svelte.js';
 
-  import DeleteMessageDialog from './DeleteMessageDialog.svelte';
+  import DeleteMessageDialog from '#lib/features/composer/DeleteMessageDialog.svelte';
   import MessageForwardDialog from './MessageForwardDialog.svelte';
   import MessageReportDialog from './MessageReportDialog.svelte';
-  import MessageReproxyDialog from './MessageReproxyDialog.svelte';
+  import MessageReproxyDialog from '#lib/features/composer/MessageReproxyDialog.svelte';
   import {
     batchCapabilities,
     formatCopiedMessages,

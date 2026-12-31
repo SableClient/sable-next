@@ -30,8 +30,8 @@
   import { uprightImageBytes } from '#lib/ui/upright-jpeg.js';
   import Select from '#lib/ui/primitives/Select.svelte';
   import ProhibitIcon from 'phosphor-svelte/lib/ProhibitIcon';
-  import BioEditor from './BioEditor.svelte';
-  import { bioContent, bioHtml, type BioContent } from './bio-content';
+  import BioEditor from '#lib/features/composer/BioEditor.svelte';
+  import { bioContent, bioHtml, type BioContent } from '#lib/features/composer/bio-content.js';
 
   interface Props {
     open?: boolean;

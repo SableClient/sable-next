@@ -14,7 +14,7 @@
   import { usePersonaStore } from '#lib/personas/personas.svelte.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
   import { RoomTimeline } from '#lib/rooms/timeline.svelte.js';
-  import { useThreadSidebar } from '#lib/features/sidebar/thread-sidebar.svelte.js';
+  import { useThreadSidebar } from '#lib/rooms/thread-sidebar.svelte.js';
   import PanelHeader from '#lib/ui/primitives/PanelHeader.svelte';
   import PanelHeaderButton from '#lib/ui/primitives/PanelHeaderButton.svelte';
   import ResizeHandle from '#lib/ui/primitives/ResizeHandle.svelte';
@@ -27,7 +27,7 @@
   import { donateSentMessage } from '#lib/features/share/donate-sent-message.js';
   import { timelineMediaItems } from '#lib/ui/media/media-items.js';
   import { mediaViewerState } from '#lib/ui/media/media-viewer-state.svelte.js';
-  import { replyPreviewBody } from '../messages/reply-preview.js';
+  import { replyPreviewBody } from '#lib/timeline/reply-preview.js';
   import TimelineList from '../timeline/TimelineList.svelte';
   import ThreadSidebarActions from './ThreadSidebarActions.svelte';
   import type { TimelineCallbacks } from '../timeline/timeline-row.svelte.js';

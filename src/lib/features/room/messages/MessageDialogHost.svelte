@@ -19,20 +19,20 @@
   import { emoteCandidates } from '#lib/features/emotes/steal-emotes.js';
 
   import MeowlnirBanDialog from '../members/MeowlnirBanDialog.svelte';
-  import DeleteMessageDialog from './DeleteMessageDialog.svelte';
+  import DeleteMessageDialog from '#lib/features/composer/DeleteMessageDialog.svelte';
   import EditHistoryDialog from './EditHistoryDialog.svelte';
   import { forwardToRooms, reproxyEvent } from './message-selection.svelte.js';
   import MessageActionSheet from './MessageActionSheet.svelte';
   import type { MessageDialogs, OpenMessageDialog } from './message-dialogs.svelte.js';
   import MessageForwardDialog from './MessageForwardDialog.svelte';
   import MessageReportDialog from './MessageReportDialog.svelte';
-  import MessageReproxyDialog from './MessageReproxyDialog.svelte';
+  import MessageReproxyDialog from '#lib/features/composer/MessageReproxyDialog.svelte';
   import MessageSourceDialog from './MessageSourceDialog.svelte';
   import type { MatrixLink } from '#lib/rooms/matrix-link.js';
   import ReactionSheet from './ReactionSheet.svelte';
   import ReactionsDialog from './ReactionsDialog.svelte';
   import ReceiptsDialog from '../timeline/ReceiptsDialog.svelte';
-  import { replyPreviewBody, type ReplyVersion } from './reply-preview';
+  import { replyPreviewBody, type ReplyVersion } from '#lib/timeline/reply-preview.js';
   import { canRedact } from '../timeline/timeline-format';
 
   interface Props {

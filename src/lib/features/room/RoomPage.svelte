@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { RoomListItemView } from '#src/generated/protocol';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
@@ -12,6 +13,11 @@
   import JoinBeforeNavigate from './discovery/JoinBeforeNavigate.svelte';
   import RoomView from './RoomView.svelte';
 
+  interface Props {
+    search: Snippet<[query: string]>;
+  }
+
+  let { search }: Props = $props();
   const core = useCoreClient();
   const roomList = useRoomList();
   const appLayout = new AppLayout();
@@ -92,7 +98,7 @@
 
 {#if (space === null || eventTimeline) && roomMounted}
   {#if joined || unlistedRoom || (!listed && roomId.startsWith('!'))}
-    <RoomView {roomId} {eventId} {notifiedEventId} room={unlistedRoom} />
+    <RoomView {roomId} {eventId} {notifiedEventId} room={unlistedRoom} {search} />
   {:else if listed}
     <JoinBeforeNavigate
       {roomId}

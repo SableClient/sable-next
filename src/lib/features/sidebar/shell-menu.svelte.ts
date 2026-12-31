@@ -4,7 +4,7 @@ import { resolve } from '$app/paths';
 
 import { runtimeConfig } from '#lib/config/runtime-config.js';
 import type { CoreClient } from '#lib/core/client.svelte.js';
-import { openSettings } from '#lib/features/settings/settings-navigation.js';
+import { openSettings } from '#lib/settings/settings-navigation.js';
 import { i18n } from '#lib/i18n.js';
 import { setShellMenu, watchShellActions } from '#lib/platform/shell-actions.js';
 import type { ShellAction, ShellMenuEntry } from '#lib/platform/shell-action-types.js';

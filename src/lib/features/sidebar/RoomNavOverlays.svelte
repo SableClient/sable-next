@@ -17,8 +17,8 @@
   import ActionMenuItem from '#lib/ui/primitives/ActionMenuItem.svelte';
 
   import type { NavOverlays } from './nav-overlays.svelte.js';
-  import RoomOptionsMenu from './RoomOptionsMenu.svelte';
-  import { saveThreadSidebarAction, useThreadSidebar } from './thread-sidebar.svelte.js';
+  import RoomOptionsMenu from '#lib/features/room/RoomOptionsMenu.svelte';
+  import { saveThreadSidebarAction, useThreadSidebar } from '#lib/rooms/thread-sidebar.svelte.js';
 
   interface Props {
     overlays: NavOverlays;

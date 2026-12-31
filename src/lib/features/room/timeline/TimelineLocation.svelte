@@ -42,7 +42,7 @@
     loading = true;
     failed = false;
     try {
-      const module = await import('../media/LocationMap.svelte');
+      const module = await import('#lib/ui/LocationMap.svelte');
       map = module.default;
     } catch (error) {
       console.warn('[sable timeline] loading the map failed', error);

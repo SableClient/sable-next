@@ -9,7 +9,7 @@
   } from '#src/generated/protocol';
 
   import { useCoreClient } from '#lib/core/context.js';
-  import { useThreadSidebar } from '#lib/features/sidebar/thread-sidebar.svelte.js';
+  import { useThreadSidebar } from '#lib/rooms/thread-sidebar.svelte.js';
   import { i18n } from '#lib/i18n.js';
   import type { ThreadUnread } from '#lib/rooms/thread-roots.svelte.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
@@ -18,13 +18,8 @@
   import { formatUnreadCount } from '#lib/ui/primitives/unread-badge.js';
   import { whenVisible } from '#lib/ui/when-visible.js';
 
-  import {
-    findMember,
-    memberAvatar,
-    memberName,
-    stripReplyFallback,
-    useSenderColors,
-  } from '../members/members.js';
+  import { stripReplyFallback, useSenderColors } from '../members/members.js';
+  import { findMember, memberAvatar, memberName } from '#lib/rooms/member-identity.js';
   import SenderName from '../members/SenderName.svelte';
   import { fallbackText } from '../messages/reply-fallback.js';
   import {
@@ -33,8 +28,8 @@
     threadParticipants,
     threadReplyRevision,
   } from '#lib/rooms/thread-replies.js';
-  import PreviewSegments from '../messages/PreviewSegments.svelte';
-  import { previewSegments } from '../messages/reply-preview.js';
+  import PreviewSegments from '#lib/ui/PreviewSegments.svelte';
+  import { previewSegments } from '#lib/timeline/reply-preview.js';
   import {
     hasRoomMediaPreviews,
     useRoomMediaPreviews,

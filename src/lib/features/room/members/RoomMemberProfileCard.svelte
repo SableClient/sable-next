@@ -4,7 +4,7 @@
   import { useCoreClient } from '#lib/core/context.js';
 
   import type { PowerLevelTagMap } from '../settings/power-level-tags.js';
-  import { findMember } from './members.js';
+  import { findMember } from '#lib/rooms/member-identity.js';
   import MentionProfile from './MentionProfile.svelte';
   import type { RoomMemberProfile } from './room-member-profile.svelte.js';
 

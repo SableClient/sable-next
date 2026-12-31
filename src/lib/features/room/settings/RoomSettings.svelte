@@ -7,7 +7,7 @@
   import { i18n } from '#lib/i18n.js';
   import SettingsShell, {
     type SettingsShellNav,
-  } from '#lib/features/settings/SettingsShell.svelte';
+  } from '#lib/ui/settings-shell/SettingsShell.svelte';
   import { isMeowlnirRoom } from '#lib/rooms/meowlnir.svelte.js';
   import { holdOverlayBack } from '#lib/platform/overlay-back.svelte.js';
   import AppPageShell from '#lib/ui/primitives/AppPageShell.svelte';

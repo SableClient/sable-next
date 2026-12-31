@@ -39,8 +39,8 @@
   } from '#lib/rooms/matrix-link.js';
   import { splitVia } from '#lib/rooms/join-address.js';
   import { settingsLinkLabel } from '../settings/settings-link-label';
-  import { parseSettingsLink } from '../settings/settings-link';
-  import { replyPreviewBody } from './reply-preview';
+  import { parseSettingsLink } from '#lib/settings/settings-link.js';
+  import { replyPreviewBody } from '#lib/timeline/reply-preview.js';
   import { FormattedBodyImages } from './formatted-body-images';
   import CodeBlockHeader from './CodeBlockHeader.svelte';
   import EmoteCard from './EmoteCard.svelte';

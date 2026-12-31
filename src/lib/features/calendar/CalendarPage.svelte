@@ -17,9 +17,9 @@
 
   import { goto } from '$app/navigation';
   import { useCoreClient } from '#lib/core/context.js';
-  import { countNotificationsElsewhere } from '#lib/features/inbox/inbox.js';
+  import { countNotificationsElsewhere } from '#lib/inbox/inbox.js';
   import { eventTimelinePath } from '#lib/features/room/event-timeline.js';
-  import { memberName } from '#lib/features/room/members/members.js';
+  import { memberName } from '#lib/rooms/member-identity.js';
   import LeaveRoomDialog from '#lib/features/room/LeaveRoomDialog.svelte';
   import RoomBannerStrip from '#lib/features/room/RoomBannerStrip.svelte';
   import RoomHeaderMenu from '#lib/features/room/RoomHeaderMenu.svelte';

@@ -12,7 +12,7 @@
 
   import HiddenFilePicker from './HiddenFilePicker.svelte';
 
-  import { ROOM_KEYS_EXPORT_NAME, saveRoomKeys } from './room-key-export';
+  import { ROOM_KEYS_EXPORT_NAME, saveRoomKeys } from '#lib/rooms/room-key-export.js';
 
   const core = useCoreClient();
 

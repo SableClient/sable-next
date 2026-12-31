@@ -6,7 +6,7 @@ import type { TimelineItemView, UrlPreviewView } from '#src/generated/protocol';
 
 import { setPreference } from '#lib/settings/preferences.svelte.js';
 
-import { resetUrlPreviews, shownLinkPreviews } from '../media/link-preview-cache';
+import { resetUrlPreviews, shownLinkPreviews } from '#lib/rooms/link-preview-cache.js';
 import { MessageLinkPreviews } from './message-link-previews.svelte';
 import { item } from './timeline-item-fixtures';
 

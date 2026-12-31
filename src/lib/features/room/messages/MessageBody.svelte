@@ -14,7 +14,7 @@
 
   import { preferences } from '#lib/settings/preferences.svelte.js';
 
-  import { previewableLinks } from '../media/link-preview.js';
+  import { previewableLinks } from '#lib/rooms/link-preview.js';
   import FormattedBody from './FormattedBody.svelte';
   import EmoteCard from './EmoteCard.svelte';
   import LinkEmbed from '../media/embeds/LinkEmbed.svelte';
@@ -25,7 +25,7 @@
     spoilerVisibilityKey,
   } from '#lib/ui/media/spoiler-visibility.svelte.js';
   import TimelineLocation from '../timeline/TimelineLocation.svelte';
-  import { memberName } from '../members/members.js';
+  import { memberName } from '#lib/rooms/member-identity.js';
   import { redactedLabel } from './redacted-label';
   import TimelineLiveLocation from '../timeline/TimelineLiveLocation.svelte';
   import TimelinePoll from '../timeline/TimelinePoll.svelte';

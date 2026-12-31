@@ -4,7 +4,7 @@
   import CrosshairIcon from 'phosphor-svelte/lib/CrosshairIcon';
   import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon';
 
-  import type LocationMap from '#lib/features/room/media/LocationMap.svelte';
+  import type LocationMap from '#lib/ui/LocationMap.svelte';
   import { i18n } from '#lib/i18n.js';
   import { reverseGeocode, searchPlaces, type Place } from '#lib/platform/geocode.js';
   import { currentFix, locates, locationOffered } from '#lib/platform/geolocation.js';
@@ -94,7 +94,7 @@
     if (map) return;
     mapFailed = false;
     try {
-      map = (await import('#lib/features/room/media/LocationMap.svelte')).default;
+      map = (await import('#lib/ui/LocationMap.svelte')).default;
     } catch (error) {
       console.warn('[sable composer] loading the map failed', error);
       mapFailed = true;

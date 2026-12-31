@@ -20,9 +20,8 @@
   import type { ScheduledAttachment, SendAttachmentOptions } from '#lib/core/media.svelte.js';
   import type { SendGalleryOptions } from '#lib/core/media.svelte.js';
   import { useCoreClient } from '#lib/core/context.js';
-  import type { ReplyDirection } from '#lib/features/room/timeline/timeline-format.js';
-  import DeleteMessageDialog from '#lib/features/room/messages/DeleteMessageDialog.svelte';
-  import { previewSources } from '#lib/features/room/media/link-preview-cache.js';
+  import DeleteMessageDialog from './DeleteMessageDialog.svelte';
+  import { previewSources } from '#lib/rooms/link-preview-cache.js';
   import { i18n } from '#lib/i18n.js';
   import { serverNameOf } from '#lib/matrix-id.js';
   import { capturesFromCamera, withResolvedMime } from '#lib/platform/files.js';
@@ -34,7 +33,7 @@
   import { enterInsertsNewline, touchEnterSends } from '#lib/settings/enter-key.svelte.js';
   import { preferences, setPreference } from '#lib/settings/preferences.svelte.js';
   import { SETTINGS_DEVICES_SECTION } from '#lib/settings/registry.js';
-  import { showSettingsOver } from '#lib/features/settings/settings-navigation.js';
+  import { showSettingsOver } from '#lib/settings/settings-navigation.js';
   import { type ImageMetadata } from '#lib/settings/definitions.js';
   import { AppLayout } from '#lib/ui/app-layout.svelte.js';
   import { formatByteSize } from '#lib/ui/byte-size.js';
@@ -124,7 +123,7 @@
     type BotCommandInvocation,
   } from './bot-commands';
   import { parseSlash } from './slash-commands';
-  import { editStep, replyStep } from './step-shortcuts';
+  import { editStep, replyStep, type ReplyDirection } from './step-shortcuts';
   import { suggestionNode } from './suggestion-node';
   import { rememberSuggestion } from './suggestion-usage';
   import { emoteSuggestionId, suggestionsFor } from './suggestions';

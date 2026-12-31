@@ -16,7 +16,7 @@
   import EventTargetPreview from '../messages/EventTargetPreview.svelte';
   import { isCustomReaction } from '../messages/reaction-emote-label';
   import { redactedLabel } from '../messages/redacted-label';
-  import { memberName } from '../members/members.js';
+  import { memberName } from '#lib/rooms/member-identity.js';
   import StateContentDiff from '../messages/StateContentDiff.svelte';
   import { hasRoomRulesOpener, useRoomRulesOpener } from '../room-rules.svelte.js';
   import StateEventText from './StateEventText.svelte';

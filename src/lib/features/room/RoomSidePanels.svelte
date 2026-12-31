@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { ThreadRoots } from '#lib/rooms/thread-roots.svelte.js';
   import type { RoomListItemView } from '#src/generated/protocol';
   import type { MatrixLink } from '#lib/rooms/matrix-link.js';
@@ -26,6 +27,7 @@
     onJump: (eventId: string) => void;
     onMatrixLink: (link: MatrixLink, anchor: HTMLAnchorElement) => void;
     onMemberProfile: (userId: string, anchor: HTMLElement) => void;
+    search: Snippet<[query: string]>;
   }
 
   let {
@@ -41,6 +43,7 @@
     onJump,
     onMatrixLink,
     onMemberProfile,
+    search,
   }: Props = $props();
 </script>
 
@@ -59,11 +62,9 @@
 
 {#if panels.searchOpen}
   {#key roomId}
-    <RoomSearchPanel
-      query={scopedSearchQuery('in', room, roomId)}
-      modal={!desktop}
-      onClose={() => (panels.searchOpen = false)}
-    />
+    <RoomSearchPanel modal={!desktop} onClose={() => (panels.searchOpen = false)}>
+      {@render search(scopedSearchQuery('in', room, roomId))}
+    </RoomSearchPanel>
   {/key}
 {/if}
 

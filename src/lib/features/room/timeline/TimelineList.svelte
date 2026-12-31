@@ -69,13 +69,8 @@
   import { formatFullTimestamp } from '#lib/ui/date-time.js';
   import { selectionCopyText } from './selection-copy';
   import { TimelineEventIndex } from './timeline-event-index';
-  import {
-    cumulativeReadBy,
-    latestEventId,
-    personaLookup,
-    replyTarget,
-    type ReplyDirection,
-  } from './timeline-format';
+  import { cumulativeReadBy, latestEventId, personaLookup, replyTarget } from './timeline-format';
+  import type { ReplyDirection } from '#lib/features/composer/step-shortcuts.js';
   import { TimelinePagination } from './timeline-pagination.svelte.js';
   import { TimelineFocus } from './timeline-focus.svelte.js';
   import { TimelineReadPosition } from './timeline-read-position.svelte.js';

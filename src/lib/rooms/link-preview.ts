@@ -4,7 +4,7 @@ import { topicToHtml } from '#lib/model/model.js';
 import { parseMatrixLink } from '#lib/rooms/matrix-link.js';
 import type { UrlPreviewView, VideoPlaybackView } from '#src/generated/protocol';
 
-import { parseSettingsLink } from '../settings/settings-link';
+import { parseSettingsLink } from '#lib/settings/settings-link.js';
 
 export const GIF_PLAYBACK: VideoPlaybackView = {
   gif: true,

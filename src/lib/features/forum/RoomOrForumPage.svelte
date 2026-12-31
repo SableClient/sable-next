@@ -4,6 +4,7 @@
   import { useCoreClient } from '#lib/core/context.js';
   import CalendarPage from '#lib/features/calendar/CalendarPage.svelte';
   import RoomPage from '#lib/features/room/RoomPage.svelte';
+  import SearchView from '#lib/features/search/SearchView.svelte';
   import { setNativeOpenConversation } from '#lib/platform/native-notifications.js';
   import { findRoomByPathId, useRoomList } from '#lib/rooms/room-list.svelte.js';
   import { AppLayout } from '#lib/ui/app-layout.svelte.js';
@@ -43,6 +44,10 @@
   {:else if !roomTimeline && room?.room_kind === 'calendar'}
     <CalendarPage {roomId} />
   {:else}
-    <RoomPage />
+    <RoomPage>
+      {#snippet search(query)}
+        <SearchView panel initialQuery={query} />
+      {/snippet}
+    </RoomPage>
   {/if}
 {/if}

@@ -6,7 +6,7 @@ import {
   STANDALONE_PAGE_NAMES,
 } from '#lib/settings/registry.js';
 
-import type { SettingsLink } from './settings-link';
+import type { SettingsLink } from '#lib/settings/settings-link.js';
 
 export function settingsLinkLabel(link: SettingsLink): string {
   const owner = link.focus === undefined ? undefined : findSettingByFocusId(link.focus);

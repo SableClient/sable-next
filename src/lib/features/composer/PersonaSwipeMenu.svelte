@@ -6,7 +6,7 @@
   import type { PersonaSelectionView, PersonaView } from '#src/generated/protocol';
 
   import { i18n } from '#lib/i18n.js';
-  import '#lib/features/room/members/sender-identity.css';
+  import '#lib/ui/sender-identity.css';
   import SwipeMenuSheet from '#lib/ui/SwipeMenuSheet.svelte';
   import type { SwipeMenu } from '#lib/ui/swipe-menu.svelte.js';
 

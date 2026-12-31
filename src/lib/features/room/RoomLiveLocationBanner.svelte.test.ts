@@ -19,7 +19,7 @@ vi.mock('./live-location.svelte.js', async (original) => ({
   useLiveLocationSharing: () => ({ starting: new Set(), stop }),
 }));
 vi.mock(
-  './media/LocationMap.svelte',
+  '#lib/ui/LocationMap.svelte',
   () => import('#lib/features/composer/LocationMapStub.test.svelte')
 );
 

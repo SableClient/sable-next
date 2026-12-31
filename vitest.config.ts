@@ -74,7 +74,7 @@ const HAPPY_DOM_TESTS = [
   'src/lib/platform/keyboard.test.ts',
   'src/lib/settings/theme-styles.test.ts',
   'src/lib/ui/pwa.test.ts',
-  'src/lib/features/room/messages/reply-preview.test.ts',
+  'src/lib/timeline/reply-preview.test.ts',
   'src/lib/ui/primitives/Switcher.svelte.test.ts',
 ];
 

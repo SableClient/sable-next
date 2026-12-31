@@ -11,7 +11,7 @@ import {
 } from '#lib/features/room/room-navigation.js';
 import type { OpenRoomSearch } from '#lib/features/room/room-panels.svelte.js';
 import { MESSAGE_SEARCH_FIELD_ID } from '#lib/features/search/message-search.svelte.js';
-import { openSettings } from '#lib/features/settings/settings-navigation.js';
+import { openSettings } from '#lib/settings/settings-navigation.js';
 import { streamerMode } from '#lib/privacy/streamer-mode.svelte.js';
 import { restoredRoomPath } from '#lib/rooms/last-room.js';
 import { findRoomByPathId, type RoomList } from '#lib/rooms/room-list.svelte.js';

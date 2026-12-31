@@ -27,7 +27,7 @@ Object.assign(core.rpc.messages, {
 import LinkPreviewCard from './LinkPreviewCard.svelte';
 import LinkPreviewCardMediaHarness from './LinkPreviewCardMediaHarness.test.svelte';
 
-import { previewWhitelistEntry } from './link-preview.js';
+import { previewWhitelistEntry } from '#lib/rooms/link-preview.js';
 import { mediaPreviewSettings } from '#lib/settings/media-previews.svelte.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
 import { mediaViewerState } from '#lib/ui/media/media-viewer-state.svelte.js';

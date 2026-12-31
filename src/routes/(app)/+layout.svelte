@@ -3,7 +3,8 @@
   import { onDestroy, onMount, type Snippet, untrack } from 'svelte';
   import { page } from '$app/state';
   import AppShell from '#lib/features/sidebar/AppShell.svelte';
-  import { followSettingsLink } from '#lib/features/settings/settings-navigation.js';
+  import LazyModule from '#lib/ui/LazyModule.svelte';
+  import { followSettingsLink } from '#lib/settings/settings-navigation.js';
   import { AppLayout } from '#lib/ui/app-layout.svelte.js';
   import { useCoreClient } from '#lib/core/context.js';
   import {
@@ -17,10 +18,7 @@
   import { OpenRoomSearch, provideOpenRoomSearch } from '#lib/features/room/room-panels.svelte.js';
   import { PersonaStore, providePersonaStore } from '#lib/personas/personas.svelte.js';
   import { Bookmarks, provideBookmarks } from '#lib/rooms/bookmarks.svelte.js';
-  import {
-    provideThreadSidebar,
-    ThreadSidebar,
-  } from '#lib/features/sidebar/thread-sidebar.svelte.js';
+  import { provideThreadSidebar, ThreadSidebar } from '#lib/rooms/thread-sidebar.svelte.js';
   import { provideRecentReactions, RecentReactions } from '#lib/emoji/recents.svelte.js';
   import { JoinRequests, provideJoinRequests } from '#lib/rooms/join-requests.svelte.js';
   import { provideStickerHistory, StickerHistory } from '#lib/emoji/sticker-history.svelte.js';
@@ -48,7 +46,7 @@
   import { resolve } from '$app/paths';
   import { i18n } from '#lib/i18n.js';
   import { clearDrafts } from '#lib/composer/composer-drafts.svelte.js';
-  import { resetUrlPreviews } from '#lib/features/room/media/link-preview-cache.js';
+  import { resetUrlPreviews } from '#lib/rooms/link-preview-cache.js';
   import { rememberAfterLogin } from '#lib/auth/after-login.js';
   import { hasPendingSetup } from '#lib/features/auth/setup/setup-record.js';
   import { readText, writeText } from '#lib/platform/local-json.js';

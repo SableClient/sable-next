@@ -2,7 +2,7 @@
   import LeaveRoomDialog from '#lib/features/room/LeaveRoomDialog.svelte';
   import RoomSettingsDialog from '#lib/features/room/settings/RoomSettingsDialog.svelte';
 
-  import RoomOptionsMenu from './RoomOptionsMenu.svelte';
+  import RoomOptionsMenu from '#lib/features/room/RoomOptionsMenu.svelte';
   import type { Component } from 'svelte';
   import type { BridgeView, GroupMemberView, RoomListItemView } from '#src/generated/protocol';
   import { resolve } from '$app/paths';

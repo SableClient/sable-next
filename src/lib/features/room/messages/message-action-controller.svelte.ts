@@ -17,14 +17,14 @@ import { isNativeMobile, isAndroid } from '#lib/platform/os.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
 import { gifFromProxiedMxc, gifFromUploadedMxc } from '#lib/gif/providers.js';
 import { downloadCandidates, emoteCandidates } from '#lib/features/emotes/steal-emotes.js';
-import { previewGif } from '../media/link-preview.js';
+import { previewGif } from '#lib/rooms/link-preview.js';
 import { pinErrorMessage, type PinnedEvents } from '../timeline/pinned-events.svelte.js';
 import type { Bookmarks } from '#lib/rooms/bookmarks.svelte.js';
 import { meowlnirFor } from '#lib/rooms/meowlnir-registry.svelte.js';
 import { serverSupport } from '#lib/core/server-support.svelte.js';
 import { isCoreError } from '#src/transport';
 import type { MessageDialogs } from './message-dialogs.svelte.js';
-import type { ReplyVersion } from './reply-preview';
+import type { ReplyVersion } from '#lib/timeline/reply-preview.js';
 import { messageActionPolicy } from './message-action-policy';
 import {
   hideContent,

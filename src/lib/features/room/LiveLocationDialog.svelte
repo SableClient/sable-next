@@ -8,7 +8,7 @@
   import Spinner from '#lib/ui/primitives/Spinner.svelte';
 
   import MemberIdentityRow from './members/MemberIdentityRow.svelte';
-  import { findMember } from './members/members.js';
+  import { findMember } from '#lib/rooms/member-identity.js';
 
   interface Props {
     open?: boolean;
@@ -36,7 +36,7 @@
     <div class={['live-locations', { desktop }]}>
       <div class="map" data-sheet-no-drag>
         <svelte:boundary>
-          {const { default: LocationMap } = await import('./media/LocationMap.svelte')}
+          {const { default: LocationMap } = await import('#lib/ui/LocationMap.svelte')}
           <LocationMap
             latitude={shown.latitude}
             longitude={shown.longitude}

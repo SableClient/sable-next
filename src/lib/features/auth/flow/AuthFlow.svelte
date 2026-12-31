@@ -19,7 +19,7 @@
   import { furthestReachableStage, stageIndexForPath } from './stageRegistry';
   import { AuthFlowController, LOGGED_IN_MARKER, readReturningUser } from './auth-flow.svelte';
   import { LoginController, type LoginField } from '../login/login-controller.svelte';
-  import { bareServer, sameServer } from '../login/login-identifier';
+  import { bareServer, sameServer } from '#lib/auth/login-identifier.js';
   import LoginForm from '../login/LoginForm.svelte';
   import DeviceVerificationDialog from '#lib/features/settings/DeviceVerificationDialog.svelte';
   import {

@@ -1,7 +1,7 @@
 import type { TimelineItemView } from '#src/generated/protocol';
 
-import { shownLinkPreviews } from '../media/link-preview-cache';
-import { previewableLinks } from '../media/link-preview.js';
+import { shownLinkPreviews } from '#lib/rooms/link-preview-cache.js';
+import { previewableLinks } from '#lib/rooms/link-preview.js';
 import { isMediaCaptionContent } from '../messages/media-caption.js';
 
 export class MessageLinkPreviews {

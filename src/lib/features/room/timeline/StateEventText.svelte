@@ -4,7 +4,7 @@
 
   import { i18n } from '#lib/i18n.js';
 
-  import { memberName } from '../members/members.js';
+  import { memberName } from '#lib/rooms/member-identity.js';
   import { stateEventSubject, stateEventText, type Translate } from './state-event-text';
   import StateEventSubjectName from '../members/StateEventSubjectName.svelte';
 

@@ -37,7 +37,7 @@
     OpenMessageMenu,
     provideMessageMenu,
   } from '#lib/features/room/messages/message-menu-open.svelte.js';
-  import { countNotificationsElsewhere } from '#lib/features/inbox/inbox.js';
+  import { countNotificationsElsewhere } from '#lib/inbox/inbox.js';
   import { i18n } from '#lib/i18n.js';
   import { usePersonaStore } from '#lib/personas/personas.svelte.js';
   import { findRoomByPathId, useRoomList } from '#lib/rooms/room-list.svelte.js';

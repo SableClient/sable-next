@@ -13,10 +13,7 @@ const geocode = vi.hoisted(() => ({ reverseGeocode: vi.fn(), searchPlaces: vi.fn
 
 vi.mock('#lib/platform/geolocation.js', () => geolocation);
 vi.mock('#lib/platform/geocode.js', () => geocode);
-vi.mock(
-  '#lib/features/room/media/LocationMap.svelte',
-  () => import('./LocationMapStub.test.svelte')
-);
+vi.mock('#lib/ui/LocationMap.svelte', () => import('./LocationMapStub.test.svelte'));
 vi.mock('#lib/i18n.js', () => import('#lib/test-support/i18n.js'));
 
 import LocationComposer from './LocationComposer.svelte';

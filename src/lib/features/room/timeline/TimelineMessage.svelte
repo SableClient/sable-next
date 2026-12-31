@@ -28,7 +28,7 @@
   import SenderName from '../members/SenderName.svelte';
   import RoleTagIcon from '../members/RoleTagIcon.svelte';
   import ForwardedLine from '../messages/ForwardedLine.svelte';
-  import '../members/sender-identity.css';
+  import '#lib/ui/sender-identity.css';
   import { formatFullTimestamp, formatMessageTimestamp, formatTime } from '#lib/ui/date-time.js';
 
   import { MessageLinkPreviews } from './message-link-previews.svelte';

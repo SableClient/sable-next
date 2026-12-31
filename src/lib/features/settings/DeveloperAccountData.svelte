@@ -1,7 +1,9 @@
 <script lang="ts">
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n } from '#lib/i18n.js';
-  import AccountDataExplorer, { type AccountDataSource } from './AccountDataExplorer.svelte';
+  import AccountDataExplorer, {
+    type AccountDataSource,
+  } from '#lib/features/room/settings/AccountDataExplorer.svelte';
 
   const core = useCoreClient();
 

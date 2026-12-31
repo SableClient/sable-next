@@ -12,7 +12,7 @@
 
   import { isCustomReaction, reactionEmoteLabel, reactionText } from './reaction-emote-label.js';
   import TabbedMemberListDialog from '../members/TabbedMemberListDialog.svelte';
-  import { memberName } from '../members/members.js';
+  import { memberName } from '#lib/rooms/member-identity.js';
   import type { MessageCallbacks } from './message-action-controller.svelte.js';
 
   const TAB_GRAPHEMES = 20;

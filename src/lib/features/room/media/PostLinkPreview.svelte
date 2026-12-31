@@ -20,8 +20,8 @@
   import { formatMessageTimestamp } from '#lib/ui/date-time.js';
   import Button from '#lib/ui/primitives/Button.svelte';
 
-  import { GIF_PLAYBACK } from './link-preview.js';
-  import { scrapedPostVideo } from './link-preview-cache';
+  import { GIF_PLAYBACK } from '#lib/rooms/link-preview.js';
+  import { scrapedPostVideo } from '#lib/rooms/link-preview-cache.js';
 
   interface Props {
     url: string;

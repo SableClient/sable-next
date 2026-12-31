@@ -3,7 +3,7 @@ import { assert, describe, expect, it } from 'vitest';
 import { t } from '#lib/i18n.js';
 import { settingsCategories, settingsTargets, settingFocusId } from '#lib/settings/registry.js';
 
-import { buildSettingsLink, parseSettingsLink } from './settings-link';
+import { buildSettingsLink, parseSettingsLink } from '#lib/settings/settings-link.js';
 import { settingsLinkLabel } from './settings-link-label';
 
 describe('custom panel links', () => {

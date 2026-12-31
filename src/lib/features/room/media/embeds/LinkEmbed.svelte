@@ -2,7 +2,7 @@
   import type { UrlPreviewView } from '#src/generated/protocol';
 
   import LinkPreviewCard from '../LinkPreviewCard.svelte';
-  import { usesTunnel } from '../link-preview-cache';
+  import { usesTunnel } from '#lib/rooms/link-preview-cache.js';
   import { hasRoomMediaPreviews, useRoomMediaPreviews } from '../room-media-previews.svelte.js';
   import { findEmbed } from './providers';
 

@@ -15,11 +15,12 @@
     hasRoomMediaPreviews,
     useRoomMediaPreviews,
   } from '../media/room-media-previews.svelte.js';
-  import { findMember, stripReplyFallback, useSenderColors } from '../members/members.js';
+  import { stripReplyFallback, useSenderColors } from '../members/members.js';
+  import { findMember } from '#lib/rooms/member-identity.js';
   import SenderName from '../members/SenderName.svelte';
   import { replyText } from '../messages/reply-fallback.js';
-  import PreviewSegments from '../messages/PreviewSegments.svelte';
-  import { previewSegments } from '../messages/reply-preview.js';
+  import PreviewSegments from '#lib/ui/PreviewSegments.svelte';
+  import { previewSegments } from '#lib/timeline/reply-preview.js';
   import { stateEventText } from './state-event-text';
 
   interface Props {

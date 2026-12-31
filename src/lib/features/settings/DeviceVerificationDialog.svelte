@@ -8,8 +8,8 @@
   import Alert from '#lib/ui/primitives/Alert.svelte';
   import Button from '#lib/ui/primitives/Button.svelte';
   import DialogFrame from '#lib/ui/primitives/DialogFrame.svelte';
-  import VerificationQrCode from './VerificationQrCode.svelte';
-  import VerificationQrScanner from './VerificationQrScanner.svelte';
+  import VerificationQrCode from '#lib/features/qr-login/VerificationQrCode.svelte';
+  import VerificationQrScanner from '#lib/features/qr-login/VerificationQrScanner.svelte';
 
   const NO_REPLY_DELAY_MS = 30_000;
 

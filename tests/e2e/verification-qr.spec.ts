@@ -1,6 +1,6 @@
 import type { VerificationView } from '#src/generated/protocol';
 
-import fixture from '../../src/lib/features/settings/verification-qr.fixture.json' with { type: 'json' };
+import fixture from '#lib/features/qr-login/verification-qr.fixture.json' with { type: 'json' };
 import { expect, test, SIGNED_OUT } from './fixtures/test';
 
 test.use({ storageState: SIGNED_OUT });

@@ -9,7 +9,7 @@ import type {
 } from '#src/generated/protocol';
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import { openView } from '#lib/core/view-subscription.js';
-import { replyPreviewBody } from '#lib/features/room/messages/reply-preview.js';
+import { replyPreviewBody } from '#lib/timeline/reply-preview.js';
 import { i18n } from '#lib/i18n.js';
 import { firstRoomSettled, isFirstRoomSettled } from '#lib/rooms/first-room-gate.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';

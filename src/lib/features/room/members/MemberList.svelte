@@ -12,7 +12,7 @@
 
   import MemberIdentityRow from './MemberIdentityRow.svelte';
   import RoleTagIcon from './RoleTagIcon.svelte';
-  import './sender-identity.css';
+  import '#lib/ui/sender-identity.css';
   import {
     DEFAULT_ALWAYS_LISTED_FROM,
     INITIAL_MEMBER_ROWS,

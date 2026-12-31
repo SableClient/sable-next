@@ -5,7 +5,7 @@
   import { i18n } from '#lib/i18n.js';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
   import { toasts } from '#lib/ui/toasts.svelte.js';
-  import { memberIdentity } from '../members/members.js';
+  import { memberIdentity } from '#lib/rooms/member-identity.js';
   import '#lib/ui/primitives/text-button.css';
 
   interface Props {
