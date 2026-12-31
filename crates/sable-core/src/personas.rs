@@ -70,20 +70,21 @@ fn selection_event(scope: &str) -> GlobalAccountDataEventType {
     GlobalAccountDataEventType::from(selection_type(scope))
 }
 
-#[serde_with::apply(Option<String> => #[serde_as(as = "NonBlankVerbatim")] #[serde(default)])]
+#[serde_with::apply(Option<String> => #[serde_as(deserialize_as = "NonBlankVerbatim")] #[serde(default)])]
 #[serde_with::serde_as]
-#[derive(Deserialize)]
-struct TriggerIn {
+#[skip_serializing_none]
+#[derive(Serialize, Deserialize)]
+struct StoredTrigger {
     prefix: Option<String>,
     suffix: Option<String>,
     #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    keep_trigger: Option<bool>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    keep_trigger: bool,
     #[serde(rename = "net.f0rest.alternate_avatar_id")]
     alternate_avatar_id: Option<String>,
 }
 
-impl TriggerIn {
+impl StoredTrigger {
     fn into_view(self) -> Option<PersonaTriggerView> {
         if self.prefix.is_none() && self.suffix.is_none() {
             return None;
@@ -92,7 +93,7 @@ impl TriggerIn {
         Some(PersonaTriggerView {
             prefix: self.prefix,
             suffix: self.suffix,
-            keep_trigger: self.keep_trigger.unwrap_or(false),
+            keep_trigger: self.keep_trigger,
             alternate_avatar_id: self.alternate_avatar_id,
         })
     }
@@ -109,7 +110,7 @@ struct TriggerV2In {
     suffix: Vec<Option<String>>,
     #[serde_as(deserialize_as = "DefaultOnError<VecSkipError<_>>")]
     #[serde(default, rename = "net.f0rest.circumfix")]
-    circumfix: Vec<TriggerIn>,
+    circumfix: Vec<StoredTrigger>,
 }
 
 impl TriggerV2In {
@@ -149,25 +150,27 @@ impl TriggerV2In {
     }
 }
 
-#[serde_with::apply(_ => #[serde_as(as = "NonBlank")] #[serde(default)])]
+#[serde_with::apply(_ => #[serde_as(deserialize_as = "NonBlank")] #[serde(default)])]
 #[serde_with::serde_as]
-#[derive(Default, Deserialize)]
-struct ColorsIn {
+#[skip_serializing_none]
+#[derive(Default, Serialize, Deserialize)]
+struct StoredColors {
     on_light: Option<String>,
     on_dark: Option<String>,
 }
 
-#[serde_with::apply(_ => #[serde_as(as = "NonBlank")] #[serde(default)])]
+#[serde_with::apply(_ => #[serde_as(deserialize_as = "NonBlank")] #[serde(default)])]
 #[serde_with::serde_as]
-#[derive(Deserialize)]
-struct PluralkitIn {
+#[skip_serializing_none]
+#[derive(Serialize, Deserialize)]
+struct StoredPluralkit {
     id: Option<String>,
     uuid: Option<String>,
     avatar_url: Option<String>,
     description: Option<String>,
 }
 
-impl PluralkitIn {
+impl StoredPluralkit {
     fn into_view(self) -> Option<PluralkitImportView> {
         Some(PluralkitImportView {
             id: self.id?,
@@ -196,14 +199,15 @@ impl AlternateAvatarIn {
 }
 
 #[serde_as]
-#[derive(Deserialize)]
-struct SortFlagsIn {
+#[skip_serializing_none]
+#[derive(Serialize, Deserialize)]
+struct StoredSortFlags {
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[serde(default)]
     hidden: Option<bool>,
 }
 
-impl SortFlagsIn {
+impl StoredSortFlags {
     fn into_view(self) -> Option<PersonaSortFlagsView> {
         Some(PersonaSortFlagsView {
             hidden: self.hidden?,
@@ -228,14 +232,14 @@ struct PersonaIn {
     #[serde(default, rename = "io.fsky.nyx.pronouns")]
     pronouns: Option<Value>,
     #[serde(rename = "eu.she-a.color")]
-    colors: Option<ColorsIn>,
+    colors: Option<StoredColors>,
     #[serde_with(skip_apply)]
     #[serde_as(deserialize_as = "DefaultOnError<Option<VecSkipError<_>>>")]
     #[serde(default)]
-    triggers: Option<Vec<TriggerIn>>,
+    triggers: Option<Vec<StoredTrigger>>,
     trigger: Option<TriggerV2In>,
     #[serde(rename = "net.f0rest.pkimport")]
-    pluralkit: Option<PluralkitIn>,
+    pluralkit: Option<StoredPluralkit>,
     #[serde(rename = "net.f0rest.last_used")]
     last_used: Option<u64>,
     #[serde_with(skip_apply)]
@@ -253,7 +257,7 @@ struct PersonaIn {
     #[serde(rename = "net.f0rest.animal_need")]
     pub animal_need: Option<String>,
     #[serde(rename = "net.f0rest.sort_flags")]
-    pub sort_flags: Option<SortFlagsIn>,
+    pub sort_flags: Option<StoredSortFlags>,
 }
 
 impl PersonaIn {
@@ -262,7 +266,7 @@ impl PersonaIn {
         let triggers = match self.triggers {
             Some(entries) => entries
                 .into_iter()
-                .filter_map(TriggerIn::into_view)
+                .filter_map(StoredTrigger::into_view)
                 .collect(),
             None => self.trigger.map_or_else(Vec::new, TriggerV2In::into_views),
         };
@@ -282,7 +286,7 @@ impl PersonaIn {
             color_on_light: colors.on_light,
             color_on_dark: colors.on_dark,
             triggers,
-            pluralkit: self.pluralkit.and_then(PluralkitIn::into_view),
+            pluralkit: self.pluralkit.and_then(StoredPluralkit::into_view),
             last_used: self.last_used,
             alternate_avatars,
             biography: self.biography,
@@ -290,7 +294,7 @@ impl PersonaIn {
             is_animal: self.is_animal,
             has_animal: self.has_animal,
             animal_need: self.animal_need,
-            sort_flags: self.sort_flags.and_then(SortFlagsIn::into_view),
+            sort_flags: self.sort_flags.and_then(StoredSortFlags::into_view),
         })
     }
 }
@@ -356,14 +360,7 @@ impl From<&PronounView> for PronounOut {
     }
 }
 
-#[skip_serializing_none]
-#[derive(Serialize)]
-struct ColorsOut {
-    on_light: Option<String>,
-    on_dark: Option<String>,
-}
-
-impl ColorsOut {
+impl StoredColors {
     fn new(on_light: Option<String>, on_dark: Option<String>) -> Option<Self> {
         (on_light.is_some() || on_dark.is_some()).then_some(Self { on_light, on_dark })
     }
@@ -375,7 +372,7 @@ struct LookOut {
     #[serde(rename = "io.fsky.nyx.pronouns", skip_serializing_if = "Vec::is_empty")]
     pronouns: Vec<PronounOut>,
     #[serde(rename = "eu.she-a.color")]
-    colors: Option<ColorsOut>,
+    colors: Option<StoredColors>,
     #[serde(rename = "net.f0rest.biography")]
     pub biography: Option<String>,
     #[serde(rename = "net.f0rest.banner_url")]
@@ -392,7 +389,7 @@ impl From<&PersonaView> for LookOut {
     fn from(persona: &PersonaView) -> Self {
         Self {
             pronouns: persona.pronouns.iter().map(Into::into).collect(),
-            colors: ColorsOut::new(
+            colors: StoredColors::new(
                 persona.color_on_light.clone(),
                 persona.color_on_dark.clone(),
             ),
@@ -409,7 +406,7 @@ impl From<&PerMessageProfileView> for LookOut {
     fn from(profile: &PerMessageProfileView) -> Self {
         Self {
             pronouns: profile.pronouns.iter().map(Into::into).collect(),
-            colors: ColorsOut::new(
+            colors: StoredColors::new(
                 profile.color_on_light.clone(),
                 profile.color_on_dark.clone(),
             ),
@@ -422,19 +419,10 @@ impl From<&PerMessageProfileView> for LookOut {
     }
 }
 
-#[skip_serializing_none]
-#[derive(Serialize)]
-struct PluralkitOut {
-    id: String,
-    uuid: Option<String>,
-    avatar_url: Option<String>,
-    description: Option<String>,
-}
-
-impl From<&PluralkitImportView> for PluralkitOut {
+impl From<&PluralkitImportView> for StoredPluralkit {
     fn from(pluralkit: &PluralkitImportView) -> Self {
         Self {
-            id: pluralkit.id.clone(),
+            id: Some(pluralkit.id.clone()),
             uuid: pluralkit.uuid.clone(),
             avatar_url: pluralkit.avatar_url.clone(),
             description: pluralkit.description.clone(),
@@ -442,18 +430,7 @@ impl From<&PluralkitImportView> for PluralkitOut {
     }
 }
 
-#[skip_serializing_none]
-#[derive(Serialize)]
-struct TriggerOut {
-    prefix: Option<String>,
-    suffix: Option<String>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    keep_trigger: bool,
-    #[serde(rename = "net.f0rest.alternate_avatar_id")]
-    alternate_avatar_id: Option<String>,
-}
-
-impl From<&PersonaTriggerView> for TriggerOut {
+impl From<&PersonaTriggerView> for StoredTrigger {
     fn from(trigger: &PersonaTriggerView) -> Self {
         Self {
             prefix: trigger.prefix.clone(),
@@ -464,16 +441,10 @@ impl From<&PersonaTriggerView> for TriggerOut {
     }
 }
 
-#[derive(Serialize)]
-struct SortFlagsOut {
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    hidden: bool,
-}
-
-impl From<&PersonaSortFlagsView> for SortFlagsOut {
+impl From<&PersonaSortFlagsView> for StoredSortFlags {
     fn from(sort_flags: &PersonaSortFlagsView) -> Self {
         Self {
-            hidden: sort_flags.hidden,
+            hidden: sort_flags.hidden.then_some(true),
         }
     }
 }
@@ -487,14 +458,14 @@ struct PersonaOut {
     #[serde(flatten)]
     look: LookOut,
     #[serde(rename = "net.f0rest.pkimport")]
-    pluralkit: Option<PluralkitOut>,
-    triggers: Vec<TriggerOut>,
+    pluralkit: Option<StoredPluralkit>,
+    triggers: Vec<StoredTrigger>,
     #[serde(rename = "net.f0rest.last_used")]
     last_used: Option<u64>,
     #[serde(rename = "net.f0rest.alternate_avatars")]
     alternate_avatars: Option<Vec<PersonaAlternateAvatarView>>,
     #[serde(rename = "net.f0rest.sort_flags")]
-    sort_flags: Option<SortFlagsOut>,
+    sort_flags: Option<StoredSortFlags>,
 }
 
 impl From<&PersonaView> for PersonaOut {
@@ -518,11 +489,12 @@ struct CatalogOut {
     profiles: Vec<PersonaOut>,
 }
 
-#[serde_with::apply(Option<String> => #[serde_as(as = "NonBlank")] #[serde(default)])]
+#[serde_with::apply(Option<String> => #[serde_as(deserialize_as = "NonBlank")] #[serde(default)])]
 #[serde_with::serde_as]
-#[derive(Deserialize)]
+#[skip_serializing_none]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct SelectionIn {
+struct StoredSelection {
     profile_id: Option<String>,
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[serde(default)]
@@ -530,7 +502,7 @@ struct SelectionIn {
     alternate_avatar_id: Option<String>,
 }
 
-impl SelectionIn {
+impl StoredSelection {
     fn into_view(self) -> Option<PersonaSelectionView> {
         Some(PersonaSelectionView {
             persona_id: self.profile_id?,
@@ -540,19 +512,10 @@ impl SelectionIn {
     }
 }
 
-#[skip_serializing_none]
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct SelectionOut {
-    profile_id: String,
-    valid_until: Option<u64>,
-    alternate_avatar_id: Option<String>,
-}
-
-impl From<&PersonaSelectionView> for SelectionOut {
+impl From<&PersonaSelectionView> for StoredSelection {
     fn from(selection: &PersonaSelectionView) -> Self {
         Self {
-            profile_id: selection.persona_id.clone(),
+            profile_id: Some(selection.persona_id.clone()),
             valid_until: selection.valid_until,
             alternate_avatar_id: selection.alternate_avatar_id.clone(),
         }
@@ -560,17 +523,12 @@ impl From<&PersonaSelectionView> for SelectionOut {
 }
 
 #[serde_as]
-#[derive(Deserialize)]
-struct AccountSelectionIn {
+#[skip_serializing_none]
+#[derive(Serialize, Deserialize)]
+struct StoredAccountSelection {
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[serde(default)]
-    association: Option<SelectionIn>,
-}
-
-#[derive(Serialize)]
-struct AccountSelectionOut {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    association: Option<SelectionOut>,
+    association: Option<StoredSelection>,
 }
 
 #[derive(Debug, Clone)]
@@ -584,7 +542,7 @@ pub(crate) enum RoomAssociation {
 impl Serialize for RoomAssociation {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
-            Self::Persona(selection) => SelectionOut::from(selection).serialize(serializer),
+            Self::Persona(selection) => StoredSelection::from(selection).serialize(serializer),
             Self::Account => serializer.serialize_bool(true),
             Self::Disabled => serializer.serialize_bool(false),
         }
@@ -595,7 +553,7 @@ impl Serialize for RoomAssociation {
 #[serde(untagged)]
 enum AssociationIn {
     Off(bool),
-    Persona(SelectionIn),
+    Persona(StoredSelection),
 }
 
 impl AssociationIn {
@@ -609,7 +567,7 @@ impl AssociationIn {
 }
 
 fn account_selection(content: Option<&Value>) -> Option<PersonaSelectionView> {
-    AccountSelectionIn::deserialize(content?)
+    StoredAccountSelection::deserialize(content?)
         .ok()?
         .association?
         .into_view()
@@ -1482,7 +1440,7 @@ impl SignedIn {
                     alternate_avatar_id: account.alternate_avatar_id,
                     valid_until: account.valid_until,
                 });
-                serde_json::to_value(AccountSelectionOut {
+                serde_json::to_value(StoredAccountSelection {
                     association: selection.as_ref().map(Into::into),
                 })
                 .map(Some)
@@ -1566,7 +1524,7 @@ impl SignedIn {
 
         let Some(room_id) = room_id else {
             self.set_global_default(default.as_deref()).await?;
-            let content = serde_json::to_value(AccountSelectionOut {
+            let content = serde_json::to_value(StoredAccountSelection {
                 association: selection.as_ref().map(Into::into),
             })
             .or_failed(self.core(), "personas")?;
@@ -1575,7 +1533,7 @@ impl SignedIn {
                     &[&selection_type("globalassociation")],
                     "personas",
                     async |current| {
-                        let held = serde_json::to_value(AccountSelectionOut {
+                        let held = serde_json::to_value(StoredAccountSelection {
                             association: account_selection(current.as_ref())
                                 .as_ref()
                                 .map(Into::into),
