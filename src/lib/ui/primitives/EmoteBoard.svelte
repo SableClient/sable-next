@@ -15,7 +15,7 @@
   import type { GifProviderSetting, GifResult, GifsConfig } from '#lib/gif/providers.js';
   import { i18n } from '#lib/i18n.js';
   import { shouldReduceMotion } from '#lib/ui/motion.js';
-  import { isPackChange, loadPacks } from '#lib/emoji/load-packs.js';
+  import { roomPacks } from '#lib/emoji/room-packs.js';
   import { packName } from '#lib/emoji/pack-name.js';
   import MediaImage from '#lib/ui/MediaImage.svelte';
   import ResizeHandle from '#lib/ui/primitives/ResizeHandle.svelte';
@@ -98,9 +98,10 @@
 
   let emojiRowWidth = $state(0);
 
-  let packs = $state.raw<ImagePackView[]>([]);
-  let loading = $state(true);
-  let failed = $state(false);
+  let available = $derived(unicodeOnly ? null : roomPacks(core, roomId));
+  let packs = $derived(available?.packs ?? []);
+  let loading = $derived(packs.length === 0 && available?.state === 'stored');
+  let failed = $derived(packs.length === 0 && available?.state === 'failed');
   // Held from the first loaded list, so picking does not reorder recents under the finger.
   let heldStickers: RecentUse[] = [];
   let heldFrequent: string[] = [];
@@ -130,42 +131,8 @@
   });
 
   $effect(() => {
-    if (unicodeOnly) {
-      loading = false;
-      packs = [];
-      return;
-    }
-    let cancelled = false;
-    const accountId = core.session?.account_id ?? null;
-    loading = true;
-    failed = false;
-    packs = [];
-    const load = (): void => {
-      void loadPacks(
-        core.rpc,
-        roomId,
-        (loaded) => {
-          if (cancelled) return;
-          packs = loaded;
-          loading = false;
-          failed = false;
-        },
-        accountId
-      ).catch((error: unknown) => {
-        console.warn('[sable emotes] the packs could not be loaded', error);
-        if (cancelled || packs.length > 0) return;
-        failed = true;
-        loading = false;
-      });
-    };
-    load();
-    const unsubscribe = core.subscribeEvents((event) => {
-      if (isPackChange(event)) load();
-    });
-    return () => {
-      cancelled = true;
-      unsubscribe();
-    };
+    const opened = available;
+    untrack(() => opened?.retry());
   });
 
   let gifTab = $derived(tab === 'gif');

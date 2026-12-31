@@ -31,7 +31,6 @@
   import { outgoingPreviewableLinks } from '#lib/features/room/media/link-preview.js';
   import { i18n } from '#lib/i18n.js';
   import { serverNameOf } from '#lib/matrix-id.js';
-  import { isPackChange } from '#lib/emoji/load-packs.js';
   import { capturesFromCamera, pickFiles, withResolvedMime } from '#lib/platform/files.js';
   import { isAndroid } from '#lib/platform/os.js';
   import { usePersonaStore } from '#lib/personas/personas.svelte.js';
@@ -516,14 +515,6 @@
     });
   });
 
-  $effect(() =>
-    core.subscribeEvents((event) => {
-      if (!isPackChange(event)) return;
-      sources.forgetEmotes();
-      if (query?.sigil === ':' || query?.sigil === '+:') void sources.loadEmotes();
-    })
-  );
-
   $effect(() => {
     if (adminRoom) void sources.loadServerSoftware();
   });
@@ -595,7 +586,7 @@
       if (!next) dismissedAt = null;
       query = next;
       if (next?.sigil === '@') void sources.loadMembers();
-      if (next?.sigil === ':' || next?.sigil === '+:') void sources.loadEmotes();
+      if (next?.sigil === ':' || next?.sigil === '+:') sources.loadEmotes();
       if (next?.sigil === '/' || (next?.sigil === '!' && admin === 'adminRoom')) {
         void sources.loadBotCommands();
       }

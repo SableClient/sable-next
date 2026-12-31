@@ -5,7 +5,7 @@
 
   import { i18n } from '#lib/i18n.js';
   import { useCoreClient } from '#lib/core/context.js';
-  import { RoomPacks } from '#lib/emoji/room-packs.svelte.js';
+  import { roomPacks } from '#lib/emoji/room-packs.js';
   import MediaImage from '#lib/ui/MediaImage.svelte';
   import IconButton from '#lib/ui/primitives/IconButton.svelte';
   import { toasts } from '#lib/ui/toasts.svelte.js';
@@ -45,7 +45,7 @@
     onReply,
   }: Props = $props();
   const core = useCoreClient();
-  const packs = new RoomPacks(core, () => roomId);
+  let packs = $derived(roomPacks(core, roomId).packs);
   let action = $state<{ key: string; sender: string; action: 'delete' | 'reply' } | null>(null);
 
   function canRemove(sender: string): boolean {
@@ -113,7 +113,7 @@
       <MediaImage
         class="reaction-image"
         source={reaction.key}
-        alt={reactionEmoteLabel(reaction.key, packs.current, i18n.t('timeline.customEmote'))}
+        alt={reactionEmoteLabel(reaction.key, packs, i18n.t('timeline.customEmote'))}
         width={64}
         height={64}
         original

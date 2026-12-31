@@ -12,7 +12,6 @@ vi.mock('$app/state', () => import('#lib/test-support/app-state.js'));
 vi.mock('#lib/rooms/room-list.svelte.js', () => ({
   useRoomList: () => ({ labelFor: () => 'Emoji room' }),
 }));
-vi.mock('#lib/emoji/load-packs.js', () => ({ invalidatePacks: vi.fn() }));
 vi.mock('./pack-transfer.js', () => ({ exportPacks: vi.fn().mockResolvedValue('saved') }));
 
 import { core } from '#lib/core/__mocks__/context.js';

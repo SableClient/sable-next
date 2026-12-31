@@ -1,7 +1,7 @@
 import { createContext } from 'svelte';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
-import { openView } from '#lib/core/view-subscription.js';
+import { openLatest } from '#lib/core/view-subscription.js';
 import type { BookmarkView } from '#src/generated/protocol';
 
 export type BookmarksCore = Pick<CoreClient, 'rpc' | 'accountRevision' | 'subscribeEvents'>;
@@ -34,17 +34,11 @@ export class Bookmarks {
     this.#close?.();
     this.#revision = revision;
     this.entries = [];
-    this.#close = openView(this.core, {
+    this.#close = openLatest(this.core, {
       open: () => this.core.rpc.account.subscribeBookmarks({}),
-      select: (event) =>
-        event.type === 'bookmarks_view_changed'
-          ? { subscription: event.subscription, diffs: [event.bookmarks] }
-          : null,
-      opened: ({ bookmarks }, held) => {
-        this.entries = held.at(-1) ?? bookmarks;
-      },
-      update: (changes) => {
-        this.entries = changes[changes.length - 1];
+      select: (event) => (event.type === 'bookmarks_view_changed' ? event : null),
+      show: ({ bookmarks }) => {
+        this.entries = bookmarks;
       },
       failed: (error) => {
         console.warn('[sable timeline] bookmarks unavailable', error);

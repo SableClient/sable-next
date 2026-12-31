@@ -4,9 +4,10 @@ use serde::{Deserialize, Serialize};
 
 use super::SessionHandler;
 use crate::SignedIn;
-use crate::protocol::{RpcError, ImagePackView, PackAddressView, PackDraftView, PackImageDraftView};
+use crate::protocol::{RpcError, ImagePackView, PacksStateView, SubscriptionId, PackAddressView, PackDraftView, PackImageDraftView};
 
 domain! {
+    subscribe,
     list,
     list_all,
     save,
@@ -31,11 +32,33 @@ pub enum PackTargetView {
     Account,
 }
 
+/// Lists the packs of every room without a `room_id`. Closed with `timeline.unsubscribe`.
+#[sable_macros::wire(params)]
+pub struct SubscribeParams {
+    #[serde(default)]
+    pub room_id: Option<OwnedRoomId>,
+}
+
+/// Later changes arrive as `image_packs_view` events for `subscription`.
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct SubscribeOk {
+    pub subscription: SubscriptionId,
+    pub packs: Vec<ImagePackView>,
+    pub state: PacksStateView,
+}
+
+impl SessionHandler for SubscribeParams {
+    type Ok = SubscribeOk;
+
+    async fn run(self, session: &SignedIn) -> Result<SubscribeOk, RpcError> {
+        session.subscribe_packs(self.room_id).await
+    }
+}
+
 #[sable_macros::wire(params)]
 pub struct ListParams {
     pub room_id: OwnedRoomId,
-    #[serde(default)]
-    pub cached_only: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -49,7 +72,7 @@ impl SessionHandler for ListParams {
     type Ok = ListOk;
 
     async fn run(self, session: &SignedIn) -> Result<ListOk, RpcError> {
-        session.image_packs(self.room_id, self.cached_only).await
+        session.image_packs(self.room_id, false).await
     }
 }
 

@@ -60,7 +60,8 @@ function client(): CoreClient {
       },
       room_state: { botCommands: () => Promise.resolve([]) },
       personas: { list: () => Promise.resolve({ personas: [], selections: [] }) },
-      packs: { list: () => Promise.resolve({ packs: [], complete: true }) },
+      packs: { subscribe: () => Promise.resolve({ subscription: 1, packs: [], state: 'loaded' }) },
+      timeline: { unsubscribe: () => Promise.resolve(null) },
     },
   } as unknown as CoreClient;
 }

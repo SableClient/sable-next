@@ -175,7 +175,7 @@ pub fn emote_recents(input: &EmoteRecentsInput) -> EmoteRecents {
     EmoteRecents { images, cells }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[sable_macros::wire]
 pub struct PackImageView {
     pub shortcode: String,
@@ -186,7 +186,7 @@ pub struct PackImageView {
     pub source_pack: Option<ImageSourcePackView>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[sable_macros::wire]
 pub struct ImageSourcePackView {
     pub room_id: String,

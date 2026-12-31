@@ -463,8 +463,11 @@ pub enum CoreEvent {
         room_id: OwnedRoomId,
     },
 
-    ImagePacksChanged {
-        room_id: OwnedRoomId,
+    /// The packs usable in the room the subscription opened on.
+    ImagePacksView {
+        subscription: SubscriptionId,
+        packs: Vec<ImagePackView>,
+        state: PacksStateView,
     },
 
     /// An incoming request arrives unsolicited. There is no other prompt.
@@ -2967,7 +2970,19 @@ pub enum MembershipView {
     Ban,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[sable_macros::wire]
+#[serde(rename_all = "snake_case")]
+pub enum PacksStateView {
+    /// Only what was stored, the server has yet to answer.
+    Stored,
+    Loaded,
+    /// The server did not answer for every room.
+    Incomplete,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[sable_macros::wire]
 pub struct ImagePackView {
     /// The state key for a room pack, empty for the account's own pack. Unique

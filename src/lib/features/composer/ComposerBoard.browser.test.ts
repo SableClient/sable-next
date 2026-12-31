@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
@@ -9,17 +9,15 @@ vi.mock('#lib/core/context.js', async () => {
   const mock = await import('#lib/core/__mocks__/context.js');
   return { useCoreClient: () => mock.core, provideCoreClient: vi.fn() };
 });
-vi.mock('#lib/emoji/load-packs.js', () => ({
-  isPackChange: () => false,
-  loadPacks: (_commands: unknown, _roomId: string, apply: (packs: never[]) => void) => {
-    apply([]);
-    return Promise.resolve(true);
-  },
-}));
 
+import { core } from '#lib/core/__mocks__/context.js';
 import { setPreference } from '#lib/settings/preferences.svelte.js';
 import { setKeyboardInset } from '#lib/ui/titlebar-inset.svelte.js';
 import Harness from './ComposerBoardHarness.test.svelte';
+
+beforeEach(() => {
+  core.rpc.packs.subscribe.mockResolvedValue({ subscription: 1, packs: [], state: 'loaded' });
+});
 
 afterEach(async () => {
   setKeyboardInset(0);

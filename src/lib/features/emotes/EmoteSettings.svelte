@@ -5,7 +5,6 @@
   import type { ImagePackView } from '#src/generated/protocol';
 
   import { useCoreClient } from '#lib/core/context.js';
-  import { invalidatePacks } from '#lib/emoji/load-packs.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
   import { i18n } from '#lib/i18n.js';
   import { confirmSaved } from '#lib/ui/download.js';
@@ -130,7 +129,6 @@
       chosen = wanted
         ? await core.rpc.packs.setSubscriptions({ added: target, removed: [] })
         : await core.rpc.packs.setSubscriptions({ added: [], removed: target });
-      invalidatePacks(core.rpc);
     } catch (error) {
       console.warn('[sable emotes] the pack selection could not be saved', error);
       failed = true;
@@ -166,7 +164,6 @@
       chosen = all
         ? await core.rpc.packs.setSubscriptions({ added: [], removed: addresses })
         : await core.rpc.packs.setSubscriptions({ added: addresses, removed: [] });
-      invalidatePacks(core.rpc);
     } catch (error) {
       console.warn('[sable emotes] the pack selection could not be saved', error);
       failed = true;

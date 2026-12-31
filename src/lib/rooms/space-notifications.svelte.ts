@@ -5,7 +5,7 @@ import type {
 } from '#src/generated/protocol';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
-import { openView } from '#lib/core/view-subscription.js';
+import { openLatest } from '#lib/core/view-subscription.js';
 
 import { i18n } from '#lib/i18n.js';
 import { toasts } from '#lib/ui/toasts.svelte.js';
@@ -24,18 +24,12 @@ class SpaceNotifications {
   /** While this runs, the core gives rooms without a rule of their own their space's mode. */
   start(core: CoreClient): void {
     this.stop();
-    this.#close = openView(core, {
+    this.#close = openLatest(core, {
       open: () => core.rpc.account.subscribeSpaceNotifications({}),
-      select: (event) =>
-        event.type === 'space_notifications_view_changed'
-          ? { subscription: event.subscription, diffs: [event.notifications] }
-          : null,
-      opened: ({ notifications }, held) => {
-        this.#show(held.at(-1) ?? notifications);
+      select: (event) => (event.type === 'space_notifications_view_changed' ? event : null),
+      show: ({ notifications }) => {
+        this.#show(notifications);
         this.loaded = true;
-      },
-      update: (changes) => {
-        this.#show(changes[changes.length - 1]);
       },
       failed: (error) => {
         console.warn('[sable rooms] space notification modes unavailable', error);

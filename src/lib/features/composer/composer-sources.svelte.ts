@@ -1,7 +1,7 @@
 import type { MemberView } from '#src/generated/protocol';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
-import { loadPacks } from '#lib/emoji/load-packs.js';
+import { roomPacks } from '#lib/emoji/room-packs.js';
 
 import { loadAdminCommands, type AdminCommand } from './admin-commands';
 import type { BotCommand } from './bot-commands';
@@ -15,26 +15,30 @@ interface SourcesOptions {
 
 export class ComposerSources {
   loadedMembers = $state.raw<MemberView[]>([]);
-  emotes = $state.raw<PackEmote[]>([]);
   botCommands = $state.raw<BotCommand[]>([]);
   adminCommands = $state.raw<readonly AdminCommand[] | null>(null);
   continuwuity = $state(false);
   #serverSoftwareLoaded = false;
 
   #loadedMembersFor = $state<string | null>(null);
-  #loadedEmotesFor = $state<string | null>(null);
-  #emotesFor: string | null = null;
+  #emotesFor = $state<string | null>(null);
   #loadedBotCommandsFor = $state<string | null>(null);
   #botCommandsFor: string | null = null;
+
+  readonly emotes: PackEmote[] = $derived.by(() => {
+    const roomId = this.options.roomId();
+    if (this.#emotesFor !== roomId) return [];
+    return roomPacks(this.core, roomId).packs.flatMap((pack) =>
+      pack.images
+        .filter((image) => image.usage.includes('emoticon'))
+        .map((image) => ({ ...image, pack }))
+    );
+  });
 
   constructor(
     private readonly core: CoreClient,
     private readonly options: SourcesOptions
   ) {}
-
-  forgetEmotes(): void {
-    this.#loadedEmotesFor = null;
-  }
 
   forgetBotCommands(): void {
     this.#loadedBotCommandsFor = null;
@@ -77,31 +81,10 @@ export class ComposerSources {
     }
   }
 
-  async loadEmotes(): Promise<void> {
-    if (this.#loadedEmotesFor === this.options.roomId()) return;
-    const target = this.options.roomId();
-    this.#loadedEmotesFor = target;
-    if (this.#emotesFor !== target) this.emotes = [];
-    try {
-      const complete = await loadPacks(
-        this.core.rpc,
-        target,
-        (packs) => {
-          if (this.options.roomId() !== target) return;
-          this.#emotesFor = target;
-          this.emotes = packs.flatMap((pack) =>
-            pack.images
-              .filter((image) => image.usage.includes('emoticon'))
-              .map((image) => ({ ...image, pack }))
-          );
-        },
-        this.core.session?.account_id ?? null
-      );
-      if (!complete && this.#loadedEmotesFor === target) this.#loadedEmotesFor = null;
-    } catch (error) {
-      console.warn('[sable composer] loading emotes failed', error);
-      if (this.options.roomId() === target) this.#loadedEmotesFor = null;
-    }
+  loadEmotes(): void {
+    const roomId = this.options.roomId();
+    this.#emotesFor = roomId;
+    roomPacks(this.core, roomId).retry();
   }
 
   async loadBotCommands(): Promise<void> {

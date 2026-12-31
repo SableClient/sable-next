@@ -2015,6 +2015,11 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
       },
       'spaces.room_has_space_parent': () => false,
       'spaces.unjoined_space_parents': () => [],
+      'packs.subscribe': () => ({
+        subscription: nextSubscription++,
+        packs: (window as { __e2eImagePacks?: ImagePackView[] }).__e2eImagePacks ?? [],
+        state: 'loaded' as const,
+      }),
       'packs.list': () => ({
         packs: (window as { __e2eImagePacks?: ImagePackView[] }).__e2eImagePacks ?? [],
         complete: true,

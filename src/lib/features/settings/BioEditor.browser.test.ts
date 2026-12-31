@@ -48,7 +48,8 @@ function client(): CoreClient {
         )
       ),
     rpc: {
-      packs: { listAll: () => Promise.resolve(packs) },
+      packs: { subscribe: () => Promise.resolve({ subscription: 1, packs, state: 'loaded' }) },
+      timeline: { unsubscribe: () => Promise.resolve(null) },
       messages: {
         frequentReactions: () => Promise.resolve([]),
         rememberEmoji: () => Promise.resolve(null),

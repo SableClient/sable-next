@@ -1,6 +1,5 @@
 <script lang="ts">
   import { useCoreClient } from '#lib/core/context.js';
-  import { invalidatePacks } from '#lib/emoji/load-packs.js';
   import { i18n } from '#lib/i18n.js';
   import MediaImage from '#lib/ui/MediaImage.svelte';
   import Alert from '#lib/ui/primitives/Alert.svelte';
@@ -43,7 +42,6 @@
       await core.rpc.packs.addAccountImages({
         images: await uploadCandidates(core, $state.snapshot(picks)),
       });
-      invalidatePacks(core.rpc);
       names = {};
       open = false;
     } catch (error) {

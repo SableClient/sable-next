@@ -5,53 +5,48 @@ import { tick } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 vi.mock('#lib/core/context.js');
-vi.mock('#lib/emoji/load-packs.js', () => ({
-  isPackChange: () => false,
-  loadPacks: vi.fn(
-    (_commands: unknown, _roomId: string, apply: (packs: unknown[]) => void): Promise<boolean> => {
-      apply([
-        {
-          id: 'pack',
-          origin: 'room',
-          room_id: '!room:example.org',
-          name: 'Pack',
-          avatar_url: null,
-          declared_name: 'Pack',
-          declared_avatar_url: null,
-          attribution: null,
-          usage: ['emoticon', 'sticker'],
-          images: [
-            {
-              shortcode: 'wave',
-              url: 'mxc://example.org/wave',
-              body: null,
-              usage: ['emoticon', 'sticker'],
-              info: null,
-              source_pack: null,
-            },
-            ...['wink', 'tada'].map((shortcode) => ({
-              shortcode,
-              url: `mxc://example.org/${shortcode}`,
-              body: null,
-              usage: ['emoticon', 'sticker'],
-              info: null,
-              source_pack: null,
-            })),
-          ],
-          stable_event: true,
-          legacy_event: false,
-        },
-      ]);
-      return Promise.resolve(true);
-    }
-  ),
-}));
 
+import type { ImagePackView, PackImageView } from '#src/generated/protocol';
 import { core } from '#lib/core/__mocks__/context.js';
 
 import EmoteBoard from './EmoteBoard.svelte';
 
+const packs: ImagePackView[] = [
+  {
+    id: 'pack',
+    origin: 'room',
+    room_id: '!room:example.org',
+    name: 'Pack',
+    avatar_url: null,
+    declared_name: 'Pack',
+    declared_avatar_url: null,
+    attribution: null,
+    usage: ['emoticon', 'sticker'],
+    images: [
+      {
+        shortcode: 'wave',
+        url: 'mxc://example.org/wave',
+        body: null,
+        usage: ['emoticon', 'sticker'],
+        info: null,
+        source_pack: null,
+      },
+      ...['wink', 'tada'].map((shortcode): PackImageView => ({
+        shortcode,
+        url: `mxc://example.org/${shortcode}`,
+        body: null,
+        usage: ['emoticon', 'sticker'],
+        info: null,
+        source_pack: null,
+      })),
+    ],
+    stable_event: true,
+    legacy_event: false,
+  },
+];
+
 beforeEach(() => {
+  core.rpc.packs.subscribe.mockResolvedValue({ subscription: 1, packs, state: 'loaded' });
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400);
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400);
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(

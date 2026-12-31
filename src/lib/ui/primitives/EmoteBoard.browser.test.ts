@@ -42,18 +42,7 @@ const packs: ImagePackView[] = packIds.map((id, packIndex) => ({
 }));
 
 let activePacks: ImagePackView[] = packs;
-
-vi.mock('#lib/emoji/load-packs.js', () => ({
-  isPackChange: () => false,
-  loadPacks: (
-    _commands: unknown,
-    _roomId: string,
-    apply: (loaded: ImagePackView[]) => void
-  ): Promise<boolean> => {
-    apply(activePacks);
-    return Promise.resolve(true);
-  },
-}));
+let mounts = 0;
 
 import { core } from '#lib/core/__mocks__/context.js';
 
@@ -67,8 +56,14 @@ afterEach(async () => {
 async function mountBoard(props: { tab?: 'emoticon' | 'sticker'; unicode?: boolean } = {}) {
   await page.viewport(1280, 900);
   Object.assign(core, { fetchMedia: vi.fn().mockResolvedValue(new Uint8Array()) });
+  core.rpc.packs.subscribe.mockResolvedValue({
+    subscription: 1,
+    packs: activePacks,
+    state: 'loaded',
+  });
+  mounts += 1;
   const screen = await render(EmoteBoard, {
-    roomId: '!room:example.test',
+    roomId: `!room${String(mounts)}:example.test`,
     unicode: true,
     onPick: vi.fn(),
     ...props,

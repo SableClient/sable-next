@@ -63,6 +63,7 @@ mod oauth_metadata;
 mod open_databases;
 mod outgoing;
 mod pack_edits;
+mod packs_view;
 mod password_reset;
 mod personas;
 mod pin_marker;

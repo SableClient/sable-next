@@ -10,7 +10,6 @@
   import TextStrikethroughIcon from 'phosphor-svelte/lib/TextStrikethroughIcon';
 
   import { useCoreClient } from '#lib/core/context.js';
-  import { isPackChange } from '#lib/emoji/load-packs.js';
   import { i18n } from '#lib/i18n.js';
   import ComposerAutocomplete from '#lib/features/composer/ComposerAutocomplete.svelte';
   import ComposerLinkDialog from '#lib/features/composer/ComposerLinkDialog.svelte';
@@ -113,7 +112,7 @@
       const opening = query === null && next?.sigil === ':';
       query = next;
       dismissed = false;
-      if (opening) void sources.loadEmotes();
+      if (opening) sources.loadEmotes();
     },
     sigils: () => bioSigils,
     onNavigate: (key) => {
@@ -140,11 +139,6 @@
 
   onMount(() => {
     mounted = true;
-    return core.subscribeEvents((event) => {
-      if (!isPackChange(event)) return;
-      sources.forgetEmotes();
-      if (query) void sources.loadEmotes();
-    });
   });
 
   $effect(() => {

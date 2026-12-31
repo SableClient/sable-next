@@ -2,7 +2,6 @@
   import type { ImagePackView } from '#src/generated/protocol';
 
   import { useCoreClient } from '#lib/core/context.js';
-  import { invalidatePacks } from '#lib/emoji/load-packs.js';
   import Spinner from '#lib/ui/primitives/Spinner.svelte';
 
   import ImagePackEditor from './ImagePackEditor.svelte';
@@ -39,7 +38,6 @@
       target: { kind: 'account' },
       draft: $state.snapshot(draft),
     });
-    invalidatePacks(core.rpc);
     await load();
   }
 </script>

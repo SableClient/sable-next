@@ -167,7 +167,8 @@ function core(): CoreClient {
             disabled_rooms: [],
           }),
       },
-      packs: { list: () => Promise.resolve({ packs, complete: true }) },
+      packs: { subscribe: () => Promise.resolve({ subscription: 1, packs, state: 'loaded' }) },
+      timeline: { unsubscribe: () => Promise.resolve(null) },
     },
   } as unknown as CoreClient;
 }
@@ -1572,10 +1573,11 @@ test('clicking a custom quick reaction sends its media URL and source pack', asy
   };
   const client = core();
   Object.assign(client.rpc.packs, {
-    list: () =>
+    subscribe: () =>
       Promise.resolve({
+        subscription: 1,
         packs: [{ ...packs[0], images: [{ ...packs[0].images[0], source_pack: sourcePack }] }],
-        complete: true,
+        state: 'loaded',
       }),
   });
   draftText('+:wa');

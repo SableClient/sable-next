@@ -99,9 +99,9 @@ async fn follow<V: View>(
     mut view: V,
     mut sent: V::Shown,
     mut failed: bool,
+    mut load_at: Deadline,
 ) {
     let mut sync = session.sync_service().state();
-    let mut load_at = Deadline::default();
 
     loop {
         let next = tokio::select! {
@@ -142,11 +142,21 @@ impl SignedIn {
         view: V,
         failed: bool,
     ) -> Result<(SubscriptionId, V::Shown), RpcError> {
+        self.follow_view_from(signals, view, failed, Deadline::default())
+    }
+
+    pub(crate) fn follow_view_from<V: View>(
+        &self,
+        signals: broadcast::Receiver<V::Signal>,
+        view: V,
+        failed: bool,
+        load_at: Deadline,
+    ) -> Result<(SubscriptionId, V::Shown), RpcError> {
         let subscription = self.core().allocate_subscription();
         let shown = view.shown();
         let sent = shown.clone();
         self.register_view(subscription, |session| async move {
-            follow(&session, subscription, signals, view, sent, failed).await;
+            follow(&session, subscription, signals, view, sent, failed, load_at).await;
         })?;
         Ok((subscription, shown))
     }

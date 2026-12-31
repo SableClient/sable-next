@@ -123,7 +123,7 @@ test.each(['mouse', 'keyboard'])('reaction contextmenu opens only details (%s)',
 
 test('shows the shortcode in place of an image that cannot load', async () => {
   Object.assign(core.rpc.packs, {
-    list: vi.fn(() => Promise.resolve({ packs: [], complete: true })),
+    subscribe: vi.fn(() => Promise.resolve({ subscription: 1, packs: [], state: 'loaded' })),
   });
   Object.assign(core.rpc.messages, {
     reactionShortcodes: vi.fn(() =>
@@ -147,7 +147,9 @@ test('shows the shortcode in place of an image that cannot load', async () => {
 });
 
 test('a custom emote reaction shows its shortcode where media previews are off (MSC4278)', async () => {
-  Object.assign(core.rpc.packs, { list: vi.fn(() => Promise.resolve({ packs, complete: true })) });
+  Object.assign(core.rpc.packs, {
+    subscribe: vi.fn(() => Promise.resolve({ subscription: 1, packs, state: 'loaded' })),
+  });
   mediaPreviewSettings.global = { media_previews: 'off' };
 
   render(MessageReactionsHarness, {

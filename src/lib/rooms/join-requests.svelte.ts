@@ -2,10 +2,9 @@ import { createContext } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
-import { openView } from '#lib/core/view-subscription.js';
+import { openLatest } from '#lib/core/view-subscription.js';
 import type {
   JoinRequestRoomView,
-  JoinRequestsView,
   MemberView,
   RoomListItemView,
   RoomPermissionsView,
@@ -96,18 +95,13 @@ export class JoinRequests {
     this.#close?.();
     this.loading = true;
     this.failed = false;
-    this.#close = openView(this.#core, {
+    this.#close = openLatest(this.#core, {
       open: () => this.#core.rpc.members.subscribeJoinRequests({}),
-      select: (event) =>
-        event.type === 'join_requests_view_changed'
-          ? { subscription: event.subscription, diffs: [event.requests] }
-          : null,
-      opened: ({ requests }, held) => {
+      select: (event) => (event.type === 'join_requests_view_changed' ? event : null),
+      show: ({ requests }) => {
         this.loading = false;
-        this.#show(held.at(-1) ?? requests);
-      },
-      update: (changes) => {
-        this.#show(changes[changes.length - 1]);
+        this.#groups = requests.rooms;
+        this.failed = requests.failed;
       },
       failed: (error) => {
         console.warn('[sable] join requests unavailable', error);
@@ -116,11 +110,6 @@ export class JoinRequests {
         this.#groups = [];
       },
     });
-  }
-
-  #show(requests: JoinRequestsView): void {
-    this.#groups = requests.rooms;
-    this.failed = requests.failed;
   }
 
   async answer(request: JoinRequest, approve: boolean): Promise<void> {

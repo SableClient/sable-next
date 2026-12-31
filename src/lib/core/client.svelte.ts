@@ -23,7 +23,6 @@ import {
 } from '#src/generated/protocol';
 
 import { createMedia } from './media.svelte.js';
-import { invalidatePacks, isPackAccountDataEvent } from '#lib/emoji/load-packs.js';
 import { createTransport } from '#src/transport/create';
 import type { Transport } from '../../transport';
 import { CoreError, isCoreError } from '../../transport';
@@ -1528,12 +1527,6 @@ export class CoreClient {
       case 'search_coverage':
         this.searchCoverage = event.coverage;
         this.searchCoverageUnavailable = false;
-        return;
-      case 'account_data_changed':
-        if (isPackAccountDataEvent(event.event_type)) invalidatePacks(this.rpc);
-        return;
-      case 'image_packs_changed':
-        invalidatePacks(this.rpc);
         return;
       case 'failure':
         reportCoreFailure(event);

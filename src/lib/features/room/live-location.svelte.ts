@@ -2,7 +2,7 @@ import { createContext } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
-import { openView } from '#lib/core/view-subscription.js';
+import { openLatest } from '#lib/core/view-subscription.js';
 import { geoUriFor } from '#lib/features/composer/composer-location.js';
 import { watchFixes, type MeasuredFix, type WatchFailure } from '#lib/platform/geolocation.js';
 import type { LiveLocationView } from '#src/generated/protocol';
@@ -106,17 +106,11 @@ export class RoomLiveLocations {
       const roomId = target();
       this.shares = [];
       if (!roomId) return;
-      return openView(core, {
+      return openLatest(core, {
         open: () => core.rpc.live_location.subscribe({ room_id: roomId }),
-        select: (event) =>
-          event.type === 'live_locations_view'
-            ? { subscription: event.subscription, diffs: [event.shares] }
-            : null,
-        opened: (opened, held) => {
-          this.shares = held.at(-1) ?? opened.shares;
-        },
-        update: (changes) => {
-          this.shares = changes.at(-1) ?? this.shares;
+        select: (event) => (event.type === 'live_locations_view' ? event : null),
+        show: ({ shares }) => {
+          this.shares = shares;
         },
         failed: (error) => {
           console.debug('[sable location] live locations unavailable', error);

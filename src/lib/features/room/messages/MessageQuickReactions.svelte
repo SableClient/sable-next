@@ -2,7 +2,7 @@
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
 
   import { useCoreClient } from '#lib/core/context.js';
-  import { RoomPacks } from '#lib/emoji/room-packs.svelte.js';
+  import { roomPacks } from '#lib/emoji/room-packs.js';
   import { i18n } from '#lib/i18n.js';
   import { shortcodeFor } from '#lib/emoji/emoji.js';
   import { useRecentReactions } from '#lib/emoji/recents.svelte.js';
@@ -33,7 +33,7 @@
   }: Props = $props();
   const core = useCoreClient();
   const history = useRecentReactions(core);
-  const packs = new RoomPacks(core, () => roomId);
+  let packs = $derived(roomId ? roomPacks(core, roomId).packs : []);
   let recents = $derived(quickReactions(history.current, count));
 </script>
 
@@ -47,7 +47,7 @@
       {const custom = $derived(isCustomReaction(emoji))}
       {const label = $derived(
         custom
-          ? reactionEmoteLabel(emoji, packs.current, i18n.t('timeline.customEmote'))
+          ? reactionEmoteLabel(emoji, packs, i18n.t('timeline.customEmote'))
           : (shortcodeFor(emoji) ?? emoji)
       )}
       {#snippet reaction(props: Record<string, unknown>)}

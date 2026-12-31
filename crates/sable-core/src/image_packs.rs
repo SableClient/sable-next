@@ -103,6 +103,13 @@ pub struct EmoteRooms {
     pub rooms: BTreeMap<String, BTreeMap<String, serde_json::Value>>,
 }
 
+pub(crate) fn is_pack_event(event_type: &str) -> bool {
+    matches!(
+        event_type,
+        USER_EMOTES | EMOTE_ROOMS | IMAGE_PACK_ROOMS | ROOM_EMOTES | ROOM_IMAGE_PACK
+    )
+}
+
 fn usages(declared: Option<&Vec<String>>) -> Vec<ImageUsageView> {
     let mut out = Vec::new();
     for value in declared.into_iter().flatten() {
@@ -193,7 +200,8 @@ use matrix_sdk::ruma::{OwnedRoomId, RoomId};
 use crate::Core;
 use crate::SignedIn;
 use crate::api::packs::ListOk;
-use crate::protocol::{CoreEvent, RpcError};
+use crate::packs_view::PacksChanged;
+use crate::protocol::RpcError;
 use tokio::sync::broadcast::error::RecvError;
 
 type AccountDataContent = Option<Raw<AnyGlobalAccountDataEventContent>>;
@@ -383,10 +391,8 @@ impl SignedIn {
                             &content,
                         );
                     }
-                    if matches!(kind.as_deref(), Some(ROOM_EMOTES | ROOM_IMAGE_PACK)) {
-                        core.emit_if_current(CoreEvent::ImagePacksChanged {
-                            room_id: room.room_id().to_owned(),
-                        });
+                    if kind.as_deref().is_some_and(is_pack_event) {
+                        core.signal(PacksChanged);
                     }
                 }
             }
@@ -409,6 +415,7 @@ impl SignedIn {
                             .pack_cache
                             .lock()
                             .note_account_data(&event_type, content);
+                        core.signal(PacksChanged);
                     }
                 }
             }
@@ -1035,7 +1042,7 @@ mod server_tests {
     use std::sync::Arc;
 
     use matrix_sdk::ruma::serde::Raw;
-    use matrix_sdk::ruma::{OwnedRoomId, RoomId, room_id};
+    use matrix_sdk::ruma::{RoomId, room_id};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use matrix_sdk_test::JoinedRoomBuilder;
     use serde_json::json;
@@ -1044,7 +1051,7 @@ mod server_tests {
 
     use super::{AccountDataContent, PackContent, USER_EMOTES};
     use crate::Core;
-    use crate::protocol::{CoreEvent, ImagePackOriginView};
+    use crate::protocol::ImagePackOriginView;
     use crate::store::MemorySessionStore;
 
     const ACCOUNT_DATA_PATH: &str =
@@ -1369,56 +1376,5 @@ mod server_tests {
 
         assert!(!complete);
         assert_eq!(images(found), ["wave"]);
-    }
-
-    #[tokio::test]
-    async fn a_synced_pack_edit_is_announced() {
-        let server = MatrixMockServer::new().await;
-        let client = server.client_builder().build().await;
-        let room_id = room_id!("!space:example.org");
-        server.sync_joined_room(&client, room_id).await;
-        let (core, mut events) = Core::new("image-packs", Box::new(MemorySessionStore::default()));
-        crate::test_support::sign_in(&core, &server, client.clone()).await;
-        let session = core.signed_in().unwrap();
-        session.watch_image_packs();
-
-        server
-            .sync_room(
-                &client,
-                JoinedRoomBuilder::new(room_id)
-                    .add_timeline_event(
-                        Raw::new(&json!({
-                            "type": "m.room.image_pack",
-                            "state_key": "cats",
-                            "event_id": "$pack",
-                            "sender": "@alice:example.org",
-                            "origin_server_ts": 1,
-                            "content": { "images": { "neocat": { "url": "mxc://example.org/neocat" } } }
-                        }))
-                        .unwrap()
-                        .cast_unchecked(),
-                    )
-                    .add_timeline_event(
-                        Raw::new(&json!({
-                            "type": "m.room.topic",
-                            "state_key": "",
-                            "event_id": "$topic",
-                            "sender": "@alice:example.org",
-                            "origin_server_ts": 2,
-                            "content": { "topic": "cats" }
-                        }))
-                        .unwrap()
-                        .cast_unchecked(),
-                    ),
-            )
-            .await;
-
-        let announced: Vec<OwnedRoomId> = std::iter::from_fn(|| events.try_recv().ok())
-            .filter_map(|event| match event {
-                CoreEvent::ImagePacksChanged { room_id } => Some(room_id),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(announced, [room_id.to_owned()]);
     }
 }

@@ -11,9 +11,7 @@
     RoomListItemView,
   } from '#src/generated/protocol';
 
-  import { imagePacks } from '#lib/core/api/packs.js';
   import { useCoreClient } from '#lib/core/context.js';
-  import { invalidatePacks } from '#lib/emoji/load-packs.js';
   import ImagePackEditor from '#lib/features/emotes/ImagePackEditor.svelte';
   import { ROOM_IMAGE_PACK_EVENT_TYPE } from '#lib/features/emotes/pack-address.js';
   import type { PackDraft } from '#lib/features/emotes/pack-content.js';
@@ -74,20 +72,15 @@
     loading = true;
     failed = false;
     try {
-      const loaded = await imagePacks(core.rpc, target);
+      const loaded = await core.rpc.packs.list({ room_id: target });
       if (current !== run) return;
-      packs = loaded;
+      packs = loaded.packs;
     } catch (error) {
       console.warn('[sable room] image packs unavailable', error);
       if (current === run) failed = true;
     } finally {
       if (current === run) loading = false;
     }
-  }
-
-  async function changed(): Promise<void> {
-    invalidatePacks(core.rpc);
-    await load();
   }
 
   async function createPack(): Promise<void> {
@@ -99,7 +92,7 @@
     failed = false;
     try {
       await core.rpc.packs.createRoomPack({ room_id: target, name });
-      await changed();
+      await load();
       newPackName = '';
     } catch (error) {
       console.warn('[sable room] pack creation failed', error);
@@ -117,7 +110,7 @@
     failed = false;
     try {
       await core.rpc.packs.deleteRoomPack({ room_id: target, state_key: pack.id });
-      await changed();
+      await load();
       if (viewing === pack.id) viewing = null;
     } catch (error) {
       console.warn('[sable room] pack removal failed', error);
@@ -152,7 +145,7 @@
       console.warn('[sable room] legacy packs not updated', error);
       failed = true;
     } finally {
-      await changed();
+      await load();
       busy = false;
     }
   }
@@ -174,7 +167,7 @@
       target: { kind: 'room', room_id: target, state_key: pack.id },
       draft: $state.snapshot(draft),
     });
-    await changed();
+    await load();
   }
 </script>
 

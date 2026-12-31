@@ -7,17 +7,6 @@ vi.mock('#lib/core/context.js', async () => {
   const mock = await import('#lib/core/__mocks__/context.js');
   return { useCoreClient: () => mock.core, provideCoreClient: vi.fn() };
 });
-vi.mock('#lib/emoji/load-packs.js', () => ({
-  isPackChange: () => false,
-  loadPacks: (
-    _commands: unknown,
-    _roomId: string,
-    apply: (loaded: unknown[]) => void
-  ): Promise<boolean> => {
-    apply([]);
-    return Promise.resolve(true);
-  },
-}));
 
 import type { CoreEvent } from '#src/generated/protocol';
 import { core } from '#lib/core/__mocks__/context.js';
@@ -27,6 +16,7 @@ import EmoteBoard from './EmoteBoard.svelte';
 async function mountBoard() {
   await page.viewport(1280, 900);
   Object.assign(core, { fetchMedia: vi.fn().mockResolvedValue(new Uint8Array()) });
+  core.rpc.packs.subscribe.mockResolvedValue({ subscription: 1, packs: [], state: 'loaded' });
   core.rpc.messages.frequentReactions.mockResolvedValue([
     'mxc://example.test/partyparrot',
     'this is a long text reaction',

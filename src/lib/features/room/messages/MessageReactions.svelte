@@ -7,7 +7,7 @@
   import type { MemberView, TimelineItemView } from '#src/generated/protocol';
 
   import { useCoreClient } from '#lib/core/context.js';
-  import { RoomPacks } from '#lib/emoji/room-packs.svelte.js';
+  import { roomPacks } from '#lib/emoji/room-packs.js';
   import { shortcodeFor } from '#lib/emoji/emoji.js';
   import { i18n } from '#lib/i18n.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
@@ -66,7 +66,6 @@
   let pressKey = '';
   let tapAnimation: Animation | undefined;
   const core = useCoreClient();
-  const packs = new RoomPacks(core, () => (customKeys.length > 0 ? roomId : undefined));
   let sentShortcodes = $state.raw<ReadonlyMap<string, string>>(new Map());
   let customKeys = $derived(
     reactions
@@ -75,6 +74,7 @@
       .sort()
       .join('\n')
   );
+  let packs = $derived(customKeys.length > 0 ? roomPacks(core, roomId).packs : []);
   let addReactionButton = $state<HTMLElement | null>(null);
   let addReactionOpen = $state(false);
   const failedImages = new SvelteSet<string>();
@@ -122,14 +122,9 @@
   {#each reactions as reaction (reaction.key)}
     {const mine = $derived(currentUserId !== null && reaction.senders.includes(currentUserId))}
     {const label = $derived(
-      reactionEmoteLabel(
-        reaction.key,
-        packs.current,
-        i18n.t('timeline.customEmote'),
-        sentShortcodes
-      )
+      reactionEmoteLabel(reaction.key, packs, i18n.t('timeline.customEmote'), sentShortcodes)
     )}
-    {const shortcode = $derived(reactionShortcode(reaction.key, packs.current, sentShortcodes))}
+    {const shortcode = $derived(reactionShortcode(reaction.key, packs, sentShortcodes))}
     {#snippet reactionTrigger({ props }: { props: Record<string, unknown> })}
       <button
         {...props}

@@ -6,6 +6,8 @@ use crate::api::room_state::EnableEncryptionParams;
 use crate::api::room_state::SetHistoryVisibilityParams;
 use crate::api::room_state::SetMemberListThresholdParams;
 use crate::api::room_state::UpdateServerAclParams;
+use crate::image_packs::is_pack_event;
+use crate::packs_view::PacksChanged;
 use crate::probed_state::Probed;
 use crate::protocol::{CoreEvent, JoinRuleView, RoomStateEventView, RpcCode, RpcError};
 use crate::view;
@@ -543,6 +545,9 @@ impl SignedIn {
             .pack_cache
             .lock()
             .forget_account_data(event_type);
+        if is_pack_event(event_type) {
+            self.signal(PacksChanged);
+        }
         Ok(())
     }
 
@@ -568,6 +573,9 @@ impl SignedIn {
             .pack_cache
             .lock()
             .note_state(&room_id, event_type, state_key, content);
+        if is_pack_event(event_type) {
+            self.signal(PacksChanged);
+        }
         self.forget_room_state(&room_id, event_type);
         self.probed_state().remember_written(
             &room_id,
