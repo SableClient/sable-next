@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 
-import { keyframeFix } from '#lib/features/call/h264-keyframe.js';
+import { keyframeFix } from '#lib/rtc/h264-keyframe.js';
 
 declare const self: DedicatedWorkerGlobalScope & {
   onrtctransform: ((event: RTCTransformEvent) => void) | null;

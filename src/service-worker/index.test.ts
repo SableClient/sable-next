@@ -20,7 +20,7 @@ vi.mock('#lib/model/model.js', async (original) => ({
   ...(await original<object>()),
   loadModel: (source: () => Promise<Response>) => source().then(() => undefined),
 }));
-vi.mock('#lib/features/notifications/push-fetch.js', async (original) => ({
+vi.mock('#lib/notifications/push-fetch.js', async (original) => ({
   ...(await original<object>()),
   completePushPayload: mocks.complete,
 }));

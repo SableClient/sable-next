@@ -5,7 +5,7 @@ import {
 
 import type { LatestEventView } from '#src/generated/protocol';
 
-import { isRingingCall, type PresentedAlertData } from './call-alert';
+import { isRingingCall, type PresentedAlertData } from '#lib/notifications/call-alert.js';
 import { roomTag } from './tag';
 
 export async function retireRoomAlerts(userId: string, roomIds: readonly string[]): Promise<void> {

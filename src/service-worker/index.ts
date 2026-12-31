@@ -9,9 +9,9 @@ import { resolve } from '$app/paths';
 import { runtimeConfig } from '#lib/config/runtime-config.js';
 import { DEFAULT_APP_NAME } from '#lib/deployment/default-app-name.js';
 import favicon from '#lib/assets/favicon.png';
-import { alertCooling } from '#lib/features/notifications/alert-cooldown.js';
-import { isRingingCall, type PresentedAlertData } from '#lib/features/notifications/call-alert.js';
-import { notificationPermalink } from '#lib/features/notifications/notification-link.js';
+import { alertCooling } from '#lib/notifications/alert-cooldown.js';
+import { isRingingCall, type PresentedAlertData } from '#lib/notifications/call-alert.js';
+import { notificationPermalink } from '#lib/notifications/notification-link.js';
 import {
   activeElsewhere,
   parsePushPayload,
@@ -30,7 +30,7 @@ import {
   readPushRooms,
   readPushFetch,
   type CompletedPushNotification,
-} from '#lib/features/notifications/push-fetch.js';
+} from '#lib/notifications/push-fetch.js';
 import {
   isDiagnosticPush,
   pushTrace,

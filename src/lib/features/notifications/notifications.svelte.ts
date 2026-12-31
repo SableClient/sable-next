@@ -17,7 +17,7 @@ import { preferences } from '#lib/settings/preferences.svelte.js';
 import { loadMediaUrl } from '#lib/ui/media-url.js';
 
 import { parsePushPayload, webPushValidation } from '#lib/notifications/push-payload.js';
-import { isRingingCall, type PresentedAlertData } from './call-alert';
+import { isRingingCall, type PresentedAlertData } from '#lib/notifications/call-alert.js';
 import { postDesktopNotification, type PresentedNotification } from './desktop-notification';
 import { InAppBanners, showsBanner, type Banner } from './in-app-banners.svelte';
 import { performNotificationAction } from './native-actions';
