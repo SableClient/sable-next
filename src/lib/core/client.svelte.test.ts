@@ -628,13 +628,17 @@ test.each(['password', 'oidc', 'sso', 'qr'])(
     });
     const core = createCoreClient(() => fake.transport);
     if (method === 'password') {
-      await core.login(session.homeserver, { kind: 'user', user: session.user_id }, 'password');
+      await core.auth.login(
+        session.homeserver,
+        { kind: 'user', user: session.user_id },
+        'password'
+      );
     } else if (method === 'oidc') {
-      await core.completeOidcLogin('sable://oauth/callback?code=new');
+      await core.auth.completeOidcLogin('sable://oauth/callback?code=new');
     } else if (method === 'sso') {
-      await core.completeSsoLogin('sable://sso/callback?loginToken=new');
+      await core.auth.completeSsoLogin('sable://sso/callback?loginToken=new');
     } else {
-      await core.finishQrLogin(session.user_id);
+      await core.auth.finishQrLogin(session.user_id);
     }
     expect(core.session).toEqual(fresh);
     expect(core.status).toBe('ready');
@@ -643,6 +647,30 @@ test.each(['password', 'oidc', 'sso', 'qr'])(
     core.stop();
   }
 );
+
+test('a registration refused after another account signed in leaves that account open', async () => {
+  vi.stubGlobal('BroadcastChannel', undefined);
+  const registration = Promise.withResolvers<never>();
+  const fake = fakeTransport({
+    'session.restore': session,
+    'session.list_accounts': [session],
+    'auth.login': session.user_id,
+    'auth.register': registration.promise,
+  });
+  const core = createCoreClient(() => fake.transport);
+  const refused = core.auth.register(session.homeserver, 'kris', 'password');
+  await vi.waitFor(() => {
+    expect(fake.called.map(({ method }) => method)).toContain('auth.register');
+  });
+  await core.auth.login(session.homeserver, { kind: 'user', user: session.user_id }, 'password');
+
+  registration.reject(new CoreError({ code: 'username_taken' }));
+
+  await expect(refused).rejects.toBeInstanceOf(CoreError);
+  expect(core.status).toBe('ready');
+  expect(core.session).toEqual(session);
+  core.stop();
+});
 
 test('sign-in requests carry the deployment device name', async () => {
   vi.stubGlobal('BroadcastChannel', undefined);
@@ -654,8 +682,8 @@ test('sign-in requests carry the deployment device name', async () => {
   });
   const core = createCoreClient(() => fake.transport);
 
-  await core.login(session.homeserver, { kind: 'user', user: session.user_id }, 'password');
-  await core.completeSsoLogin('sable://sso/callback?loginToken=new');
+  await core.auth.login(session.homeserver, { kind: 'user', user: session.user_id }, 'password');
+  await core.auth.completeSsoLogin('sable://sso/callback?loginToken=new');
 
   for (const method of ['auth.login', 'auth.complete_sso_login']) {
     expect(fake.called.find((call) => call.method === method)?.params).toMatchObject({
@@ -1771,7 +1799,7 @@ test('a sign-in the core cannot reach but the page can blames the local network'
   );
   const core = createCoreClient(() => fake.transport);
 
-  await expect(core.loginFlows('https://matrix.lan:8448')).rejects.toMatchObject({
+  await expect(core.auth.loginFlows('https://matrix.lan:8448')).rejects.toMatchObject({
     name: 'LocalNetworkBlockedError',
     host: 'matrix.lan',
   });
@@ -1787,7 +1815,7 @@ test('a sign-in the page cannot reach either stays unavailable', async () => {
   fake.call.mockImplementation(() => Promise.reject(new CoreError({ code: 'unavailable' })));
   const core = createCoreClient(() => fake.transport);
 
-  await expect(core.loginFlows('https://matrix.lan')).rejects.toBeInstanceOf(CoreError);
+  await expect(core.auth.loginFlows('https://matrix.lan')).rejects.toBeInstanceOf(CoreError);
 });
 
 test('an onion homeserver leaves discovery to the Matrix core without a browser fetch', async () => {
@@ -1807,7 +1835,7 @@ test('an onion homeserver leaves discovery to the Matrix core without a browser 
   const core = createCoreClient(() => fake.transport);
   const homeserver = 'http://exampleonionaddress.onion';
 
-  await core.loginFlows(homeserver);
+  await core.auth.loginFlows(homeserver);
 
   expect(fetchMock).not.toHaveBeenCalled();
   expect(fake.called).toContainEqual({ method: 'auth.login_flows', params: { homeserver } });
@@ -1908,9 +1936,9 @@ test('a stale login callback that fails does not discard the first status read',
   const core = createCoreClient(() => fake.transport);
 
   await core.start();
-  await expect(core.completeOidcLogin('sable://oauth/callback?code=used')).rejects.toBeInstanceOf(
-    CoreError
-  );
+  await expect(
+    core.auth.completeOidcLogin('sable://oauth/callback?code=used')
+  ).rejects.toBeInstanceOf(CoreError);
   answer(known);
   await vi.waitFor(() => {
     expect(core.encryption).toEqual(known);
@@ -1953,7 +1981,7 @@ test('login discovers configuration using the entered server and uses its device
     ...EMPTY_RUNTIME_CONFIG,
     auth: { ...EMPTY_RUNTIME_CONFIG.auth, deviceDisplayName: 'Acme Chat' },
   });
-  await core.login('example.org', { kind: 'user', user: 'kris' }, 'password');
+  await core.auth.login('example.org', { kind: 'user', user: 'kris' }, 'password');
   expect(prepareLoginConfiguration).toHaveBeenCalledWith('example.org');
   const calls = fake.call.mock.calls.filter(([method]) => method === 'auth.login');
   expect(calls.at(-1)?.[1]).toMatchObject({

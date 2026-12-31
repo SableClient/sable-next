@@ -33,7 +33,7 @@ test('another homeserver can be chosen while the default one does not answer', a
   const loginFlows = vi.fn((server: string) =>
     server === 'matrix.org' ? new Promise<LoginFlowsView>(() => {}) : Promise.resolve(flows)
   );
-  Object.assign(core, { status: 'signed-out', accounts: [], loginFlows });
+  Object.assign(core, { status: 'signed-out', accounts: [], auth: { loginFlows } });
   render(AuthFlow);
 
   const homeserver = await screen.findByRole('combobox', { name: 'Account provider' });

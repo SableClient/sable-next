@@ -177,7 +177,7 @@ export class RegistrationController {
     this.isRegistering = true;
     this.pendingOnboardingTransition = true;
     try {
-      const result = await this.options.core.register(
+      const result = await this.options.core.auth.register(
         this.options.getHomeserver().trim(),
         this.username.trim(),
         this.password,
@@ -212,7 +212,7 @@ export class RegistrationController {
     this.pendingOnboardingTransition = true;
     this.error = null;
     try {
-      await this.handleResult(await this.options.core.continueRegistration());
+      await this.handleResult(await this.options.core.auth.continueRegistration());
     } catch (value) {
       this.showRegistrationError(value);
     } finally {

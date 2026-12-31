@@ -54,7 +54,7 @@ export class LoginController {
     }
 
     try {
-      await this.options.core.login(
+      await this.options.core.auth.login(
         this.options.getHomeserver().trim(),
         loginIdentifier(this.username),
         this.password,

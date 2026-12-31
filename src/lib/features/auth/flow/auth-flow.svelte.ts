@@ -71,7 +71,7 @@ export class AuthFlowController {
     this.isCheckingHomeserver = true;
     this.error = null;
     try {
-      const flows = await this.core.loginFlows(candidate);
+      const flows = await this.core.auth.loginFlows(candidate);
       if (generation !== this.validationGeneration || this.homeserver.trim() !== candidate) {
         return null;
       }
@@ -113,7 +113,7 @@ export class AuthFlowController {
       const authFlows =
         this.validatedHomeserver === candidate && this.loginFlows
           ? this.loginFlows
-          : await this.core.loginFlows(candidate).catch((value: unknown) => {
+          : await this.core.auth.loginFlows(candidate).catch((value: unknown) => {
               if (isCoreError(value, 'unsupported')) {
                 return LEGACY_REGISTRATION_FALLBACK;
               }
@@ -132,7 +132,7 @@ export class AuthFlowController {
       }
 
       try {
-        const registrationFlows = await this.core.registrationFlows(candidate);
+        const registrationFlows = await this.core.auth.registrationFlows(candidate);
         if (generation !== this.validationGeneration || this.homeserver.trim() !== candidate) {
           return false;
         }

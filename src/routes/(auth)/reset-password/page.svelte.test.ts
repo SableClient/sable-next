@@ -23,7 +23,7 @@ test('follows a homeserver change in the URL', async () => {
   const loginFlows = vi.fn(() =>
     Promise.resolve({ password: true, oidc: false, sso: false, sso_identity_providers: [] })
   );
-  Object.assign(core, { status: 'ready', loginFlows });
+  Object.assign(core, { status: 'ready', auth: { loginFlows } });
   render(Page);
 
   expect(await screen.findByText(/a\.example/)).toBeInTheDocument();

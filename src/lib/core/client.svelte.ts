@@ -1,4 +1,3 @@
-import { readText, writeText, removeLocalValue } from '#lib/platform/local-json.js';
 import {
   type CoreEvent,
   type DeviceView,
@@ -6,37 +5,30 @@ import {
   type SearchCoverageView,
   type TaskView,
   type UploadsView,
-  type AuthIntent,
-  type LoginFlowsView,
-  type LoginIdentifier,
   type OAuthMetadataView,
-  type RegistrationFlowsView,
   type SessionInfo,
   type SyncStatus,
   type ProfilePropagationView,
   type ProfileView,
-  type RegistrationResultView,
   type VerificationView,
   type Rpc,
   type RpcResult,
   createRpc,
 } from '#src/generated/protocol';
 
-import { grantLocalNetworkAccess, homeserverUrl } from './homeserver.js';
+import { grantLocalNetworkAccess } from './homeserver.js';
 import { LocalNetwork } from './local-network.svelte.js';
 import { createMedia } from './media.svelte.js';
 import { ProfileStore } from './profile-store.js';
+import { SignIn } from './sign-in.js';
 import { createTransport } from '#src/transport/create';
 import type { Transport } from '../../transport';
 import { CoreError, isCoreError } from '../../transport';
 import QuickLRU from 'quick-lru';
 import { on } from 'svelte/events';
-import { deviceDisplayName, oauthClientName } from '#lib/deployment/policy.js';
 import {
   activateAccountConfiguration,
   removeAccountConfiguration,
-  prepareLoginConfiguration,
-  loginConfiguration,
 } from '#lib/deployment/deployment.js';
 import {
   defaultE2eePolicy,
@@ -51,67 +43,14 @@ import { MemberPreviews } from '#lib/rooms/member-previews.svelte.js';
 import { clearRecentSearches } from '#lib/search/recent-searches.svelte.js';
 import { reportCoreFailure } from '#lib/observability/core-failure.js';
 import { reportSessionFailure } from '#lib/observability/session-telemetry.js';
-import { browserGatesCoreNetwork, LocalNetworkBlockedError } from '#lib/platform/local-network.js';
+import { browserGatesCoreNetwork } from '#lib/platform/local-network.js';
 import { sleep } from '#lib/sleep.js';
 
-type WellKnownResponse = { 'm.homeserver'?: { base_url?: unknown } };
 export type { OutgoingMentions } from './api/messages.svelte.js';
 
 const relationsCacheFreshMs = 60 * 1000;
 const SLOW_START_MS = 15_000;
 const MAX_RELATIONS_CACHE_ENTRIES = 128;
-
-async function discoverBaseUrl(origin: URL): Promise<string | null> {
-  try {
-    const response = await fetch(new URL('/.well-known/matrix/client', origin), { mode: 'cors' });
-    if (!response.ok) return null;
-    const body = (await response.json()) as WellKnownResponse;
-    const baseUrl = body['m.homeserver']?.base_url;
-    if (typeof baseUrl !== 'string') return null;
-    return new URL(baseUrl).toString();
-  } catch (error) {
-    console.warn('[sable auth] page homeserver discovery failed; using entered server', {
-      error: error instanceof Error ? error.name : 'unknown',
-    });
-    return null;
-  }
-}
-
-async function blameLocalNetwork(error: unknown, homeserver: string): Promise<never> {
-  if (
-    browserGatesCoreNetwork() &&
-    error instanceof CoreError &&
-    error.detail.code === 'unavailable' &&
-    (await grantLocalNetworkAccess(homeserver))
-  ) {
-    throw new LocalNetworkBlockedError(homeserverUrl(homeserver).hostname);
-  }
-  throw error;
-}
-
-async function resolveHomeserverInPage(
-  homeserver: string,
-  cache: Map<string, string>
-): Promise<string> {
-  const cached = cache.get(homeserver);
-  if (cached) return cached;
-
-  let origin: URL;
-  try {
-    origin = homeserverUrl(homeserver);
-  } catch {
-    return homeserver;
-  }
-
-  if (origin.hostname.toLowerCase().endsWith('.onion')) return homeserver;
-
-  const resolved = await discoverBaseUrl(origin);
-  await grantLocalNetworkAccess(resolved ?? origin.toString());
-  if (resolved === null) return homeserver;
-
-  cache.set(homeserver, resolved);
-  return resolved;
-}
 
 export type UserRelations = RpcResult<Rpc['account']['userRelations']>;
 export type CoreStatus = 'idle' | 'starting' | 'signed-out' | 'authenticating' | 'ready' | 'error';
@@ -198,7 +137,6 @@ export class CoreClient {
     string,
     { accountId: string | null; relations: UserRelations }
   >({ maxSize: MAX_RELATIONS_CACHE_ENTRIES, maxAge: relationsCacheFreshMs });
-  private readonly resolvedHomeservers = new Map<string, string>();
   private readonly e2eePolicies = new Map<string, Promise<E2eePolicy>>();
   /* eslint-enable svelte/prefer-svelte-reactivity */
 
@@ -209,6 +147,12 @@ export class CoreClient {
   readonly media = createMedia(() => this.ensureTransport());
 
   readonly rpc = createRpc((method, params) => this.ensureTransport().call(method, params));
+
+  readonly auth = new SignIn({
+    rpc: () => this.#rpcOn(this.ensureTransport()),
+    authenticate: (attempt, signedInUser) => this.authenticate(attempt, signedInUser),
+    finish: (userId) => this.finishAuthentication(userId),
+  });
 
   private readonly profiles = new ProfileStore(
     () => this.session?.account_id ?? null,
@@ -252,291 +196,6 @@ export class CoreClient {
   retryStart(): Promise<void> {
     this.startPromise = null;
     return this.start();
-  }
-
-  async login(
-    homeserver: string,
-    identifier: LoginIdentifier,
-    password: string,
-    reauthAccountId?: string
-  ): Promise<void> {
-    let transport: Transport;
-    try {
-      transport = this.ensureTransport();
-    } catch (error) {
-      this.status = 'error';
-      throw error;
-    }
-
-    const generation = ++this.generation;
-    const previousSession = this.session;
-    this.status = 'authenticating';
-
-    try {
-      const resolvedHomeserver = await resolveHomeserverInPage(
-        homeserver,
-        this.resolvedHomeservers
-      );
-      const userId = await this.#rpcOn(transport)
-        .auth.login({
-          reauth_account_id: reauthAccountId ?? null,
-          homeserver: resolvedHomeserver,
-          identifier,
-          password,
-          device_display_name: await deviceDisplayName(await prepareLoginConfiguration(homeserver)),
-        })
-        .catch((error: unknown) => blameLocalNetwork(error, resolvedHomeserver));
-
-      if (generation !== this.generation || transport !== this.transport) return;
-
-      await this.finishAuthentication(userId, generation);
-    } catch (error) {
-      if (generation === this.generation && transport === this.transport) {
-        this.replaceSession(previousSession);
-        this.status = previousSession ? 'ready' : this.statusAfterAuthenticationError(error);
-      }
-      throw error;
-    }
-  }
-
-  async loginFlows(homeserver: string): Promise<LoginFlowsView> {
-    const transport = this.ensureTransport();
-    const [resolvedHomeserver] = await Promise.all([
-      resolveHomeserverInPage(homeserver, this.resolvedHomeservers),
-      prepareLoginConfiguration(homeserver),
-    ]);
-    return this.#rpcOn(transport)
-      .auth.loginFlows({ homeserver: resolvedHomeserver })
-      .catch((error: unknown) => blameLocalNetwork(error, resolvedHomeserver));
-  }
-
-  async registrationFlows(homeserver: string): Promise<RegistrationFlowsView> {
-    await prepareLoginConfiguration(homeserver);
-    const resolvedHomeserver = await resolveHomeserverInPage(homeserver, this.resolvedHomeservers);
-    return this.rpc.auth.registrationFlows({ homeserver: resolvedHomeserver });
-  }
-
-  async requestPasswordResetEmail(
-    homeserver: string,
-    email: string,
-    clientSecret: string | null,
-    sendAttempt: number
-  ): Promise<{ clientSecret: string; sid: string }> {
-    const resolvedHomeserver = await resolveHomeserverInPage(homeserver, this.resolvedHomeservers);
-    const response = await this.rpc.auth.requestPasswordResetEmail({
-      homeserver: resolvedHomeserver,
-      email,
-      client_secret: clientSecret,
-      send_attempt: sendAttempt,
-    });
-    return { clientSecret: response.client_secret, sid: response.sid };
-  }
-
-  async resetPassword(
-    homeserver: string,
-    clientSecret: string,
-    sid: string,
-    newPassword: string,
-    logoutDevices: boolean
-  ): Promise<void> {
-    const resolvedHomeserver = await resolveHomeserverInPage(homeserver, this.resolvedHomeservers);
-    await this.rpc.auth.resetPassword({
-      homeserver: resolvedHomeserver,
-      client_secret: clientSecret,
-      sid,
-      new_password: newPassword,
-      logout_devices: logoutDevices,
-    });
-  }
-
-  async register(
-    homeserver: string,
-    username: string,
-    password: string,
-    registrationEmail: string | null = null,
-    registrationToken: string | null = null
-  ): Promise<RegistrationResultView> {
-    let transport: Transport;
-    try {
-      transport = this.ensureTransport();
-    } catch (error) {
-      this.status = 'error';
-      throw error;
-    }
-
-    const previousSession = this.session;
-    this.status = 'authenticating';
-    try {
-      const resolvedHomeserver = await resolveHomeserverInPage(
-        homeserver,
-        this.resolvedHomeservers
-      );
-      const result = await this.#rpcOn(transport).auth.register({
-        homeserver: resolvedHomeserver,
-        username,
-        password,
-        registration_email: registrationEmail,
-        registration_token: registrationToken,
-        device_display_name: await deviceDisplayName(await prepareLoginConfiguration(homeserver)),
-      });
-      if (result.state === 'complete') {
-        await this.finishAuthentication(result.user_id);
-      } else {
-        this.replaceSession(previousSession);
-        this.status = previousSession ? 'ready' : 'signed-out';
-      }
-      return result;
-    } catch (error) {
-      this.replaceSession(previousSession);
-      this.status = previousSession ? 'ready' : this.statusAfterAuthenticationError(error);
-      throw error;
-    }
-  }
-
-  async continueRegistration(): Promise<RegistrationResultView> {
-    const result = await this.rpc.auth.continueRegistration();
-    if (result.state === 'complete') {
-      await this.finishAuthentication(result.user_id);
-    }
-    return result;
-  }
-
-  async startOidcLogin(
-    homeserver: string,
-    redirectUri: string,
-    intent: AuthIntent = 'login',
-    reauthAccountId?: string
-  ): Promise<string> {
-    const transport = this.ensureTransport();
-    const resolvedHomeserver = await resolveHomeserverInPage(homeserver, this.resolvedHomeservers);
-    return this.#rpcOn(transport).auth.startOidcLogin({
-      reauth_account_id: reauthAccountId ?? null,
-      homeserver: resolvedHomeserver,
-      redirect_uri: redirectUri,
-      intent,
-      device_display_name: oauthClientName(await prepareLoginConfiguration(homeserver)),
-    });
-  }
-
-  async completeOidcLogin(callbackUrl: string): Promise<void> {
-    let transport: Transport;
-    try {
-      transport = this.ensureTransport();
-    } catch (error) {
-      this.status = 'error';
-      throw error;
-    }
-
-    const generation = ++this.generation;
-    const previousSession = this.session;
-    this.status = 'authenticating';
-
-    try {
-      const userId = await this.#rpcOn(transport).auth.completeOidcLogin({
-        callback_url: callbackUrl,
-      });
-
-      if (generation !== this.generation || transport !== this.transport) return;
-
-      await this.finishAuthentication(userId, generation);
-    } catch (error) {
-      if (generation === this.generation && transport === this.transport) {
-        this.replaceSession(previousSession);
-        this.status = previousSession ? 'ready' : this.statusAfterAuthenticationError(error);
-      }
-      throw error;
-    }
-  }
-
-  async startQrLogin(
-    homeserver: string | null,
-    redirectUri: string,
-    scanned: string | null
-  ): Promise<void> {
-    const transport = this.ensureTransport();
-    const resolved =
-      homeserver === null
-        ? null
-        : await resolveHomeserverInPage(homeserver, this.resolvedHomeservers);
-    await this.#rpcOn(transport).auth.startQrLogin({
-      homeserver: resolved,
-      redirect_uri: redirectUri,
-      scanned,
-    });
-  }
-
-  async finishQrLogin(userId: string): Promise<void> {
-    await this.finishAuthentication(userId);
-  }
-
-  async startQrGrant(scanned: string | null): Promise<void> {
-    await this.rpc.auth.startQrGrant({ scanned });
-  }
-
-  async qrCheckCode(code: number): Promise<void> {
-    await this.rpc.auth.qrCheckCode({ code });
-  }
-
-  async qrGrantContinue(confirm: boolean): Promise<void> {
-    await this.rpc.auth.qrGrantContinue({ confirm });
-  }
-
-  async cancelQr(): Promise<void> {
-    await this.rpc.auth.cancelQr();
-  }
-
-  async startSsoLogin(
-    homeserver: string,
-    redirectUri: string,
-    idpId?: string,
-    intent: AuthIntent = 'login',
-    reauthAccountId?: string
-  ): Promise<string> {
-    const transport = this.ensureTransport();
-    const resolvedHomeserver = await resolveHomeserverInPage(homeserver, this.resolvedHomeservers);
-    await prepareLoginConfiguration(homeserver);
-    writeText('sable.sso-config-server', homeserver);
-    return this.#rpcOn(transport).auth.startSsoLogin({
-      reauth_account_id: reauthAccountId ?? null,
-      homeserver: resolvedHomeserver,
-      redirect_uri: redirectUri,
-      idp_id: idpId ?? null,
-      intent,
-    });
-  }
-
-  async completeSsoLogin(callbackUrl: string): Promise<void> {
-    let transport: Transport;
-    try {
-      transport = this.ensureTransport();
-    } catch (error) {
-      this.status = 'error';
-      throw error;
-    }
-
-    const generation = ++this.generation;
-    const previousSession = this.session;
-    this.status = 'authenticating';
-
-    try {
-      const server = readText('sable.sso-config-server');
-      const config = server ? await prepareLoginConfiguration(server) : loginConfiguration();
-      const userId = await this.#rpcOn(transport).auth.completeSsoLogin({
-        callback_url: callbackUrl,
-        device_display_name: await deviceDisplayName(config),
-      });
-
-      if (generation !== this.generation || transport !== this.transport) return;
-
-      await this.finishAuthentication(userId, generation);
-      removeLocalValue('sable.sso-config-server');
-    } catch (error) {
-      if (generation === this.generation && transport === this.transport) {
-        this.replaceSession(previousSession);
-        this.status = previousSession ? 'ready' : this.statusAfterAuthenticationError(error);
-      }
-      throw error;
-    }
   }
 
   /** Reactive read for rendering: the cached profile, refreshed and retried while an effect reads it. */
@@ -1141,6 +800,41 @@ export class CoreClient {
 
   private async refreshAccounts(): Promise<void> {
     this.accounts = await this.rpc.session.listAccounts();
+  }
+
+  private async authenticate<T>(
+    attempt: (rpc: Rpc) => Promise<T>,
+    signedInUser: (result: T) => string | null
+  ): Promise<T> {
+    let transport: Transport;
+    try {
+      transport = this.ensureTransport();
+    } catch (error) {
+      this.status = 'error';
+      throw error;
+    }
+
+    const generation = ++this.generation;
+    const previousSession = this.session;
+    const superseded = (): boolean =>
+      generation !== this.generation || transport !== this.transport;
+    const goBack = (status: CoreStatus): void => {
+      this.replaceSession(previousSession);
+      this.status = previousSession ? 'ready' : status;
+    };
+    this.status = 'authenticating';
+
+    try {
+      const result = await attempt(this.#rpcOn(transport));
+      if (superseded()) return result;
+      const userId = signedInUser(result);
+      if (userId === null) goBack('signed-out');
+      else await this.finishAuthentication(userId, generation);
+      return result;
+    } catch (error) {
+      if (!superseded()) goBack(this.statusAfterAuthenticationError(error));
+      throw error;
+    }
   }
 
   private async finishAuthentication(userId: string, generation = this.generation): Promise<void> {

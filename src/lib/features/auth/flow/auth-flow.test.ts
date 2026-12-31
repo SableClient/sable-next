@@ -37,7 +37,11 @@ describe('auth flow state helpers', () => {
 describe('the initial homeserver check', () => {
   it('does not ask a homeserver or show an error when the field starts empty', async () => {
     const loginFlows = vi.fn(() => Promise.resolve(flows));
-    const flow = new AuthFlowController({ loginFlows } as unknown as CoreClient, '', null);
+    const flow = new AuthFlowController(
+      { auth: { loginFlows } } as unknown as CoreClient,
+      '',
+      null
+    );
 
     await flow.validateInitialHomeserver();
 
@@ -48,7 +52,7 @@ describe('the initial homeserver check', () => {
   it('checks the prefilled homeserver', async () => {
     const loginFlows = vi.fn(() => Promise.resolve(flows));
     const flow = new AuthFlowController(
-      { loginFlows } as unknown as CoreClient,
+      { auth: { loginFlows } } as unknown as CoreClient,
       'one.example',
       null
     );
@@ -63,7 +67,7 @@ describe('provider validation', () => {
   it('stays unready until validation succeeds and resets when edited', async () => {
     const result = Promise.withResolvers<typeof flows>();
     const flow = new AuthFlowController(
-      { loginFlows: () => result.promise } as unknown as CoreClient,
+      { auth: { loginFlows: () => result.promise } } as unknown as CoreClient,
       'one.example',
       null
     );
@@ -82,7 +86,7 @@ describe('provider validation', () => {
   it('ignores validation for the previous provider', async () => {
     const result = Promise.withResolvers<typeof flows>();
     const flow = new AuthFlowController(
-      { loginFlows: () => result.promise } as unknown as CoreClient,
+      { auth: { loginFlows: () => result.promise } } as unknown as CoreClient,
       'one.example',
       null
     );
@@ -96,7 +100,7 @@ describe('provider validation', () => {
   it('stays unready after a validation error', async () => {
     const flow = new AuthFlowController(
       {
-        loginFlows: () => Promise.reject(new Error('Provider unavailable')),
+        auth: { loginFlows: () => Promise.reject(new Error('Provider unavailable')) },
       } as unknown as CoreClient,
       'one.example',
       null

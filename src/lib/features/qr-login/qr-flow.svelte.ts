@@ -15,16 +15,15 @@ export type QrProgress =
   | Exclude<QrLoginProgressView, { stage: 'failed' }>
   | { stage: 'failed'; reason: QrFailure };
 
-export type QrFlowCore = Pick<
-  CoreClient,
-  | 'subscribeEvents'
-  | 'startQrLogin'
-  | 'finishQrLogin'
-  | 'startQrGrant'
-  | 'qrCheckCode'
-  | 'qrGrantContinue'
-  | 'cancelQr'
->;
+export type QrFlowCore = Pick<CoreClient, 'subscribeEvents'> & {
+  auth: Pick<CoreClient['auth'], 'startQrLogin' | 'finishQrLogin'>;
+  rpc: {
+    auth: Pick<
+      CoreClient['rpc']['auth'],
+      'startQrGrant' | 'qrCheckCode' | 'qrGrantContinue' | 'cancelQr'
+    >;
+  };
+};
 
 export interface QrLoginTarget {
   homeserver: () => string | null;
@@ -80,17 +79,17 @@ export class QrFlow {
   }
 
   async submitCheckCode(code: number): Promise<void> {
-    await this.run(() => this.core.qrCheckCode(code));
+    await this.run(() => this.core.rpc.auth.qrCheckCode({ code }));
   }
 
   async continueGrant(confirm: boolean): Promise<void> {
-    await this.run(() => this.core.qrGrantContinue(confirm));
+    await this.run(() => this.core.rpc.auth.qrGrantContinue({ confirm }));
   }
 
   async cancel(): Promise<void> {
     this.scanning = false;
     try {
-      await this.core.cancelQr();
+      await this.core.rpc.auth.cancelQr();
     } catch (error) {
       console.debug('[sable qr] cancel failed', error);
     }
@@ -138,16 +137,20 @@ export class QrFlow {
     const target = this.target();
     await this.run(() =>
       this.mode() === 'grant'
-        ? this.core.startQrGrant(scanned)
-        : this.core.startQrLogin(target?.homeserver() ?? null, target?.redirectUri() ?? '', scanned)
+        ? this.core.rpc.auth.startQrGrant({ scanned })
+        : this.core.auth.startQrLogin(
+            target?.homeserver() ?? null,
+            target?.redirectUri() ?? '',
+            scanned
+          )
     );
   }
 
   private async signIn(userId: string): Promise<void> {
-    if (await this.run(() => this.core.finishQrLogin(userId))) this.onSignedIn();
+    if (await this.run(() => this.core.auth.finishQrLogin(userId))) this.onSignedIn();
   }
 
-  private async run(action: () => Promise<void>): Promise<boolean> {
+  private async run(action: () => Promise<unknown>): Promise<boolean> {
     if (this.pending) return false;
     this.pending = true;
     try {

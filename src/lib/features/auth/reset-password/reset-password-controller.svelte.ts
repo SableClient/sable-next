@@ -7,10 +7,9 @@ import { isValidRegistrationEmail } from '#lib/features/auth/registration/regist
 export type ResetPasswordField = 'email' | 'password' | 'confirmPassword';
 export type ResetPasswordStep = 'checking' | 'unavailable' | 'form' | 'email-sent' | 'complete';
 
-type ResetPasswordCore = Pick<
-  CoreClient,
-  'loginFlows' | 'requestPasswordResetEmail' | 'resetPassword'
->;
+type ResetPasswordCore = {
+  auth: Pick<CoreClient['auth'], 'loginFlows' | 'requestPasswordResetEmail' | 'resetPassword'>;
+};
 
 export function passwordResetError(value: unknown): string {
   if (!(value instanceof CoreError)) return t('errors.connectionError');
@@ -75,7 +74,7 @@ export class ResetPasswordController {
     this.step = 'checking';
     this.error = null;
     try {
-      const flows = await this.core.loginFlows(this.homeserver);
+      const flows = await this.core.auth.loginFlows(this.homeserver);
       this.step = flows.oidc || !flows.password ? 'unavailable' : 'form';
     } catch (value) {
       this.error = passwordResetError(value);
@@ -140,7 +139,7 @@ export class ResetPasswordController {
     this.isBusy = true;
     this.error = null;
     try {
-      await this.core.resetPassword(
+      await this.core.auth.resetPassword(
         this.homeserver,
         this.clientSecret,
         this.sid,
@@ -176,7 +175,7 @@ export class ResetPasswordController {
     this.isBusy = true;
     try {
       this.sendAttempt += 1;
-      const sent = await this.core.requestPasswordResetEmail(
+      const sent = await this.core.auth.requestPasswordResetEmail(
         this.homeserver,
         email,
         this.clientSecret,
