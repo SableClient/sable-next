@@ -40,7 +40,6 @@ const GAP_RECHECK: Duration = Duration::from_mins(5);
 const MAX_GAP_RECHECK: Duration = Duration::from_hours(1);
 const MAX_DISCOVERY_PAGES: usize = 5;
 const MENTION_LIMIT: u32 = 200;
-const DETAIL_BATCH: usize = 50;
 pub(crate) const ACTIVITY_WINDOW_MS: u64 = 7 * 24 * 60 * 60 * 1000;
 
 #[derive(Debug, Clone)]
@@ -423,16 +422,11 @@ async fn run_job(session: &SignedIn, user: &UserId, job: Job) -> Done {
             }
         }
         Job::Details { room_id, ids } => {
-            let mut items = Vec::new();
-            for batch in ids.chunks(DETAIL_BATCH) {
-                match session.event_items(&room_id, batch).await {
-                    Ok(loaded) => items.extend(loaded),
-                    Err(error) => {
-                        tracing::debug!(?error, "pinned thread details unavailable");
-                        break;
-                    }
-                }
-            }
+            let items = session
+                .event_items(&room_id, &ids)
+                .await
+                .inspect_err(|error| tracing::debug!(?error, "pinned thread details unavailable"))
+                .unwrap_or_default();
             Done::Details { room_id, items }
         }
     }
