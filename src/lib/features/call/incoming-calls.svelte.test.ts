@@ -60,6 +60,7 @@ const incoming = (overrides: Partial<Record<string, unknown>> = {}): CoreEvent =
   type: 'incoming_call',
   room_id: '!room:example.org',
   notification_event_id: '$notify',
+  system_call_uuid: 'NOTIFY-UUID',
   sender: '@bob:example.org',
   sender_name: 'Bob',
   room_name: 'Room',
@@ -174,6 +175,18 @@ test('a prompt lapses on its own when the caller goes away', () => {
   vi.advanceTimersByTime(5_001);
 
   expect(calls.calls).toHaveLength(0);
+});
+
+test('the system call is told when the ring expires', () => {
+  const { client, emit } = harness();
+  const calls = new IncomingCalls(client);
+  calls.start();
+  const expiresAtMs = Date.now() + 90_000;
+
+  emit(incoming({ expires_at_ms: expiresAtMs }));
+
+  expect(system.report).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ expiresAtMs }));
+  calls.stop();
 });
 
 test('a withdrawal clears the matching prompt only', () => {
@@ -521,4 +534,15 @@ test('a cold Android answer uses the invitation ID as its system call key', asyn
     hasVideo: false,
   });
   calls.stop();
+});
+
+test('a call is reported to the system under the id its push used', () => {
+  const { client, emit } = harness();
+  const calls = new IncomingCalls(client);
+  const stop = calls.start();
+
+  emit(incoming());
+
+  expect(system.report).toHaveBeenLastCalledWith(expect.objectContaining({ uuid: 'NOTIFY-UUID' }));
+  stop();
 });

@@ -500,8 +500,7 @@ pub enum CoreEvent {
 
     CallReaction {
         session: CallSessionId,
-        user_id: OwnedUserId,
-        device_id: String,
+        identity: String,
         emoji: String,
         name: String,
         sound: Option<String>,
@@ -510,6 +509,7 @@ pub enum CoreEvent {
     IncomingCall {
         room_id: OwnedRoomId,
         notification_event_id: String,
+        system_call_uuid: String,
         sender: OwnedUserId,
         sender_name: Option<String>,
         room_name: Option<String>,
@@ -823,6 +823,7 @@ pub struct CallMemberView {
     pub user_id: OwnedUserId,
     pub device_id: String,
     pub identity: String,
+    pub alternate_identity: Option<String>,
     pub backend_id: Option<String>,
     pub joined_ts: u64,
     pub screen_sharing: bool,
@@ -846,6 +847,7 @@ pub enum CallModeReason {
     Requested,
     StickyOnly,
     StickyPeer,
+    LegacyPeer,
     Fresh,
 }
 

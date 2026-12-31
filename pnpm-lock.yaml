@@ -225,8 +225,8 @@ importers:
         specifier: 1.0.19
         version: 1.0.19
       '@sableclient/tauri-plugin-livekit-mobile':
-        specifier: ^0.10.0
-        version: 0.10.0
+        specifier: ^0.11.0
+        version: 0.11.0
       '@sableclient/twemoji-font':
         specifier: ^1.1.2
         version: 1.1.2
@@ -2594,8 +2594,8 @@ packages:
   '@rolldown/pluginutils@1.1.2':
     resolution: {integrity: sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==}
 
-  '@sableclient/tauri-plugin-livekit-mobile@0.10.0':
-    resolution: {integrity: sha512-u+dwNDXzo5SW476Fb6jJD3UwlbgxeFVnuXkqpdo48rn5JYlg7v/3e0OkMOI5LEjEWRC96gve4FnD7N8T++R40Q==}
+  '@sableclient/tauri-plugin-livekit-mobile@0.11.0':
+    resolution: {integrity: sha512-5lF9mwGoGktTPXIgdrl3uRmIrgeFjEUQE6ieic5Q5SVn1TDp9iSt8RpknO+j4XD3/1VI0LOTLdKsOES1WOlOIA==}
 
   '@sableclient/twemoji-font@1.1.2':
     resolution: {integrity: sha512-4W8djBqzHnhs+rE6BcF44ovzfXApgIU8jZeqNsCJVByqDcmh/9KGhB6gJ/Z8daAbzFZxxumXe4y8peIdqV+hJA==}
@@ -7753,7 +7753,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.2': {}
 
-  '@sableclient/tauri-plugin-livekit-mobile@0.10.0':
+  '@sableclient/tauri-plugin-livekit-mobile@0.11.0':
     dependencies:
       '@tauri-apps/api': 2.13.0
 

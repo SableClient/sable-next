@@ -46,19 +46,31 @@ export const loadNativeCalls = async (): Promise<
   typeof import('@sableclient/tauri-plugin-livekit-mobile') | null
 > => (hasNativeCalls() ? import('@sableclient/tauri-plugin-livekit-mobile') : null);
 
+export async function endOrphanedNativeCall(): Promise<void> {
+  const plugin = await loadNativeCalls();
+  if (!plugin) return;
+  try {
+    const { callId } = await plugin.getNativeCallState();
+    if (callId) await plugin.disconnectNativeCall({ callId });
+  } catch (error) {
+    console.warn('[sable call] could not end a call left by the previous page', error);
+  }
+}
+
 export type IncomingSystemCall = {
   callId: string;
   uuid: string;
   callerName: string;
   hasVideo: boolean;
   roomId: string;
+  expiresAtMs: number;
 };
 
 export async function reportIncomingSystemCall(call: IncomingSystemCall): Promise<boolean> {
   const plugin = await loadNativeCalls();
   if (!plugin) return false;
   try {
-    await plugin.reportIncomingCall(call);
+    await plugin.reportIncomingCall({ ...call, notificationEventId: call.callId });
     return true;
   } catch {
     return false;
@@ -87,7 +99,6 @@ export async function listenSystemCallActions(
   if (!plugin) return () => {};
   try {
     const listener = await plugin.onSystemCallAction(handler);
-    for (const action of await plugin.drainPendingSystemCallActions()) handler(action);
     return () => void listener.unregister();
   } catch {
     return () => {};

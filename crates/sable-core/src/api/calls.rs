@@ -18,6 +18,7 @@ domain! {
     leave,
     set_screen_sharing,
     set_deafened,
+    set_intent,
     send_reaction,
     reaction_sound,
     own_key_in_use,
@@ -176,6 +177,20 @@ impl SessionHandler for SetDeafenedParams {
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
         session.set_call_deafened(self).await
+    }
+}
+
+#[sable_macros::wire(params)]
+pub struct SetIntentParams {
+    pub session: CallSessionId,
+    pub intent: CallIntent,
+}
+
+impl SessionHandler for SetIntentParams {
+    type Ok = ();
+
+    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
+        session.set_call_intent(self).await
     }
 }
 

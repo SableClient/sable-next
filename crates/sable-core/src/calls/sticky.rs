@@ -12,6 +12,8 @@ use ruma::{OwnedDeviceId, OwnedEventId, OwnedRoomId};
 use serde_json::Value;
 use tokio_stream::{StreamMap, wrappers::BroadcastStream};
 
+use super::membership::MEMBER_EVENT_TYPE;
+
 pub(super) const STICKY_DURATION_MS: u32 = 3_600_000;
 const MSC4354: &str = "org.matrix.msc4354";
 
@@ -118,10 +120,7 @@ impl Event {
             return true;
         }
         if encrypted {
-            let Some(device) = &self.device else {
-                return memberships.apply_untrusted(&self.value, now);
-            };
-            memberships.apply_authenticated(&self.value, device, now)
+            memberships.apply_encrypted(&self.value, self.device.as_deref(), now)
         } else {
             memberships.apply(&self.value, now)
         }
@@ -161,7 +160,7 @@ impl StickySync {
             .required_state
             .push((StateEventType::RoomCreate, String::new()));
         if self.include_invite_state {
-            for event_type in super::SLOT_TYPES {
+            for event_type in sable_model::rtc_slot::SLOT_TYPES {
                 subscription
                     .required_state
                     .push((event_type.into(), "*".to_owned()));
@@ -172,6 +171,9 @@ impl StickySync {
             subscription
                 .required_state
                 .push((StateEventType::RoomPowerLevels, String::new()));
+            subscription
+                .required_state
+                .push((StateEventType::RoomEncryption, String::new()));
         }
         request
             .room_subscriptions
@@ -433,45 +435,23 @@ pub(super) struct LeaveOut {
     slot_id: &'static str,
     member: LeaveMember,
     leave_reason: LeaveReason,
-    #[serde(skip_serializing_if = "Option::is_none")]
     msc4354_sticky_key: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     sticky_key: Option<String>,
 }
 
 impl LeaveOut {
-    #[cfg(test)]
-    pub(super) fn new(member_id: Option<String>, code: LeaveCode) -> Self {
-        Self::for_wire(member_id, code, super::membership::RtcWire::Deployed)
-    }
-
-    pub(super) fn for_wire(
-        member_id: Option<String>,
-        code: LeaveCode,
-        wire: super::membership::RtcWire,
-    ) -> Self {
+    pub(super) fn new(slot_id: &'static str, member_id: Option<String>, code: LeaveCode) -> Self {
         Self {
-            slot_id: wire.slot(),
+            slot_id,
             member: LeaveMember {
                 id: member_id.clone(),
                 membership: "leave",
             },
             leave_reason: LeaveReason { code },
-            msc4354_sticky_key: (wire == super::membership::RtcWire::Deployed)
-                .then(|| member_id.clone())
-                .flatten(),
+            msc4354_sticky_key: member_id.clone(),
             sticky_key: member_id,
         }
     }
-}
-
-#[cfg(test)]
-pub(super) async fn send(
-    _client: &Client,
-    room: &Room,
-    content: impl serde::Serialize,
-) -> Result<OwnedEventId, matrix_sdk::Error> {
-    send_wire(room, content, super::membership::RtcWire::Deployed).await
 }
 
 async fn ensure_encryption_known(room: &Room) -> Result<(), matrix_sdk::Error> {
@@ -481,35 +461,18 @@ async fn ensure_encryption_known(room: &Room) -> Result<(), matrix_sdk::Error> {
     Ok(())
 }
 
-pub(super) async fn send_wire(
+pub(super) async fn send_member(
     room: &Room,
     content: impl serde::Serialize,
-    wire: super::membership::RtcWire,
 ) -> Result<OwnedEventId, matrix_sdk::Error> {
     let content = serde_json::to_value(content)?;
     ensure_encryption_known(room).await?;
     Ok(room
-        .send_raw(wire.member_event_type(), content)
+        .send_raw(MEMBER_EVENT_TYPE, content)
         .with_sticky_duration(Duration::from_millis(STICKY_DURATION_MS.into()))
         .await?
         .response
         .event_id)
-}
-
-#[cfg(test)]
-pub(super) async fn send_delayed(
-    room: &Room,
-    content: impl serde::Serialize,
-    delay: Duration,
-) -> Result<String, matrix_sdk::Error> {
-    send_delayed_event(
-        room,
-        super::membership::RTC_MEMBER_EVENT_TYPE,
-        content,
-        delay,
-        STICKY_DURATION_MS,
-    )
-    .await
 }
 
 pub(crate) async fn send_delayed_event(

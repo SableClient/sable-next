@@ -15,6 +15,7 @@ import { playSound } from '../notifications/sound';
 export type IncomingCall = {
   roomId: string;
   notificationEventId: string;
+  systemCallUuid: string;
   sender: string;
   senderName: string | null;
   roomName: string | null;
@@ -119,6 +120,7 @@ export class IncomingCalls {
     const call: IncomingCall = {
       roomId: event.room_id,
       notificationEventId: event.notification_event_id,
+      systemCallUuid: event.system_call_uuid,
       sender: event.sender,
       // eslint-disable-next-line no-restricted-properties -- no profile here
       senderName: event.sender_name,
@@ -190,7 +192,7 @@ export class IncomingCalls {
 
   async #raiseSystemCall(call: IncomingCall): Promise<void> {
     this.#reporting.add(call.notificationEventId);
-    const uuid = crypto.randomUUID();
+    const uuid = call.systemCallUuid;
     const reported = { uuid, answered: false };
     this.#uuids.set(call.notificationEventId, reported);
     const taken = await reportIncomingSystemCall({
@@ -199,6 +201,7 @@ export class IncomingCalls {
       callerName: call.senderName ?? call.roomName ?? call.sender,
       hasVideo: call.hasVideo,
       roomId: call.roomId,
+      expiresAtMs: call.expiresAtMs,
     });
     this.#reporting.delete(call.notificationEventId);
     if (!taken || reported.answered) {

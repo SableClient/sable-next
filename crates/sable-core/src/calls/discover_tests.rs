@@ -3,12 +3,16 @@ use matrix_sdk::test_utils::mocks::MatrixMockServer;
 
 use super::{Discovered, discover, select_mode};
 use crate::calls::runtime::tests::member;
-use crate::protocol::{CallMode, CallSessionId};
+use crate::protocol::{CallMode, CallModeReason, CallSessionId};
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one sequential flow kept in a single function"
+)]
 async fn discover_with_peers(
     mode: CallMode,
     peers: &[(u64, &str)],
-    older_peers: bool,
+    own_transport: Option<&str>,
     configured: Option<&str>,
 ) -> Discovered {
     use matrix_sdk::ruma::{events::AnySyncStateEvent, serde::Raw};
@@ -21,6 +25,7 @@ async fn discover_with_peers(
     server
         .mock_versions()
         .with_feature("org.matrix.msc4354", mode == CallMode::Matrix2)
+        .with_feature("org.matrix.msc4143.stable", mode == CallMode::Matrix2)
         .ok()
         .mount()
         .await;
@@ -39,17 +44,10 @@ async fn discover_with_peers(
         peer.user_id = owned_user_id!("@peer:example.org");
         peer.device_id = Some(format!("DEVICE{age}").into());
         let member_id = format!("peer-{age}");
-        if older_peers {
-            peer.identity = crate::calls::membership::sticky_identity(
-                &peer.user_id,
-                peer.own_device_id(),
-                &member_id,
-            );
-        }
         peer.member_id = Some(member_id);
         let mut event = json!({
             "type": if mode == CallMode::Matrix2 {
-                crate::calls::membership::RTC_MEMBER_EVENT_TYPE
+                crate::calls::membership::MEMBER_EVENT_TYPE
             } else {
                 "org.matrix.msc3401.call.member"
             },
@@ -73,7 +71,7 @@ async fn discover_with_peers(
     if mode == CallMode::Matrix2 {
         builder = builder.add_state_event(
             Raw::new(&json!({
-                "type": crate::view::RTC_SLOT_TYPE, "state_key": crate::view::CALL_SLOT_ID,
+                "type": "m.rtc.slot", "state_key": "m.call#room",
                 "event_id": "$slot", "sender": "@peer:example.org", "origin_server_ts": now,
                 "content": crate::calls::OpenSlot::new(false),
             }))
@@ -96,6 +94,17 @@ async fn discover_with_peers(
             .mount(server.server())
             .await;
     }
+    let transports: Vec<_> = own_transport
+        .iter()
+        .map(|url| json!({"type": "m.livekit", "url": url}))
+        .collect();
+    Mock::given(method("GET"))
+        .and(path_regex(".*rtc/transports"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({"rtc_transports": transports})),
+        )
+        .mount(server.server())
+        .await;
     let core = crate::test_support::session_for(&server, client.clone()).await;
     let discovered = discover(
         &core,
@@ -114,58 +123,91 @@ const PEERS: [(u64, &str); 2] = [
     (1_000, "https://later.example.org"),
     (2_000, "https://oldest.example.org"),
 ];
+const SFU_PEERS: [(u64, &str); 2] = [
+    (1_000, "wss://later.example.org"),
+    (2_000, "wss://oldest.example.org"),
+];
 
 #[tokio::test]
-async fn joining_an_existing_call_uses_the_oldest_focus_in_every_mode() {
-    for mode in [CallMode::Compatibility, CallMode::Matrix2] {
-        let discovered =
-            discover_with_peers(mode, &PEERS, false, Some("https://own.example.org")).await;
-        assert_eq!(
-            discovered.own.foci,
-            vec!["https://oldest.example.org"],
-            "{mode:?}"
-        );
-    }
+async fn joining_an_existing_legacy_call_uses_the_oldest_focus() {
+    let own = discover_with_peers(
+        CallMode::Compatibility,
+        &PEERS,
+        None,
+        Some("https://own.example.org"),
+    )
+    .await
+    .own;
+    assert_eq!(own.foci, ["https://oldest.example.org"]);
 }
 
 #[tokio::test]
-async fn joining_a_call_without_a_focus_uses_the_configured_fallback() {
-    for mode in [CallMode::Compatibility, CallMode::Matrix2] {
-        let discovered =
-            discover_with_peers(mode, &[], false, Some("https://own.example.org")).await;
-        assert_eq!(discovered.own.foci, vec!["https://own.example.org"]);
-    }
+async fn joining_a_legacy_call_without_a_focus_uses_the_configured_fallback() {
+    let own = discover_with_peers(
+        CallMode::Compatibility,
+        &[],
+        None,
+        Some("https://own.example.org"),
+    )
+    .await
+    .own;
+    assert_eq!(own.foci, ["https://own.example.org"]);
 }
 
 #[tokio::test]
-async fn a_matrix2_join_takes_the_identity_of_the_running_call() {
-    for (peers, older_peers) in [(&[][..], false), (&PEERS[..], false), (&PEERS[..], true)] {
-        let own = discover_with_peers(
-            CallMode::Matrix2,
-            peers,
-            older_peers,
-            Some("https://own.example.org"),
-        )
+async fn a_matrix2_join_publishes_on_our_homeserver_before_another_ones() {
+    let own = discover_with_peers(
+        CallMode::Matrix2,
+        &SFU_PEERS,
+        Some("wss://own.example.org"),
+        None,
+    )
+    .await
+    .own;
+    assert_eq!(own.foci, ["wss://own.example.org"]);
+    assert_eq!(own.slot, "m.call#room");
+    assert_eq!(own.focus_servers, std::collections::HashMap::new());
+
+    let own = discover_with_peers(CallMode::Matrix2, &SFU_PEERS, None, None)
         .await
         .own;
-        let device = own.own_device_id();
-        let expected = if older_peers {
-            crate::calls::membership::sticky_identity(
-                &own.user_id,
-                device,
-                own.member_id.as_deref().unwrap(),
-            )
-        } else {
-            format!("{}:{device}", own.user_id)
-        };
-        assert_eq!(own.identity, expected, "{peers:?} {older_peers}");
-    }
+    assert_eq!(own.foci, ["wss://oldest.example.org"]);
+    assert_eq!(
+        own.focus_servers["wss://oldest.example.org"].as_str(),
+        "example.org"
+    );
 }
 
 #[tokio::test]
-async fn a_fresh_call_on_a_sticky_server_stays_compatible_with_element_call() {
+async fn every_matrix2_join_has_a_fresh_member_id() {
+    let mut ids = std::collections::HashSet::new();
+    for _ in 0..2 {
+        let own = discover_with_peers(CallMode::Matrix2, &[], Some("wss://own.example.org"), None)
+            .await
+            .own;
+        let id = own.member_id.unwrap();
+        assert_eq!(
+            own.identity,
+            crate::calls::membership::hashed_identity(&own.user_id, &id)
+        );
+        assert_eq!(own.slot, "m.call#ROOM");
+        ids.insert(id);
+    }
+    assert_eq!(ids.len(), 2);
+}
+
+async fn discover_fresh_call(own_level: i8, slot: Option<serde_json::Value>) -> CallMode {
+    discover_call(own_level, slot, Vec::new(), serde_json::json!([])).await
+}
+
+async fn discover_call(
+    own_level: i8,
+    slot: Option<serde_json::Value>,
+    state: Vec<serde_json::Value>,
+    sticky: serde_json::Value,
+) -> CallMode {
     use matrix_sdk::ruma::serde::Raw;
-    use matrix_sdk_test::{JoinedRoomBuilder, event_factory::EventFactory};
+    use matrix_sdk_test::JoinedRoomBuilder;
     use serde_json::json;
     use wiremock::matchers::{method, path_regex};
     use wiremock::{Mock, ResponseTemplate};
@@ -187,26 +229,46 @@ async fn a_fresh_call_on_a_sticky_server_stays_compatible_with_element_call() {
     server.mock_room_state_encryption().plain().mount().await;
     let own = client.user_id().unwrap().to_owned();
     let room_id = owned_room_id!("!call:example.org");
-    let factory = EventFactory::new().room(&room_id).sender(&own);
+    let mut events = vec![
+        json!({
+            "type": "m.room.create", "state_key": "", "event_id": "$create",
+            "origin_server_ts": 1, "sender": own, "content": {"room_version": "10"},
+        }),
+        json!({
+            "type": "m.room.power_levels", "state_key": "", "event_id": "$power",
+            "origin_server_ts": 1, "sender": own,
+            "content": {
+                "users": {own.as_str(): own_level},
+                "events": {"org.matrix.msc3401.call.member": 101},
+            },
+        }),
+    ];
+    events.extend(slot.map(|slot| {
+        json!({
+            "type": "org.matrix.msc4143.rtc.slot", "state_key": "m.call#ROOM",
+            "event_id": "$slot", "origin_server_ts": 1, "sender": own, "content": slot,
+        })
+    }));
+    events.extend(state);
     server
         .mock_sync()
         .ok_and_run(&client, |builder| {
-            builder.add_joined_room(
-                JoinedRoomBuilder::new(&room_id)
-                    .add_state_event(
-                        Raw::new(&json!({
-                            "type": "m.room.create", "state_key": "", "event_id": "$create",
-                            "origin_server_ts": 1, "sender": own,
-                            "content": {"room_version": "10"},
-                        }))
-                        .unwrap()
-                        .cast_unchecked(),
-                    )
-                    .add_state_event(factory.power_levels().set_users([(own.clone(), 100_i8)])),
-            );
+            let room = events
+                .iter()
+                .fold(JoinedRoomBuilder::new(&room_id), |room, event| {
+                    room.add_state_event(Raw::new(event).unwrap().cast_unchecked())
+                });
+            builder.add_joined_room(room);
         })
         .await;
     let room = client.get_room(&room_id).unwrap();
+    Mock::given(method("GET"))
+        .and(path_regex(".*/state/.*rtc.slot/.*"))
+        .respond_with(ResponseTemplate::new(404).set_body_json(json!({
+            "errcode": "M_NOT_FOUND", "error": "not found"
+        })))
+        .mount(server.server())
+        .await;
     Mock::given(method("GET"))
         .and(path_regex(".*rtc/transports"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
@@ -218,7 +280,9 @@ async fn a_fresh_call_on_a_sticky_server_stays_compatible_with_element_call() {
         .and(path_regex(".*sync.*"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "pos": "p1",
-            "extensions": {"org.matrix.msc4354.sticky_events": {"next_batch": "s1", "rooms": {}}}
+            "extensions": {"org.matrix.msc4354.sticky_events": {
+                "next_batch": "s1", "rooms": {room_id.as_str(): {"events": sticky}}
+            }}
         })))
         .mount(server.server())
         .await;
@@ -233,8 +297,68 @@ async fn a_fresh_call_on_a_sticky_server_stays_compatible_with_element_call() {
     )
     .await
     .unwrap();
+    discovered.own.mode
+}
 
-    assert_eq!(discovered.own.mode, CallMode::Compatibility);
+#[tokio::test]
+async fn a_member_in_the_specified_slot_does_not_hide_a_running_legacy_call() {
+    use serde_json::json;
+
+    let now = crate::now_ms();
+    let room_id = owned_room_id!("!call:example.org");
+    let mut peer = member(CallMode::Compatibility, now, &["https://sfu.example.org"]);
+    peer.user_id = owned_user_id!("@legacy:example.org");
+    let slot = json!({
+        "type": "m.rtc.slot", "state_key": "m.call#room", "event_id": "$specified",
+        "origin_server_ts": 1, "sender": "@legacy:example.org",
+        "content": crate::calls::OpenSlot::new(false),
+    });
+    let legacy = json!({
+        "type": "org.matrix.msc3401.call.member", "event_id": "$legacy",
+        "sender": peer.user_id, "origin_server_ts": now,
+        "state_key": format!("_{}_{}_m.call", peer.user_id, peer.own_device_id()),
+        "content": crate::calls::content::content_at(&room_id, &peer, None, now),
+    });
+    let sticky = json!([{
+        "type": "m.rtc.member", "event_id": "$left-over", "sender": "@gone:example.org",
+        "origin_server_ts": now, "msc4354_sticky": {"duration_ms": 3_600_000},
+        "content": {"sticky_key": "gone", "slot_id": "m.call#room",
+            "application": {"type": "m.call"}, "member": {"id": "gone", "membership": "join"},
+            "transports": {"published": [{"type": "m.livekit", "url": "wss://sfu.example.org"}]}}
+    }]);
+
+    assert_eq!(
+        discover_call(101, None, vec![slot.clone()], sticky.clone()).await,
+        CallMode::Matrix2
+    );
+    assert_eq!(
+        discover_call(101, None, vec![slot, legacy], sticky).await,
+        CallMode::Compatibility
+    );
+}
+
+#[tokio::test]
+async fn without_legacy_permission_a_call_uses_matrix2_unless_its_slot_is_closed_for_us() {
+    use serde_json::json;
+
+    let open = json!({"status": "open", "application": {"type": "m.call"}});
+    for (level, slot, expected) in [
+        (100, None, CallMode::Matrix2),
+        (0, None, CallMode::Matrix2),
+        (0, Some(open), CallMode::Matrix2),
+        (
+            0,
+            Some(json!({"status": "closed"})),
+            CallMode::Compatibility,
+        ),
+        (100, Some(json!({"status": "closed"})), CallMode::Matrix2),
+    ] {
+        assert_eq!(
+            discover_fresh_call(level, slot.clone()).await,
+            expected,
+            "{level} {slot:?}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -246,6 +370,7 @@ async fn a_requested_matrix2_join_does_not_need_the_sticky_sync() {
     server
         .mock_versions()
         .with_feature("org.matrix.msc4354", true)
+        .with_feature("org.matrix.msc4143.stable", true)
         .ok()
         .mount()
         .await;
@@ -262,6 +387,13 @@ async fn a_requested_matrix2_join_does_not_need_the_sticky_sync() {
     Mock::given(method("POST"))
         .and(path_regex(".*sync.*"))
         .respond_with(ResponseTemplate::new(500))
+        .mount(server.server())
+        .await;
+    Mock::given(method("GET"))
+        .and(path_regex(".*rtc/transports"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "rtc_transports": [{"type": "m.livekit", "url": "wss://sfu.example.org"}]
+        })))
         .mount(server.server())
         .await;
     let core = crate::test_support::session_for(&server, client).await;
@@ -281,20 +413,57 @@ async fn a_requested_matrix2_join_does_not_need_the_sticky_sync() {
 }
 
 #[test]
-fn mode_selection_joins_state_event_peers_and_selects_sticky_only_when_available() {
+fn auto_starts_in_compatibility_and_follows_the_people_in_the_call() {
+    use CallMode::{Compatibility, Matrix2};
+    use CallModeReason::{Fresh, LegacyPeer, Requested, StickyOnly, StickyPeer};
+
+    for (requested, peers, available, can_send_legacy, expected) in [
+        (None, &[][..], true, true, (Compatibility, Fresh)),
+        (None, &[], false, true, (Compatibility, Fresh)),
+        (None, &[], true, false, (Matrix2, StickyOnly)),
+        (None, &[Matrix2], true, true, (Matrix2, StickyPeer)),
+        (
+            None,
+            &[Compatibility],
+            true,
+            true,
+            (Compatibility, LegacyPeer),
+        ),
+        (
+            None,
+            &[Compatibility, Matrix2],
+            true,
+            true,
+            (Compatibility, LegacyPeer),
+        ),
+        (None, &[Matrix2], false, true, (Compatibility, Fresh)),
+        (None, &[Compatibility], true, false, (Matrix2, StickyOnly)),
+        (
+            Some(Matrix2),
+            &[Compatibility],
+            true,
+            true,
+            (Matrix2, Requested),
+        ),
+        (
+            Some(Compatibility),
+            &[Matrix2],
+            true,
+            true,
+            (Compatibility, Requested),
+        ),
+    ] {
+        assert_eq!(
+            select_mode(requested, peers, available, can_send_legacy).ok(),
+            Some(expected),
+            "{requested:?} {peers:?} {available} {can_send_legacy}"
+        );
+    }
     assert!(matches!(
-        select_mode(None, &[member(CallMode::Compatibility, 1, &[])], true),
-        Ok(CallMode::Compatibility)
-    ));
-    assert!(matches!(
-        select_mode(Some(CallMode::Matrix2), &[], false),
+        select_mode(Some(Matrix2), &[], false, true),
         Err(crate::protocol::RpcError {
             code: crate::protocol::RpcCode::Unsupported,
             ..
         })
-    ));
-    assert!(matches!(
-        select_mode(None, &[member(CallMode::Matrix2, 1, &[])], true),
-        Ok(CallMode::Matrix2)
     ));
 }

@@ -217,7 +217,7 @@ pub fn validate_rtc_invite_snapshot(
     )]
     let now_ms = now_ms as u64;
     let presentation = rtc_invites::validate_snapshot(&event, &events, user_id, now_ms)
-        .and_then(|invite| InvitePresentation::from_invite(&invite, &events));
+        .map(|invite| InvitePresentation::from_invite(&invite, &events));
     json(&presentation)
 }
 

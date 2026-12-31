@@ -726,10 +726,14 @@ impl Alert<'_> {
         let event = self.event.as_ref()?;
         let mut ring = ring(event, sender)?;
         let content = ring.as_object_mut()?;
-        content.insert(
-            "notification_event_id".to_owned(),
-            self.target.event_id.clone().into(),
-        );
+        let event_id = self.target.event_id.clone();
+        if let Some(event_id) = event_id.as_deref() {
+            content.insert(
+                "uuid".to_owned(),
+                sable_core::system_call_uuid(&self.account.user, self.room_id, event_id).into(),
+            );
+        }
+        content.insert("notification_event_id".to_owned(), event_id.into());
         let has_video = event
             .get("content")
             .and_then(|content| content.get("m.call.intent"))

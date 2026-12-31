@@ -9,65 +9,34 @@ use matrix_sdk::ruma::events::call::member::{
 use matrix_sdk::ruma::{
     DeviceId, OwnedDeviceId, OwnedEventId, OwnedServerName, OwnedUserId, ServerName, UserId,
 };
+use sable_model::rtc_slot::{LEGACY_SLOT_ID, SLOT_ID};
 use serde::Deserialize;
 use serde_with::{DefaultOnError, serde_as};
 use sha2::{Digest as _, Sha256};
 
 use crate::protocol::CallMode;
 
-pub(crate) const RTC_MEMBER_EVENT_TYPE: &str = "org.matrix.msc4143.rtc.member";
+pub(crate) const MEMBER_EVENT_TYPE: &str = "m.rtc.member";
 pub(crate) const SCREEN_SHARING_FIELD: &str = "org.sable.screen_sharing";
 pub(crate) const DEAFENED_FIELD: &str = "org.sable.deafened";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum RtcWire {
-    Deployed,
-    Stable,
-}
-
-impl RtcWire {
-    pub(crate) const fn slot(self) -> &'static str {
-        match self {
-            Self::Deployed => "m.call#ROOM",
-            Self::Stable => "m.call#room",
-        }
-    }
-
-    pub(crate) const fn member_event_type(self) -> &'static str {
-        match self {
-            Self::Deployed => RTC_MEMBER_EVENT_TYPE,
-            Self::Stable => "m.rtc.member",
-        }
-    }
-}
-
-pub(crate) fn is_rtc_member_type(event_type: &str) -> bool {
-    event_type == RTC_MEMBER_EVENT_TYPE || event_type == "m.rtc.member"
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct StickyMember {
     pub(crate) user_id: OwnedUserId,
     pub(crate) device_id: Option<OwnedDeviceId>,
     pub(crate) member_id: String,
+    pub(crate) slot: &'static str,
     pub(crate) identity: String,
     pub(crate) foci: Vec<String>,
     pub(crate) screen_sharing: bool,
     pub(crate) deafened: bool,
-    pub(crate) wire: RtcWire,
     pub(crate) focus_servers: HashMap<String, OwnedServerName>,
-    slot_id: String,
-}
-
-impl StickyMember {
-    pub(crate) fn in_call_slot(&self) -> bool {
-        self.slot_id == self.wire.slot()
-    }
+    uses_jwt_service: bool,
 }
 
 #[derive(Default)]
 pub(crate) struct StickyMemberships {
-    entries: HashMap<(OwnedUserId, String, String), StickyEntry>,
+    entries: HashMap<(OwnedUserId, String), StickyEntry>,
     redacted: HashMap<String, u64>,
 }
 
@@ -90,13 +59,11 @@ struct StickyEvent {
 
 #[derive(Debug, Deserialize)]
 struct StickyContent {
-    #[serde(default)]
     slot_id: String,
     application: StickyApplication,
-    member: Option<StickyMemberRef>,
+    member: StickyMemberRef,
     #[serde(default)]
     transports: StickyTransports,
-    versions: Option<serde::de::IgnoredAny>,
     #[serde(default, rename = "org.sable.screen_sharing")]
     screen_sharing: bool,
     #[serde(default, rename = "org.sable.deafened")]
@@ -111,10 +78,10 @@ struct StickyApplication {
 
 #[derive(Debug, Deserialize)]
 struct StickyMemberRef {
-    user_id: Option<OwnedUserId>,
-    device_id: Option<OwnedDeviceId>,
     id: String,
-    membership: Option<String>,
+    membership: String,
+    #[serde(default)]
+    device_id: Option<OwnedDeviceId>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -128,93 +95,61 @@ struct StickyTransport {
     #[serde(rename = "type")]
     kind: String,
     #[serde(default)]
-    livekit_service_url: Option<String>,
-    #[serde(default)]
     url: Option<String>,
     #[serde(default)]
     server_name: Option<OwnedServerName>,
+    #[serde(default)]
+    livekit_service_url: Option<String>,
 }
 
-pub(crate) fn sticky_member(raw: &str) -> Option<StickyMember> {
-    let event: StickyEvent = serde_json::from_str(raw).ok()?;
-    let member = event.content.member?;
-    let wire = match event.kind.as_str() {
-        "m.rtc.member" => RtcWire::Stable,
-        RTC_MEMBER_EVENT_TYPE => RtcWire::Deployed,
-        _ => return None,
-    };
-    let slot_known = match wire {
-        RtcWire::Stable => event.content.slot_id == "m.call#room",
-        RtcWire::Deployed => matches!(
-            event.content.slot_id.as_str(),
-            "m.call#room" | "m.call#ROOM"
-        ),
-    };
-    if !slot_known
+pub(crate) fn sticky_member(value: &serde_json::Value) -> Option<StickyMember> {
+    let event = StickyEvent::deserialize(value).ok()?;
+    let member = event.content.member;
+    let slot = [SLOT_ID, LEGACY_SLOT_ID]
+        .into_iter()
+        .find(|slot| *slot == event.content.slot_id)?;
+    if event.kind != MEMBER_EVENT_TYPE
         || event.content.application.kind != "m.call"
-        || member.membership.as_deref() != Some("join")
-        || member
-            .user_id
-            .as_ref()
-            .is_some_and(|user| user != &event.sender)
+        || member.membership != "join"
+        || member.id.is_empty()
     {
         return None;
     }
-    if member.id.is_empty() {
-        return None;
-    }
+    let element = slot == LEGACY_SLOT_ID;
     let mut foci = Vec::new();
     let mut focus_servers = HashMap::new();
+    let mut uses_jwt_service = false;
     for transport in event.content.transports.published {
-        let url = match wire {
-            RtcWire::Deployed if matches!(transport.kind.as_str(), "livekit" | "m.livekit") => {
-                transport
-                    .livekit_service_url
-                    .filter(|url| !url.is_empty())
-                    .or_else(|| transport.url.filter(|url| is_sfu_url(url)))
-            }
-            RtcWire::Stable if transport.kind == "m.livekit" => {
-                transport.url.filter(|url| is_sfu_url(url))
-            }
-            _ => None,
+        if transport.kind != "m.livekit" && !(element && transport.kind == "livekit") {
+            continue;
+        }
+        let service = transport
+            .livekit_service_url
+            .filter(|url| element && !url.is_empty());
+        uses_jwt_service |= service.is_some();
+        let Some(url) = transport.url.filter(|url| is_sfu_url(url)) else {
+            foci.extend(service);
+            continue;
         };
-        if let Some(url) = url {
-            if is_sfu_url(&url) {
-                focus_servers.insert(
-                    url.clone(),
-                    transport
-                        .server_name
-                        .unwrap_or_else(|| event.sender.server_name().to_owned()),
-                );
-            }
-            foci.push(url);
-        }
+        focus_servers.insert(
+            url.clone(),
+            transport
+                .server_name
+                .unwrap_or_else(|| event.sender.server_name().to_owned()),
+        );
+        foci.push(url);
     }
-    let device_id = member.device_id;
-    let identity = match wire {
-        RtcWire::Deployed if !foci.first().is_some_and(|focus| is_sfu_url(focus)) => {
-            let device = device_id.as_deref()?;
-            // Element Call up to 0.28.0 requires `versions`; later releases dropped it along with
-            // the hashed identity on JWT services.
-            if event.content.versions.is_some() {
-                sticky_identity(&event.sender, device, &member.id)
-            } else {
-                super::sfu::livekit_identity(&event.sender, device)
-            }
-        }
-        RtcWire::Deployed | RtcWire::Stable => stable_identity(&event.sender, &member.id),
-    };
     Some(StickyMember {
+        identity: hashed_identity(&event.sender, &member.id),
         user_id: event.sender,
-        device_id,
+        device_id: member.device_id.filter(|_| element),
         member_id: member.id,
-        identity,
+        slot,
         foci,
         screen_sharing: event.content.screen_sharing,
         deafened: event.content.deafened,
-        wire,
         focus_servers,
-        slot_id: event.content.slot_id,
+        uses_jwt_service,
     })
 }
 
@@ -230,26 +165,20 @@ pub(crate) fn backend_identity(
     focus: &str,
 ) -> String {
     if is_sfu_url(focus) {
-        stable_identity(user_id, member_id)
+        hashed_identity(user_id, member_id)
     } else {
         super::sfu::livekit_identity(user_id, device_id)
     }
 }
 
-pub(crate) fn stable_identity(user_id: &UserId, member_id: &str) -> String {
+pub(crate) fn hashed_identity(user_id: &UserId, member_id: &str) -> String {
     hashed_id(&[user_id.as_str(), member_id])
-}
-
-pub(crate) fn sticky_identity(user_id: &UserId, device_id: &DeviceId, member_id: &str) -> String {
-    hashed_id(&[user_id.as_str(), device_id.as_str(), member_id])
 }
 
 pub(super) fn hashed_id(parts: &[&str]) -> String {
     let source = serde_json::Value::from(parts).to_string();
     STANDARD_NO_PAD.encode(Sha256::digest(source.as_bytes()))
 }
-
-pub(crate) type MemberFlag = fn(&mut CallMember) -> &mut bool;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CallMember {
@@ -258,14 +187,15 @@ pub(crate) struct CallMember {
     pub(crate) member_id: Option<String>,
     pub(crate) event_id: Option<OwnedEventId>,
     pub(crate) identity: String,
+    pub(crate) alternate_identity: Option<String>,
     pub(crate) mode: CallMode,
+    pub(crate) slot: &'static str,
     pub(crate) created_ts: u64,
     pub(crate) joined_ts: u64,
     pub(crate) expires_at_ms: Option<u64>,
     pub(crate) foci: Vec<String>,
     pub(crate) screen_sharing: bool,
     pub(crate) deafened: bool,
-    pub(crate) wire: RtcWire,
     pub(crate) focus_servers: HashMap<String, OwnedServerName>,
 }
 
@@ -284,17 +214,9 @@ impl CallMember {
             .expect("own call member has a device ID")
     }
 
-    pub(crate) fn uses_sticky_identity(&self) -> bool {
-        self.device_id
-            .as_deref()
-            .zip(self.member_id.as_deref())
-            .is_some_and(|(device, id)| self.identity == sticky_identity(&self.user_id, device, id))
-    }
-
     pub(crate) fn same_generation(&self, other: &Self) -> bool {
         self.user_id == other.user_id
             && self.device_id == other.device_id
-            && self.wire == other.wire
             && match (&self.member_id, &other.member_id) {
                 (Some(left), Some(right)) => {
                     left == right
@@ -332,15 +254,8 @@ pub(crate) async fn active_members(room: &Room) -> Vec<CallMember> {
             .and_then(|content| content.get("membershipID"))
             .and_then(serde_json::Value::as_str)
             .map(str::to_owned);
-        let flag = |field| {
-            value
-                .get("content")
-                .and_then(|content| content.get(field))
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or(false)
-        };
-        let screen_sharing = flag(SCREEN_SHARING_FIELD);
-        let deafened = flag(DEAFENED_FIELD);
+        let screen_sharing = content_flag(&value, SCREEN_SHARING_FIELD);
+        let deafened = content_flag(&value, DEAFENED_FIELD);
         alias_foci(&mut value, room.room_id().as_str());
         let Ok(event) =
             serde_json::from_value::<ruma::events::SyncStateEvent<CallMemberEventContent>>(value)
@@ -384,6 +299,8 @@ pub(crate) async fn active_members(room: &Room) -> Vec<CallMember> {
             };
             let (foci, focus_servers) =
                 livekit_foci(membership.foci_preferred(), user_id.server_name());
+            let alternate_identity = has_both_endpoints(membership.foci_preferred())
+                .then(|| hashed_identity(user_id, &member_id));
             members.push(CallMember {
                 user_id: user_id.to_owned(),
                 device_id: Some(membership.device_id().to_owned()),
@@ -393,9 +310,11 @@ pub(crate) async fn active_members(room: &Room) -> Vec<CallMember> {
                     &member_id,
                     foci.first().map_or("", String::as_str),
                 ),
+                alternate_identity,
                 member_id: Some(member_id),
                 event_id: event_id.clone(),
                 mode,
+                slot: LEGACY_SLOT_ID,
                 created_ts,
                 joined_ts: created_ts,
                 expires_at_ms: membership
@@ -404,12 +323,19 @@ pub(crate) async fn active_members(room: &Room) -> Vec<CallMember> {
                 foci,
                 screen_sharing,
                 deafened,
-                wire: RtcWire::Deployed,
                 focus_servers,
             });
         }
     }
     members
+}
+
+fn content_flag(event: &serde_json::Value, field: &str) -> bool {
+    event
+        .get("content")
+        .and_then(|content| content.get(field))
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
 }
 
 fn event_id_of(event: &serde_json::Value) -> Option<OwnedEventId> {
@@ -511,135 +437,61 @@ impl StickyMemberships {
         }
     }
 
-    pub(crate) fn apply_untrusted(&mut self, value: &serde_json::Value, now_ms: u64) -> bool {
-        let Some(content) = value.get("content").and_then(serde_json::Value::as_object) else {
-            return false;
-        };
-        if let (Some(stable), Some(unstable)) =
-            (content.get("sticky_key"), content.get("msc4354_sticky_key"))
-            && stable != unstable
-        {
-            return false;
-        }
-        let Some(key) = content
-            .get("msc4354_sticky_key")
-            .or_else(|| content.get("sticky_key"))
-            .and_then(serde_json::Value::as_str)
-        else {
-            return false;
-        };
-        let sender = value.get("sender").and_then(serde_json::Value::as_str);
-        let event_type = value.get("type").and_then(serde_json::Value::as_str);
-        if self.entries.iter().any(|((user, kind, id), entry)| {
-            Some(user.as_str()) == sender
-                && id == key
-                && Some(kind.as_str()) == event_type
-                && entry
-                    .member
-                    .as_ref()
-                    .is_some_and(|member| member.device_id.is_some())
-        }) {
-            return false;
-        }
-        if content
-            .get("member")
-            .is_some_and(|member| member.get("id").and_then(serde_json::Value::as_str) != Some(key))
-        {
-            return false;
-        }
-        let mut tombstone = value.clone();
-        let Some(tombstone_content) = tombstone.get_mut("content") else {
-            return false;
-        };
-        *tombstone_content = if content.contains_key("sticky_key") {
-            serde_json::json!({"sticky_key": key})
-        } else {
-            serde_json::json!({"msc4354_sticky_key": key})
-        };
-        self.apply(&tombstone, now_ms)
-    }
-
-    pub(crate) fn apply_authenticated(
+    pub(crate) fn apply_encrypted(
         &mut self,
         value: &serde_json::Value,
-        device: &DeviceId,
+        device: Option<&DeviceId>,
         now_ms: u64,
     ) -> bool {
-        let Some(sender) = value.get("sender").and_then(serde_json::Value::as_str) else {
-            return false;
-        };
-        let Some(content) = value.get("content") else {
-            return false;
-        };
-        let Some(key) = content
-            .get("msc4354_sticky_key")
-            .or_else(|| content.get("sticky_key"))
-            .and_then(serde_json::Value::as_str)
-        else {
-            return false;
-        };
-        if let Some(claimed) = content.get("member").and_then(|m| m.get("device_id"))
-            && claimed.as_str() != Some(device.as_str())
-        {
-            return false;
-        }
-        let event_type = value.get("type").and_then(serde_json::Value::as_str);
-        if self.entries.iter().any(|((user, kind, id), entry)| {
-            user.as_str() == sender
-                && id == key
-                && Some(kind.as_str()) == event_type
-                && entry
-                    .member
-                    .as_ref()
-                    .is_some_and(|member| member.device_id.as_deref() != Some(device))
-        }) {
-            return false;
-        }
-        let mut value = value.clone();
-        if let Some(member) = value
-            .get_mut("content")
-            .and_then(|content| content.get_mut("member"))
-            .and_then(serde_json::Value::as_object_mut)
-        {
-            member
-                .entry("device_id")
-                .or_insert_with(|| device.as_str().into());
-        }
-        self.apply(&value, now_ms)
+        self.apply_from(value, now_ms, |member, previous| {
+            if previous
+                .and_then(|previous| previous.device_id.as_deref())
+                .is_some_and(|previous| Some(previous) != device)
+            {
+                return None;
+            }
+            Some(device.zip(member).map(|(device, member)| StickyMember {
+                device_id: Some(device.to_owned()),
+                ..member
+            }))
+        })
     }
 
     pub(crate) fn apply(&mut self, value: &serde_json::Value, now_ms: u64) -> bool {
+        self.apply_from(value, now_ms, |member, _| Some(member))
+    }
+
+    fn apply_from(
+        &mut self,
+        value: &serde_json::Value,
+        now_ms: u64,
+        accept: impl FnOnce(Option<StickyMember>, Option<&StickyMember>) -> Option<Option<StickyMember>>,
+    ) -> bool {
         self.entries.retain(|_, entry| entry.expires_at_ms > now_ms);
         self.redacted.retain(|_, expires| *expires > now_ms);
         let Ok(event) = StickyEventIn::deserialize(value) else {
             return false;
         };
-        let Some(kind) = event.kind.filter(|kind| is_rtc_member_type(kind)) else {
+        if event.kind.as_deref() != Some(MEMBER_EVENT_TYPE) {
             return false;
-        };
+        }
         let Some(content) = event.content else {
             return false;
         };
-        let stable_key = content.sticky_key.as_deref();
-        let unstable_key = content.msc4354_sticky_key.as_deref();
+        let (stable_key, unstable_key) = (content.sticky_key, content.msc4354_sticky_key);
         if stable_key.is_some() && unstable_key.is_some() && stable_key != unstable_key {
             return false;
         }
-        let key = if kind == "m.rtc.member" {
-            stable_key
-        } else {
-            unstable_key.or(stable_key)
-        };
-        let Some(key) = key.filter(|key| !key.is_empty()) else {
+        let Some(key) = stable_key.or(unstable_key).filter(|key| !key.is_empty()) else {
             return false;
         };
         let Some(sender) = event.sender else {
             return false;
         };
-        let Some(event_id) = event.event_id.as_deref().filter(|id| !id.is_empty()) else {
+        let Some(event_id) = event.event_id.filter(|id| !id.is_empty()) else {
             return false;
         };
-        if self.redacted.contains_key(event_id) {
+        if self.redacted.contains_key(&event_id) {
             return false;
         }
         let Some(created_ts) = event.origin_server_ts else {
@@ -653,20 +505,30 @@ impl StickyMemberships {
         ) else {
             return false;
         };
-        let entry_key = (sender, kind, key.to_owned());
-        if self.entries.get(&entry_key).is_some_and(|old| {
-            (order_expires_at_ms, event_id) <= (old.order_expires_at_ms, old.event_id.as_str())
+        let member = sticky_member(value).filter(|member| member.member_id == key);
+        let entry_key = (sender, key);
+        let old = self.entries.get(&entry_key);
+        if old.is_some_and(|old| {
+            (order_expires_at_ms, &event_id) <= (old.order_expires_at_ms, &old.event_id)
         }) {
             return false;
         }
-        let member = sticky_member(&value.to_string()).filter(|member| member.member_id == key);
-        let joined_ts = self.joined_ts(&entry_key, member.as_ref(), now_ms, created_ts);
+        let previous = old.and_then(|old| old.member.as_ref());
+        let Some(member) = accept(member, previous) else {
+            return false;
+        };
+        let renews = member.is_some()
+            && previous.map(|previous| &previous.device_id)
+                == member.as_ref().map(|member| &member.device_id);
+        let joined_ts = old
+            .filter(|_| renews)
+            .map_or(created_ts, |old| old.joined_ts);
         self.entries.insert(
             entry_key,
             StickyEntry {
                 member,
                 expires_at_ms,
-                event_id: event_id.to_owned(),
+                event_id,
                 order_expires_at_ms,
                 created_ts,
                 joined_ts,
@@ -675,52 +537,32 @@ impl StickyMemberships {
         true
     }
 
-    fn joined_ts(
-        &self,
-        key: &(OwnedUserId, String, String),
-        member: Option<&StickyMember>,
-        now_ms: u64,
-        created_ts: u64,
-    ) -> u64 {
-        let Some(member) = member else {
-            return created_ts;
-        };
-        self.entries
-            .get(key)
-            .filter(|old| old.expires_at_ms > now_ms)
-            .filter(|old| {
-                old.member.as_ref().is_some_and(|previous| {
-                    previous.member_id == member.member_id && previous.device_id == member.device_id
-                })
-            })
-            .map_or(created_ts, |old| old.joined_ts)
-    }
-
     pub(crate) fn members(&self, now_ms: u64) -> Vec<CallMember> {
         self.entries
             .values()
             .filter(|entry| entry.expires_at_ms > now_ms)
             .filter_map(|entry| {
-                entry
-                    .member
-                    .as_ref()
-                    .filter(|member| member.in_call_slot())
-                    .map(|member| CallMember {
-                        user_id: member.user_id.clone(),
-                        device_id: member.device_id.clone(),
-                        member_id: Some(member.member_id.clone()),
-                        event_id: entry.event_id.parse().ok(),
-                        identity: member.identity.clone(),
-                        mode: CallMode::Matrix2,
-                        created_ts: entry.created_ts,
-                        joined_ts: entry.joined_ts,
-                        expires_at_ms: Some(entry.expires_at_ms),
-                        foci: member.foci.clone(),
-                        screen_sharing: member.screen_sharing,
-                        deafened: member.deafened,
-                        wire: member.wire,
-                        focus_servers: member.focus_servers.clone(),
-                    })
+                entry.member.as_ref().map(|member| CallMember {
+                    alternate_identity: member
+                        .device_id
+                        .as_ref()
+                        .filter(|_| member.uses_jwt_service)
+                        .map(|device| super::sfu::livekit_identity(&member.user_id, device)),
+                    user_id: member.user_id.clone(),
+                    device_id: member.device_id.clone(),
+                    member_id: Some(member.member_id.clone()),
+                    event_id: entry.event_id.parse().ok(),
+                    identity: member.identity.clone(),
+                    mode: CallMode::Matrix2,
+                    slot: member.slot,
+                    created_ts: entry.created_ts,
+                    joined_ts: entry.joined_ts,
+                    expires_at_ms: Some(entry.expires_at_ms),
+                    foci: member.foci.clone(),
+                    screen_sharing: member.screen_sharing,
+                    deafened: member.deafened,
+                    focus_servers: member.focus_servers.clone(),
+                })
             })
             .collect()
     }
@@ -771,6 +613,25 @@ fn livekit_foci(
         }
     }
     (urls, servers)
+}
+
+#[expect(
+    deprecated,
+    reason = "legacy calls still get their token from the JWT service of the earlier MSC4195"
+)]
+fn has_both_endpoints(foci: &[Focus]) -> bool {
+    foci.iter()
+        .find_map(|focus| match focus {
+            Focus::Livekit(livekit) | Focus::LegacyLivekit(livekit) => Some(livekit),
+            _ => None,
+        })
+        .is_some_and(|livekit| {
+            livekit
+                .service_url
+                .as_ref()
+                .is_some_and(|url| !url.is_empty())
+                && livekit.url.as_ref().is_some_and(|url| is_sfu_url(url))
+        })
 }
 
 /// SFU URLs are left out: we publish on our own homeserver's, found through discovery.

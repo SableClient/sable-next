@@ -277,6 +277,36 @@ test('a backend that stays disconnected is reported unreachable and retried', as
   expect(plugin.reconcileNativeCallBackends).toHaveBeenCalledTimes(2);
 });
 
+test('a server change refused during a reconnect is applied again', async () => {
+  vi.useFakeTimers();
+  plugin.reconcileNativeCallBackends.mockImplementation(() => Promise.resolve(snapshot(35)));
+  const own = { id: 'own', url: 'wss://own.example.org', jwt: 'own-jwt', identity: 'self' };
+  const transport = await createNativeTransport('7', 'self');
+  await transport?.connect({
+    url: own.url,
+    token: 'jwt',
+    microphoneEnabled: true,
+    cameraEnabled: false,
+    encryptionKeys: [],
+    publisherId: 'own',
+    backends: [own],
+  });
+  plugin.reconcileNativeCallBackends.mockClear();
+  plugin.reconcileNativeCallBackends.mockRejectedValueOnce(new Error('reconnecting'));
+
+  const moved = { ...own, id: 'moved', url: 'wss://moved.example.org' };
+  await expect(transport?.reconcileBackends?.([moved], 'moved')).rejects.toThrow('reconnecting');
+  await vi.advanceTimersByTimeAsync(2_000);
+
+  expect(plugin.reconcileNativeCallBackends).toHaveBeenCalledTimes(2);
+  expect(plugin.reconcileNativeCallBackends).toHaveBeenLastCalledWith(
+    expect.objectContaining({ publisherId: 'moved' })
+  );
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(plugin.reconcileNativeCallBackends).toHaveBeenCalledTimes(2);
+  await transport?.disconnect();
+});
+
 test('a subscriber backend that drops mid-call is reported unreachable and retried', async () => {
   vi.useFakeTimers();
   let emit: (snapshot: NativeCallSnapshot) => void = () => {};
@@ -367,6 +397,39 @@ test('an encryption fault that outlasts the grace period is reported once', asyn
   expect(telemetry.failure).toHaveBeenCalledOnce();
   expect(telemetry.failure).toHaveBeenCalledWith('call.encryption.invalid_key', expect.any(Error));
 
+  await transport?.disconnect();
+});
+
+test('a participant sending unencrypted media is marked', async () => {
+  let emit: (snapshot: NativeCallSnapshot) => void = () => {};
+  plugin.listenNativeCallSnapshot.mockImplementationOnce((handler) => {
+    emit = handler;
+    return Promise.resolve(() => undefined);
+  });
+  const transport = await createNativeTransport('7', 'self');
+  await transport?.connect({
+    url: 'wss://sfu.example.org',
+    token: 'jwt',
+    microphoneEnabled: true,
+    cameraEnabled: false,
+    encryptionKeys: [],
+  });
+
+  emit(
+    snapshot(50, {
+      remoteParticipants: [
+        { identity: 'alice', encryptionState: 'unencrypted' },
+        { identity: 'bob', encryptionState: 'ok' },
+      ],
+    })
+  );
+
+  expect(
+    transport?.getState().participants.map(({ identity, unencrypted }) => [identity, unencrypted])
+  ).toEqual([
+    ['alice', true],
+    ['bob', undefined],
+  ]);
   await transport?.disconnect();
 });
 

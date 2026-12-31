@@ -4370,6 +4370,9 @@
     "connectionPoor": "Weak connection",
     "connectionLost": "Connection lost",
     "unverifiedDevice": "Can't be heard: their device isn't verified",
+    "unencryptedMedia": "Blocked: their audio and video aren't encrypted",
+    "unknownParticipant": "Unknown participant",
+    "unknownParticipantWarning": "Connected to this call, but not listed in the room as taking part",
     "reacted": "{{name}} reacted with {{reaction}}",
     "reactions": "Reactions",
     "react": "React with {{name}}",
@@ -4511,6 +4514,7 @@
       "requested": "Requested in settings",
       "sticky_only": "Only sticky events can be sent",
       "sticky_peer": "A Matrix 2.0 peer is in the call",
+      "legacy_peer": "A peer without Matrix 2.0 is in the call",
       "fresh": "New call"
     },
     "debugTransports": {

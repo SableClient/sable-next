@@ -157,6 +157,7 @@ test.each([false, true])(
       user_id: `@${name}:example.org`,
       identity: name,
       device_id: 'phone',
+      alternate_identity: null,
       backend_id: null,
       joined_ts: 1,
       screen_sharing: false,

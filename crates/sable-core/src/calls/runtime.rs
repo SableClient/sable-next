@@ -10,12 +10,13 @@ use matrix_sdk::ruma::api::client::delayed_events::update_delayed_event::UpdateA
 use matrix_sdk::ruma::events::StateEventType;
 use matrix_sdk::ruma::{OwnedDeviceId, OwnedRoomId, OwnedServerName, OwnedUserId};
 use matrix_sdk::{Client, Room};
+use sable_model::rtc_slot::LEGACY_SLOT_ID;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{Mutex, Notify};
 
 use super::content::content;
 use super::discover::{Discovered, ModeInfo, discover};
-use super::keys::{self, KeyDistributor, Rolled};
+use super::keys::{self, KeyDistributor, ReceivedKey, Rolled};
 use super::membership::{self, CallMember, StickyMemberships};
 use super::{HANGUP_DELAY, USE_KEY_DELAY, reactions, sfu, sticky};
 use crate::CallSession;
@@ -36,7 +37,7 @@ const SLOT_CHECK_INTERVAL_MS: u64 = 5_000;
 struct PendingKey {
     sender: OwnedUserId,
     device: OwnedDeviceId,
-    content: keys::ToDeviceCallEncryptionKeysEventContent,
+    key: ReceivedKey,
     received: u64,
     reported: bool,
 }
@@ -60,8 +61,15 @@ pub(crate) struct State {
     revision: u64,
     intent: Option<CallIntent>,
     slot_closed: bool,
-    slot_closed_midcall: bool,
+    removed: bool,
     slot_checked_ms: u64,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum OwnUpdate {
+    ScreenSharing(bool),
+    Deafened(bool),
+    Intent(Option<CallIntent>),
 }
 
 impl State {
@@ -69,11 +77,22 @@ impl State {
         self.own.clone()
     }
 
-    pub(super) const fn wire(&self) -> membership::RtcWire {
-        self.own.wire
+    pub(super) fn left_because_slot_closed(&self) -> bool {
+        self.slot_closed && self.own.mode == CallMode::Matrix2
     }
-    pub(super) const fn left_because_slot_closed(&self) -> bool {
-        self.slot_closed_midcall
+
+    const fn apply(&mut self, update: OwnUpdate) -> OwnUpdate {
+        match update {
+            OwnUpdate::ScreenSharing(active) => {
+                OwnUpdate::ScreenSharing(std::mem::replace(&mut self.own.screen_sharing, active))
+            }
+            OwnUpdate::Deafened(active) => {
+                OwnUpdate::Deafened(std::mem::replace(&mut self.own.deafened, active))
+            }
+            OwnUpdate::Intent(intent) => {
+                OwnUpdate::Intent(std::mem::replace(&mut self.intent, intent))
+            }
+        }
     }
 
     fn new(
@@ -83,10 +102,9 @@ impl State {
         room_id: &OwnedRoomId,
         encrypt_media: bool,
         intent: Option<CallIntent>,
-        slot_closed: bool,
     ) -> Self {
         let distributor = encrypt_media.then(|| {
-            let mut distributor = KeyDistributor::new(
+            Arc::new(Mutex::new(KeyDistributor::new(
                 room_id.clone(),
                 own.user_id.clone(),
                 own.own_device_id().to_owned(),
@@ -94,10 +112,14 @@ impl State {
                     .clone()
                     .unwrap_or_else(|| own.identity.clone()),
                 own.identity.clone(),
-            );
-            distributor.set_wire(own.wire);
-            Arc::new(Mutex::new(distributor))
+                own.slot,
+            )))
         });
+        let slot_checked_ms = if own.mode == CallMode::Matrix2 {
+            crate::now_ms()
+        } else {
+            0
+        };
         Self {
             own,
             members,
@@ -115,9 +137,9 @@ impl State {
             revision: 0,
             own_observed: false,
             intent,
-            slot_closed,
-            slot_closed_midcall: false,
-            slot_checked_ms: crate::now_ms(),
+            slot_closed: false,
+            removed: false,
+            slot_checked_ms,
         }
     }
 
@@ -188,11 +210,7 @@ impl State {
 }
 
 fn backend_id(room_id: &OwnedRoomId, service: &str) -> String {
-    membership::hashed_id(&[
-        room_id.as_str(),
-        "m.call#ROOM",
-        service.trim_end_matches('/'),
-    ])
+    membership::hashed_id(&[room_id.as_str(), service.trim_end_matches('/')])
 }
 
 /// The server name is part of the id, or a member could redirect another's token request.
@@ -205,7 +223,6 @@ fn focus_backend_id(
     match member.focus_servers.get(focus) {
         Some(server) if server != own.user_id.server_name() => membership::hashed_id(&[
             room_id.as_str(),
-            "m.call#ROOM",
             focus.trim_end_matches('/'),
             server.as_str(),
         ]),
@@ -230,9 +247,7 @@ async fn provision_focus(
 ) -> Result<sfu::Provisioned, sfu::ProvisionError> {
     let member_id = own.member_id.as_deref().unwrap_or(&own.identity);
     if membership::is_sfu_url(focus) {
-        sfu::provision_stable(room, focus, server_name, own.wire.slot(), member_id).await
-    } else if own.uses_sticky_identity() {
-        sfu::provision_matrix2(room, focus, own.own_device_id(), member_id).await
+        sfu::provision_from_homeserver(room, focus, server_name, own.slot, member_id).await
     } else {
         sfu::provision(room, focus, own.own_device_id()).await
     }
@@ -256,7 +271,7 @@ async fn publish_membership(
     let room_id = room.room_id().to_owned();
     let body = content(&room_id, own, intent);
     if own.mode == CallMode::Matrix2 {
-        sticky::send_wire(room, &body, own.wire).await
+        sticky::send_member(room, &body).await
     } else {
         let key = state_key(room, own);
         let raw = ruma::serde::Raw::new(&body)?.cast_unchecked();
@@ -274,10 +289,9 @@ async fn retract(core: &SignedIn, room: &Room, own: &CallMember, delay: Option<S
             .await;
         return;
     }
-    let left = sticky::send_wire(
+    let left = sticky::send_member(
         room,
-        sticky::LeaveOut::for_wire(own.member_id.clone(), sticky::LeaveCode::Leave, own.wire),
-        own.wire,
+        sticky::LeaveOut::new(own.slot, own.member_id.clone(), sticky::LeaveCode::Leave),
     )
     .await
     .is_ok();
@@ -310,11 +324,11 @@ struct Published {
 async fn send_delayed_leave(room: &Room, own: &CallMember) -> Result<String, matrix_sdk::Error> {
     sticky::send_delayed_event(
         room,
-        own.wire.member_event_type(),
-        sticky::LeaveOut::for_wire(
+        membership::MEMBER_EVENT_TYPE,
+        sticky::LeaveOut::new(
+            own.slot,
             own.member_id.clone(),
             sticky::LeaveCode::DelayedLeave,
-            own.wire,
         ),
         HANGUP_DELAY,
         sticky::STICKY_DURATION_MS,
@@ -325,7 +339,7 @@ async fn send_delayed_leave(room: &Room, own: &CallMember) -> Result<String, mat
 fn slot_error(core: &crate::Core, blocked: super::SlotBlocked) -> RpcError {
     use crate::protocol::RpcCode;
     match blocked {
-        super::SlotBlocked::NotAllowed => {
+        super::SlotBlocked::NotAllowed | super::SlotBlocked::Missing => {
             tracing::info!(
                 context = "join_call",
                 "no open call slot and no permission to open one"
@@ -358,8 +372,9 @@ async fn publish(
     let core = signed_in.core();
     let state_key = state_key(room, own);
     let delay = if own.mode == CallMode::Matrix2 {
-        if let Err(blocked) = super::ensure_open_slot(room, encrypted, own.wire).await {
-            return Err(slot_error(core, blocked));
+        match super::ensure_open_slot(room, encrypted, own.slot).await {
+            Ok(()) | Err(super::SlotBlocked::Missing) => {}
+            Err(blocked) => return Err(slot_error(core, blocked)),
         }
         let support = signed_in.delayed_events_support().await;
         if support.is_ok_and(crate::delayed_events::DelayedEventsSupport::any) {
@@ -422,7 +437,7 @@ async fn publish_elsewhere(
     configured: Option<String>,
     intent: Option<CallIntent>,
 ) -> Option<(CallMember, sfu::Provisioned)> {
-    let service = if own.mode == CallMode::Matrix2 && own.wire == membership::RtcWire::Stable {
+    let service = if own.mode == CallMode::Matrix2 {
         super::stable_transports(&room.client())
             .await
             .into_iter()
@@ -439,14 +454,12 @@ async fn publish_elsewhere(
     }
     let moved = CallMember {
         foci: vec![service.clone()],
-        identity: if membership::is_sfu_url(&service) {
-            membership::stable_identity(
-                &own.user_id,
-                own.member_id.as_deref().unwrap_or(&own.identity),
-            )
-        } else {
-            own.identity.clone()
-        },
+        identity: membership::backend_identity(
+            &own.user_id,
+            own.own_device_id(),
+            own.member_id.as_deref().unwrap_or(&own.identity),
+            &service,
+        ),
         ..own.clone()
     };
     match provision_focus(room, &moved, &service, None).await {
@@ -596,7 +609,6 @@ async fn discover_state(
         members,
         sticky,
         sticky_sync,
-        slot_closed,
         mode_info,
     } = discover(core, room, session, configured, requested).await?;
     let state = Arc::new(parking_lot::Mutex::new(State::new(
@@ -606,7 +618,6 @@ async fn discover_state(
         &room.room_id().to_owned(),
         encrypt_media,
         intent,
-        slot_closed,
     )));
     Ok((state, sticky_sync, mode_info))
 }
@@ -642,9 +653,6 @@ pub(super) async fn join(
             postpone,
         },
     ) = publish_where_allowed(signed_in, &room, &state, encrypt_media, configured).await?;
-    if own.mode == CallMode::Matrix2 {
-        state.lock().slot_closed = false;
-    }
     let (mode, state_key) = (own.mode, state_key(&room, &own));
     if !signed_in.is_current() {
         abort_join(signed_in, &room, &own, delay, postpone).await;
@@ -753,12 +761,9 @@ fn join_ok(
 
 pub(super) fn merge_sticky(members: &mut Vec<CallMember>, sticky: Vec<CallMember>) {
     members.retain(|member| {
-        !sticky.iter().any(|new| {
-            member
-                .device_id
-                .as_deref()
-                .is_some_and(|device| new.is_own(&member.user_id, device))
-        })
+        !sticky
+            .iter()
+            .any(|new| new.user_id == member.user_id && new.device_id == member.device_id)
     });
     members.extend(sticky);
 }
@@ -777,24 +782,31 @@ enum Refreshed {
     Absent,
     Ended,
     SlotClosed,
+    Removed,
 }
 
 async fn current_members(
     room: &Room,
     shared: &parking_lot::Mutex<State>,
 ) -> Result<(Vec<CallMember>, CallMember), Refreshed> {
-    let mut members = membership::active_members(room).await;
+    let (slot, mut sticky) = {
+        let state = shared.lock();
+        let sticky = if state.slot_closed {
+            Vec::new()
+        } else {
+            state.sticky.members(crate::now_ms())
+        };
+        (state.own.slot, sticky)
+    };
+    sticky.retain(|member| member.slot == slot);
+    let mut members = if slot == LEGACY_SLOT_ID {
+        membership::active_members(room).await
+    } else {
+        Vec::new()
+    };
+    merge_sticky(&mut members, sticky);
     let own = {
         let mut state = shared.lock();
-        let mut sticky = state.sticky.members(crate::now_ms());
-        sticky.retain(|member| member.wire == state.own.wire);
-        if state.own.mode == CallMode::Matrix2 && state.own.wire == membership::RtcWire::Stable {
-            members.clear();
-        }
-        if state.slot_closed {
-            sticky.retain(|member| member.is_own(&state.own.user_id, state.own.own_device_id()));
-        }
-        merge_sticky(&mut members, sticky);
         let present = own_is_present(&members, &state.own);
         if !present && state.own_observed {
             return Err(Refreshed::Absent);
@@ -805,7 +817,9 @@ async fn current_members(
         state.own_observed |= present;
         let observed = members
             .iter()
-            .find(|member| member.is_own(&state.own.user_id, state.own.own_device_id()))
+            .find(|member| {
+                member.user_id == state.own.user_id && member.member_id == state.own.member_id
+            })
             .and_then(|member| member.event_id.clone());
         if observed.is_some() {
             state.own.event_id = observed;
@@ -885,8 +899,14 @@ async fn refresh(
     shared: &parking_lot::Mutex<State>,
 ) -> Refreshed {
     recheck_slot(room, shared).await;
-    if shared.lock().slot_closed_midcall {
-        return Refreshed::SlotClosed;
+    {
+        let state = shared.lock();
+        if state.left_because_slot_closed() {
+            return Refreshed::SlotClosed;
+        }
+        if state.removed {
+            return Refreshed::Removed;
+        }
     }
     let (members, own) = match current_members(room, shared).await {
         Ok(current) => current,
@@ -942,7 +962,8 @@ fn set_members(
             before.user_id == member.user_id
                 && before.device_id == member.device_id
                 && before.member_id == member.member_id
-                && before.identity != member.identity
+                && (&before.identity, &before.alternate_identity)
+                    != (&member.identity, &member.alternate_identity)
         }) else {
             continue;
         };
@@ -957,41 +978,53 @@ fn set_members(
             .map(|((_, index), key)| (*index, key.clone()))
             .collect();
         for (index, (sent_ts, key)) in keys {
-            let encoded = STANDARD.encode(&key);
+            emit_member_key(core, session, member, &backend_id, index, &key);
             state
                 .latest_keys
                 .insert((member.identity.clone(), index), (sent_ts, key));
-            core.emit_if_current(CoreEvent::CallEncryptionKey {
-                session,
-                identity: member.identity.clone(),
-                backend_id: Some(backend_id.clone()),
-                key_index: index,
-                key: encoded,
-                own: false,
-            });
         }
+    }
+}
+
+fn emit_member_key(
+    core: &SignedIn,
+    session: CallSessionId,
+    member: &CallMember,
+    backend_id: &str,
+    key_index: u8,
+    key: &[u8],
+) {
+    for identity in std::iter::once(&member.identity).chain(&member.alternate_identity) {
+        core.emit_if_current(CoreEvent::CallEncryptionKey {
+            session,
+            identity: identity.clone(),
+            backend_id: Some(backend_id.to_owned()),
+            key_index,
+            key: STANDARD.encode(key),
+            own: false,
+        });
     }
 }
 
 async fn recheck_slot(room: &Room, shared: &parking_lot::Mutex<State>) {
     let now = crate::now_ms();
-    let (due, encrypted) = {
+    let (due, encrypted, slot) = {
         let state = shared.lock();
         (
-            now.saturating_sub(state.slot_checked_ms) >= SLOT_CHECK_INTERVAL_MS
-                && (state.own.mode == CallMode::Matrix2
-                    || state.sticky.members(now).iter().any(|member| {
-                        !member.is_own(&state.own.user_id, state.own.own_device_id())
-                    })),
+            (state.own.mode == CallMode::Matrix2
+                || state
+                    .sticky
+                    .members(now)
+                    .iter()
+                    .any(|member| member.slot == state.own.slot))
+                && now.saturating_sub(state.slot_checked_ms) >= SLOT_CHECK_INTERVAL_MS,
             state.distributor.is_some(),
+            state.own.slot,
         )
     };
     if due {
-        let wire = shared.lock().own.wire;
-        let closed = super::slot_closed(room, encrypted, wire).await;
+        let closed = super::look_up_slot(room, encrypted, slot).await.closed();
         let mut state = shared.lock();
-        state.slot_closed_midcall |=
-            closed && !state.slot_closed && state.own.mode == CallMode::Matrix2;
         state.slot_closed = closed;
         state.slot_checked_ms = now;
     }
@@ -1007,32 +1040,10 @@ async fn provision_missing(
 ) {
     let member_id = own.member_id.as_deref().unwrap_or(&own.identity);
     let publisher_id = publisher_backend_id(&room.room_id().to_owned(), own);
-    let sticky_identity = own.uses_sticky_identity();
     for (id, service, server_name) in missing {
-        let identity = if sticky_identity && !membership::is_sfu_url(&service) {
-            own.identity.clone()
-        } else {
-            membership::backend_identity(&own.user_id, own.own_device_id(), member_id, &service)
-        };
-        let provision = if membership::is_sfu_url(&service) {
-            sfu::provision_stable(
-                room,
-                &service,
-                server_name.as_deref(),
-                own.wire.slot(),
-                member_id,
-            )
-            .await
-        } else {
-            sfu::provision_remote(
-                room,
-                &service,
-                own.own_device_id(),
-                member_id,
-                sticky_identity,
-            )
-            .await
-        };
+        let identity =
+            membership::backend_identity(&own.user_id, own.own_device_id(), member_id, &service);
+        let provision = provision_focus(room, own, &service, server_name.as_deref()).await;
         match provision {
             Ok(provision) if provision.identity == identity => {
                 shared.lock().add_backend(
@@ -1062,28 +1073,27 @@ pub(super) async fn confirm_own_key(state: &parking_lot::Mutex<State>, key_index
     }
 }
 
-pub(super) async fn set_own_flag(
+pub(super) async fn update_own(
     room: &Room,
     state: &parking_lot::Mutex<State>,
     delay: &Mutex<super::DelayState>,
-    flag: membership::MemberFlag,
-    active: bool,
+    update: OwnUpdate,
 ) -> Result<(), matrix_sdk::Error> {
     // Held across the publish, so a hangup cannot leave between the check and the republish.
     let delay = delay.lock().await;
     if matches!(*delay, super::DelayState::Left) {
         return Ok(());
     }
-    let (own, intent) = {
+    let (previous, own, intent) = {
         let mut state = state.lock();
-        if *flag(&mut state.own) == active {
-            return Ok(());
-        }
-        *flag(&mut state.own) = active;
-        (state.own.clone(), state.intent)
+        let previous = state.apply(update);
+        (previous, state.own.clone(), state.intent)
     };
+    if previous == update {
+        return Ok(());
+    }
     if let Err(error) = publish_membership(room, &own, intent).await {
-        *flag(&mut state.lock().own) = !active;
+        state.lock().apply(previous);
         return Err(error);
     }
     Ok(())
@@ -1230,29 +1240,26 @@ fn emit_pending(core: &SignedIn, session: CallSessionId, room_id: &OwnedRoomId, 
             member.user_id == pending.sender
                 && member.device_id.as_deref() == Some(pending.device.as_ref())
                 && (member.mode != CallMode::Matrix2
-                    || (member.member_id.is_some()
-                        && member.member_id.as_deref() == pending.content.member_id()))
+                    || (member.member_id.is_some() && member.member_id == pending.key.member_id))
         });
         if let Some(member) = member
             && let Some(service) = member_service(member)
-            && let Some(payload) = pending.content.key()
         {
-            let slot = (member.identity.clone(), payload.index);
-            let sent_ts = pending.content.sent_ts.unwrap_or(pending.received);
-            let Some(raw_key) = keys::decode_key(&payload.key) else {
-                continue;
-            };
+            let slot = (member.identity.clone(), pending.key.index);
+            let sent_ts = pending.key.sent_ts.unwrap_or(pending.received);
             let latest = state.latest_keys.get(&slot);
             if latest.is_some_and(|(latest, _)| *latest > sent_ts) {
                 tracing::info!(
                     sender = %pending.sender,
-                    index = payload.index,
+                    index = pending.key.index,
                     "dropping an out of order call media key"
                 );
                 continue;
             }
-            let repeated = latest.is_some_and(|(_, key)| *key == raw_key);
-            state.latest_keys.insert(slot, (sent_ts, raw_key));
+            let repeated = latest.is_some_and(|(_, key)| *key == pending.key.key);
+            state
+                .latest_keys
+                .insert(slot, (sent_ts, pending.key.key.clone()));
             if repeated {
                 continue;
             }
@@ -1260,14 +1267,14 @@ fn emit_pending(core: &SignedIn, session: CallSessionId, room_id: &OwnedRoomId, 
             if pending.reported {
                 tracing::warn!("a call media key resolved after {waited}ms");
             }
-            core.emit_if_current(CoreEvent::CallEncryptionKey {
+            emit_member_key(
+                core,
                 session,
-                identity: member.identity.clone(),
-                backend_id: Some(state.connected_backend_id(room_id, member, service)),
-                key_index: payload.index,
-                key: payload.key.clone(),
-                own: false,
-            });
+                member,
+                &state.connected_backend_id(room_id, member, service),
+                pending.key.index,
+                &pending.key.key,
+            );
         } else {
             let mut pending = pending;
             if !pending.reported
@@ -1333,8 +1340,7 @@ fn unresolved_reason(pending: &PendingKey, members: &[CallMember]) -> &'static s
     }
     let Some(member) = devices.find(|member| {
         member.mode != CallMode::Matrix2
-            || (member.member_id.is_some()
-                && member.member_id.as_deref() == pending.content.member_id())
+            || (member.member_id.is_some() && member.member_id == pending.key.member_id)
     }) else {
         return "the member id does not match the sticky membership";
     };
@@ -1385,40 +1391,23 @@ fn cross_signed_device(
 fn receive_call_key(
     sink: KeySink,
     sender: OwnedUserId,
-    content: keys::ToDeviceCallEncryptionKeysEventContent,
+    key: Option<ReceivedKey>,
     encryption: Option<matrix_sdk::deserialized_responses::EncryptionInfo>,
-    wire: membership::RtcWire,
 ) {
-    if content.room_id != sink.room_id {
-        return;
-    }
-    if !content.session.is_legacy_room_call() {
+    let Some(key) = key else {
         tracing::warn!(
             reported = true,
             sender = %sender,
-            "ignoring a call media key for another session"
-        );
-        return;
-    }
-    let Some(payload) = content.key() else {
-        tracing::warn!(
-            reported = true,
-            sender = %sender,
-            "ignoring a call media key event without a key"
+            "ignoring an unusable call media key"
         );
         return;
     };
-    if keys::decode_key_for_wire(&payload.key, wire).is_none() {
-        tracing::warn!(
-            reported = true,
-            sender = %sender,
-            "ignoring a call media key with invalid encoding or length"
-        );
+    if sink.state.lock().own.mode != key.mode {
         return;
     }
     tracing::debug!(
         sender = %sender,
-        index = payload.index,
+        index = key.index,
         "received a call media key"
     );
     let Some(encryption) = encryption else {
@@ -1439,23 +1428,21 @@ fn receive_call_key(
         state,
     } = sink;
     if encryption.sender != sender
-        || content
-            .claimed_device_id()
+        || key
+            .claimed_device_id
+            .as_ref()
             .is_some_and(|claimed| claimed != device.as_str())
     {
         tracing::warn!(
             reported = true,
             sender = %sender,
             %device,
-            claimed = ?content.claimed_device_id(),
+            claimed = ?key.claimed_device_id,
             "ignoring a call media key whose claimed device is not the sender"
         );
         return;
     }
     let mut state = state.lock();
-    if state.own.wire != wire {
-        return;
-    }
     if state.pending_keys.len() >= 256 {
         let dropped = state.pending_keys.remove(0);
         tracing::warn!(
@@ -1467,7 +1454,7 @@ fn receive_call_key(
     state.pending_keys.push(PendingKey {
         sender,
         device,
-        content,
+        key,
         received: crate::now_ms(),
         reported: false,
     });
@@ -1493,34 +1480,28 @@ fn watch_keys(
               encryption: Option<matrix_sdk::deserialized_responses::EncryptionInfo>| {
             let sink = legacy_sink.clone();
             async move {
-                receive_call_key(
-                    sink,
-                    event.sender,
-                    event.content,
-                    encryption,
-                    membership::RtcWire::Deployed,
-                );
+                if event.content.room_id == sink.room_id {
+                    let key = ReceivedKey::legacy(&event.content);
+                    receive_call_key(sink, event.sender, key, encryption);
+                }
             }
         },
     );
-    let stable = client.add_event_handler(
-        move |event: keys::StableEncryptionKeyEvent,
+    let matrix2 = client.add_event_handler(
+        move |event: keys::ToDeviceRtcEncryptionKeyEvent,
               encryption: Option<matrix_sdk::deserialized_responses::EncryptionInfo>| {
             let sink = sink.clone();
             async move {
-                receive_call_key(
-                    sink,
-                    event.sender,
-                    event.content.content,
-                    encryption,
-                    membership::RtcWire::Stable,
-                );
+                if event.content.room_id == sink.room_id {
+                    let key = ReceivedKey::matrix2(event.content);
+                    receive_call_key(sink, event.sender, key, encryption);
+                }
             }
         },
     );
     vec![
         client.event_handler_drop_guard(legacy),
-        client.event_handler_drop_guard(stable),
+        client.event_handler_drop_guard(matrix2),
     ]
 }
 
@@ -1562,15 +1543,14 @@ fn watch_reactions(
                 let accepted =
                     reactions::accept(&state.lock().members, &event.sender, &event.content);
                 if let Some(reactions::AcceptedReaction {
-                    device_id,
+                    identity,
                     emoji,
                     sound,
                 }) = accepted
                 {
                     core.emit_if_current(CoreEvent::CallReaction {
                         session,
-                        user_id: event.sender.clone(),
-                        device_id,
+                        identity,
                         emoji,
                         name: event.content.name.clone(),
                         sound,
@@ -1596,10 +1576,11 @@ fn watch_redactions(
                 if let Some(event_id) =
                     event.redacts(&room.clone_info().room_version_rules_or_default().redaction)
                 {
-                    state
-                        .lock()
-                        .sticky
-                        .redact(event_id.as_str(), crate::now_ms());
+                    {
+                        let mut state = state.lock();
+                        state.removed |= state.own.event_id.as_deref() == Some(event_id);
+                        state.sticky.redact(event_id.as_str(), crate::now_ms());
+                    }
                     wake.notify_one();
                 }
             }
@@ -1873,7 +1854,7 @@ impl UpdateContext {
                     self.terminate_membership();
                     return;
                 }
-                Refreshed::SlotClosed => {
+                Refreshed::SlotClosed | Refreshed::Removed => {
                     leave_then_emit(
                         &self.core,
                         self.session,

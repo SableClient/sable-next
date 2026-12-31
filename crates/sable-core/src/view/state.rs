@@ -221,10 +221,6 @@ pub(crate) const FORUM_ROOM_TYPE: &str = "pl.chrome.forum";
 
 pub(crate) const FORUM_TITLE: &str = "moe.sable.forum.title";
 
-pub(crate) const RTC_SLOT_TYPE: &str = "org.matrix.msc4143.rtc.slot";
-
-pub(crate) const CALL_SLOT_ID: &str = "m.call#ROOM";
-
 pub(super) fn forum_title(content: Option<&serde_json::Value>) -> Option<String> {
     let title = content?.get(FORUM_TITLE)?.as_str()?.trim();
     (!title.is_empty()).then(|| title.to_owned())

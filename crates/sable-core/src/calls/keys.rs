@@ -5,15 +5,18 @@ use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
 use matrix_sdk::Room;
 use matrix_sdk::ruma::events::macros::EventContent;
+use matrix_sdk::ruma::events::{AnyToDeviceEventContent, StaticEventContent as _};
 use matrix_sdk::ruma::serde::Raw;
-use matrix_sdk::ruma::{OwnedDeviceId, OwnedRoomId, OwnedUserId};
+use matrix_sdk::ruma::{DeviceId, OwnedDeviceId, OwnedRoomId, OwnedUserId};
 use matrix_sdk_base::crypto::CollectStrategy;
+use sable_model::rtc_slot::LEGACY_SLOT_ID;
 use serde::{Deserialize, Serialize};
 
 use super::membership::CallMember;
+use crate::protocol::CallMode;
 
 pub(crate) const KEY_BYTES: usize = 32;
-const MIN_RECEIVED_KEY_BYTES: usize = 16;
+const MIN_LEGACY_KEY_BYTES: usize = 16;
 pub(crate) const ROTATION_GRACE_MS: u64 = 10_000;
 pub(crate) const USE_KEY_DELAY_MS: u64 = 5_000;
 pub(crate) const RESHARE_INTERVAL_MS: u64 = 60_000;
@@ -77,9 +80,49 @@ pub(crate) struct ToDeviceCallEncryptionKeysEventContent {
 
 #[derive(Clone, Debug, Deserialize, Serialize, EventContent)]
 #[ruma_event(type = "m.rtc.encryption_key", kind = ToDevice)]
-pub(crate) struct StableEncryptionKeyEventContent {
-    #[serde(flatten)]
-    pub(crate) content: ToDeviceCallEncryptionKeysEventContent,
+pub(crate) struct ToDeviceRtcEncryptionKeyEventContent {
+    pub(crate) room_id: OwnedRoomId,
+    pub(crate) member_id: String,
+    pub(crate) media_key: KeyPayload,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) member: Option<MemberRef>,
+}
+
+pub(crate) struct ReceivedKey {
+    pub(crate) mode: CallMode,
+    pub(crate) member_id: Option<String>,
+    pub(crate) claimed_device_id: Option<String>,
+    pub(crate) sent_ts: Option<u64>,
+    pub(crate) index: u8,
+    pub(crate) key: Vec<u8>,
+}
+
+impl ReceivedKey {
+    pub(crate) fn matrix2(content: ToDeviceRtcEncryptionKeyEventContent) -> Option<Self> {
+        Some(Self {
+            mode: CallMode::Matrix2,
+            member_id: Some(content.member_id),
+            claimed_device_id: content.member.map(|member| member.claimed_device_id),
+            sent_ts: None,
+            index: content.media_key.index,
+            key: decode_key(&content.media_key.key, KEY_BYTES)?,
+        })
+    }
+
+    pub(crate) fn legacy(content: &ToDeviceCallEncryptionKeysEventContent) -> Option<Self> {
+        if !content.session.is_legacy_room_call() {
+            return None;
+        }
+        let payload = content.key()?;
+        Some(Self {
+            mode: CallMode::Compatibility,
+            member_id: content.member_id().map(str::to_owned),
+            claimed_device_id: content.claimed_device_id().map(str::to_owned),
+            sent_ts: content.sent_ts,
+            index: payload.index,
+            key: decode_key(&payload.key, MIN_LEGACY_KEY_BYTES)?,
+        })
+    }
 }
 
 impl ToDeviceCallEncryptionKeysEventContent {
@@ -250,7 +293,7 @@ pub(crate) struct KeyDistributor {
     last_sent_ms: u64,
     /// Paces the server query for a device that stays unknown across roster refreshes.
     device_queries: BTreeMap<OwnedUserId, u64>,
-    wire: super::membership::RtcWire,
+    slot: &'static str,
 }
 
 impl KeyDistributor {
@@ -260,6 +303,7 @@ impl KeyDistributor {
         device_id: OwnedDeviceId,
         member_id: String,
         identity: String,
+        slot: &'static str,
     ) -> Self {
         Self {
             room_id,
@@ -272,7 +316,7 @@ impl KeyDistributor {
             unconfirmed: Vec::new(),
             last_sent_ms: 0,
             device_queries: BTreeMap::new(),
-            wire: super::membership::RtcWire::Deployed,
+            slot,
         }
     }
 
@@ -308,24 +352,22 @@ impl KeyDistributor {
         }
     }
 
-    pub(crate) const fn set_wire(&mut self, wire: super::membership::RtcWire) {
-        self.wire = wire;
-    }
-
     pub(crate) async fn roll(&mut self, room: &Room, members: &[CallMember]) -> Rolled {
+        let reshare_due = self.outbound.is_some()
+            && now_ms().saturating_sub(self.last_sent_ms) >= RESHARE_INTERVAL_MS;
         match plan_rollout(self.outbound.as_ref(), members, now_ms(), ROTATION_GRACE_MS) {
-            Rollout::Unchanged => {
-                let due = self.outbound.is_some()
-                    && now_ms().saturating_sub(self.last_sent_ms) >= RESHARE_INTERVAL_MS;
-                if !due {
-                    return Rolled::Nothing;
-                }
+            Rollout::Unchanged | Rollout::Share { .. } if reshare_due => {
                 self.share_current(room, members).await;
+                self.last_sent_ms = now_ms();
                 Rolled::Reshared
             }
+            Rollout::Unchanged => Rolled::Nothing,
             Rollout::Share { targets } => {
-                self.share_current(room, &targets).await;
-                Rolled::Shared
+                if self.share_current(room, &targets).await {
+                    Rolled::Shared
+                } else {
+                    Rolled::Nothing
+                }
             }
             Rollout::Rotate { targets } => {
                 if let Some(wait_ms) =
@@ -387,16 +429,17 @@ impl KeyDistributor {
             .collect()
     }
 
-    async fn share_current(&mut self, room: &Room, targets: &[CallMember]) {
+    /// Whether any of `targets` was sent the key.
+    async fn share_current(&mut self, room: &Room, targets: &[CallMember]) -> bool {
         let Some(key) = self.outbound.clone() else {
-            return;
+            return false;
         };
         if targets.is_empty() {
-            return;
+            return false;
         }
         let reached = self.send(room, &key, targets).await;
+        let sent = !reached.is_empty();
         self.share_in_use(room, targets).await;
-        self.last_sent_ms = now_ms();
         if let Some(outbound) = self.outbound.as_mut() {
             let unreached = unreached(targets, &reached);
             warn_unreached(&unreached, &outbound.failed);
@@ -409,14 +452,34 @@ impl KeyDistributor {
                 .retain(|shared| !reached.iter().any(|member| member.same_generation(shared)));
             outbound.shared_with.extend(reached);
         }
+        sent
     }
 
-    fn key_event(&self, key: &OutboundKey) -> ToDeviceCallEncryptionKeysEventContent {
+    fn key_event(
+        &self,
+        key: &OutboundKey,
+        mode: CallMode,
+    ) -> Result<(&'static str, Raw<AnyToDeviceEventContent>), serde_json::Error> {
         let payload = KeyPayload {
             index: key.index,
             key: key.encoded(),
         };
-        ToDeviceCallEncryptionKeysEventContent {
+        if mode == CallMode::Matrix2 {
+            let content = ToDeviceRtcEncryptionKeyEventContent {
+                room_id: self.room_id.clone(),
+                member_id: self.member_id.clone(),
+                media_key: payload,
+                member: (self.slot == LEGACY_SLOT_ID).then(|| MemberRef {
+                    claimed_device_id: self.device_id.to_string(),
+                    id: None,
+                }),
+            };
+            return Ok((
+                ToDeviceRtcEncryptionKeyEventContent::TYPE,
+                Raw::new(&content)?.cast_unchecked(),
+            ));
+        }
+        let content = ToDeviceCallEncryptionKeysEventContent {
             media_key: Some(payload.clone()),
             keys: Some(payload),
             room_id: self.room_id.clone(),
@@ -427,7 +490,11 @@ impl KeyDistributor {
             }),
             session: SessionRef::default(),
             sent_ts: Some(now_ms()),
-        }
+        };
+        Ok((
+            ToDeviceCallEncryptionKeysEventContent::TYPE,
+            Raw::new(&content)?.cast_unchecked(),
+        ))
     }
 
     fn device_query_due(&mut self, user_id: &OwnedUserId, now_ms: u64) -> bool {
@@ -439,6 +506,29 @@ impl KeyDistributor {
             self.device_queries.insert(user_id.clone(), now_ms);
         }
         due
+    }
+
+    fn report_unknown_device(&self, target: &CallMember, device_id: &DeviceId) {
+        let retried = self.outbound.as_ref().is_some_and(|outbound| {
+            outbound
+                .failed
+                .iter()
+                .any(|failed| failed.same_generation(target))
+        });
+        if retried {
+            tracing::debug!(
+                user_id = %target.user_id,
+                device_id = %device_id,
+                "call member device is still unknown"
+            );
+        } else {
+            tracing::warn!(
+                reported = true,
+                user_id = %target.user_id,
+                device_id = %device_id,
+                "call member device is unknown, cannot send it a media key"
+            );
+        }
     }
 
     async fn send(
@@ -467,87 +557,77 @@ impl KeyDistributor {
                 device = encryption.get_device(&target.user_id, device_id).await;
             }
             match device {
+                Ok(Some(device))
+                    if target.mode == CallMode::Matrix2 && !device.is_cross_signed_by_owner() =>
+                {
+                    tracing::debug!(
+                        user_id = %target.user_id,
+                        device_id = %device_id,
+                        "not sending the media key to a device its owner did not sign"
+                    );
+                }
                 Ok(Some(device)) => {
-                    devices.push(device);
+                    devices.push((target.mode, device));
                     reached.push(target.clone());
                 }
-                Ok(None) => {
-                    let retried = self.outbound.as_ref().is_some_and(|outbound| {
-                        outbound
-                            .failed
-                            .iter()
-                            .any(|failed| failed.same_generation(target))
-                    });
-                    // Reporting follows the field, not its value.
-                    if retried {
-                        tracing::debug!(
-                            user_id = %target.user_id,
-                            device_id = %device_id,
-                            "call member device is still unknown"
-                        );
-                    } else {
-                        tracing::warn!(
-                            reported = true,
-                            user_id = %target.user_id,
-                            device_id = %device_id,
-                            "call member device is unknown, cannot send it a media key"
-                        );
-                    }
-                }
+                Ok(None) => self.report_unknown_device(target, device_id),
                 Err(error) => tracing::warn!(?error, "could not look up a call member device"),
             }
         }
 
-        if devices.is_empty() {
-            return reached;
-        }
-
-        let content = self.key_event(key);
-
-        let Ok(raw) = Raw::new(&content) else {
-            tracing::error!("could not serialize a call media key");
-            return Vec::new();
-        };
-
-        tracing::debug!(
-            index = key.index,
-            devices = devices.len(),
-            "sending the call media key"
-        );
-        match encryption
-            .encrypt_and_send_raw_to_device(
-                devices.iter().collect(),
-                if self.wire == super::membership::RtcWire::Stable {
-                    "m.rtc.encryption_key"
-                } else {
-                    "io.element.call.encryption_keys"
-                },
-                raw.cast_unchecked(),
-                CollectStrategy::AllDevices,
-            )
-            .await
-        {
-            Ok(failures) if failures.is_empty() => reached,
-            Ok(failures) => {
-                tracing::warn!(
-                    reported = true,
-                    count = failures.len(),
-                    "some call members did not receive the media key"
-                );
-                reached.retain(|member| {
-                    !failures.iter().any(|(user_id, device_id)| {
-                        *user_id == member.user_id
-                            && member.device_id.as_deref() == Some(device_id.as_ref())
-                    })
-                });
-                reached
+        for mode in [CallMode::Matrix2, CallMode::Compatibility] {
+            let devices: Vec<_> = devices
+                .iter()
+                .filter(|(format, _)| *format == mode)
+                .map(|(_, device)| device)
+                .collect();
+            if devices.is_empty() {
+                continue;
             }
-            Err(error) => {
-                tracing::warn!(reported = true, ?error, "could not send the call media key");
-                reached.retain(|member| member.is_own(&self.user_id, &self.device_id));
-                reached
+            tracing::debug!(
+                index = key.index,
+                devices = devices.len(),
+                ?mode,
+                "sending the call media key"
+            );
+            let unreached = |member: &CallMember| {
+                member.mode == mode && !member.is_own(&self.user_id, &self.device_id)
+            };
+            let Ok((event_type, content)) = self.key_event(key, mode) else {
+                tracing::error!("could not serialize a call media key");
+                reached.retain(|member| !unreached(member));
+                continue;
+            };
+            match encryption
+                .encrypt_and_send_raw_to_device(
+                    devices,
+                    event_type,
+                    content,
+                    CollectStrategy::AllDevices,
+                )
+                .await
+            {
+                Ok(failures) if failures.is_empty() => {}
+                Ok(failures) => {
+                    tracing::warn!(
+                        reported = true,
+                        count = failures.len(),
+                        "some call members did not receive the media key"
+                    );
+                    reached.retain(|member| {
+                        !failures.iter().any(|(user_id, device_id)| {
+                            *user_id == member.user_id
+                                && member.device_id.as_deref() == Some(device_id.as_ref())
+                        })
+                    });
+                }
+                Err(error) => {
+                    tracing::warn!(reported = true, ?error, "could not send the call media key");
+                    reached.retain(|member| !unreached(member));
+                }
             }
         }
+        reached
     }
 }
 
@@ -573,20 +653,12 @@ fn warn_unreached(unreached: &[CallMember], known: &[CallMember]) {
     }
 }
 
-pub(crate) fn decode_key(encoded: &str) -> Option<Vec<u8>> {
+fn decode_key(encoded: &str, min_bytes: usize) -> Option<Vec<u8>> {
     STANDARD
         .decode(encoded)
         .or_else(|_| STANDARD_NO_PAD.decode(encoded))
         .ok()
-        .filter(|key| key.len() >= MIN_RECEIVED_KEY_BYTES)
-}
-
-pub(crate) fn decode_key_for_wire(
-    encoded: &str,
-    wire: super::membership::RtcWire,
-) -> Option<Vec<u8>> {
-    decode_key(encoded)
-        .filter(|key| wire != super::membership::RtcWire::Stable || key.len() >= KEY_BYTES)
+        .filter(|key| key.len() >= min_bytes)
 }
 
 #[cfg(test)]
@@ -595,9 +667,12 @@ mod tests {
 
     use super::super::membership::CallMember;
     use super::{
-        KEY_BYTES, KeyDistributor, OutboundKey, Rollout, SessionRef,
-        ToDeviceCallEncryptionKeysEventContent, decode_key, plan_rollout, rotation_wait_ms,
+        KEY_BYTES, KeyDistributor, MIN_LEGACY_KEY_BYTES, OutboundKey, ReceivedKey, Rollout,
+        SessionRef, ToDeviceCallEncryptionKeysEventContent, decode_key, plan_rollout,
+        rotation_wait_ms,
     };
+    use crate::protocol::CallMode;
+    use sable_model::rtc_slot::{LEGACY_SLOT_ID, SLOT_ID};
 
     fn member(device: &str, created_ts: u64) -> CallMember {
         CallMember {
@@ -606,14 +681,15 @@ mod tests {
             member_id: None,
             event_id: None,
             identity: format!("@kris:localhost:{device}"),
-            mode: crate::protocol::CallMode::Compatibility,
+            alternate_identity: None,
+            mode: CallMode::Compatibility,
+            slot: LEGACY_SLOT_ID,
             created_ts,
             joined_ts: created_ts,
             expires_at_ms: None,
             foci: Vec::new(),
             screen_sharing: false,
             deafened: false,
-            wire: super::super::membership::RtcWire::Deployed,
             focus_servers: std::collections::HashMap::default(),
         }
     }
@@ -735,7 +811,7 @@ mod tests {
         let sticky = |created_ts| CallMember {
             member_id: Some("member".to_owned()),
             event_id: None,
-            mode: crate::protocol::CallMode::Matrix2,
+            mode: CallMode::Matrix2,
             ..member("PHONE", created_ts)
         };
         let current = key_shared_with(&[sticky(100)], 1_000);
@@ -808,12 +884,15 @@ mod tests {
         };
         let encoded = key.encoded();
 
-        assert_eq!(decode_key(&encoded).as_deref(), Some(&key.key[..]));
         assert_eq!(
-            decode_key(encoded.trim_end_matches('=')).as_deref(),
+            decode_key(&encoded, KEY_BYTES).as_deref(),
             Some(&key.key[..])
         );
-        assert_eq!(decode_key(""), None);
+        assert_eq!(
+            decode_key(encoded.trim_end_matches('='), KEY_BYTES).as_deref(),
+            Some(&key.key[..])
+        );
+        assert_eq!(decode_key("", MIN_LEGACY_KEY_BYTES), None);
     }
 
     #[test]
@@ -863,34 +942,23 @@ mod tests {
     }
 
     #[test]
-    fn accepts_legacy_and_current_key_lengths() {
+    fn a_matrix2_key_has_at_least_32_bytes_and_a_legacy_key_16() {
         use base64::Engine as _;
         use base64::engine::general_purpose::STANDARD_NO_PAD;
 
-        let current = OutboundKey::generate(0, 0).unwrap();
-        assert_eq!(
-            decode_key(&current.encoded()).map(|key| key.len()),
-            Some(32)
-        );
-        assert_eq!(
-            decode_key(&STANDARD_NO_PAD.encode([5u8; 16])).map(|key| key.len()),
-            Some(16)
-        );
-        assert_eq!(decode_key(&STANDARD_NO_PAD.encode([5u8; 15])), None);
-    }
-
-    #[test]
-    fn stable_livekit_requires_at_least_32_bytes() {
-        use super::super::membership::RtcWire;
-        use base64::{Engine as _, engine::general_purpose::STANDARD_NO_PAD};
-
-        for length in [16, 31, 32, 64] {
-            let encoded = STANDARD_NO_PAD.encode(vec![5; length]);
+        for length in [15, 16, 31, 32, 64] {
+            let content = serde_json::json!({
+                "room_id": "!room:example.org", "member_id": "member",
+                "media_key": {"index": 1, "key": STANDARD_NO_PAD.encode(vec![5; length])}
+            });
             assert_eq!(
-                super::decode_key_for_wire(&encoded, RtcWire::Stable).is_some(),
+                ReceivedKey::matrix2(serde_json::from_value(content.clone()).unwrap()).is_some(),
                 length >= 32,
             );
-            assert!(super::decode_key_for_wire(&encoded, RtcWire::Deployed).is_some());
+            assert_eq!(
+                ReceivedKey::legacy(&serde_json::from_value(content).unwrap()).is_some(),
+                length >= 16,
+            );
         }
     }
 
@@ -910,17 +978,23 @@ mod tests {
     }
 
     #[test]
-    fn test_a_sent_key_carries_both_formats_for_older_receivers() {
+    fn a_sent_legacy_key_carries_both_formats_for_older_receivers() {
         let distributor = KeyDistributor::new(
             owned_room_id!("!room:example.org"),
             owned_user_id!("@kris:localhost"),
             "LAPTOP".into(),
             "member".to_owned(),
             "@kris:localhost:LAPTOP".to_owned(),
+            LEGACY_SLOT_ID,
         );
         let key = OutboundKey::generate(6, 0).unwrap();
 
-        let content = serde_json::to_value(distributor.key_event(&key)).unwrap();
+        let (event_type, content) = distributor
+            .key_event(&key, CallMode::Compatibility)
+            .unwrap();
+        let content: serde_json::Value = content.deserialize_as_unchecked().unwrap();
+
+        assert_eq!(event_type, "io.element.call.encryption_keys");
 
         assert_eq!(content["media_key"], content["keys"]);
         assert_eq!(content["media_key"]["index"], 6);
@@ -929,6 +1003,42 @@ mod tests {
         assert!(!content["media_key"]["key"].as_str().unwrap().ends_with('='));
         assert_eq!(content["member"]["claimed_device_id"], "LAPTOP");
         assert!(content["sent_ts"].is_u64());
+    }
+
+    #[test]
+    fn a_sent_matrix2_key_has_only_the_specified_fields() {
+        let mut distributor = KeyDistributor::new(
+            owned_room_id!("!room:example.org"),
+            owned_user_id!("@kris:localhost"),
+            "LAPTOP".into(),
+            "member".to_owned(),
+            "identity".to_owned(),
+            SLOT_ID,
+        );
+        let key = OutboundKey::generate(6, 0).unwrap();
+
+        let (event_type, content) = distributor.key_event(&key, CallMode::Matrix2).unwrap();
+
+        assert_eq!(event_type, "m.rtc.encryption_key");
+        assert_eq!(
+            content
+                .deserialize_as_unchecked::<serde_json::Value>()
+                .unwrap(),
+            serde_json::json!({
+                "room_id": "!room:example.org",
+                "member_id": "member",
+                "media_key": {"index": 6, "key": key.encoded()},
+            })
+        );
+
+        distributor.slot = LEGACY_SLOT_ID;
+        let (_, content) = distributor.key_event(&key, CallMode::Matrix2).unwrap();
+        assert_eq!(
+            content
+                .deserialize_as_unchecked::<serde_json::Value>()
+                .unwrap()["member"],
+            serde_json::json!({"claimed_device_id": "LAPTOP"})
+        );
     }
 
     #[test]
@@ -998,6 +1108,8 @@ mod sdk_tests {
     use super::{
         KeyDistributor, OutboundKey, RESHARE_INTERVAL_MS, Rolled, USE_KEY_OVERDUE_MS, now_ms,
     };
+    use crate::protocol::CallMode;
+    use sable_model::rtc_slot::{LEGACY_SLOT_ID, SLOT_ID};
 
     fn member(user_id: &str, device_id: &str) -> CallMember {
         CallMember {
@@ -1006,14 +1118,15 @@ mod sdk_tests {
             member_id: None,
             event_id: None,
             identity: format!("{user_id}:{device_id}"),
-            mode: crate::protocol::CallMode::Compatibility,
+            alternate_identity: None,
+            mode: CallMode::Compatibility,
+            slot: LEGACY_SLOT_ID,
             created_ts: 100,
             joined_ts: 100,
             expires_at_ms: None,
             foci: Vec::new(),
             screen_sharing: false,
             deafened: false,
-            wire: super::super::membership::RtcWire::Deployed,
             focus_servers: std::collections::HashMap::default(),
         }
     }
@@ -1062,6 +1175,7 @@ mod sdk_tests {
             "ALICE".into(),
             "@alice:example.org:ALICE".to_owned(),
             "@alice:example.org:ALICE".to_owned(),
+            LEGACY_SLOT_ID,
         );
         let key = OutboundKey::generate(0, 100).unwrap();
         let bob_member = member("@bob:example.org", "BOB");
@@ -1076,6 +1190,71 @@ mod sdk_tests {
             Rolled::Rotated { .. }
         ));
         assert!(distributor.outbound.as_ref().unwrap().created_ts >= start + 250);
+    }
+
+    #[tokio::test]
+    async fn a_matrix2_key_is_only_sent_to_a_device_its_owner_cross_signed() {
+        for (mode, cross_signed, expected) in [
+            (CallMode::Matrix2, false, 0),
+            (CallMode::Matrix2, true, 1),
+            (CallMode::Compatibility, false, 1),
+        ] {
+            let server = MatrixMockServer::new().await;
+            server.mock_crypto_endpoints_preset().await;
+            let (alice, bob) = (
+                server
+                    .client_builder_for_crypto_end_to_end(
+                        user_id!("@alice:example.org"),
+                        device_id!("ALICE"),
+                    )
+                    .build()
+                    .await,
+                server
+                    .client_builder_for_crypto_end_to_end(
+                        user_id!("@bob:example.org"),
+                        device_id!("BOB"),
+                    )
+                    .build()
+                    .await,
+            );
+            if cross_signed {
+                bob.encryption()
+                    .bootstrap_cross_signing(None)
+                    .await
+                    .unwrap();
+            }
+            server.exchange_e2ee_identities(&alice, &bob).await;
+            let room = server
+                .sync_joined_room(&alice, room_id!("!call:example.org"))
+                .await;
+            Mock::given(method("PUT"))
+                .and(path_regex(r"/sendToDevice/m\.room\.encrypted/"))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+                .expect(expected)
+                .mount(server.server())
+                .await;
+            let mut distributor = KeyDistributor::new(
+                owned_room_id!("!call:example.org"),
+                owned_user_id!("@alice:example.org"),
+                "ALICE".into(),
+                "member".to_owned(),
+                "identity".to_owned(),
+                SLOT_ID,
+            );
+
+            let reached = distributor
+                .send(
+                    &room,
+                    &OutboundKey::generate(0, 100).unwrap(),
+                    &[CallMember {
+                        mode,
+                        ..member("@bob:example.org", "BOB")
+                    }],
+                )
+                .await;
+
+            assert_eq!(reached.len() as u64, expected, "{mode:?} {cross_signed}");
+        }
     }
 
     async fn sends_to_a_newcomer(rotated_ago_ms: u64) -> usize {
@@ -1109,11 +1288,13 @@ mod sdk_tests {
             "ALICE".into(),
             me.identity.clone(),
             me.identity.clone(),
+            LEGACY_SLOT_ID,
         );
         let in_use = OutboundKey::generate(5, 0).unwrap();
         let rotated = OutboundKey::generate(15, now_ms() - rotated_ago_ms).unwrap();
         distributor.unconfirmed = vec![in_use.clone(), rotated.clone()];
         distributor.confirm_in_use(5);
+        distributor.last_sent_ms = rotated.created_ts;
         distributor.outbound = Some(OutboundKey {
             shared_with: vec![me.clone()],
             ..rotated
@@ -1158,6 +1339,7 @@ mod sdk_tests {
             "ALICE".into(),
             "@alice:example.org:ALICE".to_owned(),
             "@alice:example.org:ALICE".to_owned(),
+            LEGACY_SLOT_ID,
         );
         let newest = OutboundKey::generate(7, 0).unwrap();
         distributor.unconfirmed = vec![
@@ -1182,6 +1364,7 @@ mod sdk_tests {
             "ALICE".into(),
             "@alice:example.org:ALICE".to_owned(),
             "@alice:example.org:ALICE".to_owned(),
+            LEGACY_SLOT_ID,
         );
         let bob = owned_user_id!("@bob:example.org");
 
@@ -1212,6 +1395,7 @@ mod sdk_tests {
             "ALICE".into(),
             me.identity.clone(),
             me.identity.clone(),
+            LEGACY_SLOT_ID,
         );
         distributor.outbound = Some(OutboundKey {
             shared_with: vec![me.clone(), leaver],
@@ -1230,6 +1414,47 @@ mod sdk_tests {
             rolled,
             Rolled::Rotated { announcement, first: false } if announcement.index == 5
         ));
+    }
+
+    #[tokio::test]
+    async fn a_member_that_cannot_be_reached_does_not_stop_the_others_getting_the_key_again() {
+        let server = MatrixMockServer::new().await;
+        let alice = server
+            .client_builder_for_crypto_end_to_end(
+                user_id!("@alice:example.org"),
+                device_id!("ALICE"),
+            )
+            .build()
+            .await;
+        let room = server
+            .sync_joined_room(&alice, room_id!("!call:example.org"))
+            .await;
+        let me = member("@alice:example.org", "ALICE");
+        let unreachable = member("@bob:example.org", "BOB");
+        let mut distributor = KeyDistributor::new(
+            owned_room_id!("!call:example.org"),
+            owned_user_id!("@alice:example.org"),
+            "ALICE".into(),
+            me.identity.clone(),
+            me.identity.clone(),
+            LEGACY_SLOT_ID,
+        );
+        distributor.outbound = Some(OutboundKey {
+            shared_with: vec![me.clone()],
+            failed: vec![unreachable.clone()],
+            ..OutboundKey::generate(2, now_ms()).unwrap()
+        });
+        let sent = now_ms() - RESHARE_INTERVAL_MS / 2;
+        distributor.last_sent_ms = sent;
+        let members = [me, unreachable];
+
+        let rolled = distributor.roll(&room, &members).await;
+        assert!(matches!(rolled, Rolled::Nothing));
+        assert_eq!(distributor.last_sent_ms, sent);
+
+        distributor.last_sent_ms = now_ms() - RESHARE_INTERVAL_MS;
+        let rolled = distributor.roll(&room, &members).await;
+        assert!(matches!(rolled, Rolled::Reshared));
     }
 
     #[tokio::test]
@@ -1252,6 +1477,7 @@ mod sdk_tests {
             "ALICE".into(),
             me.identity.clone(),
             me.identity.clone(),
+            LEGACY_SLOT_ID,
         );
         distributor.outbound = Some(OutboundKey {
             shared_with: vec![me.clone()],

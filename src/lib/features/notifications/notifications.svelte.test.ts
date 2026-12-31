@@ -115,6 +115,7 @@ test('calls post silent system banners even in the open room and close on cancel
     type: 'incoming_call',
     room_id: '!room:example.org',
     notification_event_id: '$call',
+    system_call_uuid: 'A2C1F6A0-0000-8000-8000-000000000001',
     sender: '@bob:example.org',
     sender_name: 'Bob',
     room_name: 'Room',

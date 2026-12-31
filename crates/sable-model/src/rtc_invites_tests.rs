@@ -755,16 +755,34 @@ fn legacy_power_level_strings_only_apply_before_room_version_ten() {
 }
 
 #[test]
-fn a_non_call_invitation_is_valid_but_does_not_present_as_a_phone_call() {
+fn a_non_call_invitation_is_not_a_phone_call() {
     let event = invite("$invite", OTHER, 1_000);
     let mut events = snapshot(&event);
     events[1]["content"]["application"]["type"] = "org.example.whiteboard".into();
-    let validated = super::validate_snapshot(&event, &events, ME, 1_000).unwrap();
-    assert!(super::InvitePresentation::from_invite(&validated, &events).is_none());
+    assert!(super::validate_snapshot(&event, &events, ME, 1_000).is_none());
 }
 
 #[test]
-fn an_unstable_membership_without_a_membership_field_does_not_answer() {
+fn an_invitation_to_an_encrypted_room_needs_an_encrypted_slot() {
+    let event = invite("$invite", OTHER, 1_000);
+    let mut events = snapshot(&event);
+    events.push(json!({"type":"m.room.encryption", "state_key":"", "content":{"algorithm":"m.megolm.v1.aes-sha2"}}));
+    assert!(super::validate_snapshot(&event, &events, ME, 1_000).is_none());
+    events[1]["content"]["encryption"] = json!({"type":"m.per_member"});
+    assert!(super::validate_snapshot(&event, &events, ME, 1_000).is_some());
+}
+
+#[test]
+fn an_invitation_can_carry_only_the_unstable_sticky_key() {
+    let mut event = invite("$invite", OTHER, 1_000);
+    let content = event["content"].as_object_mut().unwrap();
+    let key = content.remove("sticky_key").unwrap();
+    content.insert("msc4354_sticky_key".to_owned(), key);
+    assert!(Invite::parse(&event, 1_000).is_some());
+}
+
+#[test]
+fn a_membership_without_a_membership_field_does_not_answer() {
     let mut state = state();
     state.slots.insert("m.call#ROOM".to_owned(), true);
     let mut deployed = invite("$deployed", OTHER, 1_000);
@@ -777,7 +795,7 @@ fn an_unstable_membership_without_a_membership_field_does_not_answer() {
         .remove("sticky_key");
     assert_eq!(start(&mut state, &deployed, 1_000).len(), 1);
     let member = json!({
-        "type":"org.matrix.msc4143.rtc.member", "event_id":"$member", "sender":ME,
+        "type":"m.rtc.member", "event_id":"$member", "sender":ME,
         "origin_server_ts":1100, "msc4354_sticky":{"duration_ms":300_000},
         "content":{"slot_id":"m.call#ROOM", "msc4354_sticky_key":"PHONE", "member":{"id":"PHONE"}}
     });

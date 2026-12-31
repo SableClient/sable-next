@@ -12,6 +12,7 @@ vi.mock('./call-telemetry', () => ({
 vi.mock('#lib/platform/overlay-back.svelte.js', () => ({ holdOverlayBack: vi.fn() }));
 vi.mock('$app/navigation', () => import('#lib/test-support/app-navigation.js'));
 
+import type { CallMemberView } from '#src/generated/protocol';
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import { goto } from '#lib/test-support/app-navigation.js';
 import { CallSession } from './call-session.svelte.js';
@@ -107,6 +108,18 @@ function mountBothSharing(
   return { session, toggleWatchScreenShare, ...render(CallViewHarness, { session, members: [] }) };
 }
 
+const callMember = (user_id: string): CallMemberView => ({
+  user_id,
+  device_id: 'DEVICE',
+  identity: user_id,
+  alternate_identity: null,
+  backend_id: null,
+  joined_ts: 0,
+  screen_sharing: false,
+  deafened: false,
+  unverified_device: false,
+});
+
 test('pins either screen of an account sharing from two devices, and unpins to the grid', async () => {
   const user = userEvent.setup();
   const { container } = mountBothSharing();
@@ -153,6 +166,7 @@ test('stopping a pinned screen keeps other screens playing', async () => {
   const session = new CallSession({} as CoreClient);
   session.lifecycle = 'active';
   session.mediaReady = true;
+  session.members = ['@there:x', '@another:x'].map(callMember);
   session.transport = {
     ...idleTransportState(),
     connection: 'connected',
@@ -246,6 +260,7 @@ function watchingScreenWith(other: CallParticipant) {
   session.lifecycle = 'active';
   session.mediaReady = true;
   session.watchedScreenShareIds = [shared.id];
+  session.members = ['@there:x', other.identity].map(callMember);
   session.transport = {
     ...idleTransportState(),
     connection: 'connected',
@@ -292,18 +307,7 @@ test('the ticking call duration stays out of what screen readers announce', () =
   session.lifecycle = 'active';
   session.mediaReady = true;
   session.connectedAt = Date.now();
-  session.members = [
-    {
-      user_id: '@there:x',
-      device_id: 'BBBB',
-      identity: 'them:BBBB',
-      backend_id: null,
-      joined_ts: 0,
-      screen_sharing: false,
-      deafened: false,
-      unverified_device: false,
-    },
-  ];
+  session.members = [{ ...callMember('@there:x'), identity: 'them:BBBB' }];
   session.transport = {
     ...idleTransportState(),
     connection: 'connected',
@@ -323,4 +327,28 @@ test('the ticking call duration stays out of what screen readers announce', () =
 
   expect(timer).toHaveTextContent('0:03');
   expect(live()).toEqual(before);
+});
+
+test('marks people the call cannot place or whose media it refuses', () => {
+  const session = new CallSession({} as CoreClient);
+  session.lifecycle = 'active';
+  session.mediaReady = true;
+  session.members = [{ ...callMember('@plain:x'), identity: 'plain' }];
+  session.transport = {
+    ...idleTransportState(),
+    connection: 'connected',
+    self: { identity: '@here:x', local: true },
+    participants: [
+      { identity: 'plain', unencrypted: true },
+      { identity: 'stranger', microphone: { id: 'mic', muted: false, subscribed: true } },
+    ],
+  };
+
+  render(CallViewHarness, { session, members: [] });
+
+  expect(screen.getByText("Blocked: their audio and video aren't encrypted")).toBeInTheDocument();
+  expect(screen.getByText('Unknown participant')).toBeInTheDocument();
+  expect(
+    screen.getAllByText('Connected to this call, but not listed in the room as taking part')
+  ).toHaveLength(1);
 });

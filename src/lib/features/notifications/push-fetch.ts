@@ -182,6 +182,7 @@ async function prepareRtcInvite(
               ['org.matrix.msc4143.rtc.slot', '*'],
               ['m.room.power_levels', ''],
               ['m.room.create', ''],
+              ['m.room.encryption', ''],
               ['org.matrix.msc3401.call.member', '*'],
             ],
           },

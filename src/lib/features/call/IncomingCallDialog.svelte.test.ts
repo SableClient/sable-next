@@ -16,6 +16,7 @@ import IncomingCallDialog from './IncomingCallDialog.svelte';
 const call: IncomingCall = {
   roomId: '!room:example.org',
   notificationEventId: '$call',
+  systemCallUuid: 'A2C1F6A0-0000-8000-8000-000000000001',
   sender: '@alice:example.org',
   senderName: 'Room Alice',
   roomName: 'Room',

@@ -148,6 +148,7 @@
   import { CallSession, provideCallSession } from '#lib/features/call/call-session.svelte.js';
   import { redact } from '#lib/privacy/redact.js';
   import { streamerMode, watchCaptureApps } from '#lib/privacy/streamer-mode.svelte.js';
+  import { endOrphanedNativeCall } from '#lib/platform/calls.js';
   import { SystemCalls } from '#lib/features/call/system-calls.svelte.js';
   import {
     effectiveVolume,
@@ -294,6 +295,7 @@
   );
   const systemCalls = new SystemCalls(callSession);
   systemCalls.track();
+  void endOrphanedNativeCall();
   const incomingCalls = new IncomingCalls(
     core,
     (answer) => void joinSystemAnswer(answer),

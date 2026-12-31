@@ -10,9 +10,10 @@ use wiremock::{
 };
 
 use super::{
-    Event, LeaveCode, LeaveOut, StickySync, cross_signed_sender_device, live_events, send,
-    send_delayed,
+    Event, LeaveCode, LeaveOut, STICKY_DURATION_MS, StickySync, cross_signed_sender_device,
+    live_events, send_delayed_event, send_member,
 };
+use crate::calls::membership::MEMBER_EVENT_TYPE;
 
 async fn room() -> (MatrixMockServer, matrix_sdk::Room) {
     let server = MatrixMockServer::new().await;
@@ -27,10 +28,10 @@ async fn room() -> (MatrixMockServer, matrix_sdk::Room) {
 #[test]
 fn plaintext_membership_is_rejected_in_encrypted_rooms() {
     let event = Event {
-        value: json!({"type":"org.matrix.msc4143.rtc.member", "sender":"@a:example.org", "event_id":"$a", "origin_server_ts":100,
+        value: json!({"type":"m.rtc.member", "sender":"@a:example.org", "event_id":"$a", "origin_server_ts":100,
             "msc4354_sticky":{"duration_ms":60000},
-            "content":{"msc4354_sticky_key":"member", "slot_id":"m.call#ROOM", "application":{"type":"m.call"},
-                "member":{"user_id":"@a:example.org", "device_id":"DEVICE", "id":"member", "membership":"join"}}}),
+            "content":{"msc4354_sticky_key":"member", "slot_id":"m.call#room", "application":{"type":"m.call"},
+                "member":{"id":"member", "membership":"join"}}}),
         device: None,
         redacts: None,
     };
@@ -47,11 +48,17 @@ fn plaintext_membership_is_rejected_in_encrypted_rooms() {
 
 #[test]
 fn test_a_leave_names_the_member_and_why_it_left() {
-    let leave = |code| serde_json::to_value(LeaveOut::new(Some("member".to_owned()), code));
+    let leave = |code| {
+        serde_json::to_value(LeaveOut::new(
+            "m.call#room",
+            Some("member".to_owned()),
+            code,
+        ))
+    };
     assert_eq!(
         leave(LeaveCode::Leave).unwrap(),
         json!({
-            "slot_id": "m.call#ROOM",
+            "slot_id": "m.call#room",
             "member": {"id": "member", "membership": "leave"},
             "leave_reason": {"code": "leave"},
             "msc4354_sticky_key": "member",
@@ -68,17 +75,14 @@ fn test_a_leave_names_the_member_and_why_it_left() {
 async fn test_send_includes_sticky_duration_and_raw_content() {
     let (server, room) = room().await;
     Mock::given(method("PUT"))
-        .and(path_regex(
-            r"/rooms/.*/send/org\.matrix\.msc4143\.rtc\.member/.*",
-        ))
+        .and(path_regex(r"/rooms/.*/send/m\.rtc\.member/.*"))
         .respond_with(
             ResponseTemplate::new(200).set_body_json(json!({"event_id": "$sent:example.org"})),
         )
         .mount(server.server())
         .await;
 
-    send(
-        &room.client(),
+    send_member(
         &room,
         json!({
             "msc4354_sticky_key": "call",
@@ -92,12 +96,7 @@ async fn test_send_includes_sticky_duration_and_raw_content() {
         .await
         .unwrap_or_default()
         .into_iter()
-        .find(|request| {
-            request
-                .url
-                .path()
-                .contains("/send/org.matrix.msc4143.rtc.member/")
-        })
+        .find(|request| request.url.path().contains("/send/m.rtc.member/"))
         .expect("send request");
     assert_eq!(request.method, "PUT");
     assert_eq!(request.headers.get("authorization").unwrap(), "Bearer 1234");
@@ -118,17 +117,17 @@ async fn test_send_includes_sticky_duration_and_raw_content() {
 async fn test_delayed_send_includes_delay_and_sticky_duration() {
     let (server, room) = room().await;
     Mock::given(method("PUT"))
-        .and(path_regex(
-            r"/rooms/.*/delayed_event/org\.matrix\.msc4143\.rtc\.member/.*",
-        ))
+        .and(path_regex(r"/rooms/.*/delayed_event/m\.rtc\.member/.*"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"delay_id": "$delay"})))
         .mount(server.server())
         .await;
 
-    send_delayed(
+    send_delayed_event(
         &room,
+        MEMBER_EVENT_TYPE,
         json!({"msc4354_sticky_key": "call"}),
         Duration::from_secs(20),
+        STICKY_DURATION_MS,
     )
     .await
     .expect("delayed sticky send");
@@ -138,12 +137,7 @@ async fn test_delayed_send_includes_delay_and_sticky_duration() {
         .await
         .unwrap_or_default()
         .into_iter()
-        .find(|request| {
-            request
-                .url
-                .path()
-                .contains("/delayed_event/org.matrix.msc4143.rtc.member/")
-        })
+        .find(|request| request.url.path().contains("/delayed_event/m.rtc.member/"))
         .expect("delayed send request");
     let body: serde_json::Value = serde_json::from_slice(&request.body).unwrap();
     assert_eq!(body["delay_ms"], 20_000);
@@ -187,14 +181,20 @@ async fn test_encrypted_delayed_leave_is_not_sent_as_plaintext() {
         .mount(server.server())
         .await;
 
-    send(&alice, &room, json!({"msc4354_sticky_key": "member"}))
+    send_member(&room, json!({"msc4354_sticky_key": "member"}))
         .await
         .expect("encrypted sticky send");
 
-    send_delayed(
+    send_delayed_event(
         &room,
-        LeaveOut::new(Some("secret-member".to_owned()), LeaveCode::DelayedLeave),
+        MEMBER_EVENT_TYPE,
+        LeaveOut::new(
+            "m.call#room",
+            Some("secret-member".to_owned()),
+            LeaveCode::DelayedLeave,
+        ),
         Duration::from_secs(20),
+        STICKY_DURATION_MS,
     )
     .await
     .expect("encrypted delayed leave");
@@ -231,7 +231,7 @@ async fn test_encrypted_delayed_leave_is_not_sent_as_plaintext() {
     .cast_unchecked::<ruma::events::room::encrypted::OriginalSyncRoomEncryptedEvent>();
     let decrypted = room.decrypt_event(&event, None).await.unwrap();
     let plaintext: serde_json::Value = serde_json::from_str(decrypted.raw().json().get()).unwrap();
-    assert_eq!(plaintext["type"], "org.matrix.msc4143.rtc.member");
+    assert_eq!(plaintext["type"], "m.rtc.member");
     assert_eq!(plaintext["content"]["member"]["id"], "secret-member");
     assert_eq!(plaintext["content"]["member"]["membership"], "leave");
 }
@@ -303,7 +303,7 @@ async fn test_sticky_sync_applies_redactions_in_encrypted_rooms() {
         "content":{"sticky_key":"member", "slot_id":"m.call#room", "application":{"type":"m.call"},
             "member":{"id":"member", "membership":"join"}}
     });
-    assert!(memberships.apply_authenticated(&member, ruma::device_id!("DEVICE"), 100));
+    assert!(memberships.apply_encrypted(&member, Some(ruma::device_id!("DEVICE")), 100));
     assert_eq!(memberships.members(100).len(), 1);
     let mut sync = StickySync::new(42);
     for event in sync.sync(&room, Duration::ZERO).await.unwrap() {
@@ -313,7 +313,7 @@ async fn test_sticky_sync_applies_redactions_in_encrypted_rooms() {
         memberships.members(200),
         Vec::<crate::calls::membership::CallMember>::new()
     );
-    assert!(!memberships.apply_authenticated(&member, ruma::device_id!("DEVICE"), 200));
+    assert!(!memberships.apply_encrypted(&member, Some(ruma::device_id!("DEVICE")), 200));
 }
 
 #[async_test]
@@ -462,9 +462,7 @@ async fn test_delayed_send_refreshes_expired_credentials_and_preserves_sticky_qu
         .sync_joined_room(&client, room_id!("!sticky:example.org"))
         .await;
     Mock::given(method("PUT"))
-        .and(path_regex(
-            r"/rooms/.*/delayed_event/org\.matrix\.msc4143\.rtc\.member/.*",
-        ))
+        .and(path_regex(r"/rooms/.*/delayed_event/m\.rtc\.member/.*"))
         .and(header("authorization", "Bearer expired"))
         .respond_with(ResponseTemplate::new(401).set_body_json(
             json!({"errcode":"M_UNKNOWN_TOKEN", "error":"expired", "soft_logout":true}),
@@ -482,19 +480,19 @@ async fn test_delayed_send_refreshes_expired_credentials_and_preserves_sticky_qu
         .mount(server.server())
         .await;
     Mock::given(method("PUT"))
-        .and(path_regex(
-            r"/rooms/.*/delayed_event/org\.matrix\.msc4143\.rtc\.member/.*",
-        ))
+        .and(path_regex(r"/rooms/.*/delayed_event/m\.rtc\.member/.*"))
         .and(header("authorization", "Bearer fresh"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"delay_id":"cleanup"})))
         .expect(1)
         .mount(server.server())
         .await;
     assert_eq!(
-        send_delayed(
+        send_delayed_event(
             &room,
+            MEMBER_EVENT_TYPE,
             json!({"msc4354_sticky_key":"call"}),
-            Duration::from_secs(20)
+            Duration::from_secs(20),
+            STICKY_DURATION_MS,
         )
         .await
         .unwrap(),
@@ -503,12 +501,7 @@ async fn test_delayed_send_refreshes_expired_credentials_and_preserves_sticky_qu
     let requests = server.received_requests().await.unwrap();
     let sends: Vec<_> = requests
         .iter()
-        .filter(|request| {
-            request
-                .url
-                .path()
-                .contains("/delayed_event/org.matrix.msc4143.rtc.member/")
-        })
+        .filter(|request| request.url.path().contains("/delayed_event/m.rtc.member/"))
         .collect();
     assert_eq!(sends.len(), 2);
     assert_eq!(sends[0].url, sends[1].url);
@@ -526,13 +519,13 @@ async fn test_members_in_the_sdk_sticky_map_feed_the_call() {
         ruma::api::client::sync::sync_events::msc4186::response::StickyEventsRoom::default();
     sticky_room.events.push(
         ruma::serde::Raw::new(&json!({
-            "type": "org.matrix.msc4143.rtc.member", "sender": "@other:example.org", "event_id": "$member",
+            "type": "m.rtc.member", "sender": "@other:example.org", "event_id": "$member",
             "origin_server_ts": now, "msc4354_sticky": {"duration_ms": 900_000},
             "content": {
-                "msc4354_sticky_key": "member", "slot_id": "m.call#ROOM",
+                "msc4354_sticky_key": "member", "slot_id": "m.call#room",
                 "application": {"type": "m.call"},
-                "member": {"user_id": "@other:example.org", "device_id": "PHONE", "id": "member", "membership": "join"},
-                "transports": {"published": [{"type": "livekit", "livekit_service_url": "https://sfu.example"}]}
+                "member": {"id": "member", "membership": "join"},
+                "transports": {"published": [{"type": "m.livekit", "url": "wss://sfu.example"}]}
             }
         }))
         .unwrap()

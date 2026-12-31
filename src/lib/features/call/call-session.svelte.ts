@@ -139,7 +139,7 @@ export class CallSession {
   failure = $state<CallFailure | null>(null);
   roomId = $state<string | null>(null);
   pendingSwitch = $state<CallJoinRequest | null>(null);
-  members = $state.raw<CallMemberView[]>([]);
+  #roster = $state.raw<CallMemberView[]>([]);
   transport = $state.raw<CallTransportState>(idleTransportState());
   mediaReady = $state(false);
   encryptsMedia = $state(false);
@@ -157,6 +157,18 @@ export class CallSession {
   listenOnly = $state(false);
   #deviceErrorTimer: ReturnType<typeof setTimeout> | undefined;
   choosingScreenAudio = $state(false);
+
+  members = $derived.by(() => {
+    if (!this.#roster.some((member) => member.alternate_identity)) return this.#roster;
+    const connected = this.transport.participants.map((participant) => participant.identity);
+    return this.#roster.map((member) =>
+      member.alternate_identity &&
+      !connected.includes(member.identity) &&
+      connected.includes(member.alternate_identity)
+        ? { ...member, identity: member.alternate_identity }
+        : member
+    );
+  });
 
   toggleWatchScreenShare(trackId: string): void {
     this.watchedScreenShareIds = this.watchedScreenShareIds.includes(trackId)
@@ -212,6 +224,8 @@ export class CallSession {
     { timer: ReturnType<typeof setTimeout>; done: () => void }
   >();
   #microphoneUpdate = Promise.resolve();
+  #microphoneUpdates = 0;
+  #nativeMedia = false;
   /** Emoji shown on a participant's tile, by LiveKit identity. */
   readonly reactions = new SvelteMap<string, string>();
   #reactionTimers = new SvelteMap<string, ReturnType<typeof setTimeout>>();
@@ -427,6 +441,7 @@ export class CallSession {
         return;
       }
       this.#media = transport;
+      this.#nativeMedia = transportKind === 'native';
       this.#livekit = isLivekit(transport) ? transport : undefined;
       setNativeCallAudio(transportKind === 'native');
       if (nativeCallOwnsAudio()) releaseNotificationAudio();
@@ -457,6 +472,7 @@ export class CallSession {
       });
       this.#unsubscribeTransport = transport.subscribe((state) => {
         this.transport = state;
+        this.#followMicrophone();
         this.#cueOthersSharing(state);
         const sharing = state.connection === 'connected' && state.screenShareEnabled;
         if (sharing !== this.#screenSharing && this.#session !== undefined) {
@@ -528,12 +544,13 @@ export class CallSession {
       const connectBackends = this.#latestBackends?.backends ?? grant.backends;
       const connectPublisherId = this.#latestBackends?.publisherId ?? grant.publisher_id;
       this.#keysAccepted = true;
+      const microphoneRequested = this.#canTransmit();
       await telemetry.step('call.transport.connect', async () => {
         await withLocalNetworkAccess(grant.url, () =>
           transport.connect({
             url: grant.url,
             token: grant.jwt,
-            microphoneEnabled: this.#canTransmit(),
+            microphoneEnabled: microphoneRequested,
             microphoneStandby:
               this.microphoneEnabled && !this.listenOnly && this.inputMode === 'push-to-talk',
             cameraEnabled: media.camera && !this.listenOnly,
@@ -563,6 +580,12 @@ export class CallSession {
       this.mediaReady = true;
 
       this.lifecycle = 'active';
+      const mutedBySystem =
+        transportKind === 'native' &&
+        microphoneRequested &&
+        !this.transport.microphoneEnabled &&
+        this.transport.errorCode === undefined;
+      if (mutedBySystem) this.#chooseMicrophone(false);
       if (this.transport.microphoneEnabled !== this.#canTransmit()) {
         await this.#setMicrophone(this.#canTransmit());
         if (attempt !== this.#attemptGeneration) return;
@@ -648,15 +671,19 @@ export class CallSession {
   }
 
   async setMicrophoneEnabled(enabled: boolean): Promise<void> {
+    this.#chooseMicrophone(enabled);
+    setPreference('callMicrophoneMuted', !enabled);
+    await this.#setMicrophone(this.#canTransmit());
+    this.#cue(enabled ? 'mic_on' : 'mic_off');
+  }
+
+  #chooseMicrophone(enabled: boolean): void {
     this.microphoneEnabled = enabled;
     if (enabled && this.deafened) {
       this.deafened = false;
       void this.#media?.setDeafened?.(false).catch(ignoreError);
       this.#syncDeafened();
     }
-    setPreference('callMicrophoneMuted', !enabled);
-    await this.#setMicrophone(this.#canTransmit());
-    this.#cue(enabled ? 'mic_on' : 'mic_off');
   }
 
   toggleMicrophone(): Promise<void> {
@@ -726,19 +753,44 @@ export class CallSession {
     );
   }
 
+  #followMicrophone(): void {
+    const { connection, microphoneEnabled: enabled } = this.transport;
+    if (
+      !this.#nativeMedia ||
+      connection !== 'connected' ||
+      this.lifecycle !== 'active' ||
+      this.#microphoneUpdates > 0 ||
+      enabled === this.#canTransmit()
+    )
+      return;
+    if (enabled && this.inputMode === 'push-to-talk') {
+      void this.#setMicrophone(false);
+      return;
+    }
+    this.#chooseMicrophone(enabled);
+    this.#cue(enabled ? 'mic_on' : 'mic_off');
+  }
+
   #setMicrophone(enabled: boolean): Promise<void> {
     const media = this.#media;
     const attempt = this.#attemptGeneration;
-    this.#microphoneUpdate = this.#microphoneUpdate.then(async () => {
-      if (
-        media !== this.#media ||
-        attempt !== this.#attemptGeneration ||
-        this.lifecycle !== 'active' ||
-        enabled !== this.#canTransmit()
-      )
-        return;
-      await this.#device('microphone', () => media?.setMicrophoneEnabled(enabled));
-    });
+    let applied = false;
+    this.#microphoneUpdates += 1;
+    this.#microphoneUpdate = this.#microphoneUpdate
+      .then(async () => {
+        if (
+          media !== this.#media ||
+          attempt !== this.#attemptGeneration ||
+          this.lifecycle !== 'active' ||
+          enabled !== this.#canTransmit()
+        )
+          return;
+        applied = await this.#device('microphone', () => media?.setMicrophoneEnabled(enabled));
+      })
+      .finally(() => {
+        this.#microphoneUpdates -= 1;
+        if (applied) this.#followMicrophone();
+      });
     return this.#microphoneUpdate;
   }
 
@@ -805,7 +857,12 @@ export class CallSession {
 
   async setCameraEnabled(enabled: boolean): Promise<void> {
     const changed = await this.#device('camera', () => this.#media?.setCameraEnabled(enabled));
-    if (changed) this.#cue(enabled ? 'camera_on' : 'camera_off');
+    if (!changed) return;
+    this.#cue(enabled ? 'camera_on' : 'camera_off');
+    if (this.#session === undefined) return;
+    await this.#client.rpc.calls
+      .setIntent({ session: this.#session, intent: enabled ? 'video' : 'audio' })
+      .catch(ignoreError);
   }
 
   async toggleScreenShare(): Promise<void> {
@@ -904,7 +961,8 @@ export class CallSession {
 
     if (event.type === 'call_reaction') {
       const identity = this.members.find(
-        (member) => member.user_id === event.user_id && member.device_id === event.device_id
+        (member) =>
+          member.identity === event.identity || member.alternate_identity === event.identity
       )?.identity;
       if (identity === undefined || this.reactions.has(identity)) return;
       this.reactions.set(identity, event.emoji);
@@ -929,7 +987,7 @@ export class CallSession {
     }
 
     if (event.type === 'call_members') {
-      this.members = event.members;
+      this.#roster = event.members;
       this.#telemetry?.event('call.members', { 'call.member_count': event.members.length });
       return;
     }
@@ -1137,7 +1195,7 @@ export class CallSession {
     this.#backendEnded = false;
     this.#transportConnection = undefined;
     this.#transportErrorCode = undefined;
-    this.members = [];
+    this.#roster = [];
     this.transport = idleTransportState();
     this.deafened = false;
     this.mediaReady = false;

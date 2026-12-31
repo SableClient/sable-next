@@ -22,9 +22,8 @@ fn content_at(
 }
 
 #[test]
-fn stable_membership_uses_stable_wire_fields() {
+fn a_matrix2_membership_has_the_merged_fields() {
     let mut own = member(CallMode::Matrix2, 100, &["wss://focus.example"]);
-    own.wire = crate::calls::membership::RtcWire::Stable;
     own.member_id = Some("member".to_owned());
     let body = content(&owned_room_id!("!room:example.org"), &own, None);
     assert_eq!(body["slot_id"], "m.call#room");
@@ -38,12 +37,23 @@ fn stable_membership_uses_stable_wire_fields() {
         body["transports"]["can_subscribe"],
         serde_json::json!(["m.livekit"])
     );
-    assert!(body.get("msc4354_sticky_key").is_none());
+    assert_eq!(body["msc4354_sticky_key"], "member");
     assert_eq!(
         body["application"]["capabilities"],
         serde_json::json!(["m.render_audio", "m.render_video"])
     );
     assert!(body["application"].get("intent").is_none());
+    own.slot = "m.call#ROOM";
+    let element = content(&owned_room_id!("!room:example.org"), &own, None);
+    assert_eq!(element["slot_id"], "m.call#ROOM");
+    assert_eq!(
+        element["member"],
+        serde_json::json!({
+            "id":"member", "membership":"join",
+            "user_id":"@user:example.org", "device_id":"DEVICE",
+        })
+    );
+    own.slot = "m.call#room";
     for (intent, value) in [
         (CallIntent::Audio, "m.audio"),
         (CallIntent::Video, "m.video"),
@@ -55,7 +65,7 @@ fn stable_membership_uses_stable_wire_fields() {
 }
 
 #[test]
-fn compatibility_and_matrix2_membership_shapes_match_deployed_element_call() {
+fn a_compatibility_membership_matches_deployed_element_call() {
     let compatibility = member(CallMode::Compatibility, 7, &["https://sfu.example.org"]);
     let compatibility = content(
         &"!room:example.org".try_into().unwrap(),
@@ -70,14 +80,6 @@ fn compatibility_and_matrix2_membership_shapes_match_deployed_element_call() {
         compatibility["foci_preferred"][0]["livekit_service_url"],
         "https://sfu.example.org"
     );
-
-    let mut sticky = member(CallMode::Matrix2, 8, &["https://sfu.example.org"]);
-    sticky.member_id = Some("member".to_owned());
-    sticky.identity = "identity".to_owned();
-    let sticky = content(&"!room:example.org".try_into().unwrap(), &sticky, None);
-    assert_eq!(sticky["slot_id"], "m.call#ROOM");
-    assert_eq!(sticky["member"]["id"], "member");
-    assert_eq!(sticky["transports"]["published"][0]["type"], "livekit");
 }
 
 #[test]
@@ -100,7 +102,7 @@ fn an_sfu_url_is_published_as_an_msc4195_transport() {
     let sticky = content(&"!room:example.org".try_into().unwrap(), &sticky, None);
     assert_eq!(
         sticky["transports"]["published"],
-        serde_json::json!([{"type": "livekit", "url": "wss://sfu.example.org"}])
+        serde_json::json!([{"type": "m.livekit", "url": "wss://sfu.example.org"}])
     );
 }
 
@@ -122,32 +124,30 @@ fn state_event_content_uses_the_room_call_shape_with_an_empty_call_id() {
 #[test]
 fn matrix2_and_legacy_membership_content_differ_in_shape() {
     let room_id = owned_room_id!("!room:example.org");
-    let mut own = member(CallMode::Matrix2, 1_000, &["https://sfu.example.org"]);
+    let mut own = member(CallMode::Matrix2, 1_000, &["wss://sfu.example.org"]);
     own.member_id = Some("m1".to_owned());
-    own.identity =
-        crate::calls::membership::sticky_identity(&own.user_id, own.own_device_id(), "m1");
     own.screen_sharing = true;
     assert_eq!(
         content_at(&room_id, &own, Some(CallIntent::Video), 2_000),
         serde_json::json!({
-            "application": {"type": "m.call", "m.call.intent": "video"},
-            "slot_id": "m.call#ROOM",
-            "member": {"user_id": "@user:example.org", "device_id": "DEVICE", "id": "m1", "membership": "join"},
-            "transports": {
-                "published": [{"type": "livekit", "livekit_service_url": "https://sfu.example.org"}],
-                "can_subscribe": ["livekit"],
+            "application": {
+                "type": "m.call",
+                "intent": "m.video",
+                "capabilities": ["m.render_audio", "m.render_video"],
             },
-            "versions": [],
+            "slot_id": "m.call#room",
+            "member": {"id": "m1", "membership": "join"},
+            "transports": {
+                "published": [{"type": "m.livekit", "url": "wss://sfu.example.org"}],
+                "can_subscribe": ["m.livekit"],
+            },
             "msc4354_sticky_key": "m1",
             "sticky_key": "m1",
             "org.sable.screen_sharing": true,
         })
     );
     own.identity = "@user:example.org:DEVICE".to_owned();
-    assert!(
-        content(&room_id, &own, None).get("versions").is_none(),
-        "only older Element Call reads the sticky identity, and it requires versions"
-    );
+    own.foci = vec!["https://sfu.example.org".to_owned()];
     own.mode = CallMode::Compatibility;
     own.member_id = Some(own.identity.clone());
     own.screen_sharing = false;
@@ -207,14 +207,16 @@ fn the_call_intent_rides_where_each_membership_format_reads_it() {
     let mut sticky = member(CallMode::Matrix2, 8, &["https://sfu.example.org"]);
     sticky.member_id = Some("member".to_owned());
     let sticky = content(&room_id, &sticky, Some(CallIntent::Audio));
-    assert_eq!(sticky["application"]["m.call.intent"], "audio");
+    assert_eq!(sticky["application"]["intent"], "m.audio");
     assert!(sticky.get("m.call.intent").is_none());
 }
 
 #[test]
 fn sable_flags_are_top_level_and_leave_the_membership_untouched() {
+    type Flag = (&'static str, fn(&mut CallMember) -> &mut bool);
+
     let room_id = owned_room_id!("!room:example.org");
-    let flags: [(&str, crate::calls::membership::MemberFlag); 2] = [
+    let flags: [Flag; 2] = [
         ("org.sable.screen_sharing", |own| &mut own.screen_sharing),
         ("org.sable.deafened", |own| &mut own.deafened),
     ];

@@ -23,6 +23,7 @@ mod encryption_details;
 mod errors;
 mod event_lookup;
 mod gestures;
+pub use calls::system_call_uuid;
 // Only the generate-types example calls it, and a dev-dependency cannot be optional.
 pub use errors::CoreError;
 pub(crate) use errors::ResultExt;

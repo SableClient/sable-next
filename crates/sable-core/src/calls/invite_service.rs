@@ -24,10 +24,12 @@ use web_time::Instant;
 use super::{
     ValidatedInvite,
     invites::{Invitations, Invite},
+    membership::MEMBER_EVENT_TYPE,
     notify, sticky,
 };
 use crate::SignedIn;
 use crate::protocol::CoreEvent;
+use sable_model::rtc_slot::{SLOT_TYPES, SlotState, slot_state, slot_types};
 
 type Event = (Room, Value, Instant);
 
@@ -77,10 +79,10 @@ impl WatchedRoom {
         allowed
     }
 
-    fn set_slot(&mut self, slot: &str, content: &Value, received: Instant) {
+    fn set_slot(&mut self, slot: &str, content: &Value, encrypted: bool, received: Instant) {
         self.invitations.slots.insert(
             slot.to_owned(),
-            content["status"] == "open" && content["application"]["type"] == "m.call",
+            slot_state(slot, content, encrypted) == SlotState::Open,
         );
         match content["status"].as_str() {
             Some("closed") => {
@@ -94,9 +96,9 @@ impl WatchedRoom {
         self.slot_checked.insert(slot.to_owned(), received);
     }
 
-    fn observe_state(&mut self, event: &Value, received: Instant) {
-        if super::SLOT_TYPES.contains(&event["type"].as_str().unwrap_or_default())
-            && let Some(slot) = event["state_key"].as_str()
+    async fn observe_state(&mut self, room: &Room, event: &Value, received: Instant) {
+        if let Some(slot) = event["state_key"].as_str()
+            && slot_types(slot).contains(&event["type"].as_str().unwrap_or_default())
         {
             if self
                 .slot_checked
@@ -105,7 +107,8 @@ impl WatchedRoom {
             {
                 return;
             }
-            self.set_slot(slot, &event["content"], received);
+            let encrypted = super::may_be_encrypted(room).await;
+            self.set_slot(slot, &event["content"], encrypted, received);
         }
     }
 
@@ -139,8 +142,7 @@ impl WatchedRoom {
             notify::NOTIFICATION_EVENT_TYPE,
             "m.rtc.decline",
             notify::DECLINE_EVENT_TYPE,
-            "m.rtc.member",
-            super::membership::RTC_MEMBER_EVENT_TYPE,
+            MEMBER_EVENT_TYPE,
         ] {
             if TimelineEventType::from(kind) == key.event_type {
                 self.invitations
@@ -172,7 +174,7 @@ async fn enqueue<T>(send: &UnboundedSender<Event>, room: Room, raw: &Raw<T>) {
             .is_some_and(|kind| {
                 kind == "m.room.redaction"
                     || kind == "m.room.power_levels"
-                    || super::SLOT_TYPES.contains(&kind.as_str())
+                    || SLOT_TYPES.contains(&kind.as_str())
             });
     if relevant
         && let Ok(value) = serde_json::from_str(raw.json().get())
@@ -282,7 +284,7 @@ impl Watcher {
             .rooms
             .entry(room.room_id().to_owned())
             .or_insert_with(|| WatchedRoom::new(room));
-        watched.observe_state(value, received);
+        watched.observe_state(room, value, received).await;
         let allowed = watched.allowed(room, value).await;
         watched.invitations.apply(value, crate::now_ms(), allowed);
     }
@@ -383,14 +385,6 @@ pub(super) async fn cached_state(room: &Room, kind: &str) -> Vec<Value> {
         .collect()
 }
 
-fn slot_types(slot: &str) -> &[&str] {
-    if slot == "m.call#room" {
-        &["m.rtc.slot"]
-    } else {
-        &super::SLOT_TYPES
-    }
-}
-
 async fn refresh_slots(room: &Room, watched: &mut WatchedRoom) {
     for slot in watched.invitations.slots_to_check(crate::now_ms()) {
         let now = Instant::now();
@@ -410,7 +404,8 @@ async fn refresh_slots(room: &Room, watched: &mut WatchedRoom) {
             }
         }
         if let Some(content) = found {
-            watched.set_slot(&slot, &content, now);
+            let encrypted = super::may_be_encrypted(room).await;
+            watched.set_slot(&slot, &content, encrypted, now);
         } else {
             watched.invitations.slots.entry(slot).or_insert(false);
         }
@@ -486,6 +481,11 @@ async fn present_invite(core: &SignedIn, room: &Room, invite: &Invite) -> bool {
     core.emit_if_current(CoreEvent::IncomingCall {
         room_id: room.room_id().to_owned(),
         notification_event_id: invite.id.clone(),
+        system_call_uuid: notify::system_call_uuid(
+            room.own_user_id().as_str(),
+            room.room_id().as_str(),
+            &invite.id,
+        ),
         sender_name: core
             .core()
             .nicknames()
@@ -590,7 +590,7 @@ pub(super) async fn active_invite(room: &Room, event: &Value) -> Option<(Invite,
     let parsed = Invite::parse(candidate, now)?;
     if parsed.modern
         && !values.iter().any(|value| {
-            super::SLOT_TYPES.contains(&value["type"].as_str().unwrap_or_default())
+            slot_types(&parsed.slot).contains(&value["type"].as_str().unwrap_or_default())
                 && value["state_key"] == parsed.slot
         })
     {
@@ -633,7 +633,7 @@ pub(crate) async fn validate_invite(room: &Room, event: &Value) -> Option<Valida
     {
         return None;
     }
-    let presentation = sable_model::rtc_invites::InvitePresentation::from_invite(&invite, &values)?;
+    let presentation = sable_model::rtc_invites::InvitePresentation::from_invite(&invite, &values);
     Some(ValidatedInvite {
         ring: invite.should_ring(
             room.own_user_id().as_str(),
@@ -839,19 +839,23 @@ mod tests {
     #[tokio::test]
     async fn a_queued_old_slot_event_cannot_reopen_a_freshly_closed_slot() {
         let server = MatrixMockServer::new().await;
+        server.mock_room_state_encryption().plain().mount().await;
         let room = cached_open_room(&server).await;
         let mut watched = pending(&room);
         let received = web_time::Instant::now();
         watched.set_slot(
             "m.call#room",
             &json!({"status":"closed"}),
+            false,
             received + std::time::Duration::from_millis(1),
         );
         let open = json!({"type":"m.rtc.slot", "state_key":"m.call#room",
             "content":{"status":"open", "application":{"type":"m.call"}}});
-        watched.observe_state(&open, received);
+        watched.observe_state(&room, &open, received).await;
         assert_eq!(watched.invitations.slots.get("m.call#room"), Some(&false));
-        watched.observe_state(&open, received + std::time::Duration::from_millis(2));
+        watched
+            .observe_state(&room, &open, received + std::time::Duration::from_millis(2))
+            .await;
         assert_eq!(watched.invitations.slots.get("m.call#room"), Some(&true));
     }
 }

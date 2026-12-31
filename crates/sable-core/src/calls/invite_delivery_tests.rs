@@ -13,7 +13,7 @@ use wiremock::{
     matchers::{method, path_regex},
 };
 
-use super::{CallMember, membership::RtcWire};
+use super::CallMember;
 use crate::{
     Core,
     protocol::{CallIntent, CallMode},
@@ -21,16 +21,24 @@ use crate::{
     store::MemorySessionStore,
 };
 
+fn slot_of(mode: CallMode) -> &'static str {
+    if mode == CallMode::Matrix2 {
+        sable_model::rtc_slot::SLOT_ID
+    } else {
+        sable_model::rtc_slot::LEGACY_SLOT_ID
+    }
+}
+
 async fn setup(
-    wire: RtcWire,
+    mode: CallMode,
     sticky: bool,
     direct: bool,
 ) -> (MatrixMockServer, Arc<Core>, Room, CallMember) {
-    setup_room(wire, sticky, direct, false).await
+    setup_room(mode, sticky, direct, false).await
 }
 
 async fn setup_room(
-    wire: RtcWire,
+    mode: CallMode,
     sticky: bool,
     direct: bool,
     voice: bool,
@@ -49,8 +57,8 @@ async fn setup_room(
         .room(room_id)
         .sender(client.user_id().unwrap());
     let slot = json!({
-        "type": if wire == RtcWire::Stable { "m.rtc.slot" } else { "org.matrix.msc4143.rtc.slot" },
-        "state_key": wire.slot(), "event_id": "$slot", "origin_server_ts": 1,
+        "type": super::slot_type(slot_of(mode)),
+        "state_key": slot_of(mode), "event_id": "$slot", "origin_server_ts": 1,
         "sender": client.user_id().unwrap(),
         "content": {"status": "open", "application": {"type": "m.call"}}
     });
@@ -101,14 +109,15 @@ async fn setup_room(
         member_id: Some("own-member".to_owned()),
         event_id: None,
         identity: "own-identity".to_owned(),
-        mode: CallMode::Matrix2,
+        alternate_identity: None,
+        mode,
+        slot: slot_of(mode),
         created_ts: crate::now_ms(),
         joined_ts: crate::now_ms(),
         expires_at_ms: None,
         foci: vec!["wss://focus.example.org".to_owned()],
         screen_sharing: false,
         deafened: false,
-        wire,
         focus_servers: HashMap::new(),
     };
     let sync_service = Arc::new(SyncService::builder(client.clone()).build().await.unwrap());
@@ -158,17 +167,43 @@ async fn sticky_update(room: &Room, value: Value) {
         .unwrap();
 }
 
-async fn invite_sent(room: &Room, own: &CallMember, wire: RtcWire) {
+async fn invite_sent(room: &Room, own: &CallMember, mode: CallMode) {
     sticky_update(
         room,
         json!({
             "type":super::notify::NOTIFICATION_EVENT_TYPE, "event_id":"$own-invite",
             "sender":own.user_id, "origin_server_ts":crate::now_ms(),
             "msc4354_sticky":{"duration_ms":300_000},
-            "content":super::invites::content(wire.slot(), false, &[], "$own-member", None)
+            "content":super::invites::content(slot_of(mode), false, &[], "$own-member", None)
         }),
     )
     .await;
+}
+
+async fn join_legacy_peer(server: &MatrixMockServer, room: &Room) {
+    let now = crate::now_ms();
+    server
+        .mock_sync()
+        .ok_and_run(&room.client(), |builder| {
+            builder.add_joined_room(
+                JoinedRoomBuilder::new(room.room_id()).add_state_event(
+                    Raw::new(&json!({
+                        "type": "org.matrix.msc3401.call.member",
+                        "state_key": "_@peer:example.org_PEER_m.call",
+                        "event_id": "$peer-joined", "sender": "@peer:example.org",
+                        "origin_server_ts": now, "content": {
+                            "application": "m.call", "call_id": "", "scope": "m.room",
+                            "device_id": "PEER", "created_ts": now, "expires": 14_400_000,
+                            "focus_active": {"type": "livekit", "focus_selection": "multi_sfu"},
+                            "foci_preferred": [],
+                        },
+                    }))
+                    .unwrap()
+                    .cast_unchecked(),
+                ),
+            );
+        })
+        .await;
 }
 
 fn assert_sticky(request: &Request) {
@@ -184,10 +219,10 @@ fn assert_sticky(request: &Request) {
 }
 
 #[tokio::test]
-async fn draft_invitations_are_sent_sticky_in_both_wire_formats() {
-    for wire in [RtcWire::Stable, RtcWire::Deployed] {
+async fn invitations_are_sent_sticky_in_both_modes() {
+    for mode in [CallMode::Matrix2, CallMode::Compatibility] {
         for direct in [false, true] {
-            let (server, core, room, own) = setup(wire, true, direct).await;
+            let (server, core, room, own) = setup(mode, true, direct).await;
             let session = core.signed_in().unwrap();
             session
                 .announce_call(
@@ -202,7 +237,7 @@ async fn draft_invitations_are_sent_sticky_in_both_wire_formats() {
             let request = &requests[0];
             assert_sticky(request);
             let content: Value = serde_json::from_slice(&request.body).unwrap();
-            assert_eq!(content["slot_id"], wire.slot());
+            assert_eq!(content["slot_id"], slot_of(mode));
             assert_eq!(content["lifetime"], 90_000);
             assert_eq!(content["m.call.intent"], "audio");
             assert!(content["sender_ts"].as_u64().is_some());
@@ -220,8 +255,8 @@ async fn draft_invitations_are_sent_sticky_in_both_wire_formats() {
                     .path()
                     .contains("/send/org.matrix.msc4075.rtc.notification/")
             );
-            assert_eq!(content["msc4354_sticky_key"], wire.slot());
-            assert_eq!(content["sticky_key"], wire.slot());
+            assert_eq!(content["msc4354_sticky_key"], slot_of(mode));
+            assert_eq!(content["sticky_key"], slot_of(mode));
             assert_eq!(
                 content["notification_type"],
                 if direct { "ring" } else { "notification" }
@@ -233,9 +268,8 @@ async fn draft_invitations_are_sent_sticky_in_both_wire_formats() {
 
 #[tokio::test]
 async fn compatibility_calls_announce_without_sticky_support() {
-    let (server, core, room, mut own) = setup(RtcWire::Deployed, false, false).await;
+    let (server, core, room, own) = setup(CallMode::Compatibility, false, false).await;
     let session = core.signed_in().unwrap();
-    own.mode = CallMode::Compatibility;
     session
         .announce_call(
             &room,
@@ -262,9 +296,9 @@ async fn compatibility_calls_announce_without_sticky_support() {
 
 #[tokio::test]
 async fn a_new_call_invites_peers_who_left_through_legacy_membership() {
-    let (server, core, room, own) = setup(RtcWire::Deployed, true, false).await;
+    let (server, core, room, own) = setup(CallMode::Compatibility, true, false).await;
     let session = core.signed_in().unwrap();
-    invite_sent(&room, &own, RtcWire::Deployed).await;
+    invite_sent(&room, &own, CallMode::Compatibility).await;
     server
         .mock_sync()
         .ok_and_run(&room.client(), |builder| {
@@ -295,7 +329,7 @@ async fn a_new_call_invites_peers_who_left_through_legacy_membership() {
 
 #[tokio::test]
 async fn room_invitations_need_permission_to_notify_the_room() {
-    let (server, core, room, own) = setup(RtcWire::Stable, true, false).await;
+    let (server, core, room, own) = setup(CallMode::Matrix2, true, false).await;
     let session = core.signed_in().unwrap();
     let client = room.client();
     let factory = EventFactory::new()
@@ -326,7 +360,7 @@ async fn room_invitations_need_permission_to_notify_the_room() {
 
 #[tokio::test]
 async fn joining_a_voice_room_does_not_notify_the_room() {
-    let (server, core, room, own) = setup_room(RtcWire::Stable, true, false, true).await;
+    let (server, core, room, own) = setup_room(CallMode::Matrix2, true, false, true).await;
     let session = core.signed_in().unwrap();
     session
         .announce_call(
@@ -340,30 +374,28 @@ async fn joining_a_voice_room_does_not_notify_the_room() {
 }
 
 #[tokio::test]
-async fn draft_calls_do_not_send_non_sticky_invitations() {
-    for wire in [RtcWire::Stable, RtcWire::Deployed] {
-        let (server, core, room, own) = setup(wire, false, false).await;
-        let session = core.signed_in().unwrap();
-        session
-            .announce_call(
-                &room,
-                event_id!("$membership"),
-                &own,
-                Some(CallIntent::Audio),
-            )
-            .await;
-        assert!(sends(&server).await.is_empty());
-    }
+async fn matrix2_calls_do_not_send_non_sticky_invitations() {
+    let (server, core, room, own) = setup(CallMode::Matrix2, false, false).await;
+    core.signed_in()
+        .unwrap()
+        .announce_call(
+            &room,
+            event_id!("$membership"),
+            &own,
+            Some(CallIntent::Audio),
+        )
+        .await;
+    assert!(sends(&server).await.is_empty());
 }
 
 #[tokio::test]
 async fn a_current_invitation_is_not_sent_again_to_the_same_recipients() {
-    for wire in [RtcWire::Stable, RtcWire::Deployed] {
-        let (server, core, room, own) = setup(wire, true, true).await;
+    for mode in [CallMode::Matrix2, CallMode::Compatibility] {
+        let (server, core, room, own) = setup(mode, true, true).await;
         let session = core.signed_in().unwrap();
         let event_type = super::notify::NOTIFICATION_EVENT_TYPE;
         let content = super::invites::content(
-            wire.slot(),
+            slot_of(mode),
             true,
             &["@peer:example.org".to_owned()],
             "$previous-member",
@@ -389,7 +421,7 @@ async fn a_current_invitation_is_not_sent_again_to_the_same_recipients() {
             json!({
                 "type":event_type, "event_id":"$withdrawn", "sender":own.user_id,
                 "origin_server_ts":crate::now_ms()+1, "msc4354_sticky":{"duration_ms":300_000},
-                "content":{"msc4354_sticky_key":wire.slot()}
+                "content":{"msc4354_sticky_key":slot_of(mode)}
             }),
         )
         .await;
@@ -407,26 +439,27 @@ async fn a_current_invitation_is_not_sent_again_to_the_same_recipients() {
 
 #[tokio::test]
 async fn withdrawal_keeps_other_participants_invited_until_the_slot_closes() {
-    for wire in [RtcWire::Stable, RtcWire::Deployed] {
-        let (server, core, room, own) = setup(wire, true, false).await;
+    for mode in [CallMode::Matrix2, CallMode::Compatibility] {
+        let (server, core, room, own) = setup(mode, true, false).await;
         let session = core.signed_in().unwrap();
-        let stable = wire == RtcWire::Stable;
-        let mut content = json!({
-            "slot_id":wire.slot(), "application":{"type":"m.call"},
-            "member":{"id":"peer-member", "device_id":"PEER", "membership":"join"},
-            "transports":{"published":[], "can_subscribe":[if stable { "m.livekit" } else { "livekit" }]}
-        });
-        content[if stable {
-            "sticky_key"
+        if mode == CallMode::Matrix2 {
+            sticky_update(
+                &room,
+                json!({
+                    "type":"m.rtc.member", "event_id":"$peer-member", "sender":"@peer:example.org",
+                    "origin_server_ts":crate::now_ms(), "msc4354_sticky":{"duration_ms":300_000},
+                    "content":{
+                        "slot_id":slot_of(mode), "sticky_key":"peer-member",
+                        "application":{"type":"m.call"},
+                        "member":{"id":"peer-member", "membership":"join"},
+                    }
+                }),
+            )
+            .await;
         } else {
-            "msc4354_sticky_key"
-        }] = "peer-member".into();
-        sticky_update(&room, json!({
-            "type":if stable { "m.rtc.member" } else { "org.matrix.msc4143.rtc.member" },
-            "event_id":"$peer-member", "sender":"@peer:example.org", "origin_server_ts":crate::now_ms(),
-            "msc4354_sticky":{"duration_ms":300_000}, "content":content
-        })).await;
-        invite_sent(&room, &own, wire).await;
+            join_legacy_peer(&server, &room).await;
+        }
+        invite_sent(&room, &own, mode).await;
         session.withdraw_call_invite(&room, &own, false).await;
         assert!(sends(&server).await.is_empty());
         session.withdraw_call_invite(&room, &own, true).await;
@@ -436,17 +469,17 @@ async fn withdrawal_keeps_other_participants_invited_until_the_slot_closes() {
         let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
         assert_eq!(
             body,
-            json!({"msc4354_sticky_key":wire.slot(), "sticky_key":wire.slot()})
+            json!({"msc4354_sticky_key":slot_of(mode), "sticky_key":slot_of(mode)})
         );
     }
 }
 
 #[tokio::test]
 async fn the_last_participant_withdraws_their_invitation_on_leave() {
-    for wire in [RtcWire::Stable, RtcWire::Deployed] {
-        let (server, core, room, own) = setup(wire, true, false).await;
+    for mode in [CallMode::Matrix2, CallMode::Compatibility] {
+        let (server, core, room, own) = setup(mode, true, false).await;
         let session = core.signed_in().unwrap();
-        invite_sent(&room, &own, wire).await;
+        invite_sent(&room, &own, mode).await;
         session.withdraw_call_invite(&room, &own, false).await;
         let requests = sends(&server).await;
         assert_eq!(requests.len(), 1);
@@ -454,17 +487,17 @@ async fn the_last_participant_withdraws_their_invitation_on_leave() {
         let content: Value = serde_json::from_slice(&requests[0].body).unwrap();
         assert_eq!(
             content,
-            json!({"msc4354_sticky_key":wire.slot(), "sticky_key":wire.slot()})
+            json!({"msc4354_sticky_key":slot_of(mode), "sticky_key":slot_of(mode)})
         );
     }
 }
 
 #[tokio::test]
 async fn withdrawal_preserves_the_current_invitation_sticky_duration() {
-    for wire in [RtcWire::Stable, RtcWire::Deployed] {
-        let (server, core, room, own) = setup(wire, true, false).await;
+    for mode in [CallMode::Matrix2, CallMode::Compatibility] {
+        let (server, core, room, own) = setup(mode, true, false).await;
         let session = core.signed_in().unwrap();
-        let content = super::invites::content(wire.slot(), false, &[], "$previous-member", None);
+        let content = super::invites::content(slot_of(mode), false, &[], "$previous-member", None);
         sticky_update(
             &room,
             json!({
@@ -495,7 +528,7 @@ async fn withdrawal_preserves_the_current_invitation_sticky_duration() {
         let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
         assert_eq!(
             body,
-            json!({"msc4354_sticky_key":wire.slot(), "sticky_key":wire.slot()})
+            json!({"msc4354_sticky_key":slot_of(mode), "sticky_key":slot_of(mode)})
         );
     }
 }

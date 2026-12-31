@@ -8,6 +8,7 @@ use matrix_sdk::ruma::events::rtc::notification::CallIntent as RumaCallIntent;
 use matrix_sdk::ruma::{
     MilliSecondsSinceUnixEpoch, OwnedDeviceId, OwnedRoomId, OwnedServerName, OwnedUserId, UInt,
 };
+use sable_model::rtc_slot::LEGACY_SLOT_ID;
 use serde::Serialize;
 
 use super::membership::{self, CallMember};
@@ -47,19 +48,6 @@ fn legacy_focus(alias: String, focus: String, server_name: Option<OwnedServerNam
     Focus::LegacyLivekit(focus)
 }
 
-fn matrix2_focus(own: &CallMember, focus: &str) -> LivekitFocus {
-    if membership::is_sfu_url(focus) {
-        LivekitFocus::Sfu {
-            url: focus.to_owned(),
-            server_name: own.focus_servers.get(focus).cloned(),
-        }
-    } else {
-        LivekitFocus::Service {
-            livekit_service_url: focus.to_owned(),
-        }
-    }
-}
-
 pub(super) fn content_at(
     room_id: &OwnedRoomId,
     own: &CallMember,
@@ -71,55 +59,36 @@ pub(super) fn content_at(
         deafened: own.deafened,
     };
     if own.mode == CallMode::Matrix2 {
-        if own.wire == membership::RtcWire::Stable {
-            return MembershipContent::StableMatrix2(StableMatrix2Out {
-                application: StableApplication {
-                    kind: "m.call",
-                    intent: intent.map(|intent| match intent {
-                        CallIntent::Audio => "m.audio",
-                        CallIntent::Video => "m.video",
-                    }),
-                    capabilities: ["m.render_audio", "m.render_video"],
-                },
-                slot_id: own.wire.slot(),
-                member: StableMember {
-                    id: own.member_id.clone(),
-                    membership: "join",
-                },
-                transports: StableTransports {
-                    published: own
-                        .foci
-                        .iter()
-                        .map(|url| StableFocus {
-                            kind: "m.livekit",
-                            url: url.clone(),
-                            server_name: own.focus_servers.get(url).cloned(),
-                        })
-                        .collect(),
-                    can_subscribe: ["m.livekit"],
-                },
-                sticky_key: own.member_id.clone(),
-                flags,
-            });
-        }
         MembershipContent::Matrix2(Matrix2Out {
-            application: Matrix2Application::Call { intent },
-            slot_id: SlotId::CallRoom,
+            application: Matrix2Application {
+                kind: "m.call",
+                intent: intent.map(|intent| match intent {
+                    CallIntent::Audio => "m.audio",
+                    CallIntent::Video => "m.video",
+                }),
+                capabilities: ["m.render_audio", "m.render_video"],
+            },
+            slot_id: own.slot,
             member: Matrix2Member {
-                user_id: own.user_id.clone(),
-                device_id: own.own_device_id().to_owned(),
                 id: own.member_id.clone(),
                 membership: "join",
+                claimed: (own.slot == LEGACY_SLOT_ID).then(|| ClaimedDevice {
+                    user_id: own.user_id.clone(),
+                    device_id: own.device_id.clone(),
+                }),
             },
             transports: Matrix2Transports {
                 published: own
                     .foci
                     .iter()
-                    .map(|focus| matrix2_focus(own, focus))
+                    .map(|url| Matrix2Focus {
+                        kind: "m.livekit",
+                        url: url.clone(),
+                        server_name: own.focus_servers.get(url).cloned(),
+                    })
                     .collect(),
-                can_subscribe: [TransportKind::Livekit],
+                can_subscribe: ["m.livekit"],
             },
-            versions: own.uses_sticky_identity().then_some([]),
             msc4354_sticky_key: own.member_id.clone(),
             sticky_key: own.member_id.clone(),
             flags,
@@ -165,19 +134,26 @@ pub(super) fn content_at(
 #[derive(Serialize)]
 #[serde(untagged)]
 pub(super) enum MembershipContent {
-    StableMatrix2(StableMatrix2Out),
     Matrix2(Matrix2Out),
     Legacy(LegacyOut),
 }
 
 #[derive(Serialize)]
-struct StableMember {
+struct Matrix2Member {
     id: Option<String>,
     membership: &'static str,
+    #[serde(flatten)]
+    claimed: Option<ClaimedDevice>,
 }
 
 #[derive(Serialize)]
-struct StableFocus {
+struct ClaimedDevice {
+    user_id: OwnedUserId,
+    device_id: Option<OwnedDeviceId>,
+}
+
+#[derive(Serialize)]
+struct Matrix2Focus {
     #[serde(rename = "type")]
     kind: &'static str,
     url: String,
@@ -186,24 +162,25 @@ struct StableFocus {
 }
 
 #[derive(Serialize)]
-struct StableTransports {
-    published: Vec<StableFocus>,
+struct Matrix2Transports {
+    published: Vec<Matrix2Focus>,
     can_subscribe: [&'static str; 1],
 }
 
 #[derive(Serialize)]
-pub(super) struct StableMatrix2Out {
-    application: StableApplication,
+pub(super) struct Matrix2Out {
+    application: Matrix2Application,
     slot_id: &'static str,
-    member: StableMember,
-    transports: StableTransports,
+    member: Matrix2Member,
+    transports: Matrix2Transports,
+    msc4354_sticky_key: Option<String>,
     sticky_key: Option<String>,
     #[serde(flatten)]
     flags: SableFlags,
 }
 
 #[derive(Serialize)]
-struct StableApplication {
+struct Matrix2Application {
     #[serde(rename = "type")]
     kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -223,69 +200,6 @@ struct SableFlags {
         skip_serializing_if = "std::ops::Not::not"
     )]
     deafened: bool,
-}
-
-#[derive(Serialize)]
-#[serde(tag = "type")]
-enum LivekitFocus {
-    #[serde(rename = "livekit")]
-    Service { livekit_service_url: String },
-    #[serde(rename = "livekit")]
-    Sfu {
-        url: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        server_name: Option<OwnedServerName>,
-    },
-}
-
-#[derive(Serialize)]
-#[serde(tag = "type")]
-enum Matrix2Application {
-    #[serde(rename = "m.call")]
-    Call {
-        #[serde(rename = "m.call.intent", skip_serializing_if = "Option::is_none")]
-        intent: Option<CallIntent>,
-    },
-}
-
-#[derive(Serialize)]
-struct Matrix2Member {
-    user_id: OwnedUserId,
-    device_id: OwnedDeviceId,
-    id: Option<String>,
-    membership: &'static str,
-}
-
-#[derive(Serialize)]
-enum TransportKind {
-    #[serde(rename = "livekit")]
-    Livekit,
-}
-
-#[derive(Serialize)]
-enum SlotId {
-    #[serde(rename = "m.call#ROOM")]
-    CallRoom,
-}
-
-#[derive(Serialize)]
-struct Matrix2Transports {
-    published: Vec<LivekitFocus>,
-    can_subscribe: [TransportKind; 1],
-}
-
-#[derive(Serialize)]
-pub(super) struct Matrix2Out {
-    application: Matrix2Application,
-    slot_id: SlotId,
-    member: Matrix2Member,
-    transports: Matrix2Transports,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    versions: Option<[(); 0]>,
-    msc4354_sticky_key: Option<String>,
-    sticky_key: Option<String>,
-    #[serde(flatten)]
-    flags: SableFlags,
 }
 
 #[derive(Serialize)]

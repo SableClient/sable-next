@@ -2,66 +2,35 @@ use std::time::Duration;
 
 use matrix_sdk::Room;
 use matrix_sdk::ruma::events::StateEventType;
-use matrix_sdk::ruma::{
-    DeviceId, OwnedDeviceId, OwnedServerName, OwnedUserId, TransactionId, UserId,
-};
+use matrix_sdk::ruma::{OwnedDeviceId, OwnedServerName, OwnedUserId, TransactionId};
+
+use sable_model::rtc_slot::{LEGACY_SLOT_ID, SLOT_ID};
 
 use super::membership::{self, CallMember, StickyMemberships};
 use super::runtime::merge_sticky;
-use super::{sfu, sticky};
-use crate::Core;
+use super::{SlotLookup, sfu, sticky};
 use crate::SignedIn;
 use crate::protocol::{CallMode, CallModeReason, CallSessionId, RpcCode, RpcError};
 
 fn select_mode(
     requested: Option<CallMode>,
-    members: &[CallMember],
-    sticky_available: bool,
-) -> Result<CallMode, RpcError> {
-    if let Some(mode) = requested {
-        return if mode == CallMode::Matrix2 && !sticky_available {
-            Err(RpcCode::Unsupported.into())
-        } else {
-            Ok(mode)
-        };
-    }
-    if members
-        .iter()
-        .any(|member| member.mode == CallMode::Matrix2)
-        && sticky_available
-    {
-        return Ok(CallMode::Matrix2);
-    }
-    Ok(CallMode::Compatibility)
-}
-
-fn mode_reason(
-    requested: Option<CallMode>,
-    forced_sticky: bool,
-    members: &[CallMember],
-    sticky_available: bool,
-) -> CallModeReason {
-    if forced_sticky {
-        CallModeReason::StickyOnly
-    } else if requested.is_some() {
-        CallModeReason::Requested
-    } else if sticky_available
-        && members
-            .iter()
-            .any(|member| member.mode == CallMode::Matrix2)
-    {
-        CallModeReason::StickyPeer
-    } else {
-        CallModeReason::Fresh
-    }
-}
-
-async fn room_slot_closed(
-    core: &Core,
-    room: &Room,
-    wire: membership::RtcWire,
-) -> Result<bool, RpcError> {
-    Ok(super::slot_closed(room, core.room_is_encrypted(room).await?, wire).await)
+    peer_modes: &[CallMode],
+    matrix2_available: bool,
+    can_send_legacy: bool,
+) -> Result<(CallMode, CallModeReason), RpcError> {
+    let legacy_peer = peer_modes.contains(&CallMode::Compatibility);
+    Ok(match requested {
+        Some(CallMode::Matrix2) if !matrix2_available => return Err(RpcCode::Unsupported.into()),
+        Some(mode) => (mode, CallModeReason::Requested),
+        None if matrix2_available && !can_send_legacy => {
+            (CallMode::Matrix2, CallModeReason::StickyOnly)
+        }
+        None if legacy_peer => (CallMode::Compatibility, CallModeReason::LegacyPeer),
+        None if matrix2_available && peer_modes.contains(&CallMode::Matrix2) => {
+            (CallMode::Matrix2, CallModeReason::StickyPeer)
+        }
+        None => (CallMode::Compatibility, CallModeReason::Fresh),
+    })
 }
 
 async fn sync_sticky(
@@ -86,118 +55,93 @@ async fn sync_sticky(
     (sticky_members, sticky_sync)
 }
 
-fn select_wire(
-    stable_supported: bool,
-    sticky_candidates: &[CallMember],
-    stable_services: &[String],
-) -> membership::RtcWire {
-    if stable_supported
-        && (sticky_candidates
-            .iter()
-            .any(|member| member.wire == membership::RtcWire::Stable)
-            || (!sticky_candidates
-                .iter()
-                .any(|member| member.wire == membership::RtcWire::Deployed)
-                && !stable_services.is_empty()))
-    {
-        membership::RtcWire::Stable
-    } else {
-        membership::RtcWire::Deployed
-    }
-}
-
-async fn resolve_service(
-    core: &SignedIn,
-    room: &Room,
+fn matrix2_focus(
+    own_transports: Vec<String>,
     members: &[CallMember],
-    configured: Option<String>,
-    stable_services: &[String],
-    stable_matrix2: bool,
-    wire: membership::RtcWire,
-) -> Result<(String, Option<OwnedServerName>), RpcError> {
-    if !stable_matrix2 {
-        let url = core
-            .resolve_focus(members, configured, room)
-            .await
-            .ok_or(RpcCode::NoCallFocus)?;
-        return Ok((url, None));
-    }
-    if let Some(url) = stable_services.first() {
-        return Ok((url.clone(), None));
-    }
-    let (url, server) = members
-        .iter()
-        .filter(|member| member.wire == wire)
-        .find_map(|member| {
-            member.foci.first().and_then(|url| {
-                member
-                    .focus_servers
-                    .get(url)
-                    .map(|server| (url.clone(), server.clone()))
+) -> Option<(String, Option<OwnedServerName>)> {
+    own_transports
+        .into_iter()
+        .next()
+        .map(|url| (url, None))
+        .or_else(|| {
+            members.iter().find_map(|member| {
+                let url = member.foci.first()?;
+                let server = member.focus_servers.get(url)?;
+                Some((url.clone(), Some(server.clone())))
             })
         })
-        .ok_or(RpcCode::NoCallFocus)?;
-    Ok((url, Some(server)))
-}
-
-fn own_identity(
-    user: &UserId,
-    device: &DeviceId,
-    mode: CallMode,
-    service: &str,
-    sticky_identity: bool,
-) -> (String, String) {
-    let member_id = if mode == CallMode::Matrix2 {
-        TransactionId::new().to_string()
-    } else {
-        sfu::livekit_identity(user, device)
-    };
-    let identity = if sticky_identity && !membership::is_sfu_url(service) {
-        membership::sticky_identity(user, device, &member_id)
-    } else {
-        membership::backend_identity(user, device, &member_id, service)
-    };
-    (identity, member_id)
-}
-
-// Older Element Call and Sable only find us by the sticky identity.
-fn joins_older_call(user: &UserId, device: &DeviceId, members: &[CallMember]) -> bool {
-    let mut peers = members
-        .iter()
-        .filter(|member| member.mode == CallMode::Matrix2 && !member.is_own(user, device))
-        .peekable();
-    peers.peek().is_some() && peers.all(CallMember::uses_sticky_identity)
 }
 
 fn own_member(
     user: OwnedUserId,
     device: OwnedDeviceId,
     mode: CallMode,
-    wire: membership::RtcWire,
+    slot: &'static str,
     service: String,
     focus_server: Option<OwnedServerName>,
-    sticky_identity: bool,
 ) -> CallMember {
-    let (identity, member_id) = own_identity(&user, &device, mode, &service, sticky_identity);
+    let member_id = if mode == CallMode::Matrix2 {
+        TransactionId::new().to_string()
+    } else {
+        sfu::livekit_identity(&user, &device)
+    };
     let now = crate::now_ms();
     CallMember {
+        identity: membership::backend_identity(&user, &device, &member_id, &service),
+        alternate_identity: None,
         user_id: user,
         device_id: Some(device),
         member_id: Some(member_id),
         event_id: None,
-        identity,
         mode,
+        slot,
         created_ts: now,
         joined_ts: now,
         expires_at_ms: None,
         foci: vec![service.clone()],
         screen_sharing: false,
         deafened: false,
-        wire,
         focus_servers: focus_server
             .map(|server| [(service, server)].into())
             .unwrap_or_default(),
     }
+}
+
+async fn call_slot(
+    room: &Room,
+    encrypted: bool,
+    sticky: &mut Vec<CallMember>,
+) -> (&'static str, SlotLookup) {
+    let legacy = super::look_up_slot(room, encrypted, LEGACY_SLOT_ID).await;
+    if legacy.closed() {
+        sticky.retain(|member| member.slot != LEGACY_SLOT_ID);
+    }
+    if sticky.iter().any(|member| member.slot == SLOT_ID) {
+        let lookup = super::look_up_slot(room, encrypted, SLOT_ID).await;
+        if !lookup.closed() {
+            return (SLOT_ID, lookup);
+        }
+        sticky.retain(|member| member.slot != SLOT_ID);
+    }
+    (LEGACY_SLOT_ID, legacy)
+}
+
+fn roster(slot: &str, sticky: &[CallMember], legacy: &[CallMember]) -> Vec<CallMember> {
+    let mut members = if slot == LEGACY_SLOT_ID {
+        legacy.to_vec()
+    } else {
+        Vec::new()
+    };
+    merge_sticky(
+        &mut members,
+        sticky
+            .iter()
+            .filter(|member| member.slot == slot)
+            .cloned()
+            .collect(),
+    );
+    members.sort_by_key(|member| member.created_ts);
+    members
 }
 
 pub(super) async fn discover(
@@ -212,88 +156,61 @@ pub(super) async fn discover(
     let device = client.device_id().ok_or(RpcCode::NotLoggedIn)?.to_owned();
     let encrypted = core.core().room_is_encrypted(room).await?;
     let features = client.unstable_features().await.unwrap_or_default();
-    let sticky_available = sticky::supported(&features);
-    let (mut sticky_members, sticky_sync) = if sticky_available {
+    let (mut sticky, sticky_sync) = if sticky::supported(&features) {
         sync_sticky(room, session, encrypted).await
     } else {
         (StickyMemberships::default(), None)
     };
     for event in sticky::live_events(room) {
-        event.apply(&mut sticky_members, encrypted, crate::now_ms());
+        event.apply(&mut sticky, encrypted, crate::now_ms());
     }
-    let sticky_candidates = sticky_members.members(crate::now_ms());
-    let stable_supported = super::stable_transports_supported(&features);
-    let stable_services = if stable_supported {
-        super::stable_transports(&client).await
-    } else {
-        Vec::new()
-    };
-    let wire = select_wire(stable_supported, &sticky_candidates, &stable_services);
-    let slot_closed = sticky_sync.is_some() && room_slot_closed(core.core(), room, wire).await?;
-    let mut members = membership::active_members(room).await;
-    if !slot_closed {
-        merge_sticky(
-            &mut members,
-            sticky_candidates
-                .into_iter()
-                .filter(|member| member.wire == wire)
-                .collect(),
-        );
-    }
-    let forced_sticky = requested.is_none()
-        && sticky_sync.is_some()
-        && !room
-            .power_levels_or_default()
-            .await
-            .user_can_send_state(&user, StateEventType::CallMember);
-    let requested = if forced_sticky {
-        Some(CallMode::Matrix2)
-    } else {
-        requested
-    };
-    let mode = select_mode(requested, &members, sticky_available)?;
-    let wire = if mode == CallMode::Matrix2 {
-        wire
-    } else {
-        membership::RtcWire::Deployed
-    };
-    let reason = mode_reason(requested, forced_sticky, &members, sticky_available);
+    let mut sticky_members = sticky.members(crate::now_ms());
+    let (slot, lookup) = call_slot(room, encrypted, &mut sticky_members).await;
+    let legacy = membership::active_members(room).await;
+    let mut members = roster(slot, &sticky_members, &legacy);
+    let mut peers = legacy.clone();
+    merge_sticky(&mut peers, sticky_members.clone());
     let mut peer_modes = Vec::new();
-    for member in members
-        .iter()
-        .filter(|member| !member.is_own(&user, &device))
-    {
+    for member in peers.iter().filter(|member| !member.is_own(&user, &device)) {
         if !peer_modes.contains(&member.mode) {
             peer_modes.push(member.mode);
         }
     }
-    members.sort_by_key(|member| member.created_ts);
-    let (service, focus_server) = resolve_service(
-        core,
-        room,
-        &members,
-        configured,
-        &stable_services,
-        mode == CallMode::Matrix2 && wire == membership::RtcWire::Stable,
-        wire,
-    )
-    .await?;
-    let sticky_identity = mode == CallMode::Matrix2 && joins_older_call(&user, &device, &members);
-    let own = own_member(
-        user,
-        device,
-        mode,
-        wire,
-        service,
-        focus_server,
-        sticky_identity,
-    );
+    let sticky_available = super::matrix2_supported(&features);
+    let matrix2_focus = if sticky_available {
+        matrix2_focus(super::stable_transports(&client).await, &members)
+    } else {
+        None
+    };
+    let levels = room.power_levels_or_default().await;
+    let matrix2_available = sticky_available
+        && (requested.is_some()
+            || (matrix2_focus.is_some()
+                && super::can_send_member(room, &levels)
+                && match lookup {
+                    SlotLookup::Open | SlotLookup::Missing => true,
+                    SlotLookup::Closed => super::may_open_slot(room, slot).await,
+                    SlotLookup::Unsupported | SlotLookup::Unknown => false,
+                }));
+    let (mode, reason) = select_mode(
+        requested,
+        &peer_modes,
+        matrix2_available,
+        levels.user_can_send_state(&user, StateEventType::CallMember),
+    )?;
+    let (slot, focus) = if mode == CallMode::Matrix2 {
+        (slot, matrix2_focus)
+    } else {
+        members = roster(LEGACY_SLOT_ID, &sticky_members, &legacy);
+        let service = core.resolve_focus(&members, configured, room).await;
+        (LEGACY_SLOT_ID, service.map(|service| (service, None)))
+    };
+    let (service, focus_server) = focus.ok_or(RpcCode::NoCallFocus)?;
     Ok(Discovered {
-        own,
+        own: own_member(user, device, mode, slot, service, focus_server),
         members,
-        sticky: sticky_members,
+        sticky,
         sticky_sync,
-        slot_closed,
         mode_info: ModeInfo {
             reason,
             sticky_available,
@@ -307,7 +224,6 @@ pub(super) struct Discovered {
     pub(super) members: Vec<CallMember>,
     pub(super) sticky: StickyMemberships,
     pub(super) sticky_sync: Option<sticky::StickySync>,
-    pub(super) slot_closed: bool,
     pub(super) mode_info: ModeInfo,
 }
 

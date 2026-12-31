@@ -6,12 +6,33 @@ pub(crate) use matrix_sdk::ruma::events::rtc::notification::{
 use matrix_sdk::ruma::events::{Mentions, relation::Reference};
 use matrix_sdk::ruma::{EventId, MilliSecondsSinceUnixEpoch, OwnedUserId};
 
+use sha2::{Digest, Sha256};
+
 use crate::protocol::CallIntent;
 
 pub(crate) const NOTIFICATION_EVENT_TYPE: &str = "org.matrix.msc4075.rtc.notification";
 pub(crate) const DECLINE_EVENT_TYPE: &str = "org.matrix.msc4310.rtc.decline";
-pub(crate) const NOTIFICATION_LIFETIME_MS: u64 = 30_000;
+const DEFAULT_LIFETIME_MS: u64 = 30_000;
 const ANNOUNCEMENT_FALLBACK_TEXT: &str = "Call started";
+
+#[must_use]
+pub fn system_call_uuid(user_id: &str, room_id: &str, event_id: &str) -> String {
+    let digest = Sha256::digest(format!("{user_id}\0{room_id}\0{event_id}"));
+    let mut id = digest
+        .iter()
+        .take(16)
+        .fold(0_u128, |id, byte| (id << 8) | u128::from(*byte));
+    id = (id & !(0xf << 76)) | (0x8 << 76);
+    id = (id & !(0x3 << 62)) | (0x2 << 62);
+    format!(
+        "{:08X}-{:04X}-{:04X}-{:04X}-{:012X}",
+        id >> 96,
+        (id >> 80) & 0xffff,
+        (id >> 64) & 0xffff,
+        (id >> 48) & 0xffff,
+        id & 0xffff_ffff_ffff
+    )
+}
 
 pub(crate) fn notification_content(
     membership_event_id: &EventId,
@@ -21,7 +42,7 @@ pub(crate) fn notification_content(
 ) -> RtcNotificationEventContent {
     let mut content = RtcNotificationEventContent::new(
         MilliSecondsSinceUnixEpoch::now(),
-        Duration::from_millis(NOTIFICATION_LIFETIME_MS),
+        Duration::from_millis(super::invites::LIFETIME_MS),
         kind,
     );
     let mut mentions = Mentions::with_room_mention();
@@ -84,7 +105,7 @@ pub(crate) fn is_call_membership_event_type<T>(raw: &ruma::serde::Raw<T>) -> boo
         .flatten()
         .is_some_and(|event_type| {
             event_type == "org.matrix.msc3401.call.member"
-                || super::membership::is_rtc_member_type(&event_type)
+                || event_type == super::membership::MEMBER_EVENT_TYPE
         })
 }
 
@@ -143,7 +164,7 @@ pub(super) fn parse(raw: &str) -> Option<ruma::events::AnySyncMessageLikeEvent> 
             {
                 content
                     .entry("lifetime")
-                    .or_insert(NOTIFICATION_LIFETIME_MS.into());
+                    .or_insert(DEFAULT_LIFETIME_MS.into());
             }
         }
         "m.rtc.decline" | DECLINE_EVENT_TYPE => {}
@@ -169,12 +190,25 @@ mod tests {
         let content: serde_json::Value = raw.deserialize_as_unchecked().unwrap();
         assert_eq!(content["notification_type"], "ring");
         assert_eq!(content["m.call.intent"], "audio");
+        assert_eq!(content["lifetime"], 90_000);
         assert_eq!(
             content["m.mentions"]["user_ids"],
             json!(["@bob:example.org"])
         );
         assert_eq!(content["m.relates_to"]["event_id"], "$membership");
         assert_eq!(content["m.text"], json!([{"body":"Call started"}]));
+    }
+
+    #[test]
+    fn a_system_call_has_one_uuid_per_account_room_and_event() {
+        assert_eq!(
+            super::system_call_uuid("@alice:example.org", "!room:example.org", "$e"),
+            "27BFD2FA-EC63-8E67-B6DF-39890CFDF152"
+        );
+        assert_ne!(
+            super::system_call_uuid("@bob:example.org", "!room:example.org", "$e"),
+            super::system_call_uuid("@alice:example.org", "!room:example.org", "$e")
+        );
     }
 
     #[test]

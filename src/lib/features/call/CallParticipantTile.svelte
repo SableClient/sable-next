@@ -59,7 +59,7 @@
     watchingScreen?: boolean;
     onWatchScreen?: () => void;
     onVolumeChange?: (identity: string, volume: number) => void;
-    unverified?: boolean;
+    warning?: string;
     deafened?: boolean;
     reaction?: string;
   }
@@ -79,7 +79,7 @@
     watchingScreen = false,
     onWatchScreen,
     onVolumeChange,
-    unverified = false,
+    warning,
     deafened = false,
     reaction,
   }: Props = $props();
@@ -426,13 +426,12 @@
         </Tooltip>
       {/if}
       <span class="name">{label}</span>
-      {#if unverified}
-        {const unverifiedLabel = $derived(i18n.t('call.unverifiedDevice'))}
-        <Tooltip label={unverifiedLabel}>
+      {#if warning}
+        <Tooltip label={warning}>
           {#snippet trigger({ props })}
-            <span {...props} class="unverified">
+            <span {...props} class="warning">
               <ShieldWarningIcon aria-hidden="true" weight="fill" />
-              <span class="screen-reader-only">{unverifiedLabel}</span>
+              <span class="screen-reader-only">{warning}</span>
             </span>
           {/snippet}
         </Tooltip>
@@ -749,7 +748,7 @@
   }
 
   .muted,
-  .unverified {
+  .warning {
     color: var(--crit-main);
     display: inline-flex;
     flex: none;

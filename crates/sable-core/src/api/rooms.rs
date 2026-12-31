@@ -20,6 +20,7 @@ use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{
     OwnedRoomId, OwnedUserId, RoomAliasId, RoomVersionId,
 };
+use sable_model::rtc_slot::{LEGACY_SLOT_ID, LEGACY_SLOT_TYPE, SLOT_ID, SLOT_TYPE};
 use serde::{Deserialize, Serialize};
 
 use super::{Handler, SessionHandler};
@@ -456,7 +457,6 @@ async fn canonical_parent(
 
 fn configure_voice_room(
     request: &mut create_room::v3::Request,
-    encrypted: bool,
     core: &Core,
 ) -> Result<(), RpcError> {
     // The override is a shallow merge: naming `events` drops the
@@ -475,16 +475,22 @@ fn configure_voice_room(
         .or_failed(core, "create_room_call_state")?
         .cast_unchecked(),
     );
-    request.initial_state.push(
-        Raw::new(&StateEventOut {
-            kind: view::RTC_SLOT_TYPE,
-            state_key: view::CALL_SLOT_ID,
-            content: crate::calls::OpenSlot::new(encrypted),
-        })
-        .or_failed(core, "create_room_call_slot")?
-        .cast_unchecked(),
-    );
     Ok(())
+}
+
+fn call_slots(encrypted: bool, core: &Core) -> Result<Vec<Raw<AnyInitialStateEvent>>, RpcError> {
+    [(SLOT_TYPE, SLOT_ID), (LEGACY_SLOT_TYPE, LEGACY_SLOT_ID)]
+        .into_iter()
+        .map(|(kind, state_key)| {
+            Ok(Raw::new(&StateEventOut {
+                kind,
+                state_key,
+                content: crate::calls::OpenSlot::new(encrypted),
+            })
+            .or_failed(core, "create_room_call_slot")?
+            .cast_unchecked())
+        })
+        .collect()
 }
 
 impl SessionHandler for CreateParams {
@@ -565,7 +571,10 @@ impl SessionHandler for CreateParams {
         // breaks previews.
         let encrypted = self.encrypted && !self.public;
         if matches!(self.kind, RoomKind::Voice) {
-            configure_voice_room(&mut request, encrypted, session.core())?;
+            configure_voice_room(&mut request, session.core())?;
+        }
+        if matches!(self.kind, RoomKind::Voice) || (matches!(self.kind, RoomKind::Text) && !self.public) {
+            request.initial_state.extend(call_slots(encrypted, session.core())?);
         }
 
         if encrypted {
@@ -642,7 +651,11 @@ impl SessionHandler for CreateDmParams {
             }
             request.is_direct = true;
             request.preset = Some(RoomPreset::TrustedPrivateChat);
-            if encrypted == Some(true) || (encrypted.is_none() && encrypt_new) {
+            let encrypted = encrypted.unwrap_or(encrypt_new);
+            request
+                .initial_state
+                .extend(call_slots(encrypted, session.core())?);
+            if encrypted {
                 request.initial_state.push(
                     InitialStateEvent::with_empty_state_key(
                         RoomEncryptionEventContent::with_recommended_defaults(),

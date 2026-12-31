@@ -27,7 +27,7 @@ pub(crate) struct CallReactionEventContent {
 }
 
 pub(crate) struct AcceptedReaction {
-    pub(crate) device_id: String,
+    pub(crate) identity: String,
     pub(crate) emoji: String,
     pub(crate) sound: Option<String>,
 }
@@ -45,7 +45,7 @@ pub(crate) fn accept(
         return None;
     }
     Some(AcceptedReaction {
-        device_id: member.device_id.as_ref()?.to_string(),
+        identity: member.identity.clone(),
         emoji: emoji.to_owned(),
         sound: content
             .sound

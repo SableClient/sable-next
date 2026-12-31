@@ -8,13 +8,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::Value;
 
+use crate::rtc_slot::{LEGACY_SLOT_ID, SlotState, slot_state, slot_types};
+
 const NOTIFICATION_EVENT_TYPE: &str = "org.matrix.msc4075.rtc.notification";
 const DECLINE_EVENT_TYPE: &str = "org.matrix.msc4310.rtc.decline";
-const RTC_MEMBER_EVENT_TYPE: &str = "org.matrix.msc4143.rtc.member";
-
-fn is_rtc_member_type(event_type: &str) -> bool {
-    matches!(event_type, "m.rtc.member" | RTC_MEMBER_EVENT_TYPE)
-}
+const MEMBER_EVENT_TYPE: &str = "m.rtc.member";
 
 const MAX_LIFETIME_MS: u64 = 120_000;
 const MAX_STICKY_MS: u64 = 3_600_000;
@@ -132,10 +130,9 @@ impl Invite {
     pub fn has_video(&self, events: &[Value]) -> bool {
         self.event["content"]["m.call.intent"] == "video"
             || events.iter().any(|event| {
-                is_rtc_member_type(kind(event))
+                kind(event) == MEMBER_EVENT_TYPE
                     && event["content"]["slot_id"] == self.slot
-                    && (event["content"]["application"]["intent"] == "m.video"
-                        || event["content"]["application"]["m.call.intent"] == "video")
+                    && event["content"]["application"]["intent"] == "m.video"
             })
     }
 
@@ -165,11 +162,6 @@ impl Invite {
             {
                 return None;
             }
-            if kind(value) == "m.rtc.invite"
-                && content.get("sticky_key").and_then(Value::as_str) != Some(slot)
-            {
-                return None;
-            }
             slot
         } else {
             if !matches!(
@@ -192,7 +184,7 @@ impl Invite {
                 {
                     return None;
                 }
-                "m.call#ROOM"
+                LEGACY_SLOT_ID
             }
         };
         if !valid_mentions(&value["content"]) {
@@ -319,7 +311,7 @@ impl Invitations {
             }
             return;
         }
-        if !invite_type(value) && !decline_type(value) && !is_rtc_member_type(event_type) {
+        if !invite_type(value) && !decline_type(value) && event_type != MEMBER_EVENT_TYPE {
             return;
         }
         let Some(id) = value["event_id"].as_str() else {
@@ -500,12 +492,9 @@ impl Invitations {
                         && content["m.relates_to"]["rel_type"] == "m.reference"
                         && content["m.relates_to"]["event_id"] == invite.id;
                 }
-                if !is_rtc_member_type(kind(event))
+                if kind(event) != MEMBER_EVENT_TYPE
                     || content["slot_id"].as_str() != Some(invite.slot.as_str())
                     || content["member"]["id"].as_str() != sticky_key(content)
-                    || content["member"]
-                        .get("user_id")
-                        .is_some_and(|id| id.as_str() != Some(user))
                 {
                     return false;
                 }
@@ -517,7 +506,7 @@ impl Invitations {
                     _ => false,
                 }
             })
-            || ((!invite.modern || invite.slot == "m.call#ROOM")
+            || ((!invite.modern || invite.slot == LEGACY_SLOT_ID)
                 && self.legacy_members.iter().any(|((sender, key), event)| {
                     sender == user && legacy_acted(event, key, invite, now)
                 }))
@@ -656,11 +645,9 @@ fn snapshot_state<'a>(events: &'a [Value], event_type: &str, key: &str) -> Optio
 }
 
 fn snapshot_slot<'a>(events: &'a [Value], slot: &str) -> Option<&'a Value> {
-    snapshot_state(events, "m.rtc.slot", slot).or_else(|| {
-        (slot == "m.call#ROOM")
-            .then(|| snapshot_state(events, "org.matrix.msc4143.rtc.slot", slot))
-            .flatten()
-    })
+    slot_types(slot)
+        .iter()
+        .find_map(|event_type| snapshot_state(events, event_type, slot))
 }
 
 fn snapshot_permission(events: &[Value], sender: &str) -> bool {
@@ -740,12 +727,12 @@ pub fn validate_snapshot(event: &Value, events: &[Value], user: &str, now: u64) 
     if !invite.modern && current.is_none() {
         invitations.apply(source, now, snapshot_permission(events, &invite.sender));
     }
+    let encrypted = snapshot_state(events, "m.room.encryption", "").is_some();
     for slot in invitations.slots_to_check(now) {
-        let state = snapshot_slot(events, &slot);
-        invitations.slots.insert(
-            slot,
-            state.is_some_and(|event| event["content"]["status"] == "open"),
-        );
+        let open = snapshot_slot(events, &slot).is_some_and(|event| {
+            slot_state(&slot, &event["content"], encrypted) == SlotState::Open
+        });
+        invitations.slots.insert(slot, open);
     }
     if !invitations.is_active_for(id, user, now) {
         return None;
@@ -765,16 +752,11 @@ pub struct InvitePresentation {
 
 impl InvitePresentation {
     #[must_use]
-    pub fn from_invite(invite: &Invite, events: &[Value]) -> Option<Self> {
-        if invite.modern
-            && snapshot_slot(events, &invite.slot)?["content"]["application"]["type"] != "m.call"
-        {
-            return None;
-        }
-        Some(Self {
+    pub fn from_invite(invite: &Invite, events: &[Value]) -> Self {
+        Self {
             expires_at_ms: invite.expires,
             has_video: invite.has_video(events),
-        })
+        }
     }
 }
 

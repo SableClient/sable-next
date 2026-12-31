@@ -1633,7 +1633,7 @@ async fn voice_room_roster_follows_sticky_members_without_joining() {
             "foci_preferred": []}
     });
     let slot = json!({
-        "type": crate::view::RTC_SLOT_TYPE, "state_key": crate::view::CALL_SLOT_ID, "event_id": "$slot",
+        "type": "m.rtc.slot", "state_key": "m.call#room", "event_id": "$slot",
         "origin_server_ts": 2, "sender": "@alice:example.org",
         "content": crate::calls::OpenSlot::new(false)
     });
@@ -1657,10 +1657,10 @@ async fn voice_room_roster_follows_sticky_members_without_joining() {
     assert_eq!(room.active_room_call_participants(), [alice]);
     let membership = |sender: &ruma::UserId, id: &str, ts: u64, sharing: bool| {
         json!({
-            "type": "org.matrix.msc4143.rtc.member", "sender": sender, "event_id": id, "origin_server_ts": ts,
+            "type": "m.rtc.member", "sender": sender, "event_id": id, "origin_server_ts": ts,
             "msc4354_sticky": {"duration_ms": 60_000},
-            "content": {"msc4354_sticky_key": "member", "slot_id": "m.call#ROOM",
-                "application": {"type": "m.call"}, "member": {"id": "member", "device_id": "phone", "membership": "join"},
+            "content": {"msc4354_sticky_key": "member", "slot_id": "m.call#room",
+                "application": {"type": "m.call"}, "member": {"id": "member", "membership": "join"},
                 "org.sable.screen_sharing": sharing}
         })
     };
@@ -5187,6 +5187,70 @@ async fn inviting_as_direct_marks_the_create_request_and_the_room_as_a_dm() {
     })
     .await
     .unwrap();
+}
+
+#[tokio::test]
+async fn a_new_room_opens_the_call_slots_of_both_client_generations() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    Mock::given(method("POST"))
+        .and(path("/_matrix/client/v3/createRoom"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({ "room_id": "!new:example.org" })),
+        )
+        .mount(server.server())
+        .await;
+    let core = core(&server, client).await;
+
+    core.run(crate::api::rooms::CreateParams {
+        name: Some("General".to_owned()),
+        topic: None,
+        kind: RoomKind::Text,
+        public: false,
+        encrypted: true,
+        invite: Vec::new(),
+        additional_creators: Vec::new(),
+        parent_space: None,
+        alias: None,
+        room_version: None,
+        join_rule: None,
+        federate: true,
+        is_direct: false,
+        predecessor: None,
+    })
+    .await
+    .unwrap();
+
+    let requests = server.server().received_requests().await.unwrap();
+    let create = requests
+        .iter()
+        .find(|request| request.url.path().ends_with("/createRoom"))
+        .unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&create.body).unwrap();
+    let slots: Vec<_> = body["initial_state"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| event["type"].as_str().unwrap().ends_with("rtc.slot"))
+        .map(|event| {
+            (
+                &event["type"],
+                &event["state_key"],
+                &event["content"]["status"],
+            )
+        })
+        .collect();
+    assert_eq!(
+        slots,
+        [
+            (&json!("m.rtc.slot"), &json!("m.call#room"), &json!("open")),
+            (
+                &json!("org.matrix.msc4143.rtc.slot"),
+                &json!("m.call#ROOM"),
+                &json!("open")
+            ),
+        ]
+    );
 }
 
 #[tokio::test]

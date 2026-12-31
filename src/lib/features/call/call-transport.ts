@@ -28,6 +28,7 @@ export type CallParticipant = {
   microphone?: CallTrack;
   connectionQuality?: CallConnectionQuality;
   speaking?: boolean;
+  unencrypted?: boolean;
 };
 
 export type CallTransportConnection = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';

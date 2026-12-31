@@ -1149,3 +1149,52 @@ test('publishes the local participant so the call can render a self view', async
   expect(transport.getState().participants).toHaveLength(0);
   await transport.disconnect();
 });
+
+test('an encrypted call refuses media published without encryption', () => {
+  const publication = (isEncrypted: boolean) => ({
+    source: Track.Source.Camera,
+    trackSid: String(isEncrypted),
+    isEncrypted,
+    isMuted: false,
+    isSubscribed: true,
+    isDesired: true,
+    setSubscribed: vi.fn(function (this: { isDesired: boolean }, desired: boolean) {
+      this.isDesired = desired;
+    }),
+  });
+  const participantWith = (identity: string, track: ReturnType<typeof publication>) => ({
+    identity,
+    trackPublications: new Map([[track.trackSid, track]]),
+    getTrackPublication: () => undefined,
+  });
+  for (const encryptMedia of [true, false]) {
+    const fixture = roomFixture();
+    const transport = createLivekitTransport({
+      encryptMedia,
+      createRoom: () => fixture.room,
+      createWorker: () => ({ terminate: vi.fn() }) as unknown as Worker,
+    });
+    const plain = publication(false);
+    const sealed = publication(true);
+    const participants = [participantWith('plain', plain), participantWith('sealed', sealed)];
+    for (const participant of participants)
+      fixture.room.remoteParticipants.set(participant.identity, participant as never);
+
+    fixture.room.emit(RoomEvent.TrackPublished, plain, participants[0]);
+    fixture.room.emit(RoomEvent.TrackSubscribed, {}, plain, participants[0]);
+    fixture.room.emit(RoomEvent.TrackSubscribed, {}, sealed, participants[1]);
+
+    expect(plain.setSubscribed.mock.calls).toEqual(encryptMedia ? [[false]] : []);
+    expect(sealed.setSubscribed).not.toHaveBeenCalled();
+    expect(
+      transport.getState().participants.map(({ identity, unencrypted }) => [identity, unencrypted])
+    ).toEqual([
+      ['plain', encryptMedia ? true : undefined],
+      ['sealed', undefined],
+    ]);
+
+    sealed.isEncrypted = false;
+    fixture.room.emit(RoomEvent.ParticipantEncryptionStatusChanged, false, participants[1]);
+    expect(sealed.setSubscribed.mock.calls).toEqual(encryptMedia ? [[false]] : []);
+  }
+});

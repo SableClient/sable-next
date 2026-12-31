@@ -43,7 +43,7 @@ function fakeTrack(sid: string) {
   };
 }
 
-const fakePublication = () => ({ setEnabled: vi.fn() });
+const fakePublication = () => ({ isSubscribed: true, setEnabled: vi.fn() });
 
 function fakeRoom(initialTrack?: RemoteTrack): FakeRoom {
   const listeners = new Map<RoomEvent, Set<(...args: unknown[]) => void>>();
@@ -125,6 +125,33 @@ test('attaches existing and newly subscribed remote audio and reports playback s
   expect(room.listenerCount(RoomEvent.TrackSubscribed)).toBe(0);
   expect(room.listenerCount(RoomEvent.TrackUnsubscribed)).toBe(0);
   expect(room.listenerCount(RoomEvent.AudioPlaybackStatusChanged)).toBe(0);
+});
+
+test('does not attach a track that was refused as it was subscribed', () => {
+  const room = fakeRoom();
+  const refused = fakeTrack('refused');
+  render(CallAudio, { room: room.room });
+
+  room.emit(
+    RoomEvent.TrackSubscribed,
+    refused,
+    { ...fakePublication(), isSubscribed: false },
+    { identity: 'next' }
+  );
+
+  expect(refused.attach).not.toHaveBeenCalled();
+});
+
+test('stops a playing track as soon as it is refused', () => {
+  const room = fakeRoom();
+  const track = fakeTrack('playing');
+  const publication = { ...fakePublication(), track };
+  render(CallAudio, { room: room.room });
+  room.emit(RoomEvent.TrackSubscribed, track, publication, { identity: 'next' });
+
+  room.emit(RoomEvent.TrackSubscriptionStatusChanged, { ...publication, isSubscribed: false });
+
+  expect(track.detach).toHaveBeenCalledOnce();
 });
 
 test('updates voice and screen volume for late subscriptions', async () => {

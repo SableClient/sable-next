@@ -29,21 +29,6 @@ struct SfuGetRequest<'a> {
     device_id: &'a str,
 }
 
-#[derive(Debug, Serialize)]
-struct SfuGetTokenRequest<'a> {
-    room_id: &'a str,
-    slot_id: &'static str,
-    openid_token: OpenIdCredentials<'a>,
-    member: SfuMember<'a>,
-}
-
-#[derive(Debug, Serialize)]
-struct SfuMember<'a> {
-    id: &'a str,
-    claimed_user_id: &'a str,
-    claimed_device_id: &'a str,
-}
-
 #[derive(Debug, Deserialize)]
 struct SfuGetResponse {
     url: String,
@@ -85,6 +70,9 @@ pub(crate) async fn provision(
     service_url: &str,
     device_id: &DeviceId,
 ) -> Result<Provisioned, ProvisionError> {
+    if !is_confidential(service_url) {
+        return Err(ProvisionError::Insecure);
+    }
     let token = openid_token(room).await?;
 
     let body = SfuGetRequest {
@@ -98,40 +86,22 @@ pub(crate) async fn provision(
         device_id: device_id.as_str(),
     };
 
-    provision_request(service_url, "sfu/get", &body).await
+    provision_request(service_url, &body).await
 }
 
-pub(crate) async fn provision_matrix2(
-    room: &Room,
-    service_url: &str,
-    device_id: &DeviceId,
-    member_id: &str,
-) -> Result<Provisioned, ProvisionError> {
-    let client = room.client();
-    let user_id = client
-        .user_id()
-        .ok_or(ProvisionError::NotLoggedIn)?
-        .to_owned();
-    let token = openid_token(room).await?;
-    let body = SfuGetTokenRequest {
-        room_id: room.room_id().as_str(),
-        slot_id: "m.call#ROOM",
-        openid_token: OpenIdCredentials {
-            access_token: &token.access_token,
-            token_type: "Bearer",
-            matrix_server_name: token.matrix_server_name.as_str(),
-            expires_in: token.expires_in.as_secs(),
-        },
-        member: SfuMember {
-            id: member_id,
-            claimed_user_id: user_id.as_str(),
-            claimed_device_id: device_id.as_str(),
-        },
-    };
-    provision_request(service_url, "get_token", &body).await
+fn is_confidential(service_url: &str) -> bool {
+    url::Url::parse(service_url).is_ok_and(|url| {
+        url.scheme() == "https"
+            || match url.host() {
+                Some(url::Host::Domain(domain)) => domain == "localhost",
+                Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+                Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+                None => false,
+            }
+    })
 }
 
-pub(crate) async fn provision_stable(
+pub(crate) async fn provision_from_homeserver(
     room: &Room,
     url: &str,
     server_name: Option<&ServerName>,
@@ -158,45 +128,14 @@ pub(crate) async fn provision_stable(
     })
 }
 
-pub(crate) async fn provision_remote(
-    room: &Room,
-    service_url: &str,
-    device_id: &DeviceId,
-    member_id: &str,
-    matrix2: bool,
-) -> Result<Provisioned, ProvisionError> {
-    if matrix2 {
-        match provision_matrix2(room, service_url, device_id, member_id).await {
-            Ok(provisioned) => Ok(provisioned),
-            Err(error) => {
-                tracing::warn!(%error, "get_token failed, falling back to sfu/get");
-                provision(room, service_url, device_id).await
-            }
-        }
-    } else {
-        match provision(room, service_url, device_id).await {
-            Ok(provisioned) => Ok(provisioned),
-            Err(error) => {
-                tracing::warn!(%error, "sfu/get failed, falling back to get_token");
-                provision_matrix2(room, service_url, device_id, member_id).await
-            }
-        }
-    }
-}
-
 async fn provision_request<T: Serialize>(
     service_url: &str,
-    endpoint: &str,
     body: &T,
 ) -> Result<Provisioned, ProvisionError> {
     let http = http_client().ok_or(ProvisionError::Unreachable)?;
     let payload = serde_json::to_vec(body).map_err(|_| ProvisionError::MalformedResponse)?;
     let response = http
-        .post(format!(
-            "{}/{}",
-            service_url.trim_end_matches('/'),
-            endpoint
-        ))
+        .post(format!("{}/sfu/get", service_url.trim_end_matches('/')))
         .header("Content-Type", "application/json")
         .body(payload)
         .send()
@@ -265,6 +204,8 @@ pub(crate) enum ProvisionError {
     NotLoggedIn,
     #[error("the homeserver would not issue an OpenID token")]
     OpenIdUnavailable,
+    #[error("the focus does not use HTTPS")]
+    Insecure,
     #[error("the focus could not be reached")]
     Unreachable,
     #[error("the focus refused the token with status {0}")]
@@ -276,13 +217,23 @@ pub(crate) enum ProvisionError {
 #[cfg(test)]
 mod tests {
     use matrix_sdk::ruma::{device_id, user_id};
-    use wiremock::matchers::{body_partial_json, method, path};
-    use wiremock::{Mock, MockServer, ResponseTemplate};
 
-    use super::{
-        OpenIdCredentials, ProvisionError, SfuGetTokenRequest, SfuMember, jwt_claims,
-        livekit_identity, provision_request,
-    };
+    use super::{ProvisionError, is_confidential, jwt_claims, livekit_identity};
+
+    #[test]
+    fn an_openid_token_is_only_sent_over_https() {
+        for (url, expected) in [
+            ("https://focus.example.org", true),
+            ("http://focus.example.org", false),
+            ("http://localhost.example.org", false),
+            ("http://localhost:8080", true),
+            ("http://127.0.0.1:8080", true),
+            ("http://[::1]:8080", true),
+            ("not a url", false),
+        ] {
+            assert_eq!(is_confidential(url), expected, "{url}");
+        }
+    }
 
     #[test]
     fn test_the_livekit_identity_pairs_with_the_legacy_endpoint() {
@@ -320,64 +271,5 @@ mod tests {
             ),
             Ok(("id".to_owned(), false))
         );
-    }
-
-    #[test]
-    fn matrix2_request_uses_the_sticky_call_slot_and_claims() {
-        let body = SfuGetTokenRequest {
-            room_id: "!room:example.org",
-            slot_id: "m.call#ROOM",
-            openid_token: OpenIdCredentials {
-                access_token: "token",
-                token_type: "Bearer",
-                matrix_server_name: "example.org",
-                expires_in: 60,
-            },
-            member: SfuMember {
-                id: "member",
-                claimed_user_id: "@user:example.org",
-                claimed_device_id: "DEVICE",
-            },
-        };
-        let value = serde_json::to_value(body).unwrap();
-        assert_eq!(value["room_id"], "!room:example.org");
-        assert_eq!(value["slot_id"], "m.call#ROOM");
-        assert_eq!(value["member"]["claimed_device_id"], "DEVICE");
-    }
-
-    #[tokio::test]
-    async fn matrix2_request_posts_to_the_root_get_token_endpoint() {
-        let server = MockServer::start().await;
-        Mock::given(method("POST"))
-            .and(path("/get_token"))
-            .and(body_partial_json(serde_json::json!({
-                "slot_id": "m.call#ROOM",
-                "member": { "id": "member" },
-            })))
-            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-                "url": "wss://sfu.example.org",
-                "jwt": "x.eyJzdWIiOiJpZCIsInZpZGVvIjp7InJvb20iOiJyIn19.x",
-            })))
-            .mount(&server)
-            .await;
-        let body = SfuGetTokenRequest {
-            room_id: "!room:example.org",
-            slot_id: "m.call#ROOM",
-            openid_token: OpenIdCredentials {
-                access_token: "token",
-                token_type: "Bearer",
-                matrix_server_name: "example.org",
-                expires_in: 60,
-            },
-            member: SfuMember {
-                id: "member",
-                claimed_user_id: "@user:example.org",
-                claimed_device_id: "DEVICE",
-            },
-        };
-        let provisioned = provision_request(&server.uri(), "get_token", &body)
-            .await
-            .unwrap();
-        assert_eq!(provisioned.identity, "id");
     }
 }
