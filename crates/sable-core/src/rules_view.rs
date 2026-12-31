@@ -2,13 +2,11 @@
 //! frontend, with an acceptance applied before the account data echo comes back.
 
 use matrix_sdk::ruma::OwnedRoomId;
-use matrix_sdk_ui::sync_service::State as SyncState;
-use tokio::sync::broadcast::{self, error::RecvError};
 
 use crate::SignedIn;
 use crate::api::room_state::SubscribeRulesOk;
 use crate::protocol::{CoreEvent, RoomRulesView, RpcError, SubscriptionId};
-use crate::view_task::{Deadline, RELOAD_DELAY};
+use crate::view_task::{Change, Next, View, try_load};
 
 #[derive(Debug, Clone)]
 pub(crate) enum RulesSignal {
@@ -20,6 +18,55 @@ pub(crate) enum RulesSignal {
         room_id: OwnedRoomId,
         version: i64,
     },
+}
+
+struct Rules {
+    room_id: OwnedRoomId,
+    rules: Option<RoomRulesView>,
+}
+
+impl View for Rules {
+    type Signal = RulesSignal;
+    type Shown = Option<RoomRulesView>;
+
+    fn change(&mut self, change: Change<RulesSignal>) -> Next {
+        match change {
+            Change::Signal(RulesSignal::Changed { room_id }) => {
+                let source = self.rules.as_ref().map(|rules| &rules.source_room_id);
+                if room_id == self.room_id || source == Some(&room_id) {
+                    Next::Load
+                } else {
+                    Next::Keep
+                }
+            }
+            Change::Signal(RulesSignal::Accepted { room_id, version }) => {
+                if let Some(rules) = &mut self.rules
+                    && rules.source_room_id == room_id
+                    && version >= rules.version
+                {
+                    rules.accepted = true;
+                }
+                Next::Send
+            }
+            Change::Missed | Change::Online => Next::Load,
+        }
+    }
+
+    async fn load(&mut self, session: &SignedIn) -> Result<(), RpcError> {
+        self.rules = session.room_rules(&self.room_id).await?;
+        Ok(())
+    }
+
+    fn shown(&self) -> Option<RoomRulesView> {
+        self.rules.clone()
+    }
+
+    fn event(subscription: SubscriptionId, rules: Option<RoomRulesView>) -> CoreEvent {
+        CoreEvent::RoomRulesView {
+            subscription,
+            rules,
+        }
+    }
 }
 
 impl SignedIn {
@@ -34,89 +81,16 @@ impl SignedIn {
         room_id: OwnedRoomId,
     ) -> Result<SubscribeRulesOk, RpcError> {
         let signals = self.state().rules_signals.subscribe();
-        let subscription = self.core().allocate_subscription();
-        let read = self.room_rules(&room_id).await;
-        let failed = read.is_err();
-        let rules = read.unwrap_or_else(|error| {
-            tracing::debug!(?error, "rules unavailable");
-            None
-        });
-
-        self.register_view(subscription, |session| {
-            let room_id = room_id.clone();
-            let rules = rules.clone();
-            async move {
-                run(&session, room_id, subscription, signals, rules, failed).await;
-            }
-        })?;
+        let mut view = Rules {
+            room_id,
+            rules: None,
+        };
+        let failed = !try_load(&mut view, self).await;
+        let (subscription, rules) = self.follow_view(signals, view, failed)?;
         Ok(SubscribeRulesOk {
             subscription,
             rules,
         })
-    }
-}
-
-async fn run(
-    session: &SignedIn,
-    room_id: OwnedRoomId,
-    subscription: SubscriptionId,
-    mut signals: broadcast::Receiver<RulesSignal>,
-    mut rules: Option<RoomRulesView>,
-    mut failed: bool,
-) {
-    let mut sync = session.sync_service().state();
-    let mut reload_at = Deadline::default();
-
-    loop {
-        tokio::select! {
-            signal = signals.recv() => match signal {
-                Ok(RulesSignal::Changed { room_id: room }) => {
-                    let source = rules.as_ref().map(|rules| &rules.source_room_id);
-                    if room == room_id || source == Some(&room) {
-                        reload_at.request(RELOAD_DELAY);
-                    }
-                }
-                Ok(RulesSignal::Accepted { room_id: source, version }) => {
-                    if let Some(current) = rules.as_mut()
-                        && current.source_room_id == source
-                        && !current.accepted
-                        && version >= current.version
-                    {
-                        current.accepted = true;
-                        session.emit_if_current(CoreEvent::RoomRulesView {
-                            subscription,
-                            rules: rules.clone(),
-                        });
-                    }
-                }
-                Err(RecvError::Lagged(_)) => reload_at.request(RELOAD_DELAY),
-                Err(RecvError::Closed) => return,
-            },
-            state = sync.next() => match state {
-                Some(SyncState::Running) if failed => reload_at.request(RELOAD_DELAY),
-                Some(_) => {}
-                None => return,
-            },
-            () = reload_at.due() => {
-                reload_at.clear();
-                match session.room_rules(&room_id).await {
-                    Ok(next) => {
-                        failed = false;
-                        if next != rules {
-                            rules = next;
-                            session.emit_if_current(CoreEvent::RoomRulesView {
-                                subscription,
-                                rules: rules.clone(),
-                            });
-                        }
-                    }
-                    Err(error) => {
-                        failed = true;
-                        tracing::debug!(?error, "rules unavailable");
-                    }
-                }
-            }
-        }
     }
 }
 

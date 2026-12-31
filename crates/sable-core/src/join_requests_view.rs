@@ -7,8 +7,6 @@ use futures_util::StreamExt;
 use futures_util::stream;
 use matrix_sdk::ruma::events::room::join_rules::JoinRule;
 use matrix_sdk::ruma::{OwnedRoomId, OwnedUserId, UserId};
-use matrix_sdk_ui::sync_service::State as SyncState;
-use tokio::sync::broadcast::{self, error::RecvError};
 
 use crate::SignedIn;
 use crate::api::SessionHandler;
@@ -18,7 +16,7 @@ use crate::protocol::{
     CoreEvent, JoinRequestRoomView, JoinRequestsView, MembershipView, RpcCode, RpcError,
     SubscriptionId,
 };
-use crate::view_task::{Deadline, RELOAD_DELAY};
+use crate::view_task::{Change, Next, View, try_load};
 
 const LOAD_CONCURRENCY: usize = 4;
 
@@ -31,17 +29,17 @@ struct Requests {
     rooms: BTreeMap<OwnedRoomId, JoinRequestRoomView>,
     failed: BTreeSet<OwnedRoomId>,
     stale: BTreeSet<OwnedRoomId>,
-    shown: JoinRequestsView,
+    all_stale: bool,
 }
 
 impl Requests {
-    fn new(user: OwnedUserId) -> Self {
+    const fn new(user: OwnedUserId) -> Self {
         Self {
             user,
             rooms: BTreeMap::new(),
             failed: BTreeSet::new(),
             stale: BTreeSet::new(),
-            shown: JoinRequestsView::default(),
+            all_stale: true,
         }
     }
 
@@ -91,16 +89,52 @@ impl Requests {
             }
         }
     }
+}
 
-    fn flush(&mut self) -> Option<JoinRequestsView> {
-        let next = JoinRequestsView {
+impl View for Requests {
+    type Signal = MemberSignal;
+    type Shown = JoinRequestsView;
+
+    fn change(&mut self, change: Change<MemberSignal>) -> Next {
+        match change {
+            Change::Signal(signal) => self.signal(signal),
+            Change::Missed => self.all_stale = true,
+            Change::Online => self.stale.extend(self.failed.iter().cloned()),
+        }
+        if self.all_stale || !self.stale.is_empty() {
+            Next::Load
+        } else {
+            Next::Keep
+        }
+    }
+
+    async fn load(&mut self, session: &SignedIn) -> Result<(), RpcError> {
+        if std::mem::take(&mut self.all_stale) {
+            self.reload_all(session.joined_room_ids());
+        }
+        let stale = std::mem::take(&mut self.stale);
+        for room in session.load_join_requests(stale).await {
+            self.loaded(room);
+        }
+        if self.failed.is_empty() {
+            Ok(())
+        } else {
+            Err(RpcCode::Unavailable.into())
+        }
+    }
+
+    fn shown(&self) -> JoinRequestsView {
+        JoinRequestsView {
             rooms: self.rooms.values().cloned().collect(),
             failed: !self.failed.is_empty(),
-        };
-        (next != self.shown).then(|| {
-            self.shown = next.clone();
-            next
-        })
+        }
+    }
+
+    fn event(subscription: SubscriptionId, requests: JoinRequestsView) -> CoreEvent {
+        CoreEvent::JoinRequestsViewChanged {
+            subscription,
+            requests,
+        }
     }
 }
 
@@ -114,21 +148,12 @@ impl SignedIn {
             .user_id()
             .map(ToOwned::to_owned)
             .ok_or(RpcCode::NotLoggedIn)?;
-        let subscription = self.core().allocate_subscription();
-
-        let mut requests = Requests::new(user);
-        for room in self.load_join_requests(self.joined_room_ids()).await {
-            requests.loaded(room);
-        }
-        requests.flush();
-        let opened = requests.shown.clone();
-
-        self.register_view(subscription, |session| async move {
-            run(&session, subscription, signals, requests).await;
-        })?;
+        let mut view = Requests::new(user);
+        let failed = !try_load(&mut view, self).await;
+        let (subscription, requests) = self.follow_view(signals, view, failed)?;
         Ok(SubscribeJoinRequestsOk {
             subscription,
-            requests: opened,
+            requests,
         })
     }
 
@@ -181,47 +206,6 @@ impl SignedIn {
             members,
             permissions,
         }))
-    }
-}
-
-async fn run(
-    session: &SignedIn,
-    subscription: SubscriptionId,
-    mut signals: broadcast::Receiver<MemberSignal>,
-    mut requests: Requests,
-) {
-    let mut sync = session.sync_service().state();
-    let mut reload_at = Deadline::default();
-
-    loop {
-        tokio::select! {
-            signal = signals.recv() => match signal {
-                Ok(signal) => requests.signal(signal),
-                Err(RecvError::Lagged(_)) => requests.reload_all(session.joined_room_ids()),
-                Err(RecvError::Closed) => return,
-            },
-            state = sync.next() => match state {
-                Some(SyncState::Running) => requests.stale.extend(requests.failed.iter().cloned()),
-                Some(_) => {}
-                None => return,
-            },
-            () = reload_at.due() => {
-                reload_at.clear();
-                let stale = std::mem::take(&mut requests.stale);
-                for room in session.load_join_requests(stale).await {
-                    requests.loaded(room);
-                }
-                if let Some(requests) = requests.flush() {
-                    session.emit_if_current(CoreEvent::JoinRequestsViewChanged {
-                        subscription,
-                        requests,
-                    });
-                }
-            }
-        }
-        if !requests.stale.is_empty() {
-            reload_at.request(RELOAD_DELAY);
-        }
     }
 }
 

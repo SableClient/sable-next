@@ -104,15 +104,14 @@ fn reading_everything_again_includes_rooms_that_were_left() {
 fn a_room_that_fails_keeps_its_requests_and_is_reported_until_it_loads() {
     let mut requests = requests();
     requests.loaded(asked("a", &[ALICE]));
-    assert_eq!(requests.flush().unwrap().rooms.len(), 1);
-    assert!(requests.flush().is_none());
+    assert_eq!(requests.shown().rooms.len(), 1);
 
     requests.loaded((room("a"), Err(RpcCode::Unavailable.into())));
-    let view = requests.flush().unwrap();
+    let view = requests.shown();
     assert!(view.failed && view.rooms.len() == 1);
 
     requests.loaded((room("a"), Ok(None)));
-    assert_eq!(requests.flush(), Some(JoinRequestsView::default()));
+    assert_eq!(requests.shown(), JoinRequestsView::default());
 }
 
 #[tokio::test]

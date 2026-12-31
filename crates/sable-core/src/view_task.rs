@@ -12,9 +12,11 @@ use std::time::Duration;
 
 use matrix_sdk::SendOutsideWasm;
 use matrix_sdk::executor::spawn;
+use matrix_sdk_ui::sync_service::State as SyncState;
+use tokio::sync::broadcast::{self, error::RecvError};
 use web_time::Instant;
 
-use crate::protocol::{RpcCode, RpcError, SubscriptionId};
+use crate::protocol::{CoreEvent, RpcCode, RpcError, SubscriptionId};
 use crate::subscriptions::due;
 use crate::tasks::JoinHandleExt;
 use crate::{SignedIn, Subscription, SubscriptionKind};
@@ -22,7 +24,105 @@ use crate::{SignedIn, Subscription, SubscriptionKind};
 /// Each reload reads from the store, so a burst of changes reloads once.
 pub(crate) const RELOAD_DELAY: Duration = Duration::from_millis(500);
 
+pub(crate) enum Change<Signal> {
+    Signal(Signal),
+    Missed,
+    Online,
+}
+
+pub(crate) enum Next {
+    Keep,
+    Send,
+    Load,
+}
+
+pub(crate) trait View: SendOutsideWasm + 'static {
+    type Signal: Clone + SendOutsideWasm + 'static;
+    type Shown: Clone + PartialEq + SendOutsideWasm + 'static;
+
+    fn change(&mut self, change: Change<Self::Signal>) -> Next;
+
+    fn load(
+        &mut self,
+        session: &SignedIn,
+    ) -> impl Future<Output = Result<(), RpcError>> + SendOutsideWasm;
+
+    fn shown(&self) -> Self::Shown;
+
+    fn event(subscription: SubscriptionId, shown: Self::Shown) -> CoreEvent;
+}
+
+pub(crate) async fn try_load<V: View>(view: &mut V, session: &SignedIn) -> bool {
+    let loaded = view.load(session).await;
+    if let Err(error) = &loaded {
+        tracing::debug!(
+            ?error,
+            view = std::any::type_name::<V>(),
+            "view unavailable"
+        );
+    }
+    loaded.is_ok()
+}
+
+async fn follow<V: View>(
+    session: &SignedIn,
+    subscription: SubscriptionId,
+    mut signals: broadcast::Receiver<V::Signal>,
+    mut view: V,
+    mut sent: V::Shown,
+    mut failed: bool,
+) {
+    let mut sync = session.sync_service().state();
+    let mut load_at = Deadline::default();
+
+    loop {
+        let next = tokio::select! {
+            signal = signals.recv() => match signal {
+                Ok(signal) => view.change(Change::Signal(signal)),
+                Err(RecvError::Lagged(_)) => view.change(Change::Missed),
+                Err(RecvError::Closed) => return,
+            },
+            state = sync.next() => match state {
+                Some(SyncState::Running) if failed => view.change(Change::Online),
+                Some(_) => Next::Keep,
+                None => return,
+            },
+            () = load_at.due() => {
+                load_at.clear();
+                failed = !try_load(&mut view, session).await;
+                Next::Send
+            }
+        };
+        match next {
+            Next::Keep => {}
+            Next::Load => load_at.request(RELOAD_DELAY),
+            Next::Send => {
+                let shown = view.shown();
+                if shown != sent {
+                    sent = shown.clone();
+                    session.emit_if_current(V::event(subscription, shown));
+                }
+            }
+        }
+    }
+}
+
 impl SignedIn {
+    pub(crate) fn follow_view<V: View>(
+        &self,
+        signals: broadcast::Receiver<V::Signal>,
+        view: V,
+        failed: bool,
+    ) -> Result<(SubscriptionId, V::Shown), RpcError> {
+        let subscription = self.core().allocate_subscription();
+        let shown = view.shown();
+        let sent = shown.clone();
+        self.register_view(subscription, |session| async move {
+            follow(&session, subscription, signals, view, sent, failed).await;
+        })?;
+        Ok((subscription, shown))
+    }
+
     /// The task ends with the session or when `timeline.unsubscribe` closes it.
     pub(crate) fn register_view<F>(
         &self,

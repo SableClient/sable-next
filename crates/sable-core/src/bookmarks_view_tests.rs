@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use matrix_sdk::test_utils::mocks::MatrixMockServer;
 use serde_json::json;
@@ -109,4 +110,83 @@ async fn a_write_by_this_device_shows_without_reading_the_index_again() {
     });
     assert_eq!(pushed(&mut events).await, [bookmark("b", 1)]);
     assert_eq!(index.received_requests().await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_write_that_changes_nothing_is_not_sent_again() {
+    let server = MatrixMockServer::new().await;
+    serve_item(&server, "a", 2).await;
+    let _index = serve_index(&server, &["a"]).await;
+    let (core, mut events, _opened) = opened(&server).await;
+    let session = core.signed_in().unwrap();
+
+    session.signal_bookmarks(BookmarkSignal::Saved(bookmark("a", 2)));
+    session.signal_bookmarks(BookmarkSignal::Saved(bookmark("b", 1)));
+
+    assert_eq!(
+        pushed(&mut events).await,
+        [bookmark("a", 2), bookmark("b", 1)]
+    );
+}
+
+#[tokio::test]
+async fn signals_that_were_missed_read_the_index_again() {
+    let server = MatrixMockServer::new().await;
+    serve_item(&server, "a", 1).await;
+    serve_item(&server, "b", 2).await;
+    let before = serve_index(&server, &["a"]).await;
+    let (core, mut events, _opened) = opened(&server).await;
+    let session = core.signed_in().unwrap();
+    drop(before);
+    let _after = serve_index(&server, &["a", "b"]).await;
+
+    for _ in 0..1000 {
+        session.signal_bookmarks(BookmarkSignal::Removed {
+            bookmark_id: "unknown".to_owned(),
+        });
+    }
+
+    assert_eq!(
+        pushed(&mut events).await,
+        [bookmark("b", 2), bookmark("a", 1)]
+    );
+}
+
+#[tokio::test]
+async fn a_failed_reload_is_repeated_once_sync_runs() {
+    let server = MatrixMockServer::new().await;
+    serve_item(&server, "a", 1).await;
+    serve_item(&server, "b", 2).await;
+    let before = serve_index(&server, &["a"]).await;
+    let (core, mut events, _opened) = opened(&server).await;
+    let session = core.signed_in().unwrap();
+    drop(before);
+    let refused = Mock::given(method("GET"))
+        .and(path_regex("/account_data/pl.chrome.bookmarks.index$"))
+        .respond_with(ResponseTemplate::new(403))
+        .mount_as_scoped(server.server())
+        .await;
+    session.signal_bookmarks(BookmarkSignal::Index);
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while refused.received_requests().await.is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    drop(refused);
+    let _after = serve_index(&server, &["a", "b"]).await;
+
+    let _sync = server
+        .mock_sliding_sync()
+        .error_unrecognized()
+        .mount_as_scoped()
+        .await;
+    session.sync_service().start().await;
+
+    assert_eq!(
+        pushed(&mut events).await,
+        [bookmark("b", 2), bookmark("a", 1)]
+    );
+    session.sync_service().stop().await;
 }

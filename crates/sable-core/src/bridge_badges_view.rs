@@ -2,14 +2,12 @@
 //! and pushes to the frontend.
 
 use matrix_sdk::ruma::OwnedRoomId;
-use matrix_sdk_ui::sync_service::State as SyncState;
 use serde_json::Value;
-use tokio::sync::broadcast::{self, error::RecvError};
 
 use crate::SignedIn;
 use crate::api::room_state::SubscribeBridgeBadgesOk;
 use crate::protocol::{CoreEvent, RpcError, SubscriptionId};
-use crate::view_task::{Deadline, RELOAD_DELAY};
+use crate::view_task::{Change, Next, View, try_load};
 
 pub(crate) const BRIDGE_BADGES_EVENT: &str = "moe.sable.space.bridge_badges";
 
@@ -26,6 +24,48 @@ pub(crate) fn hides_badges(content: Option<&Value>) -> bool {
         .and_then(|content| content.get("hidden"))
         .and_then(Value::as_bool)
         == Some(true)
+}
+
+struct BridgeBadges {
+    room_id: OwnedRoomId,
+    hidden: bool,
+}
+
+impl View for BridgeBadges {
+    type Signal = BridgeBadgesSignal;
+    type Shown = bool;
+
+    fn change(&mut self, change: Change<BridgeBadgesSignal>) -> Next {
+        match change {
+            Change::Signal(BridgeBadgesSignal::Changed { room_id }) if room_id == self.room_id => {
+                Next::Load
+            }
+            Change::Signal(BridgeBadgesSignal::Set { room_id, hidden })
+                if room_id == self.room_id =>
+            {
+                self.hidden = hidden;
+                Next::Send
+            }
+            Change::Signal(_) => Next::Keep,
+            Change::Missed | Change::Online => Next::Load,
+        }
+    }
+
+    async fn load(&mut self, session: &SignedIn) -> Result<(), RpcError> {
+        self.hidden = session.space_hides_badges(&self.room_id).await?;
+        Ok(())
+    }
+
+    fn shown(&self) -> bool {
+        self.hidden
+    }
+
+    fn event(subscription: SubscriptionId, hidden: bool) -> CoreEvent {
+        CoreEvent::SpaceBridgeBadgesView {
+            subscription,
+            hidden,
+        }
+    }
 }
 
 impl SignedIn {
@@ -51,82 +91,16 @@ impl SignedIn {
         room_id: OwnedRoomId,
     ) -> Result<SubscribeBridgeBadgesOk, RpcError> {
         let signals = self.state().bridge_badges_signals.subscribe();
-        let subscription = self.core().allocate_subscription();
-        let read = self.space_hides_badges(&room_id).await;
-        let failed = read.is_err();
-        let hidden = read.unwrap_or_else(|error| {
-            tracing::debug!(?error, "space bridge badge setting unavailable");
-            false
-        });
-
-        self.register_view(subscription, |session| {
-            let room_id = room_id.clone();
-            async move {
-                run(&session, room_id, subscription, signals, hidden, failed).await;
-            }
-        })?;
+        let mut view = BridgeBadges {
+            room_id,
+            hidden: false,
+        };
+        let failed = !try_load(&mut view, self).await;
+        let (subscription, hidden) = self.follow_view(signals, view, failed)?;
         Ok(SubscribeBridgeBadgesOk {
             subscription,
             hidden,
         })
-    }
-}
-
-async fn run(
-    session: &SignedIn,
-    room_id: OwnedRoomId,
-    subscription: SubscriptionId,
-    mut signals: broadcast::Receiver<BridgeBadgesSignal>,
-    mut hidden: bool,
-    mut failed: bool,
-) {
-    let mut sync = session.sync_service().state();
-    let mut reload_at = Deadline::default();
-    let emit = |hidden| {
-        session.emit_if_current(CoreEvent::SpaceBridgeBadgesView {
-            subscription,
-            hidden,
-        });
-    };
-
-    loop {
-        tokio::select! {
-            signal = signals.recv() => match signal {
-                Ok(BridgeBadgesSignal::Changed { room_id: room }) if room == room_id => {
-                    reload_at.request(RELOAD_DELAY);
-                }
-                Ok(BridgeBadgesSignal::Set { room_id: room, hidden: next }) if room == room_id => {
-                    if next != hidden {
-                        hidden = next;
-                        emit(hidden);
-                    }
-                }
-                Ok(_) => {}
-                Err(RecvError::Lagged(_)) => reload_at.request(RELOAD_DELAY),
-                Err(RecvError::Closed) => return,
-            },
-            state = sync.next() => match state {
-                Some(SyncState::Running) if failed => reload_at.request(RELOAD_DELAY),
-                Some(_) => {}
-                None => return,
-            },
-            () = reload_at.due() => {
-                reload_at.clear();
-                match session.space_hides_badges(&room_id).await {
-                    Ok(next) => {
-                        failed = false;
-                        if next != hidden {
-                            hidden = next;
-                            emit(hidden);
-                        }
-                    }
-                    Err(error) => {
-                        failed = true;
-                        tracing::debug!(?error, "space bridge badge setting unavailable");
-                    }
-                }
-            }
-        }
     }
 }
 
