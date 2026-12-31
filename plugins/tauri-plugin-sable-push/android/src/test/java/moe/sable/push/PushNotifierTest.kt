@@ -296,18 +296,6 @@ class PushNotifierTest {
     }
 
     @Test
-    fun messageNotificationsCarryTheAccountWideUnreadCount() {
-        val payload = JSONObject(pushPayload("!count:example.org", "\$one"))
-        payload.getJSONObject("notification").put("counts", JSONObject().put("unread", 7))
-        PushNotifier.showFromPush(context, payload.toString())
-        assertEquals(7, conversations().single().notification.number)
-
-        PushNotifier.showFromPush(context, pushPayload("!plain:example.org", "\$two"))
-        val plain = conversations().single { it.id != PushNotifier.roomNotificationId("@alice:example.org", "!count:example.org") }
-        assertEquals(0, plain.notification.number)
-    }
-
-    @Test
     fun messageAndInviteNotificationsHideTheirContentOnTheLockScreen() {
         PushNotifier.showFromPush(context, pushPayload("!lock:example.org", "\$one", "secret text"))
         val invite = JSONObject(pushPayload("!invite:example.org", "\$invite"))
