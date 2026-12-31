@@ -4536,57 +4536,25 @@ async fn a_calendar_reload_reads_back_only_to_what_it_already_has() {
     let (core, _events) = crate::test_support::signed_in_core(&server, client).await;
     let session = core.signed_in().unwrap();
 
-    let first = session.calendar_entries(&room_id.to_owned()).await.unwrap();
+    let first = session
+        .read_calendar(&room_id.to_owned())
+        .await
+        .unwrap()
+        .view();
     assert_eq!(first.entries.len(), 1);
     assert_eq!(first.entries[0].event_id, "$a");
 
-    let second = session.calendar_entries(&room_id.to_owned()).await.unwrap();
+    let second = session
+        .read_calendar(&room_id.to_owned())
+        .await
+        .unwrap()
+        .view();
     let ids: Vec<_> = second
         .entries
         .iter()
         .map(|entry| entry.event_id.as_str())
         .collect();
     assert_eq!(ids, ["$b"]);
-}
-
-#[tokio::test]
-async fn a_synced_calendar_entry_tells_the_page_to_reload() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    let (core, mut events) = Core::new("test", Box::new(MemorySessionStore::default()));
-    crate::test_support::sign_in(&core, &server, client.clone()).await;
-    let session = core.signed_in().unwrap();
-    session.watch_calendars();
-
-    let room_id = room_id!("!calendar:example.org");
-    let state = |event: serde_json::Value| ruma::serde::Raw::new(&event).unwrap().cast_unchecked();
-    server
-        .sync_room(
-            &client,
-            JoinedRoomBuilder::new(room_id)
-                .add_state_bulk([state(json!({
-                    "type": "m.room.create", "state_key": "", "event_id": "$create",
-                    "sender": "@ana:example.org", "origin_server_ts": 0,
-                    "content": { "room_version": "11", "type": "chat.commet.calendar" }
-                }))])
-                .add_timeline_event(
-                    ruma::serde::Raw::new(&calendar_event("$a", "raid"))
-                        .unwrap()
-                        .cast_unchecked::<ruma::events::AnySyncTimelineEvent>(),
-                ),
-        )
-        .await;
-
-    let changed = tokio::time::timeout(Duration::from_secs(1), async {
-        loop {
-            if let Some(CoreEvent::CalendarChanged { room_id }) = events.recv().await {
-                break room_id;
-            }
-        }
-    })
-    .await
-    .expect("a calendar change");
-    assert_eq!(changed, room_id);
 }
 
 #[tokio::test]

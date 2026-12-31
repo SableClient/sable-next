@@ -416,7 +416,6 @@ pub enum CoreEvent {
         items: Vec<SidebarItemView>,
     },
 
-    /// A calendar entry, an answer or a redaction arrived in a calendar room.
     RoomWidgetsChanged {
         room_id: OwnedRoomId,
     },
@@ -427,8 +426,11 @@ pub enum CoreEvent {
         event: serde_json::Value,
         encrypted: bool,
     },
-    CalendarChanged {
-        room_id: OwnedRoomId,
+    /// The calendar of the room the subscription opened on, `None` until a read worked.
+    CalendarView {
+        subscription: SubscriptionId,
+        calendar: Option<CalendarView>,
+        failed: bool,
     },
 
     RoomCosmeticsChanged {
@@ -3075,7 +3077,7 @@ pub struct StatusView {
 }
 
 /// One `JSCalendar` event from a `chat.commet.calendar_events` room event.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[sable_macros::wire]
 pub struct CalendarEntryView {
     pub event_id: String,
@@ -3084,7 +3086,7 @@ pub struct CalendarEntryView {
     pub event: serde_json::Value,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[sable_macros::wire]
 pub struct CalendarView {
     pub entries: Vec<CalendarEntryView>,

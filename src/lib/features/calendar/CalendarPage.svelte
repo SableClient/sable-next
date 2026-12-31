@@ -49,7 +49,6 @@
   import PanelHeaderButton from '#lib/ui/primitives/PanelHeaderButton.svelte';
   import RoomBackButton from '#lib/features/room/RoomBackButton.svelte';
   import Spinner from '#lib/ui/primitives/Spinner.svelte';
-  import { Loader } from '#lib/ui/loader.svelte.js';
   import { toasts } from '#lib/ui/toasts.svelte.js';
 
   import {
@@ -64,6 +63,7 @@
     readEntries,
     tallyRsvps,
   } from '#lib/calendar/calendar-events.js';
+  import { openCalendar } from '#lib/calendar/open-calendar.js';
   import CalendarEventDialog from './CalendarEventDialog.svelte';
 
   const WINDOW = 365 * DAY_MS;
@@ -90,19 +90,9 @@
   );
   let userId = $derived(core.session?.user_id ?? null);
 
-  const calendar = new Loader<CalendarView>(
-    () => core.rpc.calendar.entries({ room_id: resolvedRoomId }),
-    {
-      resetOn: () => resolvedRoomId,
-      onLoad: () => {
-        now = Date.now();
-      },
-      onError: (error) => {
-        console.warn('[sable calendar] loading events failed', error);
-      },
-    }
-  );
-  let view = $derived(calendar.data);
+  let view = $state.raw<CalendarView | null>(null);
+  let failed = $state(false);
+  let attempt = $state(0);
   let permissions = $derived(roomPermissions.get(resolvedRoomId));
   const memberLoader = new RoomMemberLoader(core, () => resolvedRoomId);
   let showPast = $state(false);
@@ -165,9 +155,13 @@
   );
 
   $effect(() => {
-    const activeRoomId = resolvedRoomId;
-    return core.subscribeEvents((event) => {
-      if (event.type === 'calendar_changed' && event.room_id === activeRoomId) void calendar.load();
+    void attempt;
+    view = null;
+    failed = false;
+    return openCalendar(core, resolvedRoomId, (calendar, readFailed) => {
+      view = calendar;
+      failed = readFailed;
+      now = Date.now();
     });
   });
 
@@ -323,7 +317,6 @@
       event: $state.snapshot(event),
       replaces: base?.event_id ?? null,
     });
-    await calendar.load();
   }
 
   async function remove(): Promise<void> {
@@ -337,7 +330,6 @@
         thread_root: null,
       });
       deleting = null;
-      await calendar.load();
     } catch (error) {
       console.warn('[sable calendar] deleting an event failed', error);
       toasts.error(i18n.t('errors.actionFailed'));
@@ -356,7 +348,6 @@
         recurrence_id: occurrence.recurrenceId,
         status,
       });
-      await calendar.load();
     } catch (error) {
       console.warn('[sable calendar] answering failed', error);
       toasts.error(i18n.t('errors.actionFailed'));
@@ -551,10 +542,10 @@
 
     <div class="calendar-list" bind:this={listElement}>
       {#if view === null}
-        {#if calendar.failed}
+        {#if failed}
           <EmptyState title={i18n.t('calendar.loadFailed')}>
             {#snippet actions()}
-              <Button size="small" onclick={() => void calendar.load()}>
+              <Button size="small" onclick={() => (attempt += 1)}>
                 {i18n.t('common.tryAgain')}
               </Button>
             {/snippet}

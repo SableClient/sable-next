@@ -14,6 +14,7 @@ mod bookmarks_view;
 mod bot_commands;
 mod bridge_badges_view;
 mod calendar;
+mod calendar_view;
 mod calls;
 mod cosmetics;
 #[cfg(not(target_family = "wasm"))]

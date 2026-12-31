@@ -1,26 +1,38 @@
 
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId};
 
+use serde::Serialize;
+
 use super::SessionHandler;
 use crate::SignedIn;
-use crate::protocol::{CalendarView, RpcError, RsvpStatusView};
+use crate::protocol::{CalendarView, RpcError, RsvpStatusView, SubscriptionId};
 
 domain! {
-    entries,
+    subscribe,
     save_event,
     answer_event,
 }
 
+/// Closed with `timeline.unsubscribe`.
 #[sable_macros::wire(params)]
-pub struct EntriesParams {
+pub struct SubscribeParams {
     pub room_id: OwnedRoomId,
 }
 
-impl SessionHandler for EntriesParams {
-    type Ok = CalendarView;
+/// Later changes arrive as `calendar_view` events for `subscription`.
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct SubscribeOk {
+    pub subscription: SubscriptionId,
+    pub calendar: Option<CalendarView>,
+    pub failed: bool,
+}
 
-    async fn run(self, session: &SignedIn) -> Result<CalendarView, RpcError> {
-        session.calendar_entries(&self.room_id).await
+impl SessionHandler for SubscribeParams {
+    type Ok = SubscribeOk;
+
+    async fn run(self, session: &SignedIn) -> Result<SubscribeOk, RpcError> {
+        session.subscribe_calendar(self.room_id).await
     }
 }
 

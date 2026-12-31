@@ -8,6 +8,7 @@ use matrix_sdk_ui::timeline::{Error as TimelineError, RedactError, TimelineEvent
 use serde::Serialize;
 
 use super::SessionHandler;
+use crate::calendar_view::CalendarSignal;
 use crate::link_previews::BUNDLED_LINK_PREVIEWS;
 use crate::link_previews::LEGACY_BUNDLED_LINK_PREVIEWS;
 use crate::link_previews::bundled_link_previews;
@@ -473,6 +474,10 @@ impl SessionHandler for RedactParams {
             }
             other => other.or_failed(session.core(), "redact")?,
         }
+        session.signal(CalendarSignal::Redacted {
+            room_id: self.room_id.clone(),
+            event_id: self.event_id.clone(),
+        });
 
         if let Err(error) = session
             .redact_edits(&self.room_id, &self.event_id, self.reason.as_deref())

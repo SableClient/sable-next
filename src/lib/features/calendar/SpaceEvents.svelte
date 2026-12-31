@@ -13,6 +13,7 @@
     type CalendarItem,
     type Occurrence,
   } from '#lib/calendar/calendar-events.js';
+  import { openCalendar } from '#lib/calendar/open-calendar.js';
 
   const LIMIT = 3;
 
@@ -36,27 +37,19 @@
   let now = $state(Date.now());
   let roomIds = $derived(rooms.map((room) => room.room_id).join('\n'));
 
-  async function load(roomId: string): Promise<void> {
-    try {
-      const view = await core.rpc.calendar.entries({ room_id: roomId });
-      items = { ...items, [roomId]: readEntries(view.entries) };
-      now = Date.now();
-    } catch (error) {
-      console.warn('[sable calendar] loading space events failed', error);
-    }
-  }
-
   $effect(() => {
     const ids = roomIds === '' ? [] : roomIds.split('\n');
-    for (const id of ids) void load(id);
+    const closers = ids.map((id) =>
+      openCalendar(core, id, (calendar) => {
+        if (calendar === null) return;
+        items = { ...items, [id]: readEntries(calendar.entries) };
+        now = Date.now();
+      })
+    );
     const tick = setInterval(() => (now = Date.now()), 60_000);
-    const unsubscribe = core.subscribeEvents((event) => {
-      if (event.type === 'calendar_changed' && ids.includes(event.room_id))
-        void load(event.room_id);
-    });
     return () => {
       clearInterval(tick);
-      unsubscribe();
+      for (const close of closers) close();
     };
   });
 

@@ -3,9 +3,10 @@
 import { screen, within } from '@testing-library/svelte';
 import { renderWithTooltips } from '#lib/test-support/render-with-tooltips.js';
 import { userEvent } from '@testing-library/user-event';
+import { tick } from 'svelte';
 import { expect, test, vi } from 'vitest';
 
-import type { CalendarView } from '#src/generated/protocol';
+import type { CalendarView, CoreEvent } from '#src/generated/protocol';
 
 import { core as baseCore } from '#lib/core/__mocks__/context.js';
 import { setPreference } from '#lib/settings/preferences.svelte.js';
@@ -36,7 +37,11 @@ function local(at: Date): string {
 
 const soon = new Date(Date.now() + 2 * 86_400_000);
 
-type Listener = (event: { type: string; room_id?: string }) => void;
+function opened(calendar: CalendarView) {
+  return Promise.resolve({ subscription: 1, calendar, failed: false });
+}
+
+type Listener = (event: CoreEvent) => void;
 const listeners = new Set<Listener>();
 const emit: Listener = (event) => {
   for (const listener of listeners) listener(event);
@@ -51,8 +56,8 @@ const core = Object.assign(baseCore, {
   }),
 });
 Object.assign(baseCore.rpc.calendar, {
-  entries: vi.fn((): Promise<CalendarView> =>
-    Promise.resolve({
+  subscribe: vi.fn(() =>
+    opened({
       entries: [
         {
           event_id: '$raid',
@@ -134,30 +139,49 @@ test("another calendar never shows the previous one's events", async () => {
   renderWithTooltips(CalendarPage, props);
   expect(await screen.findByRole('heading', { name: 'Raid' })).toBeInTheDocument();
 
-  core.rpc.calendar.entries.mockRejectedValueOnce(new Error('offline'));
+  core.rpc.calendar.subscribe.mockResolvedValueOnce({
+    subscription: 2,
+    calendar: null,
+    failed: true,
+  });
   props.roomId = '!other:x';
 
   expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Raid' })).not.toBeInTheDocument();
 });
 
-test('reloads when the core reports a change in this calendar, and only this one', async () => {
+test('shows what the core pushes for this calendar, and only this one', async () => {
   renderWithTooltips(CalendarPage, { roomId: '!cal:x' });
   expect(await screen.findByRole('heading', { name: 'Raid' })).toBeInTheDocument();
-  core.rpc.calendar.entries.mockClear();
+  const empty = { calendar: { entries: [], rsvps: [] }, failed: false };
 
-  emit({ type: 'calendar_changed', room_id: '!other:x' });
-  emit({ type: 'typing', room_id: '!cal:x' });
-  expect(core.rpc.calendar.entries).not.toHaveBeenCalled();
+  emit({ type: 'calendar_view', subscription: 9, ...empty });
+  await tick();
+  expect(screen.getByRole('heading', { name: 'Raid' })).toBeInTheDocument();
 
-  emit({ type: 'calendar_changed', room_id: '!cal:x' });
-  expect(core.rpc.calendar.entries).toHaveBeenCalledWith({ room_id: '!cal:x' });
+  emit({ type: 'calendar_view', subscription: 1, ...empty });
+  await tick();
+  expect(screen.queryByRole('heading', { name: 'Raid' })).not.toBeInTheDocument();
+});
+
+test('trying again opens the calendar anew', async () => {
+  const user = userEvent.setup();
+  core.rpc.calendar.subscribe.mockResolvedValueOnce({
+    subscription: 2,
+    calendar: null,
+    failed: true,
+  });
+  renderWithTooltips(CalendarPage, { roomId: '!cal:x' });
+
+  await user.click(await screen.findByRole('button', { name: 'Try again' }));
+
+  expect(await screen.findByRole('heading', { name: 'Raid' })).toBeInTheDocument();
 });
 
 test('answers and counts each occurrence of a recurring event on its own', async () => {
   const next = new Date(soon.getTime() + 7 * 86_400_000);
-  core.rpc.calendar.entries.mockImplementation(() =>
-    Promise.resolve({
+  core.rpc.calendar.subscribe.mockImplementation(() =>
+    opened({
       entries: [
         {
           event_id: '$weekly',

@@ -1334,7 +1334,11 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
       'messages.redact_reaction': () => null,
       'messages.frequent_reactions': () => [],
       'messages.recent_stickers': () => [],
-      'calendar.entries': () => ({ entries: [], rsvps: [] }),
+      'calendar.subscribe': () => ({
+        subscription: nextSubscription++,
+        calendar: { entries: [], rsvps: [] },
+        failed: false,
+      }),
       'messages.url_preview': (params) =>
         params.url === 'https://example.test/article'
           ? {
