@@ -3,9 +3,10 @@ import { expect, test } from 'vitest';
 import { pronounField, pronounText } from './pronouns';
 
 test('an untagged set is written without a language', () => {
-  expect(pronounField(' she/her, FR:elle ,, ')).toEqual([
+  expect(pronounField(' she/her, FR:elle ,, tok:ona ')).toEqual([
     { summary: 'she/her' },
     { summary: 'elle', language: 'fr' },
+    { summary: 'ona', language: 'tok' },
   ]);
 });
 

@@ -394,11 +394,11 @@ const fn is_line_terminator(c: char) -> bool {
     matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
 }
 
-/// `en`, `zh-Hans`: a two-letter language and its subtags.
+/// `en`, `tok`, `zh-Hans`: a two or three-letter language and its subtags.
 fn is_language_tag(tag: &str) -> bool {
     let mut parts = tag.split('-');
     parts.next().is_some_and(|language| {
-        language.len() == 2 && language.bytes().all(|byte| byte.is_ascii_alphabetic())
+        (2..=3).contains(&language.len()) && language.bytes().all(|byte| byte.is_ascii_alphabetic())
     }) && parts.all(|part| {
         (1..=8).contains(&part.len()) && part.bytes().all(|byte| byte.is_ascii_alphanumeric())
     })
