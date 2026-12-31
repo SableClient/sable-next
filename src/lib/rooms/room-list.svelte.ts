@@ -310,13 +310,12 @@ export class RoomList {
 
   private async startSubscription(): Promise<void> {
     const generation = this.generation;
-    const buffered = bufferSubscription<CoreEvent, RoomListBatch, RoomListBatch>(
+    const buffered = bufferSubscription<RoomListBatch>(
       (listener) => this.core.subscribeEvents(listener),
       (event) =>
         event.type === 'room_list_diff'
           ? { subscription: event.subscription, diffs: [event] }
           : null,
-      (held, batches) => [...held, ...batches],
       (batches) => {
         this.applyBatches(batches, []);
       }
@@ -344,7 +343,7 @@ export class RoomList {
 
     this.subscription = response.subscription;
     this.setOptions(roomListOptions());
-    const batches = buffered.activate(response.subscription, []);
+    const batches = buffered.activate(response.subscription);
     const listed = response.rooms.length > 0 || batches.some((batch) => batch.diffs.length > 0);
     if (listed || !this.snapshotPainted()) this.applyBatches(batches, response.rooms);
     this.unsubscribeEvents = buffered.stop;

@@ -19,10 +19,9 @@ export function openView<Opened extends { subscription: SubscriptionId }, Change
 ): () => void {
   let closed = false;
   let subscription: SubscriptionId | null = null;
-  const buffered = bufferSubscription<CoreEvent, Change, Change>(
+  const buffered = bufferSubscription<Change>(
     (listener) => core.subscribeEvents(listener),
     view.select,
-    (held, changes) => [...held, ...changes],
     view.update
   );
   const release = (id: SubscriptionId) => {
@@ -38,9 +37,10 @@ export function openView<Opened extends { subscription: SubscriptionId }, Change
         return;
       }
       subscription = opened.subscription;
-      view.opened(opened, buffered.activate(opened.subscription, []));
+      view.opened(opened, buffered.activate(opened.subscription));
     },
     (error: unknown) => {
+      buffered.stop();
       if (!closed) view.failed?.(error);
     }
   );

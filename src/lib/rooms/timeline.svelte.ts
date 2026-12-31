@@ -9,6 +9,7 @@ import type {
 import { applyDiffs } from '#src/transport';
 import { TimeoutError, withTimeout } from '#lib/timeout.js';
 import { settleFirstRoom } from '#lib/rooms/first-room-gate.js';
+import { bufferSubscription } from '#lib/core/buffered-subscription.js';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
 
@@ -19,6 +20,10 @@ export type TimelineMode =
   | { kind: 'unread'; eventId: string }
   | { kind: 'focused'; eventId: string }
   | { kind: 'thread'; rootEventId: string };
+type TimelineEvent = Extract<
+  CoreEvent,
+  { type: 'timeline_diff' | 'timeline_pagination' | 'timeline_aggregations' }
+>;
 type TimelineSnapshot = Pick<RoomTimeline, 'items' | 'aggregations' | 'readMarkerEventId'>;
 
 const RPC_TIMEOUT_MS = 30_000;
@@ -397,23 +402,8 @@ export class RoomTimeline {
     landing: string | null = null
   ): Promise<void> {
     const session = this.session;
-    const pending: Extract<CoreEvent, { type: 'timeline_diff' }>[] = [];
-    const stopEvents = this.core.subscribeEvents((event) => {
-      if (
-        event.type !== 'timeline_diff' &&
-        event.type !== 'timeline_pagination' &&
-        event.type !== 'timeline_aggregations'
-      )
-        return;
-      if (
-        event.type === 'timeline_diff' &&
-        session === this.session &&
-        this.subscription === null
-      ) {
-        pending.push(event);
-        return;
-      }
-      if (session !== this.session || event.subscription !== this.subscription) return;
+    const apply = (event: TimelineEvent) => {
+      if (session !== this.session) return;
       if (event.type === 'timeline_diff') {
         const before = this.items;
         const items = applyDiffs(before, event.diffs);
@@ -441,13 +431,25 @@ export class RoomTimeline {
       if (event.type === 'timeline_pagination' && this.mode.kind === 'live') {
         this.backwardPagination = event.loading ? 'loading' : event.reached_start ? 'end' : 'idle';
       }
-    });
+    };
+    const buffered = bufferSubscription<TimelineEvent>(
+      (listener) => this.core.subscribeEvents(listener),
+      (event) =>
+        event.type === 'timeline_diff' ||
+        event.type === 'timeline_pagination' ||
+        event.type === 'timeline_aggregations'
+          ? { subscription: event.subscription, diffs: [event] }
+          : null,
+      (events) => {
+        events.forEach(apply);
+      }
+    );
 
     let response;
     try {
       response =
         mode.kind === 'unread'
-          ? await this.subscribeUnreadContext(roomId, mode.eventId, hiddenEvents, session, pending)
+          ? await this.subscribeUnreadContext(roomId, mode.eventId, hiddenEvents, session)
           : await this.subscribe({
               room_id: roomId,
               focus: focusFor(mode),
@@ -478,7 +480,6 @@ export class RoomTimeline {
             eventId,
             hiddenEvents,
             session,
-            pending,
             live
           );
         } finally {
@@ -492,7 +493,7 @@ export class RoomTimeline {
         }
       }
     } catch (error) {
-      stopEvents();
+      buffered.stop();
       throw error;
     }
 
@@ -502,20 +503,16 @@ export class RoomTimeline {
         .catch((error: unknown) => {
           console.debug('[sable timeline] stale timeline not unsubscribed', error);
         });
-      stopEvents();
+      buffered.stop();
       return;
     }
 
     this.subscription = response.subscription;
-    this.items = applyDiffs(
-      response.items,
-      pending
-        .filter((event) => event.subscription === response.subscription)
-        .flatMap((event) => event.diffs)
-    );
+    this.items = response.items;
     this.aggregations = response.aggregations;
+    buffered.activate(response.subscription).forEach(apply);
     this.hasSnapshot = true;
-    this.unsubscribeEvents = stopEvents;
+    this.unsubscribeEvents = buffered.stop;
   }
 
   private readMarker(roomId: string): Promise<string | null> {
@@ -549,7 +546,6 @@ export class RoomTimeline {
     eventId: string,
     hiddenEvents: boolean,
     session: number,
-    pending: unknown[],
     live?: RpcResult<Rpc['timeline']['subscribe']>
   ): Promise<RpcResult<Rpc['timeline']['subscribe']>> {
     try {
@@ -562,7 +558,6 @@ export class RoomTimeline {
       if (session !== this.session) throw error;
       this.mode = { kind: 'live' };
       if (live) return live;
-      pending.length = 0;
       return this.subscribe({
         room_id: roomId,
         focus: { kind: 'live' },

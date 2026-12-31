@@ -3,6 +3,7 @@ import * as Sentry from '@sentry/sveltekit';
 import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core';
 
 import type { RpcError, CoreEvent } from '#src/generated/protocol';
+import { dispatchEvent } from './dispatch';
 import { commandFailed, type Transport } from './index';
 import { createStallMonitor } from './stall-monitor';
 import { recordDebugLog } from '#lib/observability/debug-log.svelte.js';
@@ -44,16 +45,7 @@ export function createTauriTransport(): Transport {
   const channel = new Channel<CoreEvent[]>();
   channel.onmessage = (events) => {
     for (const event of events) {
-      for (const listener of listeners) {
-        try {
-          listener(event);
-        } catch (error) {
-          Sentry.captureException(error, {
-            tags: { source: 'tauri-event', event: event.type },
-          });
-          console.error('[sable transport] event listener failed', error, event.type);
-        }
-      }
+      dispatchEvent(listeners, event);
     }
   };
 

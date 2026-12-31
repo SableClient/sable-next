@@ -1108,3 +1108,23 @@ test('a read marker that never answers does not hold the timeline open', async (
     vi.useRealTimers();
   }
 });
+
+test('keeps reactions and pagination that arrive while the read marker loads', async () => {
+  const core = new FakeCore();
+  const marker = Promise.withResolvers<string | null>();
+  const readMarker = vi.spyOn(core, 'readMarker').mockReturnValueOnce(marker.promise);
+  const timeline = new RoomTimeline(core as unknown as CoreClient);
+  const started = timeline.start('!room:example.org', null, false, true);
+  await vi.waitFor(() => {
+    expect(readMarker).toHaveBeenCalled();
+  });
+
+  core.emit({ type: 'timeline_aggregations', subscription: 1, items: [item('reaction')] });
+  core.emit({ type: 'timeline_pagination', subscription: 1, loading: false, reached_start: true });
+  core.emit({ type: 'timeline_aggregations', subscription: 2, items: [item('other room')] });
+  marker.resolve(null);
+  await started;
+
+  expect(timeline.aggregations.map((entry) => entry.id)).toEqual(['reaction']);
+  expect(timeline.backwardPagination).toBe('end');
+});

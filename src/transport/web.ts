@@ -5,6 +5,7 @@ import type { WasmDebugImage, WorkerMessage, WorkerRequest } from '#src/worker/p
 import wasmVersion from '#src/generated/wasm/sable_wasm_version.js';
 import coreWorkerUrl from '../worker/core.worker.ts?sharedworker&url';
 import searchWorkerUrl from '../worker/search-db.worker.ts?worker&url';
+import { dispatchEvent } from './dispatch';
 import { createSearchDatabaseHost } from './search-db-host';
 import { CoreError, commandFailed, transportFailure, type Transport } from './index';
 import { createStallMonitor } from './stall-monitor';
@@ -265,7 +266,7 @@ export function createWebTransport(
 
       if ('events' in data) {
         for (const event of data.events) {
-          for (const listener of listeners) listener(event);
+          dispatchEvent(listeners, event);
         }
         return;
       }

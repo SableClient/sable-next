@@ -96,23 +96,14 @@ const subscribeTimeline = (roomId: string) => ({
   params: { room_id: roomId, focus: { kind: 'live' as const }, hidden_events: false },
 });
 
-test('sends the subscription snapshot before startup events buffered for its port', async () => {
+test('sends every event of a view that is still opening, then only to its page', async () => {
+  const event = { type: 'timeline_diff', subscription: 7, diffs: [] };
+  const startup = Array.from({ length: 200 }, () => event);
   let emit = (() => {}) as (json: string) => void;
-  const core = fakeCore((method) => {
-    if (method === 'timeline.subscribe') {
-      emit(
-        JSON.stringify([
-          {
-            type: 'timeline_pagination',
-            subscription: 7,
-            loading: true,
-            reached_start: false,
-          },
-        ])
-      );
-      return Promise.resolve(JSON.stringify({ subscription: 7, items: [] }));
-    }
-    return Promise.resolve('null');
+  const core = fakeCore((_, params) => {
+    if (params.includes('!stuck')) return new Promise(() => {});
+    emit(JSON.stringify(startup));
+    return Promise.resolve(JSON.stringify({ subscription: 7, items: [] }));
   });
   const boundary = createCoreWorkerBoundary(Promise.resolve(core));
   emit = boundary.handleEvent;
@@ -121,17 +112,16 @@ test('sends the subscription snapshot before startup events buffered for its por
   boundary.connect(first);
   boundary.connect(second);
 
-  await first.send({ id: 1, call: subscribeTimeline('!room') });
+  await second.send({ id: 1, call: subscribeTimeline('!stuck') });
+  await first.send({ id: 2, call: subscribeTimeline('!room') });
+  boundary.handleEvent(JSON.stringify([event]));
 
   expect(first.messages).toEqual([
-    { id: 1, ok: { subscription: 7, items: [] } },
-    {
-      events: [
-        { type: 'timeline_pagination', subscription: 7, loading: true, reached_start: false },
-      ],
-    },
+    { events: startup },
+    { id: 2, ok: { subscription: 7, items: [] } },
+    { events: [event] },
   ]);
-  expect(second.messages).toEqual([]);
+  expect(second.messages).toEqual([{ events: startup }]);
 });
 
 test('a core failure reaches one page, so it is reported once', () => {
@@ -149,9 +139,9 @@ test('a core failure reaches one page, so it is reported once', () => {
 
   boundary.handleEvent(JSON.stringify([failure, { type: 'sync_status', status: 'running' }]));
 
-  const status = { events: [{ type: 'sync_status', status: 'running' }] };
-  expect(first.messages).toEqual([status, { events: [failure] }]);
-  expect(second.messages).toEqual([status]);
+  const status = { type: 'sync_status', status: 'running' };
+  expect(first.messages).toEqual([{ events: [failure, status] }]);
+  expect(second.messages).toEqual([{ events: [status] }]);
 });
 
 test('forwards a core batch as one message per port', async () => {
@@ -173,63 +163,16 @@ test('forwards a core batch as one message per port', async () => {
   );
 
   expect(owner.messages).toEqual([
-    { events: [{ type: 'sync_status', status: 'running' }] },
     {
       events: [
         { type: 'timeline_diff', subscription: 7, diffs: [] },
         { type: 'timeline_diff', subscription: 7, diffs: [] },
+        { type: 'sync_status', status: 'running' },
         { type: 'timeline_pagination', subscription: 7, loading: false, reached_start: false },
       ],
     },
   ]);
 });
-
-test.each([false, true])(
-  'startup overflow resubscribes with a fresh snapshot (repeated: %s)',
-  async (repeated) => {
-    let emit = (() => {}) as (json: string) => void;
-    let subscriptions = 0;
-    const released: number[] = [];
-    const core = fakeCore((method, params) => {
-      if (method === 'timeline.unsubscribe') {
-        const { subscription } = JSON.parse(params) as { subscription?: number };
-        if (subscription === undefined) throw new Error('Missing subscription');
-        released.push(subscription);
-        return Promise.resolve('null');
-      }
-      subscriptions += 1;
-      const subscription = subscriptions;
-      const overflow = repeated || subscriptions === 1;
-      emit(
-        JSON.stringify(
-          Array.from({ length: overflow ? 101 : 1 }, () => ({
-            type: 'timeline_diff',
-            subscription,
-            diffs: [{ op: 'clear' }],
-          }))
-        )
-      );
-      return Promise.resolve(JSON.stringify({ subscription, items: [] }));
-    });
-    const boundary = createCoreWorkerBoundary(Promise.resolve(core));
-    emit = boundary.handleEvent;
-    const port = new FakePort();
-    boundary.connect(port);
-    await port.send({ id: 1, call: subscribeTimeline('!room') });
-    expect(subscriptions).toBe(repeated ? 3 : 2);
-    expect(released).toEqual(repeated ? [1, 2, 3] : [1]);
-    if (repeated) {
-      expect(port.messages).toHaveLength(1);
-      expect(port.messages[0]).toHaveProperty('id', 1);
-      expect(port.messages[0]).toHaveProperty('err.code', 'failed');
-    } else {
-      expect(port.messages).toEqual([
-        { id: 1, ok: { subscription: 2, items: [] } },
-        { events: [{ type: 'timeline_diff', subscription: 2, diffs: [{ op: 'clear' }] }] },
-      ]);
-    }
-  }
-);
 
 test('denies cross-port pagination and unsubscribe without calling the core', async () => {
   const calls: string[] = [];

@@ -12,6 +12,7 @@ import {
   type Transport,
 } from './index';
 import { attachmentBytes } from './attachment-bytes';
+import { dispatchEvent } from './dispatch';
 
 export type WsTransportOptions = {
   url: string;
@@ -165,7 +166,7 @@ export function createWsTransport(options: WsTransportOptions): Transport {
     if (data.event) {
       if (typeof data.seq === 'number' && data.seq <= lastReceivedEvent) return;
       if (typeof data.seq === 'number') lastReceivedEvent = data.seq;
-      for (const listener of listeners) listener(data.event);
+      dispatchEvent(listeners, data.event);
       return;
     }
     if (typeof data.id !== 'number') return;
