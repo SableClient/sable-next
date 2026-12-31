@@ -119,7 +119,7 @@ struct RoomListWorker {
     push_rules: Arc<PushRules>,
     rules: Ruleset,
     /// Refreshed from each diff before constructing synchronous summaries.
-    room_cache: HashMap<OwnedRoomId, view::RoomInfo>,
+    room_cache: HashMap<OwnedRoomId, crate::room_view::RoomInfo>,
     voice_updates: StreamMap<OwnedRoomId, BroadcastStream<StickyEventsUpdate>>,
     rows: RoomListRows,
     sections: RoomSections,
@@ -219,7 +219,7 @@ impl RoomListWorker {
                 async move {
                     let event_type = raw.get_field::<String>("type").ok().flatten();
                     if event_type.is_some_and(|event_type| {
-                        view::BRIDGE_EVENT_TYPES.contains(&event_type.as_str())
+                        crate::room_view::BRIDGE_EVENT_TYPES.contains(&event_type.as_str())
                     }) {
                         let _ = sender.send(room.room_id().to_owned());
                     }
@@ -242,9 +242,9 @@ impl RoomListWorker {
             .filter_map(|room_id| self.client.get_room(room_id))
             .map(RoomListItem::from)
             .collect();
-        view::enrich_rooms(&rooms, &mut self.room_cache).await;
-        view::refresh_media_previews(&rooms, &mut self.room_cache).await;
-        view::refresh_bridges(&rooms, &mut self.room_cache).await;
+        crate::room_view::enrich_rooms(&rooms, &mut self.room_cache).await;
+        crate::room_view::refresh_media_previews(&rooms, &mut self.room_cache).await;
+        crate::room_view::refresh_bridges(&rooms, &mut self.room_cache).await;
         self.rows.refresh(
             &rooms,
             &self.room_cache,
@@ -469,7 +469,7 @@ impl RoomListWorker {
             .filter_map(|(room_id, _)| self.client.get_room(room_id))
             .map(RoomListItem::from)
             .collect();
-        view::enrich_rooms(&rooms, &mut self.room_cache).await;
+        crate::room_view::enrich_rooms(&rooms, &mut self.room_cache).await;
         let mut diffs = self.rows.refresh(
             &rooms,
             &self.room_cache,
@@ -495,8 +495,8 @@ impl RoomListWorker {
         &mut self,
         diffs: Vec<VectorDiff<RoomListItem>>,
     ) -> Vec<crate::protocol::VectorDiff<RoomListItemView>> {
-        view::prime_display_names(&diffs).await;
-        let rooms = view::latest_items(&diffs);
+        crate::room_view::prime_display_names(&diffs).await;
+        let rooms = crate::room_view::latest_items(&diffs);
         // Sticky-only joins, leaves and expirations do not produce SDK room-list diffs.
         // Subscribe before reading the roster so an update cannot fall between the two.
         for room in &rooms {
@@ -507,12 +507,12 @@ impl RoomListWorker {
                 );
             }
         }
-        view::enrich_rooms(rooms, &mut self.room_cache).await;
+        crate::room_view::enrich_rooms(rooms, &mut self.room_cache).await;
         let mut diffs: Vec<_> = diffs
             .into_iter()
             .map(|diff| {
                 view::map_diff(diff, |item| {
-                    view::room_list_item(
+                    crate::room_view::room_list_item(
                         item,
                         &self.room_cache,
                         &self.rules,
@@ -1491,7 +1491,7 @@ pub(crate) const fn timeline_pagination_event(
 
 impl Core {
     async fn stored_bridge(&self, room: &matrix_sdk::Room) -> bool {
-        for event_type in view::BRIDGE_EVENT_TYPES {
+        for event_type in crate::room_view::BRIDGE_EVENT_TYPES {
             let events = self
                 .with_open_stores(async || {
                     room.get_state_events(StateEventType::from(event_type))

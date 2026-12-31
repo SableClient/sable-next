@@ -112,7 +112,7 @@ pub fn map_diff<T, U>(
     }
 }
 
-pub(super) fn diff_values<T>(diff: &eyeball_im::VectorDiff<T>) -> Vec<&T> {
+pub(crate) fn diff_values<T>(diff: &eyeball_im::VectorDiff<T>) -> Vec<&T> {
     use eyeball_im::VectorDiff as In;
 
     match diff {

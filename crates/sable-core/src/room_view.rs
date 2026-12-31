@@ -1,13 +1,12 @@
 use std::collections::HashMap;
 use std::hash::BuildHasher;
 
-use crate::lenient::state_json;
+use matrix_sdk::Client;
 use matrix_sdk::EncryptionState;
 use matrix_sdk::RoomMemberships;
 use matrix_sdk::latest_events::{LatestEventValue, LocalLatestEventValue, RemoteLatestEventValue};
 use matrix_sdk::room::{Room, RoomMember};
 use matrix_sdk::ruma::events::room::avatar::RoomAvatarEventContent;
-use matrix_sdk::ruma::events::room::join_rules::JoinRule;
 use matrix_sdk::ruma::events::room::member::MembershipState;
 use matrix_sdk::ruma::events::room::message::{MessageType, RoomMessageEventContent};
 use matrix_sdk::ruma::events::room::topic::PossiblyRedactedRoomTopicEventContent;
@@ -17,16 +16,18 @@ use matrix_sdk::ruma::push::Ruleset;
 use matrix_sdk::ruma::{EventId, OwnedMxcUri, OwnedRoomId, OwnedUserId, RoomId, UserId};
 use matrix_sdk_ui::{eyeball_im, room_list_service::RoomListItem};
 
+use crate::lenient::state_json;
+
 use crate::protocol::RoomKind;
 use crate::protocol::{
     BridgeView, GroupMemberView, LatestEventKind, LatestEventView, MediaPreviewsView,
     NotificationModeView, NotificationSettingsView, PredecessorRoomView, PreviewEmote,
-    RoomJoinRuleView, RoomListItemView, RoomTag, RoomUnreadView, SpaceChildEdge,
+    RoomListItemView, RoomTag, RoomUnreadView, SpaceChildEdge,
 };
 
-use super::diff::diff_values;
-use super::space::{kept_children, space_children};
-use super::{authored_body, per_message_profile};
+use crate::view::{
+    authored_body, diff_values, join_rule_view, per_message_profile, space_children, topic_preview,
+};
 
 // Independent room capabilities.
 #[expect(
@@ -263,12 +264,6 @@ pub(crate) fn notifying_count(
     }
 }
 
-pub(super) fn join_rule_view(rule: Option<&JoinRule>) -> RoomJoinRuleView {
-    rule.map_or(RoomJoinRuleView::Unknown, |rule| {
-        super::directory::join_rule_kind_view(&rule.kind())
-    })
-}
-
 fn apply_latest_sender(event: &mut LatestEventView, sender: Option<&LatestSender>) {
     match (&event.sender, sender) {
         (None, _) => event.own = true,
@@ -380,7 +375,7 @@ fn shown_emotes(text: &str, shown: &str, emotes: Vec<PreviewEmote>) -> Vec<Previ
 }
 
 /// Cached, so this costs one deserialization and no request.
-pub(super) fn latest_event(item: &RoomListItem) -> Option<LatestEventView> {
+fn latest_event(item: &RoomListItem) -> Option<LatestEventView> {
     let view = |sender, preview: Option<Preview>, timestamp: Option<u64>, sending, event_id| {
         let preview = preview.unwrap_or_else(|| Preview::text(""));
         LatestEventView {
@@ -887,16 +882,76 @@ fn room_tags(room: &Room) -> Vec<RoomTag> {
     tags
 }
 
-pub(crate) fn topic_preview(topic: Option<&str>, html: Option<&str>) -> Option<String> {
-    topic.map(|topic| crate::matrix_html::preview_body(topic, html))
-}
-
 fn topic_html(content: &PossiblyRedactedRoomTopicEventContent) -> Option<String> {
     let html = content.topic_block.text.find_html()?;
     Some(crate::matrix_html::display_html(
         content.topic.as_deref().unwrap_or_default(),
         Some(html),
     ))
+}
+
+pub async fn listing_spaces(
+    core: Option<&crate::Core>,
+    client: &Client,
+    room_id: &RoomId,
+) -> Vec<OwnedRoomId> {
+    let mut spaces = Vec::new();
+    for space in client.joined_space_rooms() {
+        if space.is_tombstoned() {
+            continue;
+        }
+        let children = match core {
+            Some(core) => {
+                core.with_open_stores(async || space_children(&space).await)
+                    .await
+            }
+            None => space_children(&space).await,
+        };
+        let lists_room = children
+            .unwrap_or_default()
+            .iter()
+            .any(|edge| edge.room_id == room_id.as_str() && !edge.via.is_empty());
+        if lists_room {
+            spaces.push(space.room_id().to_owned());
+        }
+    }
+    spaces
+}
+
+/// A failed read must not empty the space, which would unspace its rooms.
+fn kept_children(
+    read: Result<Vec<SpaceChildEdge>, matrix_sdk::Error>,
+    previous: Option<&RoomInfo>,
+    room_id: &RoomId,
+) -> (Vec<SpaceChildEdge>, bool) {
+    match read {
+        Ok(children) => (children, false),
+        Err(error) => {
+            if !previous.is_some_and(|info| info.children_stale) {
+                tracing::warn!(
+                    "could not read the children of {room_id}, keeping the last ones: {error}"
+                );
+            }
+            (
+                previous
+                    .map(|info| info.children.clone())
+                    .unwrap_or_default(),
+                true,
+            )
+        }
+    }
+}
+
+/// Computed lazily: until something awaits `display_name()` every unnamed room
+/// crosses the wire as `null`.
+pub async fn prime_display_names(diffs: &[eyeball_im::VectorDiff<RoomListItem>]) {
+    let missing = latest_items(diffs)
+        .into_iter()
+        .filter(|item| item.cached_display_name().is_none())
+        .map(|item| async move {
+            let _ = item.display_name().await;
+        });
+    futures_util::future::join_all(missing).await;
 }
 
 #[cfg(test)]

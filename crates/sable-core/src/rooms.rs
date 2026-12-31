@@ -377,14 +377,14 @@ impl SignedIn {
 
         // Written before `m.direct`, whose update is what refreshes the room's name.
         let partner = user_id.filter(|_| direct);
-        if partner.is_some() || view::chosen_partner(&room).await.is_some() {
+        if partner.is_some() || crate::room_view::chosen_partner(&room).await.is_some() {
             let content = partner.map_or_else(
                 || serde_json::json!({}),
                 |user_id| serde_json::json!({ "user_id": user_id }),
             );
             self.put_room_account_data(
                 &room,
-                view::DIRECT_PARTNER_EVENT,
+                crate::room_view::DIRECT_PARTNER_EVENT,
                 &content,
                 "set_direct_partner",
             )
@@ -1475,7 +1475,7 @@ mod tests {
         let (client, room) = sync_archived_room().await;
         assert!(room.is_tombstoned());
         assert!(room.successor_room().is_none());
-        let row = crate::view::listless_room_list_item(
+        let row = crate::room_view::listless_room_list_item(
             room,
             &ruma::push::Ruleset::server_default(client.user_id().unwrap()),
             &crate::nicknames::Nicknames::default(),

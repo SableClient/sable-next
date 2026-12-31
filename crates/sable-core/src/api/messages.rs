@@ -9,8 +9,8 @@ use serde::Serialize;
 
 use super::SessionHandler;
 use crate::calendar_view::CalendarSignal;
-use crate::link_previews::BUNDLED_LINK_PREVIEWS;
-use crate::link_previews::LEGACY_BUNDLED_LINK_PREVIEWS;
+use sable_link_preview::BUNDLED_LINK_PREVIEWS;
+use sable_link_preview::LEGACY_BUNDLED_LINK_PREVIEWS;
 use crate::link_previews::bundled_link_previews;
 use crate::link_previews::preview_refused;
 use crate::link_previews::url_preview;
@@ -36,6 +36,8 @@ use crate::{ResultExt, view, SignedIn};
 
 pub use crate::messages::EditParams;
 pub use crate::scheduled::{CancelScheduledParams, ScheduleAttachmentParams, SendScheduledParams};
+
+
 
 domain! {
     send,
@@ -153,7 +155,7 @@ impl SessionHandler for SendParams {
             .into_iter()
             .filter(|preview| {
                 !self.no_link_previews
-                    && crate::link_previews::is_preview_url(&preview.url)
+                    && view::is_preview_url(&preview.url)
                     && content.body().contains(&preview.url)
             })
             .unique_by(|preview| preview.url.clone())

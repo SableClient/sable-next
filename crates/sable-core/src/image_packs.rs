@@ -603,7 +603,7 @@ impl SignedIn {
         let mut packs = Vec::new();
         let mut complete = true;
         let mut seen: BTreeSet<OwnedRoomId> = BTreeSet::from([room_id.to_owned()]);
-        let listing = crate::view::listing_spaces(Some(self.core()), client, room_id).await;
+        let listing = crate::room_view::listing_spaces(Some(self.core()), client, room_id).await;
         let mut frontier = if listing.is_empty() { parents } else { listing };
         frontier.extend(Core::synced_dm_spaces_of(client, room_id).await);
 
@@ -624,9 +624,12 @@ impl SignedIn {
                     let found = self
                         .room_packs(&space, ImagePackOriginView::Space, None, network)
                         .await;
-                    let listed_in =
-                        crate::view::listing_spaces(Some(self.core()), client, space.room_id())
-                            .await;
+                    let listed_in = crate::room_view::listing_spaces(
+                        Some(self.core()),
+                        client,
+                        space.room_id(),
+                    )
+                    .await;
                     (space.room_id().to_owned(), found, listed_in)
                 })
                 .buffered(STATE_FETCH_CONCURRENCY)

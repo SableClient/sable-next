@@ -3,6 +3,7 @@ use matrix_sdk::room_preview::RoomPreview;
 use matrix_sdk::ruma::OwnedRoomId;
 use matrix_sdk::ruma::directory::PublicRoomsChunk;
 use matrix_sdk::ruma::events::AnyStrippedStateEvent;
+use matrix_sdk::ruma::events::room::join_rules::JoinRule;
 use matrix_sdk::ruma::room::{JoinRuleKind, RoomSummary};
 
 use crate::protocol::RoomKind;
@@ -120,10 +121,8 @@ pub fn room_preview_from_stripped_state(
                         Some(html),
                     )
                 });
-                view.topic_preview = super::room::topic_preview(
-                    event.content.topic.as_deref(),
-                    view.topic_html.as_deref(),
-                );
+                view.topic_preview =
+                    topic_preview(event.content.topic.as_deref(), view.topic_html.as_deref());
                 view.topic = event.content.topic;
             }
             AnyStrippedStateEvent::RoomAvatar(event) => view.avatar_url = event.content.url,
@@ -140,6 +139,16 @@ pub fn room_preview_from_stripped_state(
     }
 
     view
+}
+
+pub(crate) fn join_rule_view(rule: Option<&JoinRule>) -> RoomJoinRuleView {
+    rule.map_or(RoomJoinRuleView::Unknown, |rule| {
+        join_rule_kind_view(&rule.kind())
+    })
+}
+
+pub(crate) fn topic_preview(topic: Option<&str>, html: Option<&str>) -> Option<String> {
+    topic.map(|topic| crate::matrix_html::preview_body(topic, html))
 }
 
 #[cfg(test)]

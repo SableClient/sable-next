@@ -36,6 +36,8 @@ pub use crate::messages::ReportParams;
 pub use crate::protocol::RoomKind;
 pub use crate::rooms::{DirectoryRoomType, PublicRoomsOk, PublicRoomsParams};
 
+
+
 domain! {
     open,
     presence_prompt,
@@ -93,7 +95,7 @@ impl SessionHandler for OpenParams {
         let predecessor = session
             .room(&room_id)
             .ok()
-            .and_then(|room| view::predecessor(&room));
+            .and_then(|room| crate::room_view::predecessor(&room));
         let (permissions, power_levels) = access?;
         Ok(RoomOpenView {
             permissions,
@@ -130,7 +132,7 @@ impl SessionHandler for ListItemParams {
     async fn run(self, session: &SignedIn) -> Result<RoomListItemView, RpcError> {
         let room = session.room(&self.room_id)?;
         let rules = session.push_rules().await?.snapshot();
-        Ok(view::listless_room_list_item(room, &rules, &session.core().nicknames()).await)
+        Ok(crate::room_view::listless_room_list_item(room, &rules, &session.core().nicknames()).await)
     }
 }
 

@@ -51,7 +51,7 @@ pub async fn related_actions<T>(
     let Ok(rules) = room.client().account().push_rules().await else {
         return actions;
     };
-    let authored = super::authored_event(event);
+    let authored = crate::view::authored_event(event);
     let has_related_rules = rules
         .iter()
         .any(|rule| rule.enabled() && has_related(&rule));

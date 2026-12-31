@@ -14,10 +14,11 @@ use serde_json::Value;
 
 use crate::Core;
 use crate::SignedIn;
-use crate::profiles::{profile_hex_color, pronoun_sets};
+use crate::profiles::profile_hex_color;
 use crate::protocol::{
     CoreEvent, PronounView, RoomCosmeticsView, RpcCode, RpcError, SenderCosmeticsView,
 };
+use crate::view::pronoun_sets;
 
 pub(crate) const MEMBER_EVENT: &str = "m.room.member";
 pub(crate) const MEMBER_COLOR_FIELD: &str = "eu.she-a.color";
@@ -287,7 +288,7 @@ pub(crate) async fn first_space_parent(
     if let Some(space) = declared_space_parent(core, client, room).await {
         return Some(space);
     }
-    if let Some(space) = crate::view::listing_spaces(Some(core), client, room.room_id())
+    if let Some(space) = crate::room_view::listing_spaces(Some(core), client, room.room_id())
         .await
         .into_iter()
         .next()

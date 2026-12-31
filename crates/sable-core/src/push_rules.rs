@@ -11,14 +11,12 @@ use crate::protocol::{
 };
 
 mod alignment;
-mod authored;
 mod categories;
 mod keywords;
 mod related;
 mod store;
 
 pub use alignment::{plan_cleanup, plan_suppressions};
-pub use authored::authored_event;
 pub use categories::{
     event_notifications, master_muted, mention_notifications, plan_event, plan_master,
     plan_mention, pushes_every_encrypted_event,

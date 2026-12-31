@@ -1,11 +1,12 @@
 use matrix_sdk::ruma::events::room::message::sanitize::remove_plain_reply_fallback;
+use sable_model::non_blank::NonBlank;
 use sable_model::text::visible_name;
+use sable_model::truncate::truncate_graphemes_to_chars;
 
 use serde::Deserialize as _;
 use serde_with::{DefaultOnError, serde_as};
 
-use crate::profiles::pronoun_sets;
-use crate::protocol::PerMessageProfileView;
+use crate::protocol::{PerMessageProfileView, PronounView};
 
 use super::raw::{ObjectOnly, present};
 
@@ -103,6 +104,38 @@ pub(crate) fn authored_body(body: &str, content: Option<&serde_json::Value>) -> 
         .and_then(|profile| profile.display_name);
     let body = crate::matrix_html::strip_profile_fallback_body(body, fallback_name.as_deref());
     remove_plain_reply_fallback(&body).to_owned()
+}
+
+#[serde_as]
+#[derive(Default, serde::Deserialize)]
+#[serde(default)]
+struct PronounSet {
+    #[serde_as(as = "NonBlank")]
+    summary: Option<String>,
+    #[serde_as(as = "NonBlank")]
+    language: Option<String>,
+}
+
+/// Shared with per-message profiles, which carry pronouns in the same shape.
+pub(crate) fn pronoun_sets(value: Option<&serde_json::Value>) -> Vec<PronounView> {
+    const MAX_SUMMARY_CHARS: usize = 16;
+
+    value
+        .and_then(serde_json::Value::as_array)
+        .map(|sets| {
+            sets.iter()
+                .filter(|set| set.is_object())
+                .filter_map(|set| {
+                    let set = PronounSet::deserialize(set).ok()?;
+                    Some(PronounView {
+                        summary: truncate_graphemes_to_chars(&set.summary?, MAX_SUMMARY_CHARS)
+                            .to_owned(),
+                        language: set.language.map(|language| language.to_lowercase()),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

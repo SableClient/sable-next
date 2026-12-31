@@ -12,7 +12,7 @@ use crate::protocol::{
     PresenceHintView, PresencePromptView, PresenceSharingEdit, PresenceSharingView,
     PresenceUserSharingView, RpcError,
 };
-use crate::view::is_one_to_one;
+use crate::room_view::is_one_to_one;
 
 const FEATURE: &str = "org.continuwuity.presence_v2.msc4495";
 const STABLE_FEATURE: &str = "org.continuwuity.presence_v2.msc4495.stable";

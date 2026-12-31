@@ -5,13 +5,13 @@ use matrix_sdk::ruma::OwnedUserId;
 use matrix_sdk::ruma::api::client::profile::{AvatarUrl, DisplayName};
 
 use sable_model::non_blank::NonBlank;
-use sable_model::truncate::{truncate_graphemes, truncate_graphemes_to_chars};
-use serde::Deserialize as _;
+use sable_model::truncate::truncate_graphemes;
 use serde_with::serde_as;
 
 use crate::protocol::{
     AnimalIdentityView, BrightnessView, ProfileFieldView, ProfileView, PronounView, StatusView,
 };
+use crate::view::pronoun_sets;
 
 type ProfileResponse = ruma::api::client::profile::get_profile::v3::Response;
 
@@ -106,16 +106,6 @@ struct StructuredStatus {
     emoji: Option<String>,
 }
 
-#[serde_as]
-#[derive(Default, serde::Deserialize)]
-#[serde(default)]
-struct PronounSet {
-    #[serde_as(as = "NonBlank")]
-    summary: Option<String>,
-    #[serde_as(as = "NonBlank")]
-    language: Option<String>,
-}
-
 use crate::matrix_html::display_html;
 
 /// A bio is arbitrary remote text, so it goes through the same sanitiser as a
@@ -194,28 +184,6 @@ fn profile_status(response: &ProfileResponse) -> Option<StatusView> {
                 emoji: None,
             })
         })
-}
-
-/// Shared with per-message profiles, which carry pronouns in the same shape.
-pub(crate) fn pronoun_sets(value: Option<&serde_json::Value>) -> Vec<PronounView> {
-    const MAX_SUMMARY_CHARS: usize = 16;
-
-    value
-        .and_then(serde_json::Value::as_array)
-        .map(|sets| {
-            sets.iter()
-                .filter(|set| set.is_object())
-                .filter_map(|set| {
-                    let set = PronounSet::deserialize(set).ok()?;
-                    Some(PronounView {
-                        summary: truncate_graphemes_to_chars(&set.summary?, MAX_SUMMARY_CHARS)
-                            .to_owned(),
-                        language: set.language.map(|language| language.to_lowercase()),
-                    })
-                })
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 fn profile_pronouns(response: &ProfileResponse) -> Vec<PronounView> {

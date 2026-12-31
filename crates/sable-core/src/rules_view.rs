@@ -112,8 +112,9 @@ mod tests {
     use super::*;
     use crate::Core;
 
-    use crate::room_rules::{ACCEPTED_EVENTS, RULES_EVENTS};
+    use crate::room_rules::ACCEPTED_EVENTS;
     use crate::test_support::{get_match, raw};
+    use crate::view::RULES_EVENTS;
 
     fn rules_event(version: i64, body: &str) -> Raw<AnySyncStateEvent> {
         raw(&json!({

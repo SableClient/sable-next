@@ -1,18 +1,18 @@
 use std::collections::BTreeSet;
 
+use matrix_sdk::ruma::OwnedEventId;
 use matrix_sdk::ruma::events::StateEventContentChange;
 use matrix_sdk::ruma::events::room::guest_access::GuestAccess;
 use matrix_sdk::ruma::events::room::history_visibility::HistoryVisibility;
 use matrix_sdk::ruma::events::room::member::{MembershipState, RoomMemberEventContent};
 use matrix_sdk_ui::timeline::{AnyOtherStateEventContentChange, MembershipChange, OtherState};
 use serde::Deserialize as _;
-use serde_with::{DefaultOnError, serde_as};
+use serde_with::{DefaultOnError, VecSkipError, serde_as};
 
-use crate::messages::LenientPins;
 use crate::protocol::{HistoryVisibilityView, MembershipChangeView, StateChangeView};
 
+use super::directory::join_rule_view;
 use super::raw::present;
-use super::room::join_rule_view;
 
 pub(super) fn membership_reason(
     content: &StateEventContentChange<RoomMemberEventContent>,
@@ -145,7 +145,7 @@ pub(super) fn state_change(
             Some(StateChangeView::CallMembership { joined })
         }
         AnyOtherStateEventContentChange::_Custom { event_type }
-            if crate::room_rules::RULES_EVENTS.contains(&event_type.as_str()) =>
+            if RULES_EVENTS.contains(&event_type.as_str()) =>
         {
             let content = content?;
             Some(StateChangeView::RoomRules {
@@ -232,6 +232,17 @@ const fn history_visibility_view(visibility: &HistoryVisibility) -> HistoryVisib
         HistoryVisibility::WorldReadable => HistoryVisibilityView::WorldReadable,
         _ => HistoryVisibilityView::Shared,
     }
+}
+
+/// MSC4534 is unmerged, so the unstable type is the one written. Both are read.
+pub(crate) const RULES_EVENTS: [&str; 2] = ["computer.gingershaped.msc4534.rules", "m.room.rules"];
+
+#[serde_as]
+#[derive(serde::Deserialize)]
+pub(crate) struct LenientPins {
+    #[serde_as(as = "VecSkipError<_>")]
+    #[serde(default)]
+    pub(crate) pinned: Vec<OwnedEventId>,
 }
 
 #[cfg(test)]

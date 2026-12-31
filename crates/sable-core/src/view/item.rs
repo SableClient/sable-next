@@ -24,14 +24,14 @@ use matrix_sdk_ui::{
     },
 };
 
-use crate::SignedIn;
 use crate::protocol::{
-    MembershipChangeView, MentionView, MessageShieldCode, MessageShieldView, PerMessageProfileView,
-    ReactionGroup, SendBlockView, SendStateView, SharedByView, ThreadSummaryView,
-    TimelineItemContentView, TimelineItemView, TimelineRowKind, TimelineVisibility,
-    UploadProgressView,
+    MemberLookView, MembershipChangeView, MentionView, MessageShieldCode, MessageShieldView,
+    PerMessageProfileView, ReactionGroup, SendBlockView, SendStateView, SharedByView,
+    ThreadSummaryView, TimelineItemContentView, TimelineItemView, TimelineRowKind,
+    TimelineVisibility, UploadProgressView,
 };
 
+use super::authored_event;
 use super::content::{content, raw_formatted_body};
 use super::diff::diff_values;
 use super::forward::{forward_meta, forwarded, original_content};
@@ -39,6 +39,7 @@ use super::media::{media_annotations, spoiler_reason};
 use super::previews::{bundled_link_previews, link_previews_removed};
 use super::profile::per_message_profile;
 use super::raw::RawFields;
+use super::relation::can_annotate;
 use super::state::forum_title;
 use super::thread::{
     bundled_thread_summary, in_reply_to, merge_thread_summary, msg_like, profile_name,
@@ -143,7 +144,7 @@ fn content_hash(json: &str) -> u64 {
 }
 
 async fn highlights_me<T>(push: &PushContext, raw: &Raw<T>) -> bool {
-    let authored = crate::push_rules::authored_event(raw);
+    let authored = authored_event(raw);
     push.for_event(authored.as_ref().unwrap_or(raw))
         .await
         .iter()
@@ -525,12 +526,13 @@ pub fn aggregation_item(
     }
 }
 
+/// `sender_look` is only awaited when the store does not know the sender.
 pub(crate) async fn standalone_item(
-    core: &SignedIn,
     room: &Room,
     event: TimelineEvent,
     latest: Option<TimelineEvent>,
     push: Option<&PushContext>,
+    sender_look: impl Future<Output = MemberLookView>,
 ) -> Option<TimelineItemView> {
     let event_id = event.event_id()?.to_owned();
     let sender = event.raw().get_field::<OwnedUserId>("sender").ok()??;
@@ -562,15 +564,7 @@ pub(crate) async fn standalone_item(
                 member.avatar_url().map(ToString::to_string),
             )
         } else {
-            let content = core
-                .room_state_event_content(
-                    room.room_id().to_owned(),
-                    "m.room.member".to_owned(),
-                    sender.to_string(),
-                )
-                .await
-                .unwrap_or_default();
-            let profile = crate::member_look::member_look(content.as_ref(), None);
+            let profile = sender_look.await;
             (
                 profile.display_name.and_then(visible_name),
                 profile.avatar_url,
@@ -597,7 +591,7 @@ pub(crate) async fn standalone_item(
         *edited = true;
     }
 
-    let mut item = TimelineItemView {
+    Some(TimelineItemView {
         event_id: Some(event_id.clone()),
         is_own,
         sender_name,
@@ -613,9 +607,7 @@ pub(crate) async fn standalone_item(
         forwarded: original.content.as_ref().and_then(forward_meta),
         forum_title: forum_title(raw.message()),
         ..TimelineItemView::bare(event_id.to_string(), timestamp.0.into(), view_content)
-    };
-    core.core().nicknames().apply_item(&mut item);
-    Some(item)
+    })
 }
 
 fn message_profile(
@@ -747,11 +739,7 @@ pub fn timeline_item(
 }
 
 fn annotatable_reactions(event: &EventTimelineItem) -> Vec<ReactionGroup> {
-    if !event.content().is_redacted()
-        && event
-            .original_json()
-            .is_none_or(crate::reactions::can_annotate)
-    {
+    if !event.content().is_redacted() && event.original_json().is_none_or(can_annotate) {
         reactions(event.reactions())
     } else {
         Vec::new()

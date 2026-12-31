@@ -5,11 +5,10 @@ use std::collections::HashMap;
 use matrix_sdk::ruma::{OwnedUserId, UserId};
 
 use crate::Core;
-use crate::SignedIn;
 use sable_model::bot_commands::BotCommand;
 
 use crate::protocol::{
-    CoreEvent, InboxItemView, MemberView, NotificationView, OverrideTextView, ProfileOverrideView,
+    InboxItemView, MemberView, NotificationView, OverrideTextView, ProfileOverrideView,
     ProfileView, RoomListItemView, TimelineItemContentView, TimelineItemView,
     UserDirectoryEntryView,
 };
@@ -255,39 +254,6 @@ impl RealNames {
                 | TimelineItemContentView::ProfileChange { user_id, .. } => named(Some(user_id)),
                 _ => false,
             }
-    }
-}
-
-pub(crate) fn reads_from(event_type: &str) -> bool {
-    crate::profile_overrides::is_override_event(event_type)
-        || event_type == crate::sealed_account_data::ADK_SECRET
-}
-
-impl SignedIn {
-    pub(crate) fn watch_nicknames(&self) {
-        let core = self.clone();
-        self.track_session_task(async move {
-            loop {
-                core.reload_nicknames().await;
-                core.core().nicknames_stale.notified().await;
-            }
-        });
-    }
-
-    pub(crate) async fn reload_nicknames(&self) {
-        let Ok(view) = self.profile_overrides_view().await else {
-            return;
-        };
-        let own_user_id = self.client().user_id().map(ToOwned::to_owned);
-        let next = Nicknames::from_overrides(view.overrides, own_user_id.as_deref());
-        let changed = self.core().nicknames.borrow().changed(&next);
-        if changed.is_empty() {
-            return;
-        }
-        self.core().nicknames.send_replace(next.clone());
-        self.overlay_timeline_nicknames(&next, &changed);
-        self.core()
-            .emit(CoreEvent::NicknamesChanged { user_ids: changed });
     }
 }
 

@@ -9,11 +9,12 @@ use crate::Core;
 use crate::SignedIn;
 use crate::cosmetics::MEMBER_COLOR_FIELD;
 use crate::lenient::object;
-use crate::link_previews::encrypted_source;
+use crate::nicknames::Nicknames;
 use crate::protocol::{
     CoreEvent, FieldEdit, OverrideColorView, OverrideTextView, ProfileOverrideView,
     ProfileOverridesView, RpcCode, RpcError, SealStateView,
 };
+use crate::view::encrypted_source;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[sable_macros::wire]
@@ -258,6 +259,38 @@ async fn stored_overrides(
         protection: document.state,
         can_seal: document.can_seal,
     })
+}
+
+pub(crate) fn feeds_nicknames(event_type: &str) -> bool {
+    is_override_event(event_type) || event_type == crate::sealed_account_data::ADK_SECRET
+}
+
+impl SignedIn {
+    pub(crate) fn watch_nicknames(&self) {
+        let core = self.clone();
+        self.track_session_task(async move {
+            loop {
+                core.reload_nicknames().await;
+                core.core().nicknames_stale.notified().await;
+            }
+        });
+    }
+
+    pub(crate) async fn reload_nicknames(&self) {
+        let Ok(view) = self.profile_overrides_view().await else {
+            return;
+        };
+        let own_user_id = self.client().user_id().map(ToOwned::to_owned);
+        let next = Nicknames::from_overrides(view.overrides, own_user_id.as_deref());
+        let changed = self.core().nicknames.borrow().changed(&next);
+        if changed.is_empty() {
+            return;
+        }
+        self.core().nicknames.send_replace(next.clone());
+        self.overlay_timeline_nicknames(&next, &changed);
+        self.core()
+            .emit(CoreEvent::NicknamesChanged { user_ids: changed });
+    }
 }
 
 impl SignedIn {

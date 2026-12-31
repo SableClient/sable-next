@@ -295,7 +295,7 @@ pub(crate) fn raw_is_encrypted(raw: &Raw<AnySyncTimelineEvent>) -> bool {
 
 async fn apply_direct(room: &matrix_sdk::Room, view: &mut NotificationView) {
     let is_direct = view.is_direct;
-    view.is_direct = is_direct && crate::view::is_one_to_one(room);
+    view.is_direct = is_direct && crate::room_view::is_one_to_one(room);
     apply_direct_name(room, &mut view.room_name, is_direct).await;
 }
 
@@ -310,7 +310,7 @@ pub(super) async fn direct_name(room: &matrix_sdk::Room) -> Option<String> {
     if room.name().is_some() {
         return None;
     }
-    crate::view::direct_peer_name(room).await
+    crate::room_view::direct_peer_name(room).await
 }
 
 pub(crate) async fn invite_notification(
@@ -324,7 +324,7 @@ pub(crate) async fn invite_notification(
         event_id: None,
         room_name: room.display_name().await.ok()?.to_string(),
         room_avatar_url: room.avatar_url().map(|url| url.to_string()),
-        is_direct: room.is_direct().await.unwrap_or(false) && crate::view::is_one_to_one(room),
+        is_direct: room.is_direct().await.unwrap_or(false) && crate::room_view::is_one_to_one(room),
         encrypted: room.encryption_state().is_encrypted(),
         sender: invite.inviter_id,
         sender_name: invite.inviter.as_ref().and_then(|member| {

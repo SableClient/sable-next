@@ -859,7 +859,7 @@ fn a_nickname_renames_and_re_sorts_a_direct_message() {
     assert_eq!(
         rows.rename(
             &nicknames,
-            &HashMap::<OwnedRoomId, crate::view::RoomInfo>::new()
+            &HashMap::<OwnedRoomId, crate::room_view::RoomInfo>::new()
         )
         .len(),
         1

@@ -407,7 +407,7 @@ impl PushSession {
         let sender_url =
             sender_avatar_url(client, &room, sender, payload_avatar, profile_avatar).await;
         let room_url = match sender {
-            Some(_) => crate::view::room_avatar_url(&room)
+            Some(_) => crate::room_view::room_avatar_url(&room)
                 .await
                 .map(ruma::OwnedMxcUri::from),
             None => None,
@@ -444,9 +444,9 @@ impl PushSession {
             None => None,
         };
         let direct = match sender {
-            Some(_) => {
-                Some(room.is_direct().await.unwrap_or(false) && crate::view::is_one_to_one(&room))
-            }
+            Some(_) => Some(
+                room.is_direct().await.unwrap_or(false) && crate::room_view::is_one_to_one(&room),
+            ),
             None => None,
         };
         let low_priority = room.is_low_priority();

@@ -2,11 +2,11 @@ use matrix_sdk::ruma::serde::Raw;
 use serde_json::Value;
 
 /// Push rules match `content.body`, which can hold a reply fallback or a profile name the sender never typed.
-pub fn authored_event<T>(event: &Raw<T>) -> Option<Raw<T>> {
+pub(crate) fn authored_event<T>(event: &Raw<T>) -> Option<Raw<T>> {
     let mut value = event.deserialize_as_unchecked::<Value>().ok()?;
     let content = value.get_mut("content")?;
     let body = content.get("body")?.as_str()?;
-    let authored = crate::view::authored_body(body, Some(content));
+    let authored = super::authored_body(body, Some(content));
     if authored == body {
         return None;
     }

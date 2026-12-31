@@ -1,9 +1,9 @@
-use matrix_sdk::ruma::UInt;
 use matrix_sdk::ruma::events::room::message::VideoInfo;
 use matrix_sdk::ruma::events::room::message::{
     AudioMessageEventContent, GalleryItemType, GalleryMessageEventContent, UnstableAmplitude,
 };
 use matrix_sdk::ruma::events::room::{ImageInfo, MediaSource};
+use matrix_sdk::ruma::{OwnedMxcUri, UInt};
 use serde::Deserialize as _;
 use serde_with::{DefaultOnError, serde_as};
 
@@ -160,7 +160,7 @@ pub(crate) fn alt_text(
     content: Option<&serde_json::Value>,
     source: &MediaSource,
 ) -> Option<String> {
-    let uri = crate::media::source_uri(source);
+    let uri = source_uri(source);
     MEDIA_ANNOTATIONS
         .into_iter()
         .find_map(|(annotations, property)| {
@@ -284,6 +284,13 @@ pub(super) fn caption_view(
         (None, None) => None,
     };
     (caption, html)
+}
+
+pub(crate) const fn source_uri(source: &MediaSource) -> &OwnedMxcUri {
+    match source {
+        MediaSource::Plain(uri) => uri,
+        MediaSource::Encrypted(file) => &file.url,
+    }
 }
 
 #[cfg(test)]

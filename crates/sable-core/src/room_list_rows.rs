@@ -12,8 +12,9 @@ use crate::nicknames::Nicknames;
 use crate::protocol::RoomKind;
 use crate::protocol::{RoomListItemView, SpaceChildEdge, VectorDiff};
 use crate::push_rules::room_settings;
+use crate::room_view::{RoomInfo, room_counts, room_list_item};
 use crate::space_parents::ParentSpaceLinks;
-use crate::view::{RoomInfo, apply_diff, room_counts, room_list_item};
+use crate::view::apply_diff;
 
 pub(crate) type DmSpaceLinks = BTreeMap<OwnedRoomId, Vec<OwnedRoomId>>;
 
@@ -167,7 +168,7 @@ impl RoomListRows {
                 .get(&row.room_id)
                 .is_some_and(|info| info.explicit_name);
             nicknames.apply_room(row, explicit);
-            crate::view::apply_avatar_override(row, cache.get(&row.room_id));
+            crate::room_view::apply_avatar_override(row, cache.get(&row.room_id));
             if row.display_name != name || row.display_avatar_url != avatar {
                 diffs.push(VectorDiff::Set {
                     index,

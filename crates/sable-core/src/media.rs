@@ -31,6 +31,7 @@ use crate::protocol::{
     AttachmentInfoView, AudioMetadataView, CoreEvent, PerMessageProfileView, RpcCode, RpcError,
     SendAttachmentRequest, SendGalleryRequest,
 };
+use crate::view::source_uri;
 use crate::view::{SPOILER_PROPERTY, alt_annotation};
 use sable_model::animation::{gif_flags, image_is_animated, plays_as_gif};
 
@@ -965,13 +966,6 @@ fn answered_by_server(error: &matrix_sdk::Error) -> bool {
 /// A plain `mxc:` URI, or the JSON of an encrypted file.
 fn parse_source(source: &str) -> MediaSource {
     serde_json::from_str(source).unwrap_or_else(|_| MediaSource::Plain(source.into()))
-}
-
-pub(crate) const fn source_uri(source: &MediaSource) -> &OwnedMxcUri {
-    match source {
-        MediaSource::Plain(uri) => uri,
-        MediaSource::Encrypted(file) => &file.url,
-    }
 }
 
 pub(crate) fn mxc_uri(url: &str) -> Result<OwnedMxcUri, RpcError> {

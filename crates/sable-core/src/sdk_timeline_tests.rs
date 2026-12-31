@@ -2236,7 +2236,7 @@ async fn a_room_read_elsewhere_reports_the_server_unread_count() {
         .await;
 
     let item = matrix_sdk_ui::room_list_service::RoomListItem::from(room);
-    let summary = super::view::room_list_item(
+    let summary = super::room_view::room_list_item(
         &item,
         &std::collections::HashMap::new(),
         &ruma::push::Ruleset::new(),
@@ -2295,11 +2295,11 @@ async fn a_count_truncated_by_the_local_cache_falls_back_to_the_server_count() {
 
     assert_eq!(item.num_unread_messages(), 1);
     assert_eq!(
-        super::view::unread_counts(&item, Some(event_id!("$two")), false),
+        super::room_view::unread_counts(&item, Some(event_id!("$two")), false),
         (9, 2)
     );
     assert_eq!(
-        super::view::notifying_count(&item, Some(event_id!("$two")), false),
+        super::room_view::notifying_count(&item, Some(event_id!("$two")), false),
         9
     );
 }
@@ -2352,19 +2352,19 @@ async fn a_server_that_pushes_every_encrypted_event_does_not_count_them_as_unrea
 
     assert!(item.encryption_state().is_encrypted());
     assert_eq!(
-        super::view::unread_counts(&item, Some(event_id!("$two")), false),
+        super::room_view::unread_counts(&item, Some(event_id!("$two")), false),
         (9, 0)
     );
     assert_eq!(
-        super::view::unread_counts(&item, Some(event_id!("$two")), true),
+        super::room_view::unread_counts(&item, Some(event_id!("$two")), true),
         (1, 0)
     );
     assert_eq!(
-        super::view::notifying_count(&item, Some(event_id!("$two")), true),
+        super::room_view::notifying_count(&item, Some(event_id!("$two")), true),
         u32::try_from(item.num_unread_notifications()).unwrap()
     );
     assert_eq!(
-        super::view::notifying_count(&item, Some(event_id!("$two")), false),
+        super::room_view::notifying_count(&item, Some(event_id!("$two")), false),
         9
     );
 }
@@ -2418,7 +2418,7 @@ async fn unread_reply_counts_persist_until_read() {
         matrix_sdk_ui::room_list_service::RoomListItem::from(client.get_room(room_id).unwrap());
 
     assert_eq!(
-        super::view::unread_counts(&item, Some(event_id!("$two")), false),
+        super::room_view::unread_counts(&item, Some(event_id!("$two")), false),
         (2, 2)
     );
 
@@ -2434,7 +2434,7 @@ async fn unread_reply_counts_persist_until_read() {
 
     assert_eq!(item.num_unread_mentions(), 2);
     assert_eq!(
-        super::view::unread_counts(&item, Some(event_id!("$two")), false),
+        super::room_view::unread_counts(&item, Some(event_id!("$two")), false),
         (2, 2)
     );
 
@@ -2461,7 +2461,7 @@ async fn unread_reply_counts_persist_until_read() {
         .await;
 
     assert_eq!(
-        super::view::unread_counts(&item, Some(event_id!("$two")), false),
+        super::room_view::unread_counts(&item, Some(event_id!("$two")), false),
         (0, 0)
     );
 }
@@ -2512,7 +2512,7 @@ async fn a_receipt_on_the_latest_event_clears_a_stale_server_count() {
     let item = matrix_sdk_ui::room_list_service::RoomListItem::from(room);
 
     assert_eq!(
-        super::view::unread_counts(&item, Some(event_id!("$two")), false),
+        super::room_view::unread_counts(&item, Some(event_id!("$two")), false),
         (0, 0)
     );
 }
@@ -2568,11 +2568,11 @@ async fn a_receipt_on_a_hidden_event_past_the_latest_one_clears_a_stale_server_c
     let item = matrix_sdk_ui::room_list_service::RoomListItem::from(room);
 
     assert_eq!(
-        super::view::unread_counts(&item, Some(event_id!("$two")), false),
+        super::room_view::unread_counts(&item, Some(event_id!("$two")), false),
         (0, 0)
     );
     assert_eq!(
-        super::view::notifying_count(&item, Some(event_id!("$two")), false),
+        super::room_view::notifying_count(&item, Some(event_id!("$two")), false),
         0
     );
 }
@@ -3624,7 +3624,7 @@ async fn room_summary_clears_removed_avatars_when_rooms_are_reinserted() {
     let item =
         matrix_sdk_ui::room_list_service::RoomListItem::from(client.get_room(room_id).unwrap());
     let mut cache = std::collections::HashMap::new();
-    super::view::enrich_room_batch(
+    super::room_view::enrich_room_batch(
         &[matrix_sdk_ui::eyeball_im::VectorDiff::Set {
             index: 0,
             value: item.clone(),
@@ -3656,7 +3656,7 @@ async fn room_summary_clears_removed_avatars_when_rooms_are_reinserted() {
         .await;
     let item =
         matrix_sdk_ui::room_list_service::RoomListItem::from(client.get_room(room_id).unwrap());
-    super::view::enrich_room_batch(
+    super::room_view::enrich_room_batch(
         &[matrix_sdk_ui::eyeball_im::VectorDiff::PushFront {
             value: item.clone(),
         }],
@@ -4986,7 +4986,7 @@ async fn room_summary_carries_the_rooms_own_media_preview_level() {
     let item =
         matrix_sdk_ui::room_list_service::RoomListItem::from(client.get_room(room_id).unwrap());
     let mut cache = std::collections::HashMap::new();
-    super::view::enrich_rooms([&item], &mut cache).await;
+    super::room_view::enrich_rooms([&item], &mut cache).await;
     assert_eq!(
         room_row(&item, &cache).media_previews,
         Some(MediaPreviewsView::Off)
@@ -4999,13 +4999,13 @@ async fn room_summary_carries_the_rooms_own_media_preview_level() {
             JoinedRoomBuilder::new(room_id).add_account_data(stable),
         )
         .await;
-    super::view::enrich_rooms([&item], &mut cache).await;
+    super::room_view::enrich_rooms([&item], &mut cache).await;
     assert_eq!(
         room_row(&item, &cache).media_previews,
         Some(MediaPreviewsView::Off),
         "a row update alone does not read the store again"
     );
-    super::view::refresh_media_previews([&item], &mut cache).await;
+    super::room_view::refresh_media_previews([&item], &mut cache).await;
     assert_eq!(
         room_row(&item, &cache).media_previews,
         Some(MediaPreviewsView::Private)
@@ -5014,9 +5014,9 @@ async fn room_summary_carries_the_rooms_own_media_preview_level() {
 
 fn room_row(
     item: &matrix_sdk_ui::room_list_service::RoomListItem,
-    cache: &std::collections::HashMap<ruma::OwnedRoomId, super::view::RoomInfo>,
+    cache: &std::collections::HashMap<ruma::OwnedRoomId, super::room_view::RoomInfo>,
 ) -> crate::protocol::RoomListItemView {
-    super::view::room_list_item(
+    super::room_view::room_list_item(
         item,
         cache,
         &ruma::push::Ruleset::new(),

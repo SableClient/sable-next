@@ -1,16 +1,23 @@
 use std::collections::BTreeSet;
 
-use matrix_sdk::ruma::events::room::MediaSource;
+use matrix_sdk::ruma::events::room::{EncryptedFile, MediaSource};
+use sable_link_preview::{
+    BUNDLED_LINK_PREVIEWS, LEGACY_BUNDLED_LINK_PREVIEWS, Post, PostMediaKind, PreviewData,
+    Sensitivity, VideoData,
+};
 
-use crate::protocol::UrlPreviewView;
+use crate::protocol::{
+    PostAuthorView, PostMediaKindView, PostMediaView, PostSensitivityView, PostStatsView, PostView,
+    UrlPreviewVideoView, UrlPreviewView,
+};
 
 use super::media::media_source;
 
 fn bundled_previews_field(content: Option<&serde_json::Value>) -> Option<&serde_json::Value> {
     let content = content?;
     content
-        .get(crate::link_previews::BUNDLED_LINK_PREVIEWS)
-        .or_else(|| content.get(crate::link_previews::LEGACY_BUNDLED_LINK_PREVIEWS))
+        .get(BUNDLED_LINK_PREVIEWS)
+        .or_else(|| content.get(LEGACY_BUNDLED_LINK_PREVIEWS))
 }
 
 pub(super) fn link_previews_removed(content: Option<&serde_json::Value>) -> Option<bool> {
@@ -29,18 +36,14 @@ pub(super) fn bundled_link_previews(content: Option<&serde_json::Value>) -> Vec<
             bundles
                 .iter()
                 .filter_map(|bundle| {
-                    let mut data = sable_link_preview::PreviewData::read(bundle)?;
-                    let video = data
-                        .video(crate::link_previews::is_mxc)
-                        .map(crate::link_previews::video_view);
-                    let encrypted = crate::link_previews::encrypted_image(&data);
-                    let post = data.post.take().map(|post| {
-                        crate::link_previews::post_view(post, crate::link_previews::is_mxc)
-                    });
+                    let mut data = PreviewData::read(bundle)?;
+                    let video = data.video(is_mxc).map(video_view);
+                    let encrypted = encrypted_image(&data);
+                    let post = data.post.take().map(|post| post_view(post, is_mxc));
                     let theme_color = data.valid_theme_color();
                     let card = data.valid_card();
                     let url = data.stable_matched_url.or(data.legacy_matched_url)?;
-                    if !crate::link_previews::is_preview_url(&url) {
+                    if !is_preview_url(&url) {
                         return None;
                     }
                     if !body.is_some_and(|body| body.contains(&url)) {
@@ -69,6 +72,95 @@ pub(super) fn bundled_link_previews(content: Option<&serde_json::Value>) -> Vec<
                 .filter(|preview| seen.insert(preview.url.clone()))
                 .collect()
         })
+}
+
+pub(crate) fn is_preview_url(value: &str) -> bool {
+    url::Url::parse(value).is_ok_and(|url| matches!(url.scheme(), "http" | "https"))
+}
+
+pub(crate) fn is_mxc(source: &str) -> bool {
+    source.starts_with("mxc://")
+}
+
+pub(crate) fn video_view(video: VideoData) -> UrlPreviewVideoView {
+    UrlPreviewVideoView {
+        source: video.source,
+        mime: video.mime,
+        width: video.width,
+        height: video.height,
+        gif: video.gif,
+    }
+}
+
+pub(crate) fn post_view(post: Post, media: impl Fn(&str) -> bool) -> PostView {
+    into_post_view(post.map_media(&mut |url| media(url).then(|| url.to_owned())))
+}
+
+fn into_post_view(post: Post) -> PostView {
+    let text = |value: Option<String>| {
+        value
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+    };
+    PostView {
+        url: post.url.filter(|url| is_preview_url(url)),
+        author: PostAuthorView {
+            name: text(post.author.name),
+            handle: text(post.author.handle),
+            avatar: encrypted_source(post.author.avatar_encrypted).or(post.author.avatar),
+            url: post.author.url.filter(|url| is_preview_url(url)),
+        },
+        text: text(post.text),
+        translated_from: text(post.translated_from),
+        created_at: post.created_at,
+        media: post
+            .media
+            .into_iter()
+            .filter_map(|media| {
+                let source = encrypted_source(media.encrypted).or(media.url);
+                let poster = encrypted_source(media.poster_encrypted).or(media.poster);
+                let kind = match media.kind {
+                    PostMediaKind::Image => PostMediaKindView::Image,
+                    PostMediaKind::Video => PostMediaKindView::Video,
+                    PostMediaKind::Gif => PostMediaKindView::Gif,
+                };
+                let shown =
+                    source.is_some() || (kind != PostMediaKindView::Image && poster.is_some());
+                shown.then(|| PostMediaView {
+                    kind,
+                    source,
+                    poster,
+                    mime: media.mime,
+                    width: media.width,
+                    height: media.height,
+                    alt: text(media.alt),
+                })
+            })
+            .collect(),
+        stats: post.stats.map(|stats| PostStatsView {
+            replies: stats.replies,
+            reposts: stats.reposts,
+            likes: stats.likes,
+        }),
+        sensitivity: post.sensitivity.map(|sensitivity| match sensitivity {
+            Sensitivity::Graphic => PostSensitivityView::Graphic,
+            Sensitivity::Inappropriate => PostSensitivityView::Inappropriate,
+            Sensitivity::Spoiler => PostSensitivityView::Spoiler,
+        }),
+        sensitivity_reason: text(post.sensitivity_reason),
+        quote: post.quote.map(|quote| Box::new(into_post_view(*quote))),
+    }
+}
+
+pub(crate) fn encrypted_source(file: Option<serde_json::Value>) -> Option<String> {
+    let file: EncryptedFile = serde_json::from_value(file?).ok()?;
+    file.url
+        .is_valid()
+        .then(|| media_source(&MediaSource::Encrypted(Box::new(file))))
+}
+
+pub(crate) fn encrypted_image(data: &PreviewData) -> Option<EncryptedFile> {
+    serde_json::from_value(data.encrypted_image.clone()?).ok()
 }
 
 #[cfg(test)]

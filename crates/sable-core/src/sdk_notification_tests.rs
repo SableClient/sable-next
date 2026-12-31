@@ -422,7 +422,7 @@ async fn an_existing_bridge_status_rule_is_respected() {
             matrix_sdk_ui::room_list_service::RoomListItem::from(client.get_room(room_id).unwrap());
         assert_eq!(item.num_unread_notifications(), u64::from(unread));
         assert_eq!(
-            crate::view::unread_counts(&item, Some(event_id.try_into().unwrap()), false),
+            crate::room_view::unread_counts(&item, Some(event_id.try_into().unwrap()), false),
             (unread, 0)
         );
     }
@@ -1017,9 +1017,9 @@ async fn a_grown_direct_room_keeps_the_partner_converttodm_chose() {
         .await;
     let room = client.get_room(room_id).unwrap();
 
-    assert!(!crate::view::is_one_to_one(&room));
+    assert!(!crate::room_view::is_one_to_one(&room));
     assert_eq!(
-        crate::view::direct_peer_name(&room).await.as_deref(),
+        crate::room_view::direct_peer_name(&room).await.as_deref(),
         Some("partner")
     );
 }

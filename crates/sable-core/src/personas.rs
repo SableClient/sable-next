@@ -17,12 +17,12 @@ use crate::Core;
 use crate::ResultExt;
 use crate::SignedIn;
 use crate::outgoing::ensure_empty_mentions;
-use crate::profiles::pronoun_sets;
 use crate::protocol::PersonaAlternateAvatarView;
 use crate::protocol::{
     PerMessageProfileView, PersonaCatalogView, PersonaSelectionView, PersonaSortFlagsView,
     PersonaTriggerView, PersonaView, PluralkitImportView, PronounView, RpcCode, RpcError,
 };
+use crate::view::pronoun_sets;
 
 #[sable_macros::wire(params)]
 pub struct ReorderParams {
@@ -923,7 +923,7 @@ async fn space_associations(
             if let Some(association) = associations.get(room.as_str()) {
                 selections.push(association.clone());
             }
-            parents.extend(crate::view::listing_spaces(None, client, &room).await);
+            parents.extend(crate::room_view::listing_spaces(None, client, &room).await);
         }
         rooms = parents;
         if rooms.is_empty() {
@@ -1663,8 +1663,8 @@ impl Core {
         if let Some(object) = value.as_object_mut() {
             for key in [
                 "m.relates_to",
-                crate::link_previews::BUNDLED_LINK_PREVIEWS,
-                crate::link_previews::LEGACY_BUNDLED_LINK_PREVIEWS,
+                sable_link_preview::BUNDLED_LINK_PREVIEWS,
+                sable_link_preview::LEGACY_BUNDLED_LINK_PREVIEWS,
             ] {
                 if let Some(retained) = previous.get(key) {
                     object.insert(key.to_owned(), retained.clone());

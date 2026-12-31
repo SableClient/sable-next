@@ -974,7 +974,7 @@ async fn unreadable_space_children_keep_the_last_edges() {
         value: RoomListItem::from(client.get_room(room_id).unwrap()),
     }];
     let mut cache = HashMap::new();
-    crate::view::enrich_room_batch(&diffs, &mut cache).await;
+    crate::room_view::enrich_room_batch(&diffs, &mut cache).await;
     assert_eq!(cache[room_id].children.len(), 2);
     assert!(!cache[room_id].children_stale);
 
@@ -982,7 +982,7 @@ async fn unreadable_space_children_keep_the_last_edges() {
         .unwrap()
         .execute_batch("ALTER TABLE state_event RENAME TO state_event_gone")
         .unwrap();
-    crate::view::enrich_room_batch(&diffs, &mut cache).await;
+    crate::room_view::enrich_room_batch(&diffs, &mut cache).await;
 
     assert_eq!(cache[room_id].children.len(), 2);
     assert!(cache[room_id].children_stale);

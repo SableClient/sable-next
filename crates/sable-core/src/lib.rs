@@ -90,6 +90,7 @@ mod room_list_rows;
 mod room_rules;
 mod room_sections;
 mod room_settings;
+pub mod room_view;
 mod room_widgets;
 mod rooms;
 mod routing;
@@ -568,7 +569,7 @@ impl Core {
     /// No carrier means no UI, and syncing continues, so a drop is not an error.
     pub fn emit(&self, event: CoreEvent) {
         if let CoreEvent::AccountDataChanged { event_type } = &event {
-            if nicknames::reads_from(event_type) {
+            if profile_overrides::feeds_nicknames(event_type) {
                 self.nicknames_stale.notify_one();
             }
             if event_type == account_documents::DM_SPACES_EVENT {

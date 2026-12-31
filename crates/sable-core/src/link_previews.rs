@@ -1,33 +1,20 @@
 use crate::SignedIn;
-use crate::protocol::{
-    PostAuthorView, PostMediaKindView, PostMediaView, PostSensitivityView, PostStatsView, PostView,
-    RpcError, UrlPreviewVideoView, UrlPreviewView,
-};
+use crate::protocol::{PostMediaKindView, PostSensitivityView, PostView, RpcError, UrlPreviewView};
+use crate::view::{is_mxc, post_view, video_view};
 use futures_util::{StreamExt, stream};
 use matrix_sdk::EncryptionState;
 use matrix_sdk::media::{MediaFormat, MediaRequestParameters};
-use matrix_sdk::ruma::events::room::{EncryptedFile, MediaSource};
+use matrix_sdk::ruma::events::room::MediaSource;
 use matrix_sdk::ruma::{OwnedMxcUri, OwnedRoomId};
 use sable_link_preview::{
     BundleEntry, Post, PostAuthor, PostMedia, PostMediaKind, PostStats, PreviewData, Sensitivity,
-    VideoData,
 };
 use std::collections::HashMap;
-
-pub(crate) use sable_link_preview::{BUNDLED_LINK_PREVIEWS, LEGACY_BUNDLED_LINK_PREVIEWS};
-
-pub(crate) fn is_preview_url(value: &str) -> bool {
-    url::Url::parse(value).is_ok_and(|url| matches!(url.scheme(), "http" | "https"))
-}
 
 pub(crate) fn preview_refused(error: &matrix_sdk::HttpError) -> bool {
     error
         .as_client_api_error()
         .is_some_and(|api_error| matches!(api_error.status_code.as_u16(), 400 | 403))
-}
-
-pub(crate) fn is_mxc(source: &str) -> bool {
-    source.starts_with("mxc://")
 }
 
 pub(crate) fn service_client() -> Result<reqwest::Client, RpcError> {
@@ -91,83 +78,6 @@ pub(crate) async fn service_json<T: serde::de::DeserializeOwned>(
         )
     })?;
     Ok(serde_json::from_slice(&body).ok())
-}
-
-pub(crate) fn video_view(video: VideoData) -> UrlPreviewVideoView {
-    UrlPreviewVideoView {
-        source: video.source,
-        mime: video.mime,
-        width: video.width,
-        height: video.height,
-        gif: video.gif,
-    }
-}
-
-pub(crate) fn post_view(post: Post, media: impl Fn(&str) -> bool) -> PostView {
-    into_post_view(post.map_media(&mut |url| media(url).then(|| url.to_owned())))
-}
-
-fn into_post_view(post: Post) -> PostView {
-    let text = |value: Option<String>| {
-        value
-            .map(|value| value.trim().to_owned())
-            .filter(|value| !value.is_empty())
-    };
-    PostView {
-        url: post.url.filter(|url| is_preview_url(url)),
-        author: PostAuthorView {
-            name: text(post.author.name),
-            handle: text(post.author.handle),
-            avatar: encrypted_source(post.author.avatar_encrypted).or(post.author.avatar),
-            url: post.author.url.filter(|url| is_preview_url(url)),
-        },
-        text: text(post.text),
-        translated_from: text(post.translated_from),
-        created_at: post.created_at,
-        media: post
-            .media
-            .into_iter()
-            .filter_map(|media| {
-                let source = encrypted_source(media.encrypted).or(media.url);
-                let poster = encrypted_source(media.poster_encrypted).or(media.poster);
-                let kind = match media.kind {
-                    PostMediaKind::Image => PostMediaKindView::Image,
-                    PostMediaKind::Video => PostMediaKindView::Video,
-                    PostMediaKind::Gif => PostMediaKindView::Gif,
-                };
-                let shown =
-                    source.is_some() || (kind != PostMediaKindView::Image && poster.is_some());
-                shown.then(|| PostMediaView {
-                    kind,
-                    source,
-                    poster,
-                    mime: media.mime,
-                    width: media.width,
-                    height: media.height,
-                    alt: text(media.alt),
-                })
-            })
-            .collect(),
-        stats: post.stats.map(|stats| PostStatsView {
-            replies: stats.replies,
-            reposts: stats.reposts,
-            likes: stats.likes,
-        }),
-        sensitivity: post.sensitivity.map(|sensitivity| match sensitivity {
-            Sensitivity::Graphic => PostSensitivityView::Graphic,
-            Sensitivity::Inappropriate => PostSensitivityView::Inappropriate,
-            Sensitivity::Spoiler => PostSensitivityView::Spoiler,
-        }),
-        sensitivity_reason: text(post.sensitivity_reason),
-        quote: post.quote.map(|quote| Box::new(into_post_view(*quote))),
-    }
-}
-
-pub(crate) fn encrypted_source(file: Option<serde_json::Value>) -> Option<String> {
-    let file: EncryptedFile = serde_json::from_value(file?).ok()?;
-    file.url
-        .is_valid()
-        .then(|| crate::view::media_source(&MediaSource::Encrypted(Box::new(file))))
 }
 
 /// `(url, encrypted file, size)` of an uploaded image, the way MSC4095 bundles `og:image`.
@@ -255,10 +165,6 @@ fn bundle_post(post: &PostView, images: &HashMap<String, PreviewImage>) -> Post 
             .as_deref()
             .map(|quote| Box::new(bundle_post(quote, images))),
     }
-}
-
-pub(crate) fn encrypted_image(data: &PreviewData) -> Option<EncryptedFile> {
-    serde_json::from_value(data.encrypted_image.clone()?).ok()
 }
 
 pub(crate) fn url_preview(url: String, data: &serde_json::Value) -> Option<UrlPreviewView> {

@@ -36,6 +36,8 @@ pub use crate::thread_list_view::{
 pub use crate::thread_sidebar_view::SubscribeThreadSidebarOk;
 pub use crate::timelines::TimelineFocusView;
 
+
+
 domain! {
     subscribe_room_list,
     set_room_list_options,
@@ -424,7 +426,7 @@ impl SignedIn {
             threads
                 .chunk
                 .into_iter()
-                .map(|event| view::standalone_item(self, &room, event, None, push.as_ref())),
+                .map(|event| self.standalone_item(&room, event, None, push.as_ref())),
         )
         .await
         .into_iter()

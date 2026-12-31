@@ -4,12 +4,14 @@ use serde::Serialize;
 
 use super::SessionHandler;
 use crate::search::MAX_SEARCH_RESULTS;
-use crate::protocol::{
+use crate::protocol::{SearchContextView, 
     RpcError, SearchCoverageView, SearchFilter, SearchHitView, SearchMetricsView,
 };
-use crate::{view, SignedIn};
+use crate::SignedIn;
 
 pub use crate::search::SearchOrder;
+
+
 
 const MAX_SEARCH_CONTEXT: usize = 3;
 
@@ -108,7 +110,7 @@ impl SessionHandler for MessagesParams {
                 .into_iter()
                 .map(|hit| {
                     let matched = query.matched_words(&hit.body, expand).into_iter().collect();
-                    view::search_hit_view(hit, matched)
+                    search_hit_view(hit, matched)
                 })
                 .collect(),
         })
@@ -134,5 +136,28 @@ impl SessionHandler for MetricsParams {
 
     async fn run(self, session: &SignedIn) -> Result<SearchMetricsView, RpcError> {
         Ok(session.search_metrics().await)
+    }
+}
+
+fn search_hit_view(hit: crate::search::Hit, matched: Vec<String>) -> SearchHitView {
+    SearchHitView {
+        room_id: hit.room_id,
+        event_id: hit.event_id,
+        body: hit.body,
+        sender: hit.sender,
+        origin_server_ts: hit.origin_server_ts,
+        score: hit.score,
+        matched,
+        context_before: hit.before.into_iter().map(search_context_view).collect(),
+        context_after: hit.after.into_iter().map(search_context_view).collect(),
+    }
+}
+
+fn search_context_view(line: crate::search::ContextLine) -> SearchContextView {
+    SearchContextView {
+        event_id: line.event_id,
+        body: line.body,
+        sender: line.sender,
+        origin_server_ts: line.origin_server_ts,
     }
 }

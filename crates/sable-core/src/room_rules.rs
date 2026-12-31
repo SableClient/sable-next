@@ -13,6 +13,7 @@ use crate::pin_marker::PIN_MARKER_EVENT;
 use crate::pin_view::PinSignal;
 use crate::protocol::{RoomRulesSettingsView, RoomRulesView, RpcError};
 use crate::rules_view::RulesSignal;
+use crate::view::RULES_EVENTS;
 
 /// An empty `body` removes the rules. `notify` asks members to accept again.
 #[sable_macros::wire(params)]
@@ -27,8 +28,6 @@ pub struct SetRulesParams {
     pub notify: bool,
 }
 
-/// MSC4534 is unmerged, so the unstable type is the one written. Both are read.
-pub(crate) const RULES_EVENTS: [&str; 2] = ["computer.gingershaped.msc4534.rules", "m.room.rules"];
 pub(crate) const ACCEPTED_EVENTS: [&str; 2] = [
     "computer.gingershaped.msc4534.rules.accepted",
     "m.room.rules.accepted",

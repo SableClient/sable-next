@@ -1,5 +1,7 @@
+use sable_link_preview::{BUNDLED_LINK_PREVIEWS, LEGACY_BUNDLED_LINK_PREVIEWS};
 use sable_model::text::visible_name;
 use serde::Serialize;
+use serde_with::DefaultOnError;
 
 use std::collections::{HashMap, HashSet};
 
@@ -8,7 +10,7 @@ use itertools::Itertools;
 use matrix_sdk::deserialized_responses::TimelineEvent;
 use matrix_sdk::media::{MediaFormat, MediaRequestParameters};
 use matrix_sdk::room::edit::EditedContent;
-use matrix_sdk::room::{IncludeRelations, MessagesOptions, RelationsOptions};
+use matrix_sdk::room::{IncludeRelations, MessagesOptions, PushContext, RelationsOptions, Room};
 use matrix_sdk::ruma::api::Direction;
 use matrix_sdk::ruma::api::client::room::get_room_event;
 use matrix_sdk::ruma::api::client::room::{report_content, report_room};
@@ -34,9 +36,8 @@ use matrix_sdk_ui::timeline::TimelineEventItemId;
 use crate::Core;
 use crate::ResultExt;
 use crate::SignedIn;
-use crate::link_previews::BUNDLED_LINK_PREVIEWS;
-use crate::link_previews::LEGACY_BUNDLED_LINK_PREVIEWS;
 use crate::matrix_html::{display_html, strip_profile_fallback_body, strip_profile_fallback_html};
+use crate::member_look::member_look;
 use crate::outgoing::message_content;
 use crate::personas::PER_MESSAGE_PROFILE;
 use crate::protocol::{
@@ -44,11 +45,11 @@ use crate::protocol::{
     UnredactedEventView,
 };
 use crate::routing::Route;
+use crate::view;
 use crate::view::{
-    FAMEDLY_FORWARDED, FORWARDED, SABLE_FORWARDED, SPOILER_PROPERTY, SPOILER_REASON_PROPERTY,
-    media_annotations, per_message_profile, standalone_item,
+    FAMEDLY_FORWARDED, FORWARDED, LenientPins, SABLE_FORWARDED, SPOILER_PROPERTY,
+    SPOILER_REASON_PROPERTY, media_annotations, per_message_profile,
 };
-use serde_with::{DefaultOnError, VecSkipError, serde_as};
 
 #[sable_macros::wire(params)]
 pub struct ReportUserParams {
@@ -177,14 +178,6 @@ fn spoiler_keys(content: &serde_json::Value) -> serde_json::Map<String, serde_js
         .collect()
 }
 
-#[serde_as]
-#[derive(serde::Deserialize)]
-pub(crate) struct LenientPins {
-    #[serde_as(as = "VecSkipError<_>")]
-    #[serde(default)]
-    pub(crate) pinned: Vec<OwnedEventId>,
-}
-
 fn latest_message(event: &serde_json::Value) -> Option<&serde_json::Value> {
     let content = event.get("content")?;
     let replaces = content
@@ -284,7 +277,7 @@ fn pretty_json(raw: &str) -> String {
 }
 
 async fn retain_reply_mention(
-    room: &matrix_sdk::Room,
+    room: &Room,
     original: &serde_json::Value,
     latest: &serde_json::Value,
     edited: &mut EditedContent,
@@ -327,6 +320,30 @@ async fn retain_reply_mention(
 }
 
 impl SignedIn {
+    pub(crate) async fn standalone_item(
+        &self,
+        room: &Room,
+        event: TimelineEvent,
+        latest: Option<TimelineEvent>,
+        push: Option<&PushContext>,
+    ) -> Option<TimelineItemView> {
+        let sender = event.raw().get_field::<OwnedUserId>("sender").ok()??;
+        let sender_look = async {
+            let content = self
+                .room_state_event_content(
+                    room.room_id().to_owned(),
+                    "m.room.member".to_owned(),
+                    sender.to_string(),
+                )
+                .await
+                .unwrap_or_default();
+            member_look(content.as_ref(), None)
+        };
+        let mut item = view::standalone_item(room, event, latest, push, sender_look).await?;
+        self.core().nicknames().apply_item(&mut item);
+        Some(item)
+    }
+
     pub(crate) async fn edit_message(&self, params: EditParams) -> Result<(), RpcError> {
         let EditParams {
             room_id,
@@ -381,7 +398,7 @@ impl SignedIn {
 
     async fn edit_queued_message(
         &self,
-        room: &matrix_sdk::Room,
+        room: &Room,
         transaction_id: ruma::OwnedTransactionId,
         mut edited: EditedContent,
         persona: Option<&PerMessageProfileView>,
@@ -584,7 +601,7 @@ impl SignedIn {
     /// since they joined are redacted one by one; the count is of those.
     pub(crate) async fn remove_redacting_events(
         &self,
-        room: &matrix_sdk::Room,
+        room: &Room,
         user_id: &UserId,
         reason: Option<&str>,
         ban: bool,
@@ -728,11 +745,7 @@ impl SignedIn {
         Ok(events)
     }
 
-    async fn load_pinned(
-        &self,
-        room: &matrix_sdk::Room,
-        context: &str,
-    ) -> Result<Vec<OwnedEventId>, RpcError> {
+    async fn load_pinned(&self, room: &Room, context: &str) -> Result<Vec<OwnedEventId>, RpcError> {
         let response = match room
             .client()
             .send(get_state_event_for_key::v3::Request::new(
@@ -966,7 +979,8 @@ impl SignedIn {
         } else {
             TimelineEvent::from_plaintext(raw)
         };
-        let item = standalone_item(self, &room, event, None, None)
+        let item = self
+            .standalone_item(&room, event, None, None)
             .await
             .ok_or(RpcCode::Unavailable)?;
         Ok(UnredactedEventView::Content {
@@ -1190,7 +1204,7 @@ impl SignedIn {
                     },
                 };
                 let latest = latest_valid_replacement(&event, &replacements).cloned();
-                Ok(standalone_item(self, room, event, latest, push).await)
+                Ok(self.standalone_item(room, event, latest, push).await)
             }))
             .await;
             for item in loaded {
@@ -1370,7 +1384,7 @@ pub(crate) fn raw_content(event: &TimelineEvent) -> Option<serde_json::Value> {
 /// An encrypted file carries its key in the event, so an unencrypted room gets a plain
 /// copy of the media instead of the key.
 async fn publish_encrypted_media(
-    target: &matrix_sdk::Room,
+    target: &Room,
     content: &mut serde_json::Map<String, serde_json::Value>,
 ) -> matrix_sdk::Result<()> {
     if target.latest_encryption_state().await?.is_encrypted() {
@@ -1489,7 +1503,7 @@ fn prior_forward(
 
 /// Forward metadata is whatever its sender wrote, so the room it names is never looked up.
 async fn forward_route(
-    source: &matrix_sdk::Room,
+    source: &Room,
     origin: &serde_json::Map<String, serde_json::Value>,
     prior: Option<&serde_json::Map<String, serde_json::Value>>,
 ) -> Option<Route> {
@@ -1736,7 +1750,7 @@ mod tests;
 impl Core {
     async fn edit_sent_message(
         &self,
-        room: &matrix_sdk::Room,
+        room: &Room,
         event_id: &OwnedEventId,
         mut edited: EditedContent,
         media_caption: bool,

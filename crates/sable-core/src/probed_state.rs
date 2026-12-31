@@ -11,8 +11,8 @@ use matrix_sdk::ruma::{OwnedRoomId, RoomId};
 use serde_json::Value;
 
 use crate::protocol::RoomStateEventView;
+use crate::room_view::BRIDGE_EVENT_TYPES;
 use crate::timeline_overlay::TimelineOverlay;
-use crate::view::BRIDGE_EVENT_TYPES;
 
 const MAX_PROBED_ROOMS: usize = 32;
 
