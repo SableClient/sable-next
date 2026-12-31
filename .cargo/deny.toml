@@ -184,6 +184,7 @@ unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 allow-git = [
   "https://git.sable.moe/SableClient/link-preview",
+  "https://git.sable.moe/SableClient/searchable",
   "https://github.com/yanqianglu/tauri-plugin-auth-session",
   "https://github.com/ruma/ruma",
   "https://git.sable.moe/SableClient/matrix-rust-sdk",

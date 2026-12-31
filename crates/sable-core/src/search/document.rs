@@ -16,7 +16,7 @@ use matrix_sdk::ruma::events::{
 };
 use matrix_sdk::ruma::{MilliSecondsSinceUnixEpoch, OwnedEventId, OwnedUserId};
 use regex_lite::{Regex, RegexBuilder};
-use sable_search::phrase::contains_whole;
+use searchable::contains_whole;
 use serde::{Deserialize, Serialize};
 
 use super::IndexFilter;

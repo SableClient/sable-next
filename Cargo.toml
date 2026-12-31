@@ -50,6 +50,7 @@ ruma = { version = "0.18", git = "https://github.com/ruma/ruma", rev = "6a7c9050
 ] }
 sable-macros = { version = "0.1.0", path = "crates/sable-macros" }
 sable-link-preview = { version = "0.1.0", git = "https://git.sable.moe/SableClient/link-preview.git", rev = "f0c5ee7f8eef7607f1368d92f259212b2c951d3c" }
+searchable = { version = "0.1.0", git = "https://git.sable.moe/SableClient/searchable.git", rev = "cbcff8a7b470f87e0d68a160b90f6c4c6520c8b2" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 serde_with = "3"

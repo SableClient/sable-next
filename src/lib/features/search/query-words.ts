@@ -1,7 +1,7 @@
 /**
  * A character of a script written without spaces between words: Chinese,
  * Japanese kana, Thai, Lao, Myanmar and Khmer. The same set as `is_unspaced` in
- * crates/sable-search/src/tokenize.rs, which the index cuts such runs by.
+ * the searchable crate, which the index cuts such runs by.
  */
 export const UNSPACED =
   /[\u2E80-\u2E99\u2E9B-\u2EF3\u2F00-\u2FD5\u3005\u3007\u3021-\u3029\u3038-\u303B\u3040-\u30FF\u3400-\u4DB5\u4E00-\u9FCC\uF900-\uFA6D\uFA70-\uFAD9\u0E00-\u0EFF\u1000-\u109F\uA9E0-\uA9FF\uAA60-\uAA7F\u1780-\u17FF\u19E0-\u19FF]/u;

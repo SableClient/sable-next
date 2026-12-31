@@ -1,4 +1,5 @@
 
+use searchable::Query;
 use serde::{Deserialize, Serialize};
 
 use super::SessionHandler;
@@ -109,17 +110,12 @@ impl SessionHandler for MessagesParams {
             .await;
 
         let expand = crate::search::expands(order);
+        let query = Query::new(&query, &filter.words);
         Ok(MessagesOk {
             hits: hits
                 .into_iter()
                 .map(|hit| {
-                    let matched = sable_search::matching::matched_words(
-                        &query,
-                        &filter.words,
-                        &hit.body,
-                        expand,
-                    )
-                    .unwrap_or_default();
+                    let matched = query.matched_words(&hit.body, expand).into_iter().collect();
                     view::search_hit_view(hit, matched)
                 })
                 .collect(),

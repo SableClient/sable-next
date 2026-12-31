@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, OwnedUserId, RoomId};
-use sable_search::matching::{exact_expression, match_expression};
 use sable_sql::{Rows, Statement, Value, statement};
+use searchable::Query;
 
 use super::tx::decode;
 use super::{Result, Store, int, text};
@@ -130,20 +130,22 @@ impl Store {
                 Vec::new(),
             )
         } else {
-            let expand = expands(order);
-            let Some(expression) = self.expression(query, filter, expand).await? else {
+            let query = Query::new(query, &filter.words);
+            let Some(mut expression) = query.exact_expression() else {
                 return Ok(Vec::new());
             };
-            let exact = exact_expression(query, &filter.words).filter(|_| expand);
-            let bonus = if exact.is_some() {
-                format!(
+            let mut params = Vec::new();
+            let mut bonus = String::new();
+            if expands(order)
+                && let Some(loose) = query.loose_expression(&self.vocabulary(&query).await?)
+            {
+                bonus = format!(
                     " + CASE WHEN fts.rowid IN (SELECT rowid FROM fts WHERE fts MATCH ?)
                       THEN {EXACT_BONUS:?} ELSE 0.0 END"
-                )
-            } else {
-                String::new()
-            };
-            let mut params: Vec<Value> = exact.into_iter().map(Value::from).collect();
+                );
+                params.push(Value::from(expression));
+                expression = loose;
+            }
             params.push(Value::from(expression));
             (
                 format!(
@@ -210,56 +212,27 @@ impl Store {
         Ok(hits)
     }
 
-    /// The full-text expression for `query`, with the typos the index holds for its words.
-    async fn expression(
-        &self,
-        query: &str,
-        filter: &IndexFilter,
-        expand: bool,
-    ) -> Result<Option<String>> {
-        let mut wanted = Vec::new();
-        let _ = match_expression(query, &filter.words, expand, &mut |low, high| {
-            wanted.push((low.to_owned(), high.to_owned()));
-            Vec::new()
-        });
-        wanted.sort();
-        wanted.dedup();
+    async fn vocabulary(&self, query: &Query<'_>) -> Result<Vec<String>> {
         let answers = self
             .run(
-                wanted
-                    .iter()
+                query
+                    .vocabulary_ranges()
+                    .into_iter()
                     .map(|(low, high)| {
                         statement!(
                             "SELECT term FROM fts_vocab WHERE term >= ?1 AND term < ?2",
-                            low.as_str(),
-                            high.as_str()
+                            low,
+                            high
                         )
                     })
                     .collect(),
             )
             .await?;
-        let vocabulary: HashMap<(String, String), Vec<String>> = wanted
-            .into_iter()
-            .zip(answers)
-            .map(|(range, rows)| {
-                let terms = rows
-                    .iter()
-                    .filter_map(|row| text(row, 0).map(str::to_owned))
-                    .collect();
-                (range, terms)
-            })
-            .collect();
-        Ok(match_expression(
-            query,
-            &filter.words,
-            expand,
-            &mut |low, high| {
-                vocabulary
-                    .get(&(low.to_owned(), high.to_owned()))
-                    .cloned()
-                    .unwrap_or_default()
-            },
-        ))
+        Ok(answers
+            .iter()
+            .flatten()
+            .filter_map(|row| text(row, 0).map(str::to_owned))
+            .collect())
     }
 
     pub(in crate::search) async fn fill_context(

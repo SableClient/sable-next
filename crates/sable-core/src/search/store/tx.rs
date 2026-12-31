@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet};
 
 use matrix_sdk::deserialized_responses::TimelineEvent;
 use matrix_sdk::ruma::{EventId, OwnedEventId, OwnedRoomId, RoomId};
-use sable_search::matching::indexed_text;
 use sable_sql::{Rows, Statement, Value, statement};
+use searchable::indexed_text;
 
 use super::{Result, SqlError, Store, document_json, int, text};
 use crate::search::document::{Document, adopt_edit, apply_replacement};

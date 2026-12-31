@@ -41,7 +41,7 @@ test('without Intl.Segmenter each space-separated part is one word', () => {
 
 test('the scripts without spaces are the ones the index cuts by', () => {
   const [unspaced = [], spaced = []] = readFileSync(
-    'crates/sable-search/tests/fixtures/unspaced.txt',
+    'src/lib/features/search/fixtures/unspaced.txt',
     'utf8'
   )
     .trim()

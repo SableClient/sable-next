@@ -8033,8 +8033,8 @@ dependencies = [
  "sable-link-preview",
  "sable-macros",
  "sable-model",
- "sable-search",
  "sable-sql",
+ "searchable",
  "secret-service 6.0.0",
  "serde",
  "serde_bytes",
@@ -8201,16 +8201,6 @@ dependencies = [
  "serde_json",
  "serde_with",
  "tokio",
-]
-
-[[package]]
-name = "sable-search"
-version = "0.1.0"
-dependencies = [
- "charabia",
- "rust-stemmers",
- "strsim",
- "unicode-normalization",
 ]
 
 [[package]]
@@ -8432,6 +8422,17 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "searchable"
+version = "0.1.0"
+source = "git+https://git.sable.moe/SableClient/searchable.git?rev=cbcff8a7b470f87e0d68a160b90f6c4c6520c8b2#cbcff8a7b470f87e0d68a160b90f6c4c6520c8b2"
+dependencies = [
+ "charabia",
+ "rust-stemmers",
+ "strsim",
+ "unicode-normalization",
 ]
 
 [[package]]

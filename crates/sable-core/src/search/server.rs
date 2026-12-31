@@ -15,6 +15,7 @@ use matrix_sdk::ruma::events::{
 };
 use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{EventId, MilliSecondsSinceUnixEpoch, OwnedEventId, OwnedRoomId, UInt};
+use searchable::Query;
 
 use super::{
     ContextLine, Hit, IndexFilter, edited_or_own_event_id, expands, indexable_body, replacement_of,
@@ -213,7 +214,7 @@ fn hit_from(
     };
     if edited
         .as_ref()
-        .is_some_and(|body| !sable_search::matching::matches_every_word(query, words, body, expand))
+        .is_some_and(|body| !Query::new(query, words).matches_every_word(body, expand))
     {
         return None;
     }
