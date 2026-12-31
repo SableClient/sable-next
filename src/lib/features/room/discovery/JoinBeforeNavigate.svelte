@@ -2,9 +2,8 @@
   import { serverNameOf } from '#lib/matrix-id.js';
   import PageTitle from '#lib/ui/primitives/PageTitle.svelte';
   import { goto } from '$app/navigation';
-  import { untrack } from 'svelte';
 
-  import type { RoomPreviewView, RoomStateView } from '#src/generated/protocol';
+  import type { RoomStateView } from '#src/generated/protocol';
 
   import { useCoreClient } from '#lib/core/context.js';
   import { joinRoom, knockRoom } from '#lib/core/api/rooms.js';
@@ -20,6 +19,7 @@
   import TextInput from '#lib/ui/primitives/TextInput.svelte';
   import FormattedBody from '../messages/FormattedBody.svelte';
   import { topicToHtml } from '#lib/model/model.js';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import { scrollHint } from '#lib/ui/scroll-hint.js';
   import RoomIcon from '#lib/ui/primitives/RoomIcon.svelte';
   import UserIcon from 'phosphor-svelte/lib/UserIcon';
@@ -50,8 +50,17 @@
   const roomList = useRoomList();
   const appLayout = new AppLayout();
 
-  let preview = $state<RoomPreviewView | null>(null);
-  let failed = $state(false);
+  const loader = new Loader(
+    () => core.rpc.rooms.preview({ address: roomId, via: [...selectedVias] }),
+    {
+      resetOn: () => `${roomId} ${listedKey}`,
+      onError: (error) => {
+        console.debug('[sable room] preview unavailable', error);
+      },
+    }
+  );
+  let preview = $derived(loader.data);
+  let failed = $derived(loader.failed);
   let detailsOpen = $state(false);
   let busy = $state(false);
   let sentKnock = $state(false);
@@ -65,31 +74,6 @@
     roomId.startsWith('#') && roomId !== preview?.canonical_alias ? roomId : null
   );
   let localServer = $derived(core.session ? serverNameOf(core.session.user_id) : null);
-
-  $effect(() => {
-    const address = roomId;
-    void listedKey;
-    let active = true;
-    preview = null;
-    failed = false;
-
-    core.rpc.rooms
-      .preview({
-        address,
-        via: [...untrack(() => selectedVias)],
-      })
-      .then((result) => {
-        if (active) preview = result;
-      })
-      .catch((error: unknown) => {
-        console.debug('[sable room] preview unavailable', error);
-        if (active) failed = true;
-      });
-
-    return () => {
-      active = false;
-    };
-  });
 
   /* `knock` admits nobody through /join, so the button has to ask instead.
      `knock_restricted` still lets a member of the allowed space straight in,

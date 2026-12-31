@@ -9,6 +9,7 @@
   import { i18n } from '#lib/i18n.js';
   import Select from '#lib/ui/primitives/Select.svelte';
   import SettingsRow from '#lib/ui/primitives/SettingsRow.svelte';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import { toasts } from '#lib/ui/toasts.svelte.js';
 
   import { canSendState } from './permission-groups';
@@ -30,9 +31,7 @@
   let { room, levels, ownPowerLevel }: Props = $props();
   const core = useCoreClient();
 
-  let visibility = $state<HistoryVisibilityView>('shared');
   let saving = $state(false);
-  let run = 0;
 
   let roomId = $derived(room?.room_id ?? null);
   let canEdit = $derived(canSendState(levels, ownPowerLevel, EVENT_TYPE));
@@ -40,21 +39,18 @@
     VISIBILITIES.map((value) => ({ value, label: i18n.t(`room.historyVisibility.${value}`) }))
   );
 
-  $effect(() => {
-    const target = roomId;
-    if (!target) return;
-
-    const current = ++run;
-    void core.rpc.room_state
-      .historyVisibility({ room_id: target })
-      .then((next) => {
-        if (current === run) visibility = next;
-      })
-      .catch((error: unknown) => {
+  const loader = new Loader(
+    () => core.rpc.room_state.historyVisibility({ room_id: roomId ?? '' }),
+    {
+      resetOn: () => roomId,
+      enabled: () => roomId !== null,
+      onError: (error) => {
         console.debug('[sable room] history visibility unavailable', error);
         toasts.error(i18n.t('errors.actionFailed'));
-      });
-  });
+      },
+    }
+  );
+  let visibility = $derived<HistoryVisibilityView>(loader.data ?? 'shared');
 
   async function select(next: string): Promise<void> {
     const target = roomId;
@@ -62,13 +58,13 @@
     if (!target || !chosen || saving || chosen === visibility) return;
 
     const previous = visibility;
-    visibility = chosen;
+    loader.set(chosen);
     saving = true;
     try {
       await core.rpc.room_state.setHistoryVisibility({ room_id: target, visibility: chosen });
     } catch (error) {
       console.warn('[sable room] history visibility change failed', error);
-      visibility = previous;
+      if (target === roomId) loader.set(previous);
       toasts.error(i18n.t('errors.actionFailed'));
     } finally {
       saving = false;

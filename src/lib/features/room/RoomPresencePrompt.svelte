@@ -1,11 +1,10 @@
 <script lang="ts">
-  import type { PresencePromptView } from '#src/generated/protocol';
-
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n } from '#lib/i18n.js';
   import { presenceSharing } from '#lib/rooms/presence-sharing.svelte.js';
   import Alert from '#lib/ui/primitives/Alert.svelte';
   import Button from '#lib/ui/primitives/Button.svelte';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import { toasts } from '#lib/ui/toasts.svelte.js';
 
   interface Props {
@@ -16,26 +15,15 @@
   let { roomId, roomName }: Props = $props();
   const core = useCoreClient();
 
-  let prompt = $state.raw<PresencePromptView | null>(null);
   let answering = $state<'share' | 'decline' | null>(null);
-  let run = 0;
-
-  $effect(() => {
-    const target = roomId;
-    void presenceSharing.version;
-    const current = ++run;
-    prompt = null;
-    if (!presenceSharing.supported) return;
-
-    void core.rpc.rooms
-      .presencePrompt({ room_id: target })
-      .then((next) => {
-        if (current === run) prompt = next;
-      })
-      .catch((error: unknown) => {
-        console.debug('[sable presence] presence prompt unavailable', error);
-      });
+  const loader = new Loader(() => core.rpc.rooms.presencePrompt({ room_id: roomId }), {
+    resetOn: () => `${roomId}:${String(presenceSharing.version)}`,
+    enabled: () => presenceSharing.supported,
+    onError: (error) => {
+      console.debug('[sable presence] presence prompt unavailable', error);
+    },
   });
+  let prompt = $derived(loader.data);
 
   async function answer(share: boolean): Promise<void> {
     const asked = prompt;
@@ -43,7 +31,7 @@
     answering = share ? 'share' : 'decline';
     try {
       await core.rpc.rooms.answerPresencePrompt({ prompt: asked, share });
-      prompt = null;
+      if (prompt === asked) loader.reset();
     } catch (error) {
       console.warn('[sable presence] presence prompt answer not saved', error);
       toasts.error(i18n.t('errors.actionFailed'));
