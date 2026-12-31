@@ -189,6 +189,7 @@ async fn a_system_call_reopens_the_stores_in_the_background_until_it_settles() {
 
     let hold = tokio::spawn(core.hold_for_system_call());
     settled(core.wait_for_stores()).await;
+    settle(core).await;
     assert!(!core.is_app_active());
     assert!(!core.sync_paused());
 

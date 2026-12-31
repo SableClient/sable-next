@@ -562,11 +562,12 @@ async fn text_edits_preserve_removed_previews_from_the_latest_version(
     );
 }
 
-/// Serves the pins of a room, and stores what is written over them.
+/// Serves the pins of a room, and stores the `writes` over them.
 async fn serve_pins(
     server: &MatrixMockServer,
     room: &RoomId,
     pinned: &[&str],
+    writes: u64,
 ) -> Arc<Mutex<Value>> {
     let endpoint = format!("/_matrix/client/v3/rooms/{room}/state/m.room.pinned_events/");
     let pins = Arc::new(Mutex::new(json!({ "pinned": pinned })));
@@ -576,6 +577,7 @@ async fn serve_pins(
         .await;
     let write = pins.clone();
     put(&server, endpoint)
+        .times(writes)
         .with(move |request: &Request| {
             *write.lock() = request.body_json().unwrap();
             ResponseTemplate::new(200).set_body_json(json!({"event_id": "$pins"}))
@@ -589,7 +591,7 @@ async fn pin_and_unpin_load_existing_server_state() {
     let server = MatrixMockServer::new().await;
     let room = room_id!("!pins:example.org").to_owned();
     let client = joined_client(&server, &[&room]).await;
-    let pins = serve_pins(&server, &room, &["$old"]).await;
+    let pins = serve_pins(&server, &room, &["$old"], 2).await;
     let session = session_for(&server, client).await;
     let new = event_id!("$new");
 
@@ -688,7 +690,7 @@ async fn pinning_keeps_server_pins_the_local_cache_has_not_seen() {
             JoinedRoomBuilder::new(&room).add_state_event(stale),
         )
         .await;
-    let pins = serve_pins(&server, &room, &["$a", "$b", "$c"]).await;
+    let pins = serve_pins(&server, &room, &["$a", "$b", "$c"], 1).await;
 
     session_for(&server, client)
         .await
@@ -708,6 +710,7 @@ async fn a_malformed_pin_does_not_hide_the_valid_ones() {
         &server,
         &room,
         &["$a", "!not-an-event:example.org", "$a", "$b"],
+        0,
     )
     .await;
 
@@ -1451,9 +1454,6 @@ async fn a_receipt_names_the_thread_of_its_event(
         &server,
         format!("^/_matrix/client/v3/rooms/{}/receipt/m.read/.*$", *THREAD),
     )
-    .and(wiremock::matchers::body_json(
-        json!({ "thread_id": thread }),
-    ))
     .once()
     .json(json!({}))
     .await;
@@ -1471,6 +1471,11 @@ async fn a_receipt_names_the_thread_of_its_event(
     })
     .await
     .unwrap();
+
+    assert_eq!(
+        sent(&server, "/receipt/m.read/").await,
+        json!({ "thread_id": thread })
+    );
 }
 
 #[tokio::test]
