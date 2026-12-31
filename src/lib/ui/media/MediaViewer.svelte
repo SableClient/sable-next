@@ -854,7 +854,13 @@
             </Button>
           {:else if url}
             {#if item.kind === 'video' || item.kind === 'audio'}
-              <MediaViewerPlayer kind={item.kind} {url} label={mediaLabel} {fileName} />
+              <MediaViewerPlayer
+                kind={item.kind}
+                {url}
+                label={mediaLabel}
+                {fileName}
+                playback={item.kind === 'video' ? item.playback : null}
+              />
             {:else if item.kind === 'file'}
               <PdfViewer
                 src={url}
