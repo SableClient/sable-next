@@ -45,10 +45,8 @@
   let roomFallback = $state<NotificationModeView>('mentions');
   let row = $derived(roomList.byId(roomId));
   let isSpace = $derived(row?.room_kind === 'space');
-  let spaceMode = $derived(
-    isSpace ? undefined : spaceNotifications.spaceModes(roomList).get(roomId)
-  );
-  let exempt = $derived(spaceNotifications.exempt.has(roomId));
+  let spaceMode = $derived(isSpace ? undefined : spaceNotifications.spaceModeFor(roomId));
+  let exempt = $derived(spaceNotifications.isExempt(roomId));
   let following = $derived(
     spaceMode !== undefined && !exempt && (roomMode === null || roomMode === spaceMode)
   );
@@ -103,8 +101,11 @@
     if (!isSpace) roomMode = option.mode;
     const change =
       option.key === 'space' || option.exempt
-        ? spaceNotifications.setExempt(room, option.exempt === true)
-        : setNotificationMode(core, roomList, room, option.mode);
+        ? core.rpc.account.setSpaceNotificationExempt({
+            room_id: roomId,
+            exempt: option.exempt === true,
+          })
+        : setNotificationMode(core, room, option.mode);
     change.catch((error: unknown) => {
       console.warn('[sable room] notification mode failed', error);
       toasts.error(i18n.t('errors.actionFailed'));

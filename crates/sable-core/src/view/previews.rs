@@ -113,7 +113,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(link_previews_removed(removed.message()), Some(true));
-        assert!(bundled_link_previews(removed.message()).is_empty());
+        assert_eq!(bundled_link_previews(removed.message()), []);
 
         let absent = json!({ "body": "see https://example.org" });
         assert_eq!(link_previews_removed(Some(&absent)), None);
@@ -168,7 +168,7 @@ mod tests {
             "m.url_previews": [{ "matrix:matched_url": "https://example.org", "og:title": "X" }],
         })));
 
-        assert!(previews.is_empty());
+        assert_eq!(previews, []);
     }
 
     #[test]
@@ -191,7 +191,7 @@ mod tests {
                 "matrix:matched_url": "https://example.org", "og:title": "No body"
             }]}),
         ] {
-            assert!(bundled_link_previews(Some(&content)).is_empty());
+            assert_eq!(bundled_link_previews(Some(&content)), []);
             assert_eq!(link_previews_removed(Some(&content)), Some(true));
         }
     }
@@ -216,7 +216,7 @@ mod tests {
             "m.url_previews": [],
             "com.beeper.linkpreviews": [{"matched_url": "https://example.org", "og:title": "Legacy"}],
         });
-        assert!(bundled_link_previews(Some(&content)).is_empty());
+        assert_eq!(bundled_link_previews(Some(&content)), []);
         assert_eq!(link_previews_removed(Some(&content)), Some(true));
     }
 }

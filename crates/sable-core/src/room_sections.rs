@@ -114,6 +114,10 @@ impl RoomSections {
         &self.push_badge
     }
 
+    pub(crate) fn room_spaces(&self) -> Arc<Vec<RoomSpacesView>> {
+        Arc::clone(&self.room_spaces)
+    }
+
     pub(crate) fn update(&mut self, next: Self) -> Option<RoomSectionsUpdate> {
         let sections: Vec<_> = next
             .sections

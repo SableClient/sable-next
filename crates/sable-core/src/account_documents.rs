@@ -18,7 +18,7 @@ const MEDIA_PREVIEW_EVENT: &str = "m.media_preview_config";
 const UNSTABLE_MEDIA_PREVIEW_EVENT: &str = "io.element.msc4278.media_preview_config";
 const DISMISSED_INVITES_EVENT: &str = "moe.sable.dismissed_invites";
 pub(crate) const DM_SPACES_EVENT: &str = "moe.sable.dm_spaces";
-const SPACE_NOTIFICATIONS_EVENT: &str = "moe.sable.space_notifications";
+pub(crate) const SPACE_NOTIFICATIONS_EVENT: &str = "moe.sable.space_notifications";
 pub(crate) const THREAD_SIDEBAR_EVENT: &str = "moe.sable.next.thread_sidebar";
 
 #[derive(Default, Deserialize)]
@@ -223,7 +223,7 @@ fn dm_spaces_content(
 }
 
 /// `exempt` rooms keep the account default instead of their space's mode.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct SpaceNotifications {
     pub(crate) modes: BTreeMap<OwnedRoomId, NotificationModeView>,
     pub(crate) exempt: BTreeSet<OwnedRoomId>,

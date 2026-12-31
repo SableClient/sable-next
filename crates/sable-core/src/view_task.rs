@@ -32,6 +32,18 @@ impl SignedIn {
     where
         F: Future<Output = ()> + SendOutsideWasm + 'static,
     {
+        self.register_view_as(subscription, SubscriptionKind::Other, task)
+    }
+
+    pub(crate) fn register_view_as<F>(
+        &self,
+        subscription: SubscriptionId,
+        kind: SubscriptionKind,
+        task: impl FnOnce(SignedIn) -> F,
+    ) -> Result<(), RpcError>
+    where
+        F: Future<Output = ()> + SendOutsideWasm + 'static,
+    {
         let session = self.clone();
         let work = task(self.clone());
         let task = spawn(async move {
@@ -50,7 +62,7 @@ impl SignedIn {
                 timeline: None,
                 overlay: None,
                 thread_root: None,
-                kind: SubscriptionKind::Other,
+                kind,
             },
         );
         Ok(())

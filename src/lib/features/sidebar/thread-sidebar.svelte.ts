@@ -15,11 +15,9 @@ import { firstRoomSettled, isFirstRoomSettled } from '#lib/rooms/first-room-gate
 import { preferences } from '#lib/settings/preferences.svelte.js';
 import { toasts } from '#lib/ui/toasts.svelte.js';
 
-import {
-  threadActivity,
-  THREAD_ACTIVITY_WINDOW,
-  type ThreadUnread,
-} from '#lib/rooms/thread-roots.svelte.js';
+import type { ThreadUnread } from '#lib/rooms/thread-roots.svelte.js';
+
+export const THREAD_ACTIVITY_WINDOW = 7 * 24 * 60 * 60 * 1000;
 
 const context = Symbol('thread sidebar');
 
@@ -43,6 +41,10 @@ function threadTitle(item: TimelineItemView): string {
     titles.set(item, title);
   }
   return title;
+}
+
+function threadActivity(root: TimelineItemView): number {
+  return root.thread_summary?.latest_timestamp ?? root.timestamp;
 }
 
 function threadEntry(item: TimelineItemView): ThreadEntry | null {

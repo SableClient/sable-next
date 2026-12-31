@@ -1199,16 +1199,16 @@ fn server_error() -> ResponseTemplate {
 
 #[tokio::test]
 async fn bookmarks_fail_when_the_index_cannot_be_read() {
-    use crate::api::account::BookmarksParams;
+    use crate::api::account::SubscribeBookmarksParams;
 
     let (core, _server) = bookmark_core(server_error(), &[]).await;
 
-    core.run(BookmarksParams {}).await.unwrap_err();
+    core.run(SubscribeBookmarksParams {}).await.unwrap_err();
 }
 
 #[tokio::test]
 async fn a_corrupt_bookmark_is_skipped_and_the_rest_are_listed() {
-    use crate::api::account::BookmarksParams;
+    use crate::api::account::SubscribeBookmarksParams;
 
     let index = ResponseTemplate::new(200).set_body_json(json!({ "bookmark_ids": ["a", "b"] }));
     let corrupt = ResponseTemplate::new(200).set_body_json(json!({ "room_id": 5 }));
@@ -1219,7 +1219,11 @@ async fn a_corrupt_bookmark_is_skipped_and_the_rest_are_listed() {
     }));
     let (core, _server) = bookmark_core(index, &[("a", corrupt), ("b", valid)]).await;
 
-    let listed = core.run(BookmarksParams {}).await.unwrap();
+    let listed = core
+        .run(SubscribeBookmarksParams {})
+        .await
+        .unwrap()
+        .bookmarks;
 
     assert_eq!(
         listed
@@ -4020,7 +4024,7 @@ async fn a_live_redaction_drops_the_reactions() {
         })
         .expect("the deleted message");
 
-    assert!(view.reactions.is_empty());
+    assert_eq!(view.reactions, []);
 }
 
 #[tokio::test]

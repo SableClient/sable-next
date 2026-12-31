@@ -3,9 +3,10 @@
 import { screen, within } from '@testing-library/svelte';
 import { renderWithTooltips } from '#lib/test-support/render-with-tooltips.js';
 import { userEvent } from '@testing-library/user-event';
+import { tick } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
 
-import type { TimelineItemView } from '#src/generated/protocol';
+import type { CoreEvent, ThreadsChange, TimelineItemView } from '#src/generated/protocol';
 
 vi.mock('#lib/core/context.js');
 
@@ -51,13 +52,34 @@ import { clearThreadRepliesCache } from '#lib/rooms/thread-replies.js';
 
 import ThreadList from './ThreadList.svelte';
 
-const listThreads = vi.fn();
-Object.assign(core.rpc.timeline, { listThreads });
+const status = { loading: false, failed: false, has_more: false };
+
+/** Opens the list with `roots` and returns a function that pushes later changes. */
+function serveThreads(roots: TimelineItemView[], hasMore = false) {
+  let emit: (event: CoreEvent) => void = () => {};
+  core.subscribeEvents.mockImplementation((listener) => {
+    emit = listener;
+    return () => {};
+  });
+  core.rpc.timeline.subscribeThreads.mockResolvedValueOnce({
+    subscription: 1,
+    roots,
+    status: { ...status, has_more: hasMore },
+  });
+  return (change: Partial<ThreadsChange>) => {
+    emit({
+      type: 'threads_view_diff',
+      subscription: 1,
+      change: { roots: [], latest: [], unread: null, receipts: null, status, ...change },
+    });
+  };
+}
 
 afterEach(() => {
   clearThreadRepliesCache();
   core.profile.mockReturnValue(null);
-  listThreads.mockReset();
+  core.subscribeEvents.mockReset();
+  core.subscribeEvents.mockReturnValue(() => {});
   core.rpc.messages.eventReactions.mockReset();
   core.rpc.messages.eventReactions.mockResolvedValue([]);
   vi.unstubAllGlobals();
@@ -104,9 +126,11 @@ const rows = () => within(screen.getByRole('list')).getAllByRole('listitem');
 
 test('lists thread roots page by page and opens the one picked', async () => {
   const user = userEvent.setup();
-  listThreads
-    .mockResolvedValueOnce({ roots: [root('$a', 'First topic')], next_batch: 'next' })
-    .mockResolvedValueOnce({ roots: [root('$b', 'Second topic')], next_batch: null });
+  const push = serveThreads([root('$a', 'First topic')], true);
+  core.rpc.timeline.loadThreads.mockImplementationOnce(() => {
+    push({ roots: [{ op: 'push_back', value: root('$b', 'Second topic') }] });
+    return Promise.resolve(null);
+  });
   const onOpenThread = vi.fn();
   renderWithTooltips(ThreadList, {
     roomId: '!room:example.org',
@@ -124,7 +148,7 @@ test('lists thread roots page by page and opens the one picked', async () => {
   await vi.waitFor(() => {
     expect(rows()).toHaveLength(2);
   });
-  expect(listThreads).toHaveBeenLastCalledWith({ room_id: '!room:example.org', from: 'next' });
+  expect(core.rpc.timeline.loadThreads).toHaveBeenCalledWith({ subscription: 1, more: true });
   expect(screen.queryByRole('button', { name: 'Load more threads' })).not.toBeInTheDocument();
 
   await user.click(within(rows()[1]).getByText('Second topic'));
@@ -133,19 +157,7 @@ test('lists thread roots page by page and opens the one picked', async () => {
 
 test('the unread filter shows only unread threads', async () => {
   const user = userEvent.setup();
-  listThreads.mockResolvedValueOnce({
-    roots: [root('$a', 'First topic'), { ...root('$b', 'Boring topic;dr'), timestamp: Date.now() }],
-    next_batch: null,
-  });
-  core.rpc.timeline.unreadDiagnostics.mockResolvedValueOnce({
-    main: { unread: 0, notifying: 0, highlight: 0, receipt_event_id: null },
-    server_notifications: 0,
-    server_highlights: 0,
-    unthreaded_receipt_timestamp: null,
-    threads: [
-      { root_event_id: '$b', unread: 1, notifying: 0, highlight: 0, receipt_event_id: '$seen' },
-    ],
-  });
+  const push = serveThreads([root('$b', 'Boring topic;dr'), root('$a', 'First topic')]);
   renderWithTooltips(ThreadList, {
     roomId: '!room:example.org',
     members: [],
@@ -155,6 +167,7 @@ test('the unread filter shows only unread threads', async () => {
     expect(rows()).toHaveLength(2);
   });
 
+  push({ unread: [{ root_id: '$b', fresh: false, replies: 1 }] });
   await user.click(screen.getByRole('button', { name: /^Unread/ }));
   await vi.waitFor(() => {
     expect(rows()).toHaveLength(1);
@@ -177,28 +190,10 @@ test('a thread shows its unread reply count and a thread never read shows New', 
       latest_emotes: [],
     },
   });
-  listThreads.mockResolvedValueOnce({
-    roots: [
-      thread('release', 'Release follow-up', '@bob:example.org', 0),
-      thread('welcome', 'Welcome thread', '@ana:example.org', 1),
-    ],
-    next_batch: null,
-  });
-  core.rpc.timeline.unreadDiagnostics.mockResolvedValueOnce({
-    main: { unread: 0, notifying: 0, highlight: 0, receipt_event_id: null },
-    server_notifications: 0,
-    server_highlights: 0,
-    unthreaded_receipt_timestamp: null,
-    threads: [
-      {
-        root_event_id: '$release',
-        unread: 2,
-        notifying: 0,
-        highlight: 0,
-        receipt_event_id: '$previous',
-      },
-    ],
-  });
+  const push = serveThreads([
+    thread('release', 'Release follow-up', '@bob:example.org', 0),
+    thread('welcome', 'Welcome thread', '@ana:example.org', 1),
+  ]);
   renderWithTooltips(ThreadList, {
     roomId: '!room:example.org',
     members: [],
@@ -207,6 +202,13 @@ test('a thread shows its unread reply count and a thread never read shows New', 
   await vi.waitFor(() => {
     expect(rows()).toHaveLength(2);
   });
+  push({
+    unread: [
+      { root_id: '$release', fresh: false, replies: 2 },
+      { root_id: '$welcome', fresh: true, replies: 0 },
+    ],
+  });
+  await tick();
 
   const [release, welcome] = rows();
   expect(release).toHaveTextContent('Release follow-up');

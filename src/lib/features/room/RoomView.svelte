@@ -356,7 +356,7 @@
     };
   });
   onMount(() => {
-    void bookmarks.load();
+    bookmarks.load();
   });
   let showReceiptFooter = $derived(
     !preferences.hideReadReceipts && preferences.readReceiptPlacement === 'room'

@@ -1,3 +1,4 @@
+use futures_util::stream::{self, StreamExt, TryStreamExt};
 use matrix_sdk::ruma::events::GlobalAccountDataEventType;
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, UserId};
 use serde::de::DeserializeOwned;
@@ -6,12 +7,14 @@ use serde_with::{DefaultOnError, VecSkipError, serde_as};
 
 use crate::ResultExt;
 use crate::SignedIn;
+use crate::bookmarks_view::BookmarkSignal;
 use crate::protocol::BookmarkView;
 use crate::protocol::{RpcCode, RpcError};
 use crate::room_settings::EmptyContent;
 
-const INDEX_EVENT: &str = "pl.chrome.bookmarks.index";
+pub(crate) const INDEX_EVENT: &str = "pl.chrome.bookmarks.index";
 const ITEM_PREFIX: &str = "pl.chrome.bookmark.";
+const LOAD_CONCURRENCY: usize = 4;
 
 pub(crate) fn bookmark_id(room_id: &str, event_id: &str) -> String {
     let mut hash: i32 = 0;
@@ -118,37 +121,40 @@ impl SignedIn {
             .unwrap_or_default())
     }
 
-    async fn bookmark_ids(&self) -> Result<Vec<String>, RpcError> {
-        Ok(unique_ids(self.bookmark_index().await?.bookmark_ids))
+    /// The bookmarks in `known` are not read again.
+    pub(crate) async fn load_bookmarks(
+        &self,
+        known: &[BookmarkView],
+    ) -> Result<Vec<BookmarkView>, RpcError> {
+        let ids = unique_ids(self.bookmark_index().await?.bookmark_ids);
+        stream::iter(ids)
+            .map(|id| async {
+                match known.iter().find(|bookmark| bookmark.bookmark_id == id) {
+                    Some(bookmark) => Ok(Some(bookmark.clone())),
+                    None => self.bookmark(id).await,
+                }
+            })
+            .buffered(LOAD_CONCURRENCY)
+            .try_filter_map(async |bookmark| Ok(bookmark))
+            .try_collect()
+            .await
     }
 
-    pub(crate) async fn bookmarks(&self) -> Result<Vec<BookmarkView>, RpcError> {
-        let mut bookmarks = Vec::new();
-
-        for id in self.bookmark_ids().await? {
-            let Some(item) = self
-                .bookmark_account_data::<ItemIn>(item_event(&id))
-                .await?
-            else {
-                continue;
-            };
-            let (Some(room_id), Some(event_id)) = (item.room_id, item.event_id) else {
-                continue;
-            };
-
-            bookmarks.push(BookmarkView {
+    async fn bookmark(&self, id: String) -> Result<Option<BookmarkView>, RpcError> {
+        let item = self
+            .bookmark_account_data::<ItemIn>(item_event(&id))
+            .await?;
+        Ok(item.and_then(|item| {
+            Some(BookmarkView {
                 bookmark_id: id,
-                room_id,
-                event_id,
+                room_id: item.room_id?,
+                event_id: item.event_id?,
                 room_name: item.room_name,
                 sender: item.sender,
                 body_preview: item.body_preview,
                 bookmarked_ts: item.bookmarked_ts.unwrap_or(0),
-            });
-        }
-
-        bookmarks.sort_by_key(|bookmark| std::cmp::Reverse(bookmark.bookmarked_ts));
-        Ok(bookmarks)
+            })
+        }))
     }
 
     pub(crate) async fn set_bookmark(
@@ -159,6 +165,7 @@ impl SignedIn {
         now_ms: u64,
     ) -> Result<bool, RpcError> {
         let id = bookmark_id(room_id.as_str(), event_id.as_str());
+        let mut signal = BookmarkSignal::Index;
         self.update_account_data(&[INDEX_EVENT], "bookmarks", async |current| {
             let index = current
                 .map(IndexIn::deserialize)
@@ -174,13 +181,18 @@ impl SignedIn {
             }
 
             if bookmarked {
-                self.write_bookmark_item(&id, room_id, event_id, now_ms)
+                let saved = self
+                    .write_bookmark_item(&id, room_id, event_id, now_ms)
                     .await?;
+                signal = BookmarkSignal::Saved(saved);
                 ids.push(id.clone());
             } else {
                 self.put_global_account_data(item_event(&id), &EmptyContent {}, "bookmarks")
                     .await?;
                 ids.retain(|candidate| candidate != &id);
+                signal = BookmarkSignal::Removed {
+                    bookmark_id: id.clone(),
+                };
             }
 
             serde_json::to_value(IndexOut {
@@ -193,6 +205,7 @@ impl SignedIn {
             .or_failed(self.core(), "bookmarks")
         })
         .await?;
+        self.signal_bookmarks(signal);
 
         Ok(bookmarked)
     }
@@ -203,7 +216,7 @@ impl SignedIn {
         room_id: &OwnedRoomId,
         event_id: &OwnedEventId,
         now_ms: u64,
-    ) -> Result<(), RpcError> {
+    ) -> Result<BookmarkView, RpcError> {
         let room = self.room(room_id)?;
         let encrypted = self.core().room_is_encrypted(&room).await?;
         let event = room
@@ -245,7 +258,16 @@ impl SignedIn {
                 .flatten(),
         };
         self.put_global_account_data(item_event(id), &item, "bookmarks")
-            .await
+            .await?;
+        Ok(BookmarkView {
+            bookmark_id: item.bookmark_id,
+            room_id: item.room_id.into(),
+            event_id: item.event_id.into(),
+            room_name: item.room_name,
+            sender: item.sender,
+            body_preview: item.body_preview,
+            bookmarked_ts: item.bookmarked_ts,
+        })
     }
 }
 

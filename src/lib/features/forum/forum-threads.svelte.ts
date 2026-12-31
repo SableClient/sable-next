@@ -32,7 +32,7 @@ export class ForumThreads {
       [...this.timeline.items, ...this.roots.items],
       this.core.session?.user_id ?? null,
       this.roots.latest,
-      this.roots.unread,
+      this.roots.receipts,
       // eslint-disable-next-line svelte/prefer-svelte-reactivity -- derived index rebuilt from reactive inputs
       new Map([...this.listedReactions].filter(([eventId]) => !loaded.includes(eventId)))
     );
@@ -43,7 +43,7 @@ export class ForumThreads {
   }
 
   get canLoadMore(): boolean {
-    return this.roots.nextBatch !== null || this.timeline.backwardPagination !== 'end';
+    return this.roots.hasMore || this.timeline.backwardPagination !== 'end';
   }
 
   get error(): boolean {

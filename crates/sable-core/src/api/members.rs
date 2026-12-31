@@ -2,7 +2,6 @@ use std::collections::BTreeMap;
 
 use matrix_sdk::RoomMemberships;
 
-use matrix_sdk::ruma::events::room::join_rules::JoinRule;
 use matrix_sdk::ruma::events::room::member::{MembershipState, RoomMemberEventContent};
 use matrix_sdk::ruma::events::room::power_levels::{RoomPowerLevels, RoomPowerLevelsEventContent};
 use matrix_sdk::ruma::{OwnedRoomId, OwnedUserId};
@@ -10,7 +9,7 @@ use serde::Serialize;
 
 use super::SessionHandler;
 use crate::protocol::{
-    FieldEdit, JoinRequestRoomView, MemberLookView, MemberView, MembershipView, PowerLevelLocation,
+    FieldEdit, JoinRequestsView, MemberLookView, MemberView, MembershipView, PowerLevelLocation,
     PowerLevelTagView, PowerLevelTagsView, PronounView, RoomPermissionsView, RoomPowerLevelsView,
     RpcError, SubscriptionId,
 };
@@ -19,7 +18,7 @@ use crate::{ResultExt, view, SignedIn};
 domain! {
     list,
     subscribe,
-    join_requests,
+    subscribe_join_requests,
     member,
     permissions,
     power_levels,
@@ -152,55 +151,23 @@ impl SessionHandler for SubscribeParams {
     }
 }
 
+/// Closed with `timeline.unsubscribe`.
 #[sable_macros::wire(params)]
-pub struct JoinRequestsParams {}
+pub struct SubscribeJoinRequestsParams {}
 
+/// Later changes arrive as `join_requests_view_changed` events for `subscription`.
 #[derive(Debug, Serialize)]
 #[sable_macros::wire(inline)]
-pub struct JoinRequestsOk {
-    pub rooms: Vec<JoinRequestRoomView>,
-    pub failed: bool,
+pub struct SubscribeJoinRequestsOk {
+    pub subscription: SubscriptionId,
+    pub requests: JoinRequestsView,
 }
 
-impl SessionHandler for JoinRequestsParams {
-    type Ok = JoinRequestsOk;
+impl SessionHandler for SubscribeJoinRequestsParams {
+    type Ok = SubscribeJoinRequestsOk;
 
-    async fn run(self, session: &SignedIn) -> Result<JoinRequestsOk, RpcError> {
-        let client = session.client();
-        let mut rooms = Vec::new();
-        let mut failed = false;
-        for room in client.joined_rooms() {
-            if !matches!(
-                room.join_rule(),
-                Some(JoinRule::Knock | JoinRule::KnockRestricted(_))
-            ) {
-                continue;
-            }
-            let room_id = room.room_id().to_owned();
-            let result: Result<_, RpcError> = async {
-                let permissions = session.room_permissions(&room_id).await?;
-                if !permissions.can_invite && !permissions.can_kick {
-                    return Ok(None);
-                }
-                let knocking = ListParams {
-                    room_id: room_id.clone(),
-                    memberships: vec![MembershipView::Knock],
-                };
-                let members = SessionHandler::run(knocking, session).await?;
-                Ok((!members.is_empty()).then_some(JoinRequestRoomView {
-                    room_id,
-                    members,
-                    permissions,
-                }))
-            }
-            .await;
-            match result {
-                Ok(Some(room)) => rooms.push(room),
-                Ok(None) => {}
-                Err(_) => failed = true,
-            }
-        }
-        Ok(JoinRequestsOk { rooms, failed })
+    async fn run(self, session: &SignedIn) -> Result<SubscribeJoinRequestsOk, RpcError> {
+        session.subscribe_join_requests().await
     }
 }
 

@@ -32,6 +32,9 @@ pub(crate) enum MemberSignal {
     PowerLevels {
         room_id: OwnedRoomId,
     },
+    JoinRules {
+        room_id: OwnedRoomId,
+    },
     PowerLevelSet {
         room_id: OwnedRoomId,
         user_id: OwnedUserId,
@@ -407,7 +410,7 @@ mod tests {
             .subscribe_members(f.room_id.clone())
             .await
             .unwrap();
-        assert!(opened.members.is_empty());
+        assert_eq!(opened.members, []);
 
         let client = f.session.client().clone();
         f.server

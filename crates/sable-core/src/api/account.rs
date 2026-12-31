@@ -13,7 +13,7 @@ use crate::protocol::{
     BookmarkView, FieldEdit, InviteTriageView, MediaPreviewConfigView, MediaPreviewsView,
     MutualRoomView, NotificationModeView, PresenceOverrideView, PresenceSharingEdit,
     PresenceSharingView, PresenceView, ProfileOverridesView, ProfileView, RpcCode, RpcError,
-    SealedAccountDataView, ThreadSidebarView, UserDirectoryEntryView,
+    SealedAccountDataView, SpaceNotificationsView, SubscriptionId, ThreadSidebarView, UserDirectoryEntryView,
 };
 use crate::{Core, ResultExt, SignedIn};
 
@@ -53,14 +53,14 @@ domain! {
     set_invite_dismissed,
     set_thread_pin,
     set_thread_dismissed,
-    bookmarks,
+    subscribe_bookmarks,
     set_bookmark,
     media_preview_config,
     set_media_preview_config,
     set_room_media_previews,
     dm_spaces,
     set_dm_spaces,
-    space_notifications,
+    subscribe_space_notifications,
     set_space_notification,
     set_space_notification_exempt,
     profile_overrides,
@@ -813,47 +813,27 @@ impl SessionHandler for SetDmSpacesParams {
     }
 }
 
-#[derive(Debug, Serialize)]
-#[sable_macros::wire]
-pub struct SpaceNotificationView {
-    pub space_id: String,
-    pub mode: NotificationModeView,
-}
-
-#[derive(Debug, Serialize)]
-#[sable_macros::wire]
-pub struct SpaceNotificationsView {
-    pub spaces: Vec<SpaceNotificationView>,
-    pub exempt_rooms: Vec<String>,
-}
-
-fn space_notifications_view(
-    notifications: crate::account_documents::SpaceNotifications,
-) -> SpaceNotificationsView {
-    SpaceNotificationsView {
-        spaces: notifications
-            .modes
-            .into_iter()
-            .map(|(space_id, mode)| SpaceNotificationView {
-                space_id: space_id.into(),
-                mode,
-            })
-            .collect(),
-        exempt_rooms: notifications.exempt.into_iter().map(String::from).collect(),
-    }
-}
-
+/// Closed with `timeline.unsubscribe`.
 #[sable_macros::wire(params)]
-pub struct SpaceNotificationsParams {}
+pub struct SubscribeSpaceNotificationsParams {}
 
-impl SessionHandler for SpaceNotificationsParams {
-    type Ok = SpaceNotificationsView;
+/// Later changes arrive as `space_notifications_view_changed` events for `subscription`.
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct SubscribeSpaceNotificationsOk {
+    pub subscription: SubscriptionId,
+    pub notifications: SpaceNotificationsView,
+}
 
-    async fn run(self, session: &SignedIn) -> Result<SpaceNotificationsView, RpcError> {
-        Ok(space_notifications_view(session.space_notifications().await?))
+impl SessionHandler for SubscribeSpaceNotificationsParams {
+    type Ok = SubscribeSpaceNotificationsOk;
+
+    async fn run(self, session: &SignedIn) -> Result<SubscribeSpaceNotificationsOk, RpcError> {
+        session.subscribe_space_notifications().await
     }
 }
 
+/// Answers how many rooms take another mode, spaces not counted.
 #[sable_macros::wire(params)]
 pub struct SetSpaceNotificationParams {
     pub space_id: OwnedRoomId,
@@ -862,23 +842,15 @@ pub struct SetSpaceNotificationParams {
 }
 
 impl SessionHandler for SetSpaceNotificationParams {
-    type Ok = SpaceNotificationsView;
+    type Ok = u32;
 
-    async fn run(self, session: &SignedIn) -> Result<SpaceNotificationsView, RpcError> {
-        let notifications = session
-            .update_space_notifications(|notifications| match self.mode {
-                Some(mode) => {
-                    notifications.modes.insert(self.space_id, mode);
-                }
-                None => {
-                    notifications.modes.remove(&self.space_id);
-                }
-            })
-            .await?;
-        Ok(space_notifications_view(notifications))
+    async fn run(self, session: &SignedIn) -> Result<u32, RpcError> {
+        session.set_space_mode(self.space_id, self.mode).await
     }
 }
 
+/// Drops the room's own mode, for the account default when `exempt` and for its space's
+/// mode otherwise.
 #[sable_macros::wire(params)]
 pub struct SetSpaceNotificationExemptParams {
     pub room_id: OwnedRoomId,
@@ -886,19 +858,10 @@ pub struct SetSpaceNotificationExemptParams {
 }
 
 impl SessionHandler for SetSpaceNotificationExemptParams {
-    type Ok = SpaceNotificationsView;
+    type Ok = ();
 
-    async fn run(self, session: &SignedIn) -> Result<SpaceNotificationsView, RpcError> {
-        let notifications = session
-            .update_space_notifications(|notifications| {
-                if self.exempt {
-                    notifications.exempt.insert(self.room_id);
-                } else {
-                    notifications.exempt.remove(&self.room_id);
-                }
-            })
-            .await?;
-        Ok(space_notifications_view(notifications))
+    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
+        session.set_space_exempt(self.room_id, self.exempt).await
     }
 }
 
@@ -906,14 +869,24 @@ fn room_id_strings(room_ids: Vec<OwnedRoomId>) -> Vec<String> {
     room_ids.into_iter().map(String::from).collect()
 }
 
+/// Closed with `timeline.unsubscribe`.
 #[sable_macros::wire(params)]
-pub struct BookmarksParams {}
+pub struct SubscribeBookmarksParams {}
 
-impl SessionHandler for BookmarksParams {
-    type Ok = Vec<BookmarkView>;
+/// Later changes arrive as `bookmarks_view_changed` events for `subscription`.
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct SubscribeBookmarksOk {
+    pub subscription: SubscriptionId,
+    /// The newest one comes first.
+    pub bookmarks: Vec<BookmarkView>,
+}
 
-    async fn run(self, session: &SignedIn) -> Result<Vec<BookmarkView>, RpcError> {
-        session.bookmarks().await
+impl SessionHandler for SubscribeBookmarksParams {
+    type Ok = SubscribeBookmarksOk;
+
+    async fn run(self, session: &SignedIn) -> Result<SubscribeBookmarksOk, RpcError> {
+        session.subscribe_bookmarks().await
     }
 }
 

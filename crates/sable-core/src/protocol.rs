@@ -323,8 +323,21 @@ pub enum CoreEvent {
         subscription: SubscriptionId,
         hidden: bool,
     },
-    ThreadsChanged {
-        room_id: OwnedRoomId,
+    SpaceNotificationsViewChanged {
+        subscription: SubscriptionId,
+        notifications: SpaceNotificationsView,
+    },
+    BookmarksViewChanged {
+        subscription: SubscriptionId,
+        bookmarks: Vec<BookmarkView>,
+    },
+    JoinRequestsViewChanged {
+        subscription: SubscriptionId,
+        requests: JoinRequestsView,
+    },
+    ThreadsViewDiff {
+        subscription: SubscriptionId,
+        change: ThreadsChange,
     },
     TimelinePagination {
         subscription: SubscriptionId,
@@ -1497,7 +1510,7 @@ pub enum TimelineVisibility {
     Hidden,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[sable_macros::wire]
 pub struct TimelineItemView {
     /// Not an event id. Stable across a local echo becoming remote.
@@ -1655,7 +1668,7 @@ pub enum RoomAttachmentContentView {
     },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[sable_macros::wire]
 pub struct UrlPreviewView {
     pub url: String,
@@ -1709,7 +1722,7 @@ pub enum YoutubeFrameView {
     End,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[sable_macros::wire]
 pub struct PostView {
     pub url: Option<String>,
@@ -1735,7 +1748,7 @@ pub enum PostSensitivityView {
     Spoiler,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[sable_macros::wire]
 pub struct PostAuthorView {
     pub name: Option<String>,
@@ -1753,7 +1766,7 @@ pub enum PostMediaKindView {
     Gif,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[sable_macros::wire]
 pub struct PostMediaView {
     pub kind: PostMediaKindView,
@@ -1766,7 +1779,7 @@ pub struct PostMediaView {
     pub alt: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
 #[sable_macros::wire]
 pub struct PostStatsView {
     pub replies: Option<u64>,
@@ -1774,7 +1787,7 @@ pub struct PostStatsView {
     pub likes: Option<u64>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[sable_macros::wire]
 pub struct UrlPreviewVideoView {
     pub source: String,
@@ -1828,7 +1841,7 @@ pub struct PredecessorRoomView {
 }
 
 /// What this account may do in one room, resolved from `m.room.power_levels`.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[sable_macros::wire]
 // Independent capabilities.
 #[expect(
@@ -1938,7 +1951,7 @@ pub struct AttachmentInfoView {
 /// MSC4144 per-message profile, letting one account send under several
 /// identities. Read from the unstable `com.beeper.per_message_profile` key,
 /// falling back to the stable `m.per_message_profile` once servers emit it.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[sable_macros::wire]
 pub struct PerMessageProfileView {
     pub id: Option<String>,
@@ -2088,7 +2101,56 @@ pub struct ThreadReplyView {
     pub timestamp: u64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[sable_macros::wire]
+#[serde(rename_all = "snake_case")]
+pub enum ThreadPreviewsView {
+    None,
+    /// Only the latest replies whose text the thread's summary lacks.
+    Missing,
+    All,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[sable_macros::wire]
+pub struct ThreadUnreadView {
+    pub root_id: OwnedEventId,
+    /// The account never read the thread.
+    pub fresh: bool,
+    /// Zero while the number is not known.
+    pub replies: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[sable_macros::wire]
+pub struct ThreadReceiptView {
+    pub root_id: String,
+    pub unread: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[sable_macros::wire]
+pub struct ThreadsStatusView {
+    /// A page the reader waits for, not a refresh of the listed threads.
+    pub loading: bool,
+    pub failed: bool,
+    pub has_more: bool,
+}
+
+/// `unread` and `receipts` are whole when present.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[sable_macros::wire]
+pub struct ThreadsChange {
+    /// The thread with the latest activity comes first.
+    pub roots: Vec<VectorDiff<TimelineItemView>>,
+    pub latest: Vec<VectorDiff<TimelineItemView>>,
+    pub unread: Option<Vec<ThreadUnreadView>>,
+    /// What the receipts alone say, for the threads that have one.
+    pub receipts: Option<Vec<ThreadReceiptView>>,
+    pub status: ThreadsStatusView,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[sable_macros::wire]
 pub struct ThreadSummaryView {
     /// Excludes the root, so zero if every reply was redacted.
@@ -2113,7 +2175,7 @@ pub struct ThreadSummaryView {
 }
 
 /// Without this a failed send renders as an ordinary message.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[sable_macros::wire]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum SendStateView {
@@ -2187,7 +2249,7 @@ pub enum SendBlockView {
     VerifyThisDevice,
 }
 
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[sable_macros::wire]
 pub struct UploadProgressView {
     pub index: u64,
@@ -2195,7 +2257,7 @@ pub struct UploadProgressView {
     pub total: usize,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[sable_macros::wire]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TimelineItemContentView {
@@ -2388,7 +2450,7 @@ pub enum TimelineItemContentView {
     TimelineStart,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[sable_macros::wire]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum StateChangeView {
@@ -2425,7 +2487,7 @@ pub enum StateChangeView {
     },
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[sable_macros::wire]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum GalleryItemView {
@@ -2470,7 +2532,7 @@ pub enum GalleryItemView {
     },
 }
 
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum UtdCauseView {
@@ -2543,7 +2605,7 @@ pub struct ScheduledMessageView {
     pub thread_root: Option<OwnedEventId>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[sable_macros::wire]
 pub struct PollView {
     pub question: String,
@@ -2556,7 +2618,7 @@ pub struct PollView {
     pub edited: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[sable_macros::wire]
 pub struct PollAnswerView {
     pub voters: Option<Vec<OwnedUserId>>,
@@ -2569,7 +2631,7 @@ pub struct PollAnswerView {
 
 /// The SDK's `MembershipChange`, narrowed to the transitions worth wording.
 /// Anything unrecognised collapses to `Other`, which the UI hides.
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum MembershipChangeView {
@@ -2592,21 +2654,21 @@ pub enum MembershipChangeView {
 
 /// `None` on either side means the name was unset, which reads differently from
 /// a rename.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[sable_macros::wire]
 pub struct DisplayNameChangeView {
     pub old: Option<String>,
     pub new: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[sable_macros::wire]
 pub struct AvatarChangeView {
     pub old: Option<String>,
     pub new: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[sable_macros::wire]
 pub struct ReactionGroup {
     pub key: String,
@@ -2849,7 +2911,7 @@ pub enum LatestEventKind {
     Poll,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[sable_macros::wire]
 pub struct MemberView {
     pub user_id: OwnedUserId,
@@ -2878,12 +2940,21 @@ pub enum MemberListChange {
     },
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[sable_macros::wire]
 pub struct JoinRequestRoomView {
     pub room_id: OwnedRoomId,
     pub members: Vec<MemberView>,
     pub permissions: RoomPermissionsView,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[sable_macros::wire]
+pub struct JoinRequestsView {
+    /// Only the rooms with requests this account may answer.
+    pub rooms: Vec<JoinRequestRoomView>,
+    /// Some room could not be read, so `rooms` may lack requests.
+    pub failed: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -3397,7 +3468,31 @@ pub struct InboxStatusView {
     pub failed: bool,
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[sable_macros::wire]
+pub struct SpaceNotificationView {
+    pub space_id: OwnedRoomId,
+    pub mode: NotificationModeView,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[sable_macros::wire]
+pub struct RoomSpaceModeView {
+    pub room_id: OwnedRoomId,
+    pub mode: NotificationModeView,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[sable_macros::wire]
+pub struct SpaceNotificationsView {
+    pub spaces: Vec<SpaceNotificationView>,
+    /// These keep the account default instead of their space's mode.
+    pub exempt_rooms: Vec<OwnedRoomId>,
+    /// The mode each room's nearest space sets, whether or not the room follows it.
+    pub rooms: Vec<RoomSpaceModeView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[sable_macros::wire]
 pub struct BookmarkView {
     pub bookmark_id: String,

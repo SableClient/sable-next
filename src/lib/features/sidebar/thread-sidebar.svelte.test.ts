@@ -7,9 +7,8 @@ import { createCoreStub } from '#lib/core/__mocks__/context.js';
 import { timelineItem } from '../../../../tests/e2e/fixtures/timeline-items';
 
 import { settleFirstRoom } from '#lib/rooms/first-room-gate.js';
-import { THREAD_ACTIVITY_WINDOW } from '#lib/rooms/thread-roots.svelte.js';
 import { setPreference } from '#lib/settings/preferences.svelte.js';
-import { ThreadSidebar } from './thread-sidebar.svelte.js';
+import { THREAD_ACTIVITY_WINDOW, ThreadSidebar } from './thread-sidebar.svelte.js';
 
 settleFirstRoom();
 
@@ -90,7 +89,7 @@ test('starting opens one view and asks for nothing else', async () => {
       expect(sidebar.hasPin(room, '$p:example.test')).toBe(true);
       expect(core.rpc.timeline.subscribeThreadSidebar).toHaveBeenCalledOnce();
       expect(core.rpc.timeline.discoverThreads).not.toHaveBeenCalled();
-      expect(core.rpc.timeline.listThreads).not.toHaveBeenCalled();
+      expect(core.rpc.timeline.subscribeThreads).not.toHaveBeenCalled();
       expect(core.rpc.timeline.eventItems).not.toHaveBeenCalled();
       expect(core.rpc.notifications.subscribeInbox).not.toHaveBeenCalled();
       expect(core.rpc.account.setThreadPin).not.toHaveBeenCalled();

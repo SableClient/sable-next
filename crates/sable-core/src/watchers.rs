@@ -33,6 +33,7 @@ use crate::Core;
 use crate::SignedIn;
 use crate::notifications;
 use crate::search::ignored_user_ids;
+use crate::space_notifications_view::SpaceNotificationSignal;
 use crate::spaces::{self, SidebarSpacesEvent};
 use crate::thread_sidebar_view::ThreadSidebarSignal;
 use crate::timeline_overlay::BanRedaction;
@@ -285,6 +286,12 @@ impl SignedIn {
                         }
                         if event_type == crate::account_documents::THREAD_SIDEBAR_EVENT {
                             core.signal_thread_sidebar(ThreadSidebarSignal::Document);
+                        }
+                        if event_type == crate::bookmarks::INDEX_EVENT {
+                            core.signal_bookmarks(crate::bookmarks_view::BookmarkSignal::Index);
+                        }
+                        if event_type == crate::account_documents::SPACE_NOTIFICATIONS_EVENT {
+                            core.signal_space_notifications(SpaceNotificationSignal::Changed);
                         }
                         core.core()
                             .emit(CoreEvent::AccountDataChanged { event_type });

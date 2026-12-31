@@ -6,11 +6,7 @@
   import TooltipProvider from '#lib/ui/primitives/TooltipProvider.svelte';
   import { provideRoomCosmetics, type RoomCosmetics } from '#lib/rooms/room-cosmetics.svelte.js';
 
-  import {
-    Bookmarks,
-    provideBookmarks,
-    type BookmarkCommands,
-  } from '#lib/rooms/bookmarks.svelte.js';
+  import { Bookmarks, provideBookmarks } from '#lib/rooms/bookmarks.svelte.js';
   import {
     PinnedEvents,
     providePinnedEvents,
@@ -33,7 +29,7 @@
   type RoomProps = Partial<Omit<TimelineRoom, 'callbacks'>> & TimelineCallbacks;
 
   interface Props {
-    core: PinnedEventCommands & BookmarkCommands;
+    core: PinnedEventCommands;
     item: ComponentProps<typeof TimelineItem> & RoomProps;
     readers?: readonly string[];
     showItem?: boolean;
@@ -65,7 +61,7 @@
 
   provideRecentReactions(new RecentReactions(useCoreClient()));
   providePinnedEvents(new PinnedEvents(untrack(() => core)));
-  provideBookmarks(new Bookmarks(untrack(() => core)));
+  provideBookmarks(new Bookmarks(useCoreClient()));
   const dialogs = provideMessageDialogs(new MessageDialogs());
   const messageMenu = provideMessageMenu(new OpenMessageMenu());
   provideTimelineRoom({

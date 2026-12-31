@@ -134,10 +134,9 @@ fn a_rename_relabels_loaded_rows_and_later_arrivals() {
         Some("Alicia")
     );
     let (name, avatar) = alicia();
-    assert!(
-        overlay
-            .set_profile(user_id!("@alice:x").to_owned(), name, avatar)
-            .is_empty()
+    assert_eq!(
+        overlay.set_profile(user_id!("@alice:x").to_owned(), name, avatar),
+        []
     );
 
     let [VectorDiff::PushBack { value }] = &overlay.apply(VectorDiff::PushBack {
@@ -353,10 +352,9 @@ fn a_redaction_reason_fills_the_deleted_row_now_and_on_later_diffs() {
         overlay.set_redaction_reason(event_id!("$b").to_owned(), live("$r", "@alice:x", "spam"));
     assert_eq!(diffs.len(), 1);
     assert_eq!(redaction_reason(&overlay.items[1]), Some("spam"));
-    assert!(
-        overlay
-            .set_redaction_reason(event_id!("$b").to_owned(), live("$r", "@alice:x", "spam"))
-            .is_empty()
+    assert_eq!(
+        overlay.set_redaction_reason(event_id!("$b").to_owned(), live("$r", "@alice:x", "spam")),
+        []
     );
 
     let [VectorDiff::Set { value, .. }] = &overlay.apply(VectorDiff::Set {
@@ -380,10 +378,9 @@ fn a_reason_never_replaces_one_the_sdk_already_knows() {
     };
     overlay.reset(vec![row]);
 
-    assert!(
-        overlay
-            .set_redaction_reason(event_id!("$b").to_owned(), live("$r", "@alice:x", "spam"))
-            .is_empty()
+    assert_eq!(
+        overlay.set_redaction_reason(event_id!("$b").to_owned(), live("$r", "@alice:x", "spam")),
+        []
     );
     assert_eq!(redaction_reason(&overlay.items[0]), Some("rude"));
 }
@@ -565,7 +562,7 @@ fn a_ban_removes_only_what_was_sent_since_the_previous_member_event() {
 
     assert_eq!(removed(&overlay), ["d", "e"]);
     let hidden = &sent[4];
-    assert!(hidden.reactions.is_empty());
+    assert_eq!(hidden.reactions, []);
     assert!(!hidden.redactable);
     assert!(matches!(
         &hidden.content,

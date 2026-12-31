@@ -17,9 +17,10 @@ use serde::{Deserialize, Serialize};
 use super::{Handler, SessionHandler, Json};
 use crate::protocol::{
     EditVersionView, PaginationDirection, PinReadStateView, RelationsView, RoomListItemView,
-    RoomListOptionsView, RpcCode, RpcError, SubscriptionId, ThreadReplyView, ThreadSidebarView,
-    TimelineItemView, UnredactedEventView,
+    RoomListOptionsView, RpcCode, RpcError, SubscriptionId, ThreadPreviewsView, ThreadReplyView,
+    ThreadSidebarView, ThreadsStatusView, TimelineItemView, UnredactedEventView,
 };
+use crate::thread_list_view::ThreadsCommand;
 use crate::thread_receipts::thread_receipts;
 use crate::timelines::receipt_thread_root;
 use crate::widgets::RelationsFilter;
@@ -36,7 +37,10 @@ domain! {
     event_items,
     events,
     timestamp_to_event,
-    list_threads,
+    subscribe_threads,
+    load_threads,
+    set_thread_previews,
+    mark_thread_read,
     thread_replies,
     event_source,
     unredacted_event,
@@ -154,7 +158,7 @@ impl SessionHandler for UnsubscribeParams {
         else {
             return Err(RpcCode::UnknownSubscription.into());
         };
-        let has_room = !matches!(removed.kind, SubscriptionKind::Other);
+        let has_room = removed.kind.room().is_some();
         drop(removed);
         if has_room {
             session.sync_timeline_rooms_locked(&mut subscribed)
@@ -342,29 +346,99 @@ impl SessionHandler for TimestampToEventParams {
     }
 }
 
-#[sable_macros::wire(params)]
-pub struct ListThreadsParams {
-    pub room_id: OwnedRoomId,
-    #[serde(default)]
-    pub from: Option<String>,
-    #[serde(default)]
-    pub participated: bool,
+pub(crate) struct ThreadPage {
+    pub(crate) roots: Vec<TimelineItemView>,
+    pub(crate) next_batch: Option<String>,
 }
 
+/// Closed with `timeline.unsubscribe`.
+#[sable_macros::wire(params)]
+pub struct SubscribeThreadsParams {
+    pub room_id: OwnedRoomId,
+    pub previews: ThreadPreviewsView,
+}
+
+/// The rest arrives as `threads_view_diff` events for `subscription`.
 #[derive(Debug, Serialize)]
 #[sable_macros::wire(inline)]
-pub struct ListThreadsOk {
+pub struct SubscribeThreadsOk {
+    pub subscription: SubscriptionId,
     pub roots: Vec<TimelineItemView>,
-    pub next_batch: Option<String>,
+    pub status: ThreadsStatusView,
 }
 
-impl SessionHandler for ListThreadsParams {
-    type Ok = ListThreadsOk;
+impl SessionHandler for SubscribeThreadsParams {
+    type Ok = SubscribeThreadsOk;
 
-    async fn run(self, session: &SignedIn) -> Result<ListThreadsOk, RpcError> {
-        session
-            .list_thread_roots(&self.room_id, self.from, self.participated)
-            .await
+    async fn run(self, session: &SignedIn) -> Result<SubscribeThreadsOk, RpcError> {
+        session.subscribe_threads(self.room_id, self.previews).await
+    }
+}
+
+/// Reads the next page with `more`, and the pages already listed again without.
+#[sable_macros::wire(params)]
+pub struct LoadThreadsParams {
+    pub subscription: SubscriptionId,
+    pub more: bool,
+}
+
+impl SessionHandler for LoadThreadsParams {
+    type Ok = ();
+
+    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
+        session.load_threads(self.subscription, self.more).await
+    }
+}
+
+#[sable_macros::wire(params)]
+pub struct SetThreadPreviewsParams {
+    pub subscription: SubscriptionId,
+    pub previews: ThreadPreviewsView,
+}
+
+impl SessionHandler for SetThreadPreviewsParams {
+    type Ok = ();
+
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "the handler trait is async and this one only signals the view"
+    )]
+    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
+        session.command_threads(self.subscription, ThreadsCommand::Previews(self.previews))
+    }
+}
+
+/// Shows a thread as read ahead of its receipt, up to `reply` or else its latest one.
+#[sable_macros::wire(params)]
+pub struct MarkThreadReadParams {
+    pub subscription: SubscriptionId,
+    pub root_event_id: OwnedEventId,
+    #[serde(default)]
+    pub reply: Option<ThreadReadUpTo>,
+}
+
+#[derive(Debug, Deserialize)]
+#[sable_macros::wire]
+pub struct ThreadReadUpTo {
+    pub event_id: OwnedEventId,
+    pub timestamp: u64,
+}
+
+impl SessionHandler for MarkThreadReadParams {
+    type Ok = ();
+
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "the handler trait is async and this one only signals the view"
+    )]
+    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
+        session.command_threads(
+            self.subscription,
+            ThreadsCommand::MarkRead {
+                root_id: self.root_event_id,
+                reply: self.reply.map(|reply| (reply.event_id, reply.timestamp)),
+            },
+        )
     }
 }
 
@@ -374,7 +448,7 @@ impl SignedIn {
         room_id: &OwnedRoomId,
         from: Option<String>,
         participated: bool,
-    ) -> Result<ListThreadsOk, RpcError> {
+    ) -> Result<ThreadPage, RpcError> {
         let room = self.room(room_id)?;
         let options = ListThreadsOptions {
             from,
@@ -402,7 +476,7 @@ impl SignedIn {
         .flatten()
         .collect();
 
-        Ok(ListThreadsOk {
+        Ok(ThreadPage {
             roots,
             next_batch: threads.prev_batch_token,
         })
@@ -760,14 +834,26 @@ impl SessionHandler for UnreadDiagnosticsParams {
     type Ok = UnreadDiagnosticsView;
 
     async fn run(self, session: &SignedIn) -> Result<UnreadDiagnosticsView, RpcError> {
-        let room = session.room(&self.room_id)?;
+        session
+            .unread_diagnostics(&self.room_id, self.thread_roots)
+            .await
+    }
+}
+
+impl SignedIn {
+    pub(crate) async fn unread_diagnostics(
+        &self,
+        room_id: &OwnedRoomId,
+        thread_roots: Vec<OwnedEventId>,
+    ) -> Result<UnreadDiagnosticsView, RpcError> {
+        let room = self.room(room_id)?;
         let server = room.unread_notification_counts();
         let mut threads = thread_receipts(&room)
             .await
             .into_iter()
             .collect::<std::collections::BTreeMap<_, _>>();
         if let Some(cache) = room.client().event_cache() {
-            for root in &self.thread_roots {
+            for root in &thread_roots {
                 if let Ok(Some(info)) = cache.thread_info(room.room_id(), root).await {
                     threads.insert(root.clone(), info.read_receipts);
                 }
@@ -776,11 +862,11 @@ impl SessionHandler for UnreadDiagnosticsParams {
         let mut unthreaded_receipt_timestamp = None;
         let mut stored = std::collections::BTreeMap::new();
         if let Some(user_id) = room.client().user_id() {
-            let (unthreaded, receipts) = session
+            let (unthreaded, receipts) = self
                 .core().with_open_stores(async || {
                     futures_util::join!(
                         newest_stored_receipt(&room, ReceiptThread::Unthreaded, user_id),
-                        futures_util::future::join_all(self.thread_roots.into_iter().map(
+                        futures_util::future::join_all(thread_roots.into_iter().map(
                             |root| {
                                 let room = &room;
                                 async move {
@@ -821,7 +907,7 @@ impl SessionHandler for UnreadDiagnosticsParams {
                 read.receipt_event_id = Some(event.to_string());
                 receipt_timestamp = ts;
             } else if let Some(active) = &receipts.latest_active {
-                receipt_timestamp = session
+                receipt_timestamp = self
                     .core()
                     .with_open_stores(async || {
                         receipt_event_timestamp(&room, &active.event_id, None).await

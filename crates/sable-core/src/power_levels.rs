@@ -295,6 +295,10 @@ impl SignedIn {
                         core.emit_if_current(CoreEvent::PowerLevelsChanged {
                             room_id: room.room_id().to_owned(),
                         });
+                    } else if kind.as_deref() == Some(crate::join_requests_view::JOIN_RULES_EVENT) {
+                        core.signal_members(crate::member_view::MemberSignal::JoinRules {
+                            room_id: room.room_id().to_owned(),
+                        });
                     } else if kind.as_deref() == Some(crate::pin_view::PINNED_EVENTS) {
                         core.signal_pins(crate::pin_view::PinSignal::Pinned {
                             room_id: room.room_id().to_owned(),

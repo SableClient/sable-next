@@ -34,27 +34,30 @@ const room = withCounts({
 } as RoomListItemView);
 
 Object.assign(core.rpc.members, {
-  joinRequests: vi.fn(() =>
+  subscribeJoinRequests: vi.fn(() =>
     Promise.resolve({
-      rooms: [
-        {
-          room_id: room.room_id,
-          permissions: {
-            can_invite: true,
-            can_kick: true,
-            own_power_level: 100,
-          } as RoomPermissionsView,
-          members: [
-            {
-              user_id: '@alice:example.org',
-              display_name: 'Alice',
-              power_level: 0,
-              membership: 'knock',
-            },
-          ],
-        },
-      ],
-      failed: false,
+      subscription: 1,
+      requests: {
+        rooms: [
+          {
+            room_id: room.room_id,
+            permissions: {
+              can_invite: true,
+              can_kick: true,
+              own_power_level: 100,
+            } as RoomPermissionsView,
+            members: [
+              {
+                user_id: '@alice:example.org',
+                display_name: 'Alice',
+                power_level: 0,
+                membership: 'knock',
+              },
+            ],
+          },
+        ],
+        failed: false,
+      },
     })
   ),
 });

@@ -3538,12 +3538,10 @@ test('batch copy, bookmark/unbookmark, and forward operate chronologically', asy
       else bookmarked.delete(eventId);
       return Promise.resolve();
     });
-  const refreshSpy = vi.spyOn(Bookmarks.prototype, 'refresh').mockResolvedValue();
   onTestFinished(() => {
     writeText.mockRestore();
     hasSpy.mockRestore();
     setSpy.mockRestore();
-    refreshSpy.mockRestore();
   });
 
   const articles = await mountSelectable([
@@ -3568,12 +3566,12 @@ test('batch copy, bookmark/unbookmark, and forward operate chronologically', asy
   await selectAll();
   await userEvent.click(screen.getByRole('button', { name: 'Bookmark 2 messages' }));
   await flushed();
-  expect(refreshSpy).toHaveBeenCalledOnce();
+  expect(bookmarked).toEqual(new Set(['$a', '$b']));
 
   await selectAll();
   await userEvent.click(screen.getByRole('button', { name: 'Remove bookmark from 2 messages' }));
   await flushed();
-  expect(setSpy).toHaveBeenNthCalledWith(4, '!room:example.org', '$b', false, { refresh: false });
+  expect(setSpy).toHaveBeenNthCalledWith(4, '!room:example.org', '$b', false);
 
   await selectAll();
   await userEvent.click(screen.getByRole('button', { name: 'Forward 2 messages' }));

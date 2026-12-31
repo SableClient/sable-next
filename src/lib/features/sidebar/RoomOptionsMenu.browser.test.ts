@@ -124,19 +124,21 @@ test('sets the space notification mode and moves the rooms that followed it', as
     space_children: [edge(following.room_id), edge(own.room_id)],
   });
   const settings = vi.fn();
-  const setRoomsNotificationMode = vi.fn().mockResolvedValue(null);
-  const setSpaceNotification = vi
-    .fn()
-    .mockResolvedValue({ spaces: [{ space_id: '!space', mode: 'mute' }], exempt_rooms: [] });
+  const setSpaceNotification = vi.fn().mockResolvedValue(1);
   const core = createCoreStub({
     rpc: {
       account: {
-        spaceNotifications: vi
-          .fn()
-          .mockResolvedValue({ spaces: [{ space_id: '!space', mode: 'all' }], exempt_rooms: [] }),
+        subscribeSpaceNotifications: vi.fn().mockResolvedValue({
+          subscription: 1,
+          notifications: {
+            spaces: [{ space_id: '!space', mode: 'all' }],
+            exempt_rooms: [],
+            rooms: [],
+          },
+        }),
         setSpaceNotification,
       },
-      notifications: { settings, setRoomsNotificationMode },
+      notifications: { settings },
       members: { permissions: vi.fn().mockResolvedValue({ can_manage_children: false }) },
     },
   }) as unknown as CoreClient;
@@ -160,12 +162,8 @@ test('sets the space notification mode and moves the rooms that followed it', as
   await page.getByRole('menuitemradio', { name: 'Mute', exact: true }).click();
 
   await vi.waitFor(() => {
-    expect(setRoomsNotificationMode).toHaveBeenCalledWith({
-      room_ids: ['!space', '!following'],
-      mode: 'mute',
-    });
+    expect(setSpaceNotification).toHaveBeenCalledWith({ space_id: '!space', mode: 'mute' });
   });
-  expect(setSpaceNotification).toHaveBeenCalledWith({ space_id: '!space', mode: 'mute' });
   expect(settings).not.toHaveBeenCalled();
 });
 
@@ -187,21 +185,22 @@ test('a room carrying its space mode shows it as following the space', async () 
       },
     ],
   });
-  const setRoomNotificationMode = vi.fn().mockResolvedValue(null);
-  const setSpaceNotificationExempt = vi
-    .fn()
-    .mockResolvedValue({ spaces: [{ space_id: '!space', mode: 'mute' }], exempt_rooms: ['!room'] });
+  const setSpaceNotificationExempt = vi.fn().mockResolvedValue(null);
   const core = createCoreStub({
     rpc: {
       account: {
-        spaceNotifications: vi
-          .fn()
-          .mockResolvedValue({ spaces: [{ space_id: '!space', mode: 'mute' }], exempt_rooms: [] }),
+        subscribeSpaceNotifications: vi.fn().mockResolvedValue({
+          subscription: 1,
+          notifications: {
+            spaces: [{ space_id: '!space', mode: 'mute' }],
+            exempt_rooms: [],
+            rooms: [{ room_id: '!room', mode: 'mute' }],
+          },
+        }),
         setSpaceNotificationExempt,
       },
       notifications: {
         settings: vi.fn().mockResolvedValue({ room: 'mute', default: 'mentions' }),
-        setRoomNotificationMode,
       },
       members: { permissions: vi.fn().mockResolvedValue({ can_manage_children: false }) },
     },
@@ -233,5 +232,4 @@ test('a room carrying its space mode shows it as following the space', async () 
   await vi.waitFor(() => {
     expect(setSpaceNotificationExempt).toHaveBeenCalledWith({ room_id: '!room', exempt: true });
   });
-  expect(setRoomNotificationMode).toHaveBeenCalledWith({ room_id: '!room', mode: null });
 });

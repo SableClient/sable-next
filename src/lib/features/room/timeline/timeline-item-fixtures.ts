@@ -12,8 +12,6 @@ import { withRowFields } from './row-fixtures.js';
 export const core = Object.assign(baseCore, {
   pinnedEvents: vi.fn(() => Promise.resolve<string[]>([])),
   setPinned: vi.fn(() => Promise.resolve<string[]>([])),
-  bookmarks: vi.fn(() => Promise.resolve([])),
-  setBookmark: vi.fn(() => Promise.resolve(false)),
 });
 Object.assign(core.rpc.messages, {
   urlPreview: vi.fn(({ url }: { url: string }): Promise<UrlPreviewView> =>

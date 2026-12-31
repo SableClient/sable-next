@@ -10,6 +10,7 @@ mod attachments;
 mod auth;
 pub mod binding;
 mod bookmarks;
+mod bookmarks_view;
 mod bot_commands;
 mod bridge_badges_view;
 mod calendar;
@@ -38,6 +39,7 @@ pub mod image_packs;
 mod inbox;
 mod inbox_view;
 mod invites;
+mod join_requests_view;
 mod key_backup;
 mod lenient;
 mod lifecycle;
@@ -100,6 +102,7 @@ pub mod served_media;
 pub mod session;
 mod settings;
 mod signed_in;
+mod space_notifications_view;
 mod space_parents;
 pub mod spaces;
 mod sticker_history;
@@ -118,6 +121,7 @@ mod task_list;
 mod tasks;
 #[cfg(test)]
 mod test_support;
+mod thread_list_view;
 mod thread_receipts;
 mod thread_sidebar_view;
 mod timeline_overlay;
@@ -375,12 +379,18 @@ pub(crate) struct SessionState {
     #[default(tokio::sync::broadcast::channel(256).0)]
     pin_signals: tokio::sync::broadcast::Sender<pin_view::PinSignal>,
     #[default(tokio::sync::broadcast::channel(64).0)]
+    bookmark_signals: tokio::sync::broadcast::Sender<bookmarks_view::BookmarkSignal>,
+    #[default(tokio::sync::broadcast::channel(64).0)]
     rules_signals: tokio::sync::broadcast::Sender<rules_view::RulesSignal>,
     #[default(tokio::sync::broadcast::channel(64).0)]
     bridge_badges_signals: tokio::sync::broadcast::Sender<bridge_badges_view::BridgeBadgesSignal>,
     #[default(tokio::sync::broadcast::channel(256).0)]
     thread_sidebar_signals:
         tokio::sync::broadcast::Sender<thread_sidebar_view::ThreadSidebarSignal>,
+    #[default(tokio::sync::broadcast::channel(64).0)]
+    space_notification_signals:
+        tokio::sync::broadcast::Sender<space_notifications_view::SpaceNotificationSignal>,
+    listed_rooms: watch::Sender<Arc<space_notifications_view::ListedRooms>>,
     task_list: task_list::TaskList,
 }
 
@@ -418,13 +428,14 @@ enum SubscriptionKind {
     Other,
     LiveTimeline(OwnedRoomId),
     FocusedTimeline(OwnedRoomId),
+    Threads(mpsc::UnboundedSender<thread_list_view::ThreadsCommand>),
 }
 
 impl SubscriptionKind {
     const fn room(&self) -> Option<&OwnedRoomId> {
         match self {
             Self::LiveTimeline(room) | Self::FocusedTimeline(room) => Some(room),
-            Self::Other => None,
+            Self::Other | Self::Threads(_) => None,
         }
     }
 }
@@ -1012,6 +1023,30 @@ impl SignedIn {
             .await;
         *cached = Some(rules.clone());
         Ok(rules)
+    }
+
+    /// `None` drops a room's own rules, so it follows the default again.
+    pub(crate) async fn set_room_modes(
+        &self,
+        modes: Vec<(OwnedRoomId, Option<protocol::NotificationModeView>)>,
+    ) -> Result<(), RpcError> {
+        use crate::errors::CoreResultExt as _;
+
+        let rules = self.push_rules().await?;
+        let mut writes: Vec<_> = modes
+            .iter()
+            .flat_map(|(room_id, mode)| push_rules::plan_room_mode(room_id, *mode))
+            .collect();
+        if modes
+            .iter()
+            .any(|(_, mode)| *mode == Some(protocol::NotificationModeView::All))
+        {
+            writes.extend(push_rules::plan_suppressions(&rules.snapshot()));
+        }
+        rules
+            .apply(writes)
+            .await
+            .or_report(self.core(), "set_room_modes")
     }
 
     pub(crate) async fn every_encrypted_event_pushed(&self) -> bool {

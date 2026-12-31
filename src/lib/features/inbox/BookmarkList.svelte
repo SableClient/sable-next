@@ -32,7 +32,7 @@
   let heading = $state<HTMLElement>();
 
   $effect(() => {
-    void bookmarks.load();
+    bookmarks.load();
   });
 
   let visible = $derived(filteredBookmarks(bookmarks.entries, query));
@@ -62,9 +62,7 @@
     toasts.undoable(i18n.t('inbox.bookmarkRemoved', { room: name }), {
       label: i18n.t('common.undo'),
       onUndo: () => {
-        void toggle(bookmark).then((restored) => {
-          if (restored) void bookmarks.load();
-        });
+        void toggle(bookmark);
       },
     });
   }

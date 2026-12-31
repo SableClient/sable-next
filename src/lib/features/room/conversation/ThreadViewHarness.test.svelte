@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ComponentProps } from 'svelte';
 
+  import { useCoreClient } from '#lib/core/context.js';
   import { Bookmarks, provideBookmarks } from '#lib/rooms/bookmarks.svelte.js';
   import TooltipProvider from '#lib/ui/primitives/TooltipProvider.svelte';
   import { PinnedEvents, providePinnedEvents } from '../timeline/pinned-events.svelte.js';
@@ -20,12 +21,7 @@
       setPinned: () => Promise.resolve([]),
     })
   );
-  provideBookmarks(
-    new Bookmarks({
-      bookmarks: () => Promise.resolve([]),
-      setBookmark: () => Promise.resolve(false),
-    })
-  );
+  provideBookmarks(new Bookmarks(useCoreClient()));
 </script>
 
 <TooltipProvider>

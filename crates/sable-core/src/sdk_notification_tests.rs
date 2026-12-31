@@ -1184,7 +1184,7 @@ async fn resetting_a_bridged_dm_to_default_does_not_create_a_room_push_rule() {
 
 #[tokio::test]
 async fn setting_many_rooms_sets_each_of_them() {
-    use crate::api::notifications::{SetRoomsNotificationModeParams, SettingsParams};
+    use crate::api::notifications::SettingsParams;
     use crate::protocol::NotificationModeView;
     use matrix_sdk::ruma::push::{NewPushRule, NewSimplePushRule, Ruleset};
 
@@ -1217,12 +1217,11 @@ async fn setting_many_rooms_sets_each_of_them() {
     }
     let (core, _events) = watching(&server, &client).await;
     let session = core.signed_in().unwrap();
-    core.run(SetRoomsNotificationModeParams {
-        room_ids: vec![loud.to_owned(), quiet.to_owned()],
-        mode: Some(NotificationModeView::Mute),
-    })
-    .await
-    .unwrap();
+    let mute = Some(NotificationModeView::Mute);
+    session
+        .set_room_modes(vec![(loud.to_owned(), mute), (quiet.to_owned(), mute)])
+        .await
+        .unwrap();
 
     for room_id in [loud, quiet] {
         let settings = core

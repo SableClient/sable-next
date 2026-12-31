@@ -41,6 +41,7 @@ use crate::push_rules::PushRules;
 use crate::room_list_batch::DiffBatch;
 use crate::room_list_rows::{DmSpaceLinks, RoomListRows};
 use crate::room_sections::RoomSections;
+use crate::space_notifications_view::ListedRooms;
 use crate::space_parents::{ParentResult, ParentTracker};
 use crate::timeline_overlay::{BanRedaction, LiveRedaction, ReplyFallback, TimelineOverlay};
 use crate::timelines::{AggregationScope, aggregation_items, build_room_timeline};
@@ -340,6 +341,10 @@ impl RoomListWorker {
         if diffs.is_empty() && sections.is_none() {
             return;
         }
+        self.core.publish_listed_rooms(ListedRooms::new(
+            self.rows.rows(),
+            self.sections.room_spaces(),
+        ));
         self.core.core().emit(CoreEvent::RoomListDiff {
             subscription: self.subscription,
             diffs,
@@ -876,8 +881,6 @@ impl SignedIn {
             )
             .await;
 
-        let threads_task = self.watch_threads(&room_id);
-
         let mut subscriptions = self.state().subscriptions.lock();
         let Some(entry) = subscriptions.get_mut(&subscription) else {
             return Err(RpcCode::Unavailable.into());
@@ -885,7 +888,6 @@ impl SignedIn {
         entry.tasks = status_task
             .into_iter()
             .chain(aggregation_task)
-            .chain(threads_task)
             .chain([task])
             .collect();
         if let Some(latest) = latest_status {
@@ -924,30 +926,6 @@ impl SignedIn {
                     .await
                     .or_failed(self.core(), "build_focused_timeline")?,
             ),
-        })
-    }
-
-    fn watch_threads(&self, room_id: &OwnedRoomId) -> Option<Task> {
-        self.client().event_cache().map(|cache| {
-            let mut updates = cache.subscribe_to_room_generic_updates();
-            let core = self.clone();
-            let room_id = room_id.clone();
-            core.core().emit(CoreEvent::ThreadsChanged {
-                room_id: room_id.clone(),
-            });
-            spawn(async move {
-                loop {
-                    match updates.recv().await {
-                        Ok(update) if update.room_id != room_id => continue,
-                        Err(RecvError::Closed) => break,
-                        Ok(_) | Err(RecvError::Lagged(_)) => {}
-                    }
-                    core.core().emit(CoreEvent::ThreadsChanged {
-                        room_id: room_id.clone(),
-                    });
-                }
-            })
-            .abort_on_drop()
         })
     }
 

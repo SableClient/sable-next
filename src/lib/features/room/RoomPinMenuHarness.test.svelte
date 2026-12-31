@@ -22,7 +22,7 @@
   const pins = new RoomPins(core, eventItems, () => menuProps.roomId);
   provideRoomPins(pins);
   provideRoomScopes(new RoomScopes(core));
-  provideBookmarks(new Bookmarks(core.rpc.account));
+  provideBookmarks(new Bookmarks(core));
 </script>
 
 <TooltipProvider>

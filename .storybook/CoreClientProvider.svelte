@@ -12,11 +12,7 @@
     providePinnedEvents,
     type PinnedEventCommands,
   } from '#lib/features/room/timeline/pinned-events.svelte.ts';
-  import {
-    Bookmarks,
-    provideBookmarks,
-    type BookmarkCommands,
-  } from '#lib/rooms/bookmarks.svelte.ts';
+  import { Bookmarks, provideBookmarks, type BookmarksCore } from '#lib/rooms/bookmarks.svelte.ts';
   import { provideTimelineRoom } from '#lib/features/room/timeline/timeline-room.ts';
   import {
     MessageDialogs,
@@ -78,7 +74,7 @@
   provideRoomCosmetics({ ...mockRpc, for: noop } as unknown as RoomCosmetics);
   provideSenderRoles(() => null);
   providePinnedEvents(new PinnedEvents(mockRpc as unknown as PinnedEventCommands));
-  provideBookmarks(new Bookmarks(mockRpc as unknown as BookmarkCommands));
+  provideBookmarks(new Bookmarks(mockRpc as unknown as BookmarksCore));
   provideMessageDialogs(new MessageDialogs());
   provideMessageMenu(new OpenMessageMenu());
   provideTimelineRoom({

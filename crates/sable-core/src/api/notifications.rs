@@ -22,7 +22,6 @@ domain! {
     remove_keyword,
     set_keyword_mode,
     set_room_notification_mode,
-    set_rooms_notification_mode,
     set_default_mode,
     set_mention_notifications,
     set_event_notification,
@@ -234,40 +233,8 @@ impl SessionHandler for SetRoomNotificationModeParams {
     type Ok = ();
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        let rooms = SetRoomsNotificationModeParams {
-            room_ids: vec![self.room_id],
-            mode: self.mode,
-        };
-        SessionHandler::run(rooms, session).await
-    }
-}
-
-#[sable_macros::wire(params)]
-pub struct SetRoomsNotificationModeParams {
-    pub room_ids: Vec<OwnedRoomId>,
-    #[serde(default)]
-    pub mode: Option<NotificationModeView>,
-}
-
-impl SessionHandler for SetRoomsNotificationModeParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        let rules = session.push_rules().await?;
-        let mut writes = Vec::new();
-        for room_id in &self.room_ids {
-            session.room(room_id)?;
-            writes.extend(push_rules::plan_room_mode(room_id, self.mode));
-        }
-        if self.mode == Some(NotificationModeView::All) {
-            writes.extend(push_rules::plan_suppressions(&rules.snapshot()));
-        }
-        rules
-            .apply(writes)
-            .await
-            .or_report(session.core(), "set_rooms_notification_mode")?;
-
-        Ok(())
+        session.room(&self.room_id)?;
+        session.set_room_modes(vec![(self.room_id, self.mode)]).await
     }
 }
 

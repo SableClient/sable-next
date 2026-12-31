@@ -689,8 +689,12 @@ async fn join_requests_include_only_moderatable_joined_knock_rooms() {
         })
         .await;
     let core = core(&server, client).await;
-    let response = core.call("members.join_requests", "{}").await.unwrap();
+    let response = core
+        .call("members.subscribe_join_requests", "{}")
+        .await
+        .unwrap();
     let response: serde_json::Value = serde_json::from_str(response.get()).unwrap();
+    let response = &response["requests"];
     assert_eq!(response["failed"], false);
     let rooms = response["rooms"].as_array().unwrap();
     assert_eq!(rooms.len(), 3);
@@ -775,8 +779,12 @@ async fn join_requests_keep_other_rooms_when_members_fail_to_load() {
             .await;
     }
     let core = core(&server, client).await;
-    let response = core.call("members.join_requests", "{}").await.unwrap();
+    let response = core
+        .call("members.subscribe_join_requests", "{}")
+        .await
+        .unwrap();
     let response: serde_json::Value = serde_json::from_str(response.get()).unwrap();
+    let response = &response["requests"];
     assert_eq!(response["failed"], true);
     let rooms = response["rooms"].as_array().unwrap();
     assert_eq!(rooms.len(), 1);
@@ -1496,7 +1504,7 @@ async fn a_command_sent_while_the_stores_are_closed_waits_for_them() {
     core.activity.set_stores_open(false);
     client.pause().await.unwrap();
 
-    let pending = core.call("members.join_requests", "{}");
+    let pending = core.call("members.subscribe_join_requests", "{}");
     tokio::pin!(pending);
     tokio::time::timeout(std::time::Duration::from_millis(200), &mut pending)
         .await

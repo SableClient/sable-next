@@ -24,7 +24,7 @@ import JoinRequestsCard from './JoinRequestsCard.svelte';
 import type { CoreEvent } from '#src/generated/protocol';
 
 Object.assign(core.rpc.members, {
-  joinRequests: vi.fn<Rpc['members']['joinRequests']>(),
+  subscribeJoinRequests: vi.fn<Rpc['members']['subscribeJoinRequests']>(),
   denyKnock: vi.fn<(params: { room_id: string; user_id: string }) => Promise<null>>(),
 });
 Object.assign(core.rpc.rooms, { invite: vi.fn<() => Promise<InviteHistoryView>>() });
@@ -55,17 +55,22 @@ function requests(...members: MemberView[]) {
   return { rooms: [{ room_id: room.room_id, members, permissions }], failed: false };
 }
 
+function serve(...members: MemberView[]) {
+  core.rpc.members.subscribeJoinRequests.mockResolvedValue({
+    subscription: 1,
+    requests: requests(...members),
+  });
+}
+
 beforeEach(() => {
-  core.rpc.members.joinRequests.mockReset().mockResolvedValue(requests(knock('Alice', 1)));
+  serve(knock('Alice', 1));
   core.rpc.rooms.invite.mockReset().mockResolvedValue('not_shared');
   core.rpc.members.denyKnock.mockReset().mockResolvedValue(null);
   roomList.rooms = [room];
 });
 
 test('shows the newest three requests with the total count', async () => {
-  core.rpc.members.joinRequests.mockResolvedValue(
-    requests(knock('Alice', 1), knock('Bob', 2), knock('Cleo', 3), knock('Dan', 4))
-  );
+  serve(knock('Alice', 1), knock('Bob', 2), knock('Cleo', 3), knock('Dan', 4));
   render(JoinRequestsCard, { roomId: room.room_id, onAll: vi.fn() });
 
   await screen.findByText('Dan');
@@ -100,9 +105,11 @@ test('stays dismissed until someone new asks to join', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
   expect(screen.queryByText('Alice')).toBeNull();
 
-  const bob = knock('Bob', 2);
-  core.rpc.members.joinRequests.mockResolvedValue(requests(knock('Alice', 1), bob));
-  emit({ type: 'members_changed', room_id: room.room_id, member: bob });
+  emit({
+    type: 'join_requests_view_changed',
+    subscription: 1,
+    requests: requests(knock('Alice', 1), knock('Bob', 2)),
+  });
 
   await screen.findByText('Bob');
   expect(screen.queryByText('Alice')).toBeNull();

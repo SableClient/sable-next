@@ -22,6 +22,7 @@ import type {
   SpaceChildEdge,
   SpaceHierarchyRoomView,
   SubscriptionId,
+  ThreadUnreadView,
   TimelineItemView,
   VectorDiff,
   Rpc,
@@ -433,6 +434,7 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
     ]);
 
     const BOOKMARKS_KEY = 'e2e-bookmarks';
+    let bookmarksSubscription = 0;
     const readBookmarks = (): BookmarkView[] => {
       try {
         const stored: unknown = JSON.parse(sessionStorage.getItem(BOOKMARKS_KEY) ?? '[]');
@@ -659,6 +661,21 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
         [other]: enabled ? threadSidebar[other].filter(keep) : threadSidebar[other],
       };
       return threadSidebar;
+    }
+    const threadLists = new Map<number, ThreadUnreadView[]>();
+    function pushThreadUnread(subscription: number, unread: ThreadUnreadView[]): void {
+      threadLists.set(subscription, unread);
+      activePort?.emit({
+        type: 'threads_view_diff',
+        subscription,
+        change: {
+          roots: [],
+          latest: [],
+          unread,
+          receipts: null,
+          status: { loading: false, failed: false, has_more: false },
+        },
+      });
     }
     function pushThreadSidebarDocument(): void {
       activePort?.emit({
@@ -1216,9 +1233,15 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
         profile_propagation: false,
         unredacted_events: false,
       }),
-      'account.space_notifications': () => ({ spaces: [], exempt_rooms: [] }),
+      'account.subscribe_space_notifications': () => ({
+        subscription: nextSubscription++,
+        notifications: { spaces: [], exempt_rooms: [], rooms: [] },
+      }),
       'account.dm_spaces': () => [],
-      'members.join_requests': () => ({ rooms: [], failed: false }),
+      'members.subscribe_join_requests': () => ({
+        subscription: nextSubscription++,
+        requests: { rooms: [], failed: false },
+      }),
       'encryption.dehydrated_device': () => 'unsupported',
       'account.data': (params) => accountData.get(params.event_type) ?? null,
       'account.set_data': (params) => {
@@ -1246,7 +1269,10 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
         saveOnboarding();
         return null;
       },
-      'account.bookmarks': () => readBookmarks(),
+      'account.subscribe_bookmarks': () => {
+        bookmarksSubscription = nextSubscription++;
+        return { subscription: bookmarksSubscription, bookmarks: readBookmarks() };
+      },
       'account.set_bookmark': (params) => {
         const entries = readBookmarks().filter(
           (entry) => !(entry.room_id === params.room_id && entry.event_id === params.event_id)
@@ -1269,6 +1295,11 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
           });
         }
         writeBookmarks(entries);
+        activePort?.emit({
+          type: 'bookmarks_view_changed',
+          subscription: bookmarksSubscription,
+          bookmarks: entries,
+        });
         return params.bookmarked;
       },
       'account.search_user_directory': () => ({ limited: false, results: [] }),
@@ -1863,27 +1894,41 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
         server_notifications: 0,
         server_highlights: 0,
         unthreaded_receipt_timestamp: null,
-        threads:
-          workerMode === 'thread_discovery'
-            ? [
-                {
-                  root_event_id: '$release:example.test',
-                  unread: 2,
-                  notifying: 0,
-                  highlight: 0,
-                  receipt_event_id: '$previous:example.test',
-                },
-              ]
-            : [],
+        threads: [],
       }),
       'timeline.timestamp_to_event': () => null,
-      'timeline.list_threads': ({ room_id, participated }) => ({
-        roots:
+      'timeline.subscribe_threads': ({ room_id }) => {
+        const subscription = nextSubscription++;
+        const status = { loading: false, failed: false, has_more: false };
+        const roots =
           room_id === room.room_id
-            ? discoveryThreads.filter((root) => !participated || root.id !== 'welcome')
-            : [],
-        next_batch: null,
-      }),
+            ? discoveryThreads.toSorted(
+                (a, b) =>
+                  (b.thread_summary?.latest_timestamp ?? 0) -
+                  (a.thread_summary?.latest_timestamp ?? 0)
+              )
+            : [];
+        threadLists.set(subscription, []);
+        if (roots.length > 0) {
+          setTimeout(() => {
+            pushThreadUnread(subscription, [
+              { root_id: '$release:example.test', fresh: false, replies: 2 },
+              { root_id: '$welcome:example.test', fresh: true, replies: 0 },
+            ]);
+          });
+        }
+        return { subscription, roots, status };
+      },
+      'timeline.load_threads': () => null,
+      'timeline.set_thread_previews': () => null,
+      'timeline.mark_thread_read': ({ subscription, root_event_id }) => {
+        const unread = threadLists.get(subscription) ?? [];
+        pushThreadUnread(
+          subscription,
+          unread.filter((thread) => thread.root_id !== root_event_id)
+        );
+        return null;
+      },
       'timeline.thread_replies': () => [],
       'timeline.event_source': (params) => {
         if (params.event_id === '$missing:example.test') throw new Error('event not found');

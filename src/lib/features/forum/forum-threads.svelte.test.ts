@@ -24,14 +24,12 @@ function fixture(items: TimelineItemView[], listed: TimelineItemView[]) {
   core.rpc.timeline.unsubscribe.mockResolvedValue(null);
   core.rpc.timeline.readMarker.mockResolvedValue(null);
   core.rpc.timeline.eventItems.mockResolvedValue([]);
-  core.rpc.timeline.unreadDiagnostics.mockResolvedValue({
-    main: { unread: 0, notifying: 0, highlight: 0, receipt_event_id: null },
-    server_notifications: 0,
-    server_highlights: 0,
-    unthreaded_receipt_timestamp: null,
-    threads: [],
+  core.rpc.timeline.subscribeThreads.mockResolvedValue({
+    subscription: 2,
+    roots: listed,
+    status: { loading: false, failed: false, has_more: false },
   });
-  core.rpc.timeline.listThreads.mockResolvedValue({ roots: listed, next_batch: null });
+  core.rpc.timeline.loadThreads.mockResolvedValue(null);
   const forum = new ForumThreads(core as unknown as CoreClient);
   onTestFinished(() => forum.stop());
   return {
@@ -98,7 +96,11 @@ test('an older redacted thread stays hidden through discovery refresh and reopen
   };
   const other = timelineItem('other');
   const { forum, core, emit } = fixture([other], [root]);
-  core.rpc.timeline.listThreads.mockResolvedValueOnce({ roots: [root], next_batch: 'older' });
+  core.rpc.timeline.subscribeThreads.mockResolvedValueOnce({
+    subscription: 2,
+    roots: [root],
+    status: { loading: false, failed: false, has_more: true },
+  });
   core.rpc.timeline.paginate.mockResolvedValue({
     direction: 'backward',
     reached_end: true,
@@ -109,9 +111,19 @@ test('an older redacted thread stays hidden through discovery refresh and reopen
   await forum.paginateBackward();
   expect(forum.threads.map((thread) => thread.eventId)).toEqual(['$other']);
 
-  emit({ type: 'threads_changed', room_id: '!forum:example.org' });
-  await vi.advanceTimersByTimeAsync(250);
-  expect(core.rpc.timeline.listThreads).toHaveBeenCalledTimes(3);
+  expect(core.rpc.timeline.loadThreads).toHaveBeenCalledWith({ subscription: 2, more: true });
+
+  emit({
+    type: 'threads_view_diff',
+    subscription: 2,
+    change: {
+      roots: [{ op: 'set', index: 0, value: { ...root, timestamp: root.timestamp + 1 } }],
+      latest: [],
+      unread: null,
+      receipts: null,
+      status: { loading: false, failed: false, has_more: false },
+    },
+  });
   expect(forum.threads.map((thread) => thread.eventId)).toEqual(['$other']);
   await forum.stop();
   await forum.start('!forum:example.org');

@@ -199,7 +199,9 @@ impl SignedIn {
             .values()
             .filter_map(|subscription| match &subscription.kind {
                 SubscriptionKind::LiveTimeline(room_id) => Some(room_id.clone()),
-                SubscriptionKind::Other | SubscriptionKind::FocusedTimeline(_) => None,
+                SubscriptionKind::Other
+                | SubscriptionKind::FocusedTimeline(_)
+                | SubscriptionKind::Threads(_) => None,
             })
             .collect::<std::collections::HashSet<_>>();
         let session_state = self.state();

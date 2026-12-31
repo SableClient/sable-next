@@ -616,5 +616,5 @@ async fn a_redacted_message_shows_no_reactions() {
         .iter()
         .find(|item| item.event_id.as_deref() == Some(target))
         .unwrap();
-    assert!(view.reactions.is_empty());
+    assert_eq!(view.reactions, []);
 }

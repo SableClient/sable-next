@@ -219,8 +219,9 @@
   const openRoomSearch = new OpenRoomSearch();
   provideOpenRoomSearch(openRoomSearch);
   providePersonaStore(new PersonaStore(core));
-  const bookmarks = new Bookmarks(core.rpc.account);
+  const bookmarks = new Bookmarks(core);
   provideBookmarks(bookmarks);
+  onDestroy(() => bookmarks.dispose());
   provideRecentReactions(new RecentReactions(core));
   provideJoinRequests(new JoinRequests(core, roomList));
   const stickerHistory = new StickerHistory(core);
@@ -1146,10 +1147,6 @@
       profileOverrides.stop();
       supporter.stop();
     };
-  });
-
-  $effect(() => {
-    if (roomList.ready) spaceNotifications.apply(roomList);
   });
 
   const LEFT_CONVERSATIONS_SETTLE_MS = 2_000;

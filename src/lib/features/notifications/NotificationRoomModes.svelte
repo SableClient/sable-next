@@ -25,7 +25,7 @@
 
   let custom = $derived(
     spaceNotifications
-      .custom(roomList)
+      .custom(roomList.rooms)
       .map((entry) => ({ ...entry, name: entry.room.display_name }))
       .sort(
         (left, right) =>
@@ -35,7 +35,7 @@
   );
 
   function change(room: RoomListItemView, mode: NotificationModeView | null): void {
-    setNotificationMode(core, roomList, room, mode).catch((error: unknown) => {
+    setNotificationMode(core, room, mode).catch((error: unknown) => {
       console.warn('[sable notifications] room mode failed', error);
       toasts.error(i18n.t('errors.actionFailed'));
     });

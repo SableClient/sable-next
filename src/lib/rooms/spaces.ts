@@ -1,9 +1,4 @@
-import type {
-  NotificationModeView,
-  RoomSpacesView,
-  RoomListItemView,
-  SpaceChildEdge,
-} from '#src/generated/protocol';
+import type { RoomSpacesView, RoomListItemView, SpaceChildEdge } from '#src/generated/protocol';
 
 import type { UnreadCount } from './unread.js';
 
@@ -25,31 +20,6 @@ export type RoomSpacesLookup = (roomId: string) => RoomSpacesView | undefined;
 
 export function ancestorSpaceIds(spaces: RoomSpacesView | undefined): string[] {
   return spaces?.levels.slice().reverse().flat() ?? [];
-}
-
-export function inheritedNotificationModes(
-  roomSpaces: RoomSpacesLookup,
-  modes: ReadonlyMap<string, NotificationModeView>,
-  exempt: ReadonlySet<string> = new Set()
-): Map<string, NotificationModeView> {
-  const covered = new Set(
-    [...modes.keys()].flatMap((spaceId) => {
-      const space = roomSpaces(spaceId);
-      return space?.joined ? [spaceId, ...space.descendants] : [];
-    })
-  );
-  const inherited = new Map<string, NotificationModeView>();
-  for (const roomId of covered) {
-    if (exempt.has(roomId)) continue;
-    const levels = [[roomId], ...(roomSpaces(roomId)?.levels ?? [])];
-    for (const level of levels) {
-      const mode = level.map((id) => modes.get(id)).find((entry) => entry !== undefined);
-      if (mode === undefined) continue;
-      inherited.set(roomId, mode);
-      break;
-    }
-  }
-  return inherited;
 }
 
 export function spacesContaining(

@@ -1177,7 +1177,6 @@ async fn run(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -1192,7 +1191,8 @@ mod tests {
     use super::*;
     use crate::Core;
 
-    use crate::protocol::{MentionView, ThreadRefView, TimelineItemContentView};
+    use crate::protocol::ThreadRefView;
+    use crate::test_support::{thread_root as root, thread_summary as summary};
 
     const ROOM: &str = "!room:example.org";
     const ME: &str = "@me:example.org";
@@ -1210,64 +1210,6 @@ mod tests {
         ThreadRefView {
             room_id: room(room_name),
             event_id: event(name),
-        }
-    }
-
-    fn root(
-        name: &str,
-        timestamp: u64,
-        summary: impl Into<Option<ThreadSummaryView>>,
-    ) -> TimelineItemView {
-        let content = TimelineItemContentView::Message {
-            body: name.to_owned(),
-            html: name.to_owned(),
-            msgtype: crate::protocol::MessageKind::Text,
-            edited: false,
-            jumbo: None,
-        };
-        TimelineItemView {
-            id: name.to_owned(),
-            row: content.row_kind(),
-            forwardable: content.forwardable(),
-            redactable: content.redactable(),
-            visibility: content.visibility(),
-            event_id: Some(event(name)),
-            transaction_id: None,
-            send_state: None,
-            sender: OwnedUserId::try_from(BOB).ok(),
-            sender_name: None,
-            sender_avatar: None,
-            timestamp,
-            content,
-            in_reply_to: None,
-            thread_root: None,
-            thread_summary: summary.into(),
-            reactions: Vec::new(),
-            is_own: false,
-            read_by: Vec::new(),
-            read_timestamps: BTreeMap::new(),
-            per_message_profile: None,
-            bundled_link_previews: Vec::new(),
-            link_previews_removed: None,
-            mention: MentionView::None,
-            forwarded: None,
-            forum_title: None,
-            shield: None,
-            shared_by: None,
-            redacted_on_ban: None,
-        }
-    }
-
-    fn summary(replies: u32, latest: u64, sender: &str, participated: bool) -> ThreadSummaryView {
-        ThreadSummaryView {
-            num_replies: replies,
-            latest_event_id: Some("$latest".to_owned()),
-            latest_timestamp: Some(latest),
-            latest_sender: Some(sender.to_owned()),
-            current_user_participated: Some(participated),
-            latest_body: None,
-            latest_fallback: None,
-            latest_emotes: Vec::new(),
         }
     }
 

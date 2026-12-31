@@ -183,6 +183,21 @@ lto = true
 debug = false
 strip = "debuginfo"
 
+[profile.wasm-release.package]
+aes = { opt-level = 3 }
+blake3 = { opt-level = 3 }
+chacha20 = { opt-level = 3 }
+chacha20poly1305 = { opt-level = 3 }
+cipher = { opt-level = 3 }
+ctr = { opt-level = 3 }
+curve25519-dalek = { opt-level = 3 }
+ed25519-dalek = { opt-level = 3 }
+matrix-sdk-store-encryption = { opt-level = 3 }
+poly1305 = { opt-level = 3 }
+serde_json = { opt-level = 3 }
+vodozemac = { opt-level = 3 }
+x25519-dalek = { opt-level = 3 }
+
 # An unoptimised `dev` build is ~100 MB, which the browser recompiles on every
 # reload and which OOMs wasm-bindgen-test-runner. This trades that for ~42 MB
 # and keeps incremental rebuilds around a second.

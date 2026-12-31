@@ -1358,14 +1358,14 @@ async fn preview_core(server: &MatrixMockServer) -> Arc<Core> {
 
 #[tokio::test]
 async fn thread_lists_keep_server_counts_when_local_history_is_empty() {
-    use crate::api::timeline::ListThreadsParams;
     use wiremock::matchers::query_param;
 
     let server = MatrixMockServer::new().await;
     let core = preview_core(&server).await;
+    let session = core.signed_in().unwrap();
     let room = room_id!("!bookmarks:example.org");
-    let client = core.signed_in().unwrap().client().clone();
-    let _cache = client
+    let _cache = session
+        .client()
         .event_cache()
         .unwrap()
         .thread(room, event_id!("$saved"))
@@ -1386,12 +1386,8 @@ async fn thread_lists_keep_server_counts_when_local_history_is_empty() {
             .with_priority(1)
             .mount(server.server())
             .await;
-    let result = core
-        .run(ListThreadsParams {
-            room_id: room.to_owned(),
-            from: None,
-            participated: false,
-        })
+    let result = session
+        .list_thread_roots(&room.to_owned(), None, false)
         .await
         .unwrap();
     let summary = result.roots[0].thread_summary.as_ref().unwrap();
@@ -1415,12 +1411,8 @@ async fn thread_lists_keep_server_counts_when_local_history_is_empty() {
             .mount(server.server())
             .await;
 
-    let filtered = core
-        .run(ListThreadsParams {
-            room_id: room.to_owned(),
-            from: None,
-            participated: true,
-        })
+    let filtered = session
+        .list_thread_roots(&room.to_owned(), None, true)
         .await
         .unwrap();
     assert_eq!(filtered.roots.len(), 1);
