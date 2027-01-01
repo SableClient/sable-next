@@ -1,9 +1,8 @@
 {
   stdenv,
   sable-unwrapped,
-  conf ? { },
+  conf ? {},
 }:
-
 stdenv.mkDerivation {
   pname = "sable";
   inherit (sable-unwrapped) version meta;

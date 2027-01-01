@@ -143,7 +143,6 @@
             sable-unwrapped.fileset
             ./.storybook
             ./crates/sable-model/tests/fixtures
-            ./crates/sable-search/tests/fixtures
             ./docs/settings.md
             ./docs/theming.md
             ./electron

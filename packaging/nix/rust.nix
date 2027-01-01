@@ -28,10 +28,9 @@
       ../../.clippy.toml
       ../../Cargo.lock
       ../../Cargo.toml
+      ../../crates/matrix-markup/fixtures
       ../../crates/sable-core/src/search/tests/golden_documents.json
-      ../../crates/sable-model/fixtures
       ../../crates/sable-model/tests/fixtures
-      ../../crates/sable-search/tests/fixtures
       ../../package.json
       ../../src-tauri/tauri.conf.json
       ../../vendor
@@ -85,7 +84,7 @@
     doCheck = false;
     strictDeps = true;
 
-    cargoExtraArgs = "--locked -p sable-wasm -p sable-model-wasm -p sable-search-worker";
+    cargoExtraArgs = "--locked -p sable-wasm -p sable-model-wasm";
 
     CARGO_BUILD_TARGET = "wasm32-unknown-unknown";
     CARGO_PROFILE = "wasm-release";
@@ -94,9 +93,18 @@
     CC_wasm32_unknown_unknown = lib.getExe llvmPackages.clang-unwrapped;
   };
 
-  # cargoCheckCommand = true is a no-op, clippy is not needed on the release profile.
-  wasmCargoArtifacts = craneLib.buildDepsOnly (wasmArgs // {cargoCheckCommand = "true";});
-  wasm = craneLib.buildPackage (wasmArgs // {cargoArtifacts = wasmCargoArtifacts;});
+  wasmWorkerBuild = "cargoWithProfile build --locked -p sable-search-worker";
+  wasmCargoArtifacts = craneLib.buildDepsOnly (wasmArgs
+    // {
+      # cargoCheckCommand = true is a no-op, clippy is not needed on the release profile.
+      cargoCheckCommand = "true";
+      postBuild = wasmWorkerBuild;
+    });
+  wasm = craneLib.buildPackage (wasmArgs
+    // {
+      cargoArtifacts = wasmCargoArtifacts;
+      postBuild = ''${wasmWorkerBuild} --message-format json-render-diagnostics >> "$cargoBuildLog"'';
+    });
 
   addonsArgs = {
     pname = "sable-electron-addons";
