@@ -24,7 +24,7 @@ use crate::protocol::{
     CoreEvent, InboxItemView, RpcCode, RpcError, SubscriptionId, ThreadMentionView,
     ThreadSidebarChange, ThreadSidebarView, ThreadSummaryView, TimelineItemView,
 };
-use crate::view_task::{Deadline, RELOAD_DELAY};
+use crate::view_task::{Deadline, RELOAD_DELAY, Retry};
 
 /// Later changes arrive as `thread_sidebar_view_diff` events for `subscription`. No room is
 /// searched for threads until `discover_threads` names it.
@@ -483,7 +483,7 @@ struct Sidebar {
     rooms: HashMap<OwnedRoomId, RoomState>,
     document: ThreadSidebarView,
     shown_document: ThreadSidebarView,
-    document_failed: bool,
+    document_retry: Retry,
     document_loading: bool,
     document_again: bool,
     document_dirty: bool,
@@ -512,7 +512,7 @@ impl Sidebar {
             rooms: HashMap::new(),
             shown_document: document.clone(),
             document,
-            document_failed: failed,
+            document_retry: Retry::after(failed),
             document_loading: false,
             document_again: false,
             document_dirty: false,
@@ -590,7 +590,8 @@ impl Sidebar {
     }
 
     fn sync_running(&mut self) {
-        if self.document_failed {
+        if self.document_retry.has_failed() {
+            self.document_retry = Retry::default();
             self.document_reload.request(RELOAD_DELAY);
         }
     }
@@ -840,16 +841,15 @@ impl Sidebar {
         match done {
             Done::Document { epoch, result } => {
                 self.document_loading = false;
+                self.document_retry.loaded(result.is_ok());
                 match result {
                     Ok(document) => {
-                        self.document_failed = false;
                         if self.writes == 0 && epoch == self.write_epoch {
                             self.document = document;
                             self.document_changed();
                         }
                     }
                     Err(error) => {
-                        self.document_failed = true;
                         tracing::debug!(?error, "thread sidebar document unavailable");
                     }
                 }
@@ -965,6 +965,10 @@ impl Sidebar {
     }
 
     fn on_due(&mut self, now: Instant) {
+        if self.document_retry.at.remaining() == Some(Duration::ZERO) {
+            self.document_retry.at.clear();
+            self.document_reload.request(Duration::ZERO);
+        }
         if self.document_reload.remaining() == Some(Duration::ZERO) {
             self.document_reload.clear();
             if self.document_loading {
@@ -1002,6 +1006,7 @@ impl Sidebar {
     /// `None` while nothing is waiting on the clock.
     fn next_wait(&self, now: Instant) -> Option<Duration> {
         [
+            self.document_retry.at.remaining(),
             self.document_reload.remaining(),
             self.mentions_reload.remaining(),
         ]
@@ -1679,6 +1684,27 @@ mod tests {
 
         assert!(sidebar.flush().is_empty());
         assert!(sidebar.document_reload.remaining().is_none());
+    }
+
+    #[test]
+    fn a_document_that_failed_to_load_is_read_again() {
+        let mut sidebar = sidebar();
+        sidebar.done(
+            Done::Document {
+                epoch: 0,
+                result: Err(RpcCode::Unavailable.into()),
+            },
+            Instant::now(),
+        );
+
+        let wait = sidebar.next_wait(Instant::now()).unwrap();
+        assert!(wait > RELOAD_DELAY);
+        sidebar.document_retry.at.set(Duration::ZERO);
+        sidebar.on_due(Instant::now());
+        assert!(matches!(
+            sidebar.take_jobs().as_slice(),
+            [Job::Document { .. }]
+        ));
     }
 
     #[test]

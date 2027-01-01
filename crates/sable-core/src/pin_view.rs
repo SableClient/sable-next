@@ -17,7 +17,7 @@ use crate::protocol::{
     CoreEvent, PinReadStateView, PinnedViewChange, RpcCode, RpcError, SubscriptionId,
     TimelineItemView,
 };
-use crate::view_task::{Deadline, RELOAD_DELAY};
+use crate::view_task::{Deadline, RELOAD_DELAY, Retry};
 
 /// Later changes arrive as `pinned_view_diff` events for `subscription`. No pin is
 /// resolved until `resolve_pins` asks for it.
@@ -193,15 +193,16 @@ async fn run(
     mut signals: broadcast::Receiver<PinSignal>,
     mut pinned: Vec<OwnedEventId>,
     mut marker: Option<PinMarker>,
-    mut failed: bool,
+    failed: bool,
 ) {
     let mut sync = session.sync_service().state();
+    let mut retry = Retry::after(failed);
     let mut shown = read_state(pinned.clone(), marker.as_ref());
     let mut resolution = Resolution::default();
     let mut resolving = FuturesUnordered::new();
     let look_up = |ids| spawn(resolve(session.clone(), room_id.clone(), ids)).abort_on_drop();
     let mut reload_at = Deadline::default();
-    let mut reload_marker = false;
+    let mut reload_marker = failed;
     let emit = |change| {
         session.emit_if_current(CoreEvent::PinnedViewDiff {
             subscription,
@@ -250,8 +251,8 @@ async fn run(
             },
             state = sync.next() => match state {
                 Some(SyncState::Running) => {
-                    if failed {
-                        reload_marker = true;
+                    if retry.has_failed() {
+                        retry = Retry::default();
                         reload_at.request(RELOAD_DELAY);
                     }
                     if let Some(missing) = resolution.retry(&pinned) {
@@ -274,10 +275,13 @@ async fn run(
                     emit(PinnedViewChange::Resolved { items, settled: settled_now });
                 }
             }
+            () = retry.due() => reload_at.request(RELOAD_DELAY),
             () = reload_at.due() => {
                 reload_at.clear();
                 let marker = std::mem::take(&mut reload_marker).then_some(&mut marker);
-                failed = !reload(session, &room_id, &mut pinned, marker).await;
+                let loaded = reload(session, &room_id, &mut pinned, marker).await;
+                retry.loaded(loaded);
+                reload_marker |= !loaded;
                 apply = true;
             }
         }
@@ -612,6 +616,28 @@ mod tests {
                 &f.client,
                 JoinedRoomBuilder::new(&room_id).add_state_event(pinned_event(&["a"])),
             )
+            .await;
+        let PinnedViewChange::Pins { pins } = next_change(&mut f.events, opened.subscription).await
+        else {
+            panic!("expected the pins");
+        };
+        assert_eq!(pins.pinned_ids, ids(&["a"]));
+    }
+
+    #[tokio::test]
+    async fn pins_that_failed_to_load_are_read_again() {
+        let mut f = fixture(&["a"]).await;
+        let room_id = room_id!("!other:example.org").to_owned();
+        f.server.sync_joined_room(&f.client, &room_id).await;
+        let down = Mock::given(path_regex(r"/state/m\.room\.pinned_events/"))
+            .respond_with(ResponseTemplate::new(502))
+            .mount_as_scoped(f.server.server())
+            .await;
+        let opened = f.session.subscribe_pins(room_id).await.unwrap();
+
+        drop(down);
+        get_match(&f.server, r"/state/m\.room\.pinned_events/")
+            .json(json!({ "pinned": ["$a"] }))
             .await;
         let PinnedViewChange::Pins { pins } = next_change(&mut f.events, opened.subscription).await
         else {

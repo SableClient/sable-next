@@ -19,12 +19,15 @@ use web_time::Instant;
 use crate::protocol::{CoreEvent, RpcCode, RpcError, SubscriptionId};
 use crate::subscriptions::due;
 use crate::tasks::JoinHandleExt;
+use crate::watchers::backoff;
 use crate::{SignedIn, Subscription, SubscriptionKind};
 
 /// Each reload reads from the store, so a burst of changes reloads once.
 pub(crate) const RELOAD_DELAY: Duration = Duration::from_millis(500);
 
 const SIGNAL_CAPACITY: usize = 256;
+
+const MAX_RETRIES: u32 = 5;
 
 #[derive(Default)]
 pub(crate) struct ViewSignals(parking_lot::Mutex<http::Extensions>);
@@ -55,7 +58,8 @@ impl SignedIn {
 pub(crate) enum Change<Signal> {
     Signal(Signal),
     Missed,
-    Online,
+    /// The last load failed, and sync is back or some time has passed.
+    Retry,
 }
 
 pub(crate) enum Next {
@@ -98,10 +102,11 @@ async fn follow<V: View>(
     mut signals: broadcast::Receiver<V::Signal>,
     mut view: V,
     mut sent: V::Shown,
-    mut failed: bool,
+    failed: bool,
     mut load_at: Deadline,
 ) {
     let mut sync = session.sync_service().state();
+    let mut retry = Retry::after(failed);
 
     loop {
         let next = tokio::select! {
@@ -111,13 +116,17 @@ async fn follow<V: View>(
                 Err(RecvError::Closed) => return,
             },
             state = sync.next() => match state {
-                Some(SyncState::Running) if failed => view.change(Change::Online),
+                Some(SyncState::Running) if retry.has_failed() => {
+                    retry = Retry::default();
+                    view.change(Change::Retry)
+                }
                 Some(_) => Next::Keep,
                 None => return,
             },
+            () = retry.due() => view.change(Change::Retry),
             () = load_at.due() => {
                 load_at.clear();
-                failed = !try_load(&mut view, session).await;
+                retry.loaded(try_load(&mut view, session).await);
                 Next::Send
             }
         };
@@ -207,6 +216,42 @@ impl SignedIn {
     }
 }
 
+/// A server error alone does not stop sync, so waiting for sync to return is not enough.
+#[derive(Debug, Default)]
+pub(crate) struct Retry {
+    failures: u32,
+    pub(crate) at: Deadline,
+}
+
+impl Retry {
+    pub(crate) fn after(failed: bool) -> Self {
+        let mut retry = Self::default();
+        retry.loaded(!failed);
+        retry
+    }
+
+    pub(crate) fn loaded(&mut self, worked: bool) {
+        self.at.clear();
+        if worked {
+            self.failures = 0;
+            return;
+        }
+        self.failures = self.failures.saturating_add(1);
+        if self.failures <= MAX_RETRIES {
+            self.at.set(backoff(self.failures));
+        }
+    }
+
+    pub(crate) async fn due(&mut self) {
+        self.at.due().await;
+        self.at.clear();
+    }
+
+    pub(crate) const fn has_failed(&self) -> bool {
+        self.failures > 0
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Deadline(Option<Instant>);
 
@@ -242,5 +287,80 @@ impl Deadline {
             .0
             .map(|at| at.saturating_duration_since(Instant::now())))
         .await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use matrix_sdk::test_utils::mocks::MatrixMockServer;
+    use rstest::rstest;
+
+    use super::*;
+    use crate::test_support::signed_in_core;
+
+    struct Flaky {
+        failures: u32,
+        loads: u32,
+    }
+
+    impl View for Flaky {
+        type Signal = ();
+        type Shown = u32;
+
+        fn change(&mut self, _: Change<()>) -> Next {
+            Next::Load
+        }
+
+        fn load(
+            &mut self,
+            _: &SignedIn,
+        ) -> impl Future<Output = Result<(), RpcError>> + SendOutsideWasm {
+            self.loads += 1;
+            std::future::ready(if self.loads <= self.failures {
+                Err(RpcCode::Unavailable.into())
+            } else {
+                Ok(())
+            })
+        }
+
+        fn shown(&self) -> u32 {
+            self.loads
+        }
+
+        fn event(subscription: SubscriptionId, _: u32) -> CoreEvent {
+            CoreEvent::SpaceBridgeBadgesView {
+                subscription,
+                hidden: false,
+            }
+        }
+    }
+
+    #[rstest]
+    #[case::works_at_once(0, 1)]
+    #[case::works_on_the_third_try(2, 3)]
+    #[case::never_works(u32::MAX, 1 + MAX_RETRIES as usize)]
+    #[tokio::test]
+    async fn a_failed_load_is_retried(#[case] failures: u32, #[case] loads: usize) {
+        let server = MatrixMockServer::new().await;
+        let client = server.client_builder().build().await;
+        let (core, mut events) = signed_in_core(&server, client).await;
+        let session = core.signed_in().unwrap();
+        let view = Flaky { failures, loads: 0 };
+        tokio::time::pause();
+
+        session
+            .follow_view_from(
+                session.signals::<()>(),
+                view,
+                false,
+                Deadline::at(Duration::ZERO),
+            )
+            .unwrap();
+        tokio::time::sleep(Duration::from_secs(3600)).await;
+
+        let shown = std::iter::from_fn(|| events.try_recv().ok())
+            .filter(|event| matches!(event, CoreEvent::SpaceBridgeBadgesView { .. }))
+            .count();
+        assert_eq!(shown, loads);
     }
 }

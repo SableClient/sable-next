@@ -55,7 +55,7 @@ impl View for BridgeBadges {
                 Next::Send
             }
             Change::Signal(_) => Next::Keep,
-            Change::Missed | Change::Online => Next::Load,
+            Change::Missed | Change::Retry => Next::Load,
         }
     }
 

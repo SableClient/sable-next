@@ -264,3 +264,30 @@ async fn a_mode_removed_on_another_device_is_not_given_back_to_the_rooms() {
     .await;
     assert_eq!(written.received_requests().await.len(), 0);
 }
+
+#[tokio::test]
+async fn modes_that_failed_to_load_are_read_again() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let (core, mut events) = signed_in_core(&server, client).await;
+    let session = core.signed_in().unwrap();
+    session.publish_listed_rooms(listed(&[("space", None, &[])]));
+    let down = Mock::given(method("GET"))
+        .and(path_regex(MODES_PATH))
+        .respond_with(ResponseTemplate::new(502))
+        .mount_as_scoped(server.server())
+        .await;
+    session.subscribe_space_notifications().await.unwrap();
+
+    drop(down);
+    get_match(&server, MODES_PATH)
+        .json(json!({ "spaces": { "!space:example.org": "mute" } }))
+        .await;
+    next_event(&mut events, |event| match event {
+        CoreEvent::SpaceNotificationsViewChanged { notifications, .. } => {
+            (!notifications.spaces.is_empty()).then_some(())
+        }
+        _ => None,
+    })
+    .await;
+}

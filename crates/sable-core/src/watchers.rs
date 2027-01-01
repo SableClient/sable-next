@@ -858,11 +858,12 @@ pub(crate) async fn server_reachable(client: &matrix_sdk::Client) -> bool {
     )
 }
 
+pub(crate) fn backoff(failures: u32) -> std::time::Duration {
+    std::time::Duration::from_secs(2u64.saturating_pow(failures.min(5)))
+}
+
 pub(crate) async fn retry_backoff(failures: u32) {
-    matrix_sdk::sleep::sleep(std::time::Duration::from_secs(
-        2u64.saturating_pow(failures.min(5)),
-    ))
-    .await;
+    matrix_sdk::sleep::sleep(backoff(failures)).await;
 }
 
 /// Backfill is rejected before this check, so ids older than the backfill

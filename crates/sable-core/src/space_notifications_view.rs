@@ -21,7 +21,7 @@ use crate::protocol::{
     CoreEvent, NotificationModeView, RoomListItemView, RoomSpaceModeView, RoomStateView, RpcError,
     SpaceNotificationView, SpaceNotificationsView, SubscriptionId,
 };
-use crate::view_task::{Deadline, RELOAD_DELAY};
+use crate::view_task::{Deadline, RELOAD_DELAY, Retry};
 
 /// Later changes arrive as `space_notifications_view_changed` events for `subscription`.
 #[derive(Debug, Serialize)]
@@ -289,9 +289,11 @@ async fn run(
     mut rooms: watch::Receiver<Arc<ListedRooms>>,
     mut stored: SpaceNotifications,
     mut shown: SpaceNotificationsView,
-    mut failed: bool,
+    failed: bool,
 ) {
     let mut sync = session.sync_service().state();
+    let mut retry = Retry::after(failed);
+    let mut write_failed = false;
     let mut reload_at = Deadline::default();
     let mut writing = pin!(Fuse::terminated());
     // Kept after a failure, so a rejected write is not repeated on every room list change.
@@ -330,21 +332,23 @@ async fn run(
             },
             written = &mut writing => if !matches!(written, Ok(Ok(()))) {
                 tracing::warn!(?written, "space notification mode not applied");
-                failed = true;
+                write_failed = true;
             },
             state = sync.next() => match state {
-                Some(SyncState::Running) if failed => {
-                    failed = false;
+                Some(SyncState::Running) if write_failed || retry.has_failed() => {
+                    write_failed = false;
+                    retry = Retry::default();
                     tried.clear();
                     reload_at.request(RELOAD_DELAY);
                 }
                 Some(_) => {}
                 None => return,
             },
+            () = retry.due() => reload_at.request(RELOAD_DELAY),
             () = reload_at.due() => {
                 reload_at.clear();
                 let read = session.space_notifications().await;
-                failed |= read.is_err();
+                retry.loaded(read.is_ok());
                 match read {
                     Ok(next) => stored = next,
                     Err(error) => {

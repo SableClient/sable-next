@@ -48,7 +48,7 @@ impl View for Rules {
                 }
                 Next::Send
             }
-            Change::Signal(RulesSignal::Changed) | Change::Missed | Change::Online => Next::Load,
+            Change::Signal(RulesSignal::Changed) | Change::Missed | Change::Retry => Next::Load,
         }
     }
 

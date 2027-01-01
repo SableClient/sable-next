@@ -106,7 +106,7 @@ impl View for Requests {
         match change {
             Change::Signal(signal) => self.signal(signal),
             Change::Missed => self.all_stale = true,
-            Change::Online => self.stale.extend(self.failed.iter().cloned()),
+            Change::Retry => self.stale.extend(self.failed.iter().cloned()),
         }
         if self.all_stale || !self.stale.is_empty() {
             Next::Load

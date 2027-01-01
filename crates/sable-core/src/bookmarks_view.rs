@@ -46,7 +46,7 @@ impl View for Bookmarks {
                 self.0.retain(|kept| kept.bookmark_id != bookmark_id);
                 Next::Send
             }
-            Change::Signal(BookmarkSignal::Index) | Change::Missed | Change::Online => Next::Load,
+            Change::Signal(BookmarkSignal::Index) | Change::Missed | Change::Retry => Next::Load,
         }
     }
 
