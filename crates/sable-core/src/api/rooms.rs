@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use matrix_calls::slot::{LEGACY_SLOT_ID, LEGACY_SLOT_TYPE, SLOT_ID, SLOT_TYPE};
 use matrix_sdk::ruma::api::client::discovery::get_capabilities;
 use matrix_sdk::ruma::api::client::discovery::get_capabilities::v3::RoomVersionStability;
 use matrix_sdk::ruma::api::client::membership::invite_user::{
@@ -18,7 +19,6 @@ use matrix_sdk::ruma::room::RoomType;
 use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{OwnedRoomId, OwnedUserId, RoomAliasId, RoomVersionId};
 use sable_macros::rpc;
-use sable_model::rtc_slot::{LEGACY_SLOT_ID, LEGACY_SLOT_TYPE, SLOT_ID, SLOT_TYPE};
 use serde::Serialize;
 
 use super::SessionHandler;
@@ -363,7 +363,7 @@ fn call_slots(encrypted: bool, core: &Core) -> Result<Vec<Raw<AnyInitialStateEve
             Ok(Raw::new(&StateEventOut {
                 kind,
                 state_key,
-                content: crate::calls::OpenSlot::new(encrypted),
+                content: matrix_calls::room_slot::OpenSlot::new(encrypted),
             })
             .or_failed(core, "create_room_call_slot")?
             .cast_unchecked())

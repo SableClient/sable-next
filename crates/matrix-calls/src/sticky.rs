@@ -14,22 +14,23 @@ use tokio_stream::{StreamMap, wrappers::BroadcastStream};
 
 use super::membership::MEMBER_EVENT_TYPE;
 
-pub(super) const STICKY_DURATION_MS: u32 = 3_600_000;
+pub const STICKY_DURATION_MS: u32 = 3_600_000;
 const MSC4354: &str = "org.matrix.msc4354";
 
-pub(crate) fn supported(features: &BTreeSet<FeatureFlag>) -> bool {
+#[must_use]
+pub fn supported(features: &BTreeSet<FeatureFlag>) -> bool {
     features.iter().any(|feature| feature.as_str() == MSC4354)
 }
 
 #[derive(Default)]
-pub(crate) struct StickySync {
+pub struct StickySync {
     conn_id: String,
     include_invite_state: bool,
     pos: Option<String>,
     pending: Vec<(Value, u64)>,
 }
 
-pub(crate) struct Event {
+pub struct Event {
     value: Value,
     device: Option<OwnedDeviceId>,
     redacts: Option<OwnedEventId>,
@@ -50,10 +51,8 @@ fn authenticated_device(info: Option<&EncryptionInfo>, value: &Value) -> Option<
     authenticated_sender_device(info?, value.get("sender")?.as_str()?)
 }
 
-pub(crate) fn authenticated_sender_device(
-    info: &EncryptionInfo,
-    sender: &str,
-) -> Option<OwnedDeviceId> {
+#[must_use]
+pub fn authenticated_sender_device(info: &EncryptionInfo, sender: &str) -> Option<OwnedDeviceId> {
     if sender != info.sender.as_str() {
         return None;
     }
@@ -62,7 +61,8 @@ pub(crate) fn authenticated_sender_device(
 
 /// The sender device, unless the SDK found a verification violation, a mismatched sender or no
 /// device to link the event to. A device its owner never signed is still accepted.
-pub(super) fn trusted_sender_device(info: &EncryptionInfo) -> Option<OwnedDeviceId> {
+#[must_use]
+pub fn trusted_sender_device(info: &EncryptionInfo) -> Option<OwnedDeviceId> {
     match &info.verification_state {
         VerificationState::Verified
         | VerificationState::Unverified(
@@ -73,7 +73,8 @@ pub(super) fn trusted_sender_device(info: &EncryptionInfo) -> Option<OwnedDevice
 }
 
 /// The sender device of a call media key, only when its owner cross-signed it (MSC4143).
-pub(super) fn cross_signed_sender_device(info: &EncryptionInfo) -> Option<OwnedDeviceId> {
+#[must_use]
+pub fn cross_signed_sender_device(info: &EncryptionInfo) -> Option<OwnedDeviceId> {
     match &info.verification_state {
         VerificationState::Verified
         | VerificationState::Unverified(VerificationLevel::UnverifiedIdentity) => {
@@ -83,7 +84,8 @@ pub(super) fn cross_signed_sender_device(info: &EncryptionInfo) -> Option<OwnedD
     }
 }
 
-pub(super) fn unsigned_sender_device(info: &EncryptionInfo) -> Option<OwnedDeviceId> {
+#[must_use]
+pub fn unsigned_sender_device(info: &EncryptionInfo) -> Option<OwnedDeviceId> {
     match &info.verification_state {
         VerificationState::Unverified(VerificationLevel::UnsignedDevice) => {
             info.sender_device.clone()
@@ -93,23 +95,27 @@ pub(super) fn unsigned_sender_device(info: &EncryptionInfo) -> Option<OwnedDevic
 }
 
 impl Event {
-    pub(crate) fn into_value(self) -> Value {
+    #[must_use]
+    pub fn into_value(self) -> Value {
         self.value
     }
 
-    pub(crate) const fn value(&self) -> &Value {
+    #[must_use]
+    pub const fn value(&self) -> &Value {
         &self.value
     }
 
-    pub(crate) const fn device(&self) -> Option<&OwnedDeviceId> {
+    #[must_use]
+    pub const fn device(&self) -> Option<&OwnedDeviceId> {
         self.device.as_ref()
     }
 
-    pub(crate) fn expires_at(&self, now: u64) -> u64 {
+    #[must_use]
+    pub fn expires_at(&self, now: u64) -> u64 {
         sticky_expiry(&self.value, now)
     }
 
-    pub(crate) fn apply(
+    pub fn apply(
         &self,
         memberships: &mut super::membership::StickyMemberships,
         encrypted: bool,
@@ -128,14 +134,15 @@ impl Event {
 }
 
 impl StickySync {
-    pub(super) fn new(session: u32) -> Self {
+    #[must_use]
+    pub fn new(session: u32) -> Self {
         Self {
             conn_id: format!("call-{session}"),
             ..Self::default()
         }
     }
 
-    pub(super) fn for_invites() -> Self {
+    pub(crate) fn for_invites() -> Self {
         Self {
             conn_id: format!("call-invites-{}", ruma::TransactionId::new()),
             include_invite_state: true,
@@ -143,7 +150,8 @@ impl StickySync {
         }
     }
 
-    pub(crate) fn for_live_locations() -> Self {
+    #[must_use]
+    pub fn for_live_locations() -> Self {
         Self {
             conn_id: "live-locations".to_owned(),
             ..Self::default()
@@ -160,7 +168,7 @@ impl StickySync {
             .required_state
             .push((StateEventType::RoomCreate, String::new()));
         if self.include_invite_state {
-            for event_type in sable_model::rtc_slot::SLOT_TYPES {
+            for event_type in crate::slot::SLOT_TYPES {
                 subscription
                     .required_state
                     .push((event_type.into(), "*".to_owned()));
@@ -183,7 +191,10 @@ impl StickySync {
         request
     }
 
-    pub(crate) async fn sync(
+    /// # Errors
+    ///
+    /// When the request fails. The next call starts over.
+    pub async fn sync(
         &mut self,
         room: &Room,
         timeout: Duration,
@@ -328,7 +339,7 @@ fn sticky_expiry(value: &Value, now: u64) -> u64 {
     )
 }
 
-pub(crate) fn live_events(room: &Room) -> Vec<Event> {
+pub fn live_events(room: &Room) -> Vec<Event> {
     room.sticky_events()
         .live()
         .iter()
@@ -336,7 +347,7 @@ pub(crate) fn live_events(room: &Room) -> Vec<Event> {
         .collect()
 }
 
-pub(crate) fn event(event: &StickyEvent) -> Option<Event> {
+pub fn event(event: &StickyEvent) -> Option<Event> {
     let object: serde_json::Map<String, Value> =
         serde_json::from_str(event.raw().json().get()).ok()?;
     let sticky = if object.contains_key("msc4354_sticky") || object.contains_key("sticky") {
@@ -361,7 +372,8 @@ pub(crate) fn event(event: &StickyEvent) -> Option<Event> {
     })
 }
 
-pub(crate) fn forwarded(update: StickyEventsUpdate) -> Vec<StickyEvent> {
+#[must_use]
+pub fn forwarded(update: StickyEventsUpdate) -> Vec<StickyEvent> {
     update
         .added
         .into_iter()
@@ -375,9 +387,9 @@ pub(crate) fn forwarded(update: StickyEventsUpdate) -> Vec<StickyEvent> {
         .collect()
 }
 
-pub(crate) type JoinedStickyUpdates = StreamMap<OwnedRoomId, BroadcastStream<StickyEventsUpdate>>;
+pub type JoinedStickyUpdates = StreamMap<OwnedRoomId, BroadcastStream<StickyEventsUpdate>>;
 
-pub(crate) fn listen_to_joined(sticky: &mut JoinedStickyUpdates, client: &Client) {
+pub fn listen_to_joined(sticky: &mut JoinedStickyUpdates, client: &Client) {
     let joined = client.joined_rooms();
     let keys: HashSet<_> = sticky.keys().cloned().collect();
     for room in &joined {
@@ -413,7 +425,7 @@ struct StampedEventOut {
 
 #[derive(Clone, Copy, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
-pub(super) enum LeaveCode {
+pub(crate) enum LeaveCode {
     Leave,
     DelayedLeave,
     SlotClosed,
@@ -431,7 +443,7 @@ struct LeaveReason {
 }
 
 #[derive(serde::Serialize)]
-pub(super) struct LeaveOut {
+pub(crate) struct LeaveOut {
     slot_id: &'static str,
     member: LeaveMember,
     leave_reason: LeaveReason,
@@ -440,7 +452,7 @@ pub(super) struct LeaveOut {
 }
 
 impl LeaveOut {
-    pub(super) fn new(slot_id: &'static str, member_id: Option<String>, code: LeaveCode) -> Self {
+    pub(crate) fn new(slot_id: &'static str, member_id: Option<String>, code: LeaveCode) -> Self {
         Self {
             slot_id,
             member: LeaveMember {
@@ -461,7 +473,7 @@ async fn ensure_encryption_known(room: &Room) -> Result<(), matrix_sdk::Error> {
     Ok(())
 }
 
-pub(super) async fn send_member(
+pub(crate) async fn send_member(
     room: &Room,
     content: impl serde::Serialize,
 ) -> Result<OwnedEventId, matrix_sdk::Error> {
@@ -475,7 +487,10 @@ pub(super) async fn send_member(
         .event_id)
 }
 
-pub(crate) async fn send_delayed_event(
+/// # Errors
+///
+/// When the room's encryption is unknown or the event cannot be scheduled.
+pub async fn send_delayed_event(
     room: &Room,
     event_type: &str,
     content: impl serde::Serialize,

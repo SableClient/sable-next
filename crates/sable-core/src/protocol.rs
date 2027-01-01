@@ -1,3 +1,4 @@
+pub use matrix_calls::{CallIntent, CallMode};
 use matrix_sdk::RoomState;
 use matrix_sdk::ruma::{
     OwnedDeviceId, OwnedEventId, OwnedMxcUri, OwnedRoomAliasId, OwnedRoomId, OwnedServerName,
@@ -143,7 +144,7 @@ pub struct GalleryAttachmentView {
 
 /// Stable serialized codes. The last four words match the platform ports, so a
 /// core failure and a capability failure read alike.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[sable_macros::wire]
 #[serde(tag = "code", rename_all = "snake_case")]
 pub enum RpcCode {
@@ -902,15 +903,6 @@ pub struct CallMemberView {
     pub unverified_device: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[sable_macros::wire]
-#[serde(rename_all = "snake_case")]
-pub enum CallMode {
-    Compatibility,
-    #[serde(rename = "matrix_2")]
-    Matrix2,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
@@ -920,14 +912,6 @@ pub enum CallModeReason {
     StickyPeer,
     LegacyPeer,
     Fresh,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[sable_macros::wire]
-#[serde(rename_all = "snake_case")]
-pub enum CallIntent {
-    Audio,
-    Video,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]

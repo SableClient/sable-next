@@ -2,9 +2,9 @@ use matrix_sdk::ruma::{owned_room_id, owned_user_id};
 use matrix_sdk::test_utils::mocks::MatrixMockServer;
 
 use super::{Discovered, discover, select_mode};
-use crate::calls::runtime::tests::member;
-use crate::protocol::{CallMode, CallModeReason, CallSessionId};
-use crate::test_support::{get_match, post_match, raw};
+use crate::test_support::member;
+use crate::{CallMode, JoinError, ModeReason, room_slot};
+use fake_server::{get_match, post_match, raw};
 
 async fn discover_with_peers(
     mode: CallMode,
@@ -42,13 +42,13 @@ async fn discover_with_peers(
         peer.member_id = Some(member_id);
         let mut event = json!({
             "type": if mode == CallMode::Matrix2 {
-                crate::calls::membership::MEMBER_EVENT_TYPE
+                crate::membership::MEMBER_EVENT_TYPE
             } else {
                 "org.matrix.msc3401.call.member"
             },
             "event_id": format!("$peer-{age}"), "sender": peer.user_id,
             "origin_server_ts": peer.created_ts,
-            "content": serde_json::to_value(crate::calls::content::content_at(&room_id, &peer, None, now)).unwrap(),
+            "content": serde_json::to_value(crate::content::content_at(&room_id, &peer, None, now)).unwrap(),
         });
         if mode == CallMode::Matrix2 {
             event["msc4354_sticky"] = json!({"duration_ms": 3_600_000});
@@ -68,7 +68,7 @@ async fn discover_with_peers(
             Raw::new(&json!({
                 "type": "m.rtc.slot", "state_key": "m.call#room",
                 "event_id": "$slot", "sender": "@peer:example.org", "origin_server_ts": now,
-                "content": crate::calls::OpenSlot::new(false),
+                "content": room_slot::OpenSlot::new(false),
             }))
             .unwrap()
             .cast_unchecked::<AnySyncStateEvent>(),
@@ -94,11 +94,10 @@ async fn discover_with_peers(
     get_match(&server, ".*rtc/transports")
         .json(json!({"rtc_transports": transports}))
         .await;
-    let core = crate::test_support::session_for(&server, client.clone()).await;
     let discovered = discover(
-        &core,
         &room,
-        CallSessionId(1),
+        1,
+        room_slot::may_be_encrypted(&room).await,
         configured.map(str::to_owned),
         peers.is_empty().then_some(mode),
     )
@@ -177,7 +176,7 @@ async fn every_matrix2_join_has_a_fresh_member_id() {
         let id = own.member_id.unwrap();
         assert_eq!(
             own.identity,
-            crate::calls::membership::hashed_identity(&own.user_id, &id)
+            crate::membership::hashed_identity(&own.user_id, &id)
         );
         assert_eq!(own.slot, "m.call#ROOM");
         ids.insert(id);
@@ -264,12 +263,10 @@ async fn discover_call(
             }}
         }))
         .await;
-    let core = crate::test_support::session_for(&server, client).await;
-
     let discovered = discover(
-        &core,
         &room,
-        CallSessionId(1),
+        1,
+        room_slot::may_be_encrypted(&room).await,
         Some("https://own.example.org".to_owned()),
         None,
     )
@@ -289,13 +286,13 @@ async fn a_member_in_the_specified_slot_does_not_hide_a_running_legacy_call() {
     let slot = json!({
         "type": "m.rtc.slot", "state_key": "m.call#room", "event_id": "$specified",
         "origin_server_ts": 1, "sender": "@legacy:example.org",
-        "content": crate::calls::OpenSlot::new(false),
+        "content": room_slot::OpenSlot::new(false),
     });
     let legacy = json!({
         "type": "org.matrix.msc3401.call.member", "event_id": "$legacy",
         "sender": peer.user_id, "origin_server_ts": now,
         "state_key": format!("_{}_{}_m.call", peer.user_id, peer.own_device_id()),
-        "content": crate::calls::content::content_at(&room_id, &peer, None, now),
+        "content": crate::content::content_at(&room_id, &peer, None, now),
     });
     let sticky = json!([{
         "type": "m.rtc.member", "event_id": "$left-over", "sender": "@gone:example.org",
@@ -369,12 +366,10 @@ async fn a_requested_matrix2_join_does_not_need_the_sticky_sync() {
             "rtc_transports": [{"type": "m.livekit", "url": "wss://sfu.example.org"}]
         }))
         .await;
-    let core = crate::test_support::session_for(&server, client).await;
-
     let discovered = discover(
-        &core,
         &room,
-        CallSessionId(1),
+        1,
+        room_slot::may_be_encrypted(&room).await,
         Some("https://own.example.org".to_owned()),
         Some(CallMode::Matrix2),
     )
@@ -388,7 +383,7 @@ async fn a_requested_matrix2_join_does_not_need_the_sticky_sync() {
 #[test]
 fn auto_starts_in_compatibility_and_follows_the_people_in_the_call() {
     use CallMode::{Compatibility, Matrix2};
-    use CallModeReason::{Fresh, LegacyPeer, Requested, StickyOnly, StickyPeer};
+    use ModeReason::{Fresh, LegacyPeer, Requested, StickyOnly, StickyPeer};
 
     for (requested, peers, available, can_send_legacy, expected) in [
         (None, &[][..], true, true, (Compatibility, Fresh)),
@@ -434,9 +429,6 @@ fn auto_starts_in_compatibility_and_follows_the_people_in_the_call() {
     }
     assert!(matches!(
         select_mode(Some(Matrix2), &[], false, true),
-        Err(crate::protocol::RpcError {
-            code: crate::protocol::RpcCode::Unsupported,
-            ..
-        })
+        Err(JoinError::Matrix2Unsupported)
     ));
 }

@@ -2659,6 +2659,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c942e64b20ecd39933d5ff938ca4fdb6ef0d298cc3855b231179a5ef0b24948d"
 
 [[package]]
+name = "fake-server"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "matrix-sdk",
+ "matrix-sdk-base",
+ "matrix-sdk-common",
+ "ruma",
+ "serde",
+ "serde_json",
+ "wiremock",
+]
+
+[[package]]
 name = "fallible-iterator"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4871,6 +4885,36 @@ name = "matchit"
 version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
+
+[[package]]
+name = "matrix-calls"
+version = "0.1.0"
+dependencies = [
+ "backon",
+ "base64 0.23.1",
+ "fake-server",
+ "getrandom 0.4.4",
+ "http 1.6.0",
+ "matrix-sdk",
+ "matrix-sdk-base",
+ "matrix-sdk-test",
+ "parking_lot 0.13.0",
+ "ruma",
+ "ruma-common",
+ "serde",
+ "serde_json",
+ "serde_with",
+ "sha2 0.11.3",
+ "specta",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-stream",
+ "tracing",
+ "unicode-segmentation",
+ "url",
+ "web-time",
+ "wiremock",
+]
 
 [[package]]
 name = "matrix-pickle"
@@ -8026,6 +8070,7 @@ dependencies = [
  "criterion",
  "ctr",
  "error-stack",
+ "fake-server",
  "futures-util",
  "getrandom 0.4.4",
  "hashlink",
@@ -8041,6 +8086,7 @@ dependencies = [
  "keyring-core",
  "libc",
  "linkify",
+ "matrix-calls",
  "matrix-sdk",
  "matrix-sdk-base",
  "matrix-sdk-common",
@@ -8089,7 +8135,6 @@ dependencies = [
  "tracing",
  "tracing-error",
  "tracing-subscriber",
- "unicode-segmentation",
  "url",
  "wasm-bindgen",
  "wasm-bindgen-futures",
@@ -8201,6 +8246,7 @@ name = "sable-model-wasm"
 version = "0.1.0"
 dependencies = [
  "js-sys",
+ "matrix-calls",
  "sable-model",
  "serde",
  "serde_json",

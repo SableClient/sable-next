@@ -393,3 +393,19 @@ async fn a_transport_error_reports_no_query() {
     assert!(sent.contains("127.0.0.1:1/sync"), "{sent}");
     assert!(!sent.contains("s72_secret"), "{sent}");
 }
+
+#[test]
+fn a_call_error_is_classified_like_the_one_it_wraps() {
+    let refused = || matrix_sdk::Error::from(api_error(429, "M_LIMIT_EXCEEDED"));
+    let (declined, _) = capture(|core| {
+        Err::<(), _>(matrix_calls::announce::DeclineError::from(refused())).or_failed(core, "probe")
+    });
+    let (reacted, _) = capture(|core| {
+        Err::<(), _>(matrix_calls::ReactionError::from(refused())).or_failed(core, "probe")
+    });
+
+    for result in [declined, reacted] {
+        let code = result.unwrap_err().code;
+        assert!(matches!(code, RpcCode::RateLimited { .. }), "{code:?}");
+    }
+}

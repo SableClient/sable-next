@@ -2,8 +2,8 @@ use matrix_sdk::ruma::events::relation::Reference;
 use matrix_sdk::ruma::{EventId, event_id, owned_user_id, user_id};
 
 use super::{CallReactionEventContent, accept};
-use crate::calls::membership::CallMember;
-use crate::protocol::CallMode;
+use crate::CallMode;
+use crate::membership::CallMember;
 
 fn member(user: &str, device: &str, event_id: &EventId) -> CallMember {
     CallMember {
@@ -14,7 +14,7 @@ fn member(user: &str, device: &str, event_id: &EventId) -> CallMember {
         identity: format!("identity-{device}"),
         alternate_identity: None,
         mode: CallMode::Matrix2,
-        slot: sable_model::rtc_slot::SLOT_ID,
+        slot: crate::slot::SLOT_ID,
         created_ts: 0,
         joined_ts: 0,
         expires_at_ms: None,

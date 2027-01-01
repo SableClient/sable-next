@@ -2,8 +2,10 @@ use matrix_sdk::ruma::{device_id, owned_user_id, user_id};
 
 use serde_json::json;
 
-use super::{CallMember, StickyMemberships, advertised_service_urls, sticky_member};
-use crate::protocol::CallMode;
+use super::{
+    CallMember, StickyMemberships, advertised_service_urls, membership_state_key, sticky_member,
+};
+use crate::CallMode;
 
 #[test]
 fn a_sticky_member_uses_the_specified_identity_without_a_device_claim() {
@@ -38,7 +40,7 @@ fn member(device: &str, created_ts: u64, foci: &[&str]) -> CallMember {
         identity: format!("@kris:localhost:{device}"),
         alternate_identity: None,
         mode: CallMode::Compatibility,
-        slot: sable_model::rtc_slot::LEGACY_SLOT_ID,
+        slot: crate::slot::LEGACY_SLOT_ID,
         created_ts,
         joined_ts: created_ts,
         expires_at_ms: None,
@@ -719,4 +721,35 @@ async fn a_focus_with_both_endpoints_offers_both_identities() {
             both.then_some("M3VnsLXrkbxIDINXO64u8PZzFyD9ZYFiQULR2dshWYs")
         );
     }
+}
+
+#[test]
+fn test_a_membership_is_keyed_per_device() {
+    let user = user_id!("@kris:localhost");
+
+    let first = membership_state_key(user, device_id!("AAAAAAAA"), "12");
+    let second = membership_state_key(user, device_id!("BBBBBBBB"), "12");
+
+    assert_eq!(first.as_ref(), "_@kris:localhost_AAAAAAAA_m.call");
+    assert_ne!(
+        first.as_ref(),
+        second.as_ref(),
+        "two devices sharing a state key means the second evicts the first"
+    );
+}
+
+#[test]
+fn test_experimental_room_versions_use_namespaced_state_keys() {
+    for version in ["org.matrix.msc3757", "org.matrix.msc3779.10"] {
+        let key =
+            membership_state_key(user_id!("@user:example.org"), device_id!("DEVICE"), version);
+        assert_eq!(key.as_ref(), "@user:example.org_DEVICE_m.call");
+    }
+}
+
+#[test]
+fn test_the_state_key_carries_the_users_own_id() {
+    let key = membership_state_key(user_id!("@kris:localhost"), device_id!("DEVICEID"), "12");
+
+    assert_eq!(key.user_id(), user_id!("@kris:localhost"));
 }

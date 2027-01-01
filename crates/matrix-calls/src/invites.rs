@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::Value;
 
-use crate::rtc_slot::{LEGACY_SLOT_ID, SlotState, slot_state, slot_types};
+use crate::slot::{LEGACY_SLOT_ID, SlotState, slot_state, slot_types};
 
 const NOTIFICATION_EVENT_TYPE: &str = "org.matrix.msc4075.rtc.notification";
 const DECLINE_EVENT_TYPE: &str = "org.matrix.msc4310.rtc.decline";
@@ -761,5 +761,5 @@ impl InvitePresentation {
 }
 
 #[cfg(test)]
-#[path = "rtc_invites_tests.rs"]
+#[path = "invites_tests.rs"]
 mod tests;

@@ -13,23 +13,23 @@ pub(crate) const MAX_AGE_MS: u64 = 30_000;
 #[ruma_event(type = "io.element.call.reaction", kind = MessageLike)]
 pub(crate) struct CallReactionEventContent {
     #[serde(rename = "m.relates_to")]
-    pub(crate) relates_to: Reference,
+    pub relates_to: Reference,
     #[serde(default)]
-    pub(crate) emoji: String,
+    pub emoji: String,
     #[serde(default)]
-    pub(crate) name: String,
+    pub name: String,
     #[serde(
         rename = "moe.sable.sound",
         default,
         skip_serializing_if = "Option::is_none"
     )]
-    pub(crate) sound: Option<String>,
+    pub sound: Option<String>,
 }
 
 pub(crate) struct AcceptedReaction {
-    pub(crate) identity: String,
-    pub(crate) emoji: String,
-    pub(crate) sound: Option<String>,
+    pub identity: String,
+    pub emoji: String,
+    pub sound: Option<String>,
 }
 
 pub(crate) fn accept(

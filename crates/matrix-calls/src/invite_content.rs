@@ -1,17 +1,17 @@
 use std::time::Duration;
 
-pub(super) use sable_model::rtc_invites::{Invitations, Invite};
+pub(crate) use crate::invites::{Invitations, Invite};
 use serde_json::{Value, json};
 
-use crate::protocol::CallIntent;
+use crate::CallIntent;
 
-pub(super) const LIFETIME_MS: u64 = 90_000;
-pub(super) const STICKY_MS: u64 = 300_000;
+pub(crate) const LIFETIME_MS: u64 = 90_000;
+pub(crate) const STICKY_MS: u64 = 300_000;
 
 const MAX_STICKY_MS: u64 = 3_600_000;
 
 /// Replacing a sticky event has to stick for as long as the event it replaces.
-pub(super) fn sticky_duration(event: &Value) -> Duration {
+pub(crate) fn sticky_duration(event: &Value) -> Duration {
     let duration = event
         .get("sticky")
         .or_else(|| event.get("msc4354_sticky"))
@@ -20,11 +20,11 @@ pub(super) fn sticky_duration(event: &Value) -> Duration {
     Duration::from_millis(duration.clamp(STICKY_MS, MAX_STICKY_MS))
 }
 
-pub(super) fn withdrawal(slot: &str) -> Value {
+pub(crate) fn withdrawal(slot: &str) -> Value {
     json!({"msc4354_sticky_key": slot, "sticky_key": slot})
 }
 
-pub(super) fn content(
+pub(crate) fn content(
     slot: &str,
     direct: bool,
     users: &[String],

@@ -30,13 +30,13 @@ use serde_with::{DefaultOnError, serde_as};
 use tokio::sync::broadcast::error::RecvError;
 use tokio_stream::StreamMap;
 
-use crate::calls::sticky;
 use crate::protocol::{
     CoreEvent, OpenIdTokenView, PaginationDirection, RelationsView, RpcCode, RpcError,
     TermsPolicyView, TurnServerView, UserDirectoryEntryView,
 };
 use crate::view::ObjectOnly;
 use crate::{Core, ResultExt, SignedIn};
+use matrix_calls::sticky;
 
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[sable_macros::wire]
@@ -718,7 +718,7 @@ impl SignedIn {
     }
 
     pub(crate) async fn rtc_transports(&self) -> Result<Value, RpcError> {
-        let transports = crate::calls::endpoint_transports(self.client()).await;
+        let transports = matrix_calls::transport::endpoint_transports(self.client()).await;
         serde_json::to_value(transports)
             .map(|transports| serde_json::json!({ "rtc_transports": transports }))
             .or_failed(self.core(), "rtc_transports")

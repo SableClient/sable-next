@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::now_ms;
+use crate::slot::LEGACY_SLOT_ID;
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
 use matrix_sdk::Room;
@@ -9,11 +10,10 @@ use matrix_sdk::ruma::events::{AnyToDeviceEventContent, StaticEventContent as _}
 use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{DeviceId, OwnedDeviceId, OwnedRoomId, OwnedUserId};
 use matrix_sdk_base::crypto::CollectStrategy;
-use sable_model::rtc_slot::LEGACY_SLOT_ID;
 use serde::{Deserialize, Serialize};
 
 use super::membership::CallMember;
-use crate::protocol::CallMode;
+use crate::CallMode;
 
 pub(crate) const KEY_BYTES: usize = 32;
 const MIN_LEGACY_KEY_BYTES: usize = 16;
@@ -26,22 +26,22 @@ const UNCONFIRMED_KEYS: usize = 16;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(crate) struct KeyPayload {
-    pub(crate) index: u8,
-    pub(crate) key: String,
+    pub index: u8,
+    pub key: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(crate) struct MemberRef {
-    pub(crate) claimed_device_id: String,
+    pub claimed_device_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) id: Option<String>,
+    pub id: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(crate) struct SessionRef {
-    pub(crate) call_id: String,
-    pub(crate) application: String,
-    pub(crate) scope: String,
+    pub call_id: String,
+    pub application: String,
+    pub scope: String,
 }
 
 impl Default for SessionRef {
@@ -64,37 +64,37 @@ impl SessionRef {
 #[ruma_event(type = "io.element.call.encryption_keys", kind = ToDevice)]
 pub(crate) struct ToDeviceCallEncryptionKeysEventContent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) media_key: Option<KeyPayload>,
+    pub media_key: Option<KeyPayload>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) keys: Option<KeyPayload>,
-    pub(crate) room_id: OwnedRoomId,
+    pub keys: Option<KeyPayload>,
+    pub room_id: OwnedRoomId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) member_id: Option<String>,
+    pub member_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) member: Option<MemberRef>,
+    pub member: Option<MemberRef>,
     #[serde(default)]
-    pub(crate) session: SessionRef,
+    pub session: SessionRef,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) sent_ts: Option<u64>,
+    pub sent_ts: Option<u64>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, EventContent)]
 #[ruma_event(type = "m.rtc.encryption_key", kind = ToDevice)]
 pub(crate) struct ToDeviceRtcEncryptionKeyEventContent {
-    pub(crate) room_id: OwnedRoomId,
-    pub(crate) member_id: String,
-    pub(crate) media_key: KeyPayload,
+    pub room_id: OwnedRoomId,
+    pub member_id: String,
+    pub media_key: KeyPayload,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) member: Option<MemberRef>,
+    pub member: Option<MemberRef>,
 }
 
 pub(crate) struct ReceivedKey {
-    pub(crate) mode: CallMode,
-    pub(crate) member_id: Option<String>,
-    pub(crate) claimed_device_id: Option<String>,
-    pub(crate) sent_ts: Option<u64>,
-    pub(crate) index: u8,
-    pub(crate) key: Vec<u8>,
+    pub mode: CallMode,
+    pub member_id: Option<String>,
+    pub claimed_device_id: Option<String>,
+    pub sent_ts: Option<u64>,
+    pub index: u8,
+    pub key: Vec<u8>,
 }
 
 impl ReceivedKey {
@@ -145,11 +145,11 @@ impl ToDeviceCallEncryptionKeysEventContent {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct OutboundKey {
-    pub(crate) key: [u8; KEY_BYTES],
-    pub(crate) index: u8,
-    pub(crate) created_ts: u64,
-    pub(crate) shared_with: Vec<CallMember>,
-    pub(crate) failed: Vec<CallMember>,
+    pub key: [u8; KEY_BYTES],
+    pub index: u8,
+    pub created_ts: u64,
+    pub shared_with: Vec<CallMember>,
+    pub failed: Vec<CallMember>,
 }
 
 impl OutboundKey {
@@ -263,9 +263,9 @@ fn rejoined(shared: &CallMember, members: &[CallMember]) -> bool {
 }
 
 pub(crate) struct Announcement {
-    pub(crate) identity: String,
-    pub(crate) index: u8,
-    pub(crate) encoded: String,
+    pub identity: String,
+    pub index: u8,
+    pub encoded: String,
 }
 
 pub(crate) enum Rolled {
@@ -671,8 +671,8 @@ mod tests {
         SessionRef, ToDeviceCallEncryptionKeysEventContent, decode_key, plan_rollout,
         rotation_wait_ms,
     };
-    use crate::protocol::CallMode;
-    use sable_model::rtc_slot::{LEGACY_SLOT_ID, SLOT_ID};
+    use crate::CallMode;
+    use crate::slot::{LEGACY_SLOT_ID, SLOT_ID};
 
     fn member(device: &str, created_ts: u64) -> CallMember {
         CallMember {
@@ -1108,9 +1108,9 @@ mod sdk_tests {
     use super::{
         KeyDistributor, OutboundKey, RESHARE_INTERVAL_MS, Rolled, USE_KEY_OVERDUE_MS, now_ms,
     };
-    use crate::protocol::CallMode;
-    use crate::test_support::put_match;
-    use sable_model::rtc_slot::{LEGACY_SLOT_ID, SLOT_ID};
+    use crate::CallMode;
+    use crate::slot::{LEGACY_SLOT_ID, SLOT_ID};
+    use fake_server::put_match;
 
     fn member(user_id: &str, device_id: &str) -> CallMember {
         CallMember {

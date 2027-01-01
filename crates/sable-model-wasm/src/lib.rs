@@ -10,6 +10,7 @@
 
 use std::collections::HashSet;
 
+use matrix_calls::invites::{self, InvitePresentation};
 use sable_model::bot_commands::{
     self, ArgumentDrafts, BotCommand, BotCommandDescription, LiteralValue,
 };
@@ -18,7 +19,6 @@ use sable_model::emote_picker::{self, EmoteRecentsInput};
 use sable_model::markdown::{self, ComposerPill};
 use sable_model::notifications::{self, NotificationModeView, PushNotification};
 use sable_model::power_levels::{self, PowerLevelLocation, RoomPowerLevelsView};
-use sable_model::rtc_invites::{self, InvitePresentation};
 use sable_model::search_filter::{self, SearchDirectory, SearchPerson, SearchRoom};
 use sable_model::sidebar::{self, DropInstruction, LayoutRef, SidebarItemView};
 use sable_model::space_graph::{self, SpaceGraph, SpaceRoomInput};
@@ -216,7 +216,7 @@ pub fn validate_rtc_invite_snapshot(
         reason = "validated non-negative whole milliseconds"
     )]
     let now_ms = now_ms as u64;
-    let presentation = rtc_invites::validate_snapshot(&event, &events, user_id, now_ms)
+    let presentation = invites::validate_snapshot(&event, &events, user_id, now_ms)
         .map(|invite| InvitePresentation::from_invite(&invite, &events));
     json(&presentation)
 }

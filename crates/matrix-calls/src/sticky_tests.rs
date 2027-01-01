@@ -13,8 +13,8 @@ use super::{
     Event, LeaveCode, LeaveOut, STICKY_DURATION_MS, StickySync, cross_signed_sender_device,
     live_events, send_delayed_event, send_member,
 };
-use crate::calls::membership::MEMBER_EVENT_TYPE;
-use crate::test_support::{get_match, post, post_match, put_match, raw};
+use crate::membership::MEMBER_EVENT_TYPE;
+use fake_server::{get_match, post, post_match, put_match, raw};
 
 async fn room() -> (MatrixMockServer, matrix_sdk::Room) {
     let server = MatrixMockServer::new().await;
@@ -36,13 +36,13 @@ fn plaintext_membership_is_rejected_in_encrypted_rooms() {
         device: None,
         redacts: None,
     };
-    let mut memberships = crate::calls::membership::StickyMemberships::default();
+    let mut memberships = crate::membership::StickyMemberships::default();
     assert!(event.apply(&mut memberships, true, 100));
     assert_eq!(
         memberships.members(100),
-        Vec::<crate::calls::membership::CallMember>::new()
+        Vec::<crate::membership::CallMember>::new()
     );
-    let mut memberships = crate::calls::membership::StickyMemberships::default();
+    let mut memberships = crate::membership::StickyMemberships::default();
     assert!(event.apply(&mut memberships, false, 100));
     assert_eq!(memberships.members(100).len(), 1);
 }
@@ -273,7 +273,7 @@ async fn test_sticky_sync_applies_redactions_in_encrypted_rooms() {
             }] } }
         }))
         .await;
-    let mut memberships = crate::calls::membership::StickyMemberships::default();
+    let mut memberships = crate::membership::StickyMemberships::default();
     let member = json!({
         "type":"m.rtc.member", "event_id":"$member", "sender":"@a:example.org",
         "origin_server_ts":100, "sticky":{"duration_ms":60000},
@@ -288,7 +288,7 @@ async fn test_sticky_sync_applies_redactions_in_encrypted_rooms() {
     }
     assert_eq!(
         memberships.members(200),
-        Vec::<crate::calls::membership::CallMember>::new()
+        Vec::<crate::membership::CallMember>::new()
     );
     assert!(!memberships.apply_encrypted(&member, Some(ruma::device_id!("DEVICE")), 200));
 }

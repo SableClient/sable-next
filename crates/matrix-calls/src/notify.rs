@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-pub(crate) use matrix_sdk::ruma::events::rtc::notification::{
+pub use matrix_sdk::ruma::events::rtc::notification::{
     NotificationType, RtcNotificationEventContent,
 };
 use matrix_sdk::ruma::events::{Mentions, relation::Reference};
@@ -8,10 +8,10 @@ use matrix_sdk::ruma::{EventId, MilliSecondsSinceUnixEpoch, OwnedUserId};
 
 use sha2::{Digest, Sha256};
 
-use crate::protocol::CallIntent;
+use crate::CallIntent;
 
-pub(crate) const NOTIFICATION_EVENT_TYPE: &str = "org.matrix.msc4075.rtc.notification";
-pub(crate) const DECLINE_EVENT_TYPE: &str = "org.matrix.msc4310.rtc.decline";
+pub const NOTIFICATION_EVENT_TYPE: &str = "org.matrix.msc4075.rtc.notification";
+pub const DECLINE_EVENT_TYPE: &str = "org.matrix.msc4310.rtc.decline";
 const DEFAULT_LIFETIME_MS: u64 = 30_000;
 const ANNOUNCEMENT_FALLBACK_TEXT: &str = "Call started";
 
@@ -34,7 +34,7 @@ pub fn system_call_uuid(user_id: &str, room_id: &str, event_id: &str) -> String 
     )
 }
 
-pub(crate) fn notification_content(
+pub fn notification_content(
     membership_event_id: &EventId,
     kind: NotificationType,
     ring: &[OwnedUserId],
@@ -42,7 +42,7 @@ pub(crate) fn notification_content(
 ) -> RtcNotificationEventContent {
     let mut content = RtcNotificationEventContent::new(
         MilliSecondsSinceUnixEpoch::now(),
-        Duration::from_millis(super::invites::LIFETIME_MS),
+        Duration::from_millis(super::invite_content::LIFETIME_MS),
         kind,
     );
     let mut mentions = Mentions::with_room_mention();
@@ -53,7 +53,7 @@ pub(crate) fn notification_content(
     content
 }
 
-pub(crate) fn announcement(
+pub fn announcement(
     membership_event_id: &EventId,
     kind: NotificationType,
     ring: &[OwnedUserId],
@@ -85,21 +85,23 @@ struct AnnouncementOut {
 
 /// A decline event stamped with the empty `m.mentions` message events carry.
 #[derive(serde::Serialize)]
-pub(super) struct DeclineOut {
+pub struct DeclineOut {
     #[serde(flatten)]
-    pub(super) content: ruma::events::rtc::decline::RtcDeclineEventContent,
+    pub content: ruma::events::rtc::decline::RtcDeclineEventContent,
     #[serde(rename = "m.mentions")]
-    pub(super) mentions: serde_json::Map<String, serde_json::Value>,
+    pub mentions: serde_json::Map<String, serde_json::Value>,
 }
 
-pub(crate) fn is_call_event_type<T>(raw: &ruma::serde::Raw<T>) -> bool {
+#[must_use]
+pub fn is_call_event_type<T>(raw: &ruma::serde::Raw<T>) -> bool {
     matches!(
         raw.get_field::<String>("type").ok().flatten().as_deref(),
         Some("m.rtc.invite" | NOTIFICATION_EVENT_TYPE | "m.rtc.decline" | DECLINE_EVENT_TYPE)
     )
 }
 
-pub(crate) fn is_call_membership_event_type<T>(raw: &ruma::serde::Raw<T>) -> bool {
+#[must_use]
+pub fn is_call_membership_event_type<T>(raw: &ruma::serde::Raw<T>) -> bool {
     raw.get_field::<String>("type")
         .ok()
         .flatten()
@@ -109,7 +111,10 @@ pub(crate) fn is_call_membership_event_type<T>(raw: &ruma::serde::Raw<T>) -> boo
         })
 }
 
-pub(super) async fn make_decline_event(
+/// # Errors
+///
+/// When the event is not a call notification of someone else, or cannot be fetched.
+pub async fn make_decline_event(
     room: &matrix_sdk::Room,
     event_id: &EventId,
 ) -> Result<ruma::events::rtc::decline::RtcDeclineEventContent, matrix_sdk::room::calls::CallError>
@@ -152,7 +157,7 @@ pub(super) async fn make_decline_event(
     }
 }
 
-pub(super) fn parse(raw: &str) -> Option<ruma::events::AnySyncMessageLikeEvent> {
+pub fn parse(raw: &str) -> Option<ruma::events::AnySyncMessageLikeEvent> {
     let mut event: serde_json::Value = serde_json::from_str(raw).ok()?;
     match event.get("type")?.as_str()? {
         NOTIFICATION_EVENT_TYPE => {
@@ -184,7 +189,7 @@ mod tests {
             event_id!("$membership"),
             super::NotificationType::Ring,
             &[user_id!("@bob:example.org").to_owned()],
-            Some(crate::protocol::CallIntent::Audio),
+            Some(crate::CallIntent::Audio),
         )
         .unwrap();
         let content: serde_json::Value = raw.deserialize_as_unchecked().unwrap();

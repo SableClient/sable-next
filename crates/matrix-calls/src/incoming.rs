@@ -7,8 +7,10 @@ use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
+use matrix_sdk::event_handler::EventHandlerDropGuard;
 use matrix_sdk::ruma::OwnedUserId;
 use matrix_sdk::ruma::events::{AnySyncMessageLikeEvent, AnySyncStateEvent, TimelineEventType};
+use matrix_sdk::ruma::push::Action;
 use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::{Client, Room};
 use matrix_sdk_base::sticky::{StickyEventsUpdate, StickyKey};
@@ -21,17 +23,43 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio_stream::{StreamExt as _, StreamMap};
 use web_time::Instant;
 
-use super::{
-    ValidatedInvite,
-    invites::{Invitations, Invite},
-    membership::MEMBER_EVENT_TYPE,
-    notify, sticky,
-};
-use crate::SignedIn;
-use crate::protocol::CoreEvent;
-use sable_model::rtc_slot::{SLOT_TYPES, SlotState, slot_state, slot_types};
+use crate::invite_content::{self, Invitations, Invite};
+use crate::membership::MEMBER_EVENT_TYPE;
+use crate::slot::{SLOT_TYPES, SlotState, slot_state, slot_types};
+use crate::{invites, notify, room_slot, sticky};
 
 type Event = (Room, Value, Instant);
+
+#[derive(Debug)]
+pub struct IncomingCall {
+    pub room: Room,
+    pub invite_id: String,
+    pub sender: OwnedUserId,
+    /// As the sender chose it.
+    pub sender_name: Option<String>,
+    pub ring: bool,
+    pub has_video: bool,
+    pub expires_at_ms: u64,
+}
+
+#[derive(Debug)]
+pub enum InviteEvent {
+    Incoming(IncomingCall),
+    /// The call of this invitation was answered elsewhere, declined, withdrawn or has lapsed.
+    Ended(String),
+}
+
+#[cfg(not(target_family = "wasm"))]
+pub type Report<'a> = dyn Fn(InviteEvent) + Send + Sync + 'a;
+#[cfg(target_family = "wasm")]
+pub type Report<'a> = dyn Fn(InviteEvent) + 'a;
+
+#[derive(Debug)]
+pub struct ValidatedInvite {
+    pub ring: bool,
+    pub has_video: bool,
+    pub expires_at_ms: u64,
+}
 
 const MAX_ALLOWED: usize = 1_000;
 
@@ -107,7 +135,7 @@ impl WatchedRoom {
             {
                 return;
             }
-            let encrypted = super::may_be_encrypted(room).await;
+            let encrypted = room_slot::may_be_encrypted(room).await;
             self.set_slot(slot, &event["content"], encrypted, received);
         }
     }
@@ -184,83 +212,84 @@ async fn enqueue<T>(send: &UnboundedSender<Event>, room: Room, raw: &Raw<T>) {
     }
 }
 
-pub(super) fn watch(core: &SignedIn, client: &Client) {
-    let (send, receive) = unbounded_channel();
-    let messages = send.clone();
-    let handler = client.add_event_handler(move |raw: Raw<AnySyncMessageLikeEvent>, room: Room| {
-        let send = messages.clone();
-        async move {
-            enqueue(&send, room, &raw).await;
-        }
-    });
-    core.track_session_handler(client, handler);
-    let handler = client.add_event_handler(move |raw: Raw<AnySyncStateEvent>, room: Room| {
-        let send = send.clone();
-        async move {
-            enqueue(&send, room, &raw).await;
-        }
-    });
-    core.track_session_handler(client, handler);
-    core.track_session_task(run(core.clone(), client.clone(), receive));
+/// Finds the calls the user is invited to, in every joined room.
+pub struct InviteWatcher {
+    client: Client,
+    receive: UnboundedReceiver<Event>,
+    watcher: Watcher,
+    _handlers: [EventHandlerDropGuard; 2],
 }
 
-async fn run(core: SignedIn, client: Client, mut receive: UnboundedReceiver<Event>) {
-    let mut watcher = Watcher::default();
-    loop {
-        core.core().wait_for_stores().await;
-        let done = core
-            .core()
-            .until_stores_close(serve(&core, &client, &mut watcher, &mut receive))
-            .await;
-        if done.is_some() {
-            break;
+impl InviteWatcher {
+    #[must_use]
+    pub fn new(client: &Client) -> Self {
+        let (send, receive) = unbounded_channel();
+        let messages = send.clone();
+        let messages =
+            client.add_event_handler(move |raw: Raw<AnySyncMessageLikeEvent>, room: Room| {
+                let send = messages.clone();
+                async move {
+                    enqueue(&send, room, &raw).await;
+                }
+            });
+        let states = client.add_event_handler(move |raw: Raw<AnySyncStateEvent>, room: Room| {
+            let send = send.clone();
+            async move {
+                enqueue(&send, room, &raw).await;
+            }
+        });
+        Self {
+            client: client.clone(),
+            receive,
+            watcher: Watcher::default(),
+            _handlers: [messages, states].map(|handle| client.event_handler_drop_guard(handle)),
         }
     }
-}
 
-/// Steps on events and room updates, and while an invitation is live until it lapses, so an idle
-/// account never wakes. Returns once the channels close.
-async fn serve(
-    core: &SignedIn,
-    client: &Client,
-    watcher: &mut Watcher,
-    receive: &mut UnboundedReceiver<Event>,
-) {
-    let mut updates = client.subscribe_to_all_room_updates();
-    // A sync that only carries sticky events changes no room, so each joined room is listened to.
-    let mut sticky_updates = StreamMap::new();
-    sticky::listen_to_joined(&mut sticky_updates, client);
-    // Every joined room, once: sticky events may have arrived while nothing was listening.
-    watcher.step(core, client, None).await;
-    loop {
-        let wake = watcher.next_wake(crate::now_ms());
-        let mut touched = HashSet::new();
-        let mut all = false;
-        tokio::select! {
-            event = receive.recv() => {
-                let Some((room, value, received)) = event else { break; };
-                watcher.observe(&room, &value, received).await;
-                touched.insert(room.room_id().to_owned());
-            }
-            update = updates.recv() => {
-                match update {
-                    Ok(update) => touched.extend(update.iter_all_room_ids().cloned()),
-                    Err(RecvError::Lagged(_)) => all = true,
-                    Err(RecvError::Closed) => break,
+    /// Reports what it finds until the client is gone. It may be dropped and called again, and
+    /// then goes on where it stopped.
+    ///
+    /// Steps on events and room updates, and while an invitation is live until it lapses, so an
+    /// idle account never wakes.
+    pub async fn run(&mut self, report: &Report<'_>) {
+        let mut updates = self.client.subscribe_to_all_room_updates();
+        // A sync that only carries sticky events changes no room, so each joined room is listened to.
+        let mut sticky_updates = StreamMap::new();
+        sticky::listen_to_joined(&mut sticky_updates, &self.client);
+        // Every joined room, once: sticky events may have arrived while nothing was listening.
+        self.watcher.step(report, &self.client, None).await;
+        loop {
+            let wake = self.watcher.next_wake(crate::now_ms());
+            let mut touched = HashSet::new();
+            let mut all = false;
+            tokio::select! {
+                event = self.receive.recv() => {
+                    let Some((room, value, received)) = event else { break; };
+                    self.watcher.observe(&room, &value, received).await;
+                    touched.insert(room.room_id().to_owned());
                 }
-                sticky::listen_to_joined(&mut sticky_updates, client);
-            }
-            Some((room_id, _)) = sticky_updates.next(), if !sticky_updates.is_empty() => {
-                touched.insert(room_id);
-            }
-            () = async {
-                match wake {
-                    Some(wake) => matrix_sdk::sleep::sleep(wake).await,
-                    None => std::future::pending().await,
+                update = updates.recv() => {
+                    match update {
+                        Ok(update) => touched.extend(update.iter_all_room_ids().cloned()),
+                        Err(RecvError::Lagged(_)) => all = true,
+                        Err(RecvError::Closed) => break,
+                    }
+                    sticky::listen_to_joined(&mut sticky_updates, &self.client);
                 }
-            } => {}
+                Some((room_id, _)) = sticky_updates.next(), if !sticky_updates.is_empty() => {
+                    touched.insert(room_id);
+                }
+                () = async {
+                    match wake {
+                        Some(wake) => matrix_sdk::sleep::sleep(wake).await,
+                        None => std::future::pending().await,
+                    }
+                } => {}
+            }
+            self.watcher
+                .step(report, &self.client, (!all).then_some(&touched))
+                .await;
         }
-        watcher.step(core, client, (!all).then_some(&touched)).await;
     }
 }
 
@@ -303,10 +332,10 @@ impl Watcher {
     }
 
     /// Reads `rooms`, or every joined room when `None`, plus those with a live invitation.
-    #[tracing::instrument(skip_all, target = "sable_core::tasks", name = "calls.invite.step")]
+    #[tracing::instrument(skip_all, target = "matrix_calls::tasks", name = "calls.invite.step")]
     async fn step(
         &mut self,
-        core: &SignedIn,
+        report: &Report<'_>,
         client: &Client,
         changed: Option<&HashSet<ruma::OwnedRoomId>>,
     ) {
@@ -349,7 +378,7 @@ impl Watcher {
             if reread {
                 read_call_members(&room, watched).await;
             }
-            reconcile_room(core, &room, watched).await;
+            reconcile_room(report, &room, watched).await;
         }
         let left: Vec<_> = self
             .rooms
@@ -363,7 +392,7 @@ impl Watcher {
             .collect();
         for id in left {
             if let Some(mut watched) = self.rooms.remove(&id) {
-                emit_ended(core, watched.invitations.clear());
+                emit_ended(report, watched.invitations.clear());
             }
         }
     }
@@ -376,7 +405,7 @@ fn state_value(event: RawAnySyncOrStrippedState) -> Option<Value> {
     }
 }
 
-pub(super) async fn cached_state(room: &Room, kind: &str) -> Vec<Value> {
+pub(crate) async fn cached_state(room: &Room, kind: &str) -> Vec<Value> {
     room.get_state_events(kind.into())
         .await
         .unwrap_or_default()
@@ -398,13 +427,13 @@ async fn refresh_slots(room: &Room, watched: &mut WatchedRoom) {
         watched.slot_checked.insert(slot.clone(), now);
         let mut found = None;
         for kind in slot_types(&slot) {
-            if let Ok(Some(content)) = super::fetched_slot(room, kind, &slot).await {
+            if let Ok(Some(content)) = room_slot::fetched_slot(room, kind, &slot).await {
                 found = Some(content);
                 break;
             }
         }
         if let Some(content) = found {
-            let encrypted = super::may_be_encrypted(room).await;
+            let encrypted = room_slot::may_be_encrypted(room).await;
             watched.set_slot(&slot, &content, encrypted, now);
         } else {
             watched.invitations.slots.entry(slot).or_insert(false);
@@ -427,9 +456,9 @@ async fn withdraw_closed(room: &Room, watched: &mut WatchedRoom) {
                 invite.event["type"]
                     .as_str()
                     .unwrap_or(notify::NOTIFICATION_EVENT_TYPE),
-                super::invites::withdrawal(&invite.slot),
+                invite_content::withdrawal(&invite.slot),
             )
-            .with_sticky_duration(super::invites::sticky_duration(&invite.event))
+            .with_sticky_duration(invite_content::sticky_duration(&invite.event))
             .await
             .is_err()
         {
@@ -438,20 +467,24 @@ async fn withdraw_closed(room: &Room, watched: &mut WatchedRoom) {
     }
 }
 
-fn emit_ended(core: &SignedIn, ids: Vec<String>) {
+fn notifies(actions: &[Action]) -> bool {
+    actions
+        .iter()
+        .any(|action| matches!(action, Action::Notify))
+}
+
+fn emit_ended(report: &Report<'_>, ids: Vec<String>) {
     for id in ids {
-        core.emit_if_current(CoreEvent::IncomingCallEnded {
-            notification_event_id: id,
-        });
+        report(InviteEvent::Ended(id));
     }
 }
 
-async fn present_invite(core: &SignedIn, room: &Room, invite: &Invite) -> bool {
+async fn present_invite(report: &Report<'_>, room: &Room, invite: &Invite) -> bool {
     let Ok(raw) = Raw::new(&invite.event) else {
         return true;
     };
     match room.event_push_actions(&raw).await {
-        Ok(Some(actions)) if crate::push_rules::notifies(&actions) => {}
+        Ok(Some(actions)) if notifies(&actions) => {}
         Ok(Some(_)) => return true,
         Ok(None) | Err(_) => return false,
     }
@@ -463,12 +496,7 @@ async fn present_invite(core: &SignedIn, room: &Room, invite: &Invite) -> bool {
         .await
         .ok()
         .flatten()
-        .and_then(|member| {
-            member
-                .display_name()
-                .and_then(sable_model::text::visible_name)
-                .map(str::to_owned)
-        });
+        .and_then(|member| member.display_name().map(str::to_owned));
     let ring = invite.should_ring(
         room.own_user_id().as_str(),
         room.is_direct().await.unwrap_or(false),
@@ -478,24 +506,15 @@ async fn present_invite(core: &SignedIn, room: &Room, invite: &Invite) -> bool {
         .map(sticky::Event::into_value)
         .collect();
     let has_video = invite.has_video(&events);
-    core.emit_if_current(CoreEvent::IncomingCall {
-        room_id: room.room_id().to_owned(),
-        notification_event_id: invite.id.clone(),
-        system_call_uuid: notify::system_call_uuid(
-            room.own_user_id().as_str(),
-            room.room_id().as_str(),
-            &invite.id,
-        ),
-        sender_name: core
-            .core()
-            .nicknames()
-            .name(&sender, sender_name.as_deref()),
+    report(InviteEvent::Incoming(IncomingCall {
+        room: room.clone(),
+        invite_id: invite.id.clone(),
         sender,
-        room_name: room.cached_display_name().map(|name| name.to_string()),
+        sender_name,
         ring,
         has_video,
         expires_at_ms: invite.expires,
-    });
+    }));
     true
 }
 
@@ -507,15 +526,15 @@ async fn read_call_members(room: &Room, watched: &mut WatchedRoom) {
     watched.members_read = true;
 }
 
-async fn reconcile_room(core: &SignedIn, room: &Room, watched: &mut WatchedRoom) {
+async fn reconcile_room(report: &Report<'_>, room: &Room, watched: &mut WatchedRoom) {
     refresh_slots(room, watched).await;
     withdraw_closed(room, watched).await;
     let (starts, ends) = watched
         .invitations
         .reconcile(room.own_user_id().as_str(), crate::now_ms());
-    emit_ended(core, ends);
+    emit_ended(report, ends);
     for invite in starts {
-        if !present_invite(core, room, &invite).await {
+        if !present_invite(report, room, &invite).await {
             watched.invitations.retry(&invite.id);
         }
     }
@@ -523,7 +542,7 @@ async fn reconcile_room(core: &SignedIn, room: &Room, watched: &mut WatchedRoom)
 
 // Megolm decryption omits the outer sticky envelope. Recover it before deciding
 // whether a deployed invitation used the regular-event fallback.
-pub(super) async fn invite_event(room: &Room, event: &Value) -> Option<Value> {
+pub(crate) async fn invite_event(room: &Room, event: &Value) -> Option<Value> {
     let mut event = event.clone();
     if !matches!(
         event["type"].as_str(),
@@ -565,7 +584,7 @@ pub(super) async fn invite_event(room: &Room, event: &Value) -> Option<Value> {
     Some(event)
 }
 
-pub(super) async fn active_invite(room: &Room, event: &Value) -> Option<(Invite, Vec<Value>)> {
+pub(crate) async fn active_invite(room: &Room, event: &Value) -> Option<(Invite, Vec<Value>)> {
     let now = crate::now_ms();
     let event = &invite_event(room, event).await?;
     let modern = Invite::parse(event, now)?.modern;
@@ -595,7 +614,8 @@ pub(super) async fn active_invite(room: &Room, event: &Value) -> Option<(Invite,
         })
     {
         for event_type in slot_types(&parsed.slot) {
-            if let Ok(Some(content)) = super::fetched_slot(room, event_type, &parsed.slot).await {
+            if let Ok(Some(content)) = room_slot::fetched_slot(room, event_type, &parsed.slot).await
+            {
                 values.push(serde_json::json!({"type":event_type, "state_key":parsed.slot, "content":content}));
                 break;
             }
@@ -610,16 +630,12 @@ pub(super) async fn active_invite(room: &Room, event: &Value) -> Option<(Invite,
             values.extend(cached_state(room, event_type).await);
         }
     }
-    let invite = sable_model::rtc_invites::validate_snapshot(
-        event,
-        &values,
-        room.own_user_id().as_str(),
-        now,
-    )?;
+    let invite = invites::validate_snapshot(event, &values, room.own_user_id().as_str(), now)?;
     Some((invite, values))
 }
 
-pub(crate) async fn validate_invite(room: &Room, event: &Value) -> Option<ValidatedInvite> {
+/// Whether the user should be told of this invitation, by their push rules too.
+pub async fn validate_invite(room: &Room, event: &Value) -> Option<ValidatedInvite> {
     let (invite, values) = active_invite(room, event).await?;
     let Ok(raw) = Raw::new(event) else {
         return None;
@@ -629,11 +645,11 @@ pub(crate) async fn validate_invite(room: &Room, event: &Value) -> Option<Valida
         .await
         .ok()
         .flatten()
-        .is_some_and(|actions| crate::push_rules::notifies(&actions))
+        .is_some_and(|actions| notifies(&actions))
     {
         return None;
     }
-    let presentation = sable_model::rtc_invites::InvitePresentation::from_invite(&invite, &values);
+    let presentation = invites::InvitePresentation::from_invite(&invite, &values);
     Some(ValidatedInvite {
         ring: invite.should_ring(
             room.own_user_id().as_str(),
@@ -656,8 +672,8 @@ mod tests {
     };
 
     use super::{WatchedRoom, Watcher, refresh_slots};
-    use crate::store_reads::counting_client;
-    use crate::test_support::{get, raw};
+    use fake_server::store_reads::counting_client;
+    use fake_server::{get, raw};
 
     async fn cached_open_room(server: &MatrixMockServer) -> matrix_sdk::Room {
         let client = server.client_builder().build().await;

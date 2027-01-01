@@ -28,8 +28,6 @@ pub mod non_blank;
 pub mod notifications;
 pub mod power_levels;
 pub mod proxy;
-pub mod rtc_invites;
-pub mod rtc_slot;
 pub mod search_filter;
 pub mod search_query;
 pub mod settings_merge;

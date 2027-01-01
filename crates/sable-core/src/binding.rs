@@ -21,7 +21,7 @@ pub const REPORTED_LOG_MARK: char = '\u{1e}';
 
 fn is_own_target(target: &str) -> bool {
     let root = target.split("::").next().unwrap_or(target);
-    root.starts_with("sable_") || root == "app" || root == "app_lib"
+    root.starts_with("sable_") || ["matrix_calls", "app", "app_lib"].contains(&root)
 }
 
 /// Whether an event becomes an issue. Everything else is a breadcrumb or a log:
@@ -112,6 +112,9 @@ mod tests {
             || tracing::error!(target: "sable_core::errors", "failed")
         ));
         assert!(reported(|| tracing::error!(target: "sable_wasm", "failed")));
+        assert!(reported(
+            || tracing::error!(target: "matrix_calls::keys", "failed")
+        ));
         assert!(reported(
             || tracing::error!(target: "app_lib::sentry", "failed")
         ));

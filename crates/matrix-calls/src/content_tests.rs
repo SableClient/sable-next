@@ -1,8 +1,8 @@
 use matrix_sdk::ruma::owned_room_id;
 
-use crate::calls::membership::CallMember;
-use crate::calls::runtime::tests::member;
-use crate::protocol::{CallIntent, CallMode};
+use crate::membership::CallMember;
+use crate::test_support::member;
+use crate::{CallIntent, CallMode};
 
 fn content(
     room_id: &ruma::OwnedRoomId,

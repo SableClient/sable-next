@@ -172,6 +172,9 @@ debug = false
 [profile.dev.package.sable-core]
 opt-level = 1
 
+[profile.dev.package.matrix-calls]
+opt-level = 1
+
 [profile.dev.package.app]
 opt-level = 1
 
@@ -215,6 +218,9 @@ opt-level = "z"
 opt-level = "z"
 
 [profile.wasm-test.package.sable-core]
+opt-level = "z"
+
+[profile.wasm-test.package.matrix-calls]
 opt-level = "z"
 
 [profile.release]

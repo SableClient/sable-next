@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use crate::slot::LEGACY_SLOT_ID;
 use matrix_sdk::ruma::events::call::member::{
     ActiveFocus, ActiveLivekitFocus, Application, CallApplicationContent, CallMemberEventContent,
     CallScope, Focus, FocusSelection, LivekitFocus as RumaLivekitFocus,
@@ -8,11 +9,10 @@ use matrix_sdk::ruma::events::rtc::notification::CallIntent as RumaCallIntent;
 use matrix_sdk::ruma::{
     MilliSecondsSinceUnixEpoch, OwnedDeviceId, OwnedRoomId, OwnedServerName, OwnedUserId, UInt,
 };
-use sable_model::rtc_slot::LEGACY_SLOT_ID;
 use serde::Serialize;
 
 use super::membership::{self, CallMember};
-use crate::protocol::{CallIntent, CallMode};
+use crate::{CallIntent, CallMode};
 
 impl From<CallIntent> for RumaCallIntent {
     fn from(intent: CallIntent) -> Self {
@@ -23,7 +23,7 @@ impl From<CallIntent> for RumaCallIntent {
     }
 }
 
-pub(super) fn content(
+pub(crate) fn content(
     room_id: &OwnedRoomId,
     own: &CallMember,
     intent: Option<CallIntent>,
@@ -48,7 +48,7 @@ fn legacy_focus(alias: String, focus: String, server_name: Option<OwnedServerNam
     Focus::LegacyLivekit(focus)
 }
 
-pub(super) fn content_at(
+pub(crate) fn content_at(
     room_id: &OwnedRoomId,
     own: &CallMember,
     intent: Option<CallIntent>,
@@ -133,7 +133,7 @@ pub(super) fn content_at(
 
 #[derive(Serialize)]
 #[serde(untagged)]
-pub(super) enum MembershipContent {
+pub(crate) enum MembershipContent {
     Matrix2(Matrix2Out),
     Legacy(LegacyOut),
 }
@@ -168,7 +168,7 @@ struct Matrix2Transports {
 }
 
 #[derive(Serialize)]
-pub(super) struct Matrix2Out {
+pub(crate) struct Matrix2Out {
     application: Matrix2Application,
     slot_id: &'static str,
     member: Matrix2Member,
@@ -203,7 +203,7 @@ struct SableFlags {
 }
 
 #[derive(Serialize)]
-pub(super) struct LegacyOut {
+pub(crate) struct LegacyOut {
     #[serde(flatten)]
     session: CallMemberEventContent,
     #[serde(rename = "membershipID")]

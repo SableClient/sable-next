@@ -15,6 +15,7 @@ typegen = [
   "dep:specta",
   "dep:specta-serde",
   "dep:specta-typescript",
+  "matrix-calls/specta",
   "sable-frostbite/typegen",
   "sable-model/typegen",
 ]
@@ -29,6 +30,7 @@ harness = false
 
 [dependencies]
 sable-frostbite = { path = "../sable-frostbite", version = "0.1.0" }
+matrix-calls = { path = "../matrix-calls", version = "0.1.0" }
 sable-model = { path = "../sable-model", version = "0.1.0" }
 sable-sql = { path = "../sable-sql", version = "0.1.0" }
 sable-link-preview = { workspace = true, features = ["tunnel"] }
@@ -77,7 +79,6 @@ linkify = { workspace = true }
 regex-lite = { workspace = true }
 miniz_oxide = { version = "0.9.1", default-features = false, features = ["with-alloc"] }
 base64 = "0.23"
-unicode-segmentation = { workspace = true }
 sha2 = "0.11"
 getrandom = "0.4"
 aes = { version = "0.9.3", default-features = false }
@@ -169,6 +170,7 @@ web-sys = { version = "0.3", features = [
 getrandom = { version = "0.4", features = ["wasm_js"] }
 
 [dev-dependencies]
+fake-server = { path = "../fake-server" }
 criterion = { version = "0.8.2", default-features = false }
 matrix-sdk = { workspace = true, features = ["testing"] }
 matrix-sdk-test = { workspace = true }

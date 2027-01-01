@@ -1,36 +1,25 @@
-use crate::test_support::{put_match, raw};
 use std::collections::HashMap;
-use std::sync::Arc;
 
+use fake_server::{put_match, raw};
 use matrix_sdk::Room;
-use matrix_sdk::ruma::{event_id, room_id, user_id};
+use matrix_sdk::ruma::{self, event_id, room_id, user_id};
 use matrix_sdk::test_utils::mocks::MatrixMockServer;
 use matrix_sdk_test::{JoinedRoomBuilder, event_factory::EventFactory};
-use matrix_sdk_ui::sync_service::SyncService;
 use serde_json::{Value, json};
 use wiremock::Request;
 
-use super::CallMember;
-use crate::{
-    Core,
-    protocol::{CallIntent, CallMode},
-    session::Session,
-    store::MemorySessionStore,
-};
+use super::{CallMember, announce, withdraw};
+use crate::{CallIntent, CallMode};
 
 fn slot_of(mode: CallMode) -> &'static str {
     if mode == CallMode::Matrix2 {
-        sable_model::rtc_slot::SLOT_ID
+        crate::slot::SLOT_ID
     } else {
-        sable_model::rtc_slot::LEGACY_SLOT_ID
+        crate::slot::LEGACY_SLOT_ID
     }
 }
 
-async fn setup(
-    mode: CallMode,
-    sticky: bool,
-    direct: bool,
-) -> (MatrixMockServer, Arc<Core>, Room, CallMember) {
+async fn setup(mode: CallMode, sticky: bool, direct: bool) -> (MatrixMockServer, Room, CallMember) {
     setup_room(mode, sticky, direct, false).await
 }
 
@@ -39,7 +28,7 @@ async fn setup_room(
     sticky: bool,
     direct: bool,
     voice: bool,
-) -> (MatrixMockServer, Arc<Core>, Room, CallMember) {
+) -> (MatrixMockServer, Room, CallMember) {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().no_server_versions().build().await;
     server
@@ -54,7 +43,7 @@ async fn setup_room(
         .room(room_id)
         .sender(client.user_id().unwrap());
     let slot = json!({
-        "type": super::slot_type(slot_of(mode)),
+        "type": super::room_slot::slot_type(slot_of(mode)),
         "state_key": slot_of(mode), "event_id": "$slot", "origin_server_ts": 1,
         "sender": client.user_id().unwrap(),
         "content": {"status": "open", "application": {"type": "m.call"}}
@@ -111,19 +100,7 @@ async fn setup_room(
         deafened: false,
         focus_servers: HashMap::new(),
     };
-    let sync_service = Arc::new(SyncService::builder(client.clone()).build().await.unwrap());
-    let (core, _events) = Core::new("invite-delivery", Box::new(MemorySessionStore::default()));
-    crate::test_support::set_session(
-        &core,
-        Some(Session {
-            account_id: "invite-delivery".to_owned(),
-            client,
-            sync_service,
-            homeserver: server.server().uri(),
-            state: Arc::default(),
-        }),
-    );
-    (server, core, room, own)
+    (server, room, own)
 }
 
 async fn sends(server: &MatrixMockServer) -> Vec<Request> {
@@ -163,7 +140,7 @@ async fn invite_sent(room: &Room, own: &CallMember, mode: CallMode) {
             "type":super::notify::NOTIFICATION_EVENT_TYPE, "event_id":"$own-invite",
             "sender":own.user_id, "origin_server_ts":crate::now_ms(),
             "msc4354_sticky":{"duration_ms":300_000},
-            "content":super::invites::content(slot_of(mode), false, &[], "$own-member", None)
+            "content":super::invite_content::content(slot_of(mode), false, &[], "$own-member", None)
         }),
     )
     .await;
@@ -207,16 +184,14 @@ fn assert_sticky(request: &Request) {
 async fn invitations_are_sent_sticky_in_both_modes() {
     for mode in [CallMode::Matrix2, CallMode::Compatibility] {
         for direct in [false, true] {
-            let (server, core, room, own) = setup(mode, true, direct).await;
-            let session = core.signed_in().unwrap();
-            session
-                .announce_call(
-                    &room,
-                    event_id!("$membership"),
-                    &own,
-                    Some(CallIntent::Audio),
-                )
-                .await;
+            let (server, room, own) = setup(mode, true, direct).await;
+            announce(
+                &room,
+                event_id!("$membership"),
+                &own,
+                Some(CallIntent::Audio),
+            )
+            .await;
             let requests = sends(&server).await;
             assert_eq!(requests.len(), 1);
             let request = &requests[0];
@@ -253,16 +228,14 @@ async fn invitations_are_sent_sticky_in_both_modes() {
 
 #[tokio::test]
 async fn compatibility_calls_announce_without_sticky_support() {
-    let (server, core, room, own) = setup(CallMode::Compatibility, false, false).await;
-    let session = core.signed_in().unwrap();
-    session
-        .announce_call(
-            &room,
-            event_id!("$membership"),
-            &own,
-            Some(CallIntent::Audio),
-        )
-        .await;
+    let (server, room, own) = setup(CallMode::Compatibility, false, false).await;
+    announce(
+        &room,
+        event_id!("$membership"),
+        &own,
+        Some(CallIntent::Audio),
+    )
+    .await;
     let requests = sends(&server).await;
     assert_eq!(requests.len(), 1);
     let request = &requests[0];
@@ -281,8 +254,7 @@ async fn compatibility_calls_announce_without_sticky_support() {
 
 #[tokio::test]
 async fn a_new_call_invites_peers_who_left_through_legacy_membership() {
-    let (server, core, room, own) = setup(CallMode::Compatibility, true, false).await;
-    let session = core.signed_in().unwrap();
+    let (server, room, own) = setup(CallMode::Compatibility, true, false).await;
     invite_sent(&room, &own, CallMode::Compatibility).await;
     server
         .mock_sync()
@@ -297,21 +269,19 @@ async fn a_new_call_invites_peers_who_left_through_legacy_membership() {
             )));
         })
         .await;
-    session
-        .announce_call(
-            &room,
-            event_id!("$membership"),
-            &own,
-            Some(CallIntent::Audio),
-        )
-        .await;
+    announce(
+        &room,
+        event_id!("$membership"),
+        &own,
+        Some(CallIntent::Audio),
+    )
+    .await;
     assert_eq!(sends(&server).await.len(), 1);
 }
 
 #[tokio::test]
 async fn room_invitations_need_permission_to_notify_the_room() {
-    let (server, core, room, own) = setup(CallMode::Matrix2, true, false).await;
-    let session = core.signed_in().unwrap();
+    let (server, room, own) = setup(CallMode::Matrix2, true, false).await;
     let client = room.client();
     let factory = EventFactory::new()
         .room(room.room_id())
@@ -328,54 +298,48 @@ async fn room_invitations_need_permission_to_notify_the_room() {
             );
         })
         .await;
-    session
-        .announce_call(
-            &room,
-            event_id!("$membership"),
-            &own,
-            Some(CallIntent::Audio),
-        )
-        .await;
+    announce(
+        &room,
+        event_id!("$membership"),
+        &own,
+        Some(CallIntent::Audio),
+    )
+    .await;
     assert!(sends(&server).await.is_empty());
 }
 
 #[tokio::test]
 async fn joining_a_voice_room_does_not_notify_the_room() {
-    let (server, core, room, own) = setup_room(CallMode::Matrix2, true, false, true).await;
-    let session = core.signed_in().unwrap();
-    session
-        .announce_call(
-            &room,
-            event_id!("$membership"),
-            &own,
-            Some(CallIntent::Audio),
-        )
-        .await;
+    let (server, room, own) = setup_room(CallMode::Matrix2, true, false, true).await;
+    announce(
+        &room,
+        event_id!("$membership"),
+        &own,
+        Some(CallIntent::Audio),
+    )
+    .await;
     assert!(sends(&server).await.is_empty());
 }
 
 #[tokio::test]
 async fn matrix2_calls_do_not_send_non_sticky_invitations() {
-    let (server, core, room, own) = setup(CallMode::Matrix2, false, false).await;
-    core.signed_in()
-        .unwrap()
-        .announce_call(
-            &room,
-            event_id!("$membership"),
-            &own,
-            Some(CallIntent::Audio),
-        )
-        .await;
+    let (server, room, own) = setup(CallMode::Matrix2, false, false).await;
+    announce(
+        &room,
+        event_id!("$membership"),
+        &own,
+        Some(CallIntent::Audio),
+    )
+    .await;
     assert!(sends(&server).await.is_empty());
 }
 
 #[tokio::test]
 async fn a_current_invitation_is_not_sent_again_to_the_same_recipients() {
     for mode in [CallMode::Matrix2, CallMode::Compatibility] {
-        let (server, core, room, own) = setup(mode, true, true).await;
-        let session = core.signed_in().unwrap();
+        let (server, room, own) = setup(mode, true, true).await;
         let event_type = super::notify::NOTIFICATION_EVENT_TYPE;
-        let content = super::invites::content(
+        let content = super::invite_content::content(
             slot_of(mode),
             true,
             &["@peer:example.org".to_owned()],
@@ -388,14 +352,13 @@ async fn a_current_invitation_is_not_sent_again_to_the_same_recipients() {
             "content":content
         });
         sticky_update(&room, event).await;
-        session
-            .announce_call(
-                &room,
-                event_id!("$membership"),
-                &own,
-                Some(CallIntent::Audio),
-            )
-            .await;
+        announce(
+            &room,
+            event_id!("$membership"),
+            &own,
+            Some(CallIntent::Audio),
+        )
+        .await;
         assert!(sends(&server).await.is_empty());
         sticky_update(
             &room,
@@ -406,14 +369,13 @@ async fn a_current_invitation_is_not_sent_again_to_the_same_recipients() {
             }),
         )
         .await;
-        session
-            .announce_call(
-                &room,
-                event_id!("$membership"),
-                &own,
-                Some(CallIntent::Audio),
-            )
-            .await;
+        announce(
+            &room,
+            event_id!("$membership"),
+            &own,
+            Some(CallIntent::Audio),
+        )
+        .await;
         assert_eq!(sends(&server).await.len(), 1);
     }
 }
@@ -421,8 +383,7 @@ async fn a_current_invitation_is_not_sent_again_to_the_same_recipients() {
 #[tokio::test]
 async fn withdrawal_keeps_other_participants_invited_until_the_slot_closes() {
     for mode in [CallMode::Matrix2, CallMode::Compatibility] {
-        let (server, core, room, own) = setup(mode, true, false).await;
-        let session = core.signed_in().unwrap();
+        let (server, room, own) = setup(mode, true, false).await;
         if mode == CallMode::Matrix2 {
             sticky_update(
                 &room,
@@ -441,9 +402,9 @@ async fn withdrawal_keeps_other_participants_invited_until_the_slot_closes() {
             join_legacy_peer(&server, &room).await;
         }
         invite_sent(&room, &own, mode).await;
-        session.withdraw_call_invite(&room, &own, false).await;
+        withdraw(&room, &own, false).await;
         assert!(sends(&server).await.is_empty());
-        session.withdraw_call_invite(&room, &own, true).await;
+        withdraw(&room, &own, true).await;
         let requests = sends(&server).await;
         assert_eq!(requests.len(), 1);
         assert_sticky(&requests[0]);
@@ -458,10 +419,9 @@ async fn withdrawal_keeps_other_participants_invited_until_the_slot_closes() {
 #[tokio::test]
 async fn the_last_participant_withdraws_their_invitation_on_leave() {
     for mode in [CallMode::Matrix2, CallMode::Compatibility] {
-        let (server, core, room, own) = setup(mode, true, false).await;
-        let session = core.signed_in().unwrap();
+        let (server, room, own) = setup(mode, true, false).await;
         invite_sent(&room, &own, mode).await;
-        session.withdraw_call_invite(&room, &own, false).await;
+        withdraw(&room, &own, false).await;
         let requests = sends(&server).await;
         assert_eq!(requests.len(), 1);
         assert_sticky(&requests[0]);
@@ -476,9 +436,9 @@ async fn the_last_participant_withdraws_their_invitation_on_leave() {
 #[tokio::test]
 async fn withdrawal_preserves_the_current_invitation_sticky_duration() {
     for mode in [CallMode::Matrix2, CallMode::Compatibility] {
-        let (server, core, room, own) = setup(mode, true, false).await;
-        let session = core.signed_in().unwrap();
-        let content = super::invites::content(slot_of(mode), false, &[], "$previous-member", None);
+        let (server, room, own) = setup(mode, true, false).await;
+        let content =
+            super::invite_content::content(slot_of(mode), false, &[], "$previous-member", None);
         sticky_update(
             &room,
             json!({
@@ -488,7 +448,7 @@ async fn withdrawal_preserves_the_current_invitation_sticky_duration() {
             }),
         )
         .await;
-        session.withdraw_call_invite(&room, &own, false).await;
+        withdraw(&room, &own, false).await;
         let requests = sends(&server).await;
         assert_eq!(requests.len(), 1);
         assert_eq!(

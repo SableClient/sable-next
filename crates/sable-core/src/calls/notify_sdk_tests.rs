@@ -158,9 +158,7 @@ async fn deployed_non_sticky_invites_reach_the_call_handler_and_push_validation(
         matches!(incoming_event(&mut events, "non-sticky fallback rings").await,
         CoreEvent::IncomingCall { notification_event_id, ring: true, .. } if notification_event_id == "$fallback")
     );
-    let validated = super::invite_service::validate_invite(&room, &event)
-        .await
-        .unwrap();
+    let validated = super::validate_invite(&room, &event).await.unwrap();
     assert!(validated.ring);
     put_match(&server, r"/send/org\.matrix\.msc4310\.rtc\.decline/")
         .once()

@@ -65,7 +65,8 @@ fn init_tracing() {
         .with(debug_layer)
         .with(
             span_layer::JsSpanLayer.with_filter(tracing_subscriber::filter::filter_fn(|meta| {
-                meta.is_span() && meta.target() == "sable_core::tasks"
+                meta.is_span()
+                    && ["sable_core::tasks", "matrix_calls::tasks"].contains(&meta.target())
             })),
         )
         .try_init()

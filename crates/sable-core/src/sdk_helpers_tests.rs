@@ -1247,7 +1247,7 @@ async fn voice_room_roster_follows_sticky_members_without_joining() {
     let alice = user_id!("@alice:example.org");
     let bob = user_id!("@bob:example.org");
     let create = json!({"creator": ALICE, "room_version": "10", "type": "org.matrix.msc3417.call"});
-    let slot = serde_json::to_value(crate::calls::OpenSlot::new(false)).unwrap();
+    let slot = serde_json::to_value(matrix_calls::room_slot::OpenSlot::new(false)).unwrap();
     let joined = |user: &UserId| {
         let membership = json!({"membership": "join"});
         state(user.as_str(), "m.room.member", user.as_str(), membership)

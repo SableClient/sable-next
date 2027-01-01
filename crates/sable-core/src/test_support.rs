@@ -4,13 +4,11 @@ use std::time::Duration;
 use matrix_sdk::send_queue::LocalEchoContent;
 use matrix_sdk::test_utils::mocks::MatrixMockServer;
 use matrix_sdk_ui::sync_service::SyncService;
-use ruma::serde::Raw;
 use ruma::{OwnedEventId, OwnedUserId, RoomId};
-use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
-use wiremock::matchers::{method, path, path_regex};
-use wiremock::{Match, Mock, MockBuilder, MockServer, Respond, ResponseTemplate, Times};
+use wiremock::matchers::{method, path};
+use wiremock::{Mock, ResponseTemplate};
 
 use crate::protocol::{
     CoreEvent, MentionView, ThreadSummaryView, TimelineItemContentView, TimelineItemView,
@@ -19,122 +17,9 @@ use crate::session::Session;
 use crate::store::MemorySessionStore;
 use crate::{Core, SignedIn};
 
-pub(crate) fn raw<T>(event: &impl Serialize) -> Raw<T> {
-    Raw::new(event).unwrap().cast_unchecked()
-}
-
-/// One endpoint of the fake server. The last call sets the answer.
-pub(crate) struct Endpoint<'a> {
-    server: &'a MockServer,
-    mock: MockBuilder,
-    times: Times,
-}
-
-pub(crate) trait FakeServer {
-    fn mocks(&self) -> &MockServer;
-}
-
-impl FakeServer for MockServer {
-    fn mocks(&self) -> &MockServer {
-        self
-    }
-}
-
-impl FakeServer for MatrixMockServer {
-    fn mocks(&self) -> &MockServer {
-        self.server()
-    }
-}
-
-impl<T: FakeServer> FakeServer for &T {
-    fn mocks(&self) -> &MockServer {
-        (*self).mocks()
-    }
-}
-
-fn endpoint<'a>(
-    server: &'a impl FakeServer,
-    verb: &str,
-    matcher: impl Match + 'static,
-) -> Endpoint<'a> {
-    Endpoint {
-        server: server.mocks(),
-        mock: Mock::given(method(verb)).and(matcher),
-        times: (..).into(),
-    }
-}
-
-pub(crate) fn get(server: &impl FakeServer, at: impl Into<String>) -> Endpoint<'_> {
-    endpoint(server, "GET", path(at))
-}
-
-pub(crate) fn get_match(server: &impl FakeServer, pattern: impl Into<String>) -> Endpoint<'_> {
-    endpoint(server, "GET", path_regex(pattern))
-}
-
-pub(crate) fn put(server: &impl FakeServer, at: impl Into<String>) -> Endpoint<'_> {
-    endpoint(server, "PUT", path(at))
-}
-
-pub(crate) fn put_match(server: &impl FakeServer, pattern: impl Into<String>) -> Endpoint<'_> {
-    endpoint(server, "PUT", path_regex(pattern))
-}
-
-pub(crate) fn post(server: &impl FakeServer, at: impl Into<String>) -> Endpoint<'_> {
-    endpoint(server, "POST", path(at))
-}
-
-pub(crate) fn post_match(server: &impl FakeServer, pattern: impl Into<String>) -> Endpoint<'_> {
-    endpoint(server, "POST", path_regex(pattern))
-}
-
-impl Endpoint<'_> {
-    pub(crate) fn and(self, matcher: impl Match + 'static) -> Self {
-        let mock = self.mock.and(matcher);
-        Self { mock, ..self }
-    }
-
-    pub(crate) fn once(self) -> Self {
-        self.times(1)
-    }
-
-    pub(crate) fn times(self, times: impl Into<Times>) -> Self {
-        let times = times.into();
-        Self { times, ..self }
-    }
-
-    pub(crate) async fn with(self, answer: impl Respond + 'static) {
-        self.mock
-            .respond_with(answer)
-            .expect(self.times)
-            .mount(self.server)
-            .await;
-    }
-
-    pub(crate) async fn json(self, body: impl Serialize) {
-        self.with(ResponseTemplate::new(200).set_body_json(body))
-            .await;
-    }
-
-    pub(crate) async fn refuse(self, status: u16, errcode: &str) {
-        let body = json!({ "errcode": errcode, "error": errcode });
-        self.with(ResponseTemplate::new(status).set_body_json(body))
-            .await;
-    }
-}
-
-/// A client that joined these rooms, none of them encrypted.
-pub(crate) async fn joined_client(
-    server: &MatrixMockServer,
-    rooms: &[&RoomId],
-) -> matrix_sdk::Client {
-    let client = server.client_builder().build().await;
-    for room in rooms {
-        server.sync_joined_room(&client, *room).await;
-    }
-    server.mock_room_state_encryption().plain().mount().await;
-    client
-}
+pub(crate) use fake_server::{
+    get, get_match, joined_client, post, post_match, put, put_match, raw,
+};
 
 pub(crate) fn message(id: &str, sender: &str, ts: u64, content: Value) -> Value {
     let mut event = json!({

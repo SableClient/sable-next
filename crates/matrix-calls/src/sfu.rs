@@ -1,14 +1,9 @@
-#[cfg(not(target_family = "wasm"))]
-use std::time::Duration;
-
 use base64::Engine;
 use matrix_sdk::Room;
+use matrix_sdk::reqwest::Client;
 use matrix_sdk::ruma::api::client::account::request_openid_token;
 use matrix_sdk::ruma::{DeviceId, ServerName, UserId};
 use serde::{Deserialize, Serialize};
-
-#[cfg(not(target_family = "wasm"))]
-const PROVISION_TIMEOUT: Duration = Duration::from_secs(15);
 
 pub(crate) fn livekit_identity(user_id: &UserId, device_id: &DeviceId) -> String {
     format!("{user_id}:{device_id}")
@@ -36,17 +31,10 @@ struct SfuGetResponse {
 }
 
 pub(crate) struct Provisioned {
-    pub(crate) url: String,
-    pub(crate) jwt: String,
-    pub(crate) identity: String,
-    pub(crate) can_publish: bool,
-}
-
-fn http_client() -> Option<reqwest::Client> {
-    let builder = crate::tls::apply(reqwest::Client::builder());
-    #[cfg(not(target_family = "wasm"))]
-    let builder = builder.timeout(PROVISION_TIMEOUT);
-    builder.build().ok()
+    pub url: String,
+    pub jwt: String,
+    pub identity: String,
+    pub can_publish: bool,
 }
 
 fn focus_unreachable(error: impl std::fmt::Display) -> ProvisionError {
@@ -66,6 +54,7 @@ async fn openid_token(room: &Room) -> Result<request_openid_token::v3::Response,
 }
 
 pub(crate) async fn provision(
+    http: &Client,
     room: &Room,
     service_url: &str,
     device_id: &DeviceId,
@@ -86,7 +75,7 @@ pub(crate) async fn provision(
         device_id: device_id.as_str(),
     };
 
-    provision_request(service_url, &body).await
+    provision_request(http, service_url, &body).await
 }
 
 fn is_confidential(service_url: &str) -> bool {
@@ -129,10 +118,10 @@ pub(crate) async fn provision_from_homeserver(
 }
 
 async fn provision_request<T: Serialize>(
+    http: &Client,
     service_url: &str,
     body: &T,
 ) -> Result<Provisioned, ProvisionError> {
-    let http = http_client().ok_or(ProvisionError::Unreachable)?;
     let payload = serde_json::to_vec(body).map_err(|_| ProvisionError::MalformedResponse)?;
     let response = http
         .post(format!("{}/sfu/get", service_url.trim_end_matches('/')))
@@ -199,7 +188,7 @@ fn jwt_claims(jwt: &str) -> Result<(String, bool), ProvisionError> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum ProvisionError {
+pub enum ProvisionError {
     #[error("not logged in")]
     NotLoggedIn,
     #[error("the homeserver would not issue an OpenID token")]

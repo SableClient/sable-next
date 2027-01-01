@@ -2,40 +2,49 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 use std::collections::HashMap;
 
+use crate::slot::{LEGACY_SLOT_ID, SLOT_ID};
 use matrix_sdk::Room;
 use matrix_sdk::ruma::events::call::member::{
-    ActiveFocus, Application, CallMemberEventContent, CallScope, Focus, MembershipData,
+    ActiveFocus, Application, CallMemberEventContent, CallMemberStateKey, CallScope, Focus,
+    MembershipData,
 };
+use matrix_sdk::ruma::events::room::power_levels::RoomPowerLevels;
 use matrix_sdk::ruma::{
     DeviceId, OwnedDeviceId, OwnedEventId, OwnedServerName, OwnedUserId, ServerName, UserId,
 };
-use sable_model::rtc_slot::{LEGACY_SLOT_ID, SLOT_ID};
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use serde_with::{DefaultOnError, serde_as};
 use sha2::{Digest as _, Sha256};
 
-use crate::protocol::CallMode;
+use crate::CallMode;
 
-pub(crate) const MEMBER_EVENT_TYPE: &str = "m.rtc.member";
-pub(crate) const SCREEN_SHARING_FIELD: &str = "org.sable.screen_sharing";
-pub(crate) const DEAFENED_FIELD: &str = "org.sable.deafened";
+pub const MEMBER_EVENT_TYPE: &str = "m.rtc.member";
+pub const SCREEN_SHARING_FIELD: &str = "org.sable.screen_sharing";
+pub const DEAFENED_FIELD: &str = "org.sable.deafened";
+
+/// Keeps a `null` field apart from a missing one.
+fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(deserializer).map(Some)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct StickyMember {
-    pub(crate) user_id: OwnedUserId,
-    pub(crate) device_id: Option<OwnedDeviceId>,
-    pub(crate) member_id: String,
-    pub(crate) slot: &'static str,
-    pub(crate) identity: String,
-    pub(crate) foci: Vec<String>,
-    pub(crate) screen_sharing: bool,
-    pub(crate) deafened: bool,
-    pub(crate) focus_servers: HashMap<String, OwnedServerName>,
+pub struct StickyMember {
+    pub user_id: OwnedUserId,
+    pub device_id: Option<OwnedDeviceId>,
+    pub member_id: String,
+    pub slot: &'static str,
+    pub identity: String,
+    pub foci: Vec<String>,
+    pub screen_sharing: bool,
+    pub deafened: bool,
+    pub focus_servers: HashMap<String, OwnedServerName>,
     uses_jwt_service: bool,
 }
 
 #[derive(Default)]
-pub(crate) struct StickyMemberships {
+pub struct StickyMemberships {
     entries: HashMap<(OwnedUserId, String), StickyEntry>,
     redacted: HashMap<String, u64>,
 }
@@ -102,7 +111,8 @@ struct StickyTransport {
     livekit_service_url: Option<String>,
 }
 
-pub(crate) fn sticky_member(value: &serde_json::Value) -> Option<StickyMember> {
+#[must_use]
+pub fn sticky_member(value: &serde_json::Value) -> Option<StickyMember> {
     let event = StickyEvent::deserialize(value).ok()?;
     let member = event.content.member;
     let slot = [SLOT_ID, LEGACY_SLOT_ID]
@@ -175,32 +185,33 @@ pub(crate) fn hashed_identity(user_id: &UserId, member_id: &str) -> String {
     hashed_id(&[user_id.as_str(), member_id])
 }
 
-pub(super) fn hashed_id(parts: &[&str]) -> String {
+pub(crate) fn hashed_id(parts: &[&str]) -> String {
     let source = serde_json::Value::from(parts).to_string();
     STANDARD_NO_PAD.encode(Sha256::digest(source.as_bytes()))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct CallMember {
-    pub(crate) user_id: OwnedUserId,
-    pub(crate) device_id: Option<OwnedDeviceId>,
-    pub(crate) member_id: Option<String>,
-    pub(crate) event_id: Option<OwnedEventId>,
-    pub(crate) identity: String,
-    pub(crate) alternate_identity: Option<String>,
-    pub(crate) mode: CallMode,
-    pub(crate) slot: &'static str,
-    pub(crate) created_ts: u64,
-    pub(crate) joined_ts: u64,
-    pub(crate) expires_at_ms: Option<u64>,
-    pub(crate) foci: Vec<String>,
-    pub(crate) screen_sharing: bool,
-    pub(crate) deafened: bool,
-    pub(crate) focus_servers: HashMap<String, OwnedServerName>,
+pub struct CallMember {
+    pub user_id: OwnedUserId,
+    pub device_id: Option<OwnedDeviceId>,
+    pub member_id: Option<String>,
+    pub event_id: Option<OwnedEventId>,
+    pub identity: String,
+    pub alternate_identity: Option<String>,
+    pub mode: CallMode,
+    pub slot: &'static str,
+    pub created_ts: u64,
+    pub joined_ts: u64,
+    pub expires_at_ms: Option<u64>,
+    pub foci: Vec<String>,
+    pub screen_sharing: bool,
+    pub deafened: bool,
+    pub focus_servers: HashMap<String, OwnedServerName>,
 }
 
 impl CallMember {
-    pub(crate) fn is_own(&self, user_id: &UserId, device_id: &DeviceId) -> bool {
+    #[must_use]
+    pub fn is_own(&self, user_id: &UserId, device_id: &DeviceId) -> bool {
         self.user_id == user_id && self.device_id.as_deref() == Some(device_id)
     }
 
@@ -208,7 +219,13 @@ impl CallMember {
         clippy::expect_used,
         reason = "The local member has the logged-in device ID"
     )]
-    pub(crate) fn own_device_id(&self) -> &DeviceId {
+    /// The device of this client's own membership.
+    ///
+    /// # Panics
+    ///
+    /// When the membership names no device, which only happens for other members.
+    #[must_use]
+    pub fn own_device_id(&self) -> &DeviceId {
         self.device_id
             .as_deref()
             .expect("own call member has a device ID")
@@ -232,7 +249,7 @@ impl CallMember {
     }
 }
 
-pub(crate) async fn active_members(room: &Room) -> Vec<CallMember> {
+pub async fn active_members(room: &Room) -> Vec<CallMember> {
     let Ok(events) = room
         .get_state_events_static::<CallMemberEventContent>()
         .await
@@ -374,10 +391,10 @@ struct StickyEventIn {
     event_id: Option<String>,
     origin_server_ts: Option<u64>,
     #[serde_with(skip_apply)]
-    #[serde(default, deserialize_with = "sable_model::field::present")]
+    #[serde(default, deserialize_with = "present")]
     msc4354_sticky: Option<StickyField>,
     #[serde_with(skip_apply)]
-    #[serde(default, deserialize_with = "sable_model::field::present")]
+    #[serde(default, deserialize_with = "present")]
     sticky: Option<StickyField>,
     unsigned: Option<StickyUnsignedIn>,
 }
@@ -413,20 +430,20 @@ struct StickyUnsignedIn {
     #[serde(
         default,
         rename = "msc4354_sticky_duration_ttl_ms",
-        deserialize_with = "sable_model::field::present"
+        deserialize_with = "present"
     )]
     msc4354_ttl_ms: Option<TtlField>,
     #[serde(
         default,
         rename = "sticky_duration_ttl_ms",
         alias = "sticky_duration_remaining_ms",
-        deserialize_with = "sable_model::field::present"
+        deserialize_with = "present"
     )]
     ttl_ms: Option<TtlField>,
 }
 
 impl StickyMemberships {
-    pub(crate) fn redact(&mut self, event_id: &str, now_ms: u64) {
+    pub fn redact(&mut self, event_id: &str, now_ms: u64) {
         self.redacted.retain(|_, expires| *expires > now_ms);
         self.redacted
             .insert(event_id.to_owned(), now_ms.saturating_add(3_600_000));
@@ -437,7 +454,7 @@ impl StickyMemberships {
         }
     }
 
-    pub(crate) fn apply_encrypted(
+    pub fn apply_encrypted(
         &mut self,
         value: &serde_json::Value,
         device: Option<&DeviceId>,
@@ -457,7 +474,7 @@ impl StickyMemberships {
         })
     }
 
-    pub(crate) fn apply(&mut self, value: &serde_json::Value, now_ms: u64) -> bool {
+    pub fn apply(&mut self, value: &serde_json::Value, now_ms: u64) -> bool {
         self.apply_from(value, now_ms, |member, _| Some(member))
     }
 
@@ -537,7 +554,8 @@ impl StickyMemberships {
         true
     }
 
-    pub(crate) fn members(&self, now_ms: u64) -> Vec<CallMember> {
+    #[must_use]
+    pub fn members(&self, now_ms: u64) -> Vec<CallMember> {
         self.entries
             .values()
             .filter(|entry| entry.expires_at_ms > now_ms)
@@ -647,6 +665,38 @@ pub(crate) fn advertised_service_urls(members: &[CallMember]) -> Vec<String> {
         }
     }
     urls
+}
+
+const APPLICATION_SUFFIX: &str = "m.call";
+
+#[must_use]
+pub fn can_send_member(room: &Room, levels: &RoomPowerLevels) -> bool {
+    let member_type = if room.encryption_state().is_encrypted() {
+        "m.room.encrypted"
+    } else {
+        MEMBER_EVENT_TYPE
+    };
+    levels.user_can_send_message(room.own_user_id(), member_type.into())
+}
+
+pub(crate) fn membership_state_key(
+    user_id: &UserId,
+    device_id: &DeviceId,
+    room_version: &str,
+) -> CallMemberStateKey {
+    let namespaced_keys = room_version == "org.matrix.msc3757"
+        || room_version.starts_with("org.matrix.msc3757.")
+        || room_version == "org.matrix.msc3779"
+        || room_version.starts_with("org.matrix.msc3779.");
+    CallMemberStateKey::new(
+        user_id.to_owned(),
+        Some(format!("{device_id}_{APPLICATION_SUFFIX}")),
+        !namespaced_keys,
+    )
+}
+
+pub(crate) fn left_membership() -> CallMemberEventContent {
+    CallMemberEventContent::new_empty(None)
 }
 
 #[cfg(test)]

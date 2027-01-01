@@ -336,7 +336,7 @@ impl RoomListWorker {
                     self.on_entries(diffs).await
                 }
                 Some((room_id, update)) = self.voice_updates.next(), if !self.voice_updates.is_empty() && *stores_open.borrow() => {
-                    if update.is_ok_and(|update| !crate::calls::affects_voice_roster(&update)) {
+                    if update.is_ok_and(|update| !matrix_calls::roster::affects_voice_roster(&update)) {
                         continue;
                     }
                     self.on_voice_update(&room_id).await
@@ -582,7 +582,7 @@ impl RoomListWorker {
         else {
             return Vec::new();
         };
-        let roster = crate::calls::voice_room_roster(&room).await;
+        let roster = matrix_calls::roster::voice_room_roster(&room).await;
         if roster == *cached {
             return Vec::new();
         }

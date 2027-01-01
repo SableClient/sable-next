@@ -52,7 +52,7 @@ pub struct RoomInfo {
     pub children_stale: bool,
     pub can_manage_children: bool,
     pub tags: Vec<RoomTag>,
-    pub(crate) voice_roster: Option<crate::calls::VoiceRoomRoster>,
+    pub(crate) voice_roster: Option<matrix_calls::roster::VoiceRoomRoster>,
     pub avatar_override: Option<String>,
     /// Read once per row, then by `refresh_media_previews` when the room's account data changes.
     pub media_previews: Option<MediaPreviewsView>,
@@ -676,7 +676,7 @@ async fn room_info(room: &Room, previous: Option<&RoomInfo>) -> RoomInfo {
             None => room_bridge(room).await,
         },
         voice_roster: if room.is_call() {
-            Some(crate::calls::voice_room_roster(room).await)
+            Some(matrix_calls::roster::voice_room_roster(room).await)
         } else {
             None
         },

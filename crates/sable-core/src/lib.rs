@@ -115,8 +115,6 @@ mod store_close;
 mod store_disposal;
 #[cfg(not(target_family = "wasm"))]
 mod store_encryption;
-#[cfg(test)]
-mod store_reads;
 mod subscriptions;
 mod supervisor;
 mod sync_support;
@@ -187,7 +185,6 @@ use std::{
 };
 
 use crate::tasks::JoinHandleExt;
-use matrix_sdk::ruma::events::call::member::CallMemberStateKey;
 use matrix_sdk::ruma::events::{AnyGlobalAccountDataEventContent, GlobalAccountDataEventType};
 use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, RoomId};
@@ -245,17 +242,6 @@ pub struct Core {
     supervisor: supervisor::Supervisor,
     foreground: watch::Sender<Foreground>,
     sync_fresh: AtomicBool,
-}
-
-struct CallSession {
-    room_id: OwnedRoomId,
-    state_key: CallMemberStateKey,
-    delay_id: Arc<Mutex<calls::DelayState>>,
-    postpone: Option<Task>,
-    updates: Option<Task>,
-    state: Arc<parking_lot::Mutex<calls::CallRuntimeState>>,
-    sticky_member: Option<String>,
-    _handlers: Vec<matrix_sdk::event_handler::EventHandlerDropGuard>,
 }
 
 const FOREGROUND_HOLD: std::time::Duration = std::time::Duration::from_secs(30);
@@ -331,7 +317,7 @@ pub(crate) struct SessionState {
     usage_history_writes: Mutex<()>,
     scheduled_writes: Mutex<()>,
     rtc: rtc::RtcSessions,
-    calls: Mutex<HashMap<protocol::CallSessionId, CallSession>>,
+    calls: Mutex<HashMap<protocol::CallSessionId, matrix_calls::Call>>,
     pending_identity_reset: parking_lot::Mutex<Option<verification::PendingIdentityReset>>,
     /// Until sync echoes the acceptance, the room would read as unaccepted.
     accepted_rules: parking_lot::Mutex<HashMap<OwnedRoomId, i64>>,

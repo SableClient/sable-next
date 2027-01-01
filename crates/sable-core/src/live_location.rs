@@ -19,13 +19,13 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{Mutex, broadcast, watch};
 use web_time::Instant;
 
-use crate::calls::sticky::{StickySync, authenticated_sender_device};
 use crate::protocol::{CoreEvent, LiveLocationView, RpcCode, RpcError, SubscriptionId};
 use crate::subscriptions::due;
 use crate::tasks::JoinHandleExt;
 use crate::view::{geo_accuracy, geo_coordinates};
 use crate::view_task::Deadline;
 use crate::{ResultExt, SignedIn, Task, now_ms};
+use matrix_calls::sticky::{StickySync, authenticated_sender_device};
 
 #[derive(Default)]
 pub(crate) struct State {

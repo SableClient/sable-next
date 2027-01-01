@@ -199,7 +199,7 @@ impl SignedIn {
         Ok(ServerSupportView {
             sliding_sync: self.core().sliding_sync_supported(client).await?,
             delayed_events: DelayedEventsSupport::from_features(&features).any(),
-            sticky_events: crate::calls::sticky::supported(&features),
+            sticky_events: matrix_calls::sticky::supported(&features),
             profile_propagation: profile_propagation_supported(&features),
             unredacted_events: crate::messages::unredacted_events_supported(&features),
         })

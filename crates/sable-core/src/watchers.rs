@@ -989,7 +989,8 @@ impl ForegroundNotifier {
         raw: &Raw<AnySyncTimelineEvent>,
         room: &matrix_sdk::Room,
     ) -> Option<(OwnedEventId, MilliSecondsSinceUnixEpoch)> {
-        if crate::calls::is_call_event_type(raw) || crate::calls::is_call_membership_event_type(raw)
+        if matrix_calls::notify::is_call_event_type(raw)
+            || matrix_calls::notify::is_call_membership_event_type(raw)
         {
             return None;
         }

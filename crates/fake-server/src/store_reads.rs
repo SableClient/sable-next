@@ -28,7 +28,7 @@ use matrix_sdk_base::{
 };
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct StoreReads(Arc<Mutex<HashMap<&'static str, usize>>>);
+pub struct StoreReads(Arc<Mutex<HashMap<&'static str, usize>>>);
 
 impl StoreReads {
     fn record(&self, method: &'static str) {
@@ -44,13 +44,14 @@ impl StoreReads {
     }
 
     /// Room state lookups since the last reset, each two `IndexedDB` transactions on the web.
-    pub(crate) fn state(&self) -> usize {
+    #[must_use]
+    pub fn state(&self) -> usize {
         self.of("get_state_event")
             + self.of("get_state_events")
             + self.of("get_state_events_for_keys")
     }
 
-    pub(crate) fn reset(&self) {
+    pub fn reset(&self) {
         if let Ok(mut counts) = self.0.lock() {
             counts.clear();
         }
@@ -58,13 +59,14 @@ impl StoreReads {
 }
 
 #[derive(Debug)]
-pub(crate) struct CountingStore {
+pub struct CountingStore {
     inner: MemoryStore,
     reads: StoreReads,
 }
 
 impl CountingStore {
-    pub(crate) fn new() -> (Self, StoreReads) {
+    #[must_use]
+    pub fn new() -> (Self, StoreReads) {
         let reads = StoreReads::default();
         (
             Self {
@@ -445,7 +447,7 @@ impl StateStore for CountingStore {
 }
 
 /// A logged-in mock client whose state store counts reads.
-pub(crate) async fn counting_client(
+pub async fn counting_client(
     server: &matrix_sdk::test_utils::mocks::MatrixMockServer,
 ) -> (matrix_sdk::Client, StoreReads) {
     use matrix_sdk::config::StoreConfig;

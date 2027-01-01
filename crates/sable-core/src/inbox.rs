@@ -648,8 +648,8 @@ impl Core {
         if redacted {
             return Some(InboxUpdate::Redacted(event.event_id().to_owned()));
         }
-        if crate::calls::is_call_event_type(raw)
-            || crate::calls::is_call_membership_event_type(raw)
+        if matrix_calls::notify::is_call_event_type(raw)
+            || matrix_calls::notify::is_call_membership_event_type(raw)
             || !notifications::is_alertable_kind(&event)
             || !(notifications::notifies(actions)
                 || is_dm_message(&event) && dm_notifies(room).await)
