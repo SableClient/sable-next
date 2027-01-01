@@ -478,7 +478,9 @@
     if (!state.pinned) followingRead = false;
     if (wasScrolling && !state.scrolling) historyController.onScrollSettled();
   }
+  let readerMoved = false;
   function readerScrolled(delta: number): void {
+    readerMoved = true;
     historyController.clearUserScrollPending();
     if (!revealed) return;
     if (delta < 0) holdAtLatest = false;
@@ -644,7 +646,7 @@
           !disposed
         ) {
           await jumpToUnread();
-        } else if (!landed && !engine.state.pinned && timeline.reachesLatest) {
+        } else if (!landed && !readerMoved && !engine.state.pinned && timeline.reachesLatest) {
           await engine.jumpTo(null, 'start');
         }
       }

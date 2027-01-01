@@ -3127,6 +3127,39 @@ test('a timeline that falls back from an unread context to live opens at the lat
   });
 });
 
+test('a reader who scrolls the cached messages up stays there once the timeline has loaded', async () => {
+  const roomTimeline = timeline();
+  roomTimeline.loading = true;
+  roomTimeline.items = liveItems(30);
+  const jumps = vi.spyOn(TimelineWindow.prototype, 'jumpTo');
+  render(TimelineListHarness, {
+    props: {
+      list: {
+        timeline: roomTimeline,
+        onRequestHistory: () => Promise.resolve(false),
+        onRequestFuture: () => Promise.resolve(true),
+        onRead: () => Promise.resolve(),
+      },
+    },
+  });
+  const element = unreadViewport();
+  await flushed();
+  await runAnimationFrames();
+  expect(timelineViewport()).not.toHaveClass('initial');
+  const end = element.scrollHeight - element.clientHeight;
+  await dragTo(element, end, end - element.clientHeight * 2);
+  const reading = element.scrollTop;
+
+  roomTimeline.loading = false;
+  await flushed();
+  await runAnimationFrames();
+  await flushed();
+
+  expect(element).toHaveAttribute('aria-busy', 'false');
+  expect(jumps).not.toHaveBeenCalled();
+  expect(element.scrollTop).toBe(reading);
+});
+
 test('the feed is one tab stop and arrows, Home and End move between messages', async () => {
   const roomTimeline = timeline();
   roomTimeline.items = Array.from({ length: 5 }, (_, index) => item(String(index)));
