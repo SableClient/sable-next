@@ -223,7 +223,50 @@ pub async fn every_encrypted_event_pushed(client: &Client) -> bool {
         .is_ok_and(|rules| crate::push_rules::pushes_every_encrypted_event(&rules))
 }
 
-pub(crate) async fn foreground_notification(
+/// `None` when sync did not deliver enough to alert with, as for an event that is still encrypted
+/// or whose sender is not known yet.
+pub(crate) async fn synced_notification(
+    room: &matrix_sdk::Room,
+    raw: &Raw<AnySyncTimelineEvent>,
+    event: &AnySyncTimelineEvent,
+    actions: &[Action],
+    nicknames: &Nicknames,
+) -> Option<NotificationView> {
+    if raw_is_encrypted(raw)
+        || matches!(event, AnySyncTimelineEvent::MessageLike(event) if event.is_redacted())
+        || room.client().is_user_ignored(event.sender()).await
+    {
+        return None;
+    }
+    let sender = room.get_member_no_sync(event.sender()).await.ok()??;
+    let content = raw.get_field("content").ok().flatten();
+    let (body, emotes) = preview::describe_authored(event, content.as_ref());
+    let view = NotificationView {
+        user_id: room.own_user_id().to_owned(),
+        room_id: room.room_id().to_owned(),
+        event_id: Some(event.event_id().to_owned()),
+        room_name: room.display_name().await.ok()?.to_string(),
+        room_avatar_url: room.avatar_url().map(|url| url.to_string()),
+        is_direct: room.is_direct().await.ok()?,
+        encrypted: room
+            .latest_encryption_state()
+            .await
+            .is_ok_and(|state| state.is_encrypted()),
+        sender: event.sender().to_owned(),
+        sender_name: sender
+            .display_name()
+            .and_then(visible_name)
+            .map(ToOwned::to_owned),
+        sender_avatar_url: sender.avatar_url().map(ToString::to_string),
+        body,
+        emotes,
+        mention: actions.iter().any(Action::is_highlight),
+        noisy: Some(actions.iter().any(|action| action.sound().is_some())),
+    };
+    Some(personalized(room, view, content.as_ref(), nicknames).await)
+}
+
+pub(crate) async fn fetched_notification(
     notifications: &NotificationClient,
     room: &matrix_sdk::Room,
     event_id: &EventId,
@@ -238,20 +281,29 @@ pub(crate) async fn foreground_notification(
             if !(discard_undecryptable && still_encrypted(&item.event)) =>
         {
             let content = event_content(&item);
-            let mut view = view(
+            let view = view(
                 room.own_user_id().to_owned(),
                 room.room_id(),
                 event_id,
                 *item,
                 content.as_ref(),
             );
-            apply_direct(room, &mut view).await;
-            nicknames.apply_notification(&mut view);
-            apply_per_message_profile(&mut view, content.as_ref());
-            Some(view)
+            Some(personalized(room, view, content.as_ref(), nicknames).await)
         }
         _ => None,
     }
+}
+
+async fn personalized(
+    room: &matrix_sdk::Room,
+    mut view: NotificationView,
+    content: Option<&serde_json::Value>,
+    nicknames: &Nicknames,
+) -> NotificationView {
+    apply_direct(room, &mut view).await;
+    nicknames.apply_notification(&mut view);
+    apply_per_message_profile(&mut view, content);
+    view
 }
 
 fn event_content(item: &NotificationItem) -> Option<serde_json::Value> {

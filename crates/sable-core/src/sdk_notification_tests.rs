@@ -2,9 +2,9 @@ use crate::test_support::{get_match, put_match, raw};
 use std::{sync::Arc, time::Duration};
 
 use matrix_sdk::{
-    Client,
+    Client, Room,
     ruma::{
-        MilliSecondsSinceUnixEpoch,
+        MilliSecondsSinceUnixEpoch, event_id,
         push::{Action, PredefinedOverrideRuleId, RuleKind, Ruleset, Tweak},
         room_id, user_id,
     },
@@ -13,8 +13,10 @@ use matrix_sdk::{
 use matrix_sdk_test::{
     InvitedRoomBuilder, JoinedRoomBuilder, User, event_factory::EventFactory, stripped_state_event,
 };
+use matrix_sdk_ui::notification_client::{NotificationClient, NotificationProcessSetup};
 use matrix_sdk_ui::sync_service::SyncService;
-use serde_json::json;
+use rstest::rstest;
+use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
 use wiremock::{
     Mock, ResponseTemplate,
@@ -151,6 +153,207 @@ async fn a_replayed_invite_alerts_once() {
         .await;
     assert_eq!(next_notification(&mut events).await.room_id, fresh);
     assert_eq!(next_notification(&mut events).await.room_id, after);
+    session.state().session_tasks.lock().clear();
+}
+
+fn synced_event(
+    event_type: &str,
+    content: &Value,
+) -> ruma::serde::Raw<ruma::events::AnySyncTimelineEvent> {
+    raw(&json!({
+        "type": event_type, "event_id": "$event", "sender": User::Bob,
+        "origin_server_ts": MilliSecondsSinceUnixEpoch::now(), "content": content
+    }))
+}
+
+async fn room_with_bob(server: &MatrixMockServer, client: &Client, direct: bool) -> Room {
+    let room_id = room_id!("!synced:example.org");
+    server.mock_room_state_encryption().plain().mount().await;
+    let factory = EventFactory::new().room(room_id).sender(User::Bob);
+    let own = client.user_id().unwrap();
+    let mut rules = Ruleset::server_default(own);
+    rules
+        .insert(
+            ruma::push::NewPushRule::Underride(ruma::push::NewConditionalPushRule::new(
+                "stickers".to_owned(),
+                vec![ruma::push::PushCondition::EventMatch(
+                    ruma::push::EventMatchConditionData::new(
+                        "type".to_owned(),
+                        "m.sticker".to_owned(),
+                    ),
+                )],
+                vec![Action::Notify],
+            )),
+            None,
+            None,
+        )
+        .unwrap();
+    server
+        .mock_sync()
+        .ok_and_run(client, |builder| {
+            builder.add_global_account_data(factory.push_rules(rules));
+            if direct {
+                builder.add_global_account_data(
+                    factory
+                        .direct()
+                        .add_user(ruma::OwnedUserId::from(User::Bob), room_id),
+                );
+            }
+            builder.add_joined_room(
+                JoinedRoomBuilder::new(room_id)
+                    .add_state_event(factory.member(own))
+                    .add_state_event(
+                        factory
+                            .member(User::Bob)
+                            .display_name("Bob")
+                            .avatar_url(ruma::mxc_uri!("mxc://example.org/bob")),
+                    )
+                    .add_state_event(factory.power_levels()),
+            );
+        })
+        .await;
+    client.get_room(room_id).unwrap()
+}
+
+#[rstest]
+#[case::text("m.room.message", json!({"msgtype": "m.text", "body": "hello"}))]
+#[case::html("m.room.message", json!({"msgtype": "m.text", "body": "hello", "format": "org.matrix.custom.html", "formatted_body": "<b>hello</b>"}))]
+#[case::image("m.room.message", json!({"msgtype": "m.image", "body": "cat.png", "url": "mxc://example.org/cat"}))]
+#[case::sticker("m.sticker", json!({"body": "wave", "url": "mxc://example.org/wave", "info": {}}))]
+#[case::reply("m.room.message", json!({
+    "msgtype": "m.text", "body": "> <@alice:example.org> before\n\nafter",
+    "format": "org.matrix.custom.html",
+    "formatted_body": "<mx-reply><blockquote>before</blockquote></mx-reply>after",
+    "m.relates_to": {"m.in_reply_to": {"event_id": "$before"}}
+}))]
+#[case::persona("m.room.message", json!({
+    "msgtype": "m.text", "body": "hello",
+    "com.beeper.per_message_profile": {"id": "a", "displayname": "Persona", "avatar_url": "mxc://example.org/persona"}
+}))]
+#[case::mention("m.room.message", json!({
+    "msgtype": "m.text", "body": "hello", "m.mentions": {"user_ids": ["@example:localhost"]}
+}))]
+#[tokio::test]
+async fn a_synced_event_alerts_as_a_fetched_one_does(
+    #[case] event_type: &str,
+    #[case] content: Value,
+    #[values(false, true)] direct: bool,
+) {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room = room_with_bob(&server, &client, direct).await;
+    let (core, _events) = watching(&server, &client).await;
+    let event = synced_event(event_type, &content);
+    get_match(&server, "/context/")
+        .json(json!({
+            "event": event, "events_before": [], "events_after": [],
+            "state": [], "start": "s", "end": "e"
+        }))
+        .await;
+    let setup = NotificationProcessSetup::SingleProcess {
+        sync_service: core.signed_in().unwrap().sync_service(),
+    };
+    let notifications = NotificationClient::new(client.clone(), setup)
+        .await
+        .unwrap();
+    let nicknames = core.nicknames();
+    let actions = room.event_push_actions(&event).await.unwrap().unwrap();
+
+    let synced = notifications::synced_notification(
+        &room,
+        &event,
+        &event.deserialize().unwrap(),
+        &actions,
+        &nicknames,
+    )
+    .await
+    .unwrap();
+    let fetched = notifications::fetched_notification(
+        &notifications,
+        &room,
+        event_id!("$event"),
+        false,
+        &nicknames,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        serde_json::to_value(synced).unwrap(),
+        serde_json::to_value(fetched).unwrap()
+    );
+}
+
+#[rstest]
+#[case::encrypted("m.room.encrypted", json!({
+    "algorithm": "m.megolm.v1.aes-sha2", "ciphertext": "a", "session_id": "b"
+}), json!({}), User::Bob)]
+#[case::unknown_sender("m.room.message", json!({"msgtype": "m.text", "body": "hello"}), json!({}), User::Carol)]
+#[case::deleted("m.room.message", json!({}), json!({"redacted_because": {
+    "type": "m.room.redaction", "event_id": "$redaction", "sender": User::Bob,
+    "origin_server_ts": 1, "content": {}, "redacts": "$event"
+}}), User::Bob)]
+#[tokio::test]
+async fn an_event_sync_says_too_little_about_is_left_to_the_server(
+    #[case] event_type: &str,
+    #[case] content: Value,
+    #[case] unsigned: Value,
+    #[case] sender: User,
+) {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room = room_with_bob(&server, &client, false).await;
+    let event: ruma::serde::Raw<ruma::events::AnySyncTimelineEvent> = raw(&json!({
+        "type": event_type, "event_id": "$event", "sender": sender,
+        "origin_server_ts": MilliSecondsSinceUnixEpoch::now(), "content": content,
+        "unsigned": unsigned
+    }));
+
+    let synced = notifications::synced_notification(
+        &room,
+        &event,
+        &event.deserialize().unwrap(),
+        &[Action::Notify],
+        &crate::nicknames::Nicknames::default(),
+    )
+    .await;
+
+    assert!(synced.is_none());
+}
+
+#[tokio::test]
+async fn a_synced_message_alerts_without_asking_the_server() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room = room_with_bob(&server, &client, true).await;
+    let (core, mut events) = watching(&server, &client).await;
+    let session = core.signed_in().unwrap();
+    server
+        .mock_sync()
+        .ok_and_run(&client, |builder| {
+            builder.add_joined_room(
+                JoinedRoomBuilder::new(room.room_id())
+                    .set_unread_notifications_count(
+                        json!({"notification_count": 1, "highlight_count": 0}),
+                    )
+                    .add_timeline_event(synced_event(
+                        "m.room.message",
+                        &json!({"msgtype": "m.text", "body": "hello"}),
+                    )),
+            );
+        })
+        .await;
+
+    let view = next_notification(&mut events).await;
+
+    assert_eq!(view.body, "hello");
+    assert_eq!(view.sender_name.as_deref(), Some("Bob"));
+    let requests = server.server().received_requests().await.unwrap();
+    assert!(
+        requests
+            .iter()
+            .all(|request| !request.url.path().contains("/context/"))
+    );
     session.state().session_tasks.lock().clear();
 }
 

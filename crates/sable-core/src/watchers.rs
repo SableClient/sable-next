@@ -938,18 +938,27 @@ impl ForegroundNotifier {
         }
         let (notification, sent) = match event {
             RawAnySyncOrStrippedTimelineEvent::Sync(raw) => {
-                let Some((event_id, sent)) = self.alertable_event(&raw, room).await else {
+                let Some(event) = self.alertable_event(&raw, room).await else {
                     return;
                 };
-                let notification = notifications::foreground_notification(
-                    &self.notifications,
-                    room,
-                    &event_id,
-                    every_encrypted,
-                    &self.core.core().nicknames(),
-                )
-                .await;
-                (notification, Some(sent))
+                let nicknames = self.core.core().nicknames();
+                let synced =
+                    notifications::synced_notification(room, &raw, &event, &actions, &nicknames)
+                        .await;
+                let notification = match synced {
+                    Some(notification) => Some(notification),
+                    None => {
+                        notifications::fetched_notification(
+                            &self.notifications,
+                            room,
+                            event.event_id(),
+                            every_encrypted,
+                            &nicknames,
+                        )
+                        .await
+                    }
+                };
+                (notification, Some(event.origin_server_ts()))
             }
             RawAnySyncOrStrippedTimelineEvent::Stripped(raw) => {
                 let Ok(AnyStrippedStateEvent::RoomMember(event)) = raw.deserialize() else {
@@ -984,12 +993,12 @@ impl ForegroundNotifier {
         }
     }
 
-    /// The event id and send time of a timeline event that should alert, if any.
+    /// The timeline event, if it should alert.
     async fn alertable_event(
         &mut self,
         raw: &Raw<AnySyncTimelineEvent>,
         room: &matrix_sdk::Room,
-    ) -> Option<(OwnedEventId, MilliSecondsSinceUnixEpoch)> {
+    ) -> Option<AnySyncTimelineEvent> {
         if matrix_calls::notify::is_call_event_type(raw)
             || matrix_calls::notify::is_call_membership_event_type(raw)
         {
@@ -1011,7 +1020,7 @@ impl ForegroundNotifier {
         {
             return None;
         }
-        Some((event.event_id().to_owned(), event.origin_server_ts()))
+        Some(event)
     }
 }
 

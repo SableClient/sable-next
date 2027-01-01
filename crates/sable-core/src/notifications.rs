@@ -37,8 +37,8 @@ pub use view::{
     uses_direct_push_rules,
 };
 pub(crate) use view::{
-    foreground_notification, invite_notification, is_accepted_invite, is_alertable_kind,
-    raw_is_encrypted,
+    fetched_notification, invite_notification, is_accepted_invite, is_alertable_kind,
+    raw_is_encrypted, synced_notification,
 };
 
 #[cfg(test)]
