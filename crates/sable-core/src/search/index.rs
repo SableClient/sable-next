@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use super::apply::{self, Item, Latest, Planned, Relations};
 use super::crawl::megolm_session;
-use super::document::{Document, latest_content};
+use super::document::{apply_pending_edits, latest_content};
 #[cfg(test)]
 use super::store::RoomTx;
 use super::store::{AttachmentPage, DiskParts, Removal, Result, Stats, Store, Undecrypted};
@@ -17,27 +17,8 @@ use matrix_sdk::latest_events::LatestEventValue;
 use matrix_sdk::ruma::EventId;
 use matrix_sdk::ruma::room_version_rules::RedactionRules;
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, OwnedUserId, RoomId};
+use matrix_search::{Document, Hit};
 use tracing::warn;
-
-#[derive(Clone)]
-pub(crate) struct Hit {
-    pub(crate) room_id: OwnedRoomId,
-    pub(crate) event_id: OwnedEventId,
-    pub(crate) body: String,
-    pub(crate) sender: OwnedUserId,
-    pub(crate) origin_server_ts: u64,
-    pub(crate) score: f64,
-    pub(crate) before: Vec<ContextLine>,
-    pub(crate) after: Vec<ContextLine>,
-}
-
-#[derive(Clone)]
-pub(crate) struct ContextLine {
-    pub(crate) event_id: OwnedEventId,
-    pub(crate) body: String,
-    pub(crate) sender: OwnedUserId,
-    pub(crate) origin_server_ts: u64,
-}
 
 pub(crate) struct MessageIndex {
     store: Store,
@@ -402,7 +383,11 @@ impl MessageIndex {
         for item in items {
             if let Some(uid) = item.calendar_uid() {
                 match tx
-                    .replace_calendar_version(uid, &item.event_id, item.ts)
+                    .replace_version(
+                        &format!("calendar:{room_id}:{uid}"),
+                        &item.event_id,
+                        item.ts,
+                    )
                     .await?
                 {
                     None => continue,
@@ -479,7 +464,7 @@ impl MessageIndex {
             self.store
                 .room(room_id)
                 .await?
-                .import(documents, classified, edits)
+                .import(documents, classified, edits, apply_pending_edits)
                 .await
         }
         .await;
@@ -534,7 +519,7 @@ impl MessageIndex {
         limit: usize,
         offset: usize,
     ) -> Vec<Hit> {
-        super::exec::block_on(
+        matrix_search::block_on(
             self.store
                 .search(query, filter, pinned, order, limit, offset),
         )
@@ -549,10 +534,13 @@ impl MessageIndex {
         before: Option<(u64, &str)>,
         limit: usize,
     ) -> AttachmentPage {
-        super::exec::block_on(
-            self.store
-                .attachment_page(room_id, kind, not_senders, before, limit),
-        )
+        matrix_search::block_on(self.store.attachment_page(
+            room_id,
+            kind,
+            not_senders,
+            before,
+            limit,
+        ))
         .expect("attachment page")
     }
 
@@ -563,7 +551,7 @@ impl MessageIndex {
         state_events: bool,
         lines: usize,
     ) {
-        *hits = super::exec::block_on(self.store.fill_context(
+        *hits = matrix_search::block_on(self.store.fill_context(
             std::mem::take(hits),
             not_senders,
             state_events,
@@ -576,20 +564,16 @@ impl MessageIndex {
         self.with_room(room_id, async move |tx| tx.upsert(&document).await);
     }
 
-    pub(super) fn len(&self) -> usize {
-        super::exec::block_on(self.store.documents()).expect("count")
-    }
-
     fn with_room<R>(
         &self,
         room_id: &RoomId,
         work: impl AsyncFnOnce(&mut RoomTx<'_>) -> Result<R>,
     ) -> R {
-        super::exec::block_on(async {
+        matrix_search::block_on(async {
             let mut tx = self.store.room(room_id).await?;
             let result = work(&mut tx).await?;
             tx.commit().await?;
-            Ok::<_, super::exec::SqlError>(result)
+            Ok::<_, matrix_search::SqlError>(result)
         })
         .expect("room work")
     }
@@ -601,13 +585,6 @@ impl MessageIndex {
     pub(super) fn mark_classified(&self, room_id: &RoomId, event_id: &EventId, ts: u64) {
         self.with_room(room_id, async |tx| {
             tx.mark_classified(event_id, ts);
-            Ok(())
-        });
-    }
-
-    pub(super) fn remove(&self, room_id: &RoomId, event_id: &EventId) {
-        self.with_room(room_id, async |tx| {
-            tx.remove(event_id);
             Ok(())
         });
     }

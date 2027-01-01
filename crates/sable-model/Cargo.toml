@@ -7,7 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [features]
-typegen = ["dep:specta", "dep:specta-typescript"]
+typegen = ["matrix-search/specta", "dep:specta", "dep:specta-typescript"]
 
 [dependencies]
 form_urlencoded = { workspace = true }
@@ -19,6 +19,7 @@ jiff = { workspace = true }
 idna = { workspace = true }
 image-webp = "0.2.4"
 linkify = { workspace = true }
+matrix-search = { path = "../matrix-search", version = "0.1.0", default-features = false }
 matroska-demuxer = "0.8.1"
 mp4-atom = "0.17.1"
 png = "0.18.1"

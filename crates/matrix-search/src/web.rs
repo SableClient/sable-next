@@ -6,17 +6,16 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
+use crate::sql::{Request, Response, Rows, Statement, decode, encode};
 use futures_util::future::{Either, select};
 use js_sys::Uint8Array;
-use sable_sql::{Request, Response, Rows, Statement, decode, encode};
 use tokio::sync::oneshot;
 use tracing::{info, warn};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use web_sys::{MessageEvent, MessagePort};
 
-use super::exec::{Exec, Result, SqlError};
-use super::store::Store;
+use crate::exec::{Result, SqlError};
 
 const REPLY_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -33,15 +32,7 @@ thread_local! {
     static LINK: RefCell<Option<Link>> = const { RefCell::new(None) };
 }
 
-fn file_name(store_id: &str) -> String {
-    format!("{store_id}-search.sqlite3")
-}
-
-pub(super) fn open_account(store_id: &str) -> Store {
-    Store::from_exec(Exec::Web(Some(file_name(store_id))))
-}
-
-pub(super) fn attached() -> bool {
+pub(crate) fn attached() -> bool {
     LINK.with_borrow(Option::is_some)
 }
 
@@ -56,7 +47,7 @@ fn drop_link() {
 }
 
 /// Takes the port of a search worker, in place of one that went away.
-pub fn attach_search_port(port: MessagePort) {
+pub fn attach(port: MessagePort) {
     drop_link();
     let pending: Pending = Rc::default();
     let replies = pending.clone();
@@ -108,7 +99,7 @@ fn post(request: &Request) -> Result<(u32, oneshot::Receiver<Result<Vec<Rows>>>)
 
 async fn exchange(request: Request) -> Result<Vec<Rows>> {
     let (id, answer) = post(&request)?;
-    let timeout = Box::pin(matrix_sdk::sleep::sleep(REPLY_TIMEOUT));
+    let timeout = Box::pin(gloo_timers::future::sleep(REPLY_TIMEOUT));
     match select(answer, timeout).await {
         Either::Left((Ok(result), _)) => result,
         Either::Left((Err(_), _)) => Err(SqlError("the search database went away".to_owned())),
@@ -129,7 +120,7 @@ async fn exchange(request: Request) -> Result<Vec<Rows>> {
     }
 }
 
-pub(super) async fn send(database: &str, statements: Vec<Statement>) -> Result<Vec<Rows>> {
+pub(crate) async fn send(database: &str, statements: Vec<Statement>) -> Result<Vec<Rows>> {
     exchange(Request {
         id: 0,
         database: database.to_owned(),
@@ -139,10 +130,11 @@ pub(super) async fn send(database: &str, statements: Vec<Statement>) -> Result<V
     .await
 }
 
-pub(crate) fn remove(store_id: &str) {
+/// Removes a database, if a worker is attached.
+pub fn remove(database: String) {
     let request = Request {
         id: 0,
-        database: file_name(store_id),
+        database,
         statements: Vec::new(),
         remove: true,
     };

@@ -7,14 +7,10 @@ mod index;
 mod network;
 mod sharing;
 pub(crate) use network::CrawlNetwork;
-mod exec;
 mod filter;
 mod persist;
 mod server;
 mod store;
-#[cfg(target_family = "wasm")]
-mod store_web;
-use serde::Deserialize;
 
 #[derive(smart_default::SmartDefault)]
 pub(crate) struct State {
@@ -25,20 +21,14 @@ pub(crate) struct State {
     pub(crate) peers: SearchPeers,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
-#[sable_macros::wire]
-#[serde(rename_all = "snake_case")]
-pub enum SearchOrder {
-    #[default]
-    Rank,
-    Recent,
-    Oldest,
-}
-
 pub(crate) const MAX_SEARCH_RESULTS: usize = 200;
 
 pub(crate) use crawl::CrawlProgress;
-pub(crate) use filter::IndexFilter;
+pub(crate) use filter::index_filter;
+pub use matrix_search::SearchOrder;
+#[cfg(target_family = "wasm")]
+pub use matrix_search::web::attach as attach_search_port;
+pub(crate) use matrix_search::{ContextLine, Hit, IndexFilter, expands};
 pub(crate) use server::ServerSearch;
 pub(crate) use sharing::SearchPeers;
 
@@ -52,19 +42,16 @@ use matrix_sdk::ruma::events::room::redaction::SyncRoomRedactionEvent;
 use matrix_sdk::ruma::room_version_rules::RedactionRules;
 use matrix_sdk::ruma::{OwnedEventId, OwnedUserId};
 
-#[cfg(test)]
-use self::document::Document;
 use self::document::{indexable_body, replacement_of};
-pub(crate) use self::index::{ContextLine, Hit, MessageIndex};
+pub(crate) use self::index::MessageIndex;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) use self::store::DIRECTORY;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) use self::store::Store;
-pub(crate) use self::store::expands;
 #[cfg(target_family = "wasm")]
-pub use self::store_web::attach_search_port;
-#[cfg(target_family = "wasm")]
-pub(crate) use self::store_web::remove as remove_database;
+pub(crate) use self::store::remove_database;
+#[cfg(test)]
+use matrix_search::Document;
 
 const INGEST_CHUNK: usize = 64;
 const INGEST_WAIT: Duration = Duration::from_millis(25);
@@ -154,7 +141,7 @@ mod tests;
 /// Fills an account's database as an earlier session would have left it.
 #[cfg(all(test, not(target_family = "wasm")))]
 pub(crate) async fn seed_account_index(store_id: &str, room_id: &ruma::RoomId, count: usize) {
-    let index = MessageIndex::with_store(Store::open_account(store_id).await);
+    let index = MessageIndex::with_store(store::open_account(store_id).await);
     for position in 0..count {
         index.upsert(
             room_id,

@@ -21,7 +21,8 @@ pub const REPORTED_LOG_MARK: char = '\u{1e}';
 
 fn is_own_target(target: &str) -> bool {
     let root = target.split("::").next().unwrap_or(target);
-    root.starts_with("sable_") || ["matrix_calls", "app", "app_lib"].contains(&root)
+    root.starts_with("sable_")
+        || ["matrix_calls", "matrix_search", "app", "app_lib"].contains(&root)
 }
 
 /// Whether an event becomes an issue. Everything else is a breadcrumb or a log:

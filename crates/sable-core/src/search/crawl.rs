@@ -1060,9 +1060,12 @@ impl SignedIn {
         let store = self.search_store().await;
         let mut events = Vec::new();
         for event in store.undecrypted(room_id, session_id).await? {
+            let Ok(event) = Raw::from_json_string(event) else {
+                continue;
+            };
             let result = machine
                 .try_decrypt_room_event_without_key_request(
-                    event.cast_ref_unchecked(),
+                    &event,
                     room_id,
                     client.decryption_settings(),
                 )
@@ -1972,8 +1975,7 @@ mod tests {
         {
             let session_state = session.state();
             let index = session_state.search.index.lock().await;
-            crate::search::exec::block_on(index.store().set_floor(&room_id, super::now_ms()))
-                .unwrap();
+            matrix_search::block_on(index.store().set_floor(&room_id, super::now_ms())).unwrap();
         }
 
         let outcome = session.crawl_once(&room_id).await.expect("crawl one batch");

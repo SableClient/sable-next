@@ -76,7 +76,7 @@ pub(in crate::search) fn document(
 ) -> crate::search::Document {
     crate::search::Document {
         event_id: EventId::parse(format!("${seed}")).expect("event id"),
-        has_link: crate::search::document::contains_link(body),
+        has_link: matrix_search::contains_link(body),
         body: body.to_owned(),
         sender: ruma::UserId::parse(sender).expect("user id"),
         origin_server_ts: ts,

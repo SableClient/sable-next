@@ -60,7 +60,7 @@ async fn messages(
 ) -> Result<MessagesOk, RpcError> {
     let filter = crate::search::IndexFilter {
         words,
-        ..crate::search::IndexFilter::try_from(filter)?
+        ..crate::search::index_filter(filter)?
     };
     let limit = (limit as usize).min(MAX_SEARCH_RESULTS);
     let context = (context as usize).min(MAX_SEARCH_CONTEXT);

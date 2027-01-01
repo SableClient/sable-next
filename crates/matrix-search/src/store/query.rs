@@ -1,16 +1,15 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
-use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, OwnedUserId, RoomId};
-use sable_sql::{Rows, Statement, Value, statement};
+use crate::sql::{Rows, Statement, Value, statement};
+use ruma_common::{OwnedEventId, OwnedRoomId, OwnedUserId, RoomId};
 use searchable::Query;
 
 use super::tx::decode;
-use super::{Result, Store, int, text};
-use crate::protocol::{RoomAttachmentKind, RoomAttachmentView};
-use crate::search::SearchOrder;
-use crate::search::document::{Document, FoldedTerms};
-use crate::search::{ContextLine, Hit, IndexFilter};
+use super::{ContextLine, Hit, Store, int, text};
+use crate::document::{Document, FoldedTerms};
+use crate::exec::Result;
+use crate::{IndexFilter, RoomAttachmentKind, RoomAttachmentView, SearchOrder};
 
 /// Larger than any relevance score, so a word as typed outranks its typos and prefixes.
 const EXACT_BONUS: f64 = 1_000.0;
@@ -20,18 +19,19 @@ const SCAN: usize = 256;
 const MAX_SCAN: usize = 4096;
 const ATTACHMENT_SCAN: usize = 128;
 
-pub(in crate::search) type AttachmentPage = (Vec<RoomAttachmentView>, Option<(u64, OwnedEventId)>);
+pub type AttachmentPage = (Vec<RoomAttachmentView>, Option<(u64, OwnedEventId)>);
 
-pub(in crate::search) struct Snapshot {
-    pub(in crate::search) documents: Vec<Document>,
-    pub(in crate::search) classified: Vec<(OwnedEventId, u64)>,
-    pub(in crate::search) edits: HashMap<OwnedEventId, OwnedEventId>,
-    pub(in crate::search) redacted: Vec<OwnedEventId>,
+pub struct Snapshot {
+    pub documents: Vec<Document>,
+    pub classified: Vec<(OwnedEventId, u64)>,
+    pub edits: HashMap<OwnedEventId, OwnedEventId>,
+    pub redacted: Vec<OwnedEventId>,
 }
 
 /// Date orders have no score to sink a loose match, so only relevance takes
 /// prefixes and typos.
-pub(crate) const fn expands(order: SearchOrder) -> bool {
+#[must_use]
+pub const fn expands(order: SearchOrder) -> bool {
     matches!(order, SearchOrder::Rank)
 }
 
@@ -106,7 +106,7 @@ fn scope(filter: &IndexFilter) -> (String, Vec<Value>) {
 }
 
 impl Store {
-    pub(in crate::search) async fn search(
+    pub async fn search(
         &self,
         query: &str,
         filter: &IndexFilter,
@@ -235,7 +235,7 @@ impl Store {
             .collect())
     }
 
-    pub(in crate::search) async fn fill_context(
+    pub async fn fill_context(
         &self,
         mut hits: Vec<Hit>,
         not_senders: &[OwnedUserId],
@@ -288,7 +288,7 @@ impl Store {
         Ok(hits)
     }
 
-    pub(in crate::search) async fn attachment_page(
+    pub async fn attachment_page(
         &self,
         room_id: &RoomId,
         kind: RoomAttachmentKind,
@@ -349,7 +349,7 @@ impl Store {
         ))
     }
 
-    pub(in crate::search) async fn snapshot(&self, room_id: &RoomId) -> Result<Snapshot> {
+    pub async fn snapshot(&self, room_id: &RoomId) -> Result<Snapshot> {
         let room = room_id.as_str();
         let mut answers = self
             .run(vec![

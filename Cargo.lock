@@ -5256,6 +5256,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "matrix-search"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "gloo-timers",
+ "js-sys",
+ "linkify",
+ "parking_lot 0.13.0",
+ "regex-lite",
+ "rmp-serde",
+ "ruma-common",
+ "rusqlite",
+ "searchable",
+ "serde",
+ "serde_json",
+ "specta",
+ "specta-typescript",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "zeroize",
+]
+
+[[package]]
 name = "matrix_indexed_db_futures"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8093,6 +8121,7 @@ dependencies = [
  "matrix-sdk-indexeddb",
  "matrix-sdk-test",
  "matrix-sdk-ui",
+ "matrix-search",
  "matrix_indexed_db_futures",
  "mime",
  "miniz_oxide 0.9.1",
@@ -8113,7 +8142,6 @@ dependencies = [
  "sable-link-preview",
  "sable-macros",
  "sable-model",
- "sable-sql",
  "searchable",
  "secret-service 6.0.0",
  "serde",
@@ -8225,6 +8253,7 @@ dependencies = [
  "itertools 0.15.0",
  "jiff 1.1.0",
  "linkify",
+ "matrix-search",
  "matroska-demuxer",
  "mp4-atom",
  "png",
@@ -8290,9 +8319,9 @@ name = "sable-search-worker"
 version = "0.1.0"
 dependencies = [
  "js-sys",
+ "matrix-search",
  "rsqlite-vfs",
  "rusqlite",
- "sable-sql",
  "sqlite-wasm-rs",
  "sqlite-wasm-vfs",
  "wasm-bindgen",
@@ -8336,16 +8365,6 @@ dependencies = [
  "url",
  "uuid",
  "yawc",
-]
-
-[[package]]
-name = "sable-sql"
-version = "0.1.0"
-dependencies = [
- "rmp-serde",
- "rusqlite",
- "serde",
- "thiserror 2.0.21",
 ]
 
 [[package]]

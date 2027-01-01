@@ -66,10 +66,10 @@ impl Fixture {
     async fn refuse(&self, change: &str) {
         self.index
             .store()
-            .rows(sable_sql::statement!(format!(
+            .execute(&format!(
                 "CREATE TRIGGER refusal BEFORE {change} ON doc
                  BEGIN SELECT RAISE(ABORT, 'refused'); END"
-            )))
+            ))
             .await
             .expect("trigger");
     }
@@ -77,7 +77,7 @@ impl Fixture {
     async fn allow(&self) {
         self.index
             .store()
-            .rows(sable_sql::statement!("DROP TRIGGER refusal"))
+            .execute("DROP TRIGGER refusal")
             .await
             .expect("trigger");
     }

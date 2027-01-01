@@ -1,17 +1,13 @@
 use std::collections::HashSet;
 
-use matrix_sdk::ruma::events::AnyTimelineEvent;
-use matrix_sdk::ruma::serde::Raw;
-use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, OwnedUserId, RoomId, UserId};
-use sable_sql::statement;
+use crate::sql::statement;
+use ruma_common::{OwnedEventId, OwnedRoomId, OwnedUserId, RoomId, UserId};
 
-use super::{Result, RoomTx, Store, text};
+use super::{RoomTx, Store, text};
+use crate::exec::{Result, SqlError};
 
 impl Store {
-    pub(in crate::search) async fn newest_event(
-        &self,
-        room_id: &RoomId,
-    ) -> Result<Option<OwnedEventId>> {
+    pub async fn newest_event(&self, room_id: &RoomId) -> Result<Option<OwnedEventId>> {
         let rows = self
             .rows(statement!(
                 "SELECT event_id FROM doc WHERE room_id = ?1 ORDER BY ts DESC, id DESC LIMIT 1",
@@ -27,14 +23,15 @@ impl Store {
 /// Messages of one sender that a ban or kick with `redact_events` removed:
 /// those after the sender's previous member event, up to this one.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(in crate::search) struct Removal {
-    pub(in crate::search) sender: OwnedUserId,
-    pub(in crate::search) after: u64,
-    pub(in crate::search) until: u64,
+pub struct Removal {
+    pub sender: OwnedUserId,
+    pub after: u64,
+    pub until: u64,
 }
 
 impl Removal {
-    pub(in crate::search) fn covers(&self, sender: &UserId, ts: u64) -> bool {
+    #[must_use]
+    pub fn covers(&self, sender: &UserId, ts: u64) -> bool {
         self.sender == sender && ts > self.after && ts <= self.until
     }
 }
@@ -44,7 +41,7 @@ fn removals_key(room_id: &RoomId) -> String {
 }
 
 impl Store {
-    pub(in crate::search) async fn removals(&self, room_id: &RoomId) -> Result<Vec<Removal>> {
+    pub async fn removals(&self, room_id: &RoomId) -> Result<Vec<Removal>> {
         Ok(self
             .meta(&removals_key(room_id))
             .await?
@@ -52,16 +49,12 @@ impl Store {
             .unwrap_or_default())
     }
 
-    pub(in crate::search) async fn apply_removal(
-        &self,
-        room_id: &RoomId,
-        removal: Removal,
-    ) -> Result<()> {
+    pub async fn apply_removal(&self, room_id: &RoomId, removal: Removal) -> Result<()> {
         let mut removals = self.removals(room_id).await?;
         if !removals.contains(&removal) {
             removals.push(removal.clone());
-            let json = serde_json::to_vec(&removals)
-                .map_err(|error| super::SqlError(error.to_string()))?;
+            let json =
+                serde_json::to_vec(&removals).map_err(|error| SqlError(error.to_string()))?;
             self.set_meta(&removals_key(room_id), json).await?;
         }
         let (room, sender) = (room_id.as_str(), removal.sender.as_str());
@@ -79,24 +72,20 @@ impl Store {
 }
 
 impl Store {
-    pub(in crate::search) async fn forget_removals(&self, room_id: &RoomId) -> Result<()> {
+    pub async fn forget_removals(&self, room_id: &RoomId) -> Result<()> {
         self.remove_meta(&removals_key(room_id)).await
     }
 }
 
-pub(in crate::search) struct Undecrypted {
-    pub(in crate::search) session_id: String,
-    pub(in crate::search) event_id: OwnedEventId,
-    pub(in crate::search) ts: u64,
-    pub(in crate::search) event: String,
+pub struct Undecrypted {
+    pub session_id: String,
+    pub event_id: OwnedEventId,
+    pub ts: u64,
+    pub event: String,
 }
 
 impl Store {
-    pub(in crate::search) async fn keep_undecrypted(
-        &self,
-        room_id: &RoomId,
-        events: Vec<Undecrypted>,
-    ) -> Result<()> {
+    pub async fn keep_undecrypted(&self, room_id: &RoomId, events: Vec<Undecrypted>) -> Result<()> {
         if events.is_empty() {
             return Ok(());
         }
@@ -117,9 +106,7 @@ impl Store {
         self.run(statements).await.map(drop)
     }
 
-    pub(in crate::search) async fn undecrypted_sessions(
-        &self,
-    ) -> Result<HashSet<(OwnedRoomId, String)>> {
+    pub async fn undecrypted_sessions(&self) -> Result<HashSet<(OwnedRoomId, String)>> {
         let rows = self
             .rows(statement!(
                 "SELECT DISTINCT room_id, session_id FROM undecrypted"
@@ -136,11 +123,7 @@ impl Store {
             .collect())
     }
 
-    pub(in crate::search) async fn undecrypted(
-        &self,
-        room_id: &RoomId,
-        session_id: &str,
-    ) -> Result<Vec<Raw<AnyTimelineEvent>>> {
+    pub async fn undecrypted(&self, room_id: &RoomId, session_id: &str) -> Result<Vec<String>> {
         let rows = self
             .rows(statement!(
                 "SELECT event FROM undecrypted WHERE room_id = ?1 AND session_id = ?2 ORDER BY ts",
@@ -150,11 +133,11 @@ impl Store {
             .await?;
         Ok(rows
             .iter()
-            .filter_map(|row| Raw::from_json_string(text(row, 0)?.to_owned()).ok())
+            .filter_map(|row| text(row, 0).map(str::to_owned))
             .collect())
     }
 
-    pub(in crate::search) async fn forget_undecrypted(
+    pub async fn forget_undecrypted(
         &self,
         room_id: &RoomId,
         session_id: &str,
@@ -176,41 +159,38 @@ impl Store {
     }
 }
 
-/// The newest version of a calendar event the room has seen, by its uid.
+/// The newest version seen of something that several events describe.
 #[derive(serde::Serialize, serde::Deserialize)]
-struct CalendarVersion {
+struct Version {
     event_id: OwnedEventId,
     ts: u64,
 }
 
 impl RoomTx<'_> {
-    /// Records `event_id` as the current version of calendar event `uid` and
+    /// Records `event_id` as the current version of what `key` names and
     /// returns the version it replaces, or `None` when a newer one is known.
-    pub(in crate::search) async fn replace_calendar_version(
+    /// Keys are shared by all rooms, so `key` has to name the room too.
+    pub async fn replace_version(
         &mut self,
-        uid: &str,
+        key: &str,
         event_id: &OwnedEventId,
         ts: u64,
     ) -> Result<Option<Option<OwnedEventId>>> {
-        let key = format!("calendar:{}:{uid}", self.room);
         let rows = self
-            .read(statement!(
-                "SELECT value FROM meta WHERE key = ?1",
-                key.as_str()
-            ))
+            .read(statement!("SELECT value FROM meta WHERE key = ?1", key))
             .await?;
-        let known: Option<CalendarVersion> = rows
+        let known: Option<Version> = rows
             .first()
             .and_then(|row| row.first()?.as_blob())
             .and_then(|bytes| serde_json::from_slice(bytes).ok());
         if known.as_ref().is_some_and(|known| known.ts > ts) {
             return Ok(None);
         }
-        let json = serde_json::to_vec(&CalendarVersion {
+        let json = serde_json::to_vec(&Version {
             event_id: event_id.clone(),
             ts,
         })
-        .map_err(|error| super::SqlError(error.to_string()))?;
+        .map_err(|error| SqlError(error.to_string()))?;
         self.queue(statement!(
             "INSERT INTO meta (key, value) VALUES (?1, ?2)
              ON CONFLICT (key) DO UPDATE SET value = excluded.value",

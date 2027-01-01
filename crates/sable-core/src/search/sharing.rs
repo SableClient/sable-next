@@ -6,9 +6,9 @@ use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use super::document::Document;
 use super::persist::Cover;
 use super::store::Store;
+use matrix_search::Document;
 
 #[cfg(test)]
 mod live;

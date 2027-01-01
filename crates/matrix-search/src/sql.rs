@@ -5,8 +5,6 @@
 use serde::{Deserialize, Serialize};
 
 #[cfg(feature = "engine")]
-pub use rusqlite;
-#[cfg(feature = "engine")]
 use rusqlite::types::{Value as SqliteValue, ValueRef};
 #[cfg(feature = "engine")]
 use rusqlite::{Connection, params_from_iter};
@@ -21,7 +19,7 @@ const CACHE_KIB: i64 = 64 * 1024;
 const LOG_BYTES: i64 = 16 * 1024 * 1024;
 
 /// A statement that answers with the bytes the page cache holds, which no SQL says.
-pub const CACHE_USED: &str = "sable:cache-used";
+pub(crate) const CACHE_USED: &str = "cache-used";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Value {
@@ -111,16 +109,18 @@ impl From<Vec<u8>> for Value {
     }
 }
 
+#[cfg(feature = "store")]
 /// A statement with its parameters, each anything a [`Value`] can be made from.
-#[macro_export]
 macro_rules! statement {
     ($sql:expr $(, $param:expr)* $(,)?) => {
-        $crate::Statement {
+        $crate::sql::Statement {
             sql: ($sql).to_owned(),
-            params: vec![$($crate::Value::from($param)),*],
+            params: vec![$($crate::sql::Value::from($param)),*],
         }
     };
 }
+#[cfg(feature = "store")]
+pub(crate) use statement;
 
 #[cfg(feature = "engine")]
 impl From<Value> for SqliteValue {
@@ -239,6 +239,8 @@ fn cache_used(connection: &Connection) -> i64 {
 pub enum OpenError {
     #[error("the database was written by schema {0}")]
     Schema(i64),
+    #[error("SQLite was built without SQLCipher, so the key would be ignored")]
+    NoCipher,
     #[error(transparent)]
     Sqlite(#[from] rusqlite::Error),
 }
@@ -253,6 +255,7 @@ impl OpenError {
 
         match self {
             Self::Schema(_) => true,
+            Self::NoCipher => false,
             Self::Sqlite(error) => matches!(
                 error.sqlite_error_code(),
                 Some(NotADatabase | DatabaseCorrupt)

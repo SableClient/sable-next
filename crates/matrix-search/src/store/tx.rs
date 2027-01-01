@@ -1,14 +1,14 @@
 use std::collections::{HashMap, HashSet};
 
-use matrix_sdk::deserialized_responses::TimelineEvent;
-use matrix_sdk::ruma::{EventId, OwnedEventId, OwnedRoomId, RoomId};
-use sable_sql::{Rows, Statement, Value, statement};
+use crate::sql::{Rows, Statement, Value, statement};
+use ruma_common::{EventId, OwnedEventId, OwnedRoomId, RoomId};
 use searchable::indexed_text;
 
-use super::{Result, SqlError, Store, document_json, int, text};
-use crate::search::document::{Document, adopt_edit, apply_replacement};
+use super::{Store, document_json, int, text};
+use crate::document::{Document, adopt_edit};
+use crate::exec::{Result, SqlError};
 
-pub(in crate::search) fn decode(json: &[u8]) -> Option<Document> {
+pub(super) fn decode(json: &[u8]) -> Option<Document> {
     serde_json::from_slice(json).ok()
 }
 
@@ -17,6 +17,16 @@ fn json_of(row: &[Value], column: usize) -> Option<Document> {
 }
 
 const PREFETCH_CHUNK: usize = 500;
+
+/// An edit that arrived before the message it changes, as [`RoomTx::queue_edit`] took it.
+pub struct PendingEdit {
+    pub edit_id: OwnedEventId,
+    pub event: Vec<u8>,
+}
+
+/// Applies edits to a document and returns the ones that do not count.
+pub type ApplyEdits =
+    fn(&mut Document, Vec<PendingEdit>, &HashSet<OwnedEventId>) -> Vec<OwnedEventId>;
 
 type Indexed = HashMap<OwnedEventId, (u64, Document)>;
 type PendingEdits = HashMap<OwnedEventId, Rows>;
@@ -27,11 +37,11 @@ type PendingEdits = HashMap<OwnedEventId, Rows>;
 /// Every batch commits on its own. Queue `mark_classified` and
 /// `record_redacted` after the last read of an event, so they commit with its
 /// writes: committed earlier, a write that then fails would never be retried.
-pub(in crate::search) struct RoomTx<'store> {
+pub struct RoomTx<'store> {
     store: &'store Store,
     pub(super) room: OwnedRoomId,
     queued: Vec<Statement>,
-    pub(in crate::search) redacted: HashSet<OwnedEventId>,
+    pub redacted: HashSet<OwnedEventId>,
 }
 
 impl<'store> RoomTx<'store> {
@@ -73,7 +83,7 @@ impl<'store> RoomTx<'store> {
     }
 
     /// Sends what is still queued.
-    pub(in crate::search) async fn commit(&mut self) -> Result<()> {
+    pub async fn commit(&mut self) -> Result<()> {
         if self.queued.is_empty() {
             return Ok(());
         }
@@ -81,7 +91,7 @@ impl<'store> RoomTx<'store> {
         self.store.run(batch).await.map(drop)
     }
 
-    pub(in crate::search) fn mark_classified(&mut self, event_id: &EventId, ts: u64) {
+    pub fn mark_classified(&mut self, event_id: &EventId, ts: u64) {
         self.queue(statement!(
             "INSERT OR IGNORE INTO classified (room_id, event_id, ts) VALUES (?1, ?2, ?3)",
             self.room.as_str(),
@@ -90,7 +100,7 @@ impl<'store> RoomTx<'store> {
         ));
     }
 
-    pub(in crate::search) fn unclassify(&mut self, event_id: &EventId) {
+    pub fn unclassify(&mut self, event_id: &EventId) {
         self.queue(statement!(
             "DELETE FROM classified WHERE room_id = ?1 AND event_id = ?2",
             self.room.as_str(),
@@ -111,14 +121,11 @@ impl<'store> RoomTx<'store> {
             .and_then(|row| Some((int(row, 0)?, json_of(row, 1)?))))
     }
 
-    pub(in crate::search) async fn document(
-        &mut self,
-        event_id: &EventId,
-    ) -> Result<Option<Document>> {
+    pub async fn document(&mut self, event_id: &EventId) -> Result<Option<Document>> {
         Ok(self.row(event_id).await?.map(|(_, document)| document))
     }
 
-    pub(in crate::search) fn record_redacted(&mut self, event_id: &EventId) {
+    pub fn record_redacted(&mut self, event_id: &EventId) {
         self.queue(statement!(
             "INSERT OR IGNORE INTO redacted (room_id, event_id) VALUES (?1, ?2)",
             self.room.as_str(),
@@ -126,10 +133,7 @@ impl<'store> RoomTx<'store> {
         ));
     }
 
-    pub(in crate::search) async fn edit_target(
-        &mut self,
-        edit: &EventId,
-    ) -> Result<Option<OwnedEventId>> {
+    pub async fn edit_target(&mut self, edit: &EventId) -> Result<Option<OwnedEventId>> {
         let rows = self
             .read(statement!(
                 "SELECT target_id FROM edit WHERE room_id = ?1 AND edit_id = ?2",
@@ -142,7 +146,7 @@ impl<'store> RoomTx<'store> {
             .and_then(|row| OwnedEventId::try_from(text(row, 0)?).ok()))
     }
 
-    pub(in crate::search) fn set_edit(&mut self, edit: &EventId, target: &EventId) {
+    pub fn set_edit(&mut self, edit: &EventId, target: &EventId) {
         self.queue(statement!(
             "INSERT OR REPLACE INTO edit (room_id, edit_id, target_id) VALUES (?1, ?2, ?3)",
             self.room.as_str(),
@@ -151,7 +155,7 @@ impl<'store> RoomTx<'store> {
         ));
     }
 
-    pub(in crate::search) fn forget_edit(&mut self, edit: &EventId) {
+    pub fn forget_edit(&mut self, edit: &EventId) {
         self.queue(statement!(
             "DELETE FROM edit WHERE room_id = ?1 AND edit_id = ?2",
             self.room.as_str(),
@@ -159,7 +163,7 @@ impl<'store> RoomTx<'store> {
         ));
     }
 
-    pub(in crate::search) fn forget_edits_to(&mut self, target: &EventId) {
+    pub fn forget_edits_to(&mut self, target: &EventId) {
         self.queue(statement!(
             "DELETE FROM edit WHERE room_id = ?1 AND target_id = ?2",
             self.room.as_str(),
@@ -167,7 +171,7 @@ impl<'store> RoomTx<'store> {
         ));
     }
 
-    pub(in crate::search) async fn upsert(&mut self, document: &Document) -> Result<()> {
+    pub async fn upsert(&mut self, document: &Document) -> Result<()> {
         if document.is_redacted(&self.redacted) {
             return Ok(());
         }
@@ -215,7 +219,7 @@ impl<'store> RoomTx<'store> {
         ));
     }
 
-    pub(in crate::search) fn remove(&mut self, event_id: &EventId) {
+    pub fn remove(&mut self, event_id: &EventId) {
         self.queue(statement!(
             "DELETE FROM doc WHERE room_id = ?1 AND event_id = ?2",
             self.room.as_str(),
@@ -223,7 +227,7 @@ impl<'store> RoomTx<'store> {
         ));
     }
 
-    pub(in crate::search) fn forget_message(&mut self, event_id: &EventId) {
+    pub fn forget_message(&mut self, event_id: &EventId) {
         self.queue(statement!(
             "DELETE FROM pending_edit WHERE room_id = ?1 AND target_id = ?2",
             self.room.as_str(),
@@ -232,7 +236,7 @@ impl<'store> RoomTx<'store> {
         self.remove(event_id);
     }
 
-    pub(in crate::search) fn remove_pending_edit(&mut self, edit: &EventId) {
+    pub fn remove_pending_edit(&mut self, edit: &EventId) {
         self.queue(statement!(
             "DELETE FROM pending_edit WHERE room_id = ?1 AND edit_id = ?2",
             self.room.as_str(),
@@ -240,11 +244,11 @@ impl<'store> RoomTx<'store> {
         ));
     }
 
-    pub(in crate::search) fn queue_edit(
+    pub fn queue_edit(
         &mut self,
         target: &EventId,
         edit: &EventId,
-        event: &TimelineEvent,
+        event: &impl serde::Serialize,
     ) -> Result<()> {
         let event = serde_json::to_vec(event).map_err(|error| SqlError(error.to_string()))?;
         self.queue(statement!(
@@ -258,9 +262,10 @@ impl<'store> RoomTx<'store> {
         Ok(())
     }
 
-    pub(in crate::search) async fn apply_pending(
+    pub async fn apply_pending(
         &mut self,
         document: Document,
+        apply: ApplyEdits,
     ) -> Result<Document> {
         if document.encrypted.is_none() {
             return Ok(document);
@@ -272,10 +277,15 @@ impl<'store> RoomTx<'store> {
                 document.event_id.as_str()
             ))
             .await?;
-        Ok(self.apply_edits(document, &rows))
+        Ok(self.apply_edits(document, &rows, apply))
     }
 
-    fn apply_edits(&mut self, mut document: Document, rows: &[Vec<Value>]) -> Document {
+    fn apply_edits(
+        &mut self,
+        mut document: Document,
+        rows: &[Vec<Value>],
+        apply: ApplyEdits,
+    ) -> Document {
         if rows.is_empty() {
             return document;
         }
@@ -284,24 +294,17 @@ impl<'store> RoomTx<'store> {
             self.room.as_str(),
             document.event_id.as_str()
         ));
-        let mut edits: Vec<(OwnedEventId, TimelineEvent)> = rows
+        let edits = rows
             .iter()
             .filter_map(|row| {
-                Some((
-                    OwnedEventId::try_from(text(row, 0)?).ok()?,
-                    serde_json::from_slice(row.get(1)?.as_blob()?).ok()?,
-                ))
+                Some(PendingEdit {
+                    edit_id: OwnedEventId::try_from(text(row, 0)?).ok()?,
+                    event: row.get(1)?.as_blob()?.to_vec(),
+                })
             })
             .collect();
-        edits.sort_by(|(left_id, left), (right_id, right)| {
-            left.timestamp_raw()
-                .cmp(&right.timestamp_raw())
-                .then_with(|| left_id.cmp(right_id))
-        });
-        for (edit, event) in edits {
-            if apply_replacement(&mut document, &event, &self.redacted).is_none() {
-                self.forget_edit(&edit);
-            }
+        for edit in apply(&mut document, edits, &self.redacted) {
+            self.forget_edit(&edit);
         }
         document
     }
@@ -370,11 +373,12 @@ impl<'store> RoomTx<'store> {
     }
 
     /// Takes in what another device indexed.
-    pub(in crate::search) async fn import(
+    pub async fn import(
         &mut self,
         documents: Vec<Document>,
         classified: Vec<(OwnedEventId, u64)>,
         edits: Vec<(OwnedEventId, OwnedEventId)>,
+        apply: ApplyEdits,
     ) -> Result<()> {
         let floor = self.store.floor(&self.room).await?;
         for (edit, target) in edits {
@@ -405,7 +409,7 @@ impl<'store> RoomTx<'store> {
                 &self.redacted,
             );
             let edits = pending.remove(&document.event_id).unwrap_or_default();
-            let document = self.apply_edits(document, &edits);
+            let document = self.apply_edits(document, &edits, apply);
             self.write(&document, row);
         }
         for (event_id, ts) in classified {

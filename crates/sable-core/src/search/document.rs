@@ -1,7 +1,6 @@
 use std::cmp::Reverse;
 use std::collections::HashSet;
 
-use linkify::LinkFinder;
 use matrix_sdk::deserialized_responses::TimelineEvent;
 use matrix_sdk::event_cache::RoomEventCache;
 use matrix_sdk::ruma::events::poll::unstable_start::UnstablePollStartEventContent;
@@ -15,290 +14,10 @@ use matrix_sdk::ruma::events::{
     SyncMessageLikeEvent, sticker::OriginalSyncStickerEvent,
 };
 use matrix_sdk::ruma::{MilliSecondsSinceUnixEpoch, OwnedEventId, OwnedUserId};
-use regex_lite::{Regex, RegexBuilder};
-use searchable::contains_whole;
-use serde::{Deserialize, Serialize};
+use matrix_search::{Document, PendingEdit, SearchAttachment, contains_link};
 
-use super::IndexFilter;
-use crate::attachments::{attachment_contents, fits, link_urls};
+use crate::attachments::attachment_contents;
 use crate::messages::{raw_content, valid_replacements};
-use crate::protocol::{
-    RoomAttachmentContentView, RoomAttachmentKind, RoomAttachmentView, SearchAttachment,
-};
-
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
-pub(super) struct Document {
-    pub(super) event_id: OwnedEventId,
-    pub(super) body: String,
-    pub(super) sender: OwnedUserId,
-    pub(super) origin_server_ts: u64,
-    pub(super) attachments: Vec<SearchAttachment>,
-    pub(super) has_link: bool,
-    pub(super) mentions: Vec<OwnedUserId>,
-    pub(super) in_thread: bool,
-    #[serde(default)]
-    pub(super) edited_at: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) edit_id: Option<OwnedEventId>,
-    // None for legacy documents and events other than m.room.message.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) encrypted: Option<bool>,
-    #[serde(default)]
-    pub(super) media: Vec<(Option<u32>, RoomAttachmentContentView)>,
-    #[serde(default)]
-    pub(super) state: bool,
-}
-
-impl Document {
-    fn new(
-        event_id: OwnedEventId,
-        sender: OwnedUserId,
-        origin_server_ts: u64,
-        body: String,
-    ) -> Self {
-        Self {
-            event_id,
-            has_link: contains_link(&body),
-            body,
-            sender,
-            origin_server_ts,
-            attachments: Vec::new(),
-            mentions: Vec::new(),
-            in_thread: false,
-            edited_at: None,
-            edit_id: None,
-            encrypted: None,
-            media: Vec::new(),
-            state: false,
-        }
-    }
-
-    pub(super) fn is_redacted(&self, redacted: &HashSet<OwnedEventId>) -> bool {
-        redacted.contains(&self.event_id)
-            || self
-                .edit_id
-                .as_ref()
-                .is_some_and(|edit| redacted.contains(edit))
-    }
-
-    /// Stored as the `attachment` column, the only rows a room's attachment list reads.
-    pub(super) const fn listed(&self) -> bool {
-        self.has_link || !self.attachments.is_empty() || !self.media.is_empty()
-    }
-
-    pub(super) fn attachment_items(&self, kind: RoomAttachmentKind) -> Vec<RoomAttachmentView> {
-        let item = |gallery_index, content| RoomAttachmentView {
-            event_id: self.event_id.clone(),
-            gallery_index,
-            sender: self.sender.clone(),
-            timestamp: self.origin_server_ts,
-            content,
-        };
-        if kind == RoomAttachmentKind::Link {
-            if !self.has_link {
-                return Vec::new();
-            }
-            let urls = link_urls(&self.body);
-            if urls.is_empty() {
-                return Vec::new();
-            }
-            return vec![item(
-                None,
-                RoomAttachmentContentView::Link {
-                    urls,
-                    body: self.body.clone(),
-                },
-            )];
-        }
-        self.media
-            .iter()
-            .filter(|(_, content)| fits(kind, content))
-            .map(|(gallery_index, content)| item(*gallery_index, content.clone()))
-            .collect()
-    }
-
-    pub(super) fn carries(&self, attachment: SearchAttachment) -> bool {
-        match attachment {
-            SearchAttachment::Link => self.has_link,
-            other => self.attachments.contains(&other),
-        }
-    }
-
-    fn has_file_type(&self, kind: &str) -> bool {
-        let kind = kind.trim_start_matches('.').to_ascii_lowercase();
-        let named = |filename: &str, mime: Option<&str>| {
-            filename
-                .rsplit_once('.')
-                .is_some_and(|(_, extension)| extension.eq_ignore_ascii_case(&kind))
-                || mime.is_some_and(|mime| {
-                    mime.rsplit_once('/')
-                        .is_some_and(|(_, subtype)| subtype.eq_ignore_ascii_case(&kind))
-                })
-        };
-        if self.media.is_empty() {
-            return !self.attachments.is_empty() && named(&self.body, None);
-        }
-        self.media.iter().any(|(_, content)| match content {
-            RoomAttachmentContentView::Image { filename, mime, .. }
-            | RoomAttachmentContentView::Video { filename, mime, .. }
-            | RoomAttachmentContentView::File { filename, mime, .. } => {
-                named(filename, mime.as_deref())
-            }
-            RoomAttachmentContentView::Link { .. } => false,
-        })
-    }
-
-    pub(super) fn matches(&self, filter: &IndexFilter, terms: &FoldedTerms) -> bool {
-        if !filter.senders.is_empty() && !filter.senders.contains(&self.sender) {
-            return false;
-        }
-        if filter.not_senders.contains(&self.sender) {
-            return false;
-        }
-        if filter
-            .not_mentions
-            .iter()
-            .any(|mention| self.mentions.contains(mention))
-        {
-            return false;
-        }
-        if filter
-            .not_has
-            .iter()
-            .any(|attachment| self.carries(*attachment))
-        {
-            return false;
-        }
-        if !filter.mentions.is_empty()
-            && !filter
-                .mentions
-                .iter()
-                .any(|mention| self.mentions.contains(mention))
-        {
-            return false;
-        }
-        if !filter.has.is_empty()
-            && !filter
-                .has
-                .iter()
-                .any(|attachment| self.carries(*attachment))
-        {
-            return false;
-        }
-        if filter
-            .after_ts
-            .is_some_and(|after| self.origin_server_ts < after)
-        {
-            return false;
-        }
-        if filter
-            .before_ts
-            .is_some_and(|before| self.origin_server_ts > before)
-        {
-            return false;
-        }
-        if filter
-            .in_thread
-            .is_some_and(|wanted| wanted != self.in_thread)
-        {
-            return false;
-        }
-        if filter
-            .pinned
-            .is_some_and(|wanted| wanted != terms.pinned.contains(&self.event_id))
-        {
-            return false;
-        }
-
-        if filter.state_events.unwrap_or(false) != self.state {
-            return false;
-        }
-        if !filter.file_types.is_empty()
-            && !filter
-                .file_types
-                .iter()
-                .any(|kind| self.has_file_type(kind))
-        {
-            return false;
-        }
-        if filter
-            .not_file_types
-            .iter()
-            .any(|kind| self.has_file_type(kind))
-        {
-            return false;
-        }
-        let folded = self.body.to_lowercase();
-        if terms
-            .pattern
-            .as_ref()
-            .is_some_and(|pattern| !pattern.matches(&self.body, &folded))
-        {
-            return false;
-        }
-        if !terms
-            .phrases
-            .iter()
-            .all(|phrase| contains_whole(&folded, phrase))
-        {
-            return false;
-        }
-        !terms
-            .exclude
-            .iter()
-            .any(|term| contains_whole(&folded, term))
-    }
-}
-
-pub(super) struct FoldedTerms {
-    pub(super) phrases: Vec<String>,
-    pub(super) exclude: Vec<String>,
-    pub(super) pinned: HashSet<OwnedEventId>,
-    pub(super) pattern: Option<BodyPattern>,
-}
-
-const PATTERN_SIZE_LIMIT: usize = 1 << 20;
-
-pub(super) enum BodyPattern {
-    Regex(Regex),
-    Literal(String),
-}
-
-impl BodyPattern {
-    fn of(source: &str) -> Self {
-        RegexBuilder::new(source)
-            .case_insensitive(true)
-            .size_limit(PATTERN_SIZE_LIMIT)
-            .build()
-            .map_or_else(|_| Self::Literal(source.to_lowercase()), Self::Regex)
-    }
-
-    fn matches(&self, body: &str, folded: &str) -> bool {
-        match self {
-            Self::Regex(pattern) => pattern.is_match(body) || pattern.is_match(folded),
-            Self::Literal(text) => folded.contains(text.as_str()),
-        }
-    }
-}
-
-impl FoldedTerms {
-    pub(super) fn of(filter: &IndexFilter, pinned: HashSet<OwnedEventId>) -> Self {
-        Self {
-            pinned,
-            pattern: filter.pattern.as_deref().map(BodyPattern::of),
-            phrases: filter
-                .phrases
-                .iter()
-                .map(|term| term.to_lowercase())
-                .collect(),
-            exclude: filter
-                .exclude
-                .iter()
-                .map(|term| term.to_lowercase())
-                .collect(),
-        }
-    }
-}
 
 pub(super) fn indexable_body(body: &str) -> String {
     remove_plain_reply_fallback(body).to_owned()
@@ -580,30 +299,26 @@ pub(super) fn apply_replacement(
     Some(with_edit(document, &edit, replacement, raw.as_ref()))
 }
 
-pub(super) fn adopt_edit(
-    mut document: Document,
-    existing: Option<&Document>,
+/// Applies edits that arrived before the message, and returns the ones that do not count.
+pub(super) fn apply_pending_edits(
+    document: &mut Document,
+    edits: Vec<PendingEdit>,
     redacted: &HashSet<OwnedEventId>,
-) -> Document {
-    let Some(existing) = existing else {
-        return document;
-    };
-    if existing.sender != document.sender
-        || existing.edited_at <= document.edited_at
-        || existing.is_redacted(redacted)
-        || existing.encrypted != document.encrypted
-    {
-        return document;
-    }
-
-    document.body.clone_from(&existing.body);
-    document.has_link = existing.has_link;
-    document.attachments.clone_from(&existing.attachments);
-    document.mentions.clone_from(&existing.mentions);
-    document.media.clone_from(&existing.media);
-    document.edited_at = existing.edited_at;
-    document.edit_id.clone_from(&existing.edit_id);
-    document
+) -> Vec<OwnedEventId> {
+    let mut edits: Vec<(OwnedEventId, TimelineEvent)> = edits
+        .into_iter()
+        .filter_map(|edit| Some((edit.edit_id, serde_json::from_slice(&edit.event).ok()?)))
+        .collect();
+    edits.sort_by(|(left_id, left), (right_id, right)| {
+        left.timestamp_raw()
+            .cmp(&right.timestamp_raw())
+            .then_with(|| left_id.cmp(right_id))
+    });
+    edits
+        .into_iter()
+        .filter(|(_, event)| apply_replacement(document, event, redacted).is_none())
+        .map(|(edit, _)| edit)
+        .collect()
 }
 
 pub(super) fn attachments_of(msgtype: &MessageType) -> Vec<SearchAttachment> {
@@ -630,10 +345,6 @@ pub(super) fn attachments_of(msgtype: &MessageType) -> Vec<SearchAttachment> {
         }
         _ => Vec::new(),
     }
-}
-
-pub(super) fn contains_link(body: &str) -> bool {
-    LinkFinder::new().links(body).next().is_some()
 }
 
 pub(super) fn mentioned_users(mentions: Option<&Mentions>) -> Vec<OwnedUserId> {

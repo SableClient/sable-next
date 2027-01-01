@@ -4,6 +4,7 @@ use matrix_sdk::ruma::{
     OwnedDeviceId, OwnedEventId, OwnedMxcUri, OwnedRoomAliasId, OwnedRoomId, OwnedServerName,
     OwnedUserId,
 };
+pub use matrix_search::{RoomAttachmentContentView, RoomAttachmentKind, RoomAttachmentView};
 pub use sable_model::calendar::{CalendarRsvpView, RsvpStatusView};
 pub use sable_model::emote_picker::{
     ImageSourcePackView, ImageUsageView, PackImageInfoView, PackImageView,
@@ -1651,63 +1652,6 @@ pub enum MentionView {
     None,
     Silent,
     Loud,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[sable_macros::wire]
-#[serde(rename_all = "snake_case")]
-pub enum RoomAttachmentKind {
-    Media,
-    File,
-    Link,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[sable_macros::wire]
-pub struct RoomAttachmentView {
-    pub event_id: OwnedEventId,
-    pub gallery_index: Option<u32>,
-    pub sender: OwnedUserId,
-    pub timestamp: u64,
-    pub content: RoomAttachmentContentView,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[sable_macros::wire]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum RoomAttachmentContentView {
-    Image {
-        filename: String,
-        source: String,
-        mime: Option<String>,
-        width: Option<u64>,
-        height: Option<u64>,
-        blurhash: Option<String>,
-        thumbnail: Option<String>,
-        spoiler: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        alt: Option<String>,
-    },
-    Video {
-        filename: String,
-        source: String,
-        mime: Option<String>,
-        width: Option<u64>,
-        height: Option<u64>,
-        blurhash: Option<String>,
-        thumbnail: Option<String>,
-        spoiler: Option<String>,
-    },
-    File {
-        filename: String,
-        source: String,
-        mime: Option<String>,
-        size: Option<u64>,
-    },
-    Link {
-        urls: Vec<String>,
-        body: String,
-    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

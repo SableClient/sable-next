@@ -4,24 +4,13 @@
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet, VecDeque};
 
+pub use matrix_search::SearchAttachment;
 use regex_lite::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
 
 use crate::search_query::{ParsedQuery, SearchOperator, SearchToken};
 use crate::spaces::SpaceChildEdge;
 use crate::text::{tail, trim};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[sable_macros::wire]
-#[serde(rename_all = "snake_case")]
-pub enum SearchAttachment {
-    Image,
-    Video,
-    Audio,
-    File,
-    Link,
-    Poll,
-}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[sable_macros::wire]

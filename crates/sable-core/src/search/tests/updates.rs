@@ -373,7 +373,7 @@ fn test_legacy_edits_do_not_override_rederived_encryption_metadata() {
         Vec::new(),
     );
     original.encrypted = Some(true);
-    let restored = crate::search::document::adopt_edit(original, Some(&legacy), &HashSet::new());
+    let restored = matrix_search::adopt_edit(original, Some(&legacy), &HashSet::new());
     assert_eq!(restored.body, "original");
     assert!(restored.edited_at.is_none());
 }

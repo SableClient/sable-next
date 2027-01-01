@@ -1,17 +1,79 @@
-use matrix_sdk::ruma::{OwnedRoomId, RoomId, room_id};
-
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
 
-use super::{DATABASE, Location, Store, open_connection, open_or_start_over, search_key};
-use crate::api::search::SearchOrder;
-use crate::protocol::SearchAttachment;
-use crate::search::exec::{Exec, block_on};
-use crate::search::tests::document;
-use crate::search::{IndexFilter, MessageIndex};
-use crate::secrets::Key;
+use ruma_common::{EventId, OwnedRoomId, OwnedUserId, RoomId, event_id, room_id};
 
-fn file_store(location: &Location, key: Option<&Key>) -> Result<Store, sable_sql::OpenError> {
+use super::{DATABASE, Hit, Key, Location, RoomTx, Store, open_connection, open_or_start_over};
+use crate::exec::{Exec, Result, block_on};
+use crate::{Document, IndexFilter, SearchAttachment, SearchOrder, sql};
+
+struct Index(Store);
+
+impl Index {
+    fn new() -> Self {
+        Self(Store::memory())
+    }
+
+    fn with_room<R>(&self, work: impl AsyncFnOnce(&mut RoomTx<'_>) -> Result<R>) -> R {
+        block_on(async {
+            let mut tx = self.0.room(room()).await?;
+            let result = work(&mut tx).await?;
+            tx.commit().await?;
+            Ok::<_, crate::SqlError>(result)
+        })
+        .expect("room work")
+    }
+
+    fn upsert(&self, document: Document) {
+        self.with_room(async move |tx| tx.upsert(&document).await);
+    }
+
+    fn search(
+        &self,
+        query: &str,
+        filter: &IndexFilter,
+        order: SearchOrder,
+        limit: usize,
+        offset: usize,
+    ) -> Vec<Hit> {
+        block_on(
+            self.0
+                .search(query, filter, HashSet::new(), order, limit, offset),
+        )
+        .expect("search")
+    }
+
+    fn len(&self) -> usize {
+        block_on(self.0.documents()).expect("count")
+    }
+}
+
+fn document(
+    seed: &str,
+    body: &str,
+    sender: &str,
+    ts: u64,
+    attachment: Option<SearchAttachment>,
+    mentions: Vec<OwnedUserId>,
+) -> Document {
+    Document {
+        attachments: attachment.into_iter().collect(),
+        mentions,
+        encrypted: Some(false),
+        ..Document::new(
+            EventId::parse(format!("${seed}")).expect("event id"),
+            sender.try_into().expect("user id"),
+            ts,
+            body.to_owned(),
+        )
+    }
+}
+
+fn file_store(
+    location: &Location,
+    key: Option<&Key>,
+) -> std::result::Result<Store, sql::OpenError> {
     let connection = open_connection(location, key)?;
     Ok(Store::from_exec(Exec::Native(Arc::new(
         parking_lot::Mutex::new(Some(connection)),
@@ -22,25 +84,22 @@ fn room() -> &'static RoomId {
     room_id!("!store:localhost")
 }
 
-fn index_of(bodies: &[&str]) -> MessageIndex {
-    let index = MessageIndex::new();
+fn index_of(bodies: &[&str]) -> Index {
+    let index = Index::new();
     for (position, body) in bodies.iter().enumerate() {
-        index.upsert(
-            room(),
-            document(
-                &position.to_string(),
-                body,
-                "@kris:localhost",
-                position as u64,
-                None,
-                Vec::new(),
-            ),
-        );
+        index.upsert(document(
+            &position.to_string(),
+            body,
+            "@kris:localhost",
+            position as u64,
+            None,
+            Vec::new(),
+        ));
     }
     index
 }
 
-fn ranked_words(index: &MessageIndex, query: &str, words: &[&str], order: SearchOrder) -> Vec<u32> {
+fn ranked_words(index: &Index, query: &str, words: &[&str], order: SearchOrder) -> Vec<u32> {
     let filter = IndexFilter {
         words: words.iter().map(|word| (*word).to_owned()).collect(),
         ..IndexFilter::default()
@@ -58,11 +117,11 @@ fn ranked_words(index: &MessageIndex, query: &str, words: &[&str], order: Search
         .collect()
 }
 
-fn ranked(index: &MessageIndex, query: &str) -> Vec<u32> {
+fn ranked(index: &Index, query: &str) -> Vec<u32> {
     ranked_words(index, query, &[], SearchOrder::Rank)
 }
 
-fn found_unexpanded(index: &MessageIndex, query: &str) -> Vec<u32> {
+fn found_unexpanded(index: &Index, query: &str) -> Vec<u32> {
     let mut found = ranked_words(index, query, &[], SearchOrder::Recent);
     found.sort_unstable();
     found
@@ -73,34 +132,21 @@ fn key(byte: u8) -> Key {
 }
 
 #[test]
-fn the_search_key_differs_from_the_store_key_and_is_stable() {
-    let store_key = key(7);
-    let search = search_key(&store_key).unwrap();
-
-    assert_ne!(*search, *store_key);
-    assert_eq!(*search, *search_key(&store_key).unwrap());
-    assert_ne!(*search, *search_key(&key(8)).unwrap());
-}
-
-#[test]
 fn an_encrypted_database_holds_no_plaintext_and_needs_its_key() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("search.sqlite3");
     let location = Location::File(path.clone());
     {
         let store = file_store(&location, Some(&key(1))).unwrap();
-        let index = MessageIndex::with_store(store);
-        index.upsert(
-            room(),
-            document(
-                "secret",
-                "a hunter2 passphrase nobody should read",
-                "@kris:localhost",
-                1,
-                None,
-                Vec::new(),
-            ),
-        );
+        let index = Index(store);
+        index.upsert(document(
+            "secret",
+            "a hunter2 passphrase nobody should read",
+            "@kris:localhost",
+            1,
+            None,
+            Vec::new(),
+        ));
     }
 
     let bytes = std::fs::read(&path).unwrap();
@@ -115,7 +161,7 @@ fn an_encrypted_database_holds_no_plaintext_and_needs_its_key() {
     open_connection(&location, Some(&key(2))).unwrap_err();
     open_connection(&location, None).unwrap_err();
 
-    let reopened = MessageIndex::with_store(file_store(&location, Some(&key(1))).unwrap());
+    let reopened = Index(file_store(&location, Some(&key(1))).unwrap());
     let hits = reopened.search("hunter2", &IndexFilter::default(), SearchOrder::Rank, 5, 0);
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].event_id.as_str(), "$secret");
@@ -141,19 +187,16 @@ fn a_database_of_an_older_schema_is_started_over() {
 
 #[test]
 fn a_filter_only_the_document_answers_pages_through_every_match_once() {
-    let index = MessageIndex::new();
+    let index = Index::new();
     for position in 0..700 {
-        index.upsert(
-            room(),
-            document(
-                &position.to_string(),
-                "deploy notes",
-                "@kris:localhost",
-                position,
-                (position % 2 == 0).then_some(SearchAttachment::Image),
-                Vec::new(),
-            ),
-        );
+        index.upsert(document(
+            &position.to_string(),
+            "deploy notes",
+            "@kris:localhost",
+            position,
+            (position % 2 == 0).then_some(SearchAttachment::Image),
+            Vec::new(),
+        ));
     }
     let pictures = IndexFilter {
         has: vec![SearchAttachment::Image],
@@ -185,21 +228,18 @@ fn a_reopened_database_keeps_its_documents_and_their_search_terms() {
     let directory = tempfile::tempdir().unwrap();
     let location = Location::File(directory.path().join("search.sqlite3"));
     {
-        let index = MessageIndex::with_store(file_store(&location, None).unwrap());
-        index.upsert(
-            room(),
-            document(
-                "1",
-                "the deployment pipeline",
-                "@kris:localhost",
-                1,
-                None,
-                Vec::new(),
-            ),
-        );
+        let index = Index(file_store(&location, None).unwrap());
+        index.upsert(document(
+            "1",
+            "the deployment pipeline",
+            "@kris:localhost",
+            1,
+            None,
+            Vec::new(),
+        ));
     }
 
-    let reopened = MessageIndex::with_store(file_store(&location, None).unwrap());
+    let reopened = Index(file_store(&location, None).unwrap());
 
     assert_eq!(ranked(&reopened, "pipeline"), [1]);
 }
@@ -349,7 +389,10 @@ fn a_query_without_words_needs_its_whole_run() {
 #[test]
 fn a_removed_document_stops_matching() {
     let index = index_of(&["delegate", "delegate"]);
-    index.remove(room(), matrix_sdk::ruma::event_id!("$0"));
+    index.with_room(async |tx| {
+        tx.remove(event_id!("$0"));
+        Ok(())
+    });
 
     assert_eq!(ranked(&index, "delegate"), [1]);
     assert_eq!(index.len(), 1);
@@ -358,10 +401,14 @@ fn a_removed_document_stops_matching() {
 #[test]
 fn a_changed_body_replaces_the_terms_it_was_found_by() {
     let index = index_of(&["first draft"]);
-    index.upsert(
-        room(),
-        document("0", "final version", "@kris:localhost", 0, None, Vec::new()),
-    );
+    index.upsert(document(
+        "0",
+        "final version",
+        "@kris:localhost",
+        0,
+        None,
+        Vec::new(),
+    ));
 
     assert_eq!(ranked(&index, "draft"), Vec::<u32>::new());
     assert_eq!(ranked(&index, "version"), [0]);
@@ -370,32 +417,29 @@ fn a_changed_body_replaces_the_terms_it_was_found_by() {
 
 #[test]
 fn the_oldest_documents_go_first_when_the_database_outgrows_its_budget() {
-    let index = MessageIndex::new();
+    let index = Index::new();
     for position in 0..400_u64 {
-        index.upsert(
-            room(),
-            document(
-                &format!("d{position}"),
-                &format!("deploy note number {position} with some padding text to fill pages"),
-                "@kris:localhost",
-                1_000 + position,
-                None,
-                Vec::new(),
-            ),
-        );
+        index.upsert(document(
+            &format!("d{position}"),
+            &format!("deploy note number {position} with some padding text to fill pages"),
+            "@kris:localhost",
+            1_000 + position,
+            None,
+            Vec::new(),
+        ));
     }
-    let full = block_on(index.store().used_bytes()).unwrap();
+    let full = block_on(index.0.used_bytes()).unwrap();
 
-    let evicted = block_on(index.store().evict_to(full / 2)).unwrap();
+    let evicted = block_on(index.0.evict_to(full / 2)).unwrap();
 
     assert_eq!(evicted, [room().to_owned()]);
     let left = index.len();
     assert!(left > 0 && left < 400, "{left} documents are left");
-    assert!(block_on(index.store().used_bytes()).unwrap() <= full / 2);
+    assert!(block_on(index.0.used_bytes()).unwrap() <= full / 2);
     let newest = index.search("note", &IndexFilter::default(), SearchOrder::Oldest, 1, 0);
     assert_eq!(newest.len(), 1);
     assert!(newest[0].origin_server_ts > 1_000, "the oldest are gone");
-    let floor = block_on(index.store().floor(room())).unwrap();
+    let floor = block_on(index.0.floor(room())).unwrap();
     assert_eq!(floor, newest[0].origin_server_ts.min(floor));
     assert!(floor > 1_000);
     assert!(
@@ -410,46 +454,46 @@ fn the_oldest_documents_go_first_when_the_database_outgrows_its_budget() {
 #[test]
 fn a_forgotten_room_leaves_nothing_behind() {
     let index = index_of(&["delegate this", "and that"]);
-    index.mark_classified(room(), matrix_sdk::ruma::event_id!("$0"), 0);
+    index.with_room(async |tx| {
+        tx.mark_classified(event_id!("$0"), 0);
+        Ok(())
+    });
 
-    block_on(index.store().forget_room(room())).unwrap();
+    block_on(index.0.forget_room(room())).unwrap();
 
     assert_eq!(index.len(), 0);
     assert_eq!(ranked(&index, "delegate"), Vec::<u32>::new());
     assert_eq!(
-        block_on(index.store().rooms()).unwrap(),
+        block_on(index.0.rooms()).unwrap(),
         Vec::<OwnedRoomId>::new()
     );
-    assert!(!block_on(index.store().is_classified(room(), "$0")).unwrap());
+    assert!(!block_on(index.0.is_classified(room(), "$0")).unwrap());
 }
 
-fn counted_wire_index() -> (MessageIndex, Arc<AtomicUsize>) {
+fn counted_wire_index() -> (Index, Arc<AtomicUsize>) {
     let connection = open_connection(&Location::Memory, None).unwrap();
     let batches = Arc::new(AtomicUsize::new(0));
-    let index = MessageIndex::with_store(Store::from_exec(Exec::Wire(
+    let index = Index(Store::from_exec(Exec::Wire(
         Arc::new(parking_lot::Mutex::new(connection)),
         batches.clone(),
     )));
     (index, batches)
 }
 
-fn wire_index() -> MessageIndex {
+fn wire_index() -> Index {
     counted_wire_index().0
 }
 
-fn fill(index: &MessageIndex, bodies: &[&str]) {
+fn fill(index: &Index, bodies: &[&str]) {
     for (position, body) in bodies.iter().enumerate() {
-        index.upsert(
-            room(),
-            document(
-                &position.to_string(),
-                body,
-                "@kris:localhost",
-                position as u64,
-                None,
-                Vec::new(),
-            ),
-        );
+        index.upsert(document(
+            &position.to_string(),
+            body,
+            "@kris:localhost",
+            position as u64,
+            None,
+            Vec::new(),
+        ));
     }
 }
 
@@ -472,23 +516,23 @@ fn over_the_wire_search_ranks_exact_words_above_typos_and_finds_thai() {
 fn over_the_wire_the_oldest_documents_are_evicted_and_a_removed_one_is_gone() {
     let index = wire_index();
     for position in 0..300_u64 {
-        index.upsert(
-            room(),
-            document(
-                &format!("d{position}"),
-                &format!("deploy note number {position} with some padding text to fill pages"),
-                "@kris:localhost",
-                1_000 + position,
-                None,
-                Vec::new(),
-            ),
-        );
+        index.upsert(document(
+            &format!("d{position}"),
+            &format!("deploy note number {position} with some padding text to fill pages"),
+            "@kris:localhost",
+            1_000 + position,
+            None,
+            Vec::new(),
+        ));
     }
-    let full = block_on(index.store().used_bytes()).unwrap();
-    block_on(index.store().evict_to(full / 2)).unwrap();
+    let full = block_on(index.0.used_bytes()).unwrap();
+    block_on(index.0.evict_to(full / 2)).unwrap();
     assert!(index.len() < 300);
 
-    index.remove(room(), matrix_sdk::ruma::event_id!("$d299"));
+    index.with_room(async |tx| {
+        tx.remove(event_id!("$d299"));
+        Ok(())
+    });
     assert!(
         index
             .search("299", &IndexFilter::default(), SearchOrder::Rank, 5, 0)
@@ -501,14 +545,17 @@ fn a_message_repeated_in_a_copied_part_keeps_its_last_copy() {
     let index = wire_index();
     let copy = |body: &str| document("1", body, "@kris:localhost", 1, None, Vec::new());
 
-    block_on(index.import(
-        &room().to_owned(),
-        vec![copy("first copy"), copy("second copy")],
-        Vec::new(),
-        Vec::new(),
-    ));
+    index.with_room(async |tx| {
+        tx.import(
+            vec![copy("first copy"), copy("second copy")],
+            Vec::new(),
+            Vec::new(),
+            |_, _, _| Vec::new(),
+        )
+        .await
+    });
 
-    assert_eq!(block_on(index.store().documents()).unwrap(), 1);
+    assert_eq!(block_on(index.0.documents()).unwrap(), 1);
     assert_eq!(ranked(&index, "second"), [1]);
     assert_eq!(ranked(&index, "first"), Vec::<u32>::new());
 }

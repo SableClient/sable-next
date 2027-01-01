@@ -10,11 +10,11 @@ use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, OwnedUserId};
 use tokio::sync::broadcast::{Receiver, error::RecvError};
 use tracing::warn;
 
+use super::Hit;
 use super::ban;
-use super::index::Hit;
 use super::persist;
 use super::server;
-use super::store::Store;
+use super::store::{Store, open_account};
 use super::{
     INGEST_WAIT, INGEST_WAIT_ATTEMPTS, IndexFilter, PINNED_FETCH_CONCURRENCY, START_HOLD,
     START_QUIET, ignored_user_ids, ingestable_events,
@@ -139,7 +139,7 @@ impl SignedIn {
         let store = self
             .core()
             .with_open_stores(async || {
-                let store = Store::open_account(store_id).await;
+                let store = open_account(store_id).await;
                 let mut index = session_state.search.index.lock().await;
                 // The teardown closed the index under this lock, and nothing would close this one.
                 if self.has_ended() {
