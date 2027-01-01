@@ -53,6 +53,7 @@ export class RoomTimeline {
 
   async expectRevealed(options?: { timeout?: number }): Promise<void> {
     await expect(this.container).not.toHaveClass(/initial/, options);
+    await expect(this.skeleton).toHaveCount(0, options);
   }
 
   async trackRebuilds(): Promise<void> {
