@@ -81,6 +81,7 @@ test('closing a message menu or its delete dialog returns focus to the message',
 
   await page.keyboard.press('Shift+F10');
   await expect(page.getByRole('menu')).toBeVisible();
+  await expect(page.locator('[role=menu] :focus')).toHaveCount(1);
   await page.keyboard.press('End');
   await expect(page.getByRole('menuitem', { name: en.timeline.deleteMessage })).toBeFocused();
   await page.keyboard.press('Enter');
