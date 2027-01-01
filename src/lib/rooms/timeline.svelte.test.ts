@@ -809,25 +809,18 @@ test('shows cached messages during rapid room switches', async () => {
   expect(activeRoomTimeline(core as unknown as CoreClient).timeline.hasSnapshot).toBe(false);
 });
 
-test('limits cached rooms and messages', async () => {
+test('limits the messages cached per room', async () => {
   const core = new FakeCore();
   const snapshots = new Map<
     string,
     Pick<RoomTimeline, 'items' | 'aggregations' | 'readMarkerEventId'>
   >();
   const timeline = new RoomTimeline(core as unknown as CoreClient, snapshots);
-  for (let room = 0; room < 10; room++) {
-    await timeline.start(String(room));
-    timeline.items = timeline.aggregations = Array.from({ length: 1000 }, (_, id) => item(`${id}`));
-  }
-  expect([...snapshots.keys()]).toEqual(
-    Array.from({ length: 8 }, (_, index) => `${index + 1}/false`)
-  );
-  expect(
-    [...snapshots.values()].every(
-      ({ items, aggregations }) => items.length <= 80 && aggregations.length <= 80
-    )
-  ).toBe(true);
+  await timeline.start('0');
+  timeline.items = timeline.aggregations = Array.from({ length: 1000 }, (_, id) => item(`${id}`));
+  await timeline.start('1');
+  expect(snapshots.get('0/false')?.items).toHaveLength(80);
+  expect(snapshots.get('0/false')?.aggregations).toHaveLength(80);
 });
 
 test.each(['permalink', 'unread', 'notification', 'hidden events', 'read room'])(

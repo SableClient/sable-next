@@ -1,5 +1,6 @@
 import { SvelteMap } from 'svelte/reactivity';
 
+import { isRecord } from '#lib/guards.js';
 import { readJson, writeJson } from '#lib/platform/local-json.js';
 import type { ShowRoomIcon } from '#lib/settings/definitions.js';
 
@@ -13,7 +14,7 @@ function load(): [string, ShowRoomIcon][] {
 }
 
 export function parseRoomIconOverrides(value: unknown): [string, ShowRoomIcon][] {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return [];
+  if (!isRecord(value)) return [];
 
   return Object.entries(value).flatMap(([roomId, mode]) => {
     const known = MODES.find((entry) => entry === mode);

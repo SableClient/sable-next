@@ -99,6 +99,25 @@ test('an image with no usable shortcode or file is dropped', () => {
   expect(Object.keys(read.images)).toEqual(['fine']);
 });
 
+test('unreadable fields are dropped without losing the pack', () => {
+  const read = parseManifest(
+    JSON.stringify({
+      version: 1,
+      packs: [
+        {},
+        { pack: 'x', images: { wave: { file: 'a.png', body: 3, info: { w: '1' } } } },
+        { pack: { display_name: 1, attribution: 'me' }, images: [] },
+      ],
+    })
+  );
+
+  expect(read).toEqual([
+    { pack: {}, images: {} },
+    { pack: {}, images: { wave: { file: 'a.png' } } },
+    { pack: { attribution: 'me' }, images: {} },
+  ]);
+});
+
 test('a future archive version is refused rather than half-read', () => {
   expect(() => parseManifest(JSON.stringify({ version: 2, packs: [] }))).toThrow(/version/u);
   expect(() => parseManifest('[]')).toThrow(/not an object/u);

@@ -194,9 +194,7 @@ export class RegistrationController {
         await this.handleResult(result);
       }
     } catch (value) {
-      const field = this.registrationFieldForError(value);
-      if (field) this.setFieldError(field, registrationError(value));
-      else this.error = registrationError(value);
+      this.showRegistrationError(value);
     } finally {
       this.pendingOnboardingTransition = false;
       this.isRegistering = false;
@@ -216,9 +214,7 @@ export class RegistrationController {
     try {
       await this.handleResult(await this.options.core.continueRegistration());
     } catch (value) {
-      const field = this.registrationFieldForError(value);
-      if (field) this.setFieldError(field, registrationError(value));
-      else this.error = registrationError(value);
+      this.showRegistrationError(value);
     } finally {
       this.pendingOnboardingTransition = false;
       this.isRegistering = false;
@@ -262,6 +258,12 @@ export class RegistrationController {
     if (result.state !== 'complete') return;
     this.options.onMarkOnboardingPending(result.user_id);
     await this.options.onRegistrationComplete();
+  }
+
+  private showRegistrationError(value: unknown): void {
+    const field = this.registrationFieldForError(value);
+    if (field) this.setFieldError(field, registrationError(value));
+    else this.error = registrationError(value);
   }
 
   private registrationFieldForError(value: unknown): RegistrationField | null {

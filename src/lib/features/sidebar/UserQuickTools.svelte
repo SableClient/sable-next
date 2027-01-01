@@ -122,6 +122,34 @@
   <Tooltip label={i18n.t('shortcuts.paletteTitle')} {side} trigger={switcherTrigger} />
 {/snippet}
 
+{#snippet toolLink(item: (typeof desktopTools)[number], toolClass: string, side: 'top' | 'right')}
+  {const toolActive = $derived(isToolActive(item.href))}
+  {#snippet trigger({ props }: { props: Record<string, unknown> })}
+    <!-- eslint-disable svelte/no-navigation-without-resolve -- quick tool hrefs are built with resolve() -->
+    <a
+      {...props}
+      class="quick-tool {toolClass} nav-tab nav-tab-outlined selection-current selection-layer"
+      href={item.href}
+      onclick={(event) => {
+        activateTool(event, item.href);
+      }}
+      aria-label={toolLabel(item)}
+      aria-current={toolActive ? 'page' : undefined}
+      draggable="false"
+    >
+      <span class="nav-tab-hit-area" aria-hidden="true"></span>
+      <span class="tool-icon" aria-hidden="true">
+        <item.icon weight={toolActive ? 'fill' : 'regular'} />
+      </span>
+      {#if item.href === '/inbox'}
+        <UnreadBadge counts={inboxCounts} aria-hidden="true" />
+      {/if}
+    </a>
+    <!-- eslint-enable svelte/no-navigation-without-resolve -->
+  {/snippet}
+  <Tooltip label={toolLabel(item)} {side} {trigger} />
+{/snippet}
+
 {#if mobile}
   <nav
     class={['mobile-tools', { 'selection-active': mobileSelectedIndex >= 0 }]}
@@ -168,32 +196,7 @@
     <AlertListButton mode="compact" />
     {@render roomSwitcher('compact-tool nav-tab-side', 'right')}
     {#each desktopTools as item (item.href)}
-      {const toolActive = $derived(isToolActive(item.href))}
-      {#snippet trigger({ props }: { props: Record<string, unknown> })}
-        <!-- eslint-disable svelte/no-navigation-without-resolve -- quick tool hrefs are built with resolve() -->
-        <a
-          {...props}
-          class="quick-tool compact-tool nav-tab nav-tab-side nav-tab-outlined
-          selection-current selection-layer"
-          href={item.href}
-          onclick={(event) => {
-            activateTool(event, item.href);
-          }}
-          aria-label={toolLabel(item)}
-          aria-current={toolActive ? 'page' : undefined}
-          draggable="false"
-        >
-          <span class="nav-tab-hit-area" aria-hidden="true"></span>
-          <span class="tool-icon" aria-hidden="true">
-            <item.icon weight={toolActive ? 'fill' : 'regular'} />
-          </span>
-          {#if item.href === '/inbox'}
-            <UnreadBadge counts={inboxCounts} aria-hidden="true" />
-          {/if}
-        </a>
-        <!-- eslint-enable svelte/no-navigation-without-resolve -->
-      {/snippet}
-      <Tooltip label={toolLabel(item)} side="right" {trigger} />
+      {@render toolLink(item, 'compact-tool nav-tab-side', 'right')}
     {/each}
     <AccountSwitcher mode="compact" />
   </nav>
@@ -204,32 +207,7 @@
       <AlertListButton mode="desktop" />
       {@render roomSwitcher('desktop-tool nav-tab-bottom', 'top')}
       {#each desktopTools as item (item.href)}
-        {const toolActive = $derived(isToolActive(item.href))}
-        {#snippet trigger({ props }: { props: Record<string, unknown> })}
-          <!-- eslint-disable svelte/no-navigation-without-resolve -- quick tool hrefs are built with resolve() -->
-          <a
-            {...props}
-            class="quick-tool desktop-tool nav-tab nav-tab-bottom
-            nav-tab-outlined selection-current selection-layer"
-            href={item.href}
-            onclick={(event) => {
-              activateTool(event, item.href);
-            }}
-            aria-label={toolLabel(item)}
-            aria-current={toolActive ? 'page' : undefined}
-            draggable="false"
-          >
-            <span class="nav-tab-hit-area" aria-hidden="true"></span>
-            <span class="tool-icon" aria-hidden="true">
-              <item.icon weight={toolActive ? 'fill' : 'regular'} />
-            </span>
-            {#if item.href === '/inbox'}
-              <UnreadBadge counts={inboxCounts} aria-hidden="true" />
-            {/if}
-          </a>
-          <!-- eslint-enable svelte/no-navigation-without-resolve -->
-        {/snippet}
-        <Tooltip label={toolLabel(item)} {trigger} />
+        {@render toolLink(item, 'desktop-tool nav-tab-bottom', 'top')}
       {/each}
     </div>
   </nav>

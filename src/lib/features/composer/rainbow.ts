@@ -1,17 +1,7 @@
 import { convertHslToRgb, serializeHex } from 'culori/fn';
+import { htmlEscape } from 'escape-goat';
 
 import { graphemes } from '#lib/graphemes.js';
-
-const ESCAPES: Record<string, string> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-};
-
-export function escapeHtml(text: string): string {
-  return text.replace(/[&<>"]/g, (char) => ESCAPES[char] ?? char);
-}
 
 function splitGraphemes(text: string): string[] {
   return Array.from(graphemes.segment(text), ({ segment }) => segment);
@@ -28,16 +18,16 @@ function colourOf(index: number, total: number): string {
 export function rainbowHtml(text: string): string {
   const characters = splitGraphemes(text);
   const coloured = characters.filter(visible).length;
-  if (coloured === 0) return escapeHtml(text);
+  if (coloured === 0) return htmlEscape(text);
 
   let index = 0;
   return characters
     .map((char) => {
-      if (!visible(char)) return escapeHtml(char);
+      if (!visible(char)) return htmlEscape(char);
 
       const colour = colourOf(index, coloured);
       index += 1;
-      return `<span data-mx-color="${colour}">${escapeHtml(char)}</span>`;
+      return `<span data-mx-color="${colour}">${htmlEscape(char)}</span>`;
     })
     .join('');
 }

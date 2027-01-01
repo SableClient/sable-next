@@ -1,4 +1,6 @@
-import { isRecord } from '#lib/guards.js';
+import * as v from 'valibot';
+
+import { lenientArray } from '#lib/lenient-array.js';
 import { readJson, writeJson } from '#lib/platform/local-json.js';
 
 import { isAllowedGifMediaUrl, proxiedGif, type GifResult } from './providers';
@@ -8,35 +10,26 @@ const recentKey = 'sable.composer.recentGifs';
 const limit = 64;
 const recentLimit = 32;
 
-function count(value: unknown): number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0;
-}
-
 /* Re-checked: anything on the origin can write this store. */
-function parse(entry: unknown): GifResult | undefined {
-  if (!isRecord(entry) || typeof entry.mediaUrl !== 'string') return undefined;
-  if (!isAllowedGifMediaUrl(entry.mediaUrl)) return undefined;
-
-  const previewUrl =
-    typeof entry.previewUrl === 'string' && isAllowedGifMediaUrl(entry.previewUrl)
-      ? entry.previewUrl
-      : entry.mediaUrl;
-
-  return {
-    id: typeof entry.id === 'string' ? entry.id : '',
-    title: typeof entry.title === 'string' ? entry.title : 'GIF',
-    mediaUrl: entry.mediaUrl,
-    previewUrl,
-    width: count(entry.width),
-    height: count(entry.height),
-    size: count(entry.size),
-    mimetype: typeof entry.mimetype === 'string' ? entry.mimetype : 'image/gif',
-  };
-}
+const MediaUrlSchema = v.pipe(v.string(), v.check(isAllowedGifMediaUrl));
+const CountSchema = v.fallback(v.pipe(v.number(), v.safeInteger(), v.minValue(0)), 0);
+const GifSchema = v.pipe(
+  v.object({
+    id: v.fallback(v.string(), ''),
+    title: v.fallback(v.string(), 'GIF'),
+    mediaUrl: MediaUrlSchema,
+    previewUrl: v.fallback(v.nullable(MediaUrlSchema), null),
+    width: CountSchema,
+    height: CountSchema,
+    size: CountSchema,
+    mimetype: v.fallback(v.string(), 'image/gif'),
+  }),
+  v.transform((gif): GifResult => ({ ...gif, previewUrl: gif.previewUrl ?? gif.mediaUrl }))
+);
+const FavoritesSchema = v.fallback(lenientArray(GifSchema), () => []);
 
 export function parseFavorites(value: unknown): GifResult[] {
-  if (!Array.isArray(value)) return [];
-  return value.map(parse).filter((gif): gif is GifResult => gif !== undefined);
+  return v.parse(FavoritesSchema, value);
 }
 
 function load(key: string): GifResult[] {

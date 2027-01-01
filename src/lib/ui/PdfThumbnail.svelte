@@ -1,7 +1,8 @@
 <script lang="ts">
-  import pdfWorkerSrc from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
+  import { untrack } from 'svelte';
 
   import { i18n } from '#lib/i18n.js';
+  import { openPdf } from '#lib/ui/open-pdf.js';
 
   const MAX_HEIGHT = 480;
 
@@ -26,14 +27,9 @@
     ready = false;
     failed = false;
 
-    const pdfjsLibPromise = import('pdfjs-dist/legacy/build/pdf.mjs');
-    const loadingTask = pdfjsLibPromise.then((pdfjsLib) => {
-      pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerSrc;
-      return pdfjsLib.getDocument({ url: src });
-    });
+    const pdf = openPdf(untrack(() => src));
 
-    void loadingTask
-      .then((task) => task.promise)
+    void pdf.document
       .then(async (doc) => {
         if (!active) return;
         const page = await doc.getPage(1);
@@ -68,7 +64,7 @@
 
     return () => {
       active = false;
-      void loadingTask.then((task) => task.destroy());
+      pdf.destroy();
     };
   });
 </script>

@@ -50,6 +50,7 @@
   import { copyRoomLink } from '#lib/rooms/permalink.js';
   import { RoomMemberLoader } from '#lib/rooms/room-members.svelte.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
+  import { sleep } from '#lib/sleep.js';
   import { readText, writeText } from '#lib/platform/local-json.js';
   import { afterOverlayPops, holdOverlayBack } from '#lib/platform/overlay-back.svelte.js';
   import { BREAKPOINTS } from '#lib/ui/breakpoints.js';
@@ -404,7 +405,7 @@
           candidate.content.body === body
       );
       if (created?.event_id) return created.event_id;
-      await new Promise((resolveDelay) => setTimeout(resolveDelay, 100));
+      await sleep(100);
     }
     return null;
   }

@@ -9,6 +9,7 @@
 
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n } from '#lib/i18n.js';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import SettingsAnchorLink from '#lib/ui/primitives/SettingsAnchorLink.svelte';
   import Alert from '#lib/ui/primitives/Alert.svelte';
   import Select from '#lib/ui/primitives/Select.svelte';
@@ -24,8 +25,14 @@
     notify: 'settings.mentionsNotify',
     loud: 'settings.mentionsLoud',
   };
-  let current = $state<MentionNotificationsView | null>(null);
-  let failed = $state(false);
+  let saveFailed = $state(false);
+  const loader = new Loader(() => core.rpc.notifications.mentionNotifications(), {
+    reloadOn: () => settingsChanges.version,
+    onLoad: () => (saveFailed = false),
+    onError: (error) =>
+      console.warn('[sable notifications] loading mention settings failed', error),
+  });
+  let current = $derived(loader.data);
 
   let userId = $derived(core.session?.user_id ?? '');
   let ownProfile = $derived(core.profile(userId || null));
@@ -54,37 +61,16 @@
   ]);
   let shown = $derived(rules.filter(({ key }) => current?.[key] !== null));
 
-  $effect(() => {
-    void settingsChanges.version;
-
-    let alive = true;
-    void core.rpc.notifications
-      .mentionNotifications()
-      .then((modes) => {
-        if (!alive) return;
-        current = modes;
-        failed = false;
-      })
-      .catch((error: unknown) => {
-        console.warn('[sable notifications] loading mention settings failed', error);
-        if (alive) failed = true;
-      });
-
-    return () => {
-      alive = false;
-    };
-  });
-
   function save(
     rule: MentionRuleView,
     key: keyof MentionNotificationsView,
     mode: MentionNotificationModeView
   ): void {
-    if (current) current = { ...current, [key]: mode };
+    if (current) loader.set({ ...current, [key]: mode });
 
     void core.rpc.notifications.setMentionNotifications({ rule, mode }).catch((error: unknown) => {
       console.warn('[sable notifications] saving mention setting failed', error);
-      failed = true;
+      saveFailed = true;
       settingsChanges.version += 1;
     });
   }
@@ -97,7 +83,7 @@
   </div>
   <p class="hint settings-description">{i18n.t('settings.mentionsHint')}</p>
 
-  {#if failed}
+  {#if loader.failed || saveFailed}
     <Alert variant="warning" role="status">
       <p>{i18n.t('settings.mentionsFailed')}</p>
     </Alert>

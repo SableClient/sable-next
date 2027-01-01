@@ -1,5 +1,6 @@
 import { SvelteSet } from 'svelte/reactivity';
 
+import { stringList } from '#lib/guards.js';
 import { readJson, writeJson } from '#lib/platform/local-json.js';
 
 const STORAGE_KEY = 'sable-quiet-rooms';
@@ -7,15 +8,10 @@ const SHOWN_STORAGE_KEY = 'sable-shown-rooms';
 
 export type UnreadDot = 'default' | 'show' | 'hide';
 
-const quiet = new SvelteSet<string>(readJson(STORAGE_KEY, parseQuietRooms, []));
+const quiet = new SvelteSet<string>(readJson(STORAGE_KEY, stringList, []));
 const shown = new SvelteSet<string>(
-  readJson(SHOWN_STORAGE_KEY, parseQuietRooms, []).filter((roomId) => !quiet.has(roomId))
+  readJson(SHOWN_STORAGE_KEY, stringList, []).filter((roomId) => !quiet.has(roomId))
 );
-
-export function parseQuietRooms(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter((entry): entry is string => typeof entry === 'string');
-}
 
 export function quietRooms(): string[] {
   return [...quiet];

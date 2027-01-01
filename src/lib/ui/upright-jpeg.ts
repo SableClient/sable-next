@@ -1,3 +1,5 @@
+import { canvasBlob } from '#lib/ui/canvas-blob.js';
+
 const EXIF_SCAN_BYTES = 65_536;
 export async function jpegOrientation(bytes: Uint8Array): Promise<number> {
   try {
@@ -23,9 +25,7 @@ export async function uprightJpeg(file: Blob): Promise<Blob> {
       const context = canvas.getContext('2d');
       if (!context) return file;
       context.drawImage(bitmap, 0, 0);
-      const blob = await new Promise<Blob | null>((resolve) => {
-        canvas.toBlob(resolve, 'image/jpeg', 0.92);
-      });
+      const blob = await canvasBlob(canvas, 'image/jpeg', 0.92);
       return blob ?? file;
     } finally {
       bitmap.close();

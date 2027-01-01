@@ -1,6 +1,6 @@
 <script lang="ts">
   import { i18n } from '#lib/i18n.js';
-  import { pickFiles, saveBytes } from '#lib/platform/files.js';
+  import { saveBytes } from '#lib/platform/files.js';
   import { confirmSaved } from '#lib/ui/download.js';
   import { customThemes, replaceCustomThemes } from '#lib/settings/custom-themes.svelte.js';
   import {
@@ -20,7 +20,9 @@
   import SettingsRow from '#lib/ui/primitives/SettingsRow.svelte';
   import '#lib/ui/primitives/settings-row.css';
 
-  let fileInput = $state<HTMLInputElement>();
+  import HiddenFilePicker from './HiddenFilePicker.svelte';
+
+  let picker = $state<HiddenFilePicker>();
   let pending = $state.raw<SettingsImport | null>(null);
   let error = $state<string | null>(null);
   let exporting = $state(false);
@@ -50,12 +52,6 @@
     }
   }
 
-  async function chooseFile(): Promise<void> {
-    const picked = await pickFiles('*/*');
-    if (picked === null) fileInput?.click();
-    else await readFile(picked);
-  }
-
   function confirmImport(): void {
     const next = pending;
     if (!next) return;
@@ -76,7 +72,7 @@
     title={i18n.t('settings.settingsFileTitle')}
     description={i18n.t('settings.settingsFileHint')}
   >
-    <Button variant="secondary" size="small" onclick={() => void chooseFile()}>
+    <Button variant="secondary" size="small" onclick={() => void picker?.pick()}>
       {i18n.t('settings.settingsImport')}
     </Button>
     <Button
@@ -87,19 +83,7 @@
     >
       {i18n.t('settings.settingsExport')}
     </Button>
-    <input
-      bind:this={fileInput}
-      class="screen-reader-only"
-      type="file"
-      accept=".json,application/json"
-      tabindex="-1"
-      aria-hidden="true"
-      onchange={(event) => {
-        const files = [...(event.currentTarget.files ?? [])];
-        event.currentTarget.value = '';
-        void readFile(files);
-      }}
-    />
+    <HiddenFilePicker bind:this={picker} accept=".json,application/json" onFiles={readFile} />
   </SettingsRow>
 </ul>
 

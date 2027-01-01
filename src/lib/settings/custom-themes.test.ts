@@ -14,6 +14,7 @@ import {
   installCustomTheme,
   installCustomTweak,
   linkThemeFile,
+  readThemes,
   removeCustomTheme,
   removeCustomTweak,
   replaceCustomThemes,
@@ -187,4 +188,26 @@ test('a linked theme file reloads when it changes on disk', async () => {
   await poll();
   expect(themeFiles.readThemeFile).toHaveBeenLastCalledWith('/home/me/night.sable.css', 2);
   stop();
+});
+
+test('stored themes keep what is readable and drop the rest', () => {
+  const night = { id: 'night', name: 'Night', kind: 'dark', css: '/* night */', added: 1 };
+  const catalog = { id: 'day', name: 'Day', kind: 'light', source: CATALOG_THEME };
+
+  expect(
+    readThemes({
+      themes: [night, catalog, { ...night, kind: 'sepia' }, { ...catalog, source: 'x' }, null],
+      tweaks: 'none',
+      darkThemeId: 'night',
+      enabledTweakIds: ['round', 3],
+    })
+  ).toEqual({
+    themes: [night, { ...catalog, css: '' }],
+    tweaks: [],
+    lightThemeId: null,
+    darkThemeId: 'night',
+    enabledTweakIds: ['round'],
+  });
+  expect(readThemes([])).toBeNull();
+  expect(readThemes({ themes: {} })).toBeNull();
 });

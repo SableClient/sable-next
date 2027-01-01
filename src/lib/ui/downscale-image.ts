@@ -1,3 +1,5 @@
+import { canvasBlob } from '#lib/ui/canvas-blob.js';
+
 /** `always` re-encodes a picture that already fits, which drops its metadata. */
 export async function downscaledImage(file: Blob, edge: number, always = false): Promise<Blob> {
   if (typeof createImageBitmap !== 'function') return file;
@@ -10,15 +12,7 @@ export async function downscaledImage(file: Blob, edge: number, always = false):
       canvas.width = Math.max(1, Math.round(bitmap.width * scale));
       canvas.height = Math.max(1, Math.round(bitmap.height * scale));
       canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      return await new Promise<Blob>((resolve) => {
-        canvas.toBlob(
-          (blob) => {
-            resolve(blob ?? file);
-          },
-          'image/webp',
-          0.9
-        );
-      });
+      return (await canvasBlob(canvas, 'image/webp', 0.9)) ?? file;
     } finally {
       bitmap.close();
     }

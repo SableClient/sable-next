@@ -1,3 +1,4 @@
+import pLimit, { type LimitFunction } from 'p-limit';
 import { addPluginListener, invoke, isTauri, type PluginListener } from '@tauri-apps/api/core';
 
 import { deliversNativePush } from './notifications.js';
@@ -213,16 +214,10 @@ type NativeEventHandler = (event: unknown) => void;
 type NativeListener = {
   handlers: Set<NativeEventHandler>;
   listener: PluginListener | null;
-  pending: Promise<void>;
+  queue: LimitFunction;
 };
 
 const nativeListeners = new Map<string, NativeListener>();
-
-function queueListener(state: NativeListener, operation: () => Promise<void>): Promise<void> {
-  const pending = state.pending.then(operation);
-  state.pending = pending.catch(() => {});
-  return pending;
-}
 
 async function watchNativeEvent(
   event: string,
@@ -234,7 +229,7 @@ async function watchNativeEvent(
   const state: NativeListener = nativeListeners.get(event) ?? {
     handlers: new Set(),
     listener: null,
-    pending: Promise.resolve(),
+    queue: pLimit(1),
   };
   nativeListeners.set(event, state);
   state.handlers.add(handler);
@@ -244,21 +239,23 @@ async function watchNativeEvent(
     stopped = true;
     signal?.removeEventListener('abort', stop);
     state.handlers.delete(handler);
-    void queueListener(state, async () => {
-      if (state.handlers.size !== 0 || state.listener === null) return;
-      const listener = state.listener;
-      state.listener = null;
-      try {
-        await invoke(command, { active: false });
-      } finally {
-        await listener.unregister();
-      }
-    }).catch(listenerNotReleased);
+    void state
+      .queue(async () => {
+        if (state.handlers.size !== 0 || state.listener === null) return;
+        const listener = state.listener;
+        state.listener = null;
+        try {
+          await invoke(command, { active: false });
+        } finally {
+          await listener.unregister();
+        }
+      })
+      .catch(listenerNotReleased);
   };
   signal?.addEventListener('abort', stop, { once: true });
 
   try {
-    await queueListener(state, async () => {
+    await state.queue(async () => {
       if (state.listener !== null || state.handlers.size === 0) return;
       const listener = await addPluginListener('notifications', event, (value: unknown) => {
         for (const receive of state.handlers) receive(value);

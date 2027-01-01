@@ -39,6 +39,7 @@
   } from './explore-servers.js';
   import { RoomDirectory } from './room-directory.svelte.js';
   import { lobbyAction } from '../spaces/space-hierarchy';
+  import RoomKindBadge from './RoomKindBadge.svelte';
 
   const core = useCoreClient();
   const roomList = useRoomList();
@@ -293,16 +294,7 @@
           <div class="room-text">
             <span class={['room-name', { forum: room.room_kind === 'forum' }]}>
               <span class="room-label">{label(room)}</span>
-              {#if room.room_kind === 'forum'}<span class="badge">
-                  {i18n.t('forum.experimentalLabel')}
-                </span>{/if}
-              {#if room.room_kind === 'calendar'}<span class="badge">
-                  {i18n.t('calendar.label')}
-                </span>{/if}
-              {#if room.room_kind === 'space'}<span class="badge">{i18n.t('nav.space')}</span>{/if}
-              {#if room.room_kind === 'voice'}<span class="badge">
-                  {i18n.t('common.voiceRoom')}
-                </span>{/if}
+              <RoomKindBadge kind={room.room_kind} />
             </span>
             <span class="room-meta">
               <span class="members">
@@ -563,16 +555,6 @@
   .room-topic:focus-visible {
     outline: var(--focus-ring-width) solid var(--focus-ring);
     outline-offset: var(--focus-ring-offset);
-  }
-
-  .badge {
-    background: var(--surface-var-container);
-    border-radius: var(--radius-pill);
-    color: var(--surface-var-on-container);
-    flex: none;
-    font-size: var(--font-size-small);
-    font-weight: var(--font-weight-medium);
-    padding: 0 var(--space-150);
   }
 
   .divider {

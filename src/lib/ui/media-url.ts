@@ -196,6 +196,15 @@ export function isEncryptedMedia(source: string): boolean {
   return source.startsWith('{');
 }
 
+export function cachedMedia(
+  core: Pick<CoreClient, 'session'>,
+  source: string,
+  width: number,
+  height: number
+): CachedMediaUrl | undefined {
+  return objectUrls.get(cacheKey(core.session?.account_id, source, width, height));
+}
+
 /** Lets a caller paint a known source without waiting a frame for a microtask. */
 export function cachedMediaUrl(
   core: Pick<CoreClient, 'session'>,
@@ -203,25 +212,7 @@ export function cachedMediaUrl(
   width: number,
   height: number
 ): string | undefined {
-  return objectUrls.get(cacheKey(core.session?.account_id, source, width, height))?.url;
-}
-
-export function cachedMediaAnimated(
-  core: Pick<CoreClient, 'session'>,
-  source: string,
-  width: number,
-  height: number
-): boolean | null | undefined {
-  return objectUrls.get(cacheKey(core.session?.account_id, source, width, height))?.animated;
-}
-
-export function cachedMediaType(
-  core: Pick<CoreClient, 'session'>,
-  source: string,
-  width: number,
-  height: number
-): string | undefined {
-  return objectUrls.get(cacheKey(core.session?.account_id, source, width, height))?.type;
+  return cachedMedia(core, source, width, height)?.url;
 }
 
 export function isOversizedSvg(
@@ -230,7 +221,7 @@ export function isOversizedSvg(
   width: number,
   height: number
 ): boolean {
-  const cached = objectUrls.get(cacheKey(core.session?.account_id, source, width, height));
+  const cached = cachedMedia(core, source, width, height);
   return (
     cached !== undefined &&
     cached.type.startsWith('image/svg+xml') &&

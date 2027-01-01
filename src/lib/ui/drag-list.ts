@@ -1,3 +1,4 @@
+import { clamp } from '#lib/clamp.js';
 import type { Attachment } from 'svelte/attachments';
 import { on } from 'svelte/events';
 import {
@@ -25,7 +26,7 @@ export function dropInstructionAt(
 ): DropInstruction {
   if (height <= 0) return 'above';
 
-  const position = Math.min(Math.max(offsetY / height, 0), 1);
+  const position = clamp(offsetY / height, 0, 1);
   if (!allowInto) return position < 0.5 ? 'above' : 'below';
   if (position < INTO_BAND) return 'above';
   if (position > 1 - INTO_BAND) return 'below';

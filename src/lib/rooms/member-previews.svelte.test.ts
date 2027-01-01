@@ -17,7 +17,7 @@ const preview = (): MemberPreview => ({
   })),
 });
 
-test('keeps 30 rows across eight recent rooms', () => {
+test('keeps 30 rows across the recent rooms', () => {
   const cache = new MemberPreviews();
   const input = preview();
   cache.set('0', input);
@@ -27,9 +27,8 @@ test('keeps 30 rows across eight recent rooms', () => {
   expect(input.groups[1].members).toHaveLength(20);
 
   for (let i = 1; i < 8; i++) cache.set(String(i), preview());
-  cache.set('0', input);
-  cache.set('8', preview());
-  expect(cache.get('0', 'name-asc', 1)).not.toBeNull();
-  expect(cache.get('1', 'name-asc', 1)).toBeNull();
+  for (let i = 8; i < 16; i++) cache.set(String(i), preview());
+  expect(cache.get('0', 'name-asc', 1)).toBeNull();
   expect(cache.get('8', 'name-asc', 1)).not.toBeNull();
+  expect(cache.get('15', 'name-asc', 1)).not.toBeNull();
 });

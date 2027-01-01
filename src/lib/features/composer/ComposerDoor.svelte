@@ -59,6 +59,8 @@
   interface DoorAction {
     id: string;
     label: string;
+    desktopLabel?: string;
+    touchOnly?: boolean;
     icon: Component;
     run: () => void;
   }
@@ -68,6 +70,7 @@
       {
         id: 'photos',
         label: i18n.t('composer.doorPhotos'),
+        desktopLabel: i18n.t('composer.photoOrVideo'),
         icon: ImageIcon,
         run: () => onPick(media),
       },
@@ -77,12 +80,14 @@
         {
           id: 'camera',
           label: i18n.t('composer.doorCamera'),
+          touchOnly: true,
           icon: CameraIcon,
           run: () => onCapture('image/*'),
         },
         {
           id: 'video',
           label: i18n.t('composer.doorVideo'),
+          touchOnly: true,
           icon: VideoCameraIcon,
           run: () => onCapture('video/*'),
         }
@@ -91,6 +96,7 @@
     list.push({
       id: 'file',
       label: i18n.t('composer.doorFile'),
+      desktopLabel: i18n.t('composer.attachFile'),
       icon: PaperclipIcon,
       run: () => onPick(any),
     });
@@ -98,6 +104,7 @@
       list.push({
         id: 'voice',
         label: i18n.t('composer.doorVoice'),
+        desktopLabel: i18n.t('composer.voiceRecord'),
         icon: MicrophoneIcon,
         run: onVoice,
       });
@@ -114,6 +121,7 @@
       list.push({
         id: 'schedule',
         label: i18n.t('composer.doorSchedule'),
+        desktopLabel: i18n.t('composer.scheduleMessage'),
         icon: ClockIcon,
         run: onSchedule,
       });
@@ -175,48 +183,12 @@
         collisionPadding={collisionPadding()}
         preventScroll={false}
       >
-        <DropdownMenu.Item
-          class="menu-item"
-          onclick={() => {
-            onPick(media);
-          }}
-        >
-          <ImageIcon />
-          {i18n.t('composer.photoOrVideo')}
-        </DropdownMenu.Item>
-        <DropdownMenu.Item
-          class="menu-item"
-          onclick={() => {
-            onPick(any);
-          }}
-        >
-          <PaperclipIcon />
-          {i18n.t('composer.attachFile')}
-        </DropdownMenu.Item>
-        {#if onVoice}
-          <DropdownMenu.Item class="menu-item" onclick={onVoice}>
-            <MicrophoneIcon />
-            {i18n.t('composer.voiceRecord')}
+        {#each actions.filter((entry) => !entry.touchOnly) as entry (entry.id)}
+          <DropdownMenu.Item class="menu-item" onclick={entry.run}>
+            <entry.icon />
+            {entry.desktopLabel ?? entry.label}
           </DropdownMenu.Item>
-        {/if}
-        {#if onPoll}
-          <DropdownMenu.Item class="menu-item" onclick={onPoll}>
-            <ChartBarIcon />
-            {i18n.t('composer.poll')}
-          </DropdownMenu.Item>
-        {/if}
-        {#if onLocation}
-          <DropdownMenu.Item class="menu-item" onclick={onLocation}>
-            <MapPinIcon />
-            {i18n.t('composer.location')}
-          </DropdownMenu.Item>
-        {/if}
-        {#if onSchedule}
-          <DropdownMenu.Item class="menu-item" onclick={onSchedule}>
-            <ClockIcon />
-            {i18n.t('composer.scheduleMessage')}
-          </DropdownMenu.Item>
-        {/if}
+        {/each}
       </DropdownMenu.Content>
     </DropdownMenu.Portal>
   </DropdownMenu.Root>

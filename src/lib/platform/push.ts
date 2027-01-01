@@ -1,7 +1,8 @@
-import { isTauri, invoke } from '@tauri-apps/api/core';
+import { invoke } from '@tauri-apps/api/core';
 import type { SessionInfo } from '#src/generated/protocol';
 
 import { deliversNativePush } from './notifications.js';
+import { isAndroid } from './os.js';
 
 export type NativePushAccount = Pick<SessionInfo, 'user_id' | 'device_id'>;
 
@@ -55,14 +56,12 @@ export async function unregisterNativePushConfig(account?: NativePushAccount): P
   );
 }
 
-export async function supportsPushDistributors(): Promise<boolean> {
-  if (!isTauri()) return false;
-  const { type } = await import('@tauri-apps/plugin-os');
-  return type() === 'android';
+export function supportsPushDistributors(): boolean {
+  return isAndroid();
 }
 
 export async function listPushDistributors(): Promise<string[]> {
-  if (!(await supportsPushDistributors())) return [];
+  if (!supportsPushDistributors()) return [];
   return invoke<string[]>('plugin:notifications|list_distributors');
 }
 

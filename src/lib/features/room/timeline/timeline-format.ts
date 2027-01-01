@@ -7,6 +7,8 @@ import { preferences } from '#lib/settings/preferences.svelte.js';
 import type { ReplyPreviewStyle, TimelinePreferences } from '#lib/settings/definitions.js';
 import { dayKey } from '#lib/ui/date-time.js';
 
+import { virtualItem } from './virtual-item.js';
+
 export { senderColor } from '#lib/ui/primitives/identity-color.js';
 
 export type MessageContent = Extract<
@@ -248,44 +250,6 @@ export function unreadCountAfter(items: readonly TimelineItemView[], index: numb
     if (!item.is_own && UNREAD_KINDS.has(item.content.kind)) count += 1;
   }
   return count;
-}
-
-function virtualItem(
-  id: string,
-  content: TimelineItemContentView,
-  timestamp = 0
-): TimelineItemView {
-  return {
-    id,
-    row: 'annotation',
-    forwardable: false,
-    redactable: false,
-    visibility: 'always',
-    event_id: null,
-    transaction_id: null,
-    send_state: null,
-    sender: null,
-    sender_name: null,
-    sender_avatar: null,
-    timestamp,
-    content,
-    in_reply_to: null,
-    thread_root: null,
-    thread_summary: null,
-    reactions: [],
-    is_own: false,
-    read_by: [],
-    read_timestamps: {},
-    per_message_profile: null,
-    bundled_link_previews: [],
-    link_previews_removed: null,
-    shared_by: null,
-    redacted_on_ban: null,
-    mention: 'none',
-    forwarded: null,
-    forum_title: null,
-    shield: null,
-  };
 }
 
 export function withReadMarkerBefore(

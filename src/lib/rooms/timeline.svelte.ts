@@ -1,3 +1,5 @@
+import QuickLRU from 'quick-lru';
+
 import type {
   CoreEvent,
   SubscriptionId,
@@ -58,8 +60,7 @@ export class ActiveRoomTimeline {
   private owner: symbol | null = null;
 
   constructor(core: CoreClient) {
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- inactive snapshots are not rendered
-    this.timeline = new RoomTimeline(core, new Map());
+    this.timeline = new RoomTimeline(core, new QuickLRU({ maxSize: 8 }));
   }
 
   start(
@@ -359,15 +360,11 @@ export class RoomTimeline {
       this.hasSnapshot &&
       !this.resumingLive
     ) {
-      const key = `${this.target.roomId}/${this.target.hiddenEvents}`;
-      this.snapshots.delete(key);
-      this.snapshots.set(key, {
+      this.snapshots.set(`${this.target.roomId}/${this.target.hiddenEvents}`, {
         items: this.items.slice(-80),
         aggregations: this.aggregations.slice(-80),
         readMarkerEventId: this.readMarkerEventId,
       });
-      const oldest = this.snapshots.keys().next().value;
-      if (this.snapshots.size > 8 && oldest !== undefined) this.snapshots.delete(oldest);
     }
     this.session += 1;
     this.releaseItemsWaiters();

@@ -30,12 +30,7 @@
 
   import '#lib/ui/primitives/settings-row.css';
 
-  import {
-    bannerChanges,
-    readRoomBanner,
-    ROOM_BANNER_EVENT,
-    setRoomBanner,
-  } from '../room-banner.svelte.js';
+  import { ROOM_BANNER_EVENT, setRoomBanner, useRoomBanner } from '../room-banner.svelte.js';
   import RoomAddressSettings from './RoomAddressSettings.svelte';
   import RoomEncryptionSettings from './RoomEncryptionSettings.svelte';
   import RoomHistorySettings from './RoomHistorySettings.svelte';
@@ -79,7 +74,6 @@
   });
   let avatarInput = $state<HTMLInputElement | null>(null);
   let bannerInput = $state<HTMLInputElement | null>(null);
-  let banner = $state<string | null>(null);
 
   let roomId = $derived(room?.room_id ?? null);
   let topic = $derived(room?.topic ?? '');
@@ -92,8 +86,32 @@
         })
   );
 
+  const JOIN_RULE_OPTIONS = {
+    public: {
+      label: 'room.settingsJoinRulePublic',
+      hint: 'room.settingsJoinRulePublicHint',
+      icon: GlobeIcon,
+    },
+    invite: {
+      label: 'room.createJoinRuleInvite',
+      hint: 'room.settingsJoinRuleInviteHint',
+      icon: LockIcon,
+    },
+    knock: { label: 'common.askToJoin', hint: 'room.settingsJoinRuleKnockHint', icon: HandIcon },
+    restricted: {
+      label: 'room.createJoinRuleRestricted',
+      hint: 'room.settingsJoinRuleRestrictedHint',
+      icon: HouseIcon,
+    },
+    knock_restricted: {
+      label: 'room.settingsJoinRuleKnockRestricted',
+      hint: 'room.settingsJoinRuleKnockRestrictedHint',
+      icon: DoorOpenIcon,
+    },
+  } as const;
+
   let settableRules = $derived.by(() => {
-    const rules: JoinRuleView[] = ['public', 'invite'];
+    const rules: (keyof typeof JOIN_RULE_OPTIONS)[] = ['public', 'invite'];
     if (room?.supports_knock) rules.push('knock');
     if (hasSpaceParent && room?.supports_restricted) rules.push('restricted');
     if (hasSpaceParent && room?.supports_knock_restricted) {
@@ -104,6 +122,7 @@
   let savedRule = $derived(settableRules.find((rule) => rule === room?.join_rule) ?? null);
   let joinRule = $derived<JoinRuleView | null>(pendingRule ?? savedRule);
   let unsettableRule = $derived(joinRule === null);
+  const banner = useRoomBanner(core, () => roomId);
   let ownPowerLevel = $derived(permissions?.own_power_level ?? 0);
   let canEditName = $derived(canSendState(levels, ownPowerLevel, 'm.room.name'));
   let canEditTopic = $derived(canSendState(levels, ownPowerLevel, 'm.room.topic'));
@@ -202,23 +221,6 @@
     });
   }
 
-  $effect(() => {
-    const target = roomId;
-    void bannerChanges.version;
-    if (!target) {
-      banner = null;
-      return;
-    }
-
-    let current = true;
-    void readRoomBanner(core, target).then((next) => {
-      if (current) banner = next;
-    });
-    return () => {
-      current = false;
-    };
-  });
-
   async function uploadBanner(event: Event & { currentTarget: HTMLInputElement }): Promise<void> {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
@@ -244,9 +246,9 @@
 </script>
 
 {#snippet bannerPreview()}
-  {#if banner}
+  {#if banner.url}
     <div class="banner-preview">
-      <Banner source={banner} {name} width={160} height={90} />
+      <Banner source={banner.url} {name} width={160} height={90} />
     </div>
   {/if}
 {/snippet}
@@ -294,13 +296,13 @@
       <SettingsRow
         title={i18n.t('room.settingsBannerLabel')}
         description={i18n.t('room.settingsBannerHint')}
-        before={banner ? bannerPreview : undefined}
+        before={banner.url ? bannerPreview : undefined}
       >
         {#if canEditBanner}
           <Button size="small" disabled={saving} onclick={() => bannerInput?.click()}>
             {i18n.t('common.changeBanner')}
           </Button>
-          {#if banner}
+          {#if banner.url}
             <Button size="small" variant="ghost" disabled={saving} onclick={removeBanner}>
               {i18n.t('common.removeBanner')}
             </Button>
@@ -356,50 +358,10 @@
           value={joinRule}
           disabled={saving}
           onSelect={selectJoinRule}
-          options={[
-            {
-              value: 'public',
-              label: i18n.t('room.settingsJoinRulePublic'),
-              hint: i18n.t('room.settingsJoinRulePublicHint'),
-              icon: GlobeIcon,
-            },
-            {
-              value: 'invite',
-              label: i18n.t('room.createJoinRuleInvite'),
-              hint: i18n.t('room.settingsJoinRuleInviteHint'),
-              icon: LockIcon,
-            },
-            ...(room?.supports_knock
-              ? [
-                  {
-                    value: 'knock' as const,
-                    label: i18n.t('common.askToJoin'),
-                    hint: i18n.t('room.settingsJoinRuleKnockHint'),
-                    icon: HandIcon,
-                  },
-                ]
-              : []),
-            ...(hasSpaceParent && room?.supports_restricted
-              ? [
-                  {
-                    value: 'restricted' as const,
-                    label: i18n.t('room.createJoinRuleRestricted'),
-                    hint: i18n.t('room.settingsJoinRuleRestrictedHint'),
-                    icon: HouseIcon,
-                  },
-                ]
-              : []),
-            ...(hasSpaceParent && room?.supports_knock_restricted
-              ? [
-                  {
-                    value: 'knock_restricted' as const,
-                    label: i18n.t('room.settingsJoinRuleKnockRestricted'),
-                    hint: i18n.t('room.settingsJoinRuleKnockRestrictedHint'),
-                    icon: DoorOpenIcon,
-                  },
-                ]
-              : []),
-          ]}
+          options={settableRules.map((rule) => {
+            const { label, hint, icon } = JOIN_RULE_OPTIONS[rule];
+            return { value: rule, label: i18n.t(label), hint: i18n.t(hint), icon };
+          })}
         />
       {:else}
         <p class="read-only-value">
