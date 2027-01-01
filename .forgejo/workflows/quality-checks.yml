@@ -180,7 +180,7 @@ jobs:
     name: Playwright
     needs: build
     # The homeserver fixture needs a daemon; ubuntu-latest has none.
-    runs-on: docker
+    runs-on: docker-arm64
     timeout-minutes: 45
     env:
       SABLE_E2E_PREBUILT: '1'
