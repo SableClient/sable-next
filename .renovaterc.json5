@@ -17,15 +17,6 @@
   nix: {
     enabled: true,
   },
-  customManagers: [
-    {
-      customType: 'regex',
-      managerFilePatterns: ['/\\.nix$/'],
-      matchStrings: [
-        'datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\s*\\S+\\s*=\\s*"(?<currentValue>[^"]+)";',
-      ],
-    },
-  ],
   packageRules: [
     {
       matchManagers: ['github-actions'],
@@ -36,13 +27,28 @@
       groupName: 'npm',
     },
     {
-      matchManagers: ['cargo', 'rust-toolchain'],
+      matchManagers: ['cargo'],
       groupName: 'cargo',
     },
     {
-      description: 'wasm-bindgen-cli must match the wasm-bindgen version in Cargo.lock',
-      matchPackageNames: ['wasm-bindgen-cli'],
-      groupName: 'cargo',
+      description: 'Merge once nixpkgs has the matching wasm-bindgen-cli',
+      matchManagers: ['cargo'],
+      matchPackageNames: ['/^wasm-bindgen/', 'js-sys', 'web-sys'],
+      groupName: 'wasm-bindgen',
+    },
+    {
+      description: 'Rust and rust-overlay move together',
+      matchManagers: ['rust-toolchain'],
+      groupName: 'rust',
+      minimumGroupSize: 2,
+    },
+    {
+      description: 'Git revisions have no release date to check',
+      matchManagers: ['nix'],
+      matchDepNames: ['rust-overlay'],
+      groupName: 'rust',
+      minimumGroupSize: 2,
+      minimumReleaseAge: null,
     },
     {
       description: 'Tauri and its plugins move together',

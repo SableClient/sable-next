@@ -5,14 +5,20 @@ on:
     paths:
       - 'flake.nix'
       - 'flake.lock'
-      - 'packaging/nix/shell.nix'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - 'pnpm-lock.yaml'
+      - 'packaging/nix/**'
       - '.forgejo/workflows/nix-shell.yml'
   push:
     branches: [main]
     paths:
       - 'flake.nix'
       - 'flake.lock'
-      - 'packaging/nix/shell.nix'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - 'pnpm-lock.yaml'
+      - 'packaging/nix/**'
       - '.forgejo/workflows/nix-shell.yml'
 
 concurrency:
