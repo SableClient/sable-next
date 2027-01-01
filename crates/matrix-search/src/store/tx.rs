@@ -28,8 +28,11 @@ pub struct PendingEdit {
 pub type ApplyEdits =
     fn(&mut Document, Vec<PendingEdit>, &HashSet<OwnedEventId>) -> Vec<OwnedEventId>;
 
-type Indexed = HashMap<OwnedEventId, (u64, Document)>;
-type PendingEdits = HashMap<OwnedEventId, Rows>;
+#[derive(Default)]
+struct Ahead {
+    rows: HashMap<OwnedEventId, Option<(u64, Document)>>,
+    pending_edits: HashMap<OwnedEventId, Rows>,
+}
 
 /// One room of the database. Writes wait in the transaction until something
 /// reads or it commits, and then go out in one batch with that read.
@@ -41,6 +44,7 @@ pub struct RoomTx<'store> {
     store: &'store Store,
     pub(super) room: OwnedRoomId,
     queued: Vec<Statement>,
+    ahead: Ahead,
     pub redacted: HashSet<OwnedEventId>,
 }
 
@@ -68,6 +72,7 @@ impl<'store> RoomTx<'store> {
             store,
             room: room.to_owned(),
             queued: Vec::new(),
+            ahead: Ahead::default(),
             redacted,
         })
     }
@@ -109,6 +114,9 @@ impl<'store> RoomTx<'store> {
     }
 
     async fn row(&mut self, event_id: &EventId) -> Result<Option<(u64, Document)>> {
+        if let Some(row) = self.ahead.rows.get(event_id) {
+            return Ok(row.clone());
+        }
         let rows = self
             .read(statement!(
                 "SELECT id, json FROM doc WHERE room_id = ?1 AND event_id = ?2",
@@ -181,6 +189,7 @@ impl<'store> RoomTx<'store> {
     }
 
     fn write(&mut self, document: &Document, row: Option<(u64, Document)>) {
+        self.ahead.rows.remove(&document.event_id);
         if let Some(edit) = &document.edit_id {
             self.set_edit(edit, &document.event_id);
         }
@@ -220,6 +229,7 @@ impl<'store> RoomTx<'store> {
     }
 
     pub fn remove(&mut self, event_id: &EventId) {
+        self.ahead.rows.remove(event_id);
         self.queue(statement!(
             "DELETE FROM doc WHERE room_id = ?1 AND event_id = ?2",
             self.room.as_str(),
@@ -228,6 +238,7 @@ impl<'store> RoomTx<'store> {
     }
 
     pub fn forget_message(&mut self, event_id: &EventId) {
+        self.ahead.pending_edits.remove(event_id);
         self.queue(statement!(
             "DELETE FROM pending_edit WHERE room_id = ?1 AND target_id = ?2",
             self.room.as_str(),
@@ -237,6 +248,7 @@ impl<'store> RoomTx<'store> {
     }
 
     pub fn remove_pending_edit(&mut self, edit: &EventId) {
+        self.ahead.pending_edits.clear();
         self.queue(statement!(
             "DELETE FROM pending_edit WHERE room_id = ?1 AND edit_id = ?2",
             self.room.as_str(),
@@ -251,6 +263,7 @@ impl<'store> RoomTx<'store> {
         event: &impl serde::Serialize,
     ) -> Result<()> {
         let event = serde_json::to_vec(event).map_err(|error| SqlError(error.to_string()))?;
+        self.ahead.pending_edits.remove(target);
         self.queue(statement!(
             "INSERT OR REPLACE INTO pending_edit (room_id, target_id, edit_id, event)
              VALUES (?1, ?2, ?3, ?4)",
@@ -270,13 +283,17 @@ impl<'store> RoomTx<'store> {
         if document.encrypted.is_none() {
             return Ok(document);
         }
-        let rows = self
-            .read(statement!(
-                "SELECT edit_id, event FROM pending_edit WHERE room_id = ?1 AND target_id = ?2",
-                self.room.as_str(),
-                document.event_id.as_str()
-            ))
-            .await?;
+        let rows = match self.ahead.pending_edits.remove(&document.event_id) {
+            Some(rows) => rows,
+            None => {
+                self.read(statement!(
+                    "SELECT edit_id, event FROM pending_edit WHERE room_id = ?1 AND target_id = ?2",
+                    self.room.as_str(),
+                    document.event_id.as_str()
+                ))
+                .await?
+            }
+        };
         Ok(self.apply_edits(document, &rows, apply))
     }
 
@@ -309,59 +326,49 @@ impl<'store> RoomTx<'store> {
         document
     }
 
-    /// Reads the indexed rows and pending edits of many events in one batch.
-    async fn prefetch(&mut self, documents: &[Document]) -> Result<(Indexed, PendingEdits)> {
-        let mut statements = Vec::new();
-        for chunk in documents.chunks(PREFETCH_CHUNK) {
-            statements.push(self.select_in(
-                "SELECT event_id, id, json FROM doc WHERE room_id = ?1 AND event_id IN",
-                chunk.iter().map(|document| &document.event_id),
-            ));
-        }
-        let rows_end = statements.len();
-        let encrypted: Vec<_> = documents
-            .iter()
-            .filter(|document| document.encrypted.is_some())
-            .collect();
-        for chunk in encrypted.chunks(PREFETCH_CHUNK) {
-            statements.push(self.select_in(
+    /// Reads the indexed rows and pending edits of many events in one batch, which answers the
+    /// reads that follow until the event is written to.
+    pub async fn read_ahead(&mut self, event_ids: &[OwnedEventId]) -> Result<()> {
+        for chunk in event_ids.chunks(PREFETCH_CHUNK) {
+            let pending_edits = self.select_in(
                 "SELECT target_id, edit_id, event FROM pending_edit WHERE room_id = ?1 AND target_id IN",
-                chunk.iter().map(|document| &document.event_id),
-            ));
-        }
-        if statements.is_empty() {
-            return Ok(Default::default());
-        }
-        let mut batch = std::mem::take(&mut self.queued);
-        let first = batch.len();
-        batch.extend(statements);
-        let answers = self.store.run(batch).await?;
-        let mut indexed = Indexed::new();
-        let mut pending = PendingEdits::new();
-        for (position, rows) in answers.into_iter().skip(first).enumerate() {
+                chunk,
+            );
+            let rows = self.select_in(
+                "SELECT event_id, id, json FROM doc WHERE room_id = ?1 AND event_id IN",
+                chunk,
+            );
+            self.queue(pending_edits);
+            self.queue(rows);
+            let mut answers = self.store.run(std::mem::take(&mut self.queued)).await?;
+            let rows = answers.pop().unwrap_or_default();
+            let pending_edits = answers.pop().unwrap_or_default();
+
+            for event_id in chunk {
+                self.ahead.rows.insert(event_id.clone(), None);
+                self.ahead
+                    .pending_edits
+                    .insert(event_id.clone(), Rows::new());
+            }
             for row in rows {
-                let Some(event_id) = text(&row, 0).and_then(|id| OwnedEventId::try_from(id).ok())
-                else {
-                    continue;
-                };
-                if position < rows_end {
-                    if let Some(found) = int(&row, 1).zip(json_of(&row, 2)) {
-                        indexed.insert(event_id, found);
-                    }
-                } else {
-                    pending
-                        .entry(event_id)
-                        .or_default()
-                        .push(row.into_iter().skip(1).collect());
+                if let Some(known) = text(&row, 0).and_then(|id| self.ahead.rows.get_mut(id)) {
+                    *known = int(&row, 1).zip(json_of(&row, 2));
+                }
+            }
+            for row in pending_edits {
+                if let Some(known) =
+                    text(&row, 0).and_then(|id| self.ahead.pending_edits.get_mut(id))
+                {
+                    known.push(row.into_iter().skip(1).collect());
                 }
             }
         }
-        Ok((indexed, pending))
+        Ok(())
     }
 
-    fn select_in<'id>(&self, sql: &str, ids: impl Iterator<Item = &'id OwnedEventId>) -> Statement {
+    fn select_in(&self, sql: &str, ids: &[OwnedEventId]) -> Statement {
         let mut params = vec![Value::from(self.room.as_str())];
-        params.extend(ids.map(|id| Value::from(id.as_str())));
+        params.extend(ids.iter().map(|id| Value::from(id.as_str())));
         let marks = (2..=params.len())
             .map(|index| format!("?{index}"))
             .collect::<Vec<_>>()
@@ -400,16 +407,19 @@ impl<'store> RoomTx<'store> {
             })
             .collect();
         documents.reverse();
-        let (mut indexed, mut pending) = self.prefetch(&documents).await?;
+        let event_ids: Vec<_> = documents
+            .iter()
+            .map(|document| document.event_id.clone())
+            .collect();
+        self.read_ahead(&event_ids).await?;
         for document in documents {
-            let row = indexed.remove(&document.event_id);
+            let row = self.row(&document.event_id).await?;
             let document = adopt_edit(
                 document,
                 row.as_ref().map(|(_, indexed)| indexed),
                 &self.redacted,
             );
-            let edits = pending.remove(&document.event_id).unwrap_or_default();
-            let document = self.apply_edits(document, &edits, apply);
+            let document = self.apply_pending(document, apply).await?;
             self.write(&document, row);
         }
         for (event_id, ts) in classified {

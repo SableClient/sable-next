@@ -169,6 +169,15 @@ fn whole_event_step(event: &TimelineEvent) -> Step {
 }
 
 impl Item {
+    pub(super) fn document_id(&self) -> Option<OwnedEventId> {
+        match &self.step {
+            Step::Document(_) | Step::Calendar(..) => Some(self.event_id.clone()),
+            Step::Message { message, .. } => Some(edited_or_own_event_id(message)),
+            Step::PollEdit(edit) => Some(edit.target.clone()),
+            Step::Nothing => None,
+        }
+    }
+
     pub(super) fn calendar_uid(&self) -> Option<&str> {
         match &self.step {
             Step::Calendar(_, uid) => Some(uid),

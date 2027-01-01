@@ -380,6 +380,8 @@ impl MessageIndex {
             return Ok(());
         }
         let mut tx = self.store.room(room_id).await?;
+        let document_ids: Vec<_> = items.iter().filter_map(Item::document_id).collect();
+        tx.read_ahead(&document_ids).await?;
         for item in items {
             if let Some(uid) = item.calendar_uid() {
                 match tx

@@ -480,6 +480,86 @@ fn counted_wire_index() -> (Index, Arc<AtomicUsize>) {
     (index, batches)
 }
 
+#[test]
+fn events_read_ahead_are_written_in_one_batch() {
+    let (index, batches) = counted_wire_index();
+    let documents: Vec<_> = (0..50_u64)
+        .map(|position| {
+            let seed = position.to_string();
+            document(
+                &seed,
+                "hello",
+                "@kris:localhost",
+                position,
+                None,
+                Vec::new(),
+            )
+        })
+        .collect();
+    let event_ids: Vec<_> = documents
+        .iter()
+        .map(|document| document.event_id.clone())
+        .collect();
+
+    let used = index.with_room(async move |tx| {
+        tx.read_ahead(&event_ids).await?;
+        let before = batches.load(std::sync::atomic::Ordering::Relaxed);
+        for document in documents {
+            let document = tx.apply_pending(document, |_, _, _| Vec::new()).await?;
+            tx.upsert(&document).await?;
+        }
+        tx.commit().await?;
+        Ok(batches.load(std::sync::atomic::Ordering::Relaxed) - before)
+    });
+
+    assert_eq!(used, 1);
+    assert_eq!(index.len(), 50);
+}
+
+#[test]
+fn an_event_written_after_it_was_read_ahead_is_read_again() {
+    let index = Index::new();
+    let first = document("a", "first", "@kris:localhost", 1, None, Vec::new());
+    let second = Document {
+        body: "second".to_owned(),
+        ..first.clone()
+    };
+    let event_id = first.event_id.clone();
+
+    index.with_room(async move |tx| {
+        tx.read_ahead(std::slice::from_ref(&event_id)).await?;
+        assert!(tx.document(&event_id).await?.is_none());
+        tx.upsert(&first).await?;
+        assert_eq!(tx.document(&event_id).await?.unwrap().body, "first");
+        tx.upsert(&second).await?;
+        assert_eq!(tx.document(&event_id).await?.unwrap().body, "second");
+        tx.remove(&event_id);
+        assert!(tx.document(&event_id).await?.is_none());
+        Ok(())
+    });
+
+    assert_eq!(index.len(), 0);
+}
+
+#[test]
+fn an_edit_queued_after_its_message_was_read_ahead_still_applies() {
+    let index = Index::new();
+    let message = document("a", "first", "@kris:localhost", 1, None, Vec::new());
+    let event_id = message.event_id.clone();
+
+    let applied = index.with_room(async move |tx| {
+        tx.read_ahead(std::slice::from_ref(&event_id)).await?;
+        tx.queue_edit(&event_id, event_id!("$edit"), &"edited")?;
+        tx.apply_pending(message, |document, edits, _| {
+            document.body = format!("{} edit", edits.len());
+            Vec::new()
+        })
+        .await
+    });
+
+    assert_eq!(applied.body, "1 edit");
+}
+
 fn wire_index() -> Index {
     counted_wire_index().0
 }
