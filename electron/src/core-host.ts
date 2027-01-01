@@ -35,6 +35,7 @@ interface NativeModule {
   setLogFilter(filter: string | null): void;
   installKeyring(service: string, dataDir: string, logFilter: string | null): void;
   setProxy(url: string): void;
+  installSavedProxy(dataDir: string, onChange: (proxy: string | null) => void): string | null;
 }
 
 const EVENT_BACKLOG_LIMIT = 4096;
@@ -167,10 +168,19 @@ function serve(directory: string): void {
   });
 }
 
+function reportWindowProxy(windowProxy: string | null): void {
+  process.parentPort.postMessage({ windowProxy });
+}
+
 const failure = keyringFailure(identifier, dataDir);
 if (failure === null) {
   const proxy = process.env.SABLE_PROXY;
   if (proxy) native.setProxy(coreProxy(proxy));
+  reportWindowProxy(
+    process.env.SABLE_SAVED_PROXY === '1'
+      ? native.installSavedProxy(dataDir, reportWindowProxy)
+      : null
+  );
   serve(dataDir);
 } else {
   process.parentPort.postMessage({ keyringUnavailable: failure });

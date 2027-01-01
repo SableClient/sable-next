@@ -75,6 +75,7 @@ contextBridge.exposeInMainWorld('sableElectron', {
   screenAudioAvailable: process.argv.includes('--sable-screen-audio'),
   autostartAvailable: process.argv.includes('--sable-autostart'),
   wayland: process.argv.includes('--sable-wayland'),
+  networkProxyAvailable: process.argv.includes('--sable-network-proxy'),
   setBadge: (count: number, overlay: string | null) =>
     ipcRenderer.invoke('sable-badge', count, overlay) as Promise<void>,
   setTaskbarProgress: (progress: number, mode: 'normal' | 'error') => {

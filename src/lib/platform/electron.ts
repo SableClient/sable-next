@@ -40,6 +40,7 @@ export interface ElectronBridge {
   screenAudioAvailable: boolean;
   autostartAvailable: boolean;
   wayland: boolean;
+  networkProxyAvailable: boolean;
   setCallShortcuts(bindings: DesktopCallShortcut[]): Promise<void>;
   onCallShortcut(callback: (event: DesktopCallShortcutEvent) => void): () => void;
   showNotification(request: DesktopNotificationRequest): Promise<ShownDesktopNotification>;

@@ -23,7 +23,7 @@ import {
   type UtilityProcess,
   type WebFrameMain,
 } from 'electron';
-import { createReadStream, readFileSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync } from 'node:fs';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -63,6 +63,7 @@ import {
   originOf,
   windowShortcut,
 } from './navigation';
+import { setWindowProxy, UNREACHABLE_PROXY } from './network-proxy';
 import { enforcePermissions } from './permissions';
 import { flushWritesBeforeQuit, writeJson } from './persistence';
 import { spellCheckerLanguages } from './spellcheck';
@@ -142,6 +143,13 @@ if (!process.mas) {
     ],
     app.getPath('userData')
   );
+}
+const proxySwitch = ['proxy-server', 'no-proxy-server'].some((name) =>
+  app.commandLine.hasSwitch(name)
+);
+// Before Sentry, which sends its first request as soon as the app is ready.
+if (!proxySwitch && existsSync(join(dataDir, 'network-proxy.sealed'))) {
+  void app.whenReady().then(() => setWindowProxy(UNREACHABLE_PROXY));
 }
 initSentry(app.getPath('userData'));
 const settingsPath = join(app.getPath('userData'), 'settings.json');
@@ -406,6 +414,15 @@ ipcMain.on('sable-deep-links-listening', (event) => {
   if (isAppFrame(event.senderFrame)) pageListening = true;
 });
 
+function downloadSpellCheckerLanguages(): void {
+  if (process.platform === 'darwin') return;
+  const languages = spellCheckerLanguages(
+    app.getPreferredSystemLanguages(),
+    session.defaultSession.availableSpellCheckerLanguages
+  );
+  if (languages.length > 0) session.defaultSession.setSpellCheckerLanguages(languages);
+}
+
 const PANIC_GRACE_MS = 1000;
 
 function startCore(): UtilityProcess {
@@ -420,6 +437,7 @@ function startCore(): UtilityProcess {
       SABLE_PROXY: app.commandLine.hasSwitch('no-proxy-server')
         ? ''
         : app.commandLine.getSwitchValue('proxy-server'),
+      SABLE_SAVED_PROXY: proxySwitch ? '' : '1',
       ...(app.commandLine.getSwitchValue('password-store') === 'basic' && {
         SABLE_SECRET_STORE: 'files',
       }),
@@ -429,8 +447,17 @@ function startCore(): UtilityProcess {
   attachMediaServer(child);
 
   child.on('message', (message: unknown) => {
-    if (typeof message !== 'object' || message === null || !('keyringUnavailable' in message))
+    if (typeof message !== 'object' || message === null) return;
+    if ('windowProxy' in message) {
+      void setWindowProxy(message.windowProxy as string | null).then(
+        downloadSpellCheckerLanguages,
+        (error: unknown) => {
+          console.error('[sable proxy] could not move the window to the new proxy', error);
+        }
+      );
       return;
+    }
+    if (!('keyringUnavailable' in message)) return;
     quitting = true;
     const choice = dialog.showMessageBoxSync({
       type: 'error',
@@ -742,6 +769,7 @@ function createWindow(): BrowserWindow {
         ...(isWayland && app.commandLine.getSwitchValue('ozone-platform') !== 'x11'
           ? ['--sable-wayland']
           : []),
+        ...(proxySwitch ? [] : ['--sable-network-proxy']),
       ],
     },
   });
@@ -1149,13 +1177,6 @@ if (!app.requestSingleInstanceLock()) {
         'NSCurrentLocaleDidChangeNotification',
         systemTimeFormatChanged
       );
-    if (process.platform !== 'darwin') {
-      const languages = spellCheckerLanguages(
-        app.getPreferredSystemLanguages(),
-        session.defaultSession.availableSpellCheckerLanguages
-      );
-      if (languages.length > 0) session.defaultSession.setSpellCheckerLanguages(languages);
-    }
     registerUpdater(isAppFrame);
     mainWindow = createWindow();
   });

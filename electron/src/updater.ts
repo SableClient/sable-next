@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { app, ipcMain, type WebFrameMain } from 'electron';
+import { app, ipcMain, net, type WebFrameMain } from 'electron';
 import { autoUpdater, type UpdateInfo } from 'electron-updater';
 
 import { installMethod } from './install-method';
@@ -81,7 +81,7 @@ export function registerUpdater(
     if (enabled || !app.isPackaged || !flatpakUpdate || distribution) return null;
     if (!isAppFrame(event.senderFrame)) return null;
     const feed = `${FEEDS[builtChannel]}${feedChannel}-linux.yml`;
-    const response = await fetch(feed, { cache: 'no-store' });
+    const response = await net.fetch(feed, { cache: 'no-store' });
     if (!response.ok) throw new Error(`Update feed request failed: ${String(response.status)}`);
     return /^version:\s*(\S+)$/m.exec(await response.text())?.[1] ?? null;
   });

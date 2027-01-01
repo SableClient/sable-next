@@ -15,7 +15,11 @@ const mocks = vi.hoisted(() => ({
   checkForUpdates: vi.fn(),
 }));
 
-vi.mock('electron', () => ({ app: mocks.app, ipcMain: { handle: mocks.handle } }));
+vi.mock('electron', () => ({
+  app: mocks.app,
+  ipcMain: { handle: mocks.handle },
+  net: { fetch: (url: string, init: RequestInit) => fetch(url, init) },
+}));
 vi.mock('electron-updater', () => ({ autoUpdater: mocks }));
 
 import { registerUpdater, supportsAutoUpdate } from './updater';

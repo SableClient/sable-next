@@ -54,6 +54,7 @@ pub struct ServedMedia {
 }
 
 type Callback = ThreadsafeFunction<String, (), String, Status, false>;
+type ProxyCallback = ThreadsafeFunction<Option<String>, (), Option<String>, Status, false>;
 
 const PANIC_MARKER: &str = "SABLE_CORE_PANIC ";
 
@@ -218,6 +219,17 @@ pub fn install_keyring(
 pub fn set_proxy(url: String) -> napi::Result<()> {
     sable_core::tls::set_proxy(url)
         .map_err(|error| napi::Error::new(Status::GenericFailure, error.to_string()))
+}
+
+/// Applies the proxy saved under `data_dir` and returns the one the window must use. Must run
+/// after `install_keyring` and before a `SableCore` is made.
+#[napi]
+#[must_use]
+pub fn install_saved_proxy(data_dir: String, on_change: ProxyCallback) -> Option<String> {
+    sable_core::network_proxy::on_webview_proxy_change(Box::new(move |proxy| {
+        on_change.call(proxy, ThreadsafeFunctionCallMode::NonBlocking);
+    }));
+    sable_core::network_proxy::install(&std::path::PathBuf::from(data_dir))
 }
 
 #[napi]
