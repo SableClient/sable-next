@@ -52,6 +52,7 @@ pub struct RestartDelayedEventParams {
 }
 
 const MAX_TIMELINE_EVENTS: usize = 500;
+const WELL_KNOWN_TIMEOUT: Duration = Duration::from_secs(5);
 pub(crate) const WIDGET_STATE_TYPE: &str = "im.vector.modular.widgets";
 const DEFAULT_INTEGRATION_MANAGER: (&str, &str) =
     ("https://scalar.vector.im/api", "https://scalar.vector.im");
@@ -165,6 +166,7 @@ async fn fetch_well_known(client: &matrix_sdk::Client, base: &url::Url) -> Optio
         .http_client()
         .raw()
         .get(base.join("/.well-known/matrix/client").ok()?)
+        .timeout(WELL_KNOWN_TIMEOUT)
         .send()
         .await
         .ok()?;

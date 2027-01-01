@@ -12,7 +12,7 @@ use serde_json::json;
 use std::{sync::Arc, time::Duration};
 use wiremock::{
     Mock, ResponseTemplate,
-    matchers::{body_json, header, method, path_regex, query_param},
+    matchers::{body_json, header, method, path, path_regex, query_param},
 };
 
 #[test]
@@ -756,4 +756,23 @@ async fn terms_the_account_lists_are_signed_with_a_manager_that_never_saw_them()
         .await
         .unwrap();
     assert!(url.contains("scalar_token=s3"));
+}
+
+#[tokio::test]
+async fn a_server_that_never_sends_its_well_known_is_given_up_on() {
+    let server = MatrixMockServer::new().await;
+    Mock::given(method("GET"))
+        .and(path("/.well-known/matrix/client"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({}))
+                .set_delay(super::WELL_KNOWN_TIMEOUT * 4),
+        )
+        .mount(server.server())
+        .await;
+    let client = server.client_builder().build().await;
+    let base = url::Url::parse(&server.uri()).expect("server url");
+    tokio::time::pause();
+
+    assert_eq!(super::fetch_well_known(&client, &base).await, None);
 }
