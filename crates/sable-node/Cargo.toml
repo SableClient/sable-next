@@ -29,7 +29,7 @@ ashpd = { version = "0.14.0", default-features = false, features = [
   "flatpak",
 ] }
 futures-util.workspace = true
-zbus = { version = "5.19.0", default-features = false, features = ["async-io"] }
+zbus = { version = "6.0.0", default-features = false, features = ["async-io"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 sable-time-format = { path = "../sable-time-format", version = "0.1.0" }
