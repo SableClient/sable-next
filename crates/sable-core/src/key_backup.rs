@@ -440,9 +440,8 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
-    use crate::test_support::raw;
-
     use super::*;
+    use crate::test_support::raw;
 
     fn info_for(key: &BackupDecryptionKey) -> get_latest_backup_info::v3::Response {
         get_latest_backup_info::v3::Response::new(

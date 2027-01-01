@@ -258,7 +258,6 @@ fn membership_filter(memberships: &[MembershipView]) -> RoomMemberships {
 
 #[cfg(test)]
 mod tests {
-    use crate::test_support::raw;
     use std::time::Duration;
 
     use matrix_sdk::executor::spawn;
@@ -272,6 +271,7 @@ mod tests {
 
     use super::*;
     use crate::Core;
+    use crate::test_support::raw;
 
     use crate::protocol::MembershipView;
 

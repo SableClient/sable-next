@@ -26,9 +26,8 @@ use super::{
 use crate::api::notifications::InboxFilter;
 use crate::protocol::InboxItemView;
 use crate::signed_in::SignedIn;
-use crate::test_support::{get_match, raw, session_for};
+use crate::test_support::{get_match, raw, requests, session_for};
 
-/// A session in one room with this many unread notifications, all of them highlights.
 async fn setup(notified: u64) -> (MatrixMockServer, SignedIn, Room) {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
@@ -84,7 +83,6 @@ async fn backfill(session: &SignedIn) -> (u32, bool) {
     session.backfill_inbox(false, None).await.unwrap()
 }
 
-/// The room after our read receipt on this event.
 fn receipt(
     session: &SignedIn,
     room: &Room,
@@ -106,8 +104,8 @@ fn receipt(
 }
 
 async fn requests_ending_in(server: &MatrixMockServer, end: &str) -> usize {
-    let requests = server.server().received_requests().await.unwrap();
-    requests
+    requests(server)
+        .await
         .iter()
         .filter(|request| request.url.path().ends_with(end))
         .count()
@@ -433,7 +431,6 @@ async fn an_unfetchable_receipt_event_falls_back_to_the_receipt_time() {
     assert_eq!(requests_ending_in(&server, "gone").await, 1);
 }
 
-/// Matches a request for the page that starts here, or for the first one.
 fn page(from: Option<String>) -> impl Match {
     move |request: &Request| {
         let mut query = request.url.query_pairs();

@@ -232,7 +232,7 @@ fn an_upgrade_carries_the_room_answers() {
 }
 
 async fn advertise(server: &MatrixMockServer, features: Value) {
-    get(&server, "/_matrix/client/versions")
+    get(server, "/_matrix/client/versions")
         .json(json!({
             "versions": ["v1.19"],
             "unstable_features": features,

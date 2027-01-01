@@ -562,7 +562,7 @@ mod tests {
     }
 
     async fn advertise(server: &MatrixMockServer, features: serde_json::Value) {
-        get(&server, "/_matrix/client/versions")
+        get(server, "/_matrix/client/versions")
             .json(json!({
                 "versions": ["v1.19"],
                 "unstable_features": features,

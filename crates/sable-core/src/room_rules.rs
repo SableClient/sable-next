@@ -381,7 +381,6 @@ impl SignedIn {
 
 #[cfg(test)]
 mod tests {
-
     use matrix_sdk::ruma::{OwnedRoomId, RoomId, owned_room_id, room_id};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use matrix_sdk_test::JoinedRoomBuilder;

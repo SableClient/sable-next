@@ -75,16 +75,12 @@ use crate::sealed_account_data::{ADK_SECRET, cached_key, is_sealed};
 use crate::signed_in::SignedIn;
 use crate::store::MemorySessionStore;
 use crate::test_support::{
-    get, get_match, joined_client, message, next_event, post, post_match, put, put_match, raw,
-    sent, session_for, signed_in_core, sticky_update,
+    core_for, get, get_match, joined_client, message, next_event, post, post_match, put, put_match,
+    raw, requests, sent, session_for, signed_in_core, sticky_update,
 };
 use crate::view::apply_diff;
 
 const ALICE: &str = "@alice:example.org";
-
-async fn core(server: &MatrixMockServer, client: Client) -> Arc<Core> {
-    signed_in_core(server, client).await.0
-}
 
 async fn server_and_client() -> (MatrixMockServer, Client) {
     let server = MatrixMockServer::new().await;
@@ -131,10 +127,9 @@ async fn sync_account_data(server: &MatrixMockServer, client: &Client, kind: &st
         .await;
 }
 
-/// The body of the last request to a path with this end.
 async fn last_body(server: &MatrixMockServer, verb: &str, endpoint: &str) -> Value {
-    let requests = server.server().received_requests().await.unwrap();
-    requests
+    requests(server)
+        .await
         .iter()
         .rfind(|request| request.method.as_str() == verb && request.url.path().ends_with(endpoint))
         .unwrap()
@@ -148,7 +143,6 @@ async fn still_waits<F: Future<Output: Debug>>(pending: &mut Pin<&mut F>, reason
         .expect_err(reason);
 }
 
-/// A room whose link previews are kept on the media server.
 async fn preview_room(encrypted: bool) -> (MatrixMockServer, SignedIn, OwnedRoomId) {
     let (server, client) = server_and_client().await;
     let room_id = room_id!("!preview:example.org");
@@ -190,7 +184,7 @@ async fn preview_thumbnails_are_reuploaded_and_encrypted_for_encrypted_rooms(
 
     let bundles = bundled_link_previews(&previews, &images, true).unwrap();
     let legacy = bundled_link_previews(&previews, &images, false).unwrap();
-    let requests = server.server().received_requests().await.unwrap();
+    let requests = requests(&server).await;
     let upload = requests
         .iter()
         .find(|request| request.url.path() == "/_matrix/media/v3/upload")
@@ -324,7 +318,6 @@ fn catalog(profiles: Value) -> ResponseTemplate {
     ResponseTemplate::new(200).set_body_json(catalog)
 }
 
-/// An account that last synced a stale persona, on a server that answers this for the catalog.
 async fn persona_core(response: ResponseTemplate) -> (MatrixMockServer, Arc<Core>) {
     let (server, client) = server_and_client().await;
     let catalog_type = "fi.mau.msc4461.per_message_profiles.v3";
@@ -342,7 +335,7 @@ async fn persona_core(response: ResponseTemplate) -> (MatrixMockServer, Arc<Core
     )
     .json(json!({}))
     .await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
     (server, core)
 }
 
@@ -425,7 +418,6 @@ async fn persona_mutations_do_not_write_when_the_catalog_read_fails() {
     core.run(reorder("stale")).await.unwrap_err();
 }
 
-/// The room list as a frontend keeps it.
 struct RoomList {
     core: Arc<Core>,
     events: UnboundedReceiver<CoreEvent>,
@@ -632,7 +624,7 @@ async fn join_requests_include_only_moderatable_joined_knock_rooms() {
                 .add_left_room(LeftRoomBuilder::new(left));
         })
         .await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
 
     let response = join_requests(&core).await;
 
@@ -703,7 +695,7 @@ async fn join_requests_keep_other_rooms_when_members_fail_to_load() {
         .with(response)
         .await;
     }
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
 
     let response = join_requests(&core).await;
 
@@ -758,7 +750,7 @@ async fn quick_member_level_changes_keep_each_other_and_unknown_fields() {
     put_match(&server, "/state/m.room.power_levels/?$")
         .json(json!({"event_id": "$sent"}))
         .await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
 
     for (user_id, power_level) in [
         ("@first:example.org", 50),
@@ -842,7 +834,7 @@ async fn room_members_use_cached_or_fetched_power_levels(
     .await;
 
     let room = client.get_room(room_id).unwrap();
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
     let members = core
         .run(members::ListParams {
             room_id: room_id.to_owned(),
@@ -941,7 +933,6 @@ async fn local_devices_never_ask_the_server() {
     assert!(own.has_keys);
 }
 
-/// A space with these children, in a store on disk.
 async fn stored_space(children: &[&str]) -> (MatrixMockServer, TempDir, Client) {
     let server = MatrixMockServer::new().await;
     let store = tempfile::tempdir().unwrap();
@@ -1135,7 +1126,7 @@ async fn reopen_stores(core: &Core, client: &Client) {
 #[tokio::test]
 async fn local_read_waits_for_open_stores() {
     let (server, _store, client) = stored_space(&["!child:example.org"]).await;
-    let core = core(&server, client.clone()).await;
+    let core = core_for(&server, client.clone()).await;
     close_stores(&core, &client).await;
     let ran = AtomicBool::new(false);
 
@@ -1158,7 +1149,7 @@ async fn local_read_waits_for_open_stores() {
 #[tokio::test]
 async fn a_command_sent_while_the_stores_are_closed_waits_for_them() {
     let (server, _store, client) = stored_space(&["!child:example.org"]).await;
-    let core = core(&server, client.clone()).await;
+    let core = core_for(&server, client.clone()).await;
     close_stores(&core, &client).await;
 
     let pending = core.call("members.subscribe_join_requests", "{}");
@@ -1172,7 +1163,7 @@ async fn a_command_sent_while_the_stores_are_closed_waits_for_them() {
 #[tokio::test]
 async fn background_work_stops_when_the_stores_close() {
     let (server, _store, client) = stored_space(&["!child:example.org"]).await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
 
     assert_eq!(core.until_stores_close(async { 1 }).await, Some(1));
 
@@ -1190,7 +1181,7 @@ async fn space_sidebar_waits_for_stores_to_reopen() {
     let spaces = ["!second:example.org", "!space:example.org"];
     let layout = json!({"sidebar": spaces});
     sync_account_data(&server, &client, "in.cinny.spaces", layout).await;
-    let core = core(&server, client.clone()).await;
+    let core = core_for(&server, client.clone()).await;
     close_stores(&core, &client).await;
 
     let pending = core.run(SidebarParams {});
@@ -1209,7 +1200,7 @@ async fn space_sidebar_waits_for_stores_to_reopen() {
 #[tokio::test]
 async fn a_local_read_does_not_wait_for_sync_to_start_or_stop() {
     let (server, _store, client) = stored_space(&["!child:example.org"]).await;
-    let core = core(&server, client.clone()).await;
+    let core = core_for(&server, client.clone()).await;
     let _starting_sync = core.hold_supervisor().await;
 
     let read =
@@ -1223,7 +1214,7 @@ async fn a_local_read_does_not_wait_for_sync_to_start_or_stop() {
 #[tokio::test]
 async fn space_sidebar_does_not_read_while_stores_are_closing() {
     let (server, _store, client) = stored_space(&["!child:example.org"]).await;
-    let core = core(&server, client.clone()).await;
+    let core = core_for(&server, client.clone()).await;
     let closing = core.activity.closing_stores().await;
 
     let pending = core.run(SidebarParams {});
@@ -1345,7 +1336,7 @@ async fn timeline_waits_for_stores_to_open() {
     let server = MatrixMockServer::new().await;
     let room_id = room_id!("!room:example.org");
     let client = joined_client(&server, &[room_id]).await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
     let session = core.signed_in().unwrap();
     core.activity.set_stores_open(false);
 
@@ -1429,7 +1420,7 @@ async fn event_focus_clears_its_explicit_sync_subscription_after_unsubscribing()
         .ok(RoomContextResponseTemplate::new(event))
         .mount()
         .await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
     let session = core.signed_in().unwrap();
     let params = SubscribeParams {
         focus: TimelineFocusView::Event {
@@ -1464,7 +1455,7 @@ async fn an_open_room_is_resubscribed_after_the_sync_session_expires() {
     let server = MatrixMockServer::new().await;
     let room_id = room_id!("!open:example.org");
     let client = joined_client(&server, &[room_id]).await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
     let session = core.signed_in().unwrap();
     core.run(live(room_id)).await.unwrap();
     post_match(&server, ".*sync.*")
@@ -1578,7 +1569,7 @@ async fn pack_subscriptions_are_not_rewritten_from_the_store_when_the_server_rea
     let stored = json!({"rooms": {"!stored:example.org": {"pack": {}}}});
     sync_account_data(&server, &client, "im.ponies.emote_rooms", stored).await;
     mount_document(&server, refused(403, "M_FORBIDDEN"), 0).await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
     let params: SetSubscriptionsParams = serde_json::from_value(json!({
         "added": [{"room_id": "!added:example.org", "state_key": "pack"}],
         "removed": []
@@ -1591,10 +1582,10 @@ async fn pack_subscriptions_are_not_rewritten_from_the_store_when_the_server_rea
 const TEST_DOCUMENT: &str = "org.example.document";
 
 async fn mount_document(server: &MatrixMockServer, get: ResponseTemplate, puts: u64) {
-    get_match(&server, "/_matrix/client/v3/user/.*/account_data/.*")
+    get_match(server, "/_matrix/client/v3/user/.*/account_data/.*")
         .with(get)
         .await;
-    put_match(&server, "").times(puts).json(json!({})).await;
+    put_match(server, "").times(puts).json(json!({})).await;
 }
 
 #[rstest]
@@ -1633,7 +1624,6 @@ async fn updating_an_absent_account_document_starts_from_nothing() {
     assert_eq!(written, Some(json!({"a": 1})));
 }
 
-/// Joins one room that is a direct chat with each of these users.
 async fn sync_dm(server: &MatrixMockServer, client: &Client, room_id: &RoomId, users: &[&str]) {
     let direct: HashMap<_, _> = users.iter().map(|user| (user, [room_id])).collect();
     server
@@ -1659,7 +1649,7 @@ async fn messaging_a_user_reuses_the_dm_that_already_exists() {
     let (server, client) = server_and_client().await;
     let room_id = room_id!("!existing-dm:example.org");
     sync_dm(&server, &client, room_id, &["@bob:example.org"]).await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
 
     let found = core.run(dm_with_bob(None, true)).await.unwrap();
 
@@ -1671,7 +1661,7 @@ async fn an_unencrypted_dm_request_reuses_an_unencrypted_dm() {
     let (server, client) = server_and_client().await;
     let room_id = room_id!("!plain-dm:example.org");
     sync_dm(&server, &client, room_id, &["@bob:example.org"]).await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
 
     let found = core.run(dm_with_bob(Some(false), true)).await.unwrap();
 
@@ -1679,10 +1669,10 @@ async fn an_unencrypted_dm_request_reuses_an_unencrypted_dm() {
 }
 
 async fn mock_dm_with_bob(server: &MatrixMockServer) {
-    get(&server, "/_matrix/client/v3/profile/@bob:example.org")
+    get(server, "/_matrix/client/v3/profile/@bob:example.org")
         .json(json!({}))
         .await;
-    put_match(&server, r"/account_data/m\.direct$")
+    put_match(server, r"/account_data/m\.direct$")
         .json(json!({}))
         .await;
 }
@@ -1698,7 +1688,7 @@ async fn a_new_dm_makes_the_invitee_a_creator() {
         .once()
         .json(json!({"room_id": "!new-dm:example.org"}))
         .await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
 
     let created = core.run(dm_with_bob(None, false)).await.unwrap();
 
@@ -1721,7 +1711,7 @@ async fn messaging_a_user_skips_a_group_dm_they_are_in() {
         .once()
         .json(json!({"room_id": "!new-dm:example.org"}))
         .await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
 
     let created = core.run(dm_with_bob(None, false)).await.unwrap();
 
@@ -1832,7 +1822,6 @@ async fn our_own_membership_is_fetched_for_small_rooms_that_lack_it() {
 const DOWNLOAD: &str = "/_matrix/client/v1/media/download";
 const THUMBNAIL: &str = "/_matrix/client/v1/media/thumbnail";
 
-/// A server that has the authenticated media endpoints.
 async fn media_server() -> (MatrixMockServer, Client) {
     let server = MatrixMockServer::new().await;
     let client = server
@@ -1843,7 +1832,6 @@ async fn media_server() -> (MatrixMockServer, Client) {
     (server, client)
 }
 
-/// Expects exactly one download of this media.
 async fn serve_media(server: &MatrixMockServer, id: &str, bytes: impl Into<Vec<u8>>) {
     get(server, format!("{DOWNLOAD}/{id}"))
         .once()
@@ -1855,7 +1843,6 @@ async fn original(session: &SignedIn, source: impl Into<String>) -> Result<Vec<u
     session.fetch_media(source.into(), 0, 0, false).await
 }
 
-/// The source of media holding this plaintext, and the bytes a server stores for it.
 fn encrypted_media(uri: &str, plaintext: Vec<u8>) -> (String, Vec<u8>) {
     let mut plaintext = Cursor::new(plaintext);
     let mut encryptor = AttachmentEncryptor::new(&mut plaintext);
@@ -1928,7 +1915,6 @@ async fn corrupt_encrypted_media_is_rejected_before_returning_plaintext() {
 
 type Download = tokio::task::JoinHandle<Result<Vec<u8>, RpcError>>;
 
-/// Downloads `count` originals called `{name}-{index}`, and waits until `expected` were asked for.
 async fn stall_downloads(
     server: &MatrixMockServer,
     session: &SignedIn,
@@ -1945,7 +1931,7 @@ async fn stall_downloads(
         })
         .collect();
     let started = async || {
-        let requests = server.server().received_requests().await.unwrap();
+        let requests = requests(server).await;
         let asked = |request: &&Request| request.url.path().contains(&format!("/{name}-"));
         requests.iter().filter(asked).count()
     };
@@ -1988,7 +1974,7 @@ async fn cached_sticker_reads_bypass_six_stalled_downloads() {
                 .set_delay(Duration::from_secs(60)),
         )
         .await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
     let session = core.signed_in().unwrap();
     let source = "mxc://example.org/cached-sticker";
     assert_eq!(original(&session, source).await.unwrap(), bytes);
@@ -2050,7 +2036,7 @@ async fn bulk_original_downloads_leave_all_preview_slots_available() {
         .once()
         .with(ResponseTemplate::new(200).set_body_bytes(thumbnail.clone()))
         .await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
     let session = core.signed_in().unwrap();
 
     let downloads = stall_downloads(&server, &session, "export", 4, 4, true).await;
@@ -2208,7 +2194,6 @@ async fn forgotten_media_is_fetched_again() {
     original(&session, source).await.unwrap();
 }
 
-/// What a command about `!child` of `!space` writes, when the space lists the child like this.
 async fn space_child_writes<C: Handler>(child: Option<Value>, mut command: Value) -> Vec<Value> {
     let (server, client) = server_and_client().await;
     let mut space = JoinedRoomBuilder::new(room_id!("!space:example.org"));
@@ -2226,14 +2211,14 @@ async fn space_child_writes<C: Handler>(child: Option<Value>, mut command: Value
     )
     .json(json!({"event_id": "$written"}))
     .await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
     command["space_id"] = json!("!space:example.org");
     command["room_id"] = json!("!child:example.org");
 
     let command: C = serde_json::from_value(command).unwrap();
     core.run(command).await.unwrap();
 
-    let requests = server.server().received_requests().await.unwrap();
+    let requests = requests(&server).await;
     requests
         .iter()
         .filter(|request| request.method.as_str() == "PUT")
@@ -2352,7 +2337,7 @@ async fn recover_identity_accepts_the_passphrase_as_well_as_the_key() {
     let (server, client) = server_and_client().await;
     let key = SecretStorageKey::new_from_passphrase("correct horse");
     serve_recovery_key(&server, &client, &key).await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
     let recover = async |recovery_key: String| {
         refusal(core.run(RecoverIdentityParams { recovery_key }).await)
     };
@@ -2365,7 +2350,6 @@ async fn recover_identity_accepts_the_passphrase_as_well_as_the_key() {
     }
 }
 
-/// An account without a backup, on a server with everything a reset needs but the signing key upload.
 async fn identity_reset_core() -> (MatrixMockServer, Client, Arc<Core>) {
     let (server, client) = server_and_client().await;
     get_match(&server, r"/room_keys/version$")
@@ -2388,7 +2372,7 @@ async fn identity_reset_core() -> (MatrixMockServer, Client, Arc<Core>) {
         .ok()
         .mount()
         .await;
-    let core = core(&server, client.clone()).await;
+    let core = core_for(&server, client.clone()).await;
     (server, client, core)
 }
 
@@ -2537,7 +2521,7 @@ async fn profile_updates_send_the_chosen_msc4466_propagation() {
         .once()
         .json(json!({}))
         .await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
 
     core.run(account::SetDisplayNameParams {
         name: Some("Quiet".to_owned()),
@@ -2569,7 +2553,7 @@ async fn account_data_types_survive_a_restart_and_include_stored_known_types() {
         .remember_account_data_type("org.example.custom")
         .await;
 
-    let after = core(&server, client).await;
+    let after = core_for(&server, client).await;
     let event_types = after.run(account::DataTypesParams {}).await.unwrap();
     for expected in ["m.direct", "org.example.custom"] {
         assert!(event_types.iter().any(|event_type| event_type == expected));
@@ -2592,7 +2576,7 @@ async fn recovery_adopts_an_account_data_key_that_seals_our_documents() {
         .refuse(404, "M_NOT_FOUND")
         .await;
     put_match(&server, r"/account_data/").json(json!({})).await;
-    let core = core(&server, client.clone()).await;
+    let core = core_for(&server, client.clone()).await;
     let session = core.signed_in().unwrap();
 
     let reason = refusal(core.run(seal("m.push_rules", &json!({}))).await);
@@ -2649,7 +2633,7 @@ async fn invites_dismissed_at_once_are_all_kept() {
         .respond_with(stored.clone())
         .mount(server.server())
         .await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
 
     let dismiss = |room_id: &'static str| {
         core.run(account::SetInviteDismissedParams {
@@ -2673,7 +2657,7 @@ async fn invites_dismissed_at_once_are_all_kept() {
 #[tokio::test]
 async fn a_sidebar_naming_something_that_is_not_a_room_is_refused() {
     let (server, client) = server_and_client().await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
     let folder = SidebarItemView::Folder {
         id: "folder".to_owned(),
         name: None,
@@ -2724,7 +2708,7 @@ async fn server_support_follows_the_feature_gates(
     #[case] expected: ServerSupportView,
 ) {
     let (server, client) = server_with_features("v1.19", features).await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
 
     let Ok(support) = core.run(session::ServerSupportParams {}).await else {
         panic!("server support failed");
@@ -2740,14 +2724,13 @@ async fn server_support_follows_the_feature_gates(
 #[tokio::test]
 async fn qr_grant_needs_a_rendezvous_server(#[case] features: Value, #[case] supported: bool) {
     let (server, client) = server_with_features("v1.19", features).await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
 
     let answer = core.run(session::QrGrantSupportedParams {}).await;
 
     assert_eq!(answer.ok(), Some(supported));
 }
 
-/// A room that a spammer joined, on a server that accepts a ban with this body.
 async fn moderated_room(ban: Value) -> (MatrixMockServer, Arc<Core>) {
     let (server, client) = server_and_client().await;
     let room_id = room_id!("!moderated:example.org");
@@ -2761,7 +2744,7 @@ async fn moderated_room(ban: Value) -> (MatrixMockServer, Arc<Core>) {
         .once()
         .json(json!({}))
         .await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
     (server, core)
 }
 
@@ -2865,7 +2848,7 @@ async fn read_unredacted(answer: ResponseTemplate) -> Result<UnredactedEventView
         .once()
         .with(answer)
         .await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
     core.run(UnredactedEventParams {
         room_id: room_id.to_owned(),
         event_id: event_id!("$gone").to_owned(),
@@ -2939,7 +2922,7 @@ async fn unredacted_event_needs_the_server_to_advertise_msc2815() {
     let (server, client) = server_with_features("v1.19", features).await;
     let room_id = room_id!("!plain:example.org");
     server.sync_joined_room(&client, room_id).await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
 
     let params = UnredactedEventParams {
         room_id: room_id.to_owned(),
@@ -3072,7 +3055,7 @@ async fn a_stored_reason_whose_redaction_was_redacted_is_not_shown() {
     let (server, client) = server_and_client().await;
     let room_id = room_id!("!stored:example.org");
     server.mock_room_state_encryption().plain().mount().await;
-    let core = core(&server, client.clone()).await;
+    let core = core_for(&server, client.clone()).await;
     for event in [
         hey(&User::Alice),
         redaction("$redaction", 1_000_000, "$target", Some("rude")),
@@ -3128,7 +3111,7 @@ async fn a_remote_profile_the_homeserver_rejects_is_not_found() {
     get_match(&server, r"^/_matrix/client/v3/profile/")
         .refuse(400, "M_BAD_JSON")
         .await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
 
     let user_id = owned_user_id!("@remote:other.example");
     let reason = refusal(core.run(account::UserProfileParams { user_id }).await);
@@ -3136,7 +3119,6 @@ async fn a_remote_profile_the_homeserver_rejects_is_not_found() {
     assert!(matches!(reason, RpcCode::NotFound), "{reason:?}");
 }
 
-/// Resolves `#lobby` to a room of `creator.example` that these servers are in.
 async fn resolve_lobby(server: &MatrixMockServer, servers: &[String]) {
     get_match(server, "^/_matrix/client/v3/directory/room/")
         .json(json!({"room_id": "!target:creator.example", "servers": servers}))
@@ -3150,9 +3132,8 @@ async fn accept_target(server: &MatrixMockServer, verb: &str) {
         .await;
 }
 
-/// The servers the first join request went through.
 async fn joined_via(server: &MatrixMockServer) -> Vec<String> {
-    let requests = server.server().received_requests().await.unwrap();
+    let requests = requests(server).await;
     requests
         .iter()
         .find(|request| request.url.path().contains("/join/"))
@@ -3279,7 +3260,7 @@ async fn knock_by_alias_targets_the_resolved_room_id() {
 #[tokio::test]
 async fn dehydrated_device_reports_the_server_and_the_preference() {
     let (server, client) = server_and_client().await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
     let preference = format!(r"/account_data/{}$", regex_lite::escape(PREFERENCE_EVENT));
     let status = async || core.run(DehydratedDeviceParams {}).await.unwrap();
 
@@ -3391,7 +3372,7 @@ async fn a_private_space_link_is_never_written_to_the_space() {
         .times(0)
         .json(json!({"event_id": "$child"}))
         .await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
 
     let mut link = json!({"space_id": space, "room_id": chat});
     refuses::<AddParams>(&core, &link).await;
@@ -3416,7 +3397,7 @@ async fn another_rooms_tombstone_does_not_choose_who_we_join_through() {
         .join_room("!target", &["good.example".to_owned()])
         .await;
 
-    let requests = server.server().received_requests().await.unwrap();
+    let requests = requests(&server).await;
     let join = requests
         .iter()
         .find(|request| request.url.path().contains("/join/"))
@@ -3451,7 +3432,7 @@ async fn only_a_space_we_manage_routes_a_child_we_are_not_in(
         .times(u64::from(routed))
         .json(json!({"event_id": "$moved"}))
         .await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
 
     let added = AddParams {
         space_id: room_id!("!to").to_owned(),
@@ -3494,7 +3475,7 @@ async fn room_creation_declares_and_invites_additional_creators() {
         .once()
         .json(json!({"room_id": "!new:example.org"}))
         .await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
     let bob = owned_user_id!("@bob:example.org");
 
     core.run(CreateParams {
@@ -3537,7 +3518,7 @@ async fn inviting_as_direct_marks_the_create_request_and_the_room_as_a_dm() {
         .once()
         .json(json!({}))
         .await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
 
     core.run(CreateParams {
         invite: vec![owned_user_id!("@bob:example.org")],
@@ -3554,7 +3535,7 @@ async fn a_new_room_opens_the_call_slots_of_both_client_generations() {
     post(&server, "/_matrix/client/v3/createRoom")
         .json(json!({"room_id": "!new:example.org"}))
         .await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
 
     core.run(CreateParams {
         encrypted: true,
@@ -3596,7 +3577,7 @@ async fn a_room_created_in_a_space_names_it_as_its_canonical_parent() {
         .once()
         .json(json!({"event_id": "$child"}))
         .await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
 
     core.run(CreateParams {
         parent_space: Some(space_id.to_owned()),
@@ -3682,7 +3663,7 @@ async fn space_edit_writing_parent(
         .times(parent_sends)
         .json(json!({"event_id": "$parent"}))
         .await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
 
     if remove {
         core.run(spaces::RemoveParams { space_id, room_id })
@@ -3698,7 +3679,7 @@ async fn space_edit_writing_parent(
         .unwrap();
     }
 
-    let requests = server.server().received_requests().await.unwrap();
+    let requests = requests(&server).await;
     requests
         .iter()
         .find(|request| request.method.as_str() == "PUT" && request.url.path() == parent_path)
@@ -3817,7 +3798,7 @@ async fn an_upgraded_room_keeps_its_place_in_the_spaces_it_was_in() {
             .json(json!({"event_id": "$sent"}))
             .await;
     }
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
 
     let replacement = core
         .run(rooms::UpgradeParams {

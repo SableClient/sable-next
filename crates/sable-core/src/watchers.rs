@@ -1042,7 +1042,6 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
-    use crate::test_support::raw;
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -1063,6 +1062,7 @@ mod tests {
     use crate::Core;
     use crate::protocol::{CoreEvent, MembershipView};
     use crate::store::MemorySessionStore;
+    use crate::test_support::raw;
 
     const ALICE: &str = "@alice:example.org";
 

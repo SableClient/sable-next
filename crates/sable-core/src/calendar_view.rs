@@ -112,7 +112,7 @@ impl SignedIn {
 mod tests {
     use matrix_sdk::ruma::events::{AnySyncStateEvent, AnySyncTimelineEvent, AnyTimelineEvent};
 
-    use matrix_sdk::ruma::{event_id, room_id};
+    use matrix_sdk::ruma::{RoomId, event_id, room_id};
     use matrix_sdk::test_utils::mocks::{MatrixMockServer, RoomMessagesResponseTemplate};
     use matrix_sdk_test::JoinedRoomBuilder;
     use serde_json::json;
@@ -243,6 +243,26 @@ mod tests {
         let (calendar, failed) = next_calendar(&mut f.events, &opened).await;
         assert_eq!(ids(calendar.as_ref()), ["$b", "$a"]);
         assert!(!failed);
+    }
+
+    #[test]
+    fn an_entry_sent_in_another_room_is_left_out() {
+        let sent = |room_id: &RoomId, event_id: &str| {
+            Change::Signal(CalendarSignal::Sent {
+                room_id: room_id.to_owned(),
+                event: entry(event_id, event_id),
+            })
+        };
+        let mut view = Calendar {
+            room_id: room_id!("!calendar:example.org").to_owned(),
+            latest: Some(RoomCalendar::default()),
+            failed: false,
+        };
+
+        view.change(sent(room_id!("!other:example.org"), "$other"));
+        view.change(sent(room_id!("!calendar:example.org"), "$own"));
+
+        assert_eq!(ids(view.shown().0.as_ref()), ["$own"]);
     }
 
     #[tokio::test]

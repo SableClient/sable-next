@@ -173,12 +173,12 @@ pub async fn remove_pusher(
 
 #[cfg(test)]
 mod tests {
-    use crate::test_support::post;
     use matrix_sdk::ruma::{owned_device_id, user_id};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use serde_json::json;
 
     use super::{DefaultPayloadOut, PusherDataOut, default_payload, gateway, set_email_pusher};
+    use crate::test_support::post;
 
     #[test]
     fn an_ios_default_payload_asks_for_the_notification_extension() {

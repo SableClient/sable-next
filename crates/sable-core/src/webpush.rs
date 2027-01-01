@@ -254,13 +254,12 @@ mod acknowledge_web_pusher {
 #[cfg(test)]
 #[cfg(not(target_family = "wasm"))]
 mod tests {
-    use crate::test_support::{get, post};
-
     use matrix_sdk::ruma::api::OutgoingRequestExt;
     use matrix_sdk::ruma::api::auth_scheme::SendAccessToken;
     use serde_json::json;
 
     use super::*;
+    use crate::test_support::{get, post};
 
     fn pusher() -> WebPusherView {
         WebPusherView {

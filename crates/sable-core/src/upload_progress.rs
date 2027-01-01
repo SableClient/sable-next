@@ -155,11 +155,11 @@ impl SignedIn {
 
 #[cfg(test)]
 mod tests {
-    use crate::test_support::put_match;
     use matrix_sdk::send_queue::AbstractProgress;
     use ruma::event_id;
 
     use super::*;
+    use crate::test_support::put_match;
 
     const INTERVAL: Duration = Duration::from_millis(250);
 

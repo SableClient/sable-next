@@ -1275,10 +1275,10 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
-    use crate::test_support::{get_match, post, post_match, put_match, raw};
     use matrix_sdk::EncryptionState;
 
     use super::{PublicRoomsParams, maybe_encrypted};
+    use crate::test_support::{get_match, post, post_match, put_match, raw};
 
     #[tokio::test]
     async fn a_room_is_previewed_by_the_server_until_it_is_joined() {
@@ -1384,11 +1384,12 @@ mod tests {
         use wiremock::matchers::{body_json, query_param};
 
         let server = MatrixMockServer::new().await;
-        post(&server, "/_matrix/client/v3/publicRooms").and(query_param("server", "other.example.org")).and(body_json(json!({
+        let request = json!({
             "limit": super::DIRECTORY_PAGE_SIZE,
             "since": "start",
             "filter": {"generic_search_term": "matrix"},
-        }))).once().json(json!({
+        });
+        let page = json!({
             "chunk": [
                 {"room_id": "!first:example.org", "canonical_alias": "#first:example.org", "num_joined_members": 1, "world_readable": false, "guest_can_join": false},
                 {"room_id": "!broken:example.org", "canonical_alias": "broken", "num_joined_members": 1, "world_readable": false, "guest_can_join": false},
@@ -1396,7 +1397,13 @@ mod tests {
             ],
             "next_batch": "next",
             "total_room_count_estimate": 3,
-        })).await;
+        });
+        post(&server, "/_matrix/client/v3/publicRooms")
+            .and(query_param("server", "other.example.org"))
+            .and(body_json(request))
+            .once()
+            .json(page)
+            .await;
         let client = server.client_builder().build().await;
         let (core, _events) = crate::test_support::signed_in_core(&server, client).await;
         let session = core.signed_in().unwrap();

@@ -32,7 +32,7 @@ async fn serve_index(server: &MatrixMockServer, ids: &[&str]) -> MockGuard {
 }
 
 async fn serve_item(server: &MatrixMockServer, id: &str, bookmarked_ts: u64) {
-    get_match(&server, format!("/account_data/pl.chrome.bookmark.{id}$"))
+    get_match(server, format!("/account_data/pl.chrome.bookmark.{id}$"))
         .once()
         .json(json!({
             "room_id": "!room:example.org", "event_id": format!("${id}"),

@@ -101,20 +101,18 @@ impl SignedIn {
 
 #[cfg(test)]
 mod tests {
-    use matrix_sdk::ruma::events::AnySyncStateEvent;
     use matrix_sdk::ruma::room_id;
-    use matrix_sdk::ruma::serde::Raw;
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use matrix_sdk_test::JoinedRoomBuilder;
+    use rstest::rstest;
     use serde_json::{Value, json};
     use tokio::sync::mpsc::UnboundedReceiver;
-
     use wiremock::ResponseTemplate;
 
     use super::*;
     use crate::Core;
     use crate::image_packs::ROOM_IMAGE_PACK;
-    use crate::test_support::{get_match, next_event};
+    use crate::test_support::{get_match, next_event, raw, signed_in_core};
 
     fn pack_event(name: &str) -> Value {
         json!({
@@ -138,7 +136,7 @@ mod tests {
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().build().await;
         let room_id = room_id!("!room:example.org").to_owned();
-        let (core, events) = crate::test_support::signed_in_core(&server, client.clone()).await;
+        let (core, events) = signed_in_core(&server, client.clone()).await;
         let session = core.signed_in().unwrap();
         session.watch_image_packs();
         get_match(&server, "/account_data/")
@@ -160,11 +158,7 @@ mod tests {
         f.server
             .sync_room(
                 &f.client,
-                JoinedRoomBuilder::new(&f.room_id).add_state_event(
-                    Raw::new(&pack_event(name))
-                        .unwrap()
-                        .cast_unchecked::<AnySyncStateEvent>(),
-                ),
+                JoinedRoomBuilder::new(&f.room_id).add_state_event(raw(&pack_event(name))),
             )
             .await;
     }
@@ -251,5 +245,63 @@ mod tests {
         let (packs, state) = next_packs(&mut f.events, &opened).await;
         assert_eq!(ids(&packs), ["stored"]);
         assert_eq!(state, PacksStateView::Incomplete);
+    }
+
+    #[tokio::test]
+    async fn without_a_room_the_packs_of_every_room_are_listed() {
+        let mut f = fixture().await;
+
+        let opened = f.session.subscribe_packs(None).await.unwrap();
+        assert_eq!(opened.state, PacksStateView::Stored);
+
+        let (packs, state) = next_packs(&mut f.events, &opened).await;
+        assert_eq!(ids(&packs), ["stored"]);
+        assert_eq!(state, PacksStateView::Loaded);
+    }
+
+    #[tokio::test]
+    async fn only_pack_events_reload_the_packs() {
+        let f = fixture().await;
+        let mut signals = f.session.signals::<PacksChanged>();
+        let topic = json!({
+            "type": "m.room.topic", "state_key": "", "event_id": "$topic",
+            "sender": "@alice:example.org", "origin_server_ts": 2,
+            "content": { "topic": "cats" }
+        });
+
+        f.server
+            .sync_room(
+                &f.client,
+                JoinedRoomBuilder::new(&f.room_id)
+                    .add_state_event(raw(&topic))
+                    .add_state_event(raw(&pack_event("added"))),
+            )
+            .await;
+
+        signals.try_recv().unwrap();
+        signals.try_recv().unwrap_err();
+    }
+
+    #[rstest]
+    #[case("im.ponies.user_emotes", true)]
+    #[case("im.ponies.emote_rooms", true)]
+    #[case("m.image_pack.rooms", true)]
+    #[case("m.direct", false)]
+    #[tokio::test]
+    async fn account_data_that_selects_packs_reloads_them(
+        #[case] kind: &str,
+        #[case] reloads: bool,
+    ) {
+        let f = fixture().await;
+        let mut signals = f.session.signals::<PacksChanged>();
+
+        f.server
+            .mock_sync()
+            .ok_and_run(&f.client, |builder| {
+                builder.add_custom_global_account_data(json!({ "type": kind, "content": {} }));
+            })
+            .await;
+
+        assert_eq!(signals.try_recv().is_ok(), reloads);
     }
 }

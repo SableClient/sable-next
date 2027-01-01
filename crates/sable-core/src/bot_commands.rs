@@ -132,7 +132,6 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
-
     use matrix_sdk::ruma::{OwnedRoomId, room_id};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use matrix_sdk_test::JoinedRoomBuilder;

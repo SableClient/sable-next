@@ -7,8 +7,7 @@ use matrix_sdk_ui::sync_service::SyncService;
 use ruma::{OwnedEventId, OwnedUserId, RoomId};
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
-use wiremock::matchers::{method, path};
-use wiremock::{Mock, ResponseTemplate};
+use wiremock::Request;
 
 use crate::protocol::{
     CoreEvent, MentionView, ThreadSummaryView, TimelineItemContentView, TimelineItemView,
@@ -29,7 +28,6 @@ pub(crate) fn message(id: &str, sender: &str, ts: u64, content: Value) -> Value 
     event
 }
 
-/// An edit of `target`.
 pub(crate) fn replacement(
     id: &str,
     sender: &str,
@@ -45,7 +43,6 @@ pub(crate) fn replacement(
     message(id, sender, ts, content)
 }
 
-/// Lets the server answer for one message and its edits.
 pub(crate) async fn serve_message(
     server: &MatrixMockServer,
     room: &RoomId,
@@ -58,27 +55,29 @@ pub(crate) async fn serve_message(
         event
     };
     let edits: Vec<_> = edits.iter().cloned().map(in_room).collect();
-    for (endpoint, body) in [
-        (format!("v3/rooms/{room}/event/{id}"), in_room(message)),
-        (
-            format!("v1/rooms/{room}/relations/{id}/m.replace"),
-            json!({ "chunk": edits }),
-        ),
-    ] {
-        Mock::given(method("GET"))
-            .and(path(format!("/_matrix/client/{endpoint}")))
-            .respond_with(ResponseTemplate::new(200).set_body_json(body))
-            .mount(server.server())
-            .await;
-    }
+    get(
+        server,
+        format!("/_matrix/client/v3/rooms/{room}/event/{id}"),
+    )
+    .json(in_room(message))
+    .await;
+    get(
+        server,
+        format!("/_matrix/client/v1/rooms/{room}/relations/{id}/m.replace"),
+    )
+    .json(json!({ "chunk": edits }))
+    .await;
 }
 
-/// The body of the first request to a path containing `endpoint`, once it came.
+pub(crate) async fn requests(server: &MatrixMockServer) -> Vec<Request> {
+    server.server().received_requests().await.unwrap()
+}
+
 pub(crate) async fn sent(server: &MatrixMockServer, endpoint: &str) -> Value {
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
-            let requests = server.server().received_requests().await.unwrap();
-            if let Some(request) = requests
+            if let Some(request) = requests(server)
+                .await
                 .iter()
                 .find(|request| request.url.path().contains(endpoint))
             {
@@ -91,7 +90,6 @@ pub(crate) async fn sent(server: &MatrixMockServer, endpoint: &str) -> Value {
     .expect("the request never came")
 }
 
-/// The contents waiting in a room's send queue.
 pub(crate) async fn queued(room: &matrix_sdk::Room) -> Vec<Value> {
     let (echoes, _updates) = room.send_queue().subscribe().await.unwrap();
     echoes
@@ -164,6 +162,10 @@ pub(crate) async fn signed_in_core(
     let (core, events) = Core::new("test", Box::new(MemorySessionStore::default()));
     sign_in(&core, server, client).await;
     (core, events)
+}
+
+pub(crate) async fn core_for(server: &MatrixMockServer, client: matrix_sdk::Client) -> Arc<Core> {
+    signed_in_core(server, client).await.0
 }
 
 pub(crate) async fn sign_in(core: &Core, server: &MatrixMockServer, client: matrix_sdk::Client) {

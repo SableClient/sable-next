@@ -113,7 +113,7 @@ mod tests {
     use crate::Core;
 
     use crate::room_rules::ACCEPTED_EVENTS;
-    use crate::test_support::{get_match, raw};
+    use crate::test_support::{get_match, next_event, raw, signed_in_core};
     use crate::view::RULES_EVENTS;
 
     fn rules_event(version: i64, body: &str) -> Raw<AnySyncStateEvent> {
@@ -151,7 +151,7 @@ mod tests {
         let server = MatrixMockServer::new().await;
         let room_id = room_id!("!room:example.org").to_owned();
         let client = server.client_builder().build().await;
-        let (core, events) = crate::test_support::signed_in_core(&server, client.clone()).await;
+        let (core, events) = signed_in_core(&server, client.clone()).await;
         let session = core.signed_in().unwrap();
         session.watch_room_rules();
         server
@@ -174,20 +174,15 @@ mod tests {
         events: &mut UnboundedReceiver<CoreEvent>,
         subscription: SubscriptionId,
     ) -> Option<RoomRulesView> {
-        tokio::time::timeout(Duration::from_secs(10), async {
-            loop {
-                match events.recv().await.expect("core events closed") {
-                    CoreEvent::RoomRulesView {
-                        subscription: id,
-                        rules,
-                        ..
-                    } if id == subscription => return rules,
-                    _ => {}
-                }
-            }
+        next_event(events, |event| match event {
+            CoreEvent::RoomRulesView {
+                subscription: id,
+                rules,
+                ..
+            } if id == subscription => Some(rules),
+            _ => None,
         })
         .await
-        .expect("no rules push")
     }
 
     fn no_more_pushes(events: &mut UnboundedReceiver<CoreEvent>) -> bool {
@@ -303,7 +298,7 @@ mod tests {
                 JoinedRoomBuilder::new(&room_id).add_state_event(rules_event(1, "Be kind")),
             )
             .await;
-        let (rules, failed) = crate::test_support::next_event(&mut f.events, |event| match event {
+        let (rules, failed) = next_event(&mut f.events, |event| match event {
             CoreEvent::RoomRulesView {
                 subscription,
                 rules,
@@ -340,6 +335,34 @@ mod tests {
             .sync_room(
                 &f.client,
                 JoinedRoomBuilder::new(&source_id).add_state_event(rules_event(1, "Be kind")),
+            )
+            .await;
+
+        let rules = next_rules(&mut f.events, opened.subscription)
+            .await
+            .unwrap();
+        assert_eq!(rules.source_room_id, source_id);
+    }
+
+    #[tokio::test]
+    async fn the_rules_of_a_source_joined_later_replace_the_copy() {
+        let mut f = fixture().await;
+        let source_id = room_id!("!source:example.org").to_owned();
+        let mut copy = serde_json::to_value(rules_event(2, "Copied")).unwrap();
+        copy["content"]["delegate_to"] = json!({ "room": source_id });
+        f.server
+            .sync_room(
+                &f.client,
+                JoinedRoomBuilder::new(&f.room_id).add_state_event(raw(&copy)),
+            )
+            .await;
+        let opened = f.session.subscribe_rules(f.room_id.clone()).await.unwrap();
+        assert_eq!(opened.rules.unwrap().source_room_id, f.room_id);
+
+        f.server
+            .sync_room(
+                &f.client,
+                JoinedRoomBuilder::new(&source_id).add_state_event(rules_event(3, "Be kind")),
             )
             .await;
 

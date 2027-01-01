@@ -42,7 +42,7 @@ use crate::session::{
 use crate::store::{MemorySessionStore, SessionStore, StoreError};
 use crate::test_support::{
     TestWriter, get_match, plant_tokens_sealed_with_another_key, post, post_match, put_match,
-    set_session, wait_until_retired,
+    requests, set_session, wait_until_retired,
 };
 use crate::timelines::CachedTimeline;
 use crate::{Core, SignedIn};
@@ -99,7 +99,6 @@ async fn start_test_session(
     .await?
 }
 
-/// Publishes the session of the account "first".
 async fn set_first_session(core: &Core, server: &MatrixMockServer, client: Client) {
     set_session(
         core,
@@ -136,7 +135,6 @@ fn registry_of(
     registry
 }
 
-/// Makes the account of `client` the only one of the core, as "first".
 async fn register_first(
     core: &Core,
     server: &MatrixMockServer,
@@ -160,7 +158,6 @@ async fn listed(core: &Core) -> Vec<String> {
         .collect()
 }
 
-/// Whether a registered account can start a session. `None` when it is not registered.
 async fn usable(core: &Core, account_id: &str) -> Option<bool> {
     let registry = core.accounts().await.unwrap();
     registry
@@ -186,7 +183,6 @@ async fn remove(core: &Arc<Core>, account_id: &str) -> Result<(), RpcError> {
         .await
 }
 
-/// Creates the local store of the account, as its sign-in does.
 async fn create_store(account: &PersistedAccount) {
     let client = session::restore_client(&account.store_id, &account.session, true)
         .await
@@ -214,7 +210,6 @@ fn password_session(
     }
 }
 
-/// A core on disk that has no account yet, and an active one to save in it.
 fn core_and_account(session: PersistedSession) -> (TempDir, Arc<Core>, AccountRegistry) {
     let base = tempfile::tempdir().unwrap();
     let base_id = base.path().join("sable").to_str().unwrap().to_owned();
@@ -224,10 +219,6 @@ fn core_and_account(session: PersistedSession) -> (TempDir, Arc<Core>, AccountRe
     registry.active_account_id = Some(account_id.clone());
     registry.upsert(usable_account(&account_id, &store_id, session));
     (base, core, registry)
-}
-
-async fn requests(server: &MatrixMockServer) -> Vec<Request> {
-    server.server().received_requests().await.unwrap()
 }
 
 async fn save_bytes(core: &Core, registry: &AccountRegistry) {
@@ -265,7 +256,6 @@ async fn core_with_room() -> (TempDir, MatrixMockServer, Arc<Core>, Room) {
     (base, server, core, room)
 }
 
-/// The metadata of a provider that has these account management fields.
 fn provider(account_management: &Value) -> AuthorizationServerMetadata {
     let mut metadata = json!({
         "issuer": "https://id.example.org/",
@@ -675,7 +665,6 @@ async fn foregrounding_without_a_session_clears_the_previous_pause() {
     assert!(!core.sync_paused());
 }
 
-/// Lets the server answer each sync after `delay`.
 async fn serve_slow_syncs(server: &MatrixMockServer) {
     server
         .mock_sliding_sync()

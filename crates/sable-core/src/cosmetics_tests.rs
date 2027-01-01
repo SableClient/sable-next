@@ -147,7 +147,7 @@ async fn reciprocal(
 }
 
 async fn serve_state(server: &MatrixMockServer, room_id: &RoomId, events: Value, times: u64) {
-    get(&server, format!("/_matrix/client/v3/rooms/{room_id}/state"))
+    get(server, format!("/_matrix/client/v3/rooms/{room_id}/state"))
         .times(times)
         .json(events)
         .await;
@@ -164,7 +164,7 @@ fn cached_name(session: &SignedIn, room_id: &RoomId) -> Option<String> {
 
 async fn serve_member(server: &MatrixMockServer, room_id: &RoomId, content: &Value, times: u64) {
     get(
-        &server,
+        server,
         format!("/_matrix/client/v3/rooms/{room_id}/state/m.room.member/{ALICE}"),
     )
     .times(times)

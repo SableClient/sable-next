@@ -18,10 +18,9 @@ use matrix_sdk_ui::{eyeball_im, room_list_service::RoomListItem};
 
 use crate::lenient::state_json;
 
-use crate::protocol::RoomKind;
 use crate::protocol::{
     BridgeView, GroupMemberView, LatestEventKind, LatestEventView, MediaPreviewsView,
-    NotificationModeView, NotificationSettingsView, PredecessorRoomView, PreviewEmote,
+    NotificationModeView, NotificationSettingsView, PredecessorRoomView, PreviewEmote, RoomKind,
     RoomListItemView, RoomTag, RoomUnreadView, SpaceChildEdge,
 };
 

@@ -13,9 +13,9 @@ use tokio::sync::broadcast::{self, error::RecvError};
 
 use crate::SignedIn;
 use crate::pin_marker::{PinMarker, read_state};
-use crate::protocol::PinReadStateView;
 use crate::protocol::{
-    CoreEvent, PinnedViewChange, RpcCode, RpcError, SubscriptionId, TimelineItemView,
+    CoreEvent, PinReadStateView, PinnedViewChange, RpcCode, RpcError, SubscriptionId,
+    TimelineItemView,
 };
 use crate::view_task::{Deadline, RELOAD_DELAY};
 
@@ -684,5 +684,20 @@ mod tests {
             }
         };
         assert_eq!(pins.pinned_ids, ids(&["a", "b"]));
+    }
+
+    #[test]
+    fn only_unreached_pins_still_pinned_are_looked_up_again() {
+        let pinned = ids(&["$loaded", "$unreached", "$loading"]);
+        let mut resolution = Resolution::default();
+        resolution.begin(pinned[..2].iter());
+        resolution.finish(pinned[..2].to_vec(), ids(&["$unreached", "$unpinned"]));
+        resolution.begin(pinned[2..].iter());
+
+        assert_eq!(resolution.begin(pinned.iter()), Some(ids(&["$unreached"])));
+        resolution.finish(ids(&["$unreached"]), ids(&["$unreached"]));
+
+        assert_eq!(resolution.retry(&pinned), Some(ids(&["$unreached"])));
+        assert_eq!(resolution.retry(&pinned), None);
     }
 }

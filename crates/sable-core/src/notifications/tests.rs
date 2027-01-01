@@ -57,7 +57,7 @@ use crate::session::{
     restore_client, restore_credentials, store_lease,
 };
 use crate::store::{ExclusiveFileSessionStore, FileSessionStore, SessionStore};
-use crate::test_support::{get, get_match, message, post, post_match, put_match, raw};
+use crate::test_support::{get, get_match, message, post, post_match, put_match, raw, requests};
 
 fn event(value: &Value) -> AnySyncTimelineEvent {
     Raw::<AnySyncTimelineEvent>::from_json_string(value.to_string())
@@ -98,7 +98,6 @@ fn a_cold_push_uses_androids_files_directory() {
     );
 }
 
-/// A server whose versions are known, and no more.
 async fn versioned_server() -> MatrixMockServer {
     let server = MatrixMockServer::new().await;
     server.mock_versions().ok().mount().await;
@@ -266,7 +265,6 @@ async fn shared_room_key(client: &Client) -> OutboundGroupSession {
     outbound
 }
 
-/// An account signed in on this device, before any core or push opened its store.
 struct SavedLogin {
     data_dir: TempDir,
     store_dir: PathBuf,
@@ -311,7 +309,6 @@ impl SavedLogin {
         Core::new(self.store_dir.to_str().unwrap(), store).0
     }
 
-    /// The core of a process that keeps every other one off the login.
     fn exclusive_core(&self) -> Arc<Core> {
         let store = Box::new(ExclusiveFileSessionStore::new(&self.store_dir));
         Core::new(self.store_dir.to_str().unwrap(), store).0
@@ -327,7 +324,6 @@ impl SavedLogin {
             .unwrap()
     }
 
-    /// Only a cached client can still serve a push afterwards.
     async fn forget(&self) {
         tokio::fs::remove_file(self.store_dir.join("session.json"))
             .await
@@ -560,7 +556,6 @@ fn default_rules() -> Ruleset {
     Ruleset::server_default(user_id!("@alice:example.org"))
 }
 
-/// The default rules, with messages kept silent.
 fn mentions_only_rules() -> Ruleset {
     let mut rules = default_rules();
     let message = PredefinedUnderrideRuleId::Message;
@@ -1464,7 +1459,6 @@ fn oauth_session(server: &MatrixMockServer) -> PersistedSession {
     }
 }
 
-/// The store of one login that a client already set up, in the single-session layout.
 struct ColdStore {
     _data_dir: TempDir,
     dir: PathBuf,
@@ -1503,7 +1497,7 @@ impl ColdStore {
 }
 
 async fn request_count(server: &MatrixMockServer) -> usize {
-    server.server().received_requests().await.unwrap().len()
+    requests(server).await.len()
 }
 
 /// The seeding client keeps fetching keys in the background after it is dropped, so
@@ -1982,7 +1976,7 @@ async fn a_cold_push_sync_leaves_the_pushed_event_in_the_event_cache_without_the
 
     assert!(login.push_sync(Some(SYNCED), deadline_in(20)).await);
 
-    let requests = login.server.server().received_requests().await.unwrap();
+    let requests = requests(&login.server).await;
     for request in requests {
         let body: Value = serde_json::from_slice(&request.body).unwrap_or_default();
         if body["conn_id"] == "push-sync" {

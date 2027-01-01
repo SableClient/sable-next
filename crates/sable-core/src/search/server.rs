@@ -358,7 +358,6 @@ impl SignedIn {
 
 #[cfg(test)]
 mod tests {
-    use crate::test_support::{get, post};
     use matrix_sdk::ruma::{OwnedRoomId, room_id, user_id};
 
     use matrix_sdk::ruma::api::client::search::search_events::v3::SearchResult;
@@ -366,6 +365,7 @@ mod tests {
 
     use super::super::IndexFilter;
     use super::{expressible, hit_from as candidate_from};
+    use crate::test_support::{get, post};
 
     fn plain_room() -> OwnedRoomId {
         room_id!("!plain:localhost").to_owned()

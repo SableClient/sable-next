@@ -42,12 +42,6 @@ impl FakeServer for MatrixMockServer {
     }
 }
 
-impl<T: FakeServer> FakeServer for &T {
-    fn mocks(&self) -> &MockServer {
-        (*self).mocks()
-    }
-}
-
 fn endpoint<'a>(
     server: &'a impl FakeServer,
     verb: &str,

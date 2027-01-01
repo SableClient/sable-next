@@ -110,7 +110,6 @@ impl SignedIn {
 
 #[cfg(test)]
 mod tests {
-    use crate::test_support::raw;
     use std::time::Duration;
 
     use matrix_sdk::ruma::events::AnySyncStateEvent;
@@ -123,6 +122,7 @@ mod tests {
 
     use super::*;
     use crate::Core;
+    use crate::test_support::raw;
 
     fn badges_event(id: u32, hidden: bool) -> Raw<AnySyncStateEvent> {
         raw(&json!({

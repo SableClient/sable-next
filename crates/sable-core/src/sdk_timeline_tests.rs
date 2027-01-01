@@ -72,8 +72,8 @@ use crate::session::{self, Session};
 use crate::store::MemorySessionStore;
 use crate::subscriptions::MAX_WARM_ROOMS;
 use crate::test_support::{
-    get, get_match, joined_client, message, next_event, post, post_match, put, put_match, raw,
-    sent, set_session, signed_in_core,
+    core_for, get, get_match, joined_client, message, next_event, post, post_match, put, put_match,
+    raw, requests, sent, set_session, signed_in_core,
 };
 use crate::timelines::build_room_timeline;
 use crate::view::{self, Highlights, LocalContent};
@@ -85,24 +85,18 @@ async fn joined(rooms: &[&RoomId]) -> (MatrixMockServer, Client) {
     (server, client)
 }
 
-async fn core_for(server: &MatrixMockServer, client: Client) -> Arc<Core> {
-    signed_in_core(server, client).await.0
-}
-
 async fn signed_in(rooms: &[&RoomId]) -> (MatrixMockServer, Arc<Core>) {
     let (server, client) = joined(rooms).await;
     let core = core_for(&server, client).await;
     (server, core)
 }
 
-/// A client that synced `room`, which is not encrypted.
 async fn synced(room: JoinedRoomBuilder) -> (MatrixMockServer, Room) {
     let (server, client) = joined(&[]).await;
     let room = server.sync_room(&client, room).await;
     (server, room)
 }
 
-/// A client that synced `event` in an encrypted room.
 async fn encrypted(
     room_id: &RoomId,
     event: impl Into<Raw<AnySyncTimelineEvent>>,
@@ -161,7 +155,6 @@ fn find_view(views: Vec<TimelineItemView>, event_id: &EventId) -> TimelineItemVi
         .unwrap()
 }
 
-/// The first timeline event that matches `wanted`, once there is one.
 async fn event_once(
     timeline: &Timeline,
     wanted: impl Fn(&EventTimelineItem) -> bool,
@@ -189,10 +182,6 @@ async fn subscribe(core: &Arc<Core>, room_id: &RoomId, focus: TimelineFocusView)
         hidden_events: false,
     };
     core.run(params).await.unwrap().subscription
-}
-
-async fn requests(server: &MatrixMockServer) -> Vec<Request> {
-    server.server().received_requests().await.unwrap()
 }
 
 #[tokio::test]
@@ -1307,7 +1296,6 @@ fn attachment_bytes(bytes: &[u8]) -> Vec<u8> {
     body
 }
 
-/// Lets the server take uploads of up to `limit` bytes and the messages that carry them.
 async fn accept_media(server: &MatrixMockServer, limit: UInt) {
     server
         .mock_authenticated_media_config()
@@ -1764,7 +1752,6 @@ async fn a_receipt_on_the_latest_event_clears_a_stale_server_count() {
     );
 }
 
-/// Alice joins a call, which the timeline does not show.
 fn call_membership(timestamp: u64) -> Raw<AnySyncTimelineEvent> {
     raw(&json!({
         "type": "m.rtc.member", "event_id": "$call", "sender": "@alice:example.org",
@@ -1882,7 +1869,6 @@ async fn a_poll_that_repeats_an_answer_id_lists_it_once() {
     assert_eq!(ids, ["0", "1"]);
 }
 
-/// A room where Alice started the poll "$poll" and picked its first answer.
 async fn answered_poll(
     room_id: &RoomId,
     content: UnstablePollStartEventContent,
@@ -2212,11 +2198,8 @@ async fn dispatch_mark_read(
     core.run(mark).await.unwrap();
 }
 
-/// The path and body of a request.
 type Sent = (String, Value);
 
-/// Marks a room read up to `event_id` or its end, and gives back the request that moved the
-/// fully read marker and the ones that sent receipts.
 async fn mark_read(
     private_receipt: bool,
     event_id: Option<&EventId>,
@@ -2499,7 +2482,6 @@ fn members(factory: &EventFactory, users: &[&UserId]) -> Vec<Raw<AnySyncStateEve
     state
 }
 
-/// A room where Alice mentions this account in "$mention".
 async fn mentioned(room_id: &RoomId) -> (MatrixMockServer, Room) {
     let (server, client) = joined(&[]).await;
     let me = client.user_id().unwrap();

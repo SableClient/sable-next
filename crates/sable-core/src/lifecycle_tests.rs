@@ -80,7 +80,7 @@ async fn two_accounts() -> Accounts {
 
 async fn keep_syncing(server: &MatrixMockServer, account_id: &'static str) {
     let counter = std::sync::atomic::AtomicU64::new(0);
-    post_match(&server, ".*simplified_msc3575/sync$")
+    post_match(server, ".*simplified_msc3575/sync$")
         .with(move |_: &wiremock::Request| {
             let n = counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             wiremock::ResponseTemplate::new(200)

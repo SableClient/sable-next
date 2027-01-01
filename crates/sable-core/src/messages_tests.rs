@@ -15,7 +15,7 @@ use ruma::events::relation::Reply;
 use ruma::events::room::message::{Relation, RoomMessageEventContent};
 use ruma::{EventId, OwnedEventId, OwnedRoomId, RoomId, event_id, room_id, server_name, user_id};
 use serde_json::{Value, json};
-use wiremock::matchers::{method, path, query_param};
+use wiremock::matchers::{body_partial_json, method, path, query_param};
 use wiremock::{Mock, Request, ResponseTemplate};
 
 use super::{BUNDLED_LINK_PREVIEWS, FORWARDED, LEGACY_BUNDLED_LINK_PREVIEWS};
@@ -27,8 +27,8 @@ use crate::protocol::{
     PaginationDirection, PerMessageProfileView, SubscriptionId, TimelineItemContentView,
 };
 use crate::test_support::{
-    get, joined_client, message, post, post_match, put, put_match, queued, raw, replacement, sent,
-    serve_message, session_for, signed_in_core,
+    core_for, get, joined_client, message, post, post_match, put, put_match, queued, raw,
+    replacement, requests, sent, serve_message, session_for,
 };
 
 const ALICE: &str = "@alice:example.org";
@@ -371,11 +371,6 @@ fn removing_previews_edits_the_latest_version_with_an_empty_list() {
     assert!(super::previews_removed_edit(event_id!("$event"), &sticker).is_none());
 }
 
-async fn core(server: &MatrixMockServer, client: matrix_sdk::Client) -> Arc<Core> {
-    signed_in_core(server, client).await.0
-}
-
-/// Makes the edit on the server and gives back what was sent for it.
 async fn edited(
     server: &MatrixMockServer,
     client: matrix_sdk::Client,
@@ -390,7 +385,7 @@ async fn edited(
         .await;
     edit["room_id"] = json!(room);
     let params: EditParams = serde_json::from_value(edit).unwrap();
-    let core = core(server, client).await;
+    let core = core_for(server, client).await;
     core.run(params).await.unwrap();
     sent(server, &format!("/rooms/{room}/send/m.room.message/")).await
 }
@@ -398,7 +393,6 @@ async fn edited(
 static SOURCE: LazyLock<OwnedRoomId> = LazyLock::new(|| room_id!("!source:example.org").to_owned());
 static TARGET: LazyLock<OwnedRoomId> = LazyLock::new(|| room_id!("!target:example.org").to_owned());
 
-/// Forwards an event of `SOURCE` to `TARGET` and gives back what was sent.
 async fn forwarded(
     server: &MatrixMockServer,
     client: matrix_sdk::Client,
@@ -562,7 +556,6 @@ async fn text_edits_preserve_removed_previews_from_the_latest_version(
     );
 }
 
-/// Serves the pins of a room, and stores the `writes` over them.
 async fn serve_pins(
     server: &MatrixMockServer,
     room: &RoomId,
@@ -572,11 +565,11 @@ async fn serve_pins(
     let endpoint = format!("/_matrix/client/v3/rooms/{room}/state/m.room.pinned_events/");
     let pins = Arc::new(Mutex::new(json!({ "pinned": pinned })));
     let read = pins.clone();
-    get(&server, endpoint.clone())
+    get(server, endpoint.clone())
         .with(move |_: &Request| ResponseTemplate::new(200).set_body_json(read.lock().clone()))
         .await;
     let write = pins.clone();
-    put(&server, endpoint)
+    put(server, endpoint)
         .times(writes)
         .with(move |request: &Request| {
             *write.lock() = request.body_json().unwrap();
@@ -897,7 +890,7 @@ async fn redacting_edits_redacts_each_valid_edit() {
 
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            let requests = server.server().received_requests().await.unwrap();
+            let requests = requests(&server).await;
             if requests
                 .iter()
                 .filter(|request| request.url.path().contains("/redact/"))
@@ -913,9 +906,222 @@ async fn redacting_edits_redacts_each_valid_edit() {
     .unwrap();
 }
 
-async fn serve_missing_event(server: &MatrixMockServer, room: &RoomId) {
+#[tokio::test]
+async fn only_ones_own_message_loses_its_previews_or_changes_persona() {
+    let server = MatrixMockServer::new().await;
+    let room_id = room_id!("!source:example.org").to_owned();
+    let client = joined_client(&server, &[&room_id]).await;
+    client.send_queue().set_enabled(false).await;
+    let me = client.user_id().unwrap().to_owned();
+    let room = client.get_room(&room_id).unwrap();
+    server
+        .sync_room(
+            &client,
+            JoinedRoomBuilder::new(&room_id)
+                .add_timeline_event(raw(&message("$own", me.as_str(), 1, text("mine"))))
+                .add_timeline_event(raw(&message("$theirs", ALICE, 2, text("theirs")))),
+        )
+        .await;
+    let session = session_for(&server, client).await;
+    let (own, theirs) = (
+        event_id!("$own").to_owned(),
+        event_id!("$theirs").to_owned(),
+    );
+
+    session
+        .remove_link_previews(&room_id, &theirs, None)
+        .await
+        .unwrap_err();
+    session
+        .reprofile_message(&room_id, &theirs, None, None)
+        .await
+        .unwrap_err();
+    assert_eq!(queued(&room).await, Vec::<Value>::new());
+
+    session
+        .remove_link_previews(&room_id, &own, None)
+        .await
+        .unwrap();
+    session
+        .reprofile_message(&room_id, &own, None, None)
+        .await
+        .unwrap();
+    let sent = queued(&room).await;
+    assert_eq!(sent.len(), 2);
+    for edit in &sent {
+        assert_eq!(edit["m.relates_to"]["event_id"], "$own");
+        assert_eq!(edit["m.new_content"]["body"], "mine");
+    }
+    assert_eq!(sent[0]["m.new_content"][BUNDLED_LINK_PREVIEWS], json!([]));
+}
+
+async fn expect_redactions(server: &MatrixMockServer, room: &RoomId, event_ids: &[&str]) {
+    for event_id in event_ids {
+        put_match(
+            server,
+            format!(r"/_matrix/client/v3/rooms/{room}/redact/\{event_id}/.*"),
+        )
+        .once()
+        .json(json!({"event_id": "$redaction"}))
+        .await;
+    }
+}
+
+#[rstest]
+#[case::every_kind(&[], false, &["$recent", "$cutoff", "$reaction", "$name"])]
+#[case::messages_only(&[], true, &["$recent", "$cutoff", "$reaction"])]
+#[case::one_type(&["m.reaction"], false, &["$reaction"])]
+#[tokio::test]
+async fn bulk_redaction_stays_within_the_chosen_sender_time_and_types(
+    #[case] event_types: &[&str],
+    #[case] messages_only: bool,
+    #[case] redacted: &[&str],
+) {
+    let server = MatrixMockServer::new().await;
+    let room = room_id!("!redact:example.org");
+    let client = joined_client(&server, &[room]).await;
+    let mut gone = message("$gone", MALLORY, 11, json!({}));
+    gone["unsigned"] = json!({"redacted_because": {}});
+    let mut reaction = message("$reaction", MALLORY, 12, json!({}));
+    reaction["type"] = json!("m.reaction");
+    let mut name = message("$name", MALLORY, 12, json!({}));
+    name["type"] = json!("m.room.name");
+    name["state_key"] = json!("");
+    let pages = [
+        json!({"start": "a", "end": "b", "chunk": [
+            message("$recent", MALLORY, 13, text("spam")),
+            message("$innocent", ALICE, 13, text("hello")),
+            reaction, name, gone,
+        ]}),
+        json!({"start": "b", "end": "c", "chunk": [
+            message("$cutoff", MALLORY, 10, text("spam")),
+            message("$older", MALLORY, 9, text("before")),
+        ]}),
+        json!({"start": "c", "end": "d", "chunk": [
+            message("$oldest", MALLORY, 8, text("before")),
+        ]}),
+    ];
+    let endpoint = format!("/_matrix/client/v3/rooms/{room}/messages");
+    for (token, page) in ["b", "c"].into_iter().zip(&pages[1..]) {
+        get(&server, endpoint.clone())
+            .and(query_param("from", token))
+            .once()
+            .json(page.clone())
+            .await;
+    }
+    get(&server, endpoint).once().json(pages[0].clone()).await;
+    expect_redactions(&server, room, redacted).await;
+
+    let count = session_for(&server, client)
+        .await
+        .bulk_redact(
+            &room.to_owned(),
+            &[MALLORY.to_owned()],
+            10,
+            &event_types
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
+            messages_only,
+            None,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(usize::try_from(count).unwrap(), redacted.len());
+}
+
+#[tokio::test]
+async fn deleting_a_thread_redacts_its_root_and_every_reply_once() {
+    let server = MatrixMockServer::new().await;
+    let room = room_id!("!redact:example.org");
+    let client = joined_client(&server, &[room]).await;
+    let mut gone = message("$gone", ALICE, 3, json!({}));
+    gone["unsigned"] = json!({"redacted_because": {}});
+    let endpoint = format!("/_matrix/client/v1/rooms/{room}/relations/$root/m.thread");
+    get(&server, endpoint.clone())
+        .and(query_param("from", "more"))
+        .once()
+        .json(json!({"chunk": [message("$first", ALICE, 2, text("one"))]}))
+        .await;
+    get(&server, endpoint)
+        .once()
+        .json(json!({"next_batch": "more", "chunk": [
+            message("$second", MALLORY, 4, text("two")),
+            gone,
+            message("$first", ALICE, 2, text("one")),
+        ]}))
+        .await;
+    expect_redactions(&server, room, &["$root", "$second", "$first"]).await;
+
+    session_for(&server, client)
+        .await
+        .delete_thread(&room.to_owned(), &event_id!("$root").to_owned(), None)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn reports_reach_the_server_with_their_reason() {
+    let server = MatrixMockServer::new().await;
+    let room = room_id!("!source:example.org");
+    let client = joined_client(&server, &[room]).await;
+    let session = session_for(&server, client).await;
+    for endpoint in [
+        format!(r"/rooms/{room}/report/\$spam$"),
+        format!("/rooms/{room}/report$"),
+        format!("/users/{MALLORY}/report$"),
+    ] {
+        post_match(&server, endpoint)
+            .and(body_partial_json(json!({"reason": "spam"})))
+            .once()
+            .json(json!({}))
+            .await;
+    }
+
+    session
+        .report_message(
+            &room.to_owned(),
+            event_id!("$spam").to_owned(),
+            Some("spam".to_owned()),
+        )
+        .await
+        .unwrap();
+    session
+        .report_room(serde_json::from_value(json!({"room_id": room, "reason": "spam"})).unwrap())
+        .await
+        .unwrap();
+    session
+        .report_user(serde_json::from_value(json!({"user_id": MALLORY, "reason": "spam"})).unwrap())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_room_without_pins_is_asked_about_them_once() {
+    let server = MatrixMockServer::new().await;
+    let room = room_id!("!pins:example.org").to_owned();
+    let client = joined_client(&server, &[&room]).await;
     get(
         &server,
+        format!("/_matrix/client/v3/rooms/{room}/state/m.room.pinned_events/"),
+    )
+    .once()
+    .refuse(404, "M_NOT_FOUND")
+    .await;
+    let session = session_for(&server, client).await;
+
+    for _ in 0..2 {
+        assert_eq!(
+            session.pinned_events(&room).await.unwrap(),
+            Vec::<OwnedEventId>::new()
+        );
+    }
+}
+
+async fn serve_missing_event(server: &MatrixMockServer, room: &RoomId) {
+    get(
+        server,
         format!("/_matrix/client/v3/rooms/{room}/event/$gone"),
     )
     .refuse(404, "M_NOT_FOUND")
@@ -982,7 +1188,7 @@ async fn preview_core(server: &MatrixMockServer) -> Arc<Core> {
     let event = message("$saved", ALICE, 1, text("Saved message"));
     serve_message(server, &SAVED, event, &[]).await;
     get(
-        &server,
+        server,
         format!(
             "/_matrix/client/v3/rooms/{}/state/m.room.member/{ALICE}",
             *SAVED
@@ -994,7 +1200,7 @@ async fn preview_core(server: &MatrixMockServer) -> Arc<Core> {
         "avatar_url": "mxc://example.org/alice"
     }))
     .await;
-    core(server, client).await
+    core_for(server, client).await
 }
 
 #[tokio::test]
@@ -1166,7 +1372,7 @@ async fn a_queued_message_is_cancelled_through_its_send_queue_handle() {
     client.send_queue().set_enabled(false).await;
     let room_id = room_id!("!pending:example.org");
     let room = server.sync_joined_room(&client, room_id).await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
     let session = core.signed_in().unwrap();
     let params = serde_json::from_value::<SendParams>(json!({
         "room_id": room_id,
@@ -1215,7 +1421,7 @@ async fn a_message_sent_while_an_earlier_one_waits_for_preview_images_is_queued_
             "content_uri": "mxc://example.org/persistent",
         }))
         .await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
     let preview = crate::link_previews::url_preview(
         "https://example.org".to_owned(),
         &json!({"og:title": "Example", "og:image": "mxc://example.org/temporary"}),
@@ -1273,7 +1479,7 @@ async fn sending_previews_validates_the_whitelist_and_honors_optout(
     }))
     .unwrap();
 
-    core(&server, client).await.run(params).await.unwrap();
+    core_for(&server, client).await.run(params).await.unwrap();
 
     let content = &queued(&room).await[0];
     let previews = content[field].as_array().unwrap();
@@ -1293,7 +1499,7 @@ async fn editing_a_pending_reply_updates_the_queue_and_keeps_the_relation() {
     let bob = user_id!("@bob:example.org");
     let target = message("$reply", bob.as_str(), 1, text("target"));
     serve_message(&server, room_id, target, &[]).await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
     let session = core.signed_in().unwrap();
     let timeline = session.timeline(&room_id.to_owned()).await.unwrap();
     let mut content = RoomMessageEventContent::text_plain("before");
@@ -1342,6 +1548,57 @@ async fn editing_a_pending_reply_updates_the_queue_and_keeps_the_relation() {
     assert_eq!(content[LEGACY_BUNDLED_LINK_PREVIEWS], json!([]));
 }
 
+#[tokio::test]
+async fn an_edit_changes_only_the_queued_message_it_names() {
+    let server = MatrixMockServer::new().await;
+    let room_id = room_id!("!pending:example.org");
+    let client = joined_client(&server, &[room_id]).await;
+    client.send_queue().set_enabled(false).await;
+    let room = client.get_room(room_id).unwrap();
+    let core = core_for(&server, client).await;
+    for body in ["first", "second"] {
+        room.send_queue()
+            .send(RoomMessageEventContent::text_plain(body).into())
+            .await
+            .unwrap();
+    }
+    let (echoes, _updates) = room.send_queue().subscribe().await.unwrap();
+
+    let edit: EditParams = serde_json::from_value(json!({
+        "room_id": room_id, "transaction_id": echoes[1].transaction_id, "body": "edited",
+    }))
+    .unwrap();
+    core.run(edit).await.unwrap();
+
+    let sent = queued(&room).await;
+    let bodies: Vec<_> = sent.iter().map(|content| &content["body"]).collect();
+    assert_eq!(bodies, ["first", "edited"]);
+}
+
+#[tokio::test]
+async fn the_source_of_a_plain_event_has_no_encrypted_original() {
+    let server = MatrixMockServer::new().await;
+    let room_id = room_id!("!source:example.org");
+    let client = joined_client(&server, &[room_id]).await;
+    let event = message("$plain", ALICE, 1, text("hello"));
+    serve_message(&server, room_id, event.clone(), &[]).await;
+    let core = core_for(&server, client).await;
+
+    let source = core
+        .signed_in()
+        .unwrap()
+        .event_source(&room_id.to_owned(), &event_id!("$plain").to_owned(), true)
+        .await
+        .unwrap();
+
+    let shown: Value = serde_json::from_str(&source.source).unwrap();
+    assert_eq!(shown["content"], event["content"]);
+    assert!(source.source.lines().count() > 1);
+    assert!(!source.encrypted);
+    assert!(source.original.is_none());
+    assert!(source.encryption.is_none());
+}
+
 static THREAD: LazyLock<OwnedRoomId> = LazyLock::new(|| room_id!("!thread:example.org").to_owned());
 static ROOT: LazyLock<OwnedEventId> = LazyLock::new(|| event_id!("$root").to_owned());
 
@@ -1349,7 +1606,6 @@ fn alice() -> EventFactory {
     EventFactory::new().room(THREAD.clone()).sender(User::Alice)
 }
 
-/// A room with one thread, and a client that joined it.
 async fn threaded_client(server: &MatrixMockServer) -> matrix_sdk::Client {
     let client = joined_client(server, &[]).await;
     let factory = alice();
@@ -1405,7 +1661,7 @@ async fn reading_a_thread_sends_only_a_receipt_scoped_to_its_root() {
     .times(0)
     .json(json!({}))
     .await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
     let subscription = open_thread(&core).await;
     core.settings
         .private_receipts
@@ -1457,7 +1713,7 @@ async fn a_receipt_names_the_thread_of_its_event(
     .once()
     .json(json!({}))
     .await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
     core.settings
         .private_receipts
         .store(false, Ordering::Relaxed);
@@ -1527,7 +1783,7 @@ async fn reacting_to_a_thread_reply_reads_the_thread_up_to_the_reaction() {
         )
         .await;
 
-    let diagnostics = core(&server, client)
+    let diagnostics = core_for(&server, client)
         .await
         .run(UnreadDiagnosticsParams {
             room_id: THREAD.clone(),
@@ -1546,7 +1802,7 @@ async fn reacting_to_a_thread_reply_reads_the_thread_up_to_the_reaction() {
 async fn a_thread_timeline_is_already_at_its_end_going_forward() {
     let server = MatrixMockServer::new().await;
     let client = threaded_client(&server).await;
-    let core = core(&server, client).await;
+    let core = core_for(&server, client).await;
     let subscription = open_thread(&core).await;
 
     let result = core
@@ -1625,7 +1881,7 @@ async fn an_uncached_reply_target_becomes_a_plain_relation_without_a_fetch() {
             json!({ "m.relates_to": { "m.in_reply_to": { "event_id": "$gone" } } })
         ))
     );
-    let requests = server.server().received_requests().await.unwrap();
+    let requests = requests(&server).await;
     assert!(
         requests
             .iter()

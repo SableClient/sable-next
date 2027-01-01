@@ -402,14 +402,13 @@ mod tests {
 
 #[cfg(test)]
 mod server_tests {
-    use crate::test_support::{get_match, put_match};
-
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use serde_json::json;
     use wiremock::matchers::{body_partial_json, method, path_regex};
     use wiremock::{Mock, ResponseTemplate};
 
     use super::{SidebarItemView, set_sidebar, sidebar};
+    use crate::test_support::{get_match, put_match};
 
     #[tokio::test]
     async fn reads_a_layout_sync_delivered() {

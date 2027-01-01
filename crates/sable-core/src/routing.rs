@@ -209,7 +209,6 @@ async fn tombstone_server(room: &Room) -> Option<OwnedServerName> {
 
 #[cfg(test)]
 mod tests {
-    use crate::test_support::{get_match, raw};
     use matrix_sdk::ruma::events::AnySyncStateEvent;
     use matrix_sdk::ruma::{OwnedUserId, room_id, serde::Raw};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
@@ -218,6 +217,7 @@ mod tests {
     use wiremock::ResponseTemplate;
 
     use super::*;
+    use crate::test_support::{get_match, raw};
 
     fn ranked(entries: &[(&str, i64)]) -> Vec<String> {
         let users: Vec<(OwnedUserId, i64)> = entries

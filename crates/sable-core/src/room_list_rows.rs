@@ -9,8 +9,7 @@ use matrix_sdk::ruma::{OwnedRoomId, RoomId};
 use matrix_sdk_ui::room_list_service::RoomListItem;
 
 use crate::nicknames::Nicknames;
-use crate::protocol::RoomKind;
-use crate::protocol::{RoomListItemView, SpaceChildEdge, VectorDiff};
+use crate::protocol::{RoomKind, RoomListItemView, SpaceChildEdge, VectorDiff};
 use crate::push_rules::room_settings;
 use crate::room_view::{RoomInfo, room_counts, room_list_item};
 use crate::space_parents::ParentSpaceLinks;
@@ -213,8 +212,7 @@ mod tests {
     use matrix_sdk::ruma::{room_id, user_id};
 
     use super::*;
-    use crate::protocol::RoomKind;
-    use crate::protocol::{NotificationModeView, RoomJoinRuleView, RoomStateView};
+    use crate::protocol::{NotificationModeView, RoomJoinRuleView, RoomKind, RoomStateView};
 
     fn summary(room_id: &RoomId, rules: &Ruleset) -> RoomListItemView {
         let notification = room_settings(rules, room_id, false);

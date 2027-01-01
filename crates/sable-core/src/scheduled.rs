@@ -16,8 +16,9 @@ use serde::Serialize;
 use crate::ResultExt;
 use crate::SignedIn;
 use crate::delayed_events::{self, DelayedEventsSupport};
-use crate::protocol::PerMessageProfileView;
-use crate::protocol::{AttachmentInfoView, RpcCode, RpcError, ScheduledMessageView};
+use crate::protocol::{
+    AttachmentInfoView, PerMessageProfileView, RpcCode, RpcError, ScheduledMessageView,
+};
 use crate::view::{SPOILER_PROPERTY, alt_annotation};
 use sable_model::animation::gif_flags;
 

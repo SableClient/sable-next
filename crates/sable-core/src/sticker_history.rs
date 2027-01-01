@@ -88,7 +88,7 @@ mod tests {
     }
 
     async fn writable(server: &MatrixMockServer) {
-        put_match(&server, "/account_data/moe.sable.next.sticker_history$")
+        put_match(server, "/account_data/moe.sable.next.sticker_history$")
             .json(json!({}))
             .await;
     }

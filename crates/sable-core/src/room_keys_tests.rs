@@ -235,7 +235,7 @@ async fn backup_metadata(
     key: &matrix_sdk_base::crypto::store::types::BackupDecryptionKey,
     count: u64,
 ) {
-    get_match(&server, r"^/_matrix/client/(r0|v3)/room_keys/version$")
+    get_match(server, r"^/_matrix/client/(r0|v3)/room_keys/version$")
         .json(json!({
             "algorithm": "m.megolm_backup.v1.curve25519-aes-sha2",
             "auth_data": { "public_key": key.megolm_v1_public_key().to_base64() },

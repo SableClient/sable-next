@@ -95,7 +95,7 @@ async fn serve_mentions(server: &MatrixMockServer, client: &Client, room: &str, 
             })
         })
         .collect();
-    get_match(&server, format!("/rooms/.*{room}.*/messages$"))
+    get_match(server, format!("/rooms/.*{room}.*/messages$"))
         .json(json!({"start": "p0", "chunk": events, "state": []}))
         .await;
 }
