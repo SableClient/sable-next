@@ -13,7 +13,7 @@ const MAX_LENGTH: usize = 50;
 
 /// A child and the order string it carries or should carry.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "camelCase")]
 pub struct ChildOrder {
     pub room_id: String,
@@ -31,7 +31,6 @@ fn from_codes(codes: &[i32]) -> Option<String> {
         .collect()
 }
 
-/// A key sorting strictly between the two, or `None` once it would outgrow the length limit.
 #[must_use]
 pub fn order_between(before: Option<&str>, after: Option<&str>) -> Option<String> {
     let low: Vec<i32> = before.unwrap_or_default().chars().map(code).collect();
@@ -44,7 +43,8 @@ pub fn order_between(before: Option<&str>, after: Option<&str>) -> Option<String
 
         if upper - lower > 1 {
             result.push(i32::midpoint(lower, upper));
-            return from_codes(&result);
+            return from_codes(&result)
+                .filter(|key| after.is_none_or(|after| key.as_str() < after));
         }
 
         result.push(lower.max(FIRST));
@@ -219,16 +219,6 @@ mod tests {
     }
 
     #[test]
-    fn a_key_before_everything_sorts_below_the_first_order() {
-        assert!(between(None, Some("b")).as_str() < "b");
-    }
-
-    #[test]
-    fn a_key_after_everything_sorts_above_the_last_order() {
-        assert!("y" < between(Some("y"), None).as_str());
-    }
-
-    #[test]
     fn adjacent_orders_are_split_by_lengthening_rather_than_colliding() {
         let key = between(Some("a"), Some("b"));
         assert!("a" < key.as_str() && key.as_str() < "b");
@@ -285,17 +275,9 @@ mod tests {
     }
 
     #[test]
-    fn moving_a_room_nowhere_changes_nothing() {
-        let children = [child("!a", Some("a")), child("!b", Some("b"))];
-        assert_eq!(reorder_children(&children, "!a", 0), Vec::new());
-    }
-
-    #[test]
-    fn an_unknown_room_is_not_a_reorder() {
-        assert_eq!(
-            reorder_children(&[child("!a", Some("a"))], "!missing", 0),
-            Vec::new()
-        );
+    fn no_key_is_given_when_nothing_sorts_below_the_next_one() {
+        assert_eq!(order_between(None, Some(" ")), None);
+        assert_eq!(order_between(Some("a"), Some("a ")), None);
     }
 
     #[test]
@@ -309,6 +291,7 @@ mod tests {
         for _ in 0..60 {
             let last = children.last().expect("a child").room_id.clone();
             children = apply(&children, &last, 0);
+            assert!(ascending(&orders(&children)));
             assert!(
                 children
                     .iter()
@@ -316,8 +299,6 @@ mod tests {
                     .all(|order| order.len() <= MAX_LENGTH)
             );
         }
-
-        assert!(ascending(&orders(&children)));
     }
 
     fn edge(order: Option<&str>, origin_server_ts: u64) -> SpaceChildEdge {

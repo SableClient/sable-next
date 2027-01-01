@@ -17,7 +17,9 @@
 <main class="lobby-page">
   <div class="lobby-column">
     {#if (space !== null && space.state === 'joined') || !roomList.ready}
-      <SpaceLobby {space} />
+      {#key space?.room_id}
+        <SpaceLobby {space} />
+      {/key}
     {:else}
       <JoinBeforeNavigate
         roomId={spaceId}

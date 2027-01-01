@@ -1,18 +1,18 @@
 use std::collections::BTreeSet;
 
+use matrix_sdk::ruma::OwnedEventId;
 use matrix_sdk::ruma::events::StateEventContentChange;
 use matrix_sdk::ruma::events::room::guest_access::GuestAccess;
 use matrix_sdk::ruma::events::room::history_visibility::HistoryVisibility;
 use matrix_sdk::ruma::events::room::member::{MembershipState, RoomMemberEventContent};
 use matrix_sdk_ui::timeline::{AnyOtherStateEventContentChange, MembershipChange, OtherState};
 use serde::Deserialize as _;
-use serde_with::{DefaultOnError, serde_as};
+use serde_with::{DefaultOnError, VecSkipError, serde_as};
 
-use crate::messages::LenientPins;
 use crate::protocol::{HistoryVisibilityView, MembershipChangeView, StateChangeView};
 
+use super::directory::join_rule_view;
 use super::raw::present;
-use super::room::join_rule_view;
 
 pub(super) fn membership_reason(
     content: &StateEventContentChange<RoomMemberEventContent>,
@@ -145,7 +145,7 @@ pub(super) fn state_change(
             Some(StateChangeView::CallMembership { joined })
         }
         AnyOtherStateEventContentChange::_Custom { event_type }
-            if crate::room_rules::RULES_EVENTS.contains(&event_type.as_str()) =>
+            if RULES_EVENTS.contains(&event_type.as_str()) =>
         {
             let content = content?;
             Some(StateChangeView::RoomRules {
@@ -217,13 +217,7 @@ pub(crate) const CALL_MEMBER_TYPE: &str = "org.matrix.msc3401.call.member";
 /// back: it is there for other clients.
 pub(crate) const CALL_TYPE: &str = "org.matrix.msc3401.call";
 
-pub(crate) const FORUM_ROOM_TYPE: &str = "pl.chrome.forum";
-
 pub(crate) const FORUM_TITLE: &str = "moe.sable.forum.title";
-
-pub(crate) const RTC_SLOT_TYPE: &str = "org.matrix.msc4143.rtc.slot";
-
-pub(crate) const CALL_SLOT_ID: &str = "m.call#ROOM";
 
 pub(super) fn forum_title(content: Option<&serde_json::Value>) -> Option<String> {
     let title = content?.get(FORUM_TITLE)?.as_str()?.trim();
@@ -240,20 +234,22 @@ const fn history_visibility_view(visibility: &HistoryVisibility) -> HistoryVisib
     }
 }
 
+/// MSC4534 is unmerged, so the unstable type is the one written. Both are read.
+pub(crate) const RULES_EVENTS: [&str; 2] = ["computer.gingershaped.msc4534.rules", "m.room.rules"];
+
+#[serde_as]
+#[derive(serde::Deserialize)]
+pub(crate) struct LenientPins {
+    #[serde_as(as = "VecSkipError<_>")]
+    #[serde(default)]
+    pub(crate) pinned: Vec<OwnedEventId>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     use serde_json::json;
-
-    #[test]
-    fn reads_the_forum_title_and_ignores_blank_ones() {
-        let titled = json!({ "body": "x", FORUM_TITLE: "  Rules  " });
-        assert_eq!(forum_title(Some(&titled)).as_deref(), Some("Rules"));
-        let blank = json!({ "body": "x", FORUM_TITLE: "   " });
-        assert_eq!(forum_title(Some(&blank)), None);
-        assert_eq!(forum_title(Some(&json!({ "body": "x" }))), None);
-    }
 
     #[test]
     fn recognises_both_call_membership_shapes_and_neither() {

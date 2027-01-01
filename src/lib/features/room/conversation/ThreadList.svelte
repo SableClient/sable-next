@@ -11,7 +11,7 @@
 
   import MessagePreview from '../messages/MessagePreview.svelte';
   import { opensFrom } from '../messages/message-preview';
-  import { replyPreviewBody } from '../messages/reply-preview.js';
+  import { replyPreviewBody } from '#lib/timeline/reply-preview.js';
   import TimelineThreadSummary from '../timeline/TimelineThreadSummary.svelte';
   import ThreadReactionPreview from './ThreadReactionPreview.svelte';
   import ThreadSidebarActions from './ThreadSidebarActions.svelte';
@@ -32,12 +32,12 @@
   let currentUserId = $derived(core.session?.user_id ?? null);
   let filter = $state<'all' | 'unread'>('all');
   let unreadCount = $derived(
-    source.byActivity.filter((root) => source.activity.has(root.event_id ?? root.id)).length
+    source.items.filter((root) => source.activity.has(root.event_id ?? root.id)).length
   );
   let visible = $derived(
     filter === 'unread'
-      ? source.byActivity.filter((root) => source.activity.has(root.event_id ?? root.id))
-      : source.byActivity
+      ? source.items.filter((root) => source.activity.has(root.event_id ?? root.id))
+      : source.items
   );
 
   const filters = $derived([
@@ -155,7 +155,7 @@
 {/if}
 {#if source.loading}
   <div class="thread-list-loading"><Spinner small /></div>
-{:else if source.nextBatch !== null || source.error}
+{:else if source.hasMore || source.error}
   <div class="thread-list-more">
     <Button
       size="small"

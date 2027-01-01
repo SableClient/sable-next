@@ -12,7 +12,7 @@
   import { i18n } from '#lib/i18n.js';
   import Button from '#lib/ui/primitives/Button.svelte';
   import UserSecurityDialog from '../members/UserSecurityDialog.svelte';
-  import { openSettingsOver } from '#lib/features/settings/settings-navigation.ts';
+  import { openSettingsOver } from '#lib/settings/settings-navigation.js';
   import { SETTINGS_DEVICES_SECTION } from '#lib/settings/registry.ts';
   import ResponsiveInfoDialog from '#lib/ui/primitives/ResponsiveInfoDialog.svelte';
 

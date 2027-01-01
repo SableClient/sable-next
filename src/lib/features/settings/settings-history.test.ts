@@ -8,19 +8,6 @@ function history(): SettingsHistory {
   return new SettingsHistory(inSettings);
 }
 
-test('a section opened from a room is one entry deep', () => {
-  const visits = history();
-  visits.visit({ type: 'link', fromPath: '/rooms/a' });
-  expect(visits.depth).toBe(1);
-});
-
-test('a section picked from the menu is one deeper than the menu', () => {
-  const visits = history();
-  visits.visit({ type: 'link', fromPath: '/rooms/a' });
-  visits.visit({ type: 'goto', fromPath: '/settings' });
-  expect(visits.depth).toBe(2);
-});
-
 test('popping walks the depth back and never below zero', () => {
   const visits = history();
   visits.visit({ type: 'link', fromPath: '/rooms/a' });

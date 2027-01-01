@@ -7,7 +7,7 @@
   import type { CursorAnchor } from '#lib/ui/cursor-anchor.js';
   import { overlayLayer } from '#lib/ui/overlay-layer.js';
   import { collisionPadding } from '#lib/ui/titlebar-inset.svelte.js';
-  import EmoteBoard from '#lib/ui/primitives/EmoteBoard.svelte';
+  import EmoteBoard from '#lib/features/emotes/EmoteBoard.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
 
   interface Props {

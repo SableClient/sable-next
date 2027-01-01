@@ -1,29 +1,25 @@
-use crate::api::search::SearchOrder;
+use crate::search::SearchOrder;
 use std::collections::{BTreeSet, HashSet};
 use std::sync::atomic::Ordering;
 
-use crate::tasks::JoinHandleExt;
 use futures_util::{StreamExt, stream};
 use matrix_sdk::RoomState;
 use matrix_sdk::event_cache::{RoomEventCacheGenericUpdate, RoomEventCacheUpdate};
-use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::room_version_rules::RedactionRules;
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, OwnedUserId};
 use tokio::sync::broadcast::{Receiver, error::RecvError};
 use tracing::warn;
 
+use super::Hit;
 use super::ban;
-use super::document::room_message;
-use super::index::{AttachmentMedia, Hit};
 use super::persist;
 use super::server;
-use super::store::{PageStep, Store};
+use super::store::{Store, open_account};
 use super::{
-    HYDRATE_CONCURRENCY, INGEST_WAIT, INGEST_WAIT_ATTEMPTS, IndexFilter, PINNED_FETCH_CONCURRENCY,
-    START_HOLD, START_QUIET, ignored_user_ids, ingestable_events,
+    INGEST_WAIT, INGEST_WAIT_ATTEMPTS, IndexFilter, PINNED_FETCH_CONCURRENCY, START_HOLD,
+    START_QUIET, ignored_user_ids, ingestable_events,
 };
 use crate::SignedIn;
-use crate::attachments::attachment_contents;
 use crate::protocol::{RoomAttachmentKind, RoomAttachmentView};
 
 #[derive(Default)]
@@ -55,7 +51,7 @@ impl SignedIn {
         offset: usize,
         context: usize,
     ) -> Vec<Hit> {
-        let local_ready = self.state().search_index.lock().await.ready();
+        let local_ready = self.state().search.index.lock().await.ready();
         if order != SearchOrder::Oldest
             && (!local_ready
                 || self
@@ -92,11 +88,18 @@ impl SignedIn {
         };
 
         let session_state = self.state();
-        let index = session_state.search_index.lock().await;
+        let index = session_state.search.index.lock().await;
         let hits = index
             .search_pinned(query, &filter, pinned, order, limit, offset)
             .await;
-        index.fill_context(hits, &filter.not_senders, context).await
+        index
+            .fill_context(
+                hits,
+                &filter.not_senders,
+                filter.state_events.unwrap_or(false),
+                context,
+            )
+            .await
     }
 
     async fn pinned_in_scope(&self, filter: &IndexFilter) -> HashSet<OwnedEventId> {
@@ -136,8 +139,8 @@ impl SignedIn {
         let store = self
             .core()
             .with_open_stores(async || {
-                let store = Store::open_account(store_id).await;
-                let mut index = session_state.search_index.lock().await;
+                let store = open_account(store_id).await;
+                let mut index = session_state.search.index.lock().await;
                 // The teardown closed the index under this lock, and nothing would close this one.
                 if self.has_ended() {
                     #[cfg(not(target_family = "wasm"))]
@@ -152,14 +155,14 @@ impl SignedIn {
             return;
         };
         persist::purge_legacy(&store, client, store_id).await;
-        let index = session_state.search_index.lock().await;
+        let index = session_state.search.index.lock().await;
         for room_id in index.rooms().await {
             if client
                 .get_room(&room_id)
                 .is_some_and(|room| room.state() != RoomState::Joined)
             {
                 index.forget_room(&room_id).await;
-                self.state().search_crawl.lock().forget(&room_id);
+                self.state().search.crawl.lock().forget(&room_id);
             }
         }
     }
@@ -167,19 +170,16 @@ impl SignedIn {
     pub(crate) fn watch_search_persist(&self) {
         let core = self.clone();
 
-        self.track_session_task(
-            spawn(async move {
-                loop {
-                    let interval = core.state().search_crawl.lock().tuning.flush_interval();
-                    matrix_sdk::sleep::sleep(interval).await;
-                    core.core().wait_until_active().await;
-                    core.core()
-                        .with_open_stores(async || core.enforce_disk_budget().await)
-                        .await;
-                }
-            })
-            .abort_on_drop(),
-        );
+        self.track_session_task(async move {
+            loop {
+                let interval = core.state().search.crawl.lock().tuning.flush_interval();
+                matrix_sdk::sleep::sleep(interval).await;
+                core.core().wait_until_active().await;
+                core.core()
+                    .with_open_stores(async || core.enforce_disk_budget().await)
+                    .await;
+            }
+        });
     }
 
     pub(crate) async fn attachment_page(
@@ -190,60 +190,13 @@ impl SignedIn {
         before: Option<(u64, &str)>,
         limit: usize,
     ) -> (Vec<RoomAttachmentView>, Option<(u64, OwnedEventId)>) {
-        let mut tried = HashSet::new();
-        loop {
-            let step = self
-                .state()
-                .search_index
-                .lock()
-                .await
-                .attachment_page(room_id, kind, not_senders, before, limit, &tried)
-                .await;
-            match step {
-                PageStep::Done(items, next) => return (items, next),
-                PageStep::Hydrate(event_ids) => {
-                    self.hydrate_media(room_id, &event_ids).await;
-                    tried.extend(event_ids);
-                }
-            }
-        }
-    }
-
-    async fn hydrate_media(&self, room_id: &OwnedRoomId, event_ids: &[OwnedEventId]) {
-        let Some(room) = self.client().get_room(room_id) else {
-            return;
-        };
-        let fetched: Vec<(OwnedEventId, AttachmentMedia)> = stream::iter(event_ids.iter().cloned())
-            .map(|event_id| {
-                let room = room.clone();
-                async move {
-                    let media = room
-                        .load_or_fetch_event(&event_id, None)
-                        .await
-                        .ok()
-                        .and_then(|event| room_message(&event))
-                        .map(|(message, content)| {
-                            attachment_contents(&message.content.msgtype, content.as_ref())
-                        })
-                        .unwrap_or_default();
-                    (event_id, media)
-                }
-            })
-            .buffered(HYDRATE_CONCURRENCY)
-            .collect()
-            .await;
-
-        let session_state = self.state();
-        let index = session_state.search_index.lock().await;
-        for (event_id, media) in fetched {
-            if media.is_empty() {
-                continue;
-            }
-            if let Some(mut document) = index.document(room_id, &event_id).await {
-                document.media = media;
-                index.put(room_id, document).await;
-            }
-        }
+        self.state()
+            .search
+            .index
+            .lock()
+            .await
+            .attachment_page(room_id, kind, not_senders, before, limit)
+            .await
     }
 
     pub(super) async fn wait_for_quiet_start(&self) {
@@ -267,7 +220,8 @@ impl SignedIn {
             self.core().wait_for_foreground().await;
             if self
                 .state()
-                .search_index
+                .search
+                .index
                 .lock()
                 .await
                 .latest_indexed(room.room_id(), &room.latest_event())
@@ -285,16 +239,13 @@ impl SignedIn {
         let client = client.clone();
         let mut changes = client.subscribe_to_ignore_user_list_changes();
 
-        self.track_session_task(
-            spawn(async move {
-                while changes.next().await.is_some() {
-                    let mut ignored = core.ignored_senders().await;
-                    ignored.sort();
-                    core.ignored_users_changed(&ignored).await;
-                }
-            })
-            .abort_on_drop(),
-        );
+        self.track_session_task(async move {
+            while changes.next().await.is_some() {
+                let mut ignored = core.ignored_senders().await;
+                ignored.sort();
+                core.ignored_users_changed(&ignored).await;
+            }
+        });
     }
 
     /// Ignored users are filtered when searching, so the index keeps their
@@ -302,14 +253,14 @@ impl SignedIn {
     /// unignoring makes the crawler walk the rooms again for those.
     pub(super) async fn ignored_users_changed(&self, ignored: &[OwnedUserId]) {
         let store = self.search_store().await;
-        if persist::ignored_unchanged(&store, ignored).await {
+        let previous = persist::saved_ignored(&store).await;
+        if previous.as_deref() == Some(ignored) {
             return;
         }
-        let previous = persist::saved_ignored(&store).await;
         let unignored =
             previous.is_some_and(|previous| previous.iter().any(|user| !ignored.contains(user)));
         if unignored {
-            self.state().search_crawl.lock().reset();
+            self.state().search.crawl.lock().reset();
             if !persist::forget_crawl(&store).await {
                 let _ = persist::forget_crawl(&store).await;
             }
@@ -323,41 +274,39 @@ impl SignedIn {
         let client = client.clone();
         let store_id = store_id.to_owned();
 
-        self.track_session_task(
-            spawn(async move {
-                let Some(event_cache) = client.event_cache() else {
-                    return;
-                };
-                let mut updates = event_cache.subscribe_to_room_generic_updates();
+        self.track_session_task(async move {
+            let Some(event_cache) = client.event_cache() else {
+                return;
+            };
+            let mut updates = event_cache.subscribe_to_room_generic_updates();
 
-                #[cfg(not(target_family = "wasm"))]
-                persist::remove_dictionary(&core.core().store_id).await;
-                // A tab still on an older version keeps the delete blocked until it closes.
-                #[cfg(target_family = "wasm")]
-                drop(spawn(persist::remove_dictionary()));
-                core.open_search_index(&store_id).await;
-                core.wait_for_quiet_start().await;
-                core.prime_persisted_rooms().await;
+            #[cfg(not(target_family = "wasm"))]
+            persist::remove_dictionary(&core.core().store_id).await;
+            // A tab still on an older version keeps the delete blocked until it closes.
+            #[cfg(target_family = "wasm")]
+            drop(matrix_sdk::executor::spawn(persist::remove_dictionary()));
+            core.open_search_index(&store_id).await;
+            core.wait_for_quiet_start().await;
+            core.prime_persisted_rooms().await;
 
-                core.watch_search_crawl();
-                core.watch_search_persist();
+            core.watch_search_keys();
+            core.watch_search_crawl();
+            core.watch_search_persist();
 
-                while let Some(changes) = core.next_room_changes(&mut updates).await {
-                    for room_id in changes.rooms {
-                        core.core().wait_for_foreground().await;
-                        core.index_changed_room(&room_id).await;
-                    }
-                    if changes.missed > 0 {
-                        warn!(
-                            missed = changes.missed,
-                            "missed room updates, resweeping the search index"
-                        );
-                        core.prime_persisted_rooms().await;
-                    }
+            while let Some(changes) = core.next_room_changes(&mut updates).await {
+                for room_id in changes.rooms {
+                    core.core().wait_for_foreground().await;
+                    core.index_changed_room(&room_id).await;
                 }
-            })
-            .abort_on_drop(),
-        );
+                if changes.missed > 0 {
+                    warn!(
+                        missed = changes.missed,
+                        "missed room updates, resweeping the search index"
+                    );
+                    core.prime_persisted_rooms().await;
+                }
+            }
+        });
     }
 
     async fn next_room_changes(
@@ -391,12 +340,13 @@ impl SignedIn {
             return;
         }
         self.state()
-            .search_index
+            .search
+            .index
             .lock()
             .await
             .forget_room(room_id)
             .await;
-        self.state().search_crawl.lock().forget(room_id);
+        self.state().search.crawl.lock().forget(room_id);
         self.forget_shared_room(room_id).await;
     }
 
@@ -411,12 +361,12 @@ impl SignedIn {
 
         let room_id = room.room_id().to_owned();
         for _ in 0..INGEST_WAIT_ATTEMPTS {
-            if !self.state().search_crawl.lock().is_ingesting(&room_id) {
+            if !self.state().search.crawl.lock().is_ingesting(&room_id) {
                 break;
             }
             matrix_sdk::sleep::sleep(INGEST_WAIT).await;
         }
-        if self.state().search_crawl.lock().is_ingesting(&room_id) {
+        if self.state().search.crawl.lock().is_ingesting(&room_id) {
             return;
         }
         let Some(event_cache) = client.event_cache() else {
@@ -430,7 +380,7 @@ impl SignedIn {
         };
         {
             let session_state = self.state();
-            let index = session_state.search_index.lock().await;
+            let index = session_state.search.index.lock().await;
             // Dropping the last SDK subscriber reloads the cache from storage.
             if index.has_room(&room_id).await
                 && index.unclassified(&room_id, events).await.is_empty()
@@ -446,7 +396,7 @@ impl SignedIn {
 
         loop {
             let session_state = self.state();
-            let index = session_state.search_index.lock().await;
+            let index = session_state.search.index.lock().await;
             let total = events.len();
             let fresh = index.unclassified(&room_id, events).await;
             let bans = ban::bans_in(&fresh);
@@ -464,7 +414,8 @@ impl SignedIn {
             drop(index);
             if let Some((anchor, until)) = detached {
                 self.state()
-                    .search_crawl
+                    .search
+                    .crawl
                     .lock()
                     .open_hole(&room_id, anchor, until);
             }
@@ -498,7 +449,8 @@ impl SignedIn {
     pub(super) async fn enforce_disk_budget(&self) {
         let evicted = self
             .state()
-            .search_index
+            .search
+            .index
             .lock()
             .await
             .enforce_disk_budget()
@@ -518,7 +470,8 @@ impl SignedIn {
     ) {
         let messages = self
             .state()
-            .search_index
+            .search
+            .index
             .lock()
             .await
             .take_unedited(room.room_id());
@@ -528,7 +481,8 @@ impl SignedIn {
             };
             let ingested = self
                 .state()
-                .search_index
+                .search
+                .index
                 .lock()
                 .await
                 .ingest_with(&room.room_id().to_owned(), vec![event], cache, rules, true)
@@ -542,6 +496,6 @@ impl SignedIn {
 
 impl crate::SessionState {
     pub(crate) async fn search_store(&self) -> Store {
-        self.search_index.lock().await.store().clone()
+        self.search.index.lock().await.store().clone()
     }
 }

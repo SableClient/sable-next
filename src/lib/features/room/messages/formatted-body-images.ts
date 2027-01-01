@@ -1,9 +1,12 @@
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import {
   cachedMediaUrl,
+  discardMediaUrl,
   holdMediaUrl,
   isOversizedSvg,
   loadMediaUrl,
+  mediaUrlShown,
+  recoverMediaUrl,
   retryMediaUrl,
 } from '#lib/ui/media-url.js';
 
@@ -82,7 +85,38 @@ export class FormattedBodyImages {
       image.replaceWith(this.fallbackLabel(image, this.#isEmoticon(image)));
       return;
     }
+    image.addEventListener(
+      'load',
+      () => {
+        mediaUrlShown(this.core, source, width, height);
+      },
+      { once: true }
+    );
+    image.onerror = () => {
+      this.#recover(image, url, source, width, height);
+    };
     this.paint(image, url);
+  }
+
+  #recover(
+    image: HTMLImageElement,
+    url: string,
+    source: string,
+    width: number,
+    height: number
+  ): void {
+    const giveUp = (): void => {
+      image.replaceWith(this.fallbackLabel(image, this.#isEmoticon(image)));
+    };
+    const recovery = recoverMediaUrl(this.core, source, width, height, url);
+    if (recovery === null) {
+      discardMediaUrl(this.core, source, width, height, url);
+      giveUp();
+      return;
+    }
+    void recovery.then((next) => {
+      if (image.isConnected) this.#show(image, next, source, width, height);
+    }, giveUp);
   }
 
   #load(

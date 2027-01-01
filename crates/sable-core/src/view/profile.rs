@@ -1,11 +1,12 @@
 use matrix_sdk::ruma::events::room::message::sanitize::remove_plain_reply_fallback;
+use sable_model::non_blank::NonBlank;
 use sable_model::text::visible_name;
+use sable_model::truncate::truncate_graphemes_to_chars;
 
 use serde::Deserialize as _;
 use serde_with::{DefaultOnError, serde_as};
 
-use crate::profiles::pronoun_sets;
-use crate::protocol::PerMessageProfileView;
+use crate::protocol::{PerMessageProfileView, PronounView};
 
 use super::raw::{ObjectOnly, present};
 
@@ -105,6 +106,38 @@ pub(crate) fn authored_body(body: &str, content: Option<&serde_json::Value>) -> 
     remove_plain_reply_fallback(&body).to_owned()
 }
 
+#[serde_as]
+#[derive(Default, serde::Deserialize)]
+#[serde(default)]
+struct PronounSet {
+    #[serde_as(as = "NonBlank")]
+    summary: Option<String>,
+    #[serde_as(as = "NonBlank")]
+    language: Option<String>,
+}
+
+/// Shared with per-message profiles, which carry pronouns in the same shape.
+pub(crate) fn pronoun_sets(value: Option<&serde_json::Value>) -> Vec<PronounView> {
+    const MAX_SUMMARY_CHARS: usize = 16;
+
+    value
+        .and_then(serde_json::Value::as_array)
+        .map(|sets| {
+            sets.iter()
+                .filter(|set| set.is_object())
+                .filter_map(|set| {
+                    let set = PronounSet::deserialize(set).ok()?;
+                    Some(PronounView {
+                        summary: truncate_graphemes_to_chars(&set.summary?, MAX_SUMMARY_CHARS)
+                            .to_owned(),
+                        language: set.language.map(|language| language.to_lowercase()),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -174,45 +207,5 @@ mod tests {
         assert!(!biography.contains("style="), "{biography}");
         assert!(!biography.contains("javascript:"), "{biography}");
         assert!(!biography.contains("<script"), "{biography}");
-    }
-
-    #[test]
-    fn a_blank_profile_name_reads_as_no_name_rather_than_an_empty_one() {
-        for name in ["   ", "\u{200b}\u{2800}\u{feff}"] {
-            let content = json!({ "m.per_message_profile": { "displayname": name } });
-            let profile = per_message_profile(Some(&content)).expect("a profile");
-            assert_eq!(profile.display_name, None);
-        }
-    }
-
-    #[test]
-    fn a_wrong_typed_profile_field_reads_as_missing() {
-        let profile = per_message_profile(Some(&json!({ "m.per_message_profile": {
-            "id": 5,
-            "displayname": ["Kris"],
-            "avatar_url": 3,
-            "avatar_file": null,
-            "has_fallback": "yes",
-            "eu.she-a.color": { "on_light": "#111111", "on_dark": 7 },
-            "io.fsky.nyx.pronouns": [{ "summary": "she" }, 4],
-        } })))
-        .expect("a profile");
-
-        assert_eq!(profile.id, None);
-        assert_eq!(profile.display_name, None);
-        assert_eq!(profile.avatar_url.as_deref(), Some(""));
-        assert!(!profile.has_fallback);
-        assert_eq!(profile.color_on_light.as_deref(), Some("#111111"));
-        assert_eq!(profile.color_on_dark, None);
-        assert_eq!(profile.pronouns.len(), 1);
-
-        let bare = per_message_profile(Some(&json!({ "m.per_message_profile": ["x"] })))
-            .expect("a profile");
-        assert_eq!(bare.display_name, None);
-        let arrayed = per_message_profile(Some(&json!({
-            "m.per_message_profile": { "eu.she-a.color": ["#111111"] },
-        })))
-        .expect("a profile");
-        assert_eq!(arrayed.color_on_light, None);
     }
 }

@@ -65,11 +65,11 @@ describe.each(['mobile', 'desktop'])('%s picker', (layout) => {
       }
       return media;
     });
-    const call = vi.fn((method: string, params: { room_id?: string }) => {
-      if (method === 'packs.list' && params.room_id === '') {
-        return Promise.reject(new Error('invalid room ID'));
+    const call = vi.fn((method: string) => {
+      if (method === 'packs.subscribe') {
+        return Promise.resolve({ subscription: 1, packs, state: 'loaded' });
       }
-      if (method === 'packs.list_all') return Promise.resolve(packs);
+      if (method === 'timeline.unsubscribe') return Promise.resolve(null);
       if (method === 'messages.frequent_reactions') return Promise.resolve([]);
       if (method === 'messages.recent_stickers') return Promise.resolve([]);
       throw new Error(`Unexpected call: ${method}`);
@@ -90,8 +90,6 @@ describe.each(['mobile', 'desktop'])('%s picker', (layout) => {
     await fireEvent.click(choice);
 
     expect(preferences.doubleTapReaction).toBe(reaction);
-    expect(call.mock.calls.filter(([method]) => method === 'packs.list_all')).toEqual([
-      ['packs.list_all', {}],
-    ]);
+    expect(call).toHaveBeenCalledWith('packs.subscribe', { room_id: null });
   });
 });

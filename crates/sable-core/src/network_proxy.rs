@@ -21,7 +21,7 @@ const KEY: &str = "network-proxy.key";
 const MAX_REQUEST_HEAD: usize = 8 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum ProxyKind {
     Http,
@@ -30,7 +30,7 @@ pub enum ProxyKind {
 
 /// No `Debug`: it holds the password.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct ProxySettings {
     pub kind: ProxyKind,
     pub host: String,

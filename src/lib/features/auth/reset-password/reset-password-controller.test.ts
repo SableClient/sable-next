@@ -23,12 +23,14 @@ function flows(overrides: Partial<LoginFlowsView> = {}): LoginFlowsView {
 
 function fakeCore(loginFlows: LoginFlowsView = flows()) {
   return {
-    loginFlows: vi.fn(() => Promise.resolve(loginFlows)),
-    requestPasswordResetEmail: vi.fn(
-      (_homeserver: string, _email: string, clientSecret: string | null) =>
-        Promise.resolve({ clientSecret: clientSecret ?? 'secret-1', sid: 'sid-1' })
-    ),
-    resetPassword: vi.fn(() => Promise.resolve()),
+    auth: {
+      loginFlows: vi.fn(() => Promise.resolve(loginFlows)),
+      requestPasswordResetEmail: vi.fn(
+        (_homeserver: string, _email: string, clientSecret: string | null) =>
+          Promise.resolve({ clientSecret: clientSecret ?? 'secret-1', sid: 'sid-1' })
+      ),
+      resetPassword: vi.fn(() => Promise.resolve()),
+    },
   };
 }
 
@@ -58,7 +60,7 @@ describe('password reset controller', () => {
 
     expect(controller.invalidField).toBe('confirmPassword');
     expect(controller.fieldError).not.toBeNull();
-    expect(core.requestPasswordResetEmail).not.toHaveBeenCalled();
+    expect(core.auth.requestPasswordResetEmail).not.toHaveBeenCalled();
   });
 
   it('sends the email, then resets with the same secret and session id', async () => {
@@ -71,7 +73,7 @@ describe('password reset controller', () => {
     expect(controller.sentTo).toBe('alice@example.org');
 
     await controller.resend();
-    expect(core.requestPasswordResetEmail).toHaveBeenLastCalledWith(
+    expect(core.auth.requestPasswordResetEmail).toHaveBeenLastCalledWith(
       'example.org',
       'alice@example.org',
       'secret-1',
@@ -79,7 +81,7 @@ describe('password reset controller', () => {
     );
 
     await controller.confirm();
-    expect(core.resetPassword).toHaveBeenCalledWith(
+    expect(core.auth.resetPassword).toHaveBeenCalledWith(
       'example.org',
       'secret-1',
       'sid-1',
@@ -92,7 +94,9 @@ describe('password reset controller', () => {
 
   it('keeps the user on the email step until the link is opened', async () => {
     const core = fakeCore();
-    core.resetPassword.mockRejectedValueOnce(new CoreError({ code: 'email_verification_failed' }));
+    core.auth.resetPassword.mockRejectedValueOnce(
+      new CoreError({ code: 'email_verification_failed' })
+    );
     const controller = filled(new ResetPasswordController(core, 'example.org'));
 
     await controller.submit();
@@ -107,7 +111,7 @@ describe('password reset controller', () => {
 
   it('returns a weak password to the form without sending another email', async () => {
     const core = fakeCore();
-    core.resetPassword.mockRejectedValueOnce(new CoreError({ code: 'weak_password' }));
+    core.auth.resetPassword.mockRejectedValueOnce(new CoreError({ code: 'weak_password' }));
     const controller = filled(new ResetPasswordController(core, 'example.org'));
 
     await controller.submit();
@@ -119,8 +123,8 @@ describe('password reset controller', () => {
     controller.setField('confirmPassword', 'a much longer passphrase');
     await controller.submit();
 
-    expect(core.requestPasswordResetEmail).toHaveBeenCalledTimes(1);
-    expect(core.resetPassword).toHaveBeenLastCalledWith(
+    expect(core.auth.requestPasswordResetEmail).toHaveBeenCalledTimes(1);
+    expect(core.auth.resetPassword).toHaveBeenLastCalledWith(
       'example.org',
       'secret-1',
       'sid-1',
@@ -139,7 +143,7 @@ describe('password reset controller', () => {
     controller.setField('email', 'bob@example.org');
     await controller.submit();
 
-    expect(core.requestPasswordResetEmail).toHaveBeenLastCalledWith(
+    expect(core.auth.requestPasswordResetEmail).toHaveBeenLastCalledWith(
       'example.org',
       'bob@example.org',
       null,

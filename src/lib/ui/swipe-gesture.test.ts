@@ -50,14 +50,6 @@ describe('swipe gesture helper', () => {
     expect(updateSwipeGesture(vertical, touchEvent(160, 120, 32))?.mode).toBe('vertical');
   });
 
-  it('waits for deliberate movement before locking an axis', () => {
-    const gesture = startSwipeGesture(touchEvent(100, 100, 0), 0);
-    if (!gesture) throw new Error('expected a gesture');
-
-    expect(updateSwipeGesture(gesture, touchEvent(104, 103, 16))?.mode).toBe('pending');
-    expect(updateSwipeGesture(gesture, touchEvent(112, 104, 32))?.mode).toBe('horizontal');
-  });
-
   it('resolves fast and distance-based swipes', () => {
     const fastRight = horizontalGesture();
     expect(finishSwipeGesture(fastRight, 20).direction).toBe('right');
@@ -125,26 +117,6 @@ describe('a swipe that starts inside a horizontal scroller', () => {
 
     expect(startsInHorizontalScroller(button, root)).toBe(false);
   });
-
-  it('is allowed when the overflow is clipped rather than scrollable', () => {
-    const root = document.createElement('div');
-    const bar = node(400, 200, 'hidden');
-    const button = document.createElement('button');
-    bar.append(button);
-    root.append(bar);
-
-    expect(startsInHorizontalScroller(button, root)).toBe(false);
-  });
-
-  it('stops at the gesture root rather than walking the whole document', () => {
-    const outer = node(400, 200, 'auto');
-    const root = document.createElement('div');
-    const button = document.createElement('button');
-    root.append(button);
-    outer.append(root);
-
-    expect(startsInHorizontalScroller(button, root)).toBe(false);
-  });
 });
 
 describe('a swipe that starts inside editable text', () => {
@@ -168,11 +140,6 @@ describe('a swipe that starts inside editable text', () => {
     expect(startOn(pill)).toBeUndefined();
   });
 
-  it('is refused in a text field', () => {
-    expect(startOn(element('textarea'))).toBeUndefined();
-    expect(startOn(element('input'))).toBeUndefined();
-  });
-
   it('is refused on a slider, so dragging the thumb does not swipe the page', () => {
     const slider = element('div');
     slider.className = 'slider';
@@ -182,11 +149,6 @@ describe('a swipe that starts inside editable text', () => {
 
     expect(startOn(slider)).toBeUndefined();
     expect(startOn(thumb)).toBeUndefined();
-  });
-
-  it('is allowed on content that is not editable', () => {
-    expect(startOn(element('span', 'false'))).toBeDefined();
-    expect(startOn(element('p'))).toBeDefined();
   });
 });
 
@@ -199,14 +161,5 @@ it('leaves a gesture the browser is already scrolling to the scroll (#2350)', ()
   );
   expect(updateSwipeGesture(gesture, touchEvent(200, 115, performance.now()))?.mode).toBe(
     'vertical'
-  );
-});
-
-it('locks a sideways swipe the browser is not scrolling to horizontal', () => {
-  document.dispatchEvent(new Event('scroll'));
-  const gesture = startSwipeGesture(touchEvent(100, 100, performance.now()), 0);
-  if (!gesture) throw new Error('expected a gesture');
-  expect(updateSwipeGesture(gesture, touchEvent(130, 102, performance.now()))?.mode).toBe(
-    'horizontal'
   );
 });

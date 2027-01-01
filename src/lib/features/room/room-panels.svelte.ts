@@ -8,6 +8,7 @@ let desktopMembersPreferred = readText(membersStorageKey) !== 'false';
 function preferDesktopMembers(open: boolean): void {
   desktopMembersPreferred = open;
   writeText(membersStorageKey, String(open));
+  writeText(threadsStorageKey, String(!open));
 }
 
 const threadsStorageKey = 'sable-threads-open';
@@ -16,6 +17,7 @@ let desktopThreadsPreferred = readText(threadsStorageKey) === 'true';
 function preferDesktopThreads(open: boolean): void {
   desktopThreadsPreferred = open;
   writeText(threadsStorageKey, String(open));
+  writeText(membersStorageKey, String(!open));
 }
 
 export type SidePanel =
@@ -30,7 +32,9 @@ export type SidePanel =
 
 export class RoomPanels {
   threadRootId = $state<string | null>(null);
-  side = $state<SidePanel | null>(desktopMembersPreferred ? 'desktopMembers' : null);
+  side = $state<SidePanel | null>(
+    desktopMembersPreferred ? 'desktopMembers' : desktopThreadsPreferred ? 'threads' : null
+  );
   swapped = $state(false);
 
   #show(panel: SidePanel | null): void {
@@ -46,7 +50,9 @@ export class RoomPanels {
   #home(closing: SidePanel): SidePanel | null {
     return closing !== 'desktopMembers' && closing !== 'members' && desktopMembersPreferred
       ? 'desktopMembers'
-      : null;
+      : closing !== 'threads' && desktopThreadsPreferred
+        ? 'threads'
+        : null;
   }
 
   get threadsOpen(): boolean {
@@ -109,15 +115,12 @@ export class RoomPanels {
   reset(desktop = false): void {
     this.threadRootId = null;
     const side = untrack(() => this.side);
-    if (desktop && desktopThreadsPreferred && side !== 'widgets') {
-      if (side !== 'threads') {
-        untrack(() => {
-          this.#show('threads');
-        });
-      }
-      return;
-    }
-    if (side !== 'members' && side !== 'desktopMembers' && side !== 'widgets') {
+    if (
+      side === 'attachments' ||
+      side === 'notifications' ||
+      side === 'search' ||
+      (side === 'threads' && (!desktop || !desktopThreadsPreferred))
+    ) {
       untrack(() => {
         this.#show(null);
       });
@@ -130,8 +133,9 @@ export class RoomPanels {
     if (this.side !== 'desktopMembers') this.side = null;
   }
 
-  closeThread(): void {
+  closeThread(desktop: boolean): void {
     this.threadRootId = null;
+    if (desktop && desktopThreadsPreferred) this.side = 'threads';
     if (this.side === null) this.#show(this.#home('threads'));
   }
 

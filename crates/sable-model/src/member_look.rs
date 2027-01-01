@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 /// One field of a state event a command rewrites. `Set` with an empty value
 /// removes the field, as `Clear` does.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum FieldEdit {
     #[default]
@@ -15,7 +15,7 @@ pub enum FieldEdit {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(default)]
 pub struct MemberLookEdit {
     pub display_name: FieldEdit,
@@ -25,7 +25,7 @@ pub struct MemberLookEdit {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct PronounView {
     pub summary: String,
     /// Absent when the writer did not tag the set with a language.

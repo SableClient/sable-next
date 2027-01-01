@@ -54,6 +54,7 @@ pub struct ServedMedia {
 }
 
 type Callback = ThreadsafeFunction<String, (), String, Status, false>;
+type ProxyCallback = ThreadsafeFunction<Option<String>, (), Option<String>, Status, false>;
 
 const PANIC_MARKER: &str = "SABLE_CORE_PANIC ";
 
@@ -220,6 +221,17 @@ pub fn set_proxy(url: String) -> napi::Result<()> {
         .map_err(|error| napi::Error::new(Status::GenericFailure, error.to_string()))
 }
 
+/// Applies the proxy saved under `data_dir` and returns the one the window must use. Must run
+/// after `install_keyring` and before a `SableCore` is made.
+#[napi]
+#[must_use]
+pub fn install_saved_proxy(data_dir: String, on_change: ProxyCallback) -> Option<String> {
+    sable_core::network_proxy::on_webview_proxy_change(Box::new(move |proxy| {
+        on_change.call(proxy, ThreadsafeFunctionCallMode::NonBlocking);
+    }));
+    sable_core::network_proxy::install(&std::path::PathBuf::from(data_dir))
+}
+
 #[napi]
 pub struct SableCore {
     core: Arc<Core>,
@@ -370,7 +382,9 @@ impl SableCore {
         env.spawn_future(async move {
             let request = serde_json::from_str(&request)
                 .map_err(|error| js_err(core.failed_with("send_attachment", &error)))?;
-            core.send_attachment(request, bytes).await.map_err(js_err)
+            Box::pin(core.send_attachment(request, bytes))
+                .await
+                .map_err(js_err)
         })
     }
 

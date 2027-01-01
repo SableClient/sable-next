@@ -7,6 +7,7 @@ use matrix_sdk_ui::sync_service::SyncService;
 use tokio::sync::mpsc;
 
 use crate::SignedIn;
+use crate::test_support::{get, raw};
 use crate::{
     Core,
     api::encryption::{
@@ -97,7 +98,6 @@ async fn device(server: &MatrixMockServer, id: &str) -> Device {
             client: client.clone(),
             sync_service,
             homeserver: server.server().uri(),
-            oauth: false,
             state: Arc::default(),
         }),
     );
@@ -209,14 +209,10 @@ async fn current_device_verification_requires_cross_signing() {
             .unwrap()
             .is_verified
     );
-    wiremock::Mock::given(wiremock::matchers::method("GET"))
-        .and(wiremock::matchers::path("/_matrix/client/v3/devices"))
-        .respond_with(
-            wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
-                "devices": [{"device_id": "BBBBBBBB"}]
-            })),
-        )
-        .mount(server.server())
+    get(&server, "/_matrix/client/v3/devices")
+        .json(serde_json::json!({
+            "devices": [{"device_id": "BBBBBBBB"}]
+        }))
         .await;
     let devices = crate::verification::own_devices(&new.client).await;
     assert!(
@@ -283,7 +279,6 @@ async fn a_signed_session_is_not_done_until_the_device_it_verified_is_signed() {
 async fn history_bundles_require_owner_signed_recipient_devices() {
     use matrix_sdk::ruma::{
         events::{ToDeviceEventType, room::EncryptedFile},
-        serde::Raw,
         to_device::DeviceIdOrAllDevices,
     };
     use matrix_sdk_base::crypto::{
@@ -331,7 +326,7 @@ async fn history_bundles_require_owner_signed_recipient_devices() {
                     )],
                 )]
                 .into(),
-                Raw::new(&serde_json::json!({})).unwrap().cast_unchecked(),
+                raw(&serde_json::json!({})),
             )
             .await
             .unwrap();

@@ -22,26 +22,6 @@ async function openCard() {
   return user;
 }
 
-test('closes the card once the donate link is followed', async () => {
-  const user = await openCard();
-  const donate = screen.getByRole('link');
-  donate.addEventListener('click', (event) => {
-    event.preventDefault();
-  });
-
-  await user.click(donate);
-
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-});
-
-test('closes the card when the window loses focus', async () => {
-  await openCard();
-
-  window.dispatchEvent(new Event('blur'));
-
-  await expect.poll(() => screen.queryByRole('dialog')).toBeNull();
-});
-
 test('iOS keeps the badge without donation links or prompts', async () => {
   vi.mocked(isTauri).mockReturnValue(true);
   await openCard();

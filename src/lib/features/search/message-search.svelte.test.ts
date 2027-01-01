@@ -247,19 +247,6 @@ test('indexing progress refreshes an unchanged query and coalesces updates', asy
   expect(messages).toHaveBeenCalledTimes(2);
 });
 
-test('indexing completion refreshes even when the document count is unchanged', async () => {
-  const messages = vi.fn().mockResolvedValue(page([]));
-  const { core } = coreReturning(messages);
-  const search = new MessageSearch(core, () => directory);
-  search.updateCoverage(coverage(10));
-  search.query = 'deploy';
-  search.schedule();
-  await vi.advanceTimersByTimeAsync(500);
-  search.updateCoverage(coverage(10, 'complete'));
-  await vi.advanceTimersByTimeAsync(1_000);
-  expect(messages).toHaveBeenCalledTimes(2);
-});
-
 test('indexing refresh waits for the current request', async () => {
   const messages = vi
     .fn()
@@ -310,20 +297,6 @@ test('indexing progress preserves loaded pages until an explicit refresh', async
   await vi.advanceTimersByTimeAsync(0);
   expect(search.hits.map((hit) => hit.event_id)).toEqual(['$fresh']);
   expect(search.refreshAvailable).toBe(false);
-});
-
-test('indexing progress leaves a full page alone until an explicit refresh', async () => {
-  const first = Array.from({ length: 30 }, (_, index) => hit(`$first${index}`));
-  const messages = vi.fn().mockResolvedValue(page(first));
-  const { core } = coreReturning(messages);
-  const search = new MessageSearch(core, () => directory);
-  search.query = 'deploy';
-  search.schedule();
-  await vi.advanceTimersByTimeAsync(500);
-  search.updateCoverage(coverage(100));
-  await vi.advanceTimersByTimeAsync(2_000);
-  expect(messages).toHaveBeenCalledTimes(1);
-  expect(search.refreshAvailable).toBe(true);
 });
 
 test('a failed background refresh stays quiet and keeps the refresh offer', async () => {

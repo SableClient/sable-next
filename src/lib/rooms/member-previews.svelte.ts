@@ -1,3 +1,5 @@
+import QuickLRU from 'quick-lru';
+
 import type { PowerLevelTagView } from '#src/generated/protocol';
 import { INITIAL_MEMBER_ROWS, limitGroups, type MemberGroup } from './member-listing.js';
 
@@ -9,8 +11,7 @@ export interface MemberPreview {
 }
 
 export class MemberPreviews {
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- only clearing invalidates a displayed preview
-  private rooms = new Map<string, MemberPreview>();
+  private readonly rooms = new QuickLRU<string, MemberPreview>({ maxSize: 8 });
   private revision = $state(0);
 
   get(roomId: string, key: string, threshold: number | null): MemberPreview | null {
@@ -22,13 +23,10 @@ export class MemberPreviews {
   }
 
   set(roomId: string, preview: MemberPreview): void {
-    this.rooms.delete(roomId);
     this.rooms.set(roomId, {
       ...preview,
       groups: limitGroups(preview.groups, INITIAL_MEMBER_ROWS),
     });
-    const oldest = this.rooms.keys().next().value;
-    if (this.rooms.size > 8 && oldest !== undefined) this.rooms.delete(oldest);
   }
 
   clear(): void {

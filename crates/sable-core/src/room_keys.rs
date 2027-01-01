@@ -1,13 +1,20 @@
 use matrix_sdk::encryption::{KeyExportError, RoomKeyImportError};
 use matrix_sdk::ruma::RoomId;
+use serde::Serialize;
 #[cfg(not(target_family = "wasm"))]
 use tempfile::NamedTempFile;
 
 use crate::Core;
 use crate::ResultExt;
 use crate::SignedIn;
-use crate::api::encryption::ImportRoomKeysOk;
 use crate::protocol::{RpcCode, RpcError};
+
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct ImportRoomKeysOk {
+    pub imported: u64,
+    pub total: u64,
+}
 
 impl SignedIn {
     #[cfg(not(target_family = "wasm"))]
@@ -132,7 +139,7 @@ impl SignedIn {
 #[cfg(test)]
 #[cfg(not(target_family = "wasm"))]
 #[path = "room_keys_tests.rs"]
-mod tests;
+pub(crate) mod tests;
 
 impl Core {
     #[cfg(not(target_family = "wasm"))]

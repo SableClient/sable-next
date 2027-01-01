@@ -4,7 +4,6 @@ import { render, screen } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
 import type {
-  CoreEvent,
   InviteHistoryView,
   MemberView,
   RoomListItemView,
@@ -22,9 +21,10 @@ vi.mock('#lib/rooms/room-list.svelte.js', async (importOriginal) => ({
 import { core } from '#lib/core/__mocks__/context.js';
 import { RoomList } from '#lib/rooms/room-list.svelte.js';
 import JoinRequestsCard from './JoinRequestsCard.svelte';
+import type { CoreEvent } from '#src/generated/protocol';
 
 Object.assign(core.rpc.members, {
-  joinRequests: vi.fn<Rpc['members']['joinRequests']>(),
+  subscribeJoinRequests: vi.fn<Rpc['members']['subscribeJoinRequests']>(),
   denyKnock: vi.fn<(params: { room_id: string; user_id: string }) => Promise<null>>(),
 });
 Object.assign(core.rpc.rooms, { invite: vi.fn<() => Promise<InviteHistoryView>>() });
@@ -55,17 +55,22 @@ function requests(...members: MemberView[]) {
   return { rooms: [{ room_id: room.room_id, members, permissions }], failed: false };
 }
 
+function serve(...members: MemberView[]) {
+  core.rpc.members.subscribeJoinRequests.mockResolvedValue({
+    subscription: 1,
+    requests: requests(...members),
+  });
+}
+
 beforeEach(() => {
-  core.rpc.members.joinRequests.mockReset().mockResolvedValue(requests(knock('Alice', 1)));
+  serve(knock('Alice', 1));
   core.rpc.rooms.invite.mockReset().mockResolvedValue('not_shared');
   core.rpc.members.denyKnock.mockReset().mockResolvedValue(null);
   roomList.rooms = [room];
 });
 
 test('shows the newest three requests with the total count', async () => {
-  core.rpc.members.joinRequests.mockResolvedValue(
-    requests(knock('Alice', 1), knock('Bob', 2), knock('Cleo', 3), knock('Dan', 4))
-  );
+  serve(knock('Alice', 1), knock('Bob', 2), knock('Cleo', 3), knock('Dan', 4));
   render(JoinRequestsCard, { roomId: room.room_id, onAll: vi.fn() });
 
   await screen.findByText('Dan');
@@ -90,14 +95,6 @@ test('approves a request from the card', async () => {
   });
 });
 
-test('opens all requests', async () => {
-  const onAll = vi.fn();
-  render(JoinRequestsCard, { roomId: room.room_id, onAll });
-  await userEvent.click(await screen.findByRole('button', { name: 'All requests' }));
-
-  expect(onAll).toHaveBeenCalledOnce();
-});
-
 test('stays dismissed until someone new asks to join', async () => {
   let emit!: (event: CoreEvent) => void;
   core.subscribeEvents.mockImplementationOnce((listener) => {
@@ -108,9 +105,11 @@ test('stays dismissed until someone new asks to join', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
   expect(screen.queryByText('Alice')).toBeNull();
 
-  const bob = knock('Bob', 2);
-  core.rpc.members.joinRequests.mockResolvedValue(requests(knock('Alice', 1), bob));
-  emit({ type: 'members_changed', room_id: room.room_id, member: bob });
+  emit({
+    type: 'join_requests_view_changed',
+    subscription: 1,
+    requests: requests(knock('Alice', 1), knock('Bob', 2)),
+  });
 
   await screen.findByText('Bob');
   expect(screen.queryByText('Alice')).toBeNull();

@@ -1,15 +1,13 @@
-use super::{RelationsFilter, managers_from_account_data, managers_from_well_known};
+use super::RelationsFilter;
+use crate::test_support::{get, get_match, post, post_match, put_match, raw};
 use crate::{
     Core,
     api::calls::RtcLivekitEndpoint,
-    api::room_state::SendEventParams,
     protocol::{CoreEvent, RpcCode, RpcError},
-    session::Session,
     store::MemorySessionStore,
 };
 use matrix_sdk::{ruma::room_id, test_utils::mocks::MatrixMockServer};
 use matrix_sdk_test::JoinedRoomBuilder;
-use matrix_sdk_ui::sync_service::SyncService;
 use serde_json::json;
 use std::{sync::Arc, time::Duration};
 use wiremock::{
@@ -44,62 +42,6 @@ fn an_invalid_directory_user_does_not_fail_the_search() {
     assert!(response.limited);
 }
 
-#[tokio::test]
-async fn widget_sends_return_the_created_event_id() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    let room_id = room_id!("!widgets:example.org");
-    server.sync_joined_room(&client, room_id).await;
-    server.mock_room_state_encryption().plain().mount().await;
-    Mock::given(method("PUT"))
-        .and(path_regex(
-            "/_matrix/client/v3/rooms/.*/(send|state|redact)/.*",
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"event_id": "$created"})))
-        .expect(3)
-        .mount(server.server())
-        .await;
-    let (core, _events) = Core::new("widgets", Box::new(MemorySessionStore::default()));
-    crate::test_support::set_session(
-        &core,
-        Some(Session {
-            account_id: "widgets".to_owned(),
-            homeserver: server.server().uri(),
-            oauth: false,
-            state: Arc::default(),
-            sync_service: Arc::new(SyncService::builder(client.clone()).build().await.unwrap()),
-            client,
-        }),
-    );
-    let sent = Box::pin(core.run(crate::api::messages::SendRawEventParams {
-        persona: None,
-        room_id: room_id.to_owned(),
-        event_type: "com.example.message".to_owned(),
-        content: json!({}),
-    }))
-    .await
-    .unwrap();
-    assert_eq!(sent, "$created");
-    let redaction = Box::pin(core.run(crate::api::messages::SendRedactionParams {
-        room_id: room_id.to_owned(),
-        event_id: "$target".try_into().unwrap(),
-        reason: None,
-    }))
-    .await
-    .unwrap();
-    assert_eq!(redaction, "$created");
-    let event_id = core
-        .run(SendEventParams {
-            room_id: room_id.to_owned(),
-            event_type: "com.example.state".to_owned(),
-            state_key: String::new(),
-            content: json!({}),
-        })
-        .await
-        .unwrap();
-    assert_eq!(event_id, "$created");
-}
-
 async fn core_with(server: &MatrixMockServer, client: matrix_sdk::Client) -> Arc<Core> {
     crate::test_support::signed_in_core(server, client).await.0
 }
@@ -107,12 +49,8 @@ async fn core_with(server: &MatrixMockServer, client: matrix_sdk::Client) -> Arc
 async fn delayed_events_server() -> (MatrixMockServer, matrix_sdk::Client) {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().no_server_versions().build().await;
-    Mock::given(method("GET"))
-        .and(path("/_matrix/client/versions"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(
-            json!({"versions": ["v1.13"], "unstable_features": {"org.matrix.msc4140": true}}),
-        ))
-        .mount(server.server())
+    get(&server, "/_matrix/client/versions")
+        .json(json!({"versions": ["v1.13"], "unstable_features": {"org.matrix.msc4140": true}}))
         .await;
     (server, client)
 }
@@ -141,38 +79,73 @@ async fn a_server_without_the_delayed_events_capability_offers_no_scheduling() {
 }
 
 #[tokio::test]
-async fn a_stable_only_server_offers_no_user_scheduling_because_it_cannot_list() {
+async fn a_stable_only_server_lists_what_this_device_scheduled() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().no_server_versions().build().await;
-    Mock::given(method("GET"))
-        .and(path("/_matrix/client/versions"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "versions": ["v1.13"],
-            "unstable_features": {"org.matrix.msc4140.stable": true}
-        })))
-        .mount(server.server())
+    server
+        .mock_versions()
+        .with_feature("org.matrix.msc4140.stable", true)
+        .ok()
+        .mount()
         .await;
-    let room_id = room_id!("!stable:example.org");
-    server.sync_joined_room(&client, room_id).await;
+    server
+        .mock_get_homeserver_capabilities()
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "capabilities": {"m.delayed_events": {"max_delay_ms": 86_400_000, "max_scheduled": 10}}
+        })))
+        .mount()
+        .await;
+    server.mock_room_state_encryption().plain().mount().await;
+    let room_id = room_id!("!stable:example.org").to_owned();
+    server.sync_joined_room(&client, &room_id).await;
     let core = core_with(&server, client).await;
     let session = core.signed_in().unwrap();
 
-    assert!(!session.scheduling_supported().await.unwrap());
-    assert!(matches!(
-        session
-            .schedule_message(
-                &room_id.to_owned(),
-                ruma::events::room::message::RoomMessageEventContent::text_plain("later"),
-                5000,
-                None,
-            )
-            .await,
-        Err(RpcError {
-            code: RpcCode::DelayedEventsUnsupported,
-            ..
+    let event = |id: &str, since: u64| {
+        json!({
+            "delay_id": id, "room_id": room_id, "type": "m.room.message",
+            "content": {"msgtype": "m.text", "body": id},
+            "delay_ms": 5000, "delayed_since_ts": since
         })
-    ));
-    assert!(session.delayed_events_support().await.unwrap().any());
+    };
+    let mut sent = event("sent", 1000);
+    sent["finalised"] = json!({"event_id": "$sent", "finalised_ts": 6000});
+    let lookups = [
+        ("a-later", 200, event("a-later", 3000), 2),
+        ("b-sooner", 200, event("b-sooner", 2000), 2),
+        ("sent", 200, sent, 1),
+        (
+            "forgotten",
+            404,
+            json!({"errcode": "M_NOT_FOUND", "error": "gone"}),
+            1,
+        ),
+    ];
+    for (id, status, body, times) in lookups {
+        Mock::given(method("PUT"))
+            .and(path_regex(
+                "^/_matrix/client/v3/rooms/.*/delayed_event/m.room.message/",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"delay_id": id})))
+            .up_to_n_times(1)
+            .mount(server.server())
+            .await;
+        get(&server, format!("/_matrix/client/v1/delayed_events/{id}"))
+            .times(times)
+            .with(ResponseTemplate::new(status).set_body_json(body))
+            .await;
+        let content = ruma::events::room::message::RoomMessageEventContent::text_plain(id);
+        session
+            .schedule_message(&room_id, content, 5000, None)
+            .await
+            .unwrap();
+    }
+
+    for _ in 0..2 {
+        let listed = session.scheduled_messages(Some(&room_id)).await.unwrap();
+        let ids: Vec<_> = listed.iter().map(|message| &*message.delay_id).collect();
+        assert_eq!(ids, ["b-sooner", "a-later"]);
+    }
 }
 
 #[tokio::test]
@@ -180,15 +153,16 @@ async fn a_delayed_state_event_carries_the_delay() {
     let (server, client) = delayed_events_server().await;
     let room_id = room_id!("!delayed:example.org");
     server.sync_joined_room(&client, room_id).await;
-    Mock::given(method("PUT"))
-        .and(path_regex(
-            "/_matrix/client/v3/rooms/.*/state/com.example.state/key",
-        ))
-        .and(query_param("org.matrix.msc4140.delay", "5000"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"delay_id": "d1"})))
-        .expect(1)
-        .mount(server.server())
-        .await;
+    put_match(
+        &server,
+        "/_matrix/client/unstable/org.matrix.msc4140/rooms/.*/delayed_event/com.example.state/.*",
+    )
+    .and(body_json(
+        json!({"delay_ms": 5000, "state_key": "key", "content": {"a": 1}}),
+    ))
+    .once()
+    .json(json!({"delay_id": "d1"}))
+    .await;
     let core = core_with(&server, client).await;
     let session = core.signed_in().unwrap();
 
@@ -281,18 +255,17 @@ async fn a_sticky_event_carries_its_duration() {
     let room_id = room_id!("!sticky:example.org");
     server.sync_joined_room(&client, room_id).await;
     server.mock_room_state_encryption().plain().mount().await;
-    Mock::given(method("PUT"))
-        .and(path_regex(
-            "/_matrix/client/v3/rooms/.*/send/com.example.sticky/.*",
-        ))
-        .and(query_param(
-            "org.matrix.msc4354.sticky_duration_ms",
-            "30000",
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"event_id": "$sticky"})))
-        .expect(1)
-        .mount(server.server())
-        .await;
+    put_match(
+        &server,
+        "/_matrix/client/v3/rooms/.*/send/com.example.sticky/.*",
+    )
+    .and(query_param(
+        "org.matrix.msc4354.sticky_duration_ms",
+        "30000",
+    ))
+    .once()
+    .json(json!({"event_id": "$sticky"}))
+    .await;
     let core = core_with(&server, client).await;
     let session = core.signed_in().unwrap();
 
@@ -308,15 +281,13 @@ async fn a_sticky_event_carries_its_duration() {
 async fn restarting_a_delayed_event_posts_the_restart_action() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
-    Mock::given(method("POST"))
-        .and(path_regex(
-            "/_matrix/client/unstable/org.matrix.msc4140/delayed_events/d3",
-        ))
-        .and(body_json(json!({"action": "restart"})))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .expect(1)
-        .mount(server.server())
-        .await;
+    post_match(
+        &server,
+        "/_matrix/client/unstable/org.matrix.msc4140/delayed_events/d3/restart",
+    )
+    .once()
+    .json(json!({}))
+    .await;
     let core = core_with(&server, client).await;
     let session = core.signed_in().unwrap();
 
@@ -334,20 +305,16 @@ async fn relations_come_back_with_their_room_id_and_the_event_type_filter() {
     let client = server.client_builder().build().await;
     let room_id = room_id!("!relations:example.org");
     server.sync_joined_room(&client, room_id).await;
-    Mock::given(method("GET"))
-        .and(path_regex(
-            "/_matrix/client/v1/rooms/.*/relations/.*/m.thread",
-        ))
+    get_match(&server, "/_matrix/client/v1/rooms/.*/relations/.*/m.thread")
         .and(query_param("limit", "5"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+        .once()
+        .json(json!({
             "chunk": [
                 {"type": "m.room.message", "event_id": "$a", "content": {}},
                 {"type": "m.reaction", "event_id": "$b", "content": {}},
             ],
             "next_batch": "next"
-        })))
-        .expect(1)
-        .mount(server.server())
+        }))
         .await;
     let core = core_with(&server, client).await;
     let session = core.signed_in().unwrap();
@@ -375,85 +342,25 @@ async fn relations_come_back_with_their_room_id_and_the_event_type_filter() {
 }
 
 #[tokio::test]
-async fn turn_credentials_report_their_lifetime_in_milliseconds() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    Mock::given(method("GET"))
-        .and(path("/_matrix/client/v3/voip/turnServer"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "username": "u", "password": "p", "uris": ["turn:example.org"], "ttl": 86400
-        })))
-        .mount(server.server())
-        .await;
-    let core = core_with(&server, client).await;
-    let session = core.signed_in().unwrap();
-
-    let server = session.turn_server().await.unwrap();
-
-    assert_eq!(server.username, "u");
-    assert_eq!(server.uris, ["turn:example.org"]);
-    assert_eq!(server.ttl_ms, 86_400_000);
-}
-
-#[tokio::test]
-async fn a_homeserver_without_turn_has_no_servers() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    Mock::given(method("GET"))
-        .and(path("/_matrix/client/v3/voip/turnServer"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .mount(server.server())
-        .await;
-    let core = core_with(&server, client).await;
-    let session = core.signed_in().unwrap();
-
-    let server = session.turn_server().await.unwrap();
-
-    assert_eq!(server.uris, Vec::<String>::new());
-}
-
-#[tokio::test]
-async fn rtc_transports_are_relayed_as_the_homeserver_describes_them() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    Mock::given(method("GET"))
-            .and(path("/_matrix/client/unstable/org.matrix.msc4143/rtc/transports"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                "rtc_transports": [{"type": "livekit", "livekit_service_url": "https://sfu.example.org"}]
-            })))
-            .mount(server.server())
-            .await;
-    let core = core_with(&server, client).await;
-    let session = core.signed_in().unwrap();
-
-    assert_eq!(
-        session.rtc_transports().await.unwrap(),
-        json!({"rtc_transports": [{"type": "livekit", "livekit_service_url": "https://sfu.example.org"}]})
-    );
-}
-
-#[tokio::test]
 async fn the_livekit_requests_carry_the_widget_body_verbatim() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
     let request = json!({"room_id": "!r:example.org", "slot_id": "m.call#ROOM", "extra": [1, 2]});
-    Mock::given(method("POST"))
-        .and(path(
-            "/_matrix/client/unstable/io.element.msc4195/rtc/livekit/get_token",
-        ))
-        .and(body_json(request.clone()))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"jwt": "token"})))
-        .expect(1)
-        .mount(server.server())
-        .await;
-    Mock::given(method("POST"))
-        .and(path(
-            "/_matrix/client/unstable/io.element.msc4195/rtc/livekit/delegate_delayed_leave",
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .expect(1)
-        .mount(server.server())
-        .await;
+    post(
+        &server,
+        "/_matrix/client/unstable/io.element.msc4195/rtc/livekit/get_token",
+    )
+    .and(body_json(request.clone()))
+    .once()
+    .json(json!({"jwt": "token"}))
+    .await;
+    post(
+        &server,
+        "/_matrix/client/unstable/io.element.msc4195/rtc/livekit/delegate_delayed_leave",
+    )
+    .once()
+    .json(json!({}))
+    .await;
     let core = core_with(&server, client).await;
     let session = core.signed_in().unwrap();
 
@@ -505,17 +412,16 @@ async fn a_missing_livekit_endpoint_reads_as_unsupported() {
 async fn a_clear_to_device_message_goes_out_in_one_request_and_internal_types_are_dropped() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
-    Mock::given(method("PUT"))
-        .and(path_regex(
-            "/_matrix/client/v3/sendToDevice/com.example.ping/.*",
-        ))
-        .and(body_json(
-            json!({"messages": {"@a:example.org": {"*": {"n": 1}}}}),
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .expect(1)
-        .mount(server.server())
-        .await;
+    put_match(
+        &server,
+        "/_matrix/client/v3/sendToDevice/com.example.ping/.*",
+    )
+    .and(body_json(
+        json!({"messages": {"@a:example.org": {"*": {"n": 1}}}}),
+    ))
+    .once()
+    .json(json!({}))
+    .await;
     let core = core_with(&server, client).await;
     let session = core.signed_in().unwrap();
 
@@ -553,47 +459,6 @@ async fn an_encrypted_to_device_message_to_an_unknown_device_sends_nothing() {
         )
         .await
         .unwrap();
-}
-
-#[tokio::test]
-async fn sticky_reads_come_from_the_sdk_sticky_map() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    let room_id = room_id!("!stickyread:example.org");
-    server.sync_joined_room(&client, room_id).await;
-    let now = crate::now_ms();
-    let mut response = ruma::api::client::sync::sync_events::msc4186::Response::new("1".to_owned());
-    let mut sticky_room =
-        ruma::api::client::sync::sync_events::msc4186::response::StickyEventsRoom::default();
-    sticky_room.events.push(
-        ruma::serde::Raw::new(&json!({
-            "type": "com.example.presence", "event_id": "$sticky", "sender": "@a:example.org",
-            "origin_server_ts": now, "msc4354_sticky": {"duration_ms": 600_000},
-            "content": {"msc4354_sticky_key": "slot", "status": "here"}
-        }))
-        .unwrap()
-        .cast_unchecked(),
-    );
-    response
-        .extensions
-        .sticky_events
-        .rooms
-        .insert(room_id.to_owned(), sticky_room);
-    client
-        .process_sliding_sync_test_helper(
-            &response,
-            &matrix_sdk_base::RequestedRequiredStates::default(),
-        )
-        .await
-        .unwrap();
-    let core = core_with(&server, client).await;
-    let session = core.signed_in().unwrap();
-
-    let events = session.room_sticky_events(&room_id.to_owned()).unwrap();
-
-    assert_eq!(events.len(), 1);
-    assert_eq!(events[0]["event_id"], "$sticky");
-    assert_eq!(events[0]["room_id"], room_id.as_str());
 }
 
 #[tokio::test]
@@ -645,6 +510,46 @@ async fn the_feed_forwards_synced_events_only_while_it_is_on() {
 }
 
 #[tokio::test]
+async fn the_feed_forwards_sticky_events_once_whichever_way_they_sync() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room = server
+        .sync_joined_room(&client, room_id!("!sticky:example.org"))
+        .await;
+    let (core, mut events) = Core::new("widgets", Box::new(MemorySessionStore::default()));
+    crate::test_support::sign_in(&core, &server, client.clone()).await;
+    core.signed_in().unwrap().watch_widget_feed();
+    core.set_widget_feed(true);
+    tokio::task::yield_now().await;
+
+    let member = |id: &str, key: &str, joined: bool| {
+        let mut content = json!({"msc4354_sticky_key": key});
+        if joined {
+            content["application"] = json!("m.call");
+        }
+        json!({
+            "type": "m.rtc.member", "event_id": id, "sender": "@a:example.org",
+            "origin_server_ts": crate::now_ms(), "content": content,
+            "msc4354_sticky": {"duration_ms": 600_000}
+        })
+    };
+    crate::test_support::sticky_update(&room, vec![member("$join", "a", true)]).await;
+    crate::test_support::sticky_update(&room, vec![member("$leave", "a", false)]).await;
+    crate::test_support::sliding_timeline(&room, vec![member("$timeline", "b", true)]).await;
+
+    let mut forwarded = Vec::new();
+    while let Ok(Some(event)) =
+        tokio::time::timeout(Duration::from_millis(300), events.recv()).await
+    {
+        if let CoreEvent::WidgetRoomEvent { event } = event {
+            assert_eq!(event["room_id"], room.room_id().as_str());
+            forwarded.push(event["event_id"].as_str().unwrap().to_owned());
+        }
+    }
+    assert_eq!(forwarded, ["$join", "$leave", "$timeline"]);
+}
+
+#[tokio::test]
 async fn a_widget_state_change_tells_the_room_to_reload_its_widgets() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
@@ -657,15 +562,11 @@ async fn a_widget_state_change_tells_the_room_to_reload_its_widgets() {
     server
         .sync_room(
             &client,
-            JoinedRoomBuilder::new(room_id).add_state_event(
-                ruma::serde::Raw::new(&json!({
-                    "type": "im.vector.modular.widgets", "state_key": "doom",
-                    "event_id": "$widget", "sender": "@a:example.org", "origin_server_ts": 1,
-                    "content": {"type": "m.custom", "url": "https://doom.example/", "name": "Doom"}
-                }))
-                .unwrap()
-                .cast_unchecked(),
-            ),
+            JoinedRoomBuilder::new(room_id).add_state_event(raw(&json!({
+                "type": "im.vector.modular.widgets", "state_key": "doom",
+                "event_id": "$widget", "sender": "@a:example.org", "origin_server_ts": 1,
+                "content": {"type": "m.custom", "url": "https://doom.example/", "name": "Doom"}
+            }))),
         )
         .await;
 
@@ -686,44 +587,27 @@ async fn the_integration_manager_page_carries_a_scalar_token_from_the_openid_exc
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
     let uri = server.server().uri();
-    Mock::given(method("GET"))
-        .and(path("/.well-known/matrix/client"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "m.integrations": {"managers": [
-                {"api_url": format!("{uri}/scalar/api"), "ui_url": format!("{uri}/scalar?theme=dark")}
-            ]}
-        })))
-        .mount(server.server())
+    get(&server, "/.well-known/matrix/client").json(json!({
+        "m.integrations": {"managers": [
+            {"api_url": format!("{uri}/scalar/api"), "ui_url": format!("{uri}/scalar?theme=dark")}
+        ]}
+    })).await;
+    get_match(&server, "/_matrix/client/v3/user/.*/account_data/m.widgets")
+        .refuse(404, "M_NOT_FOUND")
         .await;
-    Mock::given(method("GET"))
-        .and(path_regex(
-            "/_matrix/client/v3/user/.*/account_data/m.widgets",
-        ))
-        .respond_with(
-            ResponseTemplate::new(404)
-                .set_body_json(json!({"errcode": "M_NOT_FOUND", "error": "Not found"})),
-        )
-        .mount(server.server())
-        .await;
-    Mock::given(method("POST"))
-        .and(path_regex(
-            "/_matrix/client/v3/user/.*/openid/request_token",
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+    post_match(&server, "/_matrix/client/v3/user/.*/openid/request_token")
+        .json(json!({
             "access_token": "openid", "token_type": "Bearer",
             "matrix_server_name": "example.org", "expires_in": 3600
-        })))
-        .mount(server.server())
+        }))
         .await;
-    Mock::given(method("POST"))
-        .and(path("/scalar/api/register"))
+    post(&server, "/scalar/api/register")
         .and(body_json(json!({
             "access_token": "openid", "token_type": "Bearer",
             "matrix_server_name": "example.org", "expires_in": 3600
         })))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"scalar_token": "s3"})))
-        .expect(1)
-        .mount(server.server())
+        .once()
+        .json(json!({"scalar_token": "s3"}))
         .await;
     let core = core_with(&server, client).await;
     let session = core.signed_in().unwrap();
@@ -764,57 +648,42 @@ async fn accepting_integration_manager_terms_signs_with_the_scalar_token_and_rem
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
     let uri = server.server().uri();
-    Mock::given(method("GET"))
-        .and(path("/.well-known/matrix/client"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+    get(&server, "/.well-known/matrix/client")
+        .json(json!({
             "m.integrations": {"managers": [
                 {"api_url": format!("{uri}/scalar/api"), "ui_url": format!("{uri}/scalar")}
             ]}
-        })))
-        .mount(server.server())
+        }))
         .await;
-    Mock::given(method("GET"))
-        .and(path_regex(
-            "/_matrix/client/v3/user/.*/account_data/m.(widgets|accepted_terms)",
-        ))
-        .respond_with(
-            ResponseTemplate::new(404)
-                .set_body_json(json!({"errcode": "M_NOT_FOUND", "error": "Not found"})),
-        )
-        .mount(server.server())
-        .await;
-    Mock::given(method("POST"))
-        .and(path_regex(
-            "/_matrix/client/v3/user/.*/openid/request_token",
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+    get_match(
+        &server,
+        "/_matrix/client/v3/user/.*/account_data/m.(widgets|accepted_terms)",
+    )
+    .refuse(404, "M_NOT_FOUND")
+    .await;
+    post_match(&server, "/_matrix/client/v3/user/.*/openid/request_token")
+        .json(json!({
             "access_token": "openid", "token_type": "Bearer",
             "matrix_server_name": "example.org", "expires_in": 3600
-        })))
-        .mount(server.server())
+        }))
         .await;
-    Mock::given(method("POST"))
-        .and(path("/scalar/api/register"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"scalar_token": "s3"})))
-        .mount(server.server())
+    post(&server, "/scalar/api/register")
+        .json(json!({"scalar_token": "s3"}))
         .await;
-    Mock::given(method("POST"))
-        .and(path("/scalar/api/_matrix/integrations/v1/terms"))
+    post(&server, "/scalar/api/_matrix/integrations/v1/terms")
         .and(header("Authorization", "Bearer s3"))
         .and(body_json(json!({"user_accepts": ["https://im/tos"]})))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .expect(1)
-        .mount(server.server())
+        .once()
+        .json(json!({}))
         .await;
-    Mock::given(method("PUT"))
-        .and(path_regex(
-            "/_matrix/client/v3/user/.*/account_data/m.accepted_terms",
-        ))
-        .and(body_json(json!({"accepted": ["https://im/tos"]})))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .expect(1)
-        .mount(server.server())
-        .await;
+    put_match(
+        &server,
+        "/_matrix/client/v3/user/.*/account_data/m.accepted_terms",
+    )
+    .and(body_json(json!({"accepted": ["https://im/tos"]})))
+    .once()
+    .json(json!({}))
+    .await;
     let core = core_with(&server, client).await;
     let session = core.signed_in().unwrap();
 
@@ -829,82 +698,53 @@ async fn terms_the_account_lists_are_signed_with_a_manager_that_never_saw_them()
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
     let uri = server.server().uri();
-    Mock::given(method("GET"))
-        .and(path("/.well-known/matrix/client"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+    get(&server, "/.well-known/matrix/client")
+        .json(json!({
             "m.integrations": {"managers": [
                 {"api_url": format!("{uri}/scalar/api"), "ui_url": format!("{uri}/scalar")}
             ]}
-        })))
-        .mount(server.server())
+        }))
         .await;
-    Mock::given(method("GET"))
-        .and(path_regex(
-            "/_matrix/client/v3/user/.*/account_data/m.widgets",
-        ))
-        .respond_with(
-            ResponseTemplate::new(404)
-                .set_body_json(json!({"errcode": "M_NOT_FOUND", "error": "Not found"})),
-        )
-        .mount(server.server())
+    get_match(&server, "/_matrix/client/v3/user/.*/account_data/m.widgets")
+        .refuse(404, "M_NOT_FOUND")
         .await;
-    Mock::given(method("GET"))
-        .and(path_regex(
-            "/_matrix/client/v3/user/.*/account_data/m.accepted_terms",
-        ))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_json(json!({"accepted": ["https://im/tos"]})),
-        )
-        .mount(server.server())
-        .await;
-    Mock::given(method("POST"))
-        .and(path_regex(
-            "/_matrix/client/v3/user/.*/openid/request_token",
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+    get_match(
+        &server,
+        "/_matrix/client/v3/user/.*/account_data/m.accepted_terms",
+    )
+    .json(json!({"accepted": ["https://im/tos"]}))
+    .await;
+    post_match(&server, "/_matrix/client/v3/user/.*/openid/request_token")
+        .json(json!({
             "access_token": "openid", "token_type": "Bearer",
             "matrix_server_name": "example.org", "expires_in": 3600
-        })))
-        .mount(server.server())
+        }))
         .await;
-    Mock::given(method("POST"))
-        .and(path("/scalar/api/register"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"scalar_token": "s3"})))
-        .expect(1)
-        .mount(server.server())
+    post(&server, "/scalar/api/register")
+        .once()
+        .json(json!({"scalar_token": "s3"}))
         .await;
-    Mock::given(method("GET"))
-        .and(path("/scalar/api/_matrix/integrations/v1/terms"))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_json(json!({"policies": {
-                "tos": {"version": "1", "en": {"name": "Terms", "url": "https://im/tos"}}
-            }})),
-        )
-        .mount(server.server())
+    get(&server, "/scalar/api/_matrix/integrations/v1/terms")
+        .json(json!({"policies": {
+            "tos": {"version": "1", "en": {"name": "Terms", "url": "https://im/tos"}}
+        }}))
         .await;
-    Mock::given(method("GET"))
-        .and(path("/scalar/api/account"))
+    get(&server, "/scalar/api/account")
         .and(query_param("scalar_token", "s3"))
-        .respond_with(ResponseTemplate::new(403).set_body_json(json!({
-            "errcode": "M_TERMS_NOT_SIGNED", "error": "Terms not signed"
-        })))
-        .mount(server.server())
+        .refuse(403, "M_TERMS_NOT_SIGNED")
         .await;
-    Mock::given(method("POST"))
-        .and(path("/scalar/api/_matrix/integrations/v1/terms"))
+    post(&server, "/scalar/api/_matrix/integrations/v1/terms")
         .and(header("Authorization", "Bearer s3"))
         .and(body_json(json!({"user_accepts": ["https://im/tos"]})))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .expect(1)
-        .mount(server.server())
+        .once()
+        .json(json!({}))
         .await;
-    Mock::given(method("PUT"))
-        .and(path_regex(
-            "/_matrix/client/v3/user/.*/account_data/m.accepted_terms",
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .mount(server.server())
-        .await;
+    put_match(
+        &server,
+        "/_matrix/client/v3/user/.*/account_data/m.accepted_terms",
+    )
+    .json(json!({}))
+    .await;
     let core = core_with(&server, client).await;
     let session = core.signed_in().unwrap();
 
@@ -918,80 +758,21 @@ async fn terms_the_account_lists_are_signed_with_a_manager_that_never_saw_them()
     assert!(url.contains("scalar_token=s3"));
 }
 
-#[test]
-fn integration_managers_come_from_well_known_then_account_data_without_duplicates() {
-    let mut managers = managers_from_well_known(&json!({
-        "m.integrations": {"managers": [
-            {"api_url": "https://a/api", "ui_url": "https://a"},
-            {"api_url": "https://broken"}
-        ]}
-    }));
-    managers_from_account_data(
-        &json!({
-            "one": {"type": "m.integration_manager", "url": "https://a"},
-            "two": {"type": "m.integration_manager", "url": "https://b", "data": {"api_url": "https://b/api"}},
-            "three": {"type": "m.custom", "url": "https://c"}
-        }),
-        &mut managers,
-    );
-
-    let urls: Vec<_> = managers
-        .iter()
-        .map(|manager| (manager.ui_url.as_str(), manager.api_url.as_str()))
-        .collect();
-    assert_eq!(
-        urls,
-        [
-            ("https://a", "https://a/api"),
-            ("https://b", "https://b/api")
-        ]
-    );
-}
-
 #[tokio::test]
-async fn known_rooms_are_the_joined_ones() {
+async fn a_server_that_never_sends_its_well_known_is_given_up_on() {
     let server = MatrixMockServer::new().await;
+    Mock::given(method("GET"))
+        .and(path("/.well-known/matrix/client"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({}))
+                .set_delay(super::WELL_KNOWN_TIMEOUT * 4),
+        )
+        .mount(server.server())
+        .await;
     let client = server.client_builder().build().await;
-    let room_id = room_id!("!known:example.org");
-    server.sync_joined_room(&client, room_id).await;
-    let core = core_with(&server, client).await;
-    let session = core.signed_in().unwrap();
+    let base = url::Url::parse(&server.uri()).expect("server url");
+    tokio::time::pause();
 
-    assert_eq!(session.known_room_ids(), [room_id.to_owned()]);
-}
-
-#[test]
-fn well_known_managers_skip_malformed_entries() {
-    let managers = managers_from_well_known(&json!({ "m.integrations": { "managers": [
-            { "api_url": "https://a/api", "ui_url": "https://a/ui" },
-            { "api_url": "https://b/api" },
-            "junk",
-            { "api_url": 1, "ui_url": "https://c" },
-        ] } }));
-    assert_eq!(managers.len(), 1);
-    assert_eq!(managers[0].ui_url, "https://a/ui");
-    assert!(managers_from_well_known(&json!({ "m.integrations": ["x"] })).is_empty());
-}
-
-#[test]
-fn account_data_managers_fall_back_to_the_widget_url() {
-    let mut known = Vec::new();
-    managers_from_account_data(
-        &json!({
-            "a": { "type": "m.integration_manager", "url": "https://a/ui",
-                   "data": { "api_url": "https://a/api" } },
-            "b": { "type": "m.integration_manager", "url": "https://b/ui", "data": 5 },
-            "c": { "type": "other", "url": "https://c" },
-            "d": "junk",
-        }),
-        &mut known,
-    );
-    let pairs: Vec<_> = known.iter().map(|m| (&*m.api_url, &*m.ui_url)).collect();
-    assert_eq!(
-        pairs,
-        [
-            ("https://a/api", "https://a/ui"),
-            ("https://b/ui", "https://b/ui")
-        ]
-    );
+    assert_eq!(super::fetch_well_known(&client, &base).await, None);
 }

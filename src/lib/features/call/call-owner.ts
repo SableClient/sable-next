@@ -1,28 +1,15 @@
-export type CallOwnerKind = 'livekit-js' | 'livekit-native';
+export type ReleaseCallOwner = () => void;
 
-export type CallOwnerLease = {
-  kind: CallOwnerKind;
-  roomId: string;
-  release: () => void;
-};
+let active: ReleaseCallOwner | undefined;
 
-let active: CallOwnerLease | undefined;
-
-export function acquireCallOwner(kind: CallOwnerKind, roomId: string): CallOwnerLease | undefined {
+export function acquireCallOwner(): ReleaseCallOwner | undefined {
   if (active) return undefined;
 
-  let released = false;
-  const lease: CallOwnerLease = {
-    kind,
-    roomId,
-    release: () => {
-      if (released || active !== lease) return;
-      released = true;
-      active = undefined;
-    },
+  const release = (): void => {
+    if (active === release) active = undefined;
   };
-  active = lease;
-  return lease;
+  active = release;
+  return release;
 }
 
 export function resetCallOwner(): void {

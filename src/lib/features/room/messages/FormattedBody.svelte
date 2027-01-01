@@ -18,11 +18,7 @@
   import Button from '#lib/ui/primitives/Button.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
 
-  import {
-    formatTimeInZone,
-    formatUtcTime,
-    parseZonedDatetime,
-  } from '#lib/features/composer/time-markup.js';
+  import { formatTimeInZone, formatUtcTime, parseZonedDatetime } from '#lib/editor/time-markup.js';
   import { markAbbreviations } from '../abbreviations';
   import { formatMessageTimestamp, formatTime, uses24HourClock } from '#lib/ui/date-time.js';
   import { hasRoomAbbreviations, useRoomAbbreviations } from '../room-abbreviations.svelte.js';
@@ -43,8 +39,8 @@
   } from '#lib/rooms/matrix-link.js';
   import { splitVia } from '#lib/rooms/join-address.js';
   import { settingsLinkLabel } from '../settings/settings-link-label';
-  import { parseSettingsLink } from '../settings/settings-link';
-  import { replyPreviewBody } from './reply-preview';
+  import { parseSettingsLink } from '#lib/settings/settings-link.js';
+  import { replyPreviewBody } from '#lib/timeline/reply-preview.js';
   import { FormattedBodyImages } from './formatted-body-images';
   import CodeBlockHeader from './CodeBlockHeader.svelte';
   import EmoteCard from './EmoteCard.svelte';

@@ -2,10 +2,10 @@ import { createContext } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
+import { openLatest } from '#lib/core/view-subscription.js';
 import type {
   JoinRequestRoomView,
   MemberView,
-  RoomJoinRuleView,
   RoomListItemView,
   RoomPermissionsView,
 } from '#src/generated/protocol';
@@ -30,14 +30,14 @@ export function canDeny({ member, permissions }: JoinRequest): boolean {
   return permissions.can_kick && member.power_level < permissions.own_power_level;
 }
 
-type JoinRequestsCore = Pick<CoreClient, 'rpc' | 'session' | 'subscribeEvents'>;
+type JoinRequestsCore = Pick<CoreClient, 'rpc' | 'status' | 'accountRevision' | 'subscribeEvents'>;
 
 /** Pending knocks in every room where this user can answer them. */
 export class JoinRequests {
   #groups = $state.raw<JoinRequestRoomView[]>([]);
   #answered = new SvelteSet<string>();
   #dismissed = new SvelteSet<string>();
-  #run = 0;
+  #close: (() => void) | undefined;
   #core: JoinRequestsCore;
   #roomList: Pick<RoomList, 'rooms' | 'byId'>;
   loading = $state(true);
@@ -70,34 +70,12 @@ export class JoinRequests {
   constructor(core: JoinRequestsCore, roomList: Pick<RoomList, 'rooms' | 'byId'>) {
     this.#core = core;
     this.#roomList = roomList;
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a non-reactive snapshot, replaced wholesale
-    let joinRules: ReadonlyMap<string, RoomJoinRuleView> = new Map();
     $effect(() => {
-      // Room-list updates come with most messages; only rooms and join rules decide who can knock.
-      const { rooms } = roomList;
-      if (
-        rooms.length === joinRules.size &&
-        rooms.every((room) => joinRules.get(room.room_id) === room.join_rule)
-      ) {
-        return;
-      }
-      // eslint-disable-next-line svelte/prefer-svelte-reactivity -- see above
-      joinRules = new Map(rooms.map((room) => [room.room_id, room.join_rule]));
-      void this.load();
+      void core.accountRevision;
+      if (core.status !== 'ready') return;
+      this.load();
+      return () => this.#close?.();
     });
-    $effect(() =>
-      core.subscribeEvents((event) => {
-        if (event.type !== 'members_changed') return;
-        const { member } = event;
-        if (
-          member === null ||
-          member.membership === 'knock' ||
-          this.forRoom(event.room_id).some((request) => request.member.user_id === member.user_id)
-        ) {
-          void this.load();
-        }
-      })
-    );
   }
 
   forRoom(roomId: string): JoinRequest[] {
@@ -113,21 +91,25 @@ export class JoinRequests {
     for (const request of this.forRoom(roomId)) this.#dismissed.add(joinRequestKey(request));
   }
 
-  async load(): Promise<void> {
-    const current = ++this.#run;
+  load(): void {
+    this.#close?.();
     this.loading = true;
     this.failed = false;
-    try {
-      const result = await this.#core.rpc.members.joinRequests({});
-      if (current !== this.#run) return;
-      this.#groups = result.rooms;
-      this.failed = result.failed;
-    } catch {
-      if (current !== this.#run) return;
-      this.#groups = [];
-      this.failed = true;
-    }
-    this.loading = false;
+    this.#close = openLatest(this.#core, {
+      open: () => this.#core.rpc.members.subscribeJoinRequests({}),
+      select: (event) => (event.type === 'join_requests_view_changed' ? event : null),
+      show: ({ requests }) => {
+        this.loading = false;
+        this.#groups = requests.rooms;
+        this.failed = requests.failed;
+      },
+      failed: (error) => {
+        console.warn('[sable] join requests unavailable', error);
+        this.loading = false;
+        this.failed = true;
+        this.#groups = [];
+      },
+    });
   }
 
   async answer(request: JoinRequest, approve: boolean): Promise<void> {

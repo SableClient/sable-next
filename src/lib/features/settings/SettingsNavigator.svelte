@@ -19,9 +19,11 @@
   } from '#lib/settings/registry.js';
   import SettingsNav from '#lib/ui/primitives/SettingsNav.svelte';
   import SearchField from '#lib/ui/primitives/SearchField.svelte';
-  import SettingsShell, { type SettingsShellNav } from './SettingsShell.svelte';
+  import SettingsShell, {
+    type SettingsShellNav,
+  } from '#lib/ui/settings-shell/SettingsShell.svelte';
   import { findStandaloneSection, settingsNavGroups } from './sections.js';
-  import { defaultSettingsSection } from './settings-navigation';
+  import { defaultSettingsSection } from '#lib/settings/settings-navigation.js';
   import { searchSettings } from './settings-search.js';
 
   interface Props {

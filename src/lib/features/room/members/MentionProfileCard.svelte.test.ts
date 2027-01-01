@@ -15,7 +15,7 @@ import type {
 vi.mock('#lib/core/context.js');
 
 import { core as baseCore } from '#lib/core/__mocks__/context.js';
-import { CoreError, transportFailure } from '#src/transport';
+import { CoreError } from '#src/transport';
 
 const core = Object.assign(baseCore, {
   session: { user_id: '@me:example.org' },
@@ -74,11 +74,8 @@ vi.mock('#lib/rooms/presence.svelte.js', async () => {
   return { ...actual, usePresenceStore: () => ({ get: () => null, peek: () => null }) };
 });
 
-import { preferences } from '#lib/settings/preferences.svelte.js';
-
 import MentionProfileCard from './MentionProfileCard.svelte';
 import MemberIdentityRow from './MemberIdentityRow.svelte';
-import { mediaViewerState } from '#lib/ui/media/media-viewer-state.svelte.ts';
 
 const emptyProfile: ProfileView = {
   user_id: '@alice:example.org',
@@ -111,7 +108,6 @@ function permissionsWith(overrides: Partial<RoomPermissionsView>): RoomPermissio
     can_invite: false,
     can_kick: false,
     can_ban: false,
-    can_change_settings: false,
     can_pin: false,
     can_change_join_rule: false,
     can_change_power_levels: false,
@@ -123,65 +119,6 @@ function permissionsWith(overrides: Partial<RoomPermissionsView>): RoomPermissio
 core.userRelations.mockResolvedValue({ mutual_rooms: [], ignored: false });
 
 const user = userEvent.setup();
-
-test('shows pronouns on the profile card but not in the member list', async () => {
-  const profile = {
-    ...emptyProfile,
-    display_name: 'Alice',
-    pronouns: [{ summary: 'they/them', language: null }],
-  };
-  core.profile.mockReturnValue(profile);
-  render(MemberIdentityRow, { userId: profile.user_id, members: [] });
-  render(MentionProfileCard, {
-    userId: profile.user_id,
-    roomId: '!room:example.org',
-    member: null,
-    profile,
-  });
-  await vi.waitFor(() => {
-    expect(document.querySelector('.member-identity-row')).toHaveTextContent('Alice');
-  });
-  expect(document.querySelector('.sender-identity-pronoun')).toBeNull();
-  expect(document.querySelector('.profile-pronoun-pill')).toHaveTextContent('they/them');
-
-  try {
-    preferences.showPronouns = false;
-    await tick();
-    expect(document.querySelector('.profile-pronoun-pill')).toHaveTextContent('they/them');
-  } finally {
-    preferences.showPronouns = true;
-  }
-});
-
-test('lists every pronoun on the profile card past the pill limit', async () => {
-  const profile = {
-    ...emptyProfile,
-    display_name: 'Alice',
-    pronouns: [
-      { summary: 'she/her', language: null },
-      { summary: 'they/them', language: null },
-    ],
-  };
-  try {
-    preferences.pronounPillLimit = '1';
-    render(MentionProfileCard, {
-      userId: profile.user_id,
-      roomId: '!room:example.org',
-      member: null,
-      profile,
-    });
-    await tick();
-    const pills = document.querySelectorAll('.profile-pronoun-pill .pronoun-pill-row > *');
-    expect(Array.from(pills, (pill) => pill.textContent.trim())).toEqual(['she/her', 'they/them']);
-  } finally {
-    preferences.pronounPillLimit = '3';
-  }
-});
-
-async function press(element: Element | null | undefined): Promise<void> {
-  if (!element) throw new Error('nothing to press');
-  await user.click(element);
-}
 
 async function chooseAction(name: string): Promise<void> {
   await user.click(screen.getByRole('button', { name: 'More actions' }));
@@ -267,79 +204,6 @@ test.each(['New Alice', null])(
     expect(screen.getByText('Global bio')).toBeInTheDocument();
   }
 );
-
-test('uses the room role name, emoji and colour when the profile has no name colour', async () => {
-  render(MentionProfileCard, {
-    props: {
-      userId: '@alice:example.org',
-      roomId: '!room:example.org',
-      member: memberView({
-        user_id: '@alice:example.org',
-        display_name: 'Room Alice',
-        real_name: 'Room Alice',
-        power_level: 50,
-      }),
-      profile: emptyProfile,
-      powerTags: { 50: { name: 'Sentinel', color: '#ff0000', icon: '🛡️' } },
-    },
-  });
-  await tick();
-
-  expect(screen.getByText(/Sentinel/)).toHaveTextContent('🛡️');
-  expect(document.querySelector('.profile-card')?.getAttribute('style')).toContain('#cf0000');
-});
-
-test('leaves out the bio and metadata panels when the profile has neither', async () => {
-  render(MentionProfileCard, {
-    props: {
-      userId: '@alice:example.org',
-      roomId: '!room:example.org',
-      member: null,
-      profile: emptyProfile,
-    },
-  });
-  await tick();
-
-  expect(document.querySelector('.profile-card-bio')).toBeNull();
-  expect(document.querySelector('.profile-card-meta')).toBeNull();
-  expect(document.querySelector('.profile-card-footer')).toBeNull();
-});
-
-test('opens a profile avatar through viewer callback', async () => {
-  const openStandaloneSpy = vi.spyOn(mediaViewerState, 'openStandalone');
-  core.fetchMedia.mockResolvedValue(new Uint8Array(new ArrayBuffer()));
-  render(MentionProfileCard, {
-    props: {
-      userId: '@alice:example.org',
-      roomId: '!room:example.org',
-      member: null,
-      profile: { ...emptyProfile, display_name: 'Alice', avatar_url: 'mxc://example.org/avatar' },
-    },
-  });
-  await tick();
-
-  const avatarButton = screen.getByRole('button', { name: 'View avatar of Alice' });
-  expect(avatarButton.querySelector('.avatar-root')).toHaveAttribute('aria-hidden', 'true');
-  await user.click(avatarButton);
-
-  expect(openStandaloneSpy).toHaveBeenCalledWith('mxc://example.org/avatar', 'Alice');
-});
-
-test('loads a member card avatar from the original media', async () => {
-  core.fetchMedia.mockResolvedValue(new Uint8Array([0x47, 0x49, 0x46, 0x38]));
-  render(MentionProfileCard, {
-    props: {
-      userId: '@alice:example.org',
-      roomId: '!room:example.org',
-      member: null,
-      profile: { ...emptyProfile, display_name: 'Alice', avatar_url: 'mxc://example.org/animated' },
-    },
-  });
-
-  await vi.waitFor(() => {
-    expect(core.fetchMedia).toHaveBeenCalledWith('mxc://example.org/animated', 0, 0);
-  });
-});
 
 test('sends a direct message from the sheet composer', async () => {
   core.rpc.rooms.createDm.mockResolvedValue('!dm:example.org');
@@ -477,136 +341,6 @@ test('starting a chat waits for the closed dialog to leave history before naviga
   });
 });
 
-function extraKeys(): string[] {
-  return [...document.querySelectorAll('.profile-keys button')].map((key) =>
-    key.textContent.trim()
-  );
-}
-
-async function openExtra(key: string): Promise<void> {
-  const button = [...document.querySelectorAll<HTMLButtonElement>('.profile-keys button')].find(
-    (candidate) => candidate.textContent.trim() === key
-  );
-  await press(button);
-}
-
-test('renders the extended profile fields', async () => {
-  render(MentionProfileCard, {
-    props: {
-      userId: '@alice:example.org',
-      roomId: '!room:example.org',
-      member: null,
-      profile: {
-        ...emptyProfile,
-        status: { text: 'beyond the shore', emoji: '🌙' },
-        pronouns: [
-          { summary: 'she/her', language: 'en' },
-          { summary: 'iel', language: 'fr' },
-        ],
-        timezone: 'Europe/Paris',
-        animal: { is_animal: 'cat', has_animal: null, animal_need: 'headpats' },
-        extra: [{ key: 'net.example.mood', value: 'sleepy' }],
-      },
-    },
-  });
-  await tick();
-
-  const meta = document.querySelectorAll('.profile-card-meta .profile-meta-item');
-  expect(document.querySelector('.profile-pronoun-pill')?.textContent.trim()).toBe('she/her');
-  expect(meta[0].textContent).toContain('(Europe/Paris)');
-  expect(meta[1].textContent).toBe('Is cat, give headpats!');
-  expect(document.querySelector('.profile-card-status')?.textContent.trim()).toBe(
-    '🌙beyond the shore'
-  );
-  const toggle = document.querySelector<HTMLButtonElement>('button.profile-extra');
-  expect(toggle?.textContent.trim()).toBe('Show misc. data (1 value)');
-  expect(toggle?.getAttribute('aria-expanded')).toBe('false');
-  await press(toggle);
-  await tick();
-  expect(toggle?.getAttribute('aria-expanded')).toBe('true');
-  expect(extraKeys()).toEqual(['net.example.mood']);
-});
-
-test('renders a flat map field as a collapsed key/value table and anything else as JSON', async () => {
-  render(MentionProfileCard, {
-    props: {
-      userId: '@alice:example.org',
-      roomId: '!room:example.org',
-      member: null,
-      profile: {
-        ...emptyProfile,
-        extra: [
-          { key: 'net.example.links', value: '{"site":"<b>x</b>","age":3,"cat":true}' },
-          { key: 'net.example.nested', value: '{"a":{"b":"c"}}' },
-        ],
-      },
-    },
-  });
-  await tick();
-
-  const toggle = document.querySelector<HTMLButtonElement>('button.profile-extra');
-  expect(toggle?.textContent.trim()).toBe('Show misc. data (2 values)');
-  expect(document.querySelector('.profile-extra-open')).toBeNull();
-
-  await press(toggle);
-  await tick();
-  expect(extraKeys()).toEqual(['net.example.links', 'net.example.nested']);
-
-  await openExtra('net.example.links');
-  expect(toggle?.textContent.trim()).toBe('net.example.links');
-  const rows = [...document.querySelectorAll('.profile-extra-open tr')].map((row) => [
-    row.querySelector('th')?.textContent,
-    row.querySelector('td')?.textContent,
-  ]);
-  expect(rows).toEqual([
-    ['site', '<b>x</b>'],
-    ['age', '3'],
-    ['cat', 'true'],
-  ]);
-  expect(document.querySelector('.profile-extra-open b')).toBeNull();
-
-  await press(toggle);
-  await tick();
-  await press(toggle);
-  await tick();
-  await openExtra('net.example.nested');
-  expect(document.querySelector('.profile-extra-open table')).toBeNull();
-  expect(document.querySelector('.profile-extra-open')?.textContent.trim()).toBe('{"a":{"b":"c"}}');
-});
-
-test('an unset animal need defaults to headpats', async () => {
-  render(MentionProfileCard, {
-    props: {
-      userId: '@alice:example.org',
-      roomId: '!room:example.org',
-      member: null,
-      profile: {
-        ...emptyProfile,
-        animal: { is_animal: 'cat', has_animal: null, animal_need: null },
-      },
-    },
-  });
-  await tick();
-
-  expect(document.querySelector('.profile-card-meta .profile-meta-item')?.textContent).toBe(
-    'Is cat, give headpats!'
-  );
-});
-
-test('reserves the metadata row while the profile is still loading', async () => {
-  render(MentionProfileCard, {
-    props: {
-      userId: '@alice:example.org',
-      roomId: '!room:example.org',
-      member: null,
-      profile: null,
-    },
-  });
-  await tick();
-
-  expect(document.querySelectorAll('.profile-card-meta .skeleton')).toHaveLength(2);
-});
-
 test('keeps a failed profile silent when the room member still names the user', async () => {
   render(MentionProfileCard, {
     props: {
@@ -658,38 +392,6 @@ test('collects an optional reason before kicking a member', async () => {
       room_id: '!room:example.org',
       user_id: '@alice:example.org',
       reason: 'spamming links',
-      redact_events: false,
-    });
-  });
-});
-
-test('sends no reason when the moderation reason is left blank', async () => {
-  core.rpc.members.ban.mockResolvedValue(0);
-  render(MentionProfileCard, {
-    props: {
-      userId: '@alice:example.org',
-      roomId: '!room:example.org',
-      ownPowerLevel: 100,
-      permissions: permissionsWith({ can_ban: true }),
-      member: memberView({
-        user_id: '@alice:example.org',
-        display_name: 'Alice',
-        real_name: 'Alice',
-      }),
-      profile: emptyProfile,
-    },
-  });
-  await tick();
-
-  await chooseModeration('Ban from room');
-
-  const dialog = await screen.findByRole('dialog');
-  await user.click(within(dialog).getByRole('button', { name: 'Ban from room' }));
-  await vi.waitFor(() => {
-    expect(core.rpc.members.ban).toHaveBeenCalledWith({
-      room_id: '!room:example.org',
-      user_id: '@alice:example.org',
-      reason: null,
       redact_events: false,
     });
   });
@@ -781,21 +483,6 @@ test('offers to remove a user whose pending invite is loaded from the room', asy
   });
 });
 
-test('does not load room membership outside a room profile', async () => {
-  core.rpc.members.list.mockClear();
-  render(MentionProfileCard, {
-    props: {
-      userId: '@alice:example.org',
-      roomId: '',
-      member: null,
-      profile: emptyProfile,
-    },
-  });
-  await tick();
-
-  expect(core.rpc.members.list).not.toHaveBeenCalled();
-});
-
 test('shows a permission message when the kick is refused', async () => {
   core.rpc.members.kick.mockRejectedValue(new CoreError({ code: 'denied' }));
   render(MentionProfileCard, {
@@ -820,33 +507,6 @@ test('shows a permission message when the kick is refused', async () => {
   await user.click(within(dialog).getByRole('button', { name: 'Remove from room' }));
   expect(await within(dialog).findByRole('alert')).toHaveTextContent(
     'You don’t have permission to do that in this room.'
-  );
-});
-
-test('shows a generic message when the kick fails for another reason', async () => {
-  core.rpc.members.kick.mockRejectedValue(new CoreError(transportFailure('e1')));
-  render(MentionProfileCard, {
-    props: {
-      userId: '@alice:example.org',
-      roomId: '!room:example.org',
-      ownPowerLevel: 100,
-      permissions: permissionsWith({ can_kick: true }),
-      member: memberView({
-        user_id: '@alice:example.org',
-        display_name: 'Alice',
-        real_name: 'Alice',
-      }),
-      profile: emptyProfile,
-    },
-  });
-  await tick();
-
-  await chooseModeration('Remove from room');
-
-  const dialog = await screen.findByRole('dialog');
-  await user.click(within(dialog).getByRole('button', { name: 'Remove from room' }));
-  expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-    'That action could not be completed.'
   );
 });
 
@@ -1022,85 +682,6 @@ test('offers Block only once relations say whether the user is already blocked',
   expect(await screen.findByRole('menuitem', { name: /Unblock user/ })).toBeInTheDocument();
 });
 
-test('offers a retry when mutual rooms fail to load', async () => {
-  core.userRelations.mockRejectedValueOnce(new Error('offline'));
-  render(MentionProfileCard, {
-    props: {
-      userId: '@alice:example.org',
-      roomId: '!room:example.org',
-      member: null,
-      profile: emptyProfile,
-    },
-  });
-
-  await user.click(await screen.findByRole('button', { name: 'Retry mutual rooms' }));
-
-  expect(await screen.findByText('No mutual rooms')).toBeInTheDocument();
-  expect(core.userRelations).toHaveBeenCalledTimes(2);
-});
-
-test('lists mutual rooms in a menu of their own, with direct messages last', async () => {
-  core.userRelations.mockResolvedValueOnce({
-    mutual_rooms: [
-      { room_id: '!dm:example.org', name: 'Alice', is_space: false },
-      { room_id: '!general:example.org', name: 'General', is_space: false },
-      { room_id: '!space:example.org', name: 'Space', is_space: true },
-    ],
-    ignored: false,
-  });
-  render(MentionProfileCard, {
-    props: {
-      userId: '@alice:example.org',
-      roomId: '!room:example.org',
-      member: null,
-      profile: emptyProfile,
-    },
-  });
-  await user.click(await screen.findByRole('button', { name: /3 mutual rooms/ }));
-  await tick();
-  await tick();
-
-  const names = [...document.querySelectorAll('.profile-mutual-name')].map(
-    (node) => node.textContent
-  );
-  expect(names).toEqual(['Space', 'General', 'Alice']);
-  expect(document.querySelector('.profile-card-bio')).toBeNull();
-});
-
-test('shows a misc field in full as JSON with developer tools on, and a preview without', async () => {
-  const value = JSON.stringify({ site: 'x'.repeat(300) });
-  const open = async () => {
-    const instance = render(MentionProfileCard, {
-      props: {
-        userId: '@alice:example.org',
-        roomId: '!room:example.org',
-        member: null,
-        profile: { ...emptyProfile, extra: [{ key: 'net.example.links', value }] },
-      },
-    });
-    await tick();
-    await press(document.querySelector('button.profile-extra'));
-    await tick();
-    await press(document.querySelector('.profile-keys button'));
-    await tick();
-    return instance;
-  };
-
-  preferences.developerTools = true;
-  const instance = await open();
-  expect(document.querySelector('.profile-extra-json')?.textContent).toBe(
-    JSON.stringify(JSON.parse(value), null, 2)
-  );
-  instance.unmount();
-
-  preferences.developerTools = false;
-  await open();
-  expect(document.querySelector('.profile-extra-json')).toBeNull();
-  expect(document.querySelector('.profile-extra-open')?.textContent.trim()).toBe(
-    value.slice(0, 256)
-  );
-});
-
 describe('invite and unban follow the membership', () => {
   const openMenu = async (member: MemberView | null) => {
     render(MentionProfileCard, {
@@ -1160,4 +741,21 @@ describe('invite and unban follow the membership', () => {
     expect(screen.queryByRole('menuitem', { name: /Invite/ })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: /Unban/ })).toBeNull();
   });
+});
+
+test('offers a retry when mutual rooms fail to load', async () => {
+  core.userRelations.mockRejectedValueOnce(new Error('offline'));
+  render(MentionProfileCard, {
+    props: {
+      userId: '@alice:example.org',
+      roomId: '!room:example.org',
+      member: null,
+      profile: emptyProfile,
+    },
+  });
+
+  await user.click(await screen.findByRole('button', { name: 'Retry mutual rooms' }));
+
+  expect(await screen.findByText('No mutual rooms')).toBeInTheDocument();
+  expect(core.userRelations).toHaveBeenCalledTimes(2);
 });

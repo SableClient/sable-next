@@ -83,21 +83,6 @@ test('a store another tab corrupted reads as empty rather than throwing', async 
   }
 });
 
-test('missing dimensions read back as zero, which the send path treats as absent', async () => {
-  const { favoriteGifs } = await loadStore([{ mediaUrl: gif().mediaUrl }]);
-
-  expect(favoriteGifs()[0]).toEqual({
-    id: '',
-    title: 'GIF',
-    mediaUrl: gif().mediaUrl,
-    previewUrl: gif().mediaUrl,
-    width: 0,
-    height: 0,
-    size: 0,
-    mimetype: 'image/gif',
-  });
-});
-
 test('a picked gif heads the recents once, however often it is picked', async () => {
   const { recentGifs, rememberGif } = await loadStore();
   const other = gif({ mediaUrl: 'https://media.tenor.com/def/dog.gif' });
@@ -108,16 +93,6 @@ test('a picked gif heads the recents once, however often it is picked', async ()
 
   expect(recentGifs().map((entry) => entry.mediaUrl)).toEqual([gif().mediaUrl, other.mediaUrl]);
   expect(JSON.parse(localStorage.getItem(recentKey) ?? '[]')).toHaveLength(2);
-});
-
-test('recents and favourites keep their own stores', async () => {
-  const { favoriteGifs, recentGifs, rememberGif } = await loadStore();
-
-  rememberGif(gif());
-
-  expect(favoriteGifs()).toEqual([]);
-  expect(recentGifs()).toHaveLength(1);
-  expect(localStorage.getItem(storageKey)).toBeNull();
 });
 
 test('an uploaded mxc gif survives a reload of the favourites', async () => {

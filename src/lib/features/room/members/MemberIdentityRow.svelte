@@ -13,7 +13,8 @@
   import StatusEmoji from '#lib/ui/primitives/StatusEmoji.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
 
-  import { findMember, useSenderColors } from './members.js';
+  import { useSenderColors } from './members.js';
+  import { findMember } from '#lib/rooms/member-identity.js';
   import SenderName from './SenderName.svelte';
   import type { PowerLevelTag } from '../settings/power-level-tags.js';
 

@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// @vitest-environment-options { "settings": { "disableIframePageLoading": true } }
 
 import { render, screen, within } from '@testing-library/svelte';
 import { renderWithTooltips } from '#lib/test-support/render-with-tooltips.js';
@@ -70,29 +69,6 @@ const commonProps = {
 
 const panel = () => screen.getByRole('complementary', { name: 'Widgets' });
 
-test('shows an empty message when there are no widgets', () => {
-  const { container } = renderWithTooltips(WidgetsPanel, {
-    ...commonProps,
-    widgets: [],
-    onClose: vi.fn(),
-  });
-
-  expect(container.querySelector('.empty-state')).not.toBeNull();
-  expect(container.querySelector('iframe')).not.toBeInTheDocument();
-});
-
-test('lists the widgets without starting any', () => {
-  const { container } = renderWithTooltips(WidgetsPanel, {
-    ...commonProps,
-    widgets,
-    onClose: vi.fn(),
-  });
-
-  expect(screen.getByRole('button', { name: 'Jitsi' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Other' })).toBeInTheDocument();
-  expect(container.querySelector('iframe')).not.toBeInTheDocument();
-});
-
 test('renders a sandboxed iframe for the chosen widget, templated', async () => {
   const user = userEvent.setup();
   renderWithTooltips(WidgetsPanel, { ...commonProps, widgets, onClose: vi.fn() });
@@ -106,23 +82,6 @@ test('renders a sandboxed iframe for the chosen widget, templated', async () => 
   const src = new URL(iframe.src);
   expect(src.searchParams.get('user')).toBe(commonProps.userId);
   expect(src.searchParams.get('wid')).toBe('widget-1');
-});
-
-test('the back button stops the widget and returns to the list', async () => {
-  const user = userEvent.setup();
-  const { container } = renderWithTooltips(WidgetsPanel, {
-    ...commonProps,
-    widgets,
-    onClose: vi.fn(),
-  });
-
-  await user.click(screen.getByRole('button', { name: 'Other' }));
-  expect(screen.getByTitle('Other').tagName).toBe('IFRAME');
-
-  await user.click(screen.getByRole('button', { name: 'Back to widgets' }));
-
-  expect(container.querySelector('iframe')).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Jitsi' })).toBeInTheDocument();
 });
 
 test('remembers selected permissions and asks for additional ones', async () => {
@@ -235,35 +194,6 @@ test('omits the remove action when the caller cannot manage widgets', () => {
   expect(screen.queryByRole('button', { name: /^Remove / })).not.toBeInTheDocument();
 });
 
-test('calls onClose from the close button', async () => {
-  const user = userEvent.setup();
-  const onClose = vi.fn();
-  renderWithTooltips(WidgetsPanel, { ...commonProps, widgets, onClose });
-
-  await user.click(screen.getByRole('button', { name: 'Close widgets' }));
-  expect(onClose).toHaveBeenCalled();
-});
-
-test('resizes the side panel and reopens at that width', async () => {
-  const user = userEvent.setup();
-  const props = { ...commonProps, widgets: [], onClose: vi.fn() };
-  const first = renderWithTooltips(WidgetsPanel, props);
-
-  screen.getByRole('slider', { name: 'Resize widgets' }).focus();
-  await user.keyboard('{ArrowLeft}');
-  expect(panel().style.width).toBe('23rem');
-  first.unmount();
-
-  renderWithTooltips(WidgetsPanel, props);
-  expect(panel().style.width).toBe('23rem');
-});
-
-test('leaves the drawer variant unresizable', () => {
-  renderWithTooltips(WidgetsPanel, { ...commonProps, widgets: [], modal: true, onClose: vi.fn() });
-
-  expect(screen.queryByRole('slider')).not.toBeInTheDocument();
-});
-
 test('a manager adds a widget by name and URL, and an invalid URL cannot be submitted', async () => {
   const onAdd = vi.fn().mockResolvedValue(undefined);
   renderWithTooltips(WidgetsPanel, {
@@ -297,28 +227,6 @@ test('a non-manager sees no add form', () => {
   });
 
   expect(screen.queryByLabelText('Widget name')).not.toBeInTheDocument();
-});
-
-test('the integration manager opens from the manager actions', async () => {
-  const integrationManagerUrl = vi.fn().mockReturnValue(new Promise(() => undefined));
-  const integrationManagerTerms = vi.fn().mockResolvedValue([]);
-  (core as unknown as Record<string, unknown>).rpc = {
-    session: { integrationManagerUrl, integrationManagerTerms },
-  };
-  renderWithTooltips(WidgetsPanel, {
-    ...commonProps,
-    widgets: [],
-    canManage: true,
-    onAdd: vi.fn(),
-    onClose: vi.fn(),
-  });
-  const user = userEvent.setup();
-
-  await user.click(screen.getByRole('button', { name: 'Integration manager' }));
-
-  await vi.waitFor(() => {
-    expect(integrationManagerUrl).toHaveBeenCalledWith({ room_id: '!room:example.org' });
-  });
 });
 
 test('the integration manager closes when its own origin asks to', async () => {

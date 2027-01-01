@@ -1,3 +1,7 @@
+import * as v from 'valibot';
+
+import { isRecord } from '#lib/guards.js';
+import { lenientArray } from '#lib/lenient-array.js';
 import { catalogFileUrl, fetchCatalogFile } from '#lib/settings/theme-catalog.js';
 import type { ThemeFileSnapshot } from '#lib/platform/file-dialog-types.js';
 import { readJson, readText, writeJson } from '#lib/platform/local-json.js';
@@ -35,49 +39,47 @@ export type StoredThemes = {
   enabledTweakIds: string[];
 };
 
-function isCustomTheme(value: unknown): value is CustomTheme {
-  if (value === null || typeof value !== 'object') return false;
-  const theme = value as Partial<CustomTheme>;
-  return (
-    typeof theme.id === 'string' &&
-    typeof theme.name === 'string' &&
-    (theme.kind === 'light' || theme.kind === 'dark') &&
-    hasCss(theme)
-  );
-}
-
-function isCustomTweak(value: unknown): value is CustomTweak {
-  if (value === null || typeof value !== 'object') return false;
-  const tweak = value as Partial<CustomTweak>;
-  return typeof tweak.id === 'string' && typeof tweak.name === 'string' && hasCss(tweak);
-}
-
 export function isCatalogReference(entry: { source?: unknown }): boolean {
   return catalogFileUrl(entry.source) !== null;
 }
 
-function hasCss(entry: { css?: unknown; source?: unknown }): boolean {
+const themeFields = {
+  id: v.string(),
+  name: v.string(),
+  css: v.nullish(v.string()),
+  source: v.fallback(v.optional(v.string()), undefined),
+};
+
+function hasCss(entry: { css?: string | null; source?: string }): boolean {
   return typeof entry.css === 'string' || isCatalogReference(entry);
 }
 
-function withCss<T extends { css?: string }>(entry: T): T & { css: string } {
+function withCss<T extends { css?: string | null }>(entry: T): T & { css: string } {
   return { ...entry, css: entry.css ?? '' };
 }
 
-export function readThemes(data: unknown): StoredThemes | null {
-  if (data === null || typeof data !== 'object' || Array.isArray(data)) return null;
-  const value = data as Partial<StoredThemes>;
-  if (!Array.isArray(value.themes)) return null;
+const ThemeSchema = v.pipe(
+  v.looseObject({ ...themeFields, kind: v.picklist(['light', 'dark']) }),
+  v.check((entry) => hasCss(entry)),
+  v.transform((entry) => withCss(entry))
+);
+const TweakSchema = v.pipe(
+  v.looseObject(themeFields),
+  v.check((entry) => hasCss(entry)),
+  v.transform((entry) => withCss(entry))
+);
+const ThemeIdSchema = v.fallback(v.nullable(v.string()), null);
+const StoredThemesSchema = v.object({
+  themes: lenientArray(ThemeSchema),
+  tweaks: v.fallback(lenientArray(TweakSchema), () => []),
+  lightThemeId: ThemeIdSchema,
+  darkThemeId: ThemeIdSchema,
+  enabledTweakIds: v.fallback(lenientArray(v.string()), () => []),
+});
 
-  return {
-    themes: value.themes.filter(isCustomTheme).map(withCss),
-    tweaks: Array.isArray(value.tweaks) ? value.tweaks.filter(isCustomTweak).map(withCss) : [],
-    lightThemeId: typeof value.lightThemeId === 'string' ? value.lightThemeId : null,
-    darkThemeId: typeof value.darkThemeId === 'string' ? value.darkThemeId : null,
-    enabledTweakIds: Array.isArray(value.enabledTweakIds)
-      ? value.enabledTweakIds.filter((id: unknown): id is string => typeof id === 'string')
-      : [],
-  };
+export function readThemes(data: unknown): StoredThemes | null {
+  const stored = v.safeParse(StoredThemesSchema, data);
+  return stored.success ? stored.output : null;
 }
 
 function load(key: string): StoredThemes | null {
@@ -123,16 +125,16 @@ export function selectThemeAccount(accountId: string | null, seed?: StoredThemes
   if (!own) persist();
 }
 
-type ThemeFileLink = { path: string; modified: number };
-
-function isFileLink(value: unknown): value is ThemeFileLink {
-  const link = value as Partial<ThemeFileLink> | null;
-  return typeof link?.path === 'string' && typeof link.modified === 'number';
-}
+const ThemeFileLinkSchema = v.object({ path: v.string(), modified: v.number() });
+type ThemeFileLink = v.InferOutput<typeof ThemeFileLinkSchema>;
 
 function readFileLinks(value: unknown): Record<string, ThemeFileLink> {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return {};
-  return Object.fromEntries(Object.entries(value).filter(([, link]) => isFileLink(link)));
+  if (!isRecord(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([id, link]) =>
+      v.is(ThemeFileLinkSchema, link) ? [[id, link]] : []
+    )
+  );
 }
 
 let fileLinks = readJson(FILE_LINKS_KEY, readFileLinks, {});

@@ -16,14 +16,14 @@ use matrix_sdk::ruma::room_version_rules::RedactionRules;
 use matrix_sdk::ruma::serde::Raw;
 
 use super::document::{
-    Document, adopt_edit, calendar_document, document_of, edited_document,
-    extensible_text_document, forged_state_event, poll_start_document, replacement_of,
-    state_document, sticker_document,
+    apply_pending_edits, calendar_document, document_of, edited_document, extensible_text_document,
+    forged_state_event, poll_start_document, replacement_of, state_document, sticker_document,
 };
 use super::store::{Result, RoomTx};
 use super::{edited_or_own_event_id, is_redacted, redacted_event_id};
 use crate::messages::{raw_content, valid_replacements};
 use crate::protocol::SearchAttachment;
+use matrix_search::{Document, adopt_edit};
 
 type Replaced = (TimelineEvent, Vec<TimelineEvent>);
 pub(super) type Relations = HashMap<OwnedEventId, Option<Arc<Replaced>>>;
@@ -169,6 +169,15 @@ fn whole_event_step(event: &TimelineEvent) -> Step {
 }
 
 impl Item {
+    pub(super) fn document_id(&self) -> Option<OwnedEventId> {
+        match &self.step {
+            Step::Document(_) | Step::Calendar(..) => Some(self.event_id.clone()),
+            Step::Message { message, .. } => Some(edited_or_own_event_id(message)),
+            Step::PollEdit(edit) => Some(edit.target.clone()),
+            Step::Nothing => None,
+        }
+    }
+
     pub(super) fn calendar_uid(&self) -> Option<&str> {
         match &self.step {
             Step::Calendar(_, uid) => Some(uid),
@@ -335,7 +344,7 @@ async fn apply_room_message(
         )
     };
 
-    let document = tx.apply_pending(document).await?;
+    let document = tx.apply_pending(document, apply_pending_edits).await?;
     tx.upsert(&document).await
 }
 
@@ -365,7 +374,7 @@ pub(super) async fn apply_redacted(
         (Some(target), Latest::Content(document)) => {
             let existing = tx.document(target).await?;
             let document = adopt_edit(*document, existing.as_ref(), &tx.redacted);
-            let document = tx.apply_pending(document).await?;
+            let document = tx.apply_pending(document, apply_pending_edits).await?;
             tx.upsert(&document).await?;
             None
         }

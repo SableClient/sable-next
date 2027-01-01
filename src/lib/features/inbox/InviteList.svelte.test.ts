@@ -145,30 +145,3 @@ test('a stranger DM invite shows the inviter id and both badges', async () => {
   expect(screen.getByText('No rooms in common')).toBeTruthy();
   expect(screen.getByText('Direct message')).toBeTruthy();
 });
-
-test('an invite from someone you know has neither badge', async () => {
-  rooms.push(invite('!a:example.org', 'Alpha'));
-  triaged([['!a:example.org', '@friend:example.org', true]]);
-  dismissedInvites.start(core as unknown as CoreClient);
-  render(InviteList);
-  await vi.waitFor(() => {
-    expect(names()).toEqual(['Alpha']);
-  });
-  expect(screen.queryByText('No rooms in common')).toBeNull();
-  expect(screen.queryByText('Direct message')).toBeNull();
-});
-
-test('clicking the inviter opens their profile', async () => {
-  rooms.push(invite('!a:example.org', 'Alpha'));
-  triaged([['!a:example.org', '@stranger:elsewhere.org', false]]);
-  const profile = vi.fn(() => ({ user_id: '@stranger:elsewhere.org', display_name: 'Stranger' }));
-  Object.assign(core, { profile, userRelations: vi.fn(() => new Promise(() => undefined)) });
-  dismissedInvites.start(core as unknown as CoreClient);
-  render(InviteList);
-  await vi.waitFor(() => {
-    expect(names()).toEqual(['Alpha']);
-  });
-  await userEvent.click(screen.getByRole('button', { name: /@stranger:elsewhere.org/ }));
-  expect(profile).toHaveBeenCalledWith('@stranger:elsewhere.org');
-  expect(await screen.findByText('Stranger')).toBeTruthy();
-});

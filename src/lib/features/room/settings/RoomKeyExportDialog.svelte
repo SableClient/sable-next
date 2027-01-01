@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n, t } from '#lib/i18n.js';
-  import { saveRoomKeys } from '#lib/features/settings/room-key-export.js';
+  import { saveRoomKeys } from '#lib/rooms/room-key-export.js';
   import { confirmSaved } from '#lib/ui/download.js';
   import ConfirmDialog from '#lib/ui/primitives/ConfirmDialog.svelte';
   import Label from '#lib/ui/primitives/Label.svelte';

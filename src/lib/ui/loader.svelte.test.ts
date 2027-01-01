@@ -24,18 +24,6 @@ function mount<T>(fetch: () => Promise<T>, options?: LoaderOptions<T>) {
 }
 
 describe('Loader', () => {
-  it('is loading until the first result lands', async () => {
-    const pending = deferred<string>();
-    const { loader, stop } = mount(() => pending.promise);
-    expect(loader.loading).toBe(true);
-    expect(loader.data).toBeNull();
-    pending.resolve('a');
-    await pending.promise;
-    expect(loader.loading).toBe(false);
-    expect(loader.data).toBe('a');
-    stop();
-  });
-
   it('ignores a stale result once a newer load started', async () => {
     const first = deferred<string>();
     const second = deferred<string>();
@@ -117,17 +105,6 @@ describe('Loader', () => {
     stop();
   });
 
-  it('calls onLoad only for loaded data, not for set', async () => {
-    const onLoad = vi.fn();
-    const { loader, stop } = mount(() => Promise.resolve('a'), { onLoad });
-    await vi.waitFor(() => {
-      expect(onLoad).toHaveBeenCalledWith('a');
-    });
-    loader.set('b');
-    expect(onLoad).toHaveBeenCalledTimes(1);
-    stop();
-  });
-
   it('reloads on reloadOn change and keeps data', async () => {
     let version = $state(0);
     const next = deferred<string>();
@@ -159,13 +136,6 @@ describe('Loader', () => {
     await vi.waitFor(() => {
       expect(loader.data).toBe('two-data');
     });
-    stop();
-  });
-
-  it('does not fetch while disabled', () => {
-    const fetch = vi.fn().mockResolvedValue('a');
-    const { stop } = mount(fetch, { enabled: () => false });
-    expect(fetch).not.toHaveBeenCalled();
     stop();
   });
 

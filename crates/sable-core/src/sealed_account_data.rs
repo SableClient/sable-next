@@ -1,4 +1,3 @@
-use crate::tasks::JoinHandleExt;
 use aes::Aes256;
 use aes::cipher::{KeyIvInit, StreamCipher};
 use base64::Engine as _;
@@ -10,7 +9,6 @@ use matrix_sdk::deserialized_responses::EncryptionInfo;
 use matrix_sdk::encryption::VerificationState;
 use matrix_sdk::encryption::identities::Device;
 use matrix_sdk::encryption::secret_storage::{SecretStorageError, SecretStore};
-use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::UserId;
 use matrix_sdk::ruma::events::StaticEventContent;
 use matrix_sdk::ruma::events::macros::EventContent;
@@ -135,35 +133,18 @@ impl AccountDataKey {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub(crate) enum SealError {
+    #[error("{0}")]
     Random(getrandom::Error),
+    #[error("the account data could not be sealed")]
     Cipher,
 }
 
-impl std::fmt::Display for SealError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Random(error) => error.fmt(f),
-            Self::Cipher => f.write_str("the account data could not be sealed"),
-        }
-    }
-}
-
-impl std::error::Error for SealError {}
-
 pub(crate) fn is_sealed(content: &serde_json::Value) -> bool {
-    #[derive(Deserialize)]
-    struct Sealed {
-        #[serde(rename = "encrypted")]
-        _encrypted: Ciphertext,
-    }
-    #[derive(Deserialize)]
-    struct Ciphertext {
-        #[serde(rename = "ciphertext")]
-        _present: String,
-    }
-    Sealed::deserialize(content).is_ok()
+    content
+        .pointer("/encrypted/ciphertext")
+        .is_some_and(serde_json::Value::is_string)
 }
 
 pub(crate) fn sealable(event_type: &str) -> bool {
@@ -191,19 +172,12 @@ pub(crate) async fn cache_key(client: &matrix_sdk::Client, key: &AccountDataKey)
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub(crate) enum AdoptError {
+    #[error("{0}")]
     SecretStorage(SecretStorageError),
+    #[error("{0}")]
     Random(getrandom::Error),
-}
-
-impl std::fmt::Display for AdoptError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::SecretStorage(error) => error.fmt(f),
-            Self::Random(error) => error.fmt(f),
-        }
-    }
 }
 
 pub(crate) async fn adopt_key(
@@ -428,19 +402,16 @@ impl SignedIn {
 
         let mut verification = client.encryption().verification_state();
         let watched = client.clone();
-        self.track_session_task(
-            spawn(async move {
-                loop {
-                    if verification.get() == VerificationState::Verified {
-                        request_account_data_key(&watched).await;
-                    }
-                    if verification.next().await.is_none() {
-                        return;
-                    }
+        self.track_session_task(async move {
+            loop {
+                if verification.get() == VerificationState::Verified {
+                    request_account_data_key(&watched).await;
                 }
-            })
-            .abort_on_drop(),
-        );
+                if verification.next().await.is_none() {
+                    return;
+                }
+            }
+        });
     }
 }
 

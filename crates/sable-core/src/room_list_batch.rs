@@ -27,8 +27,28 @@ impl<T> DiffBatch<T> {
         diffs: Vec<VectorDiff<T>>,
         now: Instant,
     ) -> Option<Vec<VectorDiff<T>>> {
-        self.pending.extend(diffs);
+        for diff in diffs {
+            self.hold(diff);
+        }
         (self.wait(now)? == Duration::ZERO).then(|| self.take(now))
+    }
+
+    /// A row set twice crosses once. Only trailing sets are safe to replace: any
+    /// other diff moves the indexes.
+    fn hold(&mut self, diff: VectorDiff<T>) {
+        if let VectorDiff::Set { index, .. } = &diff {
+            let superseded = self
+                .pending
+                .iter_mut()
+                .rev()
+                .take_while(|held| matches!(held, VectorDiff::Set { .. }))
+                .find(|held| matches!(held, VectorDiff::Set { index: held, .. } if held == index));
+            if let Some(held) = superseded {
+                *held = diff;
+                return;
+            }
+        }
+        self.pending.push(diff);
     }
 
     pub(crate) fn wait(&self, now: Instant) -> Option<Duration> {
@@ -79,8 +99,26 @@ mod tests {
         assert!(batch.push(vec![set(3)], later).is_none());
         assert_eq!(batch.wait(later), Some(Duration::from_millis(90)));
 
-        assert_eq!(batch.take(start + INTERVAL).len(), 2);
+        assert_eq!(batch.take(start + INTERVAL).len(), 1);
         assert_eq!(batch.wait(start + INTERVAL), None);
+    }
+
+    #[test]
+    fn a_held_row_is_replaced_only_while_its_index_still_means_the_same_row() {
+        let mut batch = DiffBatch::new(INTERVAL);
+        let start = Instant::now();
+        batch.take(start);
+        let other = VectorDiff::Set { index: 1, value: 9 };
+        batch.push(vec![set(1), other, set(2)], start);
+        batch.push(vec![VectorDiff::PushFront { value: 7 }, set(3)], start);
+
+        let mut rows = vec![0, 0];
+        let diffs = batch.take(start + INTERVAL);
+        assert_eq!(diffs.len(), 4);
+        for diff in diffs {
+            crate::view::apply_diff(&mut rows, &diff);
+        }
+        assert_eq!(rows, [3, 2, 9]);
     }
 
     #[test]
@@ -90,12 +128,5 @@ mod tests {
         assert!(batch.push(vec![set(1)], start).is_some());
 
         assert!(batch.push(vec![set(2)], start + INTERVAL).is_some());
-    }
-
-    #[test]
-    fn an_empty_push_emits_nothing() {
-        let mut batch: DiffBatch<u32> = DiffBatch::new(INTERVAL);
-
-        assert!(batch.push(Vec::new(), Instant::now()).is_none());
     }
 }

@@ -19,10 +19,9 @@ export function openView<Opened extends { subscription: SubscriptionId }, Change
 ): () => void {
   let closed = false;
   let subscription: SubscriptionId | null = null;
-  const buffered = bufferSubscription<CoreEvent, Change, Change>(
+  const buffered = bufferSubscription<Change>(
     (listener) => core.subscribeEvents(listener),
     view.select,
-    (held, changes) => [...held, ...changes],
     view.update
   );
   const release = (id: SubscriptionId) => {
@@ -38,9 +37,10 @@ export function openView<Opened extends { subscription: SubscriptionId }, Change
         return;
       }
       subscription = opened.subscription;
-      view.opened(opened, buffered.activate(opened.subscription, []));
+      view.opened(opened, buffered.activate(opened.subscription));
     },
     (error: unknown) => {
+      buffered.stop();
       if (!closed) view.failed?.(error);
     }
   );
@@ -50,4 +50,33 @@ export function openView<Opened extends { subscription: SubscriptionId }, Change
     buffered.stop();
     if (subscription !== null) release(subscription);
   };
+}
+
+interface LatestView<Shown extends { subscription: SubscriptionId }> {
+  open: () => Promise<Shown>;
+  select: (event: CoreEvent) => Shown | null;
+  show: (shown: Shown) => void;
+  failed?: (error: unknown) => void;
+}
+
+/** `openView` for a view whose every change carries all of it. */
+export function openLatest<Shown extends { subscription: SubscriptionId }>(
+  core: Pick<CoreClient, 'rpc' | 'subscribeEvents'>,
+  { open, select, show, failed }: LatestView<Shown>
+): () => void {
+  return openView(core, {
+    open,
+    select: (event) => {
+      const shown = select(event);
+      return shown && { subscription: shown.subscription, diffs: [shown] };
+    },
+    opened: (opened, held) => {
+      show(held.at(-1) ?? opened);
+    },
+    update: (changes) => {
+      const last = changes.at(-1);
+      if (last) show(last);
+    },
+    failed,
+  });
 }

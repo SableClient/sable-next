@@ -59,8 +59,10 @@ describe('RedirectController', () => {
       const onNavigateRegistrationRecovery = vi.fn().mockResolvedValue(undefined);
       const controller = new RedirectController({
         core: {
-          startOidcLogin: vi.fn().mockResolvedValue('https://auth.example.org/authorize'),
-          completeOidcLogin,
+          auth: {
+            startOidcLogin: vi.fn().mockResolvedValue('https://auth.example.org/authorize'),
+            completeOidcLogin,
+          },
           session: { user_id: '@test:example.org' },
         } as never,
         getHomeserver: () => 'matrix.example.org',
@@ -87,7 +89,9 @@ describe('RedirectController', () => {
     vi.mocked(startInAppAuthSession).mockRejectedValueOnce('user_cancelled');
     const controller = new RedirectController({
       core: {
-        startOidcLogin: vi.fn().mockResolvedValue('https://auth.example.org/authorize'),
+        auth: {
+          startOidcLogin: vi.fn().mockResolvedValue('https://auth.example.org/authorize'),
+        },
       } as never,
       getHomeserver: () => 'matrix.example.org',
       getValidationError: () => null,
@@ -113,7 +117,7 @@ describe('RedirectController', () => {
     );
     const startOidcLogin = vi.fn(() => Promise.resolve('https://auth.example.org/authorize'));
     const controller = new RedirectController({
-      core: { startOidcLogin } as never,
+      core: { auth: { startOidcLogin } } as never,
       getHomeserver: () => 'matrix.example.org',
       getValidationError: () => null,
       validateHomeserver,
@@ -139,8 +143,10 @@ test('keeps the native popup until OAuth returns and then closes it', async () =
   vi.mocked(isDesktopAuthClient).mockReturnValue(false);
   const controller = new RedirectController({
     core: {
-      startOidcLogin: vi.fn().mockResolvedValue('https://auth.example.org/authorize'),
-      completeOidcLogin: vi.fn().mockResolvedValue(undefined),
+      auth: {
+        startOidcLogin: vi.fn().mockResolvedValue('https://auth.example.org/authorize'),
+        completeOidcLogin: vi.fn().mockResolvedValue(undefined),
+      },
     } as never,
     getHomeserver: () => 'matrix.example.org',
     getValidationError: () => null,
@@ -164,9 +170,13 @@ test('keeps the native popup until OAuth returns and then closes it', async () =
 
 function desktopController() {
   const core = {
-    startOidcLogin: vi.fn().mockResolvedValue('https://auth.example.org/authorize?state=original'),
-    completeOidcLogin: vi.fn().mockResolvedValue(undefined),
-    startSsoLogin: vi.fn().mockResolvedValue('https://matrix.example.org/sso'),
+    auth: {
+      startOidcLogin: vi
+        .fn()
+        .mockResolvedValue('https://auth.example.org/authorize?state=original'),
+      completeOidcLogin: vi.fn().mockResolvedValue(undefined),
+      startSsoLogin: vi.fn().mockResolvedValue('https://matrix.example.org/sso'),
+    },
   };
   const controller = new RedirectController({
     core: core as never,
@@ -184,7 +194,7 @@ function desktopController() {
 test('signs in on desktop through the system browser and a loopback redirect', async () => {
   const { controller, core } = desktopController();
   await controller.launch('oidc', undefined, 'login');
-  expect(core.startOidcLogin).toHaveBeenCalledExactlyOnceWith(
+  expect(core.auth.startOidcLogin).toHaveBeenCalledExactlyOnceWith(
     'matrix.example.org',
     LOOPBACK,
     'login',
@@ -196,14 +206,14 @@ test('signs in on desktop through the system browser and a loopback redirect', a
   expect(browser.navigate).not.toHaveBeenCalled();
   const callback = `${LOOPBACK}?code=example&state=original`;
   await controller.complete(callback);
-  expect(core.completeOidcLogin).toHaveBeenCalledExactlyOnceWith(callback);
+  expect(core.auth.completeOidcLogin).toHaveBeenCalledExactlyOnceWith(callback);
   expect(controller.systemBrowserUrl).toBeNull();
 });
 
 test('binds desktop SSO to a loopback redirect with its own state', async () => {
   const { controller, core } = desktopController();
   await controller.launch('sso', 'oidc-github', 'login');
-  const redirect = new URL(core.startSsoLogin.mock.calls[0][1] as string);
+  const redirect = new URL(core.auth.startSsoLogin.mock.calls[0][1] as string);
   expect(`${redirect.origin}${redirect.pathname}`).toBe(LOOPBACK);
   expect(redirect.searchParams.get('sable_sso_state')).toBeTruthy();
   expect(openSystemAuthUrl).toHaveBeenCalledExactlyOnceWith('https://matrix.example.org/sso');
@@ -217,7 +227,7 @@ test('reopens the same OAuth transaction in the system browser', async () => {
   expect(openSystemAuthUrl).toHaveBeenLastCalledWith(
     'https://auth.example.org/authorize?state=original'
   );
-  expect(core.startOidcLogin).toHaveBeenCalledOnce();
+  expect(core.auth.startOidcLogin).toHaveBeenCalledOnce();
 });
 
 test('stops the loopback listener when the system browser fails to open', async () => {

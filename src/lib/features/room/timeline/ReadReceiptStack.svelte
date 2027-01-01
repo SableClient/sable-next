@@ -7,7 +7,7 @@
   import Avatar from '#lib/ui/primitives/Avatar.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
 
-  import { memberAvatar, memberName } from '../members/members.js';
+  import { memberAvatar, memberName } from '#lib/rooms/member-identity.js';
   import ReadReceiptFace from './ReadReceiptFace.svelte';
 
   const MAX_FACES = 2;

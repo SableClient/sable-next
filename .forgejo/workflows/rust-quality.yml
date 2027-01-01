@@ -2,9 +2,12 @@ name: Rust quality checks
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - 'crates/**'
       - 'src-tauri/**'
+      - 'plugins/**'
+      - 'vendor/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'src/generated/**'
@@ -13,6 +16,7 @@ on:
       - '.clippy.toml'
       - '.forgejo/workflows/rust-quality.yml'
       - '.mise/config.toml'
+      - '.mise/config.tauri.toml'
       - '.forgejo/actions/rust/**'
       - '.forgejo/webdriver.json'
   push:
@@ -20,6 +24,8 @@ on:
     paths:
       - 'crates/**'
       - 'src-tauri/**'
+      - 'plugins/**'
+      - 'vendor/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'src/generated/**'
@@ -28,11 +34,12 @@ on:
       - '.clippy.toml'
       - '.forgejo/workflows/rust-quality.yml'
       - '.mise/config.toml'
+      - '.mise/config.tauri.toml'
       - '.forgejo/actions/rust/**'
       - '.forgejo/webdriver.json'
 
 concurrency:
-  group: rust-quality-${{ github.workflow }}-${{ github.ref }}
+  group: rust-quality-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -46,6 +53,7 @@ env:
   SCCACHE_ENDPOINT: https://s3.gra.io.cloud.ovh.net
   SCCACHE_REGION: gra
   SCCACHE_S3_USE_SSL: 'true'
+  SCCACHE_S3_RW_MODE: ${{ github.event_name == 'pull_request' && 'READ_ONLY' || 'READ_WRITE' }}
 
 jobs:
   # Grouped by dependency tree, not by command: the workspace at --all-features
@@ -53,6 +61,7 @@ jobs:
   # builds two trees and pays for each again in every other such job.
   workspace:
     name: Workspace
+    if: ${{ github.event.action != 'closed' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -89,6 +98,7 @@ jobs:
   # the Linux host. The android and ios jobs lint the real targets.
   app:
     name: App crate
+    if: ${{ github.event.action != 'closed' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -120,6 +130,7 @@ jobs:
 
   wasm:
     name: WASM target
+    if: ${{ github.event.action != 'closed' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -184,6 +195,7 @@ jobs:
 
   android:
     name: Android target
+    if: ${{ github.event.action != 'closed' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -218,6 +230,7 @@ jobs:
 
   ios:
     name: iOS target
+    if: ${{ github.event.action != 'closed' }}
     runs-on: macos-latest
     timeout-minutes: 60
     env:
@@ -241,6 +254,7 @@ jobs:
 
   policy:
     name: Format and dependency policy
+    if: ${{ github.event.action != 'closed' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

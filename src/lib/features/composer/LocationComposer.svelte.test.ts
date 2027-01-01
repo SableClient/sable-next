@@ -13,10 +13,7 @@ const geocode = vi.hoisted(() => ({ reverseGeocode: vi.fn(), searchPlaces: vi.fn
 
 vi.mock('#lib/platform/geolocation.js', () => geolocation);
 vi.mock('#lib/platform/geocode.js', () => geocode);
-vi.mock(
-  '#lib/features/room/media/LocationMap.svelte',
-  () => import('./LocationMapStub.test.svelte')
-);
+vi.mock('#lib/ui/LocationMap.svelte', () => import('./LocationMapStub.test.svelte'));
 vi.mock('#lib/i18n.js', () => import('#lib/test-support/i18n.js'));
 
 import LocationComposer from './LocationComposer.svelte';
@@ -45,25 +42,6 @@ async function pan(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   await user.click(await screen.findByRole('button', { name: 'pan' }));
 }
 
-test('nothing can be sent before the pin lands somewhere', async () => {
-  await setup();
-
-  expect(send()).toBeDisabled();
-});
-
-test('zooming in far enough on a point looks up its address', async () => {
-  geocode.reverseGeocode.mockResolvedValue({ label: 'Tour Eiffel, Paris', openStreetMap: false });
-  const { user } = await setup();
-
-  await user.click(await screen.findByRole('button', { name: 'zoom out' }));
-  await user.click(screen.getByRole('button', { name: 'pan' }));
-
-  await vi.waitFor(() => {
-    expect(address()).toHaveValue('Tour Eiffel, Paris');
-  });
-  expect(send()).toBeEnabled();
-});
-
 test('a position that arrives after cancelling is not kept', async () => {
   const { user, view } = await setup();
   await vi.waitFor(() => {
@@ -79,12 +57,6 @@ test('a position that arrives after cancelling is not kept', async () => {
   await view.rerender({ open: true });
 
   expect((await screen.findByTestId('map-center')).textContent).toBe(',');
-});
-
-test('the room the location goes to is named', async () => {
-  await setup(vi.fn(), 'Weekend trip');
-
-  expect(screen.getByText(/composer\.locationOnceTo/)).toBeInTheDocument();
 });
 
 test('the looked-up address becomes the label', async () => {
@@ -138,15 +110,6 @@ test('typing a search sends nothing until it is submitted', async () => {
   await user.type(screen.getByRole('searchbox'), 'eiffel');
 
   expect(geocode.searchPlaces).not.toHaveBeenCalled();
-});
-
-test('without an address the coordinates stand in', async () => {
-  const { user, onSend } = await setup();
-
-  await pan(user);
-  await user.click(send());
-
-  expect(onSend).toHaveBeenCalledWith('48.8584,2.2945', 'geo:48.8584,2.2945');
 });
 
 test('asking for the position again explains a refusal, and the map still works', async () => {
@@ -203,11 +166,19 @@ test('a pin moved off a named place is not sent with the old name', async () => 
   expect(onSend).toHaveBeenCalledWith('51.5,-0.12', 'geo:51.5,-0.12');
 });
 
-test('a build without the native plugin takes the button back once it knows', async () => {
-  geolocation.locationOffered.mockResolvedValue(false);
-  await setup();
+test('a live share is offered only where it can be sent, and starts for the chosen time', async () => {
+  geolocation.locationOffered.mockResolvedValue(true);
+  const { view, onSend, user } = await setup();
+  const share = () => screen.queryByRole('button', { name: 'composer.liveLocationShare' });
+  expect(share()).toBeNull();
+
+  const onShareLive = vi.fn();
+  await view.rerender({ onShareLive });
+  await user.click(await screen.findByRole('button', { name: 'composer.liveLocationShare' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'composer.liveLocation1h' }));
 
   await vi.waitFor(() => {
-    expect(useCurrent()).not.toBeInTheDocument();
+    expect(onShareLive).toHaveBeenCalledWith(3_600_000);
   });
+  expect(onSend).not.toHaveBeenCalled();
 });

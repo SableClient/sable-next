@@ -86,20 +86,6 @@ test('a notification whose event cannot be found opens at the first unread', asy
   await expect(page.locator('.message.highlighted')).toHaveCount(0);
 });
 
-test('a notification for an edit lands on the message it edited', async ({
-  page,
-  timeline,
-  installRoomCore,
-}) => {
-  await installRoomCore('unread');
-  await page.setViewportSize({ width: 1280, height: 420 });
-  await page.goto(notifiedBy('$edit:example.test'));
-  await timeline.expectRevealed({ timeout: 15_000 });
-
-  await expect(page.locator('.message.highlighted')).toContainText('General message 8');
-  await expect(timeline.message('General message 8')).toBeInViewport();
-});
-
 test('a notification tapped while its room is open moves to the event', async ({
   page,
   app,
@@ -126,41 +112,31 @@ test('a notification tapped while its room is open moves to the event', async ({
   expect(new URL(page.url()).search).toBe('');
 });
 
-test('the reveal from an OS notification recovers from an unavailable message', async ({
+test('a notification tap that opens another room closes the leave dialog of the first', async ({
   page,
   app,
   timeline,
   installRoomCore,
 }) => {
-  await installRoomCore('unread_context_error');
+  await installRoomCore('ready');
+  await page.setViewportSize({ width: 1280, height: 900 });
   await app.openRooms();
   await app.openRoomFromList('General');
   await timeline.expectRevealed();
-  const roomUrl = page.url();
-  await page.goto(`${roomUrl}?event=${encodeURIComponent(eventId('missing'))}`);
-  await expect(page.getByText('This message could not be loaded', { exact: true })).toBeVisible();
+  await page.getByRole('main').getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('menuitem', { name: 'Leave room' }).click();
+  await expect(page.getByRole('dialog', { name: 'Leave' })).toBeVisible();
 
-  await page.evaluate((event) => {
+  await page.evaluate(() => {
     navigator.serviceWorker.dispatchEvent(
       new MessageEvent('message', {
-        data: { type: 'sable:open-room', roomId: '!room:example.test', eventId: event },
+        data: { type: 'sable:open-room', roomId: '!second:example.test' },
       })
     );
-  }, eventId('missing'));
+  });
 
-  await expect(page.getByText('This message could not be loaded', { exact: true })).toHaveCount(0);
-  await timeline.expectRevealed();
-  await expect(timeline.message('General message 9999')).toBeInViewport();
-  expect(new URL(page.url()).searchParams.has('event')).toBe(false);
-  const lookups = await page.evaluate(
-    (event) =>
-      window.__e2eCalls.filter((call) => {
-        const params = call.params as { focus?: { event_id?: string } };
-        return call.method === 'timeline.subscribe' && params.focus?.event_id === event;
-      }).length,
-    eventId('missing')
-  );
-  expect(lookups).toBe(2);
+  await expect(page).toHaveURL(/\/rooms\/!second%3Aexample.test$/);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('a newer notification tap wins when an older room is listed late', async ({

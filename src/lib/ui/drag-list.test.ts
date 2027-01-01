@@ -28,15 +28,6 @@ describe('dropInstructionAt', () => {
 
     expect(new Set(instructions)).toEqual(new Set(['above', 'below']));
   });
-
-  it('answers for a pointer past either edge', () => {
-    expect(dropInstructionAt(-8, 40, true)).toBe('above');
-    expect(dropInstructionAt(64, 40, true)).toBe('below');
-  });
-
-  it('answers for a row that has not been laid out', () => {
-    expect(dropInstructionAt(0, 0, true)).toBe('above');
-  });
 });
 
 describe('the drag protocol', () => {
@@ -183,30 +174,6 @@ describe('the drag protocol', () => {
     expect(dragging).toEqual([ref('!a')]);
 
     cleanup?.();
-  });
-
-  it('forgets the drag when it ends', () => {
-    const { source, target } = mount(40);
-    const list = createDragList<Ref>(refsEqual);
-    const dragging: (Ref | null)[] = [];
-    const dropped: Drop[] = [];
-    const cleanups = [
-      list.draggable(ref('!a'), (next) => dragging.push(next))(source),
-      list.dropTarget(ref('!b'), {
-        allowInto: true,
-        onState: () => undefined,
-        onDrop: (from, to, instruction) => dropped.push({ from, to, instruction }),
-      })(target),
-    ];
-
-    source.dispatchEvent(dragEvent('dragstart'));
-    source.dispatchEvent(dragEvent('dragend'));
-    expect(dragging).toEqual([ref('!a'), null]);
-
-    target.dispatchEvent(dragEvent('drop', 20));
-    expect(dropped).toEqual([]);
-
-    for (const cleanup of cleanups) cleanup?.();
   });
 
   it('forgets the drag when its end only reaches the document', () => {

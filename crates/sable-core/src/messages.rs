@@ -1,17 +1,17 @@
+use sable_link_preview::{BUNDLED_LINK_PREVIEWS, LEGACY_BUNDLED_LINK_PREVIEWS};
 use sable_model::text::visible_name;
+use serde::Serialize;
+use serde_with::DefaultOnError;
 
-use crate::api::account::ReportUserParams;
-use crate::api::messages::EditParams;
-use crate::api::rooms::ReportParams;
 use std::collections::{HashMap, HashSet};
 
 use futures_util::future::join_all;
+use itertools::Itertools;
 use matrix_sdk::deserialized_responses::TimelineEvent;
 use matrix_sdk::media::{MediaFormat, MediaRequestParameters};
 use matrix_sdk::room::edit::EditedContent;
-use matrix_sdk::room::{IncludeRelations, MessagesOptions, RelationsOptions};
+use matrix_sdk::room::{IncludeRelations, MessagesOptions, PushContext, RelationsOptions, Room};
 use matrix_sdk::ruma::api::Direction;
-use matrix_sdk::ruma::api::client::reporting::report_user;
 use matrix_sdk::ruma::api::client::room::get_room_event;
 use matrix_sdk::ruma::api::client::room::{report_content, report_room};
 use matrix_sdk::ruma::api::client::state::get_state_event_for_key;
@@ -30,14 +30,14 @@ use matrix_sdk::ruma::{
     EventId, MilliSecondsSinceUnixEpoch, OwnedEventId, OwnedRoomId, OwnedUserId, RoomId, UInt,
     UserId,
 };
+use matrix_sdk::send_queue::LocalEchoContent;
 use matrix_sdk_ui::timeline::TimelineEventItemId;
 
 use crate::Core;
 use crate::ResultExt;
 use crate::SignedIn;
-use crate::link_previews::BUNDLED_LINK_PREVIEWS;
-use crate::link_previews::LEGACY_BUNDLED_LINK_PREVIEWS;
 use crate::matrix_html::{display_html, strip_profile_fallback_body, strip_profile_fallback_html};
+use crate::member_look::member_look;
 use crate::outgoing::message_content;
 use crate::personas::PER_MESSAGE_PROFILE;
 use crate::protocol::{
@@ -45,11 +45,73 @@ use crate::protocol::{
     UnredactedEventView,
 };
 use crate::routing::Route;
+use crate::view;
 use crate::view::{
-    FAMEDLY_FORWARDED, FORWARDED, SABLE_FORWARDED, SPOILER_PROPERTY, SPOILER_REASON_PROPERTY,
-    media_annotations, per_message_profile, standalone_item,
+    FAMEDLY_FORWARDED, FORWARDED, LenientPins, SABLE_FORWARDED, SPOILER_PROPERTY,
+    SPOILER_REASON_PROPERTY, media_annotations, per_message_profile,
 };
-use serde_with::{DefaultOnError, VecSkipError, serde_as};
+
+#[derive(Default)]
+pub(crate) struct State {
+    probed_pinned_rooms: parking_lot::Mutex<HashMap<OwnedRoomId, Vec<OwnedEventId>>>,
+    pinned_caches: parking_lot::Mutex<
+        HashMap<
+            OwnedRoomId,
+            (
+                matrix_sdk::event_cache::PinnedEventsCache,
+                std::sync::Arc<matrix_sdk::event_cache::EventCacheDropHandles>,
+            ),
+        >,
+    >,
+    send_orders: parking_lot::Mutex<HashMap<OwnedRoomId, std::sync::Arc<tokio::sync::Mutex<()>>>>,
+}
+
+#[sable_macros::wire(params)]
+pub struct ReportUserParams {
+    pub user_id: OwnedUserId,
+    pub reason: String,
+}
+
+/// `edited` on the view flips once the server has the replacement.
+#[sable_macros::wire(params)]
+pub struct EditParams {
+    pub room_id: OwnedRoomId,
+    #[serde(default)]
+    pub event_id: Option<OwnedEventId>,
+    #[serde(default)]
+    pub transaction_id: Option<String>,
+    pub body: String,
+    pub formatted: Option<String>,
+    #[serde(default)]
+    pub kind: MessageKind,
+    #[serde(default)]
+    pub media_caption: bool,
+    #[serde(default)]
+    pub thread_root: Option<OwnedEventId>,
+    #[serde(default)]
+    pub mentions: Vec<OwnedUserId>,
+    #[serde(default)]
+    pub mentions_room: bool,
+    #[serde(default)]
+    pub persona: Option<PerMessageProfileView>,
+    #[serde(default)]
+    pub forum_title: Option<String>,
+}
+
+#[sable_macros::wire(params)]
+pub struct ReportParams {
+    pub room_id: OwnedRoomId,
+    pub reason: String,
+}
+
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct EventSourceOk {
+    pub source: String,
+    pub encrypted: bool,
+    pub original: Option<String>,
+    pub encryption: Option<String>,
+}
 
 const MSC2815: &str = "fi.mau.msc2815";
 
@@ -128,22 +190,6 @@ fn spoiler_keys(content: &serde_json::Value) -> serde_json::Map<String, serde_js
     [SPOILER_PROPERTY, SPOILER_REASON_PROPERTY]
         .into_iter()
         .filter_map(|key| Some((key.to_owned(), content.get(key)?.clone())))
-        .collect()
-}
-
-#[serde_as]
-#[derive(serde::Deserialize)]
-pub(crate) struct LenientPins {
-    #[serde_as(as = "VecSkipError<_>")]
-    #[serde(default)]
-    pub(crate) pinned: Vec<OwnedEventId>,
-}
-
-fn unique_pins(events: Vec<OwnedEventId>) -> Vec<OwnedEventId> {
-    let mut seen = std::collections::BTreeSet::new();
-    events
-        .into_iter()
-        .filter(|event| seen.insert(event.clone()))
         .collect()
 }
 
@@ -246,7 +292,7 @@ fn pretty_json(raw: &str) -> String {
 }
 
 async fn retain_reply_mention(
-    room: &matrix_sdk::Room,
+    room: &Room,
     original: &serde_json::Value,
     latest: &serde_json::Value,
     edited: &mut EditedContent,
@@ -289,6 +335,30 @@ async fn retain_reply_mention(
 }
 
 impl SignedIn {
+    pub(crate) async fn standalone_item(
+        &self,
+        room: &Room,
+        event: TimelineEvent,
+        latest: Option<TimelineEvent>,
+        push: Option<&PushContext>,
+    ) -> Option<TimelineItemView> {
+        let sender = event.raw().get_field::<OwnedUserId>("sender").ok()??;
+        let sender_look = async {
+            let content = self
+                .room_state_event_content(
+                    room.room_id().to_owned(),
+                    "m.room.member".to_owned(),
+                    sender.to_string(),
+                )
+                .await
+                .unwrap_or_default();
+            member_look(content.as_ref(), None)
+        };
+        let mut item = view::standalone_item(room, event, latest, push, sender_look).await?;
+        self.core().nicknames().apply_item(&mut item);
+        Some(item)
+    }
+
     pub(crate) async fn edit_message(&self, params: EditParams) -> Result<(), RpcError> {
         let EditParams {
             room_id,
@@ -343,7 +413,7 @@ impl SignedIn {
 
     async fn edit_queued_message(
         &self,
-        room: &matrix_sdk::Room,
+        room: &Room,
         transaction_id: ruma::OwnedTransactionId,
         mut edited: EditedContent,
         persona: Option<&PerMessageProfileView>,
@@ -354,27 +424,29 @@ impl SignedIn {
             .subscribe()
             .await
             .or_failed(self.core(), "edit_message")?;
-        if let Some(echo) = echoes
-            .into_iter()
-            .find(|echo| echo.transaction_id == transaction_id)
-            && let matrix_sdk::send_queue::LocalEchoContent::Event {
-                serialized_event, ..
-            } = echo.content
-        {
-            let previous = serialized_event
+        let echo = echoes.into_iter().find_map(|echo| match echo.content {
+            LocalEchoContent::Event {
+                serialized_event,
+                send_handle,
+                ..
+            } if echo.transaction_id == transaction_id => Some((serialized_event, send_handle)),
+            _ => None,
+        });
+        let mut queued = false;
+        if let Some((serialized, handle)) = echo {
+            let previous = serialized
                 .raw()
                 .0
                 .deserialize_as_unchecked::<serde_json::Value>()
                 .or_failed(self.core(), "edit_message")?;
             retain_reply_mention(room, &previous, &previous, &mut edited).await;
+            if let EditedContent::RoomMessage(message) = &edited {
+                queued = self
+                    .core()
+                    .edit_local_message(&handle, &previous, message, persona)
+                    .await?;
+            }
         }
-        let queued = if let EditedContent::RoomMessage(message) = &edited {
-            self.core()
-                .edit_local_message(room, &transaction_id, message.clone(), persona)
-                .await?
-        } else {
-            false
-        };
         if !queued {
             self.timeline_for(&room.room_id().to_owned(), thread_root)
                 .await?
@@ -544,7 +616,7 @@ impl SignedIn {
     /// since they joined are redacted one by one; the count is of those.
     pub(crate) async fn remove_redacting_events(
         &self,
-        room: &matrix_sdk::Room,
+        room: &Room,
         user_id: &UserId,
         reason: Option<&str>,
         ban: bool,
@@ -678,9 +750,15 @@ impl SignedIn {
     ) -> Result<Vec<OwnedEventId>, RpcError> {
         let room = self.room(room_id)?;
         if let Some(events) = room.pinned_event_ids() {
-            return Ok(unique_pins(events));
+            return Ok(events.into_iter().unique().collect());
         }
-        if let Some(events) = self.state().probed_pinned_rooms.lock().get(room_id) {
+        if let Some(events) = self
+            .state()
+            .messages
+            .probed_pinned_rooms
+            .lock()
+            .get(room_id)
+        {
             return Ok(events.clone());
         }
         let events = self.load_pinned(&room, "pinned_events").await?;
@@ -688,11 +766,7 @@ impl SignedIn {
         Ok(events)
     }
 
-    async fn load_pinned(
-        &self,
-        room: &matrix_sdk::Room,
-        context: &str,
-    ) -> Result<Vec<OwnedEventId>, RpcError> {
+    async fn load_pinned(&self, room: &Room, context: &str) -> Result<Vec<OwnedEventId>, RpcError> {
         let response = match room
             .client()
             .send(get_state_event_for_key::v3::Request::new(
@@ -716,11 +790,12 @@ impl SignedIn {
             .into_content()
             .deserialize_as_unchecked::<LenientPins>()
             .or_failed(self.core(), context)?;
-        Ok(unique_pins(lenient.pinned))
+        Ok(lenient.pinned.into_iter().unique().collect())
     }
 
     fn remember_pinned(&self, room_id: &OwnedRoomId, events: &[OwnedEventId]) {
         self.state()
+            .messages
             .probed_pinned_rooms
             .lock()
             .insert(room_id.clone(), events.to_vec());
@@ -793,7 +868,7 @@ impl SignedIn {
         ReportUserParams { user_id, reason }: ReportUserParams,
     ) -> Result<(), RpcError> {
         self.client()
-            .send(report_user::v3::Request::new(user_id, reason))
+            .report_user(&user_id, reason)
             .await
             .or_failed(self.core(), "report_user")?;
         Ok(())
@@ -804,7 +879,7 @@ impl SignedIn {
         room_id: &OwnedRoomId,
         event_id: &OwnedEventId,
         include_original: bool,
-    ) -> Result<(String, bool, Option<String>, Option<String>), RpcError> {
+    ) -> Result<EventSourceOk, RpcError> {
         let event = self
             .room(room_id)?
             .event(event_id, None)
@@ -834,12 +909,12 @@ impl SignedIn {
             Some(info) if include_original => self.encryption_details(room_id, info).await,
             _ => None,
         };
-        Ok((
-            pretty_json(event.raw().json().get()),
+        Ok(EventSourceOk {
+            source: pretty_json(event.raw().json().get()),
             encrypted,
             original,
             encryption,
-        ))
+        })
     }
 
     /// MSC2815: a moderator re-reads the content of an event the server has
@@ -926,7 +1001,8 @@ impl SignedIn {
         } else {
             TimelineEvent::from_plaintext(raw)
         };
-        let item = standalone_item(self, &room, event, None, None)
+        let item = self
+            .standalone_item(&room, event, None, None)
             .await
             .ok_or(RpcCode::Unavailable)?;
         Ok(UnredactedEventView::Content {
@@ -937,7 +1013,7 @@ impl SignedIn {
     /// Held until a new event is queued, so sends to a room are queued in the order they were issued.
     pub(crate) async fn send_order(&self, room_id: &RoomId) -> tokio::sync::OwnedMutexGuard<()> {
         let lock = {
-            let mut orders = self.state().send_orders.lock();
+            let mut orders = self.state().messages.send_orders.lock();
             orders.retain(|_, lock| std::sync::Arc::strong_count(lock) > 1);
             orders.entry(room_id.to_owned()).or_default().clone()
         };
@@ -1086,7 +1162,12 @@ impl SignedIn {
 
     pub(crate) async fn watch_pinned(&self, room_id: &OwnedRoomId) {
         let session_state = self.state();
-        if session_state.pinned_caches.lock().contains_key(room_id) {
+        if session_state
+            .messages
+            .pinned_caches
+            .lock()
+            .contains_key(room_id)
+        {
             return;
         }
         let Ok(room) = self.room(room_id) else {
@@ -1099,6 +1180,7 @@ impl SignedIn {
         match event_cache.pinned_events(room_id).await {
             Ok(entry) => {
                 session_state
+                    .messages
                     .pinned_caches
                     .lock()
                     .insert(room_id.clone(), entry);
@@ -1150,7 +1232,7 @@ impl SignedIn {
                     },
                 };
                 let latest = latest_valid_replacement(&event, &replacements).cloned();
-                Ok(standalone_item(self, room, event, latest, push).await)
+                Ok(self.standalone_item(room, event, latest, push).await)
             }))
             .await;
             for item in loaded {
@@ -1169,6 +1251,7 @@ impl SignedIn {
     ) -> HashMap<OwnedEventId, (TimelineEvent, Vec<TimelineEvent>)> {
         let cache = self
             .state()
+            .messages
             .pinned_caches
             .lock()
             .get(room_id)
@@ -1199,26 +1282,16 @@ impl SignedIn {
 }
 
 /// A wrong-typed field reads as missing; an event that is not an object is skipped.
-#[serde_as]
+#[serde_with::apply(_ => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(serde::Deserialize)]
 struct RawEventHead {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     event_id: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     origin_server_ts: Option<u64>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     sender: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(rename = "type", default)]
+    #[serde(rename = "type")]
     event_type: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     unsigned: Option<serde_json::Map<String, serde_json::Value>>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     state_key: Option<String>,
 }
 
@@ -1340,7 +1413,7 @@ pub(crate) fn raw_content(event: &TimelineEvent) -> Option<serde_json::Value> {
 /// An encrypted file carries its key in the event, so an unencrypted room gets a plain
 /// copy of the media instead of the key.
 async fn publish_encrypted_media(
-    target: &matrix_sdk::Room,
+    target: &Room,
     content: &mut serde_json::Map<String, serde_json::Value>,
 ) -> matrix_sdk::Result<()> {
     if target.latest_encryption_state().await?.is_encrypted() {
@@ -1459,7 +1532,7 @@ fn prior_forward(
 
 /// Forward metadata is whatever its sender wrote, so the room it names is never looked up.
 async fn forward_route(
-    source: &matrix_sdk::Room,
+    source: &Room,
     origin: &serde_json::Map<String, serde_json::Value>,
     prior: Option<&serde_json::Map<String, serde_json::Value>>,
 ) -> Option<Route> {
@@ -1706,7 +1779,7 @@ mod tests;
 impl Core {
     async fn edit_sent_message(
         &self,
-        room: &matrix_sdk::Room,
+        room: &Room,
         event_id: &OwnedEventId,
         mut edited: EditedContent,
         media_caption: bool,

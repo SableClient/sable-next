@@ -254,9 +254,9 @@ checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
 
 [[package]]
 name = "ammonia"
-version = "4.2.6"
+version = "4.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "89ff51a816ac1c26ca15222a619c97b5a88a6b5ffc6884d3c4fdd72bb210b7be"
+checksum = "31d30c5f6bff153d139047bcfc412b8e37a2d1430153f5bcf4d09994889bc143"
 dependencies = [
  "cssparser 0.38.0",
  "html5ever 0.40.1",
@@ -325,7 +325,7 @@ version = "1.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "76a5cf9d05ffa9c878c447b33b069605e890ebcd36d2761f86367873c2ecaa7f"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -336,7 +336,7 @@ checksum = "2c2d00c1b2d84cef823d89d4da02ad8ff1e76c969e029da990b40f16dc834221"
 dependencies = [
  "anstyle",
  "once_cell_polyfill",
- "windows-sys 0.59.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -364,7 +364,7 @@ checksum = "fb5dfbc6d8d2675589ccbe4d0fd61df2419075625f8c1a62325e718e2b0049f9"
 
 [[package]]
 name = "app"
-version = "26.12.3"
+version = "26.12.5"
 dependencies = [
  "android_system_properties",
  "base64 0.23.1",
@@ -492,7 +492,7 @@ dependencies = [
  "getrandom 0.4.4",
  "serde",
  "serde_repr",
- "zbus 6.6.0",
+ "zbus 6.12.0",
 ]
 
 [[package]]
@@ -1102,6 +1102,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bf88ba1141d185c399bee5288d850d63b8369520c1eafc32a0430b5b6c287bf4"
 dependencies = [
  "tinyvec",
+]
+
+[[package]]
+name = "bstr"
+version = "1.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a680398c10c7bc0488067c4612226ea905a85f607134b69f3068d505d58c4214"
+dependencies = [
+ "memchr",
+ "serde_core",
 ]
 
 [[package]]
@@ -1888,7 +1898,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 3.0.10",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -1919,7 +1929,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ea691ed9f36489d087419b8b2ba3ef27d89621380b4178c73e2445a379e4e0f4"
 dependencies = [
  "link-section",
- "linktime-proc-macro",
 ]
 
 [[package]]
@@ -2245,7 +2254,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.59.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -2648,6 +2657,20 @@ name = "failspot"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c942e64b20ecd39933d5ff938ca4fdb6ef0d298cc3855b231179a5ef0b24948d"
+
+[[package]]
+name = "fake-server"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "matrix-sdk",
+ "matrix-sdk-base",
+ "matrix-sdk-common",
+ "ruma",
+ "serde",
+ "serde_json",
+ "wiremock",
+]
 
 [[package]]
 name = "fallible-iterator"
@@ -4622,12 +4645,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "linktime-proc-macro"
-version = "0.2.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7e57c38c1e860fd37c604281cdfb1dd2216977fd76a50f85ba2f388ef3219616"
-
-[[package]]
 name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4870,6 +4887,62 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
 
 [[package]]
+name = "matrix-calls"
+version = "0.1.0"
+dependencies = [
+ "backon",
+ "base64 0.23.1",
+ "fake-server",
+ "getrandom 0.4.4",
+ "http 1.6.0",
+ "matrix-sdk",
+ "matrix-sdk-base",
+ "matrix-sdk-test",
+ "parking_lot 0.13.0",
+ "ruma",
+ "ruma-common",
+ "serde",
+ "serde_json",
+ "serde_with",
+ "sha2 0.11.3",
+ "specta",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-stream",
+ "tracing",
+ "unicode-segmentation",
+ "url",
+ "web-time",
+ "wiremock",
+]
+
+[[package]]
+name = "matrix-markup"
+version = "0.1.0"
+dependencies = [
+ "ammonia",
+ "comrak",
+ "form_urlencoded",
+ "hashlink",
+ "html-escape",
+ "html5ever 0.39.0",
+ "icu_properties",
+ "idna",
+ "jiff 1.1.0",
+ "linkify",
+ "parking_lot 0.13.0",
+ "regex-lite",
+ "ruma-common",
+ "ruma-html",
+ "serde",
+ "serde_json",
+ "specta",
+ "specta-typescript",
+ "unicode-segmentation",
+ "url",
+]
+
+[[package]]
 name = "matrix-pickle"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4894,7 +4967,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk"
 version = "0.21.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=f3aba2fc0711186c12a15b1ba64fafacff9eea44#f3aba2fc0711186c12a15b1ba64fafacff9eea44"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=78fe503e3478003e68fe10b327d96018c5cda222#78fe503e3478003e68fe10b327d96018c5cda222"
 dependencies = [
  "anymap3",
  "as_variant",
@@ -4950,7 +5023,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-base"
 version = "0.21.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=f3aba2fc0711186c12a15b1ba64fafacff9eea44#f3aba2fc0711186c12a15b1ba64fafacff9eea44"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=78fe503e3478003e68fe10b327d96018c5cda222#78fe503e3478003e68fe10b327d96018c5cda222"
 dependencies = [
  "as_variant",
  "assert_matches",
@@ -4982,7 +5055,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-common"
 version = "0.21.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=f3aba2fc0711186c12a15b1ba64fafacff9eea44#f3aba2fc0711186c12a15b1ba64fafacff9eea44"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=78fe503e3478003e68fe10b327d96018c5cda222#78fe503e3478003e68fe10b327d96018c5cda222"
 dependencies = [
  "eyeball-im",
  "futures-core",
@@ -5005,7 +5078,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-crypto"
 version = "0.21.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=f3aba2fc0711186c12a15b1ba64fafacff9eea44#f3aba2fc0711186c12a15b1ba64fafacff9eea44"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=78fe503e3478003e68fe10b327d96018c5cda222#78fe503e3478003e68fe10b327d96018c5cda222"
 dependencies = [
  "aes",
  "as_variant",
@@ -5045,7 +5118,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-indexeddb"
 version = "0.21.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=f3aba2fc0711186c12a15b1ba64fafacff9eea44#f3aba2fc0711186c12a15b1ba64fafacff9eea44"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=78fe503e3478003e68fe10b327d96018c5cda222#78fe503e3478003e68fe10b327d96018c5cda222"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -5080,7 +5153,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-qrcode"
 version = "0.21.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=f3aba2fc0711186c12a15b1ba64fafacff9eea44#f3aba2fc0711186c12a15b1ba64fafacff9eea44"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=78fe503e3478003e68fe10b327d96018c5cda222#78fe503e3478003e68fe10b327d96018c5cda222"
 dependencies = [
  "byteorder",
  "qrcode",
@@ -5092,7 +5165,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-sqlite"
 version = "0.21.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=f3aba2fc0711186c12a15b1ba64fafacff9eea44#f3aba2fc0711186c12a15b1ba64fafacff9eea44"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=78fe503e3478003e68fe10b327d96018c5cda222#78fe503e3478003e68fe10b327d96018c5cda222"
 dependencies = [
  "as_variant",
  "async-trait",
@@ -5122,7 +5195,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-store-encryption"
 version = "0.21.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=f3aba2fc0711186c12a15b1ba64fafacff9eea44#f3aba2fc0711186c12a15b1ba64fafacff9eea44"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=78fe503e3478003e68fe10b327d96018c5cda222#78fe503e3478003e68fe10b327d96018c5cda222"
 dependencies = [
  "base64 0.23.1",
  "blake3",
@@ -5144,7 +5217,7 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-test"
 version = "0.21.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=f3aba2fc0711186c12a15b1ba64fafacff9eea44#f3aba2fc0711186c12a15b1ba64fafacff9eea44"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=78fe503e3478003e68fe10b327d96018c5cda222#78fe503e3478003e68fe10b327d96018c5cda222"
 dependencies = [
  "as_variant",
  "getrandom 0.4.4",
@@ -5164,25 +5237,16 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-test-macros"
 version = "0.21.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=f3aba2fc0711186c12a15b1ba64fafacff9eea44#f3aba2fc0711186c12a15b1ba64fafacff9eea44"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=78fe503e3478003e68fe10b327d96018c5cda222#78fe503e3478003e68fe10b327d96018c5cda222"
 dependencies = [
  "quote",
  "syn 3.0.10",
 ]
 
 [[package]]
-name = "matrix-sdk-test-utils"
-version = "0.21.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=f3aba2fc0711186c12a15b1ba64fafacff9eea44#f3aba2fc0711186c12a15b1ba64fafacff9eea44"
-dependencies = [
- "ctor",
- "tracing-subscriber",
-]
-
-[[package]]
 name = "matrix-sdk-ui"
 version = "0.21.0"
-source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=f3aba2fc0711186c12a15b1ba64fafacff9eea44#f3aba2fc0711186c12a15b1ba64fafacff9eea44"
+source = "git+https://git.sable.moe/SableClient/matrix-rust-sdk?rev=78fe503e3478003e68fe10b327d96018c5cda222#78fe503e3478003e68fe10b327d96018c5cda222"
 dependencies = [
  "as_variant",
  "async-rx",
@@ -5215,6 +5279,34 @@ dependencies = [
  "tracing",
  "unicode-normalization",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "matrix-search"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "gloo-timers",
+ "js-sys",
+ "linkify",
+ "parking_lot 0.13.0",
+ "regex-lite",
+ "rmp-serde",
+ "ruma-common",
+ "rusqlite",
+ "searchable",
+ "serde",
+ "serde_json",
+ "specta",
+ "specta-typescript",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "zeroize",
 ]
 
 [[package]]
@@ -5691,7 +5783,7 @@ dependencies = [
  "mac-notification-sys",
  "serde",
  "tauri-winrt-notification",
- "zbus 6.6.0",
+ "zbus 6.12.0",
 ]
 
 [[package]]
@@ -6311,7 +6403,7 @@ dependencies = [
  "serde_bytes",
  "sha2 0.11.3",
  "subtle",
- "zbus 6.6.0",
+ "zbus 6.12.0",
  "zeroize",
  "zgvariant",
 ]
@@ -7438,6 +7530,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
+name = "relative-path"
+version = "1.9.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ba39f3699c378cd8970968dcbff9c43159ea4cfbd88d43c00b22f2ef10a435d2"
+
+[[package]]
 name = "reqwest"
 version = "0.12.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7625,6 +7723,32 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "353b74f9810d5b085b6c42c9d86a5f0fdb795553235cdd48753b32e3809d18a7"
 dependencies = [
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "rstest"
+version = "0.29.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ddccc32d6bd1be19116efd2c550447d9bfc8f1751afa298ca10b97cf843dbcc7"
+dependencies = [
+ "rstest_macros",
+]
+
+[[package]]
+name = "rstest_macros"
+version = "0.29.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "25018259fbc1cbcb0d01b5b3bc2296c1bbe2e20d0e72efe81dde11e860b7e3b4"
+dependencies = [
+ "cfg-if",
+ "glob",
+ "proc-macro2",
+ "quote",
+ "regex",
+ "relative-path",
+ "rustc_version",
+ "syn 3.0.10",
+ "unicode-ident",
 ]
 
 [[package]]
@@ -7990,7 +8114,6 @@ version = "0.1.0"
 dependencies = [
  "aes",
  "aes-gcm",
- "ammonia",
  "apple-native-keyring-store",
  "async-io",
  "async-trait",
@@ -8000,27 +8123,29 @@ dependencies = [
  "criterion",
  "ctr",
  "error-stack",
+ "fake-server",
  "futures-util",
  "getrandom 0.4.4",
  "hashlink",
  "hkdf",
  "hmac 0.13.0",
  "html-escape",
- "html5ever 0.39.0",
  "http 1.6.0",
  "hyper-util",
  "icu_normalizer",
+ "itertools 0.15.0",
  "js-sys",
  "keyring-core",
  "libc",
- "linkify",
+ "matrix-calls",
+ "matrix-markup",
  "matrix-sdk",
  "matrix-sdk-base",
  "matrix-sdk-common",
  "matrix-sdk-indexeddb",
  "matrix-sdk-test",
- "matrix-sdk-test-utils",
  "matrix-sdk-ui",
+ "matrix-search",
  "matrix_indexed_db_futures",
  "mime",
  "miniz_oxide 0.9.1",
@@ -8033,20 +8158,23 @@ dependencies = [
  "regex-lite",
  "reqwest 0.13.5",
  "rmp-serde",
+ "rstest",
  "ruma",
  "rusqlite",
  "rustls",
  "sable-frostbite",
  "sable-link-preview",
+ "sable-macros",
  "sable-model",
- "sable-search",
- "sable-sql",
+ "searchable",
  "secret-service 6.0.0",
  "serde",
  "serde_bytes",
  "serde_json",
  "serde_with",
  "sha2 0.11.3",
+ "similar",
+ "smart-default",
  "specta",
  "specta-serde",
  "specta-typescript",
@@ -8059,13 +8187,13 @@ dependencies = [
  "tracing",
  "tracing-error",
  "tracing-subscriber",
- "unicode-segmentation",
  "url",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
  "web-time",
  "webpki-roots 1.0.12",
+ "wildmatch",
  "windows-native-keyring-store",
  "windows-sys 0.101.0",
  "wiremock",
@@ -8087,7 +8215,7 @@ dependencies = [
 [[package]]
 name = "sable-link-preview"
 version = "0.1.0"
-source = "git+https://git.sable.moe/SableClient/link-preview.git?rev=28f1ba72b1e3e3ec8a3238e98cdbe823e33109aa#28f1ba72b1e3e3ec8a3238e98cdbe823e33109aa"
+source = "git+https://git.sable.moe/SableClient/link-preview.git?rev=f0c5ee7f8eef7607f1368d92f259212b2c951d3c#f0c5ee7f8eef7607f1368d92f259212b2c951d3c"
 dependencies = [
  "futures-channel",
  "futures-rustls",
@@ -8106,6 +8234,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_with",
+ "sha2 0.11.3",
  "smol-hyper",
  "tokio",
  "tokio-tungstenite 0.30.0",
@@ -8126,24 +8255,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "sable-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "sable-model"
 version = "0.1.0"
 dependencies = [
- "comrak",
- "form_urlencoded",
  "gif",
  "html-escape",
  "icu_properties",
- "idna",
  "image-webp",
+ "itertools 0.15.0",
  "jiff 1.1.0",
- "linkify",
+ "matrix-markup",
+ "matrix-search",
  "matroska-demuxer",
  "mp4-atom",
  "png",
  "regex-lite",
  "ruma-common",
- "ruma-html",
+ "sable-link-preview",
+ "sable-macros",
  "serde",
  "serde_json",
  "serde_with",
@@ -8157,6 +8295,7 @@ name = "sable-model-wasm"
 version = "0.1.0"
 dependencies = [
  "js-sys",
+ "matrix-calls",
  "sable-model",
  "serde",
  "serde_json",
@@ -8180,7 +8319,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
- "zbus 5.19.0",
+ "zbus 5.19.3",
 ]
 
 [[package]]
@@ -8188,7 +8327,6 @@ name = "sable-push"
 version = "0.1.0"
 dependencies = [
  "sable-core",
- "sable-model",
  "sentry",
  "serde",
  "serde_json",
@@ -8197,23 +8335,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "sable-search"
-version = "0.1.0"
-dependencies = [
- "charabia",
- "rust-stemmers",
- "strsim",
- "unicode-normalization",
-]
-
-[[package]]
 name = "sable-search-worker"
 version = "0.1.0"
 dependencies = [
  "js-sys",
+ "matrix-search",
  "rsqlite-vfs",
  "rusqlite",
- "sable-sql",
  "sqlite-wasm-rs",
  "sqlite-wasm-vfs",
  "wasm-bindgen",
@@ -8257,16 +8385,6 @@ dependencies = [
  "url",
  "uuid",
  "yawc",
-]
-
-[[package]]
-name = "sable-sql"
-version = "0.1.0"
-dependencies = [
- "rmp-serde",
- "rusqlite",
- "serde",
- "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -8428,6 +8546,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "searchable"
+version = "0.1.0"
+source = "git+https://git.sable.moe/SableClient/searchable.git?rev=e4cdc8232088d0fe4d808e69331acdf10465b663#e4cdc8232088d0fe4d808e69331acdf10465b663"
+dependencies = [
+ "charabia",
+ "rust-stemmers",
+ "strsim",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "sec1"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8457,7 +8586,7 @@ dependencies = [
  "once_cell",
  "serde",
  "sha2 0.11.3",
- "zbus 5.19.0",
+ "zbus 5.19.3",
 ]
 
 [[package]]
@@ -8475,8 +8604,8 @@ dependencies = [
  "num",
  "serde",
  "sha2 0.11.3",
- "zbus 6.6.0",
- "zruntime",
+ "zbus 6.12.0",
+ "zruntime 0.2.4",
 ]
 
 [[package]]
@@ -9082,6 +9211,15 @@ name = "simdutf8"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
+
+[[package]]
+name = "similar"
+version = "3.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2bfe70f49889649adf3570fc2c89c7c8a858f05539d5b5befe3707c66483f24e"
+dependencies = [
+ "bstr",
+]
 
 [[package]]
 name = "siphasher"
@@ -9890,7 +10028,7 @@ dependencies = [
 [[package]]
 name = "tauri-plugin-livekit-mobile"
 version = "0.2.0"
-source = "git+https://github.com/SableClient/tauri-plugin-livekit-mobile.git?rev=a64c180f6c92f77f3b8253c1f30e61f31962d191#a64c180f6c92f77f3b8253c1f30e61f31962d191"
+source = "git+https://github.com/SableClient/tauri-plugin-livekit-mobile.git?rev=dc376397983c4fa3cd13059765acc1847dc48f86#dc376397983c4fa3cd13059765acc1847dc48f86"
 dependencies = [
  "base64 0.22.1",
  "serde",
@@ -9933,7 +10071,7 @@ dependencies = [
  "uuid",
  "windows 0.61.3",
  "windows-core 0.61.2",
- "zbus 5.19.0",
+ "zbus 5.19.3",
 ]
 
 [[package]]
@@ -9955,7 +10093,7 @@ dependencies = [
  "thiserror 2.0.21",
  "url",
  "windows 0.62.2",
- "zbus 5.19.0",
+ "zbus 5.19.3",
 ]
 
 [[package]]
@@ -12351,9 +12489,9 @@ dependencies = [
 
 [[package]]
 name = "zbus"
-version = "5.19.0"
+version = "5.19.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5db4be7c075cb421e4b7ee645541604239bd243ba7c357511f4ff3a74b555907"
+checksum = "02fe17943936ef422f1e867126531aff27e0380c0d7e4485deb083601536085b"
 dependencies = [
  "async-broadcast",
  "async-executor",
@@ -12380,16 +12518,16 @@ dependencies = [
  "uuid",
  "windows-sys 0.61.2",
  "winnow 1.0.5",
- "zbus_macros 5.19.0",
+ "zbus_macros 5.19.3",
  "zbus_names",
  "zvariant",
 ]
 
 [[package]]
 name = "zbus"
-version = "6.6.0"
+version = "6.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1e0ea2f1a9da0558d47969ca08a4bb5397aa0a2d1e700e599c72f2064b2c0abe"
+checksum = "fd203c4e2f4b1ab4d0f23aa334d6efccbddb6d2b749602c57cf8a851a8fdc28f"
 dependencies = [
  "async-trait",
  "bitflags",
@@ -12398,20 +12536,20 @@ dependencies = [
  "hex",
  "libc",
  "ordered-stream",
- "rustix",
  "serde",
  "serde_repr",
- "socket2",
  "tokio",
  "tracing",
  "uds_windows",
  "uuid",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "winnow 1.0.5",
- "zbus_macros 6.6.0",
+ "zbus_macros 6.12.0",
  "zbus_utils",
  "zcheapstr",
- "zruntime",
+ "zocket",
+ "zoter",
+ "zruntime 0.3.1",
 ]
 
 [[package]]
@@ -12422,14 +12560,14 @@ checksum = "74801d001b9e7729adb4f1825b67b398185fed424749aa3d8bacf70417137d9a"
 dependencies = [
  "keyring-core",
  "secret-service 5.2.0",
- "zbus 5.19.0",
+ "zbus 5.19.3",
 ]
 
 [[package]]
 name = "zbus_macros"
-version = "5.19.0"
+version = "5.19.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2990635d09ade6df1868f72f8cac69a876a90981e8bd3c40b1be413f8dc88f40"
+checksum = "3d49a8f2c32a21402df58d0ac294716baf057c957baddef07664074211a2c7cf"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -12442,9 +12580,9 @@ dependencies = [
 
 [[package]]
 name = "zbus_macros"
-version = "6.6.0"
+version = "6.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f6101224e3a5ff01f23f19510837e30aae926060869781b79f7b230203420c26"
+checksum = "bb4adef236520c0d218d9fa3bb383b48298a1b7e4985adca4c1645abf30065c5"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -12465,9 +12603,9 @@ dependencies = [
 
 [[package]]
 name = "zbus_utils"
-version = "6.2.0"
+version = "6.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7b180774785a9d3ae6695dbf0d0baac91eb4facef62f7be0007d3e3965d86fc6"
+checksum = "3cdf7a966acbc1cdf6692f6c11bab4d3a014a0048f5c7bdd35cfe31a2be7c7b4"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -12581,9 +12719,9 @@ dependencies = [
 
 [[package]]
 name = "zgvariant"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5576e785f58266b3c26ef3b35d5914991981226733376d8ce34d185c0fccb240"
+checksum = "1dd2b698bea4c6217c505a57ec23de2e70d962a5a86e4cb1350c0a4d415a8150"
 dependencies = [
  "endi",
  "serde",
@@ -12596,9 +12734,9 @@ dependencies = [
 
 [[package]]
 name = "zgvariant_derive"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bd6ca94bb7097734710aa30f08cc9979045b220e743ca3a5d6cda1bed58396e9"
+checksum = "df55932184f645d5ae17102286d2a5bd5716388d5e91d836eae92faacbd1214c"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -12619,6 +12757,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[package]]
+name = "zocket"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "be8eafa6d56f6eb4297814ce6df32f8a08a4f48a045e6afcc64704ef7c5cb291"
+dependencies = [
+ "libc",
+ "windows-sys 0.101.0",
+]
+
+[[package]]
+name = "zoter"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b726c9307cab4f40398255f35c4fcab7388ab2a842a1833cef0c33d25c7e35b8"
+dependencies = [
+ "libc",
+ "tracing",
+ "zocket",
+]
+
+[[package]]
 name = "zruntime"
 version = "0.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -12627,9 +12786,22 @@ dependencies = [
  "futures-core",
  "futures-io",
  "rustix",
- "socket2",
  "tracing",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "zruntime"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e2cd8a3fd6e3ebdf7f59450972a15f22d86fb97c6e6b07b574f9c7391ec20e4f"
+dependencies = [
+ "futures-core",
+ "futures-io",
+ "libc",
+ "tracing",
+ "windows-sys 0.101.0",
+ "zocket",
 ]
 
 [[package]]
@@ -12649,9 +12821,9 @@ dependencies = [
 
 [[package]]
 name = "zvariant"
-version = "5.15.1"
+version = "5.15.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "80bf6d6cd6a4b601acb64cfb8284cdc643fcfa75ef26ae3c46ec8aa4e8a1fbb7"
+checksum = "89693053b5268f840c5acca0a1308d41ada7e0ff3cfe51b32848f94543dc2a7a"
 dependencies = [
  "endi",
  "enumflags2",
@@ -12677,9 +12849,9 @@ dependencies = [
 
 [[package]]
 name = "zvariant_utils"
-version = "4.2.0"
+version = "4.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bad0294361a320b694a328460dc73add56c306150f5cb6bfafc44446120008a3"
+checksum = "dce5c3075f91f12275475657f548c88e9eae55d43a9ea00de470c17b9b8a847b"
 dependencies = [
  "proc-macro2",
  "quote",

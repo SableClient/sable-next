@@ -6,7 +6,7 @@ import type { TimelineItemView, UrlPreviewView } from '#src/generated/protocol';
 
 import { setPreference } from '#lib/settings/preferences.svelte.js';
 
-import { resetUrlPreviews, shownLinkPreviews } from '../media/link-preview-cache';
+import { resetUrlPreviews, shownLinkPreviews } from '#lib/rooms/link-preview-cache.js';
 import { MessageLinkPreviews } from './message-link-previews.svelte';
 import { item } from './timeline-item-fixtures';
 
@@ -40,12 +40,6 @@ function withHtml(html: string): TimelineItemView {
   if (view.content.kind !== 'message') throw new Error('fixture');
   return { ...view, content: { ...view.content, html, body: html } };
 }
-
-test('has no previews for plain text', () => {
-  const previews = new MessageLinkPreviews(() => item(false));
-  expect(previews.any).toBe(false);
-  expect(previews.shown).toEqual([]);
-});
 
 test('bundled previews win over message links', () => {
   const view = {

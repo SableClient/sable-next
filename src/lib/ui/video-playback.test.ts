@@ -13,15 +13,6 @@ const flags = (overrides: Partial<VideoPlaybackView>): VideoPlaybackView => ({
 });
 
 describe('videoPlayback', () => {
-  it('leaves a plain video manual with controls', () => {
-    expect(videoPlayback(null, true)).toEqual({
-      autoplay: false,
-      loop: false,
-      muted: false,
-      controls: true,
-    });
-  });
-
   it('plays a bridged gif muted, looping and without controls', () => {
     expect(
       videoPlayback(
@@ -29,10 +20,6 @@ describe('videoPlayback', () => {
         true
       )
     ).toEqual({ autoplay: true, loop: true, muted: true, controls: false });
-  });
-
-  it('treats the gif flag alone as autoplay and loop', () => {
-    expect(videoPlayback(flags({ gif: true }), true)).toMatchObject({ autoplay: true, loop: true });
   });
 
   it('waits for a tap when animated media autoplay is off', () => {

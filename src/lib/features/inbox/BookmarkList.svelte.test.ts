@@ -25,18 +25,20 @@ import BookmarkListHarness from './BookmarkListHarness.test.svelte';
 test('a cold bookmark preview keeps its room sender and loads global colors without revisiting', async () => {
   const event = Promise.withResolvers<TimelineItemView[]>();
   let profile = $state.raw<Record<string, unknown> | null>(null);
-  core.rpc.account.bookmarks.mockResolvedValue([
-    {
-      bookmark_id: 'saved',
-      room_id: '!left:example.org',
-      room_name: 'Former room',
-      event_id: '$item',
-      sender: '@alice:example.org',
-      body_preview: 'Fallback body',
-      event_ts: 0,
-      bookmarked_ts: 0,
-    } satisfies BookmarkView,
-  ]);
+  core.rpc.account.subscribeBookmarks.mockResolvedValue({
+    subscription: 1,
+    bookmarks: [
+      {
+        bookmark_id: 'saved',
+        room_id: '!left:example.org',
+        room_name: 'Former room',
+        event_id: '$item',
+        sender: '@alice:example.org',
+        body_preview: 'Fallback body',
+        bookmarked_ts: 0,
+      } satisfies BookmarkView,
+    ],
+  });
   core.rpc.timeline.eventItems.mockReturnValue(event.promise);
   core.profile.mockImplementation(() => profile);
   core.rpc.rooms.cosmetics.mockResolvedValue({ users: [], space_id: null });

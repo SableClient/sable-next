@@ -37,7 +37,7 @@
   } from './resolve-targets';
   import { coverageMessage } from './coverage';
   import ComposerAutocomplete from '../composer/ComposerAutocomplete.svelte';
-  import type { Suggestion } from '../composer/autocomplete';
+  import type { Suggestion } from '#lib/editor/autocomplete.js';
   import { applySuggestion, enterAccepts, suggestionsFor } from './search-suggestions';
   import type { SearchToken } from './search-query';
   import { chipText, composeQuery, splitTokenField } from './token-field';

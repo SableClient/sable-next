@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use crate::lenient::state_json;
 use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::events::{
     StateEventType,
@@ -8,7 +9,6 @@ use matrix_sdk::ruma::events::{
 use matrix_sdk::ruma::{
     OwnedRoomId, OwnedServerName, OwnedUserId, RoomId, RoomVersionId, ServerName, UserId,
 };
-use matrix_sdk_base::deserialized_responses::RawAnySyncOrStrippedState;
 use serde::Deserialize;
 use serde_json::Value;
 use serde_with::{DefaultOnError, VecSkipError, serde_as};
@@ -282,13 +282,7 @@ pub(crate) async fn claims(
     Some(
         events
             .iter()
-            .filter_map(|event| {
-                let raw = match event {
-                    RawAnySyncOrStrippedState::Sync(raw) => raw.json(),
-                    RawAnySyncOrStrippedState::Stripped(raw) => raw.json(),
-                };
-                serde_json::from_str(raw.get()).ok()
-            })
+            .filter_map(|event| serde_json::from_str(state_json(event)).ok())
             .collect(),
     )
 }
@@ -321,11 +315,7 @@ pub(crate) async fn lists_child(
     else {
         return false;
     };
-    let raw = match raw {
-        RawAnySyncOrStrippedState::Sync(raw) => raw.json().to_owned(),
-        RawAnySyncOrStrippedState::Stripped(raw) => raw.json().to_owned(),
-    };
-    serde_json::from_str::<StateEventIn>(raw.get()).is_ok_and(|event| {
+    serde_json::from_str::<StateEventIn>(state_json(&raw)).is_ok_and(|event| {
         content_of::<ChildContentIn>(&event)
             .via
             .is_some_and(|via| !via.is_empty())
@@ -359,13 +349,7 @@ pub(crate) async fn validate(
                     .with_open_stores(async || room.get_state_event(kind, key).await)
                     .await
                 {
-                    let raw = match raw {
-                        RawAnySyncOrStrippedState::Sync(raw) => raw.json().to_owned(),
-                        RawAnySyncOrStrippedState::Stripped(raw) => raw.json().to_owned(),
-                    };
-                    if let Ok(value) = serde_json::from_str(raw.get()) {
-                        state.push(value);
-                    }
+                    state.extend(serde_json::from_str(state_json(&raw)));
                 }
             }
         }
@@ -415,33 +399,25 @@ async fn fetch_state(client: &matrix_sdk::Client, parent: OwnedRoomId) -> Option
     )
 }
 
-#[serde_as]
+#[serde_with::apply(Option => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Deserialize)]
 struct StateEventIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "type")]
+    #[serde(rename = "type")]
     kind: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     state_key: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     sender: Option<String>,
     #[serde(default)]
     content: Value,
 }
 
-#[serde_as]
+#[serde_with::apply(Option => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Default, Deserialize)]
 struct CreateContentIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "type")]
+    #[serde(rename = "type")]
     kind: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     room_version: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     creator: Option<String>,
     #[serde_as(deserialize_as = "DefaultOnError<VecSkipError<_>>")]
     #[serde(default)]
@@ -536,18 +512,15 @@ fn legitimate(state: &[Value], child: &RoomId, sender: &UserId) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_support::{get, raw};
     use std::collections::HashSet;
 
     use matrix_sdk::{
-        ruma::{OwnedRoomId, OwnedUserId, room_id, serde::Raw, user_id},
+        ruma::{OwnedRoomId, OwnedUserId, room_id, user_id},
         test_utils::mocks::MatrixMockServer,
     };
     use matrix_sdk_test::JoinedRoomBuilder;
     use serde_json::json;
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{method, path},
-    };
 
     #[test]
     fn a_parent_requires_an_active_reciprocal_edge_or_an_authorized_sender() {
@@ -616,33 +589,26 @@ mod tests {
         server
             .sync_room(
                 &client,
-                JoinedRoomBuilder::new(space)
-                    .add_state_event(Raw::new(&create).unwrap().cast_unchecked()),
+                JoinedRoomBuilder::new(space).add_state_event(raw(&create)),
             )
             .await;
         server
             .sync_room(
                 &client,
-                JoinedRoomBuilder::new(child).add_state_event(
-                    Raw::new(&event(
-                        "m.space.parent",
-                        SPACE,
-                        &json!({"via": ["example.org"]}),
-                    ))
-                    .unwrap()
-                    .cast_unchecked(),
-                ),
+                JoinedRoomBuilder::new(child).add_state_event(raw(&event(
+                    "m.space.parent",
+                    SPACE,
+                    &json!({"via": ["example.org"]}),
+                ))),
             )
             .await;
-        Mock::given(method("GET"))
-            .and(path(format!("/_matrix/client/v3/rooms/{SPACE}/state")))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+        get(&server, format!("/_matrix/client/v3/rooms/{SPACE}/state"))
+            .times(state_requests)
+            .json(json!([
                 create,
                 event("m.room.member", SENDER, &json!({"membership": "join"})),
                 event("m.room.power_levels", "", &json!({"state_default": 50})),
-            ])))
-            .expect(state_requests)
-            .mount(server.server())
+            ]))
             .await;
         let (core, _events) = crate::test_support::signed_in_core(&server, client.clone()).await;
         let (sender, results) = tokio::sync::mpsc::unbounded_channel();

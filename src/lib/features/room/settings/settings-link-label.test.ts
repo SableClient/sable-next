@@ -3,25 +3,10 @@ import { assert, describe, expect, it } from 'vitest';
 import { t } from '#lib/i18n.js';
 import { settingsCategories, settingsTargets, settingFocusId } from '#lib/settings/registry.js';
 
-import { buildSettingsLink, parseSettingsLink } from './settings-link';
+import { buildSettingsLink, parseSettingsLink } from '#lib/settings/settings-link.js';
 import { settingsLinkLabel } from './settings-link-label';
 
 describe('custom panel links', () => {
-  it.each([
-    ['appearance', 'quick-css', 'settings.quickCss'],
-    ['notifications', 'notification-keywords', 'settings.notificationKeywords'],
-    ['notifications', 'notification-event-reactions', 'settings.notificationReactions'],
-    ['notifications', 'mention-display_name', 'common.displayName'],
-    ['notifications', 'notification-badge-badgeDefaultDirect', 'common.directMessages'],
-    ['devices', 'key-backup-heading', 'settings.keyBackupTitle'],
-    ['personas', 'settings-personas-backup', 'personas.backupTitle'],
-    ['notifications', 'sound-volume-camera_on', 'sounds.camera_on'],
-  ])('labels %s / %s with its setting name', (section, focus, name) => {
-    const category = settingsCategories.find((entry) => entry.id === section);
-    assert(category);
-    expect(settingsLinkLabel({ section, focus })).toBe(`${t(category.name)} / ${t(name)}`);
-  });
-
   it('keeps the category label when an anchor is unknown', () => {
     expect(settingsLinkLabel({ section: 'appearance', focus: 'unknown' })).toBe(
       t('settings.appearanceTitle')

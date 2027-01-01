@@ -9,3 +9,7 @@ export const configuration = $state<{
   account: EMPTY_RUNTIME_CONFIG,
   login: null,
 });
+
+export function deployment(): RuntimeConfig {
+  return configuration.account;
+}

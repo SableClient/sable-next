@@ -9,8 +9,9 @@ publish.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-[dependencies]
+[target.'cfg(target_family = "wasm")'.dependencies]
 js-sys = { workspace = true }
+matrix-calls = { path = "../matrix-calls", version = "0.1.0", default-features = false }
 sable-model = { path = "../sable-model", version = "0.1.0" }
 serde = { workspace = true }
 serde_json = { workspace = true }

@@ -5,7 +5,7 @@ use serde_with::{DefaultOnError, DeserializeAs, VecSkipError, serde_as};
 use crate::text::{trim, visible_name};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum NotificationModeView {
     All,
@@ -14,7 +14,7 @@ pub enum NotificationModeView {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(default)]
 pub struct PushContent {
     pub body: Option<String>,
@@ -25,7 +25,7 @@ pub struct PushContent {
 /// With `event_id_only` a push holds a room, an event and counts, and nothing
 /// else, so none of this can be relied on.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(default)]
 pub struct PushNotification {
     pub user_id: Option<String>,
@@ -37,7 +37,6 @@ pub struct PushNotification {
     pub event_type: Option<String>,
     pub membership: Option<String>,
     pub content: PushContent,
-    #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Number>))]
     pub unread: Option<u64>,
     pub icon: Option<String>,
     pub decrypted: bool,
@@ -45,7 +44,7 @@ pub struct PushNotification {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct WebPushValidation {
     pub app_id: String,
     pub ack_token: String,
@@ -54,7 +53,7 @@ pub struct WebPushValidation {
 /// Held in a shown notification's data and read back by the next push for the
 /// same room, so it keeps the field names notifications already carry.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "camelCase")]
 pub struct ConversationLine {
     pub sender: Option<String>,
@@ -63,7 +62,7 @@ pub struct ConversationLine {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct PushAlert {
     pub title: String,
     pub body: String,

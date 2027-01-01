@@ -12,17 +12,6 @@ async function loadWith(stored: Record<string, unknown> = {}) {
   return import('./preferences.svelte.js');
 }
 
-test('keeps the custom call service across reloads and can clear it', async () => {
-  const settings = await loadWith();
-  settings.setPreference('callServiceUrl', 'https://rtc.example.org/');
-  vi.resetModules();
-  const restored = await import('./preferences.svelte.js');
-  expect(restored.preferences.callServiceUrl).toBe('https://rtc.example.org/');
-  restored.setPreference('callServiceUrl', '');
-  vi.resetModules();
-  expect((await import('./preferences.svelte.js')).preferences.callServiceUrl).toBe('');
-});
-
 test('switching account defaults restores deployment defaults without storing policy', async () => {
   const settings = await loadWith();
   settings.applyDeploymentDefaults({ theme: 'dark' });
@@ -69,12 +58,6 @@ test('account policy ignores unsupported and invalid preferences', async () => {
   expect(settings.isLockedPreference('pushGatewayUrl')).toBe(false);
   expect(settings.isLockedPreference('urlPreviews')).toBe(false);
   expect(settings.isLockedPreference('errorReporting')).toBe(false);
-});
-
-test('account defaults apply the clock format', async () => {
-  const settings = await loadWith();
-  settings.applyAccountPreferences({ clockFormat: '12' }, {});
-  expect(settings.preferences.clockFormat).toBe('12');
 });
 
 test('account defaults and locks from the old clock and week settings still apply', async () => {

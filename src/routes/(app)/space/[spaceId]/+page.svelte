@@ -6,7 +6,7 @@
   import { savedSpacePaths, spaceIndexRedirect } from '#lib/features/sidebar/space-paths.js';
   import { findRoomByPathId, roomPathParam, useRoomList } from '#lib/rooms/room-list.svelte.js';
   import { AppLayout } from '#lib/ui/app-layout.svelte.js';
-  import RoutePlaceholder from '#lib/ui/RoutePlaceholder.svelte';
+  import PageTitle from '#lib/ui/primitives/PageTitle.svelte';
 
   const roomList = useRoomList();
   const appLayout = new AppLayout();
@@ -32,5 +32,5 @@
 </script>
 
 {#if !appLayout.current || spaceId === null}
-  <RoutePlaceholder title={space?.name ?? page.params.spaceId} />
+  <PageTitle title={space?.name ?? page.params.spaceId ?? ''} />
 {/if}

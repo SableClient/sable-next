@@ -88,10 +88,7 @@ pub(super) fn registration_gateway<'a>(
     if config.gateway_override {
         return Some(&config.gateway_url);
     }
-    if registration.p256dh.is_none()
-        && registration.auth.is_none()
-        && is_unified_push_endpoint(&registration.token)
-    {
+    if is_direct_unified_push(registration, config) {
         config
             .unified_push_gateway_url
             .as_deref()

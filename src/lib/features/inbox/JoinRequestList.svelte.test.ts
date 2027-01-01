@@ -7,6 +7,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import type {
   CoreEvent,
   InviteHistoryView,
+  JoinRequestRoomView,
   MemberView,
   RoomPermissionsView,
   RoomListItemView,
@@ -26,9 +27,7 @@ import JoinRequestList from './JoinRequestList.svelte';
 
 const core = baseCore;
 Object.assign(core.rpc.members, {
-  joinRequests: vi.fn<Rpc['members']['joinRequests']>(),
-  list: vi.fn<(params: { room_id: string }) => Promise<MemberView[]>>(),
-  permissions: vi.fn<(params: { room_id: string }) => Promise<RoomPermissionsView>>(),
+  subscribeJoinRequests: vi.fn<Rpc['members']['subscribeJoinRequests']>(),
   denyKnock: vi.fn<(params: { room_id: string; user_id: string }) => Promise<null>>(),
 });
 Object.assign(core.rpc.rooms, { invite: vi.fn<() => Promise<InviteHistoryView>>() });
@@ -65,13 +64,31 @@ const permissions = {
   can_kick: true,
 } as RoomPermissionsView;
 
-beforeEach(() => {
-  core.rpc.members.joinRequests.mockReset().mockResolvedValue({
-    rooms: [{ room_id: room.room_id, members: [alice], permissions }],
-    failed: false,
+function serve(rooms: JoinRequestRoomView[], failed = false) {
+  core.rpc.members.subscribeJoinRequests.mockResolvedValue({
+    subscription: 1,
+    requests: { rooms, failed },
   });
-  core.rpc.members.permissions.mockReset().mockResolvedValue(permissions);
-  core.rpc.members.list.mockReset().mockResolvedValue([alice]);
+}
+
+function pushes() {
+  let emit: (event: CoreEvent) => void = () => {};
+  core.subscribeEvents.mockImplementationOnce((listener) => {
+    emit = listener;
+    return () => {};
+  });
+  return (rooms: JoinRequestRoomView[], subscription = 1) => {
+    emit({
+      type: 'join_requests_view_changed',
+      subscription,
+      requests: { rooms, failed: false },
+    });
+  };
+}
+
+beforeEach(() => {
+  core.rpc.members.subscribeJoinRequests.mockReset();
+  serve([{ room_id: room.room_id, members: [alice], permissions }]);
   core.rpc.rooms.invite.mockReset().mockResolvedValue('not_shared');
   core.rpc.members.denyKnock.mockReset().mockResolvedValue(null);
   roomList.rooms = [room];
@@ -79,10 +96,7 @@ beforeEach(() => {
 
 test('approves room requests and denies space requests', async () => {
   roomList.rooms = [room, space];
-  core.rpc.members.joinRequests.mockResolvedValue({
-    rooms: [room, space].map(({ room_id }) => ({ room_id, members: [alice], permissions })),
-    failed: false,
-  });
+  serve([room, space].map(({ room_id }) => ({ room_id, members: [alice], permissions })));
   render(JoinRequestList);
   const user = userEvent.setup();
   await screen.findAllByText('Alice');
@@ -108,73 +122,27 @@ test('approves room requests and denies space requests', async () => {
   });
 });
 
-test('loads all requests with one RPC, and again only when the rooms change', async () => {
-  roomList.rooms = [room, space];
+test('follows what the core pushes to its own view', async () => {
+  const push = pushes();
   render(JoinRequestList);
   await screen.findByText('Alice');
-  expect(core.rpc.members.joinRequests).toHaveBeenCalledExactlyOnceWith({});
-  expect(core.rpc.members.permissions).not.toHaveBeenCalled();
-  expect(core.rpc.members.list).not.toHaveBeenCalled();
+  const bob = { ...alice, user_id: '@bob:example.org', display_name: 'Bob' };
 
-  roomList.rooms = [{ ...room }, { ...space }];
-  await tick();
-  expect(core.rpc.members.joinRequests).toHaveBeenCalledOnce();
+  push([], 2);
+  push([{ room_id: room.room_id, members: [alice, bob], permissions }]);
 
-  roomList.rooms = [room];
-  await vi.waitFor(() => {
-    expect(core.rpc.members.joinRequests).toHaveBeenCalledTimes(2);
-  });
-  expect(core.rpc.members.permissions).not.toHaveBeenCalled();
-  expect(core.rpc.members.list).not.toHaveBeenCalled();
-});
-
-test('does not reload when a new message reorders the rooms', async () => {
-  roomList.rooms = [room, space];
-  render(JoinRequestList);
-  await screen.findByText('Alice');
-
-  const latest = { event_id: '$new' } as RoomListItemView['latest_event'];
-  roomList.rooms = [{ ...space, latest_event: latest }, room];
-  await tick();
-  expect(core.rpc.members.joinRequests).toHaveBeenCalledOnce();
-
-  roomList.rooms = [{ ...space, join_rule: 'invite' }, room];
-  await vi.waitFor(() => {
-    expect(core.rpc.members.joinRequests).toHaveBeenCalledTimes(2);
-  });
-});
-
-test('loads again when someone asks to join a room', async () => {
-  let emit!: (event: CoreEvent) => void;
-  core.subscribeEvents.mockImplementationOnce((listener) => {
-    emit = listener;
-    return () => {};
-  });
-  render(JoinRequestList);
-  await screen.findByText('Alice');
-
-  emit({
-    type: 'members_changed',
-    room_id: room.room_id,
-    member: { ...alice, user_id: '@bob:example.org', membership: 'join' },
-  });
-  emit({ type: 'members_changed', room_id: room.room_id, member: alice });
-
-  await vi.waitFor(() => {
-    expect(core.rpc.members.joinRequests).toHaveBeenCalledTimes(2);
-  });
+  await screen.findByText('Bob');
+  expect(screen.getByText('Alice')).toBeInTheDocument();
+  expect(core.rpc.members.subscribeJoinRequests).toHaveBeenCalledExactlyOnceWith({});
 });
 
 test('sorts newest requests first and keeps room-list order for equal timestamps', async () => {
   roomList.rooms = [room, space];
   const bob = { ...alice, user_id: '@bob:example.org', display_name: 'Bob', member_ts: 2 };
-  core.rpc.members.joinRequests.mockResolvedValue({
-    rooms: [
-      { room_id: space.room_id, members: [alice], permissions },
-      { room_id: room.room_id, members: [alice, bob], permissions },
-    ],
-    failed: false,
-  });
+  serve([
+    { room_id: space.room_id, members: [alice], permissions },
+    { room_id: room.room_id, members: [alice, bob], permissions },
+  ]);
   render(JoinRequestList);
   await screen.findByText('Bob');
   const rows = screen.getAllByRole('listitem');
@@ -197,12 +165,9 @@ test.each([
 ])(
   'checks invite and kick permissions separately: $approve/$deny',
   async ({ approve, deny, ...overrides }) => {
-    core.rpc.members.joinRequests.mockResolvedValue({
-      rooms: [
-        { room_id: room.room_id, members: [alice], permissions: { ...permissions, ...overrides } },
-      ],
-      failed: false,
-    });
+    serve([
+      { room_id: room.room_id, members: [alice], permissions: { ...permissions, ...overrides } },
+    ]);
     render(JoinRequestList);
     await screen.findByText('Alice');
     expect(screen.queryByRole('button', { name: 'Approve' }) !== null).toBe(approve);
@@ -226,64 +191,36 @@ test('keeps a failed request available for retry', async () => {
 
 test('shows requests from other rooms when one fails to load and retries', async () => {
   roomList.rooms = [room, space];
-  core.rpc.members.joinRequests.mockResolvedValue({
-    rooms: [{ room_id: space.room_id, members: [alice], permissions }],
-    failed: true,
-  });
+  serve([{ room_id: space.room_id, members: [alice], permissions }], true);
   render(JoinRequestList);
   expect(await screen.findByRole('alert')).toHaveTextContent('Join requests could not be loaded.');
   expect(screen.getByText('Space')).toBeInTheDocument();
-  core.rpc.members.joinRequests.mockResolvedValue({
-    rooms: [room, space].map(({ room_id }) => ({ room_id, members: [alice], permissions })),
-    failed: false,
-  });
+  serve([room, space].map(({ room_id }) => ({ room_id, members: [alice], permissions })));
   await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
   await screen.findByText('Room');
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
-test('refreshes live requests without restoring an answered request from stale state', async () => {
+test('an answered request stays hidden until its sender asks again', async () => {
+  const push = pushes();
   render(JoinRequestList);
   await screen.findByText('Alice');
   await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
   await screen.findByText('No pending join requests.');
 
-  roomList.rooms = [room, space];
-  await vi.waitFor(() => {
-    expect(core.rpc.members.joinRequests).toHaveBeenCalledTimes(2);
-  });
+  push([{ room_id: room.room_id, members: [{ ...alice }], permissions }]);
+  await tick();
   expect(screen.queryByText('Alice')).not.toBeInTheDocument();
 
-  core.rpc.members.joinRequests.mockResolvedValue({
-    rooms: [{ room_id: room.room_id, members: [{ ...alice, member_ts: 2 }], permissions }],
-    failed: false,
-  });
-  roomList.rooms = [room];
+  push([{ room_id: room.room_id, members: [{ ...alice, member_ts: 2 }], permissions }]);
   await screen.findByText('Alice');
 });
 
 test('shows a failed core call and retries', async () => {
-  core.rpc.members.joinRequests.mockRejectedValueOnce(new Error('offline'));
+  core.rpc.members.subscribeJoinRequests.mockRejectedValueOnce(new Error('offline'));
   render(JoinRequestList);
   expect(await screen.findByRole('alert')).toHaveTextContent('Join requests could not be loaded.');
   await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
   await screen.findByText('Alice');
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-});
-
-test('ignores an older response after the room list changes', async () => {
-  const older = Promise.withResolvers<Awaited<ReturnType<Rpc['members']['joinRequests']>>>();
-  core.rpc.members.joinRequests.mockReturnValueOnce(older.promise);
-  render(JoinRequestList);
-  await vi.waitFor(() => {
-    expect(core.rpc.members.joinRequests).toHaveBeenCalledTimes(1);
-  });
-  roomList.rooms = [room, space];
-  await screen.findByText('Alice');
-  older.resolve({ rooms: [], failed: true });
-  await older.promise;
-  await vi.waitFor(() => {
-    expect(screen.getByText('Alice')).toBeInTheDocument();
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  });
 });

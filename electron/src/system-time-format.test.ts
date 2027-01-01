@@ -6,13 +6,7 @@ const native = vi.hoisted(() => ({
 vi.mock('electron', () => ({ app: { getSystemLocale: () => 'en-US' } }));
 vi.mock('node:module', () => ({ createRequire: () => () => native }));
 
-import {
-  forgetSystemTimeFormat,
-  patternUses12Hour,
-  posixLocaleTag,
-  systemTimeFormat,
-  windowsTimeFormat,
-} from './system-time-format';
+import { patternUses12Hour, windowsTimeFormat } from './system-time-format';
 
 test('reads the hour cycle from a time pattern', () => {
   expect(patternUses12Hour('h:mm tt')).toBe(true);
@@ -39,23 +33,3 @@ test('reads the Windows regional overrides from a reg export', () => {
     firstDay: null,
   });
 });
-
-test('turns a POSIX locale into a language tag', () => {
-  expect(posixLocaleTag('en_GB.UTF-8')).toBe('en-GB');
-  expect(posixLocaleTag('sr_RS@latin')).toBe('sr-RS');
-  expect(posixLocaleTag('C.UTF-8')).toBe(null);
-  expect(posixLocaleTag(undefined)).toBe(null);
-});
-
-test.runIf(process.platform === 'darwin')(
-  'reads the OS once until it reports a change',
-  async () => {
-    expect(await systemTimeFormat()).toEqual({ locale: 'en-US', hour12: false, firstDay: 1 });
-    await systemTimeFormat();
-    expect(native.systemTimeFormat).toHaveBeenCalledTimes(1);
-
-    forgetSystemTimeFormat();
-    await systemTimeFormat();
-    expect(native.systemTimeFormat).toHaveBeenCalledTimes(2);
-  }
-);

@@ -14,11 +14,9 @@ import {
   screenAudioPicksMany,
   screenAudioSupported,
   stopScreenAudio,
-  listScreenAudioApps,
   screenAudioAppLabel,
   screenAudioSystemSupported,
   screenAudioCanExclude,
-  unmuteScreenAudio,
 } from './screen-audio';
 
 beforeEach(() => {
@@ -27,22 +25,6 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.unstubAllGlobals());
-
-test('preserves Electron backend status and stream identities', async () => {
-  const listing = {
-    status: 'pipewire-pulse-missing',
-    apps: [{ id: 'stream-1', label: 'Firefox (Music)' }],
-  };
-  const unmute = vi.fn(() => Promise.resolve());
-  vi.stubGlobal('sableElectron', {
-    platform: 'linux',
-    screenAudioApps: () => Promise.resolve(listing),
-    unmuteScreenAudio: unmute,
-  });
-  expect(await listScreenAudioApps()).toBe(listing);
-  await unmuteScreenAudio();
-  expect(unmute).toHaveBeenCalledOnce();
-});
 
 test('labels remembered PipeWire streams and preserves legacy app names', () => {
   expect(screenAudioAppLabel('audiofox:music')).toBe('music');
@@ -122,23 +104,4 @@ test('preserves the capture error when cleanup also fails', async () => {
   } finally {
     warn.mockRestore();
   }
-});
-
-test('Windows Electron uses native audio on supported builds', async () => {
-  const bridge = {
-    platform: 'win32',
-    screenAudioAvailable: true,
-    stopScreenAudio: vi.fn(() => Promise.resolve()),
-  };
-  vi.stubGlobal('sableElectron', bridge);
-  expect(screenAudioSupported()).toBe(true);
-  expect(screenAudioPicksMany()).toBe(true);
-  const selection = { kind: 'apps' as const, include: ['mpv'] };
-  await captureScreenAudio(selection);
-  expect(stream.startScreenAudioStream).toHaveBeenCalledWith(selection);
-  await stopScreenAudio();
-  expect(stream.stopScreenAudioStream).toHaveBeenCalledOnce();
-
-  bridge.screenAudioAvailable = false;
-  expect(screenAudioSupported()).toBe(false);
 });

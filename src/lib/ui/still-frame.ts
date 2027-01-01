@@ -1,10 +1,20 @@
+import QuickLRU from 'quick-lru';
+
 import { windowActivity } from '#lib/platform/window-activity.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
+import { canvasBlob } from '#lib/ui/canvas-blob.js';
 
 const STILL_MAX_SIDE = 800;
-const STILL_CACHE_SIZE = 256;
+const STILL_CACHE_SIZE = 128;
 
-const stills = new Map<string, Promise<string | null>>();
+const stills = new QuickLRU<string, Promise<string | null>>({
+  maxSize: STILL_CACHE_SIZE,
+  onEviction: (_source, still) => {
+    void still.then((url) => {
+      if (url) URL.revokeObjectURL(url);
+    });
+  },
+});
 const held = new WeakMap<
   HTMLImageElement,
   { source: string; still: string | null; paused: boolean }
@@ -25,9 +35,7 @@ async function encodeStill(image: HTMLImageElement): Promise<string | null> {
     const context = canvas.getContext('2d');
     if (!context) return null;
     context.drawImage(image, 0, 0, width, height);
-    const blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(resolve, 'image/webp');
-    });
+    const blob = await canvasBlob(canvas, 'image/webp');
     return blob ? URL.createObjectURL(blob) : null;
   } catch {
     return null;
@@ -36,22 +44,7 @@ async function encodeStill(image: HTMLImageElement): Promise<string | null> {
 
 export function stillFrame(image: HTMLImageElement, source = image.src): Promise<string | null> {
   if (!image.complete || image.naturalWidth === 0) return Promise.resolve(null);
-  const cached = stills.get(source);
-  if (cached) {
-    stills.delete(source);
-    stills.set(source, cached);
-    return cached;
-  }
-  const still = encodeStill(image);
-  stills.set(source, still);
-  for (const [oldest, evicted] of stills) {
-    if (stills.size <= STILL_CACHE_SIZE) break;
-    stills.delete(oldest);
-    void evicted.then((url) => {
-      if (url) URL.revokeObjectURL(url);
-    });
-  }
-  return still;
+  return stills.getOrInsertComputed(source, () => encodeStill(image));
 }
 
 export function holdStillFrame(image: HTMLImageElement, paused: boolean): void {

@@ -1,7 +1,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::tasks::JoinHandleExt;
 use futures_util::future::{Either, select};
 use matrix_sdk::executor::spawn;
 use matrix_sdk::{Client, config::RequestConfig};
@@ -76,74 +75,69 @@ impl SignedIn {
         let client = client.clone();
         let sync_service = sync_service.clone();
 
-        self.track_session_task(
-            spawn(async move {
-                let mut states = sync_service.state();
-                let quiet = SYNC_QUIET.min(stall);
-                let mut silent = Duration::ZERO;
-                loop {
-                    // Nothing to catch while paused. A resume the OS-reported outage refused changes
-                    // no state, and it is the one the probe below is for.
-                    session.core().wait_until_sync_resumes().await;
-                    // A state change restarts the wait, so a sync that just started is not
-                    // charged for the time it was stopped.
-                    let beat = std::pin::pin!(client.wait_for_sync());
-                    let changed = std::pin::pin!(states.next());
-                    match matrix_sdk::timeout::timeout(select(beat, changed), quiet).await {
-                        Ok(Either::Right((None, _))) => break,
-                        Ok(Either::Left(_)) => {
-                            silent = Duration::ZERO;
-                            session.set_sync_fresh(true);
-                            continue;
-                        }
-                        Ok(_) => {
-                            silent = Duration::ZERO;
-                            continue;
-                        }
-                        Err(_) => {
-                            session.set_sync_fresh(false);
-                            silent += quiet;
-                            if silent < stall {
-                                continue;
-                            }
-                            silent = Duration::ZERO;
-                        }
-                    }
-                    if !session.core().activity.network_available()
-                        && !session.core().sync_paused()
-                        && crate::watchers::server_reachable(&client).await
-                    {
-                        tracing::warn!("the server answers on a network reported gone");
-                        session.core().retry_sync(&sync_service).await;
+        self.track_session_task(async move {
+            let mut states = sync_service.state();
+            let quiet = SYNC_QUIET.min(stall);
+            let mut silent = Duration::ZERO;
+            loop {
+                // Nothing to catch while paused. A resume the OS-reported outage refused changes
+                // no state, and it is the one the probe below is for.
+                session.core().wait_until_sync_resumes().await;
+                // A state change restarts the wait, so a sync that just started is not
+                // charged for the time it was stopped.
+                let beat = std::pin::pin!(client.wait_for_sync());
+                let changed = std::pin::pin!(states.next());
+                match matrix_sdk::timeout::timeout(select(beat, changed), quiet).await {
+                    Ok(Either::Right((None, _))) => break,
+                    Ok(Either::Left(_)) => {
+                        silent = Duration::ZERO;
+                        session.set_sync_fresh(true);
                         continue;
                     }
-                    let stalled = sync_service.clone();
-                    if session
-                        .core()
-                        .supervise("restart stalled sync", move |core, _| {
-                            Box::pin(async move {
-                                if core.is_current_sync(&stalled)
-                                    && matches!(stalled.state().get(), State::Running)
-                                    && core.sync_allowed()
-                                {
-                                    tracing::warn!(
-                                        "no sync response for {stall:?}, restarting sync"
-                                    );
-                                    if stop(&stalled).await {
-                                        start(&stalled).await;
-                                    }
-                                }
-                            })
-                        })
-                        .await
-                        .is_err()
-                    {
-                        return;
+                    Ok(_) => {
+                        silent = Duration::ZERO;
+                        continue;
+                    }
+                    Err(_) => {
+                        session.set_sync_fresh(false);
+                        silent += quiet;
+                        if silent < stall {
+                            continue;
+                        }
+                        silent = Duration::ZERO;
                     }
                 }
-            })
-            .abort_on_drop(),
-        );
+                if !session.core().activity.network_available()
+                    && !session.core().sync_paused()
+                    && crate::watchers::server_reachable(&client).await
+                {
+                    tracing::warn!("the server answers on a network reported gone");
+                    session.core().retry_sync(&sync_service).await;
+                    continue;
+                }
+                let stalled = sync_service.clone();
+                if session
+                    .core()
+                    .supervise("restart stalled sync", move |core, _| {
+                        Box::pin(async move {
+                            if core.is_current_sync(&stalled)
+                                && matches!(stalled.state().get(), State::Running)
+                                && core.sync_allowed()
+                            {
+                                tracing::warn!("no sync response for {stall:?}, restarting sync");
+                                if stop(&stalled).await {
+                                    start(&stalled).await;
+                                }
+                            }
+                        })
+                    })
+                    .await
+                    .is_err()
+                {
+                    return;
+                }
+            }
+        });
     }
 
     pub(crate) fn watch_ignored_history(&self, sync_service: &Arc<SyncService>) {
@@ -153,38 +147,35 @@ impl SignedIn {
         let sync_service = sync_service.clone();
         let mut changes = client.subscribe_to_ignore_user_list_changes();
 
-        self.track_session_task(
-            spawn(async move {
-                while changes.next().await.is_some() {
-                    let (client, sync_service) = (client.clone(), sync_service.clone());
-                    if core
-                        .core()
-                        .supervise("reload after an ignore change", move |core, supervised| {
-                            Box::pin(async move {
-                                if !core.is_current_sync(&sync_service) {
-                                    return;
-                                }
-                                if let Some(event_cache) = client.event_cache()
-                                    && let Err(error) = event_cache.clear_all_rooms().await
-                                {
-                                    tracing::warn!(
-                                        %error,
-                                        "clearing the event cache after an ignore change"
-                                    );
-                                }
-                                sync_service.expire_sessions().await;
-                                core.activity.start_sync(&supervised, &sync_service).await;
-                            })
+        self.track_session_task(async move {
+            while changes.next().await.is_some() {
+                let (client, sync_service) = (client.clone(), sync_service.clone());
+                if core
+                    .core()
+                    .supervise("reload after an ignore change", move |core, supervised| {
+                        Box::pin(async move {
+                            if !core.is_current_sync(&sync_service) {
+                                return;
+                            }
+                            if let Some(event_cache) = client.event_cache()
+                                && let Err(error) = event_cache.clear_all_rooms().await
+                            {
+                                tracing::warn!(
+                                    %error,
+                                    "clearing the event cache after an ignore change"
+                                );
+                            }
+                            sync_service.expire_sessions().await;
+                            core.activity.start_sync(&supervised, &sync_service).await;
                         })
-                        .await
-                        .is_err()
-                    {
-                        return;
-                    }
+                    })
+                    .await
+                    .is_err()
+                {
+                    return;
                 }
-            })
-            .abort_on_drop(),
-        );
+            }
+        });
     }
 
     pub(crate) async fn server_features(&self) -> Result<Vec<String>, RpcError> {
@@ -208,11 +199,19 @@ impl SignedIn {
         Ok(ServerSupportView {
             sliding_sync: self.core().sliding_sync_supported(client).await?,
             delayed_events: DelayedEventsSupport::from_features(&features).any(),
-            sticky_events: crate::calls::sticky::supported(&features),
-            profile_propagation: crate::api::account::profile_propagation_supported(&features),
+            sticky_events: matrix_calls::sticky::supported(&features),
+            profile_propagation: profile_propagation_supported(&features),
             unredacted_events: crate::messages::unredacted_events_supported(&features),
         })
     }
+}
+
+const MSC4466: &str = "computer.gingershaped.msc4466";
+
+pub(crate) fn profile_propagation_supported(
+    features: &std::collections::BTreeSet<ruma::api::FeatureFlag>,
+) -> bool {
+    features.iter().any(|feature| feature.as_str() == MSC4466)
 }
 
 /// Synapse only advertises per-user Sliding Sync on an authenticated `/versions`.
@@ -269,28 +268,25 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_support::{get, post};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use serde_json::json;
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{method, path},
-    };
+    use wiremock::ResponseTemplate;
 
     #[tokio::test]
     async fn a_stop_that_runs_late_still_lets_the_sync_start_again() {
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().build().await;
-        Mock::given(method("POST"))
-            .and(path(
-                "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync",
-            ))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .set_body_json(json!({"pos": "0"}))
-                    .set_delay(std::time::Duration::from_millis(200)),
-            )
-            .mount(server.server())
-            .await;
+        post(
+            &server,
+            "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync",
+        )
+        .with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"pos": "0"}))
+                .set_delay(std::time::Duration::from_millis(200)),
+        )
+        .await;
         let sync_service = std::sync::Arc::new(
             matrix_sdk_ui::sync_service::SyncService::builder(client)
                 .build()
@@ -327,14 +323,8 @@ mod tests {
                 || json!({}),
                 |value| json!({"org.matrix.simplified_msc3575": value}),
             );
-            Mock::given(method("GET"))
-                .and(path("/_matrix/client/versions"))
-                .respond_with(
-                    ResponseTemplate::new(200).set_body_json(
-                        json!({"versions": ["v1.19"], "unstable_features": features}),
-                    ),
-                )
-                .mount(server.server())
+            get(&server, "/_matrix/client/versions")
+                .json(json!({"versions": ["v1.19"], "unstable_features": features}))
                 .await;
             let (core, _events) = crate::Core::new(
                 "sync-support",
@@ -354,13 +344,8 @@ mod tests {
         }
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().no_server_versions().build().await;
-        Mock::given(method("GET"))
-            .and(path("/_matrix/client/versions"))
-            .respond_with(
-                ResponseTemplate::new(503)
-                    .set_body_json(json!({"errcode": "M_UNKNOWN", "error": "unavailable"})),
-            )
-            .mount(server.server())
+        get(&server, "/_matrix/client/versions")
+            .refuse(503, "M_UNKNOWN")
             .await;
         let (core, _events) = crate::Core::new(
             "sync-support",
@@ -385,21 +370,18 @@ mod tests {
                 .no_server_versions()
                 .build()
                 .await;
-            Mock::given(method("GET"))
-                .and(path("/_matrix/client/versions"))
-                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            get(&server, "/_matrix/client/versions")
+                .json(json!({
                     "versions": ["v1.15"],
                     "unstable_features": {"org.matrix.simplified_msc3575": false},
-                })))
-                .mount(server.server())
+                }))
                 .await;
-            Mock::given(method("POST"))
-                .and(path(
-                    "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync",
-                ))
-                .respond_with(ResponseTemplate::new(endpoint_status))
-                .mount(server.server())
-                .await;
+            post(
+                &server,
+                "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync",
+            )
+            .with(ResponseTemplate::new(endpoint_status))
+            .await;
             let (core, _events) = crate::Core::new(
                 "sync-support",
                 Box::new(crate::store::MemorySessionStore::default()),
@@ -417,22 +399,19 @@ mod tests {
         for (endpoint_status, supported) in [(200, true), (404, false), (400, false)] {
             let server = MatrixMockServer::new().await;
             let client = server.client_builder().no_server_versions().build().await;
-            Mock::given(method("GET"))
-                .and(path("/_matrix/client/versions"))
-                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            get(&server, "/_matrix/client/versions")
+                .json(json!({
                     "versions": ["v1.15"],
                     "unstable_features": {"org.matrix.simplified_msc3575": false},
-                })))
-                .mount(server.server())
+                }))
                 .await;
-            Mock::given(method("POST"))
-                .and(path(
-                    "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync",
-                ))
-                .and(wiremock::matchers::header_exists("authorization"))
-                .respond_with(ResponseTemplate::new(endpoint_status).set_body_json(json!({})))
-                .mount(server.server())
-                .await;
+            post(
+                &server,
+                "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync",
+            )
+            .and(wiremock::matchers::header_exists("authorization"))
+            .with(ResponseTemplate::new(endpoint_status).set_body_json(json!({})))
+            .await;
             let (core, _events) = crate::Core::new(
                 "sync-support",
                 Box::new(crate::store::MemorySessionStore::default()),

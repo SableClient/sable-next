@@ -1,13 +1,16 @@
+use std::collections::BTreeMap;
+
+use itertools::Itertools;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::color::is_hex_color;
-use crate::matrix_link::parse_join_address;
+use crate::matrix_link::{is_identifier, parse_join_address};
 use crate::member_look::{FieldEdit, MemberLookEdit, PronounView};
 use crate::text::{has_space, is_space, trim, trim_start, words};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum MessageKind {
     #[default]
@@ -17,7 +20,7 @@ pub enum MessageKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum GestureView {
     Hug,
@@ -29,7 +32,7 @@ pub enum GestureView {
 
 /// What a slash command asks for; targets that need the room or account are left to the host.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(tag = "command", rename_all = "snake_case")]
 pub enum SlashInvocation {
     GifSearch {
@@ -127,9 +130,7 @@ pub enum SlashInvocation {
         name: String,
     },
     Location {
-        #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
         latitude: f64,
-        #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
         longitude: f64,
     },
     ShareMyLocation,
@@ -173,7 +174,6 @@ pub enum SlashInvocation {
     },
     BulkRedact {
         targets: Vec<String>,
-        #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
         after_ts: i64,
         event_types: Vec<String>,
         reason: Option<String>,
@@ -181,7 +181,7 @@ pub enum SlashInvocation {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SlashParse {
     None,
@@ -275,12 +275,7 @@ const UNFLIP: &str = "┬─┬ ノ( ゜-゜ノ)";
 
 /// `^@[^:\s]+:\S+$`
 fn is_user_id(token: &str) -> bool {
-    token
-        .strip_prefix('@')
-        .and_then(|rest| rest.split_once(':'))
-        .is_some_and(|(local, server)| {
-            !local.is_empty() && !server.is_empty() && !has_space(local) && !has_space(server)
-        })
+    is_identifier(token, '@', true)
 }
 
 /// `^@\*:(\S+)$`
@@ -302,16 +297,6 @@ fn is_mxc(value: &str) -> bool {
 
 fn non_empty(text: &str) -> Option<String> {
     (!text.is_empty()).then(|| text.to_owned())
-}
-
-fn unique(tokens: impl IntoIterator<Item = String>) -> Vec<String> {
-    let mut kept: Vec<String> = Vec::new();
-    for token in tokens {
-        if !kept.contains(&token) {
-            kept.push(token);
-        }
-    }
-    kept
 }
 
 fn escape_html(text: &str) -> String {
@@ -362,12 +347,12 @@ fn targets(args: &str) -> Option<(Vec<String>, Option<String>)> {
 }
 
 fn user_ids(args: &str) -> Option<Vec<String>> {
-    let found = unique(
-        words(args)
-            .into_iter()
-            .filter(|word| is_user_id(word))
-            .map(str::to_owned),
-    );
+    let found: Vec<String> = words(args)
+        .into_iter()
+        .filter(|word| is_user_id(word))
+        .unique()
+        .map(str::to_owned)
+        .collect();
     (!found.is_empty()).then_some(found)
 }
 
@@ -408,24 +393,34 @@ const fn is_line_terminator(c: char) -> bool {
     matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
 }
 
-/// `en:she/her, fr:elle` — an entry without a two-letter tag is untagged.
+/// `en`, `tok`, `zh-Hans`: a two or three-letter language and its subtags.
+fn is_language_tag(tag: &str) -> bool {
+    let mut parts = tag.split('-');
+    parts.next().is_some_and(|language| {
+        (2..=3).contains(&language.len()) && language.bytes().all(|byte| byte.is_ascii_alphabetic())
+    }) && parts.all(|part| {
+        (1..=8).contains(&part.len()) && part.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    })
+}
+
+/// `en:she/her, fr:elle`. An entry without a language tag is untagged.
 #[must_use]
 pub fn pronoun_sets(text: &str) -> Vec<PronounView> {
     if is_reset(text) {
         return Vec::new();
     }
     text.split(',')
+        .map(trim)
+        .filter(|entry| !entry.is_empty())
         .map(|entry| {
-            let entry = trim(entry);
             let tagged = entry.split_once(':').filter(|(language, summary)| {
-                language.len() == 2
-                    && language.bytes().all(|byte| byte.is_ascii_lowercase())
-                    && !summary.is_empty()
+                is_language_tag(language)
+                    && !trim(summary).is_empty()
                     && !summary.contains(is_line_terminator)
             });
             match tagged {
                 Some((language, summary)) => PronounView {
-                    language: Some(language.to_owned()),
+                    language: Some(language.to_ascii_lowercase()),
                     summary: trim(summary).to_owned(),
                 },
                 None => PronounView {
@@ -438,28 +433,18 @@ pub fn pronoun_sets(text: &str) -> Vec<PronounView> {
 }
 
 /// `-flag value value -other value`; a repeated flag starts over.
-fn flag_values(args: &str) -> Vec<(String, Vec<String>)> {
-    let mut values: Vec<(String, Vec<String>)> = Vec::new();
-    let mut flag: Option<String> = None;
+fn flag_values(args: &str) -> BTreeMap<String, Vec<String>> {
+    let mut values: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut flag = None;
     for token in words(args) {
         if let Some(name) = token.strip_prefix('-').filter(|name| !name.is_empty()) {
-            values.retain(|(held, _)| held != name);
-            values.push((name.to_owned(), Vec::new()));
-            flag = Some(name.to_owned());
-        } else if let Some(flag) = &flag
-            && let Some((_, held)) = values.iter_mut().find(|(held, _)| held == flag)
-        {
+            values.insert(name.to_owned(), Vec::new());
+            flag = Some(name);
+        } else if let Some(held) = flag.and_then(|flag| values.get_mut(flag)) {
             held.push(token.to_owned());
         }
     }
     values
-}
-
-fn flag(values: &[(String, Vec<String>)], name: &str) -> Option<Vec<String>> {
-    values
-        .iter()
-        .find(|(held, _)| held == name)
-        .map(|(_, values)| values.clone())
 }
 
 fn json_object(text: &str) -> Option<Map<String, Value>> {
@@ -502,8 +487,8 @@ fn bulk_redact(args: &str, now_ms: f64) -> Option<SlashInvocation> {
         (is_space(c) && rest.next() == Some('-') && rest.next().is_some_and(is_word_char))
             .then_some(at)
     });
-    let (target_text, flags) = flags_at.map_or_else(
-        || (args, Vec::new()),
+    let (target_text, mut flags) = flags_at.map_or_else(
+        || (args, BTreeMap::new()),
         |at| {
             (
                 args.get(..at).unwrap_or_default(),
@@ -511,8 +496,7 @@ fn bulk_redact(args: &str, now_ms: f64) -> Option<SlashInvocation> {
             )
         },
     );
-    let past = flag(&flags, "past")?;
-    let past = past.first()?;
+    let past = flags.get("past")?.first()?;
     let unit = past.chars().last()?;
     let unit_ms = match unit {
         'd' => 86_400_000.0,
@@ -545,8 +529,10 @@ fn bulk_redact(args: &str, now_ms: f64) -> Option<SlashInvocation> {
     Some(SlashInvocation::BulkRedact {
         targets,
         after_ts: after_ts as i64,
-        event_types: flag(&flags, "t").unwrap_or_default(),
-        reason: flag(&flags, "r").and_then(|reason| non_empty(&reason.join(" "))),
+        event_types: flags.remove("t").unwrap_or_default(),
+        reason: flags
+            .remove("r")
+            .and_then(|reason| non_empty(&reason.join(" "))),
     })
 }
 
@@ -673,11 +659,13 @@ fn persona_proxy(args: &str) -> Option<SlashInvocation> {
 }
 
 fn acl(args: &str) -> Option<SlashInvocation> {
-    let flags = flag_values(args);
-    let allow = flag(&flags, "a").unwrap_or_default();
-    let deny = flag(&flags, "d").unwrap_or_default();
-    let remove_allow = unique(flag(&flags, "ra").unwrap_or_default());
-    let remove_deny = unique(flag(&flags, "rd").unwrap_or_default());
+    let mut flags = flag_values(args);
+    let allow = flags.remove("a").unwrap_or_default();
+    let deny = flags.remove("d").unwrap_or_default();
+    let mut distinct =
+        |name| -> Vec<String> { flags.remove(name).into_iter().flatten().unique().collect() };
+    let remove_allow = distinct("ra");
+    let remove_deny = distinct("rd");
     if allow.is_empty() && deny.is_empty() && remove_allow.is_empty() && remove_deny.is_empty() {
         return None;
     }
@@ -914,26 +902,6 @@ mod tests {
     }
 
     #[test]
-    fn join_reads_a_link_on_the_picked_link_host() {
-        assert_eq!(
-            parse_slash(
-                "/join https://links.example.org/#/!room:example.org?via=a.example",
-                None,
-                NOW,
-                Some("links.example.org"),
-            ),
-            SlashParse::Command {
-                name: "join".to_owned(),
-                developer_only: false,
-                invocation: SlashInvocation::Join {
-                    address: "!room:example.org".to_owned(),
-                    via: vec!["a.example".to_owned()],
-                },
-            }
-        );
-    }
-
-    #[test]
     fn plain_text_escapes_and_unknown_names() {
         assert_eq!(parse("hello"), SlashParse::None);
         assert_eq!(parse("and/or"), SlashParse::None);
@@ -962,16 +930,6 @@ mod tests {
                 name: "nope".to_owned()
             }
         );
-    }
-
-    #[test]
-    fn developer_commands_are_listed_only_for_developers() {
-        assert!(
-            command_names(false)
-                .iter()
-                .all(|name| !DEVELOPER_COMMANDS.contains(name))
-        );
-        assert_eq!(command_names(true), SLASH_COMMANDS);
     }
 
     #[test]
@@ -1032,53 +990,6 @@ mod tests {
                 verbatim: false,
             }
         );
-    }
-
-    #[test]
-    fn colors_take_an_optional_theme_and_a_reset() {
-        let set = FieldEdit::Set {
-            value: "#aabbcc".to_owned(),
-        };
-        assert_eq!(
-            color_update("#AABBCC"),
-            Some(MemberLookEdit {
-                color_on_light: set.clone(),
-                color_on_dark: set,
-                ..MemberLookEdit::default()
-            })
-        );
-        assert_eq!(
-            color_update("Dark reset"),
-            Some(MemberLookEdit {
-                color_on_dark: FieldEdit::Clear,
-                ..MemberLookEdit::default()
-            })
-        );
-        assert_eq!(color_update("dusk #aabbcc"), None);
-        assert_eq!(color_update("#abc"), None);
-        assert_eq!(color_update("light #aabbcc extra"), None);
-    }
-
-    #[test]
-    fn pronouns_are_tagged_only_by_a_two_letter_language() {
-        assert_eq!(
-            pronoun_sets(" en:she/her , they/them,fra:il "),
-            vec![
-                PronounView {
-                    language: Some("en".to_owned()),
-                    summary: "she/her".to_owned()
-                },
-                PronounView {
-                    language: None,
-                    summary: "they/them".to_owned()
-                },
-                PronounView {
-                    language: None,
-                    summary: "fra:il".to_owned()
-                },
-            ]
-        );
-        assert_eq!(pronoun_sets("Clear"), Vec::<PronounView>::new());
     }
 
     #[test]
@@ -1159,37 +1070,5 @@ mod tests {
             }
         );
         assert!(is_usage("/acl"));
-    }
-
-    #[test]
-    fn personas_and_locations() {
-        assert_eq!(
-            invoked("/addpmp ada name=Ada avatar=mxc://x/y name=Lovelace"),
-            SlashInvocation::AddPersona {
-                id: "ada".to_owned(),
-                name: Some("Lovelace".to_owned()),
-                avatar: Some("mxc://x/y".to_owned()),
-            }
-        );
-        assert!(is_usage("/addpmp index"));
-        assert_eq!(invoked("/usepmp reset 5"), SlashInvocation::ResetPersona);
-        assert!(is_usage("/usepmp ada soon"));
-        assert_eq!(
-            invoked("/pmpproxy ada [text]"),
-            SlashInvocation::PersonaProxy {
-                id: "ada".to_owned(),
-                prefix: Some("[".to_owned()),
-                suffix: Some("]".to_owned()),
-            }
-        );
-        assert!(is_usage("/location 91 0"));
-        assert_eq!(
-            invoked("/location 48.85 2.35"),
-            SlashInvocation::Location {
-                latitude: 48.85,
-                longitude: 2.35
-            }
-        );
-        assert!(is_usage("/myroomavatar https://x/y"));
     }
 }

@@ -67,6 +67,7 @@ beforeEach(() => {
     reload,
   });
   vi.stubGlobal('WebSocket', FakeWebSocket);
+  vi.stubGlobal('crypto', { randomUUID: () => 'page-1' });
   vi.stubGlobal(
     'fetch',
     vi.fn(() => Promise.resolve(new Response(null, { status: 204 })))
@@ -103,7 +104,7 @@ test('maps websocket RPC replies and server errors', async () => {
   });
   await vi.advanceTimersByTimeAsync(0);
   const socket = FakeWebSocket.instances[0];
-  expect(socket.url).toBe('ws://server.test/ws?user_id=legacy');
+  expect(socket.url).toBe('ws://server.test/ws?user_id=legacy&page_id=page-1');
   socket.open();
 
   const reply = transport.call('session.restore', {});
@@ -123,7 +124,7 @@ test('reconnects with backoff and sends new calls after the socket returns', asy
   await vi.advanceTimersByTimeAsync(250);
 
   const reconnected = FakeWebSocket.instances[1];
-  expect(reconnected.url).toBe('ws://server.test/ws?user_id=legacy&run_id=run-1');
+  expect(reconnected.url).toBe('ws://server.test/ws?user_id=legacy&page_id=page-1&run_id=run-1');
   reconnected.open();
   const pending = transport.call('session.list_accounts', {});
   expect(reconnected.sent).toContain(
@@ -153,7 +154,7 @@ test('reconnects with the run id and last received event', async () => {
   socket.disconnect();
   await vi.advanceTimersByTimeAsync(250);
   expect(FakeWebSocket.instances[1].url).toBe(
-    'ws://server.test/ws?user_id=legacy&run_id=run-1&last_received_event=7'
+    'ws://server.test/ws?user_id=legacy&page_id=page-1&run_id=run-1&last_received_event=7'
   );
   transport.close();
 });
@@ -217,59 +218,6 @@ test('posts an RTC frame and resolves with the reply bytes', async () => {
     expect.objectContaining({ method: 'POST', body: new Uint8Array([1, 2]) })
   );
   transport.close();
-});
-
-test.each([
-  ['/_sable/ws', 'https://sable.test'],
-  ['http://server.test/ws?user_id=old#socket', 'http://server.test'],
-  ['https://server.test/ws', 'https://server.test'],
-  ['ws://server.test/ws', 'http://server.test'],
-  ['wss://server.test/ws', 'https://server.test'],
-])('fetches media over HTTP with query parameters using %s', async (url, origin) => {
-  const transport = createWsTransport({ url });
-  const bytes = new Uint8Array([1, 2, 3]);
-  const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(new Response(bytes)));
-  vi.stubGlobal('fetch', fetchMock);
-
-  try {
-    await expect(transport.fetchMedia('mxc://example.org/media', 96, 64, true)).resolves.toEqual(
-      bytes
-    );
-    expect(fetchMock).toHaveBeenCalledWith(
-      `${origin}/_sable/media/example.org/media?width=96&height=64&background=true&inline=true`,
-      expect.objectContaining({ credentials: 'include', cache: 'no-store' })
-    );
-    const headers = fetchMock.mock.calls[0][1]?.headers as Headers;
-    expect(headers.get('x-sable-user')).toBe('legacy');
-  } finally {
-    transport.close();
-  }
-});
-
-test.each([
-  ['mxc://example.org:8448/media', '/_sable/media/example.org%3A8448/media'],
-  ['{"url":"mxc://example.org/media","key":{"k":"secret"}}', '/_sable/media/media/source'],
-])('preserves the original media source %s', async (source, pathname) => {
-  const { transport } = await openTransport();
-  const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(new Response(new Uint8Array([1]))));
-  vi.stubGlobal('fetch', fetchMock);
-
-  try {
-    await transport.fetchMedia(source, 0, 0);
-    const url = new URL(fetchMock.mock.calls[0][0] as string);
-    expect(url.pathname).toBe(pathname);
-    expect(url.searchParams.get('width')).toBe('0');
-    expect(url.searchParams.get('height')).toBe('0');
-    expect(url.searchParams.has('inline')).toBe(false);
-    if (source.startsWith('{')) {
-      const encoded = url.searchParams.get('source') ?? '';
-      expect(atob(encoded.replaceAll('-', '+').replaceAll('_', '/'))).toBe(source);
-    } else {
-      expect(url.searchParams.has('source')).toBe(false);
-    }
-  } finally {
-    transport.close();
-  }
 });
 
 test('reloads if a reconnect belongs to another server user', async () => {

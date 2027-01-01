@@ -68,6 +68,7 @@ mod tests {
 
     use super::*;
     use crate::sealed_account_data::{AccountDataKey, cache_key};
+    use crate::test_support::put_match;
     use crate::usage_history::testing::{signed_in, uploads};
     use crate::usage_history::undated;
 
@@ -87,10 +88,8 @@ mod tests {
     }
 
     async fn writable(server: &MatrixMockServer) {
-        Mock::given(method("PUT"))
-            .and(path_regex("/account_data/moe.sable.next.sticker_history$"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-            .mount(server.server())
+        put_match(server, "/account_data/moe.sable.next.sticker_history$")
+            .json(json!({}))
             .await;
     }
 

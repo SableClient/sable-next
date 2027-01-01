@@ -1,10 +1,3 @@
-use crate::api::auth::AuthIntent;
-use crate::api::auth::CompleteOidcLoginParams;
-use crate::api::auth::CompleteSsoLoginParams;
-use crate::api::auth::LoginFlowsParams;
-use crate::api::auth::LoginIdentifier;
-use crate::api::auth::StartOidcLoginParams;
-use crate::api::auth::StartSsoLoginParams;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -15,6 +8,7 @@ use matrix_sdk::ruma::api::client::uiaa::{
     EmailUserIdentifier, MatrixUserIdentifier, UserIdentifier,
 };
 use matrix_sdk::utils::UrlOrQuery;
+use serde::Deserialize;
 use std::collections::HashMap;
 
 use tokio::sync::Mutex;
@@ -27,6 +21,61 @@ use crate::session::{AccountState, Credentials, PersistedSession};
 
 use crate::{Core, LoginMethod, PendingLogin};
 use crate::{protocol, session};
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[sable_macros::wire]
+#[serde(rename_all = "snake_case")]
+pub enum AuthIntent {
+    Login,
+    Register,
+}
+
+#[sable_macros::wire(params)]
+pub struct CompleteOidcLoginParams {
+    pub callback_url: String,
+}
+
+#[sable_macros::wire(params)]
+pub struct CompleteSsoLoginParams {
+    pub callback_url: String,
+    #[serde(default)]
+    pub device_display_name: Option<String>,
+}
+
+#[sable_macros::wire(params)]
+pub struct LoginFlowsParams {
+    pub homeserver: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[sable_macros::wire]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum LoginIdentifier {
+    User { user: String },
+    Email { address: String },
+}
+
+#[sable_macros::wire(params)]
+pub struct StartOidcLoginParams {
+    #[serde(default)]
+    pub reauth_account_id: Option<String>,
+    pub homeserver: String,
+    pub redirect_uri: String,
+    pub intent: AuthIntent,
+    #[serde(default)]
+    pub device_display_name: Option<String>,
+}
+
+#[sable_macros::wire(params)]
+pub struct StartSsoLoginParams {
+    #[serde(default)]
+    pub reauth_account_id: Option<String>,
+    pub homeserver: String,
+    pub redirect_uri: String,
+    #[serde(default)]
+    pub idp_id: Option<String>,
+    pub intent: AuthIntent,
+}
 
 #[derive(Default)]
 pub(crate) struct SignInFlows {

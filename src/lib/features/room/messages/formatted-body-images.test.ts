@@ -2,15 +2,19 @@ import { Window } from 'happy-dom';
 import { expect, test, vi } from 'vitest';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
-import { holdMediaUrl, isOversizedSvg, loadMediaUrl } from '#lib/ui/media-url.js';
+import { holdMediaUrl, loadMediaUrl, recoverMediaUrl } from '#lib/ui/media-url.js';
 
 import { FormattedBodyImages } from './formatted-body-images';
+import { isOversizedSvg } from '#lib/ui/media-url.js';
 
 vi.mock('#lib/ui/media-url.js', () => ({
   cachedMediaUrl: () => 'blob:fixture',
+  discardMediaUrl: vi.fn(),
   holdMediaUrl: vi.fn(() => () => {}),
   isOversizedSvg: vi.fn(() => false),
   loadMediaUrl: vi.fn(),
+  mediaUrlShown: vi.fn(),
+  recoverMediaUrl: vi.fn(),
   retryMediaUrl: vi.fn(),
 }));
 
@@ -95,4 +99,25 @@ test('shows the label of an oversized SVG instead of painting it', () => {
   expect(paint).not.toHaveBeenCalled();
   expect(node.querySelector('img')).toBeNull();
   expect(node.textContent).toBe('wave');
+});
+
+test('a broken emote is repainted from a new address, then falls back to its label', async () => {
+  vi.mocked(recoverMediaUrl).mockResolvedValueOnce('blob:recovered').mockReturnValueOnce(null);
+  const window = new Window();
+  const node = window.document.createElement('div');
+  window.document.body.append(node);
+  const paint = vi.fn();
+  const resolver = new FormattedBodyImages({} as CoreClient, () => ':wave:', paint);
+  node.innerHTML = resolver.defer('<img data-mx-emoticon src="mxc://example.org/wave" alt="wave">');
+  resolver.attach(node as unknown as HTMLElement, false);
+  const image = node.querySelector('img');
+
+  image?.dispatchEvent(new window.Event('error'));
+  await vi.waitFor(() => {
+    expect(paint).toHaveBeenLastCalledWith(image, 'blob:recovered');
+  });
+
+  image?.dispatchEvent(new window.Event('error'));
+  expect(node.querySelector('img')).toBeNull();
+  expect(node.textContent).toBe(':wave:');
 });

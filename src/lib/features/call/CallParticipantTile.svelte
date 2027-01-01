@@ -59,7 +59,7 @@
     watchingScreen?: boolean;
     onWatchScreen?: () => void;
     onVolumeChange?: (identity: string, volume: number) => void;
-    unverified?: boolean;
+    warning?: string;
     deafened?: boolean;
     reaction?: string;
   }
@@ -79,7 +79,7 @@
     watchingScreen = false,
     onWatchScreen,
     onVolumeChange,
-    unverified = false,
+    warning,
     deafened = false,
     reaction,
   }: Props = $props();
@@ -112,6 +112,8 @@
   let volume = $derived(participantVolume(volumeKey));
   let volumeOpen = $state(false);
   let revealed = $state(false);
+  let videoWidth = $state(0);
+  let videoHeight = $state(0);
   let element = $state<HTMLLIElement>();
   const fullscreen = callFullscreen(
     () => element,
@@ -255,10 +257,19 @@
     </div>
   {:else if videoOn}
     <video
-      class={['video', { mirrored: participant.local && !screen }]}
+      class={[
+        'video',
+        {
+          mirrored: participant.local && !screen,
+          landscape: videoWidth > videoHeight,
+          portrait: videoHeight > videoWidth,
+        },
+      ]}
       autoplay
       muted
       playsinline
+      bind:videoWidth
+      bind:videoHeight
       {@attach attachVideo}
     ></video>
   {:else if screen}
@@ -415,13 +426,12 @@
         </Tooltip>
       {/if}
       <span class="name">{label}</span>
-      {#if unverified}
-        {const unverifiedLabel = $derived(i18n.t('call.unverifiedDevice'))}
-        <Tooltip label={unverifiedLabel}>
+      {#if warning}
+        <Tooltip label={warning}>
           {#snippet trigger({ props })}
-            <span {...props} class="unverified">
+            <span {...props} class="warning">
               <ShieldWarningIcon aria-hidden="true" weight="fill" />
-              <span class="screen-reader-only">{unverifiedLabel}</span>
+              <span class="screen-reader-only">{warning}</span>
             </span>
           {/snippet}
         </Tooltip>
@@ -541,6 +551,18 @@
 
   .screen .video {
     object-fit: contain;
+  }
+
+  @container (aspect-ratio > 1) {
+    .video.portrait {
+      object-fit: contain;
+    }
+  }
+
+  @container (aspect-ratio < 1) {
+    .video.landscape {
+      object-fit: contain;
+    }
   }
 
   .video.mirrored {
@@ -726,7 +748,7 @@
   }
 
   .muted,
-  .unverified {
+  .warning {
     color: var(--crit-main);
     display: inline-flex;
     flex: none;

@@ -95,3 +95,37 @@ test('converting a legacy-only pack asks the core to copy it', async () => {
     });
   });
 });
+
+test('a legacy conversion that fails says so after the packs are read again', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  core.rpc.packs.list.mockResolvedValue({
+    packs: [pack({ stable_event: false, legacy_event: true })],
+    complete: true,
+  });
+  Object.assign(core.rpc.packs, {
+    convertLegacy: vi.fn<() => Promise<null>>(() => Promise.reject(new Error('denied'))),
+  });
+  const room = { room_id: '!space:home.example' } as RoomListItemView;
+  const levels: RoomPowerLevelsView = {
+    ban: 50,
+    kick: 50,
+    redact: 50,
+    invite: 0,
+    events_default: 0,
+    state_default: 50,
+    users_default: 0,
+    events: {},
+    users: {},
+    notifications_room: 50,
+  };
+  const permissions = { own_power_level: 100 } as RoomPermissionsView;
+  render(RoomEmojiSettings, { room, permissions, levels });
+
+  const convert = await screen.findByRole('button', { name: 'room.emojisLegacyConvert:1' });
+  await userEvent.click(convert);
+
+  await vi.waitFor(() => {
+    expect((convert as HTMLButtonElement).disabled).toBe(false);
+  });
+  expect(screen.getByRole('alert').textContent).toContain('room.membersFailed');
+});

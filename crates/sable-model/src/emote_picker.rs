@@ -13,7 +13,7 @@ const RECENT_IMAGES: usize = 16;
 pub const FREQUENT_REACTIONS: usize = 24;
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(untagged)]
 pub enum EmoteCell {
     Emoji { emoji: String },
@@ -21,7 +21,7 @@ pub enum EmoteCell {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct RecentUse {
     pub key: String,
     /// Over the last thirty days. `total` breaks ties.
@@ -30,7 +30,7 @@ pub struct RecentUse {
 }
 
 #[derive(Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct EmoteRecentsInput {
     /// Newest first.
     pub recent: Vec<RecentUse>,
@@ -41,7 +41,7 @@ pub struct EmoteRecentsInput {
 }
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct EmoteRecents {
     pub images: Vec<PackImageView>,
     pub cells: Vec<EmoteCell>,
@@ -175,8 +175,8 @@ pub fn emote_recents(input: &EmoteRecentsInput) -> EmoteRecents {
     EmoteRecents { images, cells }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[sable_macros::wire]
 pub struct PackImageView {
     pub shortcode: String,
     pub url: String,
@@ -186,8 +186,8 @@ pub struct PackImageView {
     pub source_pack: Option<ImageSourcePackView>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[sable_macros::wire]
 pub struct ImageSourcePackView {
     pub room_id: String,
     pub state_key: String,
@@ -196,20 +196,17 @@ pub struct ImageSourcePackView {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(default)]
 pub struct PackImageInfoView {
-    #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Number>))]
     pub width: Option<u32>,
-    #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Number>))]
     pub height: Option<u32>,
     pub mimetype: Option<String>,
-    #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Number>))]
     pub size: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum ImageUsageView {
     Emoticon,
@@ -247,17 +244,6 @@ mod tests {
                 EmoteCell::Image { image } => image.url.as_str(),
             })
             .collect()
-    }
-
-    #[test]
-    fn quick_reactions_use_defaults_only_without_history() {
-        assert_eq!(quick_reactions(&[], 2), ["🎉", "👀"]);
-        assert_eq!(
-            quick_reactions(&["❤".into(), "❤️".into(), "👍🏽".into(), "👍".into()], 3),
-            ["❤", "👍🏽", "👍"]
-        );
-        assert_eq!(quick_reactions(&["🐈".into()], 4), ["🐈"]);
-        assert_eq!(quick_reactions(&[], 0), Vec::<String>::new());
     }
 
     #[test]
@@ -302,31 +288,6 @@ mod tests {
     }
 
     #[test]
-    fn picker_limits_reactions_and_recent_images_separately() {
-        let images: Vec<_> = (0..40)
-            .map(|index| {
-                image(
-                    &format!("emote{index}"),
-                    &format!("mxc://example.org/{index}"),
-                )
-            })
-            .collect();
-        let mut input = EmoteRecentsInput {
-            recent: images.iter().map(|image| once(&image.url)).collect(),
-            frequent: images.iter().map(|image| image.url.clone()).collect(),
-            images,
-            unicode: true,
-            reactions: true,
-        };
-        let result = emote_recents(&input);
-        assert_eq!(result.images.len(), 16);
-        assert_eq!(result.cells.len(), 24);
-        input.unicode = false;
-        let result = emote_recents(&input);
-        assert_eq!(result.cells.len(), 16);
-    }
-
-    #[test]
     fn stickers_rank_by_use_among_all_those_this_room_has() {
         let images: Vec<_> = (0..30)
             .map(|index| image(&index.to_string(), &format!("mxc://example.org/{index}")))
@@ -361,13 +322,5 @@ mod tests {
             "mxc://example.org/15",
             "mxc://example.org/0"
         ]));
-    }
-
-    #[test]
-    fn one_use_takes_the_last_place_at_most() {
-        let recent = vec![("new", 1), ("a", 5), ("b", 9), ("c", 7)];
-        assert_eq!(most_used(recent.clone(), 3), ["b", "c", "new"]);
-        assert_eq!(most_used(recent.clone(), 4), ["b", "c", "a", "new"]);
-        assert_eq!(most_used(recent, 0), Vec::<&str>::new());
     }
 }

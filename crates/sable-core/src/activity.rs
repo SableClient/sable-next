@@ -46,6 +46,7 @@ pub(crate) struct Activity {
     /// Held for reading by short store reads, so closing the stores waits for them to finish.
     stores: RwLock<()>,
     pub(crate) push_sync: crate::push_sync::PushSyncHold,
+    system_call: watch::Sender<bool>,
 }
 
 impl Activity {
@@ -66,6 +67,7 @@ impl Activity {
             background_expired: watch::Sender::new(false),
             stores: RwLock::new(()),
             push_sync: crate::push_sync::PushSyncHold::default(),
+            system_call: watch::Sender::new(false),
         }
     }
 
@@ -204,6 +206,29 @@ impl Core {
 
     pub async fn wait_for_background_expiry(&self) {
         self.activity.wait_for_background_expiry().await;
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    pub fn hold_for_system_call(self: &Arc<Self>) -> impl Future<Output = ()> + Send + use<> {
+        self.activity.system_call.send_replace(true);
+        let core = self.clone();
+        async move {
+            let held = async {
+                core.apply_app_activity(false).await;
+                let mut held = core.activity.system_call.subscribe();
+                let _ = held.wait_for(|held| !*held).await;
+            };
+            tokio::select! {
+                biased;
+                () = core.wait_for_background_expiry() => core.release_system_call(),
+                () = held => {}
+            }
+            core.apply_app_activity(false).await;
+        }
+    }
+
+    pub fn release_system_call(&self) {
+        self.activity.system_call.send_replace(false);
     }
 
     /// `Suspended` found no session to stop while this one was still starting, and a retry to
@@ -566,7 +591,8 @@ impl Core {
             None => false,
         };
         let present = active || in_call;
-        let should_sync = present || self.activity.push_sync.held();
+        let should_sync =
+            present || self.activity.push_sync.held() || *self.activity.system_call.borrow();
         #[cfg(not(target_family = "wasm"))]
         if self.activity.closes_stores()
             && should_sync

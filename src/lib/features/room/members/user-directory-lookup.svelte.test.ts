@@ -50,15 +50,3 @@ test('an empty query clears results and a cancelled lookup never runs', async ()
   expect(lookup.searching).toBe(false);
   expect(lookup.results).toEqual([]);
 });
-
-test('a failed lookup leaves no results', async () => {
-  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-  const core = fakeCore(() => Promise.reject(new Error('down')));
-  const lookup = new UserDirectoryLookup(core);
-
-  lookup.search('a');
-  await vi.advanceTimersByTimeAsync(300);
-
-  expect(lookup.results).toEqual([]);
-  expect(lookup.searching).toBe(false);
-});

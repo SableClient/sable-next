@@ -184,8 +184,8 @@ export class RedirectController {
     const homeserver = this.options.getHomeserver().trim();
     const reauthAccountId = intent === 'login' ? this.options.getReauthAccountId?.() : undefined;
     return type === 'oidc'
-      ? this.options.core.startOidcLogin(homeserver, callbackUri, intent, reauthAccountId)
-      : this.options.core.startSsoLogin(homeserver, callbackUri, id, intent, reauthAccountId);
+      ? this.options.core.auth.startOidcLogin(homeserver, callbackUri, intent, reauthAccountId)
+      : this.options.core.auth.startSsoLogin(homeserver, callbackUri, id, intent, reauthAccountId);
   }
 
   async complete(callbackUrl: string): Promise<void> {
@@ -200,8 +200,8 @@ export class RedirectController {
     this.loginError = null;
     this.registrationError = null;
     try {
-      if (type === 'oidc') await this.options.core.completeOidcLogin(callbackUrl);
-      else await this.options.core.completeSsoLogin(callbackUrl);
+      if (type === 'oidc') await this.options.core.auth.completeOidcLogin(callbackUrl);
+      else await this.options.core.auth.completeSsoLogin(callbackUrl);
 
       if (this.pendingIntent === 'login') {
         this.options.onMarkLoggedIn();

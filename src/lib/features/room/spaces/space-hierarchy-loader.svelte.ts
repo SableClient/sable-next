@@ -49,34 +49,21 @@ export class SpaceHierarchyLoader {
   pendingLevels = new SvelteSet<string>();
   failedLevels = new SvelteSet<string>();
 
-  #spaceId: string | null = null;
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- enqueue runs inside an effect and probes it, so a reactive set would invalidate that effect on every level it starts
   #requested = new Set<string>();
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- published through `fetched`
   #levels = new Map<string, SpaceHierarchyRoomView[]>();
   #queue: string[] = [];
   #draining = false;
-  #generation = 0;
+  #disposed = false;
 
-  constructor(private readonly core: CoreClient) {}
-
-  reset(spaceId: string | null): void {
-    if (this.#spaceId === spaceId) return;
-    this.#spaceId = spaceId;
-    this.#generation += 1;
-    this.#requested.clear();
-    this.#levels.clear();
-    this.#queue = [];
-    this.#draining = false;
-    this.fetched = [];
-    this.failed = false;
-    this.loadedLevels.clear();
-    this.pendingLevels.clear();
-    this.failedLevels.clear();
-  }
+  constructor(
+    private readonly core: CoreClient,
+    private readonly spaceId: string | null
+  ) {}
 
   enqueue(levelIds: readonly string[]): void {
-    if (this.#spaceId === null) return;
+    if (this.spaceId === null || this.#disposed) return;
     let painted = false;
     for (const levelId of levelIds) {
       if (this.#requested.has(levelId)) continue;
@@ -97,8 +84,8 @@ export class SpaceHierarchyLoader {
   }
 
   retry(levelId: string): void {
-    if (this.#spaceId === null) return;
-    if (levelId === this.#spaceId) this.failed = false;
+    if (this.spaceId === null || this.#disposed) return;
+    if (levelId === this.spaceId) this.failed = false;
     this.failedLevels.delete(levelId);
     this.loadedLevels.delete(levelId);
     this.#requested.delete(levelId);
@@ -125,9 +112,8 @@ export class SpaceHierarchyLoader {
   }
 
   dispose(): void {
-    this.#generation += 1;
+    this.#disposed = true;
     this.#queue = [];
-    this.#spaceId = null;
   }
 
   #cacheKey(levelId: string): string {
@@ -141,41 +127,38 @@ export class SpaceHierarchyLoader {
   #drain(): void {
     if (this.#draining || this.#queue.length === 0) return;
     this.#draining = true;
-    const generation = this.#generation;
-    void this.#loadQueued(generation);
+    void this.#loadQueued();
   }
 
-  async #loadQueued(generation: number): Promise<void> {
+  async #loadQueued(): Promise<void> {
     try {
-      while (generation === this.#generation) {
+      while (!this.#disposed) {
         const levelId = this.#queue.shift();
         if (levelId === undefined) return;
-        await this.#loadLevel(levelId, generation);
+        await this.#loadLevel(levelId);
       }
     } finally {
-      if (generation === this.#generation) {
-        this.#draining = false;
-        this.#drain();
-      }
+      this.#draining = false;
+      this.#drain();
     }
   }
 
-  async #loadLevel(levelId: string, generation: number): Promise<void> {
+  async #loadLevel(levelId: string): Promise<void> {
     const refreshing = this.#levels.has(levelId);
     try {
       const rooms = await fetchLevel(this.core, this.#cacheKey(levelId), levelId, (page) => {
-        if (refreshing || generation !== this.#generation) return;
+        if (refreshing || this.#disposed) return;
         this.#levels.set(levelId, [...(this.#levels.get(levelId) ?? []), ...page]);
         this.#publish();
       });
-      if (generation !== this.#generation) return;
+      if (this.#disposed) return;
       this.#levels.set(levelId, rooms);
       this.#publish();
     } catch (error) {
-      if (generation !== this.#generation) return;
+      if (this.#disposed) return;
       console.warn('[sable lobby] hierarchy unavailable', levelId, error);
       if (!refreshing) {
-        if (levelId === this.#spaceId) this.failed = true;
+        if (levelId === this.spaceId) this.failed = true;
         else this.failedLevels.add(levelId);
       }
     }

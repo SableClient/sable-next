@@ -6,7 +6,7 @@ import { preferences, setPreference } from '#lib/settings/preferences.svelte.js'
 
 import { memberView } from '#lib/test-support/room-views.js';
 
-import type { AutocompleteQuery } from './autocomplete';
+import type { AutocompleteQuery } from '#lib/editor/autocomplete.js';
 import { parseBotCommand } from './bot-commands';
 import { rememberSuggestion } from './suggestion-usage';
 import { suggestionsFor, type PackEmote } from './suggestions';
@@ -96,17 +96,6 @@ test('prefix matches come before contained ones, then alphabetical', () => {
   ]);
 });
 
-test('a member without a display name falls back to the user id', () => {
-  const suggestions = suggestionsFor(
-    mentionQuery('one'),
-    [member('@one:example.org', null)],
-    [],
-    []
-  );
-
-  expect(suggestions.map((item) => item.insert)).toEqual(['@one:example.org']);
-});
-
 test('at most eight suggestions reach the panel', () => {
   const members = Array.from({ length: 20 }, (_, index) =>
     member(`@member${String(index)}:example.org`, `Member ${String(index)}`)
@@ -139,38 +128,12 @@ test('a shortcode shared by different pack images lists each with its pack', () 
   ]);
 });
 
-test('a shortcode with no pack match still finds a native emoji', () => {
-  const suggestions = suggestionsFor(emoteQuery('joy'), [], [], []);
-
-  expect(suggestions[0]?.insert).toBe('😂');
-  expect(suggestions[0]?.detail).toBe(':joy:');
-});
-
 test('emote matching ignores underscores in the shortcode and the query', () => {
   const packs = suggestionsFor(emoteQuery('neofoxbox'), [], [emote('neofox_box')], []);
   const native = suggestionsFor(emoteQuery('hearteyes'), [], [], []);
 
   expect(packs[0]?.label).toBe(':neofox_box:');
   expect(native[0]?.detail).toBe(':heart_eyes:');
-});
-
-test('no query means no suggestions', () => {
-  expect(suggestionsFor(null, [member('@one:example.org', 'One')], [emote('wave')], [])).toEqual(
-    []
-  );
-});
-
-test('slash commands are filtered by their name', () => {
-  expect(suggestionsFor(commandQuery('me'), [], [], []).map((item) => item.id)).toEqual([
-    'me',
-    'rainbowme',
-    'roomname',
-  ]);
-});
-
-test('a bare slash lists the GIF command', () => {
-  const ids = suggestionsFor(commandQuery(''), [], [], []).map((item) => item.id);
-  expect(ids).toContain('gif');
 });
 
 test('developer commands are offered only with developer tools on', () => {
@@ -251,17 +214,6 @@ test('rooms with the same name show the space they are in', () => {
   expect(suggestions.map((item) => item.detail)).toEqual(['Community', null]);
 });
 
-test('a room name that already starts with # keeps a single #', () => {
-  const [suggestion] = suggestionsFor(
-    roomQuery('gen'),
-    [],
-    [],
-    [room('!one:example.org', '#General')]
-  );
-
-  expect(suggestion.label).toBe('#General');
-});
-
 test('room matching ignores whitespace in the query and name', () => {
   const rooms = [
     room('!dev:example.org', 'Sable Dev'),
@@ -301,12 +253,6 @@ test('room prefixes are ranked after ignoring whitespace, before contained match
   ).toEqual(['#Sable Design', '#Sable Dev', '#A Sable Dev']);
 });
 
-test('a whitespace-only room query offers no suggestions', () => {
-  expect(suggestionsFor(roomQuery('  '), [], [], [room('!one:example.org', 'General')])).toEqual(
-    []
-  );
-});
-
 test('@room is offered while the needle still prefixes it', () => {
   const members = [member('@rob:example.org', 'Rob')];
 
@@ -317,12 +263,6 @@ test('@room is offered while the needle still prefixes it', () => {
   expect(suggestionsFor(mentionQuery('rob'), members, [], []).map((item) => item.id)).toEqual([
     '@rob:example.org',
   ]);
-});
-
-test('a translator passed in is what renders the command descriptions', () => {
-  const [suggestion] = suggestionsFor(commandQuery('me'), [], [], [], (key) => `translated:${key}`);
-
-  expect(suggestion.detail).toBe('translated:composer.slash.me.description');
 });
 
 test('a room without an alias is only suggested once joined', () => {

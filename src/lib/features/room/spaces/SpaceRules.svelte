@@ -18,6 +18,7 @@
 
   import FormattedBody from '../messages/FormattedBody.svelte';
   import { backToRoomList } from '../room-navigation.js';
+  import { openRules } from '../room-rules.svelte.js';
 
   interface Props {
     space: RoomListItemView | null;
@@ -31,33 +32,19 @@
   let spaceId = $derived(space?.room_id ?? null);
   let view = $state.raw<RoomRulesView | null>(null);
   let status = $state<'loading' | 'ready' | 'failed'>('loading');
+  let attempt = $state(0);
   let sourceName = $derived(
     view && view.source_room_id !== spaceId ? roomList.labelFor(view.source_room_id) : null
   );
 
-  async function load(target: string): Promise<void> {
-    status = 'loading';
-    try {
-      const next = await core.rpc.room_state.rules({ room_id: target });
-      if (spaceId !== target) return;
-      view = next;
-      status = 'ready';
-    } catch (error) {
-      if (spaceId !== target) return;
-      status = 'failed';
-      console.debug('[sable room] rules unavailable', error);
-    }
-  }
-
   $effect(() => {
-    const target = spaceId;
+    void attempt;
     view = null;
     status = 'loading';
-    if (target === null) return;
-
-    void load(target);
-    return core.subscribeEvents((event) => {
-      if (event.type === 'room_rules_changed') void load(target);
+    if (spaceId === null) return;
+    return openRules(core, spaceId, (rules, failed) => {
+      view = rules;
+      status = failed ? 'failed' : 'ready';
     });
   });
 </script>
@@ -110,14 +97,11 @@
   {:else if status === 'failed'}
     <Alert variant="critical" role="alert">
       <p>{i18n.t('room.rulesUnavailable')}</p>
-      {#if spaceId !== null}
-        {const target = $derived(spaceId)}
-        <div>
-          <Button variant="secondary" size="small" onclick={() => void load(target)}>
-            {i18n.t('common.retry')}
-          </Button>
-        </div>
-      {/if}
+      <div>
+        <Button variant="secondary" size="small" onclick={() => (attempt += 1)}>
+          {i18n.t('common.retry')}
+        </Button>
+      </div>
     </Alert>
   {:else}
     <EmptyState icon={ScrollIcon} title={i18n.t('room.rulesNone')} compact />

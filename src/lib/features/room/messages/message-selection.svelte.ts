@@ -11,7 +11,7 @@ import type { PersonaStore } from '#lib/personas/personas.svelte.js';
 import type { Bookmarks } from '#lib/rooms/bookmarks.svelte.js';
 import type { RoomList } from '#lib/rooms/room-list.svelte.js';
 
-import { findMember } from '../members/members.js';
+import { findMember } from '#lib/rooms/member-identity.js';
 import { canRedact } from '../timeline/timeline-format.js';
 import { isMediaCaptionContent } from './media-caption.js';
 

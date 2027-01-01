@@ -53,6 +53,8 @@ read" is on.
    "<caller> is calling" alert. There is no PushKit pusher: the homeserver sends every
    notification to every pusher, and iOS must show each VoIP push as a call. The app
    removes the one older builds registered.
+   Every ring is a video call to CallKit: answering an audio call on the lock screen
+   leaves the app in the background, where the web view cannot join.
 6. Install the Rust target matching the Xcode destination. Run `tauri ios init`
    after template changes; the extension build uses the workspace lockfile.
 

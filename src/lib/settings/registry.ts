@@ -25,7 +25,6 @@ import { searchCategory } from './registry/search';
 import { sidebarCategory } from './registry/sidebar';
 import { timelineCategory } from './registry/timeline';
 
-export { enterSettingLabels } from './registry/composer';
 export { settingsPanels, type SettingsPanelDefinition } from './registry/panels';
 
 export type BooleanPreference = {
@@ -122,7 +121,6 @@ export interface TextSetting extends BaseSetting {
 }
 
 export type SettingDefinition = BooleanSetting | SelectSetting | RangeSetting | TextSetting;
-export type SettingType = SettingDefinition['type'];
 
 export interface SettingsSectionDefinition {
   id: string;

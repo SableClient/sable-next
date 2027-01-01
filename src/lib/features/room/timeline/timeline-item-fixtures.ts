@@ -7,13 +7,12 @@ import type { TimelineItemView, UrlPreviewView } from '#src/generated/protocol';
 import { core as baseCore } from '#lib/core/__mocks__/context.js';
 import { setPreference } from '#lib/settings/preferences.svelte.js';
 
+import { previewMessage } from './preview-message.js';
 import { withRowFields } from './row-fixtures.js';
 
 export const core = Object.assign(baseCore, {
   pinnedEvents: vi.fn(() => Promise.resolve<string[]>([])),
   setPinned: vi.fn(() => Promise.resolve<string[]>([])),
-  bookmarks: vi.fn(() => Promise.resolve([])),
-  setBookmark: vi.fn(() => Promise.resolve(false)),
 });
 Object.assign(core.rpc.messages, {
   urlPreview: vi.fn(({ url }: { url: string }): Promise<UrlPreviewView> =>
@@ -67,15 +66,10 @@ export function resetTimelineItemTest(): void {
 }
 
 export function item(emote: boolean): TimelineItemView {
-  return withRowFields({
-    id: 'item',
+  return previewMessage('item', 'waves', {
     event_id: '$item',
-    transaction_id: null,
-    send_state: null,
     sender: '@alice:example.org',
     sender_name: 'Alice',
-    sender_avatar: null,
-    timestamp: 0,
     content: {
       kind: 'message',
       body: 'waves',
@@ -84,22 +78,6 @@ export function item(emote: boolean): TimelineItemView {
       edited: false,
       jumbo: null,
     },
-    in_reply_to: null,
-    thread_root: null,
-    thread_summary: null,
-    reactions: [],
-    is_own: false,
-    read_by: [],
-    read_timestamps: {},
-    per_message_profile: null,
-    bundled_link_previews: [],
-    link_previews_removed: null,
-    shared_by: null,
-    redacted_on_ban: null,
-    mention: 'none',
-    forwarded: null,
-    forum_title: null,
-    shield: null,
   });
 }
 

@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "26.12.3"
+version = "26.12.5"
 description = "A Tauri App"
 authors = ["you"]
 license.workspace = true
@@ -92,7 +92,7 @@ tauri-plugin-geolocation = { version = "2.3.3", optional = true }
 tauri-plugin-notifications = { version = "0.5.0", git = "https://github.com/SableClient/tauri-plugin-notifications.git", rev = "b97e58f58dc04dc75c9e62e95ccb04f5202d47c5", default-features = false, features = [
   "push-notifications",
 ] }
-tauri-plugin-livekit-mobile = { version = "0.2.0", git = "https://github.com/SableClient/tauri-plugin-livekit-mobile.git", rev = "a64c180f6c92f77f3b8253c1f30e61f31962d191" }
+tauri-plugin-livekit-mobile = { version = "0.2.0", git = "https://github.com/SableClient/tauri-plugin-livekit-mobile.git", rev = "dc376397983c4fa3cd13059765acc1847dc48f86" }
 # Injects the --safe-area-inset-* custom properties: Android reports the system
 # bars to nobody, and `env()` there only covers a display cutout.
 tauri-plugin-edge-to-edge = { version = "0.3.3", git = "https://github.com/SableClient/tauri-plugin-edge-to-edge.git", rev = "45a98971fc4957db32cb5f5985a8d8687eb3dc15" }
@@ -105,6 +105,7 @@ tauri-plugin-native-audio = { version = "1.0.5", git = "https://github.com/Sable
 
 [target."cfg(target_os = \"ios\")".dependencies]
 sable-time-format = { path = "../crates/sable-time-format", version = "0.1.0" }
+tempfile = { workspace = true }
 # backtrace 0.3.76 needs dyld bindings that libc 0.2.190 removed on iOS.
 libc = "=0.2.191"
 tauri-plugin-auth-session = { version = "0.2.2", git = "https://github.com/yanqianglu/tauri-plugin-auth-session", rev = "b335cfff0662d04e468df8e32869c047e6400135" }

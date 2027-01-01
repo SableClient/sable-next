@@ -9,11 +9,12 @@
   import { preferences } from '#lib/settings/preferences.svelte.js';
 
   import { readEventSource } from './event-source-cache';
-  import { memberName, useSenderColors } from '../members/members.js';
+  import { useSenderColors } from '../members/members.js';
+  import { memberName } from '#lib/rooms/member-identity.js';
   import { eventPreview, reactionKey } from '#lib/model/model.js';
   import { fallbackText } from './reply-fallback';
   import { isCustomReaction, reactionText } from './reaction-emote-label.js';
-  import { replyPreviewBody } from './reply-preview';
+  import { replyPreviewBody } from '#lib/timeline/reply-preview.js';
   import SenderName from '../members/SenderName.svelte';
   import { stateEventText, type Translate } from '../timeline/state-event-text';
   import type { TimelineEventIndex } from '../timeline/timeline-event-index';

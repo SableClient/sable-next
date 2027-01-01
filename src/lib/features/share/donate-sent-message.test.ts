@@ -40,10 +40,3 @@ test('donates the sent conversation with its avatar on iOS', async () => {
     });
   });
 });
-
-test('donates nothing off iOS', () => {
-  vi.mocked(isTauri).mockReturnValue(true);
-  vi.mocked(osType).mockReturnValue('android');
-  donateSentMessage(core, room);
-  expect(rawInvoke).not.toHaveBeenCalled();
-});

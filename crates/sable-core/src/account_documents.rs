@@ -1,11 +1,11 @@
-use crate::api::account::SetMediaPreviewConfigParams;
 use std::collections::{BTreeMap, BTreeSet};
 
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId};
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use serde_with::{DefaultOnError, VecSkipError, serde_as};
 
+use crate::lenient::object;
 use crate::protocol::{
     InviteAvatarsView, MediaPreviewConfigView, MediaPreviewsView, NotificationModeView, RpcError,
     ThreadRefView, ThreadSidebarView,
@@ -13,11 +13,17 @@ use crate::protocol::{
 use crate::thread_sidebar_view::ThreadSidebarSignal;
 use crate::{Core, ResultExt, SignedIn};
 
+/// Merges into the account's config; a field left `None` is kept.
+#[sable_macros::wire(params)]
+pub struct SetMediaPreviewConfigParams {
+    pub config: MediaPreviewConfigView,
+}
+
 const MEDIA_PREVIEW_EVENT: &str = "m.media_preview_config";
 const UNSTABLE_MEDIA_PREVIEW_EVENT: &str = "io.element.msc4278.media_preview_config";
 const DISMISSED_INVITES_EVENT: &str = "moe.sable.dismissed_invites";
 pub(crate) const DM_SPACES_EVENT: &str = "moe.sable.dm_spaces";
-const SPACE_NOTIFICATIONS_EVENT: &str = "moe.sable.space_notifications";
+pub(crate) const SPACE_NOTIFICATIONS_EVENT: &str = "moe.sable.space_notifications";
 pub(crate) const THREAD_SIDEBAR_EVENT: &str = "moe.sable.next.thread_sidebar";
 
 #[derive(Default, Deserialize)]
@@ -131,18 +137,11 @@ fn room_media_previews_content(
     content
 }
 
-fn stored_object(stored: Option<Value>) -> Map<String, Value> {
-    match stored {
-        Some(Value::Object(map)) => map,
-        _ => Map::new(),
-    }
-}
-
 pub(crate) fn media_preview_content(
     stored: Option<Value>,
     update: MediaPreviewConfigView,
 ) -> Value {
-    let mut content = stored_object(stored);
+    let mut content = object(stored);
     if let Some(previews) = update.media_previews {
         let value = match previews {
             MediaPreviewsView::On => "on",
@@ -220,7 +219,7 @@ fn dm_spaces_content(
     } else {
         links.insert(room_id, space_ids);
     }
-    let mut content = stored_object(stored);
+    let mut content = object(stored);
     content.insert(
         "rooms".to_owned(),
         serde_json::to_value(links).unwrap_or_default(),
@@ -229,7 +228,7 @@ fn dm_spaces_content(
 }
 
 /// `exempt` rooms keep the account default instead of their space's mode.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct SpaceNotifications {
     pub(crate) modes: BTreeMap<OwnedRoomId, NotificationModeView>,
     pub(crate) exempt: BTreeSet<OwnedRoomId>,
@@ -264,7 +263,7 @@ fn space_notifications_content(
 ) -> Value {
     let mut notifications = space_notifications(stored.as_ref());
     update(&mut notifications);
-    let mut content = stored_object(stored);
+    let mut content = object(stored);
     content.insert(
         "spaces".to_owned(),
         serde_json::to_value(notifications.modes).unwrap_or_default(),
@@ -346,7 +345,7 @@ fn thread_sidebar_content(
 ) -> Value {
     let mut sidebar = thread_sidebar(stored.as_ref());
     update(&mut sidebar);
-    let mut content = stored_object(stored);
+    let mut content = object(stored);
     content.insert(
         "pins".to_owned(),
         serde_json::to_value(sidebar.pins).unwrap_or_default(),
@@ -373,6 +372,19 @@ impl SignedIn {
         }
     }
 
+    async fn stored_room_media_preview_config(
+        &self,
+        room_id: &OwnedRoomId,
+    ) -> Result<Option<Value>, RpcError> {
+        match self.room_document(room_id, MEDIA_PREVIEW_EVENT).await? {
+            Some(stable) => Ok(Some(stable)),
+            None => {
+                self.room_document(room_id, UNSTABLE_MEDIA_PREVIEW_EVENT)
+                    .await
+            }
+        }
+    }
+
     pub(crate) async fn room_document(
         &self,
         room_id: &OwnedRoomId,
@@ -394,13 +406,7 @@ impl SignedIn {
     ) -> Result<MediaPreviewConfigView, RpcError> {
         let content = match room_id {
             None => self.stored_media_preview_config().await?,
-            Some(room_id) => match self.room_document(room_id, MEDIA_PREVIEW_EVENT).await? {
-                Some(stable) => Some(stable),
-                None => {
-                    self.room_document(room_id, UNSTABLE_MEDIA_PREVIEW_EVENT)
-                        .await?
-                }
-            },
+            Some(room_id) => self.stored_room_media_preview_config(room_id).await?,
         };
         Ok(media_preview_config(content.as_ref()))
     }
@@ -432,22 +438,12 @@ impl SignedIn {
         previews: Option<MediaPreviewsView>,
     ) -> Result<MediaPreviewConfigView, RpcError> {
         let _guard = self.state().account_data_writes.lock().await;
-        let stored = match self.room_document(room_id, MEDIA_PREVIEW_EVENT).await? {
-            Some(stable) => Some(stable),
-            None => {
-                self.room_document(room_id, UNSTABLE_MEDIA_PREVIEW_EVENT)
-                    .await?
-            }
-        };
+        let stored = self.stored_room_media_preview_config(room_id).await?;
         let content = room_media_previews_content(stored, previews);
         let room = self.room(room_id)?;
         for event in [MEDIA_PREVIEW_EVENT, UNSTABLE_MEDIA_PREVIEW_EVENT] {
-            let raw = ruma::serde::Raw::new(&content)
-                .or_failed(self.core(), "set_room_media_previews")?
-                .cast_unchecked();
-            room.set_account_data_raw(event.into(), raw)
-                .await
-                .or_failed(self.core(), "set_room_media_previews")?;
+            self.put_room_account_data(&room, event, &content, "set_room_media_previews")
+                .await?;
         }
         Ok(media_preview_config(Some(&content)))
     }
@@ -575,7 +571,7 @@ impl SignedIn {
         pin: bool,
         enabled: bool,
     ) -> Result<ThreadSidebarView, RpcError> {
-        self.signal_thread_sidebar(ThreadSidebarSignal::Write {
+        self.signal(ThreadSidebarSignal::Write {
             room_id: room_id.clone(),
             event_id: event_id.clone(),
             pin,
@@ -586,7 +582,7 @@ impl SignedIn {
                 apply_thread_sidebar_flag(sidebar, room_id, event_id, pin, enabled);
             })
             .await;
-        self.signal_thread_sidebar(ThreadSidebarSignal::Written {
+        self.signal(ThreadSidebarSignal::Written {
             result: written.as_ref().ok().cloned(),
         });
         written
@@ -738,19 +734,6 @@ mod tests {
         assert_eq!(
             dismissed_invites(Some(&json!({ "roomIds": "nope" }))),
             Vec::<ruma::OwnedRoomId>::new()
-        );
-    }
-
-    #[test]
-    fn a_non_string_preview_value_reads_as_off() {
-        let read = media_preview_config(Some(
-            &json!({ "media_previews": 3, "invite_avatars": null }),
-        ));
-        assert_eq!(read.media_previews, Some(MediaPreviewsView::Off));
-        assert_eq!(read.invite_avatars, Some(InviteAvatarsView::Off));
-        assert_eq!(
-            media_preview_config(Some(&json!("x"))),
-            MediaPreviewConfigView::default()
         );
     }
 

@@ -250,8 +250,7 @@ html {
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not(.light),
-  :root.dark {
+  html:where(:not(.light), .dark) {
     /* Background */
     --bg-container: #1b1a21;
     --bg-container-hover: #24232c;
@@ -343,7 +342,7 @@ html {
 }
 
 /* A pinned dark theme must win even when the operating system is light. */
-:root.dark {
+html:where(.dark) {
   --bg-container: #1b1a21;
   --bg-container-hover: #24232c;
   --bg-container-active: #2d2c36;
@@ -643,6 +642,7 @@ body {
 html,
 body {
   height: 100%;
+  text-size-adjust: 100%;
 }
 
 .remove-blur {

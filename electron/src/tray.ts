@@ -31,7 +31,6 @@ export function closeAction(
 }
 
 export function hideToTray(window: BrowserWindow): void {
-  window.webContents.send('sable-window-hidden-to-tray');
   window.hide();
 }
 

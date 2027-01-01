@@ -17,7 +17,7 @@
   import { resetPasswordHref } from '../reset-password/reset-password-url';
   import { homeservers } from '../shared/homeservers.svelte.js';
   import { passwordFields } from '../shared/password-fields.svelte.js';
-  import { sameServer, userIdServer } from './login-identifier';
+  import { sameServer, userIdServer } from '#lib/auth/login-identifier.js';
 
   type LoginField = 'homeserver' | 'username' | 'password';
   type LoginMethodType = 'oidc' | 'sso';

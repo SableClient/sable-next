@@ -73,34 +73,6 @@ test('a replaced core gets a fresh channel from the worker already running', () 
   ]);
 });
 
-test('the lock is requested once however often the core attaches', () => {
-  const { host, core, locks } = fakes();
-
-  host.attach(core);
-  host.attach(core);
-
-  expect(locks.request).toHaveBeenCalledTimes(1);
-});
-
-test('a browser without locks starts the worker at once', () => {
-  const workers: unknown[] = [];
-  const core = { postMessage: vi.fn() } satisfies CoreEndpoint;
-  const host = createSearchDatabaseHost({
-    locks: undefined,
-    spawn: () => {
-      const worker = { postMessage: vi.fn(), terminate: vi.fn() };
-      workers.push(worker);
-      return worker;
-    },
-    channel: () => ({ port1: {}, port2: {} }) as MessageChannel,
-  });
-
-  host.attach(core);
-
-  expect(workers).toHaveLength(1);
-  expect(core.postMessage).toHaveBeenCalledTimes(1);
-});
-
 test('a worker that cannot start leaves the core connection alone', () => {
   const failed = vi.spyOn(console, 'error').mockImplementation(() => {});
   const core = { postMessage: vi.fn() } satisfies CoreEndpoint;

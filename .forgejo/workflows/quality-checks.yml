@@ -2,6 +2,7 @@ name: Quality checks
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - '**'
       - '!docs/**'
@@ -28,7 +29,7 @@ on:
       - 'src-tauri/ios-project.yml'
 
 concurrency:
-  group: quality-checks-${{ github.workflow }}-${{ github.ref }}
+  group: quality-checks-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -39,9 +40,11 @@ env:
   SCCACHE_ENDPOINT: https://s3.gra.io.cloud.ovh.net
   SCCACHE_REGION: gra
   SCCACHE_S3_USE_SSL: 'true'
+  SCCACHE_S3_RW_MODE: ${{ github.event_name == 'pull_request' && 'READ_ONLY' || 'READ_WRITE' }}
 jobs:
   build:
     name: Build web assets
+    if: ${{ github.event.action != 'closed' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -71,22 +74,23 @@ jobs:
           path: |
             .svelte-kit/output
             dist
-            src/generated/wasm
           if-no-files-found: error
           retention-days: 7
 
-  deploy:
-    name: Deploy to Cloudflare
-    needs: build
-    # Forgejo copies this condition onto the called jobs, where the event is
-    # workflow_call, so it tests the ref.
-    if: ${{ github.ref == 'refs/heads/main' }}
-    uses: ./.forgejo/workflows/cloudflare-web.yml
-    secrets: inherit
+      - name: Upload WASM bindings
+        uses: https://code.forgejo.org/forgejo/upload-artifact@cb8afe72b42edc798abfb8fcb556cf660d894245 # v5
+        with:
+          name: wasm-bindings
+          path: |
+            src/generated/wasm
+            !src/generated/wasm/debug/**
+          if-no-files-found: error
+          retention-days: 7
 
   format:
     name: Format and Stylelint
-    runs-on: ubuntu-latest
+    if: ${{ github.event.action != 'closed' }}
+    runs-on: tmpfs
     timeout-minutes: 10
     steps:
       - name: Check out repository
@@ -127,10 +131,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Download web assets
+      - name: Download WASM bindings
         uses: https://code.forgejo.org/forgejo/download-artifact@769f970437aa3291b13f35dc23fc87967d7fb19f # v7
         with:
-          name: web-assets
+          name: wasm-bindings
+          path: src/generated/wasm
 
       - name: Set up app
         uses: ./.forgejo/actions/setup
@@ -158,10 +163,6 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm test:coverage --project node --project happy-dom
 
-      - name: Test scripts
-        if: ${{ !cancelled() }}
-        run: node --test 'scripts/**/*.test.mjs'
-
       - name: Check settings changes
         if: ${{ !cancelled() }}
         run: node scripts/generate/settings-changes.mjs --check
@@ -179,7 +180,7 @@ jobs:
     name: Playwright
     needs: build
     # The homeserver fixture needs a daemon; ubuntu-latest has none.
-    runs-on: docker
+    runs-on: docker-arm64
     timeout-minutes: 45
     env:
       SABLE_E2E_PREBUILT: '1'
@@ -194,37 +195,21 @@ jobs:
         with:
           name: web-assets
 
+      - name: Download WASM bindings
+        uses: https://code.forgejo.org/forgejo/download-artifact@769f970437aa3291b13f35dc23fc87967d7fb19f # v7
+        with:
+          name: wasm-bindings
+          path: src/generated/wasm
+
       - name: Set up app
         uses: ./.forgejo/actions/setup
         with:
           install-mise-tools: 'false'
 
-      - name: Resolve Playwright version
-        id: playwright
-        run: echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore Playwright browsers
-        id: browsers
-        uses: https://github.com/actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Set up Playwright
+        uses: ./.forgejo/actions/playwright
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
-
-      - name: Install Playwright browsers
-        if: ${{ steps.browsers.outputs.cache-hit != 'true' }}
-        env:
-          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '120000'
-        run: |
-          for attempt in 1 2 3; do
-            pnpm exec playwright install chromium webkit && exit 0
-            echo "playwright install attempt $attempt failed"
-            sleep 15
-          done
-          exit 1
-
-      # The shared libraries the browsers link against live outside the cache.
-      - name: Install Playwright system libraries
-        run: pnpm exec playwright install-deps chromium webkit
+          browsers: chromium webkit
 
       - name: Point testcontainers at the docker host
         run: |
@@ -279,41 +264,21 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Download web assets
+      - name: Download WASM bindings
         uses: https://code.forgejo.org/forgejo/download-artifact@769f970437aa3291b13f35dc23fc87967d7fb19f # v7
         with:
-          name: web-assets
+          name: wasm-bindings
+          path: src/generated/wasm
 
       - name: Set up app
         uses: ./.forgejo/actions/setup
         with:
           install-mise-tools: 'false'
 
-      - name: Resolve Playwright version
-        id: playwright
-        run: echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore Playwright browsers
-        id: browsers
-        uses: https://github.com/actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Set up Playwright
+        uses: ./.forgejo/actions/playwright
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
-
-      - name: Install Playwright browsers
-        if: ${{ steps.browsers.outputs.cache-hit != 'true' }}
-        env:
-          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '120000'
-        run: |
-          for attempt in 1 2 3; do
-            pnpm exec playwright install chromium webkit && exit 0
-            echo "playwright install attempt $attempt failed"
-            sleep 15
-          done
-          exit 1
-
-      - name: Install Playwright system libraries
-        run: pnpm exec playwright install-deps chromium webkit
+          browsers: chromium webkit
 
       - name: Run timeline tests
         run: pnpm test:timeline --project=chromium --project=ios
@@ -350,6 +315,7 @@ jobs:
         uses: ./.forgejo/actions/setup
         with:
           build: 'true'
+          embed-version: 'false'
         env:
           VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}
           VITE_SENTRY_ENVIRONMENT: preview

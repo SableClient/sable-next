@@ -2,7 +2,6 @@
   import { isCoreError } from '#src/transport';
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n, t } from '#lib/i18n.js';
-  import { pickFiles } from '#lib/platform/files.js';
   import Alert from '#lib/ui/primitives/Alert.svelte';
   import Button from '#lib/ui/primitives/Button.svelte';
   import Label from '#lib/ui/primitives/Label.svelte';
@@ -11,7 +10,9 @@
   import TextInput from '#lib/ui/primitives/TextInput.svelte';
   import '#lib/ui/primitives/settings-row.css';
 
-  import { ROOM_KEYS_EXPORT_NAME, saveRoomKeys } from './room-key-export';
+  import HiddenFilePicker from './HiddenFilePicker.svelte';
+
+  import { ROOM_KEYS_EXPORT_NAME, saveRoomKeys } from '#lib/rooms/room-key-export.js';
 
   const core = useCoreClient();
 
@@ -20,7 +21,7 @@
   let exportConfirm = $state('');
   let exporting = $state(false);
 
-  let fileInput = $state<HTMLInputElement>();
+  let picker = $state<HiddenFilePicker>();
   let importFile = $state.raw<File | null>(null);
   let importPassphrase = $state('');
   let importing = $state(false);
@@ -78,12 +79,6 @@
     notice = null;
     importPassphrase = '';
     importFile = file;
-  }
-
-  async function pickImport(): Promise<void> {
-    const picked = await pickFiles('*/*');
-    if (picked === null) fileInput?.click();
-    else chooseImport(picked);
   }
 
   async function importKeys(): Promise<void> {
@@ -176,23 +171,11 @@
       description={i18n.t('settings.roomKeysImportDescription')}
     >
       {#if !importFile}
-        <Button variant="secondary" size="small" onclick={() => void pickImport()}>
+        <Button variant="secondary" size="small" onclick={() => void picker?.pick()}>
           {i18n.t('common.import')}
         </Button>
       {/if}
-      <input
-        bind:this={fileInput}
-        class="screen-reader-only"
-        type="file"
-        accept=".txt,text/plain"
-        tabindex="-1"
-        aria-hidden="true"
-        onchange={(event) => {
-          const files = [...(event.currentTarget.files ?? [])];
-          event.currentTarget.value = '';
-          chooseImport(files);
-        }}
-      />
+      <HiddenFilePicker bind:this={picker} accept=".txt,text/plain" onFiles={chooseImport} />
     </SettingsRow>
   </ul>
 

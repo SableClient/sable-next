@@ -172,8 +172,9 @@ skip = [
   { crate = "windows-link@0.100.0", reason = "generator, via loom, uses windows-link 0.100 while windows-sys 0.101 uses 0.101" },
   { crate = "windows-result@0.4.1", reason = "paired with windows-core 0.62" },
   { crate = "windows-strings@0.5.1", reason = "paired with windows-core 0.62" },
-  { crate = "zbus@5.19.0", reason = "ashpd and keyring require zbus 5 while notify-rust uses 6" },
-  { crate = "zbus_macros@5.19.0", reason = "paired with zbus 5.19.0" },
+  { crate = "zbus@5.19.3", reason = "ashpd and keyring require zbus 5 while notify-rust uses 6" },
+  { crate = "zbus_macros@5.19.3", reason = "paired with zbus 5.19.3" },
+  { crate = "zruntime@0.2.4", reason = "secret-service 6 requires zruntime 0.2 while zbus 6.12 uses 0.3" },
   { crate = "secret-service@5.2.0", reason = "zbus-secret-service-keyring-store requires secret-service 5 while sable-core uses 6" },
 ]
 skip-tree = []
@@ -184,6 +185,7 @@ unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 allow-git = [
   "https://git.sable.moe/SableClient/link-preview",
+  "https://git.sable.moe/SableClient/searchable",
   "https://github.com/yanqianglu/tauri-plugin-auth-session",
   "https://github.com/ruma/ruma",
   "https://git.sable.moe/SableClient/matrix-rust-sdk",

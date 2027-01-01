@@ -11,17 +11,15 @@ use crate::protocol::{
 };
 
 mod alignment;
-mod authored;
 mod categories;
 mod keywords;
 mod related;
 mod store;
 
 pub use alignment::{plan_cleanup, plan_suppressions};
-pub use authored::authored_event;
 pub use categories::{
     event_notifications, master_muted, mention_notifications, plan_event, plan_master,
-    plan_membership, plan_mention, pushes_every_encrypted_event,
+    plan_mention, pushes_every_encrypted_event,
 };
 pub use keywords::{keywords, plan_add_keyword, plan_keyword_mode, plan_remove_keyword};
 pub use related::related_actions;
@@ -71,22 +69,14 @@ pub(super) fn plan_level(
     level: MentionNotificationModeView,
     highlight: bool,
 ) -> Vec<RuleWrite> {
-    let enabled = RuleWrite::Enabled {
-        kind: kind.clone(),
-        rule_id: rule_id.to_owned(),
-        enabled: level != MentionNotificationModeView::Off,
-    };
     if level == MentionNotificationModeView::Off {
-        return vec![enabled];
-    }
-    vec![
-        RuleWrite::Actions {
+        return vec![RuleWrite::Enabled {
             kind,
             rule_id: rule_id.to_owned(),
-            actions: level_actions(level, highlight),
-        },
-        enabled,
-    ]
+            enabled: false,
+        }];
+    }
+    RuleWrite::enabled_with(kind, rule_id.to_owned(), level_actions(level, highlight)).into()
 }
 
 fn targets_room(conditions: &[PushCondition], room_id: &RoomId) -> bool {
@@ -335,18 +325,7 @@ pub fn plan_default_mode(
                 NotificationModeView::All => spec_actions(direct),
                 NotificationModeView::Mentions | NotificationModeView::Mute => vec![],
             };
-            [
-                RuleWrite::Actions {
-                    kind: RuleKind::Underride,
-                    rule_id: (*rule_id).to_owned(),
-                    actions,
-                },
-                RuleWrite::Enabled {
-                    kind: RuleKind::Underride,
-                    rule_id: (*rule_id).to_owned(),
-                    enabled: true,
-                },
-            ]
+            RuleWrite::enabled_with(RuleKind::Underride, (*rule_id).to_owned(), actions)
         })
         .collect())
 }

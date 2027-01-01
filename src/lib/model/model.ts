@@ -1,5 +1,6 @@
 import type {
   ArgumentDraft,
+  AttachmentInfoView,
   BotCommand,
   BotCommandDescription,
   BotCommandMatch,
@@ -17,6 +18,7 @@ import type {
   EventPreview,
   EmoteRecents,
   EmoteRecentsInput,
+  EmbedLinkView,
   HierarchyRoomView,
   HierarchySection,
   JoinAddress,
@@ -70,6 +72,7 @@ export class ModelAssetError extends Error {
   }
 }
 
+// The SPA fallback answers a missing asset with index.html and a 200, which cache.add would store as the model.
 export async function fetchModel(): Promise<Response> {
   const response = await fetch(modelWasm);
   if (!response.ok || response.headers.get('content-type')?.includes('text/html')) {
@@ -95,8 +98,13 @@ export function imageIsAnimated(bytes: Uint8Array): boolean | null {
 }
 
 /** Whether a video will be sent as a GIF: short, small and without sound. */
-export function playsAsGif(bytes: Uint8Array, durationMs: number | null): boolean {
-  return wasm.playsAsGif(bytes, durationMs ?? undefined);
+export function playsAsGif(bytes: Uint8Array, info: AttachmentInfoView | null): boolean {
+  return wasm.playsAsGif(
+    bytes,
+    info?.duration_ms ?? undefined,
+    info?.width ?? undefined,
+    info?.height ?? undefined
+  );
 }
 
 export function gifMaxBytes(): number {
@@ -251,6 +259,10 @@ export function parseSlash(
 
 export function pronounSets(text: string): PronounView[] {
   return JSON.parse(wasm.pronounSets(text)) as PronounView[];
+}
+
+export function embedLink(url: string): EmbedLinkView | null {
+  return JSON.parse(wasm.embedLink(url)) as EmbedLinkView | null;
 }
 
 const MFM_SPAN_LIMIT = 2048;

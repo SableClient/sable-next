@@ -28,12 +28,7 @@ test('reporting a room sends the reason and confirms it', async () => {
     roomId: '!room:example.org',
     roomName: 'General',
     topic: null,
-    topicOpen: false,
-    inviteOpen: false,
-    jumpOpen: false,
-    reportOpen: true,
-    leaveOpen: false,
-    settingsOpen: false,
+    dialog: 'report',
     onJump: vi.fn(),
     onMatrixLink: vi.fn(),
   });

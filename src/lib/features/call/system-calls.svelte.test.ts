@@ -18,9 +18,19 @@ vi.mock('#lib/platform/calls.js', () => ({
 import { SystemCalls } from './system-calls.svelte.js';
 
 function harness() {
-  const session = $state<{ lifecycle: CallLifecycle; roomId: string | null }>({
+  const leave = vi.fn(() => {
+    session.roomId = null;
+    session.lifecycle = 'idle';
+    return Promise.resolve();
+  });
+  const session = $state<{
+    lifecycle: CallLifecycle;
+    roomId: string | null;
+    leave: () => Promise<void>;
+  }>({
     lifecycle: 'idle',
     roomId: null,
+    leave,
   });
   const calls = new SystemCalls(session);
   const stop = $effect.root(() => {
@@ -32,7 +42,7 @@ function harness() {
     session.lifecycle = 'active';
     return Promise.resolve();
   };
-  return { session, calls, stop, join };
+  return { session, calls, stop, join, leave };
 }
 
 let stop: (() => void) | undefined;
@@ -58,6 +68,37 @@ test('ends an answered call when the session leaves its room', async () => {
 
   expect(system.end).toHaveBeenCalledOnce();
   expect(system.end).toHaveBeenCalledWith('uuid-1');
+});
+
+test('a call ended by the system while it is still joining is left', async () => {
+  const h = harness();
+  stop = h.stop;
+  let finish!: () => void;
+  const answering = h.calls.answer('uuid-1', 'uuid-1', '!a:x', () => {
+    h.session.roomId = '!a:x';
+    h.session.lifecycle = 'joining';
+    return new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+  });
+
+  h.calls.ended('uuid-2');
+  expect(h.leave).not.toHaveBeenCalled();
+  h.calls.ended('uuid-1');
+  expect(h.leave).toHaveBeenCalledOnce();
+  finish();
+  await answering;
+});
+
+test('a system end leaves another room joined since alone', async () => {
+  const h = harness();
+  stop = h.stop;
+  await h.calls.answer('uuid-1', 'uuid-1', '!a:x', h.join);
+  h.session.roomId = '!b:x';
+
+  h.calls.ended('uuid-1');
+
+  expect(h.leave).not.toHaveBeenCalled();
 });
 
 test('ends an answered call when the session fails', async () => {

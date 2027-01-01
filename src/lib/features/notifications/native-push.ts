@@ -1,3 +1,5 @@
+import pLimit from 'p-limit';
+
 import type { SessionInfo } from '#src/generated/protocol';
 
 import { nativeNotificationPermission } from '#lib/platform/native-notifications.js';
@@ -72,7 +74,7 @@ async function register(
 
 const DISTRIBUTOR_KEY = 'sable.push.distributor';
 const PROVIDER_KEY = 'sable.push.provider';
-let pending: Promise<void> = Promise.resolve();
+const enqueue = pLimit(1);
 
 export function selectedPushDistributor(): string {
   return localStorage.getItem(DISTRIBUTOR_KEY) ?? '';
@@ -83,12 +85,6 @@ export function selectedPushProvider(): PushProvider {
   return value === 'fcm' || value === 'unifiedpush' || value === 'embedded' || value === 'auto'
     ? value
     : 'auto';
-}
-
-function enqueue(operation: () => Promise<void>): Promise<void> {
-  const result = pending.then(operation);
-  pending = result.catch(() => undefined);
-  return result;
 }
 
 let queuedRegistration: { key: string; result: Promise<void> } | null = null;

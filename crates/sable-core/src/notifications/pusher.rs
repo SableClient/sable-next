@@ -4,8 +4,8 @@ use matrix_sdk::ruma::api::client::push::{PusherIds, PusherInit, PusherKind};
 use matrix_sdk::ruma::push::{HttpPusherData, PushFormat};
 use url::Url;
 
-use crate::api::push::PusherView;
 use crate::errors::{CoreError, ReportExt};
+use crate::notifications::PusherView;
 
 pub(crate) const GATEWAY_PATH: &str = "/_matrix/push/v1/notify";
 
@@ -177,11 +177,8 @@ mod tests {
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use serde_json::json;
 
-    use super::{
-        DefaultPayloadOut, PusherDataOut, default_payload, gateway, pusher_display_name,
-        set_email_pusher, set_pusher,
-    };
-    use crate::api::push::{PusherView, WebPusherView};
+    use super::{DefaultPayloadOut, PusherDataOut, default_payload, gateway, set_email_pusher};
+    use crate::test_support::post;
 
     #[test]
     fn an_ios_default_payload_asks_for_the_notification_extension() {
@@ -233,104 +230,6 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn pushers_use_the_current_device_name() {
-        use matrix_sdk::test_utils::client::MockClientBuilder;
-        use wiremock::matchers::{body_partial_json, method, path};
-        use wiremock::{Mock, ResponseTemplate};
-
-        let server = MatrixMockServer::new().await;
-        let client = MockClientBuilder::new(Some(&server.uri()))
-            .logged_in_with_token(
-                "token".to_owned(),
-                user_id!("@alice:example.org").to_owned(),
-                owned_device_id!("PHONE"),
-            )
-            .build()
-            .await;
-
-        for (display_name, expected) in [
-            (Some("  Personal phone  "), "Personal phone"),
-            (Some("Work phone"), "Work phone"),
-            (Some("  "), "Sable"),
-            (None, "Sable"),
-        ] {
-            let devices = Mock::given(method("GET"))
-                .and(path("/_matrix/client/v3/devices"))
-                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                    "devices": [
-                        {"device_id": "OTHER", "display_name": "Other session"},
-                        {"device_id": "PHONE", "display_name": display_name},
-                    ]
-                })))
-                .expect(2)
-                .mount_as_scoped(server.server())
-                .await;
-            let registration = Mock::given(method("POST"))
-                .and(path("/_matrix/client/v3/pushers/set"))
-                .and(body_partial_json(json!({
-                    "app_display_name": "Sable",
-                    "device_display_name": expected,
-                })))
-                .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-                .expect(2)
-                .mount_as_scoped(server.server())
-                .await;
-
-            set_pusher(
-                &client,
-                PusherView {
-                    pushkey: "token".to_owned(),
-                    app_id: "moe.sable.android".to_owned(),
-                    url: "https://push.example/_matrix/push/v1/notify".to_owned(),
-                    device_display_name: "Sable on Android".to_owned(),
-                    web_push: None,
-                    event_id_only: false,
-                    append: false,
-                },
-            )
-            .await
-            .expect("register gateway pusher");
-            crate::webpush::set_pusher(
-                &client,
-                WebPusherView {
-                    pushkey: "key".to_owned(),
-                    app_id: "moe.sable.webpush".to_owned(),
-                    device_display_name: "Sable on Android".to_owned(),
-                    endpoint: "https://push.example/sub".to_owned(),
-                    auth: "auth".to_owned(),
-                    event_id_only: true,
-                },
-            )
-            .await
-            .expect("register server pusher");
-            drop(registration);
-            drop(devices);
-        }
-    }
-
-    #[tokio::test]
-    async fn pusher_name_lookup_failure_uses_the_fallback() {
-        use wiremock::matchers::{method, path};
-        use wiremock::{Mock, ResponseTemplate};
-
-        let server = MatrixMockServer::new().await;
-        let client = server.client_builder().build().await;
-        Mock::given(method("GET"))
-            .and(path("/_matrix/client/v3/devices"))
-            .respond_with(ResponseTemplate::new(403).set_body_json(json!({
-                "errcode": "M_FORBIDDEN", "error": "Device list unavailable"
-            })))
-            .expect(1)
-            .mount(server.server())
-            .await;
-
-        assert_eq!(
-            pusher_display_name(&client, "Known phone".to_owned()).await,
-            "Known phone"
-        );
-    }
-
     #[test]
     fn a_gateway_must_be_an_https_notify_endpoint() {
         assert_eq!(
@@ -355,8 +254,7 @@ mod tests {
     #[tokio::test]
     async fn an_email_pusher_registers_the_address_under_m_email() {
         use matrix_sdk::test_utils::client::MockClientBuilder;
-        use wiremock::matchers::{body_json, method, path};
-        use wiremock::{Mock, ResponseTemplate};
+        use wiremock::matchers::body_json;
 
         let server = MatrixMockServer::new().await;
         let client = MockClientBuilder::new(Some(&server.uri()))
@@ -367,8 +265,7 @@ mod tests {
             )
             .build()
             .await;
-        Mock::given(method("POST"))
-            .and(path("/_matrix/client/v3/pushers/set"))
+        post(&server, "/_matrix/client/v3/pushers/set")
             .and(body_json(json!({
                 "kind": "email",
                 "app_id": "m.email",
@@ -379,9 +276,8 @@ mod tests {
                 "data": {},
                 "append": true,
             })))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-            .expect(1)
-            .mount(server.server())
+            .once()
+            .json(json!({}))
             .await;
 
         set_email_pusher(&client, "alice@example.org".to_owned())

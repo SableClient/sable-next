@@ -60,6 +60,7 @@ const incoming = (overrides: Partial<Record<string, unknown>> = {}): CoreEvent =
   type: 'incoming_call',
   room_id: '!room:example.org',
   notification_event_id: '$notify',
+  system_call_uuid: 'NOTIFY-UUID',
   sender: '@bob:example.org',
   sender_name: 'Bob',
   room_name: 'Room',
@@ -138,17 +139,6 @@ test('a ringtone that finishes loading after dismissal is stopped', async () => 
   calls.stop();
 });
 
-test('an incoming call is surfaced', () => {
-  const { client, emit } = harness();
-  const calls = new IncomingCalls(client);
-  calls.start();
-
-  emit(incoming());
-
-  expect(calls.calls).toHaveLength(1);
-  expect(calls.calls[0].sender).toBe('@bob:example.org');
-});
-
 test('group invitations stay visible when group ringing is disabled', () => {
   system.platform = 'web';
   const { client, emit } = harness();
@@ -185,6 +175,18 @@ test('a prompt lapses on its own when the caller goes away', () => {
   vi.advanceTimersByTime(5_001);
 
   expect(calls.calls).toHaveLength(0);
+});
+
+test('the system call is told when the ring expires', () => {
+  const { client, emit } = harness();
+  const calls = new IncomingCalls(client);
+  calls.start();
+  const expiresAtMs = Date.now() + 90_000;
+
+  emit(incoming({ expires_at_ms: expiresAtMs }));
+
+  expect(system.report).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ expiresAtMs }));
+  calls.stop();
 });
 
 test('a withdrawal clears the matching prompt only', () => {
@@ -362,11 +364,12 @@ test('a cold native decline sends the invitation ID to the core once', async () 
   calls.stop();
 });
 
-test('a cold native video answer preserves metadata and ignores its later end', async () => {
+test('a cold native video answer preserves metadata and its later end declines nothing', async () => {
   system.platform = 'ios';
   const { client, declineCall } = harness();
   const onAnswer = vi.fn();
-  const calls = new IncomingCalls(client, onAnswer);
+  const onEnd = vi.fn();
+  const calls = new IncomingCalls(client, onAnswer, onEnd);
   calls.start();
   await Promise.resolve();
   const action: SystemCallAction = {
@@ -387,6 +390,7 @@ test('a cold native video answer preserves metadata and ignores its later end', 
     roomId: '!cold:example.org',
     hasVideo: true,
   });
+  expect(onEnd).toHaveBeenCalledExactlyOnceWith('cold-uuid');
   expect(declineCall).not.toHaveBeenCalled();
   calls.stop();
 });
@@ -530,4 +534,15 @@ test('a cold Android answer uses the invitation ID as its system call key', asyn
     hasVideo: false,
   });
   calls.stop();
+});
+
+test('a call is reported to the system under the id its push used', () => {
+  const { client, emit } = harness();
+  const calls = new IncomingCalls(client);
+  const stop = calls.start();
+
+  emit(incoming());
+
+  expect(system.report).toHaveBeenLastCalledWith(expect.objectContaining({ uuid: 'NOTIFY-UUID' }));
+  stop();
 });

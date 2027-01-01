@@ -11,11 +11,9 @@ import type { ArgumentDrafts } from '#lib/model/model.js';
 import { describePlatform, issueEnvironment, issuePlatform } from '#lib/platform/diagnostics.js';
 
 export type {
-  ArgumentDraft,
   BotCommand,
   BotCommandInvocation,
   BotCommandParameter,
-  InvocationResult,
   ItemSchema,
   LiteralValue,
   ParameterSchema,

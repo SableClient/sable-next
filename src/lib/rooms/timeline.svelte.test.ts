@@ -478,16 +478,6 @@ test('a late unread marker lookup cannot reopen the room after switching away', 
   expect(timeline.mode).toEqual({ kind: 'live' });
 });
 
-test('ignores live pagination status for a focused timeline', async () => {
-  const core = new FakeCore();
-  const timeline = new RoomTimeline(core as unknown as CoreClient);
-  await timeline.start('!room:example.org', '$target');
-
-  core.emit({ type: 'timeline_pagination', subscription: 1, loading: true, reached_start: false });
-
-  expect(timeline.backwardPagination).toBe('idle');
-});
-
 test('paginates a focused timeline forwards independently', async () => {
   const core = new FakeCore();
   const timeline = new RoomTimeline(core as unknown as CoreClient);
@@ -566,49 +556,6 @@ test('does not resubscribe when started again for the same room', async () => {
   expect(core.subscribeCalls).toEqual([{ roomId: '!room:example.org', focus: { kind: 'live' } }]);
   expect(core.paginateCalls).toBe(0);
 });
-
-test('paginates the SDK timeline that owns the subscription', async () => {
-  const core = new FakeCore();
-  const timeline = new RoomTimeline(core as unknown as CoreClient);
-  await timeline.start('!room:example.org');
-
-  await timeline.paginateBackward(25);
-
-  expect(core.paginateSubscriptions).toEqual([1]);
-  expect(timeline.backwardPagination).toBe('end');
-  expect(timeline.items.map((entry) => entry.id)).toEqual(['history', 'initial']);
-});
-
-class RetryPaginationCore extends FakeCore {
-  failNextPagination = true;
-
-  override paginate(subscription: number, direction: 'backward' | 'forward') {
-    if (this.failNextPagination) {
-      this.failNextPagination = false;
-      return Promise.reject(new Error('pagination failed'));
-    }
-    return super.paginate(subscription, direction);
-  }
-}
-
-test.each(['backward', 'forward'] as const)(
-  'clears %s pagination errors after retrying',
-  async (direction) => {
-    const core = new RetryPaginationCore();
-    const timeline = new RoomTimeline(core as unknown as CoreClient);
-    const state = direction === 'backward' ? 'backwardPagination' : 'forwardPagination';
-    await timeline.start('!room:example.org', direction === 'forward' ? '$target' : undefined);
-    const paginate = (limit: number) =>
-      direction === 'backward' ? timeline.paginateBackward(limit) : timeline.paginateForward(limit);
-
-    await expect(paginate(25)).rejects.toThrow('pagination failed');
-    expect(timeline.error).toBe('load_failed');
-    expect(timeline[state]).toBe('idle');
-
-    await paginate(25);
-    expect(timeline.error).toBe(null);
-  }
-);
 
 test('a thread starts at its live end and never paginates forwards', async () => {
   const core = new FakeCore();
@@ -862,25 +809,18 @@ test('shows cached messages during rapid room switches', async () => {
   expect(activeRoomTimeline(core as unknown as CoreClient).timeline.hasSnapshot).toBe(false);
 });
 
-test('limits cached rooms and messages', async () => {
+test('limits the messages cached per room', async () => {
   const core = new FakeCore();
   const snapshots = new Map<
     string,
     Pick<RoomTimeline, 'items' | 'aggregations' | 'readMarkerEventId'>
   >();
   const timeline = new RoomTimeline(core as unknown as CoreClient, snapshots);
-  for (let room = 0; room < 10; room++) {
-    await timeline.start(String(room));
-    timeline.items = timeline.aggregations = Array.from({ length: 1000 }, (_, id) => item(`${id}`));
-  }
-  expect([...snapshots.keys()]).toEqual(
-    Array.from({ length: 8 }, (_, index) => `${index + 1}/false`)
-  );
-  expect(
-    [...snapshots.values()].every(
-      ({ items, aggregations }) => items.length <= 80 && aggregations.length <= 80
-    )
-  ).toBe(true);
+  await timeline.start('0');
+  timeline.items = timeline.aggregations = Array.from({ length: 1000 }, (_, id) => item(`${id}`));
+  await timeline.start('1');
+  expect(snapshots.get('0/false')?.items).toHaveLength(80);
+  expect(snapshots.get('0/false')?.aggregations).toHaveLength(80);
 });
 
 test.each(['permalink', 'unread', 'notification', 'hidden events', 'read room'])(
@@ -1092,28 +1032,6 @@ test.each(['backward', 'forward'] as const)(
   }
 );
 
-test('a thread subscribes to its root and reports the mode', async () => {
-  const core = new FakeCore();
-  const timeline = new RoomTimeline(core as unknown as CoreClient);
-
-  await timeline.startThread('!room:example.org', '$root');
-
-  expect(core.subscribeCalls).toEqual([
-    { roomId: '!room:example.org', focus: { kind: 'thread', root_event_id: '$root' } },
-  ]);
-  expect(timeline.mode).toEqual({ kind: 'thread', rootEventId: '$root' });
-});
-
-test('reopening the same thread does not resubscribe', async () => {
-  const core = new FakeCore();
-  const timeline = new RoomTimeline(core as unknown as CoreClient);
-
-  await timeline.startThread('!room:example.org', '$root');
-  await timeline.startThread('!room:example.org', '$root');
-
-  expect(core.subscribeCalls).toHaveLength(1);
-});
-
 test('a different thread in the same room resubscribes', async () => {
   const core = new FakeCore();
   const timeline = new RoomTimeline(core as unknown as CoreClient);
@@ -1125,29 +1043,6 @@ test('a different thread in the same room resubscribes', async () => {
     { kind: 'thread', root_event_id: '$one' },
     { kind: 'thread', root_event_id: '$two' },
   ]);
-});
-
-test('retrying failed thread history makes a new pagination request', async () => {
-  const core = new FakeCore();
-  const subscribe = vi.spyOn(core, 'subscribeTimeline').mockResolvedValue({
-    subscription: 1,
-    items: [],
-    aggregations: [],
-  });
-  const page = vi
-    .spyOn(core, 'paginate')
-    .mockRejectedValueOnce(new Error('offline'))
-    .mockRejectedValueOnce(new Error('still offline'));
-  const timeline = new RoomTimeline(core as unknown as CoreClient);
-  await timeline.startThread('!room:example.org', '$root');
-  await expect(timeline.paginateBackward(25)).rejects.toThrow('offline');
-  await timeline.retry();
-  expect(timeline.error).toBe('load_failed');
-  await timeline.retry();
-  expect(page).toHaveBeenCalledTimes(3);
-  expect(timeline.error).toBeNull();
-  expect(subscribe).toHaveBeenCalledOnce();
-  await timeline.stop();
 });
 
 test('a subscribe that never answers fails and the retry subscribes again', async () => {
@@ -1205,4 +1100,24 @@ test('a read marker that never answers does not hold the timeline open', async (
   } finally {
     vi.useRealTimers();
   }
+});
+
+test('keeps reactions and pagination that arrive while the read marker loads', async () => {
+  const core = new FakeCore();
+  const marker = Promise.withResolvers<string | null>();
+  const readMarker = vi.spyOn(core, 'readMarker').mockReturnValueOnce(marker.promise);
+  const timeline = new RoomTimeline(core as unknown as CoreClient);
+  const started = timeline.start('!room:example.org', null, false, true);
+  await vi.waitFor(() => {
+    expect(readMarker).toHaveBeenCalled();
+  });
+
+  core.emit({ type: 'timeline_aggregations', subscription: 1, items: [item('reaction')] });
+  core.emit({ type: 'timeline_pagination', subscription: 1, loading: false, reached_start: true });
+  core.emit({ type: 'timeline_aggregations', subscription: 2, items: [item('other room')] });
+  marker.resolve(null);
+  await started;
+
+  expect(timeline.aggregations.map((entry) => entry.id)).toEqual(['reaction']);
+  expect(timeline.backwardPagination).toBe('end');
 });

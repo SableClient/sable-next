@@ -2,8 +2,8 @@ use super::gateway::{
     Registration, is_unified_push_endpoint, rotated_registration, server_web_pusher,
 };
 use super::registration::{
-    PUSH_REGISTRATION_LOCK, PushConfig, RegisteredPusher, pusher_client, registered_pushers,
-    remember_pusher, retire_old_pushers,
+    PUSH_REGISTRATION_LOCK, RegisteredPusher, pusher_client, registered_pushers, remember_pusher,
+    retire_old_pushers,
 };
 use sable_core::protocol::{NotificationView, RpcCode, RpcError};
 use tauri::{AppHandle, Runtime};
@@ -218,17 +218,12 @@ pub(crate) async fn forget_left_conversations<R: Runtime>(
 
 pub(super) async fn declare_push_accounts<R: Runtime>(
     app: &AppHandle<R>,
-    config: &PushConfig,
-    identity: &(String, String),
+    accounts: &std::collections::BTreeSet<(String, String)>,
 ) {
     use tauri_plugin_sable_push::{Account, SablePushExt};
-    let accounts: Vec<Account> = config
-        .accounts
+    let accounts: Vec<Account> = accounts
         .iter()
-        .map(|account| (account.user_id.clone(), account.device_id.clone()))
-        .chain(std::iter::once(identity.clone()))
-        .collect::<std::collections::BTreeSet<_>>()
-        .into_iter()
+        .cloned()
         .map(|(user_id, device_id)| Account { user_id, device_id })
         .collect();
     if let Err(error) = app.sable_push().set_accounts(&accounts).await {

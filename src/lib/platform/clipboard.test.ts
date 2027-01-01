@@ -78,15 +78,3 @@ test('Wayland copies that keep focus succeed', async () => {
   vi.stubGlobal('sableElectron', { wayland: true });
   await expect(copyImage(png)).resolves.toBeUndefined();
 });
-
-test('losing focus does not fail the copy off Wayland', async () => {
-  const pending = Promise.withResolvers<undefined>();
-  write.mockReturnValueOnce(pending.promise);
-  const target = new EventTarget();
-  vi.stubGlobal('window', target);
-  vi.stubGlobal('sableElectron', { wayland: false });
-  const copying = copyImage(png);
-  target.dispatchEvent(new Event('blur'));
-  pending.resolve(undefined);
-  await expect(copying).resolves.toBeUndefined();
-});

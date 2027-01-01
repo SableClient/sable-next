@@ -1,15 +1,12 @@
 use sable_model::text::visible_name;
 use sable_model::truncate::truncate_graphemes_to_chars;
 
-use crate::api::notifications::InboxFilter;
 use hashlink::LinkedHashSet;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::Ordering;
 
-use crate::tasks::JoinHandleExt;
 use matrix_sdk::Room;
 use matrix_sdk::deserialized_responses::TimelineEvent;
-use matrix_sdk::executor::spawn;
 use matrix_sdk::room::MessagesOptions;
 use matrix_sdk::ruma::events::receipt::{ReceiptThread, ReceiptType};
 use matrix_sdk::ruma::events::room::redaction::SyncRoomRedactionEvent;
@@ -25,10 +22,20 @@ use crate::Core;
 use crate::SignedIn;
 use crate::notifications;
 use crate::preview;
-use crate::protocol::{CoreEvent, InboxItemView, PreviewEmote, RpcCode, RpcError};
+use crate::protocol::{InboxItemView, PreviewEmote, RpcCode, RpcError};
 use crate::push_rules;
 use crate::session::Session;
 use crate::thread_sidebar_view::ThreadSidebarSignal;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[sable_macros::wire]
+#[serde(rename_all = "snake_case")]
+pub enum InboxFilter {
+    All,
+    Mentions,
+    Direct,
+    Threads,
+}
 
 const SCHEMA: u32 = 1;
 const KEY: &[u8] = b"sable.inbox.notifications";
@@ -247,6 +254,7 @@ pub(crate) struct Inbox {
     /// The revision last written. Held while writing, so saves land in revision order.
     saved: tokio::sync::Mutex<u64>,
     changed: tokio::sync::Notify,
+    listeners: tokio::sync::watch::Sender<()>,
 }
 
 #[derive(Default)]
@@ -263,6 +271,10 @@ impl InboxCache {
 }
 
 impl Inbox {
+    pub(crate) fn changes(&self) -> tokio::sync::watch::Receiver<()> {
+        self.listeners.subscribe()
+    }
+
     async fn save(&self, write: impl AsyncFnOnce(Vec<u8>) -> Result<(), RpcError>) {
         let mut saved = self.saved.lock().await;
         let (revision, bytes) = {
@@ -352,33 +364,24 @@ async fn stored_receipts(
             }
         }
     }
-    if receipts.is_empty() {
-        return Ok(StoredReceipts {
-            key,
-            events: receipts,
-            cached_ts: Some(0),
-        });
-    }
-    let targets: std::collections::BTreeSet<OwnedEventId> = receipts.keys().cloned().collect();
-    let client = room.client();
-    if let Some(bytes) = client
-        .state_store()
-        .get_custom_value(key.as_bytes())
-        .await?
-        && let Ok((known, ts)) =
-            serde_json::from_slice::<(std::collections::BTreeSet<OwnedEventId>, u64)>(&bytes)
-        && known == targets
-    {
-        return Ok(StoredReceipts {
-            key,
-            events: receipts,
-            cached_ts: Some(ts),
-        });
-    }
+    let cached_ts = if receipts.is_empty() {
+        Some(0)
+    } else {
+        let targets: std::collections::BTreeSet<OwnedEventId> = receipts.keys().cloned().collect();
+        room.client()
+            .state_store()
+            .get_custom_value(key.as_bytes())
+            .await?
+            .and_then(|bytes| {
+                serde_json::from_slice::<(std::collections::BTreeSet<OwnedEventId>, u64)>(&bytes)
+                    .ok()
+            })
+            .and_then(|(known, ts)| (known == targets).then_some(ts))
+    };
     Ok(StoredReceipts {
         key,
         events: receipts,
-        cached_ts: None,
+        cached_ts,
     })
 }
 
@@ -645,12 +648,13 @@ impl Core {
         if redacted {
             return Some(InboxUpdate::Redacted(event.event_id().to_owned()));
         }
-        if crate::calls::is_call_event_type(raw)
-            || crate::calls::is_call_membership_event_type(raw)
+        if matrix_calls::notify::is_call_event_type(raw)
+            || matrix_calls::notify::is_call_membership_event_type(raw)
             || !notifications::is_alertable_kind(&event)
             || !(notifications::notifies(actions)
                 || is_dm_message(&event) && dm_notifies(room).await)
             || event.sender() == room.own_user_id()
+            || notifications::is_accepted_invite(&event, room.own_user_id())
         {
             return (!notifications::raw_is_encrypted(raw))
                 .then(|| InboxUpdate::Silent(event.event_id().to_owned()));
@@ -713,16 +717,13 @@ impl Core {
 impl SignedIn {
     pub(crate) fn watch_inbox_persist(&self) {
         let session = self.clone();
-        self.track_session_task(
-            spawn(async move {
-                loop {
-                    session.state().inbox.changed.notified().await;
-                    matrix_sdk::sleep::sleep(INBOX_FLUSH_INTERVAL).await;
-                    session.flush_inbox().await;
-                }
-            })
-            .abort_on_drop(),
-        );
+        self.track_session_task(async move {
+            loop {
+                session.state().inbox.changed.notified().await;
+                matrix_sdk::sleep::sleep(INBOX_FLUSH_INTERVAL).await;
+                session.flush_inbox().await;
+            }
+        });
     }
 
     async fn record_inbox(
@@ -770,6 +771,11 @@ impl SignedIn {
                 }
             }
         });
+    }
+
+    fn signal_inbox(&self) {
+        self.signal(ThreadSidebarSignal::Inbox);
+        self.state().inbox.listeners.send_replace(());
     }
 
     async fn stored_inbox(&self) -> Result<Stored, RpcError> {
@@ -823,8 +829,7 @@ impl SignedIn {
             .await
         {
             Ok(changed) if changed > 0 => {
-                self.signal_thread_sidebar(ThreadSidebarSignal::Inbox);
-                self.emit_if_current(CoreEvent::InboxChanged);
+                self.signal_inbox();
             }
             Err(error) => warn!(?error, "recording an inbox notification failed"),
             _ => {}
@@ -867,7 +872,6 @@ impl SignedIn {
         filter: InboxFilter,
         include_read: bool,
         limit: u32,
-        before_ts: Option<u64>,
         scope: InboxScope<'_>,
     ) -> Result<(Vec<InboxItemView>, bool), RpcError> {
         let client = self.client();
@@ -940,10 +944,7 @@ impl SignedIn {
                 }
                 None => main_unread(self.core(), client, &entry, read, &mut room_receipts).await?,
             };
-            if !matches(&entry, filter)
-                || (!unread && !include_read)
-                || before_ts.is_some_and(|before| entry.ts >= before)
-            {
+            if !matches(&entry, filter) || (!unread && !include_read) {
                 continue;
             }
             if items.len() == limit {
@@ -1059,8 +1060,7 @@ impl SignedIn {
 
         let added = self.record_inbox(updates, cursors, unread_scans).await?;
         if added > 0 {
-            self.signal_thread_sidebar(ThreadSidebarSignal::Inbox);
-            self.core().emit(CoreEvent::InboxChanged);
+            self.signal_inbox();
         }
         if added > 0 || failure.is_some() {
             tracing::info!(

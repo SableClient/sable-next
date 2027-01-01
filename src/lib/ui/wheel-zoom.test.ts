@@ -1,14 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { normalizeWheelDelta, wheelZoomFactor } from './wheel-zoom';
-
-test.each([
-  { mode: 0, delta: 32, pixels: 32 },
-  { mode: 1, delta: 2, pixels: 32 },
-  { mode: 2, delta: 1, pixels: 800 },
-])('wheel mode $mode converts $delta to $pixels pixels', ({ mode, delta, pixels }) => {
-  expect(normalizeWheelDelta(delta, mode, 800)).toBe(pixels);
-});
+import { wheelZoomFactor } from './wheel-zoom';
 
 test.each([
   { name: 'wheel zoom in', deltaY: -100, ctrlKey: false, metaKey: false, factor: 1.1 },

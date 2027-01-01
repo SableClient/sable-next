@@ -1,0 +1,5 @@
+- Room abbreviations can carry a link, so clicking a defined term opens its page while hovering still shows the definition.
+- Changes to guest access, who can join and who can read the history now show as readable lines in the timeline instead of raw state events.
+- Add mobile swipe menu to PMP Picker
+- Show long tasks, like the first sync and slow room joins, in the alert list
+- Leave a call cleanly on Android when the app is swiped away from recent apps.

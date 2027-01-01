@@ -7,18 +7,28 @@ mod index;
 mod network;
 mod sharing;
 pub(crate) use network::CrawlNetwork;
-mod exec;
 mod filter;
 mod persist;
 mod server;
 mod store;
-#[cfg(target_family = "wasm")]
-mod store_web;
+
+#[derive(smart_default::SmartDefault)]
+pub(crate) struct State {
+    #[default(tokio::sync::Mutex::new(MessageIndex::new()))]
+    pub(crate) index: tokio::sync::Mutex<MessageIndex>,
+    server: parking_lot::Mutex<ServerSearch>,
+    pub(crate) crawl: parking_lot::Mutex<CrawlProgress>,
+    pub(crate) peers: SearchPeers,
+}
 
 pub(crate) const MAX_SEARCH_RESULTS: usize = 200;
 
 pub(crate) use crawl::CrawlProgress;
-pub(crate) use filter::IndexFilter;
+pub(crate) use filter::index_filter;
+pub use matrix_search::SearchOrder;
+#[cfg(target_family = "wasm")]
+pub use matrix_search::web::attach as attach_search_port;
+pub(crate) use matrix_search::{ContextLine, Hit, IndexFilter, expands};
 pub(crate) use server::ServerSearch;
 pub(crate) use sharing::SearchPeers;
 
@@ -32,19 +42,16 @@ use matrix_sdk::ruma::events::room::redaction::SyncRoomRedactionEvent;
 use matrix_sdk::ruma::room_version_rules::RedactionRules;
 use matrix_sdk::ruma::{OwnedEventId, OwnedUserId};
 
-#[cfg(test)]
-use self::document::Document;
 use self::document::{indexable_body, replacement_of};
-pub(crate) use self::index::{ContextLine, Hit, MessageIndex};
+pub(crate) use self::index::MessageIndex;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) use self::store::DIRECTORY;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) use self::store::Store;
-pub(crate) use self::store::expands;
 #[cfg(target_family = "wasm")]
-pub use self::store_web::attach_search_port;
-#[cfg(target_family = "wasm")]
-pub(crate) use self::store_web::remove as remove_database;
+pub(crate) use self::store::remove_database;
+#[cfg(test)]
+use matrix_search::Document;
 
 const INGEST_CHUNK: usize = 64;
 const INGEST_WAIT: Duration = Duration::from_millis(25);
@@ -60,8 +67,6 @@ const REDACTABLE_KINDS: [&str; 4] = [
 ];
 
 const DISK_BUDGET: u64 = 512 * 1024 * 1024;
-const HYDRATE_BATCH: usize = 30;
-const HYDRATE_CONCURRENCY: usize = 8;
 const PINNED_FETCH_CONCURRENCY: usize = 4;
 
 pub(super) fn edited_or_own_event_id(original: &OriginalSyncRoomMessageEvent) -> OwnedEventId {
@@ -127,13 +132,7 @@ fn redacted_event_id(
     redaction: &SyncRoomRedactionEvent,
     rules: &RedactionRules,
 ) -> Option<OwnedEventId> {
-    let original = redaction.as_original()?;
-    let (preferred, fallback) = if rules.content_field_redacts {
-        (&original.content.redacts, &original.redacts)
-    } else {
-        (&original.redacts, &original.content.redacts)
-    };
-    preferred.clone().or_else(|| fallback.clone())
+    Some(redaction.as_original()?.redacts(rules).to_owned())
 }
 
 #[cfg(test)]
@@ -142,7 +141,7 @@ mod tests;
 /// Fills an account's database as an earlier session would have left it.
 #[cfg(all(test, not(target_family = "wasm")))]
 pub(crate) async fn seed_account_index(store_id: &str, room_id: &ruma::RoomId, count: usize) {
-    let index = MessageIndex::with_store(Store::open_account(store_id).await);
+    let index = MessageIndex::with_store(store::open_account(store_id).await);
     for position in 0..count {
         index.upsert(
             room_id,

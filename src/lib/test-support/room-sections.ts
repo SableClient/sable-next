@@ -32,8 +32,9 @@ export function sectionsUpdate(
 ): RoomSectionsUpdate {
   return {
     sections: [...sections],
+    changed: [],
     removed: [],
-    badges: null,
+    badges: [],
     quiet_rooms: null,
     app_badge: null,
     room_spaces: null,

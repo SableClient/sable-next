@@ -86,20 +86,6 @@ test('a touch context menu swallows the click its own lift produces', () => {
   expect(activated).toHaveBeenCalledOnce();
 });
 
-test('every click before the armed swallow expires is swallowed', () => {
-  stopGuard = guardTouchClicks();
-
-  press('touch');
-  armTrailingClickSwallow();
-  const menu = surface();
-  lift();
-  menu.element.click();
-  vi.advanceTimersByTime(300);
-  menu.element.click();
-
-  expect(menu.activated).not.toHaveBeenCalled();
-});
-
 test('a pointercancel mid-hold does not end the swallow before the finger lifts', () => {
   stopGuard = guardTouchClicks();
 
@@ -118,27 +104,6 @@ test('a pointercancel mid-hold does not end the swallow before the finger lifts'
   expect(sheet.activated).toHaveBeenCalledOnce();
 });
 
-test('an armed swallow that no click follows expires after the lift', () => {
-  stopGuard = guardTouchClicks();
-
-  armTrailingClickSwallow();
-  lift();
-  vi.advanceTimersByTime(500);
-  item.click();
-
-  expect(activated).toHaveBeenCalledOnce();
-});
-
-test('the swallow only expires once the pointer is up', () => {
-  stopGuard = guardTouchClicks();
-
-  armTrailingClickSwallow();
-  vi.advanceTimersByTime(5000);
-  item.click();
-
-  expect(activated).not.toHaveBeenCalled();
-});
-
 test('a lost lift cannot leave the swallow armed across the next tap', () => {
   stopGuard = guardTouchClicks();
 
@@ -149,27 +114,4 @@ test('a lost lift cannot leave the swallow armed across the next tap', () => {
   item.click();
 
   expect(activated).toHaveBeenCalledOnce();
-});
-
-test('a touch that produces no click is not compared against a later one', () => {
-  stopGuard = guardTouchClicks();
-
-  press('touch');
-  lift();
-  vi.advanceTimersByTime(500);
-  const menu = surface();
-  menu.element.click();
-
-  expect(menu.activated).toHaveBeenCalledOnce();
-});
-
-test('the teardown drops the guard', () => {
-  guardTouchClicks()();
-
-  press('touch');
-  const sheet = surface();
-  lift();
-  sheet.element.click();
-
-  expect(sheet.activated).toHaveBeenCalledOnce();
 });

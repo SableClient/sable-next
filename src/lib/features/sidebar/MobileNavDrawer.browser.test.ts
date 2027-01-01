@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { commands, page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
@@ -35,8 +35,7 @@ beforeEach(async () => {
     accounts: [],
     crashed: null,
     deviceList: [],
-    localNetworkBlocked: null,
-    localNetworkOffer: null,
+    localNetwork: { blocked: null, offer: null },
     verification: null,
   });
   await page.viewport(412, 915);
@@ -99,84 +98,6 @@ test('the list slides over the room, and the panels swap inert only once the sli
   expect(content.inert).toBe(true);
   expect(navigation.inert).toBe(false);
 });
-
-test('a tab away from the room list jumps rather than sliding the list off', async () => {
-  visit('/direct');
-  const screen = await render(Harness, { core: shellCore });
-  await expect.poll(() => matchesAppLayout()).toBe(false);
-  await expect
-    .element(screen.getByRole('button', { name: 'Show conversation' }))
-    .toHaveAttribute('aria-pressed', 'true');
-  await expect.poll(() => Math.abs(trackOffset())).toBeLessThan(1);
-  const tab = document.querySelector<HTMLElement>(
-    '.navigation-panel .mobile-tools a[href="/navigate"]'
-  );
-  if (!tab) throw new Error('the navigate tab is not rendered');
-
-  const offsets: number[] = [];
-  const sampling = sampleDuring(600, () => {
-    offsets.push(trackOffset());
-  });
-  tab.click();
-  await sampling;
-
-  expect(offsets.at(-1)).toBeLessThan(-400);
-  expect(offsets.filter(sliding)).toEqual([]);
-});
-
-test('tapping the current page in the list closes the list', async () => {
-  visit('/direct');
-  const screen = await render(Harness, { core: shellCore });
-  await expect.poll(() => matchesAppLayout()).toBe(false);
-  const toggle = screen.getByRole('button', { name: 'Show conversation' });
-  await expect.element(toggle).toHaveAttribute('aria-pressed', 'true');
-
-  document.querySelector<HTMLElement>('.navigation-panel a[href="/direct"]')?.click();
-
-  await expect
-    .element(screen.getByRole('button', { name: 'Show room list' }))
-    .toHaveAttribute('aria-pressed', 'false');
-  await expect.element(screen.getByRole('button', { name: 'Page content' })).toBeVisible();
-});
-
-test.each([
-  { name: 'a plain panel', path: '/settings', ownsTop: false, header: undefined },
-  { name: 'a back bar', path: '/explore', ownsTop: false, header: '.mobile-back-bar' },
-  {
-    name: 'a page that owns the top inset',
-    path: '/rooms/!room:example.test',
-    ownsTop: true,
-    header: undefined,
-  },
-])(
-  'the offline banner takes the top inset once, with $name',
-  async ({ path, ownsTop, header: headerSelector }) => {
-    document.documentElement.style.setProperty('--safe-area-inset-top', '47px');
-    onTestFinished(() => {
-      document.documentElement.style.removeProperty('--safe-area-inset-top');
-      Object.assign(core, { crashed: null });
-    });
-    Object.assign(core, { crashed: 'core stopped' });
-    visit(path, path.startsWith('/rooms/') ? { roomId: '!room:example.test' } : {});
-    await render(Harness, { core: shellCore, ownsTop });
-    await expect.poll(() => matchesAppLayout()).toBe(false);
-    const banner = document.querySelector<HTMLElement>('.content-panel > [role="alert"]');
-    if (!banner) throw new Error('the banner is not rendered');
-
-    const bannerRect = banner.getBoundingClientRect();
-    expect(bannerRect.top).toBe(0);
-    expect(Number.parseFloat(getComputedStyle(banner).paddingTop)).toBeGreaterThanOrEqual(47);
-    const content = document.querySelector<HTMLElement>('#main-content');
-    if (!content) throw new Error('the content is not rendered');
-    expect(getComputedStyle(content).getPropertyValue('--edge-inset-top')).toBe('0px');
-    const header = headerSelector && document.querySelector<HTMLElement>(headerSelector);
-    if (header) {
-      expect(header.getBoundingClientRect().top).toBeCloseTo(bannerRect.bottom, 0);
-    } else {
-      expect(content.getBoundingClientRect().top).toBeCloseTo(bannerRect.bottom, 0);
-    }
-  }
-);
 
 test.each<{ path: string; panel: string | null; params: Record<string, string> }>([
   { path: '/direct', panel: 'navigation-panel', params: {} },

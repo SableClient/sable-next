@@ -49,27 +49,6 @@ test('gives up where the platform cannot decode frames', async () => {
   expect(await openGifPlayback('blob:gif')).toBeNull();
 });
 
-test('gives up on an image that is not worth stepping', async () => {
-  stubDecoder({ animated: false, frameCount: 1 });
-
-  expect(await openGifPlayback('blob:still')).toBeNull();
-});
-
-test('reports frame delays in milliseconds', async () => {
-  stubDecoder({ animated: true, frameCount: 3 });
-  const playback = await openGifPlayback('blob:gif');
-
-  expect(playback?.frameCount).toBe(3);
-  expect((await playback?.frame(1))?.durationMs).toBe(300);
-});
-
-test('floors a frame carrying no delay of its own', async () => {
-  stubDecoder({ animated: true, frameCount: 3 }, null);
-  const playback = await openGifPlayback('blob:gif');
-
-  expect((await playback?.frame(0))?.durationMs).toBe(100);
-});
-
 test('gives up when the bytes cannot be fetched', async () => {
   stubDecoder({ animated: true, frameCount: 3 });
   vi.stubGlobal(

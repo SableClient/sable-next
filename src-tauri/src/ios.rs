@@ -307,15 +307,10 @@ fn authorize_blocking(level: PHAccessLevel) -> Result<(), String> {
     }
 
     let (sender, receiver) = std::sync::mpsc::sync_channel(1);
-    let sender = Mutex::new(Some(sender));
     let handler: RcBlock<dyn Fn(PHAuthorizationStatus)> = RcBlock::new(move |status| {
-        if let Ok(mut sender) = sender.lock()
-            && let Some(sender) = sender.take()
-        {
-            let _ = sender.send(status);
-        }
+        let _ = sender.send(status);
     });
-    // SAFETY: the handler block takes one PHAuthorizationStatus as the API requires, Photos copies it, and it may run on any queue because it only sends on a Mutex-guarded channel
+    // SAFETY: the handler block takes one PHAuthorizationStatus as the API requires, Photos copies it, and it may run on any queue because it only sends on a channel
     unsafe {
         PHPhotoLibrary::requestAuthorizationForAccessLevel_handler(level, &handler);
     }
@@ -547,26 +542,18 @@ fn media_thumbnail_blocking(id: &str, size: f64) -> Result<Vec<u8>, String> {
 }
 
 fn media_file_blocking(id: &str) -> Result<Vec<u8>, String> {
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let path = std::env::temp_dir().join(format!(
-        "sable-recent-{}-{}",
-        std::process::id(),
-        COUNTER.fetch_add(1, Ordering::Relaxed)
-    ));
+    let directory =
+        tempfile::tempdir().map_err(|error| format!("failed to read the photo: {error}"))?;
+    let path = directory.path().join("photo");
     let (sender, receiver) = std::sync::mpsc::sync_channel(1);
     autoreleasepool(|_| {
         let (resource, _) =
             media_resource(&*media_asset(id)?).ok_or("the photo has no file to send")?;
-        let sender = Mutex::new(Some(sender));
         let done: RcBlock<dyn Fn(*mut NSError)> = RcBlock::new(move |error: *mut NSError| {
             // SAFETY: Photos hands over a live NSError or nil
             let failure =
                 unsafe { error.as_ref() }.map(|error| error.localizedDescription().to_string());
-            if let Ok(mut sender) = sender.lock()
-                && let Some(sender) = sender.take()
-            {
-                let _ = sender.send(failure);
-            }
+            let _ = sender.send(failure);
         });
         let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
         // SAFETY: new has no preconditions
@@ -575,7 +562,7 @@ fn media_file_blocking(id: &str) -> Result<Vec<u8>, String> {
         unsafe { options.setNetworkAccessAllowed(true) };
         // SAFETY: defaultManager has no preconditions
         let manager = unsafe { PHAssetResourceManager::defaultManager() };
-        // SAFETY: resource and url are live, Photos copies the block, and it may run on any queue because it only sends on a Mutex-guarded channel
+        // SAFETY: resource and url are live, Photos copies the block, and it may run on any queue because it only sends on a channel
         unsafe {
             manager.writeDataForAssetResource_toFile_options_completionHandler(
                 &resource,
@@ -586,15 +573,13 @@ fn media_file_blocking(id: &str) -> Result<Vec<u8>, String> {
         }
         Ok::<_, String>(())
     })?;
-    let result = match receiver.recv() {
+    match receiver.recv() {
         Ok(None) => {
             std::fs::read(&path).map_err(|error| format!("failed to read the photo: {error}"))
         }
         Ok(Some(failure)) => Err(format!("failed to export the photo: {failure}")),
         Err(_) => Err("the photo export was cancelled".into()),
-    };
-    let _ = std::fs::remove_file(&path);
-    result
+    }
 }
 
 fn media_access() -> &'static str {
@@ -674,15 +659,10 @@ fn h264_export(input: &std::path::Path, output: &std::path::Path) -> Result<(), 
     unsafe { session.setShouldOptimizeForNetworkUse(true) };
 
     let (sender, receiver) = std::sync::mpsc::sync_channel(1);
-    let sender = Mutex::new(Some(sender));
     let handler: RcBlock<dyn Fn()> = RcBlock::new(move || {
-        if let Ok(mut sender) = sender.lock()
-            && let Some(sender) = sender.take()
-        {
-            let _ = sender.send(());
-        }
+        let _ = sender.send(());
     });
-    // SAFETY: the handler only sends on a Mutex-guarded channel, so it is sendable
+    // SAFETY: the handler only sends on a channel, so it is sendable
     unsafe { session.exportAsynchronouslyWithCompletionHandler(&handler) };
     receiver
         .recv()
@@ -702,29 +682,23 @@ fn h264_export(input: &std::path::Path, output: &std::path::Path) -> Result<(), 
 pub(crate) async fn h264_from_hevc(
     request: tauri::ipc::Request<'_>,
 ) -> Result<tauri::ipc::Response, String> {
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
         return Err("the video bytes must ride the request body".into());
     };
     let bytes = bytes.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let stem = std::env::temp_dir().join(format!(
-            "sable-h264-{}-{}",
-            std::process::id(),
-            COUNTER.fetch_add(1, Ordering::Relaxed)
-        ));
-        let input = stem.with_extension("mov");
-        let output = stem.with_extension("mp4");
-        let result = std::fs::write(&input, &bytes)
+        let directory =
+            tempfile::tempdir().map_err(|error| format!("failed to stage the video: {error}"))?;
+        let input = directory.path().join("video.mov");
+        let output = directory.path().join("video.mp4");
+        std::fs::write(&input, &bytes)
             .map_err(|error| format!("failed to stage the video: {error}"))
             .and_then(|()| h264_export(&input, &output))
             .and_then(|()| {
                 std::fs::read(&output)
                     .map_err(|error| format!("failed to read the export: {error}"))
-            });
-        let _ = std::fs::remove_file(&input);
-        let _ = std::fs::remove_file(&output);
-        result.map(tauri::ipc::Response::new)
+            })
+            .map(tauri::ipc::Response::new)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -1003,6 +977,9 @@ pub(crate) enum Lifecycle {
     EnterBackground,
     EnterForeground,
     BecomeActive,
+    SystemCallPending,
+    SystemCallSettled,
+    SystemAnswerExpired,
 }
 
 /// tao's `Focused` follows the key window, which also changes in the background.
@@ -1026,6 +1003,18 @@ pub(crate) fn observe_lifecycle(handler: impl Fn(Lifecycle) + 'static) {
             (
                 UIApplicationDidBecomeActiveNotification,
                 Lifecycle::BecomeActive,
+            ),
+            (
+                objc2_foundation::ns_string!("LivekitMobileSystemCallPending"),
+                Lifecycle::SystemCallPending,
+            ),
+            (
+                objc2_foundation::ns_string!("LivekitMobileSystemCallSettled"),
+                Lifecycle::SystemCallSettled,
+            ),
+            (
+                objc2_foundation::ns_string!("LivekitMobileSystemAnswerExpired"),
+                Lifecycle::SystemAnswerExpired,
             ),
         ]
     };

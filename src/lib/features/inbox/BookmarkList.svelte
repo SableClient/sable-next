@@ -13,7 +13,12 @@
   import SearchField from '#lib/ui/primitives/SearchField.svelte';
   import { toasts } from '#lib/ui/toasts.svelte.js';
   import { useCoreClient } from '#lib/core/context.js';
-  import { filteredBookmarks, focusRowAt, formatCompactTimestamp, profileName } from './inbox';
+  import {
+    filteredBookmarks,
+    focusRowAt,
+    formatCompactTimestamp,
+    profileName,
+  } from '#lib/inbox/inbox.js';
   import InboxFeedRow from './InboxFeedRow.svelte';
   import MessagePreview from '#lib/features/room/messages/MessagePreview.svelte';
   import InboxSectionHeader from './InboxSectionHeader.svelte';
@@ -32,7 +37,7 @@
   let heading = $state<HTMLElement>();
 
   $effect(() => {
-    void bookmarks.load();
+    bookmarks.load();
   });
 
   let visible = $derived(filteredBookmarks(bookmarks.entries, query));
@@ -62,9 +67,7 @@
     toasts.undoable(i18n.t('inbox.bookmarkRemoved', { room: name }), {
       label: i18n.t('common.undo'),
       onUndo: () => {
-        void toggle(bookmark).then((restored) => {
-          if (restored) void bookmarks.load();
-        });
+        void toggle(bookmark);
       },
     });
   }

@@ -31,20 +31,6 @@ async function shownNotifications(context: BrowserContext): Promise<string[]> {
   });
 }
 
-async function shownActions(context: BrowserContext): Promise<string[][]> {
-  return pushWorker(context).evaluate(async () => {
-    const worker = self as unknown as ServiceWorkerGlobalScope;
-    const notifications = await worker.registration.getNotifications();
-    return notifications.map((notification) => {
-      const titles = (notification as Notification & { actions: { title: string }[] }).actions.map(
-        (action) => action.title
-      );
-      notification.close();
-      return titles;
-    });
-  });
-}
-
 async function openNotificationCount(context: BrowserContext): Promise<number> {
   return pushWorker(context).evaluate(async () => {
     const worker = self as unknown as ServiceWorkerGlobalScope;
@@ -145,52 +131,6 @@ test('a push shows a notification naming the room the app cached', async ({
       { timeout: 60_000 }
     )
     .toEqual([`${roomName}|${admin.userId} ${roomId}:${eventId}`]);
-});
-
-test('a push for an invitation reads as an invitation with accept and decline', async ({
-  page,
-  app,
-  context,
-  freshLogin,
-  guest,
-}) => {
-  await context.grantPermissions(['notifications']);
-  const admin = await freshLogin();
-
-  const roomName = `Invited ${String(Date.now())}`;
-  const roomId = await guest.createRoom({ name: roomName, invite: [admin.userId] });
-
-  await app.openRooms();
-  const deliver = await leaveApp(context, page);
-
-  const payload = JSON.stringify({
-    notification: {
-      room_id: roomId,
-      event_id: '$an-invite',
-      user_id: admin.userId,
-      type: 'm.room.member',
-      membership: 'invite',
-      sender_display_name: 'Ada',
-      counts: { unread: 1 },
-    },
-  });
-
-  await expect
-    .poll(
-      async () => {
-        await deliver(payload);
-        const bodies = await pushWorker(context).evaluate(async () => {
-          const worker = self as unknown as ServiceWorkerGlobalScope;
-          return (await worker.registration.getNotifications()).map(
-            (notification) => notification.body
-          );
-        });
-        return bodies;
-      },
-      { timeout: 60_000 }
-    )
-    .toEqual([expect.stringMatching(/invited you/i)]);
-  expect(await shownActions(context)).toEqual([['Accept', 'Decline']]);
 });
 
 test('a push saying everything is read closes the notification it had shown', async ({

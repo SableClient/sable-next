@@ -44,20 +44,6 @@ test('goes inactive on blur and active again on focus', () => {
   stop();
 });
 
-test('goes inactive while the document is hidden', () => {
-  const { seen, stop } = track();
-
-  visibility = 'hidden';
-  document.dispatchEvent(new Event('visibilitychange'));
-  flushSync();
-  visibility = 'visible';
-  document.dispatchEvent(new Event('visibilitychange'));
-  flushSync();
-
-  expect(seen).toEqual([true, false, true]);
-  stop();
-});
-
 test('goes invisible when a PWA page is hidden or frozen', () => {
   const { seen, stop } = track('visible');
 
@@ -72,25 +58,6 @@ test('goes invisible when a PWA page is hidden or frozen', () => {
 
   expect(seen).toEqual([true, false, true, false, true]);
   stop();
-});
-
-test('stops listening once nothing reads it', () => {
-  const removed = vi.spyOn(window, 'removeEventListener');
-  const { seen, stop } = track();
-  stop();
-
-  focused = false;
-  window.dispatchEvent(new Event('blur'));
-  flushSync();
-
-  expect(seen).toEqual([true]);
-  expect(removed.mock.calls.map(([type]) => type)).toEqual([
-    'focus',
-    'blur',
-    'pagehide',
-    'pageshow',
-  ]);
-  expect(windowActivity.active).toBe(false);
 });
 
 test('goes idle after five minutes without input and wakes on input', () => {

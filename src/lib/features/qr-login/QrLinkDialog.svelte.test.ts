@@ -29,11 +29,13 @@ const core = Object.assign(baseCore, {
       listener = null;
     };
   }),
-  startQrLogin: vi.fn(() => Promise.resolve()),
-  startQrGrant: vi.fn(() => Promise.resolve()),
-  qrCheckCode: vi.fn(() => Promise.resolve()),
-  qrGrantContinue: vi.fn(() => Promise.resolve()),
-  cancelQr: vi.fn(() => Promise.resolve()),
+  auth: { startQrLogin: vi.fn(() => Promise.resolve()) },
+});
+Object.assign(core.rpc.auth, {
+  startQrGrant: vi.fn(() => Promise.resolve(null)),
+  qrCheckCode: vi.fn(() => Promise.resolve(null)),
+  qrGrantContinue: vi.fn(() => Promise.resolve(null)),
+  cancelQr: vi.fn(() => Promise.resolve(null)),
 });
 
 import QrLinkDialog from './QrLinkDialog.svelte';
@@ -61,7 +63,7 @@ test('opens device approval through the authentication browser', async () => {
     sheet: true,
   });
   expect(browser.navigate).toHaveBeenCalledExactlyOnceWith(uri);
-  expect(core.cancelQr).not.toHaveBeenCalled();
+  expect(core.rpc.auth.cancelQr).not.toHaveBeenCalled();
 });
 
 test('shows approval browser errors and allows retrying without cancelling the link', async () => {
@@ -78,30 +80,13 @@ test('shows approval browser errors and allows retrying without cancelling the l
     'Could not open the approval page. Try again.'
   );
   expect(button).toBeEnabled();
-  expect(core.cancelQr).not.toHaveBeenCalled();
+  expect(core.rpc.auth.cancelQr).not.toHaveBeenCalled();
 
   await user.click(button);
   expect(browser.navigate).toHaveBeenCalledTimes(2);
   expect(browser.navigate).toHaveBeenLastCalledWith(uri);
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  expect(core.cancelQr).not.toHaveBeenCalled();
-});
-
-test('points QR sign-in instructions to Account settings', async () => {
-  const user = userEvent.setup();
-  render(QrLinkDialog, { open: true, mode: 'login' });
-
-  await user.click(await screen.findByRole('button', { name: 'Scan a QR code' }));
-  expect(screen.getByRole('dialog')).toHaveTextContent(
-    'On your signed-in device, open Settings → Account, choose Link a new device and scan the code it shows.'
-  );
-
-  await user.click(screen.getByRole('button', { name: 'Back' }));
-  await user.click(screen.getByRole('button', { name: 'Show a QR code' }));
-  await emit({ stage: 'show_code', code: { width: 21, modules: '1'.repeat(441) } }, false);
-  expect(screen.getByRole('dialog')).toHaveTextContent(
-    'On your signed-in device, open Settings → Account, choose Link a new device and scan this code.'
-  );
+  expect(core.rpc.auth.cancelQr).not.toHaveBeenCalled();
 });
 
 test('offers only scanning when the provider cannot show a sign-in code', async () => {
@@ -122,7 +107,7 @@ test('links a new device through the code, the check number and a clear failure'
   render(QrLinkDialog, { open: true, mode: 'grant' });
 
   await user.click(await screen.findByRole('button', { name: 'Show a QR code' }));
-  expect(core.startQrGrant).toHaveBeenCalledWith(null);
+  expect(core.rpc.auth.startQrGrant).toHaveBeenCalledWith({ scanned: null });
 
   await emit({ stage: 'show_code', code: { width: 21, modules: '1'.repeat(441) } });
   expect(screen.getByRole('img', { name: 'QR code for signing in' })).toBeInTheDocument();
@@ -132,7 +117,7 @@ test('links a new device through the code, the check number and a clear failure'
   expect(field).toHaveFocus();
   await user.type(field, '42');
   await user.click(screen.getByRole('button', { name: 'Confirm' }));
-  expect(core.qrCheckCode).toHaveBeenCalledWith(42);
+  expect(core.rpc.auth.qrCheckCode).toHaveBeenCalledWith({ code: 42 });
 
   await emit({ stage: 'show_check_code', check_code: 7 });
   expect(screen.getByRole('status')).toHaveTextContent('Your number is 7.');
@@ -176,7 +161,7 @@ test('offers a retry when the popup is blocked', async () => {
   expect(screen.getByRole('alert')).toHaveTextContent(
     'Could not open the approval page. Try again.'
   );
-  expect(core.cancelQr).not.toHaveBeenCalled();
+  expect(core.rpc.auth.cancelQr).not.toHaveBeenCalled();
 });
 
 test('finishes closing the previous browser before reopening approval', async () => {

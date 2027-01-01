@@ -30,7 +30,6 @@ vi.mock('#lib/observability/session-telemetry.js', () => ({ reportSessionFailure
 vi.mock('#lib/deployment/deployment.js', async () => {
   const { EMPTY_RUNTIME_CONFIG } = await import('#lib/config/runtime-config.js');
   return {
-    deployment: () => EMPTY_RUNTIME_CONFIG,
     loginConfiguration: () => EMPTY_RUNTIME_CONFIG,
     activateAccountConfiguration: vi.fn(),
     removeAccountConfiguration: vi.fn(),
@@ -250,54 +249,6 @@ function fakeTransport(responses: Record<string, unknown> = {}) {
     },
   };
 }
-
-test.each([false, true])(
-  'GIF and location commands serialize silentReply=%s',
-  async (silentReply) => {
-    const fake = fakeTransport();
-    const core = createCoreClient(() => fake.transport);
-    await core.rpc.messages.sendGif({
-      room_id: '!room:example.org',
-      url: 'mxc://example.org/gif',
-      body: 'cat.gif',
-      width: null,
-      height: null,
-      mimetype: 'image/gif',
-      size: null,
-      in_reply_to: '$target',
-      silent_reply: silentReply,
-      thread_root: null,
-      persona: null,
-    });
-    expect(fake.call).toHaveBeenLastCalledWith(
-      'messages.send_gif',
-      expect.objectContaining({ in_reply_to: '$target', silent_reply: silentReply })
-    );
-    await core.rpc.messages.sendLocation({
-      room_id: '!room:example.org',
-      body: 'here',
-      geo_uri: 'geo:48,2',
-      in_reply_to: '$target',
-      silent_reply: silentReply,
-      thread_root: null,
-    });
-    expect(fake.call).toHaveBeenLastCalledWith(
-      'messages.send_location',
-      expect.objectContaining({ in_reply_to: '$target', silent_reply: silentReply })
-    );
-  }
-);
-
-test('a restore that returns a session leaves the client ready', async () => {
-  const fake = fakeTransport({ 'session.restore': session, 'session.list_accounts': [session] });
-  const core = createCoreClient(() => fake.transport);
-
-  await core.start();
-
-  expect(core.status).toBe('ready');
-  expect(core.session?.user_id).toBe('@kris:example.org');
-  expect(core.accounts).toHaveLength(1);
-});
 
 test('an interrupted storage connection requires an explicit reload', async () => {
   const fake = fakeTransport({ 'session.restore': session, 'session.list_accounts': [session] });
@@ -677,13 +628,17 @@ test.each(['password', 'oidc', 'sso', 'qr'])(
     });
     const core = createCoreClient(() => fake.transport);
     if (method === 'password') {
-      await core.login(session.homeserver, { kind: 'user', user: session.user_id }, 'password');
+      await core.auth.login(
+        session.homeserver,
+        { kind: 'user', user: session.user_id },
+        'password'
+      );
     } else if (method === 'oidc') {
-      await core.completeOidcLogin('sable://oauth/callback?code=new');
+      await core.auth.completeOidcLogin('sable://oauth/callback?code=new');
     } else if (method === 'sso') {
-      await core.completeSsoLogin('sable://sso/callback?loginToken=new');
+      await core.auth.completeSsoLogin('sable://sso/callback?loginToken=new');
     } else {
-      await core.finishQrLogin(session.user_id);
+      await core.auth.finishQrLogin(session.user_id);
     }
     expect(core.session).toEqual(fresh);
     expect(core.status).toBe('ready');
@@ -692,6 +647,30 @@ test.each(['password', 'oidc', 'sso', 'qr'])(
     core.stop();
   }
 );
+
+test('a registration refused after another account signed in leaves that account open', async () => {
+  vi.stubGlobal('BroadcastChannel', undefined);
+  const registration = Promise.withResolvers<never>();
+  const fake = fakeTransport({
+    'session.restore': session,
+    'session.list_accounts': [session],
+    'auth.login': session.user_id,
+    'auth.register': registration.promise,
+  });
+  const core = createCoreClient(() => fake.transport);
+  const refused = core.auth.register(session.homeserver, 'kris', 'password');
+  await vi.waitFor(() => {
+    expect(fake.called.map(({ method }) => method)).toContain('auth.register');
+  });
+  await core.auth.login(session.homeserver, { kind: 'user', user: session.user_id }, 'password');
+
+  registration.reject(new CoreError({ code: 'username_taken' }));
+
+  await expect(refused).rejects.toBeInstanceOf(CoreError);
+  expect(core.status).toBe('ready');
+  expect(core.session).toEqual(session);
+  core.stop();
+});
 
 test('sign-in requests carry the deployment device name', async () => {
   vi.stubGlobal('BroadcastChannel', undefined);
@@ -703,8 +682,8 @@ test('sign-in requests carry the deployment device name', async () => {
   });
   const core = createCoreClient(() => fake.transport);
 
-  await core.login(session.homeserver, { kind: 'user', user: session.user_id }, 'password');
-  await core.completeSsoLogin('sable://sso/callback?loginToken=new');
+  await core.auth.login(session.homeserver, { kind: 'user', user: session.user_id }, 'password');
+  await core.auth.completeSsoLogin('sable://sso/callback?loginToken=new');
 
   for (const method of ['auth.login', 'auth.complete_sso_login']) {
     expect(fake.called.find((call) => call.method === method)?.params).toMatchObject({
@@ -721,19 +700,6 @@ test('concurrent starts share one restore', async () => {
   await Promise.all([core.start(), core.start(), core.start()]);
 
   expect(fake.called.filter((call) => call.method === 'session.restore')).toHaveLength(1);
-});
-
-test('calls dispatch through the transport the client was given', async () => {
-  const fake = fakeTransport({ 'session.restore': null, 'rooms.aliases': ['#a:b'] });
-  const core = createCoreClient(() => fake.transport);
-
-  await core.start();
-
-  await expect(core.rpc.rooms.aliases({ room_id: '!room:example.org' })).resolves.toEqual(['#a:b']);
-  expect(fake.called).toContainEqual({
-    method: 'rooms.aliases',
-    params: { room_id: '!room:example.org' },
-  });
 });
 
 test('joining copies caller-provided arrays, so reactive proxies cannot reach the transport', async () => {
@@ -800,24 +766,6 @@ test.each(['attachment', 'gallery', 'scheduled'] as const)(
     expect(uploadMedia).not.toHaveBeenCalled();
   }
 );
-
-test('sending a voice recording forwards its MIME type, duration, waveform and voice marker', async () => {
-  const fake = fakeTransport();
-  const sendAttachment = vi.fn<Transport['sendAttachment']>();
-  fake.transport.sendAttachment = sendAttachment;
-  const core = createCoreClient(() => fake.transport);
-  const recording = new File(['recording'], 'voice.ogg', { type: 'audio/ogg' });
-  attachmentInfo.markVoiceRecording(recording, [0, 0.5, 1], 1250);
-
-  await core.media.sendAttachment('!room:example.org', recording);
-
-  expect(sendAttachment).toHaveBeenCalledOnce();
-  expect(sendAttachment.mock.calls[0][0]).toMatchObject({
-    filename: 'voice.ogg',
-    mime: 'audio/ogg',
-    info: { voice: true, duration_ms: 1250, waveform: [0, 0.5, 1] },
-  });
-});
 
 test('sending an attachment forwards its rich caption, mentions, reply, and thread', async () => {
   const fake = fakeTransport();
@@ -927,38 +875,6 @@ test.each(['attachment', 'gallery'] as const)(
     }
   }
 );
-
-test('a GIF choice rides in the attachment info, even when the file could not be measured', async () => {
-  const measure = vi
-    .spyOn(attachmentInfo, 'measureAttachment')
-    .mockResolvedValue({ info: null, thumbnail: null });
-  try {
-    const fake = fakeTransport();
-    const sent: GalleryAttachment[] = [];
-    fake.transport.sendAttachment = (attachment) => {
-      sent.push(attachment);
-      return Promise.resolve();
-    };
-    fake.transport.sendGallery = (gallery) => {
-      sent.push(...gallery.attachments);
-      return Promise.resolve();
-    };
-    const core = createCoreClient(() => fake.transport);
-    const file = new File(['video'], 'video.mp4', { type: 'video/mp4' });
-    await core.media.sendAttachment('!room:example.org', file);
-    await core.media.sendAttachment('!room:example.org', file, { gif: true });
-    await core.media.sendGallery('!room:example.org', [file, file], { gifs: [false, undefined] });
-
-    expect(sent.map((attachment) => attachment.info?.gif)).toEqual([
-      undefined,
-      true,
-      false,
-      undefined,
-    ]);
-  } finally {
-    measure.mockRestore();
-  }
-});
 
 test('scheduling an attachment uploads it before creating its delayed event', async () => {
   const fake = fakeTransport({
@@ -1153,21 +1069,6 @@ test('core events from the transport reach client state', async () => {
   expect(core.deviceList).toEqual([]);
 });
 
-test('the sync status outlives the reset the session replacement performs', async () => {
-  const fake = fakeTransport({
-    'session.restore': session,
-    'session.list_accounts': [session],
-    'session.sync_status': { state: 'live' },
-  });
-  const core = createCoreClient(() => fake.transport);
-
-  await core.start();
-
-  await vi.waitFor(() => {
-    expect(core.sync?.state).toBe('live');
-  });
-});
-
 test('a restored session loads its own profile so a first send has colors and pronouns', async () => {
   const own = { display_name: 'me', pronouns: [{ summary: 'they/them', language: null }] };
   const fake = fakeTransport({
@@ -1179,36 +1080,11 @@ test('a restored session loads its own profile so a first send has colors and pr
 
   await core.start();
 
+  const request = { method: 'account.user_profile', params: { user_id: session.user_id } };
   await vi.waitFor(() => {
-    expect(core.cachedUserProfile(session.user_id)).toEqual(own);
+    expect(fake.called).toContainEqual(request);
   });
-  expect(fake.called).toContainEqual({
-    method: 'account.user_profile',
-    params: { user_id: session.user_id },
-  });
-});
-
-test('a failed own-profile load does not block the first timeline lookup', async () => {
-  const fake = fakeTransport({
-    'session.restore': session,
-    'session.list_accounts': [session],
-  });
-  const core = createCoreClient(() => fake.transport);
-  fake.call.mockImplementation((method: string, params: unknown) => {
-    fake.called.push({ method, params });
-    if (method === 'account.user_profile') return Promise.reject(new Error('offline'));
-    return Promise.resolve(method === 'session.list_accounts' ? [session] : session);
-  });
-
-  await core.start();
-  await vi.waitFor(() => {
-    expect(fake.called.some((call) => call.method === 'account.user_profile')).toBe(true);
-  });
-  await Promise.resolve();
-
-  const next = { display_name: 'me' };
-  fake.call.mockResolvedValue(next);
-  await expect(core.userProfile(session.user_id)).resolves.toEqual(next);
+  expect(core.profile(session.user_id)).toEqual(own);
 });
 
 const lanSession: SessionInfo = { ...session, homeserver: 'http://192.168.1.10:8008' };
@@ -1231,31 +1107,23 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test('a restored session asks for local network access from the page', async () => {
-  const { fetchMock } = await startGated(() => Promise.resolve(new Response('{}')), session);
-
-  expect(fetchMock).toHaveBeenCalledWith(new URL('https://example.org/_matrix/client/versions'), {
-    mode: 'cors',
-  });
-});
-
 test('an offline core with a homeserver the page reaches reports the browser blocking it', async () => {
   const { core, fake, fetchMock } = await startGated(() => Promise.resolve(new Response('{}')));
 
   vi.useFakeTimers();
   fake.emit({ type: 'sync_status', state: 'offline' });
   await vi.advanceTimersByTimeAsync(5000);
-  expect(core.localNetworkBlocked).toBe('192.168.1.10');
+  expect(core.localNetwork.blocked).toBe('192.168.1.10');
 
   fake.emit({ type: 'sync_status', state: 'live' });
   fake.emit({ type: 'sync_status', state: 'offline' });
   await vi.advanceTimersByTimeAsync(5000);
   expect(fetchMock).toHaveBeenCalledTimes(3);
-  expect(core.localNetworkBlocked).toBe('192.168.1.10');
+  expect(core.localNetwork.blocked).toBe('192.168.1.10');
 
   fake.emit({ type: 'sync_status', state: 'live' });
   vi.advanceTimersByTime(30_000);
-  expect(core.localNetworkBlocked).toBeNull();
+  expect(core.localNetwork.blocked).toBeNull();
   vi.useRealTimers();
 });
 
@@ -1268,10 +1136,10 @@ test('a short offline spell with a homeserver the page reaches is not blamed on 
   fake.emit({ type: 'sync_status', state: 'live' });
   fake.emit({ type: 'sync_status', state: 'offline' });
   await vi.advanceTimersByTimeAsync(4000);
-  expect(core.localNetworkBlocked).toBeNull();
+  expect(core.localNetwork.blocked).toBeNull();
 
   await vi.advanceTimersByTimeAsync(1000);
-  expect(core.localNetworkBlocked).toBe('192.168.1.10');
+  expect(core.localNetwork.blocked).toBe('192.168.1.10');
   vi.useRealTimers();
 });
 
@@ -1284,11 +1152,11 @@ test('a homeserver the page reaches that keeps dropping sync reports the browser
     await vi.advanceTimersByTimeAsync(100);
     fake.emit({ type: 'sync_status', state: 'live' });
   }
-  expect(core.localNetworkBlocked).toBeNull();
+  expect(core.localNetwork.blocked).toBeNull();
 
   fake.emit({ type: 'sync_status', state: 'offline' });
   await vi.advanceTimersByTimeAsync(100);
-  expect(core.localNetworkBlocked).toBe('192.168.1.10');
+  expect(core.localNetwork.blocked).toBe('192.168.1.10');
   vi.useRealTimers();
 });
 
@@ -1300,7 +1168,7 @@ test('an offline core reports the browser blocking it when the permission was de
   fake.emit({ type: 'sync_status', state: 'offline' });
   await vi.advanceTimersByTimeAsync(5000);
 
-  expect(core.localNetworkBlocked).toBe('192.168.1.10');
+  expect(core.localNetwork.blocked).toBe('192.168.1.10');
   vi.useRealTimers();
 });
 
@@ -1315,7 +1183,7 @@ test('an offline core the page cannot reach either is just offline', async () =>
   });
   await new Promise((resolve) => setTimeout(resolve, 0));
 
-  expect(core.localNetworkBlocked).toBeNull();
+  expect(core.localNetwork.blocked).toBeNull();
 });
 
 test('an offline public homeserver is never blamed on the browser blocking local network access', async () => {
@@ -1330,7 +1198,7 @@ test('an offline public homeserver is never blamed on the browser blocking local
   await vi.advanceTimersByTimeAsync(5000);
 
   expect(fetchMock).toHaveBeenCalledOnce();
-  expect(core.localNetworkBlocked).toBeNull();
+  expect(core.localNetwork.blocked).toBeNull();
   vi.useRealTimers();
 });
 
@@ -1345,35 +1213,8 @@ test('a page probe from an earlier offline spell is not reused once the homeserv
   fake.emit({ type: 'sync_status', state: 'offline' });
   await vi.advanceTimersByTimeAsync(5000);
 
-  expect(core.localNetworkBlocked).toBeNull();
+  expect(core.localNetwork.blocked).toBeNull();
   vi.useRealTimers();
-});
-
-test('an offline native core offers Android local network access instead of asking outright', async () => {
-  vi.stubGlobal('navigator', { onLine: true });
-  localNetwork.unasked = true;
-  localNetwork.requestAndroid.mockClear();
-  const fake = fakeTransport({ 'session.restore': session, 'session.list_accounts': [session] });
-  const core = createCoreClient(() => fake.transport);
-  await core.start();
-
-  fake.emit({ type: 'sync_status', state: 'offline' });
-  await vi.waitFor(() => {
-    expect(core.localNetworkOffer).toBe('example.org');
-  });
-  expect(localNetwork.requestAndroid).not.toHaveBeenCalled();
-
-  await core.allowLocalNetwork();
-  expect(localNetwork.requestAndroid).toHaveBeenCalledOnce();
-  expect(core.localNetworkOffer).toBeNull();
-
-  fake.emit({ type: 'sync_status', state: 'offline' });
-  await vi.waitFor(() => {
-    expect(core.localNetworkOffer).toBe('example.org');
-  });
-  fake.emit({ type: 'sync_status', state: 'live' });
-  expect(core.localNetworkOffer).toBeNull();
-  localNetwork.unasked = false;
 });
 
 test('a cancellation for an unknown verification flow does not open the verification dialog', async () => {
@@ -1670,49 +1511,6 @@ test('a transient sync error keeps the current session ready', async () => {
   });
 });
 
-test('failed profile lookups cool down across repeated timeline mounts and retry later', async () => {
-  const fake = fakeTransport();
-  const core = createCoreClient(() => fake.transport);
-  const failure = new Error('profile unavailable');
-  const send = fake.call;
-  const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
-  send.mockRejectedValue(failure);
-  try {
-    await expect(core.userProfile('@remote:example.org')).rejects.toBe(failure);
-    await expect(core.userProfile('@remote:example.org')).rejects.toBe(failure);
-    expect(send).toHaveBeenCalledTimes(1);
-
-    now.mockReturnValue(61_001);
-    await expect(core.userProfile('@remote:example.org')).rejects.toBe(failure);
-    expect(send).toHaveBeenCalledTimes(2);
-  } finally {
-    now.mockRestore();
-    core.stop();
-  }
-});
-
-test('a profile the server will not show is remembered as long as a fetched profile', async () => {
-  const fake = fakeTransport();
-  const core = createCoreClient(() => fake.transport);
-  const failure = new CoreError({ code: 'not_found' }, 'user_profile');
-  const send = fake.call;
-  const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
-  send.mockRejectedValue(failure);
-  try {
-    await expect(core.userProfile('@hidden:example.org')).rejects.toBe(failure);
-    now.mockReturnValue(1_800_999);
-    await expect(core.userProfile('@hidden:example.org')).rejects.toBe(failure);
-    expect(send).toHaveBeenCalledTimes(1);
-
-    now.mockReturnValue(1_801_001);
-    await expect(core.userProfile('@hidden:example.org')).rejects.toBe(failure);
-    expect(send).toHaveBeenCalledTimes(2);
-  } finally {
-    now.mockRestore();
-    core.stop();
-  }
-});
-
 test('profile lookups that failed offline are retried when sync goes live', async () => {
   vi.useFakeTimers();
   const fake = fakeTransport();
@@ -1723,7 +1521,6 @@ test('profile lookups that failed offline are retried when sync goes live', asyn
   try {
     core.onProfileChanged(listener);
     fake.emit({ type: 'sync_status', state: 'offline' });
-    await expect(core.userProfile('@remote:example.org')).rejects.toBe(failure);
     await expect(core.userProfile('@remote:example.org')).rejects.toBe(failure);
 
     fake.emit({ type: 'sync_status', state: 'live' });
@@ -1738,35 +1535,7 @@ test('profile lookups that failed offline are retried when sync goes live', asyn
   }
 });
 
-test('an own profile that failed to load offline is reloaded when sync goes live', async () => {
-  const fake = fakeTransport({
-    'session.restore': session,
-    'session.list_accounts': [session],
-  });
-  const core = createCoreClient(() => fake.transport);
-  fake.call.mockImplementation((method: string, params: unknown) => {
-    fake.called.push({ method, params });
-    if (method === 'account.user_profile') return Promise.reject(new Error('offline'));
-    return Promise.resolve(method === 'session.list_accounts' ? [session] : session);
-  });
-  const listener = vi.fn();
-  core.onProfileChanged(listener);
-
-  await core.start();
-  fake.emit({ type: 'sync_status', state: 'offline' });
-  await vi.waitFor(() => {
-    expect(fake.called.some((call) => call.method === 'account.user_profile')).toBe(true);
-  });
-  await Promise.resolve();
-
-  fake.emit({ type: 'sync_status', state: 'live' });
-  await vi.waitFor(() => {
-    expect(listener).toHaveBeenCalledWith(session.user_id);
-  });
-  core.stop();
-});
-
-test('a profile change expires the cached profile and tells listeners once', async () => {
+test('a profile change tells listeners once', async () => {
   vi.useFakeTimers();
   const fake = fakeTransport();
   const core = createCoreClient(() => fake.transport);
@@ -1777,8 +1546,6 @@ test('a profile change expires the cached profile and tells listeners once', asy
   try {
     core.onProfileChanged(listener);
     await core.userProfile('@remote:example.org');
-    await core.userProfile('@remote:example.org');
-    expect(fake.call).toHaveBeenCalledTimes(1);
 
     const change: CoreEvent = {
       type: 'profile_changed',
@@ -1802,48 +1569,7 @@ test('a profile change expires the cached profile and tells listeners once', asy
   }
 });
 
-test('expired profiles remain available for display while a fresh lookup is pending', async () => {
-  const fake = fakeTransport();
-  const core = createCoreClient(() => fake.transport);
-  const cached = {
-    display_name: 'old',
-    name_color_dark: '#88aacc',
-    pronouns: [{ summary: 'they/them', language: null }],
-  };
-  const refresh = Promise.withResolvers<unknown>();
-  fake.call.mockResolvedValueOnce(cached).mockReturnValueOnce(refresh.promise);
-  const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
-  try {
-    await core.userProfile('@remote:example.org');
-    expect(core.cachedUserProfile('@remote:example.org')).toEqual(cached);
-    now.mockReturnValue(1_801_001);
-    expect(core.cachedUserProfile('@remote:example.org')).toBeNull();
-    expect(core.cachedUserProfile('@remote:example.org', true)).toEqual(cached);
-
-    const lookup = core.userProfile('@remote:example.org');
-    expect(fake.call).toHaveBeenCalledTimes(2);
-    expect(core.cachedUserProfile('@remote:example.org', true)).toEqual(cached);
-    const fresh = { ...cached, display_name: 'new', pronouns: [] };
-    refresh.resolve(fresh);
-    await expect(lookup).resolves.toEqual(fresh);
-    expect(core.cachedUserProfile('@remote:example.org')).toEqual(fresh);
-
-    fake.emit({
-      type: 'profile_changed',
-      room_id: '!room:example.org',
-      user_id: '@remote:example.org',
-      display_name: null,
-      avatar_url: null,
-    });
-    expect(core.cachedUserProfile('@remote:example.org')).toBeNull();
-    expect(core.cachedUserProfile('@remote:example.org', true)).toEqual(fresh);
-  } finally {
-    now.mockRestore();
-    core.stop();
-  }
-});
-
-test('a lookup in flight when the profile changes does not refill the cache', async () => {
+test('a lookup in flight when the profile changes is not shown', async () => {
   vi.useFakeTimers();
   const fake = fakeTransport();
   const core = createCoreClient(() => fake.transport);
@@ -1859,212 +1585,10 @@ test('a lookup in flight when the profile changes does not refill the cache', as
       display_name: null,
       avatar_url: null,
     });
-    await vi.advanceTimersByTimeAsync(0);
     await stale;
-    const fresh = core.userProfile('@remote:example.org');
-    await vi.advanceTimersByTimeAsync(150);
-    await expect(fresh).resolves.toEqual({ display_name: 'fresh' });
-  } finally {
-    core.stop();
-    vi.useRealTimers();
-  }
-});
-
-test('profile lookups run a bounded number at a time', async () => {
-  vi.useFakeTimers();
-  const fake = fakeTransport();
-  const core = createCoreClient(() => fake.transport);
-  const release: (() => void)[] = [];
-  fake.call.mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        release.push(() => {
-          resolve({});
-        });
-      })
-  );
-  try {
-    const lookups = Array.from({ length: 26 }, (_, index) =>
-      core.userProfile(`@user${index}:example.org`)
-    );
-    await vi.advanceTimersByTimeAsync(0);
-    expect(fake.call).toHaveBeenCalledTimes(24);
-    for (const resolve of release.splice(0)) resolve();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(fake.call).toHaveBeenCalledTimes(26);
-    for (const resolve of release.splice(0)) resolve();
-    await Promise.all(lookups);
-  } finally {
-    core.stop();
-    vi.useRealTimers();
-  }
-});
-
-test('the newest queued profile lookup runs first', async () => {
-  vi.useFakeTimers();
-  const fake = fakeTransport();
-  const core = createCoreClient(() => fake.transport);
-  const release: (() => void)[] = [];
-  fake.call.mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        release.push(() => {
-          resolve({});
-        });
-      })
-  );
-  try {
-    for (let index = 0; index < 24; index += 1) void core.userProfile(`@old${index}:example.org`);
-    void core.userProfile('@older:example.org');
-    void core.userProfile('@newest:example.org');
-    await vi.advanceTimersByTimeAsync(0);
-    expect(fake.call).toHaveBeenCalledTimes(24);
-    release.shift()?.();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(fake.call).toHaveBeenCalledTimes(25);
-    expect(fake.call.mock.calls[24]?.[1]).toMatchObject({ user_id: '@newest:example.org' });
-  } finally {
-    core.stop();
-    vi.useRealTimers();
-  }
-});
-
-test('a cancelled queued profile lookup is never sent', async () => {
-  vi.useFakeTimers();
-  const fake = fakeTransport();
-  const core = createCoreClient(() => fake.transport);
-  const release: (() => void)[] = [];
-  fake.call.mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        release.push(() => {
-          resolve({});
-        });
-      })
-  );
-  try {
-    for (let index = 0; index < 24; index += 1) void core.userProfile(`@busy${index}:example.org`);
-    const cancelled = new AbortController();
-    const kept = new AbortController();
-    const first = core.userProfile('@shared:example.org', false, { signal: cancelled.signal });
-    const second = core.userProfile('@shared:example.org', false, { signal: kept.signal });
-    const alone = new AbortController();
-    const lonely = core.userProfile('@alone:example.org', false, { signal: alone.signal });
-    await vi.advanceTimersByTimeAsync(0);
-    cancelled.abort();
-    alone.abort();
-    await expect(first).rejects.toMatchObject({ name: 'AbortError' });
-    await expect(lonely).rejects.toMatchObject({ name: 'AbortError' });
-    for (const resolve of release.splice(0)) resolve();
-    await vi.advanceTimersByTimeAsync(0);
-    const requested = fake.call.mock.calls.map(
-      ([, params]) => (params as { user_id: string }).user_id
-    );
-    expect(requested).toContain('@shared:example.org');
-    expect(requested).not.toContain('@alone:example.org');
-    for (const resolve of release.splice(0)) resolve();
-    await expect(second).resolves.toEqual({});
-  } finally {
-    core.stop();
-    vi.useRealTimers();
-  }
-});
-
-test('an urgent profile lookup skips the queue', async () => {
-  vi.useFakeTimers();
-  const fake = fakeTransport();
-  const core = createCoreClient(() => fake.transport);
-  fake.call.mockImplementation(() => new Promise(() => {}));
-  try {
-    for (let index = 0; index < 26; index += 1) void core.userProfile(`@user${index}:example.org`);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(fake.call).toHaveBeenCalledTimes(24);
-    void core.userProfile('@card:example.org', true);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(fake.call).toHaveBeenCalledTimes(25);
-  } finally {
-    core.stop();
-    vi.useRealTimers();
-  }
-});
-
-test('a rate-limited profile lookup waits out the hint and retries', async () => {
-  vi.useFakeTimers();
-  const fake = fakeTransport();
-  const core = createCoreClient(() => fake.transport);
-  fake.call
-    .mockRejectedValueOnce(new CoreError({ code: 'rate_limited', retry_after_ms: 1000 }))
-    .mockResolvedValueOnce({ user_id: '@remote:example.org' });
-  try {
-    const lookup = core.userProfile('@remote:example.org');
-    await vi.advanceTimersByTimeAsync(999);
-    expect(fake.call).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(1);
-    await expect(lookup).resolves.toEqual({ user_id: '@remote:example.org' });
-    expect(fake.call).toHaveBeenCalledTimes(2);
-  } finally {
-    core.stop();
-    vi.useRealTimers();
-  }
-});
-
-test('a profile lookup that stayed rate limited is not remembered as failed', async () => {
-  vi.useFakeTimers();
-  const fake = fakeTransport();
-  const core = createCoreClient(() => fake.transport);
-  const limited = new CoreError({ code: 'rate_limited', retry_after_ms: 1000 });
-  fake.call
-    .mockRejectedValueOnce(limited)
-    .mockRejectedValueOnce(limited)
-    .mockResolvedValueOnce({ user_id: '@remote:example.org' });
-  try {
-    const first = core.userProfile('@remote:example.org');
-    const failed = expect(first).rejects.toBe(limited);
-    await vi.advanceTimersByTimeAsync(5000);
-    await failed;
-    await expect(core.userProfile('@remote:example.org')).resolves.toEqual({
-      user_id: '@remote:example.org',
-    });
-  } finally {
-    core.stop();
-    vi.useRealTimers();
-  }
-});
-
-test('a rate limit without a hint pauses every lookup for a second', async () => {
-  vi.useFakeTimers();
-  const fake = fakeTransport();
-  const core = createCoreClient(() => fake.transport);
-  fake.call
-    .mockRejectedValueOnce(new CoreError({ code: 'rate_limited', retry_after_ms: null }))
-    .mockResolvedValue({});
-  try {
-    const first = core.userProfile('@a:example.org');
-    await vi.advanceTimersByTimeAsync(0);
-    const second = core.userProfile('@b:example.org');
-    await vi.advanceTimersByTimeAsync(999);
-    expect(fake.call).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(1);
-    await Promise.all([first, second]);
-    expect(fake.call).toHaveBeenCalledTimes(3);
-  } finally {
-    core.stop();
-    vi.useRealTimers();
-  }
-});
-
-test('a rate-limit hint longer than 30s is capped', async () => {
-  vi.useFakeTimers();
-  const fake = fakeTransport();
-  const core = createCoreClient(() => fake.transport);
-  fake.call
-    .mockRejectedValueOnce(new CoreError({ code: 'rate_limited', retry_after_ms: 3_600_000 }))
-    .mockResolvedValueOnce({});
-  try {
-    const lookup = core.userProfile('@remote:example.org');
-    await vi.advanceTimersByTimeAsync(30_000);
-    await lookup;
-    expect(fake.call).toHaveBeenCalledTimes(2);
+    expect(core.profile('@remote:example.org')).toBeNull();
+    await core.userProfile('@remote:example.org');
+    expect(core.profile('@remote:example.org')).toEqual({ display_name: 'fresh' });
   } finally {
     core.stop();
     vi.useRealTimers();
@@ -2085,7 +1609,7 @@ test('a sign-in the core cannot reach but the page can blames the local network'
   );
   const core = createCoreClient(() => fake.transport);
 
-  await expect(core.loginFlows('https://matrix.lan:8448')).rejects.toMatchObject({
+  await expect(core.auth.loginFlows('https://matrix.lan:8448')).rejects.toMatchObject({
     name: 'LocalNetworkBlockedError',
     host: 'matrix.lan',
   });
@@ -2101,7 +1625,7 @@ test('a sign-in the page cannot reach either stays unavailable', async () => {
   fake.call.mockImplementation(() => Promise.reject(new CoreError({ code: 'unavailable' })));
   const core = createCoreClient(() => fake.transport);
 
-  await expect(core.loginFlows('https://matrix.lan')).rejects.toBeInstanceOf(CoreError);
+  await expect(core.auth.loginFlows('https://matrix.lan')).rejects.toBeInstanceOf(CoreError);
 });
 
 test('an onion homeserver leaves discovery to the Matrix core without a browser fetch', async () => {
@@ -2121,7 +1645,7 @@ test('an onion homeserver leaves discovery to the Matrix core without a browser 
   const core = createCoreClient(() => fake.transport);
   const homeserver = 'http://exampleonionaddress.onion';
 
-  await core.loginFlows(homeserver);
+  await core.auth.loginFlows(homeserver);
 
   expect(fetchMock).not.toHaveBeenCalled();
   expect(fake.called).toContainEqual({ method: 'auth.login_flows', params: { homeserver } });
@@ -2131,7 +1655,6 @@ test('keeps newer trust events when the initial status read completes', async ()
   const unknown = {
     verification: 'unknown',
     recovery: 'unknown',
-    cross_signing_ready: false,
     backup_unlocked: false,
     signing_keys: { master: false, self_signing: false, user_signing: false },
     recovery_passphrase: false,
@@ -2169,10 +1692,9 @@ test('keeps newer trust events when the initial status read completes', async ()
 });
 
 test('reads the OAuth metadata at session start and keeps a newer push', async () => {
-  const metadata = { account_management_uri: null, account_management_actions_supported: [] };
+  const metadata = { account_management_uri: null };
   const pushed = {
     account_management_uri: 'https://auth.example.org/account',
-    account_management_actions_supported: ['org.matrix.session_end'],
   };
   let answer: (value: object | null) => void = () => {};
   const fake = fakeTransport({
@@ -2200,7 +1722,6 @@ test('a stale login callback that fails does not discard the first status read',
   const known = {
     verification: 'unverified',
     recovery: 'enabled',
-    cross_signing_ready: true,
     backup_unlocked: false,
     signing_keys: { master: true, self_signing: true, user_signing: true },
     recovery_passphrase: false,
@@ -2225,9 +1746,9 @@ test('a stale login callback that fails does not discard the first status read',
   const core = createCoreClient(() => fake.transport);
 
   await core.start();
-  await expect(core.completeOidcLogin('sable://oauth/callback?code=used')).rejects.toBeInstanceOf(
-    CoreError
-  );
+  await expect(
+    core.auth.completeOidcLogin('sable://oauth/callback?code=used')
+  ).rejects.toBeInstanceOf(CoreError);
   answer(known);
   await vi.waitFor(() => {
     expect(core.encryption).toEqual(known);
@@ -2238,27 +1759,7 @@ test('a stale login callback that fails does not discard the first status read',
   core.stop();
 });
 
-test('refreshing a profile skips the cached copy and refills it', async () => {
-  const fake = fakeTransport();
-  const core = createCoreClient(() => fake.transport);
-  fake.call
-    .mockResolvedValueOnce({ display_name: 'stale' })
-    .mockResolvedValueOnce({ display_name: 'live' });
-  try {
-    await core.userProfile('@remote:example.org');
-    await expect(core.refreshUserProfile('@remote:example.org')).resolves.toEqual({
-      display_name: 'live',
-    });
-    await expect(core.userProfile('@remote:example.org')).resolves.toEqual({
-      display_name: 'live',
-    });
-    expect(fake.call).toHaveBeenCalledTimes(2);
-  } finally {
-    core.stop();
-  }
-});
-
-test('writing a profile field invalidates the cached profile', async () => {
+test('writing a profile field tells listeners the own profile changed', async () => {
   vi.useFakeTimers();
   const fake = fakeTransport({ 'session.restore': session, 'session.list_accounts': [session] });
   const core = createCoreClient(() => fake.transport);
@@ -2270,8 +1771,6 @@ test('writing a profile field invalidates the cached profile', async () => {
     await core.setProfileField('displayname', 'new');
     await vi.advanceTimersByTimeAsync(500);
     expect(listener).toHaveBeenCalledExactlyOnceWith(session.user_id);
-    await core.userProfile(session.user_id);
-    expect(fake.called.filter((call) => call.method === 'account.user_profile')).toHaveLength(2);
   } finally {
     core.stop();
     vi.useRealTimers();
@@ -2290,7 +1789,7 @@ test('login discovers configuration using the entered server and uses its device
     ...EMPTY_RUNTIME_CONFIG,
     auth: { ...EMPTY_RUNTIME_CONFIG.auth, deviceDisplayName: 'Acme Chat' },
   });
-  await core.login('example.org', { kind: 'user', user: 'kris' }, 'password');
+  await core.auth.login('example.org', { kind: 'user', user: 'kris' }, 'password');
   expect(prepareLoginConfiguration).toHaveBeenCalledWith('example.org');
   const calls = fake.call.mock.calls.filter(([method]) => method === 'auth.login');
   expect(calls.at(-1)?.[1]).toMatchObject({
@@ -2312,43 +1811,4 @@ test('removing an account removes its cached homeserver configuration', async ()
   await core.removeAccount(otherSession.account_id);
   expect(removeAccountConfiguration).toHaveBeenCalledWith(otherSession.account_id);
   core.stop();
-});
-
-test('a caller can ask for a profile younger than the cache keeps', async () => {
-  const fake = fakeTransport();
-  const core = createCoreClient(() => fake.transport);
-  fake.call
-    .mockResolvedValueOnce({ display_name: 'old' })
-    .mockResolvedValueOnce({ display_name: 'new' });
-  const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
-  try {
-    await core.userProfile('@remote:example.org');
-    now.mockReturnValue(121_001);
-    await expect(core.userProfile('@remote:example.org')).resolves.toEqual({
-      display_name: 'old',
-    });
-    await expect(
-      core.userProfile('@remote:example.org', true, { maxAgeMs: 120_000 })
-    ).resolves.toEqual({ display_name: 'new' });
-    expect(fake.call).toHaveBeenCalledTimes(2);
-  } finally {
-    now.mockRestore();
-    core.stop();
-  }
-});
-
-test('a reconnect keeps remembering profiles the server will not show', async () => {
-  const fake = fakeTransport();
-  const core = createCoreClient(() => fake.transport);
-  const failure = new CoreError({ code: 'not_found' }, 'user_profile');
-  fake.call.mockRejectedValue(failure);
-  try {
-    await expect(core.userProfile('@hidden:example.org')).rejects.toBe(failure);
-    fake.emit({ type: 'sync_status', state: 'offline' });
-    fake.emit({ type: 'sync_status', state: 'live' });
-    await expect(core.userProfile('@hidden:example.org')).rejects.toBe(failure);
-    expect(fake.call).toHaveBeenCalledTimes(1);
-  } finally {
-    core.stop();
-  }
 });

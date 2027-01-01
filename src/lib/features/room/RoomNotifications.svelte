@@ -5,9 +5,9 @@
   import type { MemberView } from '#src/generated/protocol';
 
   import { useCoreClient } from '#lib/core/context.js';
-  import { InboxFeed } from '#lib/features/inbox/inbox-feed.svelte.js';
-  import { senderName } from '#lib/features/inbox/inbox.js';
-  import NotificationReason from '#lib/features/inbox/NotificationReason.svelte';
+  import { InboxFeed } from '#lib/inbox/inbox-feed.svelte.js';
+  import { senderName } from '#lib/inbox/inbox.js';
+  import NotificationReason from './NotificationReason.svelte';
   import { i18n } from '#lib/i18n.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import Button from '#lib/ui/primitives/Button.svelte';
@@ -29,7 +29,7 @@
 
   let { roomId, members, filter, query, onJump }: Props = $props();
   const core = useCoreClient();
-  const feed = untrack(() => new InboxFeed(core.rpc.notifications, roomId));
+  const feed = untrack(() => new InboxFeed(core, roomId));
   onDestroy(() => feed.dispose());
 
   let opened = $state<string | null>(null);
@@ -43,26 +43,16 @@
   }
   let size = $state(PAGE_SIZE);
 
-  function reload(): Promise<void> {
-    return feed.load(filter, true, size, query.trim());
-  }
-
   $effect(() => {
-    void reload();
+    feed.open(filter, true, size, query.trim());
   });
 
-  $effect(() =>
-    core.subscribeEvents((event) => {
-      if (event.type === 'inbox_changed') void reload();
-    })
-  );
-
   $effect(() => {
-    void feed.backfill(true).then(reload);
+    void feed.loadHistory();
   });
 
   async function loadOlder(): Promise<void> {
-    if (!feed.hasMore) await feed.backfill(true);
+    if (!feed.hasMore) await feed.loadHistory();
     size += PAGE_SIZE;
   }
 </script>
@@ -70,7 +60,7 @@
 <div class="notifications-list">
   {#if feed.failed}
     <p class="status" role="alert">{i18n.t('inbox.loadFailed')}</p>
-  {:else if feed.items.length === 0 && (!feed.loaded || !feed.checked)}
+  {:else if feed.items.length === 0 && (!feed.loaded || !feed.checked || !feed.historyChecked)}
     <div role="status" aria-label={i18n.t('inbox.checking')}>
       <MessageScope {roomId}>
         <TimelineSkeleton layout={preferences.layout} />
@@ -123,7 +113,7 @@
       <Button
         variant="ghost"
         size="small"
-        loading={feed.backfilling}
+        loading={feed.loadingHistory}
         onclick={() => void loadOlder()}
       >
         {i18n.t('inbox.loadOlder')}

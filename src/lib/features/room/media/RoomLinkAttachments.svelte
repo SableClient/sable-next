@@ -11,7 +11,7 @@
   import IconButton from '#lib/ui/primitives/IconButton.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
 
-  import { memberName } from '../members/members';
+  import { memberName } from '#lib/rooms/member-identity.js';
   import AttachmentMeta from './AttachmentMeta.svelte';
   import RoomAttachmentFeed from './RoomAttachmentFeed.svelte';
   import { afterClosing, closingJump, type RoomAttachmentOf } from './room-attachments';

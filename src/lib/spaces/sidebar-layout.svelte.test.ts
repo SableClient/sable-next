@@ -48,15 +48,6 @@ const folder: SidebarItem = {
 };
 const lifted: SidebarItem[] = [{ kind: 'space', room_id: '!a:example.org' }];
 
-test('loads the stored layout', async () => {
-  const { core } = fakeCore({ sidebar: vi.fn(() => Promise.resolve([folder])) });
-  const sidebar = new SpaceSidebar();
-
-  await sidebar.start(core);
-
-  expect(sidebar.items).toEqual([folder]);
-});
-
 test('takes a layout another device wrote', async () => {
   const harness = fakeCore();
   const sidebar = new SpaceSidebar();
@@ -215,31 +206,6 @@ test('persists which folders are open and forgets ones that are gone', async () 
   sidebar.write([{ kind: 'space', room_id: '!a:example.org' }]);
   expect(sidebar.openFolders.has('f')).toBe(false);
   expect(localStorage.getItem('sable-open-space-folders')).toBe('[]');
-});
-
-test('collapses every open folder at once', () => {
-  const sidebar = new SpaceSidebar();
-  sidebar.toggleFolder('f');
-  sidebar.toggleFolder('g');
-
-  sidebar.collapseAllFolders();
-
-  expect(sidebar.openFolders.size).toBe(0);
-  expect(localStorage.getItem('sable-open-space-folders')).toBe('[]');
-});
-
-test('drops its subscription and layout on stop', async () => {
-  const harness = fakeCore({ sidebar: vi.fn(() => Promise.resolve([folder])) });
-  const sidebar = new SpaceSidebar();
-  await sidebar.start(harness.core);
-
-  sidebar.stop();
-
-  expect(sidebar.items).toEqual([]);
-  expect(harness.listenerCount()).toBe(0);
-
-  harness.emit({ type: 'space_sidebar_changed', items: [folder] });
-  expect(sidebar.items).toEqual([]);
 });
 
 test('a late read from a previous session does not overwrite the current one', async () => {

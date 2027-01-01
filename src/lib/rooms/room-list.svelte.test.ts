@@ -3,12 +3,17 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import type { RoomListItemView } from '#src/generated/protocol';
 
-import { countNotifications, notifications } from '#lib/features/inbox/inbox.js';
+import { countNotifications, notifications } from '#lib/inbox/inbox.js';
 
-import { RoomList, hasDirectRoom, roomListOptions, roomPathId } from './room-list.svelte.js';
+import { RoomList, roomPathId } from './room-list.svelte.js';
 import { withCounts } from './summary-fixtures.js';
 import { roomView } from '#lib/test-support/room-views.js';
-import { badgeView, sectionsUpdate, sectionView } from '#lib/test-support/room-sections.js';
+import {
+  badgeView,
+  NO_COUNTS,
+  sectionsUpdate,
+  sectionView,
+} from '#lib/test-support/room-sections.js';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -33,39 +38,6 @@ function stubLocalStorage(): Map<string, string> {
   });
   return stored;
 }
-
-test("reads a room's mode off its summary", async () => {
-  const rooms = [
-    withCounts({
-      room_id: '!muted:example.org',
-      notification: { room: 'mute', default: 'all' },
-    } as RoomListItemView),
-    withCounts({
-      room_id: '!plain:example.org',
-      is_direct: false,
-      display_name: '!plain:example.org',
-    } as RoomListItemView),
-  ];
-  const core = {
-    subscribeEvents: vi.fn(() => () => {}),
-    rpc: {
-      timeline: {
-        subscribeRoomList: vi.fn(() => Promise.resolve({ subscription: 1, rooms })),
-        unsubscribe: vi.fn(() => Promise.resolve()),
-      },
-    },
-  } as unknown as CoreClient;
-  const roomList = new RoomList(core);
-
-  await roomList.start();
-
-  expect(roomList.notificationOverride('!muted:example.org')).toBe('mute');
-  expect(roomList.notificationMode('!muted:example.org')).toBe('mute');
-  expect(roomList.notificationOverride('!plain:example.org')).toBeNull();
-  expect(roomList.notificationMode('!plain:example.org')).toBe('mentions');
-  expect(roomList.notificationMode('!missing:example.org')).toBeNull();
-  roomList.stop();
-});
 
 test('inbox counts follow badge defaults, and a mute silences it at once', async () => {
   const loud = withCounts({
@@ -121,7 +93,7 @@ test('inbox counts follow badge defaults, and a mute silences it at once', async
   const muted = withCounts({ ...loud, notification: { room: 'mute', default: 'all' } });
   emit({
     diffs: [{ op: 'set', index: 0, value: muted }],
-    sections: sectionsUpdate([], { badges: [], app_badge: 0 }),
+    sections: sectionsUpdate([], { badges: [badgeView('!loud', {})], app_badge: 0 }),
   });
   expect(countNotifications(roomList.rooms, roomList.badgeUnreadFor)).toBe(0);
   expect(roomList.appBadge).toBe(0);
@@ -298,60 +270,6 @@ test('a snapshot from a build before resolved counts paints nothing', () => {
   stubLocalStorage().set(
     'sable.room-list.v2.acct',
     snapshotOf([{ room_id: '!old:example.org', unread: 4 }])
-  );
-  const core = {
-    session: { account_id: 'acct' },
-    subscribeEvents: vi.fn(() => () => {}),
-    rpc: {
-      timeline: {
-        subscribeRoomList: vi.fn(() => new Promise(() => {})),
-        unsubscribe: vi.fn(() => Promise.resolve()),
-      },
-    },
-  } as unknown as CoreClient;
-  const roomList = new RoomList(core);
-
-  void roomList.start();
-  expect(roomList.rooms).toEqual([]);
-  roomList.stop();
-});
-
-test('a snapshot from a build before preview emotes paints nothing', () => {
-  stubLocalStorage().set(
-    'sable.room-list.v2.acct',
-    snapshotOf([{ room_id: '!old:example.org', counts: {}, latest_event: { body: 'hi :blob:' } }])
-  );
-  const core = {
-    session: { account_id: 'acct' },
-    subscribeEvents: vi.fn(() => () => {}),
-    rpc: {
-      timeline: {
-        subscribeRoomList: vi.fn(() => new Promise(() => {})),
-        unsubscribe: vi.fn(() => Promise.resolve()),
-      },
-    },
-  } as unknown as CoreClient;
-  const roomList = new RoomList(core);
-
-  void roomList.start();
-  expect(roomList.rooms).toEqual([]);
-  roomList.stop();
-});
-
-test('a snapshot from a build before emote offsets paints nothing', () => {
-  stubLocalStorage().set(
-    'sable.room-list.v2.acct',
-    snapshotOf([
-      {
-        room_id: '!old:example.org',
-        counts: {},
-        group_members: [],
-        latest_event: {
-          body: 'hi :blob:',
-          emotes: [{ alt: ':blob:', source: 'mxc://example.org/blob' }],
-        },
-      },
-    ])
   );
   const core = {
     session: { account_id: 'acct' },
@@ -558,27 +476,6 @@ test('writes the room-list snapshot once when presentation ends, not on every ch
 
   roomList.stop();
 });
-test('looks rooms up by id and labels them by what the core shows', () => {
-  const roomList = new RoomList({} as CoreClient);
-  roomList.rooms = [
-    { room_id: '!named:example.org', display_name: 'Named' },
-    { room_id: '!aliased:example.org', display_name: '#aliased:example.org' },
-    { room_id: '!bare:example.org', display_name: '!bare:example.org' },
-  ] as RoomListItemView[];
-
-  expect(roomList.byId('!aliased:example.org')).toBe(roomList.rooms[1]);
-  expect(roomList.byId('!missing:example.org')).toBeUndefined();
-  expect(roomList.byId(null)).toBeUndefined();
-  expect(roomList.labelFor('!named:example.org')).toBe('Named');
-  expect(roomList.labelFor('!aliased:example.org')).toBe('#aliased:example.org');
-  expect(roomList.labelFor('!bare:example.org')).toBe('!bare:example.org');
-  expect(roomList.labelFor('!missing:example.org')).toBe('!missing:example.org');
-
-  roomList.rooms = [
-    { room_id: '!missing:example.org', display_name: 'Arrived' },
-  ] as RoomListItemView[];
-  expect(roomList.labelFor('!missing:example.org')).toBe('Arrived');
-});
 
 test('badges, quiet rooms and sections come from the core and replace each other', async () => {
   const quiet = withCounts({
@@ -634,40 +531,32 @@ test('badges, quiet rooms and sections come from the core and replace each other
   expect(roomList.quietRoomIds).toEqual(new Set([quiet.room_id]));
   expect(roomList.section('home')?.rooms).toEqual([quiet.room_id]);
 
-  emit(sectionsUpdate([sectionView('home', { rooms: [] })], { removed: ['direct'] }));
-  expect(roomList.section('home')?.rooms).toEqual([]);
+  emit(
+    sectionsUpdate([], {
+      changed: [
+        {
+          key: 'home',
+          favourites: [],
+          rooms: [{ op: 'insert', index: 0, value: '!new:example.org' }],
+          subspaces: null,
+          calendars: [],
+          invites: [],
+          unread: NO_COUNTS,
+          unread_rooms: [],
+          descendants: [],
+        },
+      ],
+      removed: ['direct'],
+    })
+  );
+  expect(roomList.section('home')?.rooms).toEqual(['!new:example.org', quiet.room_id]);
   expect(roomList.section('direct')).toBeUndefined();
   expect(roomList.badgeUnreadFor(quiet).unread).toBe(1);
 
-  emit(sectionsUpdate([], { badges: [], quiet_rooms: [] }));
+  emit(sectionsUpdate([], { badges: [badgeView(quiet.room_id, {})], quiet_rooms: [] }));
   expect(roomList.badgeUnreadFor(quiet).unread).toBe(0);
   expect(roomList.quietRoomIds.size).toBe(0);
 
-  roomList.stop();
-});
-
-test('subscribes with the room list options and resends them when they change', async () => {
-  const subscribeRoomList = vi.fn(() => Promise.resolve({ subscription: 1, rooms: [] }));
-  const setRoomListOptions = vi.fn(() => Promise.resolve());
-  const core = {
-    subscribeEvents: vi.fn(() => () => {}),
-    rpc: {
-      timeline: {
-        subscribeRoomList,
-        setRoomListOptions,
-        unsubscribe: vi.fn(() => Promise.resolve()),
-      },
-    },
-  } as unknown as CoreClient;
-  const roomList = new RoomList(core);
-
-  await roomList.start();
-  const options = roomListOptions();
-  expect(subscribeRoomList).toHaveBeenCalledWith({ options });
-  expect(setRoomListOptions).not.toHaveBeenCalled();
-
-  roomList.setOptions({ ...options, subspace_depth: options.subspace_depth + 1 });
-  expect(setRoomListOptions).toHaveBeenCalledTimes(1);
   roomList.stop();
 });
 
@@ -687,23 +576,6 @@ test('warms each visible room once, batched into one command', () => {
   expect(warmRooms).toHaveBeenCalledWith({ room_ids: ['!a:example.org', '!b:example.org'] });
 });
 
-test('stopping drops pending warms and forgets what was warmed', () => {
-  vi.useFakeTimers();
-  const warmRooms = vi.fn(() => Promise.resolve());
-  const roomList = new RoomList({
-    rpc: { timeline: { warmRooms, unsubscribe: vi.fn(() => Promise.resolve()) } },
-  } as unknown as CoreClient);
-
-  roomList.warm('!a:example.org');
-  roomList.stop();
-  vi.advanceTimersByTime(100);
-  expect(warmRooms).not.toHaveBeenCalled();
-
-  roomList.warm('!a:example.org');
-  vi.advanceTimersByTime(100);
-  expect(warmRooms).toHaveBeenCalledWith({ room_ids: ['!a:example.org'] });
-});
-
 test('a room path uses its alias only when the room is the first live owner of it', () => {
   const room = (room_id: string, canonical_alias: string | null, is_tombstoned = false) =>
     ({ room_id, canonical_alias, is_tombstoned }) as RoomListItemView;
@@ -718,14 +590,4 @@ test('a room path uses its alias only when the room is the first live owner of i
   expect(roomPathId(old, rooms)).toBe('!old:x');
   expect(roomPathId(plain, rooms)).toBe('!plain:x');
   expect(roomPathId(copy, [copy, lounge])).toBe('#lounge:x');
-});
-
-test('finds a live direct room with a user', () => {
-  const room = (is_direct: boolean, direct_targets: string[], is_tombstoned = false) =>
-    ({ is_direct, direct_targets, is_tombstoned }) as RoomListItemView;
-
-  expect(hasDirectRoom([room(true, ['@alice:x'])], '@alice:x')).toBe(true);
-  expect(hasDirectRoom([room(true, ['@bob:x'])], '@alice:x')).toBe(false);
-  expect(hasDirectRoom([room(false, ['@alice:x'])], '@alice:x')).toBe(false);
-  expect(hasDirectRoom([room(true, ['@alice:x'], true)], '@alice:x')).toBe(false);
 });

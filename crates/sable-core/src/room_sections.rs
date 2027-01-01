@@ -1,6 +1,6 @@
 //! The sidebar's sections, favourites, space trees and badges, built from the room list rows.
 
-use std::cmp::Ordering;
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
@@ -10,13 +10,14 @@ use icu_normalizer::properties::CanonicalCombiningClassMapBorrowed;
 use matrix_sdk::ruma::OwnedRoomId;
 use sable_model::space_graph::{SpaceGraph, SpaceNode};
 
-use crate::api::rooms::RoomKind;
 use crate::notifications::badge::PushBadgeRoom;
+use crate::protocol::RoomKind;
 use crate::protocol::{
     BadgeModeView, NotificationModeView, RoomBadgeView, RoomListItemView, RoomListOptionsView,
-    RoomSectionView, RoomSectionsUpdate, RoomSortView, RoomSpacesView, RoomStateView, RoomTag,
-    RoomUnreadView, SpaceChildEdge, SpaceTreeNodeView,
+    RoomSectionChange, RoomSectionView, RoomSectionsUpdate, RoomSortView, RoomSpacesView,
+    RoomStateView, RoomTag, RoomUnreadView, SpaceChildEdge, SpaceTreeNodeView,
 };
+use crate::view::list_diff;
 
 pub(crate) const HOME: &str = "home";
 pub(crate) const UNSPACED: &str = "unspaced";
@@ -27,7 +28,7 @@ type Row = RoomListItemView;
 #[derive(Debug, Default)]
 pub(crate) struct RoomSections {
     sections: BTreeMap<String, RoomSectionView>,
-    badges: Vec<RoomBadgeView>,
+    badges: BTreeMap<OwnedRoomId, RoomUnreadView>,
     quiet_rooms: Vec<OwnedRoomId>,
     app_badge: u32,
     #[cfg_attr(
@@ -67,15 +68,12 @@ impl RoomSections {
             .iter()
             .filter_map(|row| {
                 let counts = lists.badge(row);
-                (counts != RoomUnreadView::default()).then(|| RoomBadgeView {
-                    room_id: row.room_id.clone(),
-                    counts,
-                })
+                (counts != RoomUnreadView::default()).then(|| (row.room_id.clone(), counts))
             })
             .collect();
         let push_badge: BTreeMap<_, _> = rows
             .iter()
-            .filter(|row| joined(row) && !is_space(row))
+            .filter(|row| joined(row) && !row.is_tombstoned && !is_space(row))
             .map(|row| {
                 let counts = lists.badge(row);
                 let room = PushBadgeRoom {
@@ -116,12 +114,21 @@ impl RoomSections {
         &self.push_badge
     }
 
+    pub(crate) fn room_spaces(&self) -> Arc<Vec<RoomSpacesView>> {
+        Arc::clone(&self.room_spaces)
+    }
+
     pub(crate) fn update(&mut self, next: Self) -> Option<RoomSectionsUpdate> {
         let sections: Vec<_> = next
             .sections
             .values()
-            .filter(|section| self.sections.get(&section.key) != Some(section))
+            .filter(|section| !self.sections.contains_key(&section.key))
             .cloned()
+            .collect();
+        let changed = next
+            .sections
+            .values()
+            .filter_map(|section| section_change(self.sections.get(&section.key)?, section))
             .collect();
         let removed: Vec<_> = self
             .sections
@@ -129,7 +136,7 @@ impl RoomSections {
             .filter(|key| !next.sections.contains_key(*key))
             .cloned()
             .collect();
-        let badges = (self.badges != next.badges).then(|| next.badges.clone());
+        let badges = badge_changes(&self.badges, &next.badges);
         let quiet_rooms = (self.quiet_rooms != next.quiet_rooms).then(|| next.quiet_rooms.clone());
         let app_badge = (self.app_badge != next.app_badge).then_some(next.app_badge);
         let room_spaces = (!Arc::ptr_eq(&self.room_spaces, &next.room_spaces)
@@ -139,6 +146,7 @@ impl RoomSections {
 
         let update = RoomSectionsUpdate {
             sections,
+            changed,
             removed,
             badges,
             quiet_rooms,
@@ -147,6 +155,40 @@ impl RoomSections {
         };
         (update != RoomSectionsUpdate::default()).then_some(update)
     }
+}
+
+fn section_change(old: &RoomSectionView, new: &RoomSectionView) -> Option<RoomSectionChange> {
+    let diff = |old: &[OwnedRoomId], new: &[OwnedRoomId]| list_diff(old, new, |id| id);
+    (old != new).then(|| RoomSectionChange {
+        key: new.key.clone(),
+        favourites: diff(&old.favourites, &new.favourites),
+        rooms: diff(&old.rooms, &new.rooms),
+        subspaces: (old.subspaces != new.subspaces).then(|| new.subspaces.clone()),
+        calendars: diff(&old.calendars, &new.calendars),
+        invites: diff(&old.invites, &new.invites),
+        unread: new.unread,
+        unread_rooms: diff(&old.unread_rooms, &new.unread_rooms),
+        descendants: diff(&old.descendants, &new.descendants),
+    })
+}
+
+fn badge_changes(
+    old: &BTreeMap<OwnedRoomId, RoomUnreadView>,
+    new: &BTreeMap<OwnedRoomId, RoomUnreadView>,
+) -> Vec<RoomBadgeView> {
+    let cleared = old
+        .keys()
+        .filter(|room_id| !new.contains_key(*room_id))
+        .map(|room_id| (room_id, RoomUnreadView::default()));
+    new.iter()
+        .filter(|(room_id, counts)| old.get(*room_id) != Some(*counts))
+        .map(|(room_id, counts)| (room_id, *counts))
+        .chain(cleared)
+        .map(|(room_id, counts)| RoomBadgeView {
+            room_id: room_id.clone(),
+            counts,
+        })
+        .collect()
 }
 
 const fn joined(row: &Row) -> bool {
@@ -345,32 +387,18 @@ impl<'a> Lists<'a> {
                 rows.sort_by_key(|row| self.position.get(row.room_id.as_str()).copied());
             }
             RoomSortView::UnreadFirst => {
-                rows.sort_by(|left, right| {
-                    let left_unread = has_unread(self.badge(left));
-                    let right_unread = has_unread(self.badge(right));
-                    match (left_unread, right_unread) {
-                        (true, false) => Ordering::Less,
-                        (false, true) => Ordering::Greater,
-                        _ => self
-                            .position
-                            .get(left.room_id.as_str())
-                            .cmp(&self.position.get(right.room_id.as_str())),
-                    }
+                rows.sort_by_key(|row| {
+                    (
+                        !has_unread(self.badge(row)),
+                        self.position.get(row.room_id.as_str()).copied(),
+                    )
                 });
             }
-            RoomSortView::NameAsc | RoomSortView::NameDesc => {
-                let mut keyed: Vec<_> = rows
-                    .iter()
-                    .map(|row| (name_key(&row.display_name), *row))
-                    .collect();
-                if sort == RoomSortView::NameAsc {
-                    keyed.sort_by(|left, right| left.0.cmp(&right.0));
-                } else {
-                    keyed.sort_by(|left, right| right.0.cmp(&left.0));
-                }
-                for (slot, (_, row)) in rows.iter_mut().zip(keyed) {
-                    *slot = row;
-                }
+            RoomSortView::NameAsc => {
+                rows.sort_by_cached_key(|row| name_key(&row.display_name));
+            }
+            RoomSortView::NameDesc => {
+                rows.sort_by_cached_key(|row| Reverse(name_key(&row.display_name)));
             }
         }
     }
@@ -416,6 +444,22 @@ impl<'a> Lists<'a> {
         )
     }
 
+    fn unread<'r>(
+        &self,
+        rows: impl IntoIterator<Item = &'r &'r Row>,
+    ) -> (RoomUnreadView, Vec<OwnedRoomId>) {
+        let mut unread = RoomUnreadView::default();
+        let mut unread_rooms = Vec::new();
+        for row in rows {
+            let counts = self.badge(row);
+            add_unread(&mut unread, counts);
+            if has_unread(counts) {
+                unread_rooms.push(row.room_id.clone());
+            }
+        }
+        (unread, unread_rooms)
+    }
+
     fn flat(
         &self,
         key: &str,
@@ -429,15 +473,7 @@ impl<'a> Lists<'a> {
             .into_iter()
             .partition(|row| grouped && favourite(row));
 
-        let mut unread = RoomUnreadView::default();
-        let mut unread_rooms = Vec::new();
-        for row in favourites.iter().chain(&rooms) {
-            let counts = self.badge(row);
-            add_unread(&mut unread, counts);
-            if has_unread(counts) {
-                unread_rooms.push(row.room_id.clone());
-            }
-        }
+        let (unread, unread_rooms) = self.unread(favourites.iter().chain(&rooms));
 
         RoomSectionView {
             key: key.to_owned(),
@@ -493,12 +529,10 @@ impl<'a> Lists<'a> {
             });
             self.sort(&mut favourites, sort.unwrap_or(self.options.room_sort));
         }
-        let shown = if grouped {
-            self.without_favourites(tree)
-        } else {
-            tree
-        };
-        let (rooms, subspaces): (Vec<_>, Vec<_>) = shown
+        if grouped {
+            self.remove_favourites(&mut tree);
+        }
+        let (rooms, subspaces): (Vec<_>, Vec<_>) = tree
             .into_iter()
             .partition(|node| matches!(node, SpaceTreeNodeView::Room { .. }));
         let rooms = rooms
@@ -557,34 +591,18 @@ impl<'a> Lists<'a> {
         }
     }
 
-    fn without_favourites(&self, nodes: Vec<SpaceTreeNodeView>) -> Vec<SpaceTreeNodeView> {
-        nodes
-            .into_iter()
-            .filter_map(|node| match node {
-                SpaceTreeNodeView::Room { ref room_id, .. } => {
-                    let fav = self
-                        .by_id
-                        .get(room_id.as_str())
-                        .is_some_and(|row| favourite(row));
-                    (!fav).then_some(node)
-                }
-                SpaceTreeNodeView::Link { .. } => Some(node),
-                SpaceTreeNodeView::Category {
-                    room_id,
-                    key,
-                    depth,
-                    children,
-                } => {
-                    let children = self.without_favourites(children);
-                    (!children.is_empty()).then_some(SpaceTreeNodeView::Category {
-                        room_id,
-                        key,
-                        depth,
-                        children,
-                    })
-                }
-            })
-            .collect()
+    fn remove_favourites(&self, nodes: &mut Vec<SpaceTreeNodeView>) {
+        nodes.retain_mut(|node| match node {
+            SpaceTreeNodeView::Room { room_id, .. } => !self
+                .by_id
+                .get(room_id.as_str())
+                .is_some_and(|row| favourite(row)),
+            SpaceTreeNodeView::Link { .. } => true,
+            SpaceTreeNodeView::Category { children, .. } => {
+                self.remove_favourites(children);
+                !children.is_empty()
+            }
+        });
     }
 
     fn space_totals(&self, space: &Row) -> (RoomUnreadView, Vec<OwnedRoomId>, Vec<OwnedRoomId>) {
@@ -595,15 +613,7 @@ impl<'a> Lists<'a> {
             .filter_map(|room_id| self.by_id.get(room_id).copied())
             .collect();
 
-        let mut unread = RoomUnreadView::default();
-        let mut unread_rooms = Vec::new();
-        for row in &descendants {
-            let counts = self.badge(row);
-            add_unread(&mut unread, counts);
-            if has_unread(counts) {
-                unread_rooms.push(row.room_id.clone());
-            }
-        }
+        let (unread, unread_rooms) = self.unread(&descendants);
         let descendants = descendants.iter().map(|row| row.room_id.clone()).collect();
         (unread, unread_rooms, descendants)
     }

@@ -1,12 +1,15 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import BroadcastIcon from 'phosphor-svelte/lib/BroadcastIcon';
   import CrosshairIcon from 'phosphor-svelte/lib/CrosshairIcon';
   import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon';
 
-  import type LocationMap from '#lib/features/room/media/LocationMap.svelte';
+  import type LocationMap from '#lib/ui/LocationMap.svelte';
   import { i18n } from '#lib/i18n.js';
   import { reverseGeocode, searchPlaces, type Place } from '#lib/platform/geocode.js';
   import { currentFix, locates, locationOffered } from '#lib/platform/geolocation.js';
+  import ActionMenu from '#lib/ui/primitives/ActionMenu.svelte';
+  import ActionMenuItem from '#lib/ui/primitives/ActionMenuItem.svelte';
   import Alert from '#lib/ui/primitives/Alert.svelte';
   import Button from '#lib/ui/primitives/Button.svelte';
   import FormField from '#lib/ui/primitives/FormField.svelte';
@@ -21,6 +24,7 @@
     open?: boolean;
     roomName?: string | null;
     onSend: (body: string, geoUri: string) => void;
+    onShareLive?: (durationMs: number) => void;
   }
 
   type Point = { latitude: number; longitude: number };
@@ -28,8 +32,13 @@
   /** Below this the pin covers a whole town, too vague to label. */
   const MIN_ZOOM = 10;
   const LOOKUP_DELAY_MS = 600;
+  const LIVE_DURATIONS = [
+    { ms: 15 * 60_000, label: 'composer.liveLocation15m' },
+    { ms: 60 * 60_000, label: 'composer.liveLocation1h' },
+    { ms: 8 * 60 * 60_000, label: 'composer.liveLocation8h' },
+  ] as const;
 
-  let { open = $bindable(false), roomName = null, onSend }: Props = $props();
+  let { open = $bindable(false), roomName = null, onSend, onShareLive }: Props = $props();
   let point = $state.raw<Point | null>(null);
   let zoom = $state(0);
   let label = $state('');
@@ -85,7 +94,7 @@
     if (map) return;
     mapFailed = false;
     try {
-      map = (await import('#lib/features/room/media/LocationMap.svelte')).default;
+      map = (await import('#lib/ui/LocationMap.svelte')).default;
     } catch (error) {
       console.warn('[sable composer] loading the map failed', error);
       mapFailed = true;
@@ -200,6 +209,11 @@
     open = false;
     reset();
     onSend(named === '' ? uri.slice('geo:'.length).split(';')[0] : named, uri);
+  }
+
+  function shareLive(durationMs: number): void {
+    cancel();
+    onShareLive?.(durationMs);
   }
 
   function cancel(): void {
@@ -332,6 +346,19 @@
     </div>
 
     <div class="actions">
+      {#if offered && onShareLive}
+        <ActionMenu label={i18n.t('composer.liveLocationShare')} align="start">
+          {#snippet trigger({ props })}
+            <Button {...props} class="live">
+              <BroadcastIcon aria-hidden="true" />
+              {i18n.t('composer.liveLocationShare')}
+            </Button>
+          {/snippet}
+          {#each LIVE_DURATIONS as { ms, label } (ms)}
+            <ActionMenuItem onSelect={() => shareLive(ms)}>{i18n.t(label)}</ActionMenuItem>
+          {/each}
+        </ActionMenu>
+      {/if}
       <Button variant="ghost" onclick={cancel}>{i18n.t('common.cancel')}</Button>
       <Button variant="primary" disabled={geoUri === null} onclick={send}>
         {i18n.t('composer.locationSend')}
@@ -525,7 +552,16 @@
 
   .actions {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-200);
     justify-content: flex-end;
+  }
+
+  .actions :global(.live) {
+    margin-inline-end: auto;
+  }
+
+  .sheet .actions :global(.live) {
+    flex-basis: 100%;
   }
 </style>

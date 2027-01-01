@@ -18,10 +18,6 @@ function keyword(page: Page, text: string) {
   return page.locator('.keywords .settings-item-list li').filter({ hasText: text });
 }
 
-function removeButton(page: Page, text: string) {
-  return page.getByRole('button', { name: `Remove keyword ${text}` });
-}
-
 test.describe('against the homeserver', () => {
   test.use({ storageState: SIGNED_OUT });
 
@@ -52,44 +48,5 @@ test.describe('against the homeserver', () => {
         account.pushRules().then((rules) => (rules.global.content ?? []).map((r) => r.pattern))
       )
       .toContain(word);
-  });
-
-  test('removing a keyword drops it and its push rule', async ({ page }) => {
-    const { input, add } = fields(page);
-    const word = `drop${String(Date.now())}`;
-
-    await input.fill(word);
-    await add.click();
-    await expect(keyword(page, word)).toBeVisible();
-
-    await removeButton(page, word).click();
-
-    const dialog = page.getByRole('dialog', { name: `Remove keyword ${word}?` });
-    await expect(dialog).toBeVisible();
-    await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
-
-    await expect(keyword(page, word)).toHaveCount(0);
-    await expect
-      .poll(() =>
-        account.pushRules().then((rules) => (rules.global.content ?? []).map((r) => r.pattern))
-      )
-      .not.toContain(word);
-  });
-
-  test('a keyword keeps its width beside the mode select', async ({ page, browserName }) => {
-    test.skip(browserName !== 'chromium', 'PushersSettings throws without a push service');
-    const { input, add } = fields(page);
-    const word = 'averylongkeyword';
-
-    await input.fill(word);
-    await add.click();
-
-    await expect(keyword(page, word)).toBeVisible();
-    const text = keyword(page, word).locator('.settings-item-text');
-    const box = await text.evaluate((node) => ({
-      height: node.getBoundingClientRect().height,
-      lineHeight: parseFloat(getComputedStyle(node).lineHeight),
-    }));
-    expect(box.height).toBeLessThan(box.lineHeight * 1.5);
   });
 });

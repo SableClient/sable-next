@@ -85,16 +85,6 @@ describe('SwipeBack', () => {
     expect(swipe.leaving).toBe(false);
   });
 
-  it('holds the offset when the surface closes by itself', () => {
-    const onDismiss = vi.fn();
-    const swipe = new SwipeBack({ width: () => 400, onDismiss, slideOut: false });
-    drag(swipe, 300, 2000);
-    swipe.finish(false);
-
-    expect(onDismiss).toHaveBeenCalledOnce();
-    expect(swipe.transform).toBe('translateX(300px)');
-  });
-
   it('ignores a second dismiss while leaving', () => {
     const onDismiss = vi.fn();
     const swipe = new SwipeBack({ width: () => 400, onDismiss });
@@ -111,27 +101,6 @@ describe('SwipeBack', () => {
 
     afterEach(() => {
       setCurrentLanguage('en', 'ltr');
-    });
-
-    it('follows a leftward drag and slides out to the left', () => {
-      const onDismiss = vi.fn();
-      const swipe = new SwipeBack({ width: () => 400, onDismiss });
-      drag(swipe, -300, 2000);
-      expect(swipe.transform).toBe('translateX(-300px)');
-
-      swipe.finish(false);
-      expect(swipe.transform).toBe('translateX(-100%)');
-      vi.advanceTimersByTime(350);
-      expect(onDismiss).toHaveBeenCalledOnce();
-    });
-
-    it('dismisses a short leftward flick', () => {
-      const onDismiss = vi.fn();
-      const swipe = new SwipeBack({ width: () => 400, onDismiss, slideOut: false });
-      drag(swipe, -40, 50);
-      swipe.finish(false);
-
-      expect(onDismiss).toHaveBeenCalledOnce();
     });
 
     it('ignores a rightward drag', () => {

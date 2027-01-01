@@ -22,10 +22,6 @@ internal class PushPolicy(context: Context) {
         get() = prefs.getBoolean("show-encrypted", false)
         set(value) = prefs.edit().putBoolean("show-encrypted", value).apply()
 
-    var notificationSounds: Boolean
-        get() = prefs.getBoolean("sounds", true)
-        set(value) = prefs.edit().putBoolean("sounds", value).apply()
-
     var notifyOnce: Boolean
         get() = prefs.getBoolean("notify-once", true)
         set(value) = prefs.edit().putBoolean("notify-once", value).apply()

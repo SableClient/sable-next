@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_support::{get, post};
 
 #[test]
 fn email_identity_auth_carries_the_threepid_and_session() {
@@ -32,17 +33,16 @@ async fn a_reset_retries_with_the_validated_email_after_the_uiaa_challenge() {
     };
     let server = MatrixMockServer::new().await;
     server.mock_versions().ok().mount().await;
-    Mock::given(method("POST"))
-        .and(path(
-            "/_matrix/client/v3/account/password/email/requestToken",
-        ))
-        .and(body_partial_json(serde_json::json!({
-            "email": "alice@example.org", "send_attempt": 1
-        })))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"sid": "sid-1"})))
-        .expect(1)
-        .mount(server.server())
-        .await;
+    post(
+        &server,
+        "/_matrix/client/v3/account/password/email/requestToken",
+    )
+    .and(body_partial_json(serde_json::json!({
+        "email": "alice@example.org", "send_attempt": 1
+    })))
+    .once()
+    .json(serde_json::json!({"sid": "sid-1"}))
+    .await;
     Mock::given(method("POST"))
         .and(path("/_matrix/client/v3/account/password"))
         .and(body_partial_json(serde_json::json!({
@@ -103,22 +103,17 @@ async fn a_reset_retries_with_the_validated_email_after_the_uiaa_challenge() {
 #[tokio::test]
 async fn an_unvalidated_email_asks_the_user_to_open_the_link() {
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{method, path},
-    };
+    use wiremock::ResponseTemplate;
     let server = MatrixMockServer::new().await;
     server.mock_versions().ok().mount().await;
-    Mock::given(method("POST"))
-        .and(path("/_matrix/client/v3/account/password"))
-        .respond_with(ResponseTemplate::new(401).set_body_json(serde_json::json!({
+    post(&server, "/_matrix/client/v3/account/password")
+        .times(2)
+        .with(ResponseTemplate::new(401).set_body_json(serde_json::json!({
             "flows": [{"stages": ["m.login.email.identity"]}],
             "session": "uia-1",
             "errcode": "M_UNAUTHORIZED",
             "error": "Unable to get validated threepid"
         })))
-        .expect(2)
-        .mount(server.server())
         .await;
     let (core, directory) = test_core("sable-reset-unvalidated");
 
@@ -148,21 +143,15 @@ async fn an_unvalidated_email_asks_the_user_to_open_the_link() {
 #[tokio::test]
 async fn an_email_the_server_cannot_reset_is_reported_as_such() {
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{method, path},
-    };
+
     let server = MatrixMockServer::new().await;
     server.mock_versions().ok().mount().await;
-    Mock::given(method("POST"))
-        .and(path(
-            "/_matrix/client/v3/account/password/email/requestToken",
-        ))
-        .respond_with(ResponseTemplate::new(400).set_body_json(serde_json::json!({
-            "errcode": "M_THREEPID_NOT_FOUND", "error": "Email not found"
-        })))
-        .mount(server.server())
-        .await;
+    post(
+        &server,
+        "/_matrix/client/v3/account/password/email/requestToken",
+    )
+    .refuse(400, "M_THREEPID_NOT_FOUND")
+    .await;
     let (core, directory) = test_core("sable-reset-unknown");
 
     let unknown = core
@@ -205,27 +194,17 @@ async fn an_email_the_server_cannot_reset_is_reported_as_such() {
 #[tokio::test]
 async fn a_server_without_email_reset_is_unsupported() {
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{method, path},
-    };
+
     let server = MatrixMockServer::new().await;
     server.mock_versions().ok().mount().await;
-    Mock::given(method("POST"))
-        .and(path(
-            "/_matrix/client/v3/account/password/email/requestToken",
-        ))
-        .respond_with(ResponseTemplate::new(404).set_body_json(serde_json::json!({
-            "errcode": "M_UNRECOGNIZED", "error": "Unrecognized request"
-        })))
-        .mount(server.server())
-        .await;
-    Mock::given(method("POST"))
-        .and(path("/_matrix/client/v3/account/password"))
-        .respond_with(ResponseTemplate::new(400).set_body_json(serde_json::json!({
-            "errcode": "M_WEAK_PASSWORD", "error": "too weak"
-        })))
-        .mount(server.server())
+    post(
+        &server,
+        "/_matrix/client/v3/account/password/email/requestToken",
+    )
+    .refuse(404, "M_UNRECOGNIZED")
+    .await;
+    post(&server, "/_matrix/client/v3/account/password")
+        .refuse(400, "M_WEAK_PASSWORD")
         .await;
     let (core, directory) = test_core("sable-reset-unsupported");
 
@@ -394,20 +373,12 @@ async fn a_weak_new_password_is_reported_as_weak() {
 #[tokio::test]
 async fn a_server_that_forbids_changing_the_password_is_unsupported() {
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{method, path},
-    };
+
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
-    Mock::given(method("POST"))
-        .and(path("/_matrix/client/v3/account/password"))
-        .respond_with(ResponseTemplate::new(403).set_body_json(serde_json::json!({
-            "errcode": "M_FORBIDDEN",
-            "error": "Password changes are disabled"
-        })))
-        .expect(1)
-        .mount(server.server())
+    post(&server, "/_matrix/client/v3/account/password")
+        .once()
+        .refuse(403, "M_FORBIDDEN")
         .await;
     let (core, _events) = crate::test_support::signed_in_core(&server, client).await;
     let session = core.signed_in().unwrap();
@@ -420,20 +391,15 @@ async fn a_server_that_forbids_changing_the_password_is_unsupported() {
 #[tokio::test]
 async fn the_change_password_capability_decides_whether_the_form_shows() {
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{method, path},
-    };
+
     for enabled in [true, false] {
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().build().await;
-        Mock::given(method("GET"))
-            .and(path("/_matrix/client/v3/capabilities"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+        get(&server, "/_matrix/client/v3/capabilities")
+            .once()
+            .json(serde_json::json!({
                 "capabilities": {"m.change_password": {"enabled": enabled}}
-            })))
-            .expect(1)
-            .mount(server.server())
+            }))
             .await;
         let (core, _events) = crate::test_support::signed_in_core(&server, client).await;
         let session = core.signed_in().unwrap();

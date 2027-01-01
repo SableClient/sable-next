@@ -10,6 +10,7 @@ import { downloadUrl } from '#lib/ui/download.js';
 import { toasts } from '#lib/ui/toasts.svelte.js';
 
 import type { MediaItem } from './media-viewer-types';
+import { canvasBlob } from '#lib/ui/canvas-blob.js';
 
 interface MediaTarget {
   url: string | null;
@@ -111,12 +112,9 @@ export class MediaViewerActions {
     canvas.height = bitmap.height;
     canvas.getContext('2d')?.drawImage(bitmap, 0, 0);
     bitmap.close();
-    return new Promise((resolve, reject) => {
-      canvas.toBlob((png) => {
-        if (png) resolve(png);
-        else reject(new Error('encode failed'));
-      }, 'image/png');
-    });
+    const png = await canvasBlob(canvas, 'image/png');
+    if (!png) throw new Error('encode failed');
+    return png;
   }
 
   #reportSave(outcome: SaveOutcome): void {

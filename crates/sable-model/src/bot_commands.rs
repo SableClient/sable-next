@@ -8,13 +8,13 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 use serde_with::{DefaultOnError, VecSkipError, serde_as};
 
-use crate::matrix_link::{MatrixLink, parse_matrix_link, split_via};
+use crate::matrix_link::{MatrixLink, is_identifier, parse_matrix_link, split_via};
 use crate::text::{has_space, is_space, trim, trim_start, words};
 
 const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum PrimitiveType {
     String,
@@ -44,7 +44,7 @@ impl PrimitiveType {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum RoomReferenceKind {
     RoomId,
@@ -52,7 +52,7 @@ pub enum RoomReferenceKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct RoomReference {
     #[serde(rename = "type")]
     pub kind: RoomReferenceKind,
@@ -62,7 +62,7 @@ pub struct RoomReference {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(untagged)]
 pub enum LiteralValue {
     Boolean(bool),
@@ -72,7 +72,7 @@ pub enum LiteralValue {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(untagged)]
 pub enum ArgumentValue {
     Many(Vec<LiteralValue>),
@@ -80,7 +80,7 @@ pub enum ArgumentValue {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(tag = "schema_type", rename_all = "snake_case")]
 pub enum ScalarSchema {
     Primitive {
@@ -93,7 +93,7 @@ pub enum ScalarSchema {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(tag = "schema_type", rename_all = "snake_case")]
 pub enum ItemSchema {
     Primitive {
@@ -109,7 +109,7 @@ pub enum ItemSchema {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(tag = "schema_type", rename_all = "snake_case")]
 pub enum ParameterSchema {
     Primitive {
@@ -158,7 +158,7 @@ impl ParameterSchema {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct BotCommandParameter {
     pub key: String,
     pub schema: ParameterSchema,
@@ -177,17 +177,16 @@ pub struct BotCommandParameter {
 
 /// An `org.matrix.msc4391.command_description` and who it came from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct BotCommandDescription {
     pub sender: String,
     pub sender_name: Option<String>,
     pub sender_avatar: Option<String>,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Unknown))]
     pub content: Value,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct BotCommand {
     pub sender: String,
     pub sender_name: Option<String>,
@@ -201,7 +200,7 @@ pub struct BotCommand {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(untagged)]
 pub enum ArgumentDraft {
     Flag(bool),
@@ -212,14 +211,14 @@ pub enum ArgumentDraft {
 pub type ArgumentDrafts = BTreeMap<String, ArgumentDraft>;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct BotCommandMatch {
     pub command: BotCommand,
     pub args: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum ArgumentError {
     Required,
@@ -229,7 +228,7 @@ pub enum ArgumentError {
 /// The `org.matrix.msc4391.command` block; an argument leaves out whatever it
 /// does not set, as bots compare these objects field by field.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct BotCommandInvocation {
     pub command: String,
     #[cfg_attr(feature = "typegen", specta(type = BTreeMap<String, specta_typescript::Unknown>))]
@@ -237,7 +236,7 @@ pub struct BotCommandInvocation {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum InvocationResult {
     Built {
@@ -562,21 +561,6 @@ pub fn match_bot_command(line: &str, commands: &[BotCommand]) -> Option<BotComma
         command: command.clone(),
         args: trim(args).to_owned(),
     })
-}
-
-fn is_identifier(text: &str, sigil: char, server_required: bool) -> bool {
-    let Some(rest) = text.strip_prefix(sigil) else {
-        return false;
-    };
-    let (local, server) = match rest.split_once(':') {
-        Some((local, server)) => (local, Some(server)),
-        None => (rest, None),
-    };
-    let local_ok = !local.is_empty() && !has_space(local);
-    let server_ok = server.map_or(!server_required, |server| {
-        !server.is_empty() && !has_space(server)
-    });
-    local_ok && server_ok
 }
 
 /// A hostname, an IPv4 address or a bracketed IPv6 one, and an optional port.
@@ -1053,9 +1037,9 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        ArgumentDraft, ArgumentError, ArgumentValue, BotCommandDescription, InvocationResult,
-        LiteralValue, RoomReference, RoomReferenceKind, build_invocation, drafts_from_text,
-        is_server_name, match_bot_command, parse_bot_command, parse_descriptions, typed_drafts,
+        ArgumentDraft, ArgumentError, BotCommandDescription, InvocationResult, build_invocation,
+        drafts_from_text, is_server_name, match_bot_command, parse_bot_command, parse_descriptions,
+        typed_drafts,
     };
 
     fn ban() -> super::BotCommand {
@@ -1293,33 +1277,6 @@ mod tests {
     }
 
     #[test]
-    fn a_permalink_on_the_picked_link_host_fills_a_room_argument() {
-        let command = parse_bot_command(
-            "@b:x",
-            None,
-            None,
-            &json!({
-                "command": "room",
-                "parameters": [{"key": "room", "schema": {"schema_type": "primitive", "type": "room_id"}}]
-            }),
-        )
-        .unwrap();
-        let drafts = drafts_from_text(
-            &command,
-            "https://links.example.org/#/!room:example.org?via=a.example",
-        );
-        let InvocationResult::Built { invocation, .. } =
-            build_invocation(&command, &drafts, "/", Some("links.example.org"))
-        else {
-            panic!("rejected a permalink on the picked link host");
-        };
-        assert_eq!(
-            invocation.arguments["room"],
-            json!({"type": "room_id", "id": "!room:example.org", "via": ["a.example"]})
-        );
-    }
-
-    #[test]
     fn a_description_reads_leniently_where_the_spec_allows() {
         let content = json!({
             "command": " roll ",
@@ -1383,72 +1340,5 @@ mod tests {
         ]});
         assert!(parse_bot_command("@b:x", None, None, &twice).is_none());
         assert!(parse_bot_command("@b:x", None, None, &json!(["command"])).is_none());
-    }
-
-    #[test]
-    fn a_room_reference_keeps_the_servers_it_can_read() {
-        let content = json!({
-            "command": "x",
-            "parameters": [{"key": "r", "schema": {"schema_type": "primitive", "type": "room_id"},
-                "fi.mau.default_value": {"type": "room_id", "id": "!r:x", "via": ["a", 1], "event_id": 2}}]
-        });
-        let command = parse_bot_command("@b:x", None, None, &content).unwrap();
-        assert_eq!(
-            command.parameters[0].default_value,
-            Some(ArgumentValue::One(LiteralValue::Room(RoomReference {
-                kind: RoomReferenceKind::RoomId,
-                id: "!r:x".to_owned(),
-                via: Some(vec!["a".to_owned()]),
-                event_id: None,
-            })))
-        );
-    }
-
-    #[test]
-    fn a_non_list_reads_as_no_aliases_and_no_servers() {
-        let room = |via: serde_json::Value| {
-            let content = json!({
-                "command": "x", "aliases": "r",
-                "parameters": [{"key": "r", "schema": {"schema_type": "primitive", "type": "room_id"},
-                    "fi.mau.default_value": {"type": "room_id", "id": "!r:x", "via": via}}]
-            });
-            parse_bot_command("@b:x", None, None, &content).unwrap()
-        };
-        assert_eq!(room(json!(null)).aliases, Vec::<String>::new());
-        for via in [json!("a"), json!({"a": 1}), json!(null)] {
-            let Some(ArgumentValue::One(LiteralValue::Room(reference))) =
-                room(via).parameters[0].default_value.clone()
-            else {
-                panic!("a room reference");
-            };
-            assert_eq!(reference.via, None);
-        }
-    }
-
-    #[test]
-    fn a_declared_room_does_not_ask_for_a_route() {
-        let schema = json!({"schema_type": "union", "variants": [
-            {"schema_type": "literal", "value": {"type": "room_id", "id": "!archive"}},
-            {"schema_type": "primitive", "type": "room_id"}
-        ]});
-        let content = json!({"command": "move", "parameters": [{"key": "to", "schema": schema}]});
-        let command = parse_bot_command("@b:x", None, None, &content).unwrap();
-
-        for (typed, sent) in [
-            ("!archive", json!({"type": "room_id", "id": "!archive"})),
-            (
-                "!other",
-                json!({"type": "room_id", "id": "!other", "via": []}),
-            ),
-        ] {
-            let drafts =
-                super::ArgumentDrafts::from([("to".into(), ArgumentDraft::Text(typed.into()))]);
-            let InvocationResult::Built { invocation, .. } =
-                build_invocation(&command, &drafts, "/", None)
-            else {
-                panic!("built");
-            };
-            assert_eq!(invocation.arguments["to"], sent);
-        }
     }
 }

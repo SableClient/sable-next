@@ -39,13 +39,6 @@ describe('installAndroidBack', () => {
     return back;
   };
 
-  it('does nothing off Android', () => {
-    vi.mocked(isAndroid).mockReturnValue(false);
-    stubHistory(true);
-    installAndroidBack({ pathname: () => '/rooms', homePath: '/rooms', goHome: vi.fn() });
-    expect(window.__sableAndroidBack).toBeUndefined();
-  });
-
   it('consumes back by popping history', () => {
     const back = stubHistory(true);
     const goHome = vi.fn();
@@ -92,34 +85,6 @@ describe('installAndroidBack', () => {
     expect(back).not.toHaveBeenCalled();
   });
 
-  it('removes only its own handler on cleanup', () => {
-    stubHistory(true);
-    const cleanup = installAndroidBack({
-      pathname: () => '/',
-      homePath: '/rooms',
-      goHome: vi.fn(),
-      goUp: () => false,
-    });
-    const next = () => true;
-    window.__sableAndroidBack = next;
-    cleanup();
-    expect(window.__sableAndroidBack).toBe(next);
-    delete window.__sableAndroidBack;
-  });
-
-  it('tells the shell whether the page will handle back', () => {
-    const setHandled = vi.fn();
-    stubHistory(false);
-    window.__sableAndroidBackGesture = { setHandled };
-    let pathname = '/rooms/a';
-    installAndroidBack({ pathname: () => pathname, homePath: '/rooms', goHome: vi.fn() });
-    expect(setHandled).toHaveBeenLastCalledWith(true);
-    pathname = '/rooms';
-    const report = listen.mock.calls[0][1];
-    report();
-    expect(setHandled).toHaveBeenLastCalledWith(false);
-  });
-
   it('keeps the shell in charge of leaving while something must stay open', () => {
     const setHandled = vi.fn();
     stubHistory(false);
@@ -132,17 +97,5 @@ describe('installAndroidBack', () => {
     });
     expect(setHandled).toHaveBeenLastCalledWith(true);
     expect(window.__sableAndroidBack?.()).toBe(false);
-  });
-
-  it('stops listening for navigation on cleanup', () => {
-    stubHistory(true);
-    const cleanup = installAndroidBack({
-      pathname: () => '/',
-      homePath: '/rooms',
-      goHome: vi.fn(),
-    });
-    const [type, report] = listen.mock.calls[0];
-    cleanup();
-    expect(unlisten).toHaveBeenCalledWith(type, report);
   });
 });

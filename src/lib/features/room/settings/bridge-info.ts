@@ -23,8 +23,12 @@ function text(value: unknown): string | null {
 
 function link(value: unknown): string | null {
   const url = text(value);
-  if (url === null || !URL.canParse(url)) return null;
-  return ['http:', 'https:'].includes(new URL(url).protocol) ? url : null;
+  if (url === null) return null;
+  try {
+    return ['http:', 'https:'].includes(new URL(url).protocol) ? url : null;
+  } catch {
+    return null;
+  }
 }
 
 function part(value: unknown): BridgePart | null {

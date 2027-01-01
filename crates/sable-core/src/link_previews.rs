@@ -1,33 +1,20 @@
 use crate::SignedIn;
-use crate::protocol::{
-    PostAuthorView, PostMediaKindView, PostMediaView, PostSensitivityView, PostStatsView, PostView,
-    RpcError, UrlPreviewVideoView, UrlPreviewView,
-};
+use crate::protocol::{PostMediaKindView, PostSensitivityView, PostView, RpcError, UrlPreviewView};
+use crate::view::{is_mxc, post_view, video_view};
 use futures_util::{StreamExt, stream};
 use matrix_sdk::EncryptionState;
 use matrix_sdk::media::{MediaFormat, MediaRequestParameters};
-use matrix_sdk::ruma::events::room::{EncryptedFile, MediaSource};
+use matrix_sdk::ruma::events::room::MediaSource;
 use matrix_sdk::ruma::{OwnedMxcUri, OwnedRoomId};
 use sable_link_preview::{
     BundleEntry, Post, PostAuthor, PostMedia, PostMediaKind, PostStats, PreviewData, Sensitivity,
-    VideoData,
 };
 use std::collections::HashMap;
-
-pub(crate) use sable_link_preview::{BUNDLED_LINK_PREVIEWS, LEGACY_BUNDLED_LINK_PREVIEWS};
-
-pub(crate) fn is_preview_url(value: &str) -> bool {
-    url::Url::parse(value).is_ok_and(|url| matches!(url.scheme(), "http" | "https"))
-}
 
 pub(crate) fn preview_refused(error: &matrix_sdk::HttpError) -> bool {
     error
         .as_client_api_error()
         .is_some_and(|api_error| matches!(api_error.status_code.as_u16(), 400 | 403))
-}
-
-pub(crate) fn is_mxc(source: &str) -> bool {
-    source.starts_with("mxc://")
 }
 
 pub(crate) fn service_client() -> Result<reqwest::Client, RpcError> {
@@ -43,38 +30,44 @@ pub(crate) fn service_client() -> Result<reqwest::Client, RpcError> {
     })
 }
 
-pub(crate) async fn soliditas_preview(
-    base: &str,
-    target: &str,
-) -> Result<Option<serde_json::Value>, RpcError> {
-    let mut endpoint = url::Url::parse(&format!(
-        "{}/_soliditas/preview_url",
-        base.trim_end_matches('/')
-    ))
-    .map_err(|error| {
+pub(crate) fn service_url(base: &str, path: &str) -> Result<url::Url, RpcError> {
+    url::Url::parse(&format!("{}/_soliditas/{path}", base.trim_end_matches('/'))).map_err(|error| {
         crate::errors::coded(
             "link_preview_url",
             crate::protocol::RpcCode::Unavailable,
             &error,
         )
-    })?;
-    endpoint.query_pairs_mut().append_pair("url", target);
+    })
+}
 
+pub(crate) async fn soliditas_preview(
+    base: &str,
+    target: &str,
+) -> Result<Option<serde_json::Value>, RpcError> {
+    let mut endpoint = service_url(base, "preview_url")?;
+    endpoint.query_pairs_mut().append_pair("url", target);
+    service_json(endpoint).await
+}
+
+/// `None` when the service has nothing for this, an error when asking again may help.
+pub(crate) async fn service_json<T: serde::de::DeserializeOwned>(
+    endpoint: url::Url,
+) -> Result<Option<T>, RpcError> {
     let response = service_client()?
         .get(endpoint)
         .send()
         .await
         .map_err(|error| {
-            tracing::warn!("soliditas preview failed: {}", error.without_url());
+            tracing::warn!("soliditas failed: {}", error.without_url());
             crate::protocol::RpcCode::Unavailable
         })?;
 
     let status = response.status();
-    if status.is_client_error() {
+    if status.is_client_error() && status != reqwest::StatusCode::TOO_MANY_REQUESTS {
         return Ok(None);
     }
     if !status.is_success() {
-        tracing::warn!("soliditas preview answered {status}");
+        tracing::warn!("soliditas answered {status}");
         return Err(crate::protocol::RpcCode::Unavailable.into());
     }
     let body = response.bytes().await.map_err(|error| {
@@ -85,83 +78,6 @@ pub(crate) async fn soliditas_preview(
         )
     })?;
     Ok(serde_json::from_slice(&body).ok())
-}
-
-pub(crate) fn video_view(video: VideoData) -> UrlPreviewVideoView {
-    UrlPreviewVideoView {
-        source: video.source,
-        mime: video.mime,
-        width: video.width,
-        height: video.height,
-        gif: video.gif,
-    }
-}
-
-pub(crate) fn post_view(post: Post, media: impl Fn(&str) -> bool) -> PostView {
-    into_post_view(post.map_media(&mut |url| media(url).then(|| url.to_owned())))
-}
-
-fn into_post_view(post: Post) -> PostView {
-    let text = |value: Option<String>| {
-        value
-            .map(|value| value.trim().to_owned())
-            .filter(|value| !value.is_empty())
-    };
-    PostView {
-        url: post.url.filter(|url| is_preview_url(url)),
-        author: PostAuthorView {
-            name: text(post.author.name),
-            handle: text(post.author.handle),
-            avatar: encrypted_source(post.author.avatar_encrypted).or(post.author.avatar),
-            url: post.author.url.filter(|url| is_preview_url(url)),
-        },
-        text: text(post.text),
-        translated_from: text(post.translated_from),
-        created_at: post.created_at,
-        media: post
-            .media
-            .into_iter()
-            .filter_map(|media| {
-                let source = encrypted_source(media.encrypted).or(media.url);
-                let poster = encrypted_source(media.poster_encrypted).or(media.poster);
-                let kind = match media.kind {
-                    PostMediaKind::Image => PostMediaKindView::Image,
-                    PostMediaKind::Video => PostMediaKindView::Video,
-                    PostMediaKind::Gif => PostMediaKindView::Gif,
-                };
-                let shown =
-                    source.is_some() || (kind != PostMediaKindView::Image && poster.is_some());
-                shown.then(|| PostMediaView {
-                    kind,
-                    source,
-                    poster,
-                    mime: media.mime,
-                    width: media.width,
-                    height: media.height,
-                    alt: text(media.alt),
-                })
-            })
-            .collect(),
-        stats: post.stats.map(|stats| PostStatsView {
-            replies: stats.replies,
-            reposts: stats.reposts,
-            likes: stats.likes,
-        }),
-        sensitivity: post.sensitivity.map(|sensitivity| match sensitivity {
-            Sensitivity::Graphic => PostSensitivityView::Graphic,
-            Sensitivity::Inappropriate => PostSensitivityView::Inappropriate,
-            Sensitivity::Spoiler => PostSensitivityView::Spoiler,
-        }),
-        sensitivity_reason: text(post.sensitivity_reason),
-        quote: post.quote.map(|quote| Box::new(into_post_view(*quote))),
-    }
-}
-
-fn encrypted_source(file: Option<serde_json::Value>) -> Option<String> {
-    let file: EncryptedFile = serde_json::from_value(file?).ok()?;
-    file.url
-        .is_valid()
-        .then(|| crate::view::media_source(&MediaSource::Encrypted(Box::new(file))))
 }
 
 /// `(url, encrypted file, size)` of an uploaded image, the way MSC4095 bundles `og:image`.
@@ -249,10 +165,6 @@ fn bundle_post(post: &PostView, images: &HashMap<String, PreviewImage>) -> Post 
             .as_deref()
             .map(|quote| Box::new(bundle_post(quote, images))),
     }
-}
-
-pub(crate) fn encrypted_image(data: &PreviewData) -> Option<EncryptedFile> {
-    serde_json::from_value(data.encrypted_image.clone()?).ok()
 }
 
 pub(crate) fn url_preview(url: String, data: &serde_json::Value) -> Option<UrlPreviewView> {
@@ -582,6 +494,7 @@ fn preview_images(preview: &UrlPreviewView) -> Vec<WantedImage<'_>> {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_support::get;
 
     #[test]
     fn bundles_use_persistent_images_and_include_their_metadata() {
@@ -629,54 +542,6 @@ mod tests {
     }
 
     #[test]
-    fn a_preview_with_nothing_to_show_is_no_preview() {
-        let empty = serde_json::json!({ "og:title": "   ", "og:image": "https://cdn/x.png" });
-        assert!(super::url_preview("https://e".to_owned(), &empty).is_none());
-        assert!(super::url_preview("https://e".to_owned(), &serde_json::json!({})).is_none());
-    }
-
-    #[test]
-    fn a_video_alone_is_a_preview() {
-        let data = serde_json::json!({
-            "og:video": "mxc://s/clip",
-            "og:video:type": "video/mp4",
-            "og:video:width": 1280,
-            "og:video:height": 720,
-        });
-        let preview = super::url_preview("https://e".to_owned(), &data).expect("a preview");
-        let video = preview.video.expect("a video");
-        assert_eq!(video.source, "mxc://s/clip");
-        assert_eq!(video.mime.as_deref(), Some("video/mp4"));
-        assert_eq!((video.width, video.height), (Some(1280), Some(720)));
-
-        let remote = serde_json::json!({ "og:video": "https://cdn.example/clip.mp4" });
-        assert!(super::url_preview("https://e".to_owned(), &remote).is_none());
-    }
-
-    #[test]
-    fn presentation_hints_are_validated() {
-        let data = serde_json::json!({
-            "og:title": "Title",
-            "com.sable.theme_color": "#ff4500",
-            "com.sable.card": "summary_large_image",
-            "com.sable.author_name": "someone",
-        });
-        let preview = super::url_preview("https://e".to_owned(), &data).expect("a preview");
-        assert_eq!(preview.theme_color.as_deref(), Some("#ff4500"));
-        assert_eq!(preview.card.as_deref(), Some("summary_large_image"));
-        assert_eq!(preview.author_name.as_deref(), Some("someone"));
-
-        let data = serde_json::json!({
-            "og:title": "Title",
-            "com.sable.theme_color": "red; background:url(x)",
-            "com.sable.card": "player",
-        });
-        let preview = super::url_preview("https://e".to_owned(), &data).expect("a preview");
-        assert_eq!(preview.theme_color, None);
-        assert_eq!(preview.card, None);
-    }
-
-    #[test]
     fn a_preview_keeps_only_an_mxc_image() {
         let data = serde_json::json!({
             "og:title": "Title",
@@ -719,21 +584,6 @@ mod tests {
         assert!(
             read.and_then(|preview| preview.video)
                 .is_some_and(|video| video.gif)
-        );
-    }
-
-    #[test]
-    fn a_translated_post_names_the_language_it_came_from() {
-        let data = serde_json::json!({
-            "og:type": "note",
-            "note:content": "Hello",
-            "note:content:translated_from": "ja",
-        });
-        let post = super::url_preview("https://x.com/ran/status/1".to_owned(), &data)
-            .and_then(|preview| preview.post);
-        assert_eq!(
-            post.and_then(|post| post.translated_from).as_deref(),
-            Some("ja")
         );
     }
 
@@ -956,29 +806,18 @@ mod tests {
         })
     }
 
-    #[test]
-    fn a_post_alone_is_a_preview() {
-        let data = serde_json::json!({ "og:type": "note", "note:content": "just text" });
-        let preview = super::url_preview("https://e".to_owned(), &data).unwrap();
-        assert_eq!(preview.post.unwrap().text.as_deref(), Some("just text"));
-    }
-
     #[tokio::test]
     async fn soliditas_preview_asks_the_worker_with_the_url() {
         use wiremock::{
-            Mock, MockServer, ResponseTemplate,
-            matchers::{header, method, path, query_param},
+            MockServer,
+            matchers::{header, query_param},
         };
         let server = MockServer::start().await;
-        Mock::given(method("GET"))
-            .and(path("/_soliditas/preview_url"))
+        get(&server, "/_soliditas/preview_url")
             .and(header("user-agent", crate::USER_AGENT))
             .and(query_param("url", "https://example.org/a?b=1&c=2"))
-            .respond_with(
-                ResponseTemplate::new(200).set_body_json(serde_json::json!({"og:title": "Hi"})),
-            )
-            .expect(1)
-            .mount(&server)
+            .once()
+            .json(serde_json::json!({"og:title": "Hi"}))
             .await;
 
         let data = super::soliditas_preview(

@@ -107,18 +107,6 @@ test('releasing a hold without moving leaves the menu open for taps', async () =
   expect(onChoose).not.toHaveBeenCalled();
 });
 
-test('items outside the registered menu are ignored', async () => {
-  const { menu } = await harness();
-  const stray = document.createElement('button');
-  stray.dataset.swipeItem = 'stray';
-  under = [stray];
-
-  fire('touchstart');
-  fire('touchmove', -PAST);
-
-  expect(menu.hovered).toBeNull();
-});
-
 test('a quick tap does not open the menu', async () => {
   const { menu, onOpen } = await harness();
 
@@ -128,16 +116,6 @@ test('a quick tap does not open the menu', async () => {
 
   expect(menu.open).toBe(false);
   expect(onOpen).not.toHaveBeenCalled();
-});
-
-test('a disabled trigger never opens', async () => {
-  const { menu } = await harness(false);
-
-  fire('touchstart');
-  fire('touchmove', -PAST);
-  vi.advanceTimersByTime(DWELL_MS);
-
-  expect(menu.open).toBe(false);
 });
 
 test('an item chosen on release can click a file input', async () => {

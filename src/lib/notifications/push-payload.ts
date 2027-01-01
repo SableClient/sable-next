@@ -1,9 +1,4 @@
-export type {
-  PushAlert,
-  PushContent,
-  PushNotification,
-  WebPushValidation,
-} from '#src/generated/protocol';
+export type { PushNotification, WebPushValidation } from '#src/generated/protocol';
 export {
   activeElsewhere,
   parsePushPayload,

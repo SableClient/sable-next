@@ -1,11 +1,9 @@
 import { expect, test } from 'vitest';
 
-import {
-  isValidPowerLevel,
-  MAX_POWER_LEVEL,
-  MIN_POWER_LEVEL,
-  parsePowerLevelInput,
-} from './power-level-tags';
+import { parsePowerLevelInput } from './power-level-tags';
+import { MAX_POWER_LEVEL } from './power-level-tags';
+import { isValidPowerLevel } from './power-level-tags';
+import { MIN_POWER_LEVEL } from './power-level-tags';
 
 test('a power level is only valid within the safe integer range', () => {
   expect(isValidPowerLevel(0)).toBe(true);

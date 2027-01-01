@@ -7,7 +7,7 @@
   import BookmarkList from './BookmarkList.svelte';
 
   const core = useCoreClient();
-  provideBookmarks(new Bookmarks(core.rpc.account));
+  provideBookmarks(new Bookmarks(core));
   provideEventItems(new EventItems(core.rpc.timeline, () => core.session?.account_id ?? null));
   provideRoomScopes(new RoomScopes(core));
 </script>

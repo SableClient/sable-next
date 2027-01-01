@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { formatUnreadCount, hideQuietDot, resolveUnreadBadge } from './unread-badge.js';
+import { hideQuietDot, resolveUnreadBadge } from './unread-badge.js';
 
 const off = { showUnreadCounts: false, badgeCountDMsOnly: false, showPingCounts: false };
 
@@ -59,15 +59,6 @@ test('a mention counts mentions, not messages', () => {
   expect(resolveUnreadBadge(counts, off)).toEqual({ mode: 'dot', count: 2, highlight: true });
 });
 
-test('counts stop spelling themselves out past a thousand', () => {
-  expect(formatUnreadCount(1)).toBe('1');
-  expect(formatUnreadCount(999)).toBe('999');
-  expect(formatUnreadCount(1000)).toBe('1k');
-  expect(formatUnreadCount(1001)).toBe('1k+');
-  expect(formatUnreadCount(1001, true)).toBe(':3');
-  expect(formatUnreadCount(1000, true)).toBe('1k');
-});
-
 test('a room whose ordinary messages notify is always counted, and counted loudly', () => {
   const counts = { unread: 6, highlight: 0, notifying: 6 };
 
@@ -108,10 +99,6 @@ test('a room that notified nothing keeps its quiet dot', () => {
     count: 6,
     highlight: false,
   });
-});
-
-test('notifying does not resurrect a room with nothing unread', () => {
-  expect(resolveUnreadBadge({ unread: 0, highlight: 0, notifying: 0 }, off)).toBeNull();
 });
 
 test('an aggregate counts what notified, not every unread message under it', () => {

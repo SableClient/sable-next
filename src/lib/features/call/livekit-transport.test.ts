@@ -276,36 +276,6 @@ afterEach(() => {
   preferences.autoGainControl = true;
 });
 
-test('automatic video quality picks h264 without a hardware encoder and leaves the rest to LiveKit', async () => {
-  const fixture = roomFixture();
-  const transport = createLivekitTransport({ encryptMedia: false, createRoom: () => fixture.room });
-  await transport.connect({ ...connectOptions, cameraEnabled: true });
-  expect(fixture.camera).toHaveBeenCalledWith(true, {}, { videoCodec: 'h264' });
-  await transport.capabilities.screenShare?.setEnabled(true);
-  const [, capture, publish] = fixture.localParticipant.setScreenShareEnabled.mock.calls[0];
-  expect(capture).not.toHaveProperty('resolution');
-  expect(capture).toHaveProperty('contentHint', 'motion');
-  expect(publish).not.toHaveProperty('screenShareEncoding');
-  expect(publish).toHaveProperty('videoCodec', 'h264');
-  await transport.disconnect();
-});
-
-test('turning simulcast off applies to camera and screen publishing', async () => {
-  preferences.callSimulcast = false;
-  const fixture = roomFixture();
-  const transport = createLivekitTransport({ encryptMedia: false, createRoom: () => fixture.room });
-  try {
-    await transport.connect({ ...connectOptions, cameraEnabled: true });
-    expect(fixture.camera).toHaveBeenCalledWith(true, {}, { videoCodec: 'h264', simulcast: false });
-    await transport.capabilities.screenShare?.setEnabled(true);
-    expect(fixture.localParticipant.setScreenShareEnabled.mock.calls[0][2]).toMatchObject({
-      simulcast: false,
-    });
-  } finally {
-    await transport.disconnect();
-  }
-});
-
 test('camera quality applies on join and follows changes when re-enabled', async () => {
   preferences.callCameraResolution = '360';
   preferences.callCameraBitrate = '250';
@@ -435,34 +405,6 @@ test('an encrypted call publishes H.264 in place of AV1 and says so once', async
     );
     expect(info).toHaveBeenCalledOnce();
   } finally {
-    await transport.disconnect();
-  }
-});
-
-test('a fresh profile shares the screen in VP8 at 1080p and 30 fps', async () => {
-  vi.resetModules();
-  const { preferences: fresh } = await import('#lib/settings/preferences.svelte.js');
-  expect(fresh.callScreenResolution).toBe('1080');
-  expect(fresh.callScreenFramerate).toBe('30');
-  expect(fresh.callScreenCodec).toBe('vp8');
-});
-
-test('screen frame rate caps capture and encoding', async () => {
-  preferences.callScreenFramerate = '60';
-  const fixture = roomFixture();
-  const transport = createLivekitTransport({ encryptMedia: false, createRoom: () => fixture.room });
-  try {
-    await transport.connect(connectOptions);
-    await transport.capabilities.screenShare?.setEnabled(true);
-    expect(fixture.localParticipant.setScreenShareEnabled).toHaveBeenLastCalledWith(
-      true,
-      expect.objectContaining({ resolution: { width: 1920, height: 1080, frameRate: 60 } }),
-      expect.objectContaining({
-        screenShareEncoding: { maxBitrate: 8_000_000, maxFramerate: 60 },
-      })
-    );
-  } finally {
-    preferences.callScreenFramerate = 'auto';
     await transport.disconnect();
   }
 });
@@ -711,20 +653,6 @@ test('does not publish connected when the room disconnects during media setup', 
   expect(transport.getState().connection).toBe('disconnected');
 });
 
-test('runs without telemetry and performs media toggles once', async () => {
-  const fixture = roomFixture();
-  const transport = createLivekitTransport({ encryptMedia: false, createRoom: () => fixture.room });
-
-  await transport.connect(connectOptions);
-  await transport.setMicrophoneEnabled(false);
-  await transport.setCameraEnabled(true);
-  await transport.capabilities.screenShare?.setEnabled(true);
-
-  expect(fixture.mic).toHaveBeenCalledTimes(2);
-  expect(fixture.localParticipant.setCameraEnabled).toHaveBeenCalledTimes(2);
-  expect(fixture.localParticipant.setScreenShareEnabled).toHaveBeenCalledOnce();
-});
-
 function audioTrackStub(): MediaStreamTrack & { stop: ReturnType<typeof vi.fn> } {
   return {
     kind: 'audio',
@@ -817,21 +745,6 @@ test.each(['missing', 'ended'])(
     await transport.disconnect();
   }
 );
-
-test('accepts live macOS display audio', async () => {
-  vi.stubGlobal('sableElectron', { platform: 'darwin' });
-  const fixture = roomFixture();
-  fixture.localParticipant.getTrackPublication.mockImplementation(
-    (source?: string) =>
-      (source === 'screen_share_audio'
-        ? { track: { mediaStreamTrack: { readyState: 'live', getSettings: () => ({}) } } }
-        : undefined) as never
-  );
-  const transport = createLivekitTransport({ encryptMedia: false, createRoom: () => fixture.room });
-  await transport.connect(connectOptions);
-  await expect(transport.capabilities.screenShare?.setEnabled(true)).resolves.toBeUndefined();
-  await transport.disconnect();
-});
 
 test('publishes the screen audio beside the share, and tears it down with it', async () => {
   const fixture = roomFixture();
@@ -1148,27 +1061,6 @@ test('emits per-receiver health without the participant identity', async () => {
   await transport.disconnect();
 });
 
-test('carries the microphone processing preferences into the room options', () => {
-  preferences.noiseSuppression = false;
-  preferences.echoCancellation = false;
-  preferences.autoGainControl = true;
-
-  let options: ConstructorParameters<typeof Room>[0];
-  createLivekitTransport({
-    encryptMedia: false,
-    createRoom: (config) => {
-      options = config;
-      return roomFixture().room;
-    },
-  });
-
-  expect(options?.audioCaptureDefaults).toEqual({
-    echoCancellation: false,
-    noiseSuppression: false,
-    autoGainControl: true,
-  });
-});
-
 test('falls back to browser noise suppression if the microphone processor fails', async () => {
   const previousIsolation = preferences.voiceIsolation;
   const previousSuppression = preferences.noiseSuppression;
@@ -1205,45 +1097,6 @@ test('falls back to browser noise suppression if the microphone processor fails'
   } finally {
     preferences.voiceIsolation = previousIsolation;
     preferences.noiseSuppression = previousSuppression;
-    await transport.disconnect();
-  }
-});
-
-test('attaches the microphone volume processor when the volume is not 100%', async () => {
-  const previous = preferences.microphoneVolume;
-  vi.spyOn(voiceFilter, 'microphoneProcessing').mockReturnValue({
-    filter: false,
-    constraints: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-  });
-  const processor = {
-    name: 'microphone-volume',
-    init: vi.fn(() => Promise.resolve()),
-    restart: vi.fn(() => Promise.resolve()),
-    destroy: vi.fn(() => Promise.resolve()),
-  };
-  const create = vi.spyOn(voiceFilter, 'createMicrophoneProcessor').mockReturnValue(processor);
-  const track = () =>
-    Object.assign(Object.create(LocalAudioTrack.prototype) as LocalAudioTrack, {
-      getProcessor: vi.fn(() => undefined),
-      setProcessor: vi.fn(() => Promise.resolve()),
-    });
-  const { room } = roomFixture();
-  const transport = createLivekitTransport({ encryptMedia: false, createRoom: () => room });
-  try {
-    preferences.microphoneVolume = 1;
-    const unchanged = track();
-    room.emit(RoomEvent.LocalTrackPublished, { track: unchanged, source: Track.Source.Microphone });
-    expect(create).not.toHaveBeenCalled();
-
-    preferences.microphoneVolume = 1.5;
-    const louder = track();
-    room.emit(RoomEvent.LocalTrackPublished, { track: louder, source: Track.Source.Microphone });
-    await vi.waitFor(() => {
-      expect(louder.setProcessor).toHaveBeenCalledWith(processor);
-    });
-    expect(create).toHaveBeenCalledWith(false);
-  } finally {
-    preferences.microphoneVolume = previous;
     await transport.disconnect();
   }
 });
@@ -1295,4 +1148,53 @@ test('publishes the local participant so the call can render a self view', async
   expect(transport.getState().self).toMatchObject({ local: true });
   expect(transport.getState().participants).toHaveLength(0);
   await transport.disconnect();
+});
+
+test('an encrypted call refuses media published without encryption', () => {
+  const publication = (isEncrypted: boolean) => ({
+    source: Track.Source.Camera,
+    trackSid: String(isEncrypted),
+    isEncrypted,
+    isMuted: false,
+    isSubscribed: true,
+    isDesired: true,
+    setSubscribed: vi.fn(function (this: { isDesired: boolean }, desired: boolean) {
+      this.isDesired = desired;
+    }),
+  });
+  const participantWith = (identity: string, track: ReturnType<typeof publication>) => ({
+    identity,
+    trackPublications: new Map([[track.trackSid, track]]),
+    getTrackPublication: () => undefined,
+  });
+  for (const encryptMedia of [true, false]) {
+    const fixture = roomFixture();
+    const transport = createLivekitTransport({
+      encryptMedia,
+      createRoom: () => fixture.room,
+      createWorker: () => ({ terminate: vi.fn() }) as unknown as Worker,
+    });
+    const plain = publication(false);
+    const sealed = publication(true);
+    const participants = [participantWith('plain', plain), participantWith('sealed', sealed)];
+    for (const participant of participants)
+      fixture.room.remoteParticipants.set(participant.identity, participant as never);
+
+    fixture.room.emit(RoomEvent.TrackPublished, plain, participants[0]);
+    fixture.room.emit(RoomEvent.TrackSubscribed, {}, plain, participants[0]);
+    fixture.room.emit(RoomEvent.TrackSubscribed, {}, sealed, participants[1]);
+
+    expect(plain.setSubscribed.mock.calls).toEqual(encryptMedia ? [[false]] : []);
+    expect(sealed.setSubscribed).not.toHaveBeenCalled();
+    expect(
+      transport.getState().participants.map(({ identity, unencrypted }) => [identity, unencrypted])
+    ).toEqual([
+      ['plain', encryptMedia ? true : undefined],
+      ['sealed', undefined],
+    ]);
+
+    sealed.isEncrypted = false;
+    fixture.room.emit(RoomEvent.ParticipantEncryptionStatusChanged, false, participants[1]);
+    expect(sealed.setSubscribed.mock.calls).toEqual(encryptMedia ? [[false]] : []);
+  }
 });

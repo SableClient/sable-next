@@ -4,18 +4,16 @@ use futures_util::{StreamExt, pin_mut};
 use matrix_sdk::Client;
 use matrix_sdk::deserialized_responses::SyncOrStrippedState;
 use matrix_sdk::room::{ParentSpace, Room};
+use matrix_sdk::ruma::OwnedRoomId;
 use matrix_sdk::ruma::events::SyncStateEvent;
 use matrix_sdk::ruma::events::space::child::{
     HierarchySpaceChildEvent, SpaceChildEventContent, SpaceChildOrd,
 };
 use matrix_sdk::ruma::room::{JoinRuleSummary, RoomSummary as RumaRoomSummary};
-use matrix_sdk::ruma::{OwnedRoomId, RoomId};
 
-use crate::api::rooms::RoomKind;
-use crate::protocol::{SpaceChildEdge, SpaceHierarchyRoomView};
+use crate::protocol::{RoomKind, SpaceChildEdge, SpaceHierarchyRoomView};
 
-use super::directory::join_rule_summary_view;
-use super::room::RoomInfo;
+use super::directory::join_rule_kind_view;
 
 pub async fn restricted_parents(client: &Client, room: &Room) -> Vec<OwnedRoomId> {
     let mut parents = Vec::new();
@@ -46,34 +44,6 @@ pub async fn restricted_parents(client: &Client, room: &Room) -> Vec<OwnedRoomId
     parents
 }
 
-pub async fn listing_spaces(
-    core: Option<&crate::Core>,
-    client: &Client,
-    room_id: &RoomId,
-) -> Vec<OwnedRoomId> {
-    let mut spaces = Vec::new();
-    for space in client.joined_space_rooms() {
-        if space.is_tombstoned() {
-            continue;
-        }
-        let children = match core {
-            Some(core) => {
-                core.with_open_stores(async || space_children(&space).await)
-                    .await
-            }
-            None => space_children(&space).await,
-        };
-        let lists_room = children
-            .unwrap_or_default()
-            .iter()
-            .any(|edge| edge.room_id == room_id.as_str() && !edge.via.is_empty());
-        if lists_room {
-            spaces.push(space.room_id().to_owned());
-        }
-    }
-    spaces
-}
-
 #[must_use]
 pub fn space_hierarchy_room(
     summary: &RumaRoomSummary,
@@ -87,7 +57,7 @@ pub fn space_hierarchy_room(
         avatar_url: summary.avatar_url.as_ref().map(ToString::to_string),
         room_kind: RoomKind::from_room_type(summary.room_type.as_ref()),
         num_joined_members: u32::try_from(summary.num_joined_members).unwrap_or(u32::MAX),
-        join_rule: join_rule_summary_view(&summary.join_rule),
+        join_rule: join_rule_kind_view(&summary.join_rule.kind()),
         allowed_room_ids: match &summary.join_rule {
             JoinRuleSummary::Restricted(rule) | JoinRuleSummary::KnockRestricted(rule) => {
                 rule.allowed_room_ids.clone()
@@ -121,30 +91,6 @@ pub fn hierarchy_child_edges(
             private: false,
         })
         .collect()
-}
-
-/// A failed read must not empty the space, which would unspace its rooms.
-pub(super) fn kept_children(
-    read: Result<Vec<SpaceChildEdge>, matrix_sdk::Error>,
-    previous: Option<&RoomInfo>,
-    room_id: &RoomId,
-) -> (Vec<SpaceChildEdge>, bool) {
-    match read {
-        Ok(children) => (children, false),
-        Err(error) => {
-            if !previous.is_some_and(|info| info.children_stale) {
-                tracing::warn!(
-                    "could not read the children of {room_id}, keeping the last ones: {error}"
-                );
-            }
-            (
-                previous
-                    .map(|info| info.children.clone())
-                    .unwrap_or_default(),
-                true,
-            )
-        }
-    }
 }
 
 pub(crate) async fn space_children(room: &Room) -> Result<Vec<SpaceChildEdge>, matrix_sdk::Error> {

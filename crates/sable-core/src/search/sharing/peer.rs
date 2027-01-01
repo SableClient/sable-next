@@ -4,13 +4,11 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use crate::tasks::JoinHandleExt;
 use base64::Engine as _;
 use matrix_sdk::Client;
 use matrix_sdk::deserialized_responses::EncryptionInfo;
 use matrix_sdk::encryption::VerificationState;
 use matrix_sdk::encryption::identities::Device;
-use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::events::macros::EventContent;
 use matrix_sdk::ruma::events::{AnyToDeviceEventContent, StaticEventContent};
 use matrix_sdk::ruma::serde::Raw;
@@ -401,7 +399,7 @@ impl Core {
         self.settings.search_sharing.load(Ordering::Relaxed)
             && self
                 .session
-                .current(|session| session.state.search_peers.discovering())
+                .current(|session| session.state.search.peers.discovering())
                 .unwrap_or(false)
     }
 }
@@ -409,7 +407,7 @@ impl Core {
 impl SignedIn {
     pub(crate) fn discovering_peers(&self) -> bool {
         self.core().settings.search_sharing.load(Ordering::Relaxed)
-            && self.state().search_peers.discovering()
+            && self.state().search.peers.discovering()
     }
 
     pub(crate) fn watch_search_peers(&self) {
@@ -431,37 +429,30 @@ impl SignedIn {
         self.track_session_handler(client, handle);
 
         let weak = self.downgrade();
-        self.track_session_task(
-            spawn(async move {
-                loop {
-                    matrix_sdk::sleep::sleep(Duration::from_secs(1)).await;
-                    let Some(core) = weak.upgrade() else { return };
-                    core.core().wait_until_active().await;
-                    if !core.is_current() {
-                        return;
-                    }
-                    core.tick_search_peers().await;
+        self.track_session_task(async move {
+            loop {
+                matrix_sdk::sleep::sleep(Duration::from_secs(1)).await;
+                let Some(core) = weak.upgrade() else { return };
+                core.core().wait_until_active().await;
+                if !core.is_current() {
+                    return;
                 }
-            })
-            .abort_on_drop(),
-        );
+                core.tick_search_peers().await;
+            }
+        });
 
         let weak = self.downgrade();
         let mut verification = client.encryption().verification_state();
-        self.track_session_task(
-            spawn(async move {
-                let mut previous = verification.get();
-                while let Some(state) = verification.next().await {
-                    if previous == VerificationState::Unverified
-                        && state == VerificationState::Verified
-                    {
-                        verified(&weak).await;
-                    }
-                    previous = state;
+        self.track_session_task(async move {
+            let mut previous = verification.get();
+            while let Some(state) = verification.next().await {
+                if previous == VerificationState::Unverified && state == VerificationState::Verified
+                {
+                    verified(&weak).await;
                 }
-            })
-            .abort_on_drop(),
-        );
+                previous = state;
+            }
+        });
     }
 
     async fn receive_search_peer(
@@ -473,7 +464,7 @@ impl SignedIn {
         let content = event.content;
         if !self.is_current()
             || !self.core().peers_allowed()
-            || !self.state().search_peers.state.lock().available
+            || !self.state().search.peers.state.lock().available
             || content.version != PROTOCOL_VERSION
             || content.session.len() != SESSION_ID_LEN
             || Duration::from_millis(now_ms().abs_diff(content.timestamp)) > SESSION_TIMEOUT
@@ -492,7 +483,8 @@ impl SignedIn {
             Discovery::Query => {
                 let busy = self
                     .state()
-                    .search_peers
+                    .search
+                    .peers
                     .state
                     .lock()
                     .phase
@@ -521,8 +513,8 @@ impl SignedIn {
 
     async fn search_score(&self) -> (u64, u64) {
         (
-            self.state().search_index.lock().await.documents().await as u64,
-            self.state().search_crawl.lock().complete_rooms() as u64,
+            self.state().search.index.lock().await.documents().await as u64,
+            self.state().search.crawl.lock().complete_rooms() as u64,
         )
     }
 
@@ -601,7 +593,8 @@ impl SignedIn {
         self.load_saved().await;
         let due = self
             .state()
-            .search_peers
+            .search
+            .peers
             .state
             .lock()
             .saved
@@ -610,7 +603,7 @@ impl SignedIn {
         if due {
             self.discover_search_peers().await?;
         }
-        let mut state = self.state().search_peers.state.lock();
+        let mut state = self.state().search.peers.state.lock();
         state.auto_tried = !matches!(state.phase, Phase::Sending(_));
         Ok(())
     }
@@ -626,7 +619,8 @@ impl SignedIn {
     async fn tick_search_peers(&self) {
         let overdue = self
             .state()
-            .search_peers
+            .search
+            .peers
             .state
             .lock()
             .overdue(Instant::now());
@@ -634,7 +628,7 @@ impl SignedIn {
             None => {}
             Some(Overdue::Discovery) => {
                 let own = self.search_score().await;
-                self.state().search_peers.state.lock().own = own;
+                self.state().search.peers.state.lock().own = own;
                 self.next_search_peer(None).await;
             }
             Some(Overdue::Retry) => {
@@ -763,7 +757,7 @@ impl SignedIn {
         if self.core().search_peer_pause().is_some() {
             self.cancel_search_peers();
         } else if self.core().app_in_foreground.load(Ordering::Relaxed) && {
-            let state = self.state().search_peers.state.lock();
+            let state = self.state().search.peers.state.lock();
             matches!(state.phase, Phase::Idle)
                 && state.outcome == Some(SearchPeerOutcome::Interrupted)
         } {
@@ -775,12 +769,12 @@ impl SignedIn {
 
     pub(crate) fn search_sharing_view(&self) -> SearchSharingView {
         self.core()
-            .sharing_view_of(&self.state().search_peers.state.lock())
+            .sharing_view_of(&self.state().search.peers.state.lock())
     }
 
     fn update_sharing<R>(&self, change: impl FnOnce(&mut State) -> R) -> R {
         let (result, changed) = {
-            let mut state = self.state().search_peers.state.lock();
+            let mut state = self.state().search.peers.state.lock();
             let result = change(&mut state);
             let view = self.core().sharing_view_of(&state);
             let changed = (state.shown.as_ref() != Some(&view)).then(|| {
@@ -892,7 +886,7 @@ impl SignedIn {
 async fn verified(core: &WeakSignedIn) {
     let Some(core) = core.upgrade() else { return };
     {
-        let mut state = core.state().search_peers.state.lock();
+        let mut state = core.state().search.peers.state.lock();
         if !state.available {
             return;
         }

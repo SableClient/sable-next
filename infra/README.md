@@ -72,8 +72,8 @@ tofu -chdir=infra/web plan -var-file="../terraform.tfvars"
 tofu -chdir=infra/web apply -var-file="../terraform.tfvars"
 ```
 
-The workflow is `.forgejo/workflows/cloudflare-web.yml`. Quality checks call it
-on `main` and the app build on `v*` tags. It applies the development state on
+The workflow is `.forgejo/workflows/cloudflare-web.yml`. It runs on
+pushes to `main`, and the app build calls it on `v*` tags. It applies the development state on
 `main`, the production state on `v*` tags or a manual dispatch with `git_tag`,
 and plans pull requests that touch `infra/`. Quality checks upload PR previews
 with Cloudflare Worker preview aliases.

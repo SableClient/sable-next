@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use matrix_sdk::ruma::api::FeatureFlag;
 use matrix_sdk::ruma::api::client::state::get_state_event_for_key;
-use matrix_sdk::ruma::events::{GlobalAccountDataEventType, StateEventType};
+use matrix_sdk::ruma::events::StateEventType;
 use matrix_sdk::ruma::{OwnedRoomId, OwnedUserId, RoomId};
 use matrix_sdk::{Room, RoomState};
 use serde_json::{Map, Value, json};
@@ -12,7 +12,7 @@ use crate::protocol::{
     PresenceHintView, PresencePromptView, PresenceSharingEdit, PresenceSharingView,
     PresenceUserSharingView, RpcError,
 };
-use crate::view::is_one_to_one;
+use crate::room_view::is_one_to_one;
 
 const FEATURE: &str = "org.continuwuity.presence_v2.msc4495";
 const STABLE_FEATURE: &str = "org.continuwuity.presence_v2.msc4495.stable";
@@ -96,10 +96,7 @@ pub(crate) fn sharing_view(
 
 pub(crate) fn edited_sharing(stored: Option<Value>, edit: &PresenceSharingEdit) -> Option<Value> {
     let configured = stored.as_ref().is_some_and(Value::is_object);
-    let mut content = match stored {
-        Some(Value::Object(content)) => content,
-        _ => Map::new(),
-    };
+    let mut content = crate::lenient::object(stored);
     let changed = match edit {
         PresenceSharingEdit::ShareLocally { enabled } => {
             let previous = content.insert("share_locally".to_owned(), Value::Bool(*enabled));
@@ -157,10 +154,7 @@ fn set_entry(
 }
 
 pub(crate) fn with_prompted(stored: Option<Value>, prompt: &PresencePromptView) -> Option<Value> {
-    let mut content = match stored {
-        Some(Value::Object(content)) => content,
-        _ => Map::new(),
-    };
+    let mut content = crate::lenient::object(stored);
     let (field, id) = match prompt {
         PresencePromptView::User { user_id } => ("users", user_id.as_str()),
         PresencePromptView::Room { room_id } => ("rooms", room_id.as_str()),
@@ -278,34 +272,15 @@ impl SignedIn {
         })
     }
 
-    /// A server that moved to the stable identifiers may still hold the unstable key.
-    async fn sharing_document(
-        &self,
-        keys: Keys,
-        kind: Document,
-        label: &str,
-    ) -> Result<Option<Value>, RpcError> {
-        for key in kind.candidates(keys) {
-            let content = self
-                .global_account_data(GlobalAccountDataEventType::from(key), label)
-                .await?
-                .and_then(|raw| raw.deserialize_as::<Value>().ok());
-            if content.is_some() {
-                return Ok(content);
-            }
-        }
-        Ok(None)
-    }
-
     pub(crate) async fn presence_sharing(&self) -> Result<Option<PresenceSharingView>, RpcError> {
         let Some(keys) = self.presence_keys().await else {
             return Ok(None);
         };
         let sharing = self
-            .sharing_document(keys, Document::Sharing, "presence_sharing")
+            .first_account_data(&Document::Sharing.candidates(keys), "presence_sharing")
             .await?;
         let prompted = self
-            .sharing_document(keys, Document::Prompted, "presence_sharing")
+            .first_account_data(&Document::Prompted.candidates(keys), "presence_sharing")
             .await?;
         Ok(Some(sharing_view(
             keys,
@@ -326,7 +301,7 @@ impl SignedIn {
             })
             .await?;
         let prompted = self
-            .sharing_document(keys, Document::Prompted, label)
+            .first_account_data(&Document::Prompted.candidates(keys), label)
             .await?;
         Ok(sharing_view(keys, content.as_ref(), prompted.as_ref()))
     }
@@ -402,10 +377,10 @@ impl SignedIn {
             |user_id| PresencePromptView::User { user_id },
         );
         let sharing = self
-            .sharing_document(keys, Document::Sharing, "presence_prompt")
+            .first_account_data(&Document::Sharing.candidates(keys), "presence_prompt")
             .await?;
         let prompted = self
-            .sharing_document(keys, Document::Prompted, "presence_prompt")
+            .first_account_data(&Document::Prompted.candidates(keys), "presence_prompt")
             .await?;
         let view = sharing_view(keys, sharing.as_ref(), prompted.as_ref());
         let predecessors = self.verified_predecessors(&room);
@@ -566,6 +541,7 @@ enum Document {
 }
 
 impl Document {
+    /// A server that moved to the stable identifiers may still hold the unstable key.
     fn candidates(self, keys: Keys) -> Vec<&'static str> {
         let pick = |keys: Keys| match self {
             Self::Sharing => keys.sharing,

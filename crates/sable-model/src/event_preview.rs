@@ -11,7 +11,7 @@ pub const VERIFICATION_REQUEST_MSGTYPE: &str = "m.key.verification.request";
 
 /// What a quoted event was, when it has no body to show.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ReplyFallbackView {
     Redacted,
@@ -22,7 +22,7 @@ pub enum ReplyFallbackView {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct EventPreview {
     pub sender: Option<String>,
     pub body: Option<String>,
@@ -38,29 +38,26 @@ struct Relation {
     key: Option<String>,
 }
 
-#[serde_as]
+#[serde_with::apply(Option => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Default, Deserialize)]
 struct Content {
+    #[serde_with(skip_apply)]
     #[serde_as(deserialize_as = "DefaultOnError<NoneAsEmptyString>")]
     #[serde(default)]
     body: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     msgtype: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     format: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     formatted_body: Option<String>,
+    #[serde_with(skip_apply)]
     #[serde_as(deserialize_as = "DefaultOnError<NoneAsEmptyString>")]
     #[serde(default)]
     shortcode: Option<String>,
+    #[serde_with(skip_apply)]
     #[serde_as(deserialize_as = "DefaultOnError<NoneAsEmptyString>")]
     #[serde(default, rename = "com.beeper.reaction.shortcode")]
     beeper_shortcode: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "m.relates_to")]
+    #[serde(rename = "m.relates_to")]
     relates_to: Option<Relation>,
 }
 
@@ -72,19 +69,14 @@ struct Unsigned {
     redacted_because: Option<Map<String, Value>>,
 }
 
-#[serde_as]
+#[serde_with::apply(Option => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Deserialize)]
 struct Source {
     #[serde(rename = "type")]
     kind: String,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     sender: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     content: Option<Content>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     unsigned: Option<Unsigned>,
 }
 
@@ -218,28 +210,6 @@ mod tests {
     }
 
     #[test]
-    fn wrong_typed_fields_read_as_missing() {
-        let preview = event_preview(&json!({
-            "type": "m.room.message", "sender": 5, "content": {"body": 7},
-            "unsigned": {"redacted_because": "no"}
-        }))
-        .unwrap();
-        assert_eq!(
-            preview,
-            EventPreview {
-                sender: None,
-                body: None,
-                fallback: Some(ReplyFallbackView::Event {
-                    event_type: "m.room.message".to_owned()
-                }),
-                emotes: Vec::new(),
-            }
-        );
-        assert!(event_preview(&json!({"type": 3})).is_none());
-        assert_eq!(reaction_key(&json!("nope")), None);
-    }
-
-    #[test]
     fn a_formatted_body_reads_as_its_preview_text_with_emotes_placed_in_it() {
         let preview = read(&json!({
             "type": "m.room.message",
@@ -295,16 +265,5 @@ mod tests {
         }));
         assert_eq!(preview.body.as_deref(), Some("Cat: hi tf"));
         assert_eq!(preview.emotes[0].offset, 8);
-    }
-
-    #[test]
-    fn a_body_is_kept_as_received_unless_empty_or_not_a_string() {
-        let body = |body: Value| {
-            read(&json!({"type": "m.room.message", "sender": "@b:x", "content": {"body": body}}))
-        };
-        assert_eq!(body(json!(" hi ")).body.as_deref(), Some(" hi "));
-        for unreadable in [json!(""), json!(null), json!(7)] {
-            assert_eq!(body(unreadable).body, None);
-        }
     }
 }

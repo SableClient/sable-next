@@ -35,7 +35,7 @@ tower-sessions = "0.15.0"
 tracing.workspace = true
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "std"] }
 url.workspace = true
-uuid = { version = "1.29.0", features = ["v4"] }
+uuid = { version = "1.29.0", features = ["serde", "v4"] }
 yawc = { version = "0.5.0", default-features = false, features = ["axum"] }
 
 [dev-dependencies]

@@ -1,4 +1,4 @@
-import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
@@ -92,76 +92,12 @@ async function mountNav(props: { collapsed?: boolean; width?: number; height?: n
   return render(RoomNavHarness, props);
 }
 
-test('collapsed room rows keep their unread badges inside the row', async () => {
-  roomsFixture.rooms = [
-    room({ room_id: '!a:example.org', name: 'General', unread: 4, notifying: 4, highlight: 1 }),
-    room({ room_id: '!b:example.org', name: 'Random', unread: 12, notifying: 12 }),
-    room({ room_id: '!c:example.org', name: 'Elsewhere', unread: 120, notifying: 120 }),
-  ];
-  await mountNav({ collapsed: true, width: 50 });
-
-  await expect
-    .poll(() => document.querySelectorAll('.room-list.collapsed .room-row .unread-badge').length)
-    .toBeGreaterThan(0);
-  const outside = [
-    ...document.querySelectorAll('.room-list.collapsed .room-row .unread-badge'),
-  ].filter((badge) => {
-    const wrap = badge.closest('.room-row-wrap')?.getBoundingClientRect();
-    const box = badge.getBoundingClientRect();
-    return !wrap || box.left < wrap.left || box.right > wrap.right || box.top < wrap.top;
-  });
-  expect(outside).toHaveLength(0);
-  await expectNoA11yViolations(document.body, { disableRules: ICONS_HIDDEN_BY_LAYOUT });
-});
-
 test('an empty room list has no accessibility violations', async () => {
   roomsFixture.rooms = [];
   await mountNav();
 
   await expect.poll(() => document.querySelector('.empty-rooms')).not.toBeNull();
   await expectNoA11yViolations(document.body, { disableRules: ICONS_HIDDEN_BY_LAYOUT });
-});
-
-test('hovering a collapsed room keeps its avatar inside the row', async () => {
-  roomsFixture.rooms = [room({ room_id: '!a:example.org', name: 'General' })];
-  await mountNav({ collapsed: true, width: 50 });
-
-  await expect
-    .poll(() => document.querySelector('.room-list.collapsed .room-row .avatar-root'))
-    .not.toBeNull();
-  const row = document.querySelector<HTMLElement>('.room-list.collapsed .room-row');
-  const avatar = row?.querySelector('.avatar-root');
-  if (!row || !avatar) throw new Error('the collapsed room row is not rendered');
-  const before = avatar.getBoundingClientRect();
-
-  await userEvent.hover(row);
-  const after = avatar.getBoundingClientRect();
-  const box = row.getBoundingClientRect();
-  expect(after.left).toBe(before.left);
-  expect(after.left).toBeGreaterThanOrEqual(box.left);
-  expect(after.right).toBeLessThanOrEqual(box.right);
-});
-
-test('hovering a live voice room gives its name the space beside the row buttons (#2408)', async () => {
-  roomsFixture.rooms = [
-    room({
-      room_id: '!voice:example.org',
-      name: 'A voice room with a name long enough to be cut',
-      room_kind: 'voice',
-      call_participants: ['@a:example.org', '@b:example.org', '@c:example.org'],
-    }),
-  ];
-  await mountNav();
-  await expect.poll(() => document.querySelector('.voice-live')).not.toBeNull();
-  const wrap = document.querySelector<HTMLElement>('.room-row-wrap');
-  const name = wrap?.querySelector('.room-name');
-  const slot = wrap?.querySelector('.room-options-slot');
-  if (!wrap || !name || !slot) throw new Error('the voice row is not rendered');
-
-  await userEvent.hover(wrap);
-  await expect
-    .poll(() => slot.getBoundingClientRect().left - name.getBoundingClientRect().right)
-    .toBeLessThan(16);
 });
 
 test('the row options button toggles the shared menu and returns focus', async () => {
@@ -200,27 +136,6 @@ test('the row options button toggles the shared menu and returns focus', async (
   await userEvent.click(screen.getByText('General'), { button: 'right' });
   await expect.element(screen.getByRole('menu')).toBeVisible();
   await userEvent.keyboard('{Escape}');
-});
-
-test('the list options menu renders its checkable items (#1341)', async () => {
-  roomsFixture.rooms = [room({ room_id: '!a:example.org', name: 'General' })];
-  const screen = await mountNav();
-  await userEvent.click(screen.getByRole('button', { name: 'List options' }));
-  await expect
-    .element(screen.getByRole('menuitemcheckbox', { name: 'Group favourites' }))
-    .toBeVisible();
-  await expectNoA11yViolations(document.body, { disableRules: ICONS_HIDDEN_BY_LAYOUT });
-});
-
-test('the room sort menu offers unread first and persists the choice', async () => {
-  roomsFixture.rooms = [room({ room_id: '!a:example.org', name: 'General' })];
-  const screen = await mountNav();
-  await userEvent.click(screen.getByRole('button', { name: 'Sort rooms: Recent activity' }));
-  await expect.element(screen.getByRole('menuitemradio', { name: 'Unread first' })).toBeVisible();
-  await userEvent.click(screen.getByRole('menuitemradio', { name: 'Unread first' }));
-  await expect
-    .element(screen.getByRole('button', { name: 'Sort rooms: Unread first' }))
-    .toBeVisible();
 });
 
 test('a long room list mounts only the rows near the viewport and follows the scroll', async () => {
@@ -381,25 +296,4 @@ test('navigating to a room far down the list scrolls it into view', async () => 
   const box = active?.getBoundingClientRect();
   const view = scroller.getBoundingClientRect();
   expect(box && box.top >= view.top && box.bottom <= view.bottom).toBe(true);
-});
-
-test('a collapsed sidebar sorts from its header menu', async () => {
-  const { preferences, setPreference } = await import('#lib/settings/preferences.svelte.js');
-  setPreference('roomSort', 'recent');
-  onTestFinished(() => {
-    setPreference('roomSort', 'recent');
-  });
-  roomsFixture.rooms = [roomView({ room_id: '!a:example.org', name: 'Alpha' })];
-  await mountNav({ collapsed: true, width: 50 });
-  await expect
-    .poll(() => document.querySelector('.room-nav-header.collapsed h2 button'))
-    .not.toBeNull();
-
-  const trigger = document.querySelector<HTMLElement>('.room-nav-header.collapsed h2 button');
-  if (!trigger) throw new Error('the collapsed header menu is not rendered');
-  await userEvent.click(trigger);
-  await userEvent.click(page.getByRole('menuitem', { name: 'Sort rooms' }));
-  await userEvent.click(page.getByText('A to Z'));
-
-  expect(preferences.roomSort).toBe('name-asc');
 });

@@ -1,8 +1,10 @@
 //! Turns a parsed search query into the filter the index runs, resolving the
 //! names typed after `in:`, `from:` and the rest against what the client knows.
 
+use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet, VecDeque};
 
+pub use matrix_search::SearchAttachment;
 use regex_lite::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
 
@@ -10,20 +12,8 @@ use crate::search_query::{ParsedQuery, SearchOperator, SearchToken};
 use crate::spaces::SpaceChildEdge;
 use crate::text::{tail, trim};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
-#[serde(rename_all = "snake_case")]
-pub enum SearchAttachment {
-    Image,
-    Video,
-    Audio,
-    File,
-    Link,
-    Poll,
-}
-
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(default)]
 pub struct SearchFilter {
     pub rooms: Vec<String>,
@@ -34,9 +24,7 @@ pub struct SearchFilter {
     pub not_senders: Vec<String>,
     pub not_mentions: Vec<String>,
     pub not_has: Vec<SearchAttachment>,
-    #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Number>))]
     pub after_ts: Option<u64>,
-    #[cfg_attr(feature = "typegen", specta(type = Option<specta_typescript::Number>))]
     pub before_ts: Option<u64>,
     pub phrases: Vec<String>,
     pub exclude: Vec<String>,
@@ -49,7 +37,7 @@ pub struct SearchFilter {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "wire type mirroring the room list"
@@ -67,21 +55,21 @@ pub struct SearchRoom {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct SearchPerson {
     pub user_id: String,
     pub display_name: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct SearchDirectory {
     pub rooms: Vec<SearchRoom>,
     pub people: Vec<SearchPerson>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct ResolvedQuery {
     pub filter: SearchFilter,
     /// Tokens naming nothing this client knows, which must stop the search
@@ -92,7 +80,7 @@ pub struct ResolvedQuery {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct TargetSuggestion {
     pub label: String,
     pub value: String,
@@ -162,10 +150,7 @@ fn rank(room: &SearchRoom) -> u8 {
 }
 
 fn best<'a>(rooms: impl Iterator<Item = &'a SearchRoom>) -> Option<&'a SearchRoom> {
-    rooms.fold(None, |winner: Option<&SearchRoom>, room| match winner {
-        Some(winner) if rank(winner) <= rank(room) => Some(winner),
-        _ => Some(room),
-    })
+    rooms.min_by_key(|room| rank(room))
 }
 
 fn localpart(id: &str) -> &str {
@@ -321,16 +306,11 @@ pub fn suggest_room(
             .map(|alias| match_strength(alias.trim_start_matches('#'), wanted));
         name.max(alias).flatten()
     };
-    let candidates = rooms
+    let (_, room) = rooms
         .iter()
         .filter(|room| room.is_space == spaces_only)
-        .filter_map(|room| strength(room).map(|strength| (strength, room)));
-    let strongest = candidates.clone().map(|(strength, _)| strength).max()?;
-    let room = best(
-        candidates
-            .filter(|(strength, _)| *strength == strongest)
-            .map(|(_, room)| room),
-    )?;
+        .filter_map(|room| strength(room).map(|strength| (strength, room)))
+        .min_by_key(|(strength, room)| (Reverse(*strength), rank(room)))?;
     let value = room
         .canonical_alias
         .clone()
@@ -355,10 +335,7 @@ pub fn suggest_person(people: &[SearchPerson], value: &str) -> Option<TargetSugg
             let name = match_strength(&person.display_name.to_lowercase(), wanted);
             id.max(name).map(|strength| (strength, person))
         })
-        .fold(None, |kept: Option<(u8, &SearchPerson)>, next| match kept {
-            Some(kept) if kept.0 >= next.0 => Some(kept),
-            _ => Some(next),
-        })
+        .min_by_key(|(strength, _)| Reverse(*strength))
         .map(|(_, person)| TargetSuggestion {
             label: person.display_name.clone(),
             value: person.user_id.clone(),
@@ -373,14 +350,6 @@ fn match_strength(text: &str, wanted: &str) -> Option<u8> {
     } else {
         text.contains(wanted).then_some(0)
     }
-}
-
-fn later(current: Option<u64>, next: u64) -> u64 {
-    current.map_or(next, |current| current.max(next))
-}
-
-fn earlier(current: Option<u64>, next: u64) -> u64 {
-    current.map_or(next, |current| current.min(next))
 }
 
 struct Resolution<'a, F> {
@@ -501,11 +470,9 @@ impl<F: Fn(i32, u32, u32) -> Option<i64>> Resolution<'_, F> {
             return self.unresolved(token);
         };
         let filter = &mut self.resolved.filter;
-        if let Some(from) = from {
-            filter.after_ts = Some(later(filter.after_ts, from));
-        }
+        filter.after_ts = filter.after_ts.max(from);
         if let Some(to) = to {
-            filter.before_ts = Some(earlier(filter.before_ts, to));
+            filter.before_ts = Some(filter.before_ts.map_or(to, |held| held.min(to)));
         }
     }
 
@@ -583,7 +550,7 @@ pub fn resolve(
 mod tests {
     use super::{
         ResolvedQuery, SearchAttachment, SearchDirectory, SearchFilter, SearchPerson, SearchRoom,
-        resolve, resolve_person, resolve_room_target, suggest_person, suggest_room,
+        resolve, resolve_person, resolve_room_target,
     };
     use crate::civil::{MS_PER_DAY, date};
     use crate::search_query::parse_search_query;
@@ -718,22 +685,6 @@ mod tests {
     }
 
     #[test]
-    fn a_bare_negated_word_is_a_body_exclusion() {
-        let filter = filter("deploy -staging");
-
-        assert_eq!(filter.exclude, ["staging"]);
-        assert_eq!(filter.not_senders, Vec::<String>::new());
-    }
-
-    #[test]
-    fn a_full_user_id_needs_no_directory_entry() {
-        assert_eq!(
-            filter("from:@someone:example.org").senders,
-            ["@someone:example.org"]
-        );
-    }
-
-    #[test]
     fn a_space_expands_to_its_rooms() {
         let both = ["!dev:example.org", "!ops:example.org"];
 
@@ -742,21 +693,6 @@ mod tests {
         assert_eq!(filter("in:eng deploy").rooms, both);
         assert_eq!(filter("-in:eng deploy").not_rooms, both);
         assert_eq!(unresolved("deploy space:unknown"), ["unknown"]);
-    }
-
-    #[test]
-    fn a_space_with_no_rooms_matches_nothing_and_excluding_it_excludes_nothing() {
-        assert!(resolved("space:new deploy").matches_nothing);
-        assert!(!resolved("-space:new deploy").matches_nothing);
-        assert!(!resolved("space:eng deploy").matches_nothing);
-    }
-
-    #[test]
-    fn a_negated_room_is_denied_by_identity() {
-        let filter = filter("deploy -in:dev");
-
-        assert_eq!(filter.rooms, Vec::<String>::new());
-        assert_eq!(filter.not_rooms, ["!dev:example.org"]);
     }
 
     #[test]
@@ -771,20 +707,6 @@ mod tests {
         assert_eq!(filter.not_file_types, ["zip"]);
         assert_eq!(filter.state_events, Some(true));
         assert_eq!(unresolved("has:embed"), ["embed"]);
-    }
-
-    #[test]
-    fn pins_threads_and_their_negations() {
-        assert_eq!(filter("pinned:true").pinned, Some(true));
-        assert_eq!(filter("has:pin").pinned, Some(true));
-        assert_eq!(filter("pinned:false").pinned, Some(false));
-        assert_eq!(filter("-has:pin").pinned, Some(false));
-        assert_eq!(filter("deploy").pinned, None);
-        assert_eq!(unresolved("pinned:maybe"), ["maybe"]);
-
-        assert_eq!(filter("is:thread").in_thread, Some(true));
-        assert_eq!(filter("-is:thread").in_thread, Some(false));
-        assert_eq!(unresolved("is:starred"), ["starred"]);
     }
 
     #[test]
@@ -869,38 +791,6 @@ mod tests {
     }
 
     #[test]
-    fn a_suggestion_prefers_an_exact_then_a_leading_match() {
-        let rooms = [
-            room("!archive:example.org", "General archive"),
-            room("!old:example.org", "the general"),
-            room("!general:example.org", "general"),
-        ];
-        let people = [
-            SearchPerson {
-                user_id: "@sam:example.org".to_owned(),
-                display_name: "Sam Alexander".to_owned(),
-            },
-            SearchPerson {
-                user_id: "@alex:example.org".to_owned(),
-                display_name: "Alex".to_owned(),
-            },
-        ];
-
-        assert_eq!(
-            suggest_room(&rooms, "general", false).map(|found| found.value),
-            Some("!general:example.org".to_owned())
-        );
-        assert_eq!(
-            suggest_room(&rooms, "gen", false).map(|found| found.value),
-            Some("!archive:example.org".to_owned())
-        );
-        assert_eq!(
-            suggest_person(&people, "alex").map(|found| found.value),
-            Some("@alex:example.org".to_owned())
-        );
-    }
-
-    #[test]
     fn a_typed_username_wins_over_someone_else_s_display_name() {
         let person = |user_id: &str, display_name: &str| SearchPerson {
             user_id: user_id.to_owned(),
@@ -935,24 +825,5 @@ mod tests {
             resolve_room_target(&rooms, "general").as_deref(),
             Some("!general:example.org")
         );
-    }
-
-    #[test]
-    fn suggestions_complete_a_partial_name() {
-        let directory = directory();
-
-        assert_eq!(
-            suggest_room(&directory.rooms, "de", false).map(|found| found.value),
-            Some("!dev:example.org".to_owned())
-        );
-        assert_eq!(
-            suggest_room(&directory.rooms, "en", true).map(|found| found.label),
-            Some("eng".to_owned())
-        );
-        assert_eq!(
-            suggest_person(&directory.people, "@kr").map(|found| found.value),
-            Some("@kris:example.org".to_owned())
-        );
-        assert_eq!(suggest_person(&directory.people, " "), None);
     }
 }

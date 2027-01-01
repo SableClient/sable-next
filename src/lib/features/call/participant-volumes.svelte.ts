@@ -1,3 +1,4 @@
+import { clamp } from '#lib/clamp.js';
 import { readJson, readText, writeJson, writeText } from '#lib/platform/local-json.js';
 
 const STORAGE_KEY = 'sable-call-volumes';
@@ -32,7 +33,7 @@ export function outputVolume(): number {
 }
 
 export function setOutputVolume(volume: number): void {
-  output.volume = Math.min(Math.max(volume, 0), 1);
+  output.volume = clamp(volume, 0, 1);
   writeText(OUTPUT_KEY, String(output.volume));
 }
 
@@ -49,7 +50,7 @@ export function participantVolume(userId: string): number {
 }
 
 export function setParticipantVolume(userId: string, volume: number): void {
-  volumes[userId] = Math.min(Math.max(volume, 0), MAX_PARTICIPANT_VOLUME);
+  volumes[userId] = clamp(volume, 0, MAX_PARTICIPANT_VOLUME);
   persist();
 }
 

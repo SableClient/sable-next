@@ -6,11 +6,11 @@
   "permissions": [
     "android-fs:allow-show-open-file-picker",
     "android-fs:allow-get-metadata",
-    "android-fs:allow-read-file",
+    "android-fs:allow-open-read-file-stream",
     "android-fs:allow-get-file-thumbnail",
     "android-fs:allow-create-new-public-file",
     "android-fs:allow-create-new-public-image-file",
-    "android-fs:allow-write-file",
+    "android-fs:allow-open-write-file-stream",
     "android-fs:allow-set-public-file-pending",
     "android-fs:allow-scan-public-file",
     "android-fs:allow-remove-file",

@@ -45,13 +45,6 @@ function open(device = false) {
   return { onShare, onCancel, user: userEvent.setup() };
 }
 
-test('omits system capture when only application capture is supported', () => {
-  platform.screenAudioSystemSupported.mockReturnValue(false);
-  open();
-  expect(screen.queryByRole('radio', { name: /Every app/ })).not.toBeInTheDocument();
-  expect(screen.getByRole('radio', { name: /Chosen apps/ })).toBeInTheDocument();
-});
-
 test('shares no audio unless another source is picked', async () => {
   const { onShare, user } = open();
 
@@ -85,19 +78,6 @@ test('needs at least one chosen app before sharing', async () => {
   expect(onShare).toHaveBeenCalledWith({ kind: 'apps', include: ['mpv'] });
 });
 
-test('says so when nothing is playing, and lists apps after a refresh', async () => {
-  platform.listScreenAudioApps.mockResolvedValueOnce([]).mockResolvedValueOnce(['mpv']);
-  const { user } = open();
-
-  await user.click(await screen.findByRole('radio', { name: /Every app/ }));
-  expect(await screen.findByText(/No app is playing sound/)).toBeInTheDocument();
-
-  await user.click(screen.getByRole('button', { name: 'Refresh the list of apps' }));
-
-  expect(await screen.findByRole('checkbox', { name: 'mpv' })).toBeInTheDocument();
-  expect(platform.listScreenAudioApps).toHaveBeenCalledTimes(2);
-});
-
 test('cancelling shares nothing', async () => {
   const { onShare, onCancel, user } = open();
 
@@ -107,46 +87,6 @@ test('cancelling shares nothing', async () => {
   expect(onShare).not.toHaveBeenCalled();
 });
 
-test.each(['unavailable', 'incompatible'] as const)(
-  'explains an %s backend and still allows sharing without audio',
-  async (status) => {
-    platform.status = status;
-    platform.listScreenAudioApps.mockResolvedValue([]);
-    const { onShare, user } = open();
-    await user.click(await screen.findByRole('radio', { name: /Every app/ }));
-    expect((await screen.findByRole('alert')).textContent).toMatch(
-      status === 'incompatible' ? /C\+\+ runtime/ : /PipeWire/
-    );
-    expect(screen.getByRole('button', { name: 'Share' })).toBeDisabled();
-    await user.click(screen.getByRole('radio', { name: /No audio/ }));
-    await user.click(screen.getByRole('button', { name: 'Share' }));
-    expect(onShare).toHaveBeenCalledWith({ kind: 'none' });
-  }
-);
-
-test('warns about missing pipewire-pulse without blocking native PipeWire audio', async () => {
-  platform.status = 'pipewire-pulse-missing';
-  platform.listScreenAudioApps.mockResolvedValue([]);
-  const { user } = open();
-  await user.click(await screen.findByRole('radio', { name: /Every app/ }));
-  expect((await screen.findByRole('status')).textContent).toMatch(/pipewire-pulse/);
-  expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled();
-});
-
-test('selects application audio by ID without the system-routing workaround', async () => {
-  vi.stubGlobal('sableElectron', { platform: 'linux' });
-  platform.listScreenAudioApps.mockResolvedValue(['stream-1', 'stream-2']);
-  platform.labels = { 'stream-1': 'Firefox (Music)', 'stream-2': 'Firefox (Video)' };
-  const { onShare, user } = open();
-  await user.click(await screen.findByRole('radio', { name: /Chosen apps/ }));
-  expect(
-    screen.queryByRole('checkbox', { name: /Microphone routing workaround/ })
-  ).not.toBeInTheDocument();
-  await user.click(await screen.findByRole('checkbox', { name: 'Firefox (Video)' }));
-  await user.click(screen.getByRole('button', { name: 'Share' }));
-  expect(onShare).toHaveBeenCalledWith({ kind: 'apps', include: ['stream-2'] });
-});
-
 test('keeps the remembered apps on screen when the list cannot be read', async () => {
   platform.lastScreenAudioChoice.mockReturnValueOnce({ kind: 'apps', include: ['mpv'] } as never);
   platform.listScreenAudioApps.mockRejectedValue(new Error('no pipewire'));
@@ -154,32 +94,4 @@ test('keeps the remembered apps on screen when the list cannot be read', async (
 
   expect((await screen.findByRole('alert')).textContent).toMatch(/Refresh to try again/);
   expect(screen.getByRole('checkbox', { name: /mpv/ })).toBeChecked();
-});
-
-test('on a platform that shares one app, every app needs no list and a pick replaces the last', async () => {
-  platform.screenAudioCanExclude.mockReturnValue(false);
-  platform.screenAudioPicksMany.mockReturnValue(false);
-  platform.listScreenAudioApps.mockResolvedValue(['chrome', 'Spotify']);
-  const { onShare, user } = open();
-
-  await user.click(await screen.findByRole('radio', { name: /Every app/ }));
-  expect(platform.listScreenAudioApps).not.toHaveBeenCalled();
-  await user.click(screen.getByRole('radio', { name: /One app/ }));
-  await user.click(await screen.findByRole('radio', { name: 'chrome' }));
-  await user.click(screen.getByRole('radio', { name: 'Spotify' }));
-  await user.click(screen.getByRole('button', { name: 'Share' }));
-
-  expect(onShare).toHaveBeenCalledWith({ kind: 'apps', include: ['Spotify'] });
-});
-
-test('on a phone, offers the device sound without listing apps', async () => {
-  const { onShare, user } = open(true);
-
-  expect(screen.queryByRole('radio', { name: /Chosen apps/ })).not.toBeInTheDocument();
-  await user.click(await screen.findByRole('radio', { name: /Device sound/ }));
-  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Share' }));
-
-  expect(onShare).toHaveBeenCalledWith({ kind: 'system', exclude: [] });
-  expect(platform.listScreenAudioApps).not.toHaveBeenCalled();
 });

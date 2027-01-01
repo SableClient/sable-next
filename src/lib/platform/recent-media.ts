@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 
-import { mimeFromName } from './files.js';
+import { mimeFromName, readAndroidFile } from './files.js';
 import { isAndroid, isNativeMobile } from './os.js';
 
 export interface RecentMedia {
@@ -45,7 +45,7 @@ export async function recentMediaThumbnail(media: RecentMedia, size: number): Pr
 
 export async function recentMediaFile(media: RecentMedia): Promise<File> {
   const bytes = isAndroid()
-    ? await (await import('tauri-plugin-android-fs-api')).readFile(media.id)
+    ? await readAndroidFile(media.id)
     : await invoke<ArrayBuffer>('recent_media_file', { id: media.id });
   const name = media.name || 'attachment';
   return new File([bytes], name, { type: mimeFromName(name) });

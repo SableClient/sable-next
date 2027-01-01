@@ -15,6 +15,8 @@ typegen = [
   "dep:specta",
   "dep:specta-serde",
   "dep:specta-typescript",
+  "matrix-calls/specta",
+  "matrix-search/specta",
   "sable-frostbite/typegen",
   "sable-model/typegen",
 ]
@@ -29,10 +31,14 @@ harness = false
 
 [dependencies]
 sable-frostbite = { path = "../sable-frostbite", version = "0.1.0" }
+matrix-calls = { path = "../matrix-calls", version = "0.1.0" }
+matrix-markup = { path = "../matrix-markup", version = "0.1.0" }
 sable-model = { path = "../sable-model", version = "0.1.0" }
-sable-search = { path = "../sable-search", version = "0.1.0" }
-sable-sql = { path = "../sable-sql", version = "0.1.0" }
+matrix-search = { path = "../matrix-search", version = "0.1.0", default-features = false, features = [
+  "store",
+] }
 sable-link-preview = { workspace = true, features = ["tunnel"] }
+searchable = { workspace = true }
 matrix-sdk = { workspace = true, features = ["qrcode", "unstable-msc3814", "unstable-msc4388"] }
 qrcode = { version = "0.15.0", default-features = false }
 matrix-sdk-ui = { workspace = true }
@@ -51,10 +57,12 @@ serde_bytes = "0.11.19"
 serde_json = { workspace = true, features = ["raw_value"] }
 serde_with = { workspace = true }
 rmp-serde = "1.3.1"
+smart-default = "0.7.1"
 futures-util = { workspace = true }
 tokio-stream = { version = "0.1", default-features = false, features = ["sync"] }
 tokio-util = { workspace = true }
 tracing = { workspace = true }
+sable-macros = { workspace = true }
 specta = { workspace = true, optional = true }
 specta-serde = { workspace = true, optional = true }
 specta-typescript = { workspace = true, optional = true }
@@ -65,15 +73,13 @@ error-stack = { version = "0.8.0", default-features = false, features = ["std", 
 tracing-error = "0.2.1"
 parking_lot = { workspace = true, features = ["arc_lock"] }
 reqwest = { version = "0.13", default-features = false, features = ["stream"] }
-ammonia = "4.2.5"
+similar = { version = "3.3", default-features = false, features = ["std"] }
 async-trait = "0.1"
 html-escape = { workspace = true }
-html5ever = { workspace = true }
-linkify = { workspace = true }
+itertools = { workspace = true }
 regex-lite = { workspace = true }
 miniz_oxide = { version = "0.9.1", default-features = false, features = ["with-alloc"] }
 base64 = "0.23"
-unicode-segmentation = { workspace = true }
 sha2 = "0.11"
 getrandom = "0.4"
 aes = { version = "0.9.3", default-features = false }
@@ -81,9 +87,13 @@ ctr = { version = "0.10.1", default-features = false }
 hkdf = "0.13"
 hmac = "0.13"
 zeroize = "1.9.1"
+wildmatch = "2.7"
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
-sable-sql = { path = "../sable-sql", version = "0.1.0", features = ["engine"] }
+matrix-search = { path = "../matrix-search", version = "0.1.0", default-features = false, features = [
+  "engine",
+  "store",
+] }
 aes-gcm = "0.11"
 p256 = { version = "0.14", default-features = false, features = ["alloc", "ecdh"] }
 reqwest = { version = "0.13", default-features = false, features = ["socks", "gzip"] }
@@ -164,12 +174,16 @@ web-sys = { version = "0.3", features = [
 getrandom = { version = "0.4", features = ["wasm_js"] }
 
 [dev-dependencies]
+matrix-search = { path = "../matrix-search", version = "0.1.0", default-features = false, features = [
+  "testing",
+] }
+fake-server = { path = "../fake-server", version = "0.1.0" }
 criterion = { version = "0.8.2", default-features = false }
 matrix-sdk = { workspace = true, features = ["testing"] }
 matrix-sdk-test = { workspace = true }
-matrix-sdk-test-utils = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "test-util"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+rstest = { version = "0.29.1", default-features = false }
 wiremock = "0.6"
 bs58 = "0.5"
 

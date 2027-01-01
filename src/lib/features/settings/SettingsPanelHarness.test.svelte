@@ -18,7 +18,7 @@
   let { section, shallow = false }: Props = $props();
   const core = useCoreClient();
   provideRoomList(untrack(() => new RoomList(core)));
-  provideBookmarks(new Bookmarks(core.rpc.account));
+  provideBookmarks(new Bookmarks(core));
   provideRecentReactions(new RecentReactions(core));
   providePersonaStore(new PersonaStore(core));
 </script>

@@ -6,7 +6,6 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 import { CoreError } from '#src/transport';
 import type {
-  CoreEvent,
   InviteHistoryView,
   MemberView,
   PowerLevelTagView,
@@ -57,6 +56,7 @@ vi.mock('#lib/rooms/room-list.svelte.js', () => ({
 }));
 
 import RoomMembersSettings from './RoomMembersSettings.svelte';
+import type { CoreEvent } from '#src/generated/protocol';
 
 const alice: MemberView = {
   user_id: '@alice:example.org',
@@ -83,7 +83,6 @@ const permissions: RoomPermissionsView = {
   can_invite: false,
   can_kick: true,
   can_ban: true,
-  can_change_settings: false,
   can_pin: false,
   can_change_join_rule: false,
   can_change_power_levels: false,

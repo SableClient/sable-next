@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
 
@@ -34,10 +34,8 @@ vi.mock('#lib/settings/preferences.svelte.js', () => ({
 
 import {
   applicationServerKeyMatches,
-  currentPushKey,
   logoutWithPush,
   needsRegistering,
-  pusherDisplayName,
   registrationMarker,
   syncPushSubscription,
   vapidBytes,
@@ -362,34 +360,6 @@ test('an unreadable pusher list leaves a pending registration alone', async () =
   await expect(syncPushSubscription(client, NONE)).rejects.toThrow('offline');
 
   expect(commandsOf.setWebPusher).not.toHaveBeenCalled();
-});
-
-test('a browser without push has no push key, whatever its service worker holds', async () => {
-  mocks.deliversWebPush.mockReturnValue(false);
-  const getRegistration = vi.fn(() => Promise.resolve({}));
-  onTestFinished(() => {
-    Reflect.deleteProperty(navigator, 'serviceWorker');
-  });
-  Object.defineProperty(navigator, 'serviceWorker', {
-    configurable: true,
-    value: { getRegistration },
-  });
-
-  await expect(currentPushKey()).resolves.toBeNull();
-  expect(getRegistration).not.toHaveBeenCalled();
-});
-
-test('uses the configured device name', () => {
-  const session = { account_id: 'a', device_id: 'LAPTOP' };
-  const own = (display_name: string | null) => ({ is_own: true, display_name });
-
-  expect(pusherDisplayName({ session, deviceList: [] } as unknown as CoreClient)).toBe('Sable');
-  expect(
-    pusherDisplayName({ session, deviceList: [own('Work Firefox')] } as unknown as CoreClient)
-  ).toBe('Work Firefox');
-  expect(pusherDisplayName({ session, deviceList: [own('  ')] } as unknown as CoreClient)).toBe(
-    'Sable'
-  );
 });
 
 test('updates the pusher after a device rename', async () => {

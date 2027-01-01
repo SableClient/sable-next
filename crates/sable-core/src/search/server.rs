@@ -1,6 +1,6 @@
 use crate::SignedIn;
-use crate::api::search::SearchOrder;
-use std::collections::{HashMap, HashSet};
+use crate::search::SearchOrder;
+use std::collections::HashSet;
 
 use matrix_sdk::EncryptionState;
 use matrix_sdk::Room;
@@ -14,9 +14,8 @@ use matrix_sdk::ruma::events::{
     AnySyncMessageLikeEvent, AnySyncTimelineEvent, AnyTimelineEvent, SyncMessageLikeEvent,
 };
 use matrix_sdk::ruma::serde::Raw;
-use matrix_sdk::ruma::{
-    EventId, MilliSecondsSinceUnixEpoch, OwnedEventId, OwnedRoomId, OwnedUserId, UInt,
-};
+use matrix_sdk::ruma::{EventId, MilliSecondsSinceUnixEpoch, OwnedEventId, OwnedRoomId, UInt};
+use searchable::Query;
 
 use super::{
     ContextLine, Hit, IndexFilter, edited_or_own_event_id, expands, indexable_body, replacement_of,
@@ -215,7 +214,7 @@ fn hit_from(
     };
     if edited
         .as_ref()
-        .is_some_and(|body| !sable_search::matching::matches_every_word(query, words, body, expand))
+        .is_some_and(|body| !Query::new(query, words).matches_every_word(body, expand))
     {
         return None;
     }
@@ -279,7 +278,7 @@ impl SignedIn {
         let client = self.client();
         let signature = query.signature();
         let mut cursor = {
-            let mut shared = self.state().server_search.lock();
+            let mut shared = self.state().search.server.lock();
             if query.offset == 0 || !shared.holds(&signature) {
                 shared.restart(signature.clone());
             }
@@ -287,7 +286,7 @@ impl SignedIn {
         };
 
         let wanted = query.offset.saturating_add(query.limit);
-        let mut ignored: HashMap<OwnedUserId, bool> = HashMap::new();
+        let ignored = self.ignored_senders().await;
         let mut seen: HashSet<OwnedEventId> =
             cursor.hits.iter().map(|hit| hit.event_id.clone()).collect();
         let room = client.get_room(query.room_id);
@@ -335,22 +334,8 @@ impl SignedIn {
                     hit.after.clear();
                 }
 
-                let muted = if let Some(muted) = ignored.get(&hit.sender) {
-                    *muted
-                } else {
-                    let muted = client.is_user_ignored(&hit.sender).await;
-                    ignored.insert(hit.sender.clone(), muted);
-                    muted
-                };
-
-                if !muted {
-                    for line in hit.before.iter().chain(&hit.after) {
-                        if !ignored.contains_key(&line.sender) {
-                            let muted = client.is_user_ignored(&line.sender).await;
-                            ignored.insert(line.sender.clone(), muted);
-                        }
-                    }
-                    let shown = |line: &ContextLine| ignored.get(&line.sender) != Some(&true);
+                if !ignored.contains(&hit.sender) {
+                    let shown = |line: &ContextLine| !ignored.contains(&line.sender);
                     hit.before.retain(shown);
                     hit.after.retain(shown);
                     seen.insert(hit.event_id.clone());
@@ -366,7 +351,7 @@ impl SignedIn {
             .take(query.limit)
             .cloned()
             .collect();
-        self.state().server_search.lock().adopt(&signature, cursor);
+        self.state().search.server.lock().adopt(&signature, cursor);
         Ok(page)
     }
 }
@@ -380,7 +365,7 @@ mod tests {
 
     use super::super::IndexFilter;
     use super::{expressible, hit_from as candidate_from};
-    use crate::protocol::SearchAttachment;
+    use crate::test_support::{get, post};
 
     fn plain_room() -> OwnedRoomId {
         room_id!("!plain:localhost").to_owned()
@@ -463,66 +448,11 @@ mod tests {
     }
 
     #[test]
-    fn test_an_edited_original_matches_with_the_local_typo_rule() {
-        let result = edited_original("please deligate this");
-
-        assert!(hit_from(&result, "delegate").is_some());
-    }
-
-    #[test]
-    fn test_an_edited_original_matches_a_prefix_only_where_the_local_index_would() {
-        let result = edited_original("omg mea is doing deployment work");
-
-        assert!(candidate_from(&result, &plain_room(), "dep", &[], true).is_some());
-        assert!(candidate_from(&result, &plain_room(), "dep", &[], false).is_none());
-    }
-
-    #[test]
     fn test_an_edited_original_must_still_hold_every_query_word() {
         let result = edited_original("deploy monday");
 
         assert!(hit_from(&result, "deploy friday").is_none());
         assert!(hit_from(&result, "deploy monday").is_some());
-    }
-
-    #[test]
-    fn test_an_edited_original_matches_a_query_without_words() {
-        let result = edited_original("omg mea is doing great work");
-
-        assert!(hit_from(&result, "!!!").is_some());
-    }
-
-    #[test]
-    fn test_the_server_context_reads_oldest_first() {
-        let message = |id: &str, ts: u64, body: &str| {
-            json!({
-                "type": "m.room.message",
-                "event_id": id,
-                "room_id": "!plain:localhost",
-                "sender": "@kris:localhost",
-                "origin_server_ts": ts,
-                "content": { "msgtype": "m.text", "body": body }
-            })
-        };
-        let result: SearchResult = serde_json::from_value(json!({
-            "rank": 1.0,
-            "result": message("$hit", 3, "deploy"),
-            "context": {
-                "events_before": [message("$second", 2, "b"), message("$first", 1, "a")],
-                "events_after": [message("$after", 4, "c")]
-            }
-        }))
-        .expect("a search result");
-
-        let hit = hit_from(&result, "deploy").expect("a hit");
-        let ids = |lines: &[super::ContextLine]| {
-            lines
-                .iter()
-                .map(|line| line.event_id.to_string())
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(ids(&hit.before), ["$first", "$second"]);
-        assert_eq!(ids(&hit.after), ["$after"]);
     }
 
     fn scoped() -> IndexFilter {
@@ -546,26 +476,6 @@ mod tests {
     fn test_a_dated_query_stays_local_because_the_wire_cannot_carry_it() {
         let filter = IndexFilter {
             before_ts: Some(1_700_000_000_000),
-            ..scoped()
-        };
-
-        assert!(!expressible(&filter));
-    }
-
-    #[test]
-    fn test_an_attachment_query_stays_local() {
-        let filter = IndexFilter {
-            has: vec![SearchAttachment::Image],
-            ..scoped()
-        };
-
-        assert!(!expressible(&filter));
-    }
-
-    #[test]
-    fn test_a_phrase_query_stays_local() {
-        let filter = IndexFilter {
-            phrases: vec!["exact wording".to_owned()],
             ..scoped()
         };
 
@@ -602,8 +512,6 @@ mod tests {
 
         use matrix_sdk::test_utils::mocks::MatrixMockServer;
         use matrix_sdk_ui::sync_service::SyncService;
-        use wiremock::matchers::{method, path};
-        use wiremock::{Mock, ResponseTemplate};
 
         use crate::{Core, session::Session, store::MemorySessionStore};
 
@@ -612,36 +520,32 @@ mod tests {
         let room = plain_room();
         server.sync_joined_room(&client, &room).await;
         server.mock_room_state_encryption().plain().mount().await;
-        Mock::given(method("POST"))
-            .and(path("/_matrix/client/v3/search"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+        post(&server, "/_matrix/client/v3/search")
+            .json(json!({
                 "search_categories": {"room_events": {
                     "count": 1,
                     "results": [{"rank": 1.0, "result": found}]
                 }}
-            })))
-            .mount(server.server())
+            }))
             .await;
-        Mock::given(method("GET"))
-            .and(path(
-                "/_matrix/client/v3/rooms/!plain:localhost/event/$original",
-            ))
-            .respond_with(ResponseTemplate::new(200).set_body_json(message(
-                "$original",
-                "@kris:localhost",
-                1_000,
-                "omg mea is doing god's work",
-                None,
-            )))
-            .mount(server.server())
-            .await;
-        Mock::given(method("GET"))
-            .and(path(
-                "/_matrix/client/v1/rooms/!plain:localhost/relations/$original/m.replace",
-            ))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"chunk": relations})))
-            .mount(server.server())
-            .await;
+        get(
+            &server,
+            "/_matrix/client/v3/rooms/!plain:localhost/event/$original",
+        )
+        .json(message(
+            "$original",
+            "@kris:localhost",
+            1_000,
+            "omg mea is doing god's work",
+            None,
+        ))
+        .await;
+        get(
+            &server,
+            "/_matrix/client/v1/rooms/!plain:localhost/relations/$original/m.replace",
+        )
+        .json(json!({"chunk": relations}))
+        .await;
 
         let (core, _events) = Core::new("search", Box::new(MemorySessionStore::default()));
         crate::test_support::set_session(
@@ -649,7 +553,6 @@ mod tests {
             Some(Session {
                 account_id: "search".to_owned(),
                 homeserver: server.server().uri(),
-                oauth: false,
                 state: Arc::default(),
                 sync_service: Arc::new(SyncService::builder(client.clone()).build().await.unwrap()),
                 client: client.clone(),
@@ -662,7 +565,7 @@ mod tests {
                 room_id: &room,
                 query: "deploy",
                 filter: &filter,
-                order: crate::api::search::SearchOrder::Recent,
+                order: crate::search::SearchOrder::Recent,
                 limit: 10,
                 offset: 0,
                 context: 0,

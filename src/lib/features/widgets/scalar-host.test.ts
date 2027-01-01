@@ -5,7 +5,7 @@ import { answerScalarRequest, ScalarError } from './scalar-host.js';
 const ROOM = '!room:example.org';
 const ME = '@me:example.org';
 
-function rpcWith(state: Record<string, Record<string, unknown>[]>) {
+function rpcWith(state: Record<string, Record<string, unknown>[]>, ownPowerLevel = 0) {
   const eventsRaw = vi.fn(
     ({ event_type, state_key }: { event_type: string; state_key: string | null }) =>
       Promise.resolve(
@@ -15,7 +15,11 @@ function rpcWith(state: Record<string, Record<string, unknown>[]>) {
       )
   );
   const sendEvent = vi.fn(() => Promise.resolve('$sent'));
-  return { rpc: { room_state: { eventsRaw, sendEvent } } as never, sendEvent };
+  const permissions = () => Promise.resolve({ own_power_level: ownPowerLevel });
+  return {
+    rpc: { room_state: { eventsRaw, sendEvent }, members: { permissions } } as never,
+    sendEvent,
+  };
 }
 
 const ask = (rpc: never, request: Record<string, unknown>) =>
@@ -53,17 +57,32 @@ test('counts joined members only', async () => {
 });
 
 test('permits an event only at the sender power level', async () => {
-  const { rpc } = rpcWith({
-    'm.room.member': [{ state_key: ME, content: { membership: 'join' } }],
-    'm.room.power_levels': [
-      { state_key: '', content: { users: { [ME]: 50 }, state_default: 100 } },
-    ],
-  });
+  const { rpc } = rpcWith(
+    {
+      'm.room.member': [{ state_key: ME, content: { membership: 'join' } }],
+      'm.room.power_levels': [{ state_key: '', content: { state_default: 100 } }],
+    },
+    50
+  );
 
   expect(await ask(rpc, { action: 'can_send_event', event_type: 'm.room.message' })).toBe(true);
   await expect(
     ask(rpc, { action: 'can_send_event', event_type: 'im.vector.modular.widgets', is_state: true })
   ).rejects.toThrow(ScalarError);
+});
+
+test('permits a room creator the power levels do not list', async () => {
+  const { rpc } = rpcWith(
+    {
+      'm.room.member': [{ state_key: ME, content: { membership: 'join' } }],
+      'm.room.power_levels': [{ state_key: '', content: { users: {} } }],
+    },
+    2 ** 53
+  );
+
+  expect(
+    await ask(rpc, { action: 'can_send_event', event_type: 'm.room.topic', is_state: true })
+  ).toBe(true);
 });
 
 test('writes and removes a room widget as a state event', async () => {

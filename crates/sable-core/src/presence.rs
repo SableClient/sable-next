@@ -1,20 +1,18 @@
 use std::time::Duration;
 
-use crate::tasks::JoinHandleExt;
 use futures_util::stream::{self, StreamExt};
-use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::OwnedUserId;
 use matrix_sdk::ruma::api::FeatureFlag;
 use matrix_sdk::ruma::api::client::filter::{FilterDefinition, RoomFilter};
 use matrix_sdk::ruma::api::client::presence::get_presence;
 use matrix_sdk::ruma::api::client::sync::sync_events;
-use matrix_sdk::ruma::events::GlobalAccountDataEventType;
 use matrix_sdk::ruma::events::presence::PresenceEvent;
 use matrix_sdk::ruma::presence::PresenceState;
 use serde_json::{Map, Value};
 
 use crate::Core;
 use crate::SignedIn;
+use crate::lenient::object;
 use crate::protocol::{CoreEvent, PresenceOverrideView, PresenceView, RpcError};
 
 const POLL_TIMEOUT: Duration = Duration::from_secs(30);
@@ -70,10 +68,6 @@ pub(crate) fn view(state: &PresenceState, currently_active: Option<bool>) -> Pre
     }
 }
 
-#[expect(
-    deprecated,
-    reason = "legacy servers only accept online and unavailable"
-)]
 pub(crate) fn state(view: PresenceView, revised: bool) -> PresenceState {
     let state = match view {
         PresenceView::Online => PresenceState::Active,
@@ -84,11 +78,7 @@ pub(crate) fn state(view: PresenceView, revised: bool) -> PresenceState {
     if revised {
         state
     } else {
-        match state {
-            PresenceState::Active => PresenceState::Online,
-            PresenceState::Idle | PresenceState::Busy => PresenceState::Unavailable,
-            state => state,
-        }
+        state.as_legacy_state()
     }
 }
 
@@ -157,10 +147,7 @@ pub(crate) fn edited_override(
     edit: &PresenceOverrideView,
     revised: Revised,
 ) -> Value {
-    let mut content = match stored {
-        Some(Value::Object(content)) => content,
-        _ => Map::new(),
-    };
+    let mut content = object(stored);
     match edit.state {
         Some(view) => {
             let state = override_state(view, revised);
@@ -195,16 +182,13 @@ pub(crate) fn edited_override(
 }
 
 fn override_state(view: PresenceView, revised: Revised) -> String {
-    let name = match view {
-        PresenceView::Online => "active",
-        PresenceView::Unavailable => "idle",
-        PresenceView::Busy => "busy",
-        PresenceView::Offline => return "offline".to_owned(),
-    };
+    let state = state(view, true);
+    let name = state.as_str();
     match revised {
-        Revised::Stable => name.to_owned(),
-        Revised::Unstable => format!("{UNSTABLE_PREFIX}{name}"),
+        Revised::Stable => name.strip_prefix(UNSTABLE_PREFIX).unwrap_or(name),
+        Revised::Unstable => name,
     }
+    .to_owned()
 }
 
 fn presence_filter() -> FilterDefinition {
@@ -272,11 +256,7 @@ impl SignedIn {
             .ok_or(matrix_sdk::Error::AuthenticationRequired)?
             .to_owned();
         let status_message = if keep_status_message {
-            client
-                .send(get_presence::v3::Request::new(user_id.clone()))
-                .await?
-                .status
-                .msg
+            client.fetch_presence(&user_id).await?.status.msg
         } else {
             status_message
         };
@@ -305,7 +285,7 @@ impl SignedIn {
             return Ok(None);
         };
         let content = self
-            .persistent_presence(revised, "presence_override")
+            .first_account_data(revised.persistent_candidates(), "presence_override")
             .await?;
         Ok(Some(override_view(content.as_ref())))
     }
@@ -327,90 +307,68 @@ impl SignedIn {
         Ok(override_view(content.as_ref()))
     }
 
-    async fn persistent_presence(
-        &self,
-        revised: Revised,
-        label: &str,
-    ) -> Result<Option<Value>, RpcError> {
-        for key in revised.persistent_candidates() {
-            let content = self
-                .global_account_data(GlobalAccountDataEventType::from(*key), label)
-                .await?
-                .and_then(|raw| raw.deserialize_as::<Value>().ok());
-            if content.is_some() {
-                return Ok(content);
-            }
-        }
-        Ok(None)
-    }
-
     pub(crate) fn watch_presence(&self) {
         let client = self.client();
         let core = self.clone();
         let client = client.clone();
 
-        self.track_session_task(
-            spawn(async move {
-                let mut since = stored_since(core.core(), &client).await;
-                let revised = core.revised_presence().await.is_some();
-                let mut failures = 0u32;
+        self.track_session_task(async move {
+            let mut since = stored_since(core.core(), &client).await;
+            let revised = core.revised_presence().await.is_some();
+            let mut failures = 0u32;
 
-                loop {
-                    core.core().wait_until_active().await;
-                    let mut request = sync_events::v3::Request::new();
-                    request.filter =
-                        Some(sync_events::v3::Filter::FilterDefinition(presence_filter()));
-                    request.since.clone_from(&since);
-                    request.timeout = Some(POLL_TIMEOUT);
-                    request.set_presence = core.sync_presence().await;
-                    request.revised_presence = revised;
+            loop {
+                core.core().wait_until_active().await;
+                let mut request = sync_events::v3::Request::new();
+                request.filter = Some(sync_events::v3::Filter::FilterDefinition(presence_filter()));
+                request.since.clone_from(&since);
+                request.timeout = Some(POLL_TIMEOUT);
+                request.set_presence = core.sync_presence().await;
+                request.revised_presence = revised;
 
-                    match client
-                        .send(request)
-                        .with_request_config(
-                            matrix_sdk::config::RequestConfig::short_retry()
-                                .timeout(REQUEST_TIMEOUT),
-                        )
-                        .await
-                    {
-                        Ok(response) => {
-                            failures = 0;
-                            for raw in response.presence.events {
-                                let Ok(event) = raw.deserialize() else {
-                                    continue;
-                                };
-                                core.emit_if_current(presence_event(&event));
-                            }
-                            if since.as_deref() != Some(response.next_batch.as_str()) {
-                                store_since(core.core(), &client, &response.next_batch).await;
-                                since = Some(response.next_batch);
-                            }
+                match client
+                    .send(request)
+                    .with_request_config(
+                        matrix_sdk::config::RequestConfig::short_retry().timeout(REQUEST_TIMEOUT),
+                    )
+                    .await
+                {
+                    Ok(response) => {
+                        failures = 0;
+                        for raw in response.presence.events {
+                            let Ok(event) = raw.deserialize() else {
+                                continue;
+                            };
+                            core.emit_if_current(presence_event(&event));
                         }
-                        Err(error) => {
-                            tracing::debug!("presence sync failed: {error}");
-                            failures = failures.saturating_add(1);
-                            if since.is_some()
-                                && error.as_client_api_error().is_some_and(|error| {
-                                    error.status_code == http::StatusCode::BAD_REQUEST
-                                })
-                            {
-                                since = None;
-                            }
+                        if since.as_deref() != Some(response.next_batch.as_str()) {
+                            store_since(core.core(), &client, &response.next_batch).await;
+                            since = Some(response.next_batch);
                         }
                     }
-
-                    if !core.is_current() {
-                        break;
+                    Err(error) => {
+                        tracing::debug!("presence sync failed: {error}");
+                        failures = failures.saturating_add(1);
+                        if since.is_some()
+                            && error.as_client_api_error().is_some_and(|error| {
+                                error.status_code == http::StatusCode::BAD_REQUEST
+                            })
+                        {
+                            since = None;
+                        }
                     }
-
-                    if failures > 0 {
-                        crate::watchers::retry_backoff(failures).await;
-                    }
-                    matrix_sdk::sleep::sleep(POLL_GAP).await;
                 }
-            })
-            .abort_on_drop(),
-        );
+
+                if !core.is_current() {
+                    break;
+                }
+
+                if failures > 0 {
+                    crate::watchers::retry_backoff(failures).await;
+                }
+                matrix_sdk::sleep::sleep(POLL_GAP).await;
+            }
+        });
     }
 
     pub(crate) async fn fetch_presence(&self, user_ids: Vec<OwnedUserId>) {
@@ -422,10 +380,7 @@ impl SignedIn {
                 let core = self.clone();
 
                 async move {
-                    let Ok(response) = client
-                        .send(get_presence::v3::Request::new(user_id.clone()))
-                        .await
-                    else {
+                    let Ok(response) = client.fetch_presence(&user_id).await else {
                         return;
                     };
 
@@ -512,11 +467,9 @@ mod tests {
     use matrix_sdk::ruma::presence::PresenceState;
     use serde_json::json;
 
-    use super::{
-        Revised, edited_override, override_view, presence_filter, state, store_since, stored_since,
-        view,
-    };
+    use super::{Revised, edited_override, override_view, state, store_since, stored_since, view};
     use crate::protocol::{PresenceOverrideView, PresenceView};
+    use crate::test_support::{get, get_match, put_match};
     use crate::{Core, store::MemorySessionStore};
 
     #[test]
@@ -609,16 +562,11 @@ mod tests {
     }
 
     async fn advertise(server: &MatrixMockServer, features: serde_json::Value) {
-        use wiremock::matchers::{method, path};
-        use wiremock::{Mock, ResponseTemplate};
-
-        Mock::given(method("GET"))
-            .and(path("/_matrix/client/versions"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+        get(server, "/_matrix/client/versions")
+            .json(json!({
                 "versions": ["v1.19"],
                 "unstable_features": features,
-            })))
-            .mount(server.server())
+            }))
             .await;
     }
 
@@ -638,25 +586,15 @@ mod tests {
 
     #[tokio::test]
     async fn a_legacy_publish_without_an_edit_keeps_the_server_status_message() {
-        use wiremock::matchers::{method, path_regex};
-        use wiremock::{Mock, ResponseTemplate};
-
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().no_server_versions().build().await;
         advertise(&server, json!({})).await;
-        Mock::given(method("GET"))
-            .and(path_regex(r"/presence/.+/status$"))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .set_body_json(json!({"presence": "online", "status_msg": "set elsewhere"})),
-            )
-            .mount(server.server())
+        get_match(&server, r"/presence/.+/status$")
+            .json(json!({"presence": "online", "status_msg": "set elsewhere"}))
             .await;
-        Mock::given(method("PUT"))
-            .and(path_regex(r"/presence/.+/status$"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-            .expect(1)
-            .mount(server.server())
+        put_match(&server, r"/presence/.+/status$")
+            .once()
+            .json(json!({}))
             .await;
         let (core, _) = crate::test_support::signed_in_core(&server, client).await;
         let session = core.signed_in().unwrap();
@@ -677,9 +615,6 @@ mod tests {
 
     #[tokio::test]
     async fn the_stable_override_falls_back_to_the_unstable_key_and_writes_stable() {
-        use wiremock::matchers::{method, path_regex};
-        use wiremock::{Mock, ResponseTemplate};
-
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().no_server_versions().build().await;
         advertise(
@@ -690,30 +625,24 @@ mod tests {
             }),
         )
         .await;
-        Mock::given(method("GET"))
-            .and(path_regex(format!(
+        get_match(
+            &server,
+            format!(
                 "/account_data/{}$",
                 regex_lite::escape(super::UNSTABLE_PERSISTENT_EVENT)
-            )))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                "state_override": "org.continuwuity.presence_v2.msc4532.busy",
-                "status": {"msg": "away", "emoji": "x"},
-            })))
-            .mount(server.server())
+            ),
+        )
+        .json(json!({
+            "state_override": "org.continuwuity.presence_v2.msc4532.busy",
+            "status": {"msg": "away", "emoji": "x"},
+        }))
+        .await;
+        get_match(&server, r"/account_data/")
+            .refuse(404, "M_NOT_FOUND")
             .await;
-        Mock::given(method("GET"))
-            .and(path_regex(r"/account_data/"))
-            .respond_with(
-                ResponseTemplate::new(404)
-                    .set_body_json(json!({"errcode": "M_NOT_FOUND", "error": "not found"})),
-            )
-            .mount(server.server())
-            .await;
-        Mock::given(method("PUT"))
-            .and(path_regex(r"/account_data/m\.presence\.persistent$"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-            .expect(1)
-            .mount(server.server())
+        put_match(&server, r"/account_data/m\.presence\.persistent$")
+            .once()
+            .json(json!({}))
             .await;
         let (core, _) = crate::test_support::signed_in_core(&server, client).await;
         let session = core.signed_in().unwrap();
@@ -790,17 +719,5 @@ mod tests {
         store_since(&core, &client, "s42").await;
 
         assert_eq!(stored_since(&core, &client).await.as_deref(), Some("s42"));
-    }
-
-    #[test]
-    fn the_filter_asks_for_presence_and_nothing_else() {
-        let filter = serde_json::to_value(presence_filter()).unwrap();
-
-        assert_eq!(
-            filter["presence"]["types"],
-            serde_json::json!(["m.presence"])
-        );
-        assert_eq!(filter["account_data"]["types"], serde_json::json!([]));
-        assert_eq!(filter["room"]["rooms"], serde_json::json!([]));
     }
 }

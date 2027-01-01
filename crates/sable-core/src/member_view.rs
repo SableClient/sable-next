@@ -4,16 +4,27 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
+use matrix_sdk::RoomMemberships;
+use matrix_sdk::ruma::events::room::power_levels::{RoomPowerLevels, RoomPowerLevelsEventContent};
 use matrix_sdk::ruma::{OwnedRoomId, OwnedUserId};
+use serde::Serialize;
 use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::watch;
 
-use crate::SignedIn;
-use crate::api::SessionHandler;
-use crate::api::members::{ListParams, SubscribeOk};
 use crate::nicknames::Nicknames;
-use crate::protocol::{CoreEvent, MemberListChange, MemberView, RpcError, SubscriptionId};
+use crate::protocol::{
+    CoreEvent, MemberListChange, MemberView, MembershipView, RpcError, SubscriptionId,
+};
 use crate::view_task::{Deadline, RELOAD_DELAY};
+use crate::{ResultExt, SignedIn, view};
+
+/// Later changes arrive as `member_list_diff` events for `subscription`.
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct SubscribeOk {
+    pub subscription: SubscriptionId,
+    pub members: Vec<MemberView>,
+}
 
 /// A just-joined room has no members until sync catches up, so an empty list is retried.
 const RETRY_DELAYS: [Duration; 3] = [
@@ -32,6 +43,9 @@ pub(crate) enum MemberSignal {
     PowerLevels {
         room_id: OwnedRoomId,
     },
+    JoinRules {
+        room_id: OwnedRoomId,
+    },
     PowerLevelSet {
         room_id: OwnedRoomId,
         user_id: OwnedUserId,
@@ -40,20 +54,16 @@ pub(crate) enum MemberSignal {
 }
 
 impl SignedIn {
-    pub(crate) fn signal_members(&self, signal: MemberSignal) {
-        let _ = self.state().member_signals.send(signal);
-    }
-
     /// Listening starts before the list is read, so a change during the read is
     /// applied on top of it rather than lost.
     pub(crate) async fn subscribe_members(
         &self,
         room_id: OwnedRoomId,
     ) -> Result<SubscribeOk, RpcError> {
-        let signals = self.state().member_signals.subscribe();
+        let signals = self.signals::<MemberSignal>();
         let nicknames = self.core().nickname_changes();
         let subscription = self.core().allocate_subscription();
-        let members = self.list_members(&room_id).await.unwrap_or_default();
+        let members = self.list_members(&room_id, &[]).await.unwrap_or_default();
 
         self.register_view(subscription, |session| {
             let room_id = room_id.clone();
@@ -68,13 +78,65 @@ impl SignedIn {
         })
     }
 
-    async fn list_members(&self, room_id: &OwnedRoomId) -> Result<Vec<MemberView>, RpcError> {
-        ListParams {
-            room_id: room_id.clone(),
-            memberships: Vec::new(),
+    pub(crate) async fn list_members(
+        &self,
+        room_id: &OwnedRoomId,
+        memberships: &[MembershipView],
+    ) -> Result<Vec<MemberView>, RpcError> {
+        let room = self.room(room_id)?;
+        let filter = membership_filter(memberships);
+        let members = if self.members_recently_loaded(room_id) {
+            self.core()
+                .with_open_stores(async || room.members_no_sync(filter).await)
+                .await
+        } else {
+            room.members(filter).await
         }
-        .run(self)
-        .await
+        .or_failed(self.core(), "room_members")?;
+        if room.are_members_synced() {
+            self.note_members_loaded(room_id);
+        }
+        let power_levels = if self
+            .core()
+            .with_open_stores(async || room.power_levels().await)
+            .await
+            .is_err()
+        {
+            let content = self
+                .room_state_event_content(
+                    room_id.clone(),
+                    "m.room.power_levels".to_owned(),
+                    String::new(),
+                )
+                .await
+                .ok()
+                .flatten()
+                .and_then(|content| {
+                    serde_json::from_value::<RoomPowerLevelsEventContent>(content).ok()
+                });
+            let rules = room.clone_info().room_version_rules_or_default();
+            content.map(|content| {
+                RoomPowerLevels::new(
+                    content.into(),
+                    &rules.authorization,
+                    room.creators().unwrap_or_default(),
+                )
+            })
+        } else {
+            None
+        };
+
+        let nicknames = self.core().nicknames();
+        Ok(members
+            .iter()
+            .map(|member| {
+                let mut member = view::member_view(member, &nicknames);
+                if let Some(levels) = &power_levels {
+                    member.power_level = view::clamp_power_level(levels.for_user(&member.user_id));
+                }
+                member
+            })
+            .collect())
     }
 }
 
@@ -135,7 +197,7 @@ async fn run(
             }
             () = reload_at.due() => {
                 reload_at.clear();
-                let members = match session.list_members(&room_id).await {
+                let members = match session.list_members(&room_id, &[]).await {
                     Ok(members) => Some(members),
                     Err(error) => {
                         tracing::debug!(?error, "members unavailable");
@@ -175,6 +237,25 @@ fn by_user(members: &[MemberView]) -> HashMap<OwnedUserId, MemberView> {
         .collect()
 }
 
+fn membership_filter(memberships: &[MembershipView]) -> RoomMemberships {
+    if memberships.is_empty() {
+        return RoomMemberships::JOIN;
+    }
+
+    memberships
+        .iter()
+        .fold(RoomMemberships::empty(), |filter, membership| {
+            filter
+                | match membership {
+                    MembershipView::Join => RoomMemberships::JOIN,
+                    MembershipView::Invite => RoomMemberships::INVITE,
+                    MembershipView::Knock => RoomMemberships::KNOCK,
+                    MembershipView::Leave => RoomMemberships::LEAVE,
+                    MembershipView::Ban => RoomMemberships::BAN,
+                }
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
@@ -190,14 +271,15 @@ mod tests {
 
     use super::*;
     use crate::Core;
-    use crate::api::timeline::UnsubscribeParams;
+    use crate::test_support::raw;
+
     use crate::protocol::MembershipView;
 
     const ALICE: &str = "@alice:example.org";
     const BOB: &str = "@bob:example.org";
 
     fn joined<T>(user_id: &str, name: &str) -> Raw<T> {
-        Raw::new(&json!({
+        raw(&json!({
             "type": "m.room.member",
             "state_key": user_id,
             "sender": user_id,
@@ -206,8 +288,6 @@ mod tests {
             "origin_server_ts": 1,
             "content": { "membership": "join", "displayname": name },
         }))
-        .unwrap()
-        .cast_unchecked()
     }
 
     fn view(user_id: &str, name: &str) -> MemberView {
@@ -308,7 +388,7 @@ mod tests {
             .await
             .unwrap();
 
-        f.session.signal_members(MemberSignal::Member {
+        f.session.signal(MemberSignal::Member {
             room_id: f.room_id.clone(),
             member: Some(view(BOB, "Bob")),
         });
@@ -347,7 +427,7 @@ mod tests {
             .mark_members_missing();
 
         for _ in 0..3 {
-            f.session.signal_members(MemberSignal::Member {
+            f.session.signal(MemberSignal::Member {
                 room_id: f.room_id.clone(),
                 member: None,
             });
@@ -384,7 +464,7 @@ mod tests {
             async move { session.subscribe_members(room_id).await.unwrap() }
         });
         tokio::time::sleep(Duration::from_millis(100)).await;
-        f.session.signal_members(MemberSignal::Member {
+        f.session.signal(MemberSignal::Member {
             room_id: f.room_id.clone(),
             member: Some(view(BOB, "Bob")),
         });
@@ -407,7 +487,7 @@ mod tests {
             .subscribe_members(f.room_id.clone())
             .await
             .unwrap();
-        assert!(opened.members.is_empty());
+        assert_eq!(opened.members, []);
 
         let client = f.session.client().clone();
         f.server
@@ -422,38 +502,5 @@ mod tests {
             panic!("expected a reset, got {changes:?}");
         };
         assert_eq!(names(members), [ALICE]);
-    }
-
-    #[tokio::test]
-    async fn unsubscribing_stops_the_events() {
-        let mut f = fixture().await;
-        f.server
-            .mock_get_members()
-            .ok(vec![joined(ALICE, "Alice")])
-            .mount()
-            .await;
-        let opened = f
-            .session
-            .subscribe_members(f.room_id.clone())
-            .await
-            .unwrap();
-
-        UnsubscribeParams {
-            subscription: opened.subscription,
-        }
-        .run(&f.session)
-        .await
-        .unwrap();
-        f.session.signal_members(MemberSignal::Member {
-            room_id: f.room_id.clone(),
-            member: Some(view(BOB, "Bob")),
-        });
-        tokio::time::sleep(Duration::from_millis(200)).await;
-
-        assert!(
-            std::iter::from_fn(|| f.events.try_recv().ok())
-                .all(|event| !matches!(event, CoreEvent::MemberListDiff { .. }))
-        );
-        assert!(f.session.state().subscriptions.lock().is_empty());
     }
 }

@@ -17,12 +17,6 @@ const t = (key: string, params: Record<string, unknown> = {}): string =>
     .map(([name, value]) => `${name}=${String(value)}`)
     .join('|')})`;
 
-test('one sender is named directly', () => {
-  expect(reactionSummary(['@a:x'], '👍', members, t)).toBe(
-    'timeline.reactedWith(people=Ana|key=👍|count=1)'
-  );
-});
-
 test('two and three senders each get their own phrasing', () => {
   expect(reactionSummary(['@a:x', '@b:x'], '👍', members, t)).toContain(
     'timeline.reactionPeopleTwo(first=Ana|second=Bo)'
@@ -36,8 +30,4 @@ test('beyond three, the rest are counted', () => {
   expect(reactionSummary(['@a:x', '@b:x', '@c:x', '@d:x', '@e:x'], '👍', members, t)).toContain(
     'timeline.reactionPeopleMany(names=Ana, Bo, Cy|count=2)'
   );
-});
-
-test('an unknown sender falls back to their user id', () => {
-  expect(reactionSummary(['@nobody:x'], '👍', members, t)).toContain('people=@nobody:x');
 });

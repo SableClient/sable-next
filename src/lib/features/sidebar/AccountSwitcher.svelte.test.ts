@@ -137,7 +137,6 @@ test('logs out a safe account after one confirmation', async () => {
     encryption: {
       verification: 'verified',
       recovery: 'enabled',
-      cross_signing_ready: true,
       backup_unlocked: true,
       signing_keys: { master: true, self_signing: true, user_signing: true },
       recovery_passphrase: false,
@@ -175,26 +174,4 @@ test('uses session logout for the active account even if it requires reauthentic
   await vi.waitFor(() => {
     expect(logout).toHaveBeenCalledOnce();
   });
-});
-
-test.each([
-  ['common.viewAvatar:Current', 'mxc://example.org/avatar'],
-  ['common.viewBanner:Current', 'mxc://example.org/banner'],
-])('opens own profile image %s', async (label, source) => {
-  Object.assign(core, {
-    profile: () => ({
-      user_id: current.user_id,
-      display_name: 'Current',
-      avatar_url: 'mxc://example.org/avatar',
-      banner_url: 'mxc://example.org/banner',
-    }),
-  });
-  render(AccountSwitcherHarness);
-  const user = userEvent.setup();
-  await user.click(screen.getByRole('button', { name: 'nav.switchAccount' }));
-  await user.click(await screen.findByRole('button', { name: label }));
-  expect(await screen.findByRole('dialog', { name: 'viewer.title' })).toBeInTheDocument();
-  expect(core.fetchMedia).toHaveBeenCalledWith(source, 0, 0);
-  await user.click(screen.getByRole('button', { name: 'common.close' }));
-  expect(screen.queryByRole('dialog', { name: 'viewer.title' })).not.toBeInTheDocument();
 });

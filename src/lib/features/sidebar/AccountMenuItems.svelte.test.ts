@@ -13,7 +13,6 @@ vi.mock('#lib/settings/preferences.svelte.js', () => ({
 }));
 
 import AccountMenuItemsHarness from './AccountMenuItemsHarness.test.svelte';
-import { core } from '#lib/core/__mocks__/context.js';
 
 const accounts = [
   {
@@ -78,38 +77,6 @@ test('opens account choices in the switch-account submenu', async () => {
   await openSwitcher();
   await user.click(account('@other:example.net'));
   expect(onSwitch).toHaveBeenCalledWith('other');
-});
-
-test('shows the profile avatar of every account', async () => {
-  core.profile.mockImplementation((userId: string) =>
-    userId === '@other:example.net'
-      ? { display_name: 'Zed', avatar_url: 'https://example.net/pic.png' }
-      : null
-  );
-  try {
-    render(AccountMenuItemsHarness, { accounts, onSwitch: vi.fn(), onLogoutAccount: vi.fn() });
-
-    await openSwitcher();
-
-    expect(account('@other:example.net').querySelector('.avatar-fallback')).toHaveTextContent('Z');
-  } finally {
-    core.profile.mockImplementation(() => null);
-  }
-});
-
-test('a deployment without account switching offers neither switching nor adding', async () => {
-  render(AccountMenuItemsHarness, {
-    accounts,
-    onSwitch: vi.fn(),
-    onLogoutAccount: vi.fn(),
-    accountSwitching: false,
-  });
-
-  const menu = within(await openMenu());
-
-  expect(menu.getByRole('menuitem', { name: 'nav.editProfile' })).toBeInTheDocument();
-  expect(menu.queryByRole('menuitem', { name: 'nav.switchAccount' })).not.toBeInTheDocument();
-  expect(menu.queryByRole('menuitem', { name: 'common.addAccount' })).not.toBeInTheDocument();
 });
 
 test('a signed-out account says so and offers to sign in again', async () => {

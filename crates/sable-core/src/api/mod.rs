@@ -17,14 +17,14 @@ use crate::{Core, SignedIn};
 macro_rules! domain {
     ($($method:ident),* $(,)?) => {
         pastey::paste! {
-            pub(super) async fn call(
-                core: &std::sync::Arc<crate::Core>,
+            pub(super) fn call<'a>(
+                core: &'a std::sync::Arc<crate::Core>,
                 method: &str,
-                params: &str,
-            ) -> Option<Result<Box<serde_json::value::RawValue>, crate::protocol::RpcError>> {
+                params: &'a str,
+            ) -> Option<super::Reply<'a>> {
                 Some(match method {
                     $(stringify!($method) => {
-                        Box::pin(super::invoke::<[<$method:camel Params>]>(core, params)).await
+                        Box::pin(super::invoke::<[<$method:camel Params>]>(core, params))
                     })*
                     _ => return None,
                 })
@@ -40,16 +40,14 @@ macro_rules! domain {
 
 macro_rules! domains {
     ($($domain:ident),* $(,)?) => {
-        $(pub mod $domain;)*
-
-        async fn route(
-            core: &Arc<Core>,
+        fn route<'a>(
+            core: &'a Arc<Core>,
             domain: &str,
             method: &str,
-            params: &str,
-        ) -> Option<Result<Box<RawValue>, RpcError>> {
+            params: &'a str,
+        ) -> Option<Reply<'a>> {
             match domain {
-                $(stringify!($domain) => $domain::call(core, method, params).await,)*
+                $(stringify!($domain) => $domain::call(core, method, params),)*
                 _ => None,
             }
         }
@@ -62,12 +60,35 @@ macro_rules! domains {
     };
 }
 
+pub mod account;
+pub mod auth;
+pub mod calendar;
+pub mod calls;
+pub mod encryption;
+pub mod live_location;
+pub mod members;
+pub mod messages;
+pub mod notifications;
+pub mod packs;
+pub mod personas;
+pub mod push;
+pub mod room_state;
+pub mod rooms;
+pub mod rtc;
+pub mod search;
+pub mod session;
+pub mod spaces;
+pub mod tasks;
+pub mod timeline;
+pub mod widgets;
+
 domains! {
     account,
     auth,
     calendar,
     calls,
     encryption,
+    live_location,
     members,
     messages,
     notifications,
@@ -87,12 +108,9 @@ domains! {
 
 /// Raw JSON relayed as is; `unknown` in TypeScript.
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 #[serde(transparent)]
-pub struct Json(
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Unknown))]
-    pub  serde_json::Value,
-);
+pub struct Json(pub serde_json::Value);
 
 /// One RPC method: its params are `Self`, its result `Self::Ok`.
 pub trait Handler: DeserializeOwned {
@@ -156,6 +174,8 @@ impl Route {
     }
 }
 
+type Reply<'a> = matrix_sdk_common::BoxFuture<'a, Result<Box<RawValue>, RpcError>>;
+
 const SLOW_CALL: Duration = Duration::from_secs(2);
 
 async fn invoke<H: Handler>(core: &Arc<Core>, params: &str) -> Result<Box<RawValue>, RpcError> {
@@ -205,9 +225,10 @@ impl Core {
         let span = tracing::info_span!("rpc", method);
         tracing::Instrument::instrument(
             timed(method, async {
-                route(self, domain, name, params)
-                    .await
-                    .unwrap_or_else(|| Err(RpcCode::Unsupported.into()))
+                match route(self, domain, name, params) {
+                    Some(reply) => reply.await,
+                    None => Err(RpcCode::Unsupported.into()),
+                }
             }),
             span,
         )

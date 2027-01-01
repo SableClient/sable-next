@@ -53,7 +53,8 @@ pub(super) async fn crawl_to_start(core: &Arc<Core>, client: &Client, room_id: &
     let events = cache.events().await.unwrap();
     session
         .state()
-        .search_index
+        .search
+        .index
         .lock()
         .await
         .ingest(room_id, events, &cache, &RedactionRules::V11)
@@ -65,7 +66,8 @@ pub(super) async fn crawl_to_start(core: &Arc<Core>, client: &Client, room_id: &
         if batch.reached_start {
             session
                 .state()
-                .search_crawl
+                .search
+                .crawl
                 .lock()
                 .settle(room_id.clone(), batch.exhausted);
             break;
@@ -76,7 +78,7 @@ pub(super) async fn crawl_to_start(core: &Arc<Core>, client: &Client, room_id: &
 pub(super) async fn needles(core: &Arc<Core>, room_id: &OwnedRoomId) -> usize {
     let session = core.signed_in().unwrap();
     in_room(
-        &*session.state().search_index.lock().await,
+        &*session.state().search.index.lock().await,
         room_id,
         "needle",
         100,

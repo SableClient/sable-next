@@ -34,10 +34,12 @@ export function buildAbbreviationMap(
 }
 
 export function abbreviationHref(link: string | null): string | null {
-  const trimmed = link?.trim() ?? '';
-  if (!URL.canParse(trimmed)) return null;
-  const url = new URL(trimmed);
-  return isWebProtocol(url.protocol) || url.protocol === 'matrix:' ? url.href : null;
+  try {
+    const url = new URL(link?.trim() ?? '');
+    return isWebProtocol(url.protocol) || url.protocol === 'matrix:' ? url.href : null;
+  } catch {
+    return null;
+  }
 }
 
 export function abbreviationPattern(map: AbbreviationMap): RegExp | null {

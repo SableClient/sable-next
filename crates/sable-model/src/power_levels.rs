@@ -34,34 +34,24 @@ fn companions(event_type: &str) -> &'static [&'static str] {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct RoomPowerLevelsView {
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub ban: i64,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub kick: i64,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub redact: i64,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub invite: i64,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub events_default: i64,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub state_default: i64,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub users_default: i64,
-    #[cfg_attr(feature = "typegen", specta(type = BTreeMap<String, specta_typescript::Number<i64>>))]
     pub events: BTreeMap<String, i64>,
-    #[cfg_attr(feature = "typegen", specta(type = BTreeMap<String, specta_typescript::Number<i64>>))]
     pub users: BTreeMap<String, i64>,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub notifications_room: i64,
 }
 
 /// Where one permission lives in `m.room.power_levels`. `Event` and `State`
 /// share the `events` map and differ only in the default they fall back to.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PowerLevelLocation {
     Event { event_type: String },
@@ -95,7 +85,7 @@ impl PowerLevelLocation {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum PowerLevelAction {
     Invite,
@@ -105,7 +95,7 @@ pub enum PowerLevelAction {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct PermissionItem {
     /// A translation key.
     pub label: &'static str,
@@ -113,7 +103,7 @@ pub struct PermissionItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct PermissionGroup {
     /// A translation key.
     pub label: &'static str,

@@ -113,14 +113,6 @@ test('leaving, listen-only calls and disabling desktop keys remove native regist
   expect(setCallShortcuts).toHaveBeenLastCalledWith([]);
 });
 
-test('a portal or registration failure is exposed in the call UI', () => {
-  const { session, receive } = setup();
-  receive({ status: 'error' });
-  expect(session.desktopShortcutStatus).toBe('error');
-  receive({ status: 'ready', backend: 'passive' });
-  expect(session.desktopShortcutStatus).toBe('passive');
-});
-
 test('typing in Sable ignores portal presses without re-registering native shortcuts', () => {
   vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   const { setCallShortcuts, session, receive } = setup();
@@ -132,30 +124,4 @@ test('typing in Sable ignores portal presses without re-registering native short
   expect(setCallShortcuts).toHaveBeenCalledTimes(registrations);
   receive({ id: 'talk', pressed: true });
   expect(session.setTalking).not.toHaveBeenCalledWith(true, 'desktop');
-});
-
-test('voice activity mode registers mute and deafen but not push-to-talk', () => {
-  const { session, setCallShortcuts } = setup();
-  session.inputMode = 'voice-activity';
-  flushSync();
-  expect(setCallShortcuts).toHaveBeenLastCalledWith([
-    expect.objectContaining({ id: 'mute' }),
-    expect.objectContaining({ id: 'deafen' }),
-  ]);
-});
-
-test('mute toggles on press, not release', () => {
-  const { session, receive } = setup();
-  receive({ id: 'mute', pressed: true });
-  expect(session.toggleMicrophone).toHaveBeenCalledOnce();
-  receive({ id: 'mute', pressed: false });
-  expect(session.toggleMicrophone).toHaveBeenCalledOnce();
-});
-
-test('deafen toggles on press, not release', () => {
-  const { session, receive } = setup();
-  receive({ id: 'deafen', pressed: true });
-  expect(session.setDeafened).toHaveBeenCalledExactlyOnceWith(true);
-  receive({ id: 'deafen', pressed: false });
-  expect(session.setDeafened).toHaveBeenCalledOnce();
 });

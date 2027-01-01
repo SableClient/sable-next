@@ -15,8 +15,8 @@ use super::cold::{
 use super::device_activity::DEVICE_ACTIVITY_EVENT;
 use super::media::{
     PUSH_AVATAR_SIZE, PUSH_IMAGE_HEIGHT, PUSH_IMAGE_WIDTH, PUSH_MEDIA_DIRECTORY,
-    PUSH_MEDIA_RESERVE, PUSH_MEDIA_TIMEOUT, PushImage, PushMedia, cached_push_media,
-    fetch_push_media, message_image, prune_push_media, push_sender_name,
+    PUSH_MEDIA_RESERVE, PushImage, PushMedia, cached_push_media, fetch_push_media, message_image,
+    prune_push_media, push_sender_name,
 };
 use super::push_cache;
 use super::view::fetch_push_event_with;
@@ -407,7 +407,7 @@ impl PushSession {
         let sender_url =
             sender_avatar_url(client, &room, sender, payload_avatar, profile_avatar).await;
         let room_url = match sender {
-            Some(_) => crate::view::room_avatar_url(&room)
+            Some(_) => crate::room_view::room_avatar_url(&room)
                 .await
                 .map(ruma::OwnedMxcUri::from),
             None => None,
@@ -444,9 +444,9 @@ impl PushSession {
             None => None,
         };
         let direct = match sender {
-            Some(_) => {
-                Some(room.is_direct().await.unwrap_or(false) && crate::view::is_one_to_one(&room))
-            }
+            Some(_) => Some(
+                room.is_direct().await.unwrap_or(false) && crate::room_view::is_one_to_one(&room),
+            ),
             None => None,
         };
         let low_priority = room.is_low_priority();
@@ -629,29 +629,6 @@ pub async fn cold_push_session(
     room_id: &str,
 ) -> Option<PushSession> {
     PushSession::cached(&cold_push_store_dir(data_dir), user_id, device_id, room_id).await
-}
-
-pub async fn cold_push_media(
-    data_dir: &std::path::Path,
-    user_id: &str,
-    device_id: &str,
-    room_id: &str,
-    sender: Option<&str>,
-    payload_name: Option<&str>,
-    content: Option<&serde_json::Value>,
-) -> PushMedia {
-    match PushSession::cached(&cold_push_store_dir(data_dir), user_id, device_id, room_id).await {
-        Some(session) => {
-            let deadline = tokio::time::Instant::now() + PUSH_MEDIA_TIMEOUT;
-            session
-                .media(sender, payload_name, None, content, deadline)
-                .await
-        }
-        None => PushMedia {
-            sender_name: push_sender_name(sender, payload_name, content),
-            ..PushMedia::default()
-        },
-    }
 }
 
 /// Per-message profile, then the nickname override (a cleared one means none), then the avatar

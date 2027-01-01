@@ -15,6 +15,46 @@ const PHOSPHOR_BARREL = {
     "Import each icon from 'phosphor-svelte/lib/<Name>' so the bundle keeps only the icons it uses.",
 };
 
+const TOP_FEATURES = ['auth', 'direct', 'home', 'settings', 'sidebar'];
+const PAGE_FEATURES = ['calendar', 'forum', 'inbox', 'search'];
+const BASE_FEATURES = [
+  'app-lock',
+  'call',
+  'composer',
+  'emotes',
+  'feedback',
+  'notifications',
+  'profile',
+  'qr-login',
+  'share',
+  'widgets',
+];
+
+function forbidFeatures(features, above) {
+  return [
+    { files: '*', parent: '\\.\\.' },
+    { files: '*/**/*', parent: '\\.\\./\\.\\.' },
+  ].map(({ files, parent }) => ({
+    files: features.map((feature) => `src/lib/features/${feature}/${files}.{ts,svelte}`),
+    ignores: ['**/*.test.{ts,svelte}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [PHOSPHOR_BARREL],
+          patterns: [
+            {
+              regex: `^(?:#lib/features|${parent})/(?:${above.join('|')})/`,
+              message:
+                'A feature must not import from a layer above it; move the module down instead.',
+            },
+          ],
+        },
+      ],
+    },
+  }));
+}
+
 export default defineConfig([
   includeIgnoreFile(fileURLToPath(new URL('.gitignore', import.meta.url))),
   js.configs.recommended,
@@ -42,6 +82,7 @@ export default defineConfig([
         { property: 'findLast', message: 'Needs Chrome 97; walk the array backwards.' },
         { property: 'findLastIndex', message: 'Needs Chrome 97; walk the array backwards.' },
         { object: 'Object', property: 'groupBy', message: 'Needs Chrome 117.' },
+        { object: 'URL', property: 'canParse', message: 'Needs Chrome 120; try new URL().' },
         {
           property: 'sender_name',
           message: 'Use senderDisplayName() so a per-message profile name wins.',
@@ -71,8 +112,8 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/lib/**/*.{ts,svelte}'],
-    ignores: ['src/lib/features/**', 'src/lib/**/*.test.ts', 'src/lib/**/*.test.svelte'],
+    files: ['src/lib/**/*.{ts,svelte}', 'src/{service-worker,transport,worker}/**/*.ts'],
+    ignores: ['src/lib/features/**', 'src/**/*.test.ts', 'src/**/*.test.svelte'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -81,13 +122,17 @@ export default defineConfig([
           patterns: [
             {
               group: ['#lib/features/*', '**/features/*'],
-              message: 'Shared lib must not import from a feature; move the module down instead.',
+              message:
+                'Shared lib and workers must not import from a feature; move the module down instead.',
             },
           ],
         },
       ],
     },
   },
+  forbidFeatures(PAGE_FEATURES, TOP_FEATURES),
+  forbidFeatures(['room'], [...PAGE_FEATURES, ...TOP_FEATURES]),
+  forbidFeatures(BASE_FEATURES, ['room', ...PAGE_FEATURES, ...TOP_FEATURES]),
   {
     files: ['**/*.svelte'],
     languageOptions: {

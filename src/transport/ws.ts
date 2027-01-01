@@ -12,6 +12,8 @@ import {
   type Transport,
 } from './index';
 import { attachmentBytes } from './attachment-bytes';
+import { dispatchEvent } from './dispatch';
+import { attachmentRequest, galleryRequest } from './attachment-request';
 
 export type WsTransportOptions = {
   url: string;
@@ -42,12 +44,18 @@ function errorDetail(value: unknown): RpcError {
   return transportFailure('invalid server error');
 }
 
-function websocketUrl(url: string, runId: string | null, lastReceivedEvent: number): string {
+function websocketUrl(
+  url: string,
+  pageId: string,
+  runId: string | null,
+  lastReceivedEvent: number
+): string {
   const parsed = new URL(url, location.href);
   if (parsed.protocol === 'http:') parsed.protocol = 'ws:';
   if (parsed.protocol === 'https:') parsed.protocol = 'wss:';
   const identity = boundServerIdentity();
   if (identity) parsed.searchParams.set('user_id', identity);
+  parsed.searchParams.set('page_id', pageId);
   if (runId) parsed.searchParams.set('run_id', runId);
   if (lastReceivedEvent > 0)
     parsed.searchParams.set('last_received_event', String(lastReceivedEvent));
@@ -97,6 +105,7 @@ export function createWsTransport(options: WsTransportOptions): Transport {
   const listeners = new Set<(event: CoreEvent) => void>();
   const stallListeners = new Set<(stalled: boolean) => void>();
   const pending = new Map<number, Pending>();
+  const pageId = crypto.randomUUID();
   let socket: ReconnectingWebSocket | null = null;
   let stallTimer: ReturnType<typeof setTimeout> | undefined;
   let nextId = 1;
@@ -158,7 +167,7 @@ export function createWsTransport(options: WsTransportOptions): Transport {
     if (data.event) {
       if (typeof data.seq === 'number' && data.seq <= lastReceivedEvent) return;
       if (typeof data.seq === 'number') lastReceivedEvent = data.seq;
-      for (const listener of listeners) listener(data.event);
+      dispatchEvent(listeners, data.event);
       return;
     }
     if (typeof data.id !== 'number') return;
@@ -192,7 +201,7 @@ export function createWsTransport(options: WsTransportOptions): Transport {
   function connect(): void {
     if (closed || socket) return;
     const next = new ReconnectingWebSocket(
-      () => websocketUrl(options.url, runId, lastReceivedEvent),
+      () => websocketUrl(options.url, pageId, runId, lastReceivedEvent),
       undefined,
       {
         minReconnectionDelay: 250,
@@ -293,25 +302,10 @@ export function createWsTransport(options: WsTransportOptions): Transport {
     },
 
     async sendAttachment(attachment: Attachment) {
-      const { bytes, thumbnail, ...requestData } = attachment;
+      const { bytes, thumbnail } = attachment;
       await sendBinary(
         '/_sable/send-attachment',
-        {
-          room_id: requestData.roomId,
-          filename: requestData.filename,
-          mime: requestData.mime,
-          caption: requestData.caption ?? null,
-          formatted_caption: requestData.formattedCaption ?? null,
-          mentions: requestData.mentions ?? [],
-          mentions_room: requestData.mentionsRoom ?? false,
-          in_reply_to: requestData.inReplyTo ?? null,
-          silent_reply: requestData.silentReply ?? false,
-          info: requestData.info ?? null,
-          thread_root: requestData.threadRoot ?? null,
-          persona: requestData.persona ?? null,
-          spoiler: requestData.spoiler ?? false,
-          alt: requestData.alt ?? null,
-        },
+        attachmentRequest(attachment),
         attachmentBytes([{ bytes, thumbnail }])
       );
     },
@@ -319,26 +313,7 @@ export function createWsTransport(options: WsTransportOptions): Transport {
     async sendGallery(gallery: Gallery) {
       await sendBinary(
         '/_sable/send-gallery',
-        {
-          room_id: gallery.roomId,
-          attachments: gallery.attachments.map(
-            ({ filename, mime, info = null, spoiler = false, alt = null }) => ({
-              filename,
-              mime,
-              info,
-              spoiler,
-              alt,
-            })
-          ),
-          caption: gallery.caption ?? null,
-          formatted_caption: gallery.formattedCaption ?? null,
-          mentions: gallery.mentions ?? [],
-          mentions_room: gallery.mentionsRoom ?? false,
-          in_reply_to: gallery.inReplyTo ?? null,
-          silent_reply: gallery.silentReply ?? false,
-          thread_root: gallery.threadRoot ?? null,
-          persona: gallery.persona ?? null,
-        },
+        galleryRequest(gallery),
         attachmentBytes(gallery.attachments)
       );
     },

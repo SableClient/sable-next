@@ -1,14 +1,6 @@
-import type {
-  CallBackendView,
-  CallIntent,
-  CallMode,
-  Rpc,
-  RpcResult,
-} from '#src/generated/protocol';
+import type { CallIntent, CallMode, Rpc, RpcResult } from '#src/generated/protocol';
 
 export type CallGrant = RpcResult<Rpc['calls']['join']>;
-
-export type CallBackendGrant = CallBackendView;
 
 export async function joinCall(
   rpc: Rpc,

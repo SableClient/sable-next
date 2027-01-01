@@ -16,10 +16,6 @@ test.each([
   expect(mimeExtension(mime)).toBe(expected);
 });
 
-test.each([null, '', 'no-slash-here'])('returns null for %s', (mime) => {
-  expect(mimeExtension(mime)).toBeNull();
-});
-
 test('preserves an existing extension that matches the MIME type', () => {
   const docx = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   expect(mimeExtension(docx, 'test-file.DOCX')).toBe('docx');

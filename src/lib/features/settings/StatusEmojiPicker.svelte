@@ -3,7 +3,7 @@
   import { i18n } from '#lib/i18n.js';
   import Button from '#lib/ui/primitives/Button.svelte';
   import IconButton from '#lib/ui/primitives/IconButton.svelte';
-  import ProfileEmotePicker from './ProfileEmotePicker.svelte';
+  import ProfileEmotePicker from '#lib/features/composer/ProfileEmotePicker.svelte';
 
   let { value = $bindable(''), disabled = false }: { value?: string; disabled?: boolean } =
     $props();

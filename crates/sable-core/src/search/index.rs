@@ -1,12 +1,13 @@
-use crate::api::search::SearchOrder;
+use crate::search::SearchOrder;
 use std::collections::HashSet;
 use std::time::Duration;
 
 use super::apply::{self, Item, Latest, Planned, Relations};
-use super::document::{Document, latest_content};
+use super::crawl::megolm_session;
+use super::document::{apply_pending_edits, latest_content};
 #[cfg(test)]
 use super::store::RoomTx;
-use super::store::{DiskParts, PageStep, Removal, Result, Stats, Store};
+use super::store::{AttachmentPage, DiskParts, Removal, Result, Stats, Store, Undecrypted};
 use super::{DISK_BUDGET, INGEST_CHUNK, IndexFilter, is_redacted};
 use crate::protocol::RoomAttachmentKind;
 use matrix_sdk::deserialized_responses::TimelineEvent;
@@ -16,29 +17,8 @@ use matrix_sdk::latest_events::LatestEventValue;
 use matrix_sdk::ruma::EventId;
 use matrix_sdk::ruma::room_version_rules::RedactionRules;
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, OwnedUserId, RoomId};
+use matrix_search::{Document, Hit};
 use tracing::warn;
-
-#[derive(Clone)]
-pub(crate) struct Hit {
-    pub(crate) room_id: OwnedRoomId,
-    pub(crate) event_id: OwnedEventId,
-    pub(crate) body: String,
-    pub(crate) sender: OwnedUserId,
-    pub(crate) origin_server_ts: u64,
-    pub(crate) score: f64,
-    pub(crate) before: Vec<ContextLine>,
-    pub(crate) after: Vec<ContextLine>,
-}
-
-#[derive(Clone)]
-pub(crate) struct ContextLine {
-    pub(crate) event_id: OwnedEventId,
-    pub(crate) body: String,
-    pub(crate) sender: OwnedUserId,
-    pub(crate) origin_server_ts: u64,
-}
-
-pub(super) type AttachmentMedia = Vec<(Option<u32>, crate::protocol::RoomAttachmentContentView)>;
 
 pub(crate) struct MessageIndex {
     store: Store,
@@ -252,11 +232,14 @@ impl MessageIndex {
         &self,
         hits: Vec<Hit>,
         not_senders: &[OwnedUserId],
+        state_events: bool,
         lines: usize,
     ) -> Vec<Hit> {
         self.ok(
             "context lookup",
-            self.store.fill_context(hits, not_senders, lines).await,
+            self.store
+                .fill_context(hits, not_senders, state_events, lines)
+                .await,
         )
         .unwrap_or_default()
     }
@@ -268,35 +251,14 @@ impl MessageIndex {
         not_senders: &[OwnedUserId],
         before: Option<(u64, &str)>,
         limit: usize,
-        tried: &HashSet<OwnedEventId>,
-    ) -> PageStep {
+    ) -> AttachmentPage {
         self.ok(
             "attachment listing",
             self.store
-                .attachment_page(room_id, kind, not_senders, before, limit, tried)
+                .attachment_page(room_id, kind, not_senders, before, limit)
                 .await,
         )
-        .unwrap_or(PageStep::Done(Vec::new(), None))
-    }
-
-    /// Stores `document` in place of the one with its event id.
-    pub(super) async fn put(&self, room_id: &RoomId, document: Document) {
-        let stored = async {
-            let mut tx = self.store.room(room_id).await?;
-            tx.upsert(&document).await?;
-            tx.commit().await
-        }
-        .await;
-        self.ok("update", stored);
-    }
-
-    pub(super) async fn document(
-        &self,
-        room_id: &RoomId,
-        event_id: &OwnedEventId,
-    ) -> Option<Document> {
-        let found = async { self.store.room(room_id).await?.document(event_id).await }.await;
-        self.ok("lookup", found).flatten()
+        .unwrap_or_default()
     }
 
     /// A failure is only logged: the events stay unclassified, so the next
@@ -348,14 +310,13 @@ impl MessageIndex {
             .collect();
         let mut known = self.store.classified_among(room_id, &ids).await?;
         let removals = self.store.removals(room_id).await?;
-        let (floor, mut redacted) = {
-            let mut tx = self.store.room(room_id).await?;
-            (tx.floor().await?, tx.redacted.clone())
-        };
+        let mut redacted = self.store.room(room_id).await?.redacted;
+        let floor = self.store.floor(room_id).await?;
 
         let mut fresh = 0;
         let mut batch: Vec<Item> = Vec::new();
         let mut relations = Relations::new();
+        let mut undecrypted = Vec::new();
         for event in &chunk {
             let Some(event_id) = event.event_id().map(ToOwned::to_owned) else {
                 continue;
@@ -377,11 +338,19 @@ impl MessageIndex {
             }
             fresh += 1;
 
-            if event.kind.is_utd() {
-                continue;
-            }
             let ts = event.timestamp_raw().map_or(0, |ts| ts.get().into());
             if ts < floor || removed_by_ban(event, ts, &removals) {
+                continue;
+            }
+            if event.kind.is_utd() {
+                if crawled && let Some(session_id) = megolm_session(event.raw()) {
+                    undecrypted.push(Undecrypted {
+                        session_id,
+                        event_id,
+                        ts,
+                        event: event.raw().json().get().to_owned(),
+                    });
+                }
                 continue;
             }
             known.insert(event_id.clone());
@@ -402,6 +371,7 @@ impl MessageIndex {
             }
         }
         self.write_items(room_id, batch).await?;
+        self.store.keep_undecrypted(room_id, undecrypted).await?;
         Ok(fresh)
     }
 
@@ -410,10 +380,16 @@ impl MessageIndex {
             return Ok(());
         }
         let mut tx = self.store.room(room_id).await?;
+        let document_ids: Vec<_> = items.iter().filter_map(Item::document_id).collect();
+        tx.read_ahead(&document_ids).await?;
         for item in items {
             if let Some(uid) = item.calendar_uid() {
                 match tx
-                    .replace_calendar_version(uid, &item.event_id, item.ts)
+                    .replace_version(
+                        &format!("calendar:{room_id}:{uid}"),
+                        &item.event_id,
+                        item.ts,
+                    )
                     .await?
                 {
                     None => continue,
@@ -490,7 +466,7 @@ impl MessageIndex {
             self.store
                 .room(room_id)
                 .await?
-                .import(documents, classified, edits)
+                .import(documents, classified, edits, apply_pending_edits)
                 .await
         }
         .await;
@@ -516,6 +492,15 @@ fn removed_by_ban(event: &TimelineEvent, ts: u64, removals: &[Removal]) -> bool 
 
 #[cfg(test)]
 impl MessageIndex {
+    pub(super) async fn document(
+        &self,
+        room_id: &RoomId,
+        event_id: &OwnedEventId,
+    ) -> Option<Document> {
+        let found = async { self.store.room(room_id).await?.document(event_id).await }.await;
+        self.ok("lookup", found).flatten()
+    }
+
     pub(super) fn search(
         &self,
         query: &str,
@@ -536,7 +521,7 @@ impl MessageIndex {
         limit: usize,
         offset: usize,
     ) -> Vec<Hit> {
-        super::exec::block_on(
+        matrix_search::block_on(
             self.store
                 .search(query, filter, pinned, order, limit, offset),
         )
@@ -550,22 +535,28 @@ impl MessageIndex {
         not_senders: &[OwnedUserId],
         before: Option<(u64, &str)>,
         limit: usize,
-    ) -> PageStep {
-        super::exec::block_on(self.store.attachment_page(
+    ) -> AttachmentPage {
+        matrix_search::block_on(self.store.attachment_page(
             room_id,
             kind,
             not_senders,
             before,
             limit,
-            &HashSet::new(),
         ))
         .expect("attachment page")
     }
 
-    pub(super) fn context(&self, hits: &mut Vec<Hit>, not_senders: &[OwnedUserId], lines: usize) {
-        *hits = super::exec::block_on(self.store.fill_context(
+    pub(super) fn context(
+        &self,
+        hits: &mut Vec<Hit>,
+        not_senders: &[OwnedUserId],
+        state_events: bool,
+        lines: usize,
+    ) {
+        *hits = matrix_search::block_on(self.store.fill_context(
             std::mem::take(hits),
             not_senders,
+            state_events,
             lines,
         ))
         .expect("context");
@@ -575,20 +566,16 @@ impl MessageIndex {
         self.with_room(room_id, async move |tx| tx.upsert(&document).await);
     }
 
-    pub(super) fn len(&self) -> usize {
-        super::exec::block_on(self.store.documents()).expect("count")
-    }
-
     fn with_room<R>(
         &self,
         room_id: &RoomId,
         work: impl AsyncFnOnce(&mut RoomTx<'_>) -> Result<R>,
     ) -> R {
-        super::exec::block_on(async {
+        matrix_search::block_on(async {
             let mut tx = self.store.room(room_id).await?;
             let result = work(&mut tx).await?;
             tx.commit().await?;
-            Ok::<_, super::exec::SqlError>(result)
+            Ok::<_, matrix_search::SqlError>(result)
         })
         .expect("room work")
     }
@@ -600,13 +587,6 @@ impl MessageIndex {
     pub(super) fn mark_classified(&self, room_id: &RoomId, event_id: &EventId, ts: u64) {
         self.with_room(room_id, async |tx| {
             tx.mark_classified(event_id, ts);
-            Ok(())
-        });
-    }
-
-    pub(super) fn remove(&self, room_id: &RoomId, event_id: &EventId) {
-        self.with_room(room_id, async |tx| {
-            tx.remove(event_id);
             Ok(())
         });
     }

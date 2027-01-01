@@ -77,7 +77,7 @@
   } from './space-hierarchy';
   import { dropIndex, reorderChildren, sortEdges, type Reorder } from './space-order';
 
-  import RoomOptionsMenu from '#lib/features/sidebar/RoomOptionsMenu.svelte';
+  import RoomOptionsMenu from '#lib/features/room/RoomOptionsMenu.svelte';
   import { spaceTimelinePath } from '../event-timeline.js';
 
   import AddExistingDialog from './AddExistingDialog.svelte';
@@ -116,7 +116,10 @@
   const visibleLevels = new SvelteSet<string>();
 
   const appLayout = new AppLayout();
-  const hierarchy = new SpaceHierarchyLoader(core);
+  const hierarchy = new SpaceHierarchyLoader(
+    core,
+    untrack(() => space?.room_id ?? null)
+  );
   let fetched = $derived(hierarchy.fetched);
   let overrides = $state.raw<ChildOrderOverride[]>([]);
   let suggestedOverrides = $state.raw<SuggestedOverride[]>([]);
@@ -212,22 +215,6 @@
   let phase = $derived(
     lobbyPhase(sections.length, spaceId === null || !hierarchy.loadedLevels.has(spaceId))
   );
-
-  $effect(() => {
-    hierarchy.reset(spaceId);
-    if (spaceId === null) return;
-    joinAllOn = false;
-    untrack(() => {
-      joinQueue.cancel();
-    });
-    overrides = [];
-    suggestedOverrides = [];
-    removed.clear();
-    knocked.clear();
-    joinErrors.clear();
-    closed.clear();
-    visibleLevels.clear();
-  });
 
   $effect(() => {
     if (spaceId === null) return;

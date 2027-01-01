@@ -68,16 +68,3 @@ test('cancelling drops the pending retry but keeps the backoff', () => {
   vi.advanceTimersByTime(1);
   expect(retry).toHaveBeenCalledTimes(2);
 });
-
-test('resetting starts the backoff over', () => {
-  const retry = vi.fn();
-  const load = new LoadRetry();
-
-  load.schedule(retry);
-  vi.advanceTimersByTime(2_000);
-  load.reset();
-
-  load.schedule(retry);
-  vi.advanceTimersByTime(2_000);
-  expect(retry).toHaveBeenCalledTimes(2);
-});

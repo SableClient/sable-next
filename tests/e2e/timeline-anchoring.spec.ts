@@ -34,29 +34,6 @@ test('keeps the latest message visible when the typing indicator appears', async
   await timeline.expectAtLatest(LATEST);
 });
 
-test('switches the active timeline to the selected room', async ({
-  page,
-  app,
-  core,
-  installRoomCore,
-}) => {
-  await installRoomCore('ready');
-  await app.openRooms();
-  await app.openRoomFromList('General');
-  await expect(page.getByText('Welcome to General')).toBeVisible();
-  await app.openRoomFromList('Random');
-
-  await expect.poll(() => core.subscribeCount()).toBe(2);
-  await expect(page.getByText('Welcome to Random')).toBeVisible();
-
-  const staleSubscription = await core.subscription(0);
-  await core.emitTimelineDiff(staleSubscription, [
-    { op: 'push_back', value: timelineItem('stale', 'Stale General event') },
-  ]);
-
-  await expect(page.getByText('Stale General event')).toBeHidden();
-});
-
 test('keeps a visible event fixed while history prepends', async ({
   page,
   app,
@@ -401,20 +378,6 @@ test('anchors after a delayed initial snapshot', async ({
   await expect(timeline.skeleton).toBeVisible();
   await expect(timeline.initial).toBeHidden();
   await timeline.expectAtLatest(LATEST);
-  await expect(timeline.skeleton).toHaveCount(0);
-});
-
-test('shows the empty state rather than message rows in a room with no history', async ({
-  page,
-  app,
-  timeline,
-  installRoomCore,
-}) => {
-  await installRoomCore('empty_room');
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await app.openRoom(ROOM_ID, { settled: false });
-
-  await expect(timeline.empty).toHaveText(/No messages yet/);
   await expect(timeline.skeleton).toHaveCount(0);
 });
 

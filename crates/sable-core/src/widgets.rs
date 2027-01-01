@@ -1,18 +1,13 @@
 use sable_model::text::visible_name;
+use serde::Deserialize;
 
-use crate::api::calls::RtcLivekitEndpoint;
-use crate::api::widgets::RestartDelayedEventParams;
 use std::collections::BTreeMap;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use crate::tasks::JoinHandleExt;
+use crate::lenient::state_json;
 use futures_util::StreamExt;
 use futures_util::pin_mut;
 use matrix_sdk::RoomState;
-use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
-use matrix_sdk::executor::spawn;
-use matrix_sdk::ruma::api::client::account::request_openid_token;
 use matrix_sdk::ruma::api::client::delayed_events::update_delayed_event::UpdateAction;
 use matrix_sdk::ruma::api::client::relations::{
     get_relating_events, get_relating_events_with_rel_type,
@@ -30,21 +25,35 @@ use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::to_device::DeviceIdOrAllDevices;
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, OwnedUserId, TransactionId, UInt};
 use matrix_sdk_base::crypto::CollectStrategy;
-use serde::{Deserialize as _, Serialize};
 use serde_json::Value;
 use serde_with::{DefaultOnError, serde_as};
+use tokio::sync::broadcast::error::RecvError;
+use tokio_stream::StreamMap;
 
-use crate::calls::sticky;
-use crate::delayed_events::{self, DelayedEvent};
 use crate::protocol::{
     CoreEvent, OpenIdTokenView, PaginationDirection, RelationsView, RpcCode, RpcError,
     TermsPolicyView, TurnServerView, UserDirectoryEntryView,
 };
 use crate::view::ObjectOnly;
 use crate::{Core, ResultExt, SignedIn};
+use matrix_calls::sticky;
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[sable_macros::wire]
+#[serde(rename_all = "snake_case")]
+pub enum RtcLivekitEndpoint {
+    GetToken,
+    DelegateDelayedLeave,
+}
+
+#[sable_macros::wire(params)]
+pub struct RestartDelayedEventParams {
+    pub delay_id: String,
+}
 
 const MAX_TIMELINE_EVENTS: usize = 500;
-const WIDGET_STATE_TYPE: &str = "im.vector.modular.widgets";
+const WELL_KNOWN_TIMEOUT: Duration = Duration::from_secs(5);
+pub(crate) const WIDGET_STATE_TYPE: &str = "im.vector.modular.widgets";
 const DEFAULT_INTEGRATION_MANAGER: (&str, &str) =
     ("https://scalar.vector.im/api", "https://scalar.vector.im");
 
@@ -129,6 +138,7 @@ fn with_room_id(mut event: Value, room_id: &ruma::RoomId) -> Value {
     event
 }
 
+#[derive(serde::Deserialize)]
 struct IntegrationManager {
     api_url: String,
     ui_url: String,
@@ -148,13 +158,7 @@ struct WellKnownIn {
 #[serde(default)]
 struct IntegrationsIn {
     #[serde_as(deserialize_as = "DefaultOnError<Vec<ObjectOnly>>")]
-    managers: Vec<Option<ManagerIn>>,
-}
-
-#[derive(serde::Deserialize)]
-struct ManagerIn {
-    api_url: String,
-    ui_url: String,
+    managers: Vec<Option<IntegrationManager>>,
 }
 
 async fn fetch_well_known(client: &matrix_sdk::Client, base: &url::Url) -> Option<Value> {
@@ -162,6 +166,7 @@ async fn fetch_well_known(client: &matrix_sdk::Client, base: &url::Url) -> Optio
         .http_client()
         .raw()
         .get(base.join("/.well-known/matrix/client").ok()?)
+        .timeout(WELL_KNOWN_TIMEOUT)
         .send()
         .await
         .ok()?;
@@ -182,10 +187,6 @@ fn managers_from_well_known(well_known: &Value) -> Vec<IntegrationManager> {
         .managers
         .into_iter()
         .flatten()
-        .map(|manager| IntegrationManager {
-            api_url: manager.api_url,
-            ui_url: manager.ui_url,
-        })
         .collect()
 }
 
@@ -285,14 +286,6 @@ fn pending_policies(terms: &Value, accepted: &[String]) -> Vec<TermsPolicyView> 
             })
         })
         .collect()
-}
-
-#[derive(Serialize)]
-struct ScalarRegisterOut {
-    access_token: String,
-    token_type: String,
-    matrix_server_name: String,
-    expires_in: u64,
 }
 
 fn accepted_urls(content: Option<Value>) -> Vec<String> {
@@ -410,13 +403,7 @@ impl SignedIn {
 
         Ok(events
             .into_iter()
-            .filter_map(|event| {
-                let raw = match &event {
-                    RawAnySyncOrStrippedState::Sync(raw) => raw.json(),
-                    RawAnySyncOrStrippedState::Stripped(raw) => raw.json(),
-                };
-                serde_json::from_str::<Value>(raw.get()).ok()
-            })
+            .filter_map(|event| serde_json::from_str::<Value>(state_json(&event)).ok())
             .filter(wanted)
             .map(|json| with_room_id(json, room_id))
             .collect())
@@ -451,51 +438,34 @@ impl SignedIn {
         sticky_duration_ms: Option<u32>,
     ) -> Result<String, RpcError> {
         const LABEL: &str = "widget_send_delayed_event";
-        let support = self.delayed_events_support().await?;
-        if !support.any() {
+        if !self.delayed_events_support().await?.any() {
             return Err(RpcCode::DelayedEventsUnsupported.into());
         }
         let room = self.room(room_id)?;
-        let client = self.client();
         let delay = Duration::from_millis(delay_ms);
 
-        if state_key.is_some() {
-            let event = DelayedEvent {
-                room_id: room_id.clone(),
-                event_type: event_type.to_owned(),
-                state_key,
-                content: serde_json::value::to_raw_value(&content).or_failed(self.core(), LABEL)?,
-                delay,
-                sticky_duration_ms: None,
-            };
-            return delayed_events::send(client, support, event)
+        if let Some(state_key) = state_key {
+            let response = room
+                .send_state_event_raw(event_type, &state_key, content)
+                .into_delayed(delay)
                 .await
-                .or_failed(self.core(), LABEL);
-        }
-        if let Some(duration) = sticky_duration_ms {
-            if self.core().room_is_encrypted(&room).await? {
-                return Err(RpcCode::EncryptedScheduleUnsupported.into());
-            }
-            return sticky::send_delayed_event(
-                client, support, &room, event_type, content, delay, duration,
-            )
-            .await
-            .or_failed(self.core(), LABEL);
+                .or_failed(self.core(), LABEL)?;
+            return Ok(response.delay_id);
         }
         if self.core().room_is_encrypted(&room).await? {
             return Err(RpcCode::EncryptedScheduleUnsupported.into());
         }
-        let event = DelayedEvent {
-            room_id: room_id.clone(),
-            event_type: event_type.to_owned(),
-            state_key: None,
-            content: serde_json::value::to_raw_value(&content).or_failed(self.core(), LABEL)?,
-            delay,
-            sticky_duration_ms: None,
-        };
-        delayed_events::send(client, support, event)
+        if let Some(duration) = sticky_duration_ms {
+            return sticky::send_delayed_event(&room, event_type, content, delay, duration)
+                .await
+                .or_failed(self.core(), LABEL);
+        }
+        let response = room
+            .send_raw(event_type, content)
+            .into_delayed(delay)
             .await
-            .or_failed(self.core(), LABEL)
+            .or_failed(self.core(), LABEL)?;
+        Ok(response.delay_id)
     }
 
     pub(crate) async fn widget_send_sticky_event(
@@ -518,7 +488,8 @@ impl SignedIn {
         &self,
         RestartDelayedEventParams { delay_id }: RestartDelayedEventParams,
     ) -> Result<(), RpcError> {
-        delayed_events::update(self.client(), delay_id, UpdateAction::Restart)
+        self.client()
+            .update_delayed_event(delay_id, UpdateAction::Restart, None)
             .await
             .or_failed(self.core(), "restart_delayed_event")?;
         Ok(())
@@ -749,7 +720,7 @@ impl SignedIn {
     }
 
     pub(crate) async fn rtc_transports(&self) -> Result<Value, RpcError> {
-        let transports = crate::calls::endpoint_transports(self.client()).await;
+        let transports = matrix_calls::transport::endpoint_transports(self.client()).await;
         serde_json::to_value(transports)
             .map(|transports| serde_json::json!({ "rtc_transports": transports }))
             .or_failed(self.core(), "rtc_transports")
@@ -811,14 +782,11 @@ impl SignedIn {
     }
 
     async fn integration_manager(&self, label: &str) -> Result<IntegrationManager, RpcError> {
-        let client = self.client();
-
-        let mut managers = Vec::new();
-        if let Ok(base) = url::Url::parse(client.homeserver().as_str())
-            && let Some(well_known) = fetch_well_known(client, &base).await
-        {
-            managers = managers_from_well_known(&well_known);
-        }
+        let mut managers = self
+            .well_known()
+            .await?
+            .map(|well_known| managers_from_well_known(&well_known))
+            .unwrap_or_default();
         if let Some(widgets) = self
             .global_account_data(GlobalAccountDataEventType::from("m.widgets"), label)
             .await?
@@ -942,13 +910,13 @@ impl SignedIn {
             .post(format!("{}/register", api_url.trim_end_matches('/')))
             .header("Content-Type", "application/json")
             .body(
-                serde_json::to_string(&ScalarRegisterOut {
-                    access_token: token.access_token,
-                    token_type: token.token_type,
-                    matrix_server_name: token.matrix_server_name,
-                    expires_in: token.expires_in_ms / 1000,
+                serde_json::json!({
+                    "access_token": token.access_token,
+                    "token_type": token.token_type,
+                    "matrix_server_name": token.matrix_server_name,
+                    "expires_in": token.expires_in_ms / 1000,
                 })
-                .ok()?,
+                .to_string(),
             )
             .send()
             .await
@@ -1001,13 +969,15 @@ impl SignedIn {
             move |raw: Raw<AnySyncTimelineEvent>, room: matrix_sdk::Room| {
                 let core = core.clone();
                 async move {
-                    if !core.core().settings.widget_feed.load(Ordering::Relaxed) {
+                    if !*core.core().settings.widget_feed.borrow() {
                         return;
                     }
                     let Ok(event) = serde_json::from_str::<Value>(raw.json().get()) else {
                         return;
                     };
-                    if event.get("type").and_then(Value::as_str) == Some("m.room.encrypted") {
+                    if event.get("type").and_then(Value::as_str) == Some("m.room.encrypted")
+                        || matrix_sdk_base::sticky::is_tracked(&raw)
+                    {
                         return;
                     }
                     core.emit_if_current(CoreEvent::WidgetRoomEvent {
@@ -1017,34 +987,32 @@ impl SignedIn {
             }
         });
 
+        self.track_session_task(feed_sticky_events(self.clone()));
+
         let core = self.clone();
         let messages = client.subscribe_to_custom_to_device_messages(Vec::new());
-        self.track_session_task(
-            spawn(async move {
-                pin_mut!(messages);
-                while let Some(message) = messages.next().await {
-                    if !core.core().settings.widget_feed.load(Ordering::Relaxed) {
-                        continue;
-                    }
-                    let Ok(event) = serde_json::from_str::<Value>(message.raw.json().get()) else {
-                        continue;
-                    };
-                    core.emit_if_current(CoreEvent::WidgetToDevice {
-                        event,
-                        encrypted: message.encryption_info.is_some(),
-                    });
+        self.track_session_task(async move {
+            pin_mut!(messages);
+            while let Some(message) = messages.next().await {
+                if !*core.core().settings.widget_feed.borrow() {
+                    continue;
                 }
-            })
-            .abort_on_drop(),
-        );
+                let Ok(event) = serde_json::from_str::<Value>(message.raw.json().get()) else {
+                    continue;
+                };
+                core.emit_if_current(CoreEvent::WidgetToDevice {
+                    event,
+                    encrypted: message.encryption_info.is_some(),
+                });
+            }
+        });
     }
 
     pub(crate) async fn openid_token(&self) -> Result<OpenIdTokenView, RpcError> {
-        let client = self.client();
-        let user_id = client.user_id().ok_or(RpcCode::NotLoggedIn)?.to_owned();
-
-        let response = client
-            .send(request_openid_token::v3::Request::new(user_id))
+        let response = self
+            .client()
+            .account()
+            .request_openid_token()
             .await
             .or_failed(self.core(), "openid_token")?;
 
@@ -1054,6 +1022,50 @@ impl SignedIn {
             matrix_server_name: response.matrix_server_name.to_string(),
             expires_in_ms: u64::try_from(response.expires_in.as_millis()).unwrap_or(u64::MAX),
         })
+    }
+}
+
+async fn feed_sticky_events(core: SignedIn) {
+    let client = core.client().clone();
+    let mut enabled = core.core().settings.widget_feed.subscribe();
+    while enabled.wait_for(|enabled| *enabled).await.is_ok() {
+        let mut rooms = client.subscribe_to_all_room_updates();
+        let mut updates = StreamMap::new();
+        sticky::listen_to_joined(&mut updates, &client);
+        loop {
+            tokio::select! {
+                changed = enabled.changed() => {
+                    if changed.is_err() {
+                        return;
+                    }
+                    if !*enabled.borrow_and_update() {
+                        break;
+                    }
+                }
+                update = rooms.recv() => {
+                    if matches!(update, Err(RecvError::Closed)) {
+                        return;
+                    }
+                    sticky::listen_to_joined(&mut updates, &client);
+                }
+                Some((room_id, update)) = updates.next(), if !updates.is_empty() => {
+                    let events = update.map_or_else(
+                        |_| {
+                            client
+                                .get_room(&room_id)
+                                .map(|room| room.sticky_events().unexpired())
+                                .unwrap_or_default()
+                        },
+                        sticky::forwarded,
+                    );
+                    for event in events.iter().filter_map(sticky::event) {
+                        core.emit_if_current(CoreEvent::WidgetRoomEvent {
+                            event: with_room_id(event.into_value(), &room_id),
+                        });
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1095,6 +1107,6 @@ mod tests;
 
 impl Core {
     pub(crate) fn set_widget_feed(&self, enabled: bool) {
-        self.settings.widget_feed.store(enabled, Ordering::Relaxed);
+        self.settings.widget_feed.send_replace(enabled);
     }
 }

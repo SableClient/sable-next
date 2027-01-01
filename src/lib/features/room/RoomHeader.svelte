@@ -23,7 +23,7 @@
   import { participantKeys } from '#lib/features/call/participant-keys.js';
   import { preferences, setPreference } from '#lib/settings/preferences.svelte.js';
 
-  import { memberIdentity } from './members/members.js';
+  import { memberIdentity } from '#lib/rooms/member-identity.js';
   import RoomBackButton from './RoomBackButton.svelte';
 
   const MAX_FACES = 3;

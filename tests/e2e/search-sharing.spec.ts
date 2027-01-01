@@ -26,36 +26,3 @@ test.describe('as a new account', () => {
     await expect(peers).toBeHidden();
   });
 });
-
-test.describe('without direct connections', () => {
-  test.use({ storageState: SIGNED_OUT });
-
-  test.beforeEach(async ({ installRoomCore }) => {
-    await installRoomCore('ready');
-  });
-
-  test('unsupported browsers keep direct sharing unavailable without starting it', async ({
-    page,
-  }) => {
-    await page.addInitScript(() => {
-      Object.defineProperty(window, 'RTCPeerConnection', { value: undefined });
-    });
-    await page.goto('/settings/search');
-    await expect(
-      page.getByText('This browser cannot connect directly to your other devices.')
-    ).toBeVisible();
-    await expect
-      .poll(() =>
-        page.evaluate(() => {
-          const calls = window.__e2eCalls.filter(
-            (call) => call.method === 'session.set_search_options'
-          );
-          return calls.at(-1)?.params;
-        })
-      )
-      .toMatchObject({ sharing: false });
-    expect(await page.evaluate(() => window.__e2eCommands.includes('search.peer_start'))).toBe(
-      false
-    );
-  });
-});

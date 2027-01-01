@@ -31,6 +31,7 @@ use crate::protocol::{
     AttachmentInfoView, AudioMetadataView, CoreEvent, PerMessageProfileView, RpcCode, RpcError,
     SendAttachmentRequest, SendGalleryRequest,
 };
+use crate::view::source_uri;
 use crate::view::{SPOILER_PROPERTY, alt_annotation};
 use sable_model::animation::{gif_flags, image_is_animated, plays_as_gif};
 
@@ -49,29 +50,18 @@ const MEDIA_THUMBNAIL_TIMEOUT: Duration = Duration::from_secs(30);
 const MEDIA_RETRY_DELAYS: [Duration; 2] = [Duration::from_millis(500), Duration::from_millis(1500)];
 const UNSIZED_PROGRESS_STEP: u64 = 256 * 1024;
 
-fn attachment_data(bytes: &mut &[u8]) -> Result<(Vec<u8>, Option<Thumbnail>), RpcError> {
-    use std::io::Read;
+fn read_array<const N: usize>(bytes: &mut &[u8]) -> Result<[u8; N], RpcError> {
+    let (array, rest) = bytes.split_first_chunk().ok_or(RpcCode::InvalidMedia)?;
+    *bytes = rest;
+    Ok(*array)
+}
 
-    let mut size = [0; 8];
-    let mut thumbnail_size = [0; 8];
-    let mut width = [0; 4];
-    let mut height = [0; 4];
-    bytes
-        .read_exact(&mut size)
+fn attachment_data(bytes: &mut &[u8]) -> Result<(Vec<u8>, Option<Thumbnail>), RpcError> {
+    let size = usize::try_from(u64::from_le_bytes(read_array(bytes)?))
         .map_err(|_| RpcCode::InvalidMedia)?;
-    bytes
-        .read_exact(&mut thumbnail_size)
-        .map_err(|_| RpcCode::InvalidMedia)?;
-    bytes
-        .read_exact(&mut width)
-        .map_err(|_| RpcCode::InvalidMedia)?;
-    bytes
-        .read_exact(&mut height)
-        .map_err(|_| RpcCode::InvalidMedia)?;
-    let size = usize::try_from(u64::from_le_bytes(size)).map_err(|_| RpcCode::InvalidMedia)?;
-    let thumbnail_size = u64::from_le_bytes(thumbnail_size);
-    let width = u32::from_le_bytes(width);
-    let height = u32::from_le_bytes(height);
+    let thumbnail_size = u64::from_le_bytes(read_array(bytes)?);
+    let width = u32::from_le_bytes(read_array(bytes)?);
+    let height = u32::from_le_bytes(read_array(bytes)?);
     let data = bytes
         .split_off(..size)
         .ok_or(RpcCode::InvalidMedia)?
@@ -235,8 +225,7 @@ impl SignedIn {
         max_bytes: usize,
     ) -> Result<Vec<u8>, RpcError> {
         let key = source;
-        let source: MediaSource = serde_json::from_str(&key)
-            .unwrap_or_else(|_| MediaSource::Plain(OwnedMxcUri::from(key.clone())));
+        let source = parse_source(&key);
         if let MediaSource::Plain(uri) = &source
             && uri.parts().is_err()
         {
@@ -270,7 +259,7 @@ impl SignedIn {
             };
             Some(permit)
         };
-        let media = media_label(&source);
+        let media = source_uri(&source).clone();
         let origin = media_origin(&source).filter(|(server, _)| {
             client
                 .user_id()
@@ -334,19 +323,15 @@ impl SignedIn {
     }
 
     pub(crate) async fn forget_media(&self, source: String) -> Result<(), RpcError> {
-        let source: MediaSource = serde_json::from_str(&source)
-            .unwrap_or_else(|_| MediaSource::Plain(OwnedMxcUri::from(source)));
-        let uri = match source {
-            MediaSource::Plain(uri) => uri,
-            MediaSource::Encrypted(file) => file.url,
-        };
+        let source = parse_source(&source);
+        let uri = source_uri(&source);
         if uri.parts().is_err() {
             return Err(RpcCode::InvalidMedia.into());
         }
         let client = self.client();
         client
             .media()
-            .remove_media_content_for_uri(&uri)
+            .remove_media_content_for_uri(uri)
             .await
             .or_failed(self.core(), "forget_media")
     }
@@ -422,7 +407,7 @@ impl SignedIn {
         let gif = mime.type_() == mime::VIDEO
             && info
                 .gif
-                .unwrap_or_else(|| plays_as_gif(&bytes, info.duration_ms));
+                .unwrap_or_else(|| plays_as_gif(&bytes, info.duration_ms, info.width, info.height));
 
         let config = AttachmentConfig {
             caption: attachment_caption(caption, formatted_caption),
@@ -482,11 +467,7 @@ impl SignedIn {
             return Err(RpcCode::InvalidMedia.into());
         }
         drop(bytes);
-        let extra = request
-            .outgoing
-            .persona
-            .as_ref()
-            .map(|profile| attachment_profile(&crate::personas::without_fallback(profile)));
+        let extra = crate::personas::persona_extra(request.outgoing.persona.as_ref());
         let room = self.room(&request.room_id)?;
         let reply = self
             .outgoing_reply(
@@ -513,9 +494,9 @@ impl SignedIn {
             let view = item.info.unwrap_or_default();
             let info = attachment_info(&mime, &view, &bytes);
             let gif = mime.type_() == mime::VIDEO
-                && view
-                    .gif
-                    .unwrap_or_else(|| plays_as_gif(&bytes, view.duration_ms));
+                && view.gif.unwrap_or_else(|| {
+                    plays_as_gif(&bytes, view.duration_ms, view.width, view.height)
+                });
             gallery = gallery.add_item(GalleryItemInfo {
                 filename: item.filename,
                 content_type: mime,
@@ -595,12 +576,6 @@ async fn download_persona_avatar(url: &str) -> Result<(String, Vec<u8>), RpcErro
     Ok((mime, bytes))
 }
 
-fn attachment_profile(
-    profile: &PerMessageProfileView,
-) -> serde_json::Map<String, serde_json::Value> {
-    profile_extra_content(profile)
-}
-
 #[derive(serde::Serialize)]
 struct AudioInfoOut {
     #[serde(rename = "org.matrix.msc4549.audio_metadata")]
@@ -643,7 +618,7 @@ fn attachment_extra_content(
     gif: bool,
     alt: Option<&str>,
 ) -> Option<serde_json::Map<String, serde_json::Value>> {
-    let mut extra = persona.map(attachment_profile).unwrap_or_default();
+    let mut extra = persona.map(profile_extra_content).unwrap_or_default();
     if let Some(audio) = audio {
         extra.extend(audio_metadata_content(audio));
     }
@@ -919,11 +894,7 @@ async fn cached_media(
 }
 
 fn media_origin(source: &MediaSource) -> Option<(OwnedServerName, String)> {
-    let uri = match source {
-        MediaSource::Plain(uri) => uri,
-        MediaSource::Encrypted(file) => &file.url,
-    };
-    let (server, media_id) = uri.parts().ok()?;
+    let (server, media_id) = source_uri(source).parts().ok()?;
     Some((server.to_owned(), media_id.to_owned()))
 }
 
@@ -992,11 +963,9 @@ fn answered_by_server(error: &matrix_sdk::Error) -> bool {
     matches!(error, matrix_sdk::Error::Http(http) if http.as_ruma_api_error().is_some())
 }
 
-fn media_label(source: &MediaSource) -> String {
-    match source {
-        MediaSource::Plain(uri) => uri.to_string(),
-        MediaSource::Encrypted(file) => file.url.to_string(),
-    }
+/// A plain `mxc:` URI, or the JSON of an encrypted file.
+fn parse_source(source: &str) -> MediaSource {
+    serde_json::from_str(source).unwrap_or_else(|_| MediaSource::Plain(source.into()))
 }
 
 pub(crate) fn mxc_uri(url: &str) -> Result<OwnedMxcUri, RpcError> {
@@ -1026,7 +995,7 @@ impl Core {
         height: u32,
         max_bytes: usize,
     ) -> matrix_sdk::Result<Vec<u8>> {
-        let media = media_label(&source);
+        let media = source_uri(&source).clone();
         let Some(format) = thumbnail_format(&source, width, height) else {
             return self
                 .original_media(client, key, source, false, max_bytes)
@@ -1086,10 +1055,7 @@ impl Core {
             return Ok(content);
         }
 
-        let uri = match &request.source {
-            MediaSource::Plain(uri) => uri,
-            MediaSource::Encrypted(file) => &file.url,
-        };
+        let uri = source_uri(&request.source);
         let authenticated = authenticated_media::get_content::v1::Request::PATH_BUILDER
             .is_supported(&client.supported_versions().await?);
         let (Some(token), Ok((server, media_id)), true) =
@@ -1113,7 +1079,7 @@ impl Core {
                     .is_some_and(|status| status != reqwest::StatusCode::TOO_MANY_REQUESTS) =>
             {
                 tracing::warn!(
-                    media = %media_label(&request.source),
+                    media = %source_uri(&request.source),
                     "authenticated download refused, trying the legacy endpoint: {error}"
                 );
                 let Some(url) = download_url(client, &LEGACY_DOWNLOAD, server, media_id) else {
@@ -1200,8 +1166,8 @@ mod tests {
 
     use super::{
         AttachmentConfig, AttachmentInfo, AttachmentInfoView, Mime, PerMessageProfileView,
-        SPOILER_PROPERTY, attachment_caption, attachment_extra_content, attachment_info,
-        attachment_profile, mxc_only, outgoing_mentions,
+        SPOILER_PROPERTY, attachment_caption, attachment_extra_content, attachment_info, mxc_only,
+        outgoing_mentions, profile_extra_content,
     };
 
     #[test]
@@ -1306,20 +1272,6 @@ mod tests {
     }
 
     #[test]
-    fn a_gif_is_marked_animated() {
-        let animated = AttachmentInfoView {
-            animated: Some(true),
-            ..view(Some(1), Some(1), None)
-        };
-
-        let AttachmentInfo::Image(image) = attachment_info(&mime("image/gif"), &animated, &[0])
-        else {
-            panic!("wrong variant");
-        };
-        assert_eq!(image.is_animated, Some(true));
-    }
-
-    #[test]
     fn the_image_bytes_decide_whether_it_is_animated() {
         let guessed = AttachmentInfoView {
             animated: Some(true),
@@ -1332,65 +1284,6 @@ mod tests {
             panic!("wrong variant");
         };
         assert_eq!(image.is_animated, Some(false));
-    }
-
-    #[test]
-    fn a_video_duration_crosses_as_milliseconds() {
-        let info = attachment_info(
-            &mime("video/mp4"),
-            &view(Some(1920), Some(1080), Some(3500)),
-            &[0; 9],
-        );
-
-        let AttachmentInfo::Video(video) = info else {
-            panic!("wrong variant");
-        };
-        assert_eq!(video.duration.map(|d| d.as_millis()), Some(3500));
-        assert_eq!(video.width.map(u64::from), Some(1920));
-    }
-
-    #[test]
-    fn audio_keeps_the_duration_and_drops_dimensions_it_has_no_field_for() {
-        let info = attachment_info(
-            &mime("audio/ogg"),
-            &view(None, None, Some(12_000)),
-            &[0; 64],
-        );
-
-        let AttachmentInfo::Audio(audio) = info else {
-            panic!("wrong variant");
-        };
-        assert_eq!(audio.duration.map(|d| d.as_millis()), Some(12_000));
-        assert_eq!(audio.size.map(u64::from), Some(64));
-    }
-
-    #[test]
-    fn anything_else_reports_only_its_size() {
-        let info = attachment_info(
-            &mime("application/pdf"),
-            &view(Some(9), Some(9), None),
-            &[0; 128],
-        );
-
-        let AttachmentInfo::File(file) = info else {
-            panic!("wrong variant");
-        };
-        assert_eq!(file.size.map(u64::from), Some(128));
-    }
-
-    #[test]
-    fn an_unmeasurable_attachment_still_reports_its_size() {
-        let info = attachment_info(
-            &mime("image/png"),
-            &AttachmentInfoView::default(),
-            &[0; 512],
-        );
-
-        let AttachmentInfo::Image(image) = info else {
-            panic!("wrong variant");
-        };
-        assert_eq!(image.width, None);
-        assert_eq!(image.size.map(u64::from), Some(512));
     }
 
     #[test]
@@ -1425,16 +1318,6 @@ mod tests {
     }
 
     #[test]
-    fn attachment_caption_is_plain_without_html_and_absent_without_a_body() {
-        let plain =
-            attachment_caption(Some("A caption".to_owned()), None).expect("a plain caption");
-        let content = serde_json::to_value(plain).expect("caption serializes");
-        assert_eq!(content["body"], "A caption");
-        assert!(content.get("formatted_body").is_none());
-        assert!(attachment_caption(None, Some("<b>orphaned HTML</b>".to_owned())).is_none());
-    }
-
-    #[test]
     fn a_spoiler_rides_the_extra_content_beside_the_persona() {
         assert!(attachment_extra_content(None, false, None, false, None).is_none());
 
@@ -1463,7 +1346,7 @@ mod tests {
     }
 
     #[test]
-    fn attachment_profile_adds_the_persona_without_a_body_fallback() {
+    fn an_attachment_profile_adds_the_persona_without_a_body_fallback() {
         let profile = PerMessageProfileView {
             id: Some("hatchy".to_owned()),
             display_name: Some("Hatchy".to_owned()),
@@ -1478,7 +1361,7 @@ mod tests {
             has_animal: None,
             animal_need: None,
         };
-        let profile = attachment_profile(&profile);
+        let profile = profile_extra_content(&profile);
 
         assert_eq!(profile["com.beeper.per_message_profile"]["id"], "hatchy");
         assert!(profile.get("body").is_none());

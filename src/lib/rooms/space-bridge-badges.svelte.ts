@@ -1,5 +1,5 @@
 import type { CoreClient } from '#lib/core/client.svelte.js';
-import { openView } from '#lib/core/view-subscription.js';
+import { openLatest } from '#lib/core/view-subscription.js';
 
 export const SPACE_BRIDGE_BADGES_EVENT = 'moe.sable.space.bridge_badges';
 
@@ -11,17 +11,11 @@ export class SpaceBridgeBadges {
       const target = spaceId();
       this.hidden = false;
       if (!target) return;
-      return openView(core, {
+      return openLatest(core, {
         open: () => core.rpc.room_state.subscribeBridgeBadges({ room_id: target }),
-        select: (event) =>
-          event.type === 'space_bridge_badges_view'
-            ? { subscription: event.subscription, diffs: [event.hidden] }
-            : null,
-        opened: (opened, held) => {
-          this.hidden = held.length > 0 ? held[held.length - 1] : opened.hidden;
-        },
-        update: (changes) => {
-          this.hidden = changes[changes.length - 1];
+        select: (event) => (event.type === 'space_bridge_badges_view' ? event : null),
+        show: ({ hidden }) => {
+          this.hidden = hidden;
         },
         failed: (error) => {
           console.debug('[sable room] space bridge badge setting unavailable', error);

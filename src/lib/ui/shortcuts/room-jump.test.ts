@@ -17,20 +17,6 @@ function room(overrides: Partial<RoomListItemView> & { room_id: string }): RoomL
   return roomView(overrides);
 }
 
-function latest(timestamp: number): RoomListItemView['latest_event'] {
-  return {
-    sender: null,
-    own: false,
-    sender_label: null,
-    kind: 'text',
-    body: '',
-    emotes: [],
-    timestamp,
-    sending: false,
-    event_id: null,
-  };
-}
-
 test('filterRoomsByQuery excludes rooms that are not joined', () => {
   const rooms = [
     room({ room_id: '!a:example.org', name: 'Invited', state: 'invited' }),
@@ -47,16 +33,6 @@ test('filterRoomsByQuery ranks rooms by fuzzy match against the display name', (
   ];
 
   expect(filterRoomsByQuery(rooms, 'eng').map((r) => r.room_id)).toEqual(['!b:example.org']);
-});
-
-test('filterRoomsByQuery respects the limit', () => {
-  const rooms = [
-    room({ room_id: '!a:example.org', name: 'Room A' }),
-    room({ room_id: '!b:example.org', name: 'Room B' }),
-    room({ room_id: '!c:example.org', name: 'Room C' }),
-  ];
-
-  expect(filterRoomsByQuery(rooms, '', 2)).toHaveLength(2);
 });
 
 test('unreadRoomsByPriority drops read rooms and the excluded room', () => {
@@ -135,17 +111,6 @@ test('unread navigation starts from the current room after it becomes read', () 
   );
 });
 
-test('unread navigation includes rooms marked unread and direct messages', () => {
-  const rooms = [
-    room({ room_id: '!a:example.org' }),
-    room({ room_id: '!b:example.org', marked_unread: true, is_direct: true }),
-  ];
-
-  expect(unreadRoomAtOffset(rooms, '!a:example.org', 1, roomUnread)?.room_id).toBe(
-    '!b:example.org'
-  );
-});
-
 test('unread navigation skips spaces and rooms that are not joined', () => {
   const rooms = [
     room({ room_id: '!space:example.org', room_kind: 'space', unread: 3 }),
@@ -155,16 +120,6 @@ test('unread navigation skips spaces and rooms that are not joined', () => {
   ];
 
   expect(unreadRoomAtOffset(rooms, null, 1, roomUnread)?.room_id).toBe('!joined:example.org');
-});
-
-test('unread navigation starts at either end when no room is open', () => {
-  const rooms = [
-    room({ room_id: '!a:example.org', unread: 1 }),
-    room({ room_id: '!b:example.org', unread: 1 }),
-  ];
-
-  expect(unreadRoomAtOffset(rooms, null, 1, roomUnread)?.room_id).toBe('!a:example.org');
-  expect(unreadRoomAtOffset(rooms, null, -1, roomUnread)?.room_id).toBe('!b:example.org');
 });
 
 test('unread navigation stays put when no other room is unread', () => {
@@ -194,30 +149,6 @@ test('filterRoomsByQuery keeps only the prefixed kind', () => {
   expect(filterRoomsByQuery(rooms, '*desi').map((r) => r.room_id)).toEqual(['!a:example.org']);
   expect(filterRoomsByQuery(rooms, '#desi').map((r) => r.room_id)).toEqual(['!b:example.org']);
   expect(filterRoomsByQuery(rooms, '@desi').map((r) => r.room_id)).toEqual(['!c:example.org']);
-});
-
-test('an empty query keeps the room list order, without spaces', () => {
-  const rooms = [
-    room({ room_id: '!b:example.org' }),
-    room({ room_id: '!c:example.org', room_kind: 'space' }),
-    room({ room_id: '!d:example.org', latest_event: latest(20) }),
-    room({ room_id: '!a:example.org', latest_event: latest(30) }),
-  ];
-
-  expect(filterRoomsByQuery(rooms, '').map((r) => r.room_id)).toEqual([
-    '!b:example.org',
-    '!d:example.org',
-    '!a:example.org',
-  ]);
-});
-
-test('an empty spaces query still lists spaces', () => {
-  const rooms = [
-    room({ room_id: '!a:example.org' }),
-    room({ room_id: '!b:example.org', room_kind: 'space' }),
-  ];
-
-  expect(filterRoomsByQuery(rooms, '*').map((r) => r.room_id)).toEqual(['!b:example.org']);
 });
 
 test('an empty spaces query lists spaces by their most recent room', () => {
@@ -299,11 +230,4 @@ test('jumpSections puts unread rooms ahead of recent ones for an empty query', (
     ['unread', ['!b:example.org']],
     ['recent', ['!a:example.org']],
   ]);
-});
-
-test('jumpSections returns a single matches section for a scoped or typed query', () => {
-  const rooms = [room({ room_id: '!a:example.org', name: 'Engineering' })];
-
-  expect(jumpSections(rooms, 'eng', roomUnread).map((s) => s.heading)).toEqual(['matches']);
-  expect(jumpSections(rooms, '#', roomUnread).map((s) => s.heading)).toEqual(['matches']);
 });

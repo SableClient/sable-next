@@ -27,10 +27,14 @@ const yesterday = new Date(Date.now() - 86_400_000);
 const tomorrow = new Date(Date.now() + 86_400_000);
 const today = new Date();
 
+function opened(calendar: CalendarView) {
+  return Promise.resolve({ subscription: 1, calendar, failed: false });
+}
+
 Object.assign(baseCore, { subscribeEvents: vi.fn(() => () => undefined) });
 Object.assign(baseCore.rpc.calendar, {
-  entries: vi.fn((): Promise<CalendarView> =>
-    Promise.resolve({
+  subscribe: vi.fn(() =>
+    opened({
       entries: [
         {
           event_id: '$now',

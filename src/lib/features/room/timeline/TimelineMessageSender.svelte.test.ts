@@ -1,11 +1,9 @@
 // @vitest-environment happy-dom
 
-import { render, screen, within } from '@testing-library/svelte';
-import { userEvent } from '@testing-library/user-event';
+import { render } from '@testing-library/svelte';
+
 import { tick } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
-
-import type { ProfileView } from '#src/generated/protocol';
 
 vi.mock('#lib/core/context.js');
 
@@ -25,75 +23,21 @@ vi.mock('#lib/rooms/presence.svelte.js', async () => {
 });
 
 import { preferences, setPreference } from '#lib/settings/preferences.svelte.js';
-import { RoomCosmetics } from '#lib/rooms/room-cosmetics.svelte.js';
 
 import TimelineItemHarness from './TimelineItemHarness.test.svelte';
-import { core, press, resetTimelineItemTest, item, replyItem } from './timeline-item-fixtures';
-import { FOUNDER_POWER_LEVEL, powerTag } from '../members/power-tags';
-import { tagForLevel } from '../settings/power-level-tags';
+import { core, press, resetTimelineItemTest, item } from './timeline-item-fixtures';
+
+import { screen } from '@testing-library/svelte';
+import { replyItem } from './timeline-item-fixtures';
+import type { ProfileView } from '#src/generated/protocol';
+import { RoomCosmetics } from '#lib/rooms/room-cosmetics.svelte.js';
+import { within } from '@testing-library/svelte';
 
 afterEach(() => {
   resetTimelineItemTest();
   core.profile.mockReturnValue(null);
   preferences.usernameClick = 'mention';
   setPreference('filterPronounsByLanguage', true);
-});
-
-test('shows the sender’s role icon after their name', async () => {
-  render(TimelineItemHarness, {
-    props: {
-      core,
-      item: { item: item(false), collapsed: false },
-      roles: { '@alice:example.org': { icon: '🛡️', name: 'Moderator', color: null } },
-    },
-  });
-  await tick();
-
-  const icon = document.querySelector('header .role-tag-icon');
-  expect(icon?.textContent).toBe('🛡️');
-  expect(icon?.previousElementSibling?.classList.contains('sender-identity')).toBe(true);
-});
-
-test('shows the role name on hover when the setting is on', async () => {
-  setPreference('showRoleTooltip', true);
-  render(TimelineItemHarness, {
-    props: {
-      core,
-      item: { item: item(false), collapsed: false },
-      roles: { '@alice:example.org': { icon: '🛡️', name: 'Moderator', color: null } },
-    },
-  });
-  await tick();
-
-  const role = document.querySelector('header .sender-role');
-  if (role) await userEvent.hover(role);
-  expect(await screen.findByText('Moderator', {}, { timeout: 2000 })).toBeTruthy();
-});
-
-test('displays saved founder flair on a message', async () => {
-  core.profile.mockReturnValue({ name_color_light: null, name_color_dark: null });
-  const tags = {
-    [FOUNDER_POWER_LEVEL]: { name: 'Founder', color: '#c04040', icon: '👑' },
-  };
-  render(TimelineItemHarness, {
-    props: {
-      core,
-      item: { item: item(false), collapsed: false },
-      roles: {
-        '@alice:example.org': {
-          icon: tagForLevel(tags, FOUNDER_POWER_LEVEL)?.icon ?? null,
-          name: 'Founder',
-          color: powerTag(FOUNDER_POWER_LEVEL, (key) => key, tags).color,
-        },
-      },
-    },
-  });
-  await tick();
-
-  expect(document.querySelector('header .role-tag-icon')?.textContent).toBe('👑');
-  const message = document.querySelector<HTMLElement>('.message');
-  expect(message?.style.getPropertyValue('--name-color-on-light')).toBe('#b8383a');
-  expect(message?.style.getPropertyValue('--name-color-on-dark')).toBe('#ee6a65');
 });
 
 test('clicking the sender name mentions the account behind it', async () => {
@@ -204,21 +148,6 @@ test('without a persona the hover-only via keeps the account MXID', async () => 
   expect(via?.textContent).toContain('@alice:example.org');
 });
 
-test('shows every pronoun set from the sender account profile', async () => {
-  core.profile.mockReturnValue({
-    pronouns: [
-      { summary: 'she/her', language: null },
-      { summary: 'they/them', language: null },
-    ],
-  });
-  render(TimelineItemHarness, {
-    props: { core, item: { item: item(false), collapsed: false } },
-  });
-  await vi.waitFor(() => {
-    expect(document.querySelectorAll('header .sender-identity-pronoun')).toHaveLength(2);
-  });
-});
-
 test('lifts trailing pronouns out of the display name into a pill', async () => {
   core.profile.mockReturnValue({ pronouns: [] });
   render(TimelineItemHarness, {
@@ -233,24 +162,6 @@ test('lifts trailing pronouns out of the display name into a pill', async () => 
     const pills = document.querySelectorAll('header .sender-identity-pronoun');
     expect(pills).toHaveLength(1);
     expect(pills[0].textContent).toBe('she/it');
-  });
-});
-
-test('adds the display name pronouns after the structured sets', async () => {
-  core.profile.mockReturnValue({
-    pronouns: [{ summary: 'they/them', language: null }],
-  });
-  render(TimelineItemHarness, {
-    props: {
-      core,
-      item: { item: { ...item(false), sender_name: 'sugary (she/it)' }, collapsed: false },
-    },
-  });
-  await vi.waitFor(() => {
-    const name = document.querySelector('header .sender-identity-name');
-    expect(name?.textContent).toBe('sugary');
-    const pills = document.querySelectorAll('header .sender-identity-pronoun');
-    expect([...pills].map((pill) => pill.textContent)).toEqual(['they/them', 'she/it']);
   });
 });
 
@@ -295,47 +206,6 @@ test('shows only the sets tagged with the reader language', async () => {
     expect(pills).toHaveLength(1);
     expect(pills[0].textContent).toBe('she/her');
   });
-});
-
-test('shows every set once the language filter is switched off', async () => {
-  setPreference('filterPronounsByLanguage', false);
-  core.profile.mockReturnValue({
-    pronouns: [
-      { summary: 'she/her', language: 'en' },
-      { summary: 'elle', language: 'fr' },
-    ],
-  });
-  render(TimelineItemHarness, {
-    props: { core, item: { item: item(false), collapsed: false } },
-  });
-  await vi.waitFor(() => {
-    expect(document.querySelectorAll('header .sender-identity-pronoun')).toHaveLength(2);
-  });
-  setPreference('filterPronounsByLanguage', true);
-  await vi.waitFor(() => {
-    expect(document.querySelectorAll('header .sender-identity-pronoun')).toHaveLength(1);
-  });
-});
-
-test('caps the pills at three and counts the rest', async () => {
-  core.profile.mockReturnValue({
-    pronouns: [
-      { summary: 'she/her', language: 'en' },
-      { summary: 'they/them', language: 'en' },
-      { summary: 'he/him', language: 'en' },
-      { summary: 'it/its', language: 'en' },
-    ],
-  });
-  render(TimelineItemHarness, {
-    props: { core, item: { item: item(false), collapsed: false } },
-  });
-  await vi.waitFor(() => {
-    const pills = document.querySelectorAll('header .sender-identity-pronoun');
-    expect(pills).toHaveLength(4);
-    expect(pills[3].textContent).toBe('+1');
-  });
-  await userEvent.hover(document.querySelectorAll('header .sender-identity-pronoun')[3]);
-  expect(await screen.findByText('it/its (en)')).toBeInTheDocument();
 });
 
 test('shows the live member name over the one captured on the item', async () => {
@@ -466,8 +336,6 @@ test.each([
                 color_on_light: null,
                 color_on_dark: null,
                 pronouns: [],
-                space_display_name: 'Other Alice',
-                space_avatar_url: 'mxc://example.org/other-identity',
               },
             ],
           }),

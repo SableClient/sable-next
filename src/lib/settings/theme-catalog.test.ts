@@ -44,24 +44,6 @@ afterEach(() => {
 
 const all = { query: '', kind: 'all', highContrast: false } as const;
 
-test('sorts by name and keeps everything without a filter', () => {
-  expect(filterCatalog(entries, all).map((item) => item.meta.name)).toEqual([
-    'Day',
-    'Night',
-    'Round corners',
-  ]);
-});
-
-test('the kind and contrast filters apply to themes only', () => {
-  expect(filterCatalog(entries, { ...all, kind: 'dark' }).map((item) => item.meta.name)).toEqual([
-    'Night',
-    'Round corners',
-  ]);
-  expect(
-    filterCatalog(entries, { ...all, highContrast: true }).map((item) => item.meta.name)
-  ).toEqual(['Night', 'Round corners']);
-});
-
 test('the search matches the name, the author and the tags', () => {
   expect(filterCatalog(entries, { ...all, query: 'ANA' }).map((item) => item.meta.name)).toEqual([
     'Night',

@@ -11,7 +11,7 @@
   import { mediaViewerState } from '#lib/ui/media/media-viewer-state.svelte.ts';
   import type { MediaItem } from '#lib/ui/media/media-viewer-types.js';
 
-  import { memberName } from '../members/members';
+  import { memberName } from '#lib/rooms/member-identity.js';
   import RoomAttachmentFeed from './RoomAttachmentFeed.svelte';
   import {
     attachmentKey,

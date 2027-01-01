@@ -11,7 +11,7 @@
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
 
   import { COLOR_PRESETS } from './color-presets';
-  import { normalizeMfmHex } from './time-markup';
+  import { normalizeMfmHex } from '#lib/editor/time-markup.js';
 
   interface Props {
     label: string;

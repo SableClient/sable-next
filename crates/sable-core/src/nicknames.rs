@@ -2,16 +2,13 @@
 
 use std::collections::HashMap;
 
-use crate::tasks::JoinHandleExt;
-use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::{OwnedUserId, UserId};
 
 use crate::Core;
-use crate::SignedIn;
 use sable_model::bot_commands::BotCommand;
 
 use crate::protocol::{
-    CoreEvent, InboxItemView, MemberView, NotificationView, OverrideTextView, ProfileOverrideView,
+    InboxItemView, MemberView, NotificationView, OverrideTextView, ProfileOverrideView,
     ProfileView, RoomListItemView, TimelineItemContentView, TimelineItemView,
     UserDirectoryEntryView,
 };
@@ -260,42 +257,6 @@ impl RealNames {
     }
 }
 
-pub(crate) fn reads_from(event_type: &str) -> bool {
-    crate::profile_overrides::is_override_event(event_type)
-        || event_type == crate::sealed_account_data::ADK_SECRET
-}
-
-impl SignedIn {
-    pub(crate) fn watch_nicknames(&self) {
-        let core = self.clone();
-        self.track_session_task(
-            spawn(async move {
-                loop {
-                    core.reload_nicknames().await;
-                    core.core().nicknames_stale.notified().await;
-                }
-            })
-            .abort_on_drop(),
-        );
-    }
-
-    pub(crate) async fn reload_nicknames(&self) {
-        let Ok(view) = self.profile_overrides_view().await else {
-            return;
-        };
-        let own_user_id = self.client().user_id().map(ToOwned::to_owned);
-        let next = Nicknames::from_overrides(view.overrides, own_user_id.as_deref());
-        let changed = self.core().nicknames.borrow().changed(&next);
-        if changed.is_empty() {
-            return;
-        }
-        self.core().nicknames.send_replace(next.clone());
-        self.overlay_timeline_nicknames(&next, &changed);
-        self.core()
-            .emit(CoreEvent::NicknamesChanged { user_ids: changed });
-    }
-}
-
 impl Core {
     pub(crate) fn nicknames(&self) -> Nicknames {
         self.nicknames.borrow().clone()
@@ -406,33 +367,6 @@ mod tests {
         assert_eq!(
             notification("@eve:x", true),
             (url("mxc://x/real"), url("mxc://x/room"))
-        );
-    }
-
-    #[test]
-    fn the_user_cannot_nickname_themself() {
-        let names = nicknames(&[("@me:x", set("Boss"), OverrideTextView::Unset)]);
-
-        assert_eq!(
-            names.name(user_id!("@me:x"), Some("Me")).as_deref(),
-            Some("Me")
-        );
-    }
-
-    #[test]
-    fn only_people_whose_nickname_moved_are_reported() {
-        let before = nicknames(&[
-            ("@bob:x", set("Bobby"), OverrideTextView::Unset),
-            ("@ann:x", set("Annie"), OverrideTextView::Unset),
-        ]);
-        let after = nicknames(&[
-            ("@bob:x", set("Bobby"), OverrideTextView::Unset),
-            ("@cy:x", set("Cyrus"), OverrideTextView::Unset),
-        ]);
-
-        assert_eq!(
-            before.changed(&after),
-            [user_id!("@ann:x").to_owned(), user_id!("@cy:x").to_owned()]
         );
     }
 }

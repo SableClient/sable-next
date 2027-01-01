@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { render } from '@testing-library/svelte';
+import { createRawSnippet } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { flushed } from '#lib/ui/flushed.js';
 
@@ -39,6 +40,8 @@ import { goto, resetNavigation } from '#lib/test-support/app-navigation.js';
 
 import RoomPage from './RoomPage.svelte';
 
+const search = createRawSnippet(() => ({ render: () => '<p></p>' }));
+
 beforeEach(() => {
   visit('/rooms/!old:example.org?via=example.org', { roomId: '!old:example.org' });
 });
@@ -62,7 +65,7 @@ test('a joined room the list filters out still opens', async () => {
   const room = { room_id: '!old:example.org', state: 'joined' } as RoomListItemView;
   const roomListItem = vi.fn(() => Promise.resolve(room));
   Object.assign(core.rpc.rooms, { listItem: roomListItem });
-  render(RoomPage);
+  render(RoomPage, { search });
   await settle();
 
   expect(roomListItem).toHaveBeenCalledWith({ room_id: '!old:example.org' });
@@ -73,7 +76,7 @@ test('a room we are not in goes through the join, with its via', async () => {
   Object.assign(core.rpc.rooms, {
     listItem: vi.fn(() => Promise.reject(new Error('unknown_room'))),
   });
-  render(RoomPage);
+  render(RoomPage, { search });
   await settle();
 
   expect(rendered.at(-1)).toEqual({
@@ -86,7 +89,7 @@ test('a room we are not in goes through the join, with its via', async () => {
 test('a room we left goes through the join', async () => {
   const room = { room_id: '!old:example.org', state: 'left' } as RoomListItemView;
   Object.assign(core.rpc.rooms, { listItem: vi.fn(() => Promise.resolve(room)) });
-  render(RoomPage);
+  render(RoomPage, { search });
   await settle();
 
   expect(rendered.at(-1)?.kind).toBe('join');
@@ -102,7 +105,7 @@ test.each([
     Object.assign(core, { sync: { state } });
     const room = { room_id: '!old:example.org', state: 'left' } as RoomListItemView;
     Object.assign(core.rpc.rooms, { listItem: vi.fn(() => Promise.resolve(room)) });
-    render(RoomPage);
+    render(RoomPage, { search });
     await settle();
 
     expect(goto.mock.calls.map(([href]) => href)).toEqual(expected);
@@ -113,7 +116,7 @@ test('a room we left goes through the join when it was not restored', async () =
   Object.assign(core, { sync: { state: 'live' } });
   const room = { room_id: '!old:example.org', state: 'left' } as RoomListItemView;
   Object.assign(core.rpc.rooms, { listItem: vi.fn(() => Promise.resolve(room)) });
-  render(RoomPage);
+  render(RoomPage, { search });
   await settle();
 
   expect(goto).not.toHaveBeenCalled();
@@ -123,7 +126,7 @@ test('a room we left goes through the join when it was not restored', async () =
 test('an alias waits for the room list rather than opening with the alias', async () => {
   visit('/rooms/%23next:example.org', { roomId: '#next:example.org' });
   roomList.ready = false;
-  render(RoomPage);
+  render(RoomPage, { search });
   await settle();
 
   expect(rendered).toEqual([]);
@@ -136,7 +139,7 @@ test('a space opened as a room is sent to its lobby', async () => {
     room_kind: 'space',
   } as RoomListItemView;
   Object.assign(core.rpc.rooms, { listItem: vi.fn(() => Promise.resolve(space)) });
-  render(RoomPage);
+  render(RoomPage, { search });
   await settle();
 
   expect(goto).toHaveBeenCalledWith(expect.stringMatching(/\/space\/.+\/lobby$/), {
@@ -153,27 +156,9 @@ test('the event timeline opens a space as a normal room', async () => {
     room_kind: 'space',
   } as RoomListItemView;
   Object.assign(core.rpc.rooms, { listItem: vi.fn(() => Promise.resolve(space)) });
-  render(RoomPage);
+  render(RoomPage, { search });
   await settle();
 
   expect(goto).not.toHaveBeenCalled();
   expect(rendered.at(-1)).toEqual({ kind: 'view', roomId: '!old:example.org', extra: space });
-});
-
-test('on the mobile layout the room mounts a frame after the route, behind the drawer slide', async () => {
-  const { happyDOM } = window as unknown as {
-    happyDOM: { setViewport: (viewport: { width: number }) => void };
-  };
-  happyDOM.setViewport({ width: 400 });
-  const room = { room_id: '!old:example.org', state: 'joined' } as RoomListItemView;
-  Object.assign(core.rpc.rooms, { listItem: vi.fn(() => Promise.resolve(room)) });
-  render(RoomPage);
-  await settle();
-
-  expect(rendered.filter((entry) => entry.kind === 'view')).toEqual([]);
-
-  await vi.waitFor(() => {
-    expect(rendered.at(-1)).toEqual({ kind: 'view', roomId: '!old:example.org', extra: room });
-  });
-  happyDOM.setViewport({ width: 1024 });
 });

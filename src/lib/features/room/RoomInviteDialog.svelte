@@ -9,7 +9,7 @@
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n } from '#lib/i18n.js';
   import { isUserId } from '#lib/guards.js';
-  import { showSettingsOver } from '#lib/features/settings/settings-navigation.js';
+  import { showSettingsOver } from '#lib/settings/settings-navigation.js';
   import { SETTINGS_DEVICES_SECTION } from '#lib/settings/registry.js';
   import Alert from '#lib/ui/primitives/Alert.svelte';
   import Button from '#lib/ui/primitives/Button.svelte';

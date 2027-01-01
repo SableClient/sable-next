@@ -1,7 +1,8 @@
-import type { ReplyDirection } from '#lib/features/room/timeline/timeline-format.js';
 import { matchesBinding } from '#lib/ui/shortcuts/binding.js';
 import { effectiveShortcuts } from '#lib/ui/shortcuts/bindings.svelte.js';
 import { isMacPlatform } from '#lib/ui/shortcuts/global-shortcuts.js';
+
+export type ReplyDirection = 'older' | 'newer';
 
 const REPLY_STEPS: Partial<Record<string, ReplyDirection>> = {
   'room.replyOlder': 'older',

@@ -8,7 +8,7 @@ const execFileAsync = promisify(execFile);
 
 const HOMESERVER_IMAGE = 'ghcr.io/continuwuity/continuwuity:latest';
 const LIVEKIT_IMAGE = 'livekit/livekit-server:v1.13.11';
-const JWT_IMAGE = 'ghcr.io/element-hq/lk-jwt-service:latest';
+const JWT_IMAGE = 'ghcr.io/element-hq/lk-jwt-service:0.10.1';
 const PROXY_IMAGE = 'caddy:2';
 
 const NETWORK = 'sable-e2e-call';
@@ -32,6 +32,7 @@ const CONTAINERS = [
 
 export const CALL_HOMESERVER_URL = `http://${HOST}:${String(HOMESERVER_PORT)}`;
 export const CALL_PASSWORD = 'test-passw0rd';
+export const CALL_HOST_RESOLVER_RULES = `--host-resolver-rules=MAP localhost ${HOST}`;
 
 async function docker(...args: string[]): Promise<string> {
   const { stdout } = await execFileAsync('docker', args);
@@ -111,7 +112,7 @@ export async function startCallStack(): Promise<void> {
     '-e',
     'CONTINUWUITY_ALLOW_CHECK_FOR_UPDATES=false',
     '-e',
-    `CONTINUWUITY_MATRIX_RTC__FOCI=[{type="livekit",livekit_service_url="http://${HOST}:${String(JWT_PORT)}"}]`,
+    `CONTINUWUITY_MATRIX_RTC__FOCI=[{type="livekit",livekit_service_url="http://localhost:${String(JWT_PORT)}"}]`,
     HOMESERVER_IMAGE
   );
   await docker(

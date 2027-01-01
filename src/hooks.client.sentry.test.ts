@@ -76,34 +76,6 @@ test('reports console errors with redacted arguments', async () => {
   expect(sent).not.toContain('sensitive-room');
 });
 
-test('reports SvelteKit errors once as unhandled', async () => {
-  const { handleError } = await boot();
-  const result = handleError({
-    kind: 'unknown',
-    error: new Error('render failure'),
-    event: {} as Parameters<typeof handleError>[0]['event'],
-  });
-  await Sentry.flush(0);
-  expect(errorEvents()).toHaveLength(1);
-  expect(JSON.stringify(errorEvents())).toContain('auto.function.sveltekit.handle_error');
-  expect(JSON.stringify(errorEvents())).toContain('"handled":false');
-  expect(result).toHaveProperty('eventId');
-});
-
-test('keeps console reporting after disabling debug logging', async () => {
-  const { setDebugLogging } = await import('#lib/observability/debug-log.svelte.js');
-  setDebugLogging(true);
-  try {
-    await boot();
-    setDebugLogging(false);
-    console.error('failure after developer logging is disabled');
-    await Sentry.flush(0);
-    expect(errorEvents()).toHaveLength(1);
-  } finally {
-    setDebugLogging(false);
-  }
-});
-
 test('reports worker panics once with their fingerprint', async () => {
   await boot();
   const port = {

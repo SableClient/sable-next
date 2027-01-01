@@ -1,8 +1,6 @@
 use matrix_sdk::ruma::{owned_room_id, owned_server_name, owned_user_id, room_id};
 use matrix_sdk::test_utils::mocks::MatrixMockServer;
 use serde_json::{Value, json};
-use wiremock::matchers::{method, path, path_regex};
-use wiremock::{Mock, ResponseTemplate};
 
 use super::{
     STABLE, UNSTABLE, answered, carried_prompted, carried_sharing, edited_sharing, hint, keys_for,
@@ -12,6 +10,7 @@ use crate::protocol::{
     PresenceHintView, PresencePromptView, PresenceSharingEdit, PresenceUserSharingView, RpcCode,
     RpcError,
 };
+use crate::test_support::{get, get_match, put_match, raw};
 
 #[test]
 fn the_stable_flag_wins_over_the_unstable_one() {
@@ -233,13 +232,11 @@ fn an_upgrade_carries_the_room_answers() {
 }
 
 async fn advertise(server: &MatrixMockServer, features: Value) {
-    Mock::given(method("GET"))
-        .and(path("/_matrix/client/versions"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+    get(server, "/_matrix/client/versions")
+        .json(json!({
             "versions": ["v1.19"],
             "unstable_features": features,
-        })))
-        .mount(server.server())
+        }))
         .await;
 }
 
@@ -284,27 +281,16 @@ async fn an_edit_writes_the_unstable_document() {
         json!({"org.continuwuity.presence_v2.msc4495": true}),
     )
     .await;
-    Mock::given(method("GET"))
-        .and(path_regex(format!(
-            "/account_data/{}$",
-            regex_lite::escape(UNSTABLE.sharing)
-        )))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"users": {"@a:x": "allow"}})))
-        .mount(server.server())
+    get_match(
+        &server,
+        format!("/account_data/{}$", regex_lite::escape(UNSTABLE.sharing)),
+    )
+    .json(json!({"users": {"@a:x": "allow"}}))
+    .await;
+    get_match(&server, r"/account_data/")
+        .refuse(404, "M_NOT_FOUND")
         .await;
-    Mock::given(method("GET"))
-        .and(path_regex(r"/account_data/"))
-        .respond_with(
-            ResponseTemplate::new(404)
-                .set_body_json(json!({"errcode": "M_NOT_FOUND", "error": "not found"})),
-        )
-        .mount(server.server())
-        .await;
-    Mock::given(method("PUT"))
-        .and(path_regex(r"/account_data/"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .mount(server.server())
-        .await;
+    put_match(&server, r"/account_data/").json(json!({})).await;
     let (core, _) = crate::test_support::signed_in_core(&server, client).await;
     let session = core.signed_in().unwrap();
 
@@ -333,27 +319,16 @@ async fn the_stable_flag_writes_stable_and_reads_the_unstable_fallback() {
         }),
     )
     .await;
-    Mock::given(method("GET"))
-        .and(path_regex(format!(
-            "/account_data/{}$",
-            regex_lite::escape(UNSTABLE.sharing)
-        )))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"servers": {"x": "deny"}})))
-        .mount(server.server())
+    get_match(
+        &server,
+        format!("/account_data/{}$", regex_lite::escape(UNSTABLE.sharing)),
+    )
+    .json(json!({"servers": {"x": "deny"}}))
+    .await;
+    get_match(&server, r"/account_data/")
+        .refuse(404, "M_NOT_FOUND")
         .await;
-    Mock::given(method("GET"))
-        .and(path_regex(r"/account_data/"))
-        .respond_with(
-            ResponseTemplate::new(404)
-                .set_body_json(json!({"errcode": "M_NOT_FOUND", "error": "not found"})),
-        )
-        .mount(server.server())
-        .await;
-    Mock::given(method("PUT"))
-        .and(path_regex(r"/account_data/"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .mount(server.server())
-        .await;
+    put_match(&server, r"/account_data/").json(json!({})).await;
     let (core, _) = crate::test_support::signed_in_core(&server, client).await;
     let session = core.signed_in().unwrap();
 
@@ -384,16 +359,14 @@ async fn a_suggesting_dm_prompts_about_its_other_member_before_their_member_even
     let own = client.user_id().unwrap().to_owned();
     let partner = owned_user_id!("@bob:example.org");
     let factory = EventFactory::new().room(&room_id);
-    let hint = ruma::serde::Raw::new(&json!({
+    let hint = raw(&json!({
         "type": UNSTABLE.hint,
         "state_key": "",
         "sender": own,
         "event_id": "$hint",
         "origin_server_ts": 1,
         "content": {"presence_sharing": "suggest"},
-    }))
-    .unwrap()
-    .cast_unchecked();
+    }));
     server
         .mock_sync()
         .ok_and_run(&client, |sync| {
@@ -410,13 +383,8 @@ async fn a_suggesting_dm_prompts_about_its_other_member_before_their_member_even
             );
         })
         .await;
-    Mock::given(method("GET"))
-        .and(path_regex(r"/account_data/"))
-        .respond_with(
-            ResponseTemplate::new(404)
-                .set_body_json(json!({"errcode": "M_NOT_FOUND", "error": "not found"})),
-        )
-        .mount(server.server())
+    get_match(&server, r"/account_data/")
+        .refuse(404, "M_NOT_FOUND")
         .await;
     let (core, _) = crate::test_support::signed_in_core(&server, client).await;
     let session = core.signed_in().unwrap();

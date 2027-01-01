@@ -135,7 +135,6 @@ export const NOTIFICATION_CHIMES = ['default', 'none', 'custom'] as const;
 export type NotificationChime = (typeof NOTIFICATION_CHIMES)[number];
 export const INPUT_MODES = ['auto', 'touch', 'mouse'] as const;
 export const PUSH_INACTIVE_TIMEOUTS = ['off', '1', '5', '10', '15', '30'] as const;
-export type PushInactiveTimeout = (typeof PUSH_INACTIVE_TIMEOUTS)[number];
 export type WebRtcIpPolicy = (typeof WEBRTC_IP_POLICIES)[number];
 export type InputMode = (typeof INPUT_MODES)[number];
 export type CallScreenFramerate = (typeof CALL_SCREEN_FRAMERATES)[number];
@@ -147,9 +146,7 @@ export type EnterKey = 'adaptive' | 'newline' | 'send';
 export const COMPOSER_ACTIONS = ['gif', 'sticker', 'emoticon', 'persona', 'format'] as const;
 export type ComposerAction = (typeof COMPOSER_ACTIONS)[number];
 export const DEARROW_THUMBNAIL_FALLBACKS = ['random', 'original', 'youtube_autogen'] as const;
-export type DearrowThumbnailFallback = (typeof DEARROW_THUMBNAIL_FALLBACKS)[number];
 export const YOUTUBE_THUMBNAIL_POSITIONS = ['start', 'middle', 'end'] as const;
-export type YoutubeThumbnailPosition = (typeof YOUTUBE_THUMBNAIL_POSITIONS)[number];
 
 export const COMPOSER_SEPARATOR_MAX = 9;
 export type ComposerSeparatorId = `separator:${number}`;

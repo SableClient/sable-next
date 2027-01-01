@@ -1,4 +1,4 @@
-import { openDB, type IDBPDatabase } from 'idb';
+import { deleteDB, openDB, type IDBPDatabase } from 'idb';
 
 const DATABASE_NAME = 'sable-next-session';
 const DATABASE_VERSION = 1;
@@ -147,18 +147,6 @@ export async function clearSession(): Promise<void> {
   await (await openDatabase()).delete(STORE_NAME, SESSION_KEY);
 }
 
-function deleteDatabase(name: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const request = globalThis.indexedDB.deleteDatabase(name);
-    request.onsuccess = () => {
-      resolve();
-    };
-    request.onerror = () => {
-      reject(request.error ?? new Error(`Could not delete ${name}`));
-    };
-  });
-}
-
 function storeIds(accountIds: readonly string[]): string[] {
   return [
     APP_DATABASE_PREFIX,
@@ -185,24 +173,18 @@ async function listedDatabaseNames(): Promise<string[] | null> {
   }
 }
 
-function openExistingDatabase(name: string): Promise<IDBDatabase | null> {
-  return new Promise((resolve, reject) => {
-    const request = globalThis.indexedDB.open(name);
-
-    request.onupgradeneeded = () => {
-      request.transaction?.abort();
-    };
-    request.onsuccess = () => {
-      resolve(request.result);
-    };
-    request.onerror = () => {
-      if (request.error?.name === 'AbortError') {
-        resolve(null);
-        return;
-      }
-      reject(request.error ?? new Error(`Could not open ${name}`));
-    };
-  });
+async function openExistingDatabase(name: string): Promise<IDBPDatabase | null> {
+  try {
+    return await openDB(name, undefined, {
+      upgrade(_database, _oldVersion, _newVersion, transaction) {
+        transaction.done.catch(() => {});
+        transaction.abort();
+      },
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return null;
+    throw error;
+  }
 }
 
 async function clearSlidingSyncPosition(name: string): Promise<void> {
@@ -212,21 +194,10 @@ async function clearSlidingSyncPosition(name: string): Promise<void> {
   try {
     if (!database.objectStoreNames.contains(CRYPTO_CORE_STORE)) return;
 
-    await new Promise<void>((resolve, reject) => {
-      const tx = database.transaction(CRYPTO_CORE_STORE, 'readwrite');
-      tx.objectStore(CRYPTO_CORE_STORE).delete(
-        IDBKeyRange.bound(SLIDING_SYNC_KEY_PREFIX, `${SLIDING_SYNC_KEY_PREFIX}\uffff`)
-      );
-      tx.oncomplete = () => {
-        resolve();
-      };
-      tx.onerror = () => {
-        reject(tx.error ?? new Error(`Could not clear the sliding sync position in ${name}`));
-      };
-      tx.onabort = () => {
-        reject(tx.error ?? new Error(`Could not clear the sliding sync position in ${name}`));
-      };
-    });
+    await database.delete(
+      CRYPTO_CORE_STORE,
+      IDBKeyRange.bound(SLIDING_SYNC_KEY_PREFIX, `${SLIDING_SYNC_KEY_PREFIX}\uffff`)
+    );
   } finally {
     database.close();
   }
@@ -254,62 +225,42 @@ async function clearStateCache(name: string): Promise<void> {
     const rooms = database.objectStoreNames.contains('custom')
       ? await listLegacySearchRooms(database)
       : undefined;
-    await new Promise<void>((resolve, reject) => {
-      const tx = database.transaction(stores, 'readwrite');
-      for (const name of stores) {
+    const tx = database.transaction(stores, 'readwrite');
+    await Promise.all([
+      ...stores.flatMap((name) => {
         const store = tx.objectStore(name);
-        if (name === 'custom') {
-          if (rooms) store.put(rooms, SEARCH_ROOMS_KEY);
-          store.delete(IDBKeyRange.upperBound(SEARCH_KEY_PREFIX, true));
-          store.delete(IDBKeyRange.lowerBound(`${SEARCH_KEY_PREFIX}\uffff`, true));
-        } else {
-          store.clear();
-        }
-      }
-      tx.oncomplete = () => {
-        resolve();
-      };
-      tx.onerror = () => {
-        reject(tx.error ?? new Error(`Could not reset ${name}`));
-      };
-      tx.onabort = () => {
-        reject(tx.error ?? new Error(`Could not reset ${name}`));
-      };
-    });
+        if (name !== 'custom') return [store.clear()];
+        return [
+          ...(rooms ? [store.put(rooms, SEARCH_ROOMS_KEY)] : []),
+          store.delete(IDBKeyRange.upperBound(SEARCH_KEY_PREFIX, true)),
+          store.delete(IDBKeyRange.lowerBound(`${SEARCH_KEY_PREFIX}\uffff`, true)),
+        ];
+      }),
+      tx.done,
+    ]);
   } finally {
     database.close();
   }
 }
 
-async function listLegacySearchRooms(database: IDBDatabase): Promise<number[] | undefined> {
-  const stored = await new Promise<{ keys: IDBValidKey[]; rooms: number[] | undefined }>(
-    (resolve, reject) => {
-      const tx = database.transaction('custom', 'readonly');
-      const store = tx.objectStore('custom');
-      const keys = store.getAllKeys(
-        IDBKeyRange.bound(LEGACY_SEARCH_KEY_PREFIX, `${LEGACY_SEARCH_KEY_PREFIX}\uffff`)
-      );
-      const rooms = store.get(SEARCH_ROOMS_KEY);
-      tx.oncomplete = () => {
-        resolve({ keys: keys.result, rooms: rooms.result as number[] | undefined });
-      };
-      tx.onerror = () => {
-        reject(tx.error ?? new Error('Could not read the search rooms'));
-      };
-      tx.onabort = () => {
-        reject(tx.error ?? new Error('Could not read the search rooms'));
-      };
-    }
-  );
-  if (stored.keys.length === 0) return undefined;
-  const bytes = stored.rooms ? Uint8Array.from(stored.rooms) : undefined;
+async function listLegacySearchRooms(database: IDBPDatabase): Promise<number[] | undefined> {
+  const { store, done } = database.transaction('custom');
+  const [keys, stored] = await Promise.all([
+    store.getAllKeys(
+      IDBKeyRange.bound(LEGACY_SEARCH_KEY_PREFIX, `${LEGACY_SEARCH_KEY_PREFIX}\uffff`)
+    ),
+    store.get(SEARCH_ROOMS_KEY) as Promise<number[] | undefined>,
+    done,
+  ]);
+  if (keys.length === 0) return undefined;
+  const bytes = stored ? Uint8Array.from(stored) : undefined;
   const rooms = bytes
     ? (JSON.parse(
         new TextDecoder().decode(bytes[0] === 0x78 ? unzlibSync(bytes) : bytes)
       ) as string[])
     : [];
   const listed = new Set(rooms);
-  for (const key of stored.keys) {
+  for (const key of keys) {
     if (typeof key === 'string') listed.add(key.slice(LEGACY_SEARCH_KEY_PREFIX.length));
   }
   if (listed.size === rooms.length) return undefined;
@@ -329,7 +280,9 @@ export async function deleteAccountWebStorage(accountId: string): Promise<void> 
     ? listed.filter((name) => name === prefix || name.startsWith(`${prefix}::`))
     : derivedNames([prefix], ACCOUNT_DATABASE_SUFFIXES);
 
-  const failures = rejections(await Promise.allSettled([...new Set(names)].map(deleteDatabase)));
+  const failures = rejections(
+    await Promise.allSettled([...new Set(names)].map((name) => deleteDB(name)))
+  );
 
   if (failures.length > 0) {
     throw new AggregateError(failures, `Could not delete the local store for ${accountId}`);
@@ -353,7 +306,7 @@ export async function resetWebStorage(accountIds: readonly string[] = []): Promi
     ...rejections(
       await Promise.allSettled(
         [...new Set(caches)].map((name) =>
-          name.endsWith(STATE_DATABASE_SUFFIX) ? clearStateCache(name) : deleteDatabase(name)
+          name.endsWith(STATE_DATABASE_SUFFIX) ? clearStateCache(name) : deleteDB(name)
         )
       )
     ),
@@ -379,7 +332,7 @@ export async function wipeWebStorage(accountIds: readonly string[] = []): Promis
           ...derivedNames(storeIds(accountIds), ACCOUNT_DATABASE_SUFFIXES),
         ];
   const failures = rejections(
-    await Promise.allSettled([...names.map(deleteDatabase), clearHttpCaches()])
+    await Promise.allSettled([...names.map((name) => deleteDB(name)), clearHttpCaches()])
   );
   if (failures.length > 0) throw new AggregateError(failures, 'Could not delete the local data');
 

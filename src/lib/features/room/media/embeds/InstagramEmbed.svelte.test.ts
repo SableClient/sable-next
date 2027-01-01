@@ -8,14 +8,12 @@ vi.mock('#lib/core/context.js');
 
 import InstagramEmbed from './InstagramEmbed.svelte';
 
-declare const window: Window & { happyDOM: { settings: { disableIframePageLoading: boolean } } };
-window.happyDOM.settings.disableIframePageLoading = true;
-
 test('loads nothing from Instagram until the button is pressed', async () => {
   const user = userEvent.setup();
   const { container } = render(InstagramEmbed, {
     url: 'https://www.instagram.com/reel/CxYz_123-ab/',
     encrypted: false,
+    tunnel: false,
   });
 
   expect(screen.getByRole('link', { name: /Reel/ })).toHaveAttribute(

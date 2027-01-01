@@ -1,6 +1,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
+use hashlink::LruCache;
 use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::api::client::state::get_state_event_for_key;
 use matrix_sdk::ruma::events::{AnySyncStateEvent, StateEventType};
@@ -13,10 +14,11 @@ use serde_json::Value;
 
 use crate::Core;
 use crate::SignedIn;
-use crate::profiles::{profile_hex_color, pronoun_sets};
+use crate::profiles::profile_hex_color;
 use crate::protocol::{
     CoreEvent, PronounView, RoomCosmeticsView, RpcCode, RpcError, SenderCosmeticsView,
 };
+use crate::view::pronoun_sets;
 
 pub(crate) const MEMBER_EVENT: &str = "m.room.member";
 pub(crate) const MEMBER_COLOR_FIELD: &str = "eu.she-a.color";
@@ -25,6 +27,12 @@ pub(crate) const PRONOUNS_EVENT: &str = "moe.sable.room.cosmetics.pronouns";
 const SPACE_PARENT_EVENT: &str = "m.space.parent";
 const SPACE_CHILD_EVENT: &str = "m.space.child";
 const MAX_CACHED_ROOMS: usize = 16;
+
+#[derive(Default)]
+pub(crate) struct State {
+    cache: Arc<parking_lot::Mutex<CosmeticsCache>>,
+    fetches: parking_lot::Mutex<HashMap<OwnedRoomId, Arc<tokio::sync::Mutex<()>>>>,
+}
 
 fn is_cosmetic(event_type: &str) -> bool {
     matches!(event_type, MEMBER_EVENT | COLOR_EVENT | PRONOUNS_EVENT)
@@ -150,9 +158,6 @@ pub(crate) fn resolve(room: &Layer, space: Option<&Layer>) -> Vec<SenderCosmetic
                     .or(inherited.color.as_ref())
                     .cloned()
             };
-            let differs = |inherited: &Option<String>, own: &Option<String>| {
-                inherited.clone().filter(|_| inherited != own)
-            };
             let view = SenderCosmeticsView {
                 user_id: user_id.clone(),
                 color_on_light: pick(|entry| &entry.on_light),
@@ -162,50 +167,29 @@ pub(crate) fn resolve(room: &Layer, space: Option<&Layer>) -> Vec<SenderCosmetic
                 } else {
                     own.pronouns.clone()
                 },
-                space_display_name: differs(&inherited.display_name, &own.display_name),
-                space_avatar_url: differs(&inherited.avatar_url, &own.avatar_url),
             };
             let bare = view.color_on_light.is_none()
                 && view.color_on_dark.is_none()
-                && view.pronouns.is_empty()
-                && view.space_display_name.is_none()
-                && view.space_avatar_url.is_none();
+                && view.pronouns.is_empty();
             (!bare).then_some(view)
         })
         .collect()
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, smart_default::SmartDefault)]
 pub(crate) struct CosmeticsCache {
-    layers: HashMap<OwnedRoomId, (Layer, u64)>,
+    #[default(LruCache::new(MAX_CACHED_ROOMS))]
+    layers: LruCache<OwnedRoomId, Layer>,
     checked: HashMap<(OwnedRoomId, OwnedUserId), (Option<String>, Option<String>)>,
-    tick: u64,
 }
 
 impl CosmeticsCache {
     fn get(&mut self, room_id: &RoomId) -> Option<Layer> {
-        self.tick += 1;
-        let tick = self.tick;
-        self.layers.get_mut(room_id).map(|(layer, used)| {
-            *used = tick;
-            layer.clone()
-        })
+        self.layers.get(room_id).cloned()
     }
 
     fn insert(&mut self, room_id: OwnedRoomId, layer: Layer) {
-        self.tick += 1;
-        self.layers.insert(room_id, (layer, self.tick));
-        while self.layers.len() > MAX_CACHED_ROOMS {
-            let Some(oldest) = self
-                .layers
-                .iter()
-                .min_by_key(|(_, (_, used))| *used)
-                .map(|(room_id, _)| room_id.clone())
-            else {
-                break;
-            };
-            self.layers.remove(&oldest);
-        }
+        self.layers.insert(room_id, layer);
     }
 
     fn contains(&self, room_id: &RoomId) -> bool {
@@ -227,7 +211,7 @@ impl CosmeticsCache {
         let outdated: Vec<OwnedRoomId> = self
             .layers
             .iter()
-            .filter(|(id, (layer, _))| {
+            .filter(|(id, layer)| {
                 *id != room_id
                     && self.checked.get(&((*id).clone(), user_id.to_owned())) != Some(&current)
                     && layer.users.get(user_id).is_some_and(|entry| {
@@ -253,8 +237,8 @@ impl CosmeticsCache {
         content: &Value,
     ) -> bool {
         self.layers
-            .get_mut(room_id)
-            .is_some_and(|(layer, _)| layer.apply(event_type, state_key, content))
+            .peek_mut(room_id)
+            .is_some_and(|layer| layer.apply(event_type, state_key, content))
     }
 }
 
@@ -310,7 +294,7 @@ pub(crate) async fn first_space_parent(
     if let Some(space) = declared_space_parent(core, client, room).await {
         return Some(space);
     }
-    if let Some(space) = crate::view::listing_spaces(Some(core), client, room.room_id())
+    if let Some(space) = crate::room_view::listing_spaces(Some(core), client, room.room_id())
         .await
         .into_iter()
         .next()
@@ -421,7 +405,7 @@ impl SignedIn {
     }
 
     fn cosmetics_cache(&self) -> parking_lot::ArcMutexGuard<parking_lot::RawMutex, CosmeticsCache> {
-        self.state().cosmetics.lock_arc()
+        self.state().cosmetics.cache.lock_arc()
     }
 
     pub(crate) fn note_cosmetic_state(
@@ -534,7 +518,7 @@ mod tests;
 
 impl SignedIn {
     fn cosmetics_fetch_lock(&self, room_id: &RoomId) -> Arc<tokio::sync::Mutex<()>> {
-        let mut locks = self.state().cosmetics_fetches.lock();
+        let mut locks = self.state().cosmetics.fetches.lock();
         locks.retain(|_, lock| Arc::strong_count(lock) > 1);
         locks.entry(room_id.to_owned()).or_default().clone()
     }

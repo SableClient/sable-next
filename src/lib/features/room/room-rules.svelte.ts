@@ -2,7 +2,8 @@ import { createContext } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
-import { openView } from '#lib/core/view-subscription.js';
+import { openLatest } from '#lib/core/view-subscription.js';
+import type { RoomList } from '#lib/rooms/room-list.svelte.js';
 import type { Rpc, RoomRulesView } from '#src/generated/protocol';
 
 export const ROOM_RULES_EVENT_TYPE = 'computer.gingershaped.msc4534.rules';
@@ -18,6 +19,24 @@ function sameRules(left: RoomRulesView, right: RoomRulesView): boolean {
     left.version === right.version &&
     left.html === right.html
   );
+}
+
+export function openRules(
+  core: Pick<CoreClient, 'rpc' | 'subscribeEvents'>,
+  roomId: string,
+  apply: (rules: RoomRulesView | null, failed: boolean) => void
+): () => void {
+  return openLatest(core, {
+    open: () => core.rpc.room_state.subscribeRules({ room_id: roomId }),
+    select: (event) => (event.type === 'room_rules_view' ? event : null),
+    show: ({ rules, failed }) => {
+      apply(rules, failed);
+    },
+    failed: (error) => {
+      console.debug('[sable room] rules unavailable', error);
+      apply(null, true);
+    },
+  });
 }
 
 export class RoomRules {
@@ -53,6 +72,11 @@ export class RoomRules {
     return this.shown !== null && this.view === null;
   }
 
+  sourceName(roomId: string, roomList: Pick<RoomList, 'labelFor'>): string | null {
+    const source = this.shown?.source_room_id;
+    return source && source !== roomId ? roomList.labelFor(source) : null;
+  }
+
   review(): void {
     this.shown = this.view;
   }
@@ -71,21 +95,8 @@ export class RoomRules {
       this.open = false;
       this.accepting = false;
       if (!target) return;
-      return openView(core, {
-        open: () => core.rpc.room_state.subscribeRules({ room_id: target }),
-        select: (event) =>
-          event.type === 'room_rules_view'
-            ? { subscription: event.subscription, diffs: [event.rules] }
-            : null,
-        opened: (opened, held) => {
-          this.#apply(held.length > 0 ? held[held.length - 1] : opened.rules);
-        },
-        update: (changes) => {
-          this.#apply(changes[changes.length - 1]);
-        },
-        failed: (error) => {
-          console.debug('[sable room] rules unavailable', error);
-        },
+      return openRules(core, target, (rules) => {
+        this.#apply(rules);
       });
     });
   }
@@ -119,3 +130,15 @@ export class RoomRules {
 
 export const [useRoomRulesOpener, provideRoomRulesOpener, hasRoomRulesOpener] =
   createContext<() => void>();
+
+export function followRoomRules(
+  core: Pick<CoreClient, 'rpc' | 'subscribeEvents'>,
+  roomId: () => string
+): RoomRules {
+  const rules = new RoomRules(core.rpc);
+  rules.follow(core, roomId);
+  provideRoomRulesOpener(() => {
+    if (rules.view) rules.open = true;
+  });
+  return rules;
+}

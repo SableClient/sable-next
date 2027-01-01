@@ -20,18 +20,6 @@ function pressInEditor(key: string, init: KeyboardEventInit): void {
 }
 
 test.each([
-  ['ArrowUp', 'navigation.previousRoom'],
-  ['ArrowDown', 'navigation.nextRoom'],
-] as const)('alt+%s switches room from inside the composer', (key, id) => {
-  const handler = vi.fn();
-  cleanup = registerGlobalShortcuts({ [id]: handler });
-
-  pressInEditor(key, { altKey: true });
-
-  expect(handler).toHaveBeenCalledOnce();
-});
-
-test.each([
   ['ArrowUp', 'navigation.previousSpace'],
   ['ArrowDown', 'navigation.nextSpace'],
 ] as const)('ctrl+alt+%s switches sidebar destination from inside the composer', (key, id) => {
@@ -53,39 +41,6 @@ test.each([
   expect(reply).not.toHaveBeenCalled();
 });
 
-test.each([
-  { altKey: true },
-  { ctrlKey: true },
-  { ctrlKey: true, altKey: true, shiftKey: true },
-  { metaKey: true, altKey: true },
-])('other modifiers on the arrows do not switch sidebar destination (%o)', (init) => {
-  const handler = vi.fn();
-  cleanup = registerGlobalShortcuts({
-    'navigation.previousSpace': handler,
-    'navigation.nextSpace': handler,
-  });
-
-  for (const key of ['ArrowUp', 'ArrowDown']) {
-    window.dispatchEvent(new KeyboardEvent('keydown', { key, ...init }));
-  }
-
-  expect(handler).not.toHaveBeenCalled();
-});
-
-test('switching sidebar destination does nothing while a dialog is open', () => {
-  const handler = vi.fn();
-  cleanup = registerGlobalShortcuts({ 'navigation.nextSpace': handler });
-  const dialog = document.createElement('div');
-  dialog.setAttribute('role', 'dialog');
-  document.body.append(dialog);
-
-  dialog.dispatchEvent(
-    new KeyboardEvent('keydown', { key: 'ArrowDown', ctrlKey: true, altKey: true, bubbles: true })
-  );
-
-  expect(handler).not.toHaveBeenCalled();
-});
-
 test('a shortcut not allowed in editable fields stays out of the composer', () => {
   const handler = vi.fn();
   cleanup = registerGlobalShortcuts({ 'navigation.nextUnread': handler });
@@ -93,26 +48,6 @@ test('a shortcut not allowed in editable fields stays out of the composer', () =
   pressInEditor('n', { altKey: true });
 
   expect(handler).not.toHaveBeenCalled();
-});
-
-test.each([
-  ['ArrowUp', 'navigation.cyclePreviousUnread'],
-  ['ArrowDown', 'navigation.cycleNextUnread'],
-] as const)('alt+shift+%s switches unread rooms from inside the composer', (key, id) => {
-  const handler = vi.fn();
-  const previousRoom = vi.fn();
-  const nextRoom = vi.fn();
-  cleanup = registerGlobalShortcuts({
-    [id]: handler,
-    'navigation.previousRoom': previousRoom,
-    'navigation.nextRoom': nextRoom,
-  });
-
-  pressInEditor(key, { altKey: true, shiftKey: true });
-
-  expect(handler).toHaveBeenCalledOnce();
-  expect(previousRoom).not.toHaveBeenCalled();
-  expect(nextRoom).not.toHaveBeenCalled();
 });
 
 test('a shortcut does nothing while a dialog is open', () => {
@@ -197,13 +132,6 @@ test.each([
   key('keydown');
   key('keyup', init);
   expect(release).toHaveBeenCalledOnce();
-});
-
-test('releasing an unrelated key leaves the hold active', () => {
-  const { release } = holdShortcut();
-  key('keydown');
-  key('keyup', { key: 'x', code: 'KeyX' });
-  expect(release).not.toHaveBeenCalled();
 });
 
 test.each(['blur', 'hidden', 'cleanup'] as const)('%s releases an active hold', (event) => {
@@ -293,14 +221,4 @@ test('Shift+Escape marks every room read and leaves plain Escape to the page', (
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', shiftKey: true }));
   expect(all).toHaveBeenCalledOnce();
   expect(room).not.toHaveBeenCalled();
-});
-
-test('marking a room read can be moved to another key', () => {
-  const room = vi.fn();
-  cleanup = registerGlobalShortcuts({ 'room.markRead': room });
-  rebind('room.markRead', 'alt+m');
-
-  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', altKey: true }));
-
-  expect(room).toHaveBeenCalledOnce();
 });

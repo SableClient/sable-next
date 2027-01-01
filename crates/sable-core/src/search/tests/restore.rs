@@ -58,7 +58,7 @@ async fn test_the_crawl_resumes_from_the_checkpoint_it_persisted() {
         "a room with a next token is not exhausted"
     );
 
-    let checkpoints = session.state().search_crawl.lock().checkpoints();
+    let checkpoints = session.state().search.crawl.lock().checkpoints();
     assert_eq!(
         checkpoints
             .get(&room_id)
@@ -73,7 +73,8 @@ async fn test_the_crawl_resumes_from_the_checkpoint_it_persisted() {
     let next_session = next.signed_in().unwrap();
     next_session
         .state()
-        .search_crawl
+        .search
+        .crawl
         .lock()
         .restore(checkpoints);
 
@@ -105,7 +106,7 @@ async fn test_the_crawl_resumes_from_the_checkpoint_it_persisted() {
 
     let session_state = next_session.state();
     let hits = in_room(
-        &*session_state.search_index.lock().await,
+        &*session_state.search.index.lock().await,
         &room_id,
         "second",
         10,
@@ -123,7 +124,7 @@ async fn test_chinese_search_survives_a_reopen() {
     let room = room_id!("!chinese:localhost").to_owned();
     {
         let index = MessageIndex::with_store(
-            crate::search::store::Store::open_account(&store_id(&directory)).await,
+            crate::search::store::open_account(&store_id(&directory)).await,
         );
         index.upsert(
             &room,
@@ -138,9 +139,8 @@ async fn test_chinese_search_survives_a_reopen() {
         );
     }
 
-    let index = MessageIndex::with_store(
-        crate::search::store::Store::open_account(&store_id(&directory)).await,
-    );
+    let index =
+        MessageIndex::with_store(crate::search::store::open_account(&store_id(&directory)).await);
     let hits = index
         .search_pinned(
             "搜索",
@@ -164,14 +164,13 @@ async fn test_a_reopened_index_lists_media_without_the_event_cache() {
     let room = room_id!("!gallery:localhost").to_owned();
     {
         let index = MessageIndex::with_store(
-            crate::search::store::Store::open_account(&store_id(&directory)).await,
+            crate::search::store::open_account(&store_id(&directory)).await,
         );
         index.upsert(&room, picture("kept", "@kris:localhost", 1));
     }
 
-    let index = MessageIndex::with_store(
-        crate::search::store::Store::open_account(&store_id(&directory)).await,
-    );
+    let index =
+        MessageIndex::with_store(crate::search::store::open_account(&store_id(&directory)).await);
 
     assert_eq!(attachment_pages(&index, &room, &[], 10), [vec!["$kept"]]);
 }
@@ -188,7 +187,7 @@ async fn test_a_room_left_between_sessions_is_wiped_at_open() {
         .await;
     {
         let index = MessageIndex::with_store(
-            crate::search::store::Store::open_account(&store_id(&directory)).await,
+            crate::search::store::open_account(&store_id(&directory)).await,
         );
         index.upsert(&left, picture("gone", "@kris:localhost", 1));
         index.upsert(&kept, picture("stays", "@kris:localhost", 1));
@@ -203,7 +202,7 @@ async fn test_a_room_left_between_sessions_is_wiped_at_open() {
     session.open_search_index(&store_id(&directory)).await;
 
     let session_state = session.state();
-    let index = session_state.search_index.lock().await;
+    let index = session_state.search.index.lock().await;
     assert_eq!(index.rooms().await, [kept]);
     assert_eq!(index.documents().await, 1);
 }
@@ -241,7 +240,7 @@ async fn test_an_index_is_searchable_in_the_next_session() {
     first_session.prime_persisted_rooms().await;
     assert_eq!(
         in_room(
-            &*first_session.state().search_index.lock().await,
+            &*first_session.state().search.index.lock().await,
             &room_id,
             "archaeology",
             10,
@@ -263,7 +262,7 @@ async fn test_an_index_is_searchable_in_the_next_session() {
         .await;
 
     let hits = in_restored_room(
-        &*second_session.state().search_index.lock().await,
+        &*second_session.state().search.index.lock().await,
         &room_id,
         "archaeology",
         10,
@@ -310,9 +309,8 @@ async fn test_a_room_whose_latest_event_is_classified_needs_no_priming() {
 async fn test_a_closed_database_keeps_its_rooms_after_reopening() {
     let directory = tempfile::tempdir().unwrap();
     let room = room_id!("!suspended:localhost").to_owned();
-    let index = MessageIndex::with_store(
-        crate::search::store::Store::open_account(&store_id(&directory)).await,
-    );
+    let index =
+        MessageIndex::with_store(crate::search::store::open_account(&store_id(&directory)).await);
     index.upsert(
         &room,
         document(

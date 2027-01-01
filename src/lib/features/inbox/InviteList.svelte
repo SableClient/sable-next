@@ -25,7 +25,7 @@
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
   import { toasts } from '#lib/ui/toasts.svelte.js';
   import InboxSectionHeader from './InboxSectionHeader.svelte';
-  import { pendingInvites, profileName } from './inbox';
+  import { pendingInvites, profileName } from '#lib/inbox/inbox.js';
   import {
     INVITE_GROUPS,
     type InviteGroup,

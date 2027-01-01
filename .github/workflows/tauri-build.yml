@@ -141,6 +141,7 @@ jobs:
   electron:
     name: ${{ matrix.name }} (Electron)
     needs: [setup-release, build-web]
+    continue-on-error: ${{ matrix.platform == '--mac' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     permissions:

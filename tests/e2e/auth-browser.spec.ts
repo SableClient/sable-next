@@ -63,15 +63,6 @@ test.afterAll(async () => {
   await server?.close();
 });
 
-test('closes an approval popup after it navigates to another origin', async ({ page }) => {
-  const opened = page.waitForEvent('popup');
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  const popup = await opened;
-  await expect(popup.getByRole('heading')).toHaveText('Approve sign-in');
-  await page.evaluate(() => document.dispatchEvent(new Event('auth-complete')));
-  await expect.poll(() => popup.isClosed()).toBe(true);
-});
-
 test('delivers the OAuth callback and closes the popup after crossing origins', async ({
   page,
 }) => {

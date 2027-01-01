@@ -1,0 +1,28 @@
+import { htmlEscape } from 'escape-goat';
+
+import { isPlainBody } from '#lib/composer/composer-context.js';
+import { parseMatrixHtml } from '#lib/editor/schema.js';
+import { serializeComposer } from '#lib/editor/serialize.js';
+
+export interface BioContent {
+  body: string;
+  formatted: string | null;
+}
+
+export function bioContent(html: string): BioContent {
+  if (isPlainBody(html)) {
+    const plain = new window.DOMParser().parseFromString(html, 'text/html').body.textContent;
+    return { body: plain, formatted: null };
+  }
+  const { body, formatted } = serializeComposer(parseMatrixHtml(html));
+  return { body, formatted };
+}
+
+export function bioTexts({ body, formatted }: BioContent): { body: string; mimetype?: string }[] {
+  return formatted === null ? [{ body }] : [{ body: formatted, mimetype: 'text/html' }, { body }];
+}
+
+export function bioHtml({ body, formatted }: BioContent): string | null {
+  if (body === '') return null;
+  return formatted ?? `<p>${htmlEscape(body).replaceAll('\n', '<br>')}</p>`;
+}

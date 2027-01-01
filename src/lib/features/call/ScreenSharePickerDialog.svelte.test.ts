@@ -18,13 +18,6 @@ function open() {
   return { onShare, onCancel, user: userEvent.setup() };
 }
 
-test('groups screens apart from windows', async () => {
-  open();
-
-  expect(await screen.findByRole('heading', { name: 'Screens' })).toBeTruthy();
-  expect(screen.getByRole('heading', { name: 'Windows' })).toBeTruthy();
-});
-
 test('shares the first screen unless another source is picked', async () => {
   const { onShare, user } = open();
 

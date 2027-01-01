@@ -24,7 +24,6 @@ test('every view of the confirm device card has no accessibility violations', as
     encryption: {
       verification: 'unverified',
       recovery: 'enabled',
-      cross_signing_ready: false,
       backup_unlocked: false,
       signing_keys: { master: false, self_signing: false, user_signing: false },
       recovery_passphrase: false,

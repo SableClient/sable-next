@@ -21,7 +21,6 @@ import {
 const record = (overrides: Partial<SetupRecord> = {}): SetupRecord => ({
   full: true,
   registering: false,
-  homeserver: '',
   steps: ['device', 'recovery'],
   finished: [],
   ...overrides,

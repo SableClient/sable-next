@@ -10,9 +10,11 @@ mod attachments;
 mod auth;
 pub mod binding;
 mod bookmarks;
+mod bookmarks_view;
 mod bot_commands;
 mod bridge_badges_view;
 mod calendar;
+mod calendar_view;
 mod calls;
 mod cosmetics;
 #[cfg(not(target_family = "wasm"))]
@@ -23,20 +25,28 @@ mod encryption_details;
 mod errors;
 mod event_lookup;
 mod gestures;
+pub use calls::system_call_uuid;
+// Only the generate-types example calls it, and a dev-dependency cannot be optional.
 pub use errors::CoreError;
 pub(crate) use errors::ResultExt;
 #[cfg(target_family = "wasm")]
 pub use search::attach_search_port;
 pub use signed_in::SignedIn;
 pub(crate) use signed_in::WeakSignedIn;
+#[cfg(feature = "typegen")]
+use specta_serde as _;
 mod account_clients;
 pub mod image_packs;
 mod inbox;
+mod inbox_view;
 mod invites;
+mod join_requests_view;
 mod key_backup;
 mod lenient;
 mod lifecycle;
+mod link_embeds;
 mod link_previews;
+mod live_location;
 pub mod matrix_html;
 mod media;
 mod media_health;
@@ -53,6 +63,7 @@ mod oauth_metadata;
 mod open_databases;
 mod outgoing;
 mod pack_edits;
+mod packs_view;
 mod password_reset;
 mod personas;
 mod pin_marker;
@@ -63,6 +74,7 @@ mod presence;
 mod presence_sharing;
 mod preview;
 mod probed_state;
+mod profile_cache;
 mod profile_overrides;
 pub mod profiles;
 pub mod protocol;
@@ -79,6 +91,7 @@ mod room_list_rows;
 mod room_rules;
 mod room_sections;
 mod room_settings;
+pub mod room_view;
 mod room_widgets;
 mod rooms;
 mod routing;
@@ -93,6 +106,7 @@ pub mod served_media;
 pub mod session;
 mod settings;
 mod signed_in;
+mod space_notifications_view;
 mod space_parents;
 pub mod spaces;
 mod sticker_history;
@@ -102,8 +116,6 @@ mod store_close;
 mod store_disposal;
 #[cfg(not(target_family = "wasm"))]
 mod store_encryption;
-#[cfg(test)]
-mod store_reads;
 mod subscriptions;
 mod supervisor;
 mod sync_support;
@@ -111,6 +123,7 @@ mod task_list;
 mod tasks;
 #[cfg(test)]
 mod test_support;
+mod thread_list_view;
 mod thread_receipts;
 mod thread_sidebar_view;
 mod timeline_overlay;
@@ -173,7 +186,6 @@ use std::{
 };
 
 use crate::tasks::JoinHandleExt;
-use matrix_sdk::ruma::events::call::member::CallMemberStateKey;
 use matrix_sdk::ruma::events::{AnyGlobalAccountDataEventContent, GlobalAccountDataEventType};
 use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, RoomId};
@@ -233,17 +245,6 @@ pub struct Core {
     sync_fresh: AtomicBool,
 }
 
-struct CallSession {
-    room_id: OwnedRoomId,
-    state_key: CallMemberStateKey,
-    delay_id: Arc<Mutex<calls::DelayState>>,
-    postpone: Option<Task>,
-    updates: Option<Task>,
-    state: Arc<parking_lot::Mutex<calls::CallRuntimeState>>,
-    sticky_member: Option<String>,
-    _handlers: Vec<matrix_sdk::event_handler::EventHandlerDropGuard>,
-}
-
 const FOREGROUND_HOLD: std::time::Duration = std::time::Duration::from_secs(30);
 
 #[derive(Default)]
@@ -288,143 +289,55 @@ impl Drop for ForegroundWork {
     }
 }
 
-type ThreadKey = (OwnedRoomId, OwnedEventId);
-
+#[derive(smart_default::SmartDefault)]
 pub(crate) struct SessionState {
     ended: tokio_util::sync::CancellationToken,
     /// Cancelled when a logout ends the session, so the methods still running on it stop.
     discarded: tokio_util::sync::CancellationToken,
     generation: AtomicU64,
     session_handlers: parking_lot::Mutex<Vec<matrix_sdk::event_handler::EventHandlerDropGuard>>,
-    probed_pinned_rooms: parking_lot::Mutex<HashMap<OwnedRoomId, Vec<OwnedEventId>>>,
-    pinned_caches: parking_lot::Mutex<
-        HashMap<
-            OwnedRoomId,
-            (
-                matrix_sdk::event_cache::PinnedEventsCache,
-                Arc<matrix_sdk::event_cache::EventCacheDropHandles>,
-            ),
-        >,
-    >,
-    cosmetics: Arc<parking_lot::Mutex<cosmetics::CosmeticsCache>>,
-    probed_state: Arc<parking_lot::Mutex<probed_state::ProbedState>>,
-    recent_state: Arc<parking_lot::Mutex<probed_state::RecentState>>,
+    messages: messages::State,
+    cosmetics: cosmetics::State,
+    probed_state: probed_state::State,
+    profiles: profile_cache::ProfileCache,
     session_tasks: parking_lot::Mutex<Vec<Task>>,
     foreground_work: parking_lot::Mutex<Option<Task>>,
     reopen_retry: parking_lot::Mutex<Option<Task>>,
     to_device_inbox: parking_lot::Mutex<
         Option<mpsc::UnboundedSender<matrix_sdk_common::BoxFuture<'static, ()>>>,
     >,
-    subscriptions: parking_lot::Mutex<HashMap<SubscriptionId, Subscription>>,
-    room_subscriptions: Arc<Mutex<std::collections::BTreeSet<OwnedRoomId>>>,
-    warm_rooms: parking_lot::Mutex<std::collections::VecDeque<OwnedRoomId>>,
-    /// Subscribed while a push holds the backgrounded sync for it.
-    pushed_room: parking_lot::Mutex<Option<OwnedRoomId>>,
+    subscriptions: subscriptions::State,
     account_data_types: parking_lot::Mutex<std::collections::BTreeSet<String>>,
     pack_cache: parking_lot::Mutex<image_packs::PackCache>,
     calendars: parking_lot::Mutex<HashMap<OwnedRoomId, calendar::RoomCalendar>>,
     push_rules: Mutex<Option<Arc<push_rules::PushRules>>>,
-    timelines: parking_lot::Mutex<hashlink::LinkedHashMap<OwnedRoomId, CachedTimeline>>,
-    thread_timelines: parking_lot::Mutex<hashlink::LruCache<ThreadKey, CachedTimeline>>,
+    timelines: timelines::State,
     read_room: parking_lot::Mutex<Option<OwnedRoomId>>,
-    gone_replies: parking_lot::Mutex<std::collections::HashSet<(OwnedRoomId, OwnedEventId)>>,
-    search_index: Mutex<search::MessageIndex>,
+    search: search::State,
     inbox: inbox::Inbox,
     account_data_writes: Mutex<()>,
     usage_history_writes: Mutex<()>,
+    scheduled_writes: Mutex<()>,
     rtc: rtc::RtcSessions,
-    server_search: parking_lot::Mutex<search::ServerSearch>,
-    calls: Mutex<HashMap<protocol::CallSessionId, CallSession>>,
-    search_crawl: parking_lot::Mutex<search::CrawlProgress>,
-    search_peers: search::SearchPeers,
+    calls: Mutex<HashMap<protocol::CallSessionId, matrix_calls::Call>>,
     pending_identity_reset: parking_lot::Mutex<Option<verification::PendingIdentityReset>>,
     /// Until sync echoes the acceptance, the room would read as unaccepted.
     accepted_rules: parking_lot::Mutex<HashMap<OwnedRoomId, i64>>,
     scalar_tokens: parking_lot::Mutex<HashMap<String, String>>,
-    cosmetics_fetches: parking_lot::Mutex<HashMap<OwnedRoomId, Arc<Mutex<()>>>>,
-    send_orders: parking_lot::Mutex<HashMap<OwnedRoomId, Arc<Mutex<()>>>>,
-    key_backup_downloads: tokio::sync::Semaphore,
-    key_backup_download: parking_lot::Mutex<Option<protocol::KeyBackupDownloadView>>,
+    key_backup: key_backup::State,
+    #[default(parking_lot::Mutex::new(hashlink::LruCache::new(
+        link_previews::MAX_PREPARED_IMAGES
+    )))]
     preview_images: parking_lot::Mutex<
         hashlink::LruCache<link_previews::PreparedImageKey, link_previews::PreparedImage>,
     >,
     operations: std::sync::atomic::AtomicUsize,
     operations_done: tokio::sync::Notify,
     tasks_stopped: AtomicBool,
-    member_signals: tokio::sync::broadcast::Sender<member_view::MemberSignal>,
-    pin_signals: tokio::sync::broadcast::Sender<pin_view::PinSignal>,
-    rules_signals: tokio::sync::broadcast::Sender<rules_view::RulesSignal>,
-    bridge_badges_signals: tokio::sync::broadcast::Sender<bridge_badges_view::BridgeBadgesSignal>,
-    thread_sidebar_signals:
-        tokio::sync::broadcast::Sender<thread_sidebar_view::ThreadSidebarSignal>,
+    live_location: live_location::State,
+    view_signals: view_task::ViewSignals,
+    listed_rooms: watch::Sender<Arc<space_notifications_view::ListedRooms>>,
     task_list: task_list::TaskList,
-}
-
-impl Default for SessionState {
-    fn default() -> Self {
-        Self {
-            ended: tokio_util::sync::CancellationToken::new(),
-            discarded: tokio_util::sync::CancellationToken::new(),
-            generation: AtomicU64::new(0),
-            session_handlers: parking_lot::Mutex::new(Vec::new()),
-            probed_pinned_rooms: parking_lot::Mutex::new(HashMap::new()),
-            pinned_caches: parking_lot::Mutex::new(HashMap::new()),
-            cosmetics: Arc::new(parking_lot::Mutex::new(cosmetics::CosmeticsCache::default())),
-            probed_state: Arc::new(parking_lot::Mutex::new(probed_state::ProbedState::default())),
-            recent_state: Arc::new(parking_lot::Mutex::new(probed_state::RecentState::default())),
-            session_tasks: parking_lot::Mutex::new(Vec::new()),
-            foreground_work: parking_lot::Mutex::new(None),
-            reopen_retry: parking_lot::Mutex::new(None),
-            to_device_inbox: parking_lot::Mutex::new(None),
-            subscriptions: parking_lot::Mutex::new(HashMap::new()),
-            room_subscriptions: Arc::new(Mutex::new(std::collections::BTreeSet::new())),
-            warm_rooms: parking_lot::Mutex::new(std::collections::VecDeque::new()),
-            pushed_room: parking_lot::Mutex::new(None),
-            account_data_types: parking_lot::Mutex::new(std::collections::BTreeSet::new()),
-            pack_cache: parking_lot::Mutex::new(image_packs::PackCache::default()),
-            calendars: parking_lot::Mutex::new(HashMap::new()),
-            push_rules: Mutex::new(None),
-            timelines: parking_lot::Mutex::new(hashlink::LinkedHashMap::new()),
-            thread_timelines: parking_lot::Mutex::new(hashlink::LruCache::new(
-                timelines::MAX_CACHED_THREAD_TIMELINES,
-            )),
-            read_room: parking_lot::Mutex::new(None),
-            gone_replies: parking_lot::Mutex::new(std::collections::HashSet::new()),
-            search_index: Mutex::new(search::MessageIndex::new()),
-            inbox: inbox::Inbox::default(),
-            account_data_writes: Mutex::new(()),
-            usage_history_writes: Mutex::new(()),
-            rtc: rtc::RtcSessions::default(),
-            server_search: parking_lot::Mutex::new(search::ServerSearch::default()),
-            calls: Mutex::new(HashMap::new()),
-            search_crawl: parking_lot::Mutex::new(search::CrawlProgress::default()),
-            search_peers: search::SearchPeers::default(),
-            pending_identity_reset: parking_lot::Mutex::new(None),
-            accepted_rules: parking_lot::Mutex::new(HashMap::new()),
-            scalar_tokens: parking_lot::Mutex::new(HashMap::new()),
-            cosmetics_fetches: parking_lot::Mutex::new(HashMap::new()),
-            send_orders: parking_lot::Mutex::new(HashMap::new()),
-            key_backup_downloads: tokio::sync::Semaphore::new(1),
-            key_backup_download: parking_lot::Mutex::new(None),
-            preview_images: parking_lot::Mutex::new(hashlink::LruCache::new(
-                link_previews::MAX_PREPARED_IMAGES,
-            )),
-            operations: std::sync::atomic::AtomicUsize::new(0),
-            operations_done: tokio::sync::Notify::new(),
-            tasks_stopped: AtomicBool::new(false),
-            member_signals: tokio::sync::broadcast::channel(256).0,
-            pin_signals: tokio::sync::broadcast::channel(256).0,
-            rules_signals: tokio::sync::broadcast::channel(64).0,
-            bridge_badges_signals: tokio::sync::broadcast::channel(64).0,
-            thread_sidebar_signals: tokio::sync::broadcast::channel(256).0,
-            task_list: task_list::TaskList::default(),
-        }
-    }
-}
-
-struct CachedTimeline {
-    timeline: Arc<Timeline>,
-    hidden_events: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -456,6 +369,16 @@ enum SubscriptionKind {
     Other,
     LiveTimeline(OwnedRoomId),
     FocusedTimeline(OwnedRoomId),
+    Threads(mpsc::UnboundedSender<thread_list_view::ThreadsCommand>),
+}
+
+impl SubscriptionKind {
+    const fn room(&self) -> Option<&OwnedRoomId> {
+        match self {
+            Self::LiveTimeline(room) | Self::FocusedTimeline(room) => Some(room),
+            Self::Other | Self::Threads(_) => None,
+        }
+    }
 }
 
 pub(crate) fn now_ms() -> u64 {
@@ -598,7 +521,7 @@ impl Core {
     /// No carrier means no UI, and syncing continues, so a drop is not an error.
     pub fn emit(&self, event: CoreEvent) {
         if let CoreEvent::AccountDataChanged { event_type } = &event {
-            if nicknames::reads_from(event_type) {
+            if profile_overrides::feeds_nicknames(event_type) {
                 self.nicknames_stale.notify_one();
             }
             if event_type == account_documents::DM_SPACES_EVENT {
@@ -773,7 +696,11 @@ impl SignedIn {
     }
 
     /// A task tracked after its session ended is dropped, so it cannot keep the session alive.
-    pub(crate) fn track_session_task(&self, task: Task) {
+    pub(crate) fn track_session_task(
+        &self,
+        work: impl Future<Output = ()> + matrix_sdk::SendOutsideWasm + 'static,
+    ) {
+        let task = matrix_sdk::executor::spawn(work).abort_on_drop();
         let mut tasks = self.state().session_tasks.lock();
         if !self.state().ended.is_cancelled() {
             tasks.push(task);
@@ -797,20 +724,17 @@ impl SignedIn {
         let (sender, mut receiver) = mpsc::unbounded_channel();
         let _ = sender.send(work);
         *inbox = Some(sender);
-        self.track_session_task(
-            matrix_sdk::executor::spawn(async move {
-                while let Some(work) = receiver.recv().await {
-                    // The wasm HTTP client ignores request timeouts.
-                    if matrix_sdk::timeout::timeout(work, TO_DEVICE_WORK_TIMEOUT)
-                        .await
-                        .is_err()
-                    {
-                        tracing::warn!("to-device work timed out");
-                    }
+        self.track_session_task(async move {
+            while let Some(work) = receiver.recv().await {
+                // The wasm HTTP client ignores request timeouts.
+                if matrix_sdk::timeout::timeout(work, TO_DEVICE_WORK_TIMEOUT)
+                    .await
+                    .is_err()
+                {
+                    tracing::warn!("to-device work timed out");
                 }
-            })
-            .abort_on_drop(),
-        );
+            }
+        });
     }
 
     pub(crate) fn on_event<Ev, Ctx, H>(&self, handler: H)
@@ -987,6 +911,23 @@ impl SignedIn {
         Ok(Some(content))
     }
 
+    pub(crate) async fn first_account_data(
+        &self,
+        event_types: &[&str],
+        label: &str,
+    ) -> Result<Option<serde_json::Value>, RpcError> {
+        for event_type in event_types {
+            let content = self
+                .global_account_data((*event_type).into(), label)
+                .await?
+                .and_then(|raw| raw.deserialize_as::<serde_json::Value>().ok());
+            if content.is_some() {
+                return Ok(content);
+            }
+        }
+        Ok(None)
+    }
+
     /// `None` when the server holds none of `event_types`.
     pub(crate) async fn account_object(
         &self,
@@ -1023,6 +964,30 @@ impl SignedIn {
             .await;
         *cached = Some(rules.clone());
         Ok(rules)
+    }
+
+    /// `None` drops a room's own rules, so it follows the default again.
+    pub(crate) async fn set_room_modes(
+        &self,
+        modes: Vec<(OwnedRoomId, Option<protocol::NotificationModeView>)>,
+    ) -> Result<(), RpcError> {
+        use crate::errors::CoreResultExt as _;
+
+        let rules = self.push_rules().await?;
+        let mut writes: Vec<_> = modes
+            .iter()
+            .flat_map(|(room_id, mode)| push_rules::plan_room_mode(room_id, *mode))
+            .collect();
+        if modes
+            .iter()
+            .any(|(_, mode)| *mode == Some(protocol::NotificationModeView::All))
+        {
+            writes.extend(push_rules::plan_suppressions(&rules.snapshot()));
+        }
+        rules
+            .apply(writes)
+            .await
+            .or_report(self.core(), "set_room_modes")
     }
 
     pub(crate) async fn every_encrypted_event_pushed(&self) -> bool {
@@ -1151,6 +1116,7 @@ mod tests {
         session
             .state()
             .subscriptions
+            .open
             .lock()
             .insert(old, subscription());
         let dropping = session.drop_open_subscriptions();
@@ -1159,12 +1125,13 @@ mod tests {
         session
             .state()
             .subscriptions
+            .open
             .lock()
             .insert(new, subscription());
         dropping.await;
 
         let session_state = session.state();
-        let open = session_state.subscriptions.lock();
+        let open = session_state.subscriptions.open.lock();
         assert!(!open.contains_key(&old));
         assert!(open.contains_key(&new));
     }

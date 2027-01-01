@@ -1,14 +1,9 @@
-use crate::api::encryption::DeleteDeviceParams;
-use crate::api::session::RemoveAccountParams;
-use crate::api::session::SwitchAccountParams;
 use crate::errors::CoreResultExt as _;
 use std::sync::{Arc, atomic::Ordering};
 
-use crate::tasks::JoinHandleExt;
-use matrix_sdk::executor::spawn;
-
+use matrix_sdk::ruma::OwnedDeviceId;
 use matrix_sdk::ruma::api::client::discovery::get_authorization_server_metadata::v1::AuthorizationServerMetadata;
-use matrix_sdk::ruma::api::client::uiaa::{AuthData, AuthType, Password, UserIdentifier};
+use matrix_sdk::ruma::api::client::uiaa::{AuthData, AuthType, Password, UiaaInfo, UserIdentifier};
 
 use crate::ResultExt;
 use crate::protocol::{CoreEvent, RpcCode, RpcError, SessionInfo, UploadsView};
@@ -22,6 +17,25 @@ use crate::lifecycle::SessionGeneration;
 use crate::search;
 use crate::session;
 use crate::supervisor::Supervised;
+
+/// Call without a password first: the server states its terms in an
+/// `interactive_auth_required` error, and only then is there a prompt.
+#[sable_macros::wire(params)]
+pub struct DeleteDeviceParams {
+    pub device_id: OwnedDeviceId,
+    #[serde(default)]
+    pub password: Option<String>,
+}
+
+#[sable_macros::wire(params)]
+pub struct RemoveAccountParams {
+    pub account_id: String,
+}
+
+#[sable_macros::wire(params)]
+pub struct SwitchAccountParams {
+    pub account_id: String,
+}
 
 /// The other sign-ins of a user that a new one replaces.
 #[derive(Debug, Default)]
@@ -90,19 +104,8 @@ impl Core {
                 return if retired { Ok(None) } else { Err(error) };
             }
         };
+        let info = self.session_info(&account, "restore_user_id")?;
         let persisted = account.session;
-
-        let info = SessionInfo {
-            account_id: account.account_id.clone(),
-            user_id: persisted
-                .credentials
-                .user_id()
-                .parse()
-                .or_failed(self, "restore_user_id")?,
-            device_id: persisted.credentials.device_id(),
-            homeserver: persisted.homeserver.clone(),
-            needs_reauth: false,
-        };
 
         let generation = self.lifecycle.claim(supervised);
         let signed_in = self
@@ -137,27 +140,28 @@ impl Core {
             .flatten()
     }
 
+    fn session_info(
+        &self,
+        account: &PersistedAccount,
+        label: &str,
+    ) -> Result<SessionInfo, RpcError> {
+        let credentials = &account.session.credentials;
+        Ok(SessionInfo {
+            account_id: account.account_id.clone(),
+            user_id: credentials.user_id().parse().or_failed(self, label)?,
+            device_id: credentials.device_id(),
+            homeserver: account.session.homeserver.clone(),
+            needs_reauth: !account.state.usable(),
+        })
+    }
+
     pub(crate) async fn list_accounts(&self) -> Result<Vec<SessionInfo>, RpcError> {
         let accounts = self.accounts().await?;
-        let accounts = accounts
+        accounts
             .accounts
-            .into_iter()
-            .map(|account| {
-                Ok(SessionInfo {
-                    account_id: account.account_id,
-                    user_id: account
-                        .session
-                        .credentials
-                        .user_id()
-                        .parse()
-                        .or_failed(self, "list_accounts_user_id")?,
-                    device_id: account.session.credentials.device_id(),
-                    homeserver: account.session.homeserver,
-                    needs_reauth: !account.state.usable(),
-                })
-            })
-            .collect::<Result<Vec<_>, RpcError>>()?;
-        Ok(accounts)
+            .iter()
+            .map(|account| self.session_info(account, "list_accounts_user_id"))
+            .collect()
     }
 
     pub(crate) async fn switch_account(
@@ -192,18 +196,8 @@ impl Core {
         self.open_stores_for_session_start(supervised).await?;
         self.session_step("opening the account");
         let client = self.saved_account_client(supervised, &account).await?;
+        let info = self.session_info(&account, "switch_account_user_id")?;
         let persisted = account.session;
-        let info = SessionInfo {
-            account_id: account.account_id.clone(),
-            user_id: persisted
-                .credentials
-                .user_id()
-                .parse()
-                .or_failed(self, "switch_account_user_id")?,
-            device_id: persisted.credentials.device_id(),
-            homeserver: persisted.homeserver.clone(),
-            needs_reauth: false,
-        };
 
         let generation = self.lifecycle.claim(supervised);
         self.sign_in.pending_registration.lock().take();
@@ -235,26 +229,10 @@ impl Core {
                 })
                 .await?;
         };
-        let request = async {
-            if session.oauth {
-                session
-                    .client
-                    .oauth()
-                    .logout()
-                    .await
-                    .map_err(|e| e.to_string())
-            } else {
-                session
-                    .client
-                    .matrix_auth()
-                    .logout()
-                    .await
-                    .map(|_| ())
-                    .map_err(|e| e.to_string())
-            }
-        };
         let signed_out =
-            match matrix_sdk::timeout::timeout(Box::pin(request), LOG_OUT_TIMEOUT).await {
+            match matrix_sdk::timeout::timeout(Box::pin(session.client.logout()), LOG_OUT_TIMEOUT)
+                .await
+            {
                 Ok(Ok(())) => true,
                 Ok(Err(error)) => {
                     tracing::warn!("server-side logout failed, clearing locally anyway: {error}");
@@ -877,12 +855,7 @@ impl Core {
             return Ok(client);
         }
         // Bounded: a sign-in holds the lease while it waits for the queue this may run on.
-        let Ok(_building) = matrix_sdk::timeout::timeout(
-            Box::pin(session::store_lease(&account.store_id)),
-            STORE_LEASE_WAIT,
-        )
-        .await
-        else {
+        let Ok(_building) = leased_store(&account.store_id).await else {
             tracing::warn!("the account's store stayed busy, so its client was not opened");
             return Err(RpcCode::Unavailable.into());
         };
@@ -1124,12 +1097,7 @@ impl Core {
         self.invalidate_account_client(account_id);
         // A sign-in that reuses the store holds its lease from the client it builds until its
         // session starts, and that client must not lose its files.
-        let Ok(_lease) = matrix_sdk::timeout::timeout(
-            Box::pin(session::store_lease(&account.store_id)),
-            STORE_LEASE_WAIT,
-        )
-        .await
-        else {
+        let Ok(_lease) = leased_store(&account.store_id).await else {
             tracing::warn!("the account's store stayed busy, so it was not removed");
             return Err(RpcCode::Unavailable.into());
         };
@@ -1185,12 +1153,7 @@ impl Core {
         }
         self.wait_for_lent_client(account_id).await?;
         {
-            let Ok(_lease) = matrix_sdk::timeout::timeout(
-                Box::pin(session::store_lease(&account.store_id)),
-                STORE_LEASE_WAIT,
-            )
-            .await
-            else {
+            let Ok(_lease) = leased_store(&account.store_id).await else {
                 return Err(RpcCode::Unavailable.into());
             };
             match crate::store_disposal::carry_room_keys(&account.store_id, successor).await {
@@ -1254,25 +1217,29 @@ impl Core {
         let ended = self.session.current(Session::clone);
         if let Some(ended) = &ended {
             ended.state.ended.cancel();
-            self.session_step("ending calls");
-            // Before a logout revokes the token the hang-up is sent with.
-            let calls = SignedIn::new(Arc::clone(self), ended.clone());
-            if matrix_sdk::timeout::timeout(Box::pin(calls.end_calls()), HANG_UP_TIMEOUT)
+            self.session_step("ending calls and live locations");
+            // Before a logout revokes the token these are sent with.
+            let session = SignedIn::new(Arc::clone(self), ended.clone());
+            let ending = Box::pin(futures_util::future::join(
+                session.end_calls(),
+                session.end_live_locations(),
+            ));
+            if matrix_sdk::timeout::timeout(ending, HANG_UP_TIMEOUT)
                 .await
                 .is_err()
             {
-                tracing::warn!("hanging up the session's calls timed out");
+                tracing::warn!("ending the session's calls and live locations timed out");
             }
             self.session_step("locking room subscriptions");
             let state = &ended.state;
-            let _registering = state.room_subscriptions.lock().await;
+            let _registering = state.subscriptions.rooms.lock().await;
             self.session_step("clearing the session state");
             state.session_handlers.lock().clear();
             let mut tasks = std::mem::take(&mut *state.session_tasks.lock());
             tasks.extend(state.foreground_work.lock().take());
             tasks.extend(state.reopen_retry.lock().take());
             state.to_device_inbox.lock().take();
-            let subscriptions = std::mem::take(&mut *state.subscriptions.lock());
+            let subscriptions = std::mem::take(&mut *state.subscriptions.open.lock());
             for (_, subscription) in subscriptions {
                 tasks.extend(subscription.tasks);
             }
@@ -1298,10 +1265,10 @@ impl Core {
             self.session_step("saving the inbox");
             self.flush_inbox_if_open(ended).await;
             self.session.write().take();
-            state.timelines.lock().clear();
-            state.thread_timelines.lock().clear();
+            state.timelines.rooms.lock().clear();
+            state.timelines.threads.lock().clear();
             self.session_step("closing the search index");
-            *state.search_index.lock().await = search::MessageIndex::new();
+            *state.search.index.lock().await = search::MessageIndex::new();
         }
         self.nicknames
             .send_replace(crate::nicknames::Nicknames::default());
@@ -1462,7 +1429,6 @@ impl Core {
         supervised: &Supervised<'_>,
     ) -> Result<SignedIn, RpcError> {
         let generation = claimed.value();
-        let oauth = client.oauth().full_session().is_some();
         self.session_step("preparing sync");
         if let Err(error) = session::repair_room_key_sharing(&client).await {
             tracing::warn!(%error, "repairing room key sharing failed");
@@ -1502,13 +1468,12 @@ impl Core {
             client: client.clone(),
             sync_service: sync_service.clone(),
             homeserver: homeserver.clone(),
-            oauth,
             state,
         };
         *self.session.write() = Some(session.clone());
         let signed_in = SignedIn::new(Arc::clone(self), session);
         let tuning = *self.settings.search_tuning.lock();
-        signed_in.state().search_crawl.lock().tuning = tuning;
+        signed_in.state().search.crawl.lock().tuning = tuning;
 
         signed_in.watch_ephemeral();
         signed_in.watch_account_data();
@@ -1538,14 +1503,11 @@ impl Core {
         signed_in.watch_nicknames();
         signed_in.watch_redactions();
         let repair_client = client.clone();
-        signed_in.track_session_task(
-            spawn(async move {
-                if let Err(error) = crate::rooms::migrate_saved_tombstones(&repair_client).await {
-                    tracing::warn!("could not migrate saved tombstones: {error}");
-                }
-            })
-            .abort_on_drop(),
-        );
+        signed_in.track_session_task(async move {
+            if let Err(error) = crate::rooms::migrate_saved_tombstones(&repair_client).await {
+                tracing::warn!("could not migrate saved tombstones: {error}");
+            }
+        });
         watch_room_metadata(&signed_in);
         signed_in.watch_joined_invites();
         signed_in.watch_send_queue();
@@ -1674,7 +1636,7 @@ impl Core {
 
             #[cfg(target_family = "wasm")]
             {
-                drop(spawn(async move {
+                drop(matrix_sdk::executor::spawn(async move {
                     if let Err(error) = core
                         .persist_refreshed(&client, &homeserver, &account_id, generation)
                         .await
@@ -1791,6 +1753,12 @@ fn refresh_tag(client: &matrix_sdk::Client) -> String {
         )
 }
 
+async fn leased_store(
+    store_id: &str,
+) -> Result<session::StoreLease, matrix_sdk::timeout::ElapsedError> {
+    matrix_sdk::timeout::timeout(Box::pin(session::store_lease(store_id)), STORE_LEASE_WAIT).await
+}
+
 fn oauth_device_delete_url(
     metadata: &AuthorizationServerMetadata,
     device_id: &ruma::DeviceId,
@@ -1887,6 +1855,33 @@ async fn reset_account_cache(account: &PersistedAccount) -> Result<(), crate::Co
     Ok(())
 }
 
+/// Without a password, or when the server wants more than one, says which stages it asks for.
+fn password_auth(
+    client: &matrix_sdk::Client,
+    uiaa: &UiaaInfo,
+    password: Option<String>,
+) -> Result<AuthData, RpcError> {
+    let password_only = uiaa
+        .flows
+        .iter()
+        .any(|flow| flow.stages == [AuthType::Password]);
+    let Some(password) = password.filter(|_| password_only) else {
+        return Err(RpcCode::InteractiveAuthRequired {
+            stages: uiaa
+                .flows
+                .iter()
+                .flat_map(|flow| &flow.stages)
+                .map(|stage| stage.as_str().to_owned())
+                .collect(),
+        }
+        .into());
+    };
+    let user_id = client.user_id().ok_or(RpcCode::NotLoggedIn)?.to_owned();
+    let mut auth = Password::new(UserIdentifier::Matrix(user_id.into()), password);
+    auth.session.clone_from(&uiaa.session);
+    Ok(AuthData::Password(auth))
+}
+
 impl SignedIn {
     async fn run_started_session(&self, supervised: &Supervised<'_>) {
         self.core().session_step("starting sync");
@@ -1932,30 +1927,9 @@ impl SignedIn {
         let Some(uiaa) = error.as_uiaa_response() else {
             return Err(self.core().failed_with("delete_device", &error));
         };
-        let password_only = uiaa
-            .flows
-            .iter()
-            .any(|flow| flow.stages == [AuthType::Password]);
-        let password = match password {
-            Some(password) if password_only => password,
-            _ => {
-                return Err(RpcCode::InteractiveAuthRequired {
-                    stages: uiaa
-                        .flows
-                        .iter()
-                        .flat_map(|flow| &flow.stages)
-                        .map(|stage| stage.as_str().to_owned())
-                        .collect(),
-                }
-                .into());
-            }
-        };
-
-        let user_id = client.user_id().ok_or(RpcCode::NotLoggedIn)?.to_owned();
-        let mut auth = Password::new(UserIdentifier::Matrix(user_id.into()), password);
-        auth.session.clone_from(&uiaa.session);
+        let auth = password_auth(client, uiaa, password)?;
         client
-            .delete_devices(&devices, Some(AuthData::Password(auth)))
+            .delete_devices(&devices, Some(auth))
             .await
             .map_err(|error| match error.as_uiaa_response() {
                 Some(_) => crate::errors::coded("delete_device_auth", RpcCode::Denied, &error),
@@ -1986,30 +1960,9 @@ impl SignedIn {
         let Some(uiaa) = error.as_uiaa_response() else {
             return Err(self.core().failed_with("deactivate_account", &error));
         };
-        let password_only = uiaa
-            .flows
-            .iter()
-            .any(|flow| flow.stages == [AuthType::Password]);
-        let password = match password {
-            Some(password) if password_only => password,
-            _ => {
-                return Err(RpcCode::InteractiveAuthRequired {
-                    stages: uiaa
-                        .flows
-                        .iter()
-                        .flat_map(|flow| &flow.stages)
-                        .map(|stage| stage.as_str().to_owned())
-                        .collect(),
-                }
-                .into());
-            }
-        };
-
-        let user_id = client.user_id().ok_or(RpcCode::NotLoggedIn)?.to_owned();
-        let mut auth = Password::new(UserIdentifier::Matrix(user_id.into()), password);
-        auth.session.clone_from(&uiaa.session);
+        let auth = password_auth(client, uiaa, password)?;
         account
-            .deactivate(None, Some(AuthData::Password(auth)), false)
+            .deactivate(None, Some(auth), false)
             .await
             .map_err(|error| match error.as_uiaa_response() {
                 Some(_) => crate::errors::coded("deactivate_account_auth", RpcCode::Denied, &error),
@@ -2024,17 +1977,14 @@ impl SignedIn {
             return;
         };
         let client = client.clone();
-        self.track_session_task(
-            spawn(async move {
-                if let Err(error) = client.encryption().request_user_identity(&user_id).await {
-                    tracing::warn!(
-                        operation = "verification",
-                        "could not refresh own device list: {error}"
-                    );
-                }
-            })
-            .abort_on_drop(),
-        );
+        self.track_session_task(async move {
+            if let Err(error) = client.encryption().request_user_identity(&user_id).await {
+                tracing::warn!(
+                    operation = "verification",
+                    "could not refresh own device list: {error}"
+                );
+            }
+        });
     }
 
     pub(crate) fn watch_session_changes(
@@ -2042,26 +1992,23 @@ impl SignedIn {
         mut changes: tokio::sync::broadcast::Receiver<matrix_sdk::SessionChange>,
     ) {
         let session = self.clone();
-        self.track_session_task(
-            spawn(async move {
-                loop {
-                    match changes.recv().await {
-                        Ok(change) => {
-                            if session
-                                .core()
-                                .handle_session_change(&change, session.generation())
-                            {
-                                return;
-                            }
-                            session.retry_unsaved_tokens().await;
+        self.track_session_task(async move {
+            loop {
+                match changes.recv().await {
+                    Ok(change) => {
+                        if session
+                            .core()
+                            .handle_session_change(&change, session.generation())
+                        {
+                            return;
                         }
-                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
-                        Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
+                        session.retry_unsaved_tokens().await;
                     }
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
                 }
-            })
-            .abort_on_drop(),
-        );
+            }
+        });
     }
 
     /// Runs once the replacing session holds `store_id`, so no replaced store is still open.
@@ -2074,24 +2021,17 @@ impl SignedIn {
             return;
         };
         let session = self.clone();
-        self.track_session_task(
-            spawn(async move {
-                for account_id in replaced {
-                    if let Err(error) = session
-                        .core()
-                        .retire_replaced_account(&account_id, &base)
-                        .await
-                    {
-                        tracing::warn!(
-                            account_id,
-                            ?error,
-                            "a replaced account waits to be retired"
-                        );
-                    }
+        self.track_session_task(async move {
+            for account_id in replaced {
+                if let Err(error) = session
+                    .core()
+                    .retire_replaced_account(&account_id, &base)
+                    .await
+                {
+                    tracing::warn!(account_id, ?error, "a replaced account waits to be retired");
                 }
-            })
-            .abort_on_drop(),
-        );
+            }
+        });
     }
 
     /// The SDK only logs a failed save, and the refresh token it replaced is spent, so the next

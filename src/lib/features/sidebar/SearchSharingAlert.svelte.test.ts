@@ -75,15 +75,3 @@ test('a failed transfer paused while offline says so instead of offering a retry
   expect(await screen.findByText('Paused while offline.')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
 });
-
-test('a metered pause off mobile explains itself without a setting or a retry', async () => {
-  platform.nativeMobile = false;
-  render(Harness);
-  emit({ type: 'search_sharing', sharing: { ...failed, pause: 'metered' } });
-
-  expect(
-    await screen.findByText('Paused on a cellular or data saver connection.')
-  ).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
-});

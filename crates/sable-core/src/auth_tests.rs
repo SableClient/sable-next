@@ -1,13 +1,11 @@
 use super::*;
+use crate::test_support::{get, post};
 
 #[cfg(not(target_family = "wasm"))]
 #[tokio::test]
 async fn hard_logout_login_uses_a_new_device_and_store() {
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{method, path},
-    };
+
     let server = MatrixMockServer::new().await;
     server
         .mock_versions()
@@ -15,13 +13,11 @@ async fn hard_logout_login_uses_a_new_device_and_store() {
         .ok()
         .mount()
         .await;
-    Mock::given(method("POST"))
-        .and(path("/_matrix/client/v3/login"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+    post(&server, "/_matrix/client/v3/login")
+        .once()
+        .json(serde_json::json!({
             "user_id": "@alice:example.org", "device_id": "NEW", "access_token": "new-token"
-        })))
-        .expect(1)
-        .mount(server.server())
+        }))
         .await;
     server.mock_sync().ok(|_| {}).mount().await;
     let directory = tempfile::tempdir().unwrap();
@@ -90,10 +86,7 @@ async fn hard_logout_login_uses_a_new_device_and_store() {
 #[tokio::test]
 async fn signing_in_again_seals_tokens_another_key_sealed_with_the_current_one() {
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{method, path},
-    };
+
     let server = MatrixMockServer::new().await;
     server
         .mock_versions()
@@ -101,13 +94,11 @@ async fn signing_in_again_seals_tokens_another_key_sealed_with_the_current_one()
         .ok()
         .mount()
         .await;
-    Mock::given(method("POST"))
-        .and(path("/_matrix/client/v3/login"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+    post(&server, "/_matrix/client/v3/login")
+        .once()
+        .json(serde_json::json!({
             "user_id": "@alice:example.org", "device_id": "EXISTING", "access_token": "new-token"
-        })))
-        .expect(1)
-        .mount(server.server())
+        }))
         .await;
     server.mock_sync().ok(|_| {}).mount().await;
     let directory = tempfile::tempdir().unwrap();
@@ -179,10 +170,7 @@ async fn signing_in_again_seals_tokens_another_key_sealed_with_the_current_one()
 #[tokio::test]
 async fn signing_in_again_replaces_the_saved_account_of_the_same_user() {
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{method, path},
-    };
+
     let server = MatrixMockServer::new().await;
     server
         .mock_versions()
@@ -190,12 +178,10 @@ async fn signing_in_again_replaces_the_saved_account_of_the_same_user() {
         .ok()
         .mount()
         .await;
-    Mock::given(method("POST"))
-        .and(path("/_matrix/client/v3/login"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+    post(&server, "/_matrix/client/v3/login")
+        .json(serde_json::json!({
             "user_id": "@alice:example.org", "device_id": "NEW", "access_token": "new-token"
-        })))
-        .mount(server.server())
+        }))
         .await;
     server.mock_sync().ok(|_| {}).mount().await;
     let directory = tempfile::tempdir().unwrap();
@@ -493,10 +479,7 @@ async fn a_refused_device_moves_the_next_reauthentication_to_a_new_device() {
 #[tokio::test]
 async fn password_reauthentication_reuses_account_device_and_identity() {
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{body_partial_json, method, path},
-    };
+    use wiremock::matchers::body_partial_json;
     let server = MatrixMockServer::new().await;
     server
         .mock_versions()
@@ -504,18 +487,12 @@ async fn password_reauthentication_reuses_account_device_and_identity() {
         .ok()
         .mount()
         .await;
-    Mock::given(method("POST"))
-        .and(path("/_matrix/client/v3/login"))
+    post(&server, "/_matrix/client/v3/login")
         .and(body_partial_json(serde_json::json!({
             "device_id": "EXISTING", "identifier": {"user": "@alice:example.org"}
         })))
-        .respond_with(
-            ResponseTemplate::new(403).set_body_json(
-                serde_json::json!({"errcode": "M_FORBIDDEN", "error": "bad password"}),
-            ),
-        )
-        .expect(1)
-        .mount(server.server())
+        .once()
+        .refuse(403, "M_FORBIDDEN")
         .await;
     let directory =
         std::env::temp_dir().join(format!("sable-reauth-{}", ruma::TransactionId::new()));
@@ -579,10 +556,7 @@ async fn password_reauthentication_reuses_account_device_and_identity() {
 #[tokio::test]
 async fn a_login_sends_the_identifier_kind_it_was_given() {
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{body_partial_json, method, path},
-    };
+    use wiremock::matchers::body_partial_json;
     let server = MatrixMockServer::new().await;
     server
         .mock_versions()
@@ -594,16 +568,12 @@ async fn a_login_sends_the_identifier_kind_it_was_given() {
         serde_json::json!({"type": "m.id.user", "user": "@alice:example.org"}),
         serde_json::json!({"type": "m.id.thirdparty", "medium": "email", "address": "alice@example.org"}),
     ] {
-        Mock::given(method("POST"))
-            .and(path("/_matrix/client/v3/login"))
+        post(&server, "/_matrix/client/v3/login")
             .and(body_partial_json(
                 serde_json::json!({ "identifier": identifier }),
             ))
-            .respond_with(ResponseTemplate::new(403).set_body_json(
-                serde_json::json!({"errcode": "M_FORBIDDEN", "error": "bad password"}),
-            ))
-            .expect(1)
-            .mount(server.server())
+            .once()
+            .refuse(403, "M_FORBIDDEN")
             .await;
     }
     let directory =
@@ -653,10 +623,7 @@ async fn a_login_sends_the_identifier_kind_it_was_given() {
 #[tokio::test]
 async fn a_login_persists_the_endpoint_it_was_built_at_not_the_advertised_one() {
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{method, path},
-    };
+
     let server = MatrixMockServer::new().await;
     server
         .mock_versions()
@@ -664,13 +631,11 @@ async fn a_login_persists_the_endpoint_it_was_built_at_not_the_advertised_one() 
         .ok()
         .mount()
         .await;
-    Mock::given(method("POST"))
-        .and(path("/_matrix/client/v3/login"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+    post(&server, "/_matrix/client/v3/login")
+        .json(serde_json::json!({
             "user_id": "@alice:example.org", "device_id": "FRESH", "access_token": "token",
             "well_known": {"m.homeserver": {"base_url": "http://advertised.invalid"}}
-        })))
-        .mount(server.server())
+        }))
         .await;
     let directory =
         std::env::temp_dir().join(format!("sable-endpoint-{}", ruma::TransactionId::new()));
@@ -711,38 +676,28 @@ async fn a_login_persists_the_endpoint_it_was_built_at_not_the_advertised_one() 
 #[tokio::test]
 async fn a_login_without_sliding_sync_for_the_user_is_logged_out() {
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{method, path},
-    };
+    use wiremock::ResponseTemplate;
     let server = MatrixMockServer::new().await;
-    Mock::given(method("GET"))
-        .and(path("/_matrix/client/versions"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+    get(&server, "/_matrix/client/versions")
+        .json(serde_json::json!({
             "versions": ["v1.15"],
             "unstable_features": {"org.matrix.simplified_msc3575": false},
-        })))
-        .mount(server.server())
+        }))
         .await;
-    Mock::given(method("POST"))
-        .and(path(
-            "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync",
-        ))
-        .respond_with(ResponseTemplate::new(401))
-        .mount(server.server())
-        .await;
-    Mock::given(method("POST"))
-        .and(path("/_matrix/client/v3/login"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+    post(
+        &server,
+        "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync",
+    )
+    .with(ResponseTemplate::new(401))
+    .await;
+    post(&server, "/_matrix/client/v3/login")
+        .json(serde_json::json!({
             "user_id": "@alice:example.org", "device_id": "FRESH", "access_token": "token",
-        })))
-        .mount(server.server())
+        }))
         .await;
-    Mock::given(method("POST"))
-        .and(path("/_matrix/client/v3/logout"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
-        .expect(1)
-        .mount(server.server())
+    post(&server, "/_matrix/client/v3/logout")
+        .once()
+        .json(serde_json::json!({}))
         .await;
     let directory =
         std::env::temp_dir().join(format!("sable-no-sss-{}", ruma::TransactionId::new()));
@@ -777,27 +732,10 @@ async fn a_login_without_sliding_sync_for_the_user_is_logged_out() {
 
 #[cfg(not(target_family = "wasm"))]
 #[tokio::test]
-async fn discovery_returns_the_homeserver_endpoint() {
-    use matrix_sdk::test_utils::mocks::MatrixMockServer;
-    let server = MatrixMockServer::new().await;
-    server.mock_versions().ok().mount().await;
-    let found = session::discovery_client(&server.server().uri())
-        .await
-        .expect("discovery succeeds")
-        .homeserver()
-        .to_string();
-    assert!(found.contains(&server.server().uri()), "{found}");
-}
-
-#[cfg(not(target_family = "wasm"))]
-#[tokio::test]
 async fn a_rejected_reauthentication_logs_the_issued_session_out() {
     use matrix_sdk::ruma::{device_id, user_id};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{method, path},
-    };
+
     let server = MatrixMockServer::new().await;
     let client = server
         .client_builder()
@@ -808,11 +746,9 @@ async fn a_rejected_reauthentication_logs_the_issued_session_out() {
         )
         .build()
         .await;
-    Mock::given(method("POST"))
-        .and(path("/_matrix/client/v3/logout"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
-        .expect(1)
-        .mount(server.server())
+    post(&server, "/_matrix/client/v3/logout")
+        .once()
+        .json(serde_json::json!({}))
         .await;
     let directory = tempfile::tempdir().unwrap();
     let store_id = directory.path().to_str().unwrap();

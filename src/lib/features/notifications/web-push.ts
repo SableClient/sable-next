@@ -190,16 +190,21 @@ async function sync(core: CoreClient, override: PushOverride): Promise<void> {
   const name = pusherDisplayName(core);
   const marker = registrationMarker(accountId, endpoint, target, eventIdOnly, name);
 
-  if (target.gateway !== null) {
-    if (!needsRegistering(marker, registered)) return;
-
+  if (needsRegistering(marker, registered)) {
     const abandoned = abandonedAppId(registered, target.appId);
     if (abandoned) {
       await core.rpc.push
         .removePusher({ pushkey: keys.p256dh, app_id: abandoned })
         .catch(fallback(undefined, 'removing abandoned pusher failed'));
     }
+  } else if (
+    target.gateway !== null ||
+    (await serverPusherActivated(core, keys.p256dh, target.appId)) === true
+  ) {
+    return;
+  }
 
+  if (target.gateway !== null) {
     await core.rpc.push.setPusher({
       pusher: {
         pushkey: keys.p256dh,
@@ -213,18 +218,6 @@ async function sync(core: CoreClient, override: PushOverride): Promise<void> {
     });
     writeText(REGISTERED_ENDPOINT, marker);
     return;
-  }
-
-  if (needsRegistering(marker, registered)) {
-    const abandoned = abandonedAppId(registered, target.appId);
-    if (abandoned) {
-      await core.rpc.push
-        .removePusher({ pushkey: keys.p256dh, app_id: abandoned })
-        .catch(fallback(undefined, 'removing abandoned pusher failed'));
-    }
-  } else {
-    const activated = await serverPusherActivated(core, keys.p256dh, target.appId);
-    if (activated === true) return;
   }
 
   await removeStaleGatewayPushers(core, keys.p256dh, rekeyed);

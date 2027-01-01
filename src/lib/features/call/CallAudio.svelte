@@ -185,7 +185,13 @@
       participant: RemoteParticipant
     ): void => {
       const identity = participant.identity;
-      if (track.kind !== Track.Kind.Audio || !track.sid || attached.has(track.sid)) return;
+      if (
+        track.kind !== Track.Kind.Audio ||
+        !track.sid ||
+        !publication.isSubscribed ||
+        attached.has(track.sid)
+      )
+        return;
       try {
         const element = track.attach();
         element.autoplay = true;
@@ -263,6 +269,10 @@
       participant: RemoteParticipant
     ) => attach(track, publication, participant);
 
+    const onSubscriptionChange = (publication: RemoteTrackPublication): void => {
+      if (!publication.isSubscribed && publication.track) detach(publication.track);
+    };
+
     const onPublicationChange = (
       _publication: RemoteTrackPublication,
       participant: RemoteParticipant
@@ -286,6 +296,7 @@
       .on(RoomEvent.TrackPublished, onPublicationChange)
       .on(RoomEvent.TrackUnpublished, onPublicationChange)
       .on(RoomEvent.TrackUnsubscribed, detach)
+      .on(RoomEvent.TrackSubscriptionStatusChanged, onSubscriptionChange)
       .on(RoomEvent.AudioPlaybackStatusChanged, recordPlaybackStatus);
     recordPlaybackStatus();
 
@@ -295,6 +306,7 @@
         .off(RoomEvent.TrackPublished, onPublicationChange)
         .off(RoomEvent.TrackUnpublished, onPublicationChange)
         .off(RoomEvent.TrackUnsubscribed, detach)
+        .off(RoomEvent.TrackSubscriptionStatusChanged, onSubscriptionChange)
         .off(RoomEvent.AudioPlaybackStatusChanged, recordPlaybackStatus);
       for (const sid of [...attached.keys()]) release(sid);
       bank?.close();

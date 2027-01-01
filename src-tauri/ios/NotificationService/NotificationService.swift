@@ -1,5 +1,4 @@
 import CallKit
-import CryptoKit
 import Foundation
 import Intents
 import os
@@ -118,9 +117,8 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
                     self?.suppress(badge: badge)
                     return
                 }
-                if let ring = rendered["ring"] as? [String: Any], let room = rendered["room_id"] as? String,
-                   let user = rendered["user_id"] as? String {
-                    self?.ring(ring, room: room, user: user, fallback: content)
+                if let ring = rendered["ring"] as? [String: Any], let room = rendered["room_id"] as? String {
+                    self?.ring(ring, room: room, fallback: content)
                     return
                 }
                 if let read = rendered["read"] as? [String: Any], let user = rendered["user_id"] as? String {
@@ -320,7 +318,7 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         handler?(content)
     }
 
-    private func ring(_ ring: [String: Any], room: String, user: String, fallback: UNMutableNotificationContent) {
+    private func ring(_ ring: [String: Any], room: String, fallback: UNMutableNotificationContent) {
         let caller = (ring["caller_name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Someone"
         guard let alert = fallback.mutableCopy() as? UNMutableNotificationContent else {
             finish(fallback)
@@ -328,10 +326,9 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         }
         alert.body = "\(caller) is calling"
         let eventId = ring["notification_event_id"] as? String
-        let uuid = eventId.map { Self.callUUID(user: user, room: room, event: $0) } ?? UUID()
         var payload: [AnyHashable: Any] = [
             "room_id": room,
-            "uuid": uuid.uuidString,
+            "uuid": ring["uuid"] as? String ?? UUID().uuidString,
             "caller_name": caller,
         ]
         if let expiresAt = ring["expires_at"] as? Double { payload["expires_at"] = expiresAt }
@@ -353,14 +350,6 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
                 }
             }
         }
-    }
-
-    private static func callUUID(user: String, room: String, event: String) -> UUID {
-        var bytes = Array(SHA256.hash(data: Data("\(user)\u{0}\(room)\u{0}\(event)".utf8)).prefix(16))
-        bytes[6] = (bytes[6] & 0x0f) | 0x80
-        bytes[8] = (bytes[8] & 0x3f) | 0x80
-        return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
-                           bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
     }
 
     private static func report(_ issue: String, root: String) {

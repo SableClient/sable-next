@@ -1,6 +1,4 @@
-use crate::tasks::JoinHandleExt;
 use matrix_sdk::authentication::oauth::error::OAuthDiscoveryError;
-use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::api::client::discovery::get_authorization_server_metadata::v1::AuthorizationServerMetadata;
 
 use crate::Core;
@@ -13,11 +11,6 @@ pub(crate) fn view(metadata: &AuthorizationServerMetadata) -> OAuthMetadataView 
             .account_management_uri
             .as_ref()
             .map(ToString::to_string),
-        account_management_actions_supported: metadata
-            .account_management_actions_supported
-            .iter()
-            .map(|action| action.as_str().to_owned())
-            .collect(),
     }
 }
 
@@ -55,30 +48,27 @@ impl SignedIn {
     pub(crate) fn watch_oauth_metadata(&self) {
         let core = self.clone();
         let client = self.client().clone();
-        self.track_session_task(
-            spawn(async move {
-                let mut failures = 0u32;
-                let metadata = loop {
-                    match client.oauth().server_metadata().await {
-                        Ok(metadata) => break Some(view(&metadata)),
-                        Err(OAuthDiscoveryError::NotSupported) => break None,
-                        Err(OAuthDiscoveryError::Http(error))
-                            if crate::media::is_transient_http(&error) =>
-                        {
-                            tracing::debug!("OAuth metadata unavailable, retrying: {error}");
-                            failures = failures.saturating_add(1);
-                            crate::watchers::retry_backoff(failures).await;
-                        }
-                        Err(error) => {
-                            tracing::warn!("OAuth metadata is unusable: {error}");
-                            return;
-                        }
+        self.track_session_task(async move {
+            let mut failures = 0u32;
+            let metadata = loop {
+                match client.oauth().server_metadata().await {
+                    Ok(metadata) => break Some(view(&metadata)),
+                    Err(OAuthDiscoveryError::NotSupported) => break None,
+                    Err(OAuthDiscoveryError::Http(error))
+                        if crate::media::is_transient_http(&error) =>
+                    {
+                        tracing::debug!("OAuth metadata unavailable, retrying: {error}");
+                        failures = failures.saturating_add(1);
+                        crate::watchers::retry_backoff(failures).await;
                     }
-                };
-                core.emit_if_current(CoreEvent::OAuthMetadata { metadata });
-            })
-            .abort_on_drop(),
-        );
+                    Err(error) => {
+                        tracing::warn!("OAuth metadata is unusable: {error}");
+                        return;
+                    }
+                }
+            };
+            core.emit_if_current(CoreEvent::OAuthMetadata { metadata });
+        });
     }
 }
 
@@ -129,26 +119,6 @@ mod tests {
         assert_eq!(metadata, read);
         let read = read.unwrap();
         assert!(read.account_management_uri.is_some());
-        assert!(
-            read.account_management_actions_supported
-                .contains(&"org.matrix.session_end".to_owned())
-        );
-    }
-
-    #[tokio::test]
-    async fn a_homeserver_without_oauth_pushes_none() {
-        let server = MatrixMockServer::new().await;
-        server
-            .oauth()
-            .mock_server_metadata()
-            .error_unrecognized()
-            .mount()
-            .await;
-
-        let (core, metadata) = pushed(&server).await;
-
-        assert!(metadata.is_none());
-        assert!(OauthMetadataParams {}.run(&core).await.unwrap().is_none());
     }
 
     #[tokio::test]

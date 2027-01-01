@@ -23,6 +23,7 @@
   import SettingsRow from '#lib/ui/primitives/SettingsRow.svelte';
   import Spinner from '#lib/ui/primitives/Spinner.svelte';
   import TextInput from '#lib/ui/primitives/TextInput.svelte';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import { toasts } from '#lib/ui/toasts.svelte.js';
 
   const PAGE = 50;
@@ -43,38 +44,26 @@
   const fieldId = $props.id();
 
   let joined = $derived(roomList.byId(listRoomId)?.state === 'joined');
-  let rules = $state.raw<PolicyRule[] | null>(null);
-  let failed = $state(false);
   let joining = $state(false);
   let query = $state('');
   let shown = $state(PAGE);
   let draft = $state({ action: 'ban' as string, entity: '', reason: '' });
   let sending = $state(false);
   let pendingRemoval = $state<PolicyRule | null>(null);
-  let run = 0;
-
+  const loader = new Loader(
+    async () => parsePolicyRules(await core.rpc.room_state.fullState({ room_id: listRoomId })),
+    {
+      resetOn: () => listRoomId,
+      enabled: () => joined,
+      onError: (error) => {
+        console.warn('[sable room] policy list unavailable', error);
+      },
+    }
+  );
+  let rules = $derived(loader.data);
   let matching = $derived(filterPolicyRules(rules ?? [], query));
   let entity = $derived(draft.entity.trim());
   let writable = $derived(canEdit && shortcode !== null);
-
-  async function load(): Promise<void> {
-    const current = ++run;
-    failed = false;
-    try {
-      const events = await core.rpc.room_state.fullState({ room_id: listRoomId });
-      if (current === run) rules = parsePolicyRules(events);
-    } catch (error) {
-      console.warn('[sable room] policy list unavailable', error);
-      if (current === run) failed = true;
-    }
-  }
-
-  $effect(() => {
-    if (joined) void load();
-    return () => {
-      run += 1;
-    };
-  });
 
   async function join(): Promise<void> {
     joining = true;
@@ -137,14 +126,14 @@
 {:else if rules === null}
   <SettingsRow class="nested">
     {#snippet copy()}
-      {#if failed}
+      {#if loader.failed}
         <p class="settings-note" role="alert">{i18n.t('room.moderationRulesFailed')}</p>
       {:else}
         <span role="status"><Spinner small label={i18n.t('room.moderationRulesLoading')} /></span>
       {/if}
     {/snippet}
-    {#if failed}
-      <Button size="small" onclick={() => void load()}>{i18n.t('common.refresh')}</Button>
+    {#if loader.failed}
+      <Button size="small" onclick={() => void loader.load()}>{i18n.t('common.refresh')}</Button>
     {/if}
   </SettingsRow>
 {:else}
@@ -164,7 +153,7 @@
       variant="subtle"
       size="small"
       label={i18n.t('room.moderationRulesRefresh', { name })}
-      onclick={() => void load()}
+      onclick={() => void loader.load()}
     >
       <ArrowsClockwiseIcon />
     </IconButton>

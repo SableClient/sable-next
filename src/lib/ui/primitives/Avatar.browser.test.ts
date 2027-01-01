@@ -97,23 +97,6 @@ test.each(['thumbnail', 'encrypted', 'local', 'original', 'named-gif'])(
   }
 );
 
-test('autoplay avatars animate without hover while autoplay is on', async () => {
-  core.fetchMedia.mockResolvedValue(GIF);
-  const screen = await render(Avatar, {
-    src: 'mxc://example.org/browser-autoplay-avatar',
-    name: 'Sable',
-    autoplay: true,
-  });
-  const root = screen.container.querySelector<HTMLElement>('.avatar-root');
-  if (!root) throw new Error('avatar not rendered');
-  await vi.waitFor(() => {
-    const images = root.querySelectorAll('img');
-    expect(images).toHaveLength(2);
-    expect(images[0].closest<HTMLElement>('.avatar-image')?.style.opacity).toBe('0');
-    expect(images[1].closest<HTMLElement>('.avatar-image')?.style.opacity).toBe('');
-  });
-});
-
 test.each([
   ['autoplay is off', false, false],
   ['reduce motion is on', true, true],

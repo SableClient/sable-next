@@ -1,5 +1,5 @@
 {
-  "upcoming": {
+  "v26.12.4": {
     "added": [
       "nameColorsEverywhere",
       "keepEmojiSheetOpen",
@@ -11,23 +11,6 @@
       "appLock",
       "appLockGrace",
       "confirmExternalLinks"
-    ],
-    "changed": []
-  },
-  "v26.12.3": {
-    "added": [
-      "confirmCallSwitch",
-      "messageLongSwipeAction",
-      "messageSwipeEndAction",
-      "messageLongSwipeEndAction",
-      "doubleTapAction"
-    ],
-    "changed": []
-  },
-  "v26.12.2": {
-    "added": [
-      "inputMode",
-      "compactEmbeds"
     ],
     "changed": []
   }

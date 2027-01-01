@@ -1,122 +1,72 @@
+import 'fake-indexeddb/auto';
+
+import { openDB } from 'idb';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { deleteAccountWebStorage, resetWebStorage } from './session-storage.js';
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
-function stubIndexedDB(existing: string[] | null) {
-  const deleted: string[] = [];
-  const cleared: IDBKeyRange[] = [];
-  const state = {
-    room_info: new Map([['!room:example.org', 'cached room']]),
-    custom: new Map<string, unknown>([
-      ['marker', 'cached'],
-      ['sable.search.rooms', '["!room:example.org"]'],
-      ['sable.search.chunk.!room:example.org.0', 'older documents'],
-      ['sable.search.crawl', 'older-page'],
-      ['sliding_sync_store::room-list', 'stale'],
-    ]),
-  };
-  const factory: Record<string, unknown> = {
-    deleteDatabase(name: string) {
-      deleted.push(name);
-      const request = {} as IDBOpenDBRequest;
-      queueMicrotask(() => {
-        request.onsuccess?.(new Event('success'));
-      });
-      return request;
+type Stores = Record<string, Record<string, unknown>>;
+
+const STATE: Stores = {
+  room_info: { '!room:example.org': 'cached room' },
+  custom: {
+    marker: 'cached',
+    'sable.search.rooms': '["!room:example.org"]',
+    'sable.search.chunk.!room:example.org.0': 'older documents',
+    'sable.search.crawl': 'older-page',
+    'sliding_sync_store::room-list': 'stale',
+  },
+};
+const CRYPTO: Stores = {
+  core: { 'sliding_sync_store::room-list': 'position', 'olm-account': 'kept' },
+};
+
+async function createDatabase(name: string, stores: Stores): Promise<void> {
+  const database = await openDB(name, 1, {
+    upgrade(upgraded) {
+      for (const [store, records] of Object.entries(stores)) {
+        const created = upgraded.createObjectStore(store);
+        for (const [key, value] of Object.entries(records)) void created.put(value, key);
+      }
     },
-    open(name: string) {
-      const request = {} as IDBOpenDBRequest;
-      queueMicrotask(() => {
-        if (existing !== null && !existing.includes(name)) {
-          Object.defineProperty(request, 'error', { value: { name: 'AbortError' } });
-          request.onerror?.(new Event('error'));
-          return;
-        }
-        Object.defineProperty(request, 'result', {
-          value: name.endsWith('::matrix-sdk-state')
-            ? fakeStateDatabase(state)
-            : fakeCryptoDatabase(cleared),
-        });
-        request.onsuccess?.(new Event('success'));
-      });
-      return request;
-    },
-  };
-  if (existing !== null) {
-    factory.databases = () => Promise.resolve(existing.map((name) => ({ name })));
-  }
-  vi.stubGlobal('indexedDB', factory);
-  vi.stubGlobal('IDBKeyRange', {
-    bound: (lower: string, upper: string) => ({ lower, upper }),
-    upperBound: (upper: string, upperOpen: boolean) => ({ upper, upperOpen }),
-    lowerBound: (lower: string, lowerOpen: boolean) => ({ lower, lowerOpen }),
   });
-  return { deleted, cleared, state };
+  database.close();
 }
 
-function fakeStateDatabase(state: Record<string, Map<string, unknown>>) {
-  return {
-    objectStoreNames: Object.assign(Object.keys(state), {
-      contains: (name: string) => name in state,
-    }),
-    transaction() {
-      const tx: Record<string, unknown> = {
-        objectStore: (name: string) => ({
-          clear: () => {
-            state[name]?.clear();
-          },
-          get: (key: string) => ({ result: state[name]?.get(key) }),
-          getAllKeys: (range: IDBKeyRange) => ({
-            result: [...state[name].keys()].filter(
-              (key) => key >= (range.lower as string) && key <= (range.upper as string)
-            ),
-          }),
-          put: (value: unknown, key: string) => state[name]?.set(key, value),
-          delete(range: IDBKeyRange) {
-            for (const key of state[name].keys()) {
-              if (
-                (range.lower !== undefined && key > (range.lower as string)) ||
-                (range.upper !== undefined && key < (range.upper as string))
-              ) {
-                state[name]?.delete(key);
-              }
-            }
-          },
-        }),
-      };
-      queueMicrotask(() => (tx.oncomplete as (() => void) | undefined)?.());
-      return tx;
-    },
-    close() {},
-  };
+async function readStore(name: string, store: string): Promise<Record<string, unknown>> {
+  const database = await openDB(name);
+  const [keys, values] = await Promise.all([database.getAllKeys(store), database.getAll(store)]);
+  database.close();
+  return Object.fromEntries(
+    keys.map((key, index): [string, unknown] => [key as string, values[index]])
+  );
 }
 
-function fakeCryptoDatabase(cleared: IDBKeyRange[]) {
-  return {
-    objectStoreNames: { contains: (store: string) => store === 'core' },
-    transaction() {
-      const tx: Record<string, unknown> = {
-        objectStore: () => ({
-          delete(range: IDBKeyRange) {
-            cleared.push(range);
-          },
-        }),
-      };
-      queueMicrotask(() => {
-        (tx.oncomplete as (() => void) | undefined)?.();
-      });
-      return tx;
-    },
-    close() {},
-  };
+async function stubIndexedDB(existing: string[] | null): Promise<string[]> {
+  const factory = new IDBFactory();
+  vi.stubGlobal('indexedDB', factory);
+  for (const name of existing ?? []) {
+    if (name.endsWith('::matrix-sdk-state')) await createDatabase(name, STATE);
+    else if (name.endsWith('::matrix-sdk-crypto')) await createDatabase(name, CRYPTO);
+    else await createDatabase(name, {});
+  }
+  if (existing === null) Object.defineProperty(factory, 'databases', { value: undefined });
+  const deleted: string[] = [];
+  const deleteDatabase = factory.deleteDatabase.bind(factory);
+  vi.spyOn(factory, 'deleteDatabase').mockImplementation((name) => {
+    deleted.push(name);
+    return deleteDatabase(name);
+  });
+  return deleted;
 }
 
 test('removes the rebuildable stores but keeps the session, crypto stores and search index', async () => {
-  const { deleted } = stubIndexedDB([
+  const deleted = await stubIndexedDB([
     'sable-next-session',
     'sable-next-account-a1',
     'sable-next-account-a1::matrix-sdk-state',
@@ -138,7 +88,7 @@ test('removes the rebuildable stores but keeps the session, crypto stores and se
 });
 
 test('clears the HTTP caches too', async () => {
-  stubIndexedDB([]);
+  await stubIndexedDB([]);
   const cleared: string[] = [];
   vi.stubGlobal('caches', {
     keys: () => Promise.resolve(['sable-media', 'workbox-precache']),
@@ -154,7 +104,7 @@ test('clears the HTTP caches too', async () => {
 });
 
 test('keeps the model the service worker cached for its own build', async () => {
-  stubIndexedDB([]);
+  await stubIndexedDB([]);
   const cleared: string[] = [];
   vi.stubGlobal('caches', {
     keys: () => Promise.resolve(['sable-media', 'sable-model-2.3.8']),
@@ -170,7 +120,7 @@ test('keeps the model the service worker cached for its own build', async () => 
 });
 
 test('derives every account store when database listing is unavailable', async () => {
-  const { deleted } = stubIndexedDB(null);
+  const deleted = await stubIndexedDB(null);
 
   await resetWebStorage(['a1']);
 
@@ -185,51 +135,60 @@ test('derives every account store when database listing is unavailable', async (
 });
 
 test('keeps legacy search documents and checkpoints in the SDK state database', async () => {
-  const { state, deleted } = stubIndexedDB(['sable-next-account-a1::matrix-sdk-state']);
+  const name = 'sable-next-account-a1::matrix-sdk-state';
+  const deleted = await stubIndexedDB([name]);
 
   await resetWebStorage(['a1']);
 
   expect(deleted).toEqual([]);
-  expect(state.room_info.size).toBe(0);
-  expect([...state.custom]).toEqual([
-    ['sable.search.rooms', '["!room:example.org"]'],
-    ['sable.search.chunk.!room:example.org.0', 'older documents'],
-    ['sable.search.crawl', 'older-page'],
-  ]);
+  expect(await readStore(name, 'room_info')).toEqual({});
+  expect(await readStore(name, 'custom')).toEqual({
+    'sable.search.rooms': '["!room:example.org"]',
+    'sable.search.chunk.!room:example.org.0': 'older documents',
+    'sable.search.crawl': 'older-page',
+  });
 });
 
 test('lists unconverted legacy rooms before clearing their cached membership', async () => {
-  const { state } = stubIndexedDB(['sable-next-account-a1::matrix-sdk-state']);
-  state.custom.set(
-    'sable.search.rooms',
-    Array.from(zlibSync(new TextEncoder().encode('["!room:example.org"]')))
-  );
-  state.custom.set('sable.search.documents.!legacy:example.org', 'legacy documents');
+  const name = 'sable-next-account-a1::matrix-sdk-state';
+  await stubIndexedDB([]);
+  await createDatabase(name, {
+    room_info: { '!room:example.org': 'cached room' },
+    custom: {
+      'sable.search.rooms': Array.from(zlibSync(new TextEncoder().encode('["!room:example.org"]'))),
+      'sable.search.documents.!legacy:example.org': 'legacy documents',
+    },
+  });
 
   await resetWebStorage(['a1']);
 
-  expect(state.room_info.size).toBe(0);
-  expect(state.custom.get('sable.search.documents.!legacy:example.org')).toBe('legacy documents');
+  expect(await readStore(name, 'room_info')).toEqual({});
+  const custom = await readStore(name, 'custom');
+  expect(custom['sable.search.documents.!legacy:example.org']).toBe('legacy documents');
   expect(
-    JSON.parse(
-      new TextDecoder().decode(Uint8Array.from(state.custom.get('sable.search.rooms') as number[]))
-    )
+    JSON.parse(new TextDecoder().decode(Uint8Array.from(custom['sable.search.rooms'] as number[])))
   ).toEqual(['!room:example.org', '!legacy:example.org']);
 });
 
 test('drops the sliding sync position the crypto store keeps', async () => {
-  const { cleared } = stubIndexedDB([
-    'sable-next-account-a1::matrix-sdk-state',
-    'sable-next-account-a1::matrix-sdk-crypto',
-  ]);
+  const name = 'sable-next-account-a1::matrix-sdk-crypto';
+  await stubIndexedDB(['sable-next-account-a1::matrix-sdk-state', name]);
 
   await resetWebStorage();
 
-  expect(cleared).toEqual([{ lower: 'sliding_sync_store::', upper: 'sliding_sync_store::\uffff' }]);
+  expect(await readStore(name, 'core')).toEqual({ 'olm-account': 'kept' });
+});
+
+test('does not create the databases it only meant to clear', async () => {
+  await stubIndexedDB(null);
+
+  await resetWebStorage(['a1']);
+
+  expect(await IDBFactory.prototype.databases.call(indexedDB)).toEqual([]);
 });
 
 test('deletes every store of the signed-out account, crypto included', async () => {
-  const { deleted } = stubIndexedDB([
+  const deleted = await stubIndexedDB([
     'sable-next-session',
     'sable-next',
     'sable-next-account-a1',
@@ -257,7 +216,7 @@ test('deletes every store of the signed-out account, crypto included', async () 
 });
 
 test('derives the account stores when database listing is unavailable', async () => {
-  const { deleted } = stubIndexedDB(null);
+  const deleted = await stubIndexedDB(null);
 
   await deleteAccountWebStorage('a1');
 

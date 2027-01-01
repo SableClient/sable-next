@@ -22,7 +22,12 @@
   const core = useCoreClient();
   const roomList = useRoomList();
   let leaving = $state(false);
-  let failedNames = $state.raw<string[]>([]);
+  let roomId = $derived(room?.room_id);
+  let failedNames = $derived.by<string[]>(() => {
+    void open;
+    void roomId;
+    return [];
+  });
 
   let children = $derived(
     room?.room_kind === 'space' ? spaceLeaveOrder(roomList.rooms, room.room_id) : null
@@ -60,30 +65,16 @@
     return failures;
   }
 
-  async function confirm(): Promise<void> {
+  async function leave(withChildren: boolean): Promise<void> {
     const target = room;
     if (!target || leaving) return;
 
     leaving = true;
     failedNames = [];
-    const failures = await leaveIds([target.room_id]);
-    leaving = false;
-    if (failures.length > 0) {
-      failedNames = failures;
-      return;
-    }
-    onOpenChange(false);
-    onLeft?.(target);
-  }
-
-  async function confirmAll(): Promise<void> {
-    const target = room;
-    if (!target || leaving) return;
-
-    leaving = true;
-    failedNames = [];
-    const order = [...spaceLeaveOrder(roomList.rooms, target.room_id).order, target.room_id];
-    const failures = await leaveIds(order);
+    const failures = await leaveIds([
+      ...(withChildren ? (children?.order ?? []) : []),
+      target.room_id,
+    ]);
     leaving = false;
     if (failures.length > 0) {
       failedNames = failures;
@@ -116,11 +107,11 @@
         {i18n.t('common.cancel')}
       </Button>
       {#if children && children.order.length > 0}
-        <Button variant="danger" loading={leaving} onclick={confirmAll}>
+        <Button variant="danger" loading={leaving} onclick={() => leave(true)}>
           {i18n.t('room.leaveAllConfirm')}
         </Button>
       {/if}
-      <Button variant="danger" loading={leaving} onclick={confirm}>
+      <Button variant="danger" loading={leaving} onclick={() => leave(false)}>
         {i18n.t('room.leaveConfirm')}
       </Button>
     </DialogActions>

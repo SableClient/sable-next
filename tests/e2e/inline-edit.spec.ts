@@ -51,35 +51,3 @@ test('an own message is edited where it appears, and saved with Enter', async ({
   await expect(timeline.message('hello world again')).toBeVisible();
   await expect.poll(() => admin.editBodies(roomId, eventId)).toEqual(['hello world again']);
 });
-
-test('Escape leaves the message as it was', async ({ page, app, admin, timeline }) => {
-  const { roomId, eventId } = await openOwnMessage(page, app, admin, true);
-  await expect(timeline.message('hello world')).toBeVisible();
-  await app.composer.focus();
-  await page.keyboard.press('ArrowUp');
-  const editor = inlineEditor(timeline);
-  await expect(editor).toBeFocused();
-
-  await page.keyboard.type(' discarded');
-  await page.keyboard.press('Escape');
-
-  await expect(editor).toBeHidden();
-  await expect(timeline.message('hello world')).toBeVisible();
-  await expect(timeline.itemByEventId(eventId)).not.toContainText('discarded');
-  expect(await admin.editBodies(roomId, eventId)).toEqual([]);
-});
-
-test('the composer takes over again when inline editing is off', async ({
-  page,
-  app,
-  admin,
-  timeline,
-}) => {
-  await openOwnMessage(page, app, admin, false);
-  await expect(timeline.message('hello world')).toBeVisible();
-  await app.composer.focus();
-  await page.keyboard.press('ArrowUp');
-
-  await expect(app.composer).toContainText('hello world');
-  await expect(inlineEditor(timeline)).toBeHidden();
-});

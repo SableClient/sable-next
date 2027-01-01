@@ -30,7 +30,6 @@
     themeRadius,
     themeSwatches,
   } from '#lib/settings/theme-file.js';
-  import { pickFiles } from '#lib/platform/files.js';
   import { pickThemeFiles, watchesThemeFiles } from '#lib/platform/theme-files.js';
   import { systemDark } from '#lib/platform/system-theme.js';
   import { i18n, t } from '#lib/i18n.js';
@@ -41,6 +40,7 @@
   import Switch from '#lib/ui/primitives/Switch.svelte';
   import '#lib/ui/primitives/settings-row.css';
 
+  import HiddenFilePicker from './HiddenFilePicker.svelte';
   import ThemeCatalog from './ThemeCatalog.svelte';
   import ThemeTile from './ThemeTile.svelte';
   import { communityFeatures } from '#lib/deployment/links.js';
@@ -64,7 +64,7 @@
   let installing = $state<string | null>(null);
   let error = $state<string | null>(null);
   let failed = $state<string | null>(null);
-  let picker = $state<HTMLInputElement>();
+  let picker = $state<HiddenFilePicker>();
 
   let showing = $derived(resolveTheme(preferences.theme, systemDark.current));
   let tweaksInert = $derived(selectedCustomThemeId(showing) === null);
@@ -243,12 +243,7 @@
       await importLinkedFiles();
       return;
     }
-    const files = await pickFiles('*');
-    if (files) {
-      await importFiles(files);
-    } else {
-      picker?.click();
-    }
+    await picker?.pick();
   }
 
   function openCatalog(): void {
@@ -450,15 +445,7 @@
       <Button variant="secondary" onclick={() => void importTheme()}>
         {i18n.t('settings.customThemesImport')}
       </Button>
-      <input
-        bind:this={picker}
-        class="screen-reader-only"
-        type="file"
-        accept=".sable.css,text/css"
-        tabindex="-1"
-        aria-hidden="true"
-        onchange={(event) => void importFiles(event.currentTarget.files ?? [])}
-      />
+      <HiddenFilePicker bind:this={picker} accept=".sable.css,text/css" onFiles={importFiles} />
     {/if}
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}

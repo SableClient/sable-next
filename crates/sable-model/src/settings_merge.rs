@@ -1,7 +1,7 @@
 //! Three-way merge of the synced settings document: a value changed on this
 //! device wins, otherwise the account's copy does.
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 fn section<'a>(document: &'a Map<String, Value>, key: &str) -> Option<&'a Map<String, Value>> {
     document.get(key).and_then(Value::as_object)
@@ -25,16 +25,18 @@ fn by_id(entries: Option<&Value>) -> Map<String, Value> {
     found
 }
 
-fn merge_entries(
-    base: Option<&Value>,
-    local: Option<&Value>,
-    remote: Option<&Value>,
-) -> Vec<Value> {
-    let (before, mine, theirs) = (by_id(base), by_id(local), by_id(remote));
+fn merge_maps(
+    before: &Map<String, Value>,
+    mine: &Map<String, Value>,
+    theirs: &Map<String, Value>,
+) -> Map<String, Value> {
     theirs
         .keys()
-        .chain(mine.keys().filter(|id| !theirs.contains_key(*id)))
-        .filter_map(|id| pick(before.get(id), mine.get(id), theirs.get(id)).cloned())
+        .chain(mine.keys().filter(|key| !theirs.contains_key(*key)))
+        .filter_map(|key| {
+            let value = pick(before.get(key), mine.get(key), theirs.get(key))?;
+            Some((key.clone(), value.clone()))
+        })
         .collect()
 }
 
@@ -88,29 +90,16 @@ pub fn merge_settings(base: &Value, local: &Value, remote: &Value, version: u64)
     let mine_themes = section(mine, "themes")?;
     let their_themes = section(theirs, "themes")?;
 
-    let mut settings = Map::new();
-    let keys = their_settings.keys().chain(
-        mine_settings
-            .keys()
-            .filter(|key| !their_settings.contains_key(*key)),
-    );
-    for key in keys {
-        let value = pick(
-            before_settings.get(key),
-            mine_settings.get(key),
-            their_settings.get(key),
-        );
-        if let Some(value) = value {
-            settings.insert(key.clone(), value.clone());
-        }
-    }
+    let settings = merge_maps(before_settings, mine_settings, their_settings);
 
-    let merged = |key: &str| {
-        merge_entries(
-            before_themes.get(key),
-            mine_themes.get(key),
-            their_themes.get(key),
+    let merged = |key: &str| -> Vec<Value> {
+        merge_maps(
+            &by_id(before_themes.get(key)),
+            &by_id(mine_themes.get(key)),
+            &by_id(their_themes.get(key)),
         )
+        .into_values()
+        .collect()
     };
     let themes = merged("themes");
     let tweaks = merged("tweaks");
@@ -129,28 +118,26 @@ pub fn merge_settings(base: &Value, local: &Value, remote: &Value, version: u64)
         .filter(|id| held(&themes, id))
         .map_or(Value::Null, |id| Value::String(id.to_owned()))
     };
-    let enabled: Vec<Value> = merge_ids(
+    let enabled: Vec<&str> = merge_ids(
         before_themes.get("enabledTweakIds"),
         mine_themes.get("enabledTweakIds"),
         their_themes.get("enabledTweakIds"),
     )
     .into_iter()
     .filter(|id| held(&tweaks, id))
-    .map(|id| Value::String(id.to_owned()))
     .collect();
 
-    let light = selected("lightThemeId");
-    let dark = selected("darkThemeId");
-    let mut themes_section = Map::new();
-    themes_section.insert("themes".into(), Value::Array(themes));
-    themes_section.insert("tweaks".into(), Value::Array(tweaks));
-    themes_section.insert("lightThemeId".into(), light);
-    themes_section.insert("darkThemeId".into(), dark);
-    themes_section.insert("enabledTweakIds".into(), Value::Array(enabled));
+    let themes_section = json!({
+        "themes": themes,
+        "tweaks": tweaks,
+        "lightThemeId": selected("lightThemeId"),
+        "darkThemeId": selected("darkThemeId"),
+        "enabledTweakIds": enabled,
+    });
 
     let mut document = theirs.clone();
     document.insert("settings".into(), Value::Object(settings));
-    document.insert("themes".into(), Value::Object(themes_section));
+    document.insert("themes".into(), themes_section);
     Some(Value::Object(document))
 }
 

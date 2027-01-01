@@ -12,20 +12,7 @@ import { wasmDebugIds } from '../../src/worker/wasm-debug.ts';
 const { release } = parseArgs({ options: { release: { type: 'boolean' } } }).values;
 const profile = release ? 'wasm-release' : 'wasm-dev';
 const keepNames = release && process.env.SABLE_WASM_NAMES === '1';
-const cargoArgs = [
-  'build',
-  '--locked',
-  '--package',
-  'sable-wasm',
-  '--package',
-  'sable-model-wasm',
-  '--package',
-  'sable-search-worker',
-  '--target',
-  'wasm32-unknown-unknown',
-  '--profile',
-  profile,
-];
+const cargoArgs = ['build', '--locked', '--target', 'wasm32-unknown-unknown', '--profile', profile];
 
 function run(command, args, env) {
   return new Promise((resolve, reject) => {
@@ -78,9 +65,18 @@ if (cli.trim() !== `wasm-bindgen ${version}`) {
   throw new Error(`Expected wasm-bindgen ${version} from Cargo.lock, found ${cli.trim()}`);
 }
 
-await run('cargo', cargoArgs, release ? await releaseEnvironment() : undefined);
+if (!process.env.SABLE_WASM_PREBUILT) {
+  const environment = release ? await releaseEnvironment() : undefined;
+  await run(
+    'cargo',
+    [...cargoArgs, '--package', 'sable-wasm', '--package', 'sable-model-wasm'],
+    environment
+  );
+  await run('cargo', [...cargoArgs, '--package', 'sable-search-worker'], environment);
+}
 
-const built = `${await targetDirectory()}/wasm32-unknown-unknown/${profile}`;
+const built =
+  process.env.SABLE_WASM_PREBUILT || `${await targetDirectory()}/wasm32-unknown-unknown/${profile}`;
 const output = process.env.SABLE_WASM_OUTPUT ?? 'src/generated/wasm';
 
 async function bindgen(input, name, { optimize, features = [] }) {

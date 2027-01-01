@@ -46,12 +46,12 @@ fn unchanged_rooms(c: &mut Criterion) {
             let server = MatrixMockServer::new().await;
             let diffs = rooms(&server, count).await;
             let mut cache = HashMap::new();
-            sable_core::view::enrich_room_batch(&diffs, &mut cache).await;
+            sable_core::room_view::enrich_room_batch(&diffs, &mut cache).await;
             (server, diffs, cache)
         });
         group.bench_function(BenchmarkId::from_parameter(count), |b| {
             b.iter(|| {
-                runtime.block_on(sable_core::view::enrich_room_batch(
+                runtime.block_on(sable_core::room_view::enrich_room_batch(
                     black_box(&diffs),
                     &mut cache,
                 ));

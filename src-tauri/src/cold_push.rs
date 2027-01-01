@@ -124,7 +124,9 @@ impl ColdArgs {
         room_id: &JString<'_>,
     ) -> Self {
         let data_dir = store_dir.to_string();
-        sable_core::network_proxy::install(Path::new(&data_dir));
+        sable_core::network_proxy::install(&sable_core::notifications::cold_push_store_dir(
+            Path::new(&data_dir),
+        ));
         Self {
             data_dir,
             user_id: user_id.to_string(),
@@ -344,19 +346,12 @@ pub(crate) extern "system" fn Java_moe_sable_push_PushPayloadDecryptor_nativePus
         let payload_avatar = payload_avatar.to_string();
         let payload_avatar = Some(payload_avatar.as_str()).filter(|avatar| !avatar.is_empty());
         let content = serde_json::from_str::<serde_json::Value>(&content.to_string()).ok();
-        let fallback = sable_core::notifications::PushMedia {
-            sender_name: sable_core::notifications::push_sender_name(
-                sender,
-                Some(&payload_name),
-                content.as_ref(),
-            ),
-            ..Default::default()
-        };
         let limit = PUSH_MEDIA_TIMEOUT;
         let deadline = tokio::time::Instant::now() + limit;
-        let media = args.run(limit, fallback, async {
-            match args.session().await {
-                Some(session) => {
+        let media = args
+            .run(limit, None, async {
+                let session = args.session().await?;
+                Some(
                     session
                         .media(
                             sender,
@@ -365,18 +360,17 @@ pub(crate) extern "system" fn Java_moe_sable_push_PushPayloadDecryptor_nativePus
                             content.as_ref(),
                             deadline,
                         )
-                        .await
-                }
-                None => sable_core::notifications::PushMedia {
-                    sender_name: sable_core::notifications::push_sender_name(
-                        sender,
-                        Some(&payload_name),
-                        content.as_ref(),
-                    ),
-                    ..Default::default()
-                },
-            }
-        });
+                        .await,
+                )
+            })
+            .unwrap_or_else(|| sable_core::notifications::PushMedia {
+                sender_name: sable_core::notifications::push_sender_name(
+                    sender,
+                    Some(&payload_name),
+                    content.as_ref(),
+                ),
+                ..Default::default()
+            });
 
         JString::from_str(env, serde_json::to_string(&media).unwrap_or_default())
     });

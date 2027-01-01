@@ -25,7 +25,10 @@
   import { nameColorOnDark, nameColorOnLight } from '#lib/ui/primitives/readable-color.js';
   import { isComposingKey } from '#lib/ui/shortcuts/binding.js';
 
-  import '#lib/features/room/members/sender-identity.css';
+  import '#lib/ui/sender-identity.css';
+
+  import PersonaGridItem, { accountPersonaLabel } from './PersonaGridItem.svelte';
+  import './persona-grid.css';
 
   interface Props {
     personas: readonly PersonaView[];
@@ -55,11 +58,6 @@
     onAlternateAvatarChoose,
     account = null,
   }: Props = $props();
-  let accountLabel = $derived(
-    account
-      ? i18n.t('personas.pickerAccount', { name: account.name })
-      : i18n.t('personas.pickerOffGlobal')
-  );
   let query = $state('');
   let grid = $derived(preferences.personaGrid && !query);
   let alternateAvatarAvailable = $derived(
@@ -120,7 +118,7 @@
         {:else}
           <Avatar size="small"><ProhibitIcon /></Avatar>
         {/if}
-        <span class="persona-option-name">{accountLabel}</span>
+        <span class="persona-option-name">{accountPersonaLabel(account)}</span>
         {#if !selected}<CheckIcon />{/if}
       {/if}
     </button>
@@ -128,40 +126,14 @@
 {/snippet}
 
 {#snippet gridItem(persona: PersonaView | null)}
-  {const label = $derived(persona ? persona.display_name : accountLabel)}
-
-  <li>
-    <button
-      type="button"
-      class={[
-        'persona-grid-option',
-        { selected: persona ? selected?.persona_id === persona.id : !selected },
-      ]}
-      onclick={() => {
-        onChoose(persona);
-      }}
-      aria-label={label}
-    >
-      <Tooltip {label} side="bottom">
-        {#snippet trigger({ props: tip })}
-          <div {...tip}>
-            {#if persona}
-              <Avatar
-                id={persona.id}
-                src={persona.avatar_url}
-                name={persona.display_name}
-                size="medium"
-              />
-            {:else if account}
-              <Avatar id={account.id} src={account.avatarUrl} name={account.name} size="medium" />
-            {:else}
-              <Avatar id={null} size="medium" name={label}><ProhibitIcon /></Avatar>
-            {/if}
-          </div>
-        {/snippet}
-      </Tooltip>
-    </button>
-  </li>
+  <PersonaGridItem
+    {persona}
+    {account}
+    {selected}
+    onclick={() => {
+      onChoose(persona);
+    }}
+  />
 {/snippet}
 
 {#snippet alternateAvatarItem(
@@ -171,7 +143,7 @@
 )}
   {const label = $derived(
     item.kind === 'alternate'
-      ? 'personas.alternateAvatarLabel'
+      ? i18n.t('personas.alternateAvatarLabel')
       : (item.view.display_name ?? item.view.id)
   )}
 
@@ -285,7 +257,9 @@
             variant={!preferences.personaAlternateAvatar && !!selected?.alternate_avatar_id
               ? 'primary'
               : 'secondary'}
-            label={alternateAvatarMode ? i18n.t('personas.listView') : i18n.t('personas.gridView')}
+            label={alternateAvatarMode
+              ? i18n.t('personas.alternateAvatarViewOff')
+              : i18n.t('personas.alternateAvatarViewOn')}
             onclick={() => {
               setPreference('personaAlternateAvatar', !preferences.personaAlternateAvatar);
             }}
@@ -349,7 +323,7 @@
     padding: var(--space-200);
     padding-block: var(--space-200);
 
-    > * {
+    > :global(*) {
       display: flex;
       flex: 1;
       flex-direction: row;
@@ -367,28 +341,6 @@
     font: inherit;
     margin-inline: 0;
     padding-block: var(--space-200);
-  }
-
-  .persona-grid-option {
-    background: none;
-    border: 0;
-    border-radius: var(--radius);
-    padding: 0;
-  }
-
-  .persona-grid-option:hover {
-    outline: var(--focus-ring-width) solid var(--surface-container-line);
-    outline-offset: var(--focus-ring-offset);
-  }
-
-  .persona-grid-option.selected {
-    outline: var(--focus-ring-width) solid var(--primary-main);
-    outline-offset: var(--focus-ring-offset);
-  }
-
-  .persona-grid-option:focus-visible {
-    outline: var(--focus-ring-width) solid var(--focus-ring);
-    outline-offset: var(--focus-ring-offset);
   }
 
   .persona-option {

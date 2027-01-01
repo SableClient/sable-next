@@ -15,6 +15,7 @@ import { playSound } from '../notifications/sound';
 export type IncomingCall = {
   roomId: string;
   notificationEventId: string;
+  systemCallUuid: string;
   sender: string;
   senderName: string | null;
   roomName: string | null;
@@ -40,14 +41,20 @@ export class IncomingCalls {
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- never rendered from
   readonly #finished = new Set<string>();
   readonly #onSystemAnswer: (answer: SystemAnswer) => void;
+  readonly #onSystemEnd: (uuid: string) => void;
   #ringtone: Promise<NotificationSound> | undefined;
   #unsubscribe: (() => void) | undefined;
   #stopSystemActions: (() => void) | undefined;
   #started = false;
 
-  constructor(client: CoreClient, onSystemAnswer: (answer: SystemAnswer) => void = () => {}) {
+  constructor(
+    client: CoreClient,
+    onSystemAnswer: (answer: SystemAnswer) => void = () => {},
+    onSystemEnd: (uuid: string) => void = () => {}
+  ) {
     this.#client = client;
     this.#onSystemAnswer = onSystemAnswer;
+    this.#onSystemEnd = onSystemEnd;
   }
 
   start(): () => void {
@@ -113,6 +120,7 @@ export class IncomingCalls {
     const call: IncomingCall = {
       roomId: event.room_id,
       notificationEventId: event.notification_event_id,
+      systemCallUuid: event.system_call_uuid,
       sender: event.sender,
       // eslint-disable-next-line no-restricted-properties -- no profile here
       senderName: event.sender_name,
@@ -145,6 +153,7 @@ export class IncomingCalls {
 
   #onSystemAction(action: SystemCallAction): void {
     if (!this.#started || (action.action !== 'answer' && action.action !== 'end')) return;
+    if (action.action === 'end') this.#onSystemEnd(action.uuid);
     const call = this.calls.find(
       (entry) =>
         this.#systemKey(entry.notificationEventId) === action.uuid ||
@@ -183,7 +192,7 @@ export class IncomingCalls {
 
   async #raiseSystemCall(call: IncomingCall): Promise<void> {
     this.#reporting.add(call.notificationEventId);
-    const uuid = crypto.randomUUID();
+    const uuid = call.systemCallUuid;
     const reported = { uuid, answered: false };
     this.#uuids.set(call.notificationEventId, reported);
     const taken = await reportIncomingSystemCall({
@@ -192,6 +201,7 @@ export class IncomingCalls {
       callerName: call.senderName ?? call.roomName ?? call.sender,
       hasVideo: call.hasVideo,
       roomId: call.roomId,
+      expiresAtMs: call.expiresAtMs,
     });
     this.#reporting.delete(call.notificationEventId);
     if (!taken || reported.answered) {

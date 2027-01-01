@@ -1,7 +1,6 @@
 use std::time::Duration;
 
-use crate::tasks::JoinHandleExt;
-use matrix_sdk::executor::spawn;
+use backon::{BackoffBuilder, ExponentialBuilder};
 use matrix_sdk::{
     Client, SessionChange,
     config::RequestConfig,
@@ -13,94 +12,96 @@ use matrix_sdk::{
 
 use crate::{SignedIn, protocol::CoreEvent};
 
+const PROBE_BACKOFF: ExponentialBuilder = ExponentialBuilder::new()
+    .with_min_delay(Duration::from_secs(30))
+    .with_max_delay(Duration::from_secs(300))
+    .without_max_times();
+
 impl SignedIn {
     pub(crate) fn lock_account(&self) {
         if !self.is_current() || self.core().activity.lock_account(self.generation()) {
             return;
         }
         let session = self.clone();
-        self.track_session_task(
-            spawn(async move {
-                let client = session.client().clone();
-                let sync = session.sync_service();
-                let account_id = session.session().account_id.clone();
+        self.track_session_task(async move {
+            let client = session.client().clone();
+            let sync = session.sync_service();
+            let account_id = session.session().account_id.clone();
+            if !session.is_current() {
+                return;
+            }
+            client.send_queue().set_enabled(false).await;
+            session.emit_if_current(CoreEvent::AccountLockChanged {
+                account_id: account_id.clone(),
+                locked: true,
+            });
+            if session
+                .core()
+                .supervise("pause locked account", {
+                    let sync = sync.clone();
+                    let generation = session.generation();
+                    move |core, _| {
+                        Box::pin(async move {
+                            if core.is_current(generation) {
+                                crate::sync_support::stop(&sync).await;
+                            }
+                        })
+                    }
+                })
+                .await
+                .is_err()
+            {
+                return;
+            }
+            let mut retry_after = Duration::ZERO;
+            for delay in PROBE_BACKOFF.build() {
+                matrix_sdk::sleep::sleep(delay.max(retry_after)).await;
                 if !session.is_current() {
                     return;
                 }
-                client.send_queue().set_enabled(false).await;
-                session.emit_if_current(CoreEvent::AccountLockChanged {
-                    account_id: account_id.clone(),
-                    locked: true,
-                });
-                if session
-                    .core()
-                    .supervise("pause locked account", {
-                        let sync = sync.clone();
-                        let generation = session.generation();
-                        move |core, _| {
-                            Box::pin(async move {
-                                if core.is_current(generation) {
-                                    crate::sync_support::stop(&sync).await;
-                                }
-                            })
-                        }
-                    })
-                    .await
-                    .is_err()
-                {
+                let outcome = probe(&client).await;
+                if matches!(outcome, Ok(false)) {
+                    let mut data = UnknownTokenErrorData::new();
+                    data.soft_logout = true;
+                    session.core().handle_session_change(
+                        &SessionChange::UnknownToken(data),
+                        session.generation(),
+                    );
                     return;
                 }
-                let mut delay = Duration::from_secs(30);
-                loop {
-                    matrix_sdk::sleep::sleep(delay).await;
-                    if !session.is_current() {
-                        return;
-                    }
-                    let outcome = probe(&client).await;
-                    if matches!(outcome, Ok(false)) {
-                        let mut data = UnknownTokenErrorData::new();
-                        data.soft_logout = true;
-                        session.core().handle_session_change(
-                            &SessionChange::UnknownToken(data),
-                            session.generation(),
-                        );
-                        return;
-                    }
-                    if matches!(outcome, Ok(true)) {
-                        let generation = session.generation();
-                        let _ = session
-                            .core()
-                            .supervise("resume unlocked account", move |core, supervised| {
-                                Box::pin(async move {
-                                    if !core.is_current(generation) {
-                                        return;
-                                    }
-                                    core.activity.unlock_account();
-                                    client.send_queue().set_enabled(true).await;
-                                    core.activity.start_sync(&supervised, &sync).await;
-                                    core.emit_if_current(
-                                        generation,
-                                        CoreEvent::AccountLockChanged {
-                                            account_id,
-                                            locked: false,
-                                        },
-                                    );
-                                })
+                if matches!(outcome, Ok(true)) {
+                    let generation = session.generation();
+                    let _ = session
+                        .core()
+                        .supervise("resume unlocked account", move |core, supervised| {
+                            Box::pin(async move {
+                                if !core.is_current(generation) {
+                                    return;
+                                }
+                                core.activity.unlock_account();
+                                client.send_queue().set_enabled(true).await;
+                                core.activity.start_sync(&supervised, &sync).await;
+                                core.emit_if_current(
+                                    generation,
+                                    CoreEvent::AccountLockChanged {
+                                        account_id,
+                                        locked: false,
+                                    },
+                                );
                             })
-                            .await;
-                        return;
-                    }
-                    delay = (delay * 2).min(Duration::from_secs(300));
-                    if let Err(error) = outcome
-                        && let Some(ErrorKind::LimitExceeded(limit)) = error.client_api_error_kind()
-                        && let Some(RetryAfter::Delay(retry)) = limit.retry_after.as_ref()
-                    {
-                        delay = delay.max(*retry);
-                    }
+                        })
+                        .await;
+                    return;
                 }
-            })
-            .abort_on_drop(),
-        );
+                retry_after = Duration::ZERO;
+                if let Err(error) = outcome
+                    && let Some(ErrorKind::LimitExceeded(limit)) = error.client_api_error_kind()
+                    && let Some(RetryAfter::Delay(retry)) = limit.retry_after.as_ref()
+                {
+                    retry_after = *retry;
+                }
+            }
+        });
     }
 
     pub(crate) async fn detect_account_lock(&self) -> bool {
@@ -129,12 +130,10 @@ async fn probe(client: &Client) -> Result<bool, matrix_sdk::HttpError> {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_support::get;
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use serde_json::json;
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{method, path},
-    };
+    use wiremock::ResponseTemplate;
 
     #[tokio::test]
     async fn lock_errors_preserve_tokens_and_are_distinct_from_expiry() {
@@ -142,12 +141,10 @@ mod tests {
         let client = server.client_builder().build().await;
         let tokens = client.session_tokens().unwrap();
         let mut changes = client.subscribe_to_session_changes();
-        Mock::given(method("GET"))
-            .and(path("/_matrix/client/v3/account/whoami"))
-            .respond_with(ResponseTemplate::new(401).set_body_json(
+        get(&server, "/_matrix/client/v3/account/whoami")
+            .with(ResponseTemplate::new(401).set_body_json(
                 json!({"errcode": "M_USER_LOCKED", "error": "locked", "soft_logout": true}),
             ))
-            .mount(server.server())
             .await;
         let base = tempfile::tempdir().unwrap();
         let (core, mut events) = crate::Core::new(
@@ -166,7 +163,6 @@ mod tests {
             Some(crate::session::Session {
                 account_id: "a1".to_owned(),
                 homeserver: server.server().uri(),
-                oauth: false,
                 state: std::sync::Arc::default(),
                 sync_service: std::sync::Arc::new(
                     matrix_sdk_ui::sync_service::SyncService::builder(client.clone())
@@ -207,10 +203,8 @@ mod tests {
         for user_id in ["@alice:example.org", "@other:example.org"] {
             let server = MatrixMockServer::new().await;
             let client = server.client_builder().build().await;
-            Mock::given(method("GET"))
-                .and(path("/_matrix/client/v3/account/whoami"))
-                .respond_with(ResponseTemplate::new(200).set_body_json(json!({"user_id": user_id})))
-                .mount(server.server())
+            get(&server, "/_matrix/client/v3/account/whoami")
+                .json(json!({"user_id": user_id}))
                 .await;
             assert_eq!(
                 super::probe(&client).await.unwrap(),

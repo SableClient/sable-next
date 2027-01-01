@@ -1,4 +1,3 @@
-use linkify::{LinkFinder, LinkKind};
 use matrix_sdk::ruma::{
     OwnedRoomId, UInt,
     events::room::message::{
@@ -42,31 +41,6 @@ impl SignedIn {
 fn parse_cursor(cursor: &str) -> Option<(u64, String)> {
     let (ts, event_id) = cursor.split_once(':')?;
     Some((ts.parse().ok()?, event_id.to_owned()))
-}
-
-pub(crate) fn link_urls(body: &str) -> Vec<String> {
-    let mut finder = LinkFinder::new();
-    finder.kinds(&[LinkKind::Url]);
-    let mut urls: Vec<String> = Vec::new();
-    for url in finder.links(body).map(|link| link.as_str()) {
-        let lower = url.to_ascii_lowercase();
-        let http = lower.starts_with("https://") || lower.starts_with("http://");
-        if http && !urls.iter().any(|seen| seen == url) {
-            urls.push(url.to_owned());
-        }
-    }
-    urls
-}
-
-pub(crate) const fn fits(kind: RoomAttachmentKind, content: &RoomAttachmentContentView) -> bool {
-    match kind {
-        RoomAttachmentKind::Media => matches!(
-            content,
-            RoomAttachmentContentView::Image { .. } | RoomAttachmentContentView::Video { .. }
-        ),
-        RoomAttachmentKind::File => matches!(content, RoomAttachmentContentView::File { .. }),
-        RoomAttachmentKind::Link => false,
-    }
 }
 
 pub(crate) fn attachment_contents(
@@ -162,15 +136,7 @@ fn audio_view(audio: &AudioMessageEventContent) -> RoomAttachmentContentView {
 
 #[cfg(test)]
 mod tests {
-    use super::{link_urls, parse_cursor};
-
-    #[test]
-    fn link_urls_lists_each_url_once() {
-        assert_eq!(
-            link_urls("https://a.example https://b.example https://a.example"),
-            ["https://a.example", "https://b.example"]
-        );
-    }
+    use super::parse_cursor;
 
     #[test]
     fn a_cursor_keeps_the_colon_of_a_v1_event_id() {

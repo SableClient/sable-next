@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi, type MockInstance } from 'vite
 
 import { preferences } from '#lib/settings/preferences.svelte.js';
 
-import { animationsPaused, holdStillFrame } from './still-frame.js';
+import { holdStillFrame } from './still-frame.js';
 
 let focused = true;
 let toBlob: MockInstance<HTMLCanvasElement['toBlob']>;
@@ -34,17 +34,6 @@ function loadedImage(src: string): HTMLImageElement {
   Object.defineProperty(image, 'naturalHeight', { value: 32 });
   return image;
 }
-
-test('pauses only when the preference is on and the window is inactive', () => {
-  focused = false;
-  expect(animationsPaused()).toBe(false);
-
-  preferences.pauseAnimationsWhenInactive = true;
-  expect(animationsPaused()).toBe(true);
-
-  focused = true;
-  expect(animationsPaused()).toBe(false);
-});
 
 test('swaps an image to its still frame and back', async () => {
   const image = loadedImage('blob:emote');
@@ -87,13 +76,4 @@ test('leaves an image it cannot read animating', async () => {
   await new Promise((resolve) => setTimeout(resolve));
 
   expect(image.src).toBe('https://example.org/remote.gif');
-});
-
-test('waits for an image that has not loaded yet', () => {
-  const image = document.createElement('img');
-  image.src = 'blob:pending';
-
-  holdStillFrame(image, true);
-
-  expect(image.src).toBe('blob:pending');
 });

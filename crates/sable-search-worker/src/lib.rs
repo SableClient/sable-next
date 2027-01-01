@@ -5,9 +5,9 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
+use matrix_search::sql::{OpenError, Request, Response, decode, encode, prepare, run_batch};
 use rsqlite_vfs::VfsFilesManager as _;
 use rusqlite::Connection;
-use sable_sql::{OpenError, Request, Response, decode, encode, prepare, run_batch};
 use sqlite_wasm_rs::WasmOsCallback;
 use sqlite_wasm_vfs::sahpool::{OpfsSAHPoolCfg, OpfsSAHPoolUtil, install};
 use wasm_bindgen::prelude::*;

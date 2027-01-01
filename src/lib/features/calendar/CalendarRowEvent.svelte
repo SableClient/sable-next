@@ -5,6 +5,7 @@
   import { formatTime } from '#lib/ui/date-time.js';
   import { windowActivity } from '#lib/platform/window-activity.js';
   import { agenda, readEntries, type CalendarItem } from '#lib/calendar/calendar-events.js';
+  import { openCalendar } from '#lib/calendar/open-calendar.js';
 
   interface Props {
     roomId: string;
@@ -17,22 +18,13 @@
   let items = $state.raw<CalendarItem[]>([]);
   let now = $state(Date.now());
 
-  async function load(): Promise<void> {
-    try {
-      const view = await core.rpc.calendar.entries({ room_id: roomId });
-      items = readEntries(view.entries);
+  $effect(() =>
+    openCalendar(core, roomId, (calendar) => {
+      if (calendar === null) return;
+      items = readEntries(calendar.entries);
       now = Date.now();
-    } catch (error) {
-      console.warn('[sable calendar] loading room events failed', error);
-    }
-  }
-
-  $effect(() => {
-    void load();
-    return core.subscribeEvents((event) => {
-      if (event.type === 'calendar_changed' && event.room_id === roomId) void load();
-    });
-  });
+    })
+  );
 
   $effect(() => {
     if (!windowActivity.visible) return;

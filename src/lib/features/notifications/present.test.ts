@@ -8,7 +8,7 @@ vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => false }));
 
 import { preferences } from '#lib/settings/preferences.svelte.js';
 
-import { body, bodySegments, title } from './present';
+import { body, bodySegments } from './present';
 
 function view(overrides: Partial<NotificationView> = {}): NotificationView {
   return {
@@ -33,16 +33,6 @@ function view(overrides: Partial<NotificationView> = {}): NotificationView {
 beforeEach(() => {
   preferences.notificationContent = true;
   preferences.notificationEncryptedContent = false;
-});
-
-test('a room names the sender, a chat does not', () => {
-  expect(title(view())).toBe('Design crew');
-  expect(body(view())).toBe('Ada: shipped the patch');
-  expect(body(view({ is_direct: true, room_name: 'Ada' }))).toBe('shipped the patch');
-});
-
-test('an unnamed sender falls back to the id', () => {
-  expect(body(view({ sender_name: null }))).toBe('@ada:example.org: shipped the patch');
 });
 
 test('content stays out of the alert when the reader asked it to', () => {

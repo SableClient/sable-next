@@ -61,21 +61,13 @@ test('a selection reaching outside the timeline keeps the browser default', () =
   expect(selectionCopyText(selection, root, format)).toBeNull();
 });
 
-test('a selection that only brushes the next message keeps the browser default', () => {
-  const root = timeline();
-  const articles = root.querySelectorAll('article');
-  const first = articles[0].querySelector('.formatted-body') as Node;
-  const selection = select(first, 0, articles[1], 0);
-  expect(selectionCopyText(selection, root, format)).toBeNull();
-});
-
-test('consecutive messages from one sender share a header', () => {
+test('messages from a single sender are copied without a header', () => {
   const root = document.createElement('div');
   root.innerHTML = message('Ada', 1, '<p>one</p>') + message('Ada', 2, '<p>two</p>');
   document.body.append(root);
   const articles = root.querySelectorAll('article');
   const selection = select(articles[0], 0, articles[1], articles[1].childNodes.length);
-  expect(selectionCopyText(selection, root, format)).toBe('Ada, t1\none\ntwo');
+  expect(selectionCopyText(selection, root, format)).toBe('one\ntwo');
 });
 
 test('media captions are copied and table cells stay apart', () => {

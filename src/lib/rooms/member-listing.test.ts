@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { memberView } from '#lib/test-support/room-views.js';
 
-import { groupMembers, limitGroups, matchesFilter, membershipFor } from './member-listing';
+import { groupMembers, limitGroups, matchesFilter } from './member-listing';
 
 function member(overrides: Partial<MemberView> & { user_id: string }): MemberView {
   const view = memberView(overrides);
@@ -104,11 +104,6 @@ describe('matchesFilter', () => {
     expect(matchesFilter(left, 'kick')).toBe(false);
     expect(matchesFilter(kicked, 'kick')).toBe(true);
     expect(matchesFilter(kicked, 'leave')).toBe(false);
-  });
-
-  it('asks the server for a leave when kicked members are wanted', () => {
-    expect(membershipFor('kick')).toBe('leave');
-    expect(membershipFor('ban')).toBe('ban');
   });
 });
 

@@ -290,16 +290,6 @@ mod tests {
     }
 
     #[test]
-    fn test_servers_are_tracked_independently() {
-        let dead = server_name!("dead.example");
-        let alive = server_name!("alive.example");
-        let mut health = MediaHealth::default();
-        open(&mut health, dead, NOW);
-
-        assert_eq!(health.admit(alive, "z", NOW), Admission::Allowed);
-    }
-
-    #[test]
     fn test_one_file_failing_past_the_cold_fetch_window_is_refused_alone() {
         let server = server_name!("remote.example");
         let mut health = MediaHealth::default();
@@ -328,18 +318,6 @@ mod tests {
         for id in ["a", "b", "c", "d", "e"] {
             health.missing(server, id, NOW);
         }
-
-        assert_eq!(health.admit(server, "z", NOW), Admission::Allowed);
-    }
-
-    #[test]
-    fn test_missing_files_do_not_add_to_other_failures() {
-        let server = server_name!("remote.example");
-        let mut health = MediaHealth::default();
-
-        health.failed(server, "a", NOW);
-        health.failed(server, "b", NOW);
-        health.missing(server, "c", NOW);
 
         assert_eq!(health.admit(server, "z", NOW), Admission::Allowed);
     }

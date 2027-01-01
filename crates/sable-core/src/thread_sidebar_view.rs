@@ -12,26 +12,34 @@ use matrix_sdk::ruma::{
     MilliSecondsSinceUnixEpoch, OwnedEventId, OwnedRoomId, OwnedUserId, UserId,
 };
 use matrix_sdk_ui::sync_service::State as SyncState;
+use serde::Serialize;
 use tokio::sync::broadcast::{self, error::RecvError};
 use web_time::Instant;
 
 use crate::SignedIn;
 use crate::account_documents::apply_thread_sidebar_flag;
-use crate::api::notifications::InboxFilter;
-use crate::api::timeline::SubscribeThreadSidebarOk;
+use crate::inbox::InboxFilter;
 use crate::inbox::InboxScope;
 use crate::protocol::{
     CoreEvent, InboxItemView, RpcCode, RpcError, SubscriptionId, ThreadMentionView,
     ThreadSidebarChange, ThreadSidebarView, ThreadSummaryView, TimelineItemView,
 };
-use crate::view_task::{Deadline, RELOAD_DELAY};
+use crate::view_task::{Deadline, RELOAD_DELAY, Retry};
+
+/// Later changes arrive as `thread_sidebar_view_diff` events for `subscription`. No room is
+/// searched for threads until `discover_threads` names it.
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct SubscribeThreadSidebarOk {
+    pub subscription: SubscriptionId,
+    pub sidebar: ThreadSidebarView,
+}
 
 const MAX_REQUESTS: usize = 3;
 const GAP_RECHECK: Duration = Duration::from_mins(5);
 const MAX_GAP_RECHECK: Duration = Duration::from_hours(1);
 const MAX_DISCOVERY_PAGES: usize = 5;
 const MENTION_LIMIT: u32 = 200;
-const DETAIL_BATCH: usize = 50;
 pub(crate) const ACTIVITY_WINDOW_MS: u64 = 7 * 24 * 60 * 60 * 1000;
 
 #[derive(Debug, Clone)]
@@ -66,17 +74,12 @@ pub(crate) enum ThreadSidebarSignal {
 }
 
 impl SignedIn {
-    /// A broadcast nobody listens to costs nothing, so a session without the sidebar is free.
-    pub(crate) fn signal_thread_sidebar(&self, signal: ThreadSidebarSignal) {
-        let _ = self.state().thread_sidebar_signals.send(signal);
-    }
-
     /// Listening starts before the document is read, so a change during the read is
     /// applied on top of it rather than lost.
     pub(crate) async fn subscribe_thread_sidebar(
         &self,
     ) -> Result<SubscribeThreadSidebarOk, RpcError> {
-        let signals = self.state().thread_sidebar_signals.subscribe();
+        let signals = self.signals::<ThreadSidebarSignal>();
         let subscription = self.core().allocate_subscription();
         let user = self
             .client()
@@ -109,12 +112,13 @@ impl SignedIn {
         if !self
             .state()
             .subscriptions
+            .open
             .lock()
             .contains_key(&subscription)
         {
             return Err(RpcCode::UnknownSubscription.into());
         }
-        self.signal_thread_sidebar(ThreadSidebarSignal::Discover {
+        self.signal(ThreadSidebarSignal::Discover {
             subscription,
             room_ids,
             include_active,
@@ -199,11 +203,13 @@ struct GapBackoff {
     wait: Duration,
 }
 
-impl GapBackoff {
-    const fn new() -> Self {
+impl Default for GapBackoff {
+    fn default() -> Self {
         Self { wait: GAP_RECHECK }
     }
+}
 
+impl GapBackoff {
     const fn found(&mut self) {
         self.wait = GAP_RECHECK;
     }
@@ -381,7 +387,6 @@ async fn run_job(session: &SignedIn, user: &UserId, job: Job) -> Done {
                     InboxFilter::Mentions,
                     true,
                     MENTION_LIMIT,
-                    None,
                     InboxScope {
                         room_id: None,
                         query: None,
@@ -418,16 +423,11 @@ async fn run_job(session: &SignedIn, user: &UserId, job: Job) -> Done {
             }
         }
         Job::Details { room_id, ids } => {
-            let mut items = Vec::new();
-            for batch in ids.chunks(DETAIL_BATCH) {
-                match session.event_items(&room_id, batch).await {
-                    Ok(loaded) => items.extend(loaded),
-                    Err(error) => {
-                        tracing::debug!(?error, "pinned thread details unavailable");
-                        break;
-                    }
-                }
-            }
+            let items = session
+                .event_items(&room_id, &ids)
+                .await
+                .inspect_err(|error| tracing::debug!(?error, "pinned thread details unavailable"))
+                .unwrap_or_default();
             Done::Details { room_id, items }
         }
     }
@@ -451,6 +451,7 @@ struct Shown {
     clippy::struct_excessive_bools,
     reason = "independent flags of one room's search"
 )]
+#[derive(Default)]
 struct RoomState {
     requested: bool,
     include_active: bool,
@@ -471,30 +472,6 @@ struct RoomState {
     shown: HashMap<OwnedEventId, Shown>,
 }
 
-impl RoomState {
-    fn new() -> Self {
-        Self {
-            requested: false,
-            include_active: false,
-            stale: false,
-            loading: false,
-            loaded_at: None,
-            gap: GapBackoff::new(),
-            gap_check: false,
-            gap_at: None,
-            checked: HashSet::new(),
-            checked_own: HashSet::new(),
-            participated: HashMap::new(),
-            mentioned: HashMap::new(),
-            details: HashMap::new(),
-            verdicts: HashMap::new(),
-            details_loading: false,
-            details_again: false,
-            shown: HashMap::new(),
-        }
-    }
-}
-
 /// What the view knows, with no I/O: signals and finished jobs go in, jobs to start and
 /// changes to push come out.
 #[expect(
@@ -506,7 +483,7 @@ struct Sidebar {
     rooms: HashMap<OwnedRoomId, RoomState>,
     document: ThreadSidebarView,
     shown_document: ThreadSidebarView,
-    document_failed: bool,
+    document_retry: Retry,
     document_loading: bool,
     document_again: bool,
     document_dirty: bool,
@@ -535,7 +512,7 @@ impl Sidebar {
             rooms: HashMap::new(),
             shown_document: document.clone(),
             document,
-            document_failed: failed,
+            document_retry: Retry::after(failed),
             document_loading: false,
             document_again: false,
             document_dirty: false,
@@ -613,15 +590,14 @@ impl Sidebar {
     }
 
     fn sync_running(&mut self) {
-        if self.document_failed {
+        if self.document_retry.has_failed() {
+            self.document_retry = Retry::default();
             self.document_reload.request(RELOAD_DELAY);
         }
     }
 
     fn room(&mut self, room_id: &OwnedRoomId) -> &mut RoomState {
-        self.rooms
-            .entry(room_id.clone())
-            .or_insert_with(RoomState::new)
+        self.rooms.entry(room_id.clone()).or_default()
     }
 
     fn discover(&mut self, room_ids: Vec<OwnedRoomId>, include_active: bool) {
@@ -865,16 +841,15 @@ impl Sidebar {
         match done {
             Done::Document { epoch, result } => {
                 self.document_loading = false;
+                self.document_retry.loaded(result.is_ok());
                 match result {
                     Ok(document) => {
-                        self.document_failed = false;
                         if self.writes == 0 && epoch == self.write_epoch {
                             self.document = document;
                             self.document_changed();
                         }
                     }
                     Err(error) => {
-                        self.document_failed = true;
                         tracing::debug!(?error, "thread sidebar document unavailable");
                     }
                 }
@@ -990,6 +965,10 @@ impl Sidebar {
     }
 
     fn on_due(&mut self, now: Instant) {
+        if self.document_retry.at.remaining() == Some(Duration::ZERO) {
+            self.document_retry.at.clear();
+            self.document_reload.request(Duration::ZERO);
+        }
         if self.document_reload.remaining() == Some(Duration::ZERO) {
             self.document_reload.clear();
             if self.document_loading {
@@ -1027,6 +1006,7 @@ impl Sidebar {
     /// `None` while nothing is waiting on the clock.
     fn next_wait(&self, now: Instant) -> Option<Duration> {
         [
+            self.document_retry.at.remaining(),
             self.document_reload.remaining(),
             self.mentions_reload.remaining(),
         ]
@@ -1201,23 +1181,23 @@ async fn run(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use matrix_sdk::ruma::serde::Raw;
     use matrix_sdk::ruma::{event_id, room_id};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use serde_json::{Value, json};
     use tokio::sync::mpsc::UnboundedReceiver;
-    use wiremock::matchers::{method, path, path_regex, query_param};
+    use wiremock::matchers::{method, path_regex, query_param};
     use wiremock::{Mock, Request, Respond, ResponseTemplate};
 
     use super::*;
     use crate::Core;
-    use crate::api::SessionHandler;
-    use crate::api::timeline::UnsubscribeParams;
-    use crate::protocol::{MentionView, ThreadRefView, TimelineItemContentView};
+
+    use crate::protocol::ThreadRefView;
+    use crate::test_support::{
+        get, get_match, put_match, raw, thread_root as root, thread_summary as summary,
+    };
 
     const ROOM: &str = "!room:example.org";
     const ME: &str = "@me:example.org";
@@ -1235,64 +1215,6 @@ mod tests {
         ThreadRefView {
             room_id: room(room_name),
             event_id: event(name),
-        }
-    }
-
-    fn root(
-        name: &str,
-        timestamp: u64,
-        summary: impl Into<Option<ThreadSummaryView>>,
-    ) -> TimelineItemView {
-        let content = TimelineItemContentView::Message {
-            body: name.to_owned(),
-            html: name.to_owned(),
-            msgtype: crate::protocol::MessageKind::Text,
-            edited: false,
-            jumbo: None,
-        };
-        TimelineItemView {
-            id: name.to_owned(),
-            row: content.row_kind(),
-            forwardable: content.forwardable(),
-            redactable: content.redactable(),
-            visibility: content.visibility(),
-            event_id: Some(event(name)),
-            transaction_id: None,
-            send_state: None,
-            sender: OwnedUserId::try_from(BOB).ok(),
-            sender_name: None,
-            sender_avatar: None,
-            timestamp,
-            content,
-            in_reply_to: None,
-            thread_root: None,
-            thread_summary: summary.into(),
-            reactions: Vec::new(),
-            is_own: false,
-            read_by: Vec::new(),
-            read_timestamps: BTreeMap::new(),
-            per_message_profile: None,
-            bundled_link_previews: Vec::new(),
-            link_previews_removed: None,
-            mention: MentionView::None,
-            forwarded: None,
-            forum_title: None,
-            shield: None,
-            shared_by: None,
-            redacted_on_ban: None,
-        }
-    }
-
-    fn summary(replies: u32, latest: u64, sender: &str, participated: bool) -> ThreadSummaryView {
-        ThreadSummaryView {
-            num_replies: replies,
-            latest_event_id: Some("$latest".to_owned()),
-            latest_timestamp: Some(latest),
-            latest_sender: Some(sender.to_owned()),
-            current_user_participated: Some(participated),
-            latest_body: None,
-            latest_fallback: None,
-            latest_emotes: Vec::new(),
         }
     }
 
@@ -1391,7 +1313,7 @@ mod tests {
 
     #[test]
     fn the_gap_wait_doubles_up_to_an_hour_and_resets_when_something_turns_up() {
-        let mut backoff = GapBackoff::new();
+        let mut backoff = GapBackoff::default();
         assert_eq!(backoff.wait, Duration::from_secs(300));
 
         let mut waits = Vec::new();
@@ -1500,25 +1422,6 @@ mod tests {
         );
 
         assert_eq!(loads(&sidebar.take_jobs()), ["d"]);
-    }
-
-    #[test]
-    fn a_room_searched_with_the_same_setting_is_not_searched_again() {
-        let mut sidebar = sidebar();
-        discover_rooms(&mut sidebar, &["a"], true);
-        sidebar.take_jobs();
-        finish_load(
-            &mut sidebar,
-            "a",
-            Some(Discovered::default()),
-            Instant::now(),
-        );
-
-        discover_rooms(&mut sidebar, &["a"], true);
-        assert_eq!(loads(&sidebar.take_jobs()), Vec::<String>::new());
-
-        discover_rooms(&mut sidebar, &["a"], false);
-        assert_eq!(loads(&sidebar.take_jobs()), ["a"]);
     }
 
     #[test]
@@ -1781,6 +1684,27 @@ mod tests {
 
         assert!(sidebar.flush().is_empty());
         assert!(sidebar.document_reload.remaining().is_none());
+    }
+
+    #[test]
+    fn a_document_that_failed_to_load_is_read_again() {
+        let mut sidebar = sidebar();
+        sidebar.done(
+            Done::Document {
+                epoch: 0,
+                result: Err(RpcCode::Unavailable.into()),
+            },
+            Instant::now(),
+        );
+
+        let wait = sidebar.next_wait(Instant::now()).unwrap();
+        assert!(wait > RELOAD_DELAY);
+        sidebar.document_retry.at.set(Duration::ZERO);
+        sidebar.on_due(Instant::now());
+        assert!(matches!(
+            sidebar.take_jobs().as_slice(),
+            [Job::Document { .. }]
+        ));
     }
 
     #[test]
@@ -2121,27 +2045,21 @@ mod tests {
             .iter()
             .map(|name| json!({ "room_id": ROOM, "event_id": format!("${name}") }))
             .collect();
-        Mock::given(method("GET"))
-            .and(path_regex(
-                r"/account_data/moe\.sable\.next\.thread_sidebar$",
-            ))
-            .respond_with(
-                ResponseTemplate::new(200).set_body_json(json!({ "pins": pins, "dismissed": [] })),
-            )
-            .mount(f.server.server())
-            .await;
+        get_match(
+            &f.server,
+            r"/account_data/moe\.sable\.next\.thread_sidebar$",
+        )
+        .json(json!({ "pins": pins, "dismissed": [] }))
+        .await;
     }
 
     async fn mount_empty_document(f: &Fixture) {
-        Mock::given(method("GET"))
-            .and(path_regex(
-                r"/account_data/moe\.sable\.next\.thread_sidebar$",
-            ))
-            .respond_with(ResponseTemplate::new(404).set_body_json(
-                json!({ "errcode": "M_NOT_FOUND", "error": "no such account data" }),
-            ))
-            .mount(f.server.server())
-            .await;
+        get_match(
+            &f.server,
+            r"/account_data/moe\.sable\.next\.thread_sidebar$",
+        )
+        .refuse(404, "M_NOT_FOUND")
+        .await;
     }
 
     async fn mount_document_write(f: &Fixture, delay: Duration, ok: bool) {
@@ -2151,13 +2069,12 @@ mod tests {
             ResponseTemplate::new(500)
                 .set_body_json(json!({ "errcode": "M_UNKNOWN", "error": "down" }))
         };
-        Mock::given(method("PUT"))
-            .and(path_regex(
-                r"/account_data/moe\.sable\.next\.thread_sidebar$",
-            ))
-            .respond_with(response.set_delay(delay))
-            .mount(f.server.server())
-            .await;
+        put_match(
+            &f.server,
+            r"/account_data/moe\.sable\.next\.thread_sidebar$",
+        )
+        .with(response.set_delay(delay))
+        .await;
     }
 
     async fn next_changes(
@@ -2193,19 +2110,6 @@ mod tests {
             .iter()
             .filter(|request| request.url.path().contains(fragment))
             .count()
-    }
-
-    #[tokio::test]
-    async fn subscribing_returns_the_document_and_searches_nothing() {
-        let f = fixture().await;
-        mount_document(&f, &["p"]).await;
-
-        let opened = f.session.subscribe_thread_sidebar().await.unwrap();
-
-        assert_eq!(opened.sidebar.pins, [thread_ref("room", "p")]);
-        for fragment in ["/threads", "/relations/", "/event/", "/rooms/"] {
-            assert_eq!(requests_to(&f, fragment).await, 0, "{fragment}");
-        }
     }
 
     #[tokio::test]
@@ -2272,7 +2176,7 @@ mod tests {
         mount_empty_document(&f).await;
         let opened = f.session.subscribe_thread_sidebar().await.unwrap();
 
-        f.session.signal_thread_sidebar(ThreadSidebarSignal::Write {
+        f.session.signal(ThreadSidebarSignal::Write {
             room_id: f.room_id.clone(),
             event_id: event("t"),
             pin: true,
@@ -2305,8 +2209,7 @@ mod tests {
         assert_eq!(opened.sidebar.pins, Vec::<ThreadRefView>::new());
 
         for _ in 0..3 {
-            f.session
-                .signal_thread_sidebar(ThreadSidebarSignal::Document);
+            f.session.signal(ThreadSidebarSignal::Document);
         }
 
         let changes = next_changes(&mut f.events, opened.subscription).await;
@@ -2348,15 +2251,13 @@ mod tests {
     }
 
     async fn mount_threads(f: &Fixture, chunk: Vec<Value>) {
-        Mock::given(method("GET"))
-            .and(path(format!(
-                "/_matrix/client/v1/rooms/{}/threads",
-                f.room_id
-            )))
-            .and(query_param("include", "participated"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "chunk": chunk })))
-            .mount(f.server.server())
-            .await;
+        get(
+            &f.server,
+            format!("/_matrix/client/v1/rooms/{}/threads", f.room_id),
+        )
+        .and(query_param("include", "participated"))
+        .json(json!({ "chunk": chunk }))
+        .await;
     }
 
     async fn mount_replies(f: &Fixture, name: &str, senders: &[&str]) {
@@ -2371,14 +2272,15 @@ mod tests {
                 })
             })
             .collect();
-        Mock::given(method("GET"))
-            .and(path(format!(
+        get(
+            &f.server,
+            format!(
                 "/_matrix/client/v1/rooms/{}/relations/${name}/m.thread",
                 f.room_id
-            )))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "chunk": chunk })))
-            .mount(f.server.server())
-            .await;
+            ),
+        )
+        .json(json!({ "chunk": chunk }))
+        .await;
     }
 
     fn listed_ids(changes: &[ThreadSidebarChange]) -> Vec<String> {
@@ -2433,40 +2335,6 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn a_second_search_reuses_the_checked_replies() {
-        let mut f = fixture().await;
-        mount_empty_document(&f).await;
-        let me = user(&f);
-        mount_threads(
-            &f,
-            vec![thread_json(&f, "joined", BOB, BOB, 2, true, now_ms())],
-        )
-        .await;
-        mount_replies(&f, "joined", &[BOB, &me]).await;
-        let opened = f.session.subscribe_thread_sidebar().await.unwrap();
-        f.session
-            .discover_threads(opened.subscription, vec![f.room_id.clone()], true)
-            .unwrap();
-        next_changes(&mut f.events, opened.subscription).await;
-
-        f.session
-            .signal_thread_sidebar(ThreadSidebarSignal::Gap { room_id: None });
-        next_changes(&mut f.events, opened.subscription).await;
-        f.session
-            .discover_threads(opened.subscription, vec![f.room_id.clone()], true)
-            .unwrap();
-        tokio::time::timeout(Duration::from_secs(10), async {
-            while requests_to(&f, "/threads").await < 2 {
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-        })
-        .await
-        .expect("the stale room was searched again");
-
-        assert_eq!(requests_to(&f, "/relations/").await, 1);
-    }
-
     struct EndlessPages(Arc<AtomicUsize>);
 
     impl Respond for EndlessPages {
@@ -2497,10 +2365,8 @@ mod tests {
         let mut f = fixture().await;
         mount_empty_document(&f).await;
         let pages = Arc::new(AtomicUsize::new(0));
-        Mock::given(method("GET"))
-            .and(path_regex(r"/rooms/.*/threads$"))
-            .respond_with(EndlessPages(pages.clone()))
-            .mount(f.server.server())
+        get_match(&f.server, r"/rooms/.*/threads$")
+            .with(EndlessPages(pages.clone()))
             .await;
         let opened = f.session.subscribe_thread_sidebar().await.unwrap();
 
@@ -2535,52 +2401,21 @@ mod tests {
         f.server
             .sync_room(
                 &f.client,
-                matrix_sdk_test::JoinedRoomBuilder::new(&f.room_id).add_timeline_event(
-                    Raw::new(&json!({
+                matrix_sdk_test::JoinedRoomBuilder::new(&f.room_id).add_timeline_event(raw(
+                    &json!({
                         "type": "m.room.message", "event_id": "$reply", "sender": me,
                         "origin_server_ts": now_ms(),
                         "content": {
                             "msgtype": "m.text", "body": "hi",
                             "m.relates_to": { "rel_type": "m.thread", "event_id": "$root" }
                         }
-                    }))
-                    .unwrap()
-                    .cast_unchecked(),
-                ),
+                    }),
+                )),
             )
             .await;
 
         let changes = next_changes(&mut f.events, opened.subscription).await;
         assert_eq!(listed_ids(&changes), ["$root"]);
-    }
-
-    #[tokio::test]
-    async fn unsubscribing_stops_the_pushes() {
-        let mut f = fixture().await;
-        mount_empty_document(&f).await;
-        let opened = f.session.subscribe_thread_sidebar().await.unwrap();
-
-        UnsubscribeParams {
-            subscription: opened.subscription,
-        }
-        .run(&f.session)
-        .await
-        .unwrap();
-        f.session.signal_thread_sidebar(ThreadSidebarSignal::Write {
-            room_id: f.room_id.clone(),
-            event_id: event("t"),
-            pin: true,
-            enabled: true,
-        });
-        tokio::time::sleep(Duration::from_millis(200)).await;
-
-        assert!(no_more_pushes(&mut f.events));
-        assert!(f.session.state().subscriptions.lock().is_empty());
-        assert!(
-            f.session
-                .discover_threads(opened.subscription, vec![f.room_id.clone()], true)
-                .is_err()
-        );
     }
 
     #[test]

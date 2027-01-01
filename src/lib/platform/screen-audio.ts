@@ -6,6 +6,7 @@ import {
   startScreenAudioStream,
   stopScreenAudioStream,
 } from './screen-audio-stream';
+import { stringList } from '#lib/guards.js';
 import { sleep } from '#lib/sleep.js';
 import { withTimeout } from '#lib/timeout.js';
 
@@ -19,17 +20,14 @@ const ENUMERATE_TIMEOUT_MS = 5000;
 export const enumerateMediaDevices = (): Promise<MediaDeviceInfo[]> =>
   withTimeout(navigator.mediaDevices.enumerateDevices(), ENUMERATE_TIMEOUT_MS);
 
-const names = (value: unknown): string[] =>
-  Array.isArray(value) ? value.filter((name): name is string => typeof name === 'string') : [];
-
 function parseChoice(value: unknown): ScreenAudioChoice {
   if (typeof value !== 'object' || value === null) return { kind: 'none' };
   const choice = value as Record<string, unknown>;
   const workaround = choice.workaround === true ? { workaround: true } : {};
   if (choice.kind === 'system')
-    return { kind: 'system', exclude: names(choice.exclude), ...workaround };
+    return { kind: 'system', exclude: stringList(choice.exclude), ...workaround };
   if (choice.kind === 'apps')
-    return { kind: 'apps', include: names(choice.include), ...workaround };
+    return { kind: 'apps', include: stringList(choice.include), ...workaround };
   return { kind: 'none' };
 }
 

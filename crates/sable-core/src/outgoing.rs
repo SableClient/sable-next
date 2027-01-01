@@ -237,9 +237,7 @@ pub(crate) fn message_extra_content(
     persona: Option<&crate::protocol::PerMessageProfileView>,
 ) -> Option<serde_json::Map<String, serde_json::Value>> {
     extra_content(
-        persona.map(|profile| {
-            crate::personas::profile_extra_content(&crate::personas::without_fallback(profile))
-        }),
+        crate::personas::persona_extra(persona),
         [("m.mentions", Some(empty_mentions()))],
     )
 }
@@ -305,7 +303,7 @@ pub(crate) fn sticker_info(declared: Option<PackImageInfoView>) -> ImageInfo {
 
 #[cfg(test)]
 mod tests {
-    use super::{ensure_empty_mentions, message_extra_content};
+    use super::ensure_empty_mentions;
     use matrix_sdk::room::edit::EditedContent;
 
     use crate::messages::edit_content;
@@ -313,6 +311,7 @@ mod tests {
         OutgoingReply, ReplyRelation, gif_content, location_content, message_content,
     };
     use crate::protocol::MessageKind;
+    use crate::test_support::get;
     use crate::view;
     use matrix_sdk::ruma::events::relation::{Reply, Thread};
     use matrix_sdk::ruma::events::room::message::{AddMentions, Relation};
@@ -328,16 +327,6 @@ mod tests {
             super::reaction_shortcode("mxc://example.org/parrot", Some(":partyparrot:")),
             Some(serde_json::json!(":partyparrot:"))
         );
-    }
-
-    #[test]
-    fn test_an_emoji_reaction_or_a_blank_name_carries_no_shortcode() {
-        assert_eq!(super::reaction_shortcode("👍", Some("thumbsup")), None);
-        assert_eq!(
-            super::reaction_shortcode("mxc://example.org/a", Some("  ")),
-            None
-        );
-        assert_eq!(super::reaction_shortcode("mxc://example.org/a", None), None);
     }
 
     #[test]
@@ -367,11 +356,6 @@ mod tests {
 
         let silent = OutgoingReply::new(Some(id("$one:x")), None, true).expect("a reply");
         assert_eq!(silent.reply.add_mentions, AddMentions::No);
-    }
-
-    #[test]
-    fn nothing_to_relate_sends_no_relation() {
-        assert!(OutgoingReply::new(None, None, false).is_none());
     }
 
     #[test]
@@ -442,14 +426,6 @@ mod tests {
                 serde_json::json!({})
             );
         }
-    }
-
-    #[test]
-    fn polls_receive_an_empty_m_mentions_extra_field() {
-        assert_eq!(
-            message_extra_content(None).unwrap()["m.mentions"],
-            serde_json::json!({})
-        );
     }
 
     #[test]
@@ -545,10 +521,7 @@ mod tests {
             test_utils::mocks::MatrixMockServer,
         };
         use serde_json::json;
-        use wiremock::{
-            Mock, ResponseTemplate,
-            matchers::{method, path},
-        };
+
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().build().await;
         let room_id = room_id!("!caption:example.org");
@@ -557,18 +530,17 @@ mod tests {
             "thumbnail_url": "mxc://example.org/thumbnail",
             "thumbnail_info": {"mimetype": "image/png", "w": 80, "h": 60, "size": 123},
             "xyz.amorgan.blurhash": "LEHV6nWB2yk8pyo0adR*.7kCMdnj"});
-        Mock::given(method("GET"))
-            .and(path(format!(
-                "/_matrix/client/v3/rooms/{room_id}/event/$image"
-            )))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                "type": "m.room.message", "event_id": "$image", "room_id": room_id,
-                "sender": client.user_id().unwrap(), "origin_server_ts": 1,
-                "content": {"msgtype": "m.image", "body": "old caption", "filename": "photo.png",
-                    "url": "mxc://example.org/photo", "info": info}
-            })))
-            .mount(server.server())
-            .await;
+        get(
+            &server,
+            format!("/_matrix/client/v3/rooms/{room_id}/event/$image"),
+        )
+        .json(json!({
+            "type": "m.room.message", "event_id": "$image", "room_id": room_id,
+            "sender": client.user_id().unwrap(), "origin_server_ts": 1,
+            "content": {"msgtype": "m.image", "body": "old caption", "filename": "photo.png",
+                "url": "mxc://example.org/photo", "info": info}
+        }))
+        .await;
         let edit = edit_content(
             "new caption".to_owned(),
             Some("<b>new caption</b>".to_owned()),

@@ -1,31 +1,52 @@
-use crate::api::personas::ReorderParams;
-use crate::api::personas::SaveParams;
-use crate::api::personas::SetSelectionParams;
-use crate::api::personas::{AccountRoomParams, DisableRoomParams};
 use std::collections::{BTreeMap, BTreeSet};
 
 use matrix_sdk::Room;
-use matrix_sdk::ruma::TransactionId;
+use matrix_sdk::ruma::OwnedRoomId;
 use matrix_sdk::ruma::events::room::message::RoomMessageEventContentWithoutRelation;
 use matrix_sdk::ruma::events::{
     AnyMessageLikeEventContent, GlobalAccountDataEventType, MessageLikeEventContent,
 };
 use matrix_sdk::ruma::serde::Raw;
-use matrix_sdk::send_queue::LocalEchoContent;
+use matrix_sdk::send_queue::SendHandle;
 use sable_model::non_blank::{NonBlank, NonBlankVerbatim};
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value, json};
-use serde_with::{DefaultOnError, MapSkipError, VecSkipError, serde_as};
+use serde_with::{DefaultOnError, MapSkipError, VecSkipError, serde_as, skip_serializing_none};
 
 use crate::Core;
 use crate::ResultExt;
 use crate::SignedIn;
-use crate::profiles::pronoun_sets;
+use crate::outgoing::ensure_empty_mentions;
 use crate::protocol::PersonaAlternateAvatarView;
 use crate::protocol::{
     PerMessageProfileView, PersonaCatalogView, PersonaSelectionView, PersonaSortFlagsView,
     PersonaTriggerView, PersonaView, PluralkitImportView, PronounView, RpcCode, RpcError,
 };
+use crate::view::pronoun_sets;
+
+#[sable_macros::wire(params)]
+pub struct ReorderParams {
+    pub ids: Vec<String>,
+}
+
+#[sable_macros::wire(params)]
+pub struct SaveParams {
+    pub persona: PersonaView,
+    pub base_persona: PersonaView,
+    #[serde(default)]
+    pub previous_id: Option<String>,
+}
+
+#[sable_macros::wire(params)]
+pub struct SetSelectionParams {
+    #[serde(default)]
+    pub room_id: Option<OwnedRoomId>,
+    pub persona_id: Option<String>,
+    #[serde(default)]
+    pub alternate_avatar_id: Option<String>,
+    #[serde(default)]
+    pub valid_until: Option<u64>,
+}
 
 pub(crate) const CATALOG_V3: &str = "fi.mau.msc4461.per_message_profiles.v3";
 const CATALOG_V2: &str = "fi.mau.msc4461.per_message_profiles.v2";
@@ -49,24 +70,21 @@ fn selection_event(scope: &str) -> GlobalAccountDataEventType {
     GlobalAccountDataEventType::from(selection_type(scope))
 }
 
-#[serde_as]
-#[derive(Deserialize)]
-struct TriggerIn {
-    #[serde_as(as = "NonBlankVerbatim")]
-    #[serde(default)]
+#[serde_with::apply(Option<String> => #[serde_as(deserialize_as = "NonBlankVerbatim")] #[serde(default)])]
+#[serde_with::serde_as]
+#[skip_serializing_none]
+#[derive(Serialize, Deserialize)]
+struct StoredTrigger {
     prefix: Option<String>,
-    #[serde_as(as = "NonBlankVerbatim")]
-    #[serde(default)]
     suffix: Option<String>,
     #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    keep_trigger: Option<bool>,
-    #[serde_as(as = "NonBlankVerbatim")]
-    #[serde(default, rename = "net.f0rest.alternate_avatar_id")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    keep_trigger: bool,
+    #[serde(rename = "net.f0rest.alternate_avatar_id")]
     alternate_avatar_id: Option<String>,
 }
 
-impl TriggerIn {
+impl StoredTrigger {
     fn into_view(self) -> Option<PersonaTriggerView> {
         if self.prefix.is_none() && self.suffix.is_none() {
             return None;
@@ -75,7 +93,7 @@ impl TriggerIn {
         Some(PersonaTriggerView {
             prefix: self.prefix,
             suffix: self.suffix,
-            keep_trigger: self.keep_trigger.unwrap_or(false),
+            keep_trigger: self.keep_trigger,
             alternate_avatar_id: self.alternate_avatar_id,
         })
     }
@@ -92,7 +110,7 @@ struct TriggerV2In {
     suffix: Vec<Option<String>>,
     #[serde_as(deserialize_as = "DefaultOnError<VecSkipError<_>>")]
     #[serde(default, rename = "net.f0rest.circumfix")]
-    circumfix: Vec<TriggerIn>,
+    circumfix: Vec<StoredTrigger>,
 }
 
 impl TriggerV2In {
@@ -132,35 +150,27 @@ impl TriggerV2In {
     }
 }
 
-#[serde_as]
-#[derive(Default, Deserialize)]
-struct ColorsIn {
-    #[serde_as(as = "NonBlank")]
-    #[serde(default)]
+#[serde_with::apply(_ => #[serde_as(deserialize_as = "NonBlank")] #[serde(default)])]
+#[serde_with::serde_as]
+#[skip_serializing_none]
+#[derive(Default, Serialize, Deserialize)]
+struct StoredColors {
     on_light: Option<String>,
-    #[serde_as(as = "NonBlank")]
-    #[serde(default)]
     on_dark: Option<String>,
 }
 
-#[serde_as]
-#[derive(Deserialize)]
-struct PluralkitIn {
-    #[serde_as(as = "NonBlank")]
-    #[serde(default)]
+#[serde_with::apply(_ => #[serde_as(deserialize_as = "NonBlank")] #[serde(default)])]
+#[serde_with::serde_as]
+#[skip_serializing_none]
+#[derive(Serialize, Deserialize)]
+struct StoredPluralkit {
     id: Option<String>,
-    #[serde_as(as = "NonBlank")]
-    #[serde(default)]
     uuid: Option<String>,
-    #[serde_as(as = "NonBlank")]
-    #[serde(default)]
     avatar_url: Option<String>,
-    #[serde_as(as = "NonBlank")]
-    #[serde(default)]
     description: Option<String>,
 }
 
-impl PluralkitIn {
+impl StoredPluralkit {
     fn into_view(self) -> Option<PluralkitImportView> {
         Some(PluralkitImportView {
             id: self.id?,
@@ -171,14 +181,11 @@ impl PluralkitIn {
     }
 }
 
-#[serde_as]
+#[serde_with::apply(_ => #[serde_as(as = "NonBlank")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Deserialize)]
 struct AlternateAvatarIn {
-    #[serde_as(as = "NonBlank")]
-    #[serde(default)]
     id: Option<String>,
-    #[serde_as(as = "NonBlank")]
-    #[serde(default)]
     avatar_url: Option<String>,
 }
 
@@ -192,14 +199,15 @@ impl AlternateAvatarIn {
 }
 
 #[serde_as]
-#[derive(Deserialize)]
-struct SortFlagsIn {
+#[skip_serializing_none]
+#[derive(Serialize, Deserialize)]
+struct StoredSortFlags {
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[serde(default)]
     hidden: Option<bool>,
 }
 
-impl SortFlagsIn {
+impl StoredSortFlags {
     fn into_view(self) -> Option<PersonaSortFlagsView> {
         Some(PersonaSortFlagsView {
             hidden: self.hidden?,
@@ -207,55 +215,49 @@ impl SortFlagsIn {
     }
 }
 
-#[serde_as]
+#[serde_with::apply(_ => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Deserialize)]
 struct PersonaIn {
+    #[serde_with(skip_apply)]
     #[serde_as(as = "NonBlank")]
     #[serde(default)]
     id: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     displayname: Option<String>,
+    #[serde_with(skip_apply)]
     #[serde_as(as = "NonBlank")]
     #[serde(default)]
     avatar_url: Option<String>,
+    #[serde_with(skip_apply)]
     #[serde(default, rename = "io.fsky.nyx.pronouns")]
     pronouns: Option<Value>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "eu.she-a.color")]
-    colors: Option<ColorsIn>,
+    #[serde(rename = "eu.she-a.color")]
+    colors: Option<StoredColors>,
+    #[serde_with(skip_apply)]
     #[serde_as(deserialize_as = "DefaultOnError<Option<VecSkipError<_>>>")]
     #[serde(default)]
-    triggers: Option<Vec<TriggerIn>>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
+    triggers: Option<Vec<StoredTrigger>>,
     trigger: Option<TriggerV2In>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "net.f0rest.pkimport")]
-    pluralkit: Option<PluralkitIn>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "net.f0rest.last_used")]
+    #[serde(rename = "net.f0rest.pkimport")]
+    pluralkit: Option<StoredPluralkit>,
+    #[serde(rename = "net.f0rest.last_used")]
     last_used: Option<u64>,
+    #[serde_with(skip_apply)]
+    #[serde_as(deserialize_as = "DefaultOnError<Option<VecSkipError<_>>>")]
     #[serde(default, rename = "net.f0rest.alternate_avatars")]
     alternate_avatars: Option<Vec<AlternateAvatarIn>>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "net.f0rest.biography")]
+    #[serde(rename = "net.f0rest.biography")]
     biography: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "net.f0rest.banner_url")]
+    #[serde(rename = "net.f0rest.banner_url")]
     banner_url: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "net.f0rest.is_animal")]
+    #[serde(rename = "net.f0rest.is_animal")]
     pub is_animal: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "net.f0rest.has_animal")]
+    #[serde(rename = "net.f0rest.has_animal")]
     pub has_animal: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "net.f0rest.animal_need")]
+    #[serde(rename = "net.f0rest.animal_need")]
     pub animal_need: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "net.f0rest.sort_flags")]
-    pub sort_flags: Option<SortFlagsIn>,
+    #[serde(rename = "net.f0rest.sort_flags")]
+    pub sort_flags: Option<StoredSortFlags>,
 }
 
 impl PersonaIn {
@@ -264,7 +266,7 @@ impl PersonaIn {
         let triggers = match self.triggers {
             Some(entries) => entries
                 .into_iter()
-                .filter_map(TriggerIn::into_view)
+                .filter_map(StoredTrigger::into_view)
                 .collect(),
             None => self.trigger.map_or_else(Vec::new, TriggerV2In::into_views),
         };
@@ -284,7 +286,7 @@ impl PersonaIn {
             color_on_light: colors.on_light,
             color_on_dark: colors.on_dark,
             triggers,
-            pluralkit: self.pluralkit.and_then(PluralkitIn::into_view),
+            pluralkit: self.pluralkit.and_then(StoredPluralkit::into_view),
             last_used: self.last_used,
             alternate_avatars,
             biography: self.biography,
@@ -292,7 +294,7 @@ impl PersonaIn {
             is_animal: self.is_animal,
             has_animal: self.has_animal,
             animal_need: self.animal_need,
-            sort_flags: self.sort_flags.and_then(SortFlagsIn::into_view),
+            sort_flags: self.sort_flags.and_then(StoredSortFlags::into_view),
         })
     }
 }
@@ -358,50 +360,28 @@ impl From<&PronounView> for PronounOut {
     }
 }
 
-#[derive(Serialize)]
-struct ColorsOut {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    on_light: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    on_dark: Option<String>,
-}
-
-impl ColorsOut {
+impl StoredColors {
     fn new(on_light: Option<String>, on_dark: Option<String>) -> Option<Self> {
         (on_light.is_some() || on_dark.is_some()).then_some(Self { on_light, on_dark })
     }
 }
 
+#[skip_serializing_none]
 #[derive(Serialize)]
 struct LookOut {
     #[serde(rename = "io.fsky.nyx.pronouns", skip_serializing_if = "Vec::is_empty")]
     pronouns: Vec<PronounOut>,
-    #[serde(rename = "eu.she-a.color", skip_serializing_if = "Option::is_none")]
-    colors: Option<ColorsOut>,
-    #[serde(
-        rename = "net.f0rest.biography",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "eu.she-a.color")]
+    colors: Option<StoredColors>,
+    #[serde(rename = "net.f0rest.biography")]
     pub biography: Option<String>,
-    #[serde(
-        rename = "net.f0rest.banner_url",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "net.f0rest.banner_url")]
     pub banner_url: Option<String>,
-    #[serde(
-        rename = "net.f0rest.is_animal",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "net.f0rest.is_animal")]
     pub is_animal: Option<String>,
-    #[serde(
-        rename = "net.f0rest.has_animal",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "net.f0rest.has_animal")]
     pub has_animal: Option<String>,
-    #[serde(
-        rename = "net.f0rest.animal_need",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "net.f0rest.animal_need")]
     pub animal_need: Option<String>,
 }
 
@@ -409,7 +389,7 @@ impl From<&PersonaView> for LookOut {
     fn from(persona: &PersonaView) -> Self {
         Self {
             pronouns: persona.pronouns.iter().map(Into::into).collect(),
-            colors: ColorsOut::new(
+            colors: StoredColors::new(
                 persona.color_on_light.clone(),
                 persona.color_on_dark.clone(),
             ),
@@ -426,7 +406,7 @@ impl From<&PerMessageProfileView> for LookOut {
     fn from(profile: &PerMessageProfileView) -> Self {
         Self {
             pronouns: profile.pronouns.iter().map(Into::into).collect(),
-            colors: ColorsOut::new(
+            colors: StoredColors::new(
                 profile.color_on_light.clone(),
                 profile.color_on_dark.clone(),
             ),
@@ -439,21 +419,10 @@ impl From<&PerMessageProfileView> for LookOut {
     }
 }
 
-#[derive(Serialize)]
-struct PluralkitOut {
-    id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    uuid: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    avatar_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    description: Option<String>,
-}
-
-impl From<&PluralkitImportView> for PluralkitOut {
+impl From<&PluralkitImportView> for StoredPluralkit {
     fn from(pluralkit: &PluralkitImportView) -> Self {
         Self {
-            id: pluralkit.id.clone(),
+            id: Some(pluralkit.id.clone()),
             uuid: pluralkit.uuid.clone(),
             avatar_url: pluralkit.avatar_url.clone(),
             description: pluralkit.description.clone(),
@@ -461,22 +430,7 @@ impl From<&PluralkitImportView> for PluralkitOut {
     }
 }
 
-#[derive(Serialize)]
-struct TriggerOut {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    prefix: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    suffix: Option<String>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    keep_trigger: bool,
-    #[serde(
-        rename = "net.f0rest.alternate_avatar_id",
-        skip_serializing_if = "Option::is_none"
-    )]
-    alternate_avatar_id: Option<String>,
-}
-
-impl From<&PersonaTriggerView> for TriggerOut {
+impl From<&PersonaTriggerView> for StoredTrigger {
     fn from(trigger: &PersonaTriggerView) -> Self {
         Self {
             prefix: trigger.prefix.clone(),
@@ -487,64 +441,31 @@ impl From<&PersonaTriggerView> for TriggerOut {
     }
 }
 
-#[derive(Serialize)]
-struct AlternateAvatarOut {
-    id: String,
-    avatar_url: String,
-}
-
-impl From<&PersonaAlternateAvatarView> for AlternateAvatarOut {
-    fn from(avatar: &PersonaAlternateAvatarView) -> Self {
-        Self {
-            id: avatar.id.clone(),
-            avatar_url: avatar.avatar_url.clone(),
-        }
-    }
-}
-
-#[derive(Serialize)]
-struct SortFlagsOut {
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    hidden: bool,
-}
-
-impl From<&PersonaSortFlagsView> for SortFlagsOut {
+impl From<&PersonaSortFlagsView> for StoredSortFlags {
     fn from(sort_flags: &PersonaSortFlagsView) -> Self {
         Self {
-            hidden: sort_flags.hidden,
+            hidden: sort_flags.hidden.then_some(true),
         }
     }
 }
 
+#[skip_serializing_none]
 #[derive(Serialize)]
 struct PersonaOut {
     id: String,
     displayname: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
     avatar_url: Option<String>,
     #[serde(flatten)]
     look: LookOut,
-    #[serde(
-        rename = "net.f0rest.pkimport",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pluralkit: Option<PluralkitOut>,
-    triggers: Vec<TriggerOut>,
-    #[serde(
-        rename = "net.f0rest.last_used",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "net.f0rest.pkimport")]
+    pluralkit: Option<StoredPluralkit>,
+    triggers: Vec<StoredTrigger>,
+    #[serde(rename = "net.f0rest.last_used")]
     last_used: Option<u64>,
-    #[serde(
-        rename = "net.f0rest.alternate_avatars",
-        skip_serializing_if = "Option::is_none"
-    )]
-    alternate_avatars: Option<Vec<AlternateAvatarOut>>,
-    #[serde(
-        rename = "net.f0rest.sort_flags",
-        skip_serializing_if = "Option::is_none"
-    )]
-    sort_flags: Option<SortFlagsOut>,
+    #[serde(rename = "net.f0rest.alternate_avatars")]
+    alternate_avatars: Option<Vec<PersonaAlternateAvatarView>>,
+    #[serde(rename = "net.f0rest.sort_flags")]
+    sort_flags: Option<StoredSortFlags>,
 }
 
 impl From<&PersonaView> for PersonaOut {
@@ -557,10 +478,7 @@ impl From<&PersonaView> for PersonaOut {
             pluralkit: persona.pluralkit.as_ref().map(Into::into),
             triggers: persona.triggers.iter().map(Into::into).collect(),
             last_used: persona.last_used,
-            alternate_avatars: persona
-                .alternate_avatars
-                .as_ref()
-                .map(|vec| vec.iter().map(Into::into).collect()),
+            alternate_avatars: persona.alternate_avatars.clone(),
             sort_flags: persona.sort_flags.as_ref().map(Into::into),
         }
     }
@@ -571,22 +489,20 @@ struct CatalogOut {
     profiles: Vec<PersonaOut>,
 }
 
-#[serde_as]
-#[derive(Deserialize)]
+#[serde_with::apply(Option<String> => #[serde_as(deserialize_as = "NonBlank")] #[serde(default)])]
+#[serde_with::serde_as]
+#[skip_serializing_none]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct SelectionIn {
-    #[serde_as(as = "NonBlank")]
-    #[serde(default)]
+struct StoredSelection {
     profile_id: Option<String>,
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[serde(default)]
     valid_until: Option<u64>,
-    #[serde_as(as = "NonBlank")]
-    #[serde(default)]
     alternate_avatar_id: Option<String>,
 }
 
-impl SelectionIn {
+impl StoredSelection {
     fn into_view(self) -> Option<PersonaSelectionView> {
         Some(PersonaSelectionView {
             persona_id: self.profile_id?,
@@ -596,20 +512,10 @@ impl SelectionIn {
     }
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct SelectionOut {
-    profile_id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    valid_until: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    alternate_avatar_id: Option<String>,
-}
-
-impl From<&PersonaSelectionView> for SelectionOut {
+impl From<&PersonaSelectionView> for StoredSelection {
     fn from(selection: &PersonaSelectionView) -> Self {
         Self {
-            profile_id: selection.persona_id.clone(),
+            profile_id: Some(selection.persona_id.clone()),
             valid_until: selection.valid_until,
             alternate_avatar_id: selection.alternate_avatar_id.clone(),
         }
@@ -617,21 +523,16 @@ impl From<&PersonaSelectionView> for SelectionOut {
 }
 
 #[serde_as]
-#[derive(Deserialize)]
-struct AccountSelectionIn {
+#[skip_serializing_none]
+#[derive(Serialize, Deserialize)]
+struct StoredAccountSelection {
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[serde(default)]
-    association: Option<SelectionIn>,
-}
-
-#[derive(Serialize)]
-struct AccountSelectionOut {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    association: Option<SelectionOut>,
+    association: Option<StoredSelection>,
 }
 
 #[derive(Debug, Clone)]
-enum RoomAssociation {
+pub(crate) enum RoomAssociation {
     Persona(PersonaSelectionView),
     /// Sends as the account, while typed triggers still pick a persona.
     Account,
@@ -641,7 +542,7 @@ enum RoomAssociation {
 impl Serialize for RoomAssociation {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
-            Self::Persona(selection) => SelectionOut::from(selection).serialize(serializer),
+            Self::Persona(selection) => StoredSelection::from(selection).serialize(serializer),
             Self::Account => serializer.serialize_bool(true),
             Self::Disabled => serializer.serialize_bool(false),
         }
@@ -652,7 +553,7 @@ impl Serialize for RoomAssociation {
 #[serde(untagged)]
 enum AssociationIn {
     Off(bool),
-    Persona(SelectionIn),
+    Persona(StoredSelection),
 }
 
 impl AssociationIn {
@@ -666,7 +567,7 @@ impl AssociationIn {
 }
 
 fn account_selection(content: Option<&Value>) -> Option<PersonaSelectionView> {
-    AccountSelectionIn::deserialize(content?)
+    StoredAccountSelection::deserialize(content?)
         .ok()?
         .association?
         .into_view()
@@ -792,18 +693,9 @@ fn room_defaults_to_write(
 const MAX_FIELD_BYTES: usize = 255;
 
 fn clamp_field(value: &str) -> String {
-    value
-        .chars()
-        .filter(|character| *character != '\0')
-        .scan(0usize, |used, character| {
-            let next = *used + character.len_utf8();
-            if next > MAX_FIELD_BYTES {
-                return None;
-            }
-            *used = next;
-            Some(character)
-        })
-        .collect()
+    let mut text = value.replace('\0', "");
+    text.truncate(text.floor_char_boundary(MAX_FIELD_BYTES));
+    text
 }
 
 #[derive(Serialize)]
@@ -845,6 +737,10 @@ pub(crate) fn profile_extra_content(profile: &PerMessageProfileView) -> Map<Stri
     [(PER_MESSAGE_PROFILE.to_owned(), profile_value(profile))]
         .into_iter()
         .collect()
+}
+
+pub(crate) fn persona_extra(persona: Option<&PerMessageProfileView>) -> Option<Map<String, Value>> {
+    persona.map(|persona| profile_extra_content(&without_fallback(persona)))
 }
 
 pub(crate) fn without_fallback(profile: &PerMessageProfileView) -> PerMessageProfileView {
@@ -985,7 +881,7 @@ async fn space_associations(
             if let Some(association) = associations.get(room.as_str()) {
                 selections.push(association.clone());
             }
-            parents.extend(crate::view::listing_spaces(None, client, &room).await);
+            parents.extend(crate::room_view::listing_spaces(None, client, &room).await);
         }
         rooms = parents;
         if rooms.is_empty() {
@@ -1158,15 +1054,11 @@ async fn room_profile(
     ) {
         return Ok(None);
     }
-    let legacy_account = reply_account_data(client, selection_event("globalassociation"), fetch)
-        .await?
-        .as_ref()
-        .and_then(|content| {
-            AccountSelectionIn::deserialize(content)
-                .ok()?
-                .association?
-                .into_view()
-        });
+    let legacy_account = account_selection(
+        reply_account_data(client, selection_event("globalassociation"), fetch)
+            .await?
+            .as_ref(),
+    );
     let account = merged_account(default_profile_id(catalog).as_deref(), legacy_account);
     let mut selections = space_associations(client, room_id, &associations).await;
     selections.extend(account.map(RoomAssociation::Persona));
@@ -1282,10 +1174,7 @@ impl SignedIn {
             profiles: personas.iter().map(Into::into).collect(),
         })
         .or_failed(self.core(), "personas")?;
-        let mut catalog = match catalog {
-            Some(Value::Object(catalog)) => catalog,
-            _ => Map::new(),
-        };
+        let mut catalog = crate::lenient::object(catalog);
         if let Value::Object(profiles) = profiles {
             catalog.extend(profiles);
         }
@@ -1540,12 +1429,7 @@ impl SignedIn {
             &[&selection_type("globalassociation")],
             "personas",
             async |current| {
-                let Some(account) = current.as_ref().and_then(|content| {
-                    AccountSelectionIn::deserialize(content)
-                        .ok()?
-                        .association?
-                        .into_view()
-                }) else {
+                let Some(account) = account_selection(current.as_ref()) else {
                     return Ok(None);
                 };
                 if account.persona_id != from {
@@ -1556,7 +1440,7 @@ impl SignedIn {
                     alternate_avatar_id: account.alternate_avatar_id,
                     valid_until: account.valid_until,
                 });
-                serde_json::to_value(AccountSelectionOut {
+                serde_json::to_value(StoredAccountSelection {
                     association: selection.as_ref().map(Into::into),
                 })
                 .map(Some)
@@ -1640,7 +1524,7 @@ impl SignedIn {
 
         let Some(room_id) = room_id else {
             self.set_global_default(default.as_deref()).await?;
-            let content = serde_json::to_value(AccountSelectionOut {
+            let content = serde_json::to_value(StoredAccountSelection {
                 association: selection.as_ref().map(Into::into),
             })
             .or_failed(self.core(), "personas")?;
@@ -1649,7 +1533,7 @@ impl SignedIn {
                     &[&selection_type("globalassociation")],
                     "personas",
                     async |current| {
-                        let held = serde_json::to_value(AccountSelectionOut {
+                        let held = serde_json::to_value(StoredAccountSelection {
                             association: account_selection(current.as_ref())
                                 .as_ref()
                                 .map(Into::into),
@@ -1680,31 +1564,17 @@ impl SignedIn {
         .await
     }
 
-    pub(crate) async fn disable_room_personas(
+    pub(crate) async fn set_room_association(
         &self,
-        DisableRoomParams { room_id }: DisableRoomParams,
+        room_id: &str,
+        association: RoomAssociation,
     ) -> Result<(), RpcError> {
         let _guard = self.state().account_data_writes.lock().await;
-        if let Some(room) = self.selection_room(room_id.as_str()) {
+        if let Some(room) = self.selection_room(room_id) {
             self.set_room_default(&room, Some("")).await?;
         }
         self.edit_room_selections(|rooms| {
-            rooms.insert(room_id.to_string(), RoomAssociation::Disabled);
-            true
-        })
-        .await
-    }
-
-    pub(crate) async fn account_room_personas(
-        &self,
-        AccountRoomParams { room_id }: AccountRoomParams,
-    ) -> Result<(), RpcError> {
-        let _guard = self.state().account_data_writes.lock().await;
-        if let Some(room) = self.selection_room(room_id.as_str()) {
-            self.set_room_default(&room, Some("")).await?;
-        }
-        self.edit_room_selections(|rooms| {
-            rooms.insert(room_id.to_string(), RoomAssociation::Account);
+            rooms.insert(room_id.to_owned(), association);
             true
         })
         .await
@@ -1729,14 +1599,6 @@ fn merge_persona(current: &mut PersonaView, base: &PersonaView, incoming: &Perso
     }
 }
 
-fn ensure_empty_mentions(content: &mut Value) {
-    if let Some(object) = content.as_object_mut() {
-        object
-            .entry("m.mentions")
-            .or_insert_with(|| serde_json::json!({}));
-    }
-}
-
 #[cfg(test)]
 #[path = "personas_tests.rs"]
 mod tests;
@@ -1750,44 +1612,17 @@ impl Core {
 
     pub(crate) async fn edit_local_message(
         &self,
-        room: &Room,
-        transaction_id: &TransactionId,
-        message: RoomMessageEventContentWithoutRelation,
+        handle: &SendHandle,
+        previous: &Value,
+        message: &RoomMessageEventContentWithoutRelation,
         profile: Option<&PerMessageProfileView>,
     ) -> Result<bool, RpcError> {
-        let (echoes, _updates) = room
-            .send_queue()
-            .subscribe()
-            .await
-            .or_failed(self, "edit_local_message")?;
-
-        let Some((serialized, handle)) = echoes.into_iter().find_map(|echo| {
-            if echo.transaction_id != *transaction_id {
-                return None;
-            }
-            match echo.content {
-                LocalEchoContent::Event {
-                    serialized_event,
-                    send_handle,
-                    ..
-                } => Some((serialized_event, send_handle)),
-                _ => None,
-            }
-        }) else {
-            return Ok(false);
-        };
-
-        let previous = serialized
-            .raw()
-            .0
-            .deserialize_as_unchecked::<Value>()
-            .or_failed(self, "edit_local_message")?;
-        let mut value = serde_json::to_value(&message).or_failed(self, "edit_local_message")?;
+        let mut value = serde_json::to_value(message).or_failed(self, "edit_local_message")?;
         if let Some(object) = value.as_object_mut() {
             for key in [
                 "m.relates_to",
-                crate::link_previews::BUNDLED_LINK_PREVIEWS,
-                crate::link_previews::LEGACY_BUNDLED_LINK_PREVIEWS,
+                sable_link_preview::BUNDLED_LINK_PREVIEWS,
+                sable_link_preview::LEGACY_BUNDLED_LINK_PREVIEWS,
             ] {
                 if let Some(retained) = previous.get(key) {
                     object.insert(key.to_owned(), retained.clone());

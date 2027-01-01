@@ -2,10 +2,11 @@ use matrix_sdk::Client;
 use matrix_sdk::ruma::api::client::state::get_state_event_for_key;
 use matrix_sdk::ruma::events::StateEventType;
 use matrix_sdk::ruma::events::TimelineEventType;
+use matrix_sdk::ruma::events::room::member::MembershipState;
 use matrix_sdk::ruma::events::{AnySyncStateEvent, AnySyncTimelineEvent};
 use matrix_sdk::ruma::push::{Action, Ruleset};
 use matrix_sdk::ruma::serde::Raw;
-use matrix_sdk::ruma::{EventId, MilliSecondsSinceUnixEpoch, OwnedUserId, RoomId};
+use matrix_sdk::ruma::{EventId, MilliSecondsSinceUnixEpoch, OwnedUserId, RoomId, UserId};
 use matrix_sdk_ui::notification_client::{
     NotificationClient, NotificationEvent, NotificationItem, NotificationProcessSetup,
     NotificationStatus, RawNotificationEvent,
@@ -195,6 +196,16 @@ pub(crate) const fn is_alertable_kind(event: &AnySyncTimelineEvent) -> bool {
     )
 }
 
+/// A timeline only holds the user's own invite once they accepted it. A pending one syncs as
+/// stripped state.
+pub(crate) fn is_accepted_invite(event: &AnySyncTimelineEvent, own: &UserId) -> bool {
+    matches!(
+        event,
+        AnySyncTimelineEvent::State(AnySyncStateEvent::RoomMember(member))
+            if member.state_key() == own && *member.membership() == MembershipState::Invite
+    )
+}
+
 #[must_use]
 pub fn uses_direct_push_rules(rules: &Ruleset, room: &matrix_sdk::Room) -> bool {
     crate::push_rules::direct_defaults(
@@ -212,37 +223,50 @@ pub async fn every_encrypted_event_pushed(client: &Client) -> bool {
         .is_ok_and(|rules| crate::push_rules::pushes_every_encrypted_event(&rules))
 }
 
-pub async fn notification(
-    client: &Client,
-    setup: NotificationProcessSetup,
-    room_id: &RoomId,
-    event_id: &EventId,
+/// `None` when sync did not deliver enough to alert with, as for an event that is still encrypted
+/// or whose sender is not known yet.
+pub(crate) async fn synced_notification(
+    room: &matrix_sdk::Room,
+    raw: &Raw<AnySyncTimelineEvent>,
+    event: &AnySyncTimelineEvent,
+    actions: &[Action],
     nicknames: &Nicknames,
 ) -> Option<NotificationView> {
-    let notifications = NotificationClient::new(client.clone(), setup).await.ok()?;
-
-    match related_notification(&notifications, client, room_id, event_id).await {
-        Ok(NotificationStatus::Event(item)) if item.actions.as_deref().is_some_and(notifies) => {
-            let content = event_content(&item);
-            let mut view = view(
-                client.user_id()?.to_owned(),
-                room_id,
-                event_id,
-                *item,
-                content.as_ref(),
-            );
-            if let Some(room) = client.get_room(room_id) {
-                apply_direct(&room, &mut view).await;
-            }
-            nicknames.apply_notification(&mut view);
-            apply_per_message_profile(&mut view, content.as_ref());
-            Some(view)
-        }
-        _ => None,
+    if raw_is_encrypted(raw)
+        || matches!(event, AnySyncTimelineEvent::MessageLike(event) if event.is_redacted())
+        || room.client().is_user_ignored(event.sender()).await
+    {
+        return None;
     }
+    let sender = room.get_member_no_sync(event.sender()).await.ok()??;
+    let content = raw.get_field("content").ok().flatten();
+    let (body, emotes) = preview::describe_authored(event, content.as_ref());
+    let view = NotificationView {
+        user_id: room.own_user_id().to_owned(),
+        room_id: room.room_id().to_owned(),
+        event_id: Some(event.event_id().to_owned()),
+        room_name: room.display_name().await.ok()?.to_string(),
+        room_avatar_url: room.avatar_url().map(|url| url.to_string()),
+        is_direct: room.is_direct().await.ok()?,
+        encrypted: room
+            .latest_encryption_state()
+            .await
+            .is_ok_and(|state| state.is_encrypted()),
+        sender: event.sender().to_owned(),
+        sender_name: sender
+            .display_name()
+            .and_then(visible_name)
+            .map(ToOwned::to_owned),
+        sender_avatar_url: sender.avatar_url().map(ToString::to_string),
+        body,
+        emotes,
+        mention: actions.iter().any(Action::is_highlight),
+        noisy: Some(actions.iter().any(|action| action.sound().is_some())),
+    };
+    Some(personalized(room, view, content.as_ref(), nicknames).await)
 }
 
-pub(crate) async fn foreground_notification(
+pub(crate) async fn fetched_notification(
     notifications: &NotificationClient,
     room: &matrix_sdk::Room,
     event_id: &EventId,
@@ -257,20 +281,29 @@ pub(crate) async fn foreground_notification(
             if !(discard_undecryptable && still_encrypted(&item.event)) =>
         {
             let content = event_content(&item);
-            let mut view = view(
+            let view = view(
                 room.own_user_id().to_owned(),
                 room.room_id(),
                 event_id,
                 *item,
                 content.as_ref(),
             );
-            apply_direct(room, &mut view).await;
-            nicknames.apply_notification(&mut view);
-            apply_per_message_profile(&mut view, content.as_ref());
-            Some(view)
+            Some(personalized(room, view, content.as_ref(), nicknames).await)
         }
         _ => None,
     }
+}
+
+async fn personalized(
+    room: &matrix_sdk::Room,
+    mut view: NotificationView,
+    content: Option<&serde_json::Value>,
+    nicknames: &Nicknames,
+) -> NotificationView {
+    apply_direct(room, &mut view).await;
+    nicknames.apply_notification(&mut view);
+    apply_per_message_profile(&mut view, content);
+    view
 }
 
 fn event_content(item: &NotificationItem) -> Option<serde_json::Value> {
@@ -314,7 +347,7 @@ pub(crate) fn raw_is_encrypted(raw: &Raw<AnySyncTimelineEvent>) -> bool {
 
 async fn apply_direct(room: &matrix_sdk::Room, view: &mut NotificationView) {
     let is_direct = view.is_direct;
-    view.is_direct = is_direct && crate::view::is_one_to_one(room);
+    view.is_direct = is_direct && crate::room_view::is_one_to_one(room);
     apply_direct_name(room, &mut view.room_name, is_direct).await;
 }
 
@@ -329,7 +362,7 @@ pub(super) async fn direct_name(room: &matrix_sdk::Room) -> Option<String> {
     if room.name().is_some() {
         return None;
     }
-    crate::view::direct_peer_name(room).await
+    crate::room_view::direct_peer_name(room).await
 }
 
 pub(crate) async fn invite_notification(
@@ -343,7 +376,7 @@ pub(crate) async fn invite_notification(
         event_id: None,
         room_name: room.display_name().await.ok()?.to_string(),
         room_avatar_url: room.avatar_url().map(|url| url.to_string()),
-        is_direct: room.is_direct().await.unwrap_or(false) && crate::view::is_one_to_one(room),
+        is_direct: room.is_direct().await.unwrap_or(false) && crate::room_view::is_one_to_one(room),
         encrypted: room.encryption_state().is_encrypted(),
         sender: invite.inviter_id,
         sender_name: invite.inviter.as_ref().and_then(|member| {

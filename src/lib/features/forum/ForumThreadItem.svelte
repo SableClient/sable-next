@@ -9,7 +9,7 @@
   import { useRoomScopes } from '#lib/features/room/messages/message-scope.svelte.js';
   import { MessageSender } from '#lib/features/room/timeline/message-sender.svelte.js';
 
-  import DeleteMessageDialog from '#lib/features/room/messages/DeleteMessageDialog.svelte';
+  import DeleteMessageDialog from '#lib/features/composer/DeleteMessageDialog.svelte';
   import MessageActions from '#lib/features/room/messages/MessageActions.svelte';
   import MessageActionSheet from '#lib/features/room/messages/MessageActionSheet.svelte';
   import { useMessageMenu } from '#lib/features/room/messages/message-menu-open.svelte.js';
@@ -20,8 +20,8 @@
   import { LongPress, touchContextMenu } from '#lib/ui/long-press.svelte.js';
   import { opensFrom } from '#lib/features/room/messages/message-preview.js';
   import { linkActions } from '#lib/features/room/messages/link-actions.js';
-  import { previewableLinks } from '#lib/features/room/media/link-preview.js';
-  import { replyPreviewBody } from '#lib/features/room/messages/reply-preview.js';
+  import { previewableLinks } from '#lib/rooms/link-preview.js';
+  import { replyPreviewBody } from '#lib/timeline/reply-preview.js';
   import {
     hasRoomMediaPreviews,
     useRoomMediaPreviews,

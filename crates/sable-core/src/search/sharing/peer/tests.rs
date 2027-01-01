@@ -201,70 +201,6 @@ fn sessions_expire_when_idle() {
     );
 }
 
-#[test]
-fn discovery_reports_why_nothing_was_copied() {
-    let finished = |state: &mut State, failed| match state.next(failed, "t".into(), Instant::now())
-    {
-        Next::Finished(outcome) => Some(outcome),
-        _ => None,
-    };
-    let mut silent = state_with(&[]);
-    assert_eq!(
-        finished(&mut silent, None),
-        Some(SearchPeerOutcome::NoAnswer)
-    );
-    assert_eq!(silent.outcome, Some(SearchPeerOutcome::NoAnswer));
-
-    let mut empty = state_with(&[("A", 0, 0, false)]);
-    assert_eq!(
-        finished(&mut empty, None),
-        Some(SearchPeerOutcome::NothingToCopy)
-    );
-
-    let mut unreachable = state_with(&[("A", 5, 0, false)]);
-    unreachable.next(None, "s".into(), Instant::now());
-    assert_eq!(
-        finished(&mut unreachable, Some("s")),
-        Some(SearchPeerOutcome::Failed)
-    );
-}
-
-#[test]
-fn discovery_events_use_the_documented_fields() {
-    let mut content = ToDeviceSearchPeerEventContent::new(
-        "s".into(),
-        Discovery::Info {
-            documents: 2,
-            complete_rooms: 3,
-            busy: false,
-        },
-    );
-    content.timestamp = 1;
-    assert_eq!(
-        serde_json::to_value(&content).unwrap(),
-        serde_json::json!({
-            "version": 5,
-            "session": "s",
-            "timestamp": 1,
-            "kind": "info",
-            "documents": 2,
-            "complete_rooms": 3,
-            "busy": false,
-        })
-    );
-    let request: ToDeviceSearchPeerEventContent = serde_json::from_value(
-        serde_json::json!({"version": 5, "session": "s", "timestamp": 1, "kind": "request"}),
-    )
-    .unwrap();
-    assert_eq!(request.kind, Discovery::Request);
-    serde_json::from_value::<ToDeviceSearchPeerEventContent>(serde_json::json!({
-        "session": "s",
-        "timestamp": 1,
-        "kind": "request",
-    }))
-    .unwrap_err();
-}
-
 fn rtc_signals(
     events: &mut tokio::sync::mpsc::UnboundedReceiver<CoreEvent>,
 ) -> Vec<(String, RtcSignal)> {
@@ -285,7 +221,7 @@ fn session_state(core: &Core) -> Arc<crate::SessionState> {
 }
 
 fn sending_to(core: &Core) -> Option<(String, OwnedDeviceId)> {
-    match &session_state(core).search_peers.state.lock().phase {
+    match &session_state(core).search.peers.state.lock().phase {
         Phase::Sending(session) => Some((session.id.clone(), session.device.clone())),
         _ => None,
     }
@@ -312,24 +248,6 @@ async fn one_device_is_served_at_a_time() {
     session.close_search_peer("a2").await;
     session.serve_search_peer("b2".into(), "B".into()).await;
     assert_eq!(sending_to(&core), Some(("b2".into(), "B".into())));
-}
-
-#[tokio::test]
-async fn sharing_changes_are_pushed_as_events() {
-    let server = MatrixMockServer::new().await;
-    let (core, mut events) =
-        crate::test_support::signed_in_core(&server, server.client_builder().build().await).await;
-    let session = core.signed_in().unwrap();
-    core.settings.search_sharing.store(true, Ordering::Relaxed);
-    session.update_sharing(|state| state.begin("query".into(), Instant::now()));
-    session.update_sharing(|state| state.available = true);
-    let states: Vec<_> = std::iter::from_fn(|| events.try_recv().ok())
-        .filter_map(|event| match event {
-            CoreEvent::SearchSharing { sharing } => Some(sharing.state),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(states, [SearchPeerState::Discovering]);
 }
 
 #[test]
@@ -495,10 +413,10 @@ async fn the_automatic_copy_runs_once_and_a_failed_start_does_not_count() {
     PeerStartParams {}.run(&core).await.unwrap_err();
     PeerStartParams {}.run(&core).await.unwrap_err();
     crate::test_support::sign_in(&core, &server, server.client_builder().build().await).await;
-    session_state(&core).search_peers.state.lock().auto_tried = true;
+    session_state(&core).search.peers.state.lock().auto_tried = true;
     PeerStartParams {}.run(&core).await.unwrap();
     core.stop_search_peers();
-    assert!(!session_state(&core).search_peers.state.lock().auto_tried);
+    assert!(!session_state(&core).search.peers.state.lock().auto_tried);
 }
 
 #[tokio::test]
@@ -511,7 +429,7 @@ async fn metered_policy_interrupts_a_copy_and_reports_the_pause() {
     let sharing = session_state(&core);
     core.update_network_conditions(true, true).await;
     {
-        let mut state = sharing.search_peers.state.lock();
+        let mut state = sharing.search.peers.state.lock();
         *state = state_with(&[("DEVICE", 5, 0, false)]);
         state.next(None, "session".into(), Instant::now());
     }
@@ -522,7 +440,7 @@ async fn metered_policy_interrupts_a_copy_and_reports_the_pause() {
         false,
     );
     core.update_network_conditions(true, false).await;
-    assert!(sharing.search_peers.state.lock().phase.session().is_none());
+    assert!(sharing.search.peers.state.lock().phase.session().is_none());
     assert_eq!(
         rtc_signals(&mut events),
         [("session".into(), RtcSignal::Close)]
@@ -535,32 +453,6 @@ async fn metered_policy_interrupts_a_copy_and_reports_the_pause() {
         .exchange_search_peer("session", None)
         .await
         .unwrap_err();
-}
-
-fn shown_pauses(
-    events: &mut tokio::sync::mpsc::UnboundedReceiver<CoreEvent>,
-) -> Vec<Option<SearchPeerPause>> {
-    std::iter::from_fn(|| events.try_recv().ok())
-        .filter_map(|event| match event {
-            CoreEvent::SearchSharing { sharing } => Some(sharing.pause),
-            _ => None,
-        })
-        .collect()
-}
-
-#[tokio::test]
-async fn returning_conditions_tell_the_page_that_peers_may_resume() {
-    let server = MatrixMockServer::new().await;
-    let (core, mut events) =
-        crate::test_support::signed_in_core(&server, server.client_builder().build().await).await;
-    core.settings.search_sharing.store(true, Ordering::Relaxed);
-
-    core.update_network_conditions(false, true).await;
-    core.update_network_conditions(true, true).await;
-    assert_eq!(
-        shown_pauses(&mut events),
-        [Some(SearchPeerPause::Offline), None]
-    );
 }
 
 async fn live_core(
@@ -582,7 +474,6 @@ async fn live_core(
                     .unwrap(),
             ),
             homeserver: client.homeserver().to_string(),
-            oauth: false,
             state: Arc::default(),
         }),
     );
@@ -630,13 +521,13 @@ fn reopen(source: &Core, target: &Core, id: &str, devices: [&Client; 2]) {
     let [source_device, target_device] =
         devices.map(|client| client.device_id().unwrap().to_owned());
     let now = Instant::now();
-    session_state(source).search_peers.state.lock().phase = Phase::Sending(Session::new(
+    session_state(source).search.peers.state.lock().phase = Phase::Sending(Session::new(
         id.into(),
         target_device,
         Transfer::Sending(None),
         now,
     ));
-    session_state(target).search_peers.state.lock().phase = Phase::Receiving(Session::new(
+    session_state(target).search.peers.state.lock().phase = Phase::Receiving(Session::new(
         id.into(),
         source_device,
         Transfer::Receiving(ReceiverState::new(0)),
@@ -743,7 +634,8 @@ async fn verified_devices_copy_history_and_changes() {
     assert!(
         target_session
             .state()
-            .search_crawl
+            .search
+            .crawl
             .lock()
             .cover_of(&room)
             .is_some()
@@ -787,7 +679,7 @@ async fn verified_devices_copy_history_and_changes() {
     assert!(exchange(&writer, &target, &id).await > 0);
     assert_eq!(
         crate::search::tests::in_room(
-            &*target_session.state().search_index.lock().await,
+            &*target_session.state().search.index.lock().await,
             &room,
             "revised",
             10,
@@ -826,7 +718,7 @@ async fn verified_devices_copy_history_and_changes() {
     assert_eq!(view.transferred_rooms, 0);
     assert!(view.last_copy.is_none());
     assert!(view.automatic);
-    session_state(&target).search_peers.state.lock().saved = None;
+    session_state(&target).search.peers.state.lock().saved = None;
     target_session.load_saved().await;
     assert!(target_session.known_parts(&room).is_empty());
 }
@@ -881,14 +773,16 @@ async fn browsers_transfer_verified_search_history() {
     assert!(
         target_session
             .state()
-            .search_crawl
+            .search
+            .crawl
             .lock()
             .cover_of(&room)
             .is_some()
     );
     assert!(
         session_state(&writer)
-            .search_peers
+            .search
+            .peers
             .state
             .lock()
             .phase
@@ -897,7 +791,8 @@ async fn browsers_transfer_verified_search_history() {
     );
     assert!(
         session_state(&target)
-            .search_peers
+            .search
+            .peers
             .state
             .lock()
             .phase

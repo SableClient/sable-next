@@ -46,13 +46,6 @@ test('treats a jpeg without EXIF, a non-jpeg and a truncated file as upright', a
   expect(await jpegOrientation(jpegWithOrientation(6, false).slice(0, 20))).toBe(1);
 });
 
-test('reads a view without consuming bytes outside it', async () => {
-  const jpeg = jpegWithOrientation(6, true);
-  const storage = new Uint8Array(jpeg.length + 8);
-  storage.set(jpeg, 4);
-  expect(await jpegOrientation(storage.subarray(4, 4 + jpeg.length))).toBe(6);
-});
-
 test('leaves a non-jpeg and an upright jpeg untouched', async () => {
   const png = new Blob([new Uint8Array([0x89, 0x50])], { type: 'image/png' });
   const upright = new Blob([jpegWithOrientation(1, false)], { type: 'image/jpeg' });

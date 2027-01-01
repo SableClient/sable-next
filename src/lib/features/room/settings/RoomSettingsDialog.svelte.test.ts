@@ -36,6 +36,7 @@ vi.mock('#lib/ui/unsaved-guard.js', async (importOriginal) => ({
   leaveUnlessUnsaved: guard.leave,
 }));
 
+import './RoomSettings.svelte';
 import RoomSettingsDialog from './RoomSettingsDialog.svelte';
 
 const room: RoomListItemView = withCounts({
@@ -81,7 +82,6 @@ function permissions(canChangeJoinRule: boolean): RoomPermissionsView {
     can_invite: false,
     can_kick: false,
     can_ban: false,
-    can_change_settings: false,
     can_pin: false,
     can_change_join_rule: canChangeJoinRule,
     can_change_power_levels: false,

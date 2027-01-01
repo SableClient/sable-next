@@ -1,3 +1,4 @@
+import { dequal } from 'dequal';
 import {
   AudioPresets,
   ConnectionQuality,
@@ -384,10 +385,24 @@ export function createLivekitTransport(options: LivekitTransportOptions): Liveki
       ? undefined
       : voiceActivity.speaking(participant.identity)) ?? participant.isSpeaking;
 
+  const refuseUnencrypted = (): void => {
+    if (!keyProvider) return;
+    for (const participant of room.remoteParticipants.values()) {
+      for (const publication of participant.trackPublications.values()) {
+        if (!publication.isEncrypted && publication.isDesired) publication.setSubscribed(false);
+      }
+    }
+  };
+
   const syncParticipants = (): void => {
-    const participants = [...room.remoteParticipants.values()].map((participant) =>
-      participantOf(participant, speakingOf(participant))
-    );
+    refuseUnencrypted();
+    const participants = [...room.remoteParticipants.values()].map((participant) => ({
+      ...participantOf(participant, speakingOf(participant)),
+      ...(keyProvider &&
+      [...participant.trackPublications.values()].some((publication) => !publication.isEncrypted)
+        ? { unencrypted: true }
+        : {}),
+    }));
     publish({ participants });
     const nextQuality = participants.map((participant) => participant.connectionQuality).join(',');
     if (nextQuality !== qualitySnapshot) {
@@ -432,7 +447,7 @@ export function createLivekitTransport(options: LivekitTransportOptions): Liveki
   };
   let reprocessing = Promise.resolve();
   const stopMicrophoneProcessing = followSetting(microphoneProcessing, (next) => {
-    if (JSON.stringify(next) === JSON.stringify(microphone)) return;
+    if (dequal(next, microphone)) return;
     microphone = next;
     room.options.audioCaptureDefaults = microphoneCapture(next);
     const track = microphoneTrack;
@@ -455,6 +470,7 @@ export function createLivekitTransport(options: LivekitTransportOptions): Liveki
   });
 
   room
+    .on(RoomEvent.ParticipantEncryptionStatusChanged, syncParticipants)
     .on(RoomEvent.ParticipantConnected, syncParticipants)
     .on(RoomEvent.ParticipantDisconnected, syncParticipants)
     .on(RoomEvent.TrackSubscribed, syncParticipants)
@@ -470,7 +486,7 @@ export function createLivekitTransport(options: LivekitTransportOptions): Liveki
     .on(RoomEvent.LocalTrackPublished, fixSenderKeyframes)
     .on(RoomEvent.LocalTrackUnpublished, syncLocal)
     .on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
-      if (publication.source === Track.Source.Microphone)
+      if (publication.source === Track.Source.Microphone && publication.isSubscribed)
         voiceActivity.watch(participant.identity, track);
     })
     .on(RoomEvent.TrackUnsubscribed, (_track, publication, participant) => {

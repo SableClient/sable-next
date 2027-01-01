@@ -53,6 +53,7 @@ export class RoomTimeline {
 
   async expectRevealed(options?: { timeout?: number }): Promise<void> {
     await expect(this.container).not.toHaveClass(/initial/, options);
+    await expect(this.skeleton).toHaveCount(0, options);
   }
 
   async trackRebuilds(): Promise<void> {
@@ -223,11 +224,18 @@ export class RoomTimeline {
     return sampling;
   }
 
-  async visibleRange(): Promise<[string, string]> {
-    const visible = this.items.filter({ visible: true });
-    const first = await visible.first().innerText();
-    const last = await visible.last().innerText();
-    return [first.trim(), last.trim()];
+  visibleRange(): Promise<[string, string]> {
+    return this.viewport.evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      const onScreen = Array.from(element.querySelectorAll<HTMLElement>('.item')).filter((item) => {
+        const rect = item.getBoundingClientRect();
+        return rect.height > 0 && rect.bottom > bounds.top && rect.top < bounds.bottom;
+      });
+      const first = onScreen.at(0);
+      const last = onScreen.at(-1);
+      if (!first || !last) throw new Error('no timeline item on screen');
+      return [first.innerText.trim(), last.innerText.trim()];
+    });
   }
 
   async anchorAt(nth: number, { visibleOnly = false } = {}): Promise<TimelineAnchor> {

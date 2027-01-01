@@ -534,9 +534,6 @@ object PushNotifier {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setGroup(GROUP_KEY)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .apply {
-                notification.optJSONObject("counts")?.optInt("unread", 0)?.takeIf { it > 0 }?.let { setNumber(it) }
-            }
             .setPublicVersion(
                 NotificationCompat.Builder(context, channelId)
                     .setSmallIcon(iconId)
@@ -576,6 +573,7 @@ object PushNotifier {
                 style.isGroupConversation = true
             }
             messages.takeLast(ConversationHistory.LIMIT).forEach { style.addMessage(it) }
+            builder.setNumber(style.messages.count { it.extras.containsKey(EVENT_KEY) })
             messages.lastOrNull()?.let {
                 builder.setWhen(it.timestamp)
                 if (it !== incoming) {

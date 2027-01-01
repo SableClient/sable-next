@@ -9,13 +9,18 @@
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import { i18n } from '#lib/i18n.js';
 
-  import { GIF_PLAYBACK, hasPreviewData, imageMimeFromUrl, isGifPreview } from './link-preview.js';
+  import {
+    GIF_PLAYBACK,
+    hasPreviewData,
+    imageMimeFromUrl,
+    isGifPreview,
+  } from '#lib/rooms/link-preview.js';
   import {
     previewSources,
     resolveUrlPreview,
     shownLinkPreviews,
     usesTunnel,
-  } from './link-preview-cache';
+  } from '#lib/rooms/link-preview-cache.js';
   import { findLinkPresentation } from './link-presentations';
   import { hasRoomMediaPreviews, useRoomMediaPreviews } from './room-media-previews.svelte.js';
   import { mediaViewerState } from '#lib/ui/media/media-viewer-state.svelte.js';

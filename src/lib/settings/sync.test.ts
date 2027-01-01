@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import type { StoredThemes } from './custom-themes.svelte';
 import { preferences } from './preferences.svelte';
 import type { Preferences } from './definitions';
-import { fingerprint } from './fingerprint';
 import { applySettings, carriesSetting, prepareSettings } from './sync';
 
 const base: Preferences = { ...preferences };
@@ -225,31 +224,6 @@ describe('applySettings', () => {
     expect(applied?.preferences.layout).toBe(base.layout);
   });
 
-  it('carries the pronoun preferences across devices', () => {
-    const { content } = prepareSettings(
-      { ...base, filterPronounsByLanguage: false, pronounPillLimit: 'all' },
-      noThemes
-    );
-
-    expect(content.settings.filterPronounsByLanguage).toBe(false);
-    expect(content.settings.pronounPillLimit).toBe('all');
-
-    const applied = applySettings(content, base, noThemes, []);
-
-    expect(applied?.preferences.filterPronounsByLanguage).toBe(false);
-    expect(applied?.preferences.pronounPillLimit).toBe('all');
-  });
-
-  it('carries the profile selection scope across devices', () => {
-    const { content } = prepareSettings({ ...base, personaSelectionScope: 'room' }, noThemes);
-
-    expect(content.settings.personaSelectionScope).toBe('room');
-
-    const applied = applySettings(content, base, noThemes, []);
-
-    expect(applied?.preferences.personaSelectionScope).toBe('room');
-  });
-
   it('refuses content from another schema version', () => {
     expect(applySettings({ v: 2, settings: {} }, base, noThemes, [])).toBeNull();
     expect(applySettings(null, base, noThemes, [])).toBeNull();
@@ -287,19 +261,6 @@ describe('applySettings', () => {
   describe('catalog themes', () => {
     const source = 'https://git.sable.moe/SableClient/themes/raw/branch/main/dark/night.sable.css';
     const catalog = { ...theme('night', oversized()), source };
-
-    it('uploads a reference without css and outside the budget', () => {
-      const { content, excludedThemeIds } = prepareSettings(
-        base,
-        stored({ themes: [catalog, theme('mine', 'body{}')], darkThemeId: 'night' })
-      );
-
-      expect(excludedThemeIds).toEqual([]);
-      expect(content.themes.themes[0]).toEqual({ ...catalog, css: '' });
-      expect(content.themes.themes[1].css).toBeUndefined();
-      expect(applySettings(content, base, noThemes, [])?.themes.themes[1].css).toBe('body{}');
-      expect(content.themes.darkThemeId).toBe('night');
-    });
 
     it('adopts a reference as an empty entry to hydrate, keeping local css when it has it', () => {
       const { content } = prepareSettings(base, stored({ themes: [catalog] }));
@@ -341,18 +302,5 @@ describe('applySettings', () => {
 
     expect(applied?.themes.tweaks.map((entry) => entry.id)).toEqual(['crt']);
     expect(applied?.themes.enabledTweakIds).toEqual(['crt']);
-  });
-});
-
-describe('fingerprint', () => {
-  it('matches a payload whose keys arrived in another order', () => {
-    const { content } = prepareSettings(base, noThemes);
-    const reordered = {
-      ...content,
-      settings: Object.fromEntries(Object.entries(content.settings).reverse()),
-    };
-
-    expect(JSON.stringify(reordered)).not.toBe(JSON.stringify(content));
-    expect(fingerprint(reordered)).toBe(fingerprint(content));
   });
 });

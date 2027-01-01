@@ -60,7 +60,9 @@ jobs:
           persist-credentials: false
       - name: Verify the release preparation
         if: ${{ steps.meta.outputs.nightly != 'true' }}
-        run: node scripts/release/release-prep.mjs "${{ steps.meta.outputs.version }}"
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: node scripts/release/release-prep.mjs "$VERSION"
       - name: Skip scheduled build without new commits
         id: gate
         if: ${{ github.event_name == 'schedule' }}
@@ -163,6 +165,7 @@ jobs:
             dist
             dist-foss
             src/generated/wasm
+            !src/generated/wasm/debug/**
           if-no-files-found: error
           retention-days: 7
   deploy:
@@ -339,7 +342,8 @@ jobs:
     needs: [setup-release, build-web]
     if: ${{ needs.setup-release.outputs.skip != 'true' }}
     runs-on: docker
-    timeout-minutes: 90
+    # TODO: lower this when forgejo bug fixed
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
@@ -828,7 +832,7 @@ jobs:
     name: Wait for GitHub bundles
     needs: setup-release
     if: ${{ needs.setup-release.outputs.skip != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: light
     # github-bundles.json is published by the GitHub-side handoff job, which
     # waits on the Windows and Linux Electron builds.
     timeout-minutes: 120
@@ -1210,6 +1214,68 @@ jobs:
               return 0
             fi
             git commit -m "sable ${VERSION}"
+            git push origin HEAD:refs/heads/main
+          )
+
+          push_tap Forgejo "${HOMEBREW_TAP_TOKEN:-}" git.sable.moe/SableClient/homebrew-sable.git
+  distribute-homebrew-nightly:
+    name: Publish the Homebrew nightly cask
+    needs: [setup-release, electron-macos]
+    if: ${{ needs.setup-release.outputs.nightly == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TAG: ${{ needs.setup-release.outputs.tag }}
+      VERSION: ${{ needs.setup-release.outputs.version }}
+    steps:
+      - name: Check out repository
+        uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.setup-release.outputs.ref }}
+          persist-credentials: false
+      - name: Download the DMGs
+        run: |
+          mkdir dmg
+          node scripts/ci/forgejo-release.mjs download \
+            --pattern "sable-${VERSION}-arm64.dmg" --dir dmg
+      - name: Push the cask to the Forgejo tap
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          arm="$(sha256sum "dmg/sable-${VERSION}-arm64.dmg" | awk '{print $1}')"
+          export GIT_TERMINAL_PROMPT=0
+
+          push_tap() (
+            local name="$1" token="$2" url="$3"
+            token="$(printf '%s' "$token" | tr -d '\r\n')"
+            if [ -z "$token" ]; then
+              echo "::notice::The ${name} tap token is not set; skipping that tap."
+              return 0
+            fi
+            local auth
+            auth="$(printf 'x-access-token:%s' "$token" | base64 | tr -d '\r\n')"
+            echo "::add-mask::${auth}"
+            export GIT_CONFIG_COUNT=2
+            export GIT_CONFIG_KEY_0="http.https://${url%%/*}/.extraHeader"
+            export GIT_CONFIG_VALUE_0=''
+            export GIT_CONFIG_KEY_1="$GIT_CONFIG_KEY_0"
+            export GIT_CONFIG_VALUE_1="Authorization: Basic ${auth}"
+            rm -rf tap
+            git clone --depth 1 "https://${url}" tap
+            mkdir -p tap/Casks
+            sed \
+              -e "s/^  version .*/  version '${VERSION}'/" \
+              -e "s/^  sha256 arm: .*/  sha256 arm:   '${arm}'/" \
+              packaging/homebrew/sable-nightly.rb > tap/Casks/sable-nightly.rb
+            cd tap
+            git config user.name 'Sable release'
+            git config user.email 'release@sable.moe'
+            git add Casks/sable-nightly.rb
+            if git diff --cached --quiet; then
+              echo "Nothing changed on the ${name} tap; skipping the push."
+              return 0
+            fi
+            git commit -m "sable-nightly ${VERSION}"
             git push origin HEAD:refs/heads/main
           )
 

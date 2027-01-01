@@ -1,3 +1,4 @@
+import { dequal } from 'dequal';
 import { untrack } from 'svelte';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
@@ -61,7 +62,7 @@ function current(): MeowlnirRoom[] {
 }
 
 function store(next: MeowlnirRoom[]): void {
-  if (JSON.stringify(next) === JSON.stringify(current())) return;
+  if (dequal(next, current())) return;
   known = next;
   writeJson(STORAGE_KEY, next, '[sable room] meowlnir rooms not stored');
 }

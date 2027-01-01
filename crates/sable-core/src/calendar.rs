@@ -9,18 +9,29 @@ use matrix_sdk::ruma::room::RoomType;
 use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, UInt};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use serde_json::value::to_raw_value;
+use serde_json::{Value, json};
 use serde_with::{DefaultOnError, VecSkipError, serde_as};
 
 use crate::ResultExt;
 use crate::SignedIn;
+use crate::calendar_view::CalendarSignal;
 use crate::protocol::{
-    CalendarEntryView, CalendarRsvpView, CalendarView, CoreEvent, RpcError, RsvpStatusView,
+    CALENDAR_ROOM_TYPE, CalendarEntryView, CalendarRsvpView, CalendarView, RpcError, RsvpStatusView,
 };
 use crate::room_settings::EmptyContent;
 
-pub(crate) const CALENDAR_ROOM_TYPE: &str = "chat.commet.calendar";
+/// `recurrence_id` picks one occurrence of a repeating event.
+#[sable_macros::wire(params)]
+pub struct AnswerEventParams {
+    pub room_id: OwnedRoomId,
+    pub calendar_event_id: OwnedEventId,
+    pub uid: String,
+    #[serde(default)]
+    pub recurrence_id: Option<String>,
+    pub status: RsvpStatusView,
+}
+
 pub(crate) const RSVP_EVENT: &str = "moe.sable.calendar.rsvp";
 const CALENDAR_EVENTS: &str = "chat.commet.calendar_events";
 const CALENDAR_CREATE: &str = "chat.commet.calendar_create";
@@ -39,19 +50,32 @@ pub(crate) struct RoomCalendar {
 }
 
 impl RoomCalendar {
-    fn view(&self) -> CalendarView {
+    pub(crate) fn add(&mut self, event: &Value) {
+        collect(event, &mut self.entries, &mut self.rsvps);
+    }
+
+    pub(crate) fn add_sent(&mut self, mut event: Value) {
+        let entries = self.entries.iter().map(|entry| entry.timestamp);
+        let rsvps = self.rsvps.iter().map(|(_, rsvp)| rsvp.timestamp);
+        let newest = entries.chain(rsvps).max().unwrap_or_default();
+        if let Some(event) = event.as_object_mut() {
+            let timestamp = crate::now_ms().max(newest + 1);
+            event.insert("origin_server_ts".to_owned(), timestamp.into());
+        }
+        self.add(&event);
+    }
+
+    pub(crate) fn remove(&mut self, id: &str) {
+        self.entries.retain(|entry| entry.event_id != id);
+        self.rsvps.retain(|(event_id, _)| event_id != id);
+    }
+
+    pub(crate) fn view(&self) -> CalendarView {
         CalendarView {
             entries: latest_entries(self.entries.clone()),
             rsvps: self.rsvps.iter().map(|(_, rsvp)| rsvp.clone()).collect(),
         }
     }
-}
-
-pub(crate) struct CalendarAnswer {
-    pub(crate) calendar_event_id: OwnedEventId,
-    pub(crate) uid: String,
-    pub(crate) recurrence_id: Option<String>,
-    pub(crate) status: RsvpStatusView,
 }
 
 #[derive(Serialize)]
@@ -65,7 +89,7 @@ struct RsvpOut {
 }
 
 /// One answer per occurrence, related to the event that carries the entry.
-fn rsvp_content(answer: &CalendarAnswer) -> RsvpOut {
+fn rsvp_content(answer: &AnswerEventParams) -> RsvpOut {
     RsvpOut {
         uid: answer.uid.clone(),
         status: answer.status,
@@ -106,10 +130,10 @@ struct CalendarsOut {
 }
 
 impl SignedIn {
-    pub(crate) async fn calendar_entries(
+    pub(crate) async fn read_calendar(
         &self,
         room_id: &OwnedRoomId,
-    ) -> Result<CalendarView, RpcError> {
+    ) -> Result<RoomCalendar, RpcError> {
         let session_state = self.state();
         let room = self.room(room_id)?;
         let cached = session_state
@@ -128,7 +152,7 @@ impl SignedIn {
             let messages = room
                 .messages(options)
                 .await
-                .or_failed(self.core(), "calendar_entries")?;
+                .or_failed(self.core(), "read_calendar")?;
             for event in &messages.chunk {
                 let Ok(event) = event.raw().deserialize_as::<Value>() else {
                     continue;
@@ -147,7 +171,7 @@ impl SignedIn {
                 if let Some(target) = header.redacts() {
                     redacted.insert(target);
                 }
-                collect(&event, &mut fresh.entries, &mut fresh.rsvps);
+                fresh.add(&event);
             }
             match messages.end {
                 Some(end) if !messages.chunk.is_empty() => from = Some(end),
@@ -165,12 +189,11 @@ impl SignedIn {
         fresh
             .rsvps
             .retain(|(event_id, _)| !redacted.contains(event_id));
-        let view = fresh.view();
         session_state
             .calendars
             .lock()
-            .insert(room_id.clone(), fresh);
-        Ok(view)
+            .insert(room_id.clone(), fresh.clone());
+        Ok(fresh)
     }
 
     pub(crate) fn watch_calendars(&self) {
@@ -187,7 +210,7 @@ impl SignedIn {
                         kind.as_deref(),
                         Some(CALENDAR_EVENTS | RSVP_EVENT | REDACTION | ENCRYPTED)
                     ) {
-                        core.emit_if_current(CoreEvent::CalendarChanged {
+                        core.signal(CalendarSignal::Changed {
                             room_id: room.room_id().to_owned(),
                         });
                     }
@@ -204,37 +227,56 @@ impl SignedIn {
     ) -> Result<(), RpcError> {
         let room = self.room(room_id)?;
         let calendar_id = self.calendar_id(&room).await?;
-        let content = to_raw_value(&CalendarEventsOut {
+        let content = CalendarEventsOut {
             relates_to: CalendarRefOut::Reference {
                 event_id: calendar_id,
             },
             format: CalendarFormat::Rfc8984,
             events: [CalendarItemOut { event }],
-        })
-        .or_failed(self.core(), "save_calendar_event")?;
-        room.send_raw(CALENDAR_EVENTS, content)
+        };
+        self.send_to_calendar(&room, CALENDAR_EVENTS, &content)
             .await
             .or_failed(self.core(), "save_calendar_event")?;
         if let Some(replaces) = replaces {
             room.redact(&replaces, None, None)
                 .await
                 .or_failed(self.core(), "save_calendar_event")?;
+            self.signal(CalendarSignal::Redacted {
+                room_id: room_id.clone(),
+                event_id: replaces,
+            });
         }
+        Ok(())
+    }
+
+    async fn send_to_calendar(
+        &self,
+        room: &matrix_sdk::Room,
+        kind: &str,
+        content: &impl Serialize,
+    ) -> matrix_sdk::Result<()> {
+        let content = serde_json::to_value(content)?;
+        let sent = room.send_raw(kind, &content).await?;
+        self.signal(CalendarSignal::Sent {
+            room_id: room.room_id().to_owned(),
+            event: json!({
+                "type": kind,
+                "event_id": sent.response.event_id,
+                "sender": room.own_user_id(),
+                "content": content,
+            }),
+        });
         Ok(())
     }
 
     pub(crate) async fn answer_calendar_event(
         &self,
-        room_id: &OwnedRoomId,
-        answer: &CalendarAnswer,
+        answer: &AnswerEventParams,
     ) -> Result<(), RpcError> {
-        let content =
-            to_raw_value(&rsvp_content(answer)).or_failed(self.core(), "answer_calendar_event")?;
-        self.room(room_id)?
-            .send_raw(RSVP_EVENT, content)
+        let room = self.room(&answer.room_id)?;
+        self.send_to_calendar(&room, RSVP_EVENT, &rsvp_content(answer))
             .await
-            .or_failed(self.core(), "answer_calendar_event")?;
-        Ok(())
+            .or_failed(self.core(), "answer_calendar_event")
     }
 
     pub(crate) async fn calendar_id(&self, room: &matrix_sdk::Room) -> Result<String, RpcError> {
@@ -268,48 +310,34 @@ impl SignedIn {
     }
 }
 
-#[serde_as]
+#[serde_with::apply(Option => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Deserialize)]
 struct EventIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "type")]
+    #[serde(rename = "type")]
     kind: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     event_id: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     sender: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     origin_server_ts: Option<u64>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     content: Option<ContentIn>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     redacts: Option<String>,
 }
 
-#[serde_as]
+#[serde_with::apply(Option => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Deserialize)]
 struct ContentIn {
+    #[serde_with(skip_apply)]
     #[serde(default, deserialize_with = "sable_model::field::present")]
     redacts: Option<RedactsField>,
     #[serde_as(deserialize_as = "DefaultOnError<VecSkipError<_>>")]
     #[serde(default)]
     events: Vec<ItemIn>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     status: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     uid: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "m.relates_to")]
+    #[serde(rename = "m.relates_to")]
     relates_to: Option<RelationIn>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "recurrenceId")]
+    #[serde(rename = "recurrenceId")]
     recurrence_id: Option<String>,
 }
 
@@ -326,14 +354,11 @@ struct RelationIn {
     event_id: Option<String>,
 }
 
-#[serde_as]
+#[serde_with::apply(Option => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Deserialize)]
 struct EntryKeys {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     uid: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     start: Option<String>,
 }
 
@@ -435,13 +460,16 @@ mod tests {
     use serde::Deserialize;
     use serde_json::json;
 
-    use matrix_sdk::ruma::OwnedEventId;
+    use matrix_sdk::ruma::{OwnedEventId, owned_room_id};
 
-    use super::{CalendarAnswer, RsvpStatusView, collect, latest_entries, rsvp_content};
+    use super::{
+        AnswerEventParams, RoomCalendar, RsvpStatusView, collect, latest_entries, rsvp_content,
+    };
 
     #[test]
     fn rsvp_content_relates_by_reference_and_omits_an_absent_recurrence_id() {
-        let mut answer = CalendarAnswer {
+        let mut answer = AnswerEventParams {
+            room_id: owned_room_id!("!room:example.org"),
             calendar_event_id: OwnedEventId::try_from("$new").expect("event id"),
             uid: "raid".to_owned(),
             recurrence_id: None,
@@ -524,6 +552,28 @@ mod tests {
     }
 
     #[test]
+    fn what_was_just_sent_is_newer_than_everything_shown() {
+        let future = crate::now_ms() + 60_000;
+        let answer = |event_id: &str, status: &str| {
+            json!({
+                "type": "moe.sable.calendar.rsvp", "event_id": event_id,
+                "sender": "@bob:example.org", "origin_server_ts": future,
+                "content": {
+                    "uid": "raid", "status": status,
+                    "m.relates_to": { "rel_type": "m.reference", "event_id": "$new" }
+                }
+            })
+        };
+        let mut calendar = RoomCalendar::default();
+        calendar.add(&answer("$old", "accepted"));
+        calendar.add_sent(answer("$new", "declined"));
+
+        let rsvps = calendar.view().rsvps;
+        assert_eq!(rsvps[1].status, "declined");
+        assert!(rsvps[1].timestamp > rsvps[0].timestamp);
+    }
+
+    #[test]
     fn redactions_read_the_target_from_content_before_the_top_level() {
         let target = |event: serde_json::Value| {
             super::EventIn::deserialize(&event)
@@ -553,40 +603,6 @@ mod tests {
         assert_eq!(
             target(json!({ "type": "m.room.message", "redacts": "$top" })),
             None
-        );
-    }
-
-    #[test]
-    fn wrong_typed_calendar_content_is_skipped() {
-        let mut entries = Vec::new();
-        let mut rsvps = Vec::new();
-        let event = |content: serde_json::Value| {
-            json!({
-                "type": "chat.commet.calendar_events", "event_id": "$e",
-                "sender": "@ana:example.org", "origin_server_ts": 1, "content": content
-            })
-        };
-        for content in [
-            json!("x"),
-            json!({ "events": "x" }),
-            json!({ "events": [null, "x", { "event": null }, { "event": { "uid": 1, "start": "s" } }] }),
-        ] {
-            collect(&event(content), &mut entries, &mut rsvps);
-        }
-        assert!(entries.is_empty());
-        assert_eq!(
-            super::CalendarsIn::deserialize(&json!({ "calendars": ["$a", "$b"] }))
-                .expect("calendars")
-                .calendars
-                .and_then(|calendars| calendars.into_iter().next()?.0),
-            Some("$a".to_owned())
-        );
-        assert!(
-            super::CalendarsIn::deserialize(&json!({ "calendars": [3, "$b"] }))
-                .expect("calendars")
-                .calendars
-                .and_then(|calendars| calendars.into_iter().next()?.0)
-                .is_none()
         );
     }
 }

@@ -27,9 +27,9 @@ vi.mock('#lib/settings/preferences.svelte.js', () => ({
   applyAccountPreferences: mocks.preferences,
 }));
 vi.mock('./theme.svelte.js', () => ({ loadDeploymentTheme: vi.fn() }));
+import { deployment } from './configuration.svelte.js';
 import {
   activateAccountConfiguration,
-  deployment,
   loadDeployment,
   prepareLoginConfiguration,
   loginConfiguration,
@@ -86,29 +86,4 @@ test('login preview leaves the active account unchanged', async () => {
   expect(deployment().branding.appName).toBe('Local');
   clearLoginConfiguration();
   expect(loginConfiguration()).toEqual(parseRuntimeConfig({ branding: { appName: 'Local' } }));
-});
-
-test('switching accounts updates the logo', async () => {
-  const { mount, unmount, flushSync } = await import('svelte');
-  const { default: Brand } = await import('#lib/ui/SableBrandMark.svelte');
-  await loadDeployment();
-  mocks.cache
-    .mockReturnValueOnce({ branding: { logoUrl: 'https://a.example/logo.svg' } })
-    .mockReturnValueOnce(null);
-  mocks.discover.mockResolvedValue(undefined);
-  const target = document.createElement('div');
-  document.body.append(target);
-  const component = mount(Brand, { target });
-  flushSync();
-  const defaultLogo = target.querySelector('img')?.getAttribute('src');
-  flushSync(() => {
-    activateAccountConfiguration({ account_id: 'a', user_id: '@alice:a.example' });
-  });
-  expect(target.querySelector('img')?.getAttribute('src')).toBe('https://a.example/logo.svg');
-  flushSync(() => {
-    activateAccountConfiguration({ account_id: 'b', user_id: '@bob:b.example' });
-  });
-  expect(target.querySelector('img')?.getAttribute('src')).toBe(defaultLogo);
-  await unmount(component);
-  target.remove();
 });

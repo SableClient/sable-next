@@ -18,7 +18,7 @@
 
   import { reportTarget } from '#lib/deployment/links.js';
   import { reportProblem as openProblemReport } from '#lib/features/feedback/report-problem.svelte.js';
-  import { memberIdentity, type MemberIdentity } from '#lib/features/room/members/members.js';
+  import { memberIdentity, type MemberIdentity } from '#lib/rooms/member-identity.js';
   import { buildCallDiagnostics } from '#lib/observability/diagnostics-bundle.js';
   import { copyText } from '#lib/platform/clipboard.js';
   import { toasts } from '#lib/ui/toasts.svelte.js';
@@ -49,6 +49,7 @@
     togglePin,
     type CallTile,
   } from './call-layout';
+  import type { CallParticipant } from './call-transport';
   import type { CallSession } from './call-session.svelte.js';
   import { collectCallSnapshot } from './call-snapshot';
   import { callFailureKey, callStatusKey } from './call-status';
@@ -77,13 +78,22 @@
 
   let backendUnreachable = $derived((session.transport.unreachableBackends?.length ?? 0) > 0);
 
-  let byIdentity = $derived(
-    new Map(session.members.map((member) => [member.identity, member.user_id]))
-  );
+  let byIdentity = $derived(new Map(session.members.map((member) => [member.identity, member])));
 
   function profileOf(identity: string): MemberIdentity {
-    return memberIdentity(members, byIdentity.get(identity) ?? identity);
+    return memberIdentity(members, byIdentity.get(identity)?.user_id ?? identity);
   }
+
+  function warningOf(participant: CallParticipant): string | undefined {
+    if (participant.local) return undefined;
+    const member = byIdentity.get(participant.identity);
+    if (!member) return i18n.t('call.unknownParticipantWarning');
+    if (participant.unencrypted) return i18n.t('call.unencryptedMedia');
+    return member.unverified_device ? i18n.t('call.unverifiedDevice') : undefined;
+  }
+
+  const isLocal = (tile: CallTile, identity: string): boolean =>
+    tile.participant.identity === identity && tile.participant.local === true;
 
   let tileNames = $derived.by(() => {
     const identities = [...new Set(tiles.map((tile) => tile.participant.identity))];
@@ -93,13 +103,13 @@
     return new Map(
       identities.map((identity) => {
         const name = names.get(identity) ?? identity;
+        if (!byIdentity.has(identity) && !tiles.some((tile) => isLocal(tile, identity)))
+          return [identity, i18n.t('call.unknownParticipant')];
         if (!shared(name)) return [identity, name];
-        const local = tiles.some(
-          (tile) => tile.participant.identity === identity && tile.participant.local === true
-        );
+        const local = tiles.some((tile) => isLocal(tile, identity));
         const device = local
           ? i18n.t('call.thisDevice')
-          : (session.members.find((member) => member.identity === identity)?.device_id ?? identity);
+          : (byIdentity.get(identity)?.device_id ?? identity);
         return [identity, i18n.t('call.nameOnDevice', { name, device })];
       })
     );
@@ -117,10 +127,7 @@
   let settled = $derived(ready && health === 'live' && session.deviceError === null);
 
   let remotes = $derived(
-    presentParticipants(
-      session.transport.participants,
-      new Set(session.members.map((member) => member.identity))
-    )
+    presentParticipants(session.transport.participants, new Set(byIdentity.keys()))
   );
   let tiles = $derived(
     callTiles(
@@ -638,9 +645,7 @@
       ? () => pin(item)
       : undefined}
     watchingScreen={item.watching}
-    unverified={session.members.some(
-      (member) => member.identity === item.participant.identity && member.unverified_device
-    )}
+    warning={warningOf(item.participant)}
     deafened={item.participant.local
       ? session.deafened
       : session.members.some(

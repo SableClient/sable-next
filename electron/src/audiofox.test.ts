@@ -55,21 +55,6 @@ test('lists sources asynchronously and passes the Electron parent PID', async ()
   });
 });
 
-test('kills a stalled listing and capture without blocking the main loop', async () => {
-  const audio = await import('./audiofox');
-  const listing = expect(audio.listApps()).rejects.toThrow('timed out');
-  const tick = vi.fn();
-  setTimeout(tick, 10);
-  await vi.advanceTimersByTimeAsync(5000);
-  await listing;
-  expect(tick).toHaveBeenCalledOnce();
-  expect(children[0].kill).toHaveBeenCalledOnce();
-  const starting = expect(audio.start(['audiofox:music'], vi.fn())).rejects.toThrow('timed out');
-  await vi.advanceTimersByTimeAsync(5000);
-  await starting;
-  expect(children[1].kill).toHaveBeenCalledOnce();
-});
-
 test('stops a stalled helper within the shutdown deadline and drops late frames', async () => {
   const audio = await import('./audiofox');
   const frames = vi.fn();

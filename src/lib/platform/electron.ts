@@ -40,6 +40,7 @@ export interface ElectronBridge {
   screenAudioAvailable: boolean;
   autostartAvailable: boolean;
   wayland: boolean;
+  networkProxyAvailable: boolean;
   setCallShortcuts(bindings: DesktopCallShortcut[]): Promise<void>;
   onCallShortcut(callback: (event: DesktopCallShortcutEvent) => void): () => void;
   showNotification(request: DesktopNotificationRequest): Promise<ShownDesktopNotification>;
@@ -64,7 +65,6 @@ export interface ElectronBridge {
   closeWindow(): void;
   isWindowMaximized(): Promise<boolean>;
   onWindowMaximized(callback: (maximized: boolean) => void): () => void;
-  onWindowHiddenToTray(callback: () => void): () => void;
   applySettings(settings: ElectronSettings): void;
   setTelemetryConsent(enabled: boolean): void;
   takeDeepLinks(): Promise<string[]>;

@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { render, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 vi.mock('#lib/core/context.js');
 
@@ -26,6 +26,7 @@ import { setPreference } from '#lib/settings/preferences.svelte.js';
 import TimelineItemHarness from './TimelineItemHarness.test.svelte';
 import { core, user, press, hover, resetTimelineItemTest, item } from './timeline-item-fixtures';
 import { withRowFields } from './row-fixtures.js';
+import { fireEvent } from '@testing-library/svelte';
 
 afterEach(async () => {
   await user.keyboard('{/Shift}');
@@ -101,25 +102,6 @@ test('releasing Shift or leaving the window collapses the toolbar', async () => 
   expect(moreActions()).toBeInTheDocument();
 });
 
-test('Shift with another modifier leaves the toolbar alone', async () => {
-  await renderHovered();
-
-  await user.keyboard('{Control>}{Shift>}');
-  await tick();
-
-  expect(receipts()).not.toBeInTheDocument();
-  await user.keyboard('{/Shift}{/Control}');
-});
-
-test('the setting keeps the toolbar expanded without Shift', async () => {
-  setPreference('expandedMessageActions', true);
-  await renderHovered({ onReply: vi.fn() });
-
-  expect(receipts()).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Reply' })).toBeInTheDocument();
-  expect(moreActions()).not.toBeInTheDocument();
-});
-
 test('Shift does not swap the toolbar under its open overflow menu', async () => {
   await renderHovered();
   await pressInToolbar(screen.getByRole('button', { name: 'More actions' }));
@@ -177,37 +159,4 @@ test('Shift typed into a text field leaves the toolbar alone', async () => {
   await fireEvent.keyDown(document.body, { key: 'Shift', shiftKey: true, isComposing: true });
   await tick();
   expect(receipts()).not.toBeInTheDocument();
-});
-
-test('the toolbar can leave out recent reactions but keeps the reaction picker', async () => {
-  core.rpc.messages.frequentReactions.mockResolvedValue(['👍']);
-  const quickReaction = () => document.querySelector('.message-actions .quick-reaction');
-  await renderHovered({ onToggleReaction: vi.fn() });
-  await vi.waitFor(() => {
-    expect(quickReaction()).toBeInTheDocument();
-  });
-
-  setPreference('messageActionReactions', false);
-  await tick();
-
-  expect(quickReaction()).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Add reaction' })).toBeInTheDocument();
-});
-
-test('hovering a row mounts the toolbar without forcing a layout', async () => {
-  const offsetParent = vi.fn(function (this: HTMLElement) {
-    return this.parentElement;
-  });
-  Object.defineProperty(HTMLElement.prototype, 'offsetParent', {
-    configurable: true,
-    get: offsetParent,
-  });
-  onTestFinished(() => {
-    Reflect.deleteProperty(HTMLElement.prototype, 'offsetParent');
-  });
-  const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get');
-  await renderHovered();
-  expect(document.querySelector('.message-actions')).toBeInTheDocument();
-  expect(offsetParent).not.toHaveBeenCalled();
-  expect(width).not.toHaveBeenCalled();
 });

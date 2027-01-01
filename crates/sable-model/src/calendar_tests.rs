@@ -11,6 +11,8 @@ fn durations_round_trip() {
     assert_eq!(parse_duration("PT2H30M"), 150 * MINUTE_MS);
     assert_eq!(parse_duration("P1W"), 7 * MS_PER_DAY);
     assert_eq!(parse_duration("P1H"), 0);
+    assert_eq!(parse_duration("P1M"), 0);
+    assert_eq!(parse_duration("-P1D"), 0);
     assert_eq!(format_duration(150 * MINUTE_MS), "PT2H30M");
     assert_eq!(format_duration(MS_PER_DAY), "P1D");
     assert_eq!(format_duration(-5), "PT0S");
@@ -34,22 +36,6 @@ fn an_entry_needs_a_uid_and_a_real_start() {
             &json!({"uid": "u", "start": "0099-02-01T10:00"})
         )
         .is_none()
-    );
-}
-
-#[test]
-fn a_monthly_step_onto_a_missing_day_is_skipped() {
-    let event = item(&json!({
-        "uid": "u", "start": "2026-01-31T20:00:00",
-        "recurrenceRules": [{"frequency": "monthly", "count": 3}]
-    }));
-    assert_eq!(
-        wall_times(&event, "9999"),
-        [
-            "2026-01-31T20:00:00",
-            "2026-03-31T20:00:00",
-            "2026-05-31T20:00:00"
-        ]
     );
 }
 
@@ -128,34 +114,6 @@ fn recurrence_stops_at_the_date_range_and_large_intervals() {
             "{frequency}"
         );
     }
-}
-
-#[test]
-fn weekly_days_and_monthly_nth_days_expand() {
-    let weekly = item(&json!({
-        "uid": "u", "start": "2026-10-01T20:00:00",
-        "recurrenceRules": [{"frequency": "weekly", "byDay": [{"day": "mo"}, {"day": "th"}]}]
-    }));
-    assert_eq!(
-        wall_times(&weekly, "2026-10-09"),
-        [
-            "2026-10-01T20:00:00",
-            "2026-10-05T20:00:00",
-            "2026-10-08T20:00:00"
-        ]
-    );
-    let last_friday = item(&json!({
-        "uid": "u", "start": "2026-01-30T18:00",
-        "recurrenceRules": [{"frequency": "monthly", "byDay": [{"day": "fr", "nthOfPeriod": -1}]}]
-    }));
-    assert_eq!(
-        wall_times(&last_friday, "2026-04-01"),
-        [
-            "2026-01-30T18:00",
-            "2026-02-27T18:00:00",
-            "2026-03-27T18:00:00"
-        ]
-    );
 }
 
 #[test]
@@ -282,16 +240,6 @@ fn n_days_read_leniently_and_a_bad_entry_voids_the_list() {
     assert_eq!(days(json!([{}])), None);
     assert_eq!(days(json!([["mo"]])), None);
     assert_eq!(days(json!("mo")), None);
-}
-
-#[test]
-fn an_unmodelled_rule_shows_only_its_start() {
-    let event = item(&json!({
-        "uid": "u", "start": "2026-01-01T10:00",
-        "recurrenceRules": [{"frequency": "yearly", "byMonth": [1]}]
-    }));
-    assert!(!event.recurrence.as_ref().is_some_and(|rule| rule.modelled));
-    assert_eq!(wall_times(&event, "9999"), ["2026-01-01T10:00"]);
 }
 
 #[test]

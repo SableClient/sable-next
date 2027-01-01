@@ -79,8 +79,7 @@ export function selectionCopyText(
   );
   if (messages.length < 2) return null;
 
-  const blocks: string[] = [];
-  let lastSender: string | null = null;
+  const blocks: { sender: string; time: number; texts: string[] }[] = [];
   let copied = 0;
   for (const message of messages) {
     const text = [...message.querySelectorAll(BODY)]
@@ -91,13 +90,13 @@ export function selectionCopyText(
     if (!text) continue;
     copied += 1;
     const sender = message.dataset.copySender ?? '';
-    if (sender === lastSender) {
-      blocks.push(`${String(blocks.pop())}\n${text}`);
-      continue;
-    }
-    lastSender = sender;
-    const time = formatTime(Number(message.dataset.copyTime));
-    blocks.push(`${sender}, ${time}\n${text}`);
+    const last = blocks.at(-1);
+    if (last?.sender === sender) last.texts.push(text);
+    else blocks.push({ sender, time: Number(message.dataset.copyTime), texts: [text] });
   }
-  return copied > 1 ? blocks.join('\n\n') : null;
+  if (copied < 2) return null;
+  if (blocks.length === 1) return blocks[0].texts.join('\n');
+  return blocks
+    .map(({ sender, time, texts }) => `${sender}, ${formatTime(time)}\n${texts.join('\n')}`)
+    .join('\n\n');
 }

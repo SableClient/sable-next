@@ -4,14 +4,10 @@
 
   import { formattedForEditing } from '#lib/composer/composer-context.js';
   import { useCoreClient } from '#lib/core/context.js';
-  import { ComposerEditor } from '#lib/features/composer/editor/composer-editor.js';
-  import ComposerEditorView from '#lib/features/composer/editor/ComposerEditor.svelte';
-  import type { EmoteMedia } from '#lib/features/composer/editor/node-views.js';
-  import {
-    plainEditDoc,
-    serializeComposer,
-    serializePlain,
-  } from '#lib/features/composer/editor/serialize.js';
+  import { ComposerEditor } from '#lib/editor/composer-editor.js';
+  import ComposerEditorView from '#lib/editor/ComposerEditor.svelte';
+  import type { EmoteMedia } from '#lib/editor/node-views.js';
+  import { plainEditDoc, serializeComposer, serializePlain } from '#lib/editor/serialize.js';
   import { sendFailure } from '#lib/features/composer/send-failure.js';
   import { i18n } from '#lib/i18n.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';

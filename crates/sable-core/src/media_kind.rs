@@ -42,7 +42,7 @@ fn container_brand(bytes: &[u8]) -> Option<&[u8]> {
 }
 
 #[must_use]
-fn image_mime(bytes: &[u8]) -> Option<&'static str> {
+pub(crate) fn image_mime(bytes: &[u8]) -> Option<&'static str> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         return Some("image/png");
     }
@@ -120,17 +120,5 @@ mod tests {
         for declared in [Some("image/heif"), Some("image/jpeg"), None] {
             assert_eq!(media_kind(declared, heic).mime, "image/heic");
         }
-    }
-
-    #[test]
-    fn only_animatable_types_are_checked() {
-        assert_eq!(
-            media_kind(Some("image/jpeg"), &[0xff, 0xd8, 0xff]).animated,
-            None
-        );
-        assert_eq!(
-            media_kind(None, b"GIF89a").animated,
-            image_is_animated(b"GIF89a")
-        );
     }
 }

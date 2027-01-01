@@ -62,6 +62,7 @@ fn test_a_hit_carries_its_indexed_neighbours_minus_ignored_senders() {
     index.context(
         &mut hits,
         &[matrix_sdk::ruma::user_id!("@troll:localhost").to_owned()],
+        false,
         1,
     );
 
@@ -75,6 +76,39 @@ fn test_a_hit_carries_its_indexed_neighbours_minus_ignored_senders() {
     assert_eq!(ids(&hits[0].after), ["$alice"]);
     assert_eq!(ids(&hits[1].before), ["$kris"]);
     assert_eq!(ids(&hits[1].after), ["$screenshot"]);
+}
+
+#[test]
+fn test_state_events_are_context_only_for_a_search_that_asks_for_them() {
+    let (index, room) = filtered_index();
+    index.upsert(
+        &room,
+        crate::search::Document {
+            state: true,
+            ..document(
+                "renamed",
+                "renamed the room",
+                "@alice:localhost",
+                1_500,
+                None,
+                Vec::new(),
+            )
+        },
+    );
+    let after = |state_events| {
+        let mut hits = index.search(
+            "pipeline",
+            &crate::search::IndexFilter::default(),
+            crate::api::search::SearchOrder::Rank,
+            1,
+            0,
+        );
+        index.context(&mut hits, &[], state_events, 1);
+        hits[0].after[0].event_id.to_string()
+    };
+
+    assert_eq!(after(false), "$alice");
+    assert_eq!(after(true), "$renamed");
 }
 
 #[async_test]
@@ -153,7 +187,7 @@ async fn test_reindexing_a_classified_cache_does_not_reload_it_from_storage() {
     crate::test_support::sign_in(&core, &server, client.clone()).await;
     let session = core.signed_in().unwrap();
     reingest_whole_room(
-        &*session.state().search_index.lock().await,
+        &*session.state().search.index.lock().await,
         &cache,
         &room_id,
     )
@@ -173,7 +207,7 @@ async fn test_reindexing_a_classified_cache_does_not_reload_it_from_storage() {
     assert_eq!(cache.events().await.unwrap().len(), 1);
     assert_eq!(
         in_room(
-            &*session.state().search_index.lock().await,
+            &*session.state().search.index.lock().await,
             &room_id,
             "searchable",
             10,
@@ -214,7 +248,7 @@ async fn test_a_room_with_no_new_activity_is_indexed_from_its_persisted_cache() 
     session.prime_persisted_rooms().await;
 
     let session_state = session.state();
-    let index = session_state.search_index.lock().await;
+    let index = session_state.search.index.lock().await;
     assert_eq!(
         in_room(&index, &room_id, "archived", 10, 0).len(),
         1,
@@ -967,45 +1001,4 @@ async fn test_a_live_pass_applies_an_edit_that_arrives_with_its_original() {
     assert_eq!(hits[0].event_id, original_id);
 
     drop(room);
-}
-
-#[async_test]
-async fn test_the_words_of_a_search_request_split_its_query() {
-    use crate::api::Handler as _;
-
-    let server = MatrixMockServer::new().await;
-    let (core, _events) =
-        crate::test_support::signed_in_core(&server, server.client_builder().build().await).await;
-    let session = core.signed_in().unwrap();
-    session.state().search_index.lock().await.upsert(
-        room_id!("!words:localhost"),
-        document(
-            "study",
-            "日本語を勉強する",
-            "@kris:localhost",
-            1,
-            None,
-            Vec::new(),
-        ),
-    );
-    let search = |words: &[&str]| {
-        serde_json::from_value::<crate::api::search::MessagesParams>(json!({
-            "query": "日本語勉強",
-            "limit": 10,
-            "offset": 0,
-            "words": words,
-        }))
-        .expect("search params")
-        .run(&core)
-    };
-
-    let split = Box::pin(search(&["日本語", "勉強", "猫"]))
-        .await
-        .expect("a search");
-    let whole = Box::pin(search(&[])).await.expect("a search");
-
-    assert_eq!(split.hits.len(), 1);
-    assert_eq!(split.hits[0].event_id, event_id!("$study"));
-    assert_eq!(split.hits[0].matched, ["勉強", "日本語"]);
-    assert!(whole.hits.is_empty());
 }

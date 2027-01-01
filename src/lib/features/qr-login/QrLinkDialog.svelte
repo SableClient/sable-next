@@ -11,8 +11,8 @@
   import Button from '#lib/ui/primitives/Button.svelte';
   import DialogFrame from '#lib/ui/primitives/DialogFrame.svelte';
   import TextInput from '#lib/ui/primitives/TextInput.svelte';
-  import VerificationQrCode from '#lib/features/settings/VerificationQrCode.svelte';
-  import VerificationQrScanner from '#lib/features/settings/VerificationQrScanner.svelte';
+  import VerificationQrCode from './VerificationQrCode.svelte';
+  import VerificationQrScanner from './VerificationQrScanner.svelte';
 
   import { QrFlow, type QrLoginTarget, type QrMode } from './qr-flow.svelte.js';
 

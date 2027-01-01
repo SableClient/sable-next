@@ -10,7 +10,7 @@
   import type { SearchSharingView } from '#src/generated/protocol';
   import { useCoreClient } from '#lib/core/context.ts';
   import { i18n } from '#lib/i18n.ts';
-  import { followSettingsLink } from '#lib/features/settings/settings-navigation.js';
+  import { followSettingsLink } from '#lib/settings/settings-navigation.js';
   import { isNativeMobile } from '#lib/platform/os.js';
   import { searchPeerPauseKey } from '#lib/search/search-peer-pause.js';
   import { settingFocusId } from '#lib/settings/registry.js';

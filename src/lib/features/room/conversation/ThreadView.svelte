@@ -1,13 +1,12 @@
 <script lang="ts">
   import { panelIn, panelOut, usePanelStage } from '#lib/ui/motion.js';
-  import type { MemberView, TimelineItemView } from '#src/generated/protocol';
+  import type { MemberView, RoomPermissionsView, TimelineItemView } from '#src/generated/protocol';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import XIcon from 'phosphor-svelte/lib/XIcon';
   import ArrowUpIcon from 'phosphor-svelte/lib/ArrowUpIcon';
   import BackIcon from 'phosphor-svelte/lib/CaretLeftIcon';
 
   import { page } from '$app/state';
-  import { readText, writeText } from '#lib/platform/local-json.js';
   import { useCoreClient } from '#lib/core/context.js';
   import { personaSpaces } from '#lib/features/composer/persona-spaces.js';
   import { i18n } from '#lib/i18n.js';
@@ -15,10 +14,11 @@
   import { usePersonaStore } from '#lib/personas/personas.svelte.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
   import { RoomTimeline } from '#lib/rooms/timeline.svelte.js';
-  import { useThreadSidebar } from '#lib/features/sidebar/thread-sidebar.svelte.js';
+  import { useThreadSidebar } from '#lib/rooms/thread-sidebar.svelte.js';
   import PanelHeader from '#lib/ui/primitives/PanelHeader.svelte';
   import PanelHeaderButton from '#lib/ui/primitives/PanelHeaderButton.svelte';
   import ResizeHandle from '#lib/ui/primitives/ResizeHandle.svelte';
+  import { PanelWidth, remFromPixels } from '#lib/ui/panel-width.svelte.js';
   import { SwipeBack } from '#lib/ui/swipe-back.svelte.js';
 
   import ConversationComposer from './ConversationComposer.svelte';
@@ -27,17 +27,10 @@
   import { donateSentMessage } from '#lib/features/share/donate-sent-message.js';
   import { timelineMediaItems } from '#lib/ui/media/media-items.js';
   import { mediaViewerState } from '#lib/ui/media/media-viewer-state.svelte.js';
-  import { replyPreviewBody } from '../messages/reply-preview.js';
+  import { replyPreviewBody } from '#lib/timeline/reply-preview.js';
   import TimelineList from '../timeline/TimelineList.svelte';
   import ThreadSidebarActions from './ThreadSidebarActions.svelte';
   import type { TimelineCallbacks } from '../timeline/timeline-row.svelte.js';
-  import {
-    clampThreadPanelWidth,
-    MIN_THREAD_PANEL_WIDTH,
-    MAX_THREAD_PANEL_WIDTH,
-    THREAD_PANEL_WIDTH_STEP,
-    remFromPointerDelta,
-  } from './thread-panel-width.js';
 
   interface Props {
     roomId: string;
@@ -49,10 +42,8 @@
     backLabel?: string;
     members?: readonly MemberView[];
     readOnly?: boolean;
-    canRedactOwn?: boolean;
-    canRedactOthers?: boolean;
+    permissions?: RoomPermissionsView | null;
     canReact?: boolean;
-    canPin?: boolean;
     encrypted?: boolean | null;
     onClose: () => void;
     onRead?: (rootId: string, item: TimelineItemView) => void;
@@ -71,10 +62,8 @@
     backLabel,
     members = [],
     readOnly = false,
-    canRedactOwn = true,
-    canRedactOthers = false,
+    permissions = null,
     canReact = true,
-    canPin = true,
     encrypted = null,
     onClose,
     onRead,
@@ -82,14 +71,14 @@
     onMatrixLink,
     onCopyLink,
   }: Props = $props();
+  let canRedactOwn = $derived(permissions?.can_redact_own ?? true);
   const stage = usePanelStage();
 
   let composer = $state<ConversationComposer>();
   let timelineList = $state<TimelineList>();
   let panel = $state<HTMLElement>();
-  const widthStorageKey = 'sable-thread-panel-width';
-  const storedWidth = Number.parseFloat(readText(widthStorageKey) ?? '');
-  let width = $state(Number.isFinite(storedWidth) ? clampThreadPanelWidth(storedWidth) : 27.5);
+  const panelWidth = new PanelWidth('sable-thread-panel-width', 27.5, 15.625, 37.5);
+  panelWidth.restore();
   const swipe = new SwipeBack({
     width: () => panel?.clientWidth ?? 0,
     onDismiss: () => onClose(),
@@ -267,7 +256,7 @@
   in:panelIn|global={{ cover: !sidePanel, stage }}
   out:panelOut|global={{ cover: !sidePanel, stage }}
   class={['thread-view', { 'side-panel': sidePanel, swiping: swipe.swiping }]}
-  style:width={sidePanel ? `${width}rem` : undefined}
+  style:width={sidePanel ? `${panelWidth.width}rem` : undefined}
   style:transform={swipe.transform}
   aria-label={i18n.t('timeline.thread')}
   tabindex="-1"
@@ -309,19 +298,15 @@
 
   {#if sidePanel}
     <ResizeHandle
-      value={width}
-      min={MIN_THREAD_PANEL_WIDTH}
-      max={MAX_THREAD_PANEL_WIDTH}
-      step={THREAD_PANEL_WIDTH_STEP}
+      value={panelWidth.width}
+      min={panelWidth.min}
+      max={panelWidth.max}
+      step={5}
       label={i18n.t('timeline.resizeThread')}
       grow="left"
-      fromPixels={(pixels) =>
-        remFromPointerDelta(
-          pixels,
-          Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
-        )}
-      onResize={(next) => (width = clampThreadPanelWidth(next))}
-      onCommit={() => writeText(widthStorageKey, String(width))}
+      fromPixels={remFromPixels}
+      onResize={(next) => panelWidth.resize(next)}
+      onCommit={() => panelWidth.commit()}
     />
   {/if}
 
@@ -344,8 +329,8 @@
     {members}
     {readOnly}
     {canRedactOwn}
-    {canRedactOthers}
-    {canPin}
+    canRedactOthers={permissions?.can_redact_others ?? false}
+    canPin={permissions?.can_pin ?? false}
     {encrypted}
     callbacks={timelineCallbacks}
     onRequestHistory={requestHistory}
@@ -393,6 +378,12 @@
     outline: none;
     position: relative;
     touch-action: pan-y;
+  }
+
+  .thread-view:not(.side-panel) {
+    inset: 0;
+    position: absolute;
+    z-index: 3;
   }
 
   .thread-view.side-panel {

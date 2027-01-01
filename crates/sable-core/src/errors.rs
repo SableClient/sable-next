@@ -242,11 +242,7 @@ fn without_queries(text: &str) -> std::borrow::Cow<'_, str> {
 
 fn capped(mut text: String) -> String {
     if text.len() > DETAIL_LIMIT {
-        let mut end = DETAIL_LIMIT;
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        text.truncate(end);
+        text.truncate(text.floor_char_boundary(DETAIL_LIMIT));
         text.push('…');
     }
     text

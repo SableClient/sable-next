@@ -3,9 +3,10 @@
 import { screen, within } from '@testing-library/svelte';
 import { renderWithTooltips } from '#lib/test-support/render-with-tooltips.js';
 import { userEvent } from '@testing-library/user-event';
+import { tick } from 'svelte';
 import { expect, test, vi } from 'vitest';
 
-import type { CalendarView } from '#src/generated/protocol';
+import type { CalendarView, CoreEvent } from '#src/generated/protocol';
 
 import { core as baseCore } from '#lib/core/__mocks__/context.js';
 import { setPreference } from '#lib/settings/preferences.svelte.js';
@@ -36,19 +37,27 @@ function local(at: Date): string {
 
 const soon = new Date(Date.now() + 2 * 86_400_000);
 
-let listener: ((event: { type: string; room_id?: string }) => void) | null = null;
+function opened(calendar: CalendarView) {
+  return Promise.resolve({ subscription: 1, calendar, failed: false });
+}
+
+type Listener = (event: CoreEvent) => void;
+const listeners = new Set<Listener>();
+const emit: Listener = (event) => {
+  for (const listener of listeners) listener(event);
+};
 
 const core = Object.assign(baseCore, {
-  subscribeEvents: vi.fn((onEvent: (event: { type: string; room_id?: string }) => void) => {
-    listener = onEvent;
+  subscribeEvents: vi.fn((onEvent: Listener) => {
+    listeners.add(onEvent);
     return () => {
-      listener = null;
+      listeners.delete(onEvent);
     };
   }),
 });
 Object.assign(baseCore.rpc.calendar, {
-  entries: vi.fn((): Promise<CalendarView> =>
-    Promise.resolve({
+  subscribe: vi.fn(() =>
+    opened({
       entries: [
         {
           event_id: '$raid',
@@ -94,21 +103,15 @@ Object.assign(baseCore.rpc.calendar, {
   answerEvent: vi.fn(() => Promise.resolve()),
 });
 Object.assign(baseCore.rpc.members, {
-  list: vi.fn(() =>
-    Promise.resolve([
-      { user_id: '@alice:x', display_name: 'Alice' },
-      { user_id: '@carol:x', display_name: 'Carol' },
-    ])
+  subscribe: vi.fn(() =>
+    Promise.resolve({
+      subscription: 1,
+      members: [
+        { user_id: '@alice:x', display_name: 'Alice' },
+        { user_id: '@carol:x', display_name: 'Carol' },
+      ],
+    })
   ),
-});
-
-test('offers room settings and members from the calendar header', async () => {
-  const user = userEvent.setup();
-  renderWithTooltips(CalendarPage, { roomId: '!cal:x' });
-
-  await user.click(screen.getByRole('button', { name: 'More options' }));
-  expect(screen.getByRole('menuitem', { name: 'Settings' })).toBeInTheDocument();
-  expect(screen.getByRole('menuitem', { name: 'Members' })).toBeInTheDocument();
 });
 
 test('links addresses in an event description', async () => {
@@ -128,26 +131,57 @@ test('lists who answered each event, by name', async () => {
     ]);
   });
   expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual(['Going', 'Maybe']);
-  expect(core.rpc.members.list).toHaveBeenCalledWith({ room_id: '!cal:x', memberships: [] });
+  expect(core.rpc.members.subscribe).toHaveBeenCalledWith({ room_id: '!cal:x' });
 });
 
-test('reloads when the core reports a change in this calendar, and only this one', async () => {
+test("another calendar never shows the previous one's events", async () => {
+  const props = $state({ roomId: '!cal:x' });
+  renderWithTooltips(CalendarPage, props);
+  expect(await screen.findByRole('heading', { name: 'Raid' })).toBeInTheDocument();
+
+  core.rpc.calendar.subscribe.mockResolvedValueOnce({
+    subscription: 2,
+    calendar: null,
+    failed: true,
+  });
+  props.roomId = '!other:x';
+
+  expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Raid' })).not.toBeInTheDocument();
+});
+
+test('shows what the core pushes for this calendar, and only this one', async () => {
   renderWithTooltips(CalendarPage, { roomId: '!cal:x' });
   expect(await screen.findByRole('heading', { name: 'Raid' })).toBeInTheDocument();
-  core.rpc.calendar.entries.mockClear();
+  const empty = { calendar: { entries: [], rsvps: [] }, failed: false };
 
-  listener?.({ type: 'calendar_changed', room_id: '!other:x' });
-  listener?.({ type: 'typing', room_id: '!cal:x' });
-  expect(core.rpc.calendar.entries).not.toHaveBeenCalled();
+  emit({ type: 'calendar_view', subscription: 9, ...empty });
+  await tick();
+  expect(screen.getByRole('heading', { name: 'Raid' })).toBeInTheDocument();
 
-  listener?.({ type: 'calendar_changed', room_id: '!cal:x' });
-  expect(core.rpc.calendar.entries).toHaveBeenCalledWith({ room_id: '!cal:x' });
+  emit({ type: 'calendar_view', subscription: 1, ...empty });
+  await tick();
+  expect(screen.queryByRole('heading', { name: 'Raid' })).not.toBeInTheDocument();
+});
+
+test('trying again opens the calendar anew', async () => {
+  const user = userEvent.setup();
+  core.rpc.calendar.subscribe.mockResolvedValueOnce({
+    subscription: 2,
+    calendar: null,
+    failed: true,
+  });
+  renderWithTooltips(CalendarPage, { roomId: '!cal:x' });
+
+  await user.click(await screen.findByRole('button', { name: 'Try again' }));
+
+  expect(await screen.findByRole('heading', { name: 'Raid' })).toBeInTheDocument();
 });
 
 test('answers and counts each occurrence of a recurring event on its own', async () => {
   const next = new Date(soon.getTime() + 7 * 86_400_000);
-  core.rpc.calendar.entries.mockImplementation(() =>
-    Promise.resolve({
+  core.rpc.calendar.subscribe.mockImplementation(() =>
+    opened({
       entries: [
         {
           event_id: '$weekly',
@@ -196,31 +230,6 @@ test('answers and counts each occurrence of a recurring event on its own', async
     recurrence_id: local(soon),
     status: 'accepted',
   });
-});
-
-test("the month view lists the selected day's events", async () => {
-  core.rpc.calendar.entries.mockImplementation(() =>
-    Promise.resolve({
-      entries: [
-        {
-          event_id: '$raid',
-          sender: '@ana:x',
-          timestamp: 1,
-          event: { uid: 'raid', title: 'Raid', start: local(soon), duration: 'PT2H' },
-        },
-      ],
-      rsvps: [],
-    })
-  );
-  const user = userEvent.setup();
-  renderWithTooltips(CalendarPage, { roomId: '!cal:x' });
-  await user.click(await screen.findByRole('button', { name: 'Month' }));
-  const date = soon.toLocaleDateString(undefined, { dateStyle: 'full' });
-  const cell = await screen.findByRole('gridcell', { name: `${date}, 1 event` });
-  expect(cell).toHaveAttribute('aria-selected', 'false');
-  expect(within(cell).getByText('Raid')).toBeTruthy();
-  await user.click(cell);
-  expect(await screen.findByRole('heading', { name: 'Raid', level: 3 })).toBeTruthy();
 });
 
 test('arrow keys move the selected day and Enter opens a new event on it', async () => {

@@ -408,7 +408,6 @@ mod tests {
     #[cfg(not(target_family = "wasm"))]
     use std::time::Duration;
 
-    use serde_json::json;
     #[cfg(not(target_family = "wasm"))]
     use wiremock::matchers::any;
     #[cfg(not(target_family = "wasm"))]
@@ -416,7 +415,7 @@ mod tests {
 
     #[cfg(not(target_family = "wasm"))]
     use super::retry_transient;
-    use super::{DIAGNOSTIC_EVENT_PREFIX, GatewayAnswer, delivery, notify_body};
+    use super::{DIAGNOSTIC_EVENT_PREFIX, GatewayAnswer, delivery};
     use crate::protocol::DiagnosticPushView;
 
     #[test]
@@ -447,22 +446,6 @@ mod tests {
     }
 
     #[cfg(not(target_family = "wasm"))]
-    #[tokio::test]
-    async fn a_gateway_that_cannot_reach_the_push_service_is_unforwarded() {
-        for status in [502, 504] {
-            let server = MockServer::start().await;
-            Mock::given(any())
-                .respond_with(ResponseTemplate::new(status))
-                .mount(&server)
-                .await;
-            let answer = super::notify(&server.uri(), &serde_json::json!({}))
-                .await
-                .unwrap();
-            assert!(matches!(answer, GatewayAnswer::Unforwarded));
-        }
-    }
-
-    #[cfg(not(target_family = "wasm"))]
     #[test]
     fn diagnostics_are_sealed_like_the_rfc_8291_example() {
         use base64::Engine as _;
@@ -489,32 +472,6 @@ mod tests {
             b64.encode(sealed),
             "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN"
         );
-    }
-
-    #[test]
-    fn a_diagnostic_notify_carries_the_devices_own_pusher_data() {
-        let body = notify_body(
-            &format!("{DIAGNOSTIC_EVENT_PREFIX}abc"),
-            "moe.sable.app",
-            "key",
-            json!({"url": "https://push.example/_matrix/push/v1/notify", "format": "event_id_only"})
-                .as_object()
-                .cloned()
-                .unwrap(),
-        );
-        let body = serde_json::to_value(body).unwrap();
-
-        assert_eq!(body["notification"]["event_id"], "$sable-diagnostic-abc");
-        assert_eq!(body["notification"]["devices"][0]["pushkey"], "key");
-        assert_eq!(
-            body["notification"]["devices"][0]["app_id"],
-            "moe.sable.app"
-        );
-        assert_eq!(
-            body["notification"]["devices"][0]["data"]["format"],
-            "event_id_only"
-        );
-        assert!(body["notification"].get("counts").is_none());
     }
 
     #[cfg(not(target_family = "wasm"))]

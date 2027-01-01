@@ -21,26 +21,6 @@ pub struct Post {
     pub invite: bool,
 }
 
-#[derive(Debug, Clone, Copy, Serialize)]
-#[serde(rename_all = "camelCase")]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "mirrors the notification preference switches"
-)]
-pub struct Policy {
-    pub enabled: bool,
-    pub names: bool,
-    pub content: bool,
-    pub encrypted_content: bool,
-    pub sounds: bool,
-    pub notify_once: bool,
-    pub clear_on_read: bool,
-    pub private_receipts: bool,
-    pub quiet_when_active_elsewhere: bool,
-    pub in_app_banners: bool,
-    pub sync_on_push: bool,
-}
-
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Account {

@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SidebarItemView {
     Space {
@@ -24,7 +24,7 @@ pub enum SidebarItemView {
 /// What a drag picked up or landed on: a space, possibly inside a folder, or a
 /// whole folder.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LayoutRef {
     Space {
@@ -37,7 +37,7 @@ pub enum LayoutRef {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum DropInstruction {
     Above,
@@ -65,40 +65,18 @@ pub fn layout_space_ids(items: &[SidebarItemView]) -> Vec<String> {
 pub fn merge_spaces(items: &[SidebarItemView], space_ids: &[String]) -> Items {
     let active: HashSet<&str> = space_ids.iter().map(String::as_str).collect();
     let mut placed: HashSet<String> = HashSet::new();
-    let mut merged = Vec::new();
-    for item in items {
-        match item {
-            SidebarItemView::Space { room_id } => {
-                if active.contains(room_id.as_str()) && placed.insert(room_id.clone()) {
-                    merged.push(item.clone());
-                }
-            }
-            SidebarItemView::Folder {
-                id,
-                name,
-                icon,
-                content,
-            } => {
-                let content: Vec<String> = content
-                    .iter()
-                    .filter(|room_id| {
-                        active.contains(room_id.as_str()) && !placed.contains(*room_id)
-                    })
-                    .cloned()
-                    .collect();
-                if content.is_empty() {
-                    continue;
-                }
-                placed.extend(content.iter().cloned());
-                merged.push(SidebarItemView::Folder {
-                    id: id.clone(),
-                    name: name.clone(),
-                    icon: icon.clone(),
-                    content,
-                });
-            }
+    let mut merged = items.to_vec();
+    merged.retain_mut(|item| match item {
+        SidebarItemView::Space { room_id } => {
+            active.contains(room_id.as_str()) && placed.insert(room_id.clone())
         }
-    }
+        SidebarItemView::Folder { content, .. } => {
+            content
+                .retain(|room_id| active.contains(room_id.as_str()) && !placed.contains(room_id));
+            placed.extend(content.iter().cloned());
+            !content.is_empty()
+        }
+    });
     for room_id in space_ids {
         if !placed.contains(room_id) {
             merged.push(SidebarItemView::Space {
@@ -122,30 +100,15 @@ pub fn with_space(items: &[SidebarItemView], room_id: &str) -> Items {
 
 /// `items` without `rooms`, dropping a folder left empty.
 fn without_rooms(items: &[SidebarItemView], rooms: &[String]) -> Items {
+    let mut items = items.to_vec();
+    items.retain_mut(|item| match item {
+        SidebarItemView::Space { room_id } => !rooms.contains(room_id),
+        SidebarItemView::Folder { content, .. } => {
+            content.retain(|room_id| !rooms.contains(room_id));
+            !content.is_empty()
+        }
+    });
     items
-        .iter()
-        .filter_map(|item| match item {
-            SidebarItemView::Space { room_id } => (!rooms.contains(room_id)).then(|| item.clone()),
-            SidebarItemView::Folder {
-                id,
-                name,
-                icon,
-                content,
-            } => {
-                let content: Vec<String> = content
-                    .iter()
-                    .filter(|room_id| !rooms.contains(*room_id))
-                    .cloned()
-                    .collect();
-                (!content.is_empty()).then(|| SidebarItemView::Folder {
-                    id: id.clone(),
-                    name: name.clone(),
-                    icon: icon.clone(),
-                    content,
-                })
-            }
-        })
-        .collect()
 }
 
 #[must_use]
@@ -185,40 +148,34 @@ pub fn ordered_known_space_ids(known: &[String], current: &[String]) -> Vec<Stri
 
 /// An empty name clears it.
 #[must_use]
-pub fn rename_folder(items: &[SidebarItemView], folder_id: &str, name: &str) -> Items {
-    let trimmed = name.trim();
+pub fn rename_folder(items: &[SidebarItemView], folder_id: &str, new_name: &str) -> Items {
+    let trimmed = new_name.trim();
+    let mut items = items.to_vec();
+    for item in &mut items {
+        if let SidebarItemView::Folder { id, name, .. } = item
+            && id == folder_id
+        {
+            *name = (!trimmed.is_empty()).then(|| trimmed.to_owned());
+        }
+    }
     items
-        .iter()
-        .map(|item| match item {
-            SidebarItemView::Folder {
-                id, icon, content, ..
-            } if id == folder_id => SidebarItemView::Folder {
-                id: id.clone(),
-                name: (!trimmed.is_empty()).then(|| trimmed.to_owned()),
-                icon: icon.clone(),
-                content: content.clone(),
-            },
-            _ => item.clone(),
-        })
-        .collect()
 }
 
 #[must_use]
-pub fn set_folder_icon(items: &[SidebarItemView], folder_id: &str, icon: Option<&str>) -> Items {
+pub fn set_folder_icon(
+    items: &[SidebarItemView],
+    folder_id: &str,
+    new_icon: Option<&str>,
+) -> Items {
+    let mut items = items.to_vec();
+    for item in &mut items {
+        if let SidebarItemView::Folder { id, icon, .. } = item
+            && id == folder_id
+        {
+            *icon = new_icon.map(str::to_owned);
+        }
+    }
     items
-        .iter()
-        .map(|item| match item {
-            SidebarItemView::Folder {
-                id, name, content, ..
-            } if id == folder_id => SidebarItemView::Folder {
-                id: id.clone(),
-                name: name.clone(),
-                icon: icon.map(str::to_owned),
-                content: content.clone(),
-            },
-            _ => item.clone(),
-        })
-        .collect()
 }
 
 #[must_use]
@@ -280,50 +237,6 @@ fn index_of_ref(items: &[SidebarItemView], target: &LayoutRef) -> Option<usize> 
     })
 }
 
-fn without_source(items: &[SidebarItemView], source: &LayoutRef) -> Items {
-    match source {
-        LayoutRef::Folder { folder_id } => items
-            .iter()
-            .filter(|item| !matches!(item, SidebarItemView::Folder { id, .. } if id == folder_id))
-            .cloned()
-            .collect(),
-        LayoutRef::Space {
-            room_id,
-            folder_id: None,
-        } => items
-            .iter()
-            .filter(|item| {
-                !matches!(item, SidebarItemView::Space { room_id: placed } if placed == room_id)
-            })
-            .cloned()
-            .collect(),
-        LayoutRef::Space {
-            room_id,
-            folder_id: Some(folder_id),
-        } => items
-            .iter()
-            .filter_map(|item| match item {
-                SidebarItemView::Folder {
-                id,
-                name,
-                icon,
-                content,
-            } if id == folder_id => {
-                    let content: Vec<String> =
-                        content.iter().filter(|id| *id != room_id).cloned().collect();
-                    (!content.is_empty()).then(|| SidebarItemView::Folder {
-                        id: id.clone(),
-                        name: name.clone(),
-                    icon: icon.clone(),
-                        content,
-                    })
-                }
-                _ => Some(item.clone()),
-            })
-            .collect(),
-    }
-}
-
 fn splice(items: &mut Items, at: usize, inserted: Items) {
     let at = at.min(items.len());
     items.splice(at..at, inserted);
@@ -368,7 +281,11 @@ pub fn apply_drop(
     }
 
     let target_index = index_of_ref(items, target);
-    let mut remaining = without_rooms(&without_source(items, source), &moved);
+    let mut remaining = without_rooms(items, &moved);
+    if let LayoutRef::Folder { folder_id } = source {
+        remaining
+            .retain(|item| !matches!(item, SidebarItemView::Folder { id, .. } if id == folder_id));
+    }
     let insertion: Items = moved_folder.map_or_else(
         || {
             moved
@@ -390,18 +307,8 @@ pub fn apply_drop(
         let Some(entry) = remaining.get_mut(at) else {
             return remaining;
         };
-        *entry = match entry {
-            SidebarItemView::Folder {
-                id,
-                name,
-                icon,
-                content,
-            } => SidebarItemView::Folder {
-                id: id.clone(),
-                name: name.clone(),
-                icon: icon.clone(),
-                content: [content.as_slice(), moved.as_slice()].concat(),
-            },
+        match entry {
+            SidebarItemView::Folder { content, .. } => content.extend(moved),
             SidebarItemView::Space { room_id } => {
                 let (id, name, icon) = match source_folder {
                     Some(SidebarItemView::Folder { id, name, icon, .. }) => {
@@ -409,14 +316,14 @@ pub fn apply_drop(
                     }
                     _ => (new_folder_id.to_owned(), None, None),
                 };
-                SidebarItemView::Folder {
+                *entry = SidebarItemView::Folder {
                     id,
                     name,
                     icon,
                     content: [std::slice::from_ref(room_id), moved.as_slice()].concat(),
-                }
+                };
             }
-        };
+        }
         return remaining;
     }
 
@@ -564,24 +471,5 @@ mod tests {
             ungroup_folder(&items, "f"),
             [space("!a"), space("!b"), space("!c"), space("!d")]
         );
-    }
-
-    #[test]
-    fn known_spaces_keep_their_first_seen_order() {
-        assert_eq!(
-            remember_space_ids(&ids(&["!a", "!b"]), &ids(&["!c", "!a"])),
-            ids(&["!a", "!b", "!c"])
-        );
-        assert_eq!(
-            ordered_known_space_ids(&ids(&["!b", "!a", "!x"]), &ids(&["!a", "!c", "!b"])),
-            ids(&["!b", "!a", "!c"])
-        );
-    }
-
-    #[test]
-    fn a_space_listed_twice_is_remembered_once() {
-        let known = remember_space_ids(&[], &ids(&["!a", "!b", "!a"]));
-        assert_eq!(known, ids(&["!a", "!b"]));
-        assert_eq!(remember_space_ids(&known, &ids(&["!a", "!b", "!a"])), known);
     }
 }

@@ -1,7 +1,7 @@
 //! Commet calendar events (RFC 8984 `JSCalendar`), expanded as wall-clock times without a time zone database.
 
 use jiff::{
-    Span,
+    Span, SpanRelativeTo,
     civil::{Date, DateTime, Weekday},
 };
 use serde::de::{IntoDeserializer, value};
@@ -12,11 +12,6 @@ use serde_with::{DefaultOnError, serde_as};
 use crate::civil::{MS_PER_DAY, date, format_datetime, format_ms};
 
 const MINUTE_MS: i64 = 60_000;
-const MS_PER_SECOND: i64 = 1000;
-const SECONDS_PER_MINUTE: i64 = 60;
-const SECONDS_PER_HOUR: i64 = 60 * SECONDS_PER_MINUTE;
-const SECONDS_PER_DAY: i64 = 24 * SECONDS_PER_HOUR;
-const SECONDS_PER_WEEK: i64 = 7 * SECONDS_PER_DAY;
 const MAX_STEPS: u32 = 100_000;
 const WEEKDAYS: [&str; 7] = ["su", "mo", "tu", "we", "th", "fr", "sa"];
 const UNMODELLED_PARTS: [&str; 7] = [
@@ -30,7 +25,7 @@ const UNMODELLED_PARTS: [&str; 7] = [
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum Frequency {
     Daily,
@@ -40,7 +35,7 @@ pub enum Frequency {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct NDay {
     /// 0 for Sunday.
     pub day: u8,
@@ -48,14 +43,13 @@ pub struct NDay {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct Recurrence {
     pub frequency: Frequency,
     pub interval: u32,
     pub count: Option<f64>,
     pub until: Option<String>,
     pub by_day: Vec<NDay>,
-    #[cfg_attr(feature = "typegen", specta(type = Vec<specta_typescript::Number>))]
     pub by_month_day: Vec<i64>,
     pub first_day_of_week: u8,
     /// False for a rule part this does not expand; only the start is shown.
@@ -63,7 +57,7 @@ pub struct Recurrence {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct CalendarItem {
     pub event_id: String,
     pub sender: String,
@@ -75,7 +69,6 @@ pub struct CalendarItem {
     /// Wall-clock `YYYY-MM-DDTHH:MM[:SS]` in `time_zone`, or floating if none.
     pub start: String,
     pub time_zone: Option<String>,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub duration_ms: i64,
     pub recurrence: Option<Recurrence>,
     #[cfg_attr(feature = "typegen", specta(type = std::collections::HashMap<String, specta_typescript::Unknown>))]
@@ -83,7 +76,7 @@ pub struct CalendarItem {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum RsvpStatusView {
     Accepted,
@@ -92,19 +85,18 @@ pub enum RsvpStatusView {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct CalendarRsvpView {
     pub sender: String,
     pub calendar_event_id: String,
     pub uid: String,
     pub recurrence_id: Option<String>,
     pub status: String,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub timestamp: u64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct RsvpPeople {
     pub accepted: Vec<String>,
     pub tentative: Vec<String>,
@@ -112,7 +104,7 @@ pub struct RsvpPeople {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct RsvpTally {
     pub accepted: u32,
     pub tentative: u32,
@@ -123,13 +115,12 @@ pub struct RsvpTally {
 
 /// What the event dialog edits, with its start already read as local wall time.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct EventDraft {
     pub title: String,
     pub description: String,
     pub location: String,
     pub start: String,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub duration_ms: i64,
     pub all_day: bool,
     pub frequency: Option<Frequency>,
@@ -137,63 +128,27 @@ pub struct EventDraft {
     pub until: Option<String>,
 }
 
-fn number_run(text: &str) -> Option<(i64, &str)> {
-    let run = text.bytes().take_while(u8::is_ascii_digit).count();
-    if run == 0 {
-        return None;
-    }
-    Some((text.get(..run)?.parse().ok()?, text.get(run..)?))
-}
-
-/// `P[nW][nD][T[nH][nM][nS]]` in milliseconds, or 0 if it is not one.
+/// An ISO 8601 duration without months or years in milliseconds, or 0 if it is not one.
 #[must_use]
 pub fn parse_duration(value: &str) -> i64 {
-    fn read(value: &str) -> Option<i64> {
-        let mut rest = value.strip_prefix('P')?;
-        let mut total_seconds = 0_i64;
-        let mut unit = |rest: &mut &str, suffix: char, seconds: i64| -> Option<()> {
-            if let Some((amount, after)) = number_run(rest)
-                && let Some(after) = after.strip_prefix(suffix)
-            {
-                total_seconds = total_seconds.checked_add(amount.checked_mul(seconds)?)?;
-                *rest = after;
-            }
-            Some(())
-        };
-        unit(&mut rest, 'W', SECONDS_PER_WEEK)?;
-        unit(&mut rest, 'D', SECONDS_PER_DAY)?;
-        if let Some(time) = rest.strip_prefix('T') {
-            rest = time;
-            unit(&mut rest, 'H', SECONDS_PER_HOUR)?;
-            unit(&mut rest, 'M', SECONDS_PER_MINUTE)?;
-            unit(&mut rest, 'S', 1)?;
-        }
-        rest.is_empty()
-            .then_some(total_seconds.checked_mul(MS_PER_SECOND)?)
-    }
-    read(value).unwrap_or(0)
+    value
+        .parse::<Span>()
+        .and_then(|span| span.to_duration(SpanRelativeTo::days_are_24_hours()))
+        .ok()
+        .and_then(|duration| i64::try_from(duration.as_millis()).ok())
+        .map_or(0, |ms| ms.max(0))
 }
 
 /// Whole minutes as `P[nD][T[nH][nM]]`, or `PT0S`.
 #[must_use]
 pub fn format_duration(ms: i64) -> String {
     let minutes = (ms.max(0) + MINUTE_MS / 2) / MINUTE_MS;
-    if minutes == 0 {
-        return "PT0S".to_owned();
-    }
-    let (days, hours, rest) = (minutes / 1440, minutes % 1440 / 60, minutes % 60);
-    let date = if days > 0 {
-        format!("{days}D")
-    } else {
-        String::new()
-    };
-    let time = match (hours, rest) {
-        (0, 0) => String::new(),
-        (0, rest) => format!("T{rest}M"),
-        (hours, 0) => format!("T{hours}H"),
-        (hours, rest) => format!("T{hours}H{rest}M"),
-    };
-    format!("P{date}{time}")
+    Span::new()
+        .try_days(minutes / 1440)
+        .and_then(|span| span.try_hours(minutes % 1440 / 60))
+        .and_then(|span| span.try_minutes(minutes % 60))
+        .unwrap_or_default()
+        .to_string()
 }
 
 /// A calendar wall time, from year 100 on, without an offset or fractional seconds.

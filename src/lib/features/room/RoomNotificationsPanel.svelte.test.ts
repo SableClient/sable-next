@@ -44,11 +44,17 @@ function item(eventId: string, body: string, read = true): InboxItemView {
   };
 }
 
+const opened = (items: InboxItemView[]) => ({
+  subscription: 1,
+  items,
+  status: { has_more: false, checking: false, checked: true, failed: false },
+});
+
 test('lists this room’s mentions, switches to every notification and jumps to one', async () => {
   const backfillInbox = vi.fn(() => Promise.resolve({ recorded: 0, has_more: false }));
-  const inbox = vi.fn(() => Promise.resolve({ items: [item('$a', 'hello')], has_more: false }));
+  const subscribeInbox = vi.fn(() => Promise.resolve(opened([item('$a', 'hello')])));
   Object.assign(core.rpc.notifications, {
-    inbox,
+    subscribeInbox,
     backfillInbox,
   });
   const onJump = vi.fn();
@@ -57,13 +63,13 @@ test('lists this room’s mentions, switches to every notification and jumps to 
 
   expect(await screen.findByText('hello')).toBeInTheDocument();
   expect(backfillInbox).toHaveBeenCalledWith({ include_read: true, room_id: '!room' });
-  expect(inbox).toHaveBeenCalledWith(
+  expect(subscribeInbox).toHaveBeenCalledWith(
     expect.objectContaining({ filter: 'all', include_read: true, room_id: '!room' })
   );
 
   await fireEvent.click(screen.getByRole('button', { name: 'Mentions' }));
   await vi.waitFor(() => {
-    expect(inbox).toHaveBeenLastCalledWith(
+    expect(subscribeInbox).toHaveBeenLastCalledWith(
       expect.objectContaining({ filter: 'mentions', room_id: '!room' })
     );
   });
@@ -72,7 +78,7 @@ test('lists this room’s mentions, switches to every notification and jumps to 
     target: { value: ' alice ' },
   });
   await vi.waitFor(() => {
-    expect(inbox).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'alice' }));
+    expect(subscribeInbox).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'alice' }));
   });
 
   await fireEvent.click(screen.getByRole('button', { name: 'Open message in room' }));
@@ -81,11 +87,8 @@ test('lists this room’s mentions, switches to every notification and jumps to 
 
 test('unread notifications come before an already-read divider and old history stops at its end', async () => {
   Object.assign(core.rpc.notifications, {
-    inbox: vi.fn(() =>
-      Promise.resolve({
-        items: [item('$new', 'fresh', false), item('$old', 'stale')],
-        has_more: false,
-      })
+    subscribeInbox: vi.fn(() =>
+      Promise.resolve(opened([item('$new', 'fresh', false), item('$old', 'stale')]))
     ),
     backfillInbox: vi.fn(() => Promise.resolve({ recorded: 0, has_more: false })),
   });

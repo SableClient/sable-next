@@ -76,9 +76,8 @@ pub(in crate::search) fn document(
 ) -> crate::search::Document {
     crate::search::Document {
         event_id: EventId::parse(format!("${seed}")).expect("event id"),
-        has_link: crate::search::document::contains_link(body),
+        has_link: matrix_search::contains_link(body),
         body: body.to_owned(),
-        folded: String::new(),
         sender: ruma::UserId::parse(sender).expect("user id"),
         origin_server_ts: ts,
         attachments: attachment.into_iter().collect(),
@@ -169,7 +168,7 @@ pub(super) fn attachment_pages(
     let mut pages = Vec::new();
     let mut before: Option<(u64, ruma::OwnedEventId)> = None;
     loop {
-        let step = index.attachment_step(
+        let (items, next) = index.attachment_step(
             room,
             crate::protocol::RoomAttachmentKind::Media,
             not_senders,
@@ -178,10 +177,6 @@ pub(super) fn attachment_pages(
                 .map(|(ts, event_id)| (*ts, event_id.as_str())),
             limit,
         );
-        let (items, next) = match step {
-            crate::search::store::PageStep::Done(items, next) => (items, next),
-            crate::search::store::PageStep::Hydrate(_) => panic!("unexpected hydrate step"),
-        };
         pages.push(
             items
                 .into_iter()
@@ -229,7 +224,6 @@ pub(super) async fn logged_in(
             client: client.clone(),
             sync_service,
             homeserver: server.server().uri(),
-            oauth: false,
             state: Arc::default(),
         }),
     );

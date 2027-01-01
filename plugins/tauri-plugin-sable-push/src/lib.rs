@@ -12,7 +12,7 @@ use tauri::{
     plugin::{Builder, TauriPlugin},
 };
 
-pub use models::{Account, Diagnostics, History, HistoryEntry, Policy, Post};
+pub use models::{Account, Diagnostics, History, HistoryEntry, Post};
 
 #[cfg(target_os = "android")]
 pub use error::{Error, Result};

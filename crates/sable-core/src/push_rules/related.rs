@@ -4,6 +4,7 @@ use matrix_sdk::ruma::push::{
 use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{EventId, OwnedEventId};
 use serde_json::{Map, Value};
+use wildmatch::WildMatch;
 
 const RELATED_EVENT_MATCH: &str = "im.nheko.msc3664.related_event_match";
 
@@ -41,10 +42,16 @@ pub async fn related_actions<T>(
     event: &Raw<T>,
     actions: Vec<Action>,
 ) -> Vec<Action> {
+    // A room rule another client wrote, or an older Sable, comes without the suppression.
+    if event.get_field::<String>("type").ok().flatten().as_deref()
+        == Some(crate::live_location::EVENT_TYPE)
+    {
+        return Vec::new();
+    }
     let Ok(rules) = room.client().account().push_rules().await else {
         return actions;
     };
-    let authored = super::authored_event(event);
+    let authored = crate::view::authored_event(event);
     let has_related_rules = rules
         .iter()
         .any(|rule| rule.enabled() && has_related(&rule));
@@ -159,35 +166,7 @@ fn related_event_id(
 
 /// `event_match` glob semantics: whole value, case-insensitive, `*` and `?`.
 fn glob_matches(pattern: &str, value: &str) -> bool {
-    let pattern: Vec<char> = pattern.to_lowercase().chars().collect();
-    let value: Vec<char> = value.to_lowercase().chars().collect();
-    let (mut p, mut v) = (0, 0);
-    let mut backtrack = None;
-    while v < value.len() {
-        match pattern.get(p) {
-            Some('*') => {
-                backtrack = Some((p, v));
-                p += 1;
-            }
-            Some('?') => {
-                p += 1;
-                v += 1;
-            }
-            Some(c) if value.get(v) == Some(c) => {
-                p += 1;
-                v += 1;
-            }
-            _ => match backtrack {
-                Some((star, matched)) => {
-                    p = star + 1;
-                    v = matched + 1;
-                    backtrack = Some((star, matched + 1));
-                }
-                None => return false,
-            },
-        }
-    }
-    pattern.iter().skip(p).all(|c| *c == '*')
+    WildMatch::new(&pattern.to_lowercase()).matches(&value.to_lowercase())
 }
 
 #[cfg(test)]

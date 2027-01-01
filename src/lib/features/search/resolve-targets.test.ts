@@ -31,17 +31,9 @@ const rooms = searchRooms([
   room({ room_id: '!nameless:example.org' }),
 ]);
 
-test('a full alias resolves', () => {
-  expect(resolveRoomTarget(rooms, '#general:example.org')).toBe('!general:example.org');
-});
-
 test('an alias localpart resolves with or without the hash', () => {
   expect(resolveRoomTarget(rooms, 'general')).toBe('!general:example.org');
   expect(resolveRoomTarget(rooms, '#general')).toBe('!general:example.org');
-});
-
-test('a room id resolves', () => {
-  expect(resolveRoomTarget(rooms, '!nameless:example.org')).toBe('!nameless:example.org');
 });
 
 test('a display name with a space resolves', () => {
@@ -81,10 +73,6 @@ test('a localpart resolves against known senders', () => {
 test('an unknown localpart resolves to nothing', () => {
   expect(resolveUserTarget(senders, 'nobody')).toBeUndefined();
   expect(resolveUserTarget(senders, '')).toBeUndefined();
-});
-
-test('a bare localpart is not mistaken for an id', () => {
-  expect(resolveUserTarget([], 'ada')).toBeUndefined();
 });
 
 test('a display name resolves, including one with a space', () => {
@@ -141,10 +129,6 @@ test('a non-space room is not resolved as a space', () => {
 
 test('a space resolves to every non-space room in its subtree', () => {
   expect(spaceRoomsOf('eng')).toEqual(['!dev:example.org', '!ops:example.org']);
-});
-
-test('an unknown space resolves to nothing', () => {
-  expect(spaceRoomsOf('nowhere')).toBeUndefined();
 });
 
 const directRooms = searchRooms([

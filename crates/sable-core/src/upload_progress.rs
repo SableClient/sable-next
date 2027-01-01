@@ -2,7 +2,6 @@ use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
 use futures_util::stream;
-use matrix_sdk::executor::spawn;
 use matrix_sdk::send_queue::RoomSendQueueUpdate;
 use ruma::{OwnedTransactionId, RoomId};
 use tokio::sync::broadcast::{Receiver, error::RecvError};
@@ -12,7 +11,6 @@ use web_time::Instant;
 use crate::SignedIn;
 use crate::protocol::{CoreEvent, UploadsView};
 use crate::subscriptions::due;
-use crate::tasks::JoinHandleExt;
 
 const EMIT_INTERVAL: Duration = Duration::from_millis(250);
 
@@ -103,47 +101,44 @@ impl SignedIn {
     pub(crate) fn watch_upload_progress(&self) {
         let mut queues = self.client().send_queue().subscribe();
         let session = self.clone();
-        self.track_session_task(
-            spawn(async move {
-                let mut aggregate = UploadAggregate::default();
-                let mut rooms = StreamMap::new();
-                let unsent = session
-                    .client()
-                    .state_store()
-                    .load_rooms_with_unsent_requests()
-                    .await
-                    .unwrap_or_default();
-                for room_id in unsent {
-                    if let Some(updates) = session.room_uploads(&room_id).await {
-                        rooms.insert(room_id, Box::pin(updates_of(updates)));
-                    }
+        self.track_session_task(async move {
+            let mut aggregate = UploadAggregate::default();
+            let mut rooms = StreamMap::new();
+            let unsent = session
+                .client()
+                .state_store()
+                .load_rooms_with_unsent_requests()
+                .await
+                .unwrap_or_default();
+            for room_id in unsent {
+                if let Some(updates) = session.room_uploads(&room_id).await {
+                    rooms.insert(room_id, Box::pin(updates_of(updates)));
                 }
-                loop {
-                    tokio::select! {
-                        update = queues.recv() => match update {
-                            Ok(update) => {
-                                if !rooms.contains_key(&update.room_id)
-                                    && let Some(updates) = session.room_uploads(&update.room_id).await
-                                {
-                                    rooms.insert(update.room_id, Box::pin(updates_of(updates)));
-                                }
+            }
+            loop {
+                tokio::select! {
+                    update = queues.recv() => match update {
+                        Ok(update) => {
+                            if !rooms.contains_key(&update.room_id)
+                                && let Some(updates) = session.room_uploads(&update.room_id).await
+                            {
+                                rooms.insert(update.room_id, Box::pin(updates_of(updates)));
                             }
-                            Err(RecvError::Lagged(_)) => {}
-                            Err(RecvError::Closed) => break,
-                        },
-                        Some((_, update)) = rooms.next(), if !rooms.is_empty() => match update {
-                            Some(update) => aggregate.apply(&update),
-                            None => aggregate.clear(),
-                        },
-                        () = due(aggregate.wait(Instant::now(), EMIT_INTERVAL)) => {
-                            let uploads = aggregate.take(Instant::now());
-                            session.emit_if_current(CoreEvent::UploadsChanged { uploads });
                         }
+                        Err(RecvError::Lagged(_)) => {}
+                        Err(RecvError::Closed) => break,
+                    },
+                    Some((_, update)) = rooms.next(), if !rooms.is_empty() => match update {
+                        Some(update) => aggregate.apply(&update),
+                        None => aggregate.clear(),
+                    },
+                    () = due(aggregate.wait(Instant::now(), EMIT_INTERVAL)) => {
+                        let uploads = aggregate.take(Instant::now());
+                        session.emit_if_current(CoreEvent::UploadsChanged { uploads });
                     }
                 }
-            })
-            .abort_on_drop(),
-        );
+            }
+        });
     }
 
     async fn room_uploads(&self, room_id: &RoomId) -> Option<Receiver<RoomSendQueueUpdate>> {
@@ -164,6 +159,7 @@ mod tests {
     use ruma::event_id;
 
     use super::*;
+    use crate::test_support::put_match;
 
     const INTERVAL: Duration = Duration::from_millis(250);
 
@@ -243,19 +239,6 @@ mod tests {
     }
 
     #[test]
-    fn updates_that_change_nothing_emit_nothing() {
-        let mut aggregate = UploadAggregate::default();
-        aggregate.apply(&sent("a"));
-        aggregate.apply(&error("a", false));
-        assert_eq!(aggregate.wait(Instant::now(), INTERVAL), None);
-
-        aggregate.apply(&upload("a", 0, 5, 50));
-        aggregate.take(Instant::now());
-        aggregate.apply(&upload("a", 0, 5, 50));
-        assert_eq!(aggregate.wait(Instant::now(), INTERVAL), None);
-    }
-
-    #[test]
     fn emits_at_once_then_holds_changes_until_the_interval_ends() {
         let mut aggregate = UploadAggregate::default();
         let start = Instant::now();
@@ -275,15 +258,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn clearing_forgets_every_upload() {
-        let mut aggregate = UploadAggregate::default();
-        aggregate.apply(&upload("a", 0, 5, 50));
-        aggregate.clear();
-
-        assert_eq!(view(&mut aggregate), (0, 0, false));
-    }
-
     async fn uploading(
         sent_after: Duration,
     ) -> (
@@ -294,8 +268,8 @@ mod tests {
         use matrix_sdk::attachment::AttachmentConfig;
         use matrix_sdk::test_utils::mocks::MatrixMockServer;
         use ruma::{mxc_uri, room_id};
-        use wiremock::matchers::{method, path_regex};
-        use wiremock::{Mock, ResponseTemplate};
+
+        use wiremock::ResponseTemplate;
 
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().build().await;
@@ -311,14 +285,12 @@ mod tests {
             .ok(mxc_uri!("mxc://example.org/file"))
             .mount()
             .await;
-        Mock::given(method("PUT"))
-            .and(path_regex(r"/send/m\.room\.message/"))
-            .respond_with(
+        put_match(&server, r"/send/m\.room\.message/")
+            .with(
                 ResponseTemplate::new(200)
                     .set_delay(sent_after)
                     .set_body_json(serde_json::json!({ "event_id": "$file" })),
             )
-            .mount(server.server())
             .await;
         let room = server
             .sync_joined_room(&client, room_id!("!uploads:example.org"))

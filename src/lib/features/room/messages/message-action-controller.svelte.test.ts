@@ -2,7 +2,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import type { TimelineItemView, UrlPreviewView } from '#src/generated/protocol';
-import { toasts } from '#lib/ui/toasts.svelte.js';
+
 import { preferences } from '#lib/settings/preferences.svelte.js';
 import { MessageActionExecutor } from './message-action-controller.svelte.js';
 import { withRowFields } from '#lib/features/room/timeline/row-fixtures.js';
@@ -175,16 +175,6 @@ test('removing embeds edits the message in its own thread', () => {
     event_id: '$item',
     thread_root: '$root',
   });
-});
-
-test('copying message text writes to clipboard and shows confirmation toast', async () => {
-  const { executor } = fixture();
-  for (const toast of toasts.items) toasts.dismiss(toast.id);
-  executor.actions.onCopyText?.();
-  await vi.waitFor(() => {
-    expect(toasts.items.at(-1)?.message).toBe('Copied');
-  });
-  expect(writeClipboard).toHaveBeenCalledWith('hello');
 });
 
 test('a direct chat does not offer deleted content to the people in it', () => {

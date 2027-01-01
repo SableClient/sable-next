@@ -2,17 +2,12 @@
   import { roomPermissionsFor } from '#lib/rooms/room-permissions.svelte.js';
   import { onDestroy } from 'svelte';
 
-  import type {
-    FieldEdit,
-    PronounView,
-    ProfileView,
-    RoomPowerLevelsView,
-  } from '#src/generated/protocol';
+  import type { FieldEdit, ProfileView, RoomPowerLevelsView } from '#src/generated/protocol';
   import { useCoreClient } from '#lib/core/context.js';
   import { setMemberLook } from '#lib/core/api/members.js';
   import { COSMETIC_EVENT_TYPES, pronounSets } from '#lib/features/composer/slash-commands.js';
   import { MAX_DISPLAY_NAME_LENGTH } from '#lib/profile/fields.js';
-  import { MAX_PRONOUN_INPUT } from '#lib/profile/pronouns.js';
+  import { MAX_PRONOUN_INPUT, pronounText } from '#lib/profile/pronouns.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import { nativeFilePicker } from '#lib/platform/native-file-picker.js';
   import MentionProfileCard from '#lib/features/room/members/MentionProfileCard.svelte';
@@ -76,9 +71,7 @@
       ]);
       const next: Draft = {
         name: look.display_name === profile.display_name ? '' : (look.display_name ?? ''),
-        pronouns: look.pronouns
-          .map((set) => `${set.language ? `${set.language}:` : ''}${set.summary}`)
-          .join(', '),
+        pronouns: pronounText(look.pronouns),
         light: look.color_on_light ?? '',
         dark: look.color_on_dark ?? '',
         avatar: look.avatar_url === profile.avatar_url ? null : look.avatar_url,
@@ -107,18 +100,7 @@
   );
   let profileName = $derived(profile.display_name);
   let shownAvatar = $derived(avatarPreview ?? draft.avatar ?? profile.avatar_url);
-  let pronounViews = $derived<PronounView[]>(
-    draft.pronouns
-      .split(',')
-      .map((entry) => entry.trim())
-      .filter((entry) => entry !== '')
-      .map((entry) => {
-        const [first = '', second] = entry.split(':');
-        return second === undefined
-          ? { summary: entry, language: null }
-          : { summary: second.trim(), language: first.trim() || null };
-      })
-  );
+  let pronounViews = $derived(pronounSets(draft.pronouns));
   let previewProfile = $derived<ProfileView>({
     ...profile,
     display_name: draft.name.trim() || profile.display_name,

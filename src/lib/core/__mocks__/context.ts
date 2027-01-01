@@ -1,4 +1,5 @@
 import { vi, type Mock } from 'vitest';
+import type { CoreClient } from '#lib/core/client.svelte.js';
 import { defaultE2eePolicy } from '#lib/deployment/e2ee-policy.js';
 import { MemberPreviews } from '#lib/rooms/member-previews.svelte.js';
 import {
@@ -8,6 +9,7 @@ import {
   type RecentUse,
   type Rpc,
   type TaskView,
+  type TimelineItemView,
 } from '#src/generated/protocol';
 
 const pending = () => new Promise<never>(() => {});
@@ -52,12 +54,12 @@ export function createCoreStub<T extends Record<string, unknown> & { rpc?: RpcOv
     shownProfile: vi.fn<(...args: never[]) => Promise<unknown>>(() =>
       Promise.reject(new Error('profile unavailable'))
     ),
-    cachedUserProfile: vi.fn<(...args: never[]) => unknown>(() => null),
-    forgetProfileFailure: vi.fn(),
     refreshUserProfile: vi.fn<(...args: never[]) => Promise<unknown>>(() =>
       Promise.reject(new Error('profile unavailable'))
     ),
     e2eePolicy: vi.fn(() => Promise.resolve(defaultE2eePolicy)),
+    status: 'ready' as CoreClient['status'],
+    accountRevision: 0,
     subscribeEvents: vi.fn<(listener: (event: CoreEvent) => void) => () => void>(() => () => {}),
     onProfileChanged: vi.fn(() => () => {}),
     oauthMetadata: null as OAuthMetadataView | null,
@@ -87,7 +89,6 @@ export function createCoreStub<T extends Record<string, unknown> & { rpc?: RpcOv
         rooms: {
           canonicalAlias: vi.fn(() => Promise.resolve({ alias: null, alt_aliases: [] })),
           viaServers: vi.fn(() => Promise.resolve([])),
-          replacedRooms: vi.fn(() => Promise.resolve([])),
           setTag: vi.fn(() => Promise.resolve(null)),
         },
         spaces: { unjoinedSpaceParents: vi.fn(() => Promise.resolve([])) },
@@ -98,6 +99,15 @@ export function createCoreStub<T extends Record<string, unknown> & { rpc?: RpcOv
             Promise.resolve({ subscription: 1, sidebar: { pins: [], dismissed: [] } })
           ),
           discoverThreads: vi.fn(() => Promise.resolve(null)),
+          subscribeThreads: vi.fn(() =>
+            Promise.resolve({
+              subscription: 1,
+              roots: [] as TimelineItemView[],
+              status: { loading: false, failed: false, has_more: false },
+            })
+          ),
+          markThreadRead: vi.fn(() => Promise.resolve(null)),
+          setThreadPreviews: vi.fn(() => Promise.resolve(null)),
         },
       },
       rpcOverrides

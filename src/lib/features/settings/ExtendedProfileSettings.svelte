@@ -32,7 +32,9 @@
   let userToBlock = $state('');
   let saving = $state<string | null>(null);
   let actionError = $state<string | null>(null);
-  let error = $derived(actionError ?? (details.failed ? 'Could not load account details.' : null));
+  let error = $derived(
+    actionError ?? (details.failed ? i18n.t('settings.accountDetailsLoadFailed') : null)
+  );
 
   function setIgnored(next: string[]): void {
     if (details.data) details.set({ ...details.data, ignored: next });
@@ -48,7 +50,7 @@
       if (!ignored.includes(userId)) setIgnored([...ignored, userId].sort());
       userToBlock = '';
     } catch {
-      actionError = 'Could not update blocked users.';
+      actionError = i18n.t('settings.blockedUsersSaveFailed');
     } finally {
       saving = null;
     }
@@ -62,7 +64,7 @@
       await core.setUserIgnored(userId, false);
       setIgnored(ignored.filter((entry) => entry !== userId));
     } catch {
-      actionError = 'Could not update blocked users.';
+      actionError = i18n.t('settings.blockedUsersSaveFailed');
     } finally {
       saving = null;
     }

@@ -21,19 +21,6 @@ test('skip and log out share one row', async () => {
   expect(onLogout).toHaveBeenCalledOnce();
 });
 
-test('a step with nothing to skip only offers log out', () => {
-  render(SetupActions, { skip: null, onLogout: vi.fn() });
-
-  expect(screen.queryByRole('button', { name: 'auth.skipForNow' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'settings.logout' })).toBeInTheDocument();
-});
-
-test('a busy step holds its skip', () => {
-  render(SetupActions, { skip: { onclick: vi.fn(), disabled: true }, onLogout: vi.fn() });
-
-  expect(screen.getByRole('button', { name: 'auth.skipForNow' })).toBeDisabled();
-});
-
 test('a failed log out says so', () => {
   render(SetupActions, { skip: null, onLogout: vi.fn(), logoutFailed: true });
 

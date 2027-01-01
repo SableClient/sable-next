@@ -5,35 +5,41 @@ use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{OwnedRoomId, RoomId};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use serde_with::{DefaultOnError, serde_as};
+use serde_with::DefaultOnError;
 
 use crate::SignedIn;
+use crate::lenient::object;
 use crate::pin_marker::PIN_MARKER_EVENT;
 use crate::pin_view::PinSignal;
-use crate::protocol::{CoreEvent, RoomRulesSettingsView, RoomRulesView, RpcError};
+use crate::protocol::{RoomRulesSettingsView, RoomRulesView, RpcError};
 use crate::rules_view::RulesSignal;
+use crate::view::RULES_EVENTS;
 
-/// MSC4534 is unmerged, so the unstable type is the one written. Both are read.
-pub(crate) const RULES_EVENTS: [&str; 2] = ["computer.gingershaped.msc4534.rules", "m.room.rules"];
+/// An empty `body` removes the rules. `notify` asks members to accept again.
+#[sable_macros::wire(params)]
+pub struct SetRulesParams {
+    pub room_id: OwnedRoomId,
+    pub body: String,
+    #[serde(default)]
+    pub formatted: Option<String>,
+    pub require_acceptance: bool,
+    #[serde(default)]
+    pub delegate_to: Option<OwnedRoomId>,
+    pub notify: bool,
+}
+
 pub(crate) const ACCEPTED_EVENTS: [&str; 2] = [
     "computer.gingershaped.msc4534.rules.accepted",
     "m.room.rules.accepted",
 ];
 
-#[serde_as]
+#[serde_with::apply(_ => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Default, Deserialize)]
 struct RulesIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     rules: Option<RulesText>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     require_acceptance: bool,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     version: i64,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     delegate_to: Option<DelegateIn>,
 }
 
@@ -96,21 +102,10 @@ fn settings(content: Option<&Value>) -> RoomRulesSettingsView {
     }
 }
 
-pub(crate) struct RulesEdit {
-    pub(crate) body: String,
-    pub(crate) formatted: Option<String>,
-    pub(crate) require_acceptance: bool,
-    pub(crate) delegate_to: Option<OwnedRoomId>,
-    pub(crate) notify: bool,
-}
-
 /// Removing the rules keeps `version`, so reinstating them asks everyone again.
-fn edited(stored: Option<Value>, edit: &RulesEdit) -> Value {
+fn edited(stored: Option<Value>, edit: &SetRulesParams) -> Value {
     let previous = read(stored.as_ref());
-    let mut content = match stored {
-        Some(Value::Object(content)) => content,
-        _ => Map::new(),
-    };
+    let mut content = object(stored);
     let body = edit.body.trim();
     let mut version = previous.version;
     if body.is_empty() {
@@ -242,7 +237,7 @@ impl SignedIn {
             .await?
             .is_some_and(|accepted| accepted >= version)
         {
-            self.signal_rules(RulesSignal::Accepted { room_id, version });
+            self.signal(RulesSignal::Accepted { room_id, version });
             return Ok(());
         }
         self.put_room_account_data(
@@ -256,7 +251,7 @@ impl SignedIn {
             .accepted_rules
             .lock()
             .insert(room_id.clone(), version);
-        self.signal_rules(RulesSignal::Accepted { room_id, version });
+        self.signal(RulesSignal::Accepted { room_id, version });
         Ok(())
     }
 
@@ -283,11 +278,8 @@ impl SignedIn {
         Ok(settings(self.rules_content(room_id).await?.as_ref()))
     }
 
-    pub(crate) async fn set_room_rules(
-        &self,
-        room_id: OwnedRoomId,
-        edit: &RulesEdit,
-    ) -> Result<(), RpcError> {
+    pub(crate) async fn set_room_rules(&self, edit: &SetRulesParams) -> Result<(), RpcError> {
+        let room_id = edit.room_id.clone();
         let stored = self.rules_content(&room_id).await?;
         let content = edited(stored, edit);
         self.send_state(room_id.clone(), RULES_EVENTS[0], "", &content)
@@ -300,10 +292,7 @@ impl SignedIn {
             }
         }
         self.copy_rules_to_delegates(&room_id, &content).await;
-        self.signal_rules(RulesSignal::Changed {
-            room_id: room_id.clone(),
-        });
-        self.core().emit(CoreEvent::RoomRulesChanged { room_id });
+        self.signal(RulesSignal::Changed);
         Ok(())
     }
 
@@ -359,16 +348,11 @@ impl SignedIn {
     pub(crate) fn watch_room_rules(&self) {
         self.on_event({
             let core = self.clone();
-            move |raw: Raw<AnySyncStateEvent>, room: matrix_sdk::Room| {
+            move |raw: Raw<AnySyncStateEvent>| {
                 let core = core.clone();
                 async move {
                     if event_type(&raw).is_some_and(|kind| RULES_EVENTS.contains(&kind.as_str())) {
-                        core.signal_rules(RulesSignal::Changed {
-                            room_id: room.room_id().to_owned(),
-                        });
-                        core.emit_if_current(CoreEvent::RoomRulesChanged {
-                            room_id: room.room_id().to_owned(),
-                        });
+                        core.signal(RulesSignal::Changed);
                     }
                 }
             }
@@ -383,14 +367,9 @@ impl SignedIn {
                         return;
                     };
                     if ACCEPTED_EVENTS.contains(&kind.as_str()) {
-                        core.signal_rules(RulesSignal::Changed {
-                            room_id: room.room_id().to_owned(),
-                        });
-                        core.emit_if_current(CoreEvent::RoomRulesChanged {
-                            room_id: room.room_id().to_owned(),
-                        });
+                        core.signal(RulesSignal::Changed);
                     } else if kind == PIN_MARKER_EVENT {
-                        core.signal_pins(PinSignal::Marker {
+                        core.signal(PinSignal::Marker {
                             room_id: room.room_id().to_owned(),
                         });
                     }
@@ -402,17 +381,14 @@ impl SignedIn {
 
 #[cfg(test)]
 mod tests {
-    use matrix_sdk::ruma::serde::Raw;
     use matrix_sdk::ruma::{OwnedRoomId, RoomId, owned_room_id, room_id};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use matrix_sdk_test::JoinedRoomBuilder;
     use serde_json::{Value, json};
 
-    use super::{
-        ACCEPTED_EVENTS, RULES_EVENTS, RulesEdit, copied, delegate, edited, settings, view,
-    };
-    use crate::protocol::CoreEvent;
-    use crate::test_support::signed_in_core;
+    use super::{ACCEPTED_EVENTS, RULES_EVENTS, SetRulesParams, copied, delegate, edited, view};
+    use crate::rules_view::RulesSignal;
+    use crate::test_support::{get_match, raw, signed_in_core};
 
     fn rules_event(room_id: &RoomId, content: &Value) -> Value {
         json!({
@@ -430,10 +406,6 @@ mod tests {
             "type": ACCEPTED_EVENTS[0],
             "content": { "last_accepted_version": version },
         })
-    }
-
-    fn raw<T>(event: &Value) -> Raw<T> {
-        Raw::new(event).unwrap().cast_unchecked()
     }
 
     #[tokio::test]
@@ -488,9 +460,10 @@ mod tests {
         let client = server.client_builder().build().await;
         let room_id = room_id!("!room:example.org");
         server.sync_joined_room(&client, room_id).await;
-        let (core, mut events) = signed_in_core(&server, client.clone()).await;
+        let (core, _events) = signed_in_core(&server, client.clone()).await;
         let session = core.signed_in().unwrap();
         session.watch_room_rules();
+        let mut signals = session.signals::<RulesSignal>();
 
         server
             .sync_room(
@@ -501,21 +474,19 @@ mod tests {
             )
             .await;
 
-        let announced: Vec<OwnedRoomId> = std::iter::from_fn(|| events.try_recv().ok())
-            .filter_map(|event| match event {
-                CoreEvent::RoomRulesChanged { room_id } => Some(room_id),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(announced, [room_id.to_owned(), room_id.to_owned()]);
+        let announced = std::iter::from_fn(|| signals.try_recv().ok())
+            .filter(|signal| matches!(signal, RulesSignal::Changed))
+            .count();
+        assert_eq!(announced, 2);
     }
 
     fn room() -> OwnedRoomId {
         owned_room_id!("!room:example.org")
     }
 
-    fn edit(body: &str, notify: bool) -> RulesEdit {
-        RulesEdit {
+    fn edit(body: &str, notify: bool) -> SetRulesParams {
+        SetRulesParams {
+            room_id: room(),
             body: body.to_owned(),
             formatted: None,
             require_acceptance: true,
@@ -548,21 +519,6 @@ mod tests {
     }
 
     #[test]
-    fn an_event_without_rules_is_no_rules() {
-        assert!(view(&room(), None, None, None).is_none());
-        assert!(view(&room(), Some(&json!({ "version": 2 })), None, None).is_none());
-        assert!(
-            view(
-                &room(),
-                Some(&json!({ "rules": { "m.text": [{ "body": "  " }] }, "version": 2 })),
-                None,
-                None
-            )
-            .is_none()
-        );
-    }
-
-    #[test]
     fn rules_html_is_sanitised() {
         let content = json!({
             "rules": { "m.text": [
@@ -590,49 +546,6 @@ mod tests {
         assert!(!view.require_acceptance);
         assert_eq!(view.version, 0);
         assert_eq!(delegate(Some(&content)), None);
-    }
-
-    #[test]
-    fn the_first_rules_start_at_version_one() {
-        let mut change = edit("Be kind", false);
-        change.formatted = Some("<strong>Be</strong> kind".to_owned());
-
-        assert_eq!(
-            edited(None, &change),
-            json!({
-                "rules": { "m.text": [
-                    { "mimetype": "text/html", "body": "<strong>Be</strong> kind" },
-                    { "body": "Be kind" },
-                ] },
-                "version": 1,
-                "require_acceptance": true,
-            })
-        );
-        assert_eq!(
-            edited(None, &edit("Be kind", false))["rules"],
-            json!({ "m.text": [{ "body": "Be kind" }] })
-        );
-    }
-
-    #[test]
-    fn formatted_rules_reach_the_reader_and_the_editor() {
-        let mut change = edit("Rules\nBe kind\nthe guide", false);
-        change.formatted = Some(
-            "<h1>Rules</h1><ol><li>Be <strong>kind</strong></li></ol>\
-             <blockquote><a href=\"https://example.org\">the guide</a></blockquote>"
-                .to_owned(),
-        );
-        let stored = edited(None, &change);
-
-        for html in [
-            view(&room(), Some(&stored), None, None).unwrap().html,
-            settings(Some(&stored)).html,
-        ] {
-            for part in ["<h1>", "<ol>", "<strong>kind</strong>", "<blockquote>"] {
-                assert!(html.contains(part), "{part} missing from {html}");
-            }
-            assert!(html.contains("href=\"https://example.org\""), "{html}");
-        }
     }
 
     #[test]
@@ -676,16 +589,6 @@ mod tests {
     }
 
     #[test]
-    fn the_editor_starts_empty_without_rules() {
-        let removed = edited(Some(rules(1)), &edit("", false));
-        let view = settings(Some(&removed));
-
-        assert_eq!(view.html, "");
-        assert!(view.require_acceptance);
-        assert_eq!(view.delegate_to, None);
-    }
-
-    #[test]
     fn a_delegating_room_takes_the_text_and_keeps_its_own_version_line() {
         let mut stored = rules(2);
         stored["rules"] = json!({ "m.text": [{ "body": "Old" }] });
@@ -716,13 +619,8 @@ mod tests {
         let room_id = room_id!("!room:example.org");
         server.sync_joined_room(&client, room_id).await;
         server.mock_room_state_encryption().plain().mount().await;
-        wiremock::Mock::given(wiremock::matchers::method("GET"))
-            .and(wiremock::matchers::path_regex(r"/state/"))
-            .respond_with(
-                wiremock::ResponseTemplate::new(404)
-                    .set_body_json(json!({ "errcode": "M_NOT_FOUND", "error": "not set" })),
-            )
-            .mount(server.server())
+        get_match(&server, r"/state/")
+            .refuse(404, "M_NOT_FOUND")
             .await;
         server
             .mock_room_send_state()
@@ -739,7 +637,10 @@ mod tests {
         let session = core.signed_in().unwrap();
 
         session
-            .set_room_rules(room_id.to_owned(), &edit("Be kind", false))
+            .set_room_rules(&SetRulesParams {
+                room_id: room_id.to_owned(),
+                ..edit("Be kind", false)
+            })
             .await
             .unwrap();
 

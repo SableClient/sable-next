@@ -1,16 +1,17 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
+
   import { i18n } from '#lib/i18n.js';
 
-  import SearchView from '../search/SearchView.svelte';
   import RoomSidePanel from './RoomSidePanel.svelte';
 
   interface Props {
-    query: string;
     modal?: boolean;
     onClose: () => void;
+    children: Snippet;
   }
 
-  let { query, modal = false, onClose }: Props = $props();
+  let { modal = false, onClose, children }: Props = $props();
 </script>
 
 <RoomSidePanel
@@ -21,5 +22,5 @@
   {modal}
   {onClose}
 >
-  <SearchView panel initialQuery={query} />
+  {@render children()}
 </RoomSidePanel>

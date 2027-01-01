@@ -1,0 +1,39 @@
+[package]
+name = "matrix-markup"
+version = "0.1.0"
+description = "Markdown, MFM and HTML of Matrix messages"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+default = ["display"]
+# Sanitises and linkifies received messages.
+display = ["dep:ammonia", "dep:hashlink", "dep:html5ever", "dep:parking_lot", "dep:url"]
+specta = ["dep:specta", "dep:specta-typescript"]
+
+[dependencies]
+ammonia = { version = "4.2.5", optional = true }
+comrak = { workspace = true }
+form_urlencoded = { workspace = true }
+hashlink = { version = "0.12", optional = true }
+html-escape = { workspace = true }
+html5ever = { workspace = true, optional = true }
+icu_properties = { workspace = true }
+idna = { workspace = true }
+jiff = { workspace = true }
+linkify = { workspace = true }
+parking_lot = { workspace = true, optional = true }
+regex-lite = { workspace = true }
+ruma-common = { workspace = true, features = ["client", "server"] }
+ruma-html = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+specta = { workspace = true, optional = true }
+specta-typescript = { workspace = true, optional = true }
+unicode-segmentation = { workspace = true }
+url = { workspace = true, optional = true }
+
+[lints]
+workspace = true

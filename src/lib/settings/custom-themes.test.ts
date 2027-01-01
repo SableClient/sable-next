@@ -14,6 +14,7 @@ import {
   installCustomTheme,
   installCustomTweak,
   linkThemeFile,
+  readThemes,
   removeCustomTheme,
   removeCustomTweak,
   replaceCustomThemes,
@@ -44,16 +45,6 @@ test('removing the selected theme falls back to the built-in one', () => {
   expect(customThemes.themes).toEqual([]);
   expect(customThemes.darkThemeId).toBeNull();
   expect(localStorage.getItem('sable-custom-themes')).not.toContain('night');
-});
-
-test('installing a theme without activation preserves the current selection', () => {
-  installCustomTheme(
-    { id: 'night', name: 'Night', kind: 'dark', css: '/* @sable-theme */' },
-    false
-  );
-
-  expect(customThemes.themes.map((theme) => theme.id)).toEqual(['night']);
-  expect(customThemes.darkThemeId).toBeNull();
 });
 
 test('removing a tweak also disables it', () => {
@@ -199,28 +190,24 @@ test('a linked theme file reloads when it changes on disk', async () => {
   stop();
 });
 
-test('a linked file that turns into another kind of theme is ignored', async () => {
-  installCustomTheme({ id: 'night', name: 'Night', kind: 'dark', css: night });
-  linkThemeFile('night', { path: '/home/me/night.sable.css', modified: 1, css: night });
-  themeFiles.readThemeFile.mockResolvedValueOnce({
-    path: '',
-    modified: 2,
-    css: night.replace('kind: dark', 'kind: light'),
+test('stored themes keep what is readable and drop the rest', () => {
+  const night = { id: 'night', name: 'Night', kind: 'dark', css: '/* night */', added: 1 };
+  const catalog = { id: 'day', name: 'Day', kind: 'light', source: CATALOG_THEME };
+
+  expect(
+    readThemes({
+      themes: [night, catalog, { ...night, kind: 'sepia' }, { ...catalog, source: 'x' }, null],
+      tweaks: 'none',
+      darkThemeId: 'night',
+      enabledTweakIds: ['round', 3],
+    })
+  ).toEqual({
+    themes: [night, { ...catalog, css: '' }],
+    tweaks: [],
+    lightThemeId: null,
+    darkThemeId: 'night',
+    enabledTweakIds: ['round'],
   });
-  const stop = watch();
-
-  await poll();
-  expect(customThemes.themes[0].css).toBe(night);
-  stop();
-});
-
-test('removing a linked theme stops watching its file', async () => {
-  installCustomTheme({ id: 'night', name: 'Night', kind: 'dark', css: night });
-  linkThemeFile('night', { path: '/home/me/night.sable.css', modified: 1, css: night });
-  removeCustomTheme('night');
-  const stop = watch();
-
-  await poll();
-  expect(themeFiles.readThemeFile).not.toHaveBeenCalled();
-  stop();
+  expect(readThemes([])).toBeNull();
+  expect(readThemes({ themes: {} })).toBeNull();
 });

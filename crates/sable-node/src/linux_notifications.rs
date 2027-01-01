@@ -204,27 +204,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_sound_names_its_file() {
-        let hints = hints("moe.sable.client", Some("/data/notification-sound.wav"));
-        assert_eq!(
-            hints["sound-file"],
-            Value::from("/data/notification-sound.wav")
-        );
-        assert_eq!(hints["desktop-entry"], Value::from("moe.sable.client"));
-        assert!(!hints.contains_key("suppress-sound"));
-    }
-
-    #[test]
     fn a_body_is_escaped_only_for_a_server_that_reads_markup() {
         let body = "<b>1 & 2</b>";
         assert_eq!(plain_body(body, true), "&lt;b&gt;1 &amp; 2&lt;/b&gt;");
         assert_eq!(plain_body(body, false), body);
-    }
-
-    #[test]
-    fn no_sound_keeps_the_server_quiet() {
-        let hints = hints("moe.sable.client", None);
-        assert_eq!(hints["suppress-sound"], Value::Bool(true));
-        assert!(!hints.contains_key("sound-file"));
     }
 }

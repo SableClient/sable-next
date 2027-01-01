@@ -18,6 +18,12 @@ export function logAuthenticationFailure(operation: string, value: unknown): voi
   log(`[sable:auth] authentication failed: ${operation} ${error.code}`, { operation, error });
 }
 
+export function rateLimitedError(retryAfterMs: number | null | undefined): string {
+  return retryAfterMs
+    ? t('errors.tooManyAttemptsSeconds', { seconds: Math.ceil(retryAfterMs / 1000) })
+    : t('errors.tooManyAttempts');
+}
+
 export function registrationError(value: unknown): string {
   if (!(value instanceof CoreError)) return t('errors.connectionError');
 
@@ -41,11 +47,7 @@ export function registrationError(value: unknown): string {
       if (value.detail.stage.includes('email')) return t('errors.emailVerificationFailed');
       return t('errors.registrationStageFailed');
     case 'rate_limited':
-      return value.detail.retry_after_ms
-        ? t('errors.tooManyAttemptsSeconds', {
-            seconds: Math.ceil(value.detail.retry_after_ms / 1000),
-          })
-        : t('errors.tooManyAttempts');
+      return rateLimitedError(value.detail.retry_after_ms);
     case 'unknown_homeserver':
       return t('errors.homeserverNotFound');
     case 'auth_provider_unreachable':
@@ -81,11 +83,7 @@ export function authenticationError(value: unknown): string {
     case 'account_suspended':
       return t('errors.accountSuspended');
     case 'rate_limited':
-      return value.detail.retry_after_ms
-        ? t('errors.tooManyAttemptsSeconds', {
-            seconds: Math.ceil(value.detail.retry_after_ms / 1000),
-          })
-        : t('errors.tooManyAttempts');
+      return rateLimitedError(value.detail.retry_after_ms);
     case 'unavailable':
       return t('common.homeserverUnavailable');
     case 'unknown_homeserver':

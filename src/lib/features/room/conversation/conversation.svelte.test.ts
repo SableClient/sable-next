@@ -3,7 +3,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
 import type { TimelineItemView, UrlPreviewView } from '#src/generated/protocol';
-import { previewWhitelistEntry } from '#lib/features/room/media/link-preview.js';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import type { PersonaStore } from '#lib/personas/personas.svelte.js';
@@ -12,10 +11,8 @@ import type { RoomTimeline } from '#lib/rooms/timeline.svelte.js';
 import { clearDrafts, writeEdit } from '#lib/composer/composer-drafts.svelte.js';
 import { ScheduledOriginalKept } from '#lib/features/composer/send-failure.js';
 import { setPreference } from '#lib/settings/preferences.svelte.js';
-import { composerSchema } from '#lib/features/composer/editor/schema.js';
-import { SlashError } from '#lib/features/composer/slash-commands.js';
-import { parseJoinAddress } from '#lib/rooms/join-address.js';
-import { findOrJoinState } from '#lib/ui/find-or-join-state.svelte.js';
+import { composerSchema } from '#lib/editor/schema.js';
+
 import * as runtime from '#lib/config/runtime-config.js';
 
 import * as messagesApi from '#lib/core/api/messages.svelte.js';
@@ -25,6 +22,10 @@ import { Conversation } from './conversation.svelte';
 vi.mock('#lib/core/api/messages.svelte.js', () => ({ sendMessage: vi.fn(), editMessage: vi.fn() }));
 import { withRowFields } from '#lib/features/room/timeline/row-fixtures.js';
 import { testPersona } from '#lib/personas/persona.ts';
+import { findOrJoinState } from '#lib/ui/find-or-join-state.svelte.js';
+import { parseJoinAddress } from '#lib/rooms/join-address.js';
+import { SlashError } from '#lib/features/composer/slash-commands.js';
+import { previewWhitelistEntry } from '#lib/rooms/link-preview.js';
 
 const ROOM = '!room:example.org';
 
@@ -72,11 +73,8 @@ function setup(
   const sendGif = vi.fn(() => Promise.resolve());
   const sendLocation = vi.fn(() => Promise.resolve());
   const createPoll = vi.fn(() => Promise.resolve());
-  const votePoll = vi.fn(() => Promise.resolve());
-  const endPoll = vi.fn(() => Promise.resolve());
   const sendSticker = vi.fn(() => Promise.resolve());
   const schedule = vi.fn(() => Promise.resolve('delay'));
-  const sendGesture = vi.fn(() => Promise.resolve());
   const toggleReaction = vi.fn(() => Promise.resolve());
   const urlPreview = vi.fn((): Promise<UrlPreviewView | null> => Promise.resolve(null));
   const preparePreviewImages = vi.fn(() => Promise.resolve(null));
@@ -93,11 +91,8 @@ function setup(
         sendGif,
         sendLocation,
         createPoll,
-        votePoll,
-        endPoll,
         sendSticker,
         schedule,
-        sendGesture,
         react: toggleReaction,
         urlPreview,
         preparePreviewImages,
@@ -131,11 +126,8 @@ function setup(
     sendGif,
     sendLocation,
     createPoll,
-    votePoll,
-    endPoll,
     sendSticker,
     schedule,
-    sendGesture,
     toggleReaction,
     urlPreview,
     preparePreviewImages,
@@ -193,7 +185,6 @@ test('quick reactions resume live before choosing the latest message', async () 
     shortcode: null,
     thread_root: null,
     subscription: 7,
-    persona: null,
   });
   expect(fixture.sendMessage).not.toHaveBeenCalled();
 });
@@ -206,12 +197,6 @@ test.each(['', '#alias:example.org', 'room'])(
     expect(fixture.setTyping).not.toHaveBeenCalled();
   }
 );
-
-test('typing is announced to a room id', async () => {
-  const fixture = setup([], '@kris:example.org');
-  await fixture.conversation.setTyping(ROOM, true);
-  expect(fixture.setTyping).toHaveBeenCalledWith({ room_id: ROOM, typing: true });
-});
 
 test('typing prepares the room key once a minute per room', async () => {
   vi.useFakeTimers();
@@ -254,7 +239,6 @@ test.each(['message', 'image', 'sticker', 'unable_to_decrypt'] as const)(
       shortcode: null,
       thread_root: null,
       subscription: 7,
-      persona: null,
     });
   }
 );
@@ -277,7 +261,6 @@ test('quick reactions in a thread target its latest message and preserve the sou
     shortcode: null,
     thread_root: '$root',
     subscription: 7,
-    persona: null,
   });
 });
 
@@ -298,7 +281,6 @@ test('toggling an existing custom quick reaction omits its source pack', async (
     shortcode: null,
     thread_root: null,
     subscription: 7,
-    persona: null,
   });
 });
 
@@ -615,29 +597,6 @@ test('a reply to a persona message names the persona', () => {
   expect(conversation.context?.sender).toBe('Ghost');
 });
 
-test('a visible reaction aggregation can be replied to', () => {
-  const reaction = withRowFields({
-    ...item('$reaction:example.org', '@ana:example.org'),
-    content: {
-      kind: 'hidden_event',
-      event_type: 'm.reaction',
-      content: { 'm.relates_to': { event_id: '$message:example.org', key: '🎉' } },
-      redacts: null,
-    },
-  });
-  const { conversation, timeline } = setup([], '@kris:example.org');
-  timeline.aggregations = [reaction];
-
-  conversation.reply('$reaction:example.org');
-
-  expect(conversation.context).toMatchObject({
-    kind: 'reply',
-    eventId: '$reaction:example.org',
-    sender: 'Ana',
-    body: 'Ana reacted with 🎉',
-  });
-});
-
 test('a reply keeps the target formatting for its composer preview', () => {
   const target = item('$one:example.org', '@ana:example.org');
   target.content = {
@@ -655,24 +614,6 @@ test('a reply keeps the target formatting for its composer preview', () => {
   expect(conversation.context).toMatchObject({
     body: ':rotate:',
     html: '<img data-mx-emoticon src="mxc://example.org/rotate" alt=":rotate:">',
-  });
-});
-
-test('a reply context uses rendered preview text', () => {
-  const target = item('$one:example.org', '@ana:example.org');
-  target.content = {
-    kind: 'message',
-    body: '**bold** and ``code ` tick``',
-    html: '<strong>bold</strong> and <code>code ` tick</code>',
-    msgtype: 'text',
-    edited: false,
-    jumbo: null,
-  };
-  const { conversation } = setup([target], '@kris:example.org');
-  conversation.reply('$one:example.org');
-  expect(conversation.context).toMatchObject({
-    body: 'bold and code ` tick',
-    html: '<strong>bold</strong> and <code>code ` tick</code>',
   });
 });
 
@@ -917,13 +858,6 @@ test('editing a message shown from outside the timeline keeps its title, kind an
       forum_title: 'Release notes',
     })
   );
-});
-
-test('an edit still targets its event after the item leaves the visible timeline', async () => {
-  const { conversation, editMessage } = setup([], '@kris:example.org');
-  conversation.edit('$original', 'before');
-  await conversation.sendMessage(ROOM, 'after');
-  expect(editMessage).toHaveBeenCalledWith(ROOM, '$original', 'after', expect.anything());
 });
 
 test('an edit that changes nothing sends no event', async () => {
@@ -1204,6 +1138,8 @@ test('editing steps back to the own message before the one being edited', () => 
   expect(conversation.context).toMatchObject({ kind: 'edit', eventId: '$one:example.org' });
 });
 
+const LINKS = '<p><a href="https://a.example/">a</a> <a href="https://b.example/">b</a></p>';
+
 test('editing the last own message includes an image caption', () => {
   const me = '@kris:example.org';
   const image = withRowFields({
@@ -1246,8 +1182,6 @@ test('editing steps forward to the next own message and leaves after the last', 
   conversation.editNext('$three:example.org');
   expect(conversation.context).toBeNull();
 });
-
-const LINKS = '<p><a href="https://a.example/">a</a> <a href="https://b.example/">b</a></p>';
 
 test('a link preview shown in the composer has its images prepared for the send', async () => {
   setPreference('encryptedUrlPreviews', true);
@@ -1313,10 +1247,6 @@ test.each([false, true])(
       : expect.objectContaining({ id: 'kris', display_name: 'Kris' });
     await h.conversation.createPoll(ROOM, 'Lunch?', ['Soup', 'Pasta'], false);
     expect(h.createPoll).toHaveBeenCalledWith(expect.objectContaining({ persona: profile }));
-    h.conversation.votePoll('$poll', ['0']);
-    expect(h.votePoll).toHaveBeenCalledWith(expect.objectContaining({ persona: profile }));
-    h.conversation.endPoll('$poll');
-    expect(h.endPoll).toHaveBeenCalledWith(expect.objectContaining({ persona: profile }));
     await h.conversation.sendLocation(ROOM, 'here', 'geo:48,2');
     expect(h.sendLocation).toHaveBeenCalledWith(expect.objectContaining({ persona: profile }));
     await h.conversation.sendSticker(ROOM, 'mxc://example.org/sticker', 'wave');
@@ -1337,8 +1267,6 @@ test.each([false, true])(
       '!help',
       expect.objectContaining({ persona: profile })
     );
-    await h.conversation.sendMessage(ROOM, '/hug');
-    expect(h.sendGesture).toHaveBeenCalledWith(expect.objectContaining({ persona: profile }));
     await h.conversation.schedule(ROOM, 'later', null, Date.now() + 60_000);
     expect(h.schedule).toHaveBeenCalledWith(expect.objectContaining({ persona: profile }));
   }

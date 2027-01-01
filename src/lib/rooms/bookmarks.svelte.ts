@@ -1,26 +1,26 @@
 import { createContext } from 'svelte';
-import { SvelteSet } from 'svelte/reactivity';
 
-import type { BookmarkView, Rpc } from '#src/generated/protocol';
+import type { CoreClient } from '#lib/core/client.svelte.js';
+import { openLatest } from '#lib/core/view-subscription.js';
+import type { BookmarkView } from '#src/generated/protocol';
 
-export type BookmarkCommands = Pick<Rpc['account'], 'bookmarks' | 'setBookmark'>;
+export type BookmarksCore = Pick<CoreClient, 'rpc' | 'accountRevision' | 'subscribeEvents'>;
 
 function bookmarkKey(roomId: string, eventId: string): string {
   return `${roomId}|${eventId}`;
 }
 
+function bookmarkKeys(entries: readonly BookmarkView[]): ReadonlySet<string> {
+  return new Set(entries.map((entry) => bookmarkKey(entry.room_id, entry.event_id)));
+}
+
 export class Bookmarks {
-  readonly #keys = new SvelteSet<string>();
-  #entries = $state.raw<BookmarkView[]>([]);
-  #loaded = false;
-  #inFlight: Promise<void> | null = null;
-  #revision = 0;
+  entries = $state.raw<readonly BookmarkView[]>([]);
+  readonly #keys = $derived(bookmarkKeys(this.entries));
+  #close: (() => void) | undefined;
+  #revision = -1;
 
-  constructor(private readonly commands: BookmarkCommands) {}
-
-  get entries(): readonly BookmarkView[] {
-    return this.#entries;
-  }
+  constructor(private readonly core: BookmarksCore) {}
 
   has(roomId: string, eventId: string | null | undefined): boolean {
     return (
@@ -28,69 +28,48 @@ export class Bookmarks {
     );
   }
 
-  async load(): Promise<void> {
-    if (this.#loaded) return;
-    this.#inFlight ??= this.#fetch();
-    await this.#inFlight;
+  load(): void {
+    const revision = this.core.accountRevision;
+    if (this.#close && revision === this.#revision) return;
+    this.#close?.();
+    this.#revision = revision;
+    this.entries = [];
+    this.#close = openLatest(this.core, {
+      open: () => this.core.rpc.account.subscribeBookmarks({}),
+      select: (event) => (event.type === 'bookmarks_view_changed' ? event : null),
+      show: ({ bookmarks }) => {
+        this.entries = bookmarks;
+      },
+      failed: (error) => {
+        console.warn('[sable timeline] bookmarks unavailable', error);
+        this.#close = undefined;
+      },
+    });
   }
 
-  async toggle(roomId: string, eventId: string): Promise<void> {
-    await this.set(roomId, eventId, !this.has(roomId, eventId));
+  dispose(): void {
+    this.#close?.();
+    this.#close = undefined;
   }
 
-  async set(
-    roomId: string,
-    eventId: string,
-    bookmarked: boolean,
-    options: { refresh?: boolean } = {}
-  ): Promise<void> {
-    const key = bookmarkKey(roomId, eventId);
-    const saved = await this.commands.setBookmark({
+  toggle(roomId: string, eventId: string): Promise<void> {
+    return this.set(roomId, eventId, !this.has(roomId, eventId));
+  }
+
+  async set(roomId: string, eventId: string, bookmarked: boolean): Promise<void> {
+    const saved = await this.core.rpc.account.setBookmark({
       room_id: roomId,
       event_id: eventId,
       bookmarked,
       now_ms: Date.now(),
     });
-
-    this.#revision += 1;
-    if (saved) {
-      this.#keys.add(key);
-      if (options.refresh !== false) await this.refresh();
-    } else {
-      this.#keys.delete(key);
-      this.#entries = this.#entries.filter(
+    // The answer can overtake the pushed list, and the caller moves the focus right after it.
+    if (!saved) {
+      const key = bookmarkKey(roomId, eventId);
+      this.entries = this.entries.filter(
         (entry) => bookmarkKey(entry.room_id, entry.event_id) !== key
       );
     }
-  }
-
-  async refresh(): Promise<void> {
-    this.#loaded = false;
-    if (this.#inFlight) await this.#inFlight;
-    await this.load();
-  }
-
-  async #fetch(): Promise<void> {
-    const revision = this.#revision;
-    try {
-      const bookmarks = await this.commands.bookmarks();
-      if (revision !== this.#revision) return;
-
-      this.#replace(bookmarks);
-      this.#loaded = true;
-    } catch (error) {
-      console.warn('[sable timeline] bookmarks unavailable', error);
-    } finally {
-      this.#inFlight = null;
-    }
-  }
-
-  #replace(bookmarks: readonly BookmarkView[]): void {
-    this.#keys.clear();
-    for (const bookmark of bookmarks) {
-      this.#keys.add(bookmarkKey(bookmark.room_id, bookmark.event_id));
-    }
-    this.#entries = [...bookmarks];
   }
 }
 

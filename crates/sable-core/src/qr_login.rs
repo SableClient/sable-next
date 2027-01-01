@@ -1,7 +1,3 @@
-use crate::api::auth::QrCheckCodeParams;
-use crate::api::auth::QrGrantContinueParams;
-use crate::api::auth::StartQrGrantParams;
-use crate::api::auth::StartQrLoginParams;
 use std::sync::Arc;
 
 use crate::tasks::JoinHandleExt;
@@ -21,28 +17,37 @@ use crate::session::{self, Credentials, PersistedSession};
 use crate::verification::level_h_code;
 use crate::{Core, SignedIn, Task};
 
+#[sable_macros::wire(params)]
+pub struct QrCheckCodeParams {
+    pub code: u8,
+}
+
+#[sable_macros::wire(params)]
+pub struct QrGrantContinueParams {
+    pub confirm: bool,
+}
+
+/// Lets another device sign in to this account (MSC4108).
+#[sable_macros::wire(params)]
+pub struct StartQrGrantParams {
+    #[serde(default)]
+    pub scanned: Option<String>,
+}
+
+/// Signs this device in from another one (MSC4108). `scanned` is the
+/// other device's code, base64 encoded; without it this device shows one.
+#[sable_macros::wire(params)]
+pub struct StartQrLoginParams {
+    #[serde(default)]
+    pub homeserver: Option<String>,
+    pub redirect_uri: String,
+    pub scanned: Option<String>,
+}
+
 #[derive(Default)]
 pub(crate) struct QrSlots {
     check_code: parking_lot::Mutex<Option<CheckCodeSender>>,
     continuation: parking_lot::Mutex<Option<ContinuationMessageSender>>,
-}
-
-impl QrSlots {
-    fn set_check_code(&self, sender: CheckCodeSender) {
-        *self.check_code.lock() = Some(sender);
-    }
-
-    fn set_continuation(&self, sender: ContinuationMessageSender) {
-        *self.continuation.lock() = Some(sender);
-    }
-
-    fn take_check_code(&self) -> Option<CheckCodeSender> {
-        self.check_code.lock().take()
-    }
-
-    fn take_continuation(&self) -> Option<ContinuationMessageSender> {
-        self.continuation.lock().take()
-    }
 }
 
 /// Forwards a flow's progress; `drain` makes sure the last updates go out before the flow's final event.
@@ -141,7 +146,7 @@ fn generated(slots: &QrSlots, state: GeneratedQrProgress) -> QrLoginProgressView
     match state {
         GeneratedQrProgress::QrReady(data) => shown(&data),
         GeneratedQrProgress::QrScanned(sender) => {
-            slots.set_check_code(sender);
+            *slots.check_code.lock() = Some(sender);
             QrLoginProgressView::EnterCheckCode
         }
     }
@@ -177,7 +182,7 @@ fn grant_view<Q>(
             verification_uri,
             continuation_sender,
         } => {
-            slots.set_continuation(continuation_sender);
+            *slots.continuation.lock() = Some(continuation_sender);
             QrLoginProgressView::WaitingForAuth {
                 verification_uri: verification_uri.to_string(),
             }
@@ -341,7 +346,9 @@ impl Core {
     ) -> Result<(), RpcError> {
         let sender = self
             .qr_slots()?
-            .take_check_code()
+            .check_code
+            .lock()
+            .take()
             .ok_or(RpcCode::Unavailable)?;
         sender.send(code).await.or_failed(self, "qr_check_code")
     }
@@ -352,7 +359,9 @@ impl Core {
     ) -> Result<(), RpcError> {
         let sender = self
             .qr_slots()?
-            .take_continuation()
+            .continuation
+            .lock()
+            .take()
             .ok_or(RpcCode::Unavailable)?;
         let sent = if confirm {
             sender.confirm().await

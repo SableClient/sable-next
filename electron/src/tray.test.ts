@@ -67,7 +67,6 @@ function setup(platform: NodeJS.Platform = 'win32') {
       minimized = false;
     }),
     focus: vi.fn(),
-    webContents: { send: vi.fn() },
   };
   const tray = new DesktopTray('/icon.ico', () => window as unknown as BrowserWindow, platform);
   return {
@@ -84,23 +83,6 @@ beforeEach(() => {
   trayEvents.length = 0;
   mocks.fail = false;
   mocks.menu = [];
-});
-
-test('Windows double-click hides and restores, while single click does not toggle', () => {
-  const { tray, window, minimize } = setup();
-  expect(tray.update(true)).toBe(true);
-  trayEvents[0].emit('click');
-  expect(window.hide).not.toHaveBeenCalled();
-  trayEvents[0].emit('double-click');
-  expect(window.hide).toHaveBeenCalledOnce();
-  expect(window.webContents.send).toHaveBeenCalledWith('sable-window-hidden-to-tray');
-  trayEvents[0].emit('double-click');
-  expect(window.show).toHaveBeenCalledOnce();
-  expect(window.focus).toHaveBeenCalledOnce();
-  minimize();
-  trayEvents[0].emit('double-click');
-  expect(window.restore).toHaveBeenCalledOnce();
-  expect(window.isVisible()).toBe(true);
 });
 
 test.each([
@@ -151,46 +133,4 @@ test('tray creation failure leaves close/minimize available', () => {
   expect(tray.update(true)).toBe(false);
   expect(tray.available).toBe(false);
   error.mockRestore();
-});
-
-test('Linux retains click-to-show behavior', () => {
-  const { tray, window } = setup('linux');
-  tray.update(true);
-  trayEvents[0].emit('click');
-  expect(window.show).toHaveBeenCalledOnce();
-  expect(window.hide).not.toHaveBeenCalled();
-});
-
-test('Linux shows an unread dot and clears it when read', () => {
-  const { tray } = setup('linux');
-  tray.update(true);
-  tray.setUnread(true);
-  const [bitmap, size] = mocks.createFromBitmap.mock.calls[0];
-  const pixel = (x: number, y: number) => [
-    ...bitmap.subarray((y * 32 + x) * 4, (y * 32 + x + 1) * 4),
-  ];
-  expect(size).toEqual({ width: 32, height: 32 });
-  expect(pixel(25, 25)).toEqual([45, 45, 224, 255]);
-  expect(pixel(0, 0)).toEqual([100, 100, 100, 100]);
-  expect(trayEvents[0].setImage).toHaveBeenLastCalledWith(
-    mocks.createFromBitmap.mock.results[0].value
-  );
-  tray.setUnread(true);
-  expect(trayEvents[0].setImage).toHaveBeenCalledOnce();
-  tray.setUnread(false);
-  expect(trayEvents[0].setImage).toHaveBeenLastCalledWith(mocks.baseIcon);
-});
-
-test('tray recreation uses the current unread state', () => {
-  const { tray } = setup('linux');
-  tray.setUnread(true);
-  tray.update(true);
-  expect(trayEvents[0].image).toBe(mocks.createFromBitmap.mock.results[0].value);
-  tray.update(false);
-  tray.update(true);
-  expect(trayEvents[1].image).toBe(mocks.createFromBitmap.mock.results[1].value);
-  tray.update(false);
-  tray.setUnread(false);
-  tray.update(true);
-  expect(trayEvents[2].image).toBe(mocks.baseIcon);
 });

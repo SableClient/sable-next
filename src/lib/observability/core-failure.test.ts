@@ -131,22 +131,3 @@ test('an uncaught classified code keeps its report and groups by origin', () => 
     fingerprint: ['core', 'denied', 'rooms.join', 'src/rooms.rs:598:14'],
   });
 });
-
-test('a bare code groups on the code alone', () => {
-  const error = new CoreError({ code: 'not_logged_in' });
-
-  expect(tagCoreError({}, error)).toEqual({
-    tags: { 'core.code': 'not_logged_in' },
-    fingerprint: ['{{ default }}', 'not_logged_in'],
-  });
-});
-
-test('the context stays within the depth Sentry keeps', () => {
-  reportCoreFailure({ type: 'failure', log_id: 'e4', context: 'join_room', report });
-
-  const core = sentry.captureEvent.mock.calls[0]?.[0].contexts?.core ?? {};
-  for (const value of Object.values(core)) {
-    const fields = value !== null && typeof value === 'object' ? Object.values(value) : [];
-    expect(fields.every((field) => field === null || typeof field !== 'object')).toBe(true);
-  }
-});

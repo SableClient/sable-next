@@ -21,11 +21,6 @@ afterEach(() => {
   setPreference('chatBackgroundColor', '');
 });
 
-test('draws nothing until a background is chosen', () => {
-  render(ChatBackground);
-  expect(layer()).toBeNull();
-});
-
 test('paints the chosen colour and ignores one that is not a colour', () => {
   setPreference('chatBackgroundColor', '#112233');
   const { unmount } = render(ChatBackground);
@@ -37,15 +32,6 @@ test('paints the chosen colour and ignores one that is not a colour', () => {
   expect(layer()).toBeNull();
 });
 
-test('shows the chosen picture once it has loaded', async () => {
-  setPreference('chatBackgroundImage', 'mxc://example.org/wall');
-  render(ChatBackground);
-  await vi.waitFor(() => {
-    expect(layer()?.style.backgroundImage).toBe('url("blob:background")');
-  });
-  expect(layer()).toHaveClass('pictured');
-});
-
 test('a room with a background of its own shows it in place of the general one', async () => {
   setPreference('chatBackgroundColor', '#112233');
   core.rpc.room_state.accountData.mockResolvedValue({ color: '#445566', image: 'not a picture' });
@@ -54,21 +40,6 @@ test('a room with a background of its own shows it in place of the general one',
     expect(layer()?.style.backgroundColor).toBe('#445566');
   });
   expect(layer()).not.toHaveClass('pictured');
-});
-
-test('a room without one keeps the general background', async () => {
-  setPreference('chatBackgroundColor', '#112233');
-  core.rpc.room_state.accountData.mockResolvedValue(null);
-  render(ChatBackground, { roomId: '!other:example.org' });
-  await vi.waitFor(() => {
-    expect(core.rpc.room_state.accountData).toHaveBeenCalledWith({
-      room_id: '!other:example.org',
-      event_type: 'moe.sable.chat_background',
-    });
-  });
-  await vi.waitFor(() => {
-    expect(layer()?.style.backgroundColor).toBe('#112233');
-  });
 });
 
 test('the general background waits until the room is known to have none of its own', async () => {

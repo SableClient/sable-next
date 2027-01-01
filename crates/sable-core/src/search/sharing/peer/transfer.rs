@@ -95,11 +95,6 @@ pub(super) struct PartData {
     data: Vec<u8>,
 }
 
-enum PartMessagePayload {
-    ListParts(ListParts),
-    PartData(PartData),
-}
-
 #[derive(Default, Deserialize, Serialize)]
 #[serde(default)]
 pub(super) struct Saved {
@@ -269,7 +264,7 @@ impl SignedIn {
         let reply = match (&mut *transfer, message) {
             (Transfer::Sending(_), None) => {
                 // Send our room list to the receiver.
-                let rooms = self.state().search_index.lock().await.rooms().await;
+                let rooms = self.state().search.index.lock().await.rooms().await;
 
                 Some(Message::RoomList { rooms })
             }
@@ -362,21 +357,9 @@ impl SignedIn {
                     return Ok(None);
                 }
             }
-            (Message::ListParts(part_list), DownloadState::DownloadingRooms(download_state)) => {
-                self.advance_download_state(
-                    *epoch,
-                    download_state,
-                    PartMessagePayload::ListParts(part_list),
-                )
-                .await?
-            }
-            (Message::PartData(part_data), DownloadState::DownloadingRooms(download_state)) => {
-                self.advance_download_state(
-                    *epoch,
-                    download_state,
-                    PartMessagePayload::PartData(part_data),
-                )
-                .await?
+            (message, DownloadState::DownloadingRooms(download_state)) => {
+                self.advance_download_state(*epoch, download_state, message)
+                    .await?
             }
             _ => {
                 return Err(CopyError::Unexpected(
@@ -402,12 +385,12 @@ impl SignedIn {
         &self,
         epoch: u64,
         state: &mut RoomDownloadState,
-        message: PartMessagePayload,
+        message: Message,
     ) -> Result<Option<Message>, CopyError> {
         let (current_room, next_part) = match (&mut state.step, message) {
             (
                 RoomDownloadStep::WaitingForParts { pending_room },
-                PartMessagePayload::ListParts(ListParts { room, parts, cover }),
+                Message::ListParts(ListParts { room, parts, cover }),
             ) => {
                 let pending_room = pending_room.to_owned();
                 if pending_room != room {
@@ -423,7 +406,7 @@ impl SignedIn {
             }
             (
                 RoomDownloadStep::DownloadingParts(parts),
-                PartMessagePayload::PartData(PartData { room, part, data }),
+                Message::PartData(PartData { room, part, data }),
             ) => {
                 if parts.room != room {
                     return Err(CopyError::Unexpected("got parts data for unexpected room"));
@@ -449,7 +432,8 @@ impl SignedIn {
 
         // Update the timer for this room so the crawler will ignore it.
         self.state()
-            .search_peers
+            .search
+            .peers
             .state
             .lock()
             .restoring
@@ -487,8 +471,8 @@ impl SignedIn {
     async fn peer_snapshot(&self, room: OwnedRoomId) -> Option<SenderState> {
         self.save_changed_checkpoints().await;
         let history = settled_history(&self.search_store().await, &room).await?;
-        let (boundary, resume) = self.state().search_crawl.lock().share_boundary(&room);
-        let floor = self.state().search_index.lock().await.floor_of(&room).await;
+        let (boundary, resume) = self.state().search.crawl.lock().share_boundary(&room);
+        let floor = self.state().search.index.lock().await.floor_of(&room).await;
         let from = boundary
             .or_else(|| history.weights.first().map(|&(ts, _)| ts))
             .unwrap_or(0)
@@ -551,7 +535,7 @@ impl SignedIn {
         };
 
         let session_state = self.state();
-        let index = session_state.search_index.lock().await;
+        let index = session_state.search.index.lock().await;
         if self.has_ended() {
             return Err(CopyError::Session(RpcCode::NotLoggedIn.into()));
         }
@@ -576,7 +560,8 @@ impl SignedIn {
         let client = self.client();
         let room = parts.room;
         self.state()
-            .search_peers
+            .search
+            .peers
             .state
             .lock()
             .restoring
@@ -585,7 +570,7 @@ impl SignedIn {
         // If we know we're joined to this room, mark it as covered so crawling skips it.
         if let Some(shared) = parts.cover.filter(|_| joined(client, &room)) {
             let mut cover = {
-                let crawl = self.state().search_crawl.lock();
+                let crawl = self.state().search.crawl.lock();
                 super::super::merged_cover(
                     crawl.cover_of(&room),
                     shared.from,
@@ -595,14 +580,14 @@ impl SignedIn {
                     crawl.has_token(&room),
                 )
             };
-            let floor = self.state().search_index.lock().await.floor_of(&room).await;
+            let floor = self.state().search.index.lock().await.floor_of(&room).await;
             if floor > cover.from {
                 cover.from = floor;
                 cover.resume = None;
                 cover.stops = false;
             }
             {
-                let mut crawl = self.state().search_crawl.lock();
+                let mut crawl = self.state().search.crawl.lock();
                 if self.has_ended() {
                     return Err(CopyError::Session(RpcCode::NotLoggedIn.into()));
                 }
@@ -616,7 +601,7 @@ impl SignedIn {
         }
 
         let kept = {
-            let mut state = self.state().search_peers.state.lock();
+            let mut state = self.state().search.peers.state.lock();
             let current = state.epoch == epoch;
             if current {
                 state.saved.get_or_insert_with(Saved::default).known.insert(
@@ -634,7 +619,7 @@ impl SignedIn {
 
     pub(super) async fn clear_saved(&self) {
         let client = self.client();
-        let _store = self.state().search_peers.store.lock().await;
+        let _store = self.state().search.peers.store.lock().await;
         self.update_sharing(|state| {
             state.epoch += 1;
             state.saved = Some(Saved::default());
@@ -648,7 +633,8 @@ impl SignedIn {
         self.load_saved().await;
         let removed = self
             .state()
-            .search_peers
+            .search
+            .peers
             .state
             .lock()
             .saved
@@ -661,7 +647,8 @@ impl SignedIn {
 
     pub(super) fn known_parts(&self, room: &OwnedRoomId) -> HashSet<String> {
         self.state()
-            .search_peers
+            .search
+            .peers
             .state
             .lock()
             .saved
@@ -673,11 +660,11 @@ impl SignedIn {
 
     pub(super) async fn load_saved(&self) {
         let client = self.client();
-        if self.state().search_peers.state.lock().saved.is_some() {
+        if self.state().search.peers.state.lock().saved.is_some() {
             return;
         }
-        let _store = self.state().search_peers.store.lock().await;
-        if self.state().search_peers.state.lock().saved.is_some() {
+        let _store = self.state().search.peers.store.lock().await;
+        if self.state().search.peers.state.lock().saved.is_some() {
             return;
         }
         let saved = client
@@ -695,10 +682,11 @@ impl SignedIn {
 
     async fn save(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let client = self.client();
-        let _store = self.state().search_peers.store.lock().await;
+        let _store = self.state().search.peers.store.lock().await;
         let bytes = self
             .state()
-            .search_peers
+            .search
+            .peers
             .state
             .lock()
             .saved

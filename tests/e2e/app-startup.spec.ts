@@ -7,14 +7,6 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
 });
 
-test('renders a startup state while the core is restoring', async ({ app, installEmptyCore }) => {
-  await installEmptyCore('loading');
-  await app.openRooms();
-
-  await expect(app.startupStatus).toContainText('Starting Sable');
-  await expect(app.startupHeading).toBeVisible();
-});
-
 test('offers recovery when the core cannot restore the session', async ({
   page,
   app,

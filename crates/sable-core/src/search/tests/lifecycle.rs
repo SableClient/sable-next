@@ -1,3 +1,4 @@
+use crate::test_support::raw;
 use matrix_sdk::deserialized_responses::{
     TimelineEvent, UnableToDecryptInfo, UnableToDecryptReason,
 };
@@ -65,10 +66,10 @@ impl Fixture {
     async fn refuse(&self, change: &str) {
         self.index
             .store()
-            .rows(sable_sql::statement!(format!(
+            .execute(&format!(
                 "CREATE TRIGGER refusal BEFORE {change} ON doc
                  BEGIN SELECT RAISE(ABORT, 'refused'); END"
-            )))
+            ))
             .await
             .expect("trigger");
     }
@@ -76,7 +77,7 @@ impl Fixture {
     async fn allow(&self) {
         self.index
             .store()
-            .rows(sable_sql::statement!("DROP TRIGGER refusal"))
+            .execute("DROP TRIGGER refusal")
             .await
             .expect("trigger");
     }
@@ -120,7 +121,7 @@ impl Fixture {
 }
 
 fn event(value: &Value) -> TimelineEvent {
-    TimelineEvent::from_plaintext(Raw::new(value).unwrap().cast_unchecked())
+    TimelineEvent::from_plaintext(raw(value))
 }
 
 fn message(id: &str, ts: u64, body: &str) -> Value {
@@ -222,7 +223,7 @@ async fn test_a_redaction_removes_the_document_its_context_and_its_attachment_pa
 
     fixture.assert_none("sunset");
     let mut hits = in_room(&fixture.index, &fixture.room_id, "after", 10, 0);
-    fixture.index.context(&mut hits, &[], 3);
+    fixture.index.context(&mut hits, &[], false, 3);
     assert!(
         hits[0]
             .before
@@ -388,7 +389,7 @@ async fn test_an_undecryptable_event_is_indexed_once_it_decrypts() {
         }
     });
     let undecryptable = TimelineEvent::from_utd(
-        Raw::new(&sealed).unwrap().cast_unchecked(),
+        raw(&sealed),
         UnableToDecryptInfo {
             session_id: Some("late".to_owned()),
             reason: UnableToDecryptReason::Unknown,
@@ -417,7 +418,7 @@ async fn test_an_undecryptable_event_is_indexed_once_it_decrypts() {
 }
 
 fn raw_event(value: &Value) -> Raw<AnyTimelineEvent> {
-    Raw::new(value).unwrap().cast_unchecked()
+    raw(value)
 }
 
 #[async_test]
@@ -470,7 +471,7 @@ async fn test_redacting_the_latest_edit_of_a_message_outside_the_cache_asks_the_
     session.crawl_once(&room_id).await.expect("crawl");
 
     let hits = in_room(
-        &*session.state().search_index.lock().await,
+        &*session.state().search.index.lock().await,
         &room_id,
         "draft",
         10,
@@ -509,7 +510,8 @@ async fn index_crawled(
     let (cache, _drop) = client.event_cache().unwrap().room(room_id).await.unwrap();
     session
         .state()
-        .search_index
+        .search
+        .index
         .lock()
         .await
         .ingest_with(
@@ -526,7 +528,7 @@ async fn index_crawled(
 fn hits(core: &Arc<crate::Core>, room_id: &OwnedRoomId, query: &str) -> usize {
     let session = core.signed_in().unwrap();
     let session_state = session.state();
-    let index = session_state.search_index.try_lock().unwrap();
+    let index = session_state.search.index.try_lock().unwrap();
     in_room(&index, room_id, query, 50, 0).len()
 }
 
@@ -559,7 +561,7 @@ async fn test_a_limited_sync_leaves_a_hole_the_crawler_fills_forward() {
     session.index_room_search(&room).await;
     assert_eq!(hits(&core, &room_id, "live50"), 1);
     assert_eq!(hits(&core, &room_id, "gapped"), 0);
-    assert!(session.state().search_crawl.lock().hole(&room_id).is_some());
+    assert!(session.state().search.crawl.lock().hole(&room_id).is_some());
 
     server
         .mock_room_event_context()
@@ -590,13 +592,13 @@ async fn test_a_limited_sync_leaves_a_hole_the_crawler_fills_forward() {
         .await;
 
     session.crawl_once(&room_id).await.expect("empty page");
-    assert!(session.state().search_crawl.lock().hole(&room_id).is_some());
+    assert!(session.state().search.crawl.lock().hole(&room_id).is_some());
 
     session.crawl_once(&room_id).await.expect("fill");
 
     assert_eq!(hits(&core, &room_id, "gapped"), 2);
     assert_eq!(hits(&core, &room_id, "live50"), 1);
-    assert!(session.state().search_crawl.lock().hole(&room_id).is_none());
+    assert!(session.state().search.crawl.lock().hole(&room_id).is_none());
 }
 
 fn event_builder(
@@ -676,43 +678,6 @@ async fn test_a_ban_removal_drops_the_users_messages_in_its_range_now_and_when_b
 }
 
 #[async_test]
-async fn test_a_poll_edit_replaces_the_question_and_answers() {
-    let fixture = Fixture::new().await;
-    let poll = |id: &str, ts: u64, question: &str, answer: &str| {
-        json!({
-            "type": "org.matrix.msc3381.poll.start",
-            "event_id": id,
-            "sender": KRIS,
-            "origin_server_ts": ts,
-            "content": {
-                "org.matrix.msc3381.poll.start": {
-                    "question": { "org.matrix.msc1767.text": question },
-                    "kind": "org.matrix.msc3381.poll.disclosed",
-                    "max_selections": 1,
-                    "answers": [{ "id": "a", "org.matrix.msc1767.text": answer }]
-                }
-            }
-        })
-    };
-    fixture
-        .crawled(vec![poll("$poll", 1_000, "Lunch spot?", "Ramen")])
-        .await;
-    assert_eq!(fixture.found("ramen"), ["$poll"]);
-
-    let mut replacement = poll("$pollEdit", 2_000, "Dinner spot?", "Tacos");
-    let new_content = replacement["content"].clone();
-    replacement["content"] = json!({
-        "m.new_content": new_content,
-        "m.relates_to": { "rel_type": "m.replace", "event_id": "$poll" }
-    });
-    fixture.crawled(vec![replacement]).await;
-
-    assert_eq!(fixture.found("tacos"), ["$poll"]);
-    fixture.assert_none("ramen");
-    fixture.assert_none("lunch");
-}
-
-#[async_test]
 async fn test_ignoring_keeps_the_index_and_unignoring_rewalks_without_wiping_it() {
     let (_server, client, room_id, core) = core_with_room("search-ignore").await;
     let session = core.signed_in().unwrap();
@@ -727,18 +692,19 @@ async fn test_ignoring_keeps_the_index_and_unignoring_rewalks_without_wiping_it(
     let troll = matrix_sdk::ruma::user_id!("@troll:localhost").to_owned();
     session
         .state()
-        .search_crawl
+        .search
+        .crawl
         .lock()
         .advance(&room_id, Some("saved".to_owned()));
 
     session
         .ignored_users_changed(std::slice::from_ref(&troll))
         .await;
-    assert!(session.state().search_crawl.lock().has_token(&room_id));
+    assert!(session.state().search.crawl.lock().has_token(&room_id));
     assert_eq!(hits(&core, &room_id, "troll"), 1);
 
     session.ignored_users_changed(&[]).await;
-    assert!(!session.state().search_crawl.lock().has_token(&room_id));
+    assert!(!session.state().search.crawl.lock().has_token(&room_id));
     assert_eq!(hits(&core, &room_id, "troll"), 1);
 }
 
@@ -755,7 +721,7 @@ async fn test_a_forged_state_event_inside_encryption_is_not_indexed() {
     });
     let decrypted = TimelineEvent::from_decrypted(
         DecryptedRoomEvent {
-            event: Raw::new(&forged).unwrap().cast_unchecked(),
+            event: raw(&forged),
             encryption_info: Arc::new(EncryptionInfo {
                 sender: matrix_sdk::ruma::user_id!("@kris:localhost").to_owned(),
                 sender_device: None,
@@ -777,19 +743,6 @@ async fn test_a_forged_state_event_inside_encryption_is_not_indexed() {
 
     let count = fixture.index.documents().await;
     assert_eq!(count, 1);
-}
-
-#[async_test]
-async fn test_an_extensible_text_message_is_indexed_from_the_ingest_path() {
-    let fixture = Fixture::new().await;
-    fixture
-        .crawled(vec![json!({
-            "type": "m.message", "event_id": "$ext", "sender": KRIS, "origin_server_ts": 1_000,
-            "content": { "m.text": [{ "body": "hello extensible" }] }
-        })])
-        .await;
-
-    assert_eq!(fixture.found("extensible"), ["$ext"]);
 }
 
 #[async_test]

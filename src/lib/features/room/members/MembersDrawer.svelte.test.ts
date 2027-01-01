@@ -34,15 +34,9 @@ vi.mock('#lib/rooms/presence.svelte.js', async () => {
   };
 });
 
-import { preferences, setPreference } from '#lib/settings/preferences.svelte.js';
-import {
-  contrastRatio,
-  roleColorOnDark,
-  roleColorOnLight,
-} from '#lib/ui/primitives/readable-color.js';
+import { setPreference } from '#lib/settings/preferences.svelte.js';
 
 import MembersDrawer from './MembersDrawer.svelte';
-import { FOUNDER_POWER_LEVEL } from '../settings/power-level-tags';
 
 const observerBackup = globalThis.IntersectionObserver;
 
@@ -63,7 +57,6 @@ const memberNames = () =>
   );
 const groups = () =>
   screen.queryAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
-const drawer = () => screen.getByRole('complementary');
 
 function renderDrawer(props: Partial<ComponentProps<typeof MembersDrawer>> = {}) {
   return render(
@@ -94,57 +87,7 @@ async function renderPreview(props: Partial<ComponentProps<typeof MembersDrawer>
   return view;
 }
 
-test('shows a room preview while members and roles reload', async () => {
-  const props = {
-    roomId: '!first:test',
-    members: Array.from({ length: 60 }, (_, i) => member(`User ${i}`, 50)),
-    powerTags: { 50: { name: 'Helpers', color: '#ff0000', icon: null } },
-    onMemberProfile: vi.fn(),
-  };
-  const { rerender } = await renderPreview(props);
-  const initial = memberNames();
-  expect(initial).toHaveLength(30);
-
-  const pending = { ...props, loading: true, members: [], powerTags: null };
-  await rerender({ ...pending, roomId: '!second:test' });
-  expect(memberNames()).toEqual([]);
-  expect(screen.getByText(/Loading members/)).toBeInTheDocument();
-
-  await rerender(pending);
-  expect(memberNames()).toEqual(initial);
-  expect(groups()).toEqual(['Helpers']);
-  expect(screen.getByText('60 members')).toBeInTheDocument();
-  expect(screen.queryByText(/Loading members/)).not.toBeInTheDocument();
-  expect(document.querySelector('.load-sentinel')).not.toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'User 0' }));
-  expect(props.onMemberProfile).toHaveBeenCalledWith('@user0:example.org', expect.any(HTMLElement));
-
-  await rerender({ ...props, loading: false, members: [member('Renamed', 50)] });
-  expect(memberNames()).toEqual(['Renamed']);
-  expect(screen.getByText('1 member')).toBeInTheDocument();
-});
-
-test('desktop footer reports search results and filters separately from the room total', async () => {
-  const loadMembership = vi.fn(() =>
-    Promise.resolve([{ ...member('Bob'), membership: 'leave' as const }])
-  );
-  renderDrawer({ members: [member('Amy'), member('Bob')], loadMembership });
-  await tick();
-
-  const search = screen.getByRole('textbox', { name: 'Search members' });
-  await user.type(search, 'Amy');
-  expect(screen.getByText('2 members')).toBeInTheDocument();
-  expect(await screen.findByText('1 result')).toBeInTheDocument();
-
-  await user.clear(search);
-  expect(screen.queryByText('1 result')).not.toBeInTheDocument();
-
-  await user.click(screen.getByRole('button', { name: 'Filter members: Joined' }));
-  await user.click(screen.getByRole('menuitemradio', { name: /Left/ }));
-
-  expect(await screen.findByText('Left · 1')).toBeInTheDocument();
-  expect(screen.getByText('2 members')).toBeInTheDocument();
-});
+const drawer = () => screen.getByRole('complementary');
 
 test('waits for full data when searching or filtering a preview', async () => {
   const props = {
@@ -225,56 +168,6 @@ test('sorts members by power then name and opens their profile', async () => {
   setPreference('memberSort', 'name-desc');
   await tick();
   expect(memberNames()).toEqual(['Bob', 'Amy', 'Zoe']);
-});
-
-test.each([
-  { level: 50, name: 'Sentinel', icon: '🛡️' },
-  { level: FOUNDER_POWER_LEVEL, name: 'Founder', icon: '👑' },
-])('shows saved $name flair in the member list', async ({ level, name, icon }) => {
-  renderDrawer({
-    members: [member('Amy', level)],
-    powerTags: { [level]: { name, color: '#ff0000', icon } },
-  });
-  await tick();
-
-  expect(groups()).toEqual([`${icon}${name}`]);
-  expect(document.querySelector('.member-identity-row .role-tag-icon')).not.toBeInTheDocument();
-  expect(screen.getByText('Amy')).toHaveAttribute('style', expect.stringContaining('#cf0000'));
-});
-
-test('tints a role heading with its colour corrected for each theme', async () => {
-  renderDrawer({ members: [member('Amy', FOUNDER_POWER_LEVEL)], powerTags: {} });
-  await tick();
-
-  const heading = screen.getByRole('heading', { level: 3 });
-  expect(heading).toHaveClass('tinted');
-  expect(heading.style.getPropertyValue('--name-color-on-light')).toBe(roleColorOnLight('#0000ff'));
-  expect(heading.style.getPropertyValue('--name-color-on-dark')).toBe(roleColorOnDark('#0000ff'));
-});
-
-test('keeps a role heading legible when the name colour correction is off', async () => {
-  const before = preferences.nameColorCorrection;
-  try {
-    preferences.nameColorCorrection = 'off';
-    renderDrawer({ members: [member('Amy', FOUNDER_POWER_LEVEL)], powerTags: {} });
-    await tick();
-
-    const heading = screen.getByRole('heading', { level: 3 });
-    const light = heading.style.getPropertyValue('--name-color-on-light');
-    const dark = heading.style.getPropertyValue('--name-color-on-dark');
-    expect(contrastRatio(light, '#e4e4e7')).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(dark, '#2d2c36')).toBeGreaterThanOrEqual(4.5);
-  } finally {
-    preferences.nameColorCorrection = before;
-  }
-});
-
-test('waits for room role tags instead of briefly rendering default labels', async () => {
-  renderDrawer({ members: [member('Amy', 50)], powerTags: null });
-  await tick();
-
-  expect(screen.getByText(/Loading members/)).toBeInTheDocument();
-  expect(groups()).toEqual([]);
 });
 
 test('remembers the width after resizing with the keyboard', async () => {

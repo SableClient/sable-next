@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::space_order::compare_edges;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum RoomJoinRuleView {
     Public,
@@ -24,13 +24,12 @@ pub enum RoomJoinRuleView {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct SpaceChildEdge {
     pub room_id: String,
     pub via: Vec<String>,
     /// `m.space.child.content.order`, unordered children sort last.
     pub order: Option<String>,
-    #[cfg_attr(feature = "typegen", specta(type = specta_typescript::Number))]
     pub origin_server_ts: u64,
     /// The parent marked this child as worth surfacing first.
     pub suggested: bool,
@@ -50,7 +49,7 @@ impl SpaceChildEdge {
 /// A room as the lobby knows it, from the server's hierarchy or the local room
 /// list; a local room has no member count.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct HierarchyRoomView {
     pub room_id: String,
     pub canonical_alias: Option<String>,
@@ -66,7 +65,7 @@ pub struct HierarchyRoomView {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct HierarchyRoom {
     pub room: HierarchyRoomView,
     pub suggested: bool,
@@ -78,7 +77,7 @@ pub struct HierarchyRoom {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct HierarchySection {
     /// `None` for the root's own rooms.
     pub space: Option<HierarchyRoomView>,
@@ -98,7 +97,7 @@ pub struct HierarchySection {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct JoinCandidate {
     pub room: HierarchyRoomView,
     pub via: Vec<String>,
@@ -106,7 +105,7 @@ pub struct JoinCandidate {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum LobbyAction {
     Join,
@@ -116,7 +115,7 @@ pub enum LobbyAction {
 /// What the sections depend on besides the rooms. `loaded: None` treats every
 /// level as described; `keep_empty` names subspaces shown even without rooms.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(default)]
 pub struct SectionInputs {
     pub loaded: Option<HashSet<String>>,
@@ -127,14 +126,14 @@ pub struct SectionInputs {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct ChildOrderOverride {
     pub parent_id: String,
     pub children: Vec<SpaceChildEdge>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct SuggestedOverride {
     pub parent_id: String,
     pub room_id: String,
@@ -532,48 +531,6 @@ mod tests {
     }
 
     #[test]
-    fn local_rooms_lay_over_the_servers() {
-        let mut fetched = room("!a", &[]);
-        fetched.name = Some("Server".to_owned());
-        fetched.topic = Some("t".to_owned());
-        fetched.num_joined_members = Some(4);
-        let mut local = room("!a", &[]);
-        local.name = Some("Local".to_owned());
-        let merged = merge_hierarchy_rooms(&[local, room("!b", &[])], &[fetched]);
-        assert_eq!(merged.len(), 2);
-        assert_eq!(merged[0].name.as_deref(), Some("Local"));
-        assert_eq!(merged[0].topic.as_deref(), Some("t"));
-        assert_eq!(merged[0].num_joined_members, Some(4));
-    }
-
-    #[test]
-    fn empty_local_children_preserve_fetched_rooms_and_subspaces() {
-        let fetched = [
-            room("!root", &["!a", "!space1"]),
-            room("!a", &[]),
-            room("!space1", &["!b"]),
-            room("!b", &[]),
-        ];
-        let merged = merge_hierarchy_rooms(&[room("!root", &[])], &fetched);
-        assert_eq!(
-            merged[0].children,
-            [edge("!a", false), edge("!space1", false)]
-        );
-        let sections = build_hierarchy_sections(&merged, "!root", &SectionInputs::default());
-        assert_eq!(
-            keys(&sections),
-            [
-                ("!root".to_owned(), vec!["!root/!a".to_owned()], 0),
-                (
-                    "!root/!space1".to_owned(),
-                    vec!["!root/!space1/!b".to_owned()],
-                    0
-                ),
-            ]
-        );
-    }
-
-    #[test]
     fn partial_local_children_update_metadata_and_preserve_fetched_edges() {
         let fetched = [room("!root", &["!a", "!space1"])];
         let mut local = room("!root", &["!a"]);
@@ -591,37 +548,6 @@ mod tests {
                 },
                 edge("!space1", false),
             ]
-        );
-    }
-
-    #[test]
-    fn live_child_order_sorts_the_fetched_hierarchy() {
-        let mut fetched = room("!root", &["!a", "!b"]);
-        fetched.children[0].order = Some("a".to_owned());
-        fetched.children[1].order = Some("b".to_owned());
-        let mut local = fetched.clone();
-        local.children[1].order = Some(" ".to_owned());
-
-        let merged = merge_hierarchy_rooms(&[local], &[fetched]);
-        assert_eq!(merged[0].children[0].room_id, "!b");
-        let sections = build_hierarchy_sections(
-            &[merged[0].clone(), room("!a", &[]), room("!b", &[])],
-            "!root",
-            &SectionInputs::default(),
-        );
-        assert_eq!(sections[0].rooms[0].room.room_id, "!b");
-    }
-
-    #[test]
-    fn new_local_children_are_added_alongside_fetched_edges() {
-        let fetched = [room("!root", &["!a", "!space1"])];
-        let local = room("!root", &["!a", "!c"]);
-
-        let merged = merge_hierarchy_rooms(&[local], &fetched);
-
-        assert_eq!(
-            merged[0].children,
-            [edge("!a", false), edge("!space1", false), edge("!c", false)]
         );
     }
 

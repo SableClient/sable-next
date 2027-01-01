@@ -1,10 +1,10 @@
-use std::{net::IpAddr, sync::Arc, sync::atomic::Ordering};
+use std::{net::IpAddr, sync::atomic::Ordering};
 
 use axum::{
     Extension,
     body::Body,
     extract::{FromRequestParts, State},
-    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
+    http::{HeaderMap, Method, StatusCode, header},
     middleware::Next,
     response::{IntoResponse, Response},
 };
@@ -22,11 +22,11 @@ use crate::{Server, SessionRevocation, auth::logout as destroy_session};
 pub(super) struct ServerUserId(String);
 
 pub(super) async fn server_identity(Extension(user): Extension<ServerUserId>) -> Response {
-    let mut response = axum::Json(serde_json::json!({ "id": user.0 })).into_response();
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        axum::Json(serde_json::json!({ "id": user.0 })),
+    )
+        .into_response()
 }
 
 pub(super) async fn auth_status(State(server): State<Server>, session: Session) -> Response {
@@ -50,12 +50,14 @@ pub(super) async fn authenticate(
         .check_basic(credentials.as_ref().map(|TypedHeader(value)| value), permit)
         .await
     else {
-        let mut response = StatusCode::UNAUTHORIZED.into_response();
-        response.headers_mut().insert(
-            header::WWW_AUTHENTICATE,
-            HeaderValue::from_static("Basic realm=\"Sable\", charset=\"UTF-8\""),
-        );
-        return response;
+        return (
+            StatusCode::UNAUTHORIZED,
+            [(
+                header::WWW_AUTHENTICATE,
+                "Basic realm=\"Sable\", charset=\"UTF-8\"",
+            )],
+        )
+            .into_response();
     };
     if server
         .auth
@@ -193,11 +195,7 @@ async fn run_protected_request(
     next: Next,
 ) -> Response {
     let mut revocations = server.session_revocations.subscribe();
-    let valid_session = || async {
-        let session = Session::new(Some(session_id), Arc::new(server.sessions.clone()), None);
-        server.auth.authenticate(&session).await.as_deref() == Some(user_id)
-    };
-    if !valid_session().await {
+    if !server.session_valid(session_id, user_id).await {
         return unauthorized().into_response();
     }
     let response = next.run(request);
@@ -205,7 +203,7 @@ async fn run_protected_request(
     loop {
         tokio::select! {
             result = &mut response => {
-                return if valid_session().await { result } else { unauthorized().into_response() };
+                return if server.session_valid(session_id, user_id).await { result } else { unauthorized().into_response() };
             }
             revoked = revocations.recv() => {
                 if SessionRevocation::ends(&revoked, session_id, user_id) {

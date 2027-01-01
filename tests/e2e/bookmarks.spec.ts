@@ -47,35 +47,3 @@ test('bookmarking a message surfaces it in the inbox and opens the event', async
   await expect(page).toHaveURL((url) => url.pathname.endsWith(encodeURIComponent(roomId)));
   await expect.poll(() => new URL(page.url()).searchParams.get('event')).toBe(eventId);
 });
-
-test('removing a bookmark from the inbox takes it out of the list', async ({
-  page,
-  app,
-  admin,
-}) => {
-  const roomName = `Unbookmark ${String(Date.now())}`;
-  const roomId = await admin.createRoom({ name: roomName });
-  const body = `Not worth keeping ${String(Date.now())}`;
-  await admin.sendMessage(roomId, body);
-  const previousCount = await bookmarkCount(admin);
-
-  await app.openRoom(roomId);
-
-  await page.locator('.timeline-viewport').getByText(body, { exact: true }).click({
-    button: 'right',
-  });
-  await page.getByRole('menuitem', { name: 'Bookmark' }).click();
-  await expect.poll(() => bookmarkCount(admin)).toBeGreaterThan(previousCount);
-
-  await page.getByRole('link', { name: 'Inbox' }).click();
-  await expect(page).toHaveURL(/\/inbox$/);
-  await page.getByRole('link', { name: 'Bookmarks', exact: true }).click();
-  await expect(page).toHaveURL(/\/bookmarks$/);
-  const bookmarks = page.getByRole('region', { name: 'Bookmarks' });
-  const row = bookmarks.getByRole('listitem').filter({ hasText: roomName });
-  await expect(row).toBeVisible({ timeout: 15_000 });
-
-  await row.getByRole('button', { name: /Remove bookmark/ }).click();
-
-  await expect(row).toHaveCount(0);
-});

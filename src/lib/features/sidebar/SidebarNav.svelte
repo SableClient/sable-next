@@ -37,7 +37,7 @@
   import NavigationRail from './NavigationRail.svelte';
   import RoomNav from './RoomNav.svelte';
   import UserQuickTools from './UserQuickTools.svelte';
-  import { isActiveSpace, markRoomsRead } from './nav-rooms.js';
+  import { isActiveSpace, markRoomsRead } from '#lib/rooms/nav-rooms.js';
   import CoreHealthBanner from '#lib/ui/CoreHealthBanner.svelte';
   import AlertDrawer from './AlertDrawer.svelte';
 

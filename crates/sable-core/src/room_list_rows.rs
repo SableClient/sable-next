@@ -8,12 +8,12 @@ use matrix_sdk::ruma::push::Ruleset;
 use matrix_sdk::ruma::{OwnedRoomId, RoomId};
 use matrix_sdk_ui::room_list_service::RoomListItem;
 
-use crate::api::rooms::RoomKind;
 use crate::nicknames::Nicknames;
-use crate::protocol::{RoomListItemView, SpaceChildEdge, VectorDiff};
+use crate::protocol::{RoomKind, RoomListItemView, SpaceChildEdge, VectorDiff};
 use crate::push_rules::room_settings;
+use crate::room_view::{RoomInfo, room_counts, room_list_item};
 use crate::space_parents::ParentSpaceLinks;
-use crate::view::{RoomInfo, apply_diff, room_counts, room_list_item};
+use crate::view::apply_diff;
 
 pub(crate) type DmSpaceLinks = BTreeMap<OwnedRoomId, Vec<OwnedRoomId>>;
 
@@ -167,7 +167,7 @@ impl RoomListRows {
                 .get(&row.room_id)
                 .is_some_and(|info| info.explicit_name);
             nicknames.apply_room(row, explicit);
-            crate::view::apply_avatar_override(row, cache.get(&row.room_id));
+            crate::room_view::apply_avatar_override(row, cache.get(&row.room_id));
             if row.display_name != name || row.display_avatar_url != avatar {
                 diffs.push(VectorDiff::Set {
                     index,
@@ -190,7 +190,11 @@ impl RoomListRows {
             let Some(room) = rooms.iter().find(|room| room.room_id() == row.room_id) else {
                 continue;
             };
-            *row = room_list_item(room, cache, rules, nicknames);
+            let next = room_list_item(room, cache, rules, nicknames);
+            if *row == next {
+                continue;
+            }
+            *row = next;
             diffs.push(VectorDiff::Set {
                 index,
                 value: row.clone(),
@@ -208,8 +212,7 @@ mod tests {
     use matrix_sdk::ruma::{room_id, user_id};
 
     use super::*;
-    use crate::api::rooms::RoomKind;
-    use crate::protocol::{NotificationModeView, RoomJoinRuleView, RoomStateView};
+    use crate::protocol::{NotificationModeView, RoomJoinRuleView, RoomKind, RoomStateView};
 
     fn summary(room_id: &RoomId, rules: &Ruleset) -> RoomListItemView {
         let notification = room_settings(rules, room_id, false);
@@ -355,10 +358,7 @@ mod tests {
         });
         let links = DmSpaceLinks::from([(chat.to_owned(), vec![space.to_owned()])]);
 
-        assert!(
-            rows.relink(&cache, &links, &ParentSpaceLinks::new())
-                .is_empty()
-        );
+        assert_eq!(rows.relink(&cache, &links, &ParentSpaceLinks::new()), []);
         assert_eq!(rows.rows[0].space_children, [edge]);
     }
 
@@ -417,10 +417,7 @@ mod tests {
             .collect();
         assert_eq!(children, [(chat.as_str(), Vec::<String>::new())]);
         assert!(value.space_children.iter().all(|edge| edge.private));
-        assert!(
-            rows.relink(&cache, &links, &ParentSpaceLinks::new())
-                .is_empty()
-        );
+        assert_eq!(rows.relink(&cache, &links, &ParentSpaceLinks::new()), []);
     }
 
     #[test]
@@ -467,7 +464,7 @@ mod tests {
         };
         assert_eq!(value.notification.room, Some(NotificationModeView::Mute));
         assert_eq!((value.counts.unread, value.counts.highlight), (0, 0));
-        assert!(rows.renotify(&rules, |_| false).is_empty());
+        assert_eq!(rows.renotify(&rules, |_| false), []);
     }
 
     #[test]
@@ -533,9 +530,9 @@ mod tests {
         };
         assert_eq!(value.display_name, "Bobby");
         assert_eq!(value.name.as_deref(), Some("Bob"));
-        assert!(
-            rows.rename(&nicknames, &HashMap::<OwnedRoomId, RoomInfo>::new())
-                .is_empty()
+        assert_eq!(
+            rows.rename(&nicknames, &HashMap::<OwnedRoomId, RoomInfo>::new()),
+            []
         );
     }
 }

@@ -1,0 +1,78 @@
+[package]
+name = "matrix-search"
+version = "0.1.0"
+description = "A local search index for Matrix messages, kept in SQLite"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+default = ["engine", "store"]
+# The SQLite side. On the web it runs in a worker, and the store only talks to it.
+engine = ["sql", "dep:rusqlite", "dep:thiserror"]
+store = [
+  "sql",
+  "dep:gloo-timers",
+  "dep:futures-util",
+  "dep:js-sys",
+  "dep:linkify",
+  "dep:parking_lot",
+  "dep:regex-lite",
+  "dep:ruma-common",
+  "dep:searchable",
+  "dep:serde_json",
+  "dep:thiserror",
+  "dep:tokio",
+  "dep:tracing",
+  "dep:wasm-bindgen",
+  "dep:wasm-bindgen-futures",
+  "dep:web-sys",
+  "dep:zeroize",
+]
+sql = ["dep:rmp-serde"]
+specta = ["dep:specta", "dep:specta-typescript"]
+# Runs statements inline, so that a test needs no runtime.
+testing = ["store"]
+
+[dependencies]
+linkify = { workspace = true, optional = true }
+parking_lot = { workspace = true, optional = true }
+regex-lite = { workspace = true, optional = true }
+rmp-serde = { version = "1.3.1", optional = true }
+ruma-common = { workspace = true, features = ["client", "server"], optional = true }
+rusqlite = { version = "0.43.0", default-features = false, features = ["cache"], optional = true }
+searchable = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true, optional = true }
+specta = { workspace = true, optional = true }
+specta-typescript = { workspace = true, optional = true }
+thiserror = { workspace = true, optional = true }
+tracing = { workspace = true, optional = true }
+zeroize = { version = "1.9.1", optional = true }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+tokio = { version = "1", default-features = false, features = ["rt"], optional = true }
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+futures-util = { workspace = true, optional = true }
+gloo-timers = { version = "0.4", features = ["futures"], optional = true }
+js-sys = { workspace = true, optional = true }
+tokio = { version = "1", default-features = false, features = ["sync"], optional = true }
+wasm-bindgen = { workspace = true, optional = true }
+wasm-bindgen-futures = { workspace = true, optional = true }
+web-sys = { version = "0.3", features = ["MessageEvent", "MessagePort"], optional = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dev-dependencies]
+rusqlite = { version = "0.43.0", default-features = false, features = ["bundled-sqlcipher"] }
+
+[target.'cfg(not(any(target_family = "wasm", target_os = "macos", target_os = "ios")))'.dev-dependencies]
+rusqlite = { version = "0.43.0", default-features = false, features = [
+  "bundled-sqlcipher-vendored-openssl",
+] }
+
+[lints]
+workspace = true

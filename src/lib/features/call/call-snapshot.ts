@@ -1,3 +1,5 @@
+import { sleep } from '#lib/sleep.js';
+
 import { callDebug } from './call-debug.svelte.js';
 import type { CallSession } from './call-session.svelte.js';
 import { averageBitrate, readVideoStats } from './call-stats';
@@ -34,7 +36,7 @@ async function videoStats(rooms: CallSession['rooms']) {
       )
     );
   const first = await read();
-  await new Promise((resolve) => setTimeout(resolve, BITRATE_SAMPLE_MS));
+  await sleep(BITRATE_SAMPLE_MS);
   const second = await read();
 
   return tracks.flatMap(({ source, local }, index) => {
@@ -122,5 +124,3 @@ export async function collectCallSnapshot(session: CallSession) {
     video: await videoStats(session.rooms),
   };
 }
-
-export type CallSnapshot = Awaited<ReturnType<typeof collectCallSnapshot>>;

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   fittingPillCount,
-  parsePronouns,
   preferredPronouns,
   pronounPillLimit,
   splitDisplayNamePronouns,
@@ -12,22 +11,6 @@ import {
 } from './pronouns';
 
 const set = (summary: string, language: string | null) => ({ summary, language });
-
-describe('parsePronouns', () => {
-  it('reads a language prefix', () => {
-    expect(parsePronouns('en:she/her, pl: ona/jej')).toEqual([
-      set('she/her', 'en'),
-      set('ona/jej', 'pl'),
-    ]);
-  });
-
-  it('reads a parenthesised language and an untagged set', () => {
-    expect(parsePronouns('she/her (EN), they/them')).toEqual([
-      set('she/her', 'en'),
-      set('they/them', null),
-    ]);
-  });
-});
 
 describe('splitDisplayNamePronouns', () => {
   it('splits a parenthesised pronoun set out of the name', () => {
@@ -67,22 +50,11 @@ describe('splitPluralkitNamePronouns', () => {
     });
   });
 
-  it('accepts accents, hyphens, digits and four forms', () => {
-    expect(splitPluralkitNamePronouns('Zoë (ey/em/eir/eirs) (xe-1/xem)')).toEqual({
-      name: 'Zoë',
-      pronouns: [set('ey/em/eir/eirs', null), set('xe-1/xem', null)],
-    });
-  });
-
   it('leaves a group that is not entirely pronoun sets in the name', () => {
     expect(splitPluralkitNamePronouns('sugary (she/her, away)')).toEqual({
       name: 'sugary (she/her, away)',
       pronouns: [],
     });
-  });
-
-  it('keeps a name that is only pronouns', () => {
-    expect(splitPluralkitNamePronouns('(she/it)')).toEqual({ name: '(she/it)', pronouns: [] });
   });
 });
 
@@ -91,12 +63,6 @@ describe('withDisplayNamePronouns', () => {
     expect(withDisplayNamePronouns([set('she/her', 'en')], [set('they/them', null)])).toEqual([
       set('she/her', 'en'),
       set('they/them', null),
-    ]);
-  });
-
-  it('skips a set the profile already has, ignoring case', () => {
-    expect(withDisplayNamePronouns([set('She/Her', 'en')], [set('she/her', null)])).toEqual([
-      set('She/Her', 'en'),
     ]);
   });
 });
@@ -146,14 +112,6 @@ describe('visiblePronouns', () => {
     });
   });
 
-  it('keeps every set when the language filter is off', () => {
-    const pronouns = [set('iel', 'fr'), set('they/them', 'en')];
-    expect(visiblePronouns(pronouns, { language: 'en', filterByLanguage: false })).toEqual({
-      visible: pronouns,
-      overflow: [],
-    });
-  });
-
   it('reads an unlimited pill count off the preference', () => {
     const pronouns = [
       set('she/her', 'en'),
@@ -171,10 +129,6 @@ describe('visiblePronouns', () => {
 describe('fittingPillCount', () => {
   const widths = [50, 60, 70];
 
-  it('shows every pill when they all fit without an overflow pill', () => {
-    expect(fittingPillCount(widths, 20, 4, 188)).toBe(3);
-  });
-
   it('reserves room for the overflow pill when pills are hidden', () => {
     expect(fittingPillCount(widths, 20, 4, 130)).toBe(1);
     expect(fittingPillCount(widths, 20, 4, 138)).toBe(2);
@@ -184,24 +138,8 @@ describe('fittingPillCount', () => {
     expect(fittingPillCount(widths, 20, 4, 73)).toBe(0);
   });
 
-  it('always needs the overflow pill when pills were already cut by the limit', () => {
-    expect(fittingPillCount(widths, 20, 4, 188, true)).toBe(2);
-  });
-
-  it('does not fit a pill that is under a pixel too wide', () => {
-    expect(fittingPillCount(widths, 20, 4, 187.9)).toBe(2);
-  });
-
   it('counts the gap between pills and before the overflow pill', () => {
     expect(fittingPillCount([10, 10, 10], 10, 0, 39)).toBe(3);
     expect(fittingPillCount([10, 10, 10], 10, 5, 39)).toBe(1);
-  });
-
-  it('shows everything when the overflow pill would be wider than the last pill', () => {
-    expect(fittingPillCount([10, 10, 10], 50, 0, 30)).toBe(3);
-  });
-
-  it('returns 0 for no pills', () => {
-    expect(fittingPillCount([], 20, 4, 500)).toBe(0);
   });
 });

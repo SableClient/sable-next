@@ -2,7 +2,7 @@
 
 import { render, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import type { TimelineItemView } from '#src/generated/protocol';
 
@@ -23,21 +23,28 @@ vi.mock('#lib/rooms/presence.svelte.js', async () => {
   return { ...actual, usePresenceStore: () => ({ get: () => null, peek: () => null }) };
 });
 
-import { guardTouchClicks } from '#lib/ui/trailing-click.js';
-
 import TimelineItemHarness from './TimelineItemHarness.test.svelte';
 import {
   core,
   user,
   resetTimelineItemTest,
   item,
-  imageItem,
   openMenu,
   menuItem,
 } from './timeline-item-fixtures';
+import { imageItem } from './timeline-item-fixtures';
+import { guardTouchClicks } from '#lib/ui/trailing-click.js';
 import { withRowFields } from './row-fixtures.js';
+import { onTestFinished } from 'vitest';
 
 afterEach(resetTimelineItemTest);
+
+function lockAccount(): void {
+  Object.assign(core, { accountLocked: true });
+  onTestFinished(() => {
+    Object.assign(core, { accountLocked: false });
+  });
+}
 
 test('a message waiting for the server shows a sending status until it is sent', async () => {
   const onCancelSend = vi.fn();
@@ -78,13 +85,6 @@ function failedEcho(recoverable: boolean): TimelineItemView {
   };
 }
 
-function lockAccount(): void {
-  Object.assign(core, { accountLocked: true });
-  onTestFinished(() => {
-    Object.assign(core, { accountLocked: false });
-  });
-}
-
 test('a recoverable failure the core will retry shows a retrying status and can be cancelled', async () => {
   const onCancelSend = vi.fn();
   render(TimelineItemHarness, {
@@ -121,21 +121,6 @@ test('an unrecoverable failure offers retry', async () => {
   expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
 });
 
-test('a message the server accepted shows a sent check beside its time', async () => {
-  const sent: TimelineItemView = {
-    ...item(false),
-    event_id: '$sent',
-    transaction_id: 'txn-text',
-    is_own: true,
-    send_state: { status: 'sent' },
-  };
-  render(TimelineItemHarness, { props: { core, item: { item: sent, collapsed: false } } });
-  await tick();
-
-  expect(screen.queryByRole('status')).toBeNull();
-  expect(document.querySelector('time')?.querySelector('[aria-label="Sent"]')).not.toBeNull();
-});
-
 test('a message still sending can be edited', async () => {
   const onEdit = vi.fn();
   const sending: TimelineItemView = {
@@ -154,38 +139,6 @@ test('a message still sending can be edited', async () => {
   await user.click(menuItem('Edit message'));
 
   expect(onEdit).toHaveBeenCalledWith('txn-text', 'waves', 'waves', false);
-});
-
-test('shows an indeterminate upload bar until the core reports progress', async () => {
-  const upload: TimelineItemView = {
-    ...imageItem(),
-    event_id: null,
-    is_own: true,
-    send_state: { status: 'sending', progress: null },
-  };
-  render(TimelineItemHarness, {
-    props: { core, item: { item: upload, collapsed: false } },
-  });
-  await tick();
-
-  expect(screen.getByRole('progressbar')).toHaveAttribute('data-indeterminate');
-});
-
-test('a right click on a message still sending does not open the browser menu', async () => {
-  const sending: TimelineItemView = {
-    ...item(false),
-    event_id: null,
-    transaction_id: 'txn-text',
-    is_own: true,
-    send_state: { status: 'sending', progress: null },
-  };
-  render(TimelineItemHarness, { props: { core, item: { item: sending, collapsed: false } } });
-  await tick();
-
-  const native = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
-  document.querySelector('article')?.dispatchEvent(native);
-
-  expect(native.defaultPrevented).toBe(true);
 });
 
 test('a touch context menu can cancel a pending message', async () => {

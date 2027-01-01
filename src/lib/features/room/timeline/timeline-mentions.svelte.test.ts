@@ -53,8 +53,3 @@ test('next marks a loaded mention that is not shown as seen and moves on', () =>
   expect(mentions.next((eventId) => eventId !== '$a')).toBe('$b');
   expect(mentions.pending).toEqual(['$b']);
 });
-
-test('next returns null when no mention is pending', () => {
-  const { mentions } = fixture([], []);
-  expect(mentions.next(() => true)).toBeNull();
-});

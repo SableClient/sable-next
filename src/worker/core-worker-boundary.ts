@@ -1,9 +1,9 @@
 import { attachmentBytes } from '../transport/attachment-bytes';
+import { attachmentRequest, galleryRequest } from '../transport/attachment-request';
 import { transportFailure } from '../transport';
 import { createRpc } from '#src/generated/protocol';
-import type { RpcError, RpcResult, CoreEvent, SubscriptionId, Rpc } from '#src/generated/protocol';
+import type { RpcError, CoreEvent, SubscriptionId } from '#src/generated/protocol';
 import type { WasmDebugImage, WorkerMessage, WorkerRequest } from './protocol';
-import { TimelineEventRouter } from './timeline-event-router';
 import { readCoreLine } from '../lib/observability/wasm-log';
 
 const logFlushMs = 250;
@@ -73,7 +73,7 @@ export function createCoreWorkerBoundary(
   const visibility = new Map<WorkerPort, boolean>();
   let foreground: boolean | undefined;
   let foregroundTask = Promise.resolve();
-  const timelineEvents = new TimelineEventRouter<WorkerPort>();
+  const viewOwners = new Map<SubscriptionId, WorkerPort>();
   let panic: string | null = null;
   let logs: string[] = [];
   let droppedLogs = 0;
@@ -115,8 +115,11 @@ export function createCoreWorkerBoundary(
     port.onmessage = null;
     port.onmessageerror = null;
     updateForeground();
-    const subscriptions = timelineEvents.removeOwner(port);
+    const subscriptions = [...viewOwners].flatMap(([subscription, owner]) =>
+      owner === port ? [subscription] : []
+    );
     if (subscriptions.length === 0) return;
+    for (const subscription of subscriptions) viewOwners.delete(subscription);
 
     void core.then(async (instance) => {
       for (const subscription of subscriptions) {
@@ -190,36 +193,29 @@ export function createCoreWorkerBoundary(
 
   /** `json` is a `CoreEvent[]`: the core batches whatever had queued up. */
   function handleEvent(json: string): void {
-    const shared: CoreEvent[] = [];
-    const routed = new Map<WorkerPort, CoreEvent[]>();
+    const batches = new Map<WorkerPort, CoreEvent[]>();
 
     for (const event of JSON.parse(json) as CoreEvent[]) {
-      if (event.type === 'timeline_diff' || event.type === 'timeline_pagination') {
-        const owner = timelineEvents.route(event);
-        if (!owner) continue;
-        const batch = routed.get(owner);
-        if (batch) batch.push(event);
-        else routed.set(owner, [event]);
-        continue;
-      }
+      let target: WorkerPort | undefined;
       // Every page reports what it receives, so a failure goes to one of them.
-      if (event.type === 'failure') {
-        const reporter = ports.values().next().value;
-        if (!reporter) continue;
-        const batch = routed.get(reporter);
+      if (event.type === 'failure') target = ports.values().next().value;
+      // A view that is still opening has no owner yet: every page gets its events,
+      // and only the one opening it keeps them.
+      else if ('subscription' in event && event.subscription !== undefined)
+        target = viewOwners.get(event.subscription);
+
+      for (const port of target ? [target] : ports) {
+        const batch = batches.get(port);
         if (batch) batch.push(event);
-        else routed.set(reporter, [event]);
-        continue;
+        else batches.set(port, [event]);
       }
-      shared.push(event);
     }
 
-    if (shared.length > 0) broadcast({ events: shared });
-    for (const [owner, events] of routed) {
+    for (const [port, events] of batches) {
       try {
-        owner.postMessage({ events });
+        port.postMessage({ events });
       } catch {
-        closePort(owner);
+        closePort(port);
       }
     }
   }
@@ -282,7 +278,6 @@ export function createCoreWorkerBoundary(
         return;
       }
       const { id } = request;
-      let pendingTimeline = false;
 
       if (panic !== null) {
         port.postMessage({
@@ -320,81 +315,18 @@ export function createCoreWorkerBoundary(
           return;
         }
         if ('attachment' in request) {
-          const {
-            roomId,
-            filename,
-            mime,
-            bytes,
-            thumbnail,
-            caption,
-            inReplyTo,
-            silentReply,
-            info,
-            threadRoot,
-            formattedCaption,
-            mentions,
-            mentionsRoom,
-            persona,
-            spoiler,
-            alt,
-          } = request.attachment;
+          const { bytes, thumbnail } = request.attachment;
           await instance.sendAttachment(
-            JSON.stringify({
-              room_id: roomId,
-              filename,
-              mime,
-              caption,
-              in_reply_to: inReplyTo,
-              silent_reply: silentReply,
-              info,
-              thread_root: threadRoot,
-              formatted_caption: formattedCaption,
-              mentions,
-              mentions_room: mentionsRoom,
-              persona,
-              spoiler,
-              alt,
-            }),
+            JSON.stringify(attachmentRequest(request.attachment)),
             attachmentBytes([{ bytes, thumbnail }])
           );
           port.postMessage({ id, uri: null } satisfies WorkerMessage);
           return;
         }
         if ('gallery' in request) {
-          const {
-            roomId,
-            attachments,
-            caption,
-            inReplyTo,
-            silentReply,
-            threadRoot,
-            formattedCaption,
-            mentions,
-            mentionsRoom,
-            persona,
-          } = request.gallery;
           await instance.sendGallery(
-            JSON.stringify({
-              room_id: roomId,
-              attachments: attachments.map(
-                ({ filename, mime, info = null, spoiler = false, alt = null }) => ({
-                  filename,
-                  mime,
-                  info,
-                  spoiler,
-                  alt,
-                })
-              ),
-              caption,
-              in_reply_to: inReplyTo,
-              silent_reply: silentReply,
-              thread_root: threadRoot,
-              formatted_caption: formattedCaption,
-              mentions,
-              mentions_room: mentionsRoom,
-              persona: persona ?? null,
-            }),
-            attachmentBytes(attachments)
+            JSON.stringify(galleryRequest(request.gallery)),
+            attachmentBytes(request.gallery.attachments)
           );
           port.postMessage({ id, uri: null } satisfies WorkerMessage);
           return;
@@ -423,7 +355,7 @@ export function createCoreWorkerBoundary(
             const { subscription } = request.call.params as {
               subscription: SubscriptionId;
             };
-            if (!timelineEvents.owns(subscription, port)) {
+            if (viewOwners.get(subscription) !== port) {
               port.postMessage({
                 id,
                 err: { code: 'denied' },
@@ -432,35 +364,21 @@ export function createCoreWorkerBoundary(
             }
           }
 
-          if (method === 'timeline.subscribe') {
-            for (let attempt = 0; attempt < 3; attempt += 1) {
-              if (!ports.has(port)) return;
-              timelineEvents.begin(port);
-              pendingTimeline = true;
-              const ok = JSON.parse(await timedCall(instance, method, params)) as RpcResult<
-                Rpc['timeline']['subscribe']
-              >;
-              if (typeof ok.subscription !== 'number')
-                throw new Error('Invalid timeline subscription response');
-              const events = timelineEvents.claim(ok.subscription, port);
-              pendingTimeline = false;
-              if (events === null || events === 'overflow' || !ports.has(port)) {
-                await instance.call(
-                  'timeline.unsubscribe',
-                  JSON.stringify({ subscription: ok.subscription })
-                );
-                if (events === 'overflow' && ports.has(port)) continue;
-                return;
-              }
-              port.postMessage({ id, ok });
-              if (events.length > 0) port.postMessage({ events });
+          const ok = JSON.parse(await timedCall(instance, method, params)) as {
+            subscription?: unknown;
+          } | null;
+          if (typeof ok?.subscription === 'number') {
+            if (!ports.has(port)) {
+              await instance.call(
+                'timeline.unsubscribe',
+                JSON.stringify({ subscription: ok.subscription })
+              );
               return;
             }
-            throw new Error('Timeline startup overflowed; retry opening the room');
+            viewOwners.set(ok.subscription, port);
           }
-          const ok: unknown = JSON.parse(await timedCall(instance, method, params));
           if (method === 'timeline.unsubscribe') {
-            timelineEvents.release(
+            viewOwners.delete(
               (request.call.params as { subscription: SubscriptionId }).subscription
             );
           }
@@ -468,9 +386,6 @@ export function createCoreWorkerBoundary(
           return;
         }
       } catch (cause) {
-        if (pendingTimeline) {
-          timelineEvents.cancelPending(port);
-        }
         const payload = rejectionPayload(cause);
         let err = transportFailure(payload || String(cause));
         if (payload) {

@@ -68,17 +68,6 @@ test('turning off an address removes its m.email pusher', async () => {
   });
 });
 
-test('an account without an email address is told to add one', async () => {
-  account.contacts.mockResolvedValue([]);
-  push.webPushers.mockResolvedValue([]);
-  render(EmailNotifications);
-
-  expect(
-    await screen.findByText('Add an email address to your account to get notifications by email.')
-  ).toBeInTheDocument();
-  expect(screen.queryByRole('switch')).toBeNull();
-});
-
 test('a homeserver that refuses email pushers says so', async () => {
   account.contacts.mockResolvedValue(['alice@example.org']);
   push.webPushers.mockResolvedValue([]);

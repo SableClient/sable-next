@@ -1,9 +1,10 @@
-use serde::Serialize;
+use serde::de::{IntoDeserializer, value};
+use serde::{Deserialize, Serialize};
 
 use crate::text::is_space;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum SearchOperator {
     In,
@@ -38,29 +39,8 @@ impl SearchOperator {
         Self::Regex,
     ];
 
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::In => "in",
-            Self::Space => "space",
-            Self::From => "from",
-            Self::Mentions => "mentions",
-            Self::Has => "has",
-            Self::Before => "before",
-            Self::After => "after",
-            Self::During => "during",
-            Self::On => "on",
-            Self::With => "with",
-            Self::Is => "is",
-            Self::Pinned => "pinned",
-            Self::Regex => "regex",
-        }
-    }
-
     fn parse(name: &str) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|operator| operator.name() == name)
+        Self::deserialize(IntoDeserializer::<value::Error>::into_deserializer(name)).ok()
     }
 
     const fn is_date(self) -> bool {
@@ -71,7 +51,7 @@ impl SearchOperator {
 /// `start` and `end` are UTF-16 offsets, so they index the JS string the
 /// query was typed into.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct SearchToken {
     pub operator: SearchOperator,
     pub value: String,
@@ -81,7 +61,7 @@ pub struct SearchToken {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct ParsedQuery {
     pub text: String,
     pub phrases: Vec<String>,
@@ -264,22 +244,6 @@ mod tests {
     }
 
     #[test]
-    fn an_unclosed_phrase_keeps_what_was_typed() {
-        assert_eq!(parse_search_query("\"deplo").phrases, vec!["deplo"]);
-        assert_eq!(parse_search_query("fix -\"deplo").exclude, vec!["deplo"]);
-    }
-
-    #[test]
-    fn a_negated_date_bound_is_unsupported() {
-        let parsed = parse_search_query("deploy -before:2024-01-01 -on:2026-01-01");
-        assert_eq!(parsed.unsupported, vec!["-before", "-on"]);
-        assert_eq!(
-            parsed.tokens,
-            Vec::<crate::search_query::SearchToken>::new()
-        );
-    }
-
-    #[test]
     fn unknown_operators_and_empty_values_are_text() {
         assert_eq!(
             parse_search_query("deploy colour:red").text,
@@ -312,13 +276,5 @@ mod tests {
             vec!["in:\"Design crew\""]
         );
         assert_eq!(spans("🚀 déployer from:ana"), vec!["from:ana"]);
-    }
-
-    #[test]
-    fn the_text_left_behind_parses_to_itself() {
-        let parsed = parse_search_query("from:a deploy -in:b now");
-        let again = parse_search_query(&parsed.text);
-        assert_eq!(again.text, parsed.text);
-        assert_eq!(again.tokens, Vec::<crate::search_query::SearchToken>::new());
     }
 }

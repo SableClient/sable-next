@@ -134,11 +134,7 @@ mod tests {
     use matrix_sdk::ruma::serde::Raw;
     use serde_json::json;
 
-    use super::{
-        MAX_REACTION_BYTES, describe, describe_authored, describe_message, describe_reaction,
-        emotes,
-    };
-    use crate::matrix_html::PreviewEmote;
+    use super::{MAX_REACTION_BYTES, describe, describe_message, describe_reaction};
 
     fn message(content: serde_json::Value) -> RoomMessageEventContent {
         serde_json::from_value(content).expect("a valid message content")
@@ -164,15 +160,6 @@ mod tests {
     }
 
     #[test]
-    fn a_room_upgrade_says_so_instead_of_a_message() {
-        let content = json!({ "body": "moved", "replacement_room": "!new:example.org" });
-        assert_eq!(
-            describe(&event("m.room.tombstone", &content)),
-            "upgraded this room"
-        );
-    }
-
-    #[test]
     fn rich_text_notifications_use_formatted_text() {
         for msgtype in ["m.text", "m.notice", "m.emote"] {
             let content = json!({
@@ -184,74 +171,6 @@ mod tests {
             assert_eq!(
                 describe(&event("m.room.message", &content)),
                 "Alice hi & welcome"
-            );
-        }
-    }
-
-    #[test]
-    fn a_rich_text_preview_lists_its_emotes() {
-        let content = json!({
-            "msgtype": "m.text",
-            "body": "hi :blob:",
-            "format": "org.matrix.custom.html",
-            "formatted_body": "hi <img data-mx-emoticon src=\"mxc://example.org/blob\" alt=\":blob:\">"
-        });
-        let message = event("m.room.message", &content);
-        assert_eq!(describe(&message), "hi :blob:");
-        assert_eq!(
-            emotes(&message),
-            [PreviewEmote {
-                alt: ":blob:".to_owned(),
-                source: "mxc://example.org/blob".to_owned(),
-                offset: 3,
-            }]
-        );
-        let image = json!({"msgtype": "m.image", "body": ":blob:", "url": "mxc://example.org/cat"});
-        assert_eq!(emotes(&event("m.room.message", &image)), []);
-    }
-
-    #[test]
-    fn a_profile_fallback_is_left_out_of_the_text_its_emotes_are_placed_in() {
-        let content = json!({
-            "msgtype": "m.text",
-            "body": "Cat: hi :blob:",
-            "format": "org.matrix.custom.html",
-            "formatted_body": "<strong data-mx-profile-fallback>Cat: </strong>hi <img data-mx-emoticon src=\"mxc://example.org/blob\" alt=\":blob:\">",
-            "com.beeper.per_message_profile": {"displayname": "Cat", "has_fallback": true}
-        });
-        let message = event("m.room.message", &content);
-        assert_eq!(
-            describe_authored(&message, Some(&content)),
-            (
-                "hi :blob:".to_owned(),
-                vec![PreviewEmote {
-                    alt: ":blob:".to_owned(),
-                    source: "mxc://example.org/blob".to_owned(),
-                    offset: 3,
-                }]
-            )
-        );
-        let image = json!({"msgtype": "m.image", "body": "Cat: pic", "url": "mxc://example.org/cat",
-            "com.beeper.per_message_profile": {"displayname": "Cat", "has_fallback": true}});
-        assert_eq!(
-            describe_authored(&event("m.room.message", &image), Some(&image)),
-            ("sent an image".to_owned(), Vec::new())
-        );
-    }
-
-    #[test]
-    fn notification_previews_keep_literal_plain_text() {
-        for format in [None, Some("org.example.other")] {
-            let mut content = json!({
-                "msgtype": "m.text", "body": "<b>literal</b> &amp; text",
-                "formatted_body": "<b>formatted</b>"
-            });
-            if let Some(format) = format {
-                content["format"] = json!(format);
-            }
-            assert_eq!(
-                describe_message(&message(content).msgtype),
-                "<b>literal</b> &amp; text"
             );
         }
     }

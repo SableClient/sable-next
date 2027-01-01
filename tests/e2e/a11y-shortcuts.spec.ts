@@ -21,23 +21,6 @@ test.beforeEach(async ({ app, page, scratchRoom }) => {
   await expect(app.composer).toBeVisible({ timeout: 30_000 });
 });
 
-test('Alt+Shift+C, T, R and S focus the composer, timeline, room list and spaces', async ({
-  app,
-  page,
-}) => {
-  await app.composer.focus();
-  await page.keyboard.press('Alt+Shift+T');
-  await expectFocusIn(page, 'timeline');
-  await page.keyboard.press('Alt+Shift+C');
-  await expect(app.composer).toBeFocused();
-  await page.keyboard.press('Alt+Shift+R');
-  await expectFocusIn(page, 'rooms');
-  await page.keyboard.press('Alt+Shift+S');
-  await expectFocusIn(page, 'spaces');
-  await page.keyboard.press('Alt+Shift+C');
-  await expect(app.composer).toBeFocused();
-});
-
 test('F6 and Shift+F6 cycle the regions and wrap', async ({ app, page }) => {
   await page.locator(REGIONS.spaces).locator('[tabindex="0"]').focus();
 

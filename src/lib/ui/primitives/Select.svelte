@@ -29,7 +29,6 @@
     items: Item[];
     value?: string;
     id?: string;
-    name?: string;
     required?: boolean;
     disabled?: boolean;
     placeholder?: string;
@@ -43,7 +42,6 @@
     items,
     value = $bindable(''),
     id,
-    name,
     required = false,
     disabled = false,
     placeholder,
@@ -95,7 +93,6 @@
     {items}
     bind:value
     label={ariaLabel ?? placeholder ?? ''}
-    {name}
     {required}
     {disabled}
     {onValueChange}
@@ -119,7 +116,6 @@
     </span>
     <CaretDownIcon class="select-caret" aria-hidden="true" />
   </button>
-  {#if name}<input type="hidden" {name} {value} {required} />{/if}
   <BottomSheet
     bind:open={sheetOpen}
     label={ariaLabel ?? placeholder ?? ''}
@@ -144,7 +140,7 @@
     </div>
   </BottomSheet>
 {:else}
-  <BitsSelect.Root type="single" {items} bind:value {name} {required} {disabled} {onValueChange}>
+  <BitsSelect.Root type="single" {items} bind:value {required} {disabled} {onValueChange}>
     <BitsSelect.Trigger {id} aria-label={ariaLabel} class={['form-control', 'select', className]}>
       <BitsSelect.Value
         class={['select-text', { 'select-placeholder': selectedLabel === undefined }]}

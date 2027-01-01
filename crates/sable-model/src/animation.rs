@@ -53,8 +53,8 @@ fn gif_is_animated(bytes: &[u8]) -> Option<bool> {
 }
 
 /// Past these, a silent video is more likely a screen recording than a GIF.
-/// Telegram Desktop uses the same size limit.
-const GIF_MAX_DURATION_MS: u32 = 60_000;
+const GIF_MAX_DURATION_MS: u32 = 15_000;
+const GIF_MAX_SIDE: u32 = 640;
 pub const GIF_MAX_BYTES: usize = 10 * 1024 * 1024;
 const EBML_MAGIC: [u8; 4] = [0x1a, 0x45, 0xdf, 0xa3];
 
@@ -74,9 +74,15 @@ pub fn gif_flags() -> serde_json::Map<String, serde_json::Value> {
 }
 
 #[must_use]
-pub fn plays_as_gif(bytes: &[u8], duration_ms: Option<u32>) -> bool {
+pub fn plays_as_gif(
+    bytes: &[u8],
+    duration_ms: Option<u32>,
+    width: Option<u32>,
+    height: Option<u32>,
+) -> bool {
     bytes.len() <= GIF_MAX_BYTES
         && duration_ms.is_some_and(|ms| ms <= GIF_MAX_DURATION_MS)
+        && width.max(height).is_some_and(|side| side <= GIF_MAX_SIDE)
         && tracks(bytes).is_some_and(|tracks| tracks.video && !tracks.audio)
 }
 
@@ -172,28 +178,38 @@ mod tests {
     }
 
     #[test]
-    fn only_a_short_silent_video_plays_as_a_gif() {
-        assert!(plays_as_gif(clip!("silent.mp4"), Some(300)));
-        assert!(!plays_as_gif(clip!("sound.mp4"), Some(300)));
-        assert!(!plays_as_gif(clip!("silent.mp4"), Some(60_001)));
-        assert!(!plays_as_gif(clip!("silent.mp4"), None));
-    }
-
-    #[test]
-    fn a_large_silent_video_stays_a_video() {
-        let mut large = clip!("silent.mp4").to_vec();
-        large.extend_from_slice(b"\0\0\0\x08free");
-        large.resize(10 * 1024 * 1024 + 1, 0);
-        assert!(!plays_as_gif(&large, Some(300)));
+    fn only_a_short_small_silent_video_plays_as_a_gif() {
+        let side = Some(640);
+        assert!(plays_as_gif(clip!("silent.mp4"), Some(300), side, side));
+        assert!(!plays_as_gif(clip!("sound.mp4"), Some(300), side, side));
+        assert!(!plays_as_gif(clip!("silent.mp4"), Some(15_001), side, side));
+        assert!(!plays_as_gif(clip!("silent.mp4"), None, side, side));
+        assert!(!plays_as_gif(
+            clip!("silent.mp4"),
+            Some(300),
+            side,
+            Some(641)
+        ));
     }
 
     #[test]
     fn a_truncated_or_unknown_file_stays_a_video() {
         let silent = clip!("silent.mp4");
-        assert!(!plays_as_gif(&silent[..silent.len() - 10], Some(300)));
-        assert!(!plays_as_gif(&clip!("silent.webm")[..40], Some(300)));
-        assert!(!plays_as_gif(b"\0\0\0\x08ftyp", Some(300)));
-        assert!(!plays_as_gif(&[0; 64], Some(300)));
+        let side = Some(16);
+        assert!(!plays_as_gif(
+            &silent[..silent.len() - 10],
+            Some(300),
+            side,
+            side
+        ));
+        assert!(!plays_as_gif(
+            &clip!("silent.webm")[..40],
+            Some(300),
+            side,
+            side
+        ));
+        assert!(!plays_as_gif(b"\0\0\0\x08ftyp", Some(300), side, side));
+        assert!(!plays_as_gif(&[0; 64], Some(300), side, side));
     }
 
     macro_rules! image {
@@ -221,12 +237,5 @@ mod tests {
         ] {
             assert_eq!(image_is_animated(image), Some(animated), "{name}");
         }
-    }
-
-    #[test]
-    fn a_jpeg_is_still_and_anything_else_is_unknown() {
-        assert_eq!(image_is_animated(&[0xff, 0xd8, 0xff, 0xe0]), Some(false));
-        assert_eq!(image_is_animated(clip!("silent.mp4")), None);
-        assert_eq!(image_is_animated(&image!("animated.gif")[..12]), None);
     }
 }

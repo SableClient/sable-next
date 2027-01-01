@@ -5,7 +5,7 @@
   import { i18n } from '#lib/i18n.js';
   import type { SenderDisplayColors } from './members.js';
 
-  import './sender-identity.css';
+  import '#lib/ui/sender-identity.css';
 
   interface Props {
     displayName: string;

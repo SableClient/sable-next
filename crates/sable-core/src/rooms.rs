@@ -4,8 +4,7 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-use crate::api::rooms::DirectoryRoomType;
-use crate::api::rooms::PublicRoomsParams;
+use itertools::Itertools;
 use matrix_sdk::config::RequestConfig;
 use matrix_sdk::deserialized_responses::{RawAnySyncOrStrippedState, SyncOrStrippedState};
 use matrix_sdk::room::Room;
@@ -30,11 +29,11 @@ use matrix_sdk::ruma::{
 use matrix_sdk::send_queue::{LocalEchoContent, SendHandle};
 use matrix_sdk::{Client, EncryptionState, RoomMemberships, RoomState};
 use matrix_sdk_base::{RawStateEventWithKeys, RoomInfo, RoomInfoNotableUpdateReasons};
+use serde::Deserialize;
+use serde::Serialize;
 
 use crate::ResultExt;
 use crate::SignedIn;
-use crate::api::rooms::PublicRoomsOk;
-use crate::api::spaces::HierarchyOk;
 use crate::errors::CoreResultExt as _;
 use crate::protocol::{
     JoinRuleView, PublicRoomView, RoomPreviewViaView, RoomPreviewView, RpcCode, RpcError,
@@ -43,6 +42,40 @@ use crate::protocol::{
 
 use crate::Core;
 use crate::view;
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[sable_macros::wire]
+#[serde(rename_all = "snake_case")]
+pub enum DirectoryRoomType {
+    Rooms,
+    Spaces,
+}
+
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct PublicRoomsOk {
+    pub rooms: Vec<PublicRoomView>,
+    pub next_batch: Option<String>,
+    pub total: Option<u64>,
+}
+
+#[sable_macros::wire(params)]
+pub struct PublicRoomsParams {
+    #[serde(default)]
+    pub server: Option<String>,
+    pub search: Option<String>,
+    pub since: Option<String>,
+    #[serde(default)]
+    pub room_type: Option<DirectoryRoomType>,
+}
+
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct HierarchyOk {
+    pub rooms: Vec<SpaceHierarchyRoomView>,
+    /// Pass back as `from` for the next page; `null` at the end.
+    pub next_batch: Option<String>,
+}
 
 const HIERARCHY_PAGE_SIZE: u32 = 100;
 const HIERARCHY_MAX_DEPTH: u32 = 1;
@@ -344,14 +377,14 @@ impl SignedIn {
 
         // Written before `m.direct`, whose update is what refreshes the room's name.
         let partner = user_id.filter(|_| direct);
-        if partner.is_some() || view::chosen_partner(&room).await.is_some() {
+        if partner.is_some() || crate::room_view::chosen_partner(&room).await.is_some() {
             let content = partner.map_or_else(
                 || serde_json::json!({}),
                 |user_id| serde_json::json!({ "user_id": user_id }),
             );
             self.put_room_account_data(
                 &room,
-                view::DIRECT_PARTNER_EVENT,
+                crate::room_view::DIRECT_PARTNER_EVENT,
                 &content,
                 "set_direct_partner",
             )
@@ -1230,9 +1263,11 @@ impl Core {
         servers.extend(room_id.server_name().map(ToOwned::to_owned));
         servers.extend(resolved);
 
-        let mut seen = std::collections::HashSet::new();
-        servers.retain(|server| seen.insert(server.clone()));
-        servers.truncate(MAX_JOIN_SERVERS);
+        let servers: Vec<_> = servers
+            .into_iter()
+            .unique()
+            .take(MAX_JOIN_SERVERS)
+            .collect();
         tracing::info!(context, room = %room_id, via = ?servers, "joining through");
         Ok((room_id, servers))
     }
@@ -1242,15 +1277,14 @@ impl Core {
 mod tests {
     use matrix_sdk::EncryptionState;
 
-    use super::maybe_encrypted;
+    use super::{PublicRoomsParams, maybe_encrypted};
+    use crate::test_support::{get_match, post, post_match, put_match, raw};
 
     #[tokio::test]
     async fn a_room_is_previewed_by_the_server_until_it_is_joined() {
         use matrix_sdk::test_utils::mocks::MatrixMockServer;
         use matrix_sdk_test::{JoinedRoomBuilder, event_factory::EventFactory};
         use ruma::{room_id, user_id};
-        use wiremock::matchers::{method, path_regex};
-        use wiremock::{Mock, ResponseTemplate};
 
         use crate::protocol::RoomPreviewViaView;
 
@@ -1258,23 +1292,22 @@ mod tests {
         let client = server.client_builder().build().await;
         let room_id = room_id!("!room:example.org");
         let address = room_id.into();
-        Mock::given(method("POST"))
-            .and(path_regex(
-                "/unstable/org.continuwuity.msc4560.stripped_state/",
-            ))
-            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-                "state": [{
-                    "type": "m.room.name",
-                    "content": { "name": "Remote" },
-                    "sender": "@user:example.org",
-                    "state_key": "",
-                }],
-                "num_joined_members": 42,
-                "via": "example.org",
-            })))
-            .expect(1)
-            .mount(server.server())
-            .await;
+        post_match(
+            &server,
+            "/unstable/org.continuwuity.msc4560.stripped_state/",
+        )
+        .once()
+        .json(serde_json::json!({
+            "state": [{
+                "type": "m.room.name",
+                "content": { "name": "Remote" },
+                "sender": "@user:example.org",
+                "state_key": "",
+            }],
+            "num_joined_members": 42,
+            "via": "example.org",
+        }))
+        .await;
 
         let remote = super::stripped_state_preview(&client, address, Vec::new())
             .await
@@ -1348,36 +1381,35 @@ mod tests {
     async fn the_directory_request_reaches_the_server_unchanged() {
         use matrix_sdk::test_utils::mocks::MatrixMockServer;
         use serde_json::json;
-        use wiremock::matchers::{body_json, method, path, query_param};
-        use wiremock::{Mock, ResponseTemplate};
+        use wiremock::matchers::{body_json, query_param};
 
         let server = MatrixMockServer::new().await;
-        Mock::given(method("POST"))
-            .and(path("/_matrix/client/v3/publicRooms"))
+        let request = json!({
+            "limit": super::DIRECTORY_PAGE_SIZE,
+            "since": "start",
+            "filter": {"generic_search_term": "matrix"},
+        });
+        let page = json!({
+            "chunk": [
+                {"room_id": "!first:example.org", "canonical_alias": "#first:example.org", "num_joined_members": 1, "world_readable": false, "guest_can_join": false},
+                {"room_id": "!broken:example.org", "canonical_alias": "broken", "num_joined_members": 1, "world_readable": false, "guest_can_join": false},
+                {"room_id": "!fine:example.org", "num_joined_members": 2, "world_readable": true, "guest_can_join": false},
+            ],
+            "next_batch": "next",
+            "total_room_count_estimate": 3,
+        });
+        post(&server, "/_matrix/client/v3/publicRooms")
             .and(query_param("server", "other.example.org"))
-            .and(body_json(json!({
-                "limit": super::DIRECTORY_PAGE_SIZE,
-                "since": "start",
-                "filter": {"generic_search_term": "matrix"},
-            })))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                "chunk": [
-                    {"room_id": "!first:example.org", "canonical_alias": "#first:example.org", "num_joined_members": 1, "world_readable": false, "guest_can_join": false},
-                    {"room_id": "!broken:example.org", "canonical_alias": "broken", "num_joined_members": 1, "world_readable": false, "guest_can_join": false},
-                    {"room_id": "!fine:example.org", "num_joined_members": 2, "world_readable": true, "guest_can_join": false},
-                ],
-                "next_batch": "next",
-                "total_room_count_estimate": 3,
-            })))
-            .expect(1)
-            .mount(server.server())
+            .and(body_json(request))
+            .once()
+            .json(page)
             .await;
         let client = server.client_builder().build().await;
         let (core, _events) = crate::test_support::signed_in_core(&server, client).await;
         let session = core.signed_in().unwrap();
 
         let page = session
-            .public_rooms(crate::api::rooms::PublicRoomsParams {
+            .public_rooms(PublicRoomsParams {
                 server: Some("other.example.org".to_owned()),
                 search: Some("matrix".to_owned()),
                 since: Some("start".to_owned()),
@@ -1398,7 +1430,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_tombstone_with_an_empty_replacement_still_closes_the_room() {
-        use matrix_sdk::ruma::{room_id, serde::Raw};
+        use matrix_sdk::ruma::room_id;
         use matrix_sdk::test_utils::mocks::MatrixMockServer;
         use matrix_sdk_test::JoinedRoomBuilder;
         use serde_json::json;
@@ -1409,15 +1441,11 @@ mod tests {
         server
             .sync_room(
                 &client,
-                JoinedRoomBuilder::new(room_id).add_timeline_event(
-                    Raw::new(&json!({
-                        "type": "m.room.tombstone", "state_key": "", "event_id": "$archive",
-                        "sender": "@admin:example.org", "origin_server_ts": 1,
-                        "content": {"body": "This room has been archived.", "replacement_room": ""}
-                    }))
-                    .unwrap()
-                    .cast_unchecked(),
-                ),
+                JoinedRoomBuilder::new(room_id).add_timeline_event(raw(&json!({
+                    "type": "m.room.tombstone", "state_key": "", "event_id": "$archive",
+                    "sender": "@admin:example.org", "origin_server_ts": 1,
+                    "content": {"body": "This room has been archived.", "replacement_room": ""}
+                }))),
             )
             .await;
 
@@ -1427,7 +1455,7 @@ mod tests {
     }
 
     async fn sync_archived_room() -> (matrix_sdk::Client, matrix_sdk::Room) {
-        use matrix_sdk::ruma::{room_id, serde::Raw};
+        use matrix_sdk::ruma::room_id;
         use matrix_sdk::test_utils::mocks::MatrixMockServer;
         use matrix_sdk_test::JoinedRoomBuilder;
         use serde_json::json;
@@ -1438,15 +1466,11 @@ mod tests {
         server
             .sync_room(
                 &client,
-                JoinedRoomBuilder::new(room_id).add_state_event(
-                    Raw::new(&json!({
-                        "type": "m.room.tombstone", "state_key": "", "event_id": "$archive",
-                        "sender": "@admin:example.org", "origin_server_ts": 1,
-                        "content": {"body": "Archived"}
-                    }))
-                    .unwrap()
-                    .cast_unchecked(),
-                ),
+                JoinedRoomBuilder::new(room_id).add_state_event(raw(&json!({
+                    "type": "m.room.tombstone", "state_key": "", "event_id": "$archive",
+                    "sender": "@admin:example.org", "origin_server_ts": 1,
+                    "content": {"body": "Archived"}
+                }))),
             )
             .await;
         let room = client.get_room(room_id).unwrap();
@@ -1458,7 +1482,7 @@ mod tests {
         let (client, room) = sync_archived_room().await;
         assert!(room.is_tombstoned());
         assert!(room.successor_room().is_none());
-        let row = crate::view::listless_room_list_item(
+        let row = crate::room_view::listless_room_list_item(
             room,
             &ruma::push::Ruleset::server_default(client.user_id().unwrap()),
             &crate::nicknames::Nicknames::default(),
@@ -1557,8 +1581,7 @@ mod tests {
         use matrix_sdk_test::JoinedRoomBuilder;
         use matrix_sdk_test::event_factory::EventFactory;
         use serde_json::json;
-        use wiremock::matchers::{body_json, method, path_regex};
-        use wiremock::{Mock, ResponseTemplate};
+        use wiremock::matchers::body_json;
 
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().build().await;
@@ -1580,32 +1603,23 @@ mod tests {
             .iter()
             .map(|member| factory.member(*member).into_raw_timeline())
             .collect();
-        Mock::given(method("GET"))
-            .and(path_regex(r"/members"))
-            .respond_with(
-                ResponseTemplate::new(200).set_body_json(json!({ "chunk": member_events })),
-            )
-            .mount(server.server())
+        get_match(&server, r"/members")
+            .json(json!({ "chunk": member_events }))
             .await;
-        Mock::given(method("PUT"))
-            .and(path_regex(
-                r"/rooms/.*/account_data/moe\.sable\.direct_partner",
-            ))
-            .and(body_json(json!({ "user_id": partner })))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-            .expect(1)
-            .mount(server.server())
+        put_match(
+            &server,
+            r"/rooms/.*/account_data/moe\.sable\.direct_partner",
+        )
+        .and(body_json(json!({ "user_id": partner })))
+        .once()
+        .json(json!({}))
+        .await;
+        get_match(&server, r"/account_data/m\.direct")
+            .json(json!({}))
             .await;
-        Mock::given(method("GET"))
-            .and(path_regex(r"/account_data/m\.direct"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-            .mount(server.server())
-            .await;
-        Mock::given(method("PUT"))
-            .and(path_regex(r"/account_data/m\.direct"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-            .expect(1)
-            .mount(server.server())
+        put_match(&server, r"/account_data/m\.direct")
+            .once()
+            .json(json!({}))
             .await;
         let (core, _events) = crate::test_support::signed_in_core(&server, client.clone()).await;
         let session = core.signed_in().unwrap();

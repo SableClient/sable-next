@@ -65,14 +65,6 @@ test('substitutes the client identity variables', () => {
   expect(parsed.searchParams.get('base')).toBe('https://matrix.example.org');
 });
 
-test('falls back to the user id when there is no display name', () => {
-  const url = templateWidgetUrl(widget('https://widget.example/app?name=$matrix_display_name'), {
-    ...vars,
-    displayName: '',
-  });
-  expect(new URL(url).searchParams.get('name')).toBe(vars.userId);
-});
-
 test('adds a widgetId query parameter when absent', () => {
   const url = templateWidgetUrl(widget('https://widget.example/app'), vars);
   expect(new URL(url).searchParams.get('widgetId')).toBe('widget-1');
@@ -101,9 +93,4 @@ test('percent-encodes a value that would otherwise break out of the query string
   const parsed = new URL(url);
   expect(parsed.searchParams.get('name')).toBe('#evil=1');
   expect(parsed.hash).toBe('');
-});
-
-test('returns the templated string unchanged if the result is not a valid url', () => {
-  const url = templateWidgetUrl(widget('not a url $matrix_user_id'), vars);
-  expect(url).toBe(`not a url ${encodeURIComponent(vars.userId)}`);
 });

@@ -3,6 +3,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import type { ReactionGroup } from '#src/generated/protocol';
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import { RoomTimeline, type BackwardPaginationState } from '#lib/rooms/timeline.svelte.js';
+import { sleep } from '#lib/sleep.js';
 
 import { ThreadRoots } from '#lib/rooms/thread-roots.svelte.js';
 
@@ -32,7 +33,7 @@ export class ForumThreads {
       [...this.timeline.items, ...this.roots.items],
       this.core.session?.user_id ?? null,
       this.roots.latest,
-      this.roots.unread,
+      this.roots.receipts,
       // eslint-disable-next-line svelte/prefer-svelte-reactivity -- derived index rebuilt from reactive inputs
       new Map([...this.listedReactions].filter(([eventId]) => !loaded.includes(eventId)))
     );
@@ -43,7 +44,7 @@ export class ForumThreads {
   }
 
   get canLoadMore(): boolean {
-    return this.roots.nextBatch !== null || this.timeline.backwardPagination !== 'end';
+    return this.roots.hasMore || this.timeline.backwardPagination !== 'end';
   }
 
   get error(): boolean {
@@ -134,7 +135,7 @@ export class ForumThreads {
     );
     for (const delay of RETRY_DELAYS_MS) {
       if (!this.error) break;
-      await new Promise((resolve) => setTimeout(resolve, delay));
+      await sleep(delay);
       if (session !== this.session) break;
       await this.retry();
     }

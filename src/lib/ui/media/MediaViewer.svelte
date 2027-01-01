@@ -127,7 +127,7 @@
       )
     );
   });
-  let canSaveToPhotos = $state(false);
+  const canSaveToPhotos = supportsPhotoLibrary();
   let stageEl: HTMLElement | null = $state(null);
   let imageEl: HTMLImageElement | null = $state(null);
   let dragging = $state(false);
@@ -208,16 +208,6 @@
   onDestroy(() => {
     resource.dispose();
     clearTimeout(tapTimer);
-  });
-
-  $effect(() => {
-    let active = true;
-    void supportsPhotoLibrary().then((supported) => {
-      if (active) canSaveToPhotos = supported;
-    });
-    return () => {
-      active = false;
-    };
   });
 
   function previous(): void {
@@ -854,7 +844,13 @@
             </Button>
           {:else if url}
             {#if item.kind === 'video' || item.kind === 'audio'}
-              <MediaViewerPlayer kind={item.kind} {url} label={mediaLabel} {fileName} />
+              <MediaViewerPlayer
+                kind={item.kind}
+                {url}
+                label={mediaLabel}
+                {fileName}
+                playback={item.kind === 'video' ? item.playback : null}
+              />
             {:else if item.kind === 'file'}
               <PdfViewer
                 src={url}

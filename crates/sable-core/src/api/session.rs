@@ -3,14 +3,20 @@ use std::sync::atomic::Ordering;
 
 use matrix_sdk::ruma::OwnedRoomId;
 use matrix_sdk::ruma::api::federation::discovery::get_server_version;
+use sable_macros::rpc;
 use serde::{Deserialize, Serialize};
 
-use super::{Handler, SessionHandler};
+use super::Handler;
+#[cfg(not(target_family = "wasm"))]
+use crate::ResultExt;
 use crate::protocol::{
     HomeserverSoftwareView, OAuthMetadataView, OpenIdTokenView, RpcError, ServerSupportView,
     SessionInfo, SyncStatus, TermsPolicyView,
 };
-use crate::{Core, ResultExt, SignedIn};
+use crate::{Core, SignedIn};
+
+pub use crate::accounts::{RemoveAccountParams, SwitchAccountParams};
+pub use crate::settings::SearchTuning;
 
 domain! {
     restore,
@@ -21,7 +27,6 @@ domain! {
     reset_local_cache,
     homeserver_info,
     oauth_metadata,
-    request_open_id_token,
     access_token,
     open_id_token,
     sync_status,
@@ -42,83 +47,35 @@ domain! {
     set_network_proxy,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
-pub struct SearchTuning {
-    pub crawl_pause_ms: u32,
-    pub trickle_pause_ms: u32,
-    pub flush_interval_secs: u32,
-    pub batch: u32,
-    pub base_events: u32,
-    pub max_events: u32,
+#[rpc]
+async fn restore(core: &Arc<Core>) -> Result<Option<SessionInfo>, RpcError> {
+    core.restore().await
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct RestoreParams {}
-
-impl Handler for RestoreParams {
-    type Ok = Option<SessionInfo>;
-
-    async fn run(self, core: &Arc<Core>) -> Result<Option<SessionInfo>, RpcError> {
-        core.restore().await
-    }
+#[rpc]
+async fn list_accounts(core: &Arc<Core>) -> Result<Vec<SessionInfo>, RpcError> {
+    core.list_accounts().await
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct ListAccountsParams {}
-
-impl Handler for ListAccountsParams {
-    type Ok = Vec<SessionInfo>;
-
-    async fn run(self, core: &Arc<Core>) -> Result<Vec<SessionInfo>, RpcError> {
-        core.list_accounts().await
-    }
+#[rpc]
+async fn switch_account(
+    core: &Arc<Core>,
+    params: SwitchAccountParams,
+) -> Result<SessionInfo, RpcError> {
+    core.switch_account(params).await
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct SwitchAccountParams {
-    pub account_id: String,
+#[rpc]
+async fn remove_account(core: &Arc<Core>, params: RemoveAccountParams) -> Result<(), RpcError> {
+    core.remove_inactive_account(params).await
 }
 
-impl Handler for SwitchAccountParams {
-    type Ok = SessionInfo;
-
-    async fn run(self, core: &Arc<Core>) -> Result<SessionInfo, RpcError> {
-        core.switch_account(self).await
-    }
+#[rpc]
+async fn logout(core: &Arc<Core>) -> Result<(), RpcError> {
+    core.logout().await
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct RemoveAccountParams {
-    pub account_id: String,
-}
-
-impl Handler for RemoveAccountParams {
-    type Ok = ();
-
-    async fn run(self, core: &Arc<Core>) -> Result<(), RpcError> {
-        core.remove_inactive_account(self).await
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct LogoutParams {}
-
-impl Handler for LogoutParams {
-    type Ok = ();
-
-    async fn run(self, core: &Arc<Core>) -> Result<(), RpcError> {
-        core.logout().await
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 pub struct ResetLocalCacheParams {}
 
 impl Handler for ResetLocalCacheParams {
@@ -135,35 +92,28 @@ impl Handler for ResetLocalCacheParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct HomeserverInfoParams {}
-
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct HomeserverInfoOk {
     pub homeserver: String,
     pub server: Option<HomeserverSoftwareView>,
 }
 
-impl SessionHandler for HomeserverInfoParams {
-    type Ok = HomeserverInfoOk;
+#[rpc]
+async fn homeserver_info(session: &SignedIn) -> Result<HomeserverInfoOk, RpcError> {
+    let client = session.client();
+    let server = match client.send(get_server_version::v1::Request::new()).await {
+        Ok(response) => response.server.map(software_view),
+        Err(error) => {
+            tracing::debug!(%error, "the homeserver did not report its version");
+            delegated_server_software(client).await
+        }
+    };
 
-    async fn run(self, session: &SignedIn) -> Result<HomeserverInfoOk, RpcError> {
-        let client = session.client();
-        let server = match client.send(get_server_version::v1::Request::new()).await {
-            Ok(response) => response.server.map(software_view),
-            Err(error) => {
-                tracing::debug!(%error, "the homeserver did not report its version");
-                delegated_server_software(client).await
-            }
-        };
-
-        Ok(HomeserverInfoOk {
-            homeserver: client.homeserver().to_string(),
-            server,
-        })
-    }
+    Ok(HomeserverInfoOk {
+        homeserver: client.homeserver().to_string(),
+        server,
+    })
 }
 
 fn software_view(server: get_server_version::v1::Server) -> HomeserverSoftwareView {
@@ -231,162 +181,63 @@ fn federation_host(server_name: &str, delegated: Option<&str>) -> String {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct RequestOpenIdTokenParams {}
-
-#[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct RequestOpenIdTokenOk {
-    pub access_token: String,
-    pub matrix_server_name: String,
-    pub expires_in: u32,
+#[rpc]
+fn access_token(core: &Arc<Core>) -> Result<Option<String>, RpcError> {
+    core.signed_in()
+        .map(|session| session.client().access_token())
 }
 
-impl SessionHandler for RequestOpenIdTokenParams {
-    type Ok = RequestOpenIdTokenOk;
-
-    async fn run(self, session: &SignedIn) -> Result<RequestOpenIdTokenOk, RpcError> {
-        let response = session
-            .client()
-            .account()
-            .request_openid_token()
-            .await
-            .or_failed(session.core(), "request_openid_token")?;
-
-        Ok(RequestOpenIdTokenOk {
-            access_token: response.access_token,
-            matrix_server_name: response.matrix_server_name.to_string(),
-            expires_in: u32::try_from(response.expires_in.as_secs()).unwrap_or(u32::MAX),
-        })
-    }
+#[rpc]
+async fn open_id_token(session: &SignedIn) -> Result<OpenIdTokenView, RpcError> {
+    session.openid_token().await
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct AccessTokenParams {}
-
-impl Handler for AccessTokenParams {
-    type Ok = Option<String>;
-
-    fn run(self, core: &Arc<Core>) -> impl Future<Output = Result<Option<String>, RpcError>> {
-        std::future::ready(
-            core.signed_in()
-                .map(|session| session.client().access_token()),
-        )
-    }
+#[rpc]
+fn sync_status(core: &Arc<Core>) -> Result<SyncStatus, RpcError> {
+    core.signed_in()
+        .map(|session| core.shown_sync_status(session.sync_service().state().get()))
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct OpenIdTokenParams {}
-
-impl SessionHandler for OpenIdTokenParams {
-    type Ok = OpenIdTokenView;
-
-    async fn run(self, session: &SignedIn) -> Result<OpenIdTokenView, RpcError> {
-        session.openid_token().await
-    }
+#[rpc]
+async fn retry_sync(session: &SignedIn) -> Result<(), RpcError> {
+    session
+        .until_ended(session.core().retry_sync(&session.sync_service()))
+        .await;
+    Ok(())
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct SyncStatusParams {}
-
-impl Handler for SyncStatusParams {
-    type Ok = SyncStatus;
-
-    fn run(self, core: &Arc<Core>) -> impl Future<Output = Result<SyncStatus, RpcError>> {
-        std::future::ready(
-            core.signed_in()
-                .map(|session| core.shown_sync_status(session.sync_service().state().get())),
-        )
-    }
+#[rpc]
+async fn oauth_metadata(session: &SignedIn) -> Result<Option<OAuthMetadataView>, RpcError> {
+    let client = session.client();
+    Ok(session
+        .core()
+        .oauth_metadata(client, "oauth_metadata")
+        .await?
+        .as_ref()
+        .map(crate::oauth_metadata::view))
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct RetrySyncParams {}
-
-impl SessionHandler for RetrySyncParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session
-            .until_ended(session.core().retry_sync(&session.sync_service()))
-            .await;
-        Ok(())
-    }
+#[rpc]
+async fn server_features(session: &SignedIn) -> Result<Vec<String>, RpcError> {
+    session.server_features().await
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct OauthMetadataParams {}
-
-impl SessionHandler for OauthMetadataParams {
-    type Ok = Option<OAuthMetadataView>;
-
-    async fn run(self, session: &SignedIn) -> Result<Option<OAuthMetadataView>, RpcError> {
-        let client = session.client();
-        Ok(session
-            .core()
-            .oauth_metadata(client, "oauth_metadata")
-            .await?
-            .as_ref()
-            .map(crate::oauth_metadata::view))
-    }
+#[rpc]
+async fn server_support(session: &SignedIn) -> Result<ServerSupportView, RpcError> {
+    session.server_support().await
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct ServerFeaturesParams {}
-
-impl SessionHandler for ServerFeaturesParams {
-    type Ok = Vec<String>;
-
-    async fn run(self, session: &SignedIn) -> Result<Vec<String>, RpcError> {
-        session.server_features().await
-    }
+#[rpc]
+async fn delayed_events_supported(session: &SignedIn) -> Result<bool, RpcError> {
+    session.scheduling_supported().await
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct ServerSupportParams {}
-
-impl SessionHandler for ServerSupportParams {
-    type Ok = ServerSupportView;
-
-    async fn run(self, session: &SignedIn) -> Result<ServerSupportView, RpcError> {
-        session.server_support().await
-    }
+#[rpc]
+async fn qr_grant_supported(session: &SignedIn) -> Result<bool, RpcError> {
+    session.qr_grant_supported().await
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct DelayedEventsSupportedParams {}
-
-impl SessionHandler for DelayedEventsSupportedParams {
-    type Ok = bool;
-
-    async fn run(self, session: &SignedIn) -> Result<bool, RpcError> {
-        session.scheduling_supported().await
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct QrGrantSupportedParams {}
-
-impl SessionHandler for QrGrantSupportedParams {
-    type Ok = bool;
-
-    async fn run(self, session: &SignedIn) -> Result<bool, RpcError> {
-        session.qr_grant_supported().await
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(params)]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "wire type mirroring the protocol"
@@ -415,14 +266,14 @@ impl Handler for SetSearchOptionsParams {
             }
             if let Some(session) = &session {
                 session.cancel_search_peers();
-                session.state().search_peers.reset();
+                session.state().search.peers.reset();
             }
         }
         core.search_network.set_unmetered_only(self.unmetered_only);
         let tuning = self.tuning.clamped();
         *core.settings.search_tuning.lock() = tuning;
         if let Some(session) = &session {
-            session.state().search_crawl.lock().tuning = tuning;
+            session.state().search.crawl.lock().tuning = tuning;
         }
         core.settings
             .search_crawler_enabled
@@ -433,7 +284,8 @@ impl Handler for SetSearchOptionsParams {
         if let Some(session) = &session {
             session
                 .state()
-                .search_index
+                .search
+                .index
                 .lock()
                 .await
                 .set_disk_budget_mb(self.disk_budget_mb);
@@ -446,114 +298,63 @@ impl Handler for SetSearchOptionsParams {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct SetNetworkConditionsParams {
-    pub available: bool,
-    pub unmetered: bool,
+#[rpc]
+async fn set_network_conditions(
+    core: &Arc<Core>,
+    available: bool,
+    unmetered: bool,
+) -> Result<(), RpcError> {
+    core.update_network_conditions(available, unmetered).await;
+    Ok(())
 }
 
-impl Handler for SetNetworkConditionsParams {
-    type Ok = ();
+#[rpc]
+async fn set_app_in_foreground(core: &Arc<Core>, foreground: bool) -> Result<(), RpcError> {
+    core.update_app_in_foreground(foreground).await;
+    Ok(())
+}
 
-    async fn run(self, core: &Arc<Core>) -> Result<(), RpcError> {
-        core.update_network_conditions(self.available, self.unmetered)
-            .await;
-        Ok(())
+#[rpc]
+fn set_read_room(
+    core: &Arc<Core>,
+    #[serde(default)] room_id: Option<OwnedRoomId>,
+) -> Result<(), RpcError> {
+    if let Ok(session) = core.signed_in() {
+        session.set_read_room(room_id);
     }
+    Ok(())
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct SetAppInForegroundParams {
-    pub foreground: bool,
+#[rpc]
+async fn integration_manager_url(
+    session: &SignedIn,
+    room_id: OwnedRoomId,
+) -> Result<String, RpcError> {
+    session.integration_manager_url(&room_id).await
 }
 
-impl Handler for SetAppInForegroundParams {
-    type Ok = ();
-
-    async fn run(self, core: &Arc<Core>) -> Result<(), RpcError> {
-        core.update_app_in_foreground(self.foreground).await;
-        Ok(())
-    }
+#[rpc]
+async fn integration_manager_terms(session: &SignedIn) -> Result<Vec<TermsPolicyView>, RpcError> {
+    session.integration_manager_terms().await
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct SetReadRoomParams {
-    #[cfg_attr(feature = "typegen", specta(type = Option<String>))]
-    #[serde(default)]
-    pub room_id: Option<OwnedRoomId>,
+#[rpc]
+async fn accept_integration_manager_terms(
+    session: &SignedIn,
+    urls: Vec<String>,
+) -> Result<(), RpcError> {
+    session.accept_integration_manager_terms(urls).await
 }
 
-impl Handler for SetReadRoomParams {
-    type Ok = ();
-
-    fn run(self, core: &Arc<Core>) -> impl Future<Output = Result<(), RpcError>> {
-        if let Ok(session) = core.signed_in() {
-            session.set_read_room(self.room_id);
-        }
-        std::future::ready(Ok(()))
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct IntegrationManagerUrlParams {
-    #[cfg_attr(feature = "typegen", specta(type = String))]
-    pub room_id: OwnedRoomId,
-}
-
-impl SessionHandler for IntegrationManagerUrlParams {
-    type Ok = String;
-
-    async fn run(self, session: &SignedIn) -> Result<String, RpcError> {
-        session.integration_manager_url(&self.room_id).await
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct IntegrationManagerTermsParams {}
-
-impl SessionHandler for IntegrationManagerTermsParams {
-    type Ok = Vec<TermsPolicyView>;
-
-    async fn run(self, session: &SignedIn) -> Result<Vec<TermsPolicyView>, RpcError> {
-        session.integration_manager_terms().await
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct AcceptIntegrationManagerTermsParams {
-    pub urls: Vec<String>,
-}
-
-impl SessionHandler for AcceptIntegrationManagerTermsParams {
-    type Ok = ();
-
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.accept_integration_manager_terms(self.urls).await
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct KnownRoomsParams {}
-
-impl Handler for KnownRoomsParams {
-    type Ok = Vec<String>;
-
-    fn run(self, core: &Arc<Core>) -> impl Future<Output = Result<Vec<String>, RpcError>> {
-        std::future::ready(core.signed_in().map(|session| {
-            session
-                .known_room_ids()
-                .iter()
-                .map(ToString::to_string)
-                .collect()
-        }))
-    }
+#[rpc]
+fn known_rooms(core: &Arc<Core>) -> Result<Vec<String>, RpcError> {
+    core.signed_in().map(|session| {
+        session
+            .known_room_ids()
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    })
 }
 
 #[cfg(test)]
@@ -577,7 +378,7 @@ mod tests {
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct SavedProxyView {
     pub kind: ProxyKind,
     pub host: String,
@@ -587,7 +388,7 @@ pub struct SavedProxyView {
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct NetworkProxyView {
     pub saved: Option<SavedProxyView>,
     /// A saved proxy this device can no longer open, so every connection is blocked.
@@ -598,7 +399,7 @@ pub struct NetworkProxyView {
 
 #[cfg(target_family = "wasm")]
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 #[serde(rename_all = "snake_case")]
 pub enum ProxyKind {
     Http,
@@ -608,25 +409,18 @@ pub enum ProxyKind {
 #[cfg(not(target_family = "wasm"))]
 use crate::network_proxy::ProxyKind;
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct NetworkProxyParams {}
-
-impl Handler for NetworkProxyParams {
-    type Ok = NetworkProxyView;
-
-    fn run(self, core: &Arc<Core>) -> impl Future<Output = Result<NetworkProxyView, RpcError>> {
-        std::future::ready(network_proxy(core))
-    }
+#[rpc]
+fn network_proxy(core: &Arc<Core>) -> Result<NetworkProxyView, RpcError> {
+    network_proxy_view(core)
 }
 
 #[cfg(target_family = "wasm")]
-fn network_proxy(_core: &Core) -> Result<NetworkProxyView, RpcError> {
+fn network_proxy_view(_core: &Core) -> Result<NetworkProxyView, RpcError> {
     Err(crate::protocol::RpcCode::Unsupported.into())
 }
 
 #[cfg(not(target_family = "wasm"))]
-fn network_proxy(core: &Core) -> Result<NetworkProxyView, RpcError> {
+fn network_proxy_view(core: &Core) -> Result<NetworkProxyView, RpcError> {
     if !crate::network_proxy::installed() {
         return Err(crate::protocol::RpcCode::Unsupported.into());
     }
@@ -646,7 +440,7 @@ fn network_proxy(core: &Core) -> Result<NetworkProxyView, RpcError> {
 
 /// `password` left out keeps the saved one.
 #[derive(Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[sable_macros::wire]
 pub struct ProxyInput {
     pub kind: ProxyKind,
     pub host: String,
@@ -657,7 +451,7 @@ pub struct ProxyInput {
 }
 
 #[derive(Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct SetNetworkProxyParams {
     pub proxy: Option<ProxyInput>,
 }
@@ -687,7 +481,11 @@ fn set_network_proxy(core: &Arc<Core>, proxy: Option<ProxyInput>) -> Result<(), 
     let settings = match proxy {
         None => None,
         Some(input) => {
-            let host = input.host.trim().trim_start_matches('[').trim_end_matches(']');
+            let host = input
+                .host
+                .trim()
+                .trim_start_matches('[')
+                .trim_end_matches(']');
             if host.is_empty() || input.port == 0 {
                 return Err(RpcCode::InvalidUrl.into());
             }

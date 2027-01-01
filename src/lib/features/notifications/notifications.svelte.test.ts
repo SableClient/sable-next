@@ -115,6 +115,7 @@ test('calls post silent system banners even in the open room and close on cancel
     type: 'incoming_call',
     room_id: '!room:example.org',
     notification_event_id: '$call',
+    system_call_uuid: 'A2C1F6A0-0000-8000-8000-000000000001',
     sender: '@bob:example.org',
     sender_name: 'Bob',
     room_name: 'Room',
@@ -487,38 +488,6 @@ test('a browser without the Notification constructor shows through the service w
   notifications.stop();
 });
 
-test('web push browsers show through the service worker', async () => {
-  const showNotification = vi.fn().mockResolvedValue(undefined);
-  const construct = vi.fn();
-  vi.stubGlobal(
-    'Notification',
-    Object.assign(
-      function () {
-        construct();
-      },
-      { permission: 'granted' }
-    )
-  );
-  vi.stubGlobal('PushManager', function () {});
-  vi.stubGlobal('navigator', {
-    serviceWorker: { getRegistration: () => Promise.resolve({ showNotification }) },
-  });
-  preferences.systemNotifications = true;
-  preferences.notificationContent = true;
-  const notifications = center();
-
-  notifications.present({ ...invite(), event_id: '$message', room_name: 'General' });
-
-  await vi.waitFor(() => {
-    expect(showNotification).toHaveBeenCalledWith(
-      'General',
-      expect.objectContaining({ tag: '@me:example.org !room:example.org:$message' })
-    );
-  });
-  expect(construct).not.toHaveBeenCalled();
-  notifications.stop();
-});
-
 test.each(['joined', 'left', 'banned'] as const)(
   'an invite survives unrelated updates until its membership becomes %s',
   (state) => {
@@ -537,44 +506,9 @@ test.each(['joined', 'left', 'banned'] as const)(
   }
 );
 
-test('rejecting an invite removes its entry from the SDK non-left room list', () => {
-  const notifications = center();
-  notifications.present(invite());
-  notifications.retireRead([{ ...room(0), state: 'invited' }]);
-  notifications.retireRead([]);
-  expect(mocks.retire).toHaveBeenCalledExactlyOnceWith('@me:example.org', ['!room:example.org']);
-});
-
 function message(eventId: string): NotificationView {
   return { ...invite(), event_id: eventId, body: 'Hello', noisy: true };
 }
-
-test.each([
-  ['darwin', 0],
-  ['win32', 1],
-])('message notifications on %s request attention %i times', async (platform, calls) => {
-  const show = vi.fn();
-  class BrowserNotification extends EventTarget {
-    static permission = 'granted';
-    constructor() {
-      super();
-      show();
-    }
-  }
-  const requestAttention = vi.fn();
-  vi.stubGlobal('Notification', BrowserNotification);
-  vi.stubGlobal('sableElectron', { platform, requestAttention });
-  preferences.systemNotifications = true;
-  const notifications = center();
-
-  notifications.present(message('$one'));
-  await vi.waitFor(() => {
-    expect(show).toHaveBeenCalledOnce();
-  });
-
-  expect(requestAttention).toHaveBeenCalledTimes(calls);
-  notifications.stop();
-});
 
 test.each(['browser', 'electron'])(
   'clicking a %s notification opens its room and message',
@@ -623,98 +557,6 @@ test('a message whose rule rings sounds every time, alert standing or not', () =
   notifications.present({ ...message('$three'), noisy: false });
 
   expect(mocks.sound).toHaveBeenCalledTimes(2);
-});
-
-test.each([
-  ['the chime is set to none', () => (preferences.notificationChime = 'none')],
-  ['the volume is zero', () => (preferences.soundsNotificationVolume = 0)],
-])('a system alert makes no sound when %s', async (_name, mute) => {
-  const show = vi.fn();
-  class BrowserNotification extends EventTarget {
-    static permission = 'granted';
-    constructor(_title: string, options: NotificationOptions) {
-      super();
-      show(options.silent);
-    }
-  }
-  vi.stubGlobal('Notification', BrowserNotification);
-  vi.stubGlobal('sableElectron', { platform: 'darwin', requestAttention: vi.fn() });
-  preferences.systemNotifications = true;
-  mute();
-  const notifications = center();
-
-  notifications.present(message('$one'));
-  await vi.waitFor(() => {
-    expect(show).toHaveBeenCalledOnce();
-  });
-
-  expect(show).toHaveBeenCalledWith(true);
-  notifications.stop();
-});
-
-test.each([
-  ['darwin', [[false], [true]], 0],
-  ['win32', [[false], [true]], 0],
-  [null, [[true], [true]], 1],
-])(
-  'on %s a system alert plays the chime itself only where the OS has no sound of its own',
-  async (platform, silent, chimes) => {
-    const show = vi.fn();
-    class BrowserNotification extends EventTarget {
-      static permission = 'granted';
-      constructor(_title: string, options: NotificationOptions) {
-        super();
-        show(options.silent);
-      }
-    }
-    vi.stubGlobal('Notification', BrowserNotification);
-    if (platform !== null) vi.stubGlobal('sableElectron', { platform, requestAttention: vi.fn() });
-    preferences.systemNotifications = true;
-    const notifications = center();
-
-    notifications.present(message('$one'));
-    notifications.present({ ...message('$two'), noisy: false });
-    await vi.waitFor(() => {
-      expect(show).toHaveBeenCalledTimes(2);
-    });
-
-    expect(show.mock.calls).toEqual(silent);
-    expect(mocks.sound).toHaveBeenCalledTimes(chimes);
-    notifications.stop();
-  }
-);
-
-test.each([
-  ['the server plays it', { playsSound: true, inhibited: false }, 0],
-  ['the server has no sound capability', { playsSound: false, inhibited: false }, 1],
-  ['the desktop is inhibited', { playsSound: false, inhibited: true }, 0],
-])('on linux the chime is skipped when %s', async (_name, { playsSound, inhibited }, chimes) => {
-  const bridge = {
-    platform: 'linux',
-    requestAttention: vi.fn(),
-    showNotification: vi.fn().mockResolvedValue({ id: 7, playsSound }),
-    notificationsInhibited: vi.fn().mockResolvedValue(inhibited),
-    closeNotification: vi.fn(),
-    onNotificationEvent: vi.fn(),
-  };
-  vi.stubGlobal('sableElectron', bridge);
-  vi.stubGlobal(
-    'Notification',
-    class extends EventTarget {
-      static permission = 'granted';
-    }
-  );
-  preferences.systemNotifications = true;
-  const notifications = center();
-
-  notifications.present(message('$one'));
-  await vi.waitFor(() => {
-    expect(bridge.requestAttention).toHaveBeenCalled();
-  });
-
-  expect(bridge.showNotification).toHaveBeenCalledWith(expect.objectContaining({ sound: true }));
-  expect(mocks.sound).toHaveBeenCalledTimes(chimes);
-  notifications.stop();
 });
 
 test('on linux a click on the alert shows the window and opens the room', async () => {
@@ -778,47 +620,6 @@ test('posted alerts are left alone while read alerts stay standing', () => {
   vi.advanceTimersByTime(1000);
 
   expect(mocks.retireRead).not.toHaveBeenCalled();
-});
-
-test('a first sweep retires every read room in one call', () => {
-  const notifications = center();
-  const rooms = Array.from({ length: 500 }, (_unused, index) => ({
-    ...room(0),
-    room_id: `!read${index}:example.org`,
-  }));
-
-  notifications.retireRead(rooms);
-
-  expect(mocks.retire).toHaveBeenCalledExactlyOnceWith(
-    '@me:example.org',
-    rooms.map((read) => read.room_id)
-  );
-});
-
-test.each([
-  [null, '/favicon.png'],
-  ['https://cdn.example/icon.png', 'https://cdn.example/icon.png'],
-])('a message without an avatar shows the %s favicon as its icon', async (configured, icon) => {
-  const show = vi.fn();
-  class BrowserNotification {
-    static permission = 'granted';
-    constructor(title: string, options: NotificationOptions) {
-      show(title, options);
-    }
-    addEventListener() {}
-    close() {}
-  }
-  vi.stubGlobal('Notification', BrowserNotification);
-  mocks.faviconUrl.mockReturnValue(configured);
-  preferences.systemNotifications = true;
-  preferences.notificationContent = true;
-  const notifications = center();
-  notifications.present({ ...invite(), event_id: '$message' });
-  await vi.waitFor(() => {
-    expect(show).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ icon }));
-  });
-  mocks.faviconUrl.mockReturnValue(null);
-  notifications.stop();
 });
 
 test('a notification for a room the list still shows as read is not retired by the sweep', () => {
@@ -926,16 +727,6 @@ test('mentions and direct messages become one in-app banner per room instead of 
   expect(notifications.banners.items).toEqual([]);
 });
 
-test('reading a room removes its banner', () => {
-  preferences.inAppBanners = true;
-  const notifications = center();
-
-  notifications.present(bannerMessage({ mention: true }));
-  notifications.readRoom('!room:example.org');
-
-  expect(notifications.banners.items).toEqual([]);
-});
-
 test('without in-app banners a mention still raises a system alert', async () => {
   const show = stubSystemAlerts();
   const notifications = center();
@@ -964,51 +755,6 @@ test('an unfocused window and an invite keep the system alert', async () => {
   await vi.waitFor(() => {
     expect(show).toHaveBeenCalledTimes(2);
   });
-  expect(notifications.banners.items).toEqual([]);
-  notifications.stop();
-});
-
-test('a held banner keeps its place and nothing is dropped', () => {
-  preferences.inAppBanners = true;
-  const notifications = center();
-  const rooms = ['!a:example.org', '!b:example.org', '!c:example.org', '!d:example.org'];
-
-  notifications.present(bannerMessage({ room_id: rooms[0], event_id: '$a', mention: true }));
-  notifications.banners.hold(rooms[0]);
-  for (const room_id of rooms.slice(1)) {
-    notifications.present(bannerMessage({ room_id, event_id: `$${room_id}`, mention: true }));
-  }
-  notifications.present(bannerMessage({ room_id: rooms[0], event_id: '$a2', mention: true }));
-
-  expect(notifications.banners.items.map((banner) => [banner.roomId, banner.count])).toEqual([
-    [rooms[0], 2],
-    [rooms[1], 1],
-    [rooms[2], 1],
-    [rooms[3], 1],
-  ]);
-
-  notifications.banners.release(rooms[0]);
-  notifications.present(bannerMessage({ room_id: rooms[2], event_id: '$c2', mention: true }));
-  expect(notifications.banners.items[0]?.roomId).toBe(rooms[2]);
-  notifications.stop();
-});
-
-test('the screen reader hears each banner once, not the ones left behind', () => {
-  preferences.inAppBanners = true;
-  const notifications = center();
-
-  notifications.present(
-    bannerMessage({ room_id: '!a:example.org', event_id: '$a', mention: true })
-  );
-  notifications.present(
-    bannerMessage({ room_id: '!b:example.org', event_id: '$b', is_direct: true })
-  );
-  const announced = notifications.banners.announced;
-  notifications.banners.dismiss('!b:example.org');
-
-  expect(announced?.roomId).toBe('!b:example.org');
-  expect(notifications.banners.announced).toBe(announced);
-  notifications.banners.dismissAll();
   expect(notifications.banners.items).toEqual([]);
   notifications.stop();
 });

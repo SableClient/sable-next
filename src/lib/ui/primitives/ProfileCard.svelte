@@ -153,12 +153,11 @@
       <Banner source={banner} name={displayName} width={720} height={240} />
     {:else if cover}
       <MediaImage
-        class={banner ? 'banner-image' : 'banner-image banner-image-fallback'}
+        class="banner-image banner-image-fallback"
         source={cover}
         alt=""
         width={720}
         height={240}
-        original={banner !== null && preferences.autoplayGifs}
       />
     {/if}
   </div>

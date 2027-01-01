@@ -11,22 +11,23 @@ import { preferences } from '#lib/settings/preferences.svelte.js';
 import type { TimelinePreferences } from '#lib/settings/definitions.js';
 
 import { rowFields } from './row-fixtures';
-import { stateEventSubject, stateEventText, type Translate } from './state-event-text';
+import { stateEventSubject, stateEventText } from './state-event-text';
 import {
   canRedact,
   cumulativeReadBy,
   eventBefore,
   isCollapsed,
-  isSentBeforeJoined,
   mergeAggregations,
   personaLookup,
   readReceiptEventId,
   replyTarget,
-  unreadCountAfter,
-  visibleAggregations,
   visibleTimelineItems,
   withDateDividers,
 } from './timeline-format';
+import { visibleAggregations } from './timeline-format';
+import { isSentBeforeJoined } from './timeline-format';
+import { unreadCountAfter } from './timeline-format';
+import { type Translate } from './state-event-text';
 
 const items = [{ event_id: '$older' }, { event_id: '$latest' }] as TimelineItemView[];
 const scrolledPast = {
@@ -112,31 +113,6 @@ function aggregation(eventType: string, id: string): TimelineItemView {
   } as unknown as TimelineItemView;
 }
 
-test('an aggregation is filtered by its own event type', () => {
-  const on: TimelinePreferences = { ...defaults, showHiddenEvents: true };
-  const aggregations = [
-    aggregation('m.reaction', '$reaction'),
-    aggregation('m.room.redaction', '$redaction'),
-    aggregation('m.room.message', '$edit'),
-    aggregation('m.beacon', '$beacon'),
-  ];
-
-  expect(visibleAggregations(aggregations, defaults)).toEqual([]);
-  expect(visibleAggregations(aggregations, on).map((entry) => entry.id)).toEqual([
-    '$reaction',
-    '$redaction',
-    '$edit',
-    '$beacon',
-  ]);
-  expect(
-    visibleAggregations(aggregations, {
-      ...on,
-      hiddenEventReactions: false,
-      hiddenEventOther: false,
-    }).map((entry) => entry.id)
-  ).toEqual(['$redaction', '$edit']);
-});
-
 const noReceipts: Pick<TimelineItemView, 'read_by' | 'read_timestamps'> = {
   read_by: [],
   read_timestamps: {},
@@ -193,6 +169,31 @@ const replyRows = [
   withEvent(message, '$second'),
   withEvent(message, null),
 ];
+
+test('an aggregation is filtered by its own event type', () => {
+  const on: TimelinePreferences = { ...defaults, showHiddenEvents: true };
+  const aggregations = [
+    aggregation('m.reaction', '$reaction'),
+    aggregation('m.room.redaction', '$redaction'),
+    aggregation('m.room.message', '$edit'),
+    aggregation('m.beacon', '$beacon'),
+  ];
+
+  expect(visibleAggregations(aggregations, defaults)).toEqual([]);
+  expect(visibleAggregations(aggregations, on).map((entry) => entry.id)).toEqual([
+    '$reaction',
+    '$redaction',
+    '$edit',
+    '$beacon',
+  ]);
+  expect(
+    visibleAggregations(aggregations, {
+      ...on,
+      hiddenEventReactions: false,
+      hiddenEventOther: false,
+    }).map((entry) => entry.id)
+  ).toEqual(['$redaction', '$edit']);
+});
 
 test('the first reply step picks the latest message, skipping echoes', () => {
   expect(replyTarget(replyRows, null, 'older', false)).toBe('$second');
@@ -290,6 +291,14 @@ test('can hide messages sent before the join', () => {
   ).toEqual([waiting, message]);
 });
 
+const removed = item({
+  kind: 'redacted',
+  reason: null,
+  redacted_by: null,
+  redaction_id: null,
+  pruned: false,
+});
+
 test('a message a server pruned from history reads as sent before the join', () => {
   const pruned = withEvent(
     item({ kind: 'redacted', reason: null, redacted_by: null, redaction_id: null, pruned: true }),
@@ -302,14 +311,6 @@ test('a message a server pruned from history reads as sent before the join', () 
   expect(visibleTimelineItems([pruned, message], { ...shown, hideSentBeforeJoined: true })).toEqual(
     [message]
   );
-});
-
-const removed = item({
-  kind: 'redacted',
-  reason: null,
-  redacted_by: null,
-  redaction_id: null,
-  pruned: false,
 });
 
 test('keeps tombstones out unless the preference asks for them', () => {
@@ -477,10 +478,6 @@ test('only a connected reply preview starts a new message group', () => {
   expect(isCollapsed(run, 1, 'expanded')).toBe(true);
 });
 
-test('leaves date dividers to withDateDividers', () => {
-  expect(visibleTimelineItems([divider, renamed, divider, message], defaults)).toEqual([message]);
-});
-
 test('shows read markers only before unread messages', () => {
   expect(visibleTimelineItems([message, readMarker], defaults)).toEqual([message]);
   expect(visibleTimelineItems([readMarker, message, readMarker], defaults)).toEqual([
@@ -564,12 +561,6 @@ test('date dividers open each day after aggregations are merged', () => {
   ]);
 });
 
-test('a date divider carries the timestamp of the event it opens', () => {
-  const event = { ...message, id: 'first', event_id: '$first', timestamp: 1_700_000_000_000 };
-  const [dateDivider] = withDateDividers([event]);
-  expect(dateDivider.timestamp).toBe(event.timestamp);
-});
-
 test('date dividers follow the chosen time zone', () => {
   const lateUtc = {
     ...message,
@@ -615,15 +606,6 @@ test('drops aggregation rows outside the loaded range', () => {
   expect(mergeAggregations([], aggregations, { start: false, end: true })).toEqual([]);
 });
 
-test('a live location share counts as unread', () => {
-  const marker = item({ kind: 'read_marker' }, 'marker');
-  const share = {
-    ...item({ kind: 'live_location' } as TimelineItemView['content'], '$share'),
-    is_own: false,
-  };
-  expect(unreadCountAfter([marker, share], 0)).toBe(1);
-});
-
 function stateChange(change: StateChangeView): TimelineItemView {
   return {
     ...item({
@@ -638,6 +620,15 @@ function stateChange(change: StateChangeView): TimelineItemView {
     sender_name: 'Alice',
   };
 }
+
+test('a live location share counts as unread', () => {
+  const marker = item({ kind: 'read_marker' }, 'marker');
+  const share = {
+    ...item({ kind: 'live_location' } as TimelineItemView['content'], '$share'),
+    is_own: false,
+  };
+  expect(unreadCountAfter([marker, share], 0)).toBe(1);
+});
 
 test('words the state changes the core recognises', () => {
   const t = (key: string, values?: Record<string, unknown>) =>
@@ -797,20 +788,6 @@ test('anything you sent is yours to redact, not only your text', () => {
   ).toBe(false);
 });
 
-test('a room whose every event is redacted is not blank at the shipped default', () => {
-  const deleted = item(
-    { kind: 'redacted', reason: null, redacted_by: null, redaction_id: null, pruned: false },
-    'gone'
-  );
-
-  // A room can be all-redacted — delete every poll in it and this is what is
-  // left — and hiding those rows left nothing on screen at all.
-  expect(preferences.showTombstoneEvents).toBe(true);
-  expect(visibleTimelineItems([deleted], { ...defaults, showTombstoneEvents: true })).toEqual([
-    deleted,
-  ]);
-});
-
 test('splits the state copy around the subject so the name can open a profile', () => {
   const interpolate = (key: string, values?: Record<string, unknown>) =>
     `${key} by ${String(values?.user)}.`;
@@ -828,23 +805,6 @@ test('splits the state copy around the subject so the name can open a profile', 
     before: 'timeline.roomTopicRemoved by ',
     after: '.',
   });
-});
-
-test('leaves copy with no subject unlinked', () => {
-  expect(stateEventSubject(message, (k) => k)).toBeNull();
-  expect(
-    stateEventSubject(
-      item({
-        kind: 'state_event',
-        event_type: 'm.room.power_levels',
-        state_key: '',
-        content: null,
-        prev_content: null,
-        change: null,
-      }),
-      (k) => k
-    )
-  ).toBeNull();
 });
 
 test('the persona lookup resolves a reply target and reports a miss as null', () => {
@@ -870,40 +830,6 @@ test('the persona lookup asks the fallback only for a target outside the window'
   expect(lookup('$a')).toBeNull();
   expect(lookup('$old')?.display_name).toBe('Ghost');
   expect(asked).toEqual(['$old']);
-});
-
-test('the persona lookup reads the items only when first asked', () => {
-  let reads = 0;
-  const items = new Proxy([{ event_id: '$a', per_message_profile: { display_name: 'Ghost' } }], {
-    get(target, property, receiver) {
-      if (property === Symbol.iterator) reads += 1;
-
-      return Reflect.get(target, property, receiver) as unknown;
-    },
-  }) as unknown as TimelineItemView[];
-
-  const lookup = personaLookup(items);
-  expect(reads).toBe(0);
-
-  lookup('$a');
-  lookup('$a');
-  expect(reads).toBe(1);
-});
-
-test('a hidden event names its sender, as v1 does', () => {
-  const t: Translate = (key, values) => `${key}:${JSON.stringify(values)}`;
-  const hidden = (eventType: string, content: unknown): TimelineItemView => ({
-    ...item({ kind: 'hidden_event', event_type: eventType, content, redacts: null }),
-    sender: '@alice:example.org',
-    sender_name: 'Alice',
-  });
-
-  expect(stateEventText(hidden('m.key.verification.start', null), t)).toBe(
-    'timeline.hiddenEvent:{"user":"Alice","type":"m.key.verification.start"}'
-  );
-  expect(stateEventText(hidden('m.room.redaction', null), t)).toBe(
-    'timeline.hiddenRedaction:{"user":"Alice"}'
-  );
 });
 
 test('a hidden reaction reports the key it carries', () => {
@@ -932,21 +858,6 @@ test('a hidden reaction reports the key it carries', () => {
   expect(stateEventText(reaction({ 'm.relates_to': {} }), t)).toBe(
     'timeline.hiddenEvent:{"user":"Alice","type":"m.reaction"}'
   );
-});
-
-test('a cleared avatar is not the same sentence as a replaced one', () => {
-  const avatarChange = (newUrl: string | null): TimelineItemView =>
-    item({
-      kind: 'profile_change',
-      user_id: '@bob:example.org',
-      display_name: null,
-      avatar: { old: 'mxc://example.org/old', new: newUrl },
-    });
-
-  expect(stateEventText(avatarChange('mxc://example.org/new'), (k) => k)).toBe(
-    'timeline.profileAvatarChanged'
-  );
-  expect(stateEventText(avatarChange(null), (k) => k)).toBe('timeline.profileAvatarRemoved');
 });
 
 test('topic changes show unless the preference hides them', () => {

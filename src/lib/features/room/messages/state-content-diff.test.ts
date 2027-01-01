@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { stateContentDiff, stateValueText } from './state-content-diff';
+import { stateContentDiff } from './state-content-diff';
 
 test('a power level change names the user whose level moved', () => {
   expect(
@@ -46,10 +46,4 @@ test('no previous content lists every field as added', () => {
   expect(stateContentDiff(null, { algorithm: 'm.megolm.v1.aes-sha2' })).toEqual([
     { path: ['algorithm'], before: undefined, after: 'm.megolm.v1.aes-sha2' },
   ]);
-});
-
-test('values render as JSON', () => {
-  expect(stateValueText('public')).toBe('"public"');
-  expect(stateValueText(['*'])).toBe('["*"]');
-  expect(stateValueText(null)).toBe('null');
 });

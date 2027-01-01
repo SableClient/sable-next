@@ -96,56 +96,32 @@ pub fn plan_mention(
     Ok(plan_level(kind, &rule_id, mode, true))
 }
 
-fn event_rule(rules: &Ruleset, event: EventNotificationView) -> Option<(RuleKind, String)> {
-    let candidates = match event {
-        EventNotificationView::Membership => {
-            vec![(
-                RuleKind::Override,
-                PredefinedOverrideRuleId::MemberEvent.as_str(),
-            )]
-        }
-        EventNotificationView::Reactions => vec![
-            (
-                RuleKind::Override,
-                PredefinedOverrideRuleId::Reaction.as_str(),
-            ),
-            (RuleKind::Override, SUPPRESS_REACTIONS),
-        ],
-        EventNotificationView::Edits => {
-            vec![(
-                RuleKind::Override,
-                PredefinedOverrideRuleId::SuppressEdits.as_str(),
-            )]
-        }
-        EventNotificationView::Notices => {
-            vec![(
-                RuleKind::Override,
-                PredefinedOverrideRuleId::SuppressNotices.as_str(),
-            )]
-        }
-        EventNotificationView::Invites => {
-            vec![(
-                RuleKind::Override,
-                PredefinedOverrideRuleId::InviteForMe.as_str(),
-            )]
-        }
-        EventNotificationView::Calls => vec![(
-            RuleKind::Underride,
-            PredefinedUnderrideRuleId::Call.as_str(),
-        )],
-        EventNotificationView::RtcUser => RTC_SERVER_USER_RULES
-            .into_iter()
-            .map(|id| (RuleKind::Override, id))
-            .collect(),
-        EventNotificationView::RtcRoom => RTC_SERVER_ROOM_RULES
-            .into_iter()
-            .map(|id| (RuleKind::Override, id))
-            .collect(),
+fn event_rules(rules: &Ruleset, event: EventNotificationView) -> (RuleKind, Vec<&'static str>) {
+    let kind = match event {
+        EventNotificationView::Calls => RuleKind::Underride,
+        _ => RuleKind::Override,
     };
-    candidates
-        .into_iter()
-        .find(|(kind, id)| rules.get(kind.clone(), id).is_some())
-        .map(|(kind, id)| (kind, id.to_owned()))
+    let mut rule_ids = match event {
+        EventNotificationView::Membership => vec![PredefinedOverrideRuleId::MemberEvent.as_str()],
+        EventNotificationView::Reactions => vec![
+            PredefinedOverrideRuleId::Reaction.as_str(),
+            SUPPRESS_REACTIONS,
+        ],
+        EventNotificationView::Edits => vec![PredefinedOverrideRuleId::SuppressEdits.as_str()],
+        EventNotificationView::Notices => vec![PredefinedOverrideRuleId::SuppressNotices.as_str()],
+        EventNotificationView::Invites => vec![PredefinedOverrideRuleId::InviteForMe.as_str()],
+        EventNotificationView::Calls => vec![PredefinedUnderrideRuleId::Call.as_str()],
+        EventNotificationView::RtcUser => RTC_SERVER_USER_RULES.to_vec(),
+        EventNotificationView::RtcRoom => RTC_SERVER_ROOM_RULES.to_vec(),
+    };
+    rule_ids.retain(|id| rules.get(kind.clone(), id).is_some());
+    if !matches!(
+        event,
+        EventNotificationView::RtcUser | EventNotificationView::RtcRoom
+    ) {
+        rule_ids.truncate(1);
+    }
+    (kind, rule_ids)
 }
 
 pub(super) fn event_actions(event: EventNotificationView) -> Vec<Action> {
@@ -165,26 +141,17 @@ pub(super) fn event_actions(event: EventNotificationView) -> Vec<Action> {
 }
 
 pub(super) fn event_notifies(rules: &Ruleset, event: EventNotificationView) -> Option<bool> {
-    let rtc_ids = match event {
-        EventNotificationView::RtcUser => Some(RTC_SERVER_USER_RULES),
-        EventNotificationView::RtcRoom => Some(RTC_SERVER_ROOM_RULES),
-        _ => None,
-    };
-    if let Some(ids) = rtc_ids {
-        return ids
-            .into_iter()
-            .filter_map(|id| rules.get(RuleKind::Override, id))
-            .fold(None, |state, rule| {
-                Some(state.unwrap_or(false) || rule_notifies(rule))
-            });
-    }
     if matches!(event, EventNotificationView::Reactions)
         && let Some(rule) = rules.get(RuleKind::Override, REACTION_TO_ME)
     {
         return Some(rule_notifies(rule));
     }
-    let (kind, rule_id) = event_rule(rules, event)?;
-    rules.get(kind, &rule_id).map(rule_notifies)
+    let (kind, rule_ids) = event_rules(rules, event);
+    rule_ids
+        .into_iter()
+        .filter_map(|id| rules.get(kind.clone(), id))
+        .map(rule_notifies)
+        .reduce(|any, next| any || next)
 }
 
 #[must_use]
@@ -210,70 +177,30 @@ pub fn plan_event(
     enabled: bool,
     user_id: &UserId,
 ) -> Result<Vec<RuleWrite>, CoreError> {
-    if matches!(event, EventNotificationView::Reactions) {
-        let mut writes = Vec::new();
-        if let Some((kind, rule_id)) = event_rule(rules, event) {
-            writes.extend([
-                RuleWrite::Actions {
-                    kind: kind.clone(),
-                    rule_id: rule_id.clone(),
-                    actions: vec![],
-                },
-                RuleWrite::Enabled {
-                    kind,
-                    rule_id,
-                    enabled: true,
-                },
-            ]);
-        } else if rules.get(RuleKind::Override, REACTION_TO_ME).is_none() {
-            return Err("the server has no rule for this kind of event".into());
-        }
-        if enabled {
-            writes.push(reaction_to_me(user_id));
-        } else if rules.get(RuleKind::Override, REACTION_TO_ME).is_some() {
-            writes.push(RuleWrite::Delete {
-                kind: RuleKind::Override,
-                rule_id: REACTION_TO_ME.to_owned(),
-            });
-        }
-        return Ok(writes);
-    }
-    let (kind, rule_id) =
-        event_rule(rules, event).ok_or("the server has no rule for this kind of event")?;
-    let targets: Vec<_> = match event {
-        EventNotificationView::RtcUser => RTC_SERVER_USER_RULES
-            .into_iter()
-            .filter(|id| rules.get(RuleKind::Override, id).is_some())
-            .map(|id| (RuleKind::Override, id.to_owned()))
-            .collect(),
-        EventNotificationView::RtcRoom => RTC_SERVER_ROOM_RULES
-            .into_iter()
-            .filter(|id| rules.get(RuleKind::Override, id).is_some())
-            .map(|id| (RuleKind::Override, id.to_owned()))
-            .collect(),
-        _ => vec![(kind, rule_id)],
+    let reactions = matches!(event, EventNotificationView::Reactions);
+    let actions = if enabled && !reactions {
+        event_actions(event)
+    } else {
+        vec![]
     };
-    Ok(targets
+    let (kind, rule_ids) = event_rules(rules, event);
+    let mut writes: Vec<_> = rule_ids
         .into_iter()
-        .flat_map(|(kind, rule_id)| {
-            [
-                RuleWrite::Actions {
-                    kind: kind.clone(),
-                    rule_id: rule_id.clone(),
-                    actions: if enabled {
-                        event_actions(event)
-                    } else {
-                        vec![]
-                    },
-                },
-                RuleWrite::Enabled {
-                    kind,
-                    rule_id,
-                    enabled: true,
-                },
-            ]
-        })
-        .collect())
+        .flat_map(|id| RuleWrite::enabled_with(kind.clone(), id.to_owned(), actions.clone()))
+        .collect();
+    let to_me = reactions && rules.get(RuleKind::Override, REACTION_TO_ME).is_some();
+    if writes.is_empty() && !to_me {
+        return Err("the server has no rule for this kind of event".into());
+    }
+    if reactions && enabled {
+        writes.push(reaction_to_me(user_id));
+    } else if to_me {
+        writes.push(RuleWrite::Delete {
+            kind: RuleKind::Override,
+            rule_id: REACTION_TO_ME.to_owned(),
+        });
+    }
+    Ok(writes)
 }
 
 #[must_use]
@@ -293,27 +220,6 @@ pub fn plan_master(muted: bool) -> Vec<RuleWrite> {
         rule_id: PredefinedOverrideRuleId::Master.to_string(),
         enabled: muted,
     }]
-}
-
-#[must_use]
-pub fn plan_membership(enabled: bool) -> Vec<RuleWrite> {
-    let rule_id = PredefinedOverrideRuleId::MemberEvent.to_string();
-    vec![
-        RuleWrite::Actions {
-            kind: RuleKind::Override,
-            rule_id: rule_id.clone(),
-            actions: if enabled {
-                vec![Action::Notify]
-            } else {
-                vec![]
-            },
-        },
-        RuleWrite::Enabled {
-            kind: RuleKind::Override,
-            rule_id,
-            enabled: true,
-        },
-    ]
 }
 
 pub(super) fn reaction_to_me(user_id: &UserId) -> RuleWrite {

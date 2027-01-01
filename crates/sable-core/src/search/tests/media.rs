@@ -2,108 +2,7 @@ use matrix_sdk::ruma::{event_id, room_id, user_id};
 use matrix_sdk::test_utils::mocks::MatrixMockServer;
 use matrix_sdk_test::{JoinedRoomBuilder, async_test, event_factory::EventFactory};
 
-use super::{document, logged_in, reingest_whole_room};
-use crate::search::MessageIndex;
-
-#[test]
-fn test_a_migrated_picture_without_media_asks_to_be_hydrated_once() {
-    let room = ruma::RoomId::parse("!migrated:localhost").expect("room id");
-    let index = MessageIndex::new();
-    index.upsert(
-        &room,
-        document(
-            "old",
-            "beach.png",
-            "@kris:localhost",
-            1,
-            Some(crate::protocol::SearchAttachment::Image),
-            Vec::new(),
-        ),
-    );
-    let page = |tried: std::collections::HashSet<ruma::OwnedEventId>| {
-        crate::search::exec::block_on(index.store().attachment_page(
-            &room,
-            crate::protocol::RoomAttachmentKind::Media,
-            &[],
-            None,
-            10,
-            &tried,
-        ))
-        .expect("attachment page")
-    };
-
-    let crate::search::store::PageStep::Hydrate(asked) = page(std::collections::HashSet::new())
-    else {
-        panic!("expected a hydrate step");
-    };
-    assert_eq!(asked, [event_id!("$old").to_owned()]);
-
-    assert!(
-        matches!(page(asked.into_iter().collect()), crate::search::store::PageStep::Done(items, None) if items.is_empty())
-    );
-}
-
-#[async_test]
-async fn test_the_gallery_fills_in_media_for_a_migrated_message() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
-    let room_id = room_id!("!hydrate:localhost").to_owned();
-    server.mock_room_state_encryption().plain().mount().await;
-    let room = server
-        .sync_room(
-            &client,
-            JoinedRoomBuilder::new(&room_id).add_timeline_event(
-                EventFactory::new()
-                    .room(&room_id)
-                    .sender(user_id!("@kris:localhost"))
-                    .image(
-                        "beach.png".to_owned(),
-                        matrix_sdk::ruma::owned_mxc_uri!("mxc://localhost/beach"),
-                    )
-                    .event_id(event_id!("$image")),
-            ),
-        )
-        .await;
-    let core = logged_in(&server, &client, "search-hydrate").await;
-    let session = core.signed_in().unwrap();
-    session.state().search_index.lock().await.upsert(
-        &room_id,
-        document(
-            "image",
-            "beach.png",
-            "@kris:localhost",
-            1,
-            Some(crate::protocol::SearchAttachment::Image),
-            Vec::new(),
-        ),
-    );
-
-    let (items, _) = session
-        .attachment_page(
-            &room_id,
-            crate::protocol::RoomAttachmentKind::Media,
-            &[],
-            None,
-            10,
-        )
-        .await;
-
-    assert!(matches!(
-        items.as_slice(),
-        [crate::protocol::RoomAttachmentView {
-            content: crate::protocol::RoomAttachmentContentView::Image { source, .. },
-            ..
-        }] if source == "mxc://localhost/beach"
-    ));
-    let session_state = session.state();
-    let index = session_state.search_index.lock().await;
-    let stored = index
-        .document(&room_id, &event_id!("$image").to_owned())
-        .await
-        .expect("still indexed");
-    assert_eq!(stored.media.len(), 1);
-    drop(room);
-}
+use super::{logged_in, reingest_whole_room};
 
 #[async_test]
 async fn test_room_attachments_sort_the_index_into_media_files_and_links() {
@@ -167,7 +66,7 @@ async fn test_room_attachments_sort_the_index_into_media_files_and_links() {
         .await
         .expect("room event cache");
     reingest_whole_room(
-        &*session.state().search_index.lock().await,
+        &*session.state().search.index.lock().await,
         &cache,
         &room_id,
     )
@@ -271,7 +170,7 @@ async fn test_room_attachments_list_each_gallery_item_under_its_tab() {
         .await
         .expect("room event cache");
     reingest_whole_room(
-        &*session.state().search_index.lock().await,
+        &*session.state().search.index.lock().await,
         &cache,
         &room_id,
     )

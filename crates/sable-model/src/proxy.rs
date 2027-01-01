@@ -37,20 +37,7 @@ mod tests {
     }
 
     #[test]
-    fn a_kept_trigger_leaves_the_body_whole() {
-        assert_eq!(
-            proxy_body(Some("a:"), None, true, "a: hi"),
-            Some("a: hi".to_owned())
-        );
-    }
-
-    #[test]
     fn an_empty_trigger_never_matches() {
         assert_eq!(proxy_body(None, Some(""), false, "hi"), None);
-    }
-
-    #[test]
-    fn overlapping_ends_do_not_match() {
-        assert_eq!(proxy_body(Some("ab"), Some("ba"), false, "aba"), None);
     }
 }

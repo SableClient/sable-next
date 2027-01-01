@@ -6,7 +6,6 @@ import type { CoreClient } from '#lib/core/client.svelte.js';
 import { createCoreStub } from '#lib/core/__mocks__/context.js';
 import { roomView } from '#lib/test-support/room-views.js';
 
-import type { RoomPanels } from './room-panels.svelte.js';
 import RoomDetailsPanel from './RoomDetailsPanel.svelte';
 
 const context = vi.hoisted(() => ({}) as { core: CoreClient });
@@ -25,7 +24,6 @@ test('the room details drawer is a dialog named after the room', async () => {
   const room = roomView({ name: 'General' });
   await render(RoomDetailsPanel, {
     open: true,
-    panels: {} as RoomPanels,
     room,
     roomSession: { powerTags: null, alwaysListedFrom: null, widgets: [] },
     memberLoader: { roomId: room.room_id, members: [], loading: false },

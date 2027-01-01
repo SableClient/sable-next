@@ -13,7 +13,7 @@
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import { i18n } from '#lib/i18n.js';
   import { nativeFilePicker } from '#lib/platform/native-file-picker.js';
-  import { parsePronouns } from '#lib/personas/pronouns.js';
+  import { pronounSets } from '#lib/model/model.js';
   import { MAX_PRONOUN_INPUT, pronounText } from '#lib/profile/pronouns.js';
   import Alert from '#lib/ui/primitives/Alert.svelte';
   import Avatar from '#lib/ui/primitives/Avatar.svelte';
@@ -30,8 +30,8 @@
   import { uprightImageBytes } from '#lib/ui/upright-jpeg.js';
   import Select from '#lib/ui/primitives/Select.svelte';
   import ProhibitIcon from 'phosphor-svelte/lib/ProhibitIcon';
-  import BioEditor from './BioEditor.svelte';
-  import { bioContent, bioHtml, type BioContent } from './bio-content';
+  import BioEditor from '#lib/features/composer/BioEditor.svelte';
+  import { bioContent, bioHtml, type BioContent } from '#lib/features/composer/bio-content.js';
 
   interface Props {
     open?: boolean;
@@ -84,23 +84,31 @@
     });
   });
 
-  async function pickAvatar(event: Event & { currentTarget: HTMLInputElement }): Promise<void> {
+  async function uploadPicked(
+    event: Event & { currentTarget: HTMLInputElement },
+    kind: 'avatar' | 'banner'
+  ): Promise<string | null> {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    const cropped = file && (await requestCrop(file, 'avatar'));
-    if (!cropped) return;
+    const cropped = file && (await requestCrop(file, kind));
+    if (!cropped) return null;
 
     saving = true;
     error = null;
     try {
       const { mime, bytes } = await uprightImageBytes(cropped);
-      avatarUrl = await core.media.uploadMedia(mime, bytes);
+      return await core.media.uploadMedia(mime, bytes);
     } catch (cause) {
       console.warn('[sable personas] uploading the picture failed', cause);
       error = i18n.t('personas.saveFailed');
+      return null;
     } finally {
       saving = false;
     }
+  }
+
+  async function pickAvatar(event: Event & { currentTarget: HTMLInputElement }): Promise<void> {
+    avatarUrl = (await uploadPicked(event, 'avatar')) ?? avatarUrl;
   }
 
   function addTrigger(): void {
@@ -124,49 +132,23 @@
     alternateAvatars = [...alternateAvatars, { avatar_url: null, id: crypto.randomUUID() }];
   }
 
-  function removeAlternateAvatar(index: number): void {
-    alternateAvatars = alternateAvatars.filter((_, position) => position !== index);
+  function removeAlternateAvatar(id: string): void {
+    alternateAvatars = alternateAvatars.filter((avatar) => avatar.id !== id);
   }
 
   async function pickAlternateAvatar(
-    index: number,
+    id: string,
     event: Event & { currentTarget: HTMLInputElement }
   ): Promise<void> {
-    const file = event.currentTarget.files?.[0];
-    event.currentTarget.value = '';
-    const cropped = file && (await requestCrop(file, 'avatar'));
-    if (!cropped) return;
-
-    saving = true;
-    error = null;
-    try {
-      const { mime, bytes } = await uprightImageBytes(cropped);
-      alternateAvatars[index].avatar_url = await core.media.uploadMedia(mime, bytes);
-    } catch (cause) {
-      console.warn('[sable personas] uploading the picture failed', cause);
-      error = i18n.t('personas.saveFailed');
-    } finally {
-      saving = false;
-    }
+    const uploaded = await uploadPicked(event, 'avatar');
+    if (uploaded === null) return;
+    alternateAvatars = alternateAvatars.map((avatar) =>
+      avatar.id === id ? { ...avatar, avatar_url: uploaded } : avatar
+    );
   }
 
   async function pickBanner(event: Event & { currentTarget: HTMLInputElement }): Promise<void> {
-    const file = event.currentTarget.files?.[0];
-    event.currentTarget.value = '';
-    const cropped = file && (await requestCrop(file, 'banner'));
-    if (!cropped) return;
-
-    saving = true;
-    error = null;
-    try {
-      const { mime, bytes } = await uprightImageBytes(cropped);
-      banner_url = await core.media.uploadMedia(mime, bytes);
-    } catch (cause) {
-      console.warn('[sable personas] uploading the picture failed', cause);
-      error = i18n.t('personas.saveFailed');
-    } finally {
-      saving = false;
-    }
+    banner_url = (await uploadPicked(event, 'banner')) ?? banner_url;
   }
 
   async function submit(event: SubmitEvent): Promise<void> {
@@ -191,7 +173,7 @@
           id: persona?.id ?? crypto.randomUUID(),
           display_name: displayName,
           avatar_url: avatarUrl,
-          pronouns: parsePronouns(pronouns),
+          pronouns: pronounSets(pronouns),
           color_on_light: hexColorOrEmpty(colorLight) || null,
           color_on_dark: hexColorOrEmpty(colorDark) || null,
           triggers: triggers
@@ -395,7 +377,7 @@
     <fieldset class="alternateAvatars">
       <legend>{i18n.t('personas.alternateAvatars')}</legend>
       <p>{i18n.t('personas.alternateAvatarsHint')}</p>
-      {#each alternateAvatars as avatar, index (avatar.id)}
+      {#each alternateAvatars as avatar (avatar.id)}
         <div class="avatar-row">
           <Avatar src={avatar.avatar_url} {name} size="large" />
           <label class="file-button btn btn-secondary btn-small">
@@ -403,21 +385,19 @@
               {@attach nativeFilePicker}
               type="file"
               accept="image/*"
-              onchange={(event) => void pickAlternateAvatar(index, event)}
+              onchange={(event) => void pickAlternateAvatar(avatar.id, event)}
             />
             {i18n.t('common.chooseAPicture')}
           </label>
-          {#if avatarUrl}
-            <Button
-              variant="danger"
-              size="small"
-              onclick={() => {
-                removeAlternateAvatar(index);
-              }}
-            >
-              {i18n.t('personas.avatarRemove')}
-            </Button>
-          {/if}
+          <Button
+            variant="danger"
+            size="small"
+            onclick={() => {
+              removeAlternateAvatar(avatar.id);
+            }}
+          >
+            {i18n.t('personas.avatarRemove')}
+          </Button>
         </div>
       {/each}
       <Button variant="secondary" size="small" onclick={addAlternateAvatar}>

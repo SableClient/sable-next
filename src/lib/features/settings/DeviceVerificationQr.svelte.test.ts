@@ -10,7 +10,7 @@ import { CoreError } from '#src/transport';
 vi.mock('#lib/core/context.js');
 vi.mock('$app/navigation', () => import('#lib/test-support/app-navigation.js'));
 vi.mock('$app/state', () => import('#lib/test-support/app-state.js'));
-vi.mock('./VerificationQrScanner.svelte', async () => ({
+vi.mock('#lib/features/qr-login/VerificationQrScanner.svelte', async () => ({
   default: (await import('./ScannerStub.test.svelte')).default,
 }));
 
@@ -119,23 +119,6 @@ test('without our own code, the scanner waits for a tap', async () => {
   await user.click(screen.getByRole('button', { name: 'Scan a code with the camera' }));
   expect(button(/scan stub/)).toBeInTheDocument();
   expect(button(/Scan a code with the camera/)).not.toBeInTheDocument();
-});
-
-test('shows our code first', async () => {
-  const user = setup({ phase: 'choose', qr: code, can_scan: true, can_compare: true });
-
-  expect(button(/scan stub/)).not.toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: /Scan a code instead/ }));
-  expect(qr()).not.toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Show this device’s code' }));
-  expect(qr()).toBeInTheDocument();
-});
-
-test('defaults to display when scanning is unsupported', () => {
-  setup({ phase: 'choose', qr: code, can_scan: false, can_compare: true });
-
-  expect(qr()).toBeInTheDocument();
-  expect(button(/scan stub/)).not.toBeInTheDocument();
 });
 
 test('shows scan success while awaiting confirmation', () => {

@@ -175,8 +175,6 @@ export function stateEventText(item: TimelineItemView, t: Translate): string {
     }
     case 'hidden_event':
       return hiddenEventText(content, senderLabel(item, t), t);
-    case 'unsupported':
-      return t('timeline.unsupported', { description: content.description });
     default:
       return t('timeline.redacted');
   }

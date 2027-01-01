@@ -11,9 +11,7 @@
     RoomListItemView,
   } from '#src/generated/protocol';
 
-  import { imagePacks } from '#lib/core/api/packs.js';
   import { useCoreClient } from '#lib/core/context.js';
-  import { invalidatePacks } from '#lib/emoji/load-packs.js';
   import ImagePackEditor from '#lib/features/emotes/ImagePackEditor.svelte';
   import { ROOM_IMAGE_PACK_EVENT_TYPE } from '#lib/features/emotes/pack-address.js';
   import type { PackDraft } from '#lib/features/emotes/pack-content.js';
@@ -27,6 +25,7 @@
   import SettingsSection from '#lib/ui/primitives/SettingsSection.svelte';
   import Spinner from '#lib/ui/primitives/Spinner.svelte';
   import TextInput from '#lib/ui/primitives/TextInput.svelte';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import { leaveUnlessUnsaved } from '#lib/ui/unsaved-guard.js';
 
   import { canSendState } from './permission-groups';
@@ -42,53 +41,31 @@
   let { room, permissions, levels }: Props = $props();
   const core = useCoreClient();
 
-  let packs = $state.raw<ImagePackView[]>([]);
-  let loading = $state(false);
-  let failed = $state(false);
+  let actionFailed = $state(false);
   let busy = $state(false);
   let newPackName = $state('');
   let viewing = $state<string | null>(null);
   let packToRemove = $state<ImagePackView | null>(null);
-  let run = 0;
 
   let roomId = $derived(room?.room_id ?? null);
   let canEdit = $derived(
     canSendState(levels, permissions?.own_power_level ?? 0, ROOM_IMAGE_PACK_EVENT_TYPE)
   );
-  let roomPacks = $derived(packs.filter((pack) => pack.room_id === roomId));
+  const packs = new Loader(
+    () => core.rpc.packs.list({ room_id: roomId ?? '' }).then((list) => list.packs),
+    {
+      resetOn: () => roomId,
+      enabled: () => roomId !== null,
+      onError: (error) => {
+        console.warn('[sable room] image packs unavailable', error);
+      },
+    }
+  );
+  let roomPacks = $derived((packs.data ?? []).filter((pack) => pack.room_id === roomId));
   let viewingPack = $derived(roomPacks.find((pack) => pack.id === viewing) ?? null);
   let legacyOnly = $derived(roomPacks.filter((pack) => pack.legacy_event && !pack.stable_event));
   let legacyCopies = $derived(roomPacks.filter((pack) => pack.legacy_event && pack.stable_event));
   let confirmingLegacyRemoval = $state(false);
-
-  $effect(() => {
-    void roomId;
-    void load();
-  });
-
-  async function load(): Promise<void> {
-    const target = roomId;
-    if (!target) return;
-
-    const current = ++run;
-    loading = true;
-    failed = false;
-    try {
-      const loaded = await imagePacks(core.rpc, target);
-      if (current !== run) return;
-      packs = loaded;
-    } catch (error) {
-      console.warn('[sable room] image packs unavailable', error);
-      if (current === run) failed = true;
-    } finally {
-      if (current === run) loading = false;
-    }
-  }
-
-  async function changed(): Promise<void> {
-    invalidatePacks(core.rpc);
-    await load();
-  }
 
   async function createPack(): Promise<void> {
     const target = roomId;
@@ -96,14 +73,14 @@
     if (!target || name === '' || busy) return;
 
     busy = true;
-    failed = false;
+    actionFailed = false;
     try {
       await core.rpc.packs.createRoomPack({ room_id: target, name });
-      await changed();
+      await packs.load();
       newPackName = '';
     } catch (error) {
       console.warn('[sable room] pack creation failed', error);
-      failed = true;
+      actionFailed = true;
     } finally {
       busy = false;
     }
@@ -114,14 +91,14 @@
     if (!target || busy) return;
 
     busy = true;
-    failed = false;
+    actionFailed = false;
     try {
       await core.rpc.packs.deleteRoomPack({ room_id: target, state_key: pack.id });
-      await changed();
+      await packs.load();
       if (viewing === pack.id) viewing = null;
     } catch (error) {
       console.warn('[sable room] pack removal failed', error);
-      failed = true;
+      actionFailed = true;
     } finally {
       busy = false;
     }
@@ -142,7 +119,7 @@
     if (!target || busy) return;
 
     busy = true;
-    failed = false;
+    actionFailed = false;
     try {
       await update({
         room_id: target,
@@ -150,9 +127,9 @@
       });
     } catch (error) {
       console.warn('[sable room] legacy packs not updated', error);
-      failed = true;
+      actionFailed = true;
     } finally {
-      await changed();
+      await packs.load();
       busy = false;
     }
   }
@@ -174,12 +151,12 @@
       target: { kind: 'room', room_id: target, state_key: pack.id },
       draft: $state.snapshot(draft),
     });
-    await changed();
+    await packs.load();
   }
 </script>
 
 <div class="section">
-  {#if failed}
+  {#if packs.failed || actionFailed}
     <Alert variant="critical" role="alert">{i18n.t('room.membersFailed')}</Alert>
   {/if}
 
@@ -231,7 +208,7 @@
       </SettingsSection>
     {/if}
 
-    {#if loading && packs.length === 0}
+    {#if packs.loading}
       <p class="settings-status" role="status"><Spinner small /></p>
     {:else if roomPacks.length === 0}
       <EmptyState icon={SmileyIcon} title={i18n.t('room.emojisEmpty')} compact />

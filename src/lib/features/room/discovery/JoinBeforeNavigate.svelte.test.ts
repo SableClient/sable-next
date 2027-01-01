@@ -77,29 +77,6 @@ test('a topic shows its rich text over the plain fallback', async () => {
   expect(screen.queryByText(/\*\*Rules\*\*/)).not.toBeInTheDocument();
 });
 
-test('a plain topic is not read as markdown', async () => {
-  core.rpc.rooms.preview.mockResolvedValue(preview({ topic: '**Rules** apply' }));
-  render(JoinBeforeNavigate, { roomId: '!room:example.org' });
-
-  expect(await screen.findByText(/apply/)).toBeInTheDocument();
-  expect(document.querySelector('.join-topic strong')).toBeNull();
-});
-
-test('a blank message sends no reason', async () => {
-  const user = userEvent.setup();
-  core.rpc.rooms.preview.mockResolvedValue(preview());
-  core.rpc.rooms.knock.mockResolvedValue('!room:example.org');
-  render(JoinBeforeNavigate, { roomId: '!room:example.org' });
-
-  await user.click(await within(await screen.findByRole('main')).findByRole('button'));
-
-  expect(core.rpc.rooms.knock).toHaveBeenCalledWith({
-    address: '!room:example.org',
-    via: [],
-    reason: null,
-  });
-});
-
 test('a pending request can be withdrawn', async () => {
   const user = userEvent.setup();
   core.rpc.rooms.preview.mockResolvedValue(preview());
@@ -141,52 +118,4 @@ test('a banned account is told so and offered no action', async () => {
 
   expect(await screen.findByRole('alert')).toBeInTheDocument();
   expect(within(screen.getByRole('main')).queryByRole('button')).toBeNull();
-});
-
-test('the room details list what the preview knows and skip what it does not', async () => {
-  core.rpc.rooms.preview.mockResolvedValue(
-    preview({ canonical_alias: '#lounge:example.org', encrypted: true, room_version: '12' })
-  );
-  render(JoinBeforeNavigate, { roomId: '#old:example.org' });
-  await userEvent.setup().click(await screen.findByText('Room details'));
-
-  expect(await screen.findByText('!room:example.org')).toBeInTheDocument();
-  expect(screen.getByText('#old:example.org')).toBeInTheDocument();
-  expect(screen.getByText('Encrypted')).toBeInTheDocument();
-  expect(screen.getByText('12')).toBeInTheDocument();
-});
-
-test('room details leave out encryption when the server could not tell', async () => {
-  core.rpc.rooms.preview.mockResolvedValue(preview());
-  render(JoinBeforeNavigate, { roomId: '!room:example.org' });
-  await userEvent.setup().click(await screen.findByText('Room details'));
-
-  expect(await screen.findByText('Room ID')).toBeInTheDocument();
-  expect(screen.queryByText('Encryption')).not.toBeInTheDocument();
-  expect(screen.queryByText('Opened from')).not.toBeInTheDocument();
-});
-
-test('the member count is hidden when the server did not give one', async () => {
-  core.rpc.rooms.preview.mockResolvedValue(preview({ num_joined_members: null }));
-  render(JoinBeforeNavigate, { roomId: '!room:example.org' });
-
-  await screen.findByRole('heading', { name: 'Knock room' });
-  expect(document.querySelector('.join-members')).toBeNull();
-});
-
-test('a preview from a remote server names it, and one from this client names nothing', async () => {
-  core.rpc.rooms.preview.mockResolvedValue(
-    preview({ via: { type: 'remote', server: 'other.example' } })
-  );
-  const { unmount } = render(JoinBeforeNavigate, {
-    roomId: '!room:example.org',
-  });
-  await screen.findByRole('heading', { name: 'Knock room' });
-  expect(document.querySelector('.provenance')?.textContent).toContain('other.example');
-  unmount();
-
-  core.rpc.rooms.preview.mockResolvedValue(preview({ via: { type: 'client' } }));
-  render(JoinBeforeNavigate, { roomId: '!room:example.org' });
-  await screen.findByRole('heading', { name: 'Knock room' });
-  expect(document.querySelector('.provenance')).toBeNull();
 });

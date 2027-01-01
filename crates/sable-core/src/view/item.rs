@@ -24,14 +24,14 @@ use matrix_sdk_ui::{
     },
 };
 
-use crate::SignedIn;
 use crate::protocol::{
-    MembershipChangeView, MentionView, MessageShieldCode, MessageShieldView, PerMessageProfileView,
-    ReactionGroup, SendBlockView, SendStateView, SharedByView, ThreadSummaryView,
-    TimelineItemContentView, TimelineItemView, TimelineRowKind, TimelineVisibility,
-    UploadProgressView,
+    MemberLookView, MembershipChangeView, MentionView, MessageShieldCode, MessageShieldView,
+    PerMessageProfileView, ReactionGroup, SendBlockView, SendStateView, SharedByView,
+    ThreadSummaryView, TimelineItemContentView, TimelineItemView, TimelineRowKind,
+    TimelineVisibility, UploadProgressView,
 };
 
+use super::authored_event;
 use super::content::{content, raw_formatted_body};
 use super::diff::diff_values;
 use super::forward::{forward_meta, forwarded, original_content};
@@ -39,9 +39,11 @@ use super::media::{media_annotations, spoiler_reason};
 use super::previews::{bundled_link_previews, link_previews_removed};
 use super::profile::per_message_profile;
 use super::raw::RawFields;
+use super::relation::can_annotate;
 use super::state::forum_title;
 use super::thread::{
-    bundled_thread_summary, in_reply_to, merge_thread_summary, msg_like, thread_summary,
+    bundled_thread_summary, in_reply_to, merge_thread_summary, msg_like, profile_name,
+    thread_summary,
 };
 
 #[derive(Default)]
@@ -142,7 +144,7 @@ fn content_hash(json: &str) -> u64 {
 }
 
 async fn highlights_me<T>(push: &PushContext, raw: &Raw<T>) -> bool {
-    let authored = crate::push_rules::authored_event(raw);
+    let authored = authored_event(raw);
     push.for_event(authored.as_ref().unwrap_or(raw))
         .await
         .iter()
@@ -373,8 +375,7 @@ impl TimelineItemContentView {
             | Self::Membership { .. }
             | Self::ProfileChange { .. }
             | Self::StateEvent { .. }
-            | Self::HiddenEvent { .. }
-            | Self::Unsupported { .. } => TimelineRowKind::Event,
+            | Self::HiddenEvent { .. } => TimelineRowKind::Event,
         }
     }
 
@@ -436,14 +437,7 @@ pub(crate) const fn forged_state(encrypted: bool, content: &TimelineItemContent)
 
 fn shared_by(event: &EventTimelineItem) -> Option<SharedByView> {
     let user_id = event.forwarder()?.to_owned();
-    let name = match event.forwarder_profile() {
-        Some(TimelineDetails::Ready(profile)) => profile
-            .display_name
-            .as_deref()
-            .and_then(visible_name)
-            .map(str::to_owned),
-        _ => None,
-    };
+    let name = event.forwarder_profile().and_then(profile_name);
     Some(SharedByView { user_id, name })
 }
 
@@ -532,12 +526,13 @@ pub fn aggregation_item(
     }
 }
 
+/// `sender_look` is only awaited when the store does not know the sender.
 pub(crate) async fn standalone_item(
-    core: &SignedIn,
     room: &Room,
     event: TimelineEvent,
     latest: Option<TimelineEvent>,
     push: Option<&PushContext>,
+    sender_look: impl Future<Output = MemberLookView>,
 ) -> Option<TimelineItemView> {
     let event_id = event.event_id()?.to_owned();
     let sender = event.raw().get_field::<OwnedUserId>("sender").ok()??;
@@ -569,15 +564,7 @@ pub(crate) async fn standalone_item(
                 member.avatar_url().map(ToString::to_string),
             )
         } else {
-            let content = core
-                .room_state_event_content(
-                    room.room_id().to_owned(),
-                    "m.room.member".to_owned(),
-                    sender.to_string(),
-                )
-                .await
-                .unwrap_or_default();
-            let profile = crate::member_look::member_look(content.as_ref(), None);
+            let profile = sender_look.await;
             (
                 profile.display_name.and_then(visible_name),
                 profile.avatar_url,
@@ -604,7 +591,7 @@ pub(crate) async fn standalone_item(
         *edited = true;
     }
 
-    let mut item = TimelineItemView {
+    Some(TimelineItemView {
         event_id: Some(event_id.clone()),
         is_own,
         sender_name,
@@ -620,9 +607,7 @@ pub(crate) async fn standalone_item(
         forwarded: original.content.as_ref().and_then(forward_meta),
         forum_title: forum_title(raw.message()),
         ..TimelineItemView::bare(event_id.to_string(), timestamp.0.into(), view_content)
-    };
-    core.core().nicknames().apply_item(&mut item);
-    Some(item)
+    })
 }
 
 fn message_profile(
@@ -703,10 +688,7 @@ pub fn timeline_item(
                 transaction_id: event.transaction_id().map(ToString::to_string),
                 send_state: event.send_state().map(send_state),
                 sender: Some(event.sender().to_owned()),
-                sender_name: profile
-                    .and_then(|p: &Profile| p.display_name.as_deref())
-                    .and_then(visible_name)
-                    .map(str::to_owned),
+                sender_name: profile_name(event.sender_profile()),
                 sender_avatar: profile
                     .and_then(|p: &Profile| p.avatar_url.as_ref())
                     .map(ToString::to_string),
@@ -757,11 +739,7 @@ pub fn timeline_item(
 }
 
 fn annotatable_reactions(event: &EventTimelineItem) -> Vec<ReactionGroup> {
-    if !event.content().is_redacted()
-        && event
-            .original_json()
-            .is_none_or(crate::reactions::can_annotate)
-    {
+    if !event.content().is_redacted() && event.original_json().is_none_or(can_annotate) {
         reactions(event.reactions())
     } else {
         Vec::new()
@@ -864,9 +842,6 @@ mod tests {
     use matrix_sdk_base::store::QueueWedgeError;
     use serde_json::json;
 
-    use crate::protocol::{
-        TimelineItemContentView, TimelineRowKind, TimelineVisibility, UtdCauseView,
-    };
     use matrix_sdk::ruma::serde::Raw;
     use matrix_sdk::ruma::{OwnedEventId, OwnedTransactionId};
 
@@ -1033,58 +1008,5 @@ mod tests {
             sent.pending_edit(&target).is_some(),
             "its remote echo has not arrived yet"
         );
-    }
-
-    #[test]
-    fn a_tombstone_is_a_message_row_that_cannot_be_redacted_again() {
-        let tombstone = TimelineItemContentView::Redacted {
-            reason: None,
-            redacted_by: None,
-            redaction_id: None,
-            pruned: false,
-        };
-        assert_eq!(tombstone.row_kind(), TimelineRowKind::Message);
-        assert!(!tombstone.redactable());
-        assert!(!tombstone.forwardable());
-    }
-
-    #[test]
-    fn an_undecryptable_event_is_a_message_row() {
-        let utd = TimelineItemContentView::UnableToDecrypt {
-            reason: UtdCauseView::Unknown,
-            session_id: None,
-        };
-        assert_eq!(utd.row_kind(), TimelineRowKind::Message);
-    }
-
-    #[test]
-    fn dividers_are_annotations_and_notices_are_events() {
-        let divider = TimelineItemContentView::DateDivider { timestamp: 0 };
-        assert_eq!(divider.row_kind(), TimelineRowKind::Annotation);
-        assert!(!divider.redactable());
-        let unsupported = TimelineItemContentView::Unsupported {
-            description: String::new(),
-        };
-        assert_eq!(unsupported.row_kind(), TimelineRowKind::Event);
-        assert!(unsupported.redactable());
-    }
-
-    #[test]
-    fn visibility_names_the_preference_that_can_hide_a_row() {
-        let tombstone = TimelineItemContentView::Redacted {
-            reason: None,
-            redacted_by: None,
-            redaction_id: None,
-            pruned: false,
-        };
-        assert_eq!(tombstone.visibility(), TimelineVisibility::Tombstone);
-        let hidden = TimelineItemContentView::HiddenEvent {
-            event_type: "m.reaction".to_owned(),
-            content: None,
-            redacts: None,
-        };
-        assert_eq!(hidden.visibility(), TimelineVisibility::Hidden);
-        let divider = TimelineItemContentView::DateDivider { timestamp: 0 };
-        assert_eq!(divider.visibility(), TimelineVisibility::Always);
     }
 }

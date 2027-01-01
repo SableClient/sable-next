@@ -1,6 +1,7 @@
 import { MAX_CANVAS_PIXELS } from '#lib/ui/canvas-limits.js';
 
 import { type Rect, type Rotation, rotatedSize } from './geometry.js';
+import { canvasBlob } from '#lib/ui/canvas-blob.js';
 
 const KEPT_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 /** Photo formats a canvas cannot re-encode, so opaque ones become JPEG rather than PNG. */
@@ -54,9 +55,7 @@ export async function cropImage(file: File, { rect, rotation, maxEdge }: Crop): 
       : PHOTO_TYPES.has(file.type) && isOpaque(context, canvas)
         ? 'image/jpeg'
         : 'image/png';
-    const blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(resolve, type, 0.92);
-    });
+    const blob = await canvasBlob(canvas, type, 0.92);
     if (!blob) throw new Error('The cropped image could not be encoded');
     const stem = file.name.replace(/\.[^.]*$/, '') || 'image';
     return new File([blob], stem + (EXTENSIONS[blob.type] ?? ''), {

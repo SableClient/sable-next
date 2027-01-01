@@ -33,10 +33,10 @@
   import { rovingFocus } from '#lib/ui/roving-focus.js';
   import { toasts } from '#lib/ui/toasts.svelte.js';
 
-  import DeleteMessageDialog from './DeleteMessageDialog.svelte';
+  import DeleteMessageDialog from '#lib/features/composer/DeleteMessageDialog.svelte';
   import MessageForwardDialog from './MessageForwardDialog.svelte';
   import MessageReportDialog from './MessageReportDialog.svelte';
-  import MessageReproxyDialog from './MessageReproxyDialog.svelte';
+  import MessageReproxyDialog from '#lib/features/composer/MessageReproxyDialog.svelte';
   import {
     batchCapabilities,
     formatCopiedMessages,
@@ -164,8 +164,7 @@
   async function runActionBatch(
     items: readonly TimelineItemView[],
     run: (item: TimelineItemView) => Promise<void>,
-    succeededMessage: (count: number) => string,
-    after?: (outcome: BatchOutcome<TimelineItemView>) => Promise<void> | void
+    succeededMessage: (count: number) => string
   ): Promise<void> {
     const controller = new AbortController();
     activeRun = controller;
@@ -186,8 +185,6 @@
         progress = null;
       }
     }
-    if (disposed) return;
-    await after?.(outcome);
     if (disposed) return;
 
     const total = outcome.succeeded.length + outcome.failed.length + outcome.remaining.length;
@@ -288,13 +285,10 @@
     await runActionBatch(
       items,
       async (item) => {
-        if (item.event_id) await bookmarks.set(roomId, item.event_id, target, { refresh: false });
+        if (item.event_id) await bookmarks.set(roomId, item.event_id, target);
       },
       (count) =>
-        i18n.t(target ? 'timeline.batchBookmarked' : 'timeline.batchUnbookmarked', { count }),
-      async (outcome) => {
-        if (target && outcome.succeeded.length > 0) await bookmarks.refresh();
-      }
+        i18n.t(target ? 'timeline.batchBookmarked' : 'timeline.batchUnbookmarked', { count })
     );
   }
 

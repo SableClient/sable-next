@@ -5,7 +5,7 @@ import {
   authenticationError,
   logAuthenticationFailure,
 } from '#lib/features/auth/registration/registration-errors.js';
-import { loginIdentifier } from './login-identifier';
+import { loginIdentifier } from '#lib/auth/login-identifier.js';
 import { passwordFields } from '../shared/password-fields.svelte.js';
 
 export type LoginField = 'homeserver' | 'username' | 'password';
@@ -27,7 +27,6 @@ export class LoginController {
   error = $state<string | null>(null);
   fieldError = $state<string | null>(null);
   invalidField = $state<LoginField | null>(null);
-  isLaunching = $state(false);
 
   constructor(private readonly options: LoginControllerOptions) {}
 
@@ -55,7 +54,7 @@ export class LoginController {
     }
 
     try {
-      await this.options.core.login(
+      await this.options.core.auth.login(
         this.options.getHomeserver().trim(),
         loginIdentifier(this.username),
         this.password,
@@ -86,10 +85,6 @@ export class LoginController {
     this.fieldError = null;
     this.invalidField = null;
     this.options.onMarkHomeserverChanged?.();
-  }
-
-  setLaunching(value: boolean): void {
-    this.isLaunching = value;
   }
 
   resetForHomeserverChange(): void {

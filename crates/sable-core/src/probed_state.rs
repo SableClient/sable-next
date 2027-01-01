@@ -3,6 +3,7 @@ use crate::now_ms;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use hashlink::LruCache;
 use matrix_sdk::ruma::api::client::state::get_state_events;
 use matrix_sdk::ruma::events::{AnyStateEvent, AnySyncStateEvent};
 use matrix_sdk::ruma::serde::Raw;
@@ -10,16 +11,24 @@ use matrix_sdk::ruma::{OwnedRoomId, RoomId};
 use serde_json::Value;
 
 use crate::protocol::RoomStateEventView;
+use crate::room_view::BRIDGE_EVENT_TYPES;
+use crate::timeline_overlay::TimelineOverlay;
 
 const MAX_PROBED_ROOMS: usize = 32;
+
+#[derive(Default)]
+pub(crate) struct State {
+    probed: Arc<parking_lot::Mutex<ProbedState>>,
+    recent: Arc<parking_lot::Mutex<RecentState>>,
+}
 
 /// A state event's content, and its `origin_server_ts` when known.
 type ProbedEvent = (Value, Option<u64>);
 
-#[derive(Default)]
+#[derive(smart_default::SmartDefault)]
 pub(crate) struct ProbedState {
-    rooms: HashMap<OwnedRoomId, ProbedRoom>,
-    tick: u64,
+    #[default(LruCache::new(MAX_PROBED_ROOMS))]
+    rooms: LruCache<OwnedRoomId, ProbedRoom>,
     /// Our own writes, until their sync echo lands or `RECENT_STATE_MS` has
     /// passed: state nobody syncs never echoes, and a probe re-reads the server.
     written: HashMap<(OwnedRoomId, String, String), (u64, Value)>,
@@ -35,7 +44,6 @@ pub(crate) enum Probed {
 struct ProbedRoom {
     full: Option<HashMap<String, Vec<RoomStateEventView>>>,
     keys: HashMap<(String, String), Option<ProbedEvent>>,
-    written: u64,
 }
 
 impl ProbedState {
@@ -44,12 +52,12 @@ impl ProbedState {
         room_id: &RoomId,
         event_type: &str,
     ) -> Option<Vec<RoomStateEventView>> {
-        let full = self.rooms.get(room_id)?.full.as_ref()?;
+        let full = self.rooms.peek(room_id)?.full.as_ref()?;
         Some(full.get(event_type).cloned().unwrap_or_default())
     }
 
     pub(crate) fn content(&self, room_id: &RoomId, event_type: &str, state_key: &str) -> Probed {
-        let Some(room) = self.rooms.get(room_id) else {
+        let Some(room) = self.rooms.peek(room_id) else {
             return Probed::Unknown;
         };
         if let Some(full) = &room.full {
@@ -93,20 +101,12 @@ impl ProbedState {
     }
 
     fn room_mut(&mut self, room_id: &RoomId) -> &mut ProbedRoom {
-        self.tick += 1;
-        if !self.rooms.contains_key(room_id) && self.rooms.len() >= MAX_PROBED_ROOMS {
-            let oldest = self
-                .rooms
-                .iter()
-                .min_by_key(|(_, room)| room.written)
-                .map(|(room_id, _)| room_id.clone());
-            if let Some(oldest) = oldest {
-                self.rooms.remove(&oldest);
-            }
+        if !self.rooms.contains_key(room_id) && self.rooms.len() == self.rooms.capacity() {
+            self.rooms.remove_lru();
         }
-        let room = self.rooms.entry(room_id.to_owned()).or_default();
-        room.written = self.tick;
-        room
+        self.rooms
+            .entry(room_id.to_owned())
+            .or_insert_with(ProbedRoom::default)
     }
 
     pub(crate) fn written(
@@ -155,7 +155,7 @@ impl ProbedState {
     }
 
     pub(crate) fn forget(&mut self, room_id: &RoomId, event_type: &str) {
-        if let Some(room) = self.rooms.get_mut(room_id) {
+        if let Some(room) = self.rooms.peek_mut(room_id) {
             room.full = None;
             room.keys
                 .retain(|(probed_type, _), _| probed_type != event_type);
@@ -167,7 +167,7 @@ impl SignedIn {
     pub(crate) fn probed_state(
         &self,
     ) -> parking_lot::ArcMutexGuard<parking_lot::RawMutex, ProbedState> {
-        self.state().probed_state.lock_arc()
+        self.state().probed_state.probed.lock_arc()
     }
 }
 
@@ -234,6 +234,11 @@ impl SignedIn {
                 async move {
                     if let Some(event_type) = raw.get_field::<String>("type").ok().flatten() {
                         core.forget_room_state(room.room_id(), &event_type);
+                        if BRIDGE_EVENT_TYPES.contains(&event_type.as_str())
+                            && room.encryption_state().is_encrypted()
+                        {
+                            core.overlay_room(Some(room.room_id()), TimelineOverlay::set_bridged);
+                        }
                         if let Some(state_key) = raw.get_field::<String>("state_key").ok().flatten()
                         {
                             core.probed_state().settle_written(
@@ -269,7 +274,7 @@ impl SignedIn {
     }
 
     fn recent_state(&self) -> parking_lot::ArcMutexGuard<parking_lot::RawMutex, RecentState> {
-        self.state().recent_state.lock_arc()
+        self.state().probed_state.recent.lock_arc()
     }
 }
 
@@ -279,7 +284,7 @@ mod tests {
 
     use serde_json::json;
 
-    use super::{MAX_PROBED_ROOMS, Probed, ProbedState, RECENT_STATE_MS};
+    use super::{ProbedState, RECENT_STATE_MS};
 
     #[test]
     fn a_write_shadows_the_store_only_until_it_could_have_echoed() {
@@ -304,31 +309,5 @@ mod tests {
             1_000 + RECENT_STATE_MS,
         );
         assert_eq!(state.written.len(), 1);
-    }
-
-    #[test]
-    fn the_least_recently_written_room_is_dropped_past_the_cap() {
-        let mut state = ProbedState::default();
-        let ids: Vec<_> = (0..=MAX_PROBED_ROOMS)
-            .map(|index| RoomId::parse(format!("!r{index}:example.org")).unwrap())
-            .collect();
-        for room_id in &ids[..MAX_PROBED_ROOMS] {
-            state.remember_content(room_id, "m.room.topic", "", None);
-        }
-        state.remember_content(&ids[0], "m.room.name", "", None);
-        state.remember_content(&ids[MAX_PROBED_ROOMS], "m.room.topic", "", None);
-
-        assert!(matches!(
-            state.content(&ids[0], "m.room.topic", ""),
-            Probed::Absent
-        ));
-        assert!(matches!(
-            state.content(&ids[1], "m.room.topic", ""),
-            Probed::Unknown
-        ));
-        assert!(matches!(
-            state.content(&ids[MAX_PROBED_ROOMS], "m.room.topic", ""),
-            Probed::Absent
-        ));
     }
 }

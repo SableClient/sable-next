@@ -38,3 +38,13 @@ export class RoomMediaPreviews {
 
 export const [useRoomMediaPreviews, provideRoomMediaPreviews, hasRoomMediaPreviews] =
   createContext<RoomMediaPreviews>();
+
+export function followRoomMediaPreviews(
+  roomId: () => string,
+  joinRule: () => RoomJoinRuleView | null
+): void {
+  const previews = provideRoomMediaPreviews(new RoomMediaPreviews(joinRule));
+  $effect(() => {
+    void previews.load(roomId());
+  });
+}

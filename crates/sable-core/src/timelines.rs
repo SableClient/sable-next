@@ -1,4 +1,3 @@
-use crate::api::timeline::TimelineFocusView;
 use std::collections::BTreeSet;
 use std::future::Future;
 use std::sync::Arc;
@@ -19,6 +18,7 @@ use matrix_sdk_ui::timeline::{
     EncryptedMessage, RoomExt, Timeline, TimelineEventFocusThreadMode, TimelineFocus,
     default_event_filter,
 };
+use serde::Deserialize;
 
 use matrix_sdk_base::event_cache::Event;
 use matrix_sdk_common::serde_helpers::{extract_relation, extract_thread_root};
@@ -28,7 +28,35 @@ use crate::SignedIn;
 use crate::protocol::{RpcCode, RpcError, SubscriptionId, TimelineItemView};
 use crate::view::aggregation_item;
 
-use crate::{CachedTimeline, SubscriptionKind, ThreadKey};
+use crate::SubscriptionKind;
+
+type ThreadKey = (OwnedRoomId, OwnedEventId);
+
+pub(crate) struct CachedTimeline {
+    pub(crate) timeline: Arc<Timeline>,
+    pub(crate) hidden_events: bool,
+}
+
+#[derive(smart_default::SmartDefault)]
+pub(crate) struct State {
+    pub(crate) rooms: parking_lot::Mutex<hashlink::LinkedHashMap<OwnedRoomId, CachedTimeline>>,
+    #[default(parking_lot::Mutex::new(hashlink::LruCache::new(MAX_CACHED_THREAD_TIMELINES)))]
+    pub(crate) threads: parking_lot::Mutex<hashlink::LruCache<ThreadKey, CachedTimeline>>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[sable_macros::wire]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum TimelineFocusView {
+    #[default]
+    Live,
+    Event {
+        event_id: OwnedEventId,
+    },
+    Thread {
+        root_event_id: OwnedEventId,
+    },
+}
 
 const MAX_CACHED_INACTIVE_TIMELINES: usize = 4;
 pub(crate) const MAX_CACHED_THREAD_TIMELINES: usize = 4;
@@ -146,7 +174,7 @@ impl SignedIn {
         )
     )]
     pub(crate) async fn timeline(&self, room_id: &OwnedRoomId) -> Result<Arc<Timeline>, RpcError> {
-        if let Some(cached) = self.state().timelines.lock().get(room_id) {
+        if let Some(cached) = self.state().timelines.rooms.lock().get(room_id) {
             return Ok(cached.timeline.clone());
         }
         let room = self.room(room_id)?;
@@ -174,7 +202,7 @@ impl SignedIn {
         let room = self.room(room_id)?;
         {
             let session_state = self.state();
-            let mut timelines = session_state.timelines.lock();
+            let mut timelines = session_state.timelines.rooms.lock();
             if let Some(cached) = timelines.get(room_id)
                 && cached.hidden_events == hidden_events
             {
@@ -195,15 +223,18 @@ impl SignedIn {
         let subscribed_room_ids = self
             .state()
             .subscriptions
+            .open
             .lock()
             .values()
             .filter_map(|subscription| match &subscription.kind {
                 SubscriptionKind::LiveTimeline(room_id) => Some(room_id.clone()),
-                SubscriptionKind::Other | SubscriptionKind::FocusedTimeline(_) => None,
+                SubscriptionKind::Other
+                | SubscriptionKind::FocusedTimeline(_)
+                | SubscriptionKind::Threads(_) => None,
             })
             .collect::<std::collections::HashSet<_>>();
         let session_state = self.state();
-        let mut timelines = session_state.timelines.lock();
+        let mut timelines = session_state.timelines.rooms.lock();
         if self.has_ended() {
             return Err(RpcCode::NotLoggedIn.into());
         }
@@ -245,13 +276,15 @@ impl SignedIn {
         let mut timelines: Vec<Arc<Timeline>> = self
             .state()
             .timelines
+            .rooms
             .lock()
             .values()
             .map(|cached| cached.timeline.clone())
             .collect();
         timelines.extend(
             self.state()
-                .thread_timelines
+                .timelines
+                .threads
                 .lock()
                 .iter()
                 .map(|(_, cached)| cached.timeline.clone()),
@@ -300,6 +333,7 @@ impl SignedIn {
         let (timeline, subscribed_root) = self
             .state()
             .subscriptions
+            .open
             .lock()
             .get(&subscription)
             .and_then(|subscription| {
@@ -355,7 +389,7 @@ impl SignedIn {
         let key: ThreadKey = (room_id.clone(), root_event_id.clone());
         {
             let session_state = self.state();
-            let mut threads = session_state.thread_timelines.lock();
+            let mut threads = session_state.timelines.threads.lock();
             if let Some(cached) = threads.get_mut(&key) {
                 return Ok(cached.timeline.clone());
             }
@@ -371,7 +405,7 @@ impl SignedIn {
         );
 
         let session_state = self.state();
-        let mut threads = session_state.thread_timelines.lock();
+        let mut threads = session_state.timelines.threads.lock();
         if self.has_ended() {
             return Err(RpcCode::NotLoggedIn.into());
         }
@@ -532,42 +566,6 @@ pub(crate) async fn build_room_timeline(
 #[cfg(test)]
 mod tests {
     use matrix_sdk::ruma::{event_id, serde::Raw};
-
-    use super::TimelineFocusView;
-
-    #[test]
-    fn a_live_focus_is_what_an_absent_one_means() {
-        let parsed: TimelineFocusView = serde_json::from_str(r#"{"kind":"live"}"#).unwrap();
-
-        assert_eq!(parsed, TimelineFocusView::Live);
-        assert_eq!(TimelineFocusView::default(), TimelineFocusView::Live);
-    }
-
-    #[test]
-    fn a_thread_focus_carries_its_root() {
-        let parsed: TimelineFocusView =
-            serde_json::from_str(r#"{"kind":"thread","root_event_id":"$root"}"#).unwrap();
-
-        assert_eq!(
-            parsed,
-            TimelineFocusView::Thread {
-                root_event_id: event_id!("$root").to_owned(),
-            }
-        );
-    }
-
-    #[test]
-    fn an_event_focus_carries_its_target() {
-        let parsed: TimelineFocusView =
-            serde_json::from_str(r#"{"kind":"event","event_id":"$target"}"#).unwrap();
-
-        assert_eq!(
-            parsed,
-            TimelineFocusView::Event {
-                event_id: event_id!("$target").to_owned(),
-            }
-        );
-    }
 
     #[test]
     fn signaling_events_are_filtered_unless_hidden_events_are_on() {

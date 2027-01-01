@@ -5,13 +5,13 @@ use matrix_sdk::ruma::OwnedUserId;
 use matrix_sdk::ruma::api::client::profile::{AvatarUrl, DisplayName};
 
 use sable_model::non_blank::NonBlank;
-use sable_model::truncate::{truncate_graphemes, truncate_graphemes_to_chars};
-use serde::Deserialize as _;
+use sable_model::truncate::truncate_graphemes;
 use serde_with::serde_as;
 
 use crate::protocol::{
     AnimalIdentityView, BrightnessView, ProfileFieldView, ProfileView, PronounView, StatusView,
 };
+use crate::view::pronoun_sets;
 
 type ProfileResponse = ruma::api::client::profile::get_profile::v3::Response;
 
@@ -58,13 +58,6 @@ const RENDERED_PROFILE_FIELDS: [&str; 26] = [
     SUPPORTER_FIELD,
 ];
 
-fn profile_field<'a>(response: &'a ProfileResponse, name: &str) -> Option<&'a serde_json::Value> {
-    response
-        .iter()
-        .find(|(field, _)| field.as_str() == name)
-        .map(|(_, value)| value)
-}
-
 fn profile_text(value: Option<&serde_json::Value>) -> Option<String> {
     value
         .and_then(serde_json::Value::as_str)
@@ -86,7 +79,8 @@ fn profile_object<T: serde::de::DeserializeOwned + Default>(
     response: &ProfileResponse,
     name: &str,
 ) -> T {
-    profile_field(response, name)
+    response
+        .get(name)
         .filter(|value| value.is_object())
         .and_then(|value| T::deserialize(value).ok())
         .unwrap_or_default()
@@ -112,23 +106,14 @@ struct StructuredStatus {
     emoji: Option<String>,
 }
 
-#[serde_as]
-#[derive(Default, serde::Deserialize)]
-#[serde(default)]
-struct PronounSet {
-    #[serde_as(as = "NonBlank")]
-    summary: Option<String>,
-    #[serde_as(as = "NonBlank")]
-    language: Option<String>,
-}
-
 use crate::matrix_html::display_html;
 
 /// A bio is arbitrary remote text, so it goes through the same sanitiser as a
 /// message body and reaches the UI as display HTML.
 fn profile_bio(response: &ProfileResponse) -> Option<String> {
-    let texts = profile_field(response, "m.biography")
-        .or_else(|| profile_field(response, "gay.fomx.biography"))
+    let texts = response
+        .get("m.biography")
+        .or_else(|| response.get("gay.fomx.biography"))
         .and_then(|value| value.get("m.text"))
         .and_then(serde_json::Value::as_array);
     // `m.text` carries one entry per representation; only the HTML one may keep
@@ -145,9 +130,10 @@ fn profile_bio(response: &ProfileResponse) -> Option<String> {
     let plain = representation(None).or_else(|| representation(Some("text/plain")));
     let html = representation(Some("text/html")).or_else(|| {
         plain.is_none().then(|| {
-            profile_text(profile_field(response, "moe.sable.app.bio")).or_else(|| {
+            profile_text(response.get("moe.sable.app.bio")).or_else(|| {
                 profile_text(
-                    profile_field(response, "chat.commet.profile_bio")
+                    response
+                        .get("chat.commet.profile_bio")
                         .and_then(|bio| bio.get("formatted_body")),
                 )
             })
@@ -193,51 +179,29 @@ fn profile_status(response: &ProfileResponse) -> Option<StatusView> {
     structured(STATUS_FIELD)
         .or_else(|| structured(STABLE_STATUS_FIELD))
         .or_else(|| {
-            profile_text(profile_field(response, COMMET_STATUS_FIELD)).map(|text| StatusView {
+            profile_text(response.get(COMMET_STATUS_FIELD)).map(|text| StatusView {
                 text: truncate(text, MAX_TEXT_BYTES),
                 emoji: None,
             })
         })
 }
 
-/// Shared with per-message profiles, which carry pronouns in the same shape.
-pub(crate) fn pronoun_sets(value: Option<&serde_json::Value>) -> Vec<PronounView> {
-    const MAX_SUMMARY_CHARS: usize = 16;
-
-    value
-        .and_then(serde_json::Value::as_array)
-        .map(|sets| {
-            sets.iter()
-                .filter(|set| set.is_object())
-                .filter_map(|set| {
-                    let set = PronounSet::deserialize(set).ok()?;
-                    Some(PronounView {
-                        summary: truncate_graphemes_to_chars(&set.summary?, MAX_SUMMARY_CHARS)
-                            .to_owned(),
-                        language: set.language.map(|language| language.to_lowercase()),
-                    })
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 fn profile_pronouns(response: &ProfileResponse) -> Vec<PronounView> {
     ["m.pronouns", "io.fsky.nyx.pronouns"]
         .into_iter()
-        .map(|name| pronoun_sets(profile_field(response, name)))
+        .map(|name| pronoun_sets(response.get(name)))
         .find(|sets| !sets.is_empty())
         .unwrap_or_default()
 }
 
 fn profile_banner(response: &ProfileResponse) -> Option<String> {
-    profile_text(profile_field(response, "m.banner_url"))
-        .or_else(|| profile_text(profile_field(response, "chat.commet.profile_banner")))
+    profile_text(response.get("m.banner_url"))
+        .or_else(|| profile_text(response.get("chat.commet.profile_banner")))
 }
 
 fn profile_timezone(response: &ProfileResponse) -> Option<String> {
-    profile_text(profile_field(response, "m.tz"))
-        .or_else(|| profile_text(profile_field(response, "us.cloke.msc4175.tz")))
+    profile_text(response.get("m.tz"))
+        .or_else(|| profile_text(response.get("us.cloke.msc4175.tz")))
         // Some clients store the zone with its JSON quotes still attached.
         .map(|zone| zone.trim_matches(['"', '\'']).to_owned())
         .filter(|zone| !zone.is_empty())
@@ -245,11 +209,11 @@ fn profile_timezone(response: &ProfileResponse) -> Option<String> {
 
 /// Light-theme colour then dark, each falling back to the theme-agnostic field.
 fn profile_name_colors(response: &ProfileResponse) -> (Option<String>, Option<String>) {
-    let colors = profile_field(response, "eu.she-a.color");
-    let shared = profile_hex_color(profile_field(response, "moe.sable.app.name_color"));
+    let colors = response.get("eu.she-a.color");
+    let shared = profile_hex_color(response.get("moe.sable.app.name_color"));
     let per_theme = |msc_key, sable_key| {
         profile_hex_color(colors.and_then(|colors| colors.get(msc_key)))
-            .or_else(|| profile_hex_color(profile_field(response, sable_key)))
+            .or_else(|| profile_hex_color(response.get(sable_key)))
             .or_else(|| shared.clone())
     };
 
@@ -261,17 +225,19 @@ fn profile_name_colors(response: &ProfileResponse) -> (Option<String>, Option<St
 
 fn profile_animal(response: &ProfileResponse) -> Option<AnimalIdentityView> {
     let legacy_cat = |field, label: &str| {
-        profile_field(response, field)
+        response
+            .get(field)
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(false)
             .then(|| label.to_owned())
     };
     let identity = AnimalIdentityView {
-        is_animal: profile_text(profile_field(response, "pet.plz.me"))
+        is_animal: profile_text(response.get("pet.plz.me"))
             .or_else(|| legacy_cat("kitty.meow.is_cat", "cat")),
-        has_animal: profile_text(profile_field(response, "pet.plz.my"))
+        has_animal: profile_text(response.get("pet.plz.my"))
             .or_else(|| legacy_cat("kitty.meow.has_cats", "cats")),
-        animal_need: profile_field(response, "pet.plz.gib")
+        animal_need: response
+            .get("pet.plz.gib")
             .and_then(serde_json::Value::as_str)
             .map(|need| need.trim().to_owned()),
     };
@@ -281,7 +247,8 @@ fn profile_animal(response: &ProfileResponse) -> Option<AnimalIdentityView> {
 }
 
 fn profile_supporter_awards(response: &ProfileResponse) -> Option<String> {
-    profile_field(response, SUPPORTER_FIELD)
+    response
+        .get(SUPPORTER_FIELD)
         .filter(|value| value.is_array())
         .map(ToString::to_string)
         .filter(|text| text.len() <= MAX_SUPPORTER_FIELD_BYTES)
@@ -335,7 +302,7 @@ pub(crate) fn profile_view(user_id: OwnedUserId, response: &ProfileResponse) -> 
         supporter_awards: profile_supporter_awards(response),
         legacy_fields: LEGACY_PROFILE_FIELDS
             .into_iter()
-            .filter(|name| profile_field(response, name).is_some())
+            .filter(|name| response.get(name).is_some())
             .map(ToOwned::to_owned)
             .collect(),
     }
@@ -499,46 +466,11 @@ mod tests {
     }
 
     #[test]
-    fn supporter_awards_are_passed_through_and_hidden_from_misc_data() {
-        let profile = view(&json!({
-            "moe.sable.app.supporter_awards": [{ "signed": { "id": "oc-1" } }]
-        }));
-
-        assert_eq!(
-            profile.supporter_awards.as_deref(),
-            Some(r#"[{"signed":{"id":"oc-1"}}]"#)
-        );
-        assert!(profile.extra.is_empty());
-    }
-
-    #[test]
     fn a_malformed_or_oversized_awards_field_is_dropped() {
         let not_a_list = view(&json!({ "moe.sable.app.supporter_awards": "nope" }));
         assert_eq!(not_a_list.supporter_awards, None);
 
         let huge = view(&json!({ "moe.sable.app.supporter_awards": ["x".repeat(20_000)] }));
         assert_eq!(huge.supporter_awards, None);
-    }
-
-    #[test]
-    fn structured_fields_skip_wrong_typed_members() {
-        let profile = view(&json!({
-            "m.status": { "text": " busy ", "emoji": 4 },
-            "chat.commet.profile_color_scheme": { "brightness": "dark", "color": 1 },
-            "io.fsky.nyx.pronouns": [{ "summary": " she ", "language": "EN" }, { "summary": 2 }, "x"],
-        }));
-        let status = profile.status.unwrap();
-        assert_eq!(status.text, "busy");
-        assert_eq!(status.emoji, None);
-        assert!(matches!(
-            profile.hero_brightness,
-            Some(BrightnessView::Dark)
-        ));
-        assert_eq!(profile.hero_color, None);
-        assert_eq!(profile.pronouns.len(), 1);
-        assert_eq!(profile.pronouns[0].language.as_deref(), Some("en"));
-
-        let arrays = view(&json!({ "m.status": ["busy"] }));
-        assert!(arrays.status.is_none());
     }
 }

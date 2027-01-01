@@ -1,12 +1,13 @@
-use crate::api::messages::CancelScheduledParams;
-use crate::api::messages::ScheduleAttachmentParams;
-use crate::api::messages::SendScheduledParams;
 use crate::outgoing::with_relation;
+use std::collections::BTreeSet;
 use std::time::Duration;
 
-use matrix_sdk::ruma::api::client::delayed_events::get_all_delayed_events;
 use matrix_sdk::ruma::api::client::delayed_events::update_delayed_event::UpdateAction;
+use matrix_sdk::ruma::api::client::delayed_events::{
+    DelayedEventData, get_all_delayed_events, get_delayed_event,
+};
 use matrix_sdk::ruma::api::client::discovery::get_capabilities;
+use matrix_sdk::ruma::api::error::ErrorKind;
 use matrix_sdk::ruma::events::room::message::{Relation, RoomMessageEventContent};
 use matrix_sdk::ruma::{OwnedEventId, OwnedMxcUri, OwnedRoomId, UInt};
 use mime::Mime;
@@ -14,10 +15,51 @@ use serde::Serialize;
 
 use crate::ResultExt;
 use crate::SignedIn;
-use crate::delayed_events::{self, DelayedEvent, DelayedEventsSupport};
-use crate::protocol::{AttachmentInfoView, RpcCode, RpcError, ScheduledMessageView};
+use crate::delayed_events::{self, DelayedEventsSupport};
+use crate::protocol::{
+    AttachmentInfoView, PerMessageProfileView, RpcCode, RpcError, ScheduledMessageView,
+};
 use crate::view::{SPOILER_PROPERTY, alt_annotation};
 use sable_model::animation::gif_flags;
+
+#[sable_macros::wire(params)]
+pub struct CancelScheduledParams {
+    pub delay_id: String,
+}
+
+#[sable_macros::wire(params)]
+pub struct ScheduleAttachmentParams {
+    pub room_id: OwnedRoomId,
+    pub filename: String,
+    pub mime: String,
+    pub url: String,
+    pub size: u64,
+    #[serde(default)]
+    pub info: Option<AttachmentInfoView>,
+    #[serde(default)]
+    pub spoiler: bool,
+    #[serde(default)]
+    pub alt: Option<String>,
+    pub delay_ms: u64,
+    #[serde(default)]
+    pub persona: Option<PerMessageProfileView>,
+    #[serde(default)]
+    pub in_reply_to: Option<OwnedEventId>,
+    #[serde(default)]
+    pub silent_reply: bool,
+    #[serde(default)]
+    pub thread_root: Option<OwnedEventId>,
+}
+
+#[sable_macros::wire(params)]
+pub struct SendScheduledParams {
+    pub delay_id: String,
+}
+
+const SCHEDULED_IDS_KEY: &[u8] = b"sable.scheduled";
+
+/// What this device scheduled on a server that cannot list it.
+type ScheduledIds = BTreeSet<(OwnedRoomId, String)>;
 
 #[derive(Serialize)]
 struct MediaInfoOut {
@@ -128,10 +170,9 @@ impl SignedIn {
             .or_failed(self.core(), "delayed_events_supported")
     }
 
-    /// Scheduling needs the queue to be listable, and MSC4140 reads a missing
-    /// `m.delayed_events` capability as no support.
+    /// MSC4140 reads a missing `m.delayed_events` capability as no support.
     pub(crate) async fn scheduling_supported(&self) -> Result<bool, RpcError> {
-        if !self.delayed_events_support().await?.can_list() {
+        if !self.delayed_events_support().await?.any() {
             return Ok(false);
         }
         let capabilities = self
@@ -153,44 +194,113 @@ impl SignedIn {
         room_id: &OwnedRoomId,
         content: RoomMessageEventContent,
         delay_ms: u64,
-        persona: Option<&crate::protocol::PerMessageProfileView>,
+        persona: Option<&PerMessageProfileView>,
     ) -> Result<String, RpcError> {
         let mut content =
             serde_json::to_value(content).or_failed(self.core(), "schedule_message")?;
         if let Some(profile) = &persona {
             crate::personas::stamp_profile(&mut content, profile);
         }
-        let content =
-            serde_json::value::to_raw_value(&content).or_failed(self.core(), "schedule_message")?;
         self.schedule_room_message(room_id, content, delay_ms).await
     }
 
     async fn schedule_room_message(
         &self,
         room_id: &OwnedRoomId,
-        content: Box<serde_json::value::RawValue>,
+        content: serde_json::Value,
         delay_ms: u64,
     ) -> Result<String, RpcError> {
         if !self.scheduling_supported().await? {
             return Err(RpcCode::DelayedEventsUnsupported.into());
         }
-        let support = self.delayed_events_support().await?;
         let room = self.room(room_id)?;
         if self.core().room_is_encrypted(&room).await? {
             return Err(RpcCode::EncryptedScheduleUnsupported.into());
         }
 
-        let event = DelayedEvent {
-            room_id: room_id.clone(),
-            event_type: "m.room.message".to_owned(),
-            state_key: None,
-            content,
-            delay: Duration::from_millis(delay_ms),
-            sticky_duration_ms: None,
-        };
-        delayed_events::send(self.client(), support, event)
+        let can_list = self.delayed_events_support().await?.can_list();
+        let delay_id = room
+            .send_raw("m.room.message", content)
+            .into_delayed(Duration::from_millis(delay_ms))
             .await
-            .or_failed(self.core(), "schedule_message")
+            .or_failed(self.core(), "schedule_message")?
+            .delay_id;
+        if !can_list {
+            // The server holds the message by now, so failing here would have it sent twice.
+            let _ = self
+                .edit_scheduled_ids(|ids| {
+                    ids.insert((room_id.clone(), delay_id.clone()));
+                })
+                .await;
+        }
+        Ok(delay_id)
+    }
+
+    async fn scheduled_ids(&self) -> Result<ScheduledIds, RpcError> {
+        let store = self.client().state_store();
+        let bytes = self
+            .core()
+            .with_open_stores(async || store.get_custom_value(SCHEDULED_IDS_KEY).await)
+            .await
+            .or_failed(self.core(), "scheduled_ids")?;
+        Ok(bytes
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default())
+    }
+
+    async fn edit_scheduled_ids(
+        &self,
+        edit: impl FnOnce(&mut ScheduledIds),
+    ) -> Result<(), RpcError> {
+        const LABEL: &str = "edit_scheduled_ids";
+        let _guard = self.state().scheduled_writes.lock().await;
+        let mut ids = self.scheduled_ids().await?;
+        edit(&mut ids);
+        let bytes = serde_json::to_vec(&ids).or_failed(self.core(), LABEL)?;
+        let store = self.client().state_store();
+        self.core()
+            .with_open_stores(async || {
+                store
+                    .set_custom_value_no_read(SCHEDULED_IDS_KEY, bytes)
+                    .await
+            })
+            .await
+            .or_failed(self.core(), LABEL)
+    }
+
+    async fn look_up_scheduled(
+        &self,
+        room_id: Option<&OwnedRoomId>,
+    ) -> Result<Vec<DelayedEventData>, RpcError> {
+        let lookups = self
+            .scheduled_ids()
+            .await?
+            .into_iter()
+            .filter(|(room, _)| room_id.is_none_or(|wanted| room == wanted))
+            .map(|id| async move {
+                let request = get_delayed_event::v1::Request::new(id.1.clone());
+                (id, self.client().send(request).await)
+            });
+        let mut events = Vec::new();
+        let mut gone = ScheduledIds::new();
+        for (id, response) in futures_util::future::join_all(lookups).await {
+            match response {
+                Ok(response) if response.delayed_event.finalized.is_none() => {
+                    events.push(response.delayed_event.into());
+                }
+                Err(error) if error.client_api_error_kind() != Some(&ErrorKind::NotFound) => {
+                    return Err(error).or_failed(self.core(), "scheduled_messages");
+                }
+                _ => {
+                    gone.insert(id);
+                }
+            }
+        }
+        if !gone.is_empty() {
+            self.edit_scheduled_ids(|ids| ids.retain(|id| !gone.contains(id)))
+                .await?;
+        }
+        Ok(events)
     }
 
     pub(crate) async fn schedule_attachment(
@@ -234,8 +344,6 @@ impl SignedIn {
                 &crate::personas::without_fallback(profile),
             );
         }
-        let content = serde_json::value::to_raw_value(&content)
-            .or_failed(self.core(), "schedule_attachment")?;
         self.schedule_room_message(&room_id, content, delay_ms)
             .await
     }
@@ -244,35 +352,39 @@ impl SignedIn {
         &self,
         CancelScheduledParams { delay_id }: CancelScheduledParams,
     ) -> Result<(), RpcError> {
-        delayed_events::update(self.client(), delay_id, UpdateAction::Cancel)
+        self.client()
+            .update_delayed_event(delay_id, UpdateAction::Cancel, None)
             .await
-            .or_failed(self.core(), "cancel_scheduled_message")
+            .or_failed(self.core(), "cancel_scheduled_message")?;
+        Ok(())
     }
 
     pub(crate) async fn send_scheduled_message_now(
         &self,
         SendScheduledParams { delay_id }: SendScheduledParams,
     ) -> Result<(), RpcError> {
-        delayed_events::update(self.client(), delay_id, UpdateAction::Send)
+        self.client()
+            .update_delayed_event(delay_id, UpdateAction::Send, None)
             .await
-            .or_failed(self.core(), "send_scheduled_message")
+            .or_failed(self.core(), "send_scheduled_message")?;
+        Ok(())
     }
 
     pub(crate) async fn scheduled_messages(
         &self,
         room_id: Option<&OwnedRoomId>,
     ) -> Result<Vec<ScheduledMessageView>, RpcError> {
-        if !self.delayed_events_support().await?.can_list() {
-            return Ok(Vec::new());
-        }
-        let client = self.client();
-        let response = client
-            .send(get_all_delayed_events::msc4140::Request::new())
-            .await
-            .or_failed(self.core(), "scheduled_messages")?;
+        let events = if self.delayed_events_support().await?.can_list() {
+            self.client()
+                .send(get_all_delayed_events::msc4140::Request::new())
+                .await
+                .or_failed(self.core(), "scheduled_messages")?
+                .delayed_events
+        } else {
+            self.look_up_scheduled(room_id).await?
+        };
 
-        Ok(response
-            .delayed_events
+        let mut messages: Vec<_> = events
             .into_iter()
             .filter(|item| item.event_type == ruma::events::TimelineEventType::RoomMessage)
             .filter(|item| item.finalized_ts.is_none())
@@ -315,7 +427,9 @@ impl SignedIn {
                     delay_ms,
                 })
             })
-            .collect())
+            .collect();
+        messages.sort_by_key(|message| message.delivery_ts);
+        Ok(messages)
     }
 }
 
@@ -392,88 +506,6 @@ mod tests {
                         "org.matrix.msc4581.alt": {"m.text": [{"body": "A cat"}]}
                     }
                 }
-            })
-        );
-    }
-
-    #[test]
-    fn only_a_video_chosen_as_a_gif_is_scheduled_as_one() {
-        let url = OwnedMxcUri::from("mxc://example.org/abc");
-        let content = |mime: &str, gif| {
-            let mime: Mime = mime.parse().expect("mime");
-            let info = AttachmentInfoView {
-                gif,
-                ..AttachmentInfoView::default()
-            };
-            serde_json::to_value(attachment_content(
-                "clip".to_owned(),
-                &mime,
-                url.clone(),
-                7,
-                info,
-                false,
-                None,
-            ))
-            .unwrap()
-        };
-
-        assert_eq!(content("video/mp4", Some(true))["info"]["fi.mau.gif"], true);
-        assert!(
-            content("video/mp4", None)["info"]
-                .get("fi.mau.gif")
-                .is_none()
-        );
-        assert!(
-            content("image/png", Some(true))["info"]
-                .get("fi.mau.gif")
-                .is_none()
-        );
-    }
-
-    #[test]
-    fn only_an_image_carries_is_animated() {
-        let content = |mime: &str| {
-            let mime: Mime = mime.parse().expect("mime");
-            let info = AttachmentInfoView {
-                animated: Some(true),
-                ..AttachmentInfoView::default()
-            };
-            serde_json::to_value(attachment_content(
-                "a".to_owned(),
-                &mime,
-                OwnedMxcUri::from("mxc://example.org/abc"),
-                7,
-                info,
-                false,
-                None,
-            ))
-            .unwrap()
-        };
-
-        assert_eq!(content("image/webp")["info"]["is_animated"], true);
-        assert!(content("video/mp4")["info"].get("is_animated").is_none());
-    }
-
-    #[test]
-    fn attachment_content_omits_absent_fields() {
-        let mime: Mime = "application/pdf".parse().expect("mime");
-        let url = OwnedMxcUri::from("mxc://example.org/abc");
-        assert_eq!(
-            serde_json::to_value(attachment_content(
-                "a.pdf".to_owned(),
-                &mime,
-                url,
-                7,
-                AttachmentInfoView::default(),
-                false,
-                None,
-            ))
-            .unwrap(),
-            json!({
-                "msgtype": "m.file",
-                "body": "a.pdf",
-                "url": "mxc://example.org/abc",
-                "info": { "mimetype": "application/pdf", "size": 7 }
             })
         );
     }

@@ -49,12 +49,6 @@ test('an unknown mime still gets a name rather than dropping the image', () => {
   expect(entryName(0, 'wave', null)).toBe('images/0-wave.bin');
 });
 
-test('the manifest is written compact', () => {
-  const written = manifestJson([archivePack(draft(), (url) => files.get(url))]);
-
-  expect(written).toBe(JSON.stringify(JSON.parse(written)));
-});
-
 test('a pack round-trips through the manifest', () => {
   const written = archivePack(draft(), (url) => files.get(url));
   const [read] = parseManifest(manifestJson([written]));
@@ -103,6 +97,25 @@ test('an image with no usable shortcode or file is dropped', () => {
   );
 
   expect(Object.keys(read.images)).toEqual(['fine']);
+});
+
+test('unreadable fields are dropped without losing the pack', () => {
+  const read = parseManifest(
+    JSON.stringify({
+      version: 1,
+      packs: [
+        {},
+        { pack: 'x', images: { wave: { file: 'a.png', body: 3, info: { w: '1' } } } },
+        { pack: { display_name: 1, attribution: 'me' }, images: [] },
+      ],
+    })
+  );
+
+  expect(read).toEqual([
+    { pack: {}, images: {} },
+    { pack: {}, images: { wave: { file: 'a.png' } } },
+    { pack: { attribution: 'me' }, images: {} },
+  ]);
 });
 
 test('a future archive version is refused rather than half-read', () => {

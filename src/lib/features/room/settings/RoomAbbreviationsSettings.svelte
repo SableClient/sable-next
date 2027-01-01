@@ -186,26 +186,11 @@
     );
   }
 
-  async function add(event: SubmitEvent): Promise<void> {
-    event.preventDefault();
-    const drafted = draft();
-    if (!drafted) return;
-    if (drafted.some((updated) => isDuplicate(null, updated) || isInheritedDuplicate(updated))) {
-      duplicate = true;
-      return;
-    }
-    const next = drafted.reduce(
-      (list, updated) => upsertAbbreviation(list, null, updated),
-      entries
-    );
-    if (await save(next)) resetForm();
-  }
-
-  async function applyEdit(event: SubmitEvent): Promise<void> {
+  async function submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     const replacing = editingKey;
     const drafted = draft();
-    if (replacing === null || !drafted) return;
+    if (!drafted) return;
     if (
       drafted.some((updated) => isDuplicate(replacing, updated) || isInheritedDuplicate(updated))
     ) {
@@ -241,61 +226,63 @@
   }
 </script>
 
+{#snippet abbreviationForm(formClass: string, idPrefix: string, submitLabel: string)}
+  <form class={formClass} onsubmit={submit}>
+    {#if failed}
+      <Alert variant="critical" role="alert">{i18n.t('room.abbreviationsFailed')}</Alert>
+    {/if}
+    {#if duplicate}
+      <Alert variant="critical" role="alert">{i18n.t('room.abbreviationsDuplicate')}</Alert>
+    {/if}
+    <FormField fieldId="{idPrefix}-term" label={i18n.t('room.abbreviationsTerm')}>
+      <TextInput
+        id="{idPrefix}-term"
+        bind:value={term}
+        placeholder={i18n.t('room.abbreviationsTermPlaceholder')}
+      />
+    </FormField>
+    <FormField fieldId="{idPrefix}-definition" label={i18n.t('room.abbreviationsDefinition')}>
+      <TextInput
+        id="{idPrefix}-definition"
+        bind:value={definition}
+        placeholder={i18n.t('room.abbreviationsDefinitionPlaceholder')}
+      />
+    </FormField>
+    <FormField
+      fieldId="{idPrefix}-link"
+      label={i18n.t('room.abbreviationsLink')}
+      error={linkInvalid ? i18n.t('room.abbreviationsLinkInvalid') : null}
+    >
+      <TextInput
+        id="{idPrefix}-link"
+        type="url"
+        bind:value={link}
+        placeholder={i18n.t('room.abbreviationsLinkPlaceholder')}
+      />
+    </FormField>
+    <label class="cased-option">
+      <input type="checkbox" bind:checked={cased} />
+      {i18n.t('room.abbreviationsCased')}
+    </label>
+    <div class="actions">
+      <Button
+        type="submit"
+        loading={busy}
+        disabled={term.trim() === '' || definition.trim() === '' || linkInvalid}
+      >
+        {submitLabel}
+      </Button>
+    </div>
+  </form>
+{/snippet}
+
 <div class="section">
   {#if canEdit && editingKey === null}
     <SettingsSection
       headingId="room-settings-abbreviations-add"
       title={i18n.t('room.abbreviationsAdd')}
     >
-      <form class="settings-form" onsubmit={add}>
-        {#if failed}
-          <Alert variant="critical" role="alert">{i18n.t('room.abbreviationsFailed')}</Alert>
-        {/if}
-        {#if duplicate}
-          <Alert variant="critical" role="alert">
-            {i18n.t('room.abbreviationsDuplicate')}
-          </Alert>
-        {/if}
-        <FormField fieldId="room-abbr-term" label={i18n.t('room.abbreviationsTerm')}>
-          <TextInput
-            id="room-abbr-term"
-            bind:value={term}
-            placeholder={i18n.t('room.abbreviationsTermPlaceholder')}
-          />
-        </FormField>
-        <FormField fieldId="room-abbr-definition" label={i18n.t('room.abbreviationsDefinition')}>
-          <TextInput
-            id="room-abbr-definition"
-            bind:value={definition}
-            placeholder={i18n.t('room.abbreviationsDefinitionPlaceholder')}
-          />
-        </FormField>
-        <FormField
-          fieldId="room-abbr-link"
-          label={i18n.t('room.abbreviationsLink')}
-          error={linkInvalid ? i18n.t('room.abbreviationsLinkInvalid') : null}
-        >
-          <TextInput
-            id="room-abbr-link"
-            type="url"
-            bind:value={link}
-            placeholder={i18n.t('room.abbreviationsLinkPlaceholder')}
-          />
-        </FormField>
-        <label class="cased-option">
-          <input type="checkbox" bind:checked={cased} />
-          {i18n.t('room.abbreviationsCased')}
-        </label>
-        <div class="actions">
-          <Button
-            type="submit"
-            loading={busy}
-            disabled={term.trim() === '' || definition.trim() === '' || linkInvalid}
-          >
-            {i18n.t('room.abbreviationsAdd')}
-          </Button>
-        </div>
-      </form>
+      {@render abbreviationForm('settings-form', 'room-abbr', i18n.t('room.abbreviationsAdd'))}
     </SettingsSection>
   {/if}
 
@@ -312,60 +299,11 @@
           {#if isEditing(entry)}
             <SettingsRow class="editing">
               {#snippet copy()}
-                <form class="inline-editor" onsubmit={applyEdit}>
-                  {#if failed}
-                    <Alert variant="critical" role="alert">
-                      {i18n.t('room.abbreviationsFailed')}
-                    </Alert>
-                  {/if}
-                  {#if duplicate}
-                    <Alert variant="critical" role="alert">
-                      {i18n.t('room.abbreviationsDuplicate')}
-                    </Alert>
-                  {/if}
-                  <FormField fieldId="room-abbr-edit-term" label={i18n.t('room.abbreviationsTerm')}>
-                    <TextInput
-                      id="room-abbr-edit-term"
-                      bind:value={term}
-                      placeholder={i18n.t('room.abbreviationsTermPlaceholder')}
-                    />
-                  </FormField>
-                  <FormField
-                    fieldId="room-abbr-edit-definition"
-                    label={i18n.t('room.abbreviationsDefinition')}
-                  >
-                    <TextInput
-                      id="room-abbr-edit-definition"
-                      bind:value={definition}
-                      placeholder={i18n.t('room.abbreviationsDefinitionPlaceholder')}
-                    />
-                  </FormField>
-                  <FormField
-                    fieldId="room-abbr-edit-link"
-                    label={i18n.t('room.abbreviationsLink')}
-                    error={linkInvalid ? i18n.t('room.abbreviationsLinkInvalid') : null}
-                  >
-                    <TextInput
-                      id="room-abbr-edit-link"
-                      type="url"
-                      bind:value={link}
-                      placeholder={i18n.t('room.abbreviationsLinkPlaceholder')}
-                    />
-                  </FormField>
-                  <label class="cased-option">
-                    <input type="checkbox" bind:checked={cased} />
-                    {i18n.t('room.abbreviationsCased')}
-                  </label>
-                  <div class="actions">
-                    <Button
-                      type="submit"
-                      loading={busy}
-                      disabled={term.trim() === '' || definition.trim() === '' || linkInvalid}
-                    >
-                      {i18n.t('room.abbreviationsSave')}
-                    </Button>
-                  </div>
-                </form>
+                {@render abbreviationForm(
+                  'inline-editor',
+                  'room-abbr-edit',
+                  i18n.t('room.abbreviationsSave')
+                )}
               {/snippet}
               {#if canEdit}
                 <IconButton

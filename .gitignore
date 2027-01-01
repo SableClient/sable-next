@@ -78,3 +78,7 @@ packaging/flatpak/moe.sable.client.yml
 # cargo-mutants output
 mutants.out/
 mutants.out.old/
+
+# Nix output
+/result
+/result-*

@@ -3,7 +3,7 @@
 
   import { i18n } from '#lib/i18n.js';
   import ActionMenu from '#lib/ui/primitives/ActionMenu.svelte';
-  import ActionMenuItem from '#lib/ui/primitives/ActionMenuItem.svelte';
+  import ActionMenuCheckItem from '#lib/ui/primitives/ActionMenuCheckItem.svelte';
 
   import type { StagedFile } from '#lib/composer/composer-files.js';
 
@@ -34,16 +34,12 @@
 
 <ActionMenu label={i18n.t('composer.playbackOptions', { name: item.file.name })} {trigger}>
   {#each choices as choice (choice.value)}
-    <ActionMenuItem
+    <ActionMenuCheckItem
       checked={item.gif === choice.value}
+      label={i18n.t(choice.label)}
       onSelect={() => {
         onSetGif(item.id, choice.value);
       }}
-    >
-      <span class="menu-check" aria-hidden="true">
-        {item.gif === choice.value ? '✓' : ''}
-      </span>
-      <span>{i18n.t(choice.label)}</span>
-    </ActionMenuItem>
+    />
   {/each}
 </ActionMenu>

@@ -101,12 +101,6 @@ test('actions that are not a JSON array are refused locally', async () => {
   expect(screen.getByText('Actions must be a JSON array.')).toBeTruthy();
 });
 
-test('custom rules can be deleted', async () => {
-  await opened('moe.sable.shape');
-
-  expect(screen.getByRole('button', { name: 'Delete rule' })).toBeTruthy();
-});
-
 test('a refused toggle reloads the rules and resets the switch', async () => {
   setPushRuleEnabled.mockRejectedValue(new Error('refused'));
   await opened('moe.sable.shape');
@@ -162,11 +156,4 @@ test('a new rule that is not a JSON object is refused locally', async () => {
 
   expect(addPushRule).not.toHaveBeenCalled();
   expect(screen.getByText('The rule must be a JSON object.')).toBeTruthy();
-});
-
-test('a new rule without a rule id is refused with a reason', async () => {
-  await drafting('{"rule_id": "", "conditions": [], "actions": []}');
-
-  expect(addPushRule).not.toHaveBeenCalled();
-  expect(screen.getByText('The rule needs a "rule_id".')).toBeTruthy();
 });

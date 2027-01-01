@@ -11,6 +11,7 @@
   import Select from '#lib/ui/primitives/Select.svelte';
   import SettingsRow from '#lib/ui/primitives/SettingsRow.svelte';
   import Switch from '#lib/ui/primitives/Switch.svelte';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import { toasts } from '#lib/ui/toasts.svelte.js';
 
   import { canSendState } from './permission-groups';
@@ -27,9 +28,7 @@
   const core = useCoreClient();
   const shareId = $props.id();
 
-  let hint = $state<PresenceHintView>('forbid');
   let saving = $state(false);
-  let run = 0;
 
   let roomId = $derived(room?.room_id ?? null);
   let eventType = $derived(presenceSharing.view?.hint_event_type ?? null);
@@ -38,20 +37,14 @@
     HINTS.map((value) => ({ value, label: i18n.t(`room.presenceHint.${value}`) }))
   );
 
-  $effect(() => {
-    const target = roomId;
-    if (!target || !presenceSharing.supported) return;
-
-    const current = ++run;
-    void core.rpc.room_state
-      .presenceHint({ room_id: target })
-      .then((next) => {
-        if (current === run) hint = next;
-      })
-      .catch((error: unknown) => {
-        console.debug('[sable room] presence hint unavailable', error);
-      });
+  const loader = new Loader(() => core.rpc.room_state.presenceHint({ room_id: roomId ?? '' }), {
+    resetOn: () => roomId,
+    enabled: () => roomId !== null && presenceSharing.supported,
+    onError: (error) => {
+      console.debug('[sable room] presence hint unavailable', error);
+    },
   });
+  let hint = $derived<PresenceHintView>(loader.data ?? 'forbid');
 
   let shared = $derived(roomId !== null && presenceSharing.roomAllowed(roomId));
 
@@ -70,7 +63,7 @@
     if (!target || !chosen || saving || chosen === hint) return;
 
     const previous = hint;
-    hint = chosen;
+    loader.set(chosen);
     saving = true;
     try {
       await core.rpc.room_state.setPresenceHint({ room_id: target, hint: chosen });
@@ -78,7 +71,7 @@
     } catch (error) {
       console.warn('[sable room] presence hint change failed', error);
       toasts.error(i18n.t('errors.actionFailed'));
-      hint = previous;
+      if (target === roomId) loader.set(previous);
     } finally {
       saving = false;
     }

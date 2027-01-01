@@ -3,6 +3,7 @@ import { expect, test as base, type Page } from '@playwright/test';
 import { AuthFlow } from './pages/AuthFlow';
 import {
   CALL_HOMESERVER_URL,
+  CALL_HOST_RESOLVER_RULES,
   CALL_PASSWORD,
   callStackLogs,
   createCallRoom,
@@ -20,6 +21,7 @@ test.use({
   storageState: { cookies: [], origins: [] },
   launchOptions: {
     args: [
+      CALL_HOST_RESOLVER_RULES,
       '--use-fake-device-for-media-stream',
       '--use-fake-ui-for-media-stream',
       '--autoplay-policy=no-user-gesture-required',

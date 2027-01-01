@@ -2,11 +2,11 @@
 //! blobs: `WebKit` on iOS keeps a blob's memory after its URL is revoked.
 
 use std::{
-    collections::{HashMap, VecDeque},
     hash::{BuildHasher, RandomState},
     sync::{Arc, LazyLock},
 };
 
+use hashlink::LinkedHashMap;
 use serde::Serialize;
 
 use crate::{
@@ -15,7 +15,6 @@ use crate::{
     protocol::RpcError,
 };
 
-const MAX_SOURCES: usize = 4096;
 const MAX_RETAINED_BYTES: usize = 32 * 1024 * 1024;
 const SANDBOX: &str = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 
@@ -31,52 +30,32 @@ struct Entry {
     bytes: Option<Arc<[u8]>>,
 }
 
+/* Handles are never dropped: the page keeps their URLs for as long as it runs. */
 #[derive(Default)]
 pub(crate) struct Registry {
-    entries: HashMap<String, Entry>,
-    order: VecDeque<String>,
+    entries: LinkedHashMap<String, Entry>,
     retained: usize,
 }
 
 impl Registry {
-    fn touch(&mut self, handle: &str) {
-        if let Some(index) = self.order.iter().position(|held| held == handle) {
-            self.order.remove(index);
-        }
-        self.order.push_back(handle.to_owned());
-    }
-
     fn insert(&mut self, handle: String, entry: Entry) {
-        if let Some(previous) = self.entries.remove(&handle) {
+        self.retained += entry.bytes.as_ref().map_or(0, |bytes| bytes.len());
+        if let Some(previous) = self.entries.insert(handle, entry) {
             self.retained -= previous.bytes.map_or(0, |bytes| bytes.len());
         }
-        self.retained += entry.bytes.as_ref().map_or(0, |bytes| bytes.len());
-        self.touch(&handle);
-        self.entries.insert(handle, entry);
-        while self.order.len() > MAX_SOURCES
-            && let Some(oldest) = self.order.pop_front()
-        {
-            if let Some(evicted) = self.entries.remove(&oldest) {
-                self.retained -= evicted.bytes.map_or(0, |bytes| bytes.len());
-            }
-        }
-        for held in &self.order {
+        for entry in self.entries.values_mut() {
             if self.retained <= MAX_RETAINED_BYTES {
                 break;
             }
-            if let Some(bytes) = self
-                .entries
-                .get_mut(held)
-                .and_then(|entry| entry.bytes.take())
-            {
-                self.retained -= bytes.len();
-            }
+            self.retained -= entry.bytes.take().map_or(0, |bytes| bytes.len());
         }
     }
 
     fn lookup(&mut self, handle: &str) -> Option<Entry> {
         let entry = self.entries.get(handle)?.clone();
-        self.touch(handle);
+        if entry.bytes.is_some() {
+            self.entries.to_back(handle);
+        }
         Some(entry)
     }
 }
@@ -129,7 +108,7 @@ impl Core {
         })
     }
 
-    /// `Ok(None)` for a handle this core never gave out or has forgotten.
+    /// `Ok(None)` for a handle this core never gave out.
     ///
     /// # Errors
     ///
@@ -198,19 +177,6 @@ mod tests {
         assert!(registry.entries["a"].bytes.is_none());
         assert!(registry.entries["b"].bytes.is_some());
         assert_eq!(registry.retained, 1);
-    }
-
-    #[test]
-    fn the_oldest_handles_go_past_the_limit() {
-        let mut registry = Registry::default();
-        for index in 0..MAX_SOURCES {
-            registry.insert(index.to_string(), entry(0));
-        }
-        assert!(registry.lookup("0").is_some());
-        registry.insert("next".into(), entry(0));
-        assert!(registry.entries.contains_key("0"));
-        assert!(!registry.entries.contains_key("1"));
-        assert_eq!(registry.entries.len(), MAX_SOURCES);
     }
 
     #[test]

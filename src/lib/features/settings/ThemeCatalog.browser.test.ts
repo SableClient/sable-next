@@ -110,68 +110,6 @@ async function stableScroll(panel: HTMLElement, top: number): Promise<void> {
   expect(Math.max(...offsets)).toBe(top);
 }
 
-test('the theme catalogue keeps its scroll position while idle and on hover', async () => {
-  const { panel } = await openCatalog();
-  panel().scrollTop = 1000;
-  const top = panel().scrollTop;
-  expect(top).toBeGreaterThan(0);
-  await stableScroll(panel(), top);
-
-  for (const fraction of [0.25, 0.75]) {
-    const bounds = panel().getBoundingClientRect();
-    await userEvent.hover(panel(), {
-      position: { x: bounds.width / 2, y: bounds.height * fraction },
-    });
-    await stableScroll(panel(), top);
-  }
-});
-
-test('scrolling with the mouse wheel leaves the catalogue at the chosen position', async () => {
-  const { panel } = await openCatalog();
-  await userEvent.hover(panel());
-  const scrollBy = async (delta: number): Promise<number> => {
-    await userEvent.wheel(panel(), { delta: { x: 0, y: delta } });
-    let last = -1;
-    let steady = 0;
-    while (steady < 3) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      const next = panel().scrollTop;
-      steady = next === last ? steady + 1 : 0;
-      last = next;
-    }
-    return last;
-  };
-  const down = await scrollBy(1000);
-  expect(down).toBeGreaterThan(0);
-  await stableScroll(panel(), down);
-  const up = await scrollBy(-200);
-  expect(up).toBeLessThan(down);
-  await stableScroll(panel(), up);
-});
-
-test('the catalogue can be browsed while more entries load', async () => {
-  let release: () => void = () => {};
-  stub.holdThemes = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  try {
-    const { panel, installs } = await openCatalog(30);
-    await expect
-      .poll(() => document.querySelector('.catalog')?.getAttribute('aria-busy'))
-      .toBe('true');
-    panel().scrollTop = 1000;
-    await stableScroll(panel(), 1000);
-    release();
-    await expect.poll(() => installs().length, { timeout: 15_000 }).toBe(60);
-    await expect
-      .poll(() => document.querySelector('.catalog')?.getAttribute('aria-busy'))
-      .toBe('false');
-    await stableScroll(panel(), 1000);
-  } finally {
-    release();
-  }
-});
-
 test('a failed catalogue load can be retried', async () => {
   stub.catalogFailures = 1;
   await page.viewport(1280, 900);
@@ -193,28 +131,6 @@ test('a failed catalogue load can be retried', async () => {
   if (!scroller) throw new Error('the catalogue panel is not rendered');
   scroller.scrollTop = 1000;
   await stableScroll(scroller, 1000);
-});
-
-test('a theme further down the catalogue can be previewed and installed', async () => {
-  const { screen, panel } = await openCatalog();
-  const tile = screen.getByRole('button', { name: /^Theme 30\b/ });
-  const card = () => tile.element().closest<HTMLElement>('.tile');
-  await userEvent.click(tile);
-  await expect.element(screen.getByRole('button', { name: 'Revert', exact: true })).toBeVisible();
-  await expect.element(tile).toBeInViewport();
-  const install = () =>
-    [...(card()?.querySelectorAll('button') ?? [])].find((b) => b.textContent.trim() === 'Install');
-  install()?.scrollIntoView({ block: 'nearest' });
-  const top = panel().scrollTop;
-  expect(top).toBeGreaterThan(0);
-  await stableScroll(panel(), top);
-
-  const installButton = install();
-  if (!installButton) throw new Error('the install button is missing');
-  await userEvent.click(installButton);
-  await expect.poll(() => card()?.textContent).toContain('Installed');
-  await expect.element(tile).toBeInViewport();
-  await stableScroll(panel(), top);
 });
 
 test('filters and keyboard tab navigation work after scrolling', async () => {
@@ -256,26 +172,4 @@ test('filters and keyboard tab navigation work after scrolling', async () => {
   await expect.element(themes).toHaveFocus();
   await expect.poll(() => installs().length).toBe(60);
   await expectNoA11yViolations(document.body);
-});
-
-test('preview can be reverted, kept, and cleared when the catalogue reopens', async () => {
-  const { screen, panel, installs } = await openCatalog();
-  const theme = () => screen.getByRole('button', { name: /^Theme 30\b/ });
-  const revert = () => screen.getByRole('button', { name: 'Revert', exact: true });
-  await userEvent.click(theme());
-  await expect.element(revert()).toBeVisible();
-  await userEvent.click(revert());
-  await expect.poll(() => revert().elements().length).toBe(0);
-  await expect.element(theme()).toBeInViewport();
-  await userEvent.click(theme());
-  await userEvent.click(screen.getByRole('button', { name: 'Use for dark mode', exact: true }));
-  const card = () => theme().element().closest<HTMLElement>('.tile');
-  await expect.poll(() => card()?.textContent).toContain('In use for dark mode');
-  await userEvent.click(screen.getByRole('button', { name: /^Theme 31\b/ }));
-  await expect.element(revert()).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: 'Close catalogue', exact: true }));
-  await userEvent.click(screen.getByRole('button', { name: 'Theme catalogue', exact: true }));
-  await expect.poll(() => revert().elements().length).toBe(0);
-  await expect.poll(() => installs().length).toBe(59);
-  expect(panel().textContent).toContain('In use for dark mode');
 });

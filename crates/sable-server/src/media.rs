@@ -4,7 +4,7 @@ use axum::{
     Extension,
     body::Bytes,
     extract::{Path as AxumPath, Query},
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -50,24 +50,20 @@ pub(super) async fn media(
     } else {
         "application/octet-stream"
     };
-    let mut response = (StatusCode::OK, bytes).into_response();
-    response
-        .headers_mut()
-        .insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
-    response.headers_mut().insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("private, no-store"),
-    );
     let disposition = if query.inline.unwrap_or(false) && content_type.starts_with("image/") {
         "inline"
     } else {
         "attachment"
     };
-    response.headers_mut().insert(
-        header::CONTENT_DISPOSITION,
-        HeaderValue::from_static(disposition),
-    );
-    response
+    (
+        [
+            (header::CONTENT_TYPE, content_type),
+            (header::CACHE_CONTROL, "private, no-store"),
+            (header::CONTENT_DISPOSITION, disposition),
+        ],
+        bytes,
+    )
+        .into_response()
 }
 
 pub(super) async fn upload(
@@ -92,14 +88,7 @@ pub(super) async fn rtc_data(
     body: Bytes,
 ) -> Response {
     match runtime.core.rtc_data(&session_id, &body).await {
-        Ok(bytes) => {
-            let mut response = (StatusCode::OK, bytes).into_response();
-            response.headers_mut().insert(
-                header::CONTENT_TYPE,
-                HeaderValue::from_static("application/octet-stream"),
-            );
-            response
-        }
+        Ok(bytes) => bytes.into_response(),
         Err(error) => rpc_error_response(error),
     }
 }
@@ -128,7 +117,7 @@ pub(super) async fn send_attachment(
     else {
         return StatusCode::BAD_REQUEST.into_response();
     };
-    match runtime.core.send_attachment(request, body.into()).await {
+    match Box::pin(runtime.core.send_attachment(request, body.into())).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(error) => rpc_error_response(error),
     }

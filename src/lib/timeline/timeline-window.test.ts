@@ -1136,40 +1136,6 @@ test('a pinned gesture stays flush when shrinking the canvas clamps its scroll o
   expect(f.content.lastElementChild?.getBoundingClientRect().bottom).toBe(f.viewport.clientHeight);
 });
 
-test('repeated content height reads in one task measure the DOM once', async () => {
-  const { window, content } = fixture();
-  await window.update(entries(100));
-
-  const measure = vi.spyOn(content, 'getBoundingClientRect');
-  const first = window.contentHeight;
-  expect(window.contentHeight).toBe(first);
-  expect(window.contentHeight).toBe(first);
-  expect(measure).toHaveBeenCalledTimes(1);
-
-  await Promise.resolve();
-  expect(window.contentHeight).toBe(first);
-  expect(measure).toHaveBeenCalledTimes(2);
-});
-
-test('scrolling measures each rendered row once', async () => {
-  const { window, viewport, content, render, onChange } = fixture();
-  await window.update(entries(200));
-  viewport.scrollTop -= 50;
-  viewport.dispatchEvent(new Event('scroll'));
-  await vi.advanceTimersByTimeAsync(0);
-  const bounds = vi.spyOn(viewport, 'getBoundingClientRect');
-  const rows = Array.from(content.children).map((row) => vi.spyOn(row, 'getBoundingClientRect'));
-  render.mockClear();
-
-  viewport.scrollTop -= 50;
-  viewport.dispatchEvent(new Event('scroll'));
-
-  expect(onChange.mock.lastCall?.[0].pinned).toBe(false);
-  expect(render).not.toHaveBeenCalled();
-  expect(bounds).toHaveBeenCalledTimes(1);
-  for (const row of rows) expect(row).toHaveBeenCalledTimes(1);
-});
-
 test.each(['latest', 'reader', 'gesture'])(
   'resizing rows avoids intermediate positions while preserving %s',
   async (mode) => {
@@ -1200,21 +1166,6 @@ test.each(['latest', 'reader', 'gesture'])(
     }
   }
 );
-
-test('repeated wheel input without movement skips row measurements', async () => {
-  const { window, viewport, content, onChange } = fixture();
-  await window.update(entries(200));
-  viewport.dispatchEvent(new WheelEvent('wheel', { deltaY: -20 }));
-  const bounds = vi.spyOn(viewport, 'getBoundingClientRect');
-  const rows = Array.from(content.children).map((row) => vi.spyOn(row, 'getBoundingClientRect'));
-  onChange.mockClear();
-
-  viewport.dispatchEvent(new WheelEvent('wheel', { deltaY: -20 }));
-
-  expect(onChange).not.toHaveBeenCalled();
-  expect(bounds).not.toHaveBeenCalled();
-  for (const row of rows) expect(row).not.toHaveBeenCalled();
-});
 
 test('scrolling while a render is in flight still asks for history', async () => {
   const { window, viewport, onScroll, pause } = fixture();

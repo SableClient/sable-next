@@ -2,10 +2,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { preferences } from '#lib/settings/preferences.svelte.js';
 
-import InstagramEmbed from './InstagramEmbed.svelte';
 import { findEmbed } from './providers';
-import TiktokEmbed from './TiktokEmbed.svelte';
+
 import YoutubeEmbed from './YoutubeEmbed.svelte';
+import TiktokEmbed from './TiktokEmbed.svelte';
+import InstagramEmbed from './InstagramEmbed.svelte';
 
 const VIDEO = 'https://youtu.be/MTn_bhTVr2U';
 

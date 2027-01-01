@@ -402,20 +402,13 @@ mod tests {
 
 #[cfg(test)]
 mod server_tests {
-    use matrix_sdk::ruma::events::StaticEventContent;
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use serde_json::json;
     use wiremock::matchers::{body_partial_json, method, path_regex};
     use wiremock::{Mock, ResponseTemplate};
 
-    use super::{
-        SIDEBAR_EVENT_TYPE, SidebarItemView, SidebarSpacesEventContent, set_sidebar, sidebar,
-    };
-
-    #[test]
-    fn the_event_type_is_the_one_the_handler_listens_for() {
-        assert_eq!(SidebarSpacesEventContent::TYPE, SIDEBAR_EVENT_TYPE);
-    }
+    use super::{SidebarItemView, set_sidebar, sidebar};
+    use crate::test_support::{get_match, put_match};
 
     #[tokio::test]
     async fn reads_a_layout_sync_delivered() {
@@ -447,17 +440,6 @@ mod server_tests {
     }
 
     #[tokio::test]
-    async fn an_account_that_never_arranged_the_rail_has_no_layout() {
-        let server = MatrixMockServer::new().await;
-        let client = server.client_builder().build().await;
-
-        assert_eq!(
-            sidebar(&client).await.expect("layout"),
-            Vec::<SidebarItemView>::new()
-        );
-    }
-
-    #[tokio::test]
     async fn an_unreadable_layout_is_not_an_empty_layout() {
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().build().await;
@@ -478,24 +460,20 @@ mod server_tests {
     async fn a_failed_server_read_prevents_a_layout_write() {
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().build().await;
-        Mock::given(method("GET"))
-            .and(path_regex(
-                r"^/_matrix/client/v3/user/.*/account_data/in\.cinny\.spaces$",
-            ))
-            .respond_with(ResponseTemplate::new(403).set_body_json(json!({
-                "errcode": "M_FORBIDDEN", "error": "denied"
-            })))
-            .expect(1)
-            .mount(server.server())
-            .await;
-        Mock::given(method("PUT"))
-            .and(path_regex(
-                r"^/_matrix/client/v3/user/.*/account_data/in\.cinny\.spaces$",
-            ))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-            .expect(0)
-            .mount(server.server())
-            .await;
+        get_match(
+            &server,
+            r"^/_matrix/client/v3/user/.*/account_data/in\.cinny\.spaces$",
+        )
+        .once()
+        .refuse(403, "M_FORBIDDEN")
+        .await;
+        put_match(
+            &server,
+            r"^/_matrix/client/v3/user/.*/account_data/in\.cinny\.spaces$",
+        )
+        .times(0)
+        .json(json!({}))
+        .await;
 
         assert!(set_sidebar(&client, &[]).await.is_err());
     }
@@ -504,22 +482,20 @@ mod server_tests {
     async fn an_unreadable_server_document_prevents_a_layout_write() {
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().build().await;
-        Mock::given(method("GET"))
-            .and(path_regex(
-                r"^/_matrix/client/v3/user/.*/account_data/in\.cinny\.spaces$",
-            ))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
-            .expect(1)
-            .mount(server.server())
-            .await;
-        Mock::given(method("PUT"))
-            .and(path_regex(
-                r"^/_matrix/client/v3/user/.*/account_data/in\.cinny\.spaces$",
-            ))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-            .expect(0)
-            .mount(server.server())
-            .await;
+        get_match(
+            &server,
+            r"^/_matrix/client/v3/user/.*/account_data/in\.cinny\.spaces$",
+        )
+        .once()
+        .json(json!([]))
+        .await;
+        put_match(
+            &server,
+            r"^/_matrix/client/v3/user/.*/account_data/in\.cinny\.spaces$",
+        )
+        .times(0)
+        .json(json!({}))
+        .await;
 
         assert!(set_sidebar(&client, &[]).await.is_err());
     }

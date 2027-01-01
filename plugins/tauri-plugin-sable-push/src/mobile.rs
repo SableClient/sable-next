@@ -6,7 +6,7 @@ use tauri::{
 
 use crate::{
     Result,
-    models::{Account, Diagnostics, History, Policy, Post},
+    models::{Account, Diagnostics, History, Post},
 };
 
 pub struct SablePush<R: Runtime>(PluginHandle<R>);
@@ -94,7 +94,7 @@ impl<R: Runtime> SablePush<R> {
     /// # Errors
     ///
     /// When the Android plugin rejects the call.
-    pub async fn set_policy(&self, policy: Policy) -> Result<()> {
+    pub async fn set_policy(&self, policy: impl Serialize) -> Result<()> {
         self.call("setPolicy", policy).await
     }
 

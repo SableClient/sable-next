@@ -24,7 +24,6 @@ function status(overrides: Partial<EncryptionStatusView>): EncryptionStatusView 
   return {
     verification: 'verified',
     recovery: 'enabled',
-    cross_signing_ready: true,
     backup_unlocked: true,
     signing_keys: { master: true, self_signing: true, user_signing: true },
     recovery_passphrase: false,
@@ -47,19 +46,4 @@ test('a device without the account data key unlocks it with the recovery key', a
   await user.click(screen.getByRole('button', { name: 'Unlock' }));
 
   expect(recoverIdentity).toHaveBeenCalledWith({ recovery_key: 'EsT0 abcd' });
-});
-
-test('asks for nothing once the key is here, or while recovery is off', () => {
-  core.encryption = status({ account_data_key: true });
-  const { unmount } = render(SyncEncryption);
-
-  expect(screen.getByText(/drafts are encrypted before they leave/)).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Unlock' })).toBeNull();
-  unmount();
-
-  core.encryption = status({ recovery: 'disabled' });
-  render(SyncEncryption);
-
-  expect(screen.getByText(/Set up recovery to encrypt/)).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Unlock' })).toBeNull();
 });

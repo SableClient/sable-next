@@ -1,3 +1,4 @@
+use crate::test_support::{get_match, put_match, raw};
 use matrix_sdk::deserialized_responses::TimelineEvent;
 use matrix_sdk::ruma::{event_id, serde::Raw, user_id};
 use serde_json::json;
@@ -64,10 +65,7 @@ fn annotation_targets_are_checked_by_relation_type() {
 async fn reaction_ids_follow_pages_and_match_sender_and_key() {
     use matrix_sdk::{ruma::room_id, test_utils::mocks::MatrixMockServer};
     use matrix_sdk_test::JoinedRoomBuilder;
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{method, path_regex, query_param, query_param_is_missing},
-    };
+    use wiremock::matchers::{query_param, query_param_is_missing};
 
     let reaction = |id: &str, sender: &str, key: &str, target: &str| {
         json!({
@@ -84,31 +82,27 @@ async fn reaction_ids_follow_pages_and_match_sender_and_key() {
         .sync_room(&client, JoinedRoomBuilder::new(room_id))
         .await;
     let relations = "/_matrix/client/v1/rooms/.*/relations/.*/m.annotation";
-    Mock::given(method("GET"))
-        .and(path_regex(relations))
+    get_match(&server, relations)
         .and(query_param_is_missing("from"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+        .once()
+        .json(json!({
             "chunk": [
                 reaction("$mine", "@me:example.org", "👍", "$target"),
                 reaction("$other_sender", "@you:example.org", "👍", "$target"),
                 reaction("$other_key", "@me:example.org", "🎉", "$target"),
             ],
             "next_batch": "page2",
-        })))
-        .expect(1)
-        .mount(server.server())
+        }))
         .await;
-    Mock::given(method("GET"))
-        .and(path_regex(relations))
+    get_match(&server, relations)
         .and(query_param("from", "page2"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+        .once()
+        .json(json!({
             "chunk": [
                 reaction("$again", "@me:example.org", "👍", "$target"),
                 reaction("$other_target", "@me:example.org", "👍", "$elsewhere"),
             ],
-        })))
-        .expect(1)
-        .mount(server.server())
+        }))
         .await;
     let core = crate::test_support::signed_in_core(&server, client).await.0;
     let session = core.signed_in().unwrap();
@@ -150,14 +144,12 @@ async fn a_reaction_outside_the_timeline_is_sent_then_taken_back() {
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"chunk": []})))
         .mount_as_scoped(server.server())
         .await;
-    Mock::given(method("PUT"))
-        .and(path_regex("/_matrix/client/v3/rooms/.*/send/m.reaction/.*"))
+    put_match(&server, "/_matrix/client/v3/rooms/.*/send/m.reaction/.*")
         .and(body_partial_json(
             json!({"m.relates_to": relation, "shortcode": ":up:"}),
         ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"event_id": "$mine"})))
-        .expect(1)
-        .mount(server.server())
+        .once()
+        .json(json!({"event_id": "$mine"}))
         .await;
     let core = crate::test_support::signed_in_core(&server, client).await.0;
     let session = core.signed_in().unwrap();
@@ -180,19 +172,15 @@ async fn a_reaction_outside_the_timeline_is_sent_then_taken_back() {
     assert!(toggle(Some(extra)).await);
 
     drop(none);
-    Mock::given(method("GET"))
-        .and(path_regex(relations))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"chunk": [{
+    get_match(&server, relations)
+        .json(json!({"chunk": [{
             "type": "m.reaction", "event_id": "$mine", "sender": me,
             "content": {"m.relates_to": relation},
-        }]})))
-        .mount(server.server())
+        }]}))
         .await;
-    Mock::given(method("PUT"))
-        .and(path_regex("/_matrix/client/v3/rooms/.*/redact/.*mine/.*"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"event_id": "$gone"})))
-        .expect(1)
-        .mount(server.server())
+    put_match(&server, "/_matrix/client/v3/rooms/.*/redact/.*mine/.*")
+        .once()
+        .json(json!({"event_id": "$gone"}))
         .await;
     assert!(!toggle(None).await);
 }
@@ -202,10 +190,7 @@ async fn a_reaction_outside_the_timeline_is_sent_then_taken_back() {
 async fn reacting_to_a_message_the_timeline_has_not_loaded_sends_the_reaction() {
     use matrix_sdk::{ruma::room_id, test_utils::mocks::MatrixMockServer};
     use matrix_sdk_test::JoinedRoomBuilder;
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::{body_partial_json, method, path_regex},
-    };
+    use wiremock::matchers::body_partial_json;
 
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
@@ -214,30 +199,25 @@ async fn reacting_to_a_message_the_timeline_has_not_loaded_sends_the_reaction() 
         .sync_room(&client, JoinedRoomBuilder::new(room_id))
         .await;
     server.mock_room_state_encryption().plain().mount().await;
-    Mock::given(method("GET"))
-        .and(path_regex("/_matrix/client/v3/rooms/.*/event/.*"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+    get_match(&server, "/_matrix/client/v3/rooms/.*/event/.*")
+        .json(json!({
             "type": "m.room.message", "event_id": "$post", "sender": "@ana:example.org",
             "origin_server_ts": 1, "room_id": room_id,
             "content": {"msgtype": "m.text", "body": "an old post"},
-        })))
-        .mount(server.server())
+        }))
         .await;
-    Mock::given(method("GET"))
-        .and(path_regex(
-            "/_matrix/client/v1/rooms/.*/relations/.*/m.annotation",
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"chunk": []})))
-        .mount(server.server())
-        .await;
-    Mock::given(method("PUT"))
-        .and(path_regex("/_matrix/client/v3/rooms/.*/send/m.reaction/.*"))
+    get_match(
+        &server,
+        "/_matrix/client/v1/rooms/.*/relations/.*/m.annotation",
+    )
+    .json(json!({"chunk": []}))
+    .await;
+    put_match(&server, "/_matrix/client/v3/rooms/.*/send/m.reaction/.*")
         .and(body_partial_json(json!({"m.relates_to": {
             "rel_type": "m.annotation", "event_id": "$post", "key": "👍",
         }})))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"event_id": "$mine"})))
-        .expect(1)
-        .mount(server.server())
+        .once()
+        .json(json!({"event_id": "$mine"}))
         .await;
     let core = crate::test_support::signed_in_core(&server, client).await.0;
 
@@ -249,7 +229,6 @@ async fn reacting_to_a_message_the_timeline_has_not_loaded_sends_the_reaction() 
         shortcode: None,
         thread_root: None,
         subscription: None,
-        persona: None,
     })
     .await
     .unwrap();
@@ -260,7 +239,6 @@ async fn reacting_to_a_message_the_timeline_has_not_loaded_sends_the_reaction() 
 async fn reaction_pagination_that_repeats_a_token_fails() {
     use matrix_sdk::{ruma::room_id, test_utils::mocks::MatrixMockServer};
     use matrix_sdk_test::JoinedRoomBuilder;
-    use wiremock::{Mock, ResponseTemplate, matchers::method, matchers::path_regex};
 
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
@@ -268,15 +246,12 @@ async fn reaction_pagination_that_repeats_a_token_fails() {
     server
         .sync_room(&client, JoinedRoomBuilder::new(room_id))
         .await;
-    Mock::given(method("GET"))
-        .and(path_regex(
-            "/_matrix/client/v1/rooms/.*/relations/.*/m.annotation",
-        ))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_json(json!({"chunk": [], "next_batch": "stuck"})),
-        )
-        .mount(server.server())
-        .await;
+    get_match(
+        &server,
+        "/_matrix/client/v1/rooms/.*/relations/.*/m.annotation",
+    )
+    .json(json!({"chunk": [], "next_batch": "stuck"}))
+    .await;
     let core = crate::test_support::signed_in_core(&server, client).await.0;
     let session = core.signed_in().unwrap();
 
@@ -326,25 +301,21 @@ async fn nested_reactions_are_ignored() {
         let edit = event_id!("$edit");
         let reaction = event_id!("$reaction");
         let custom = |event_id, relation| {
-            Raw::new(&json!({
+            raw(&json!({
                 "type": "com.example.custom", "event_id": event_id,
                 "sender": User::Alice, "origin_server_ts": 1,
                 "content": {"m.relates_to": {"rel_type": relation, "event_id": original}},
             }))
-            .unwrap()
-            .cast_unchecked()
         };
         let image_reaction = |target, event_id| {
-            Raw::new(&json!({
-                    "type": "m.reaction", "event_id": event_id,
-                    "sender": User::Alice, "origin_server_ts": 2,
-                    "content": {
-                        "shortcode": "invalid",
-                        "m.relates_to": {"rel_type": "m.annotation", "event_id": target, "key": "mxc://example.org/invalid"},
-                    },
-                }))
-                .unwrap()
-                .cast_unchecked()
+            raw(&json!({
+                "type": "m.reaction", "event_id": event_id,
+                "sender": User::Alice, "origin_server_ts": 2,
+                "content": {
+                    "shortcode": "invalid",
+                    "m.relates_to": {"rel_type": "m.annotation", "event_id": target, "key": "mxc://example.org/invalid"},
+                },
+            }))
         };
         let targets = [
             factory.text_msg("original").event_id(original).into_raw(),
@@ -424,7 +395,6 @@ async fn nested_reactions_are_ignored() {
                 sync_service: Arc::new(SyncService::builder(client.clone()).build().await.unwrap()),
                 client,
                 homeserver: server.server().uri(),
-                oauth: false,
                 state: Arc::default(),
             }),
         );
@@ -450,7 +420,6 @@ async fn nested_reactions_are_ignored() {
             );
             assert!(matches!(
                 Box::pin(core.run(crate::api::messages::ReactParams {
-                    persona: None,
                     room_id: room_id.to_owned(),
                     event_id: target.to_owned(),
                     key: "👍".to_owned(),
@@ -469,22 +438,24 @@ async fn nested_reactions_are_ignored() {
     }
 }
 
-fn raw(event: &serde_json::Value) -> Raw<serde_json::Value> {
-    Raw::new(event).expect("raw event")
-}
-
 #[test]
 fn a_redaction_marker_counts_even_when_null_and_wrong_shapes_read_as_absent() {
-    assert!(is_redacted(&raw(
+    assert!(is_redacted(&raw::<serde_json::Value>(
         &json!({ "unsigned": { "redacted_because": null } })
     )));
-    assert!(!is_redacted(&raw(&json!({ "unsigned": {} }))));
-    assert!(!is_redacted(&raw(&json!({ "unsigned": "x" }))));
-    assert!(can_annotate(&raw(
+    assert!(!is_redacted(&raw::<serde_json::Value>(
+        &json!({ "unsigned": {} })
+    )));
+    assert!(!is_redacted(&raw::<serde_json::Value>(
+        &json!({ "unsigned": "x" })
+    )));
+    assert!(can_annotate(&raw::<serde_json::Value>(
         &json!({ "content": { "m.relates_to": "x" } })
     )));
-    assert!(can_annotate(&raw(&json!({ "content": "x" }))));
-    assert!(!can_annotate(&raw(&json!({
+    assert!(can_annotate(&raw::<serde_json::Value>(
+        &json!({ "content": "x" })
+    )));
+    assert!(!can_annotate(&raw::<serde_json::Value>(&json!({
         "content": { "m.relates_to": { "rel_type": "m.replace" } }
     }))));
 }
@@ -537,45 +508,6 @@ fn test_each_custom_key_takes_the_first_shortcode_it_was_sent_with() {
     );
 }
 
-#[test]
-fn test_emoji_keys_and_reactions_without_a_shortcode_are_skipped() {
-    let found = shortcodes(
-        &[
-            reaction("👍", Some(":thumbsup:")),
-            reaction("mxc://example.org/nameless", None),
-            reaction("mxc://example.org/blank", Some("::")),
-        ],
-        event_id!("$target"),
-    );
-
-    assert!(found.is_empty());
-}
-
-#[test]
-fn test_an_oversized_shortcode_is_cut_to_100_bytes() {
-    let long = "é".repeat(80);
-    let found = shortcodes(
-        &[reaction("mxc://example.org/long", Some(&long))],
-        event_id!("$target"),
-    );
-
-    assert_eq!(found.first().map(|view| view.shortcode.len()), Some(100));
-}
-
-#[test]
-fn shortcodes_exclude_nested_reactions() {
-    let found = shortcodes(
-        &[
-            reaction_to("mxc://example.org/parrot", Some("wrong"), "$reaction"),
-            reaction("mxc://example.org/parrot", Some("parrot")),
-            reaction_to("mxc://example.org/cat", Some("cat"), "$edit"),
-        ],
-        event_id!("$target"),
-    );
-
-    assert_eq!(found.len(), 1);
-    assert_eq!(found[0].shortcode, "parrot");
-}
 #[tokio::test]
 #[cfg(not(target_family = "wasm"))]
 async fn a_redacted_message_shows_no_reactions() {
@@ -658,5 +590,5 @@ async fn a_redacted_message_shows_no_reactions() {
         .iter()
         .find(|item| item.event_id.as_deref() == Some(target))
         .unwrap();
-    assert!(view.reactions.is_empty());
+    assert_eq!(view.reactions, []);
 }

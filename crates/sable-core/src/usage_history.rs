@@ -6,6 +6,7 @@ use serde_json::{Map, Value};
 
 use crate::ResultExt;
 use crate::SignedIn;
+use crate::lenient::object;
 use crate::protocol::{CoreEvent, RpcCode, RpcError};
 use crate::sealed_account_data::{cached_key, is_sealed, read_account_data};
 
@@ -321,10 +322,7 @@ impl History {
         for entry in &mut entries {
             kind.date(entry, now);
         }
-        let mut upload = match content {
-            Some(Value::Object(fields)) => fields,
-            _ => Map::new(),
-        };
+        let mut upload = object(content);
         upload.insert(kind.list.to_owned(), entries.clone().into());
         self.sent = Some(Sent {
             entries,
@@ -623,7 +621,6 @@ pub(crate) mod testing {
                 client: client.clone(),
                 sync_service: Arc::new(SyncService::builder(client).build().await.unwrap()),
                 homeserver: server.server().uri(),
-                oauth: false,
                 state: Arc::default(),
             }),
         );

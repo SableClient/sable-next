@@ -1,12 +1,14 @@
+use sable_macros::rpc;
+use searchable::Query;
+use serde::Serialize;
 
-use serde::{Deserialize, Serialize};
-
-use super::SessionHandler;
-use crate::search::MAX_SEARCH_RESULTS;
+use crate::SignedIn;
 use crate::protocol::{
-    RpcError, SearchCoverageView, SearchFilter, SearchHitView, SearchMetricsView,
+    RpcError, SearchContextView, SearchCoverageView, SearchFilter, SearchHitView, SearchMetricsView,
 };
-use crate::{view, SignedIn};
+use crate::search::MAX_SEARCH_RESULTS;
+
+pub use crate::search::SearchOrder;
 
 const MAX_SEARCH_CONTEXT: usize = 3;
 
@@ -19,138 +21,95 @@ domain! {
     peer_reset,
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct PeerStartParams {}
-
-impl SessionHandler for PeerStartParams {
-    type Ok = ();
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.start_search_peers().await
-    }
+#[rpc]
+async fn peer_start(session: &SignedIn) -> Result<(), RpcError> {
+    session.start_search_peers().await
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct PeerFindParams {}
-
-impl SessionHandler for PeerFindParams {
-    type Ok = ();
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.find_search_peers().await
-    }
+#[rpc]
+async fn peer_find(session: &SignedIn) -> Result<(), RpcError> {
+    session.find_search_peers().await
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct PeerResetParams {}
-
-impl SessionHandler for PeerResetParams {
-    type Ok = ();
-    async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.forget_search_sharing().await;
-        Ok(())
-    }
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
-#[serde(rename_all = "snake_case")]
-pub enum SearchOrder {
-    #[default]
-    Rank,
-    Recent,
-    Oldest,
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct MessagesParams {
-    pub query: String,
-    #[serde(default)]
-    pub filter: SearchFilter,
-    #[serde(default)]
-    pub order: SearchOrder,
-    pub limit: u32,
-    pub offset: u32,
-    #[serde(default)]
-    pub context: u32,
-    /// The query's words as the platform's word segmenter cut them, which is
-    /// where Chinese and Japanese are split. Without them each unspaced run is
-    /// one word.
-    #[serde(default)]
-    pub words: Vec<String>,
+#[rpc]
+async fn peer_reset(session: &SignedIn) -> Result<(), RpcError> {
+    session.forget_search_sharing().await;
+    Ok(())
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+#[sable_macros::wire(inline)]
 pub struct MessagesOk {
     pub hits: Vec<SearchHitView>,
 }
 
-impl SessionHandler for MessagesParams {
-    type Ok = MessagesOk;
-    const ENDS_WITH_SESSION: bool = true;
+#[rpc(ends_with_session)]
+async fn messages(
+    session: &SignedIn,
+    query: String,
+    #[serde(default)] filter: SearchFilter,
+    #[serde(default)] order: SearchOrder,
+    limit: u32,
+    offset: u32,
+    #[serde(default)] context: u32,
+    /// The query's words as the platform's word segmenter cut them, which is
+    /// where Chinese and Japanese are split. Without them each unspaced run is
+    /// one word.
+    #[serde(default)]
+    words: Vec<String>,
+) -> Result<MessagesOk, RpcError> {
+    let filter = crate::search::IndexFilter {
+        words,
+        ..crate::search::index_filter(filter)?
+    };
+    let limit = (limit as usize).min(MAX_SEARCH_RESULTS);
+    let context = (context as usize).min(MAX_SEARCH_CONTEXT);
+    let hits = session
+        .search_messages(&query, &filter, order, limit, offset as usize, context)
+        .await;
 
-    async fn run(self, session: &SignedIn) -> Result<MessagesOk, RpcError> {
-        let Self {
-            query,
-            filter,
-            order,
-            limit,
-            offset,
-            context,
-            words,
-        } = self;
-        let filter = crate::search::IndexFilter {
-            words,
-            ..crate::search::IndexFilter::try_from(filter)?
-        };
-        let limit = (limit as usize).min(MAX_SEARCH_RESULTS);
-        let context = (context as usize).min(MAX_SEARCH_CONTEXT);
-        let hits = session
-            .search_messages(&query, &filter, order, limit, offset as usize, context)
-            .await;
+    let expand = crate::search::expands(order);
+    let query = Query::new(&query, &filter.words);
+    Ok(MessagesOk {
+        hits: hits
+            .into_iter()
+            .map(|hit| {
+                let matched = query.matched_words(&hit.body, expand).into_iter().collect();
+                search_hit_view(hit, matched)
+            })
+            .collect(),
+    })
+}
 
-        let expand = crate::search::expands(order);
-        Ok(MessagesOk {
-            hits: hits
-                .into_iter()
-                .map(|hit| {
-                    let matched = sable_search::matching::matched_words(
-                        &query,
-                        &filter.words,
-                        &hit.body,
-                        expand,
-                    )
-                    .unwrap_or_default();
-                    view::search_hit_view(hit, matched)
-                })
-                .collect(),
-        })
+#[rpc]
+async fn coverage(session: &SignedIn) -> Result<SearchCoverageView, RpcError> {
+    Ok(session.search_coverage().await)
+}
+
+#[rpc]
+async fn metrics(session: &SignedIn) -> Result<SearchMetricsView, RpcError> {
+    Ok(session.search_metrics().await)
+}
+
+fn search_hit_view(hit: crate::search::Hit, matched: Vec<String>) -> SearchHitView {
+    SearchHitView {
+        room_id: hit.room_id,
+        event_id: hit.event_id,
+        body: hit.body,
+        sender: hit.sender,
+        origin_server_ts: hit.origin_server_ts,
+        score: hit.score,
+        matched,
+        context_before: hit.before.into_iter().map(search_context_view).collect(),
+        context_after: hit.after.into_iter().map(search_context_view).collect(),
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct CoverageParams {}
-
-impl SessionHandler for CoverageParams {
-    type Ok = SearchCoverageView;
-
-    async fn run(self, session: &SignedIn) -> Result<SearchCoverageView, RpcError> {
-        Ok(session.search_coverage().await)
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct MetricsParams {}
-
-impl SessionHandler for MetricsParams {
-    type Ok = SearchMetricsView;
-
-    async fn run(self, session: &SignedIn) -> Result<SearchMetricsView, RpcError> {
-        Ok(session.search_metrics().await)
+fn search_context_view(line: crate::search::ContextLine) -> SearchContextView {
+    SearchContextView {
+        event_id: line.event_id,
+        body: line.body,
+        sender: line.sender,
+        origin_server_ts: line.origin_server_ts,
     }
 }

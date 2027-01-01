@@ -8,6 +8,7 @@ use crate::Core;
 use crate::api::session::SwitchAccountParams;
 use crate::session::{self, AccountRegistry, AccountState, PersistedAccount};
 use crate::store::MemorySessionStore;
+use crate::test_support::post_match;
 
 const SETTLES: Duration = Duration::from_secs(15);
 
@@ -79,9 +80,8 @@ async fn two_accounts() -> Accounts {
 
 async fn keep_syncing(server: &MatrixMockServer, account_id: &'static str) {
     let counter = std::sync::atomic::AtomicU64::new(0);
-    wiremock::Mock::given(wiremock::matchers::method("POST"))
-        .and(wiremock::matchers::path_regex(".*simplified_msc3575/sync$"))
-        .respond_with(move |_: &wiremock::Request| {
+    post_match(server, ".*simplified_msc3575/sync$")
+        .with(move |_: &wiremock::Request| {
             let n = counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             wiremock::ResponseTemplate::new(200)
                 .set_delay(Duration::from_millis(100))
@@ -104,7 +104,6 @@ async fn keep_syncing(server: &MatrixMockServer, account_id: &'static str) {
                     "extensions": {}
                 }))
         })
-        .mount(server.server())
         .await;
 }
 
@@ -176,6 +175,50 @@ async fn an_expired_background_closes_the_stores_under_a_running_sync() {
     assert!(!crate::open_databases::any());
 
     settled(core.update_app_active(true)).await;
+    assert!(core.activity.stores_open());
+    settled(accounts.core.shutdown()).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_system_call_reopens_the_stores_in_the_background_until_it_settles() {
+    let accounts = two_accounts().await;
+    let core = &accounts.core;
+    core.activity.close_stores_when_suspended();
+    settled(core.update_app_active(false)).await;
+    assert!(!core.activity.stores_open());
+
+    let hold = tokio::spawn(core.hold_for_system_call());
+    settled(core.wait_for_stores()).await;
+    settle(core).await;
+    assert!(!core.is_app_active());
+    assert!(!core.sync_paused());
+
+    core.release_system_call();
+    settled(hold).await.unwrap();
+    assert!(!core.activity.stores_open());
+
+    settled(core.update_app_active(true)).await;
+    settled(accounts.core.shutdown()).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_system_call_closes_the_stores_when_the_background_time_runs_out() {
+    let accounts = two_accounts().await;
+    let core = &accounts.core;
+    core.activity.close_stores_when_suspended();
+    settled(core.update_app_active(false)).await;
+
+    let hold = tokio::spawn(core.hold_for_system_call());
+    settled(core.wait_for_stores()).await;
+    core.expire_background();
+    settled(hold).await.unwrap();
+    assert!(!core.activity.stores_open());
+
+    let answered = tokio::spawn(core.hold_for_system_call());
+    settled(core.wait_for_stores()).await;
+    settled(core.update_app_active(true)).await;
+    core.release_system_call();
+    settled(answered).await.unwrap();
     assert!(core.activity.stores_open());
     settled(accounts.core.shutdown()).await;
 }
@@ -387,20 +430,16 @@ async fn an_ended_session_is_quiesced_once_its_tasks_and_methods_are_gone() {
             self.0.store(true, std::sync::atomic::Ordering::SeqCst);
         }
     }
-    use crate::tasks::JoinHandleExt as _;
 
     let accounts = two_accounts().await;
     let core = &accounts.core;
     let session = core.signed_in().unwrap();
     let gone = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let held = Gone(gone.clone());
-    session.track_session_task(
-        tokio::spawn(async move {
-            let _held = held;
-            std::future::pending::<()>().await;
-        })
-        .abort_on_drop(),
-    );
+    session.track_session_task(async move {
+        let _held = held;
+        std::future::pending::<()>().await;
+    });
     let method = session.begin_operation();
 
     let ended = core.end_session().await.unwrap();

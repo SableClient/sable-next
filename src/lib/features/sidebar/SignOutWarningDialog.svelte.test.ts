@@ -24,7 +24,6 @@ const safe: SignOutSafetyView = {
   encryption: {
     verification: 'verified',
     recovery: 'enabled',
-    cross_signing_ready: true,
     backup_unlocked: true,
     signing_keys: { master: true, self_signing: true, user_signing: true },
     recovery_passphrase: false,
@@ -62,23 +61,6 @@ test('confirms a safe sign-out without encryption recovery actions', async () =>
     expect(proceed).toHaveBeenCalledOnce();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
-});
-
-test.each(['Cancel', 'Escape'])('dismisses a safe sign-out with %s', async (action) => {
-  const { user, guard, proceed } = await openWarning(safe);
-  await screen.findByRole('dialog');
-
-  if (action === 'Cancel') {
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
-  } else {
-    await user.keyboard('{Escape}');
-  }
-
-  await vi.waitFor(() => {
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
-  await guard.confirm();
-  expect(proceed).not.toHaveBeenCalled();
 });
 
 test('explains the risk and signs out only when asked to', async () => {

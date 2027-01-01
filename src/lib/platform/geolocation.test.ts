@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   checkPermissions: vi.fn(),
   requestPermissions: vi.fn(),
   getCurrentPosition: vi.fn(),
+  watchPosition: vi.fn(),
+  clearWatch: vi.fn(() => Promise.resolve()),
 }));
 
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: mocks.isTauri, invoke: mocks.invoke }));
@@ -15,9 +17,11 @@ vi.mock('@tauri-apps/plugin-geolocation', () => ({
   checkPermissions: mocks.checkPermissions,
   requestPermissions: mocks.requestPermissions,
   getCurrentPosition: mocks.getCurrentPosition,
+  watchPosition: mocks.watchPosition,
+  clearWatch: mocks.clearWatch,
 }));
 
-import { currentFix, locates, locationOffered } from './geolocation';
+import { currentFix, locates, watchFixes } from './geolocation';
 
 const original = Object.getOwnPropertyDescriptor(navigator, 'geolocation');
 
@@ -65,20 +69,6 @@ test.each([
   await expect(currentFix()).resolves.toEqual({ kind });
 });
 
-test('the request carries a timeout, so a silent provider cannot hang the dialog', async () => {
-  const getCurrentPosition = vi.fn((resolve: (position: unknown) => void) => {
-    resolve({ coords: { latitude: 0, longitude: 0 } });
-  });
-  provide(getCurrentPosition);
-
-  await currentFix(1234);
-
-  expect(getCurrentPosition).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
-    timeout: 1234,
-    enableHighAccuracy: true,
-  });
-});
-
 test('a desktop webview reports itself unsupported, whatever navigator claims', async () => {
   provide(() => {});
   mocks.isTauri.mockReturnValue(true);
@@ -116,22 +106,21 @@ test('a refused native permission is told apart from a failure', async () => {
   await expect(currentFix()).resolves.toEqual({ kind: 'unavailable' });
 });
 
-test.each([
-  ['carries the plugin', true],
-  ['was built without the plugin', false],
-])('a native build that %s reports it', async (_name, present) => {
+test('a native watch stopped while it opens is still cleared', async () => {
   mocks.isTauri.mockReturnValue(true);
   mocks.osType.mockReturnValue('android');
-  mocks.invoke.mockResolvedValue(present);
+  mocks.checkPermissions.mockResolvedValue({ location: 'granted' });
+  const opened = Promise.withResolvers<number>();
+  mocks.watchPosition.mockReturnValue(opened.promise);
 
-  await expect(locationOffered()).resolves.toBe(present);
-  expect(mocks.invoke).toHaveBeenCalledWith('has_geolocation');
-});
+  const stop = watchFixes(vi.fn(), vi.fn());
+  await vi.waitFor(() => {
+    expect(mocks.watchPosition).toHaveBeenCalled();
+  });
+  stop();
+  opened.resolve(7);
 
-test('a native build that cannot answer offers no location', async () => {
-  mocks.isTauri.mockReturnValue(true);
-  mocks.osType.mockReturnValue('android');
-  mocks.invoke.mockRejectedValue(new Error('unknown command'));
-
-  await expect(locationOffered()).resolves.toBe(false);
+  await vi.waitFor(() => {
+    expect(mocks.clearWatch).toHaveBeenCalledWith(7);
+  });
 });

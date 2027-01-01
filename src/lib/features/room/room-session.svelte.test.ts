@@ -23,7 +23,6 @@ function opened(eventId: string): RoomOpenView {
       can_invite: true,
       can_kick: false,
       can_ban: false,
-      can_change_settings: false,
       can_pin: false,
       can_change_join_rule: false,
       can_change_power_levels: false,

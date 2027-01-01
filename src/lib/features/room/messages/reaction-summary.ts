@@ -1,6 +1,6 @@
 import type { MemberView } from '#src/generated/protocol';
 
-import { memberName } from '../members/members.js';
+import { memberName } from '#lib/rooms/member-identity.js';
 
 type Translate = (key: string, params?: Record<string, unknown>) => string;
 

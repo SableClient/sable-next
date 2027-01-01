@@ -22,8 +22,8 @@ export function syncDesktopNotificationSound(): (() => void) | undefined {
       const update = ++revision;
       void (async () => {
         const buffer = volume > 0 ? await notificationChimeBuffer() : null;
-        if (update === revision)
-          await bridge.setNotificationSound(buffer ? encodeWav(buffer, volume) : null);
+        const wav = buffer ? await encodeWav(buffer, volume) : null;
+        if (update === revision) await bridge.setNotificationSound(wav);
       })().catch((error: unknown) => {
         console.warn('[sable notification sound] desktop sound update failed', error);
       });

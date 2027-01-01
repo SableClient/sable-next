@@ -672,7 +672,6 @@
     "replyToRedaction": "A supprimé un message",
     "replyToVerificationRequest": "A demandé une vérification",
     "replyToEvent": "A envoyé un événement {{type}}",
-    "unsupported": "Événement non pris en charge : {{description}}",
     "newMessages_one": "{{count, number}} nouveau message",
     "newMessages_many": "",
     "newMessages_other": "{{count, number}} nouveaux messages",
@@ -1753,11 +1752,7 @@
     "location": "Position",
     "locationTitle": "Partager une position",
     "locationUseCurrent": "Utiliser ma position actuelle",
-    "locationLatitude": "Latitude",
-    "locationLongitude": "Longitude",
-    "locationPickerAlt": "Carte (cliquez ou faites glisser l’épingle pour choisir un point)",
     "locationSend": "Envoyer la position",
-    "locationDenied": "L’accès à votre position a été refusé.",
     "sendDenied": "Vous n’êtes pas autorisé à envoyer ceci ici",
     "sendRateLimited": "Trop de messages à l’instant. Réessayez dans un moment.",
     "sendInvalidMedia": "Impossible d’envoyer ce fichier",
@@ -2004,10 +1999,7 @@
     "colorPresets": "Couleurs",
     "colorHex": "Couleur hexadécimale",
     "colorRemove": "Retirer la couleur",
-    "colorClose": "Fermer les couleurs",
-    "locationLabel": "Libellé (facultatif)",
-    "locationExplain": "Envoyée sous forme de coordonnées. La carte n’est dessinée que lorsqu’un lecteur la demande ; rien n’est donc envoyé à un fournisseur de tuiles de lui-même.",
-    "locationShowMap": "Choisir sur une carte"
+    "colorClose": "Fermer les couleurs"
   },
   "search": {
     "close": "Fermer la recherche",

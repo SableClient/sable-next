@@ -9,6 +9,7 @@ mod media;
 mod oidc;
 mod oidc_routes;
 mod outbound;
+mod pages;
 mod sessions;
 mod users;
 mod ws;
@@ -16,7 +17,7 @@ mod ws;
 use std::{
     collections::{HashMap, VecDeque},
     net::{IpAddr, SocketAddr},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicU8, Ordering},
@@ -51,9 +52,10 @@ use crate::{
         extract_client_ip, logout, server_identity,
     },
     cli::Cli,
-    config::{Config, is_loopback_url},
+    config::{Config, is_secure_url},
     media::{forget_media, media, rtc_data, send_attachment, send_gallery, upload},
     oidc_routes::{oidc_callback, oidc_start, oidc_status},
+    pages::Pages,
     sessions::SessionMemoryStore,
 };
 
@@ -100,7 +102,7 @@ pub struct Server {
     oidc_auto_provision: bool,
     oidc_transactions: OidcTransactions,
     version: Arc<str>,
-    frontend: Arc<Frontend>,
+    frontend_dir: Arc<Path>,
     public_url: Arc<str>,
     client_ip_source: ClientIpSource,
     sessions: SessionMemoryStore,
@@ -247,6 +249,7 @@ struct UserRuntime {
     core: Arc<Core>,
     events: broadcast::Sender<Arc<EventRecord>>,
     buffer: Mutex<EventBuffer>,
+    pages: Mutex<Pages>,
     run_id: Arc<str>,
     connections: Arc<Semaphore>,
     rpc_tasks: Arc<Semaphore>,
@@ -283,10 +286,6 @@ struct EventBuffer {
     records: VecDeque<Arc<EventRecord>>,
 }
 
-struct Frontend {
-    directory: PathBuf,
-}
-
 impl Server {
     pub fn new(config: Config) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let instance_lock = Arc::new(lock_instance(&config.data_dir)?);
@@ -312,14 +311,10 @@ impl Server {
             _ => return Err("OIDC issuer, client ID and client secret must all be set".into()),
         };
         if let Some(provider) = &oidc {
-            let issuer = url::Url::parse(&provider.issuer)?;
-            let loopback = is_loopback_url(&issuer);
-            if issuer.scheme() != "https" && !(issuer.scheme() == "http" && loopback) {
+            if !is_secure_url(&url::Url::parse(&provider.issuer)?) {
                 return Err("OIDC issuer must use HTTPS unless it is a loopback address".into());
             }
-            let public = url::Url::parse(&config.public_url)?;
-            let loopback = is_loopback_url(&public);
-            if public.scheme() != "https" && !(public.scheme() == "http" && loopback) {
+            if !is_secure_url(&url::Url::parse(&config.public_url)?) {
                 return Err(
                     "OIDC public URL must use HTTPS unless it is a loopback address".into(),
                 );
@@ -342,7 +337,7 @@ impl Server {
             oidc_transactions: Arc::new(Mutex::new(HashMap::new())),
             auth,
             version: Arc::from(env!("CARGO_PKG_VERSION")),
-            frontend: Arc::new(Frontend::load(config.frontend_dir)),
+            frontend_dir: Arc::from(config.frontend_dir),
             public_url: Arc::from(config.public_url),
             client_ip_source: config.client_ip_source,
             sessions: SessionMemoryStore::default(),
@@ -381,30 +376,26 @@ impl Server {
         Ok(server)
     }
 
+    async fn session_valid(&self, session_id: tower_sessions::session::Id, user_id: &str) -> bool {
+        let session =
+            tower_sessions::Session::new(Some(session_id), Arc::new(self.sessions.clone()), None);
+        self.auth.authenticate(&session).await.as_deref() == Some(user_id)
+    }
+
     fn begin_shutdown(&self) {
         self.runtimes.shutting_down.store(true, Ordering::Release);
         self.shutdown.cancel();
     }
 
     pub fn app(&self) -> Router {
-        let mut rate_limit = GovernorConfigBuilder::default();
-        rate_limit
-            .per_second(1)
-            .burst_size(5)
-            .methods(vec![Method::POST]);
-        let rate_limit = rate_limit
-            .key_extractor(ClientIpKeyExtractor)
-            .finish()
-            .unwrap_or_else(|| unreachable!("rate limit constants are non-zero"));
-        let mut oidc_rate_limit = GovernorConfigBuilder::default();
-        oidc_rate_limit
-            .per_second(1)
-            .burst_size(5)
-            .methods(vec![Method::GET]);
-        let oidc_rate_limit = oidc_rate_limit
-            .key_extractor(ClientIpKeyExtractor)
-            .finish()
-            .unwrap_or_else(|| unreachable!("rate limit constants are non-zero"));
+        let rate_limit = |method: Method| {
+            let mut builder = GovernorConfigBuilder::default();
+            builder.per_second(1).burst_size(5).methods(vec![method]);
+            builder
+                .key_extractor(ClientIpKeyExtractor)
+                .finish()
+                .unwrap_or_else(|| unreachable!("rate limit constants are non-zero"))
+        };
         let uploads = Router::new()
             .route("/_sable/upload", post(upload))
             .route("/_sable/send-attachment", post(send_attachment))
@@ -418,12 +409,12 @@ impl Server {
             .route("/_sable/media/forget", post(forget_media))
             .route("/_sable/rtc/{session}", post(rtc_data))
             .merge(uploads);
-        let static_files = ServeDir::new(self.frontend.directory.clone())
+        let static_files = ServeDir::new(&self.frontend_dir)
             .precompressed_gzip()
             .precompressed_br()
             .precompressed_deflate()
             .precompressed_zstd()
-            .fallback(ServeFile::new(self.frontend.directory.join("index.html")));
+            .fallback(ServeFile::new(self.frontend_dir.join("index.html")));
         Router::new()
             .route("/healthz", get(health))
             .route("/_sable/oidc/status", get(oidc_status))
@@ -431,7 +422,7 @@ impl Server {
                 "/_sable/oidc/start",
                 get(oidc_start)
                     .layer::<_, std::convert::Infallible>(ConcurrencyLimitLayer::new(8))
-                    .layer(GovernorLayer::new(oidc_rate_limit))
+                    .layer(GovernorLayer::new(rate_limit(Method::GET)))
                     .layer(middleware::from_fn(extract_client_ip)),
             )
             .route(
@@ -442,7 +433,7 @@ impl Server {
                 "/_sable/auth",
                 get(auth_status)
                     .post(authenticate)
-                    .layer(GovernorLayer::new(rate_limit))
+                    .layer(GovernorLayer::new(rate_limit(Method::POST)))
                     .layer(middleware::from_fn(extract_client_ip)),
             )
             .merge(protected)
@@ -492,7 +483,7 @@ impl Server {
     }
 }
 
-fn create_private_dir(path: &std::path::Path) -> std::io::Result<()> {
+fn create_private_dir(path: &Path) -> std::io::Result<()> {
     let mut builder = std::fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]
@@ -540,6 +531,7 @@ impl UserRuntime {
                 next_sequence: 1,
                 records: VecDeque::with_capacity(EVENT_BUFFER),
             }),
+            pages: Mutex::default(),
             run_id: Arc::from(uuid::Uuid::new_v4().to_string()),
             connections: Arc::new(Semaphore::new(MAX_USER_CONNECTIONS)),
             rpc_tasks: Arc::new(Semaphore::new(MAX_USER_RPC_TASKS)),
@@ -620,12 +612,6 @@ impl UserRuntime {
     }
 }
 
-impl Frontend {
-    const fn load(directory: PathBuf) -> Self {
-        Self { directory }
-    }
-}
-
 async fn health() -> &'static str {
     "ok"
 }
@@ -670,7 +656,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     Ok(())
 }
 
-fn lock_instance(data_dir: &std::path::Path) -> std::io::Result<std::fs::File> {
+fn lock_instance(data_dir: &Path) -> std::io::Result<std::fs::File> {
     std::fs::create_dir_all(data_dir)?;
     let file = std::fs::OpenOptions::new()
         .create(true)

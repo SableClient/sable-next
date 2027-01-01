@@ -1,14 +1,8 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { onDestroy, tick, untrack, type Snippet } from 'svelte';
+  import { onDestroy, untrack, type Snippet } from 'svelte';
   import { on } from 'svelte/events';
-  import { fade, fly } from 'svelte/transition';
-  import { cubicOut } from 'svelte/easing';
-  import ArrowDownIcon from 'phosphor-svelte/lib/ArrowDownIcon';
-  import ArrowUDownLeftIcon from 'phosphor-svelte/lib/ArrowUDownLeftIcon';
-  import ArrowUpIcon from 'phosphor-svelte/lib/ArrowUpIcon';
-  import AtIcon from 'phosphor-svelte/lib/AtIcon';
-  import CheckIcon from 'phosphor-svelte/lib/CheckIcon';
+  import { fade } from 'svelte/transition';
 
   import type { MemberView, TimelineItemView } from '#src/generated/protocol';
   import { i18n } from '#lib/i18n.js';
@@ -18,7 +12,7 @@
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import { AppLayout } from '#lib/ui/app-layout.svelte.js';
   import { holdOverlayBack } from '#lib/platform/overlay-back.svelte.js';
-  import { MOTION_MS, motionMs, shouldReduceMotion } from '#lib/ui/motion.js';
+  import { motionMs, shouldReduceMotion } from '#lib/ui/motion.js';
   import {
     TimelineWindow,
     recallTimelineView,
@@ -31,12 +25,7 @@
   import { flushed } from '#lib/ui/flushed.js';
   import Alert from '#lib/ui/primitives/Alert.svelte';
   import Button from '#lib/ui/primitives/Button.svelte';
-  import EmptyState from '#lib/ui/primitives/EmptyState.svelte';
-  import IconButton from '#lib/ui/primitives/IconButton.svelte';
-  import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
-  import UnreadBadge from '#lib/ui/primitives/UnreadBadge.svelte';
   import Spinner from '#lib/ui/primitives/Spinner.svelte';
-  import { rovingFocus } from '#lib/ui/roving-focus.js';
   import {
     isComposingKey,
     isDialogOpen,
@@ -64,18 +53,17 @@
   import TimelineBeforeJoinGroup from './TimelineBeforeJoinGroup.svelte';
   import TimelineReadReceipt from './TimelineReadReceipt.svelte';
   import TimelineAnnouncements from './TimelineAnnouncements.svelte';
+  import TimelineEmpty from './TimelineEmpty.svelte';
+  import TimelineJumps from './TimelineJumps.svelte';
   import TimelineSkeleton from './TimelineSkeleton.svelte';
+  import TimelineUnreadBar from './TimelineUnreadBar.svelte';
   import TypingIndicator, { type TypingUser } from './TypingIndicator.svelte';
   import { formatFullTimestamp } from '#lib/ui/date-time.js';
   import { selectionCopyText } from './selection-copy';
   import { TimelineEventIndex } from './timeline-event-index';
-  import {
-    cumulativeReadBy,
-    latestEventId,
-    personaLookup,
-    replyTarget,
-    type ReplyDirection,
-  } from './timeline-format';
+  import { cumulativeReadBy, latestEventId, personaLookup, replyTarget } from './timeline-format';
+  import type { ReplyDirection } from '#lib/features/composer/step-shortcuts.js';
+  import { TimelineKeyboard } from './timeline-keyboard.svelte.js';
   import { TimelinePagination } from './timeline-pagination.svelte.js';
   import { TimelineFocus } from './timeline-focus.svelte.js';
   import { TimelineReadPosition } from './timeline-read-position.svelte.js';
@@ -429,7 +417,7 @@
     // A reader who moved on to the composer or elsewhere keeps their focus.
     const focused = document.activeElement;
     if (focused === null || focused === document.body || jumps?.contains(focused))
-      articleFor(row.key)?.focus({ preventScroll: true });
+      keyboard.articleFor(row.key)?.focus({ preventScroll: true });
   });
   const returns = new TimelineReturnStack({
     entries: () => entries,
@@ -490,7 +478,9 @@
     if (!state.pinned) followingRead = false;
     if (wasScrolling && !state.scrolling) historyController.onScrollSettled();
   }
+  let readerMoved = false;
   function readerScrolled(delta: number): void {
+    readerMoved = true;
     historyController.clearUserScrollPending();
     if (!revealed) return;
     if (delta < 0) holdAtLatest = false;
@@ -656,7 +646,7 @@
           !disposed
         ) {
           await jumpToUnread();
-        } else if (!landed && !engine.state.pinned && timeline.reachesLatest) {
+        } else if (!landed && !readerMoved && !engine.state.pinned && timeline.reachesLatest) {
           await engine.jumpTo(null, 'start');
         }
       }
@@ -723,6 +713,7 @@
     )
       void engine.jumpTo(null, 'start');
   });
+  const KEY_PAGE_FRACTION = 0.875;
   export function composerFocused(event: FocusEvent): void {
     if (!controller || !revealed || !isEditableTarget(event.target)) return;
     if (nearLatest && !windowState.pinned) void controller.jumpTo(null, 'start');
@@ -743,177 +734,26 @@
     clipboardData.setData('text/plain', text);
     event.preventDefault();
   }
-  const MARKER = 'article:is(.unread, .read-marker)';
-  const ARTICLE = `article:is(.message, .member-group, .before-join-group):not([aria-hidden="true"]), ${MARKER}`;
-  const KEY_PAGE_ITEMS = 8;
-  const KEY_PAGE_FRACTION = 0.875;
-  const FOCUSABLE = 'button, a[href], input, textarea, select, [tabindex]';
-  const feedItems = rovingFocus({
-    orientation: 'vertical',
-    selector: ARTICLE,
-    page: KEY_PAGE_ITEMS,
-    contain: FOCUSABLE,
-    initial: (items) => items.at(-1),
-    restoreFocus: false,
-    onBoundary: (move, from, distance) => void moveFocus(move, from, distance),
-    annotate: (item) => {
-      const row = item.closest<HTMLElement>('[data-index]');
-      const position = row ? String(Number(row.dataset.index) + 1) : null;
-      if (position && item.getAttribute('aria-posinset') !== position) {
-        item.setAttribute('aria-posinset', position);
-        item.setAttribute('aria-setsize', '-1');
-      }
-    },
+  const keyboard = new TimelineKeyboard({
+    viewport: () => viewport,
+    entries: () => entries,
+    engine: () => controller,
+    events: () => events,
+    selection,
+    active: () => active,
+    clearSelection: () => selectionBar?.cancelOrClear(),
+    onLeaveTarget: () => focus.cancel(),
+    onReachOldest: loadOlderFromKeyboard,
   });
-  function isArticleEntry({ item }: RowValue): boolean {
-    return item.row !== 'annotation' || item.content.kind === 'read_marker';
-  }
-  $effect.pre(() => {
-    if (entries.some((entry) => entry.value.item.content.kind === 'read_marker')) return;
-    const marker = document.activeElement;
-    if (!viewport?.contains(marker) || !marker?.matches(MARKER)) return;
-    const articles = [...viewport.querySelectorAll<HTMLElement>(ARTICLE)];
-    articles[articles.findIndex((article) => article === marker) + 1]?.focus({
-      preventScroll: true,
-    });
-  });
-  function articleFor(key: string): HTMLElement | null | undefined {
-    return viewport?.querySelector<HTMLElement>(
-      `[data-timeline-key="${CSS.escape(key)}"] :is(${ARTICLE})`
-    );
-  }
-  async function moveFocus(move: 'start' | 'end', from: HTMLElement, distance: number) {
-    const engine = controller;
-    const key = from.closest<HTMLElement>('[data-timeline-key]')?.dataset.timelineKey;
-    const at = entries.findIndex((entry) => entry.key === key);
-    if (!engine || at < 0) return;
-    const ahead = move === 'end' ? entries.slice(at + 1) : entries.slice(0, at).reverse();
-    const candidates = ahead.filter((entry) => isArticleEntry(entry.value));
-    const target =
-      distance === Infinity
-        ? candidates.at(-1)
-        : candidates[Math.min(distance, candidates.length) - 1];
-    if (!target) {
-      if (move === 'start' && !pagination.exhausted && timeline.backwardPagination !== 'end') {
-        void requestHistory()
-          .then((end) => {
-            pagination.exhausted = end;
-          })
-          .catch((error: unknown) => {
-            console.warn('[sable timeline] loading history from the keyboard failed', error);
-          });
-      }
-      return;
-    }
-    let article = articleFor(target.key);
-    if (!article) {
-      focus.cancel();
-      if (!(await engine.jumpTo(target.key, 'center'))) return;
-      await flushed();
-      article = articleFor(target.key);
-    }
-    article?.focus();
-  }
-  function openMenuFromKeyboard(article: HTMLElement): void {
-    const rect = article.getBoundingClientRect();
-    const top = Math.max(rect.top, viewport?.getBoundingClientRect().top ?? rect.top);
-    article.dispatchEvent(
-      new MouseEvent('contextmenu', {
-        bubbles: true,
-        cancelable: true,
-        clientX: rect.left + Math.min(rect.width / 2, 48),
-        clientY: top + Math.min(rect.height / 2, 24),
+  function loadOlderFromKeyboard(): void {
+    if (pagination.exhausted || timeline.backwardPagination === 'end') return;
+    void requestHistory()
+      .then((end) => {
+        pagination.exhausted = end;
       })
-    );
-  }
-  function itemForArticle(article: HTMLElement): TimelineItemView | null {
-    if (!article.matches('.message')) return null;
-    const eventId = article.closest<HTMLElement>('[data-event-id]')?.dataset.eventId;
-    return eventId ? events.get(eventId) : null;
-  }
-  function exitSelection(): void {
-    const activeElement = document.activeElement;
-    const shouldRestore =
-      activeElement === null ||
-      activeElement === document.body ||
-      Boolean(activeElement.closest('.selection-bar, [role="dialog"]'));
-    if (!shouldRestore) return;
-    const fallback =
-      viewport?.querySelector<HTMLElement>(`:is(${ARTICLE})[tabindex="0"]`) ??
-      viewport?.querySelector<HTMLElement>(ARTICLE);
-    void tick().then(() => {
-      if (
-        fallback &&
-        (document.activeElement === null ||
-          document.activeElement === document.body ||
-          !document.activeElement.isConnected)
-      ) {
-        fallback.focus();
-      }
-    });
-  }
-  function onTimelineKeydown(event: KeyboardEvent): void {
-    if (event.defaultPrevented || isComposingKey(event) || !active || !selection.active) return;
-    if (event.target instanceof Element && event.target.closest('[role="dialog"], [role="menu"]')) {
-      return;
-    }
-    const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
-    if (event.key === 'Escape' && !event.repeat && plain) {
-      event.preventDefault();
-      selectionBar?.cancelOrClear();
-      return;
-    }
-    const mod = isMacPlatform() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-    if (
-      mod &&
-      !event.altKey &&
-      !event.shiftKey &&
-      event.key.toLowerCase() === 'a' &&
-      !isEditableTarget(event.target) &&
-      !isDialogOpen()
-    ) {
-      event.preventDefault();
-      selection.selectAll();
-    }
-  }
-  function attachTimelineKeys(node: HTMLElement): () => void {
-    return on(node, 'keydown', onTimelineKeydown);
-  }
-  function feedKeydown(event: KeyboardEvent): void {
-    const target = event.target;
-    if (!(target instanceof HTMLElement) || event.defaultPrevented || isComposingKey(event)) return;
-    const article = target.closest<HTMLElement>(ARTICLE);
-    if (!article) return;
-    const plain = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
-    if (
-      !selection.active &&
-      (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))
-    ) {
-      event.preventDefault();
-      openMenuFromKeyboard(article);
-    } else if (
-      target === article &&
-      (event.key === ' ' || (selection.active && event.key === 'Enter'))
-    ) {
-      const shiftOnly = event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey;
-      if (!plain && !(shiftOnly && selection.active)) return;
-      const item = itemForArticle(article);
-      if (!item || !isSelectable(item)) return;
-      event.preventDefault();
-      if (shiftOnly) selection.selectRange(item);
-      else selection.toggle(item);
-    } else if (target === article && plain && (event.key === 'Enter' || event.key === 'F2')) {
-      const control =
-        article.querySelector<HTMLElement>('.message-actions button') ??
-        article.querySelector<HTMLElement>(FOCUSABLE);
-      if (!control) return;
-      event.preventDefault();
-      control.focus();
-    } else if (target !== article && plain && event.key === 'Escape' && !isEditableTarget(target)) {
-      event.preventDefault();
-      if (selection.active) selectionBar?.cancelOrClear();
-      article.focus();
-    }
+      .catch((error: unknown) => {
+        console.warn('[sable timeline] loading history from the keyboard failed', error);
+      });
   }
   let handledFocus: string | null = null;
   let heldContext = $state<string | null>(null);
@@ -1339,7 +1179,7 @@
   class={['timeline-content', `spacing-${preferences.messageSpacing}`]}
   data-sable="timeline"
   style={timelineLayoutStyle(preferences.messageSpacing)}
-  {@attach attachTimelineKeys}
+  {@attach (node) => on(node, 'keydown', keyboard.selectionKeydown)}
 >
   <p class="screen-reader-only" role="status" aria-live="polite" aria-atomic="true">
     {selectionAnnouncement}
@@ -1357,45 +1197,17 @@
       canDelete={callbacks.onDelete !== undefined}
       {canRedactOwn}
       {canRedactOthers}
-      onExit={exitSelection}
+      onExit={() => keyboard.restoreAfterSelection()}
     />
   {:else if revealed && unread.active && !unread.loading && (!unreadInView || unreadError !== null)}
-    <div class="unread-float">
-      <div class="unread-bar">
-        <Button
-          class="jump-to-unread"
-          variant="ghost"
-          loading={jumpingUnread}
-          disabled={markingRead}
-          aria-label={i18n.t('timeline.jumpToUnread')}
-          onclick={() => void jumpToUnread()}
-        >
-          <ArrowUpIcon />
-          <span>
-            {unreadCount > 0
-              ? i18n.t('timeline.unreadCount', { count: unreadCount })
-              : i18n.t('timeline.newMessagesUnknown')}
-          </span>
-          <span class="unread-action">{i18n.t('timeline.jumpToUnread')}</span>
-        </Button>
-        {#if onMarkRead}
-          <Button
-            variant="ghost"
-            loading={markingRead}
-            aria-label={i18n.t('common.markAsRead')}
-            onclick={() => void markAllRead()}
-          >
-            <span class="unread-action">{i18n.t('common.markAsRead')}</span>
-            <CheckIcon />
-          </Button>
-        {/if}
-      </div>
-      {#if unreadError !== null}
-        <Alert variant="critical" role="alert">
-          {i18n.t(unreadError === 'jump' ? 'timeline.unreadJumpFailed' : 'timeline.markReadFailed')}
-        </Alert>
-      {/if}
-    </div>
+    <TimelineUnreadBar
+      count={unreadCount}
+      jumping={jumpingUnread}
+      {markingRead}
+      error={unreadError}
+      onJump={() => void jumpToUnread()}
+      onMarkRead={onMarkRead && (() => void markAllRead())}
+    />
   {/if}
 
   <div class="timeline-stage">
@@ -1432,10 +1244,10 @@
         aria-label={i18n.t('timeline.label')}
         aria-busy={timeline.backwardPagination === 'loading' || futureLoading}
         tabindex="-1"
-        onkeydown={feedKeydown}
+        onkeydown={keyboard.feedKeydown}
         oncopy={copySelection}
         {@attach mountWindow}
-        {@attach feedItems}
+        {@attach keyboard.feed}
         {@attach userScrollMarker}
         {@attach scrollLock(scrollLocked || menuOpen)}
         {@attach dismissKeyboardOnScroll}
@@ -1479,126 +1291,29 @@
 
     {#if ((!revealed && !preview) || (awaitingContent && rows.length === 0)) && !noHistory}
       <TimelineSkeleton layout={preferences.layout} />
-    {:else if emptyFailure && timeline.mode.kind === 'focused'}
-      <EmptyState
-        class="timeline-empty"
-        title={i18n.t('timeline.focusFailed')}
-        description={i18n.t('timeline.focusFailedHint')}
-      >
-        {#snippet actions()}
-          {#if onReturnToPosition}
-            <Button type="button" onclick={onReturnToPosition}>{i18n.t('common.back')}</Button>
-          {/if}
-          {#if onJumpToLive}
-            <Button type="button" onclick={onJumpToLive}>{i18n.t('timeline.jumpToLatest')}</Button>
-          {/if}
-        {/snippet}
-      </EmptyState>
-    {:else if emptyFailure}
-      <EmptyState class="timeline-empty" title={i18n.t('timeline.loadFailed')}>
-        {#snippet actions()}
-          {#if onRetryLoad}
-            <Button onclick={() => void onRetryLoad?.()}>{i18n.t('common.tryAgain')}</Button>
-          {/if}
-        {/snippet}
-      </EmptyState>
     {:else if visibleItems.length === 0}
-      <EmptyState
-        class="timeline-empty"
-        title={timeline.items.length > 0
-          ? i18n.t('timeline.allFiltered')
-          : i18n.t('timeline.noMessages')}
-        description={timeline.items.length > 0 ? i18n.t('timeline.allFilteredHint') : undefined}
+      <TimelineEmpty
+        failed={emptyFailure}
+        focused={timeline.mode.kind === 'focused'}
+        filtered={timeline.items.length > 0}
+        onRetry={onRetryLoad && (() => void onRetryLoad())}
+        onBack={onReturnToPosition}
+        {onJumpToLive}
       />
     {/if}
   </div>
 
   {#if revealed && visibleItems.length > 0}
-    <div class="timeline-jumps" bind:this={jumps}>
-      {#if mentions.pending.length > 0 && onJumpToEvent}
-        {const mentionLabel = $derived(
-          i18n.t('timeline.jumpToMention', {
-            count: mentions.pending.length,
-          })
-        )}
-        <div
-          class="jump-to-mention-motion"
-          in:fly={{ y: 4, duration: motionMs(200), easing: cubicOut }}
-          out:fade={{ duration: motionMs(MOTION_MS.quick) }}
-        >
-          <Tooltip label={mentionLabel}>
-            {#snippet trigger({ props })}
-              <IconButton
-                {...props}
-                type="button"
-                class="jump-to-mention"
-                variant="secondary"
-                size="medium"
-                label={mentionLabel}
-                aria-busy={mentions.jumping}
-                onclick={jumpToMention}
-              >
-                {#if mentions.jumping}<Spinner />{:else}<AtIcon />{/if}
-              </IconButton>
-            {/snippet}
-          </Tooltip>
-          <UnreadBadge
-            class="mention-count"
-            counts={{ unread: 0, highlight: mentions.pending.length }}
-            aria-hidden="true"
-          />
-        </div>
-      {/if}
-      <div class="jump-to-latest-slot">
-        {#if live ? jumpToLatestVisible || returns.eventId !== null : onJumpToLive !== undefined}
-          {const jumpLabel = $derived(
-            i18n.t(returns.eventId === null ? 'timeline.jumpToLatest' : 'timeline.jumpBack')
-          )}
-          <div
-            class="jump-to-latest-motion"
-            in:fly={{ y: 4, duration: motionMs(200), easing: cubicOut }}
-            out:fade={{ duration: motionMs(MOTION_MS.quick) }}
-          >
-            <Tooltip label={jumpLabel}>
-              {#snippet trigger({ props })}
-                {#if returns.eventId === null}
-                  <IconButton
-                    {...props}
-                    type="button"
-                    class="jump-to-latest"
-                    variant="secondary"
-                    size="medium"
-                    label={jumpLabel}
-                    onclick={jumpDown}
-                  >
-                    <ArrowDownIcon />
-                  </IconButton>
-                  {#if unreadCount > 0}
-                    <UnreadBadge
-                      class="mention-count"
-                      counts={{ unread: unreadCount, highlight: 0 }}
-                      aria-hidden="true"
-                    />
-                  {/if}
-                {:else}
-                  <Button
-                    {...props}
-                    type="button"
-                    class="jump-to-latest jump-back"
-                    variant="secondary"
-                    aria-label={jumpLabel}
-                    onclick={jumpDown}
-                  >
-                    <ArrowUDownLeftIcon class="mirror-rtl" aria-hidden="true" />
-                    {i18n.t('common.back')}
-                  </Button>
-                {/if}
-              {/snippet}
-            </Tooltip>
-          </div>
-        {/if}
-      </div>
-    </div>
+    <TimelineJumps
+      bind:element={jumps}
+      mentionCount={onJumpToEvent ? mentions.pending.length : 0}
+      mentionLoading={mentions.jumping}
+      down={live ? jumpToLatestVisible || returns.eventId !== null : onJumpToLive !== undefined}
+      returning={returns.eventId !== null}
+      {unreadCount}
+      onMention={jumpToMention}
+      onDown={jumpDown}
+    />
   {/if}
 
   {#if typingUsers.length > 0 || footTrailingVisible}
@@ -1777,52 +1492,6 @@
     padding-bottom: 0;
   }
 
-  .unread-float {
-    backdrop-filter: var(--timeline-overlay-backdrop, none);
-    background: var(--timeline-overlay-container, var(--surface-container));
-    inset-block-start: 0;
-    inset-inline: 0 var(--timeline-scrollbar-size);
-    position: absolute;
-    z-index: 2;
-  }
-
-  .unread-bar {
-    align-items: center;
-    background: var(--primary-container);
-    color: var(--primary-on-container);
-    display: flex;
-    flex: none;
-    gap: var(--space-100);
-    justify-content: space-between;
-    padding-inline: var(--space-100);
-  }
-
-  .unread-bar :global(.btn) {
-    --button-container: transparent;
-    --button-line: transparent;
-    --button-on-container: var(--primary-on-container);
-    --button-container-hover: var(--primary-container-hover);
-    --button-container-active: var(--primary-container-active);
-
-    min-width: 0;
-    white-space: normal;
-  }
-
-  .unread-bar :global(.jump-to-unread) {
-    flex: 1;
-    justify-content: flex-start;
-  }
-
-  .unread-action {
-    margin-inline-start: auto;
-  }
-
-  @media (--compact-layout) {
-    .unread-action {
-      display: none;
-    }
-  }
-
   .timeline-foot {
     align-items: end;
     background: var(--timeline-foot-background, var(--surface-container));
@@ -1839,68 +1508,5 @@
 
   .foot-trailing {
     flex: none;
-  }
-
-  .timeline-jumps {
-    align-items: center;
-    inset-inline: 0;
-    bottom: calc(var(--timeline-foot-height) + var(--space-200) + var(--composer-overlap, 0%));
-    display: flex;
-    gap: var(--space-200);
-    margin-inline: auto;
-    pointer-events: none;
-    position: absolute;
-    width: fit-content;
-    z-index: 4;
-  }
-
-  .jump-to-mention-motion,
-  .jump-to-latest-motion {
-    backdrop-filter: var(--timeline-overlay-backdrop, none);
-    background: var(--timeline-overlay-container, var(--surface-container));
-    border-radius: var(--radii-pill);
-    pointer-events: auto;
-    position: relative;
-  }
-
-  /* Kept empty while the control is away so the mention control never moves. */
-  .jump-to-latest-slot {
-    display: flex;
-    height: var(--timeline-indicator-size);
-    min-width: var(--timeline-indicator-size);
-  }
-
-  .jump-to-latest-motion :global(.mention-count),
-  .jump-to-mention-motion :global(.mention-count) {
-    inset-block-start: calc(var(--space-100) * -1);
-    inset-inline-end: calc(var(--space-100) * -1);
-    position: absolute;
-  }
-
-  :global(button.jump-to-latest),
-  :global(button.jump-to-mention) {
-    --button-height: var(--timeline-indicator-size);
-    --button-container: var(--surface-var-container);
-    --button-container-hover: var(--surface-var-container-hover);
-    --button-container-active: var(--surface-var-container-active);
-    --button-line: var(--surface-var-container-line);
-    --button-on-container: var(--surface-var-on-container);
-
-    background-image: none;
-    border-radius: 50%;
-    box-shadow: var(--shadow-float);
-  }
-
-  :global(button.jump-to-latest:not(.jump-back)) {
-    --button-container: var(--primary-container);
-    --button-container-hover: var(--primary-container-hover);
-    --button-container-active: var(--primary-container-active);
-    --button-line: var(--primary-container-line);
-    --button-on-container: var(--primary-on-container);
-  }
-
-  :global(button.btn.jump-back) {
-    border-radius: var(--radii-pill);
-    border-width: var(--border-width);
   }
 </style>

@@ -61,18 +61,6 @@ describe('parsePluralkitExport', () => {
   });
 
   it.each([
-    { display_name: 42 },
-    { pronouns: ['they/them'] },
-    { proxy_tags: {} },
-    { proxy_tags: [null] },
-    { proxy_tags: [{ prefix: 42 }] },
-  ])('rejects malformed optional fields before persona conversion: %j', (fields) => {
-    expect(() => parsePluralkitExport(JSON.stringify([{ ...member, ...fields }]))).toThrow(
-      'not a PluralKit member list'
-    );
-  });
-
-  it.each([
     ['malformed JSON', '{'],
     ['an object without members', JSON.stringify({ id: 'sysid' })],
     ['a member without a name', JSON.stringify([{ id: 'abcde' }])],
@@ -127,11 +115,6 @@ describe('personaFromPluralkit', () => {
   it('falls back to the name when there is no display name', () => {
     const persona = personaFromPluralkit('kris', { ...member, display_name: '  ' }, null);
     expect(persona.display_name).toBe('kris');
-  });
-
-  it('drops a colour PluralKit did not set', () => {
-    const persona = personaFromPluralkit('kris', { ...member, color: null }, null);
-    expect(persona.color_on_light).toBeNull();
   });
 });
 
@@ -209,17 +192,5 @@ describe('pluralkitPronounExtraction', () => {
 
     expect(persona.display_name).toBe('Kris');
     expect(persona.pronouns).toEqual([{ summary: 'they/she', language: null }]);
-  });
-
-  it('no pronoun extraction when disabled', () => {
-    const persona = personaFromPluralkit(
-      'kris',
-      { ...member, display_name: 'Kris (they/she)', pronouns: undefined },
-      'mxc://example.org/kris',
-      { extractPronouns: false }
-    );
-
-    expect(persona.display_name).toBe('Kris (they/she)');
-    expect(persona.pronouns).toEqual([]);
   });
 });

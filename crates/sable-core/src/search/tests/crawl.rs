@@ -16,7 +16,7 @@ async fn wait_for_hits(
     let session = core.signed_in().unwrap();
     tokio::time::timeout(Duration::from_secs(10), async {
         while in_room(
-            &*session.state().search_index.lock().await,
+            &*session.state().search.index.lock().await,
             room_id,
             query,
             count + 1,
@@ -164,7 +164,7 @@ async fn test_search_watcher_releases_paginated_room_cache() {
     .expect("search must not pin the paginated SDK cache");
     assert_eq!(
         in_room(
-            &*session.state().search_index.lock().await,
+            &*session.state().search.index.lock().await,
             &room_id,
             "archaeology",
             400,
@@ -307,7 +307,7 @@ async fn test_the_crawler_deepens_a_room_and_records_reaching_its_start() {
     session.prime_persisted_rooms().await;
     assert!(
         in_room(
-            &*session.state().search_index.lock().await,
+            &*session.state().search.index.lock().await,
             &room_id,
             "archaeology",
             10,
@@ -331,7 +331,7 @@ async fn test_the_crawler_deepens_a_room_and_records_reaching_its_start() {
     let reached_start = session.crawl_once(&room_id).await.expect("crawl one batch");
 
     let hits = in_room(
-        &*session.state().search_index.lock().await,
+        &*session.state().search.index.lock().await,
         &room_id,
         "archaeology",
         10,
@@ -401,7 +401,7 @@ async fn test_an_empty_page_with_a_next_token_does_not_end_the_crawl() {
             ..
         })
     ));
-    assert!(session.state().search_crawl.lock().has_token(&room_id));
+    assert!(session.state().search.crawl.lock().has_token(&room_id));
 
     let last = session.crawl_once(&room_id).await.expect("crawl next page");
     assert!(matches!(
@@ -413,7 +413,7 @@ async fn test_an_empty_page_with_a_next_token_does_not_end_the_crawl() {
         })
     ));
     let hits = in_room(
-        &*session.state().search_index.lock().await,
+        &*session.state().search.index.lock().await,
         &room_id,
         "archaeology",
         10,
@@ -480,7 +480,8 @@ async fn test_a_restored_room_does_not_charge_the_crawl_budget_again() {
 
     let session_state = restored_session.state();
     let fresh = session_state
-        .search_index
+        .search
+        .index
         .lock()
         .await
         .ingest(&room_id, events, &cache, &rules)
@@ -520,7 +521,7 @@ async fn test_a_failed_room_reports_partial_not_complete() {
     crate::test_support::sign_in(&core, &server, client.clone()).await;
     let session = core.signed_in().unwrap();
     session.prime_persisted_rooms().await;
-    session.state().search_crawl.lock().fail(room_id);
+    session.state().search.crawl.lock().fail(room_id);
 
     let coverage = session.search_coverage().await;
     assert_eq!(
@@ -586,7 +587,7 @@ async fn test_a_room_walked_to_its_start_reports_complete() {
             ..
         })
     ));
-    session.state().search_crawl.lock().settle(room_id, true);
+    session.state().search.crawl.lock().settle(room_id, true);
 
     let coverage = session.search_coverage().await;
     assert_eq!(
@@ -637,7 +638,8 @@ async fn test_a_spent_budget_reports_stopped_even_with_rooms_left() {
 
     session
         .state()
-        .search_crawl
+        .search
+        .crawl
         .lock()
         .exhaust_budget_for_test();
 
@@ -729,4 +731,97 @@ async fn test_the_crawl_serves_every_room_before_deepening_one() {
 
     drop(busy_room);
     drop(quiet_room);
+}
+
+#[async_test]
+async fn test_crawled_history_is_found_once_its_keys_arrive() {
+    use crate::room_keys::tests::{core_for, exported, outbound_session};
+    use matrix_sdk::ruma::serde::Raw;
+    use serde_json::json;
+
+    let server = MatrixMockServer::new().await;
+    let (core, client, _store) = core_for(&server).await;
+    let room_id = room_id!("!undecrypted:localhost").to_owned();
+    server.mock_room_state_encryption().plain().mount().await;
+    server
+        .sync_room(
+            &client,
+            JoinedRoomBuilder::new(&room_id)
+                .set_timeline_limited()
+                .set_timeline_prev_batch("previous"),
+        )
+        .await;
+    let (live, restored) = (outbound_session(&room_id), outbound_session(&room_id));
+    let (live_key, restored_key) = (exported(&live).await, exported(&restored).await);
+    let mut history = Vec::new();
+    for (outbound, event_id, body) in [
+        (&live, "$live", "archaeology"),
+        (&restored, "$restored", "palaeontology"),
+    ] {
+        let content = outbound
+            .0
+            .encrypt(
+                "m.room.message",
+                &serde_json::from_value(json!({ "msgtype": "m.text", "body": body })).unwrap(),
+            )
+            .await
+            .content;
+        history.push(
+            Raw::new(&json!({
+                "type": "m.room.encrypted",
+                "event_id": event_id,
+                "room_id": room_id,
+                "sender": "@sender:example.org",
+                "origin_server_ts": crate::search::now_ms(),
+                "content": content,
+            }))
+            .unwrap()
+            .cast_unchecked::<ruma::events::AnyTimelineEvent>(),
+        );
+    }
+    server
+        .mock_room_messages()
+        .ok(RoomMessagesResponseTemplate::default().events(history))
+        .mock_once()
+        .mount()
+        .await;
+    let import = async |key| {
+        client
+            .olm_machine_for_testing()
+            .await
+            .as_ref()
+            .unwrap()
+            .store()
+            .import_exported_room_keys(vec![key], |_, _| {})
+            .await
+            .unwrap();
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let store_id = directory.path().to_str().unwrap();
+
+    let session = core.signed_in().unwrap();
+    session.open_search_index(store_id).await;
+    session.crawl_once(&room_id).await.expect("crawled page");
+    session.watch_search_keys();
+    wait_for_hits(&core, &room_id, "archaeology", 0).await;
+    import(live_key).await;
+    wait_for_hits(&core, &room_id, "archaeology", 1).await;
+    wait_for_hits(&core, &room_id, "palaeontology", 0).await;
+
+    session.state().session_tasks.lock().clear();
+    import(restored_key).await;
+    crate::test_support::set_session(
+        &core,
+        Some(crate::session::Session {
+            state: std::sync::Arc::default(),
+            ..session.session().clone()
+        }),
+    );
+    let reopened = core.signed_in().unwrap();
+    reopened.open_search_index(store_id).await;
+    reopened.watch_search_keys();
+    wait_for_hits(&core, &room_id, "palaeontology", 1).await;
+    let store = reopened.search_store().await;
+    assert!(store.undecrypted_sessions().await.unwrap().is_empty());
+    reopened.state().session_tasks.lock().clear();
 }

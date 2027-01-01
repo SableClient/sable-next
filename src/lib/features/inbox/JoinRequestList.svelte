@@ -21,7 +21,7 @@
   {#if requests.failed}
     <Alert variant="critical" role="alert">
       <p>{i18n.t('room.membersRequestsFailed')}</p>
-      <Button variant="secondary" size="small" onclick={() => void requests.load()}>
+      <Button variant="secondary" size="small" onclick={() => requests.load()}>
         {i18n.t('common.tryAgain')}
       </Button>
     </Alert>

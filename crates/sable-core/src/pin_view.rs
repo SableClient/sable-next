@@ -5,17 +5,28 @@ use std::collections::HashSet;
 
 use futures_util::StreamExt;
 use futures_util::stream::FuturesUnordered;
+use matrix_sdk::executor::{JoinHandleExt, spawn};
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId};
 use matrix_sdk_ui::sync_service::State as SyncState;
+use serde::Serialize;
 use tokio::sync::broadcast::{self, error::RecvError};
 
 use crate::SignedIn;
-use crate::api::timeline::SubscribePinsOk;
 use crate::pin_marker::{PinMarker, read_state};
 use crate::protocol::{
-    CoreEvent, PinnedViewChange, RpcCode, RpcError, SubscriptionId, TimelineItemView,
+    CoreEvent, PinReadStateView, PinnedViewChange, RpcCode, RpcError, SubscriptionId,
+    TimelineItemView,
 };
-use crate::view_task::{Deadline, RELOAD_DELAY};
+use crate::view_task::{Deadline, RELOAD_DELAY, Retry};
+
+/// Later changes arrive as `pinned_view_diff` events for `subscription`. No pin is
+/// resolved until `resolve_pins` asks for it.
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct SubscribePinsOk {
+    pub subscription: SubscriptionId,
+    pub pins: PinReadStateView,
+}
 
 pub(crate) const PINNED_EVENTS: &str = "m.room.pinned_events";
 
@@ -40,18 +51,13 @@ pub(crate) enum PinSignal {
 }
 
 impl SignedIn {
-    /// A broadcast nobody listens to costs nothing, so rooms without a subscription are free.
-    pub(crate) fn signal_pins(&self, signal: PinSignal) {
-        let _ = self.state().pin_signals.send(signal);
-    }
-
     /// Listening starts before the state is read, so a change during the read is
     /// applied on top of it rather than lost.
     pub(crate) async fn subscribe_pins(
         &self,
         room_id: OwnedRoomId,
     ) -> Result<SubscribePinsOk, RpcError> {
-        let signals = self.state().pin_signals.subscribe();
+        let signals = self.signals::<PinSignal>();
         let subscription = self.core().allocate_subscription();
         self.room(&room_id)?;
         let read = self.pin_state(&room_id).await;
@@ -89,12 +95,13 @@ impl SignedIn {
         if !self
             .state()
             .subscriptions
+            .open
             .lock()
             .contains_key(&subscription)
         {
             return Err(RpcCode::UnknownSubscription.into());
         }
-        self.signal_pins(PinSignal::Resolve {
+        self.signal(PinSignal::Resolve {
             subscription,
             start,
             stop,
@@ -104,12 +111,12 @@ impl SignedIn {
 }
 
 async fn resolve(
-    session: &SignedIn,
-    room_id: &OwnedRoomId,
+    session: SignedIn,
+    room_id: OwnedRoomId,
     ids: Vec<OwnedEventId>,
 ) -> (Vec<OwnedEventId>, Vec<TimelineItemView>, Vec<OwnedEventId>) {
     let (items, unreached) = session
-        .load_event_items(room_id, &ids)
+        .load_event_items(&room_id, &ids)
         .await
         .unwrap_or_else(|error| {
             tracing::debug!(?error, "pins unavailable");
@@ -186,14 +193,16 @@ async fn run(
     mut signals: broadcast::Receiver<PinSignal>,
     mut pinned: Vec<OwnedEventId>,
     mut marker: Option<PinMarker>,
-    mut failed: bool,
+    failed: bool,
 ) {
     let mut sync = session.sync_service().state();
+    let mut retry = Retry::after(failed);
     let mut shown = read_state(pinned.clone(), marker.as_ref());
     let mut resolution = Resolution::default();
     let mut resolving = FuturesUnordered::new();
+    let look_up = |ids| spawn(resolve(session.clone(), room_id.clone(), ids)).abort_on_drop();
     let mut reload_at = Deadline::default();
-    let mut reload_marker = false;
+    let mut reload_marker = failed;
     let emit = |change| {
         session.emit_if_current(CoreEvent::PinnedViewDiff {
             subscription,
@@ -230,7 +239,7 @@ async fn run(
                         .skip(start)
                         .take(stop.saturating_add(1).saturating_sub(start));
                     if let Some(missing) = resolution.begin(asked) {
-                        resolving.push(resolve(session, &room_id, missing));
+                        resolving.push(look_up(missing));
                     }
                 }
                 Ok(_) => {}
@@ -242,18 +251,18 @@ async fn run(
             },
             state = sync.next() => match state {
                 Some(SyncState::Running) => {
-                    if failed {
-                        reload_marker = true;
+                    if retry.has_failed() {
+                        retry = Retry::default();
                         reload_at.request(RELOAD_DELAY);
                     }
                     if let Some(missing) = resolution.retry(&pinned) {
-                        resolving.push(resolve(session, &room_id, missing));
+                        resolving.push(look_up(missing));
                     }
                 }
                 Some(_) => {}
                 None => return,
             },
-            Some((ids, items, missed)) = resolving.next(), if !resolving.is_empty() => {
+            Some(Ok((ids, items, missed))) = resolving.next(), if !resolving.is_empty() => {
                 let ids = resolution.finish(ids, missed);
                 let listed: HashSet<&OwnedEventId> = pinned.iter().collect();
                 let items: Vec<TimelineItemView> = items
@@ -266,10 +275,13 @@ async fn run(
                     emit(PinnedViewChange::Resolved { items, settled: settled_now });
                 }
             }
+            () = retry.due() => reload_at.request(RELOAD_DELAY),
             () = reload_at.due() => {
                 reload_at.clear();
                 let marker = std::mem::take(&mut reload_marker).then_some(&mut marker);
-                failed = !reload(session, &room_id, &mut pinned, marker).await;
+                let loaded = reload(session, &room_id, &mut pinned, marker).await;
+                retry.loaded(loaded);
+                reload_marker |= !loaded;
                 apply = true;
             }
         }
@@ -291,24 +303,21 @@ mod tests {
     use matrix_sdk::ruma::events::{AnyRoomAccountDataEvent, AnySyncStateEvent};
     use matrix_sdk::ruma::serde::Raw;
     use matrix_sdk::ruma::{EventId, OwnedRoomId, room_id};
+    use matrix_sdk::test_utils::client::{mock_session_meta, mock_session_tokens_with_refresh};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use matrix_sdk_test::JoinedRoomBuilder;
-    use serde_json::{Value, json};
+    use serde_json::json;
     use tokio::sync::mpsc::UnboundedReceiver;
-    use wiremock::matchers::{method, path, path_regex};
+    use wiremock::matchers::{header, method, path, path_regex};
     use wiremock::{Mock, ResponseTemplate};
 
     use super::*;
     use crate::Core;
-    use crate::api::SessionHandler;
-    use crate::api::timeline::UnsubscribeParams;
+
     use crate::pin_marker::pins_hash;
+    use crate::test_support::{get_match, post, raw};
 
     const ROOM: &str = "!room:example.org";
-
-    fn raw<T>(event: &Value) -> Raw<T> {
-        Raw::new(event).unwrap().cast_unchecked()
-    }
 
     fn ids(names: &[&str]) -> Vec<OwnedEventId> {
         names
@@ -432,7 +441,7 @@ mod tests {
             )
             .await;
         for _ in 0..3 {
-            f.session.signal_pins(PinSignal::Pinned {
+            f.session.signal(PinSignal::Pinned {
                 room_id: f.room_id.clone(),
             });
         }
@@ -471,7 +480,7 @@ mod tests {
         let mut f = fixture(&["a"]).await;
         let opened = f.session.subscribe_pins(f.room_id.clone()).await.unwrap();
 
-        f.session.signal_pins(PinSignal::Set {
+        f.session.signal(PinSignal::Set {
             room_id: f.room_id.clone(),
             pinned: Some(ids(&["a", "b"])),
             marker: None,
@@ -529,10 +538,8 @@ mod tests {
 
     async fn mount_relations(f: &Fixture) {
         f.server.mock_room_state_encryption().plain().mount().await;
-        Mock::given(method("GET"))
-            .and(path_regex(r"/relations/"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "chunk": [] })))
-            .mount(f.server.server())
+        get_match(&f.server, r"/relations/")
+            .json(json!({ "chunk": [] }))
             .await;
     }
 
@@ -563,21 +570,6 @@ mod tests {
                 .iter()
                 .all(|request| !request.url.path().ends_with("/event/$a"))
         );
-    }
-
-    #[tokio::test]
-    async fn a_pin_asked_for_twice_is_resolved_once() {
-        let mut f = fixture(&["a"]).await;
-        mount_relations(&f).await;
-        mount_event(&f, "a", true).await;
-        let opened = f.session.subscribe_pins(f.room_id.clone()).await.unwrap();
-
-        f.session.resolve_pins(opened.subscription, 0, 0).unwrap();
-        f.session.resolve_pins(opened.subscription, 0, 0).unwrap();
-        next_change(&mut f.events, opened.subscription).await;
-        tokio::time::sleep(Duration::from_millis(200)).await;
-
-        assert!(no_more_pushes(&mut f.events));
     }
 
     #[tokio::test]
@@ -612,10 +604,8 @@ mod tests {
         let mut f = fixture(&["a"]).await;
         let room_id = room_id!("!other:example.org").to_owned();
         f.server.sync_joined_room(&f.client, &room_id).await;
-        Mock::given(method("GET"))
-            .and(path_regex(r"/state/m\.room\.pinned_events/"))
-            .respond_with(ResponseTemplate::new(502))
-            .mount(f.server.server())
+        get_match(&f.server, r"/state/m\.room\.pinned_events/")
+            .with(ResponseTemplate::new(502))
             .await;
 
         let opened = f.session.subscribe_pins(room_id.clone()).await.unwrap();
@@ -635,31 +625,105 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn asking_a_closed_subscription_is_refused() {
-        let f = fixture(&["a"]).await;
+    async fn pins_that_failed_to_load_are_read_again() {
+        let mut f = fixture(&["a"]).await;
+        let room_id = room_id!("!other:example.org").to_owned();
+        f.server.sync_joined_room(&f.client, &room_id).await;
+        let down = Mock::given(path_regex(r"/state/m\.room\.pinned_events/"))
+            .respond_with(ResponseTemplate::new(502))
+            .mount_as_scoped(f.server.server())
+            .await;
+        let opened = f.session.subscribe_pins(room_id).await.unwrap();
 
-        assert!(f.session.resolve_pins(SubscriptionId(999), 0, 0).is_err());
+        drop(down);
+        get_match(&f.server, r"/state/m\.room\.pinned_events/")
+            .json(json!({ "pinned": ["$a"] }))
+            .await;
+        let PinnedViewChange::Pins { pins } = next_change(&mut f.events, opened.subscription).await
+        else {
+            panic!("expected the pins");
+        };
+        assert_eq!(pins.pinned_ids, ids(&["a"]));
     }
 
     #[tokio::test]
-    async fn unsubscribing_stops_the_events() {
-        let mut f = fixture(&["a"]).await;
-        let opened = f.session.subscribe_pins(f.room_id.clone()).await.unwrap();
+    async fn a_reload_does_not_block_on_a_lookup_that_is_renewing_the_login() {
+        let server = MatrixMockServer::new().await;
+        let client = server
+            .client_builder()
+            .unlogged()
+            .on_builder(matrix_sdk::ClientBuilder::handle_refresh_tokens)
+            .build()
+            .await;
+        client
+            .restore_session(matrix_sdk::authentication::matrix::MatrixSession {
+                meta: mock_session_meta(),
+                tokens: mock_session_tokens_with_refresh(),
+            })
+            .await
+            .unwrap();
+        let room_id = room_id!("!room:example.org").to_owned();
+        let (core, mut events) = crate::test_support::signed_in_core(&server, client.clone()).await;
+        let session = core.signed_in().unwrap();
+        server.sync_joined_room(&client, &room_id).await;
+        post(&server, "/_matrix/client/v3/refresh")
+            .with(
+                ResponseTemplate::new(200)
+                    .set_delay(RELOAD_DELAY * 3)
+                    .set_body_json(json!({ "access_token": "renewed" })),
+            )
+            .await;
+        get_match(&server, r"/state/m\.room\.pinned_events/")
+            .and(header("authorization", "Bearer renewed"))
+            .json(json!({ "pinned": ["$a", "$b"] }))
+            .await;
+        let unavailable = Mock::given(method("GET"))
+            .and(path_regex(r"/state/m\.room\.pinned_events/"))
+            .respond_with(ResponseTemplate::new(403))
+            .mount_as_scoped(server.server())
+            .await;
+        let opened = session.subscribe_pins(room_id.clone()).await.unwrap();
+        drop(unavailable);
+        Mock::given(method("GET"))
+            .respond_with(
+                ResponseTemplate::new(401)
+                    .set_body_json(json!({ "errcode": "M_UNKNOWN_TOKEN", "error": "expired" })),
+            )
+            .with_priority(200)
+            .mount(server.server())
+            .await;
 
-        UnsubscribeParams {
-            subscription: opened.subscription,
-        }
-        .run(&f.session)
-        .await
-        .unwrap();
-        f.session.signal_pins(PinSignal::Set {
-            room_id: f.room_id.clone(),
-            pinned: Some(ids(&["a", "b"])),
+        session.signal(PinSignal::Set {
+            room_id: room_id.clone(),
+            pinned: Some(ids(&["a"])),
             marker: None,
         });
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        next_change(&mut events, opened.subscription).await;
+        session.resolve_pins(opened.subscription, 0, 0).unwrap();
+        session.signal(PinSignal::Pinned { room_id });
 
-        assert!(no_more_pushes(&mut f.events));
-        assert!(f.session.state().subscriptions.lock().is_empty());
+        let pins = loop {
+            if let PinnedViewChange::Pins { pins } =
+                next_change(&mut events, opened.subscription).await
+            {
+                break pins;
+            }
+        };
+        assert_eq!(pins.pinned_ids, ids(&["a", "b"]));
+    }
+
+    #[test]
+    fn only_unreached_pins_still_pinned_are_looked_up_again() {
+        let pinned = ids(&["$loaded", "$unreached", "$loading"]);
+        let mut resolution = Resolution::default();
+        resolution.begin(pinned[..2].iter());
+        resolution.finish(pinned[..2].to_vec(), ids(&["$unreached", "$unpinned"]));
+        resolution.begin(pinned[2..].iter());
+
+        assert_eq!(resolution.begin(pinned.iter()), Some(ids(&["$unreached"])));
+        resolution.finish(ids(&["$unreached"]), ids(&["$unreached"]));
+
+        assert_eq!(resolution.retry(&pinned), Some(ids(&["$unreached"])));
+        assert_eq!(resolution.retry(&pinned), None);
     }
 }

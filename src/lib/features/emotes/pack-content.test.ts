@@ -9,7 +9,6 @@ import {
   normalizeShortcode,
   packDraft,
   setImageUsage,
-  shortcodeWithoutExtension,
   togglePackUsage,
   uniqueShortcode,
 } from './pack-content';
@@ -91,11 +90,6 @@ test('a taken shortcode is suffixed rather than overwriting', () => {
 
   expect(uniqueShortcode('party', taken)).toBe('party');
   expect(uniqueShortcode('wave', taken)).toBe('wave-2');
-});
-
-test('a filename becomes a shortcode without its extension', () => {
-  expect(shortcodeWithoutExtension('blob-wave.png')).toBe('blob-wave');
-  expect(shortcodeWithoutExtension('noextension')).toBe('noextension');
 });
 
 test('duplicate names reserve room for the suffix', () => {

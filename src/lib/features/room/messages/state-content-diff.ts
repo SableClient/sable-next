@@ -1,3 +1,4 @@
+import { dequal } from 'dequal';
 import { diffArrays } from 'diff';
 
 import { isRecord } from '#lib/guards.js';
@@ -8,10 +9,6 @@ export interface StateContentChange {
   after: unknown;
 }
 
-function same(left: unknown, right: unknown): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
-}
-
 function walkArray(
   before: unknown[],
   after: unknown[],
@@ -19,7 +16,7 @@ function walkArray(
   changes: StateContentChange[]
 ): void {
   let index = 0;
-  for (const change of diffArrays(before, after, { comparator: same })) {
+  for (const change of diffArrays(before, after, { comparator: dequal })) {
     if (change.removed) {
       for (const [offset, value] of change.value.entries()) {
         changes.push({ path: [...path, String(index + offset)], before: value, after: undefined });
@@ -58,7 +55,7 @@ function walk(
     for (const key of keys) walk(before[key], after[key], [...path, key], changes);
     return;
   }
-  if (same(before, after)) return;
+  if (dequal(before, after)) return;
   if (isRecord(before) && after === undefined) {
     for (const key of Object.keys(before)) walk(before[key], undefined, [...path, key], changes);
     return;

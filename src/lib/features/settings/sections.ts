@@ -15,7 +15,7 @@ import { supportsKeyboardShortcuts } from '#lib/platform/os.js';
 import AccountSettings from './AccountSettings.svelte';
 import AboutSettings from './AboutSettings.svelte';
 import DevicesSettings from './DevicesSettings.svelte';
-import EmoteSettings from '#lib/features/emotes/EmoteSettings.svelte';
+import EmoteSettings from './EmoteSettings.svelte';
 import KeyboardSettings from './KeyboardSettings.svelte';
 
 export interface StandaloneSection {

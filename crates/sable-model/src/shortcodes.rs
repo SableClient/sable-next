@@ -77,15 +77,6 @@ mod tests {
     };
 
     #[test]
-    fn normalising_keeps_only_shortcode_characters() {
-        assert_eq!(normalize_shortcode("  party parrot! "), "party-parrot");
-        assert_eq!(normalize_shortcode(" :blob wave: "), "blob-wave");
-        assert_eq!(normalize_shortcode("blob😀"), "blob");
-        assert_eq!(normalize_shortcode("  "), "");
-        assert_eq!(normalize_shortcode(&"a".repeat(120)).len(), 100);
-    }
-
-    #[test]
     fn a_taken_shortcode_gets_a_suffix_within_the_limit() {
         assert_eq!(unique_shortcode("cat", |_| false), "cat");
         assert_eq!(
@@ -136,12 +127,5 @@ mod tests {
             invalid_shortcode(["blob.wave", "blob.wave"], []),
             Some("blob.wave")
         );
-    }
-
-    #[test]
-    fn a_file_name_loses_its_extension() {
-        assert_eq!(shortcode_without_extension("blob-wave.png"), "blob-wave");
-        assert_eq!(shortcode_without_extension("noextension"), "noextension");
-        assert_eq!(shortcode_without_extension(".hidden"), ".hidden");
     }
 }

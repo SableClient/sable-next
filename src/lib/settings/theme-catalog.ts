@@ -1,3 +1,5 @@
+import pLimit from 'p-limit';
+
 import { isRecord } from '#lib/guards.js';
 import {
   MAX_THEME_FILE_BYTES,
@@ -109,19 +111,13 @@ export async function describeCatalog(
   catalogRows: readonly CatalogRow[],
   onEntry: (entry: CatalogEntry) => void
 ): Promise<void> {
-  let next = 0;
-  const worker = async (): Promise<void> => {
-    while (next < catalogRows.length) {
-      const row = catalogRows[next];
-      next += 1;
-      try {
-        onEntry(await describe(kind, row));
-      } catch (error) {
-        console.debug('[sable themes] catalog entry unavailable', row.basename, error);
-      }
+  await pLimit(DESCRIBE_CONCURRENCY).map(catalogRows, async (row) => {
+    try {
+      onEntry(await describe(kind, row));
+    } catch (error) {
+      console.debug('[sable themes] catalog entry unavailable', row.basename, error);
     }
-  };
-  await Promise.all(Array.from({ length: DESCRIBE_CONCURRENCY }, worker));
+  });
 }
 
 let loaded: CatalogEntry[] | null = null;

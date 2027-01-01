@@ -10,7 +10,6 @@
   import { toasts } from '#lib/ui/toasts.svelte.js';
   import { i18n } from '#lib/i18n.js';
   import {
-    backfillSignal,
     countNotifications,
     focusRowAt,
     groupNotifications,
@@ -18,13 +17,13 @@
     senderName,
     unlistedNotifications,
     type NotificationFilter,
-  } from './inbox';
-  import { InboxFeed } from './inbox-feed.svelte';
+  } from '#lib/inbox/inbox.js';
+  import { InboxFeed } from '#lib/inbox/inbox-feed.svelte.js';
   import InboxFeedRow from './InboxFeedRow.svelte';
-  import NotificationReason from './NotificationReason.svelte';
+  import NotificationReason from '#lib/features/room/NotificationReason.svelte';
   import MessagePreview from '#lib/features/room/messages/MessagePreview.svelte';
-  import PreviewSegments from '#lib/features/room/messages/PreviewSegments.svelte';
-  import { previewSegments } from '#lib/features/room/messages/reply-preview.js';
+  import PreviewSegments from '#lib/ui/PreviewSegments.svelte';
+  import { previewSegments } from '#lib/timeline/reply-preview.js';
   import { mediaPreviewSettings } from '#lib/settings/media-previews.svelte.js';
   import MentionProfile from '#lib/features/room/members/MentionProfile.svelte';
   import { MemberProfile } from '#lib/features/room/members/member-profile.svelte.js';
@@ -33,7 +32,7 @@
   import { splitVia } from '#lib/rooms/join-address.js';
   import { afterOverlayPops } from '#lib/platform/overlay-back.svelte.js';
   import InboxSectionHeader from './InboxSectionHeader.svelte';
-  import { markRoomUnread, markRoomsRead } from '#lib/features/sidebar/nav-rooms.js';
+  import { markRoomUnread, markRoomsRead } from '#lib/rooms/nav-rooms.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
   import Button from '#lib/ui/primitives/Button.svelte';
   import IconButton from '#lib/ui/primitives/IconButton.svelte';
@@ -52,7 +51,7 @@
   const memberProfile = new MemberProfile(core);
   let profileRoomId = $state('');
   const headingId = $props.id();
-  const feed = new InboxFeed(core.rpc.notifications);
+  const feed = new InboxFeed(core);
   onDestroy(() => {
     feed.dispose();
     memberProfile.close();
@@ -81,20 +80,7 @@
   let compact = $derived(limit !== undefined);
 
   $effect(() => {
-    void feed.load(filter, includeRead, size);
-  });
-
-  $effect(() =>
-    core.subscribeEvents((event) => {
-      if (event.type === 'inbox_changed') void feed.load(filter, includeRead, size);
-    })
-  );
-
-  let waiting = $derived(backfillSignal(roomList.rooms));
-
-  $effect(() => {
-    void waiting;
-    void feed.backfill(false).then(() => feed.load(filter, includeRead, size));
+    feed.open(filter, includeRead, size);
   });
 
   let rows = $derived(
@@ -106,7 +92,7 @@
   let groups = $derived(groupNotifications(rows).slice(0, size));
 
   let unlisted = $derived(
-    feed.loaded && feed.checked && !feed.backfilling && !feed.hasMore
+    feed.loaded && feed.checked && !feed.checking && !feed.hasMore
       ? unlistedNotifications(
           roomList.rooms,
           filter,
@@ -150,8 +136,7 @@
     pmp?: PerMessageProfileView | null
   ): void {
     profileRoomId = roomId;
-    if (pmp) memberProfile.showPmp(userId, anchor, pmp);
-    else void memberProfile.show(userId, anchor);
+    void memberProfile.show(userId, anchor, pmp);
   }
 
   function handleMatrixLink(roomId: string, link: MatrixLink, anchor: HTMLAnchorElement): void {
@@ -175,7 +160,7 @@
   async function selectFilter(value: NotificationFilter): Promise<void> {
     onFilter(value);
     await tick();
-    await feed.load(value, includeRead, size);
+    await feed.opening;
     announcement =
       rows.length === 0 ? emptyLabel() : i18n.t('inbox.filterResults', { count: rows.length });
   }
@@ -183,11 +168,11 @@
   function toggleRead(): void {
     includeRead = !includeRead;
     pageSize = PAGE_SIZE;
-    if (includeRead) void feed.backfill(true).then(() => feed.load(filter, includeRead, size));
+    if (includeRead) void feed.loadHistory();
   }
 
   async function loadOlder(): Promise<void> {
-    if (!feed.hasMore) await feed.backfill(true);
+    if (!feed.hasMore) await feed.loadHistory();
     pageSize += PAGE_SIZE;
   }
 
@@ -248,7 +233,7 @@
   }
 </script>
 
-<section aria-labelledby={headingId} aria-busy={feed.backfilling} bind:this={section}>
+<section aria-labelledby={headingId} aria-busy={feed.checking} bind:this={section}>
   <InboxSectionHeader id={headingId} title={i18n.t('inbox.notifications')} bind:heading>
     <div class="filters" role="group" aria-label={i18n.t('inbox.filterLabel')}>
       {#each filters as value (value)}
@@ -297,7 +282,8 @@
         variant="secondary"
         size="small"
         onclick={() => {
-          void feed.backfill(includeRead).then(() => feed.load(filter, includeRead, size));
+          feed.open(filter, includeRead, size);
+          if (includeRead) void feed.loadHistory();
         }}
       >
         {i18n.t('common.tryAgain')}
@@ -306,7 +292,7 @@
   {/if}
   {#if rows.length === 0 && unlisted.length === 0}
     {#if !feed.failed}
-      {#if !feed.loaded || !feed.checked || feed.backfilling}
+      {#if !feed.loaded || !feed.checked || feed.loadingHistory}
         <p class="empty">{i18n.t('inbox.checking')}</p>
       {:else}
         <p class="empty">{emptyLabel()}</p>
@@ -432,12 +418,12 @@
       class="load-older"
       variant="ghost"
       size="small"
-      disabled={feed.backfilling}
+      disabled={feed.loadingHistory}
       onclick={() => {
         void loadOlder();
       }}
     >
-      {i18n.t(feed.backfilling ? 'inbox.checking' : 'inbox.loadOlder')}
+      {i18n.t(feed.loadingHistory ? 'inbox.checking' : 'inbox.loadOlder')}
     </Button>
   {/if}
 </section>

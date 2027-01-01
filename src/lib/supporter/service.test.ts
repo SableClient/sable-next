@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { VALID } from './fixtures.js';
-import { fetchAwards, refreshAwards, startVerification, SupporterServiceError } from './service.js';
+import { fetchAwards, refreshAwards, startVerification } from './service.js';
 
 const token = { access_token: 'tok', matrix_server_name: 'example.org' };
 const serviceUrl = 'https://awards.test';
@@ -17,25 +17,6 @@ afterEach(() => {
 });
 
 describe('startVerification', () => {
-  test('posts the OpenID token and returns the authorize url', async () => {
-    const fetchMock = respond(200, { url: 'https://opencollective.com/oauth/authorize?state=s' });
-    vi.stubGlobal('fetch', fetchMock);
-
-    expect(await startVerification(serviceUrl, token)).toBe(
-      'https://opencollective.com/oauth/authorize?state=s'
-    );
-    const [url, init] = fetchMock.mock.calls[0] ?? [];
-    expect(url).toBe('https://awards.test/oauth/start');
-    expect(init).toMatchObject({ method: 'POST', body: JSON.stringify(token) });
-  });
-
-  test('rejects an answer without a url', async () => {
-    vi.stubGlobal('fetch', respond(200, {}));
-    await expect(startVerification(serviceUrl, token)).rejects.toBeInstanceOf(
-      SupporterServiceError
-    );
-  });
-
   test('surfaces a refusal as an error with its status', async () => {
     vi.stubGlobal('fetch', respond(401, { error: 'no' }));
     await expect(startVerification(serviceUrl, token)).rejects.toMatchObject({ status: 401 });

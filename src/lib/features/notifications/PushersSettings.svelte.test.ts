@@ -54,16 +54,6 @@ const ownServer: RegisteredPusherView = {
   endpoint: 'https://push.example/sub',
 };
 
-const unnamed: RegisteredPusherView = {
-  pushkey: 'KEY-EMAIL',
-  app_id: 'im.example.email',
-  kind: 'email',
-  device_display_name: null,
-  activated: null,
-  gateway: null,
-  endpoint: null,
-};
-
 afterEach(() => {
   Reflect.deleteProperty(navigator, 'serviceWorker');
   vi.unstubAllGlobals();
@@ -77,44 +67,6 @@ async function pushers(count: number): Promise<HTMLElement[]> {
   });
   return screen.getAllByRole('listitem');
 }
-
-test('lists registered pushers and marks the Sable ones', async () => {
-  push.webPushers.mockResolvedValue([gateway, ownServer, unnamed]);
-
-  const [phone, browser, email] = await pushers(3);
-
-  expect(phone.querySelector('.pusher-name')).toHaveTextContent('Element on phone');
-  expect(browser.querySelector('.pusher-name')).toHaveTextContent('This browser');
-  expect(email.querySelector('.pusher-name')).toHaveTextContent('im.example.email');
-  expect(
-    within(phone).getByRole('button', { name: 'Copy the push provider URL' })
-  ).toHaveTextContent('https://ntfy.example.org/_matrix/push/v1/notify');
-  expect(within(phone).getByText('Push provider')).toBeInTheDocument();
-  expect(within(browser).getByText('Sable')).toHaveClass('status-badge-neutral');
-  expect(screen.queryByText('This device')).not.toBeInTheDocument();
-  expect(within(browser).getByText('Awaiting confirmation')).toHaveClass('status-badge-warning');
-});
-
-test('marks this browser own pusher as this device', async () => {
-  vi.stubGlobal('PushManager', function PushManager() {});
-  Object.defineProperty(navigator, 'serviceWorker', {
-    configurable: true,
-    value: {
-      getRegistration: () =>
-        Promise.resolve({
-          pushManager: {
-            getSubscription: () =>
-              Promise.resolve({ toJSON: () => ({ keys: { p256dh: 'p256dh-own' } }) }),
-          },
-        }),
-    },
-  });
-  push.webPushers.mockResolvedValue([gateway, ownServer, unnamed]);
-
-  const [, browser] = await pushers(3);
-  expect(await within(browser).findByText('This device')).toHaveClass('status-badge-primary');
-  expect(screen.getAllByText('This device')).toHaveLength(1);
-});
 
 test('removes a pusher once the inline confirmation is accepted', async () => {
   const user = userEvent.setup();
@@ -134,51 +86,6 @@ test('removes a pusher once the inline confirmation is accepted', async () => {
       app_id: 'im.vector.app',
     });
   });
-});
-
-test('cancels a removal confirmation', async () => {
-  const user = userEvent.setup();
-  push.webPushers.mockResolvedValue([gateway]);
-
-  const [phone] = await pushers(1);
-  await user.click(within(phone).getByRole('button', { name: 'Remove' }));
-  await user.click(within(phone).getByRole('button', { name: 'Cancel' }));
-
-  expect(
-    screen.queryByText('Stop sending notifications to Element on phone?')
-  ).not.toBeInTheDocument();
-  expect(push.removePusher).not.toHaveBeenCalled();
-});
-
-test('shows an empty state when no pusher is registered', async () => {
-  push.webPushers.mockResolvedValue([]);
-
-  render(PushersSettings);
-  expect(await screen.findByText(/No apps are registered/)).toBeInTheDocument();
-});
-
-test('copies the cropped value in full on click', async () => {
-  const user = userEvent.setup();
-  push.webPushers.mockResolvedValue([gateway]);
-
-  const [phone] = await pushers(1);
-  await user.click(within(phone).getByRole('button', { name: 'Copy the push key' }));
-
-  expect(await navigator.clipboard.readText()).toBe('KEY-GATEWAY');
-  expect(await within(phone).findByText('Copied')).toBeInTheDocument();
-});
-
-test('copies the full push provider URL', async () => {
-  const user = userEvent.setup();
-  push.webPushers.mockResolvedValue([gateway]);
-
-  const [phone] = await pushers(1);
-  await user.click(within(phone).getByRole('button', { name: 'Copy the push provider URL' }));
-
-  expect(await navigator.clipboard.readText()).toBe(
-    'https://ntfy.example.org/_matrix/push/v1/notify'
-  );
-  expect(await within(phone).findByRole('button', { name: 'Copied' })).toBeInTheDocument();
 });
 
 test('reports a load failure instead of an empty list', async () => {

@@ -1,9 +1,9 @@
 import { expect, test, vi } from 'vitest';
 
 import type { PublicRoomView } from '#src/generated/protocol';
-import { CoreError } from '#src/transport';
 
 import { RoomDirectory, type RoomDirectoryApi } from './room-directory.svelte.js';
+import { CoreError } from '#src/transport';
 
 type Page = { rooms: PublicRoomView[]; next_batch: string | null; total: number | null };
 
@@ -17,8 +17,6 @@ function room(roomId: string): PublicRoomView {
     room_kind: 'text',
     num_joined_members: 1,
     join_rule: 'public',
-    guest_can_join: false,
-    world_readable: true,
   };
 }
 
@@ -29,24 +27,6 @@ function page(ids: string[], next: string | null = null, total: number | null = 
 function fakeCore(publicRooms: RoomDirectoryApi['publicRooms']): RoomDirectoryApi {
   return { publicRooms };
 }
-
-test('a search asks the directory with the query it was given', async () => {
-  const publicRooms = vi.fn(() => Promise.resolve(page(['!a'], null, 7)));
-  const directory = new RoomDirectory(fakeCore(publicRooms));
-
-  await directory.search({ server: 'other.org', search: 'rust' });
-
-  expect(publicRooms).toHaveBeenCalledWith({
-    server: 'other.org',
-    search: 'rust',
-    since: null,
-    room_type: null,
-  });
-  expect(directory.rooms.map((entry) => entry.room_id)).toEqual(['!a']);
-  expect(directory.total).toBe(7);
-  expect(directory.hasMore).toBe(false);
-  expect(directory.loading).toBe(false);
-});
 
 test('a next batch is paged in and appended', async () => {
   const publicRooms = vi

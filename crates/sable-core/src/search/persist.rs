@@ -10,7 +10,8 @@ use tracing::{info, warn};
 use super::store::Store;
 use crate::store::StoreError;
 
-const CRAWL_SCHEMA: u32 = 5;
+const CRAWL_SCHEMA: u32 = 6;
+const CRAWL_SCHEMA_WITHOUT_UNDECRYPTED: u32 = 5;
 const CRAWL_KEY: &str = "crawl";
 const IGNORED_KEY: &str = "ignored";
 const LEGACY_PURGED_KEY: &str = "legacy-purged";
@@ -86,6 +87,10 @@ pub(super) async fn load_crawl(store: &Store) -> StoredCrawl {
     };
     match serde_json::from_slice::<StoredCrawl>(&bytes) {
         Ok(stored) if stored.version == CRAWL_SCHEMA => stored,
+        Ok(mut stored) if stored.version == CRAWL_SCHEMA_WITHOUT_UNDECRYPTED => {
+            stored.rooms.retain(|_, room| !room.gapped);
+            stored
+        }
         Ok(stored) => {
             info!(
                 found = stored.version,
@@ -128,12 +133,6 @@ pub(super) async fn forget_crawl(store: &Store) -> bool {
             false
         }
     }
-}
-
-pub(super) async fn ignored_unchanged(store: &Store, ignored: &[OwnedUserId]) -> bool {
-    saved_ignored(store)
-        .await
-        .is_some_and(|stored| stored == ignored)
 }
 
 pub(super) async fn saved_ignored(store: &Store) -> Option<Vec<OwnedUserId>> {

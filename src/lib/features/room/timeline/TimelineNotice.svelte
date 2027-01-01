@@ -16,7 +16,7 @@
   import EventTargetPreview from '../messages/EventTargetPreview.svelte';
   import { isCustomReaction } from '../messages/reaction-emote-label';
   import { redactedLabel } from '../messages/redacted-label';
-  import { memberName } from '../members/members.js';
+  import { memberName } from '#lib/rooms/member-identity.js';
   import StateContentDiff from '../messages/StateContentDiff.svelte';
   import { hasRoomRulesOpener, useRoomRulesOpener } from '../room-rules.svelte.js';
   import StateEventText from './StateEventText.svelte';
@@ -241,14 +241,6 @@
   <p class={['state', { 'align-end': alignEnd }]}>
     {@render stateGutter()}
     <StateEventText {item} {members} {onSenderProfile} />
-    {@render stateTime()}
-  </p>
-{:else if item.content.kind === 'unsupported'}
-  <p class="state">
-    {@render stateGutter()}
-    <span class="state-text">
-      {i18n.t('timeline.unsupported', { description: item.content.description })}
-    </span>
     {@render stateTime()}
   </p>
 {:else if item.content.kind === 'date_divider'}

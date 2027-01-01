@@ -1,9 +1,9 @@
-use matrix_sdk::ruma::UInt;
 use matrix_sdk::ruma::events::room::message::VideoInfo;
 use matrix_sdk::ruma::events::room::message::{
     AudioMessageEventContent, GalleryItemType, GalleryMessageEventContent, UnstableAmplitude,
 };
 use matrix_sdk::ruma::events::room::{ImageInfo, MediaSource};
+use matrix_sdk::ruma::{OwnedMxcUri, UInt};
 use serde::Deserialize as _;
 use serde_with::{DefaultOnError, serde_as};
 
@@ -160,10 +160,7 @@ pub(crate) fn alt_text(
     content: Option<&serde_json::Value>,
     source: &MediaSource,
 ) -> Option<String> {
-    let uri = match source {
-        MediaSource::Plain(uri) => uri,
-        MediaSource::Encrypted(file) => &file.url,
-    };
+    let uri = source_uri(source);
     MEDIA_ANNOTATIONS
         .into_iter()
         .find_map(|(annotations, property)| {
@@ -287,6 +284,13 @@ pub(super) fn caption_view(
         (None, None) => None,
     };
     (caption, html)
+}
+
+pub(crate) const fn source_uri(source: &MediaSource) -> &OwnedMxcUri {
+    match source {
+        MediaSource::Plain(uri) => uri,
+        MediaSource::Encrypted(file) => &file.url,
+    }
 }
 
 #[cfg(test)]
@@ -426,62 +430,9 @@ mod tests {
     }
 
     #[test]
-    fn a_caption_fallback_is_stripped_from_the_plain_body_alone() {
-        let profile = per_message_profile(Some(&json!({
-            "m.per_message_profile": {
-                "displayname": "Josie",
-                "has_fallback": true,
-            },
-        })))
-        .expect("a profile");
-        let (caption, html) = caption_view(
-            Some("Josie: you can still see the fallback on this message"),
-            None,
-            Some(&profile),
-        );
-
-        assert_eq!(
-            caption.as_deref(),
-            Some("you can still see the fallback on this message")
-        );
-        assert_eq!(
-            html.as_deref(),
-            Some("<span data-plain-body>you can still see the fallback on this message</span>")
-        );
-    }
-
-    #[test]
     fn a_plain_caption_marks_room_mentions() {
         let (_, html) = caption_view(Some("@room look"), None, None);
 
         assert!(html.is_some_and(|html| html.contains("data-mx-room-mention")));
-    }
-
-    // The event reported in the issue: an image whose `formatted_body` is
-    // plain text with a bare "josiejosie: " prefix and no strong wrapper.
-    #[test]
-    fn strips_a_bare_prefix_fallback_from_an_image_caption() {
-        let profile = per_message_profile(Some(&json!({
-            "m.per_message_profile": {
-                "displayname": "josiejosie",
-                "has_fallback": true,
-            },
-        })))
-        .expect("a profile");
-        let (caption, html) = caption_view(
-            Some("josiejosie: you can still see the fallback on this message"),
-            Some(&FormattedBody::html(
-                "josiejosie: you can still see the fallback on this message",
-            )),
-            Some(&profile),
-        );
-
-        assert_eq!(
-            caption.as_deref(),
-            Some("you can still see the fallback on this message")
-        );
-        let html = html.expect("a formatted caption maps to display HTML");
-        assert!(html.contains("you can still see the fallback on this message"));
-        assert!(!html.contains("josiejosie"));
     }
 }

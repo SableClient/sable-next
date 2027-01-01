@@ -5,6 +5,7 @@
   import { i18n } from '#lib/i18n.js';
   import SettingsRow from '#lib/ui/primitives/SettingsRow.svelte';
   import Switch from '#lib/ui/primitives/Switch.svelte';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import { toasts } from '#lib/ui/toasts.svelte.js';
 
   import { canSendState } from './permission-groups';
@@ -20,9 +21,7 @@
   let { room, levels, ownPowerLevel }: Props = $props();
   const core = useCoreClient();
 
-  let published = $state<boolean | null>(null);
   let saving = $state(false);
-  let run = 0;
 
   let roomId = $derived(room?.room_id ?? null);
   let joinable = $derived(
@@ -32,35 +31,31 @@
   );
   let canEdit = $derived(canSendState(levels, ownPowerLevel, CANONICAL_EVENT_TYPE) && joinable);
 
-  $effect(() => {
-    const target = roomId;
-    if (!target) return;
-
-    const current = ++run;
-    published = null;
-    void core.rpc.rooms
-      .directoryVisibility({ room_id: target })
-      .then((next) => {
-        if (current === run) published = next;
-      })
-      .catch((error: unknown) => {
+  const visibility = new Loader(
+    () => core.rpc.rooms.directoryVisibility({ room_id: roomId ?? '' }),
+    {
+      resetOn: () => roomId,
+      enabled: () => roomId !== null,
+      onError: (error) => {
         console.debug('[sable room] directory visibility unavailable', error);
         toasts.error(i18n.t('errors.actionFailed'));
-      });
-  });
+      },
+    }
+  );
+  let published = $derived(visibility.data);
 
   async function toggle(next: boolean): Promise<void> {
     const target = roomId;
-    if (!target || saving) return;
+    if (!target || saving || published === null) return;
 
     const previous = published;
-    published = next;
+    visibility.set(next);
     saving = true;
     try {
       await core.rpc.rooms.setDirectoryVisibility({ room_id: target, public: next });
     } catch (error) {
       console.warn('[sable room] directory visibility change failed', error);
-      published = previous;
+      if (target === roomId) visibility.set(previous);
     } finally {
       saving = false;
     }

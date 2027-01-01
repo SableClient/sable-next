@@ -636,6 +636,11 @@ impl TimelineOverlay {
             .collect()
     }
 
+    #[cfg(test)]
+    pub(crate) const fn is_bridged(&self) -> bool {
+        self.bridged
+    }
+
     pub(crate) fn set_bridged(&mut self) -> Vec<VectorDiff<TimelineItemView>> {
         self.bridged = true;
         self.refresh(mismatched_sender)

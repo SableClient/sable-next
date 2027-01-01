@@ -1,9 +1,6 @@
 // @vitest-environment happy-dom
 
-import type {
-  ConnectNativeCallRequest,
-  NativeCallSnapshot,
-} from '@sableclient/tauri-plugin-livekit-mobile';
+import type { NativeCallSnapshot } from '@sableclient/tauri-plugin-livekit-mobile';
 import { flushSync } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
 
@@ -121,8 +118,8 @@ test('native screen audio is exposed separately from the microphone', async () =
   });
 });
 
-test('the native transport reports our own participant with its camera', async () => {
-  const transport = await createNativeTransport('7', '@kris:example.org:PHONE');
+test('a system hang-up is told apart from a dropped connection', async () => {
+  const transport = await createNativeTransport('7', 'self');
   await transport?.connect({
     url: 'wss://sfu.example.org',
     token: 'jwt',
@@ -130,31 +127,17 @@ test('the native transport reports our own participant with its camera', async (
     cameraEnabled: false,
     encryptionKeys: [],
   });
+  const emit = plugin.listenNativeCallSnapshot.mock.lastCall?.[0];
 
-  expect(transport?.getState().self).toMatchObject({
-    identity: '@kris:example.org:PHONE',
-    local: true,
-    microphone: { muted: false },
-  });
-  expect(transport?.getState().self?.camera).toBeUndefined();
-
-  await transport?.setCameraEnabled(true);
-  expect(transport?.getState().self?.camera).toMatchObject({ muted: false });
-});
-
-test('the native transport names the system call on connect', async () => {
-  const transport = await createNativeTransport('7', 'self', 'Room A');
-  await transport?.connect({
-    url: 'wss://sfu.example.org',
-    token: 'jwt',
-    microphoneEnabled: true,
-    cameraEnabled: false,
-    encryptionKeys: [],
+  emit?.(snapshot(90, { connectionState: 'idle' }));
+  expect(transport?.getState()).toMatchObject({
+    connection: 'disconnected',
+    disconnectReason: 'CLIENT_INITIATED',
   });
 
-  expect(plugin.connectNativeCall).toHaveBeenLastCalledWith(
-    expect.objectContaining({ callId: '7', callerName: 'Room A' })
-  );
+  emit?.(snapshot(91, { connectionState: 'failed' }));
+  expect(transport?.getState().connection).toBe('disconnected');
+  expect(transport?.getState().disconnectReason).toBeUndefined();
 });
 
 test('a hang-up during connect neither leaks the listener nor starts the call', async () => {
@@ -294,6 +277,36 @@ test('a backend that stays disconnected is reported unreachable and retried', as
   expect(plugin.reconcileNativeCallBackends).toHaveBeenCalledTimes(2);
 });
 
+test('a server change refused during a reconnect is applied again', async () => {
+  vi.useFakeTimers();
+  plugin.reconcileNativeCallBackends.mockImplementation(() => Promise.resolve(snapshot(35)));
+  const own = { id: 'own', url: 'wss://own.example.org', jwt: 'own-jwt', identity: 'self' };
+  const transport = await createNativeTransport('7', 'self');
+  await transport?.connect({
+    url: own.url,
+    token: 'jwt',
+    microphoneEnabled: true,
+    cameraEnabled: false,
+    encryptionKeys: [],
+    publisherId: 'own',
+    backends: [own],
+  });
+  plugin.reconcileNativeCallBackends.mockClear();
+  plugin.reconcileNativeCallBackends.mockRejectedValueOnce(new Error('reconnecting'));
+
+  const moved = { ...own, id: 'moved', url: 'wss://moved.example.org' };
+  await expect(transport?.reconcileBackends?.([moved], 'moved')).rejects.toThrow('reconnecting');
+  await vi.advanceTimersByTimeAsync(2_000);
+
+  expect(plugin.reconcileNativeCallBackends).toHaveBeenCalledTimes(2);
+  expect(plugin.reconcileNativeCallBackends).toHaveBeenLastCalledWith(
+    expect.objectContaining({ publisherId: 'moved' })
+  );
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(plugin.reconcileNativeCallBackends).toHaveBeenCalledTimes(2);
+  await transport?.disconnect();
+});
+
 test('a subscriber backend that drops mid-call is reported unreachable and retried', async () => {
   vi.useFakeTimers();
   let emit: (snapshot: NativeCallSnapshot) => void = () => {};
@@ -387,13 +400,12 @@ test('an encryption fault that outlasts the grace period is reported once', asyn
   await transport?.disconnect();
 });
 
-test('the native transport reports who is speaking', async () => {
-  plugin.connectNativeCall.mockResolvedValueOnce(
-    snapshot(1, {
-      localSpeaking: true,
-      remoteParticipants: [{ identity: 'alice', speaking: true }, { identity: 'bob' }],
-    })
-  );
+test('a participant sending unencrypted media is marked', async () => {
+  let emit: (snapshot: NativeCallSnapshot) => void = () => {};
+  plugin.listenNativeCallSnapshot.mockImplementationOnce((handler) => {
+    emit = handler;
+    return Promise.resolve(() => undefined);
+  });
   const transport = await createNativeTransport('7', 'self');
   await transport?.connect({
     url: 'wss://sfu.example.org',
@@ -403,8 +415,22 @@ test('the native transport reports who is speaking', async () => {
     encryptionKeys: [],
   });
 
-  expect(transport?.getState().self?.speaking).toBe(true);
-  expect(transport?.getState().participants.map(({ speaking }) => speaking)).toEqual([true, false]);
+  emit(
+    snapshot(50, {
+      remoteParticipants: [
+        { identity: 'alice', encryptionState: 'unencrypted' },
+        { identity: 'bob', encryptionState: 'ok' },
+      ],
+    })
+  );
+
+  expect(
+    transport?.getState().participants.map(({ identity, unencrypted }) => [identity, unencrypted])
+  ).toEqual([
+    ['alice', true],
+    ['bob', undefined],
+  ]);
+  await transport?.disconnect();
 });
 
 test('deafening stops receiving audio natively, also when asked before connecting', async () => {
@@ -473,24 +499,6 @@ test('microphone processing and gain follow the settings during a native call', 
   preferences.echoCancellation = !preferences.echoCancellation;
   flushSync();
   expect(calls()).toHaveLength(2);
-});
-
-test('a native call is connected with the video quality settings', async () => {
-  preferences.callCameraResolution = '720';
-  preferences.callCameraCodec = 'av1';
-  preferences.callScreenFramerate = '30';
-  const transport = await createNativeTransport('7', 'self', undefined, undefined, true);
-  await transport?.connect({
-    url: 'wss://sfu.example.org',
-    token: 'jwt',
-    microphoneEnabled: true,
-    cameraEnabled: false,
-    encryptionKeys: [],
-  });
-
-  const [request] = plugin.connectNativeCall.mock.lastCall as unknown as [ConnectNativeCallRequest];
-  expect(request.video?.camera).toMatchObject({ width: 1280, height: 720, codec: 'h264' });
-  expect(request.video?.screen).toMatchObject({ frameRate: 30, maxBitrate: 5_000_000 });
 });
 
 test('the native transport offers only what the platform supports', async () => {

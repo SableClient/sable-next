@@ -10,7 +10,8 @@ import { splitDisplayNamePronouns, withDisplayNamePronouns } from '#lib/personas
 import type { SenderCosmetics } from '#lib/rooms/room-cosmetics.svelte.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
 
-import { findMember, memberName, personaWithColor } from '../members/members.js';
+import { personaWithColor } from '../members/members.js';
+import { findMember, memberName } from '#lib/rooms/member-identity.js';
 
 export interface MessageSenderOptions {
   item: TimelineItemView;

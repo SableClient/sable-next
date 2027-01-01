@@ -56,7 +56,8 @@ Pass `-c.extraMetadata.autoUpdate=false` to disable it.
 
 ## Proxy
 
-Pass Chromium's `--proxy-server` switch:
+Set it on the sign-in screen or in Settings. Chromium's `--proxy-server` switch overrides the saved
+proxy and hides the setting:
 
 ```sh
 # Linux
@@ -67,9 +68,9 @@ open -a Sable --args --proxy-server=socks5://127.0.0.1:9050
 Sable.exe --proxy-server=socks5://127.0.0.1:9050
 ```
 
-It applies to the window and the Sable core. `socks5://` resolves host names on the proxy,
-`socks://` is SOCKS4 and `host:port` is an HTTP proxy. Credentials and per-scheme rules
-(`http=a:1;https=b:2`) are not supported, and the core refuses to start with the latter.
+Both apply to the window and the Sable core. `socks5://` resolves host names on the proxy,
+`socks://` is SOCKS4 and `host:port` is an HTTP proxy. The switch takes no credentials, and the core
+refuses to start with per-scheme rules (`http=a:1;https=b:2`).
 
 Calls use WebRTC over UDP, which SOCKS does not carry. Set Settings → Calls → Network interfaces
 for calls to "Only through a proxy" to keep them off the direct route.

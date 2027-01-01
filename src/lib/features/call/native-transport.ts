@@ -32,6 +32,7 @@ const ENCRYPTION_GRACE_MS = 10_000;
 const encryptionFaultOf = (state: NativeCallEncryptionState): string => {
   if (state === 'missing_key') return 'missing_key';
   if (state === 'decryption_failed') return 'invalid_key';
+  if (state === 'unencrypted') return 'unencrypted';
   return 'error';
 };
 
@@ -81,6 +82,7 @@ const participantOf = (participant: NativeParticipant): CallParticipant => ({
   },
   connectionQuality: qualityOf(participant.connectionQuality),
   speaking: participant.speaking === true,
+  ...(participant.encryptionState === 'unencrypted' ? { unencrypted: true } : {}),
 });
 
 const selfOf = (snapshot: NativeCallSnapshot, identity: string): CallParticipant => ({
@@ -101,6 +103,7 @@ const stateOf = (snapshot: NativeCallSnapshot, identity: string): CallTransportS
   screenShareEnabled: snapshot.screenShareEnabled,
   error: snapshot.lastError?.message,
   errorCode: snapshot.lastError?.code,
+  disconnectReason: snapshot.connectionState === 'idle' ? 'CLIENT_INITIATED' : undefined,
 });
 
 export type NativeTransport = CallTransport & { readonly callId: string };
@@ -123,6 +126,7 @@ export async function createNativeTransport(
   let stopAudioProcessing: (() => void) | undefined;
   const queuedKeys: CallEncryptionKey[] = [];
   let connected = false;
+  let backendsPending = false;
   let deafened = false;
   let pictureInPicture = false;
   let disposed = false;
@@ -200,24 +204,30 @@ export async function createNativeTransport(
 
   const reconcile = async (): Promise<void> => {
     if (!publisherId || backends.length === 0) return;
-    adopt(
-      await plugin.reconcileNativeCallBackends({
-        callId,
-        publisherId,
-        backends: backends.map(({ id, url, jwt }) => ({ id, url, token: jwt })),
-      })
-    );
-    scheduleRetry();
+    backendsPending = true;
+    try {
+      adopt(
+        await plugin.reconcileNativeCallBackends({
+          callId,
+          publisherId,
+          backends: backends.map(({ id, url, jwt }) => ({ id, url, token: jwt })),
+        })
+      );
+      backendsPending = false;
+    } finally {
+      scheduleRetry();
+    }
   };
 
   const scheduleRetry = (): void => {
-    if (disposed || retryTimer !== undefined || missing().length === 0) return;
+    if (disposed || retryTimer !== undefined || (missing().length === 0 && !backendsPending))
+      return;
     retryTimer = setTimeout(() => {
       retryTimer = undefined;
       if (disposed) return;
       unreachable = missing();
       publish();
-      if (unreachable.length === 0) {
+      if (unreachable.length === 0 && !backendsPending) {
         retryDelay = RETRY_FIRST_MS;
         return;
       }

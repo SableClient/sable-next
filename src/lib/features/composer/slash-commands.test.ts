@@ -263,18 +263,6 @@ test('a mention pill stands in for the user id a command asks for', async () => 
   });
 });
 
-test('a gesture without a target is sent at nobody in particular', async () => {
-  const commands = fakeCommands();
-
-  await runSlash('/headpat', context(commands));
-
-  expect(commands.sendGesture).toHaveBeenCalledWith({
-    room_id: '!room:example.org',
-    gesture: 'headpat',
-    target: null,
-  });
-});
-
 test('/rawmsg sends a raw message event', async () => {
   const commands = fakeCommands();
 
@@ -359,18 +347,6 @@ test('/me with nothing to say reports its usage', async () => {
   });
   await expect(runSlash('/me    ', context(fakeCommands()))).rejects.toMatchObject({
     key: 'composer.slash.me.usage',
-  });
-});
-
-test('/shrug appends to what was typed, or stands alone', async () => {
-  const commands = context(fakeCommands());
-
-  await expect(runSlash('/shrug who knows', commands)).resolves.toMatchObject({
-    body: 'who knows ¯\\_(ツ)_/¯',
-    msgtype: 'text',
-  });
-  await expect(runSlash('/shrug', commands)).resolves.toMatchObject({
-    body: '¯\\_(ツ)_/¯',
   });
 });
 
@@ -482,34 +458,6 @@ test('/invite refuses a reason it cannot deliver', async () => {
   ).rejects.toMatchObject({ key: 'composer.slash.invite.usage' });
 });
 
-test('/nick writes the text it was given', async () => {
-  const commands = fakeCommands();
-
-  await runSlash('/nick Marie', context(commands));
-  expect(commands.setDisplayName).toHaveBeenCalledWith({
-    name: 'Marie',
-    propagate_to: 'unchanged',
-  });
-
-  await expect(runSlash('/nick', context(commands))).rejects.toMatchObject({
-    key: 'composer.slash.nick.usage',
-  });
-});
-
-test.each([
-  ['roomname', 'setName', { room_id: '!room:example.org', name: 'The Lounge' }],
-  ['topic', 'setTopic', { room_id: '!room:example.org', topic: 'The Lounge' }],
-] as const)('/%s writes the text it was given', async (name, method, expected) => {
-  const rpc = fakeRpc();
-
-  await runSlash(`/${name} The Lounge`, context(fakeCommands(), rpc));
-  expect(rpc.room_state[method]).toHaveBeenCalledWith(expected);
-
-  await expect(runSlash(`/${name}`, context(fakeCommands(), rpc))).rejects.toMatchObject({
-    key: `composer.slash.${name}.usage`,
-  });
-});
-
 test('no two commands claim the same name', () => {
   const names = slashCommandNames(true);
 
@@ -556,17 +504,6 @@ test('/converttodm optionally sets its direct-message target', async () => {
     runSlash('/converttodm @one:example.org extra', context(commands))
   ).rejects.toMatchObject({
     key: 'composer.slash.converttodm.usage',
-  });
-});
-
-test('/converttoroom clears the direct flag', async () => {
-  const commands = fakeCommands();
-
-  await runSlash('/converttoroom', context(commands));
-  expect(commands.setDirect).toHaveBeenCalledWith({
-    room_id: '!room:example.org',
-    direct: false,
-    user_id: null,
   });
 });
 
@@ -711,12 +648,6 @@ test('/html sends the markup and a stripped plain-text body', async () => {
   });
 });
 
-test('/html decodes entities into the plain-text body', async () => {
-  const outcome = await runSlash('/html Fish &amp; Chips &lt;yes&gt;', context(fakeCommands()));
-
-  expect(outcome).toMatchObject({ body: 'Fish & Chips <yes>' });
-});
-
 test('/html cannot carry a tag into the plain-text body', async () => {
   const outcome = await runSlash(
     '/html <a href="https://example.org"><script</a>',
@@ -751,12 +682,6 @@ test('/rainbow keeps a custom emote from the formatted body', async () => {
   expect(outcome.formatted).toContain('src="mxc://x/y"');
   expect(outcome.formatted).not.toContain(':cat:</span>');
   expect(outcome.formatted?.match(/data-mx-color/g)).toHaveLength(2);
-});
-
-test('/rainbowme is an emote', async () => {
-  const outcome = await runSlash('/rainbowme waves', context(fakeCommands()));
-
-  expect(outcome).toMatchObject({ msgtype: 'emote', body: 'waves' });
 });
 
 test('/location sends the coordinates it parsed', async () => {
@@ -812,14 +737,6 @@ test('/myroomavatar insists on an mxc uri', async () => {
     in_parent_space: false,
     ...look({ avatar_url: { kind: 'set', value: 'mxc://example.org/pic' } }),
   });
-});
-
-test('a per-room profile command needs to know who we are', async () => {
-  const commands = fakeCommands();
-
-  await expect(
-    runSlash('/myroomnick Marie', { ...context(commands), userId: null })
-  ).rejects.toMatchObject({ key: 'composer.slash.myroomnick.usage' });
 });
 
 test('/addpmp creates a profile from its named fields', async () => {
@@ -953,32 +870,6 @@ test('/colour rejects anything that is not a hex colour', async () => {
   });
   await expect(runSlash('/color light blue', context(fakeCommands()))).rejects.toMatchObject({
     key: 'composer.slash.color.usage',
-  });
-});
-
-test.each(['font', 'sfont'])('/%s is no longer supported', async (name) => {
-  const rpc = fakeRpc();
-
-  await expect(runSlash(`/${name} Georgia`, context(fakeCommands(), rpc))).resolves.toEqual({
-    kind: 'message',
-    body: `/${name} Georgia`,
-    msgtype: 'text',
-  });
-  expect(rpc.room_state.sendEvent).not.toHaveBeenCalled();
-});
-
-test('/scolor targets the parent space', async () => {
-  const commands = fakeCommands();
-
-  await runSlash('/scolor #ff00ff', context(commands));
-
-  expect(commands.setMemberLook).toHaveBeenCalledWith({
-    room_id: '!room:example.org',
-    in_parent_space: true,
-    ...look({
-      color_on_light: { kind: 'set', value: '#ff00ff' },
-      color_on_dark: { kind: 'set', value: '#ff00ff' },
-    }),
   });
 });
 

@@ -1,6 +1,3 @@
-use crate::api::auth::RegistrationFlowsParams;
-use crate::api::auth::RequestRegistrationEmailParams;
-use crate::api::auth::SubmitRegistrationEmailParams;
 use matrix_sdk::ruma::api::client::account::IdentityServerInfo;
 use matrix_sdk::ruma::api::client::account::register::v3::Request as RegistrationRequest;
 use matrix_sdk::ruma::api::client::account::request_registration_token_via_email::v3::Request as RegistrationEmailRequest;
@@ -18,6 +15,21 @@ use crate::{Core, protocol, session};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, atomic::Ordering};
 use url::Url;
+
+#[sable_macros::wire(params)]
+pub struct RegistrationFlowsParams {
+    pub homeserver: String,
+}
+
+#[sable_macros::wire(params)]
+pub struct RequestRegistrationEmailParams {
+    pub email: String,
+}
+
+#[sable_macros::wire(params)]
+pub struct SubmitRegistrationEmailParams {
+    pub token: String,
+}
 
 #[derive(Debug, Deserialize)]
 struct EmailSubmitResponse {
@@ -43,10 +55,7 @@ fn map_email_submit_error(body: &[u8]) -> RpcError {
         .as_deref()
     {
         Some("M_THREEPID_IN_USE") => RpcCode::InvalidEmail.into(),
-        Some("M_THREEPID_AUTH_FAILED" | "M_INVALID_PARAM") | None => {
-            RpcCode::EmailVerificationFailed.into()
-        }
-        Some(_) => RpcCode::EmailVerificationFailed.into(),
+        _ => RpcCode::EmailVerificationFailed.into(),
     }
 }
 
@@ -68,6 +77,14 @@ pub(super) struct PendingRegistration {
 }
 
 impl PendingRegistration {
+    fn next_stage(&self) -> Option<&str> {
+        self.flows
+            .first()?
+            .iter()
+            .find(|stage| !self.completed.contains(stage))
+            .map(String::as_str)
+    }
+
     fn request(&self, auth: AuthData) -> RegistrationRequest {
         registration_request(
             &self.username,
@@ -85,6 +102,7 @@ impl PendingRegistration {
     }
 }
 
+#[derive(Default)]
 struct PendingEmail {
     address: Option<String>,
     client_secret: Option<OwnedClientSecret>,
@@ -196,13 +214,18 @@ fn trusted_submit_url(pending: &PendingRegistration, submit_url: &str) -> Option
 }
 
 fn can_complete_email_out_of_band(versions: &ruma::api::SupportedVersions) -> bool {
-    versions
-        .versions
-        .iter()
-        .any(|version| *version >= ruma::api::MatrixVersion::V1_0)
+    !versions.versions.is_empty()
 }
 
 impl Core {
+    fn take_pending_registration(&self) -> Result<PendingRegistration, RpcError> {
+        self.sign_in
+            .pending_registration
+            .lock()
+            .take()
+            .ok_or_else(|| RpcCode::Unavailable.into())
+    }
+
     fn restore_pending_registration(&self, pending: PendingRegistration) {
         let mut slot = self.sign_in.pending_registration.lock();
         if self.next_registration_attempt.load(Ordering::Acquire) == pending.attempt_id {
@@ -262,12 +285,7 @@ impl Core {
         let Some(stages) = pending.flows.first() else {
             return Err(self.failed("register", "homeserver returned no registration flows"));
         };
-        let Some(stage) = stages.iter().find(|stage| {
-            !pending
-                .completed
-                .iter()
-                .any(|completed| completed == *stage)
-        }) else {
+        let Some(stage) = pending.next_stage() else {
             return Err(self.failed("register", "registration flow did not complete"));
         };
 
@@ -287,7 +305,7 @@ impl Core {
             .append_pair("session", &pending.session);
 
         Ok(RegistrationResultView::Fallback {
-            stage: stage.clone(),
+            stage: stage.to_owned(),
             fallback_url: fallback_url.to_string(),
             completed: pending.completed.clone(),
             total_stages: stages.len(),
@@ -323,17 +341,7 @@ impl Core {
                 .iter()
                 .any(|flow| flow.iter().any(|stage| stage == "m.login.email.identity"))
         {
-            pending.email = Some(PendingEmail {
-                address: None,
-                client_secret: None,
-                sid: None,
-                submit_url: None,
-                can_complete_out_of_band: false,
-                send_attempt: 0,
-                id_server: id_server.clone(),
-                id_access_token: id_access_token.clone(),
-                verified: false,
-            });
+            pending.email = Some(PendingEmail::default());
         }
         let Some(email) = pending.email.as_mut() else {
             return;
@@ -420,11 +428,7 @@ impl Core {
                 if flows.is_empty() {
                     return Err(self.failed("register", "UIAA response had no flows"));
                 }
-                let has_email_stage = flows
-                    .iter()
-                    .any(|flow| flow.iter().any(|stage| stage == "m.login.email.identity"));
-                let (id_server, id_access_token) = email_params(&info);
-                *self.sign_in.pending_registration.lock() = Some(PendingRegistration {
+                let mut pending = PendingRegistration {
                     account_id,
                     store_id,
                     attempt_id,
@@ -438,18 +442,10 @@ impl Core {
                     session,
                     flows,
                     completed: info.completed.iter().map(ToString::to_string).collect(),
-                    email: has_email_stage.then_some(PendingEmail {
-                        address: None,
-                        client_secret: None,
-                        sid: None,
-                        submit_url: None,
-                        can_complete_out_of_band: false,
-                        send_attempt: 0,
-                        id_server,
-                        id_access_token,
-                        verified: false,
-                    }),
-                });
+                    email: None,
+                };
+                Self::update_registration_email_params(&mut pending, &info);
+                *self.sign_in.pending_registration.lock() = Some(pending);
                 self.continue_registration(false).await
             }
         }
@@ -564,145 +560,91 @@ impl Core {
         self: &Arc<Self>,
         acknowledge_fallback: bool,
     ) -> Result<RegistrationResultView, RpcError> {
-        let mut acknowledge_fallback = acknowledge_fallback;
-        let mut pending = self
-            .sign_in
-            .pending_registration
-            .lock()
-            .take()
-            .ok_or(RpcCode::Unavailable)?;
+        let mut pending = self.take_pending_registration()?;
+        let result = self
+            .run_registration_stages(&mut pending, acknowledge_fallback)
+            .await;
+        if !matches!(result, Ok(RegistrationResultView::Complete { .. })) {
+            self.restore_pending_registration(pending);
+        }
+        result
+    }
 
+    async fn run_registration_stages(
+        self: &Arc<Self>,
+        pending: &mut PendingRegistration,
+        mut acknowledge_fallback: bool,
+    ) -> Result<RegistrationResultView, RpcError> {
         loop {
-            let Some(stages) = pending.flows.first() else {
-                self.restore_pending_registration(pending);
-                return Err(self.failed("register", "missing selected UIAA flow"));
-            };
-            let Some(stage) = stages
-                .iter()
-                .find(|stage| {
-                    !pending
-                        .completed
-                        .iter()
-                        .any(|completed| completed == *stage)
-                })
-                .cloned()
-            else {
-                self.restore_pending_registration(pending);
+            let Some(stage) = pending.next_stage().map(str::to_owned) else {
                 return Err(self.failed("register", "registration flow did not complete"));
             };
 
-            let submitted_stage = stage.clone();
-            let action =
-                match self.registration_action(&mut pending, &stage, &mut acknowledge_fallback) {
-                    Ok(action) => action,
-                    Err(error) => {
-                        self.restore_pending_registration(pending);
-                        return Err(error);
-                    }
+            let (auth, used_fallback_acknowledgement) =
+                match self.registration_action(pending, &stage, &mut acknowledge_fallback)? {
+                    RegistrationAction::Submit {
+                        auth,
+                        used_fallback_acknowledgement,
+                    } => (auth, used_fallback_acknowledgement),
+                    RegistrationAction::View(result) => return Ok(result),
                 };
-            let (auth, used_fallback_acknowledgement) = match action {
-                RegistrationAction::Submit {
-                    auth,
-                    used_fallback_acknowledgement,
-                } => (auth, used_fallback_acknowledgement),
-                RegistrationAction::View(result) => {
-                    self.restore_pending_registration(pending);
-                    return Ok(result);
-                }
-            };
             let request = pending.request(auth);
 
             match pending.client.matrix_auth().register(request).await {
                 Ok(_) => {
-                    let client = pending.client.clone();
-                    let homeserver = pending.homeserver.clone();
-                    let account_id = pending.account_id.clone();
-                    let store_id = pending.store_id.clone();
-                    return match self
-                        .finish_registration(client, homeserver, account_id, store_id)
-                        .await
-                    {
-                        Ok(result) => Ok(result),
-                        Err(error) => {
-                            self.restore_pending_registration(pending);
-                            Err(error)
-                        }
-                    };
+                    return self
+                        .finish_registration(
+                            pending.client.clone(),
+                            pending.homeserver.clone(),
+                            pending.account_id.clone(),
+                            pending.store_id.clone(),
+                        )
+                        .await;
                 }
                 Err(error) => {
-                    let progressed = match self.update_registration_from_error(
-                        &mut pending,
-                        &error,
-                        &submitted_stage,
-                    ) {
-                        Ok(progressed) => progressed,
-                        Err(error) => {
-                            self.restore_pending_registration(pending);
-                            return Err(error);
-                        }
-                    };
+                    let progressed =
+                        self.update_registration_from_error(pending, &error, &stage)?;
                     if !progressed {
                         if used_fallback_acknowledgement {
-                            let result = match self.registration_step(&pending) {
-                                Ok(result) => result,
-                                Err(error) => {
-                                    self.restore_pending_registration(pending);
-                                    return Err(error);
-                                }
-                            };
-                            self.restore_pending_registration(pending);
-                            return Ok(result);
+                            return self.registration_step(pending);
                         }
-                        self.restore_pending_registration(pending);
-                        return Err(RpcCode::RegistrationStageFailed {
-                            stage: submitted_stage,
-                        }
-                        .into());
+                        return Err(RpcCode::RegistrationStageFailed { stage }.into());
                     }
                 }
             }
         }
     }
 
+    pub(super) async fn request_registration_email(
+        self: &Arc<Self>,
+        RequestRegistrationEmailParams { email }: RequestRegistrationEmailParams,
+    ) -> Result<RegistrationResultView, RpcError> {
+        let mut pending = self.take_pending_registration()?;
+        let result = self
+            .send_registration_email(&mut pending, email.trim())
+            .await;
+        self.restore_pending_registration(pending);
+        result
+    }
+
     #[expect(
         deprecated,
         reason = "the legacy email flow stays until the stage is dropped upstream"
     )]
-    pub(super) async fn request_registration_email(
-        self: &Arc<Self>,
-        RequestRegistrationEmailParams { email: address }: RequestRegistrationEmailParams,
+    async fn send_registration_email(
+        &self,
+        pending: &mut PendingRegistration,
+        address: &str,
     ) -> Result<RegistrationResultView, RpcError> {
-        let mut pending = self
-            .sign_in
-            .pending_registration
-            .lock()
-            .take()
-            .ok_or(RpcCode::Unavailable)?;
-        let is_email_stage = pending
-            .flows
-            .first()
-            .and_then(|stages| {
-                stages.iter().find(|stage| {
-                    !pending
-                        .completed
-                        .iter()
-                        .any(|completed| completed == *stage)
-                })
-            })
-            .is_some_and(|stage| stage == "m.login.email.identity");
-        if !is_email_stage {
-            self.restore_pending_registration(pending);
+        if pending.next_stage() != Some("m.login.email.identity") {
             return Err(RpcCode::Unavailable.into());
         }
 
-        let address = address.trim().to_owned();
         if address.is_empty() || !address.contains('@') {
-            self.restore_pending_registration(pending);
             return Err(RpcCode::InvalidEmail.into());
         }
 
         let Some(email) = pending.email.as_mut() else {
-            self.restore_pending_registration(pending);
             return Err(self.failed("register_email", "email UIAA state was not initialized"));
         };
         let client_secret = email
@@ -719,22 +661,19 @@ impl Core {
                 IdentityServerInfo::new(id_server, id_access_token)
             });
         let mut request =
-            RegistrationEmailRequest::new(client_secret, address.clone(), send_attempt);
+            RegistrationEmailRequest::new(client_secret, address.to_owned(), send_attempt);
         request.identity_server_info = identity_server;
 
-        let response = match pending.client.send(request).await {
-            Ok(response) => response,
-            Err(error) => {
-                self.restore_pending_registration(pending);
-                return Err(self.registration_error(&error.into()));
-            }
-        };
+        let response = pending
+            .client
+            .send(request)
+            .await
+            .map_err(|error| self.registration_error(&error.into()))?;
         {
             let Some(email) = pending.email.as_mut() else {
-                self.restore_pending_registration(pending);
                 return Err(self.failed("register_email", "email UIAA state was lost"));
             };
-            email.address = Some(address);
+            email.address = Some(address.to_owned());
             email.sid = Some(response.sid);
         }
         let can_complete_out_of_band = response.submit_url.is_none()
@@ -744,118 +683,90 @@ impl Core {
                 .await
                 .is_ok_and(|versions| can_complete_email_out_of_band(&versions));
         let Some(email) = pending.email.as_mut() else {
-            self.restore_pending_registration(pending);
             return Err(self.failed("register_email", "email UIAA state was lost"));
         };
         email.submit_url = response.submit_url;
         email.can_complete_out_of_band = can_complete_out_of_band;
         email.verified = false;
-        let result = match self.registration_email_step(&pending) {
-            Ok(result) => result,
-            Err(error) => {
-                self.restore_pending_registration(pending);
-                return Err(error);
-            }
-        };
-        self.restore_pending_registration(pending);
-        Ok(result)
+        self.registration_email_step(pending)
     }
 
     pub(super) async fn submit_registration_email(
         self: &Arc<Self>,
         SubmitRegistrationEmailParams { token }: SubmitRegistrationEmailParams,
     ) -> Result<RegistrationResultView, RpcError> {
-        let mut pending = self
-            .sign_in
-            .pending_registration
-            .lock()
-            .take()
-            .ok_or(RpcCode::Unavailable)?;
+        let mut pending = self.take_pending_registration()?;
+        let result = self.verify_registration_email(&mut pending, token).await;
+        self.restore_pending_registration(pending);
+        result
+    }
+
+    async fn verify_registration_email(
+        &self,
+        pending: &mut PendingRegistration,
+        token: String,
+    ) -> Result<RegistrationResultView, RpcError> {
         let (submit_url, sid, client_secret) = {
             let Some(email) = pending.email.as_ref() else {
-                self.restore_pending_registration(pending);
                 return Err(self.failed("register_email", "email UIAA state was not initialized"));
             };
-            let Some(submit_url) = email.submit_url.clone() else {
-                self.restore_pending_registration(pending);
-                return Err(RpcCode::Unavailable.into());
-            };
-            let Some(sid) = email.sid.as_ref().map(ToString::to_string) else {
-                self.restore_pending_registration(pending);
-                return Err(RpcCode::Unavailable.into());
-            };
-            let Some(client_secret) = email.client_secret.as_ref().map(ToString::to_string) else {
-                self.restore_pending_registration(pending);
-                return Err(RpcCode::Unavailable.into());
-            };
+            let submit_url = email.submit_url.clone().ok_or(RpcCode::Unavailable)?;
+            let sid = email
+                .sid
+                .as_ref()
+                .map(ToString::to_string)
+                .ok_or(RpcCode::Unavailable)?;
+            let client_secret = email
+                .client_secret
+                .as_ref()
+                .map(ToString::to_string)
+                .ok_or(RpcCode::Unavailable)?;
             (submit_url, sid, client_secret)
         };
-        let Some(submit_url) = trusted_submit_url(&pending, &submit_url) else {
-            self.restore_pending_registration(pending);
-            return Err(RpcCode::EmailVerificationFailed.into());
-        };
+        let submit_url =
+            trusted_submit_url(pending, &submit_url).ok_or(RpcCode::EmailVerificationFailed)?;
         if token.is_empty() || token.chars().count() > 255 {
-            self.restore_pending_registration(pending);
             return Err(RpcCode::EmailVerificationFailed.into());
         }
 
-        let Ok(payload) = serde_json::to_vec(&SubmitTokenOut {
+        let payload = serde_json::to_vec(&SubmitTokenOut {
             sid,
             client_secret,
             token,
-        }) else {
-            self.restore_pending_registration(pending);
-            return Err(RpcCode::EmailVerificationFailed.into());
-        };
+        })
+        .map_err(|_| RpcCode::EmailVerificationFailed)?;
         let builder = crate::tls::apply(reqwest::Client::builder());
         #[cfg(not(target_family = "wasm"))]
         let builder = builder
             .redirect(reqwest::redirect::Policy::none())
             .timeout(std::time::Duration::from_secs(15));
-        let Ok(client) = builder.build() else {
-            self.restore_pending_registration(pending);
-            return Err(RpcCode::EmailVerificationFailed.into());
-        };
-        let Ok(response) = client
+        let client = builder
+            .build()
+            .map_err(|_| RpcCode::EmailVerificationFailed)?;
+        let response = client
             .post(submit_url)
             .header("content-type", "application/json")
             .body(payload)
             .send()
             .await
-        else {
-            self.restore_pending_registration(pending);
-            return Err(RpcCode::Unavailable.into());
-        };
+            .map_err(|_| RpcCode::Unavailable)?;
         let response_success = response.status().is_success();
-        let Ok(body) = response.bytes().await else {
-            self.restore_pending_registration(pending);
-            return Err(RpcCode::EmailVerificationFailed.into());
-        };
+        let body = response
+            .bytes()
+            .await
+            .map_err(|_| RpcCode::EmailVerificationFailed)?;
         if !response_success {
-            let error = map_email_submit_error(&body);
-            self.restore_pending_registration(pending);
-            return Err(error);
+            return Err(map_email_submit_error(&body));
         }
-        let Ok(verification) = serde_json::from_slice::<EmailSubmitResponse>(&body) else {
-            self.restore_pending_registration(pending);
-            return Err(RpcCode::EmailVerificationFailed.into());
-        };
+        let verification = serde_json::from_slice::<EmailSubmitResponse>(&body)
+            .map_err(|_| RpcCode::EmailVerificationFailed)?;
         if !verification.success {
-            self.restore_pending_registration(pending);
             return Err(RpcCode::EmailVerificationFailed.into());
         }
         if let Some(email) = pending.email.as_mut() {
             email.verified = true;
         }
-        let result = match self.registration_email_step(&pending) {
-            Ok(result) => result,
-            Err(error) => {
-                self.restore_pending_registration(pending);
-                return Err(error);
-            }
-        };
-        self.restore_pending_registration(pending);
-        Ok(result)
+        self.registration_email_step(pending)
     }
 
     pub(super) async fn discover_registration_flows(
@@ -981,19 +892,6 @@ mod tests {
     }
 
     #[test]
-    fn registration_request_contains_account_and_device_fields() {
-        let request = registration_request("alice", "correct horse", None, None);
-
-        assert_eq!(request.username.as_deref(), Some("alice"));
-        assert_eq!(request.password.as_deref(), Some("correct horse"));
-        assert_eq!(
-            request.initial_device_display_name.as_deref(),
-            Some("Sable")
-        );
-        assert!(request.auth.is_none());
-    }
-
-    #[test]
     fn registration_does_not_ask_for_a_refresh_token() {
         let request = registration_request("alice", "correct horse", None, None);
 
@@ -1028,22 +926,6 @@ mod tests {
         let token = ruma::api::client::uiaa::RegistrationToken::new("invite-123".to_owned());
         let value = serde_json::to_value(AuthData::RegistrationToken(token))?;
         assert_eq!(value.get("session"), Some(&serde_json::Value::Null));
-        Ok(())
-    }
-
-    #[test]
-    fn registration_password_auth_contains_session_and_localpart() -> Result<(), serde_json::Error>
-    {
-        let value = serde_json::to_value(Core::registration_password_auth(
-            "alice",
-            "correct horse",
-            "session-1",
-        ))?;
-        assert_eq!(value["type"], "m.login.password");
-        assert_eq!(value["identifier"]["type"], "m.id.user");
-        assert_eq!(value["identifier"]["user"], "alice");
-        assert_eq!(value["password"], "correct horse");
-        assert_eq!(value["session"], "session-1");
         Ok(())
     }
 

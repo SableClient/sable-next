@@ -2,7 +2,7 @@
   import LeaveRoomDialog from '#lib/features/room/LeaveRoomDialog.svelte';
   import RoomSettingsDialog from '#lib/features/room/settings/RoomSettingsDialog.svelte';
 
-  import RoomOptionsMenu from './RoomOptionsMenu.svelte';
+  import RoomOptionsMenu from '#lib/features/room/RoomOptionsMenu.svelte';
   import type { Component } from 'svelte';
   import type { BridgeView, GroupMemberView, RoomListItemView } from '#src/generated/protocol';
   import { resolve } from '$app/paths';
@@ -1011,45 +1011,47 @@
 {/if}
 
 {#if contextSpace}
-  <RoomOptionsMenu
-    room={contextSpace}
-    anchor={contextAnchor}
-    align="start"
-    side="right"
-    bind:open={contextOpen}
-    onSettings={(room: RoomListItemView) => {
-      settingsRoomId = room.room_id;
-    }}
-    onLeave={(room: RoomListItemView) => {
-      leaveRoomId = room.room_id;
-    }}
-    onMoveUp={mobile && contextIndex > 0
-      ? () => {
-          moveContextSpace('up');
-        }
-      : undefined}
-    onMoveDown={mobile && contextIndex !== -1 && contextIndex < entries.length - 1
-      ? () => {
-          moveContextSpace('down');
-        }
-      : undefined}
-    onChangeIcon={onChangeSpaceIcon
-      ? () => {
-          if (contextSpace) onChangeSpaceIcon(contextSpace.room_id);
-        }
-      : undefined}
-    onRemoveFromFolder={contextFolderId !== null
-      ? () => {
-          if (contextSpace && contextFolderId !== null)
-            onRemoveFromFolder?.(contextSpace.room_id, contextFolderId);
-        }
-      : undefined}
-    onUnpin={onUnpin && pinnedSpaceIds.has(contextSpace.room_id)
-      ? () => {
-          if (contextSpace) onUnpin(contextSpace.room_id);
-        }
-      : undefined}
-  />
+  {#key contextSpace.room_id}
+    <RoomOptionsMenu
+      room={contextSpace}
+      anchor={contextAnchor}
+      align="start"
+      side="right"
+      bind:open={contextOpen}
+      onSettings={(room: RoomListItemView) => {
+        settingsRoomId = room.room_id;
+      }}
+      onLeave={(room: RoomListItemView) => {
+        leaveRoomId = room.room_id;
+      }}
+      onMoveUp={mobile && contextIndex > 0
+        ? () => {
+            moveContextSpace('up');
+          }
+        : undefined}
+      onMoveDown={mobile && contextIndex !== -1 && contextIndex < entries.length - 1
+        ? () => {
+            moveContextSpace('down');
+          }
+        : undefined}
+      onChangeIcon={onChangeSpaceIcon
+        ? () => {
+            if (contextSpace) onChangeSpaceIcon(contextSpace.room_id);
+          }
+        : undefined}
+      onRemoveFromFolder={contextFolderId !== null
+        ? () => {
+            if (contextSpace && contextFolderId !== null)
+              onRemoveFromFolder?.(contextSpace.room_id, contextFolderId);
+          }
+        : undefined}
+      onUnpin={onUnpin && pinnedSpaceIds.has(contextSpace.room_id)
+        ? () => {
+            if (contextSpace) onUnpin(contextSpace.room_id);
+          }
+        : undefined}
+    />
+  {/key}
 {/if}
 
 {#if settingsRoom}

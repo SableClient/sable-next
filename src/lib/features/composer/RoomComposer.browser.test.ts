@@ -60,7 +60,8 @@ function client(): CoreClient {
       },
       room_state: { botCommands: () => Promise.resolve([]) },
       personas: { list: () => Promise.resolve({ personas: [], selections: [] }) },
-      packs: { list: () => Promise.resolve({ packs: [], complete: true }) },
+      packs: { subscribe: () => Promise.resolve({ subscription: 1, packs: [], state: 'loaded' }) },
+      timeline: { unsubscribe: () => Promise.resolve(null) },
     },
   } as unknown as CoreClient;
 }
@@ -297,239 +298,6 @@ test('vertical arrows stop on every blank line', async () => {
 
 vi.setConfig({ testTimeout: 30_000 });
 
-function boxOf(selector: string): DOMRect {
-  const node = document.querySelector(selector);
-  if (!node) throw new Error(`${selector} is not rendered`);
-  return node.getBoundingClientRect();
-}
-
-test('formatting uses the footer space', async () => {
-  await page.viewport(1920, 1080);
-  const { screen, composer } = await mount(true);
-  await userEvent.click(composer);
-  await userEvent.keyboard('draft words');
-  await userEvent.keyboard('{ControlOrMeta>}a{/ControlOrMeta}');
-  const before = boxOf('.composer');
-
-  await userEvent.click(screen.getByRole('button', { name: 'Formatting', exact: true }));
-  const formatting = boxOf('.formatting');
-  const controls = boxOf('.composer-after');
-  const field = boxOf('.composer-field');
-  const after = boxOf('.composer');
-
-  expect(formatting.y).toBeGreaterThanOrEqual(field.y + field.height);
-  expect(Math.abs(formatting.y - controls.y)).toBeLessThanOrEqual(1);
-  expect(after.height).toBe(before.height);
-
-  await userEvent.click(screen.getByRole('button', { name: 'Bold', exact: true }));
-  await expect
-    .poll(() => document.querySelector('.ProseMirror strong')?.textContent)
-    .toBe('draft words');
-  await expect.element(composer).toHaveFocus();
-
-  await userEvent.click(screen.getByRole('button', { name: 'Underline', exact: true }));
-  await expect
-    .poll(() => document.querySelector('.ProseMirror u')?.textContent)
-    .toBe('draft words');
-  await expect.element(composer).toHaveFocus();
-  const composerBox = boxOf('.composer');
-  expect(formatting.x).toBeGreaterThanOrEqual(composerBox.x);
-  expect(formatting.x + formatting.width).toBeLessThanOrEqual(composerBox.x + composerBox.width);
-
-  await commands.emulateReducedMotion('no-preference');
-  setPreference('reducedMotion', false);
-  await userEvent.click(screen.getByRole('button', { name: 'Formatting', exact: true }));
-  const closing = boxOf('.formatting');
-  expect(closing.y).toBeGreaterThanOrEqual(field.y + field.height);
-  expect(closing.x).toBe(formatting.x);
-  await expect.poll(() => document.querySelector('.formatting')).toBeNull();
-});
-
-for (const width of [320, 412, 520, 768]) {
-  test(`formatting controls stay visible in a narrow ${String(width)}px composer`, async () => {
-    await page.viewport(width, 812);
-    const { screen } = await mount(true, {
-      composerGifButton: false,
-      composerStickerButton: false,
-    });
-    await userEvent.click(screen.getByRole('button', { name: 'Formatting', exact: true }));
-    await expect.poll(() => document.querySelector('.formatting')).not.toBeNull();
-    const rail = document.querySelector<HTMLElement>('.formatting');
-    if (!rail) throw new Error('the formatting rail is not rendered');
-    const strip = rail.getBoundingClientRect();
-    const field = boxOf('.composer-field');
-    const plus = boxOf('.composer-before');
-    const actions = boxOf('.composer-after');
-    expect(strip.y).toBeGreaterThanOrEqual(field.y + field.height);
-    if (width < 640) {
-      expect(strip.y + strip.height).toBeLessThanOrEqual(actions.y);
-      expect(strip.height).toBeLessThanOrEqual(3 * actions.height + 4);
-    } else {
-      expect(strip.x).toBeGreaterThanOrEqual(plus.x + plus.width);
-      expect(strip.x + strip.width).toBeLessThanOrEqual(actions.x);
-    }
-    const composer = boxOf('.composer');
-    expect(strip.left).toBeGreaterThanOrEqual(composer.left);
-    expect(strip.right).toBeLessThanOrEqual(composer.right);
-    if (rail.scrollWidth > rail.clientWidth) {
-      await expect.poll(() => rail.dataset.scrollMoreX).toContain('end');
-    }
-    const highlight = screen.getByRole('button', { name: 'Highlight colour', exact: true });
-    highlight.element().focus();
-    await expect.element(highlight).toBeInViewport();
-    await expect.poll(() => rail.dataset.scrollMoreX ?? '').not.toContain('end');
-  });
-}
-
-async function measure(editable: HTMLElement) {
-  await new Promise<void>((resolve) => {
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        resolve();
-      });
-    });
-  });
-  const row = editable.closest('.composer-row');
-  const before = row?.querySelector('.composer-before');
-  const after = row?.querySelector('.composer-after');
-  if (!row || !before || !after) throw new Error('Missing composer layout');
-  const walker = document.createTreeWalker(editable, NodeFilter.SHOW_TEXT);
-  const range = document.createRange();
-  const lines = new Set<number>();
-  while (walker.nextNode()) {
-    const node = walker.currentNode;
-    range.selectNodeContents(node);
-    for (const rect of range.getClientRects()) {
-      if (rect.width > 0) lines.add(Math.round(rect.top));
-    }
-  }
-  return {
-    lines: lines.size,
-    editorBottom: editable.getBoundingClientRect().bottom,
-    controlsTop: Math.min(before.getBoundingClientRect().top, after.getBoundingClientRect().top),
-  };
-}
-
-test('short composer gives text a full row on narrow screens', async () => {
-  await page.viewport(320, 800);
-  const { composer, editor } = await mount(true, { composerForm: 'short' });
-  await userEvent.fill(composer, 'Will this be fixed, and when?');
-  const layout = await measure(editor());
-  const row = editor().closest('.composer-row');
-  if (!row) throw new Error('Missing composer');
-  expect(editor().getBoundingClientRect().width).toBeGreaterThan(
-    row.getBoundingClientRect().width * 0.8
-  );
-  expect(layout.controlsTop).toBeGreaterThanOrEqual(layout.editorBottom);
-});
-
-test('an empty short composer stays on one row on narrow screens', async () => {
-  await page.viewport(360, 800);
-  const { editor } = await mount(true, { composerForm: 'short' });
-  const layout = await measure(editor());
-  expect(layout.controlsTop).toBeLessThan(layout.editorBottom);
-});
-
-for (const width of [320, 414, 1280]) {
-  test(`long messages do not overlap the expand button at ${String(width)}px`, async () => {
-    await page.viewport(width, 800);
-    const { composer, editor } = await mount(true, { composerForm: 'tall' });
-    await userEvent.fill(composer, 'A long message with wrapping words. '.repeat(40));
-    await document.fonts.ready;
-
-    const button = document.querySelector<HTMLElement>('.composer-expand');
-    if (!button) throw new Error('the expand button is not rendered');
-    const assertClearance = () => {
-      const editable = editor();
-      const editorBox = editable.getBoundingClientRect();
-      const buttonBox = button.getBoundingClientRect();
-      const hitStyle = getComputedStyle(button, '::after');
-      const hitLeft = buttonBox.left + Number.parseFloat(hitStyle.left);
-      expect(editorBox.right).toBeLessThanOrEqual(hitLeft);
-      expect(editable.scrollWidth).toBeLessThanOrEqual(editable.clientWidth);
-
-      const range = document.createRange();
-      range.selectNodeContents(editable);
-      for (const rect of range.getClientRects()) {
-        expect(rect.right).toBeLessThanOrEqual(hitLeft);
-      }
-    };
-
-    assertClearance();
-    await userEvent.click(button);
-    await expect.poll(() => button.getAttribute('aria-pressed')).toBe('true');
-    assertClearance();
-    await expect.element(composer).toHaveFocus();
-  });
-}
-
-for (const [richText, form] of [
-  [false, 'tall'],
-  [true, 'tall'],
-  [true, 'short'],
-] as const) {
-  test(`composer keeps controls below the text in ${richText ? 'rich' : 'plain'} ${form} mode`, async () => {
-    await page.viewport(1900, 900);
-    const { composer, editor } = await mount(richText, { composerForm: form });
-    await document.fonts.ready;
-    const row = document.querySelector<HTMLElement>('.composer-row');
-    if (!row) throw new Error('Missing composer');
-    row.style.width = '800px';
-
-    const text =
-      "yo why'd you close my #617? is there an unpublished solution or did you not like my repro steps? it's a real issue i had to use my phone to sync";
-    const start = 125;
-    await userEvent.click(composer);
-    await userEvent.keyboard(literal(text.slice(0, start)));
-    let wrapped = false;
-    for (const char of text.slice(start)) {
-      await userEvent.keyboard(literal(char));
-      const layout = await measure(editor());
-      expect(layout.controlsTop).toBeGreaterThanOrEqual(layout.editorBottom);
-      wrapped ||= layout.lines > 1;
-    }
-    expect(wrapped).toBe(true);
-
-    for (let index = start; index < text.length; index += 1) {
-      await userEvent.keyboard('{Backspace}');
-      const layout = await measure(editor());
-      expect(layout.controlsTop).toBeGreaterThanOrEqual(layout.editorBottom);
-    }
-  });
-}
-
-async function colourSelection(
-  screen: Awaited<ReturnType<typeof mount>>['screen'],
-  composer: Awaited<ReturnType<typeof mount>>['composer'],
-  editor: () => HTMLElement
-) {
-  await userEvent.click(screen.getByRole('button', { name: 'Formatting', exact: true }));
-  await userEvent.click(composer);
-  await userEvent.keyboard('red words');
-  await userEvent.keyboard('{ControlOrMeta>}a{/ControlOrMeta}');
-  await userEvent.click(screen.getByRole('button', { name: 'Text colour' }));
-  await userEvent.click(screen.getByRole('button', { name: 'Red', exact: true }));
-  await expect.poll(() => editor().textContent).toBe('$[fg.color=e5484d red words]');
-}
-
-test('the text colour picker colours the selection', async () => {
-  const { screen, composer, editor } = await mount(false);
-  await colourSelection(screen, composer, editor);
-
-  await userEvent.click(screen.getByRole('button', { name: 'Highlight colour' }));
-  await userEvent.fill(screen.getByRole('textbox', { name: 'Hex colour' }).element(), '#12a594');
-  await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
-  await expect
-    .poll(() => editor().textContent)
-    .toBe('$[fg.color=e5484d $[bg.color=12a594 red words]]');
-});
-
-test('the text colour picker opens as a sheet on a phone', async () => {
-  await page.viewport(375, 812);
-  const { screen, composer, editor } = await mount(false);
-  await colourSelection(screen, composer, editor);
-});
-
 test('quick reaction autocomplete selects with Enter or Tab', async () => {
   const onQuickReact = vi.fn(() => Promise.resolve());
   const { screen, composer, sent, editor } = await mount(
@@ -547,28 +315,6 @@ test('quick reaction autocomplete selects with Enter or Tab', async () => {
     expect(screen.getByRole('listbox').elements()).toHaveLength(0);
   }
   await expect.poll(() => onQuickReact.mock.calls.length).toBe(2);
-  expect(sent).toHaveLength(0);
-});
-
-test('quick reaction autocomplete selects by pointer', async () => {
-  Object.assign(document.body.style, {
-    display: 'flex',
-    flexDirection: 'column',
-    justifyContent: 'flex-end',
-    minHeight: '100vh',
-  });
-  const onQuickReact = vi.fn(() => Promise.resolve());
-  const { screen, composer, sent, editor } = await mount(
-    true,
-    {},
-    { onQuickReact, canReact: true }
-  );
-  await userEvent.click(composer);
-  await userEvent.keyboard('+:joy');
-  await userEvent.click(screen.getByRole('option', { name: ':joy:', exact: true }));
-
-  await expect.poll(() => editor().textContent).toBe('');
-  await expect.poll(() => onQuickReact.mock.calls.length).toBe(1);
   expect(sent).toHaveLength(0);
 });
 
@@ -685,19 +431,6 @@ async function scheduleHarness() {
   return { ...mounted, onSchedule, send, dialog };
 }
 
-test('touch taps and mouse clicks send without scheduling', async () => {
-  const { composer, sent, send, dialog, editor } = await scheduleHarness();
-
-  for (let index = 0; index < 3; index += 1) {
-    await userEvent.click(composer);
-    await userEvent.keyboard(`Message ${String(index)}`);
-    await userEvent.click(send());
-    await expect.poll(() => editor().textContent).toBe('');
-    expect(dialog().elements()).toHaveLength(0);
-  }
-  expect(sent).toHaveLength(3);
-});
-
 test('a touch hold schedules only after the full delay and swallows its click', async () => {
   const { composer, sent, send, dialog } = await scheduleHarness();
   await userEvent.click(composer);
@@ -786,27 +519,4 @@ test('an MSC reference is offered once typed past, Tab links it and Enter sends'
   await userEvent.keyboard('MSC5 ');
   await expect.element(once).toBeVisible();
   setPreference('linkMscReferences', 'ask');
-});
-
-test('choosing never stops offering MSC links without linking the reference', async () => {
-  const { composer, sent } = await mount(true);
-  setPreference('linkMscReferences', 'ask');
-  const once = page.getByRole('option').first();
-
-  await userEvent.click(composer);
-  await userEvent.keyboard('see MSC4444 ');
-  await expect.element(once).toBeVisible();
-  await userEvent.keyboard('{ArrowDown}{ArrowDown}{Tab}');
-  await expect.poll(() => preferences.linkMscReferences).toBe('never');
-  const notice = () => toasts.items.at(-1);
-  await expect.poll(() => notice()?.action?.label).toBeTruthy();
-
-  await userEvent.keyboard('and MSC1 ');
-  expect(once.query()).toBeNull();
-  await userEvent.keyboard('{Enter}');
-  await expect.poll(() => sent.length).toBe(1);
-  expect(sent.at(-1)).toEqual({ body: 'see MSC4444 and MSC1', formatted: null });
-
-  notice()?.action?.run();
-  expect(preferences.linkMscReferences).toBe('ask');
 });

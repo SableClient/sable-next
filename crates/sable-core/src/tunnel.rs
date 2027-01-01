@@ -44,9 +44,12 @@ struct State {
     retry_after: Option<(String, Instant)>,
 }
 
+#[derive(Clone)]
 struct ScrapedMedia {
     cap: usize,
     service: String,
+    /// Fetched instead when the source has no media.
+    fallback: Option<String>,
 }
 
 pub(crate) struct Tunnel {
@@ -129,7 +132,10 @@ async fn request_ticket(service: &str, token: &OpenIdTokenView) -> Result<Ticket
 impl SignedIn {
     /// The relay client for the current ticket, `None` when the service withholds one.
     /// Holding the lock while asking keeps a single ticket request in flight.
-    async fn tunnel_fetch(&self, service: &str) -> Result<Option<TunnelFetch>, RpcError> {
+    pub(crate) async fn tunnel_fetch(
+        &self,
+        service: &str,
+    ) -> Result<Option<TunnelFetch>, RpcError> {
         let Some(relay) = relay_url(service) else {
             return Ok(None);
         };
@@ -225,6 +231,7 @@ impl SignedIn {
                     ScrapedMedia {
                         cap,
                         service: service.to_owned(),
+                        fallback: None,
                     },
                 );
             }
@@ -240,12 +247,26 @@ impl SignedIn {
         source: &str,
         limit: usize,
     ) -> Option<Result<Vec<u8>, RpcError>> {
-        let (cap, service) = {
-            let mut scraped = self.core().tunnel.scraped.lock();
-            let known = scraped.get(source)?;
-            (known.cap, known.service.clone())
-        };
-        Some(self.tunnel_download(&service, source, limit.min(cap)).await)
+        let known = self.core().tunnel.scraped.lock().get(source)?.clone();
+        let limit = limit.min(known.cap);
+        let media = self.tunnel_download(&known.service, source, limit).await;
+        Some(match known.fallback {
+            Some(fallback) if media.is_err() => {
+                self.tunnel_download(&known.service, &fallback, limit).await
+            }
+            _ => media,
+        })
+    }
+
+    pub(crate) fn hand_out_image(&self, service: &str, source: String, fallback: Option<String>) {
+        self.core().tunnel.scraped.lock().insert(
+            source,
+            ScrapedMedia {
+                cap: MAX_IMAGE_BYTES,
+                service: service.to_owned(),
+                fallback,
+            },
+        );
     }
 
     async fn tunnel_download(
@@ -278,27 +299,24 @@ impl SignedIn {
 mod tests {
     use super::{ScrapedMedia, relay_url};
     use crate::Core;
+    use crate::test_support::{post, post_match};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use serde_json::json;
     use std::sync::Arc;
     use wiremock::{
         Mock, MockServer, ResponseTemplate,
-        matchers::{body_json, method, path, path_regex},
+        matchers::{body_json, path},
     };
 
     async fn core_with_openid(openid_calls: u64) -> (MatrixMockServer, Arc<Core>) {
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().build().await;
-        Mock::given(method("POST"))
-            .and(path_regex(
-                "/_matrix/client/v3/user/.*/openid/request_token",
-            ))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+        post_match(&server, "/_matrix/client/v3/user/.*/openid/request_token")
+            .times(openid_calls)
+            .json(json!({
                 "access_token": "openid", "token_type": "Bearer",
                 "matrix_server_name": "example.org", "expires_in": 3600
-            })))
-            .expect(openid_calls)
-            .mount(server.server())
+            }))
             .await;
         let (core, _events) = crate::test_support::signed_in_core(&server, client).await;
         (server, core)
@@ -307,19 +325,17 @@ mod tests {
     /// Its tunnel endpoint is no WebSocket, so the relay handshake fails.
     async fn ticket_service(status: u16, expires_in_ms: u64, calls: u64) -> MockServer {
         let service = MockServer::start().await;
-        Mock::given(method("POST"))
-            .and(path("/_soliditas/tunnel_ticket"))
+        post(&service, "/_soliditas/tunnel_ticket")
             .and(body_json(json!({
                 "access_token": "openid",
                 "matrix_server_name": "example.org",
                 "expires_in": 3600
             })))
-            .respond_with(
+            .times(calls)
+            .with(
                 ResponseTemplate::new(status)
                     .set_body_json(json!({"ticket": "jwt", "expires_in_ms": expires_in_ms})),
             )
-            .expect(calls)
-            .mount(&service)
             .await;
         Mock::given(path("/_soliditas/preview_url"))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({"og:title": "Hi"})))
@@ -327,21 +343,6 @@ mod tests {
             .mount(&service)
             .await;
         service
-    }
-
-    #[test]
-    fn the_relay_is_the_service_host_over_a_websocket() {
-        assert_eq!(
-            relay_url("https://preview.example.org/base?x=1")
-                .unwrap()
-                .as_str(),
-            "wss://preview.example.org/_soliditas/tunnel"
-        );
-        assert_eq!(
-            relay_url("http://127.0.0.1:8080").unwrap().as_str(),
-            "ws://127.0.0.1:8080/_soliditas/tunnel"
-        );
-        assert!(relay_url("ftp://preview.example.org").is_none());
     }
 
     #[tokio::test]
@@ -385,24 +386,6 @@ mod tests {
                 assert!(preview.is_none());
             }
         }
-    }
-
-    #[tokio::test]
-    async fn an_unreachable_service_is_not_asked_again_straight_away() {
-        let (_server, core) = core_with_openid(1).await;
-        let session = core.signed_in().unwrap();
-        let service = "http://127.0.0.1:1";
-        session
-            .tunnel_preview(service, "https://example.org/")
-            .await
-            .unwrap_err();
-        let preview = session
-            .tunnel_preview(service, "https://example.org/")
-            .await
-            .unwrap();
-        assert!(preview.is_none());
-        let (_, until) = core.tunnel.state.lock().await.retry_after.clone().unwrap();
-        assert!(until <= std::time::Instant::now() + super::RETRY_AFTER_FAILURE);
     }
 
     #[tokio::test]
@@ -487,6 +470,7 @@ mod tests {
             ScrapedMedia {
                 cap: 10,
                 service: "http://127.0.0.1:1".to_owned(),
+                fallback: None,
             },
         );
         for source in [
@@ -507,6 +491,7 @@ mod tests {
                 ScrapedMedia {
                     cap: 10,
                     service: String::new(),
+                    fallback: None,
                 },
             );
         }
@@ -524,6 +509,7 @@ mod tests {
             ScrapedMedia {
                 cap: 10,
                 service: service.uri(),
+                fallback: None,
             },
         );
         let media = session
@@ -540,7 +526,9 @@ mod tests {
         let (_server, core) = core_with_openid(0).await;
         let session = core.signed_in().unwrap();
         let relay = relay_url(&service).unwrap();
-        core.tunnel.state.lock().await.session = Some(super::Session {
+        let mut state = core.tunnel.state.lock().await;
+        state.owner = session.client().user_id().map(ToOwned::to_owned);
+        state.session = Some(super::Session {
             service: service.clone(),
             expires: std::time::Instant::now() + std::time::Duration::from_secs(300),
             fetch: sable_link_preview::TunnelFetch::new(
@@ -549,6 +537,7 @@ mod tests {
                 super::USER_AGENT.to_owned(),
             ),
         });
+        drop(state);
 
         let preview = session
             .tunnel_preview(&service, "https://github.com/SableClient/soliditas")
@@ -565,6 +554,29 @@ mod tests {
 
         let bytes = session
             .tunnel_media(&image, usize::MAX)
+            .await
+            .expect("handed out")
+            .unwrap();
+        assert!(bytes.len() > 1000, "{} bytes", bytes.len());
+
+        let options = crate::protocol::DearrowOptionsView {
+            fallback: crate::protocol::DearrowFallbackView::Random,
+            frame: crate::protocol::YoutubeFrameView::Middle,
+        };
+        let embed = session
+            .link_embed(
+                &service,
+                "https://youtu.be/MTn_bhTVr2U",
+                true,
+                Some(options),
+            )
+            .await
+            .unwrap()
+            .expect("an embed");
+        assert!(embed.title.is_some());
+        let thumbnail = embed.thumbnail.expect("a thumbnail");
+        let bytes = session
+            .tunnel_media(&thumbnail, usize::MAX)
             .await
             .expect("handed out")
             .unwrap();

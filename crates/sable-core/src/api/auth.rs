@@ -1,12 +1,25 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use serde::{Deserialize, Serialize};
+use sable_macros::rpc;
 
-use super::{Handler, SessionHandler};
-use crate::SignedIn;
 use crate::Core;
-use crate::protocol::{RpcError, LoginFlowsView, RegistrationFlowsView, RegistrationResultView};
+use crate::SignedIn;
+use crate::protocol::{LoginFlowsView, RegistrationFlowsView, RegistrationResultView, RpcError};
+
+pub use crate::auth::{
+    AuthIntent, CompleteOidcLoginParams, CompleteSsoLoginParams, LoginFlowsParams, LoginIdentifier,
+    StartOidcLoginParams, StartSsoLoginParams,
+};
+pub use crate::password_reset::{
+    RequestPasswordResetEmailOk, RequestPasswordResetEmailParams, ResetPasswordParams,
+};
+pub use crate::qr_login::{
+    QrCheckCodeParams, QrGrantContinueParams, StartQrGrantParams, StartQrLoginParams,
+};
+pub use crate::registration::{
+    RegistrationFlowsParams, RequestRegistrationEmailParams, SubmitRegistrationEmailParams,
+};
 
 domain! {
     login,
@@ -30,357 +43,167 @@ domain! {
     cancel_qr,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum LoginIdentifier {
-    User { user: String },
-    Email { address: String },
+#[rpc]
+async fn login(
+    core: &Arc<Core>,
+    #[serde(default)] reauth_account_id: Option<String>,
+    homeserver: String,
+    identifier: LoginIdentifier,
+    password: String,
+    #[serde(default)] device_display_name: Option<String>,
+) -> Result<String, RpcError> {
+    core.login(
+        homeserver,
+        identifier,
+        password,
+        reauth_account_id,
+        device_display_name,
+    )
+    .await
+    .map(|user_id| user_id.to_string())
 }
 
-#[derive(Debug, Clone, Copy, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
-#[serde(rename_all = "snake_case")]
-pub enum AuthIntent {
-    Login,
-    Register,
+#[rpc]
+async fn login_flows(
+    core: &Arc<Core>,
+    params: LoginFlowsParams,
+) -> Result<LoginFlowsView, RpcError> {
+    core.login_flows(params).await
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct LoginParams {
-    #[serde(default)]
-    pub reauth_account_id: Option<String>,
-    pub homeserver: String,
-    pub identifier: LoginIdentifier,
-    pub password: String,
-    #[serde(default)]
-    pub device_display_name: Option<String>,
+#[rpc]
+async fn registration_flows(
+    core: &Arc<Core>,
+    params: RegistrationFlowsParams,
+) -> Result<RegistrationFlowsView, RpcError> {
+    core.discover_registration_flows(params).await
 }
 
-impl Handler for LoginParams {
-    type Ok = String;
+#[rpc]
+async fn register(
+    core: &Arc<Core>,
+    homeserver: String,
+    username: String,
+    password: String,
+    #[serde(default)] registration_email: Option<String>,
+    registration_token: Option<String>,
+    #[serde(default)] device_display_name: Option<String>,
+) -> Result<RegistrationResultView, RpcError> {
+    core.register(
+        homeserver,
+        username,
+        password,
+        registration_email,
+        registration_token,
+        device_display_name,
+    )
+    .await
+}
 
-    async fn run(self, core: &Arc<Core>) -> Result<String, RpcError> {
-        core.login(
-            self.homeserver,
-            self.identifier,
-            self.password,
-            self.reauth_account_id,
-            self.device_display_name,
-        )
+#[rpc]
+async fn request_registration_email(
+    core: &Arc<Core>,
+    params: RequestRegistrationEmailParams,
+) -> Result<RegistrationResultView, RpcError> {
+    core.request_registration_email(params).await
+}
+
+#[rpc]
+async fn submit_registration_email(
+    core: &Arc<Core>,
+    params: SubmitRegistrationEmailParams,
+) -> Result<RegistrationResultView, RpcError> {
+    core.submit_registration_email(params).await
+}
+
+#[rpc]
+async fn continue_registration(core: &Arc<Core>) -> Result<RegistrationResultView, RpcError> {
+    core.continue_registration(true).await
+}
+
+#[rpc]
+async fn cancel_registration(core: &Arc<Core>) -> Result<(), RpcError> {
+    core.next_registration_attempt
+        .fetch_add(1, Ordering::AcqRel);
+    core.sign_in.pending_registration.lock().take();
+    core.sign_in.pending_login.lock().await.take();
+    Ok(())
+}
+
+#[rpc]
+async fn request_password_reset_email(
+    core: &Arc<Core>,
+    params: RequestPasswordResetEmailParams,
+) -> Result<RequestPasswordResetEmailOk, RpcError> {
+    core.request_password_reset_email(params).await
+}
+
+#[rpc]
+async fn reset_password(core: &Arc<Core>, params: ResetPasswordParams) -> Result<(), RpcError> {
+    core.reset_password(params).await
+}
+
+#[rpc]
+async fn start_oidc_login(
+    core: &Arc<Core>,
+    params: StartOidcLoginParams,
+) -> Result<String, RpcError> {
+    core.start_oidc_login(params).await
+}
+
+#[rpc]
+async fn complete_oidc_login(
+    core: &Arc<Core>,
+    params: CompleteOidcLoginParams,
+) -> Result<String, RpcError> {
+    core.complete_oidc_login(params)
         .await
         .map(|user_id| user_id.to_string())
-    }
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct LoginFlowsParams {
-    pub homeserver: String,
+#[rpc]
+async fn start_sso_login(
+    core: &Arc<Core>,
+    params: StartSsoLoginParams,
+) -> Result<String, RpcError> {
+    core.start_sso_login(params).await
 }
 
-impl Handler for LoginFlowsParams {
-    type Ok = LoginFlowsView;
-
-    async fn run(self, core: &Arc<Core>) -> Result<LoginFlowsView, RpcError> {
-        core.login_flows(self).await
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct RegistrationFlowsParams {
-    pub homeserver: String,
-}
-
-impl Handler for RegistrationFlowsParams {
-    type Ok = RegistrationFlowsView;
-
-    async fn run(self, core: &Arc<Core>) -> Result<RegistrationFlowsView, RpcError> {
-        core.discover_registration_flows(self).await
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct RegisterParams {
-    pub homeserver: String,
-    pub username: String,
-    pub password: String,
-    #[serde(default)]
-    pub registration_email: Option<String>,
-    pub registration_token: Option<String>,
-    #[serde(default)]
-    pub device_display_name: Option<String>,
-}
-
-impl Handler for RegisterParams {
-    type Ok = RegistrationResultView;
-
-    async fn run(self, core: &Arc<Core>) -> Result<RegistrationResultView, RpcError> {
-        core.register(
-            self.homeserver,
-            self.username,
-            self.password,
-            self.registration_email,
-            self.registration_token,
-            self.device_display_name,
-        )
+#[rpc]
+async fn complete_sso_login(
+    core: &Arc<Core>,
+    params: CompleteSsoLoginParams,
+) -> Result<String, RpcError> {
+    core.complete_sso_login(params)
         .await
-    }
+        .map(|user_id| user_id.to_string())
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct RequestRegistrationEmailParams {
-    pub email: String,
+#[rpc]
+async fn start_qr_login(core: &Arc<Core>, params: StartQrLoginParams) -> Result<(), RpcError> {
+    core.start_qr_login(params).await
 }
 
-impl Handler for RequestRegistrationEmailParams {
-    type Ok = RegistrationResultView;
-
-    async fn run(self, core: &Arc<Core>) -> Result<RegistrationResultView, RpcError> {
-        core.request_registration_email(self).await
-    }
+#[rpc]
+fn start_qr_grant(session: &SignedIn, params: StartQrGrantParams) -> Result<(), RpcError> {
+    session.start_qr_grant(params)
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct SubmitRegistrationEmailParams {
-    pub token: String,
+#[rpc]
+async fn qr_check_code(core: &Arc<Core>, params: QrCheckCodeParams) -> Result<(), RpcError> {
+    core.qr_check_code(params).await
 }
 
-impl Handler for SubmitRegistrationEmailParams {
-    type Ok = RegistrationResultView;
-
-    async fn run(self, core: &Arc<Core>) -> Result<RegistrationResultView, RpcError> {
-        core.submit_registration_email(self).await
-    }
+#[rpc]
+async fn qr_grant_continue(
+    core: &Arc<Core>,
+    params: QrGrantContinueParams,
+) -> Result<(), RpcError> {
+    core.qr_grant_continue(params).await
 }
 
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct ContinueRegistrationParams {}
-
-impl Handler for ContinueRegistrationParams {
-    type Ok = RegistrationResultView;
-
-    async fn run(self, core: &Arc<Core>) -> Result<RegistrationResultView, RpcError> {
-        core.continue_registration(true).await
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct CancelRegistrationParams {}
-
-impl Handler for CancelRegistrationParams {
-    type Ok = ();
-
-    async fn run(self, core: &Arc<Core>) -> Result<(), RpcError> {
-        core.next_registration_attempt
-            .fetch_add(1, Ordering::AcqRel);
-        core.sign_in.pending_registration.lock().take();
-        core.sign_in.pending_login.lock().await.take();
-        Ok(())
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct RequestPasswordResetEmailParams {
-    pub homeserver: String,
-    pub email: String,
-    #[serde(default)]
-    pub client_secret: Option<String>,
-    pub send_attempt: u32,
-}
-
-#[derive(Debug, Serialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct RequestPasswordResetEmailOk {
-    pub client_secret: String,
-    pub sid: String,
-}
-
-impl Handler for RequestPasswordResetEmailParams {
-    type Ok = RequestPasswordResetEmailOk;
-
-    async fn run(self, core: &Arc<Core>) -> Result<RequestPasswordResetEmailOk, RpcError> {
-        core.request_password_reset_email(self)
-        .await
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct ResetPasswordParams {
-    pub homeserver: String,
-    pub client_secret: String,
-    pub sid: String,
-    pub new_password: String,
-    pub logout_devices: bool,
-}
-
-impl Handler for ResetPasswordParams {
-    type Ok = ();
-
-    async fn run(self, core: &Arc<Core>) -> Result<(), RpcError> {
-        core.reset_password(self)
-        .await
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct StartOidcLoginParams {
-    #[serde(default)]
-    pub reauth_account_id: Option<String>,
-    pub homeserver: String,
-    pub redirect_uri: String,
-    pub intent: AuthIntent,
-    #[serde(default)]
-    pub device_display_name: Option<String>,
-}
-
-impl Handler for StartOidcLoginParams {
-    /// The authorization URL to open.
-    type Ok = String;
-
-    async fn run(self, core: &Arc<Core>) -> Result<String, RpcError> {
-        core.start_oidc_login(self)
-        .await
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct CompleteOidcLoginParams {
-    pub callback_url: String,
-}
-
-impl Handler for CompleteOidcLoginParams {
-    type Ok = String;
-
-    async fn run(self, core: &Arc<Core>) -> Result<String, RpcError> {
-        core.complete_oidc_login(self).await
-            .map(|user_id| user_id.to_string())
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct StartSsoLoginParams {
-    #[serde(default)]
-    pub reauth_account_id: Option<String>,
-    pub homeserver: String,
-    pub redirect_uri: String,
-    #[serde(default)]
-    pub idp_id: Option<String>,
-    pub intent: AuthIntent,
-}
-
-impl Handler for StartSsoLoginParams {
-    /// The authorization URL to open.
-    type Ok = String;
-
-    async fn run(self, core: &Arc<Core>) -> Result<String, RpcError> {
-        core.start_sso_login(self)
-        .await
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct CompleteSsoLoginParams {
-    pub callback_url: String,
-    #[serde(default)]
-    pub device_display_name: Option<String>,
-}
-
-impl Handler for CompleteSsoLoginParams {
-    type Ok = String;
-
-    async fn run(self, core: &Arc<Core>) -> Result<String, RpcError> {
-        core.complete_sso_login(self).await
-            .map(|user_id| user_id.to_string())
-    }
-}
-
-/// Signs this device in from another one (MSC4108). `scanned` is the
-/// other device's code, base64 encoded; without it this device shows one.
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct StartQrLoginParams {
-    #[serde(default)]
-    pub homeserver: Option<String>,
-    pub redirect_uri: String,
-    pub scanned: Option<String>,
-}
-
-impl Handler for StartQrLoginParams {
-    type Ok = ();
-
-    async fn run(self, core: &Arc<Core>) -> Result<(), RpcError> {
-        core.start_qr_login(self)
-            .await
-    }
-}
-
-/// Lets another device sign in to this account (MSC4108).
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct StartQrGrantParams {
-    #[serde(default)]
-    pub scanned: Option<String>,
-}
-
-impl SessionHandler for StartQrGrantParams {
-    type Ok = ();
-
-    fn run(self, session: &SignedIn) -> impl Future<Output = Result<(), RpcError>> {
-        std::future::ready(session.start_qr_grant(self))
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct QrCheckCodeParams {
-    pub code: u8,
-}
-
-impl Handler for QrCheckCodeParams {
-    type Ok = ();
-
-    async fn run(self, core: &Arc<Core>) -> Result<(), RpcError> {
-        core.qr_check_code(self).await
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct QrGrantContinueParams {
-    pub confirm: bool,
-}
-
-impl Handler for QrGrantContinueParams {
-    type Ok = ();
-
-    async fn run(self, core: &Arc<Core>) -> Result<(), RpcError> {
-        core.qr_grant_continue(self).await
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct CancelQrParams {}
-
-impl Handler for CancelQrParams {
-    type Ok = ();
-
-    fn run(self, core: &Arc<Core>) -> impl Future<Output = Result<(), RpcError>> {
-        core.cancel_qr();
-        std::future::ready(Ok(()))
-    }
+#[rpc]
+fn cancel_qr(core: &Arc<Core>) -> Result<(), RpcError> {
+    core.cancel_qr();
+    Ok(())
 }

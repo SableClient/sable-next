@@ -48,15 +48,18 @@
     question = '';
     answers = [blankAnswer(), blankAnswer()];
     undisclosed = false;
+    maxSelections = 1;
   }
 
   function create(): void {
     if (!valid) return;
     const asked = question.trim();
     const options = filled;
+    const hidden = undisclosed;
+    const picks = maxSelections;
     open = false;
     reset();
-    onCreate(asked, options, undisclosed, maxSelections);
+    onCreate(asked, options, hidden, picks);
   }
 
   function cancel(): void {

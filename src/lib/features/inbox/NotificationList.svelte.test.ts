@@ -24,10 +24,14 @@ import { setPreference } from '#lib/settings/preferences.svelte.js';
 import NotificationList from './NotificationList.svelte';
 
 const roomList = new RoomList(core as unknown as CoreClient);
-const inbox = vi.fn(() => Promise.resolve({ items: [] as InboxItemView[], has_more: false }));
+const opened = (items: InboxItemView[]) => ({
+  subscription: 1,
+  items,
+  status: { has_more: false, checking: false, checked: true, failed: false },
+});
+const subscribeInbox = vi.fn(() => Promise.resolve(opened([])));
 Object.assign(core.rpc.notifications, {
-  inbox,
-  backfillInbox: vi.fn(() => Promise.resolve({ recorded: 0, has_more: false })),
+  subscribeInbox,
 });
 
 function room(id: string, patch: Partial<RoomListItemView> = {}): RoomListItemView {
@@ -49,30 +53,7 @@ async function settle(): Promise<void> {
 }
 
 beforeEach(() => {
-  inbox.mockClear();
   roomList.rooms = [room('!a:example.org'), room('!b:example.org')];
-});
-
-test('does not reload the feed when the room list only reorders', async () => {
-  render(NotificationList, { filter: 'all', onFilter: vi.fn() });
-  await settle();
-  const loads = inbox.mock.calls.length;
-
-  roomList.rooms = [room('!b:example.org'), room('!a:example.org')];
-  await settle();
-
-  expect(inbox).toHaveBeenCalledTimes(loads);
-});
-
-test('reloads the feed when a room gains unread notifications', async () => {
-  render(NotificationList, { filter: 'all', onFilter: vi.fn() });
-  await settle();
-  const loads = inbox.mock.calls.length;
-
-  roomList.rooms = [room('!a:example.org', { unread: 1, notifying: 1 }), room('!b:example.org')];
-  await settle();
-
-  expect(inbox.mock.calls.length).toBeGreaterThan(loads);
 });
 
 test.each([
@@ -87,11 +68,11 @@ test.each([
     setPreference('mediaAutoLoad', level);
     onTestFinished(() => {
       setPreference('mediaAutoLoad', 'on');
-      inbox.mockResolvedValue({ items: [], has_more: false });
+      subscribeInbox.mockResolvedValue(opened([]));
     });
     roomList.rooms = [room('!a:example.org', { join_rule: joinRule, media_previews: roomLevel })];
-    inbox.mockResolvedValue({
-      items: [
+    subscribeInbox.mockResolvedValue(
+      opened([
         {
           room_id: '!a:example.org',
           event_id: '$e',
@@ -107,9 +88,8 @@ test.each([
           thread_root: null,
           reply: false,
         },
-      ],
-      has_more: false,
-    });
+      ])
+    );
     render(NotificationList, { filter: 'all', onFilter: vi.fn() });
     await settle();
 

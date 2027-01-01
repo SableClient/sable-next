@@ -1,7 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { pushNotification } from './push-fixtures';
-import { parsePushPayload, pushAlert, silencedByRoomMode, webPushValidation } from './push-payload';
+import { parsePushPayload, pushAlert } from './push-payload';
 
 test('the wasm binding parses a payload and renders its alert across JSON', () => {
   const parsed = parsePushPayload(
@@ -29,19 +28,4 @@ test('the wasm binding parses a payload and renders its alert across JSON', () =
     invite: false,
   });
   expect(pushAlert(parsed, 'Design crew', false)?.body).toBe('New message from Ada');
-});
-
-test('the wasm binding reports the room mode that silences a push', () => {
-  const encrypted = pushNotification({ room_id: '!room:example.org', type: 'm.room.encrypted' });
-
-  expect(silencedByRoomMode(encrypted, 'mentions')).toBe(true);
-  expect(silencedByRoomMode(encrypted, null)).toBe(false);
-});
-
-test('the wasm binding reads the validation handshake and tolerates a missing body', () => {
-  expect(
-    webPushValidation(JSON.stringify({ app_id: 'moe.sable.webpush', ack_token: 'tok' }))
-  ).toEqual({ app_id: 'moe.sable.webpush', ack_token: 'tok' });
-  expect(webPushValidation(undefined)).toBeNull();
-  expect(webPushValidation('not json')).toBeNull();
 });

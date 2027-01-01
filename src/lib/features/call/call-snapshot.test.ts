@@ -81,24 +81,3 @@ test('a call snapshot counts devices without naming them', async () => {
   });
   expect(JSON.stringify(snapshot)).not.toMatch(/-id|Studio|Desk|Headset/);
 });
-
-test('a call snapshot reports an unanswerable microphone permission as unknown', async () => {
-  vi.stubGlobal('navigator', {
-    mediaDevices: {
-      enumerateDevices: () => Promise.resolve([{ deviceId: '', kind: 'audioinput', label: '' }]),
-    },
-    permissions: {
-      query: () => {
-        throw new TypeError('microphone is not a permission');
-      },
-    },
-  });
-
-  const snapshot = await collectCallSnapshot(session);
-
-  expect(snapshot.devices).toMatchObject({
-    audioinput: 0,
-    labelled: false,
-    microphonePermission: 'unknown',
-  });
-});

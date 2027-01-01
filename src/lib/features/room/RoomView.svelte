@@ -1,15 +1,14 @@
 <script lang="ts">
   import PageTitle from '#lib/ui/primitives/PageTitle.svelte';
-  import { matrixLinkAction } from '#lib/rooms/matrix-link.js';
   import { MediaQuery } from 'svelte/reactivity';
-  import { onDestroy, onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
   import { on } from 'svelte/events';
-  import type { RoomListItemView, PerMessageProfileView } from '#src/generated/protocol';
+  import type { RoomListItemView } from '#src/generated/protocol';
   import { goto } from '$app/navigation';
   import { setPageState } from '#lib/platform/page-state.js';
   import { page } from '$app/state';
 
-  import { countNotificationsElsewhere } from '#lib/features/inbox/inbox.js';
+  import { countNotificationsElsewhere } from '#lib/inbox/inbox.js';
   import { voiceChat, voiceJoin } from '#lib/features/room/voice-chat.svelte.js';
 
   import { useCoreClient } from '#lib/core/context.js';
@@ -19,9 +18,8 @@
     provideRoomAbbreviations,
     RoomAbbreviations,
   } from './room-abbreviations.svelte.js';
-  import { memberName } from './members/members.js';
+  import { memberName } from '#lib/rooms/member-identity.js';
   import { provideRoomMemberNames } from './members/room-member-names.js';
-  import { notifiedRelation } from './messages/notified-relation.js';
   import { PinnedEvents, providePinnedEvents } from './timeline/pinned-events.svelte.js';
   import { useBookmarks } from '#lib/rooms/bookmarks.svelte.js';
   import type ConversationComposer from './conversation/ConversationComposer.svelte';
@@ -33,26 +31,18 @@
   import { usePersonaStore } from '#lib/personas/personas.svelte.js';
   import { i18n } from '#lib/i18n.js';
   import { afterOverlayPops, holdOverlayBack } from '#lib/platform/overlay-back.svelte.js';
-  import {
-    matrixLinkPath,
-    copyRoomLink,
-    jumpRoomPath,
-    roomSectionPath,
-  } from '#lib/rooms/permalink.js';
+  import { copyRoomLink, roomSectionPath } from '#lib/rooms/permalink.js';
   import { backToRoomList, searchInRoom, trackRoomEntry } from './room-navigation.js';
   import { isPublicRoom } from '#lib/rooms/public-room.js';
-  import {
-    findRoomByPathId,
-    roomPathParamFromId,
-    useRoomList,
-  } from '#lib/rooms/room-list.svelte.js';
+  import { findRoomByPathId, useRoomList } from '#lib/rooms/room-list.svelte.js';
   import { useJoinRequests } from '#lib/rooms/join-requests.svelte.js';
   import { ThreadRoots } from '#lib/rooms/thread-roots.svelte.js';
-  import { useThreadSidebar } from '#lib/features/sidebar/thread-sidebar.svelte.js';
+  import { useThreadSidebar } from '#lib/rooms/thread-sidebar.svelte.js';
   import { usePresenceStore } from '#lib/rooms/presence.svelte.js';
   import { RoomMemberLoader } from '#lib/rooms/room-members.svelte.js';
   import { provideRoomCosmetics, RoomCosmetics } from '#lib/rooms/room-cosmetics.svelte.js';
   import { activeRoomTimeline } from '#lib/rooms/timeline.svelte.js';
+  import { roomHasUnread } from '#lib/rooms/unread.js';
   import { AppLayout } from '#lib/ui/app-layout.svelte.js';
   import { BREAKPOINTS } from '#lib/ui/breakpoints.js';
   import { composerClearance } from '#lib/ui/composer-clearance.svelte.js';
@@ -62,22 +52,19 @@
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import VoiceLobby from '#lib/features/call/VoiceLobby.svelte';
   import { useCallSession, type CallMedia } from '#lib/features/call/call-session.svelte.js';
-  import {
-    provideRoomMediaPreviews,
-    RoomMediaPreviews,
-  } from './media/room-media-previews.svelte.js';
+  import { followRoomMediaPreviews } from './media/room-media-previews.svelte.js';
   import ThreadView from './conversation/ThreadView.svelte';
-  import MentionProfile from './members/MentionProfile.svelte';
+  import RoomMemberProfileCard from './members/RoomMemberProfileCard.svelte';
   import RoomHeader from './RoomHeader.svelte';
   import RoomHeaderActions from './RoomHeaderActions.svelte';
-  import { openSettingsOver } from '#lib/features/settings/settings-navigation.js';
+  import { openSettingsOver } from '#lib/settings/settings-navigation.js';
   import RoomHeaderMenu from './RoomHeaderMenu.svelte';
   import { canSendState } from './settings/permission-groups';
   import { WATCHED_LISTS_EVENT } from '#lib/rooms/meowlnir-config.js';
   import { discoverMeowlnirRooms, noteRoomOpened } from '#lib/rooms/meowlnir-registry.svelte.js';
   import RoomPredecessorNotice from './RoomPredecessorNotice.svelte';
   import RoomRulesDialog from './RoomRulesDialog.svelte';
-  import { RoomRules, provideRoomRulesOpener } from './room-rules.svelte.js';
+  import { followRoomRules } from './room-rules.svelte.js';
   import RoomReadReceipts from './timeline/RoomReadReceipts.svelte';
   import ChatBackground from './timeline/ChatBackground.svelte';
   import TimelineList from './timeline/TimelineList.svelte';
@@ -86,21 +73,21 @@
   import { memberListChanges } from './settings/member-list.svelte.js';
   import { provideSenderRoles, type SenderRole } from './members/sender-roles.js';
   import { powerTag } from './members/power-tags';
-  import { splitVia } from '#lib/rooms/join-address.js';
-  import type { MatrixLink } from '#lib/rooms/matrix-link.js';
   import { RoomSession } from './room-session.svelte.js';
   import { roomPermissionsFor } from '#lib/rooms/room-permissions.svelte.js';
   import { RoomPins, provideRoomPins } from './room-pins.svelte.js';
   import { useEventItems } from './messages/event-items.svelte.js';
   import { RoomReadActions } from './room-read-actions.svelte.js';
   import { RoomUnreadMentions } from './room-unread-mentions.svelte.js';
-  import { MemberProfile } from './members/member-profile.svelte.js';
+  import { RoomMemberProfile } from './members/room-member-profile.svelte.js';
+  import { RoomLanding } from './room-landing.svelte.js';
   import { RoomPanels, useOpenRoomSearch } from './room-panels.svelte.js';
   import { TombstoneJoin } from './room-tombstone-join.svelte.js';
   import RoomCallStage from './RoomCallStage.svelte';
   import RoomVoiceChat from './RoomVoiceChat.svelte';
+  import RoomLiveLocationBanner from './RoomLiveLocationBanner.svelte';
   import RoomSidePanels from './RoomSidePanels.svelte';
-  import RoomDialogs from './RoomDialogs.svelte';
+  import RoomDialogs, { type RoomDialog } from './RoomDialogs.svelte';
   import { offersCall, RoomCallSupport } from './room-call-support.svelte.js';
   import { mediaViewerState } from '#lib/ui/media/media-viewer-state.svelte.js';
   import RoomDetailsPanel from './RoomDetailsPanel.svelte';
@@ -110,17 +97,18 @@
     eventId?: string | null;
     notifiedEventId?: string | null;
     room?: RoomListItemView;
+    search: Snippet<[query: string]>;
   }
 
-  let { roomId, eventId = null, notifiedEventId = null, room }: Props = $props();
+  let { roomId, eventId = null, notifiedEventId = null, room, search }: Props = $props();
   const core = useCoreClient();
   const panels = new RoomPanels();
   const openRoomSearch = useOpenRoomSearch();
-  const memberProfile = new MemberProfile(core);
-  onDestroy(() => memberProfile.close());
   trackRoomEntry();
   const personas = usePersonaStore();
   const roomList = useRoomList();
+  const memberProfile = new RoomMemberProfile(core, roomList, (id) => jumpToEvent(id));
+  onDestroy(() => memberProfile.close());
   const joinRequests = useJoinRequests(core, roomList);
   const presenceStore = usePresenceStore();
   const timelineOwner = Symbol('room-view');
@@ -158,12 +146,7 @@
         : Promise.resolve(),
     afterSend: (id) => donateSentMessage(core, roomList.byId(id)),
   });
-  let settingsOpen = $state(false);
-  let topicOpen = $state(false);
-  let inviteOpen = $state(false);
-  let jumpOpen = $state(false);
-  let leaveOpen = $state(false);
-  let reportOpen = $state(false);
+  let dialog = $state<RoomDialog | null>(null);
   let detailsOpen = $state(false);
   let timelineAtBottom = $derived.by(() => {
     void roomId;
@@ -194,9 +177,13 @@
   const bookmarks = useBookmarks();
   const threadSidebar = useThreadSidebar();
   const threads = new ThreadRoots(core, { lazyPreviews: true });
-  let linkedThread = $derived(page.url.searchParams.get('thread'));
-  let openedLinkedThread: string | null = null;
-  let handledLinkedThread: string | null = null;
+  const landing = new RoomLanding(core, panels, threads, {
+    roomId: () => resolvedRoomId,
+    eventId: () => eventId,
+    notifiedEventId: () => notifiedEventId,
+    desktop: () => desktop,
+    drawerCovered: () => drawerCovered,
+  });
   let roomJoined = $derived(resolvedRoom?.state === 'joined');
 
   $effect(() => {
@@ -223,14 +210,6 @@
     });
   });
 
-  let threadEventId = $state<string | null>(null);
-
-  function openThread(rootEventId: string, targetEventId: string | null = null): void {
-    threadEventId = targetEventId;
-    threads.markRootRead(rootEventId);
-    panels.openThread(rootEventId);
-  }
-
   function publishComposerClearance(node: HTMLElement): () => void {
     const host = node.parentElement;
     const update = (): void => {
@@ -248,132 +227,25 @@
     };
   }
 
-  holdOverlayBack(() => panels.threadRootId !== null, closeThread);
+  holdOverlayBack(() => panels.threadRootId !== null, landing.closeThread);
 
   $effect(() => {
     void resolvedRoomId;
     untrack(() => conversation.followRoom());
     conversation.forgetRequestedDetails();
+    dialog = null;
+    detailsOpen = false;
+    pinsOpen = false;
     receiptsOpen = false;
     panels.reset(untrack(() => desktop));
-    threadEventId = null;
-    openedLinkedThread = null;
-    handledLinkedThread = null;
-    closeProfile();
+    landing.reset();
+    memberProfile.close();
   });
 
-  function clearLinkedThread(): void {
-    if (linkedThread === null) return;
-    const { href } = page.url;
-    void afterOverlayPops().then(() => {
-      if (href !== page.url.href) return;
-      const url = new URL(href);
-      url.searchParams.delete('thread');
-      // eslint-disable-next-line svelte/no-navigation-without-resolve -- rewrites the query of the current URL
-      return goto(url, {
-        replace: true,
-        reset: false,
-        state: page.state,
-        persistState: page.state.mobileDrawer !== undefined,
-      });
-    });
-  }
+  landing.track();
 
-  function closeThread(): void {
-    panels.closeThread();
-    threadEventId = null;
-    openedLinkedThread = null;
-    clearLinkedThread();
-  }
-
-  $effect(() => {
-    const rootId = linkedThread;
-    if (!drawerCovered && rootId?.startsWith('$')) {
-      if (handledLinkedThread === rootId) return;
-      handledLinkedThread = rootId;
-      openedLinkedThread = rootId;
-      untrack(() => openThread(rootId));
-    } else if (rootId === null) {
-      handledLinkedThread = null;
-      if (openedLinkedThread === null) return;
-      const previous = openedLinkedThread;
-      openedLinkedThread = null;
-      untrack(() => {
-        if (panels.threadRootId === previous) closeThread();
-      });
-    }
-  });
-
-  $effect(() => {
-    const current = panels.threadRootId;
-    if (openedLinkedThread !== null && current !== openedLinkedThread) {
-      openedLinkedThread = null;
-      untrack(() => clearLinkedThread());
-    }
-  });
-
-  function notifiedEventRelation(room: string, event: string) {
-    return core.rpc.timeline
-      .eventSource({ room_id: room, event_id: event, include_original: false })
-      .then(({ source }) => notifiedRelation(source));
-  }
-
-  let permalinkTarget = $state<{
-    roomId: string;
-    eventId: string;
-    rootEventId: string | null;
-  } | null>(null);
-
-  $effect(() => {
-    const targetEventId = eventId;
-    const targetRoomId = resolvedRoomId;
-    if (targetEventId === null || linkedThread !== null) return;
-    let active = true;
-    void notifiedEventRelation(targetRoomId, targetEventId)
-      .then((relation) => {
-        if (!active) return;
-        const rootEventId = relation?.thread ? relation.eventId : null;
-        permalinkTarget = { roomId: targetRoomId, eventId: targetEventId, rootEventId };
-        if (rootEventId !== null) openThread(rootEventId, targetEventId);
-        else closeThread();
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        permalinkTarget = { roomId: targetRoomId, eventId: targetEventId, rootEventId: null };
-        closeThread();
-        console.debug('[sable room] linked event unavailable', error);
-      });
-    return () => {
-      active = false;
-    };
-  });
-
-  let notifiedTarget = $state<{ eventId: string; target: string } | null>(null);
-  let landingEventId = $derived(
-    notifiedTarget !== null && notifiedTarget.eventId === notifiedEventId
-      ? notifiedTarget.target
-      : notifiedEventId
-  );
-  $effect(() => {
-    const eventId = notifiedEventId;
-    const target = resolvedRoomId;
-    if (eventId === null) return;
-    let active = true;
-    notifiedEventRelation(target, eventId)
-      .then((relation) => {
-        if (!active || relation === null) return;
-        notifiedTarget = { eventId, target: relation.eventId };
-        if (relation.thread) openThread(relation.eventId, eventId);
-      })
-      .catch((error: unknown) => {
-        console.debug('[sable room] notified event unavailable', error);
-      });
-    return () => {
-      active = false;
-    };
-  });
   onMount(() => {
-    void bookmarks.load();
+    bookmarks.load();
   });
   let showReceiptFooter = $derived(
     !preferences.hideReadReceipts && preferences.readReceiptPlacement === 'room'
@@ -398,11 +270,7 @@
     void activeTimeline.stop(timelineOwner);
   });
 
-  const rules = new RoomRules(core.rpc);
-  rules.follow(core, () => resolvedRoomId);
-  provideRoomRulesOpener(() => {
-    if (rules.view) rules.open = true;
-  });
+  const rules = followRoomRules(core, () => resolvedRoomId);
   let callParticipants = $derived(resolvedRoom?.call_participants ?? []);
   let callable = $derived(
     !(call.active && call.roomId === resolvedRoomId) &&
@@ -434,12 +302,6 @@
       clearTimeout(timer);
     };
   });
-  let resolvedPermalink = $derived(
-    permalinkTarget?.roomId === resolvedRoomId && permalinkTarget.eventId === eventId
-      ? permalinkTarget
-      : null
-  );
-  let timelineEventId = $derived(resolvedPermalink?.rootEventId ?? eventId);
   const sidePanels = new MediaQuery(BREAKPOINTS.sidePanels);
   const callStageRatio = new PanelWidth(
     'sable-call-stage-ratio',
@@ -463,11 +325,7 @@
 
   let canPost = $derived(!rules.blocking && (roomSession.permissions?.can_post ?? true));
   let canReact = $derived(!rules.blocking && (roomSession.permissions?.can_react ?? true));
-  let rulesSourceName = $derived.by(() => {
-    const source = rules.shown?.source_room_id;
-    if (!source || source === resolvedRoomId) return null;
-    return roomList.byId(source)?.name ?? source;
-  });
+  let rulesSourceName = $derived(rules.sourceName(resolvedRoomId, roomList));
   $effect(() => {
     const target = resolvedRoomId;
     if (!target) return;
@@ -485,11 +343,10 @@
     voiceJoin.roomId = null;
     if (callable) untrack(joinCall);
   });
-  const mediaPreviews = new RoomMediaPreviews(() => resolvedRoom?.join_rule ?? null);
-  provideRoomMediaPreviews(mediaPreviews);
-  $effect(() => {
-    void mediaPreviews.load(resolvedRoomId);
-  });
+  followRoomMediaPreviews(
+    () => resolvedRoomId,
+    () => resolvedRoom?.join_rule ?? null
+  );
   provideRoomMemberNames({ displayName: memberDisplayName });
   let senderRoles = $derived.by((): Record<string, SenderRole> => {
     const tags = roomSession.powerTags;
@@ -596,21 +453,17 @@
   /** The `?event=` the effect below has handed to the timeline. */
   let openedRoomId: string | null = null;
   let timelineRoomId = $derived(resolvedRoom?.room_id);
-  let roomHasUnread = $derived(
-    (resolvedRoom?.unread ?? 0) > 0 ||
-      (resolvedRoom?.highlight ?? 0) > 0 ||
-      (resolvedRoom?.marked_unread ?? false)
-  );
+  let unread = $derived(resolvedRoom !== undefined && roomHasUnread(resolvedRoom));
 
   $effect(() => {
     const activeRoomId = timelineRoomId;
     if (!activeRoomId) return;
-    const targetEventId = timelineEventId;
+    const targetEventId = landing.timelineEventId;
     // Read outside `untrack`: the toggle only takes effect by re-subscribing.
     const hiddenEvents = preferences.showHiddenEvents;
     const serving = untrack(() => timeline.serves(activeRoomId, hiddenEvents));
     // A jump inside the open room waits to learn whether its target sits in a thread.
-    if (serving && eventId !== null && resolvedPermalink === null) return;
+    if (serving && landing.resolving) return;
     // A loaded event is reached by scrolling, in whichever context holds it.
     const loaded =
       serving &&
@@ -620,10 +473,7 @@
       if (openedRoomId === activeRoomId) return false;
       openedRoomId = activeRoomId;
       return (
-        eventId === null &&
-        notifiedEventId === null &&
-        roomHasUnread &&
-        preferences.openRoomsAtUnread
+        eventId === null && notifiedEventId === null && unread && preferences.openRoomsAtUnread
       );
     });
     if (!loaded) {
@@ -641,7 +491,7 @@
           targetEventId,
           hiddenEvents,
           openAtUnread,
-          landingEventId
+          landing.landingEventId
         )
       );
     }
@@ -662,91 +512,18 @@
     });
   });
 
-  const unreadMentions = new RoomUnreadMentions(
-    core,
-    () => resolvedRoomId,
-    () => resolvedRoom?.highlight
-  );
+  const unreadMentions = new RoomUnreadMentions(core, () => resolvedRoomId);
 
   function toggleWidgets(): void {
     panels.toggleWidgets();
-  }
-
-  function closeProfile(): void {
-    memberProfile.close();
   }
 
   function mentionUser(userId: string, name: string): void {
     composer?.insertMention(userId, name);
   }
 
-  function openProfile(
-    userId: string,
-    anchor: HTMLElement,
-    pmp?: PerMessageProfileView | null
-  ): void {
-    if (pmp) {
-      memberProfile.showPmp(userId, anchor, pmp);
-    } else {
-      void memberProfile.show(userId, anchor);
-    }
-  }
-
-  function handleMatrixLink(link: MatrixLink, anchor: HTMLAnchorElement): void {
-    if (matrixLinkAction(anchor.href, link) !== null) {
-      const target = matrixLinkPath(anchor.href);
-      if (target !== null) {
-        // eslint-disable-next-line svelte/no-navigation-without-resolve -- matrixLinkPath resolves the permalink route
-        void afterOverlayPops().then(() => goto(target));
-      }
-      return;
-    }
-    if (link.kind === 'user') {
-      openProfile(link.user_id, anchor);
-      return;
-    }
-
-    // The href carries `?via=` inside the fragment, which the parsed link drops.
-    const { via } = splitVia(anchor.href);
-    const fromHome = preferences.showHome && (page.route.id?.startsWith('/(app)/home') ?? false);
-    const target = jumpRoomPath(
-      roomList.rooms,
-      link.room_id,
-      fromHome,
-      link.kind === 'event' ? link.event_id : null,
-      via,
-      page.params.spaceId ? roomPathParamFromId(page.params.spaceId) : null
-    );
-    if (link.kind === 'event' && target === `${page.url.pathname}${page.url.search}`) {
-      jumpToEvent(link.event_id);
-      return;
-    }
-    void afterOverlayPops().then(() =>
-      // eslint-disable-next-line svelte/no-navigation-without-resolve -- jumpRoomPath() resolves the route itself
-      goto(target, {
-        replace: phone && new URL(target, page.url.href).pathname === page.url.pathname,
-      })
-    );
-  }
-
-  function handleProfileLink(link: MatrixLink, anchor: HTMLAnchorElement): void {
-    if (
-      link.kind === 'user' &&
-      memberProfile.anchor &&
-      matrixLinkAction(anchor.href, link) === null
-    ) {
-      openProfile(link.user_id, memberProfile.anchor);
-      return;
-    }
-    handleMatrixLink(link, anchor);
-  }
-
   function copyEventLink(eventId: string, format?: 'matrix' | 'external'): void {
-    const room = {
-      room_id: resolvedRoomId,
-      canonical_alias: resolvedRoom?.canonical_alias ?? null,
-    };
-    void copyRoomLink(core, room, eventId, format);
+    void copyRoomLink(core, { room_id: resolvedRoomId, canonical_alias: null }, eventId, format);
   }
 
   function memberDisplayName(userId: string): string | null {
@@ -885,9 +662,9 @@
   }
   const timelineCallbacks: TimelineCallbacks = {
     onMarkUnread: readActions.markUnreadFrom,
-    onMatrixLink: handleMatrixLink,
+    onMatrixLink: memberProfile.openLink,
     onCopyLink: copyEventLink,
-    onSenderProfile: openProfile,
+    onSenderProfile: memberProfile.openProfile,
     onMentionUser: mentionUser,
     onRetrySend: conversation.retrySend,
     onCancelSend: conversation.cancelSend,
@@ -900,7 +677,7 @@
     },
     onSwipeMembers: toggleMembers,
     onCancelContext: conversation.clearContext,
-    onOpenThread: openThread,
+    onOpenThread: landing.openThread,
     get onEdit() {
       return canPost ? conversation.edit : undefined;
     },
@@ -932,15 +709,15 @@
         inlineEditor={conversation.inlineEdit ? inlineEditor : undefined}
         {timeline}
         active={panels.threadRootId === null || threadInPanel}
-        focusEventId={timelineEventId}
-        {landingEventId}
+        focusEventId={landing.timelineEventId}
+        landingEventId={landing.landingEventId}
         onLanded={landed}
         onReturnedToLatest={returnedToLatest}
         onRequestHistory={requestHistory}
         onRequestFuture={requestFuture}
         onRead={readActions.markRead}
         onFullyRead={readActions.setFullyRead}
-        hasUnread={resolvedRoom === undefined || roomHasUnread}
+        hasUnread={resolvedRoom === undefined || unread}
         mentionEventIds={unreadMentions.ids}
         onLoadReadMarker={readActions.loadReadMarker}
         onRequestUnread={requestUnread}
@@ -972,7 +749,7 @@
               timestamps={latestReceiptItem?.read_timestamps}
               members={receiptMembers}
               visible={timelineAtBottom}
-              onMemberProfile={openProfile}
+              onMemberProfile={memberProfile.openProfile}
             />
           {/if}
         {/snippet}
@@ -1044,7 +821,7 @@
     {backUnread}
     onMembers={toggleMembers}
     onSearch={openSearch}
-    onTopic={() => (topicOpen = true)}
+    onTopic={() => (dialog = 'topic')}
     onHeaderClick={resolvedRoom ? () => (detailsOpen = true) : undefined}
     {phone}
     showMobileActions={mobileThreads}
@@ -1057,10 +834,10 @@
         compact={!desktop || phone}
         onMarkRead={readActions.markRoomRead}
         onMarkUnread={readActions.markRoomUnread}
-        onInvite={() => (inviteOpen = true)}
+        onInvite={() => (dialog = 'invite')}
         onMembers={toggleMembers}
-        onSettings={() => (settingsOpen = true)}
-        onJumpToTime={() => (jumpOpen = true)}
+        onSettings={() => (dialog = 'settings')}
+        onJumpToTime={() => (dialog = 'jump')}
         onClose={desktop ? backToRoomList : undefined}
         onAttachments={voiceView ? undefined : toggleAttachments}
         onThreads={phone && !voiceView && !mobileThreads ? toggleThreads : undefined}
@@ -1075,8 +852,8 @@
           ? toggleWidgets
           : undefined}
         onRules={rules.view ? () => (rules.open = true) : undefined}
-        onReport={() => (reportOpen = true)}
-        onLeave={() => (leaveOpen = true)}
+        onReport={() => (dialog = 'report')}
+        onLeave={() => (dialog = 'leave')}
       />
     {/snippet}
   </RoomHeader>
@@ -1101,7 +878,7 @@
         ratio={callStageRatio}
         {timelineHeight}
         members={memberLoader.members}
-        onInvite={roomSession.permissions?.can_invite ? () => (inviteOpen = true) : undefined}
+        onInvite={roomSession.permissions?.can_invite ? () => (dialog = 'invite') : undefined}
       />
     {/if}
     {#if voiceView}
@@ -1123,6 +900,7 @@
         />
       {/if}
     {:else}
+      <RoomLiveLocationBanner roomId={resolvedRoomId} members={memberLoader.members} />
       {@render chat()}
     {/if}
   </div>
@@ -1132,21 +910,19 @@
       <ThreadView
         roomId={resolvedRoomId}
         rootEventId={panels.threadRootId}
-        focusEventId={threadEventId}
+        focusEventId={landing.threadEventId}
         sidePanel={threadInPanel}
         rootMessage={timeline.items.find((item) => item.event_id === panels.threadRootId)}
         {roomName}
         members={memberLoader.members}
         readOnly={!canPost}
-        canRedactOwn={roomSession.permissions?.can_redact_own ?? true}
-        canRedactOthers={roomSession.permissions?.can_redact_others ?? false}
+        permissions={roomSession.permissions}
         {canReact}
-        canPin={roomSession.permissions?.can_pin ?? false}
         encrypted={resolvedRoom?.encrypted ?? null}
-        onClose={closeThread}
+        onClose={landing.closeThread}
         onRead={(rootId, item) => threads.markRead(rootId, item)}
-        onSenderProfile={openProfile}
-        onMatrixLink={handleMatrixLink}
+        onSenderProfile={memberProfile.openProfile}
+        onMatrixLink={memberProfile.openLink}
         onCopyLink={copyEventLink}
       />
     {/key}
@@ -1167,33 +943,33 @@
     {memberLoader}
     {roomSession}
     {canManageWidgets}
-    onOpenThread={openThread}
+    onOpenThread={landing.openThread}
     onJump={jumpToEvent}
-    onMatrixLink={handleMatrixLink}
-    onMemberProfile={openProfile}
+    onMatrixLink={memberProfile.openLink}
+    onMemberProfile={memberProfile.openProfile}
+    {search}
   />
 
   {#if resolvedRoom}
     <RoomDetailsPanel
       bind:open={detailsOpen}
-      {panels}
       room={resolvedRoom}
       {roomSession}
       {memberLoader}
       rules={rules.view}
       {rulesSourceName}
-      onMatrixLink={handleMatrixLink}
-      onMemberProfile={openProfile}
+      onMatrixLink={memberProfile.openLink}
+      onMemberProfile={memberProfile.openProfile}
       onJump={jumpToEvent}
       onMarkRead={readActions.markRoomRead}
       onMarkUnread={readActions.markRoomUnread}
-      onInvite={() => (inviteOpen = true)}
-      onSettings={() => (settingsOpen = true)}
-      onJumpToTime={() => (jumpOpen = true)}
+      onInvite={() => (dialog = 'invite')}
+      onSettings={() => (dialog = 'settings')}
+      onJumpToTime={() => (dialog = 'jump')}
       onSearch={openSearch}
-      onReport={() => (reportOpen = true)}
-      onLeave={() => (leaveOpen = true)}
-      onOpenThread={openThread}
+      onReport={() => (dialog = 'report')}
+      onLeave={() => (dialog = 'leave')}
+      onOpenThread={landing.openThread}
     />
   {/if}
 
@@ -1202,14 +978,9 @@
     roomId={resolvedRoomId}
     {roomName}
     topic={roomTopic}
-    bind:topicOpen
-    bind:inviteOpen
-    bind:jumpOpen
-    bind:reportOpen
-    bind:leaveOpen
-    bind:settingsOpen
+    bind:dialog
     onJump={jumpToEvent}
-    onMatrixLink={handleMatrixLink}
+    onMatrixLink={memberProfile.openLink}
   />
 
   <RoomRulesDialog
@@ -1217,33 +988,16 @@
     {roomName}
     sourceName={rulesSourceName}
     isSpace={resolvedRoom?.room_kind === 'space'}
-    onLeave={() => (leaveOpen = true)}
-    onMatrixLink={handleMatrixLink}
+    onLeave={() => (dialog = 'leave')}
+    onMatrixLink={memberProfile.openLink}
   />
 
-  <MentionProfile
-    open={memberProfile.open}
-    onOpenChange={(open: boolean) => {
-      if (open) memberProfile.open = true;
-      else closeProfile();
-    }}
-    userId={memberProfile.userId}
-    anchor={memberProfile.anchor}
-    member={memberLoader.members.find((member) => member.user_id === memberProfile.userId) ?? null}
+  <RoomMemberProfileCard
+    card={memberProfile}
     roomId={resolvedRoomId}
-    ownPowerLevel={memberLoader.members.find((member) => member.user_id === core.session?.user_id)
-      ?.power_level ?? 0}
+    members={memberLoader.members}
     permissions={roomSession.permissions}
     powerTags={roomSession.powerTags}
-    profile={memberProfile.profile}
-    pmp={memberProfile.pmp}
-    failed={memberProfile.failed}
-    onMatrixLink={handleProfileLink}
-    onOpenMainAccount={() => {
-      if (memberProfile.userId && memberProfile.anchor) {
-        openProfile(memberProfile.userId, memberProfile.anchor);
-      }
-    }}
   />
 </main>
 

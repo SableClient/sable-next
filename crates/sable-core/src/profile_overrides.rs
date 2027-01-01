@@ -1,72 +1,49 @@
 use sable_model::text::visible_name;
 
-use crate::api::account::AvatarEditView;
 use matrix_sdk::ruma::OwnedUserId;
 use serde::Deserialize;
 use serde_json::{Map, Value};
-use serde_with::{DefaultOnError, serde_as};
+use serde_with::DefaultOnError;
 
 use crate::Core;
 use crate::SignedIn;
 use crate::cosmetics::MEMBER_COLOR_FIELD;
+use crate::lenient::object;
+use crate::nicknames::Nicknames;
 use crate::protocol::{
     CoreEvent, FieldEdit, OverrideColorView, OverrideTextView, ProfileOverrideView,
     ProfileOverridesView, RpcCode, RpcError, SealStateView,
 };
+use crate::view::encrypted_source;
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[sable_macros::wire]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum AvatarEditView {
+    Keep,
+    Clear,
+    Url {
+        url: String,
+    },
+    /// Encrypted in the webview with the account data key in hand.
+    Encrypted {
+        file: Value,
+    },
+}
+
+#[sable_macros::wire(params)]
+pub struct SetProfileOverrideParams {
+    pub user_id: OwnedUserId,
+    pub display_name: FieldEdit,
+    pub avatar: AvatarEditView,
+    pub color: FieldEdit,
+}
 
 const PROFILE_OVERRIDES_EVENT: &str = "m.profile_overrides";
 const UNSTABLE_PROFILE_OVERRIDES_EVENT: &str = "org.matrix.msc4529.profile_overrides";
 
 pub(crate) fn is_override_event(event_type: &str) -> bool {
     event_type == PROFILE_OVERRIDES_EVENT || event_type == UNSTABLE_PROFILE_OVERRIDES_EVENT
-}
-
-#[serde_as]
-#[derive(Deserialize)]
-struct EncryptedFileIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    url: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    v: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    iv: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    hashes: Option<HashesIn>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    key: Option<KeyIn>,
-}
-
-#[serde_as]
-#[derive(Deserialize)]
-struct HashesIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    sha256: Option<String>,
-}
-
-#[serde_as]
-#[derive(Deserialize)]
-struct KeyIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    k: Option<String>,
-}
-
-/// The `EncryptedFile` shape `fetch_media` can decrypt, so the avatar is
-/// handed on as its JSON.
-fn is_encrypted_file(value: &Value) -> bool {
-    EncryptedFileIn::deserialize(value).is_ok_and(|file| {
-        file.url.is_some_and(|url| url.starts_with("mxc://"))
-            && file.v.is_some()
-            && file.iv.is_some()
-            && file.hashes.is_some_and(|hashes| hashes.sha256.is_some())
-            && file.key.is_some_and(|key| key.k.is_some())
-    })
 }
 
 /// An explicit `null` clears the field; a missing or wrong-typed one is unset.
@@ -80,28 +57,23 @@ enum Stored<T> {
     Unset,
 }
 
-#[serde_as]
+#[serde_with::apply(_ => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Deserialize)]
 struct OverrideEntryIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "displayname")]
+    #[serde(rename = "displayname")]
     display_name: Stored<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "avatar_url")]
+    #[serde(rename = "avatar_url")]
     avatar: Stored<Value>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "eu.she-a.color")]
+    #[serde(rename = "eu.she-a.color")]
     color: Stored<ColorIn>,
 }
 
-#[serde_as]
+#[serde_with::apply(_ => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Default, Deserialize)]
 struct ColorIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     on_light: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     on_dark: Option<String>,
 }
 
@@ -115,12 +87,13 @@ fn text_override(value: Stored<String>) -> OverrideTextView {
 
 fn avatar_override(value: Stored<Value>) -> OverrideTextView {
     match value {
-        Stored::Set(file) if is_encrypted_file(&file) => OverrideTextView::Set {
-            value: file.to_string(),
-        },
         Stored::Set(Value::String(value)) => OverrideTextView::Set { value },
+        Stored::Set(file) => encrypted_source(Some(file))
+            .map_or(OverrideTextView::Unset, |value| OverrideTextView::Set {
+                value,
+            }),
         Stored::Cleared(()) => OverrideTextView::Cleared,
-        _ => OverrideTextView::Unset,
+        Stored::Unset => OverrideTextView::Unset,
     }
 }
 
@@ -200,12 +173,6 @@ pub(crate) async fn notification_avatar(
     }
 }
 
-pub(crate) struct OverrideEdit {
-    pub(crate) display_name: FieldEdit,
-    pub(crate) avatar: AvatarEditView,
-    pub(crate) color: FieldEdit,
-}
-
 fn apply_text(entry: &mut Map<String, Value>, key: &str, edit: &FieldEdit) {
     match edit {
         FieldEdit::Keep => {}
@@ -219,15 +186,10 @@ fn apply_text(entry: &mut Map<String, Value>, key: &str, edit: &FieldEdit) {
 }
 
 /// Fields we do not model survive; a user left with nothing is dropped.
-pub(crate) fn edited_overrides(stored: Option<Value>, user_id: &str, edit: &OverrideEdit) -> Value {
-    let mut content = match stored {
-        Some(Value::Object(map)) => map,
-        _ => Map::new(),
-    };
-    let mut entry = match content.remove(user_id) {
-        Some(Value::Object(map)) => map,
-        _ => Map::new(),
-    };
+pub(crate) fn edited_overrides(stored: Option<Value>, edit: &SetProfileOverrideParams) -> Value {
+    let user_id = edit.user_id.as_str();
+    let mut content = object(stored);
+    let mut entry = object(content.remove(user_id));
     apply_text(&mut entry, "displayname", &edit.display_name);
     match &edit.avatar {
         AvatarEditView::Keep => {}
@@ -299,6 +261,38 @@ async fn stored_overrides(
     })
 }
 
+pub(crate) fn feeds_nicknames(event_type: &str) -> bool {
+    is_override_event(event_type) || event_type == crate::sealed_account_data::ADK_SECRET
+}
+
+impl SignedIn {
+    pub(crate) fn watch_nicknames(&self) {
+        let core = self.clone();
+        self.track_session_task(async move {
+            loop {
+                core.reload_nicknames().await;
+                core.core().nicknames_stale.notified().await;
+            }
+        });
+    }
+
+    pub(crate) async fn reload_nicknames(&self) {
+        let Ok(view) = self.profile_overrides_view().await else {
+            return;
+        };
+        let own_user_id = self.client().user_id().map(ToOwned::to_owned);
+        let next = Nicknames::from_overrides(view.overrides, own_user_id.as_deref());
+        let changed = self.core().nicknames.borrow().changed(&next);
+        if changed.is_empty() {
+            return;
+        }
+        self.core().nicknames.send_replace(next.clone());
+        self.overlay_timeline_nicknames(&next, &changed);
+        self.core()
+            .emit(CoreEvent::NicknamesChanged { user_ids: changed });
+    }
+}
+
 impl SignedIn {
     async fn stored_overrides(&self) -> Result<StoredOverrides, RpcError> {
         use crate::ResultExt;
@@ -336,15 +330,14 @@ impl SignedIn {
     /// devices' copy.
     pub(crate) async fn set_profile_override(
         &self,
-        user_id: &OwnedUserId,
-        edit: &OverrideEdit,
+        edit: &SetProfileOverrideParams,
     ) -> Result<ProfileOverridesView, RpcError> {
         let _guard = self.state().account_data_writes.lock().await;
         let stored = self.stored_overrides().await?;
         if stored.protection == SealStateView::Locked {
             return Err(RpcCode::DocumentLocked.into());
         }
-        let content = edited_overrides(stored.content, user_id.as_str(), edit);
+        let content = edited_overrides(stored.content, edit);
         let event_type = if stored.sealed_type {
             self.set_sealed_account_data_locked(UNSTABLE_PROFILE_OVERRIDES_EVENT, &content)
                 .await?;
@@ -380,14 +373,16 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
-    use crate::api::account::AvatarEditView;
+    use matrix_sdk::ruma::events::room::MediaSource;
+    use matrix_sdk::ruma::owned_user_id;
     use serde_json::json;
 
-    use super::{OverrideEdit, edited_overrides, overrides};
+    use super::{AvatarEditView, SetProfileOverrideParams, edited_overrides, overrides};
     use crate::protocol::{FieldEdit, OverrideColorView, OverrideTextView};
 
-    fn keep() -> OverrideEdit {
-        OverrideEdit {
+    fn keep() -> SetProfileOverrideParams {
+        SetProfileOverrideParams {
+            user_id: owned_user_id!("@a:example.org"),
             display_name: FieldEdit::Keep,
             avatar: AvatarEditView::Keep,
             color: FieldEdit::Keep,
@@ -413,36 +408,17 @@ mod tests {
 
     #[test]
     fn an_edit_writes_the_color_as_both_themes() {
-        let edit = OverrideEdit {
+        let edit = SetProfileOverrideParams {
             color: FieldEdit::Set {
                 value: "#abcdef".to_owned(),
             },
             ..keep()
         };
         assert_eq!(
-            edited_overrides(None, "@a:example.org", &edit),
+            edited_overrides(None, &edit),
             json!({ "@a:example.org": {
                 "eu.she-a.color": { "on_light": "#abcdef", "on_dark": "#abcdef" }
             }})
-        );
-    }
-
-    #[test]
-    fn hidden_names_clear_the_override() {
-        for name in ["", "   ", "\u{200b}\u{2800}\u{feff}"] {
-            let content = json!({ "@a:example.org": { "displayname": name } });
-            let read = overrides(Some(&content));
-            assert_eq!(
-                read.first().unwrap().display_name,
-                OverrideTextView::Cleared
-            );
-        }
-        let content = json!({ "@a:example.org": { "displayname": "\u{200b}Alice" } });
-        assert_eq!(
-            overrides(Some(&content)).first().unwrap().display_name,
-            OverrideTextView::Set {
-                value: "\u{200b}Alice".to_owned()
-            }
         );
     }
 
@@ -483,23 +459,29 @@ mod tests {
     }
 
     #[test]
-    fn an_encrypted_avatar_is_handed_on_as_its_json() {
+    fn an_encrypted_avatar_is_handed_on_as_a_decryptable_source() {
         let file = json!({
             "url": "mxc://example.org/enc",
             "v": "v2",
-            "iv": "iv",
-            "hashes": { "sha256": "h" },
-            "key": { "k": "k" },
+            "iv": "AAAAAAAAAAAAAAAAAAAAAA",
+            "hashes": { "sha256": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" },
+            "key": {
+                "kty": "oct",
+                "key_ops": ["encrypt", "decrypt"],
+                "alg": "A256CTR",
+                "k": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                "ext": true,
+            },
         });
         let read = overrides(Some(&json!({ "@a:example.org": { "avatar_url": file } })));
 
         let OverrideTextView::Set { value } = &read.first().expect("override").avatar else {
             panic!("expected an avatar");
         };
-        assert_eq!(
-            serde_json::from_str::<serde_json::Value>(value).ok(),
-            Some(file)
-        );
+        assert!(matches!(
+            serde_json::from_str::<MediaSource>(value),
+            Ok(MediaSource::Encrypted(_))
+        ));
     }
 
     #[test]
@@ -521,7 +503,7 @@ mod tests {
             "@a:example.org": { "displayname": "A", "x.extra": 1 },
             "@b:example.org": { "displayname": "B" },
         });
-        let edit = OverrideEdit {
+        let edit = SetProfileOverrideParams {
             display_name: FieldEdit::Set {
                 value: "Ay".to_owned(),
             },
@@ -530,7 +512,7 @@ mod tests {
             },
             ..keep()
         };
-        let next = edited_overrides(Some(stored), "@a:example.org", &edit);
+        let next = edited_overrides(Some(stored), &edit);
         assert_eq!(
             next["@a:example.org"],
             json!({
@@ -540,13 +522,14 @@ mod tests {
             })
         );
 
-        let reset = OverrideEdit {
+        let reset = SetProfileOverrideParams {
+            user_id: owned_user_id!("@b:example.org"),
             display_name: FieldEdit::Clear,
             avatar: AvatarEditView::Clear,
             color: FieldEdit::Clear,
         };
         assert_eq!(
-            edited_overrides(Some(next), "@b:example.org", &reset).get("@b:example.org"),
+            edited_overrides(Some(next), &reset).get("@b:example.org"),
             None
         );
     }

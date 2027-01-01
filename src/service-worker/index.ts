@@ -9,9 +9,9 @@ import { resolve } from '$app/paths';
 import { runtimeConfig } from '#lib/config/runtime-config.js';
 import { DEFAULT_APP_NAME } from '#lib/deployment/default-app-name.js';
 import favicon from '#lib/assets/favicon.png';
-import { alertCooling } from '#lib/features/notifications/alert-cooldown.js';
-import { isRingingCall, type PresentedAlertData } from '#lib/features/notifications/call-alert.js';
-import { notificationPermalink } from '#lib/features/notifications/notification-link.js';
+import { alertCooling } from '#lib/notifications/alert-cooldown.js';
+import { isRingingCall, type PresentedAlertData } from '#lib/notifications/call-alert.js';
+import { notificationPermalink } from '#lib/notifications/notification-link.js';
 import {
   activeElsewhere,
   parsePushPayload,
@@ -30,7 +30,7 @@ import {
   readPushRooms,
   readPushFetch,
   type CompletedPushNotification,
-} from '#lib/features/notifications/push-fetch.js';
+} from '#lib/notifications/push-fetch.js';
 import {
   isDiagnosticPush,
   pushTrace,
@@ -46,8 +46,9 @@ import {
   roomName,
   settlePushActivation,
 } from '#lib/notifications/room-names.js';
-import { loadModel, ModelAssetError } from '#lib/model/model.js';
+import { fetchModel, loadModel, ModelAssetError } from '#lib/model/model.js';
 import type { WorkerMessage } from '#lib/notifications/worker-message.js';
+import { sleep } from '#lib/sleep.js';
 import modelWasm from '#src/generated/wasm/sable_model_bg.wasm?url';
 import type { PushFetchView } from '#src/generated/protocol';
 import { reportWorkerError, StaleWorkerError, watchWorkerOperation } from './telemetry.js';
@@ -56,20 +57,15 @@ import { belongsToServerUser, clientHasServerIdentity } from './push-scope.js';
 
 const worker = globalThis.self as unknown as ServiceWorkerGlobalScope;
 
+function windowClients(): Promise<readonly WindowClient[]> {
+  return worker.clients.matchAll({ type: 'window', includeUncontrolled: true });
+}
+
 // A worker from an older deploy must not depend on assets the next deploy removed.
 const MODEL_CACHE = `sable-model-${version}`;
 
 function supportsModelCache(): boolean {
   return worker.location.protocol === 'https:' || worker.location.protocol === 'http:';
-}
-
-// The SPA fallback answers a missing asset with index.html and a 200, which cache.add would store as the model.
-async function fetchModel(): Promise<Response> {
-  const response = await fetch(modelWasm);
-  if (!response.ok || response.headers.get('content-type')?.includes('text/html')) {
-    throw new ModelAssetError(response.status);
-  }
-  return response;
 }
 
 /**
@@ -200,7 +196,7 @@ async function acknowledge(validation: WebPushValidation): Promise<void> {
   const acked = await Promise.all(pending.map((userId) => acknowledgeFor(userId, validation)));
   if (acked.includes(true)) return;
 
-  const clients = await worker.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const clients = await windowClients();
   for (const client of clients) {
     client.postMessage({
       type: 'sable:webpush-ack',
@@ -267,7 +263,7 @@ async function holdShare(id: string): Promise<void> {
   while (shares.has(id) && Date.now() < deadline) {
     await handShares();
     if (!shares.has(id)) return;
-    await new Promise((settle) => setTimeout(settle, 250));
+    await sleep(250);
   }
   shares.delete(id);
 }
@@ -275,7 +271,7 @@ async function holdShare(id: string): Promise<void> {
 async function handShares(): Promise<void> {
   if (shares.size === 0) return;
 
-  const clients = await worker.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const clients = await windowClients();
   for (const [id, share] of shares) {
     let client: Client | undefined;
     const serverUserId = share.serverUserId;
@@ -442,7 +438,7 @@ async function present(
 
 /** A visible tab is syncing and alerts on its own, with a banner or a notification. */
 async function appVisible(): Promise<boolean> {
-  const windows = await worker.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const windows = await windowClients();
   return windows.some((client) => client.visibilityState === 'visible');
 }
 
@@ -490,7 +486,7 @@ async function decryptInTab(
   eventId: string,
   userId: string
 ): Promise<PushFetchView | null> {
-  const clients = await worker.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const clients = await windowClients();
   const serverUserId = import.meta.env.VITE_SABLE_SERVER_URL ? await currentServerUser() : null;
   for (const client of clients) {
     if (serverUserId !== null && !(await clientHasServerIdentity(client, serverUserId))) continue;
@@ -551,7 +547,7 @@ async function reconcileRead(pushed: PushNotification): Promise<boolean> {
 }
 
 async function focused(): Promise<boolean> {
-  const clients = await worker.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const clients = await windowClients();
   return clients.some((client) => client.focused);
 }
 
@@ -605,6 +601,19 @@ worker.addEventListener('notificationclick', (event) => {
   );
 });
 
+async function deliver(
+  message: WorkerMessage | null,
+  { focus, fallbackUrl }: { focus: boolean; fallbackUrl: string | null }
+): Promise<void> {
+  const client = (await windowClients()).at(0);
+  if (client) {
+    if (message) client.postMessage(message);
+    if (focus) await client.focus();
+    return;
+  }
+  if (fallbackUrl !== null) await worker.clients.openWindow(fallbackUrl);
+}
+
 async function callAction(
   outcome: 'answer' | 'decline',
   roomId: string | undefined,
@@ -612,22 +621,14 @@ async function callAction(
   eventId: string | null
 ): Promise<void> {
   if (roomId === undefined || userId === undefined) return;
-  const clients = await worker.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  const client = clients.at(0);
-  if (client) {
-    client.postMessage({
-      type: 'sable:call-action',
-      outcome,
-      roomId,
-      userId,
-      eventId,
-    } satisfies WorkerMessage);
-    if (outcome === 'answer') await client.focus();
-    return;
-  }
-  if (outcome === 'answer') {
-    await worker.clients.openWindow(notificationPermalink(roomId, eventId ?? undefined, userId));
-  }
+  const answered = outcome === 'answer';
+  await deliver(
+    { type: 'sable:call-action', outcome, roomId, userId, eventId },
+    {
+      focus: answered,
+      fallbackUrl: answered ? notificationPermalink(roomId, eventId ?? undefined, userId) : null,
+    }
+  );
 }
 
 async function inviteAction(
@@ -636,33 +637,17 @@ async function inviteAction(
   userId: string | undefined
 ): Promise<void> {
   if (roomId === undefined || userId === undefined) return;
-  const clients = await worker.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  const client = clients.at(0);
-  if (client) {
-    client.postMessage({
-      type: 'sable:invite-action',
-      outcome,
-      roomId,
-      userId,
-    } satisfies WorkerMessage);
-    if (outcome === 'accept') await client.focus();
-    return;
-  }
-  await worker.clients.openWindow(resolve('/(app)/inbox'));
+  await deliver(
+    { type: 'sable:invite-action', outcome, roomId, userId },
+    { focus: outcome === 'accept', fallbackUrl: resolve('/(app)/inbox') }
+  );
 }
 
 async function openInvites(userId: string | undefined): Promise<void> {
-  const clients = await worker.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  const client = clients.at(0);
-  if (client) {
-    client.postMessage({
-      type: 'sable:open-invites',
-      userId: userId ?? null,
-    } satisfies WorkerMessage);
-    await client.focus();
-    return;
-  }
-  await worker.clients.openWindow(resolve('/(app)/inbox'));
+  await deliver(
+    { type: 'sable:open-invites', userId: userId ?? null },
+    { focus: true, fallbackUrl: resolve('/(app)/inbox') }
+  );
 }
 
 async function open(
@@ -670,27 +655,13 @@ async function open(
   userId: string | undefined,
   eventId: string | undefined
 ): Promise<void> {
-  const clients = await worker.clients.matchAll({
-    type: 'window',
-    includeUncontrolled: true,
-  });
-
-  const client = clients.at(0);
-  if (client) {
-    if (roomId !== undefined) {
-      client.postMessage({
-        type: 'sable:open-room',
-        roomId,
-        userId: userId ?? null,
-        eventId: eventId ?? null,
-      } satisfies WorkerMessage);
-    }
-    await client.focus();
+  if (roomId === undefined) {
+    await deliver(null, { focus: true, fallbackUrl: resolve('/(app)') });
     return;
   }
-
-  await worker.clients.openWindow(
-    roomId === undefined ? resolve('/(app)') : notificationPermalink(roomId, eventId, userId)
+  await deliver(
+    { type: 'sable:open-room', roomId, userId: userId ?? null, eventId: eventId ?? null },
+    { focus: true, fallbackUrl: notificationPermalink(roomId, eventId, userId) }
   );
 }
 
@@ -699,7 +670,7 @@ worker.addEventListener('pushsubscriptionchange', (event) => {
   event.waitUntil(
     watchWorkerOperation(
       'pushsubscriptionchange',
-      worker.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      windowClients().then((clients) => {
         for (const client of clients)
           client.postMessage({ type: 'sable:push-resubscribe' } satisfies WorkerMessage);
       })

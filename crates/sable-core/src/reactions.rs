@@ -5,58 +5,17 @@ use matrix_sdk::ruma::events::relation::RelationType;
 use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{EventId, OwnedEventId, OwnedRoomId, OwnedUserId, UserId};
 use sable_model::truncate::truncate_graphemes;
-use serde::Deserialize;
 use serde_json::{Map, Value};
-use serde_with::{DefaultOnError, serde_as};
 
 use crate::ResultExt;
 use crate::SignedIn;
-use crate::api::packs::ListOk;
+use crate::image_packs::ListOk;
 use crate::protocol::{ReactionGroup, ReactionShortcodeView, RpcCode, RpcError};
+use crate::view::{ContentIn, can_annotate};
 use crate::widgets::RelationsFilter;
 
 const MAX_SHORTCODE_BYTES: usize = 100;
 const RELATIONS_PAGE_SIZE: u32 = 100;
-
-#[serde_as]
-#[derive(Default, Deserialize)]
-struct ContentIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default, rename = "m.relates_to")]
-    relates_to: Option<RelationIn>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    shortcode: Option<String>,
-}
-
-#[serde_as]
-#[derive(Deserialize)]
-struct RelationIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    rel_type: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    event_id: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    key: Option<String>,
-}
-
-pub(crate) fn can_annotate<T>(event: &Raw<T>) -> bool {
-    let content = event
-        .get_field::<ContentIn>("content")
-        .ok()
-        .flatten()
-        .unwrap_or_default();
-    !matches!(
-        content
-            .relates_to
-            .and_then(|relation| relation.rel_type)
-            .as_deref(),
-        Some("m.annotation" | "m.replace")
-    )
-}
 
 fn is_redacted<T>(event: &Raw<T>) -> bool {
     event

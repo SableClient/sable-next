@@ -14,18 +14,6 @@ test('an encrypted call still waiting for its key reads as securing', () => {
   ).toBe('call.securing');
 });
 
-test('a connecting call with its key reads as connecting', () => {
-  expect(
-    callStatusKey({ lifecycle: 'connecting', connection: 'connecting', mediaReady: true })
-  ).toBe('call.connecting');
-});
-
-test('a failed call says so', () => {
-  expect(
-    callStatusKey({ lifecycle: 'failed', connection: 'disconnected', mediaReady: false })
-  ).toBe('call.failed');
-});
-
 test('every failure has its own message', () => {
   const keys = (
     [

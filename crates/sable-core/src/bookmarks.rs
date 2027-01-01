@@ -1,3 +1,5 @@
+use futures_util::stream::{self, StreamExt, TryStreamExt};
+use itertools::Itertools;
 use matrix_sdk::ruma::events::GlobalAccountDataEventType;
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, UserId};
 use serde::de::DeserializeOwned;
@@ -6,12 +8,14 @@ use serde_with::{DefaultOnError, VecSkipError, serde_as};
 
 use crate::ResultExt;
 use crate::SignedIn;
+use crate::bookmarks_view::BookmarkSignal;
 use crate::protocol::BookmarkView;
 use crate::protocol::{RpcCode, RpcError};
 use crate::room_settings::EmptyContent;
 
-const INDEX_EVENT: &str = "pl.chrome.bookmarks.index";
+pub(crate) const INDEX_EVENT: &str = "pl.chrome.bookmarks.index";
 const ITEM_PREFIX: &str = "pl.chrome.bookmark.";
+const LOAD_CONCURRENCY: usize = 4;
 
 pub(crate) fn bookmark_id(room_id: &str, event_id: &str) -> String {
     let mut hash: i32 = 0;
@@ -47,13 +51,6 @@ struct ItemOut {
     msgtype: Option<String>,
 }
 
-fn unique_ids(ids: Vec<String>) -> Vec<String> {
-    let mut seen = std::collections::BTreeSet::new();
-    ids.into_iter()
-        .filter(|id| seen.insert(id.clone()))
-        .collect()
-}
-
 #[serde_as]
 #[derive(Default, Deserialize)]
 struct IndexIn {
@@ -65,54 +62,32 @@ struct IndexIn {
     revision: Option<u64>,
 }
 
-#[serde_as]
+#[serde_with::apply(Option => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Deserialize)]
 struct ItemIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     room_id: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     event_id: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     room_name: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     sender: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     body_preview: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
-    event_ts: Option<u64>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     bookmarked_ts: Option<u64>,
 }
 
-#[serde_as]
+#[serde_with::apply(Option => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Default, Deserialize)]
 struct SourceEventIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     origin_server_ts: Option<u64>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     sender: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     content: Option<SourceContentIn>,
 }
 
-#[serde_as]
+#[serde_with::apply(Option => #[serde_as(deserialize_as = "DefaultOnError")] #[serde(default)])]
+#[serde_with::serde_as]
 #[derive(Deserialize)]
 struct SourceContentIn {
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     body: Option<String>,
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[serde(default)]
     msgtype: Option<String>,
 }
 
@@ -140,38 +115,40 @@ impl SignedIn {
             .unwrap_or_default())
     }
 
-    async fn bookmark_ids(&self) -> Result<Vec<String>, RpcError> {
-        Ok(unique_ids(self.bookmark_index().await?.bookmark_ids))
+    /// The bookmarks in `known` are not read again.
+    pub(crate) async fn load_bookmarks(
+        &self,
+        known: &[BookmarkView],
+    ) -> Result<Vec<BookmarkView>, RpcError> {
+        let ids = self.bookmark_index().await?.bookmark_ids;
+        stream::iter(ids.into_iter().unique())
+            .map(|id| async {
+                match known.iter().find(|bookmark| bookmark.bookmark_id == id) {
+                    Some(bookmark) => Ok(Some(bookmark.clone())),
+                    None => self.bookmark(id).await,
+                }
+            })
+            .buffered(LOAD_CONCURRENCY)
+            .try_filter_map(async |bookmark| Ok(bookmark))
+            .try_collect()
+            .await
     }
 
-    pub(crate) async fn bookmarks(&self) -> Result<Vec<BookmarkView>, RpcError> {
-        let mut bookmarks = Vec::new();
-
-        for id in self.bookmark_ids().await? {
-            let Some(item) = self
-                .bookmark_account_data::<ItemIn>(item_event(&id))
-                .await?
-            else {
-                continue;
-            };
-            let (Some(room_id), Some(event_id)) = (item.room_id, item.event_id) else {
-                continue;
-            };
-
-            bookmarks.push(BookmarkView {
+    async fn bookmark(&self, id: String) -> Result<Option<BookmarkView>, RpcError> {
+        let item = self
+            .bookmark_account_data::<ItemIn>(item_event(&id))
+            .await?;
+        Ok(item.and_then(|item| {
+            Some(BookmarkView {
                 bookmark_id: id,
-                room_id,
-                event_id,
+                room_id: item.room_id?,
+                event_id: item.event_id?,
                 room_name: item.room_name,
                 sender: item.sender,
                 body_preview: item.body_preview,
-                event_ts: item.event_ts.unwrap_or(0),
                 bookmarked_ts: item.bookmarked_ts.unwrap_or(0),
-            });
-        }
-
-        bookmarks.sort_by_key(|bookmark| std::cmp::Reverse(bookmark.bookmarked_ts));
-        Ok(bookmarks)
+            })
+        }))
     }
 
     pub(crate) async fn set_bookmark(
@@ -182,6 +159,7 @@ impl SignedIn {
         now_ms: u64,
     ) -> Result<bool, RpcError> {
         let id = bookmark_id(room_id.as_str(), event_id.as_str());
+        let mut signal = BookmarkSignal::Index;
         self.update_account_data(&[INDEX_EVENT], "bookmarks", async |current| {
             let index = current
                 .map(IndexIn::deserialize)
@@ -189,7 +167,7 @@ impl SignedIn {
                 .or_failed(self.core(), "bookmarks")?
                 .unwrap_or_default();
             let revision = index.revision.unwrap_or(0);
-            let mut ids = unique_ids(index.bookmark_ids);
+            let mut ids: Vec<String> = index.bookmark_ids.into_iter().unique().collect();
             let held = ids.iter().any(|candidate| candidate == &id);
 
             if bookmarked == held {
@@ -197,13 +175,18 @@ impl SignedIn {
             }
 
             if bookmarked {
-                self.write_bookmark_item(&id, room_id, event_id, now_ms)
+                let saved = self
+                    .write_bookmark_item(&id, room_id, event_id, now_ms)
                     .await?;
+                signal = BookmarkSignal::Saved(saved);
                 ids.push(id.clone());
             } else {
                 self.put_global_account_data(item_event(&id), &EmptyContent {}, "bookmarks")
                     .await?;
                 ids.retain(|candidate| candidate != &id);
+                signal = BookmarkSignal::Removed {
+                    bookmark_id: id.clone(),
+                };
             }
 
             serde_json::to_value(IndexOut {
@@ -216,6 +199,7 @@ impl SignedIn {
             .or_failed(self.core(), "bookmarks")
         })
         .await?;
+        self.signal(signal);
 
         Ok(bookmarked)
     }
@@ -226,7 +210,7 @@ impl SignedIn {
         room_id: &OwnedRoomId,
         event_id: &OwnedEventId,
         now_ms: u64,
-    ) -> Result<(), RpcError> {
+    ) -> Result<BookmarkView, RpcError> {
         let room = self.room(room_id)?;
         let encrypted = self.core().room_is_encrypted(&room).await?;
         let event = room
@@ -268,7 +252,16 @@ impl SignedIn {
                 .flatten(),
         };
         self.put_global_account_data(item_event(id), &item, "bookmarks")
-            .await
+            .await?;
+        Ok(BookmarkView {
+            bookmark_id: item.bookmark_id,
+            room_id: item.room_id.into(),
+            event_id: item.event_id.into(),
+            room_name: item.room_name,
+            sender: item.sender,
+            body_preview: item.body_preview,
+            bookmarked_ts: item.bookmarked_ts,
+        })
     }
 }
 
@@ -344,7 +337,6 @@ mod tests {
         .unwrap();
         assert_eq!(item.room_id.as_deref(), Some("!r:x"));
         assert_eq!(item.event_id, None);
-        assert_eq!(item.event_ts, Some(2));
         assert_eq!(item.sender, None);
 
         let source: SourceEventIn = serde_json::from_value(

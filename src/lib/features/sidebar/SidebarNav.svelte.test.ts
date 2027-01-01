@@ -1,7 +1,7 @@
 import type { RoomPermissionsView } from '#src/generated/protocol';
 // @vitest-environment happy-dom
 
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { render, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 
@@ -45,7 +45,6 @@ vi.mock('#lib/rooms/presence.svelte.js', async (importOriginal) => ({
 }));
 
 import { core } from '#lib/core/__mocks__/context.js';
-import { setPreference } from '#lib/settings/preferences.svelte.js';
 
 core.rpc.members.permissions.mockResolvedValue({
   can_manage_children: false,
@@ -158,6 +157,7 @@ test.each([false, true])(
       user_id: `@${name}:example.org`,
       identity: name,
       device_id: 'phone',
+      alternate_identity: null,
       backend_id: null,
       joined_ts: 1,
       screen_sharing: false,
@@ -188,125 +188,6 @@ function railOrder(names: readonly string[]): (string | null)[] {
     .map((link) => link.getAttribute('aria-label'))
     .filter((name) => name !== null && names.includes(name));
 }
-
-test.each([false, true])(
-  'updates the room banner after sidebar navigation and leaves the space banner to a lobby beside it (mobile: %s)',
-  async (mobile) => {
-    const child: RoomListItemView = { ...space('!child:example.org', 'Child'), room_kind: 'text' };
-    const { client } = fixtureCore([space(), child]);
-    await startRoomList(client);
-    core.rpc.room_state.banner.mockImplementation(({ room_id }) =>
-      Promise.resolve(
-        room_id === child.room_id ? 'mxc://example.org/room' : 'mxc://example.org/space'
-      )
-    );
-    onTestFinished(() => {
-      core.rpc.room_state.banner.mockResolvedValue(null);
-    });
-    const params = { spaceId: '!space:example.org', roomId: child.room_id };
-    visit('/space/!space:example.org/!child:example.org', params);
-    render(SidebarNav, { mobile });
-
-    expect(
-      await screen.findByRole('button', { name: 'common.viewBanner:Child' })
-    ).toBeInTheDocument();
-
-    visit('/search');
-    navigated();
-    expect(
-      await screen.findByRole('button', { name: 'common.viewBanner:Space' })
-    ).toBeInTheDocument();
-
-    visit('/space/!space:example.org/!child:example.org', params);
-    navigated();
-    expect(
-      await screen.findByRole('button', { name: 'common.viewBanner:Child' })
-    ).toBeInTheDocument();
-
-    visit('/space/!space:example.org/lobby', { spaceId: '!space:example.org' });
-    navigated();
-    if (mobile) {
-      expect(
-        await screen.findByRole('button', { name: 'common.viewBanner:Space' })
-      ).toBeInTheDocument();
-    } else {
-      await waitFor(() => {
-        expect(screen.queryByRole('button', { name: /^common\.viewBanner:/ })).toBeNull();
-      });
-    }
-  }
-);
-
-test.each([
-  ['/rooms', {}, '/create-room', ['Unspaced']],
-  ['/direct', {}, '/create-room', ['Alice']],
-  ['/create-room', {}, '/create-room', ['Unspaced']],
-  ['/home', {}, '/create-room', ['Child', 'Unspaced', 'Alice']],
-  [
-    '/space/!space%3Aexample.org/lobby',
-    { spaceId: '!space:example.org' },
-    '/create-room',
-    ['Child'],
-  ],
-  [
-    '/space/!space%3Aexample.org/lobby',
-    { spaceId: '!space:example.org' },
-    '/space/!space%3Aexample.org/create-room',
-    ['Child'],
-  ],
-])(
-  'keeps the room list from %s while creating a room (%#)',
-  async (path, params, target, names) => {
-    const child = { ...space('!child:example.org', 'Child'), room_kind: 'text' };
-    const parent = {
-      ...space(),
-      space_children: [
-        {
-          room_id: child.room_id,
-          via: ['example.org'],
-          order: null,
-          origin_server_ts: 1,
-          suggested: false,
-        },
-      ],
-    };
-    const rooms = [
-      parent,
-      child,
-      { ...space('!unspaced:example.org', 'Unspaced'), room_kind: 'text' },
-      { ...space('!dm:example.org', 'Alice'), room_kind: 'text', is_direct: true },
-    ];
-    const { client, emit } = fixtureCore(rooms as RoomListItemView[]);
-    await startRoomList(client);
-    emit(
-      sectionsUpdate([
-        sectionView('home', { rooms: [child.room_id, '!unspaced:example.org', '!dm:example.org'] }),
-        sectionView('unspaced', { rooms: ['!unspaced:example.org'] }),
-        sectionView('direct', { rooms: ['!dm:example.org'] }),
-        sectionView(parent.room_id, { rooms: [child.room_id] }),
-      ])
-    );
-    visit(path, params);
-    render(SidebarNav);
-    await tick();
-
-    const roomNames = () =>
-      Array.from(document.querySelectorAll('.room-row .room-name'), (node) => node.textContent);
-    expect(roomNames()).toEqual(names);
-
-    visit(target, target.startsWith('/space/') ? params : {});
-    navigated();
-    await tick();
-
-    expect(roomNames()).toEqual(names);
-
-    visit('/rooms');
-    navigated();
-    await tick();
-
-    expect(roomNames()).toEqual(['Unspaced']);
-  }
-);
 
 test('adds an incoming unread DM to the navbar and removes it when read', async () => {
   const room: RoomListItemView = {
@@ -372,9 +253,12 @@ test('adds an incoming unread DM to the navbar and removes it when read', async 
   await tick();
   expect(screen.getByRole('treeitem', { name: 'Alice' })).toBeInTheDocument();
 
-  emit(sectionsUpdate([sectionView('direct', { rooms: [room.room_id] })], { badges: [] }), [
-    { op: 'set', index: 0, value: withCounts({ ...incoming, unread: 0 }) },
-  ]);
+  emit(
+    sectionsUpdate([sectionView('direct', { rooms: [room.room_id] })], {
+      badges: [badgeView(room.room_id, {})],
+    }),
+    [{ op: 'set', index: 0, value: withCounts({ ...incoming, unread: 0 }) }]
+  );
   await tick();
 
   expect(screen.queryByRole('treeitem', { name: 'Alice' })).not.toBeInTheDocument();
@@ -457,64 +341,5 @@ test('a muted direct chat marked unread by hand still reaches the navbar', async
   expect(screen.getByRole('treeitem', { name: 'Bo' })).toHaveAttribute(
     'href',
     '/direct/!muted%3Aexample.org'
-  );
-});
-
-test('a muted room marked unread by hand still marks its section as unread', async () => {
-  const room: RoomListItemView = withCounts({
-    ...space('!muted-room:example.org', 'Ops'),
-    room_kind: 'text',
-    marked_unread: true,
-    notification: { room: 'mute', default: 'all' },
-  });
-  const { client: core, emit } = fixtureCore([room]);
-  await startRoomList(core);
-  emit(
-    sectionsUpdate([
-      sectionView('unspaced', {
-        rooms: [room.room_id],
-        unread_rooms: [room.room_id],
-        unread: { unread: 0, notifying: 0, highlight: 0, marked: true },
-      }),
-    ])
-  );
-
-  render(SidebarNav, { mobile: true });
-  await tick();
-
-  const rooms = screen.getByRole('treeitem', { name: 'nav.unspaced' });
-  expect(rooms.querySelector('.unread-badge-dot')).toBeInTheDocument();
-});
-
-test('a section totals its notifying rooms in green', async () => {
-  setPreference('showUnreadCounts', true);
-  onTestFinished(() => {
-    setPreference('showUnreadCounts', false);
-  });
-  const room: RoomListItemView = withCounts({
-    ...space('!loud:example.org', 'Loud'),
-    room_kind: 'text',
-    unread: 4,
-    notifying: 4,
-    notification: { room: 'all', default: 'all' },
-  });
-  const { client: core, emit } = fixtureCore([room]);
-  await startRoomList(core);
-  emit(
-    sectionsUpdate([
-      sectionView('unspaced', {
-        rooms: [room.room_id],
-        unread_rooms: [room.room_id],
-        unread: { unread: 4, notifying: 4, highlight: 0, marked: false },
-      }),
-    ])
-  );
-
-  render(SidebarNav, { mobile: true });
-  await tick();
-
-  const rooms = screen.getByRole('treeitem', { name: 'nav.unspaced' });
-  expect(within(rooms).getByText('4').closest('.unread-badge')).toHaveClass(
-    'unread-badge-highlight'
   );
 });

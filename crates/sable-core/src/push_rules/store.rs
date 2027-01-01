@@ -214,6 +214,21 @@ pub enum RuleWrite {
 }
 
 impl RuleWrite {
+    pub(super) fn enabled_with(kind: RuleKind, rule_id: String, actions: Vec<Action>) -> [Self; 2] {
+        [
+            Self::Actions {
+                kind: kind.clone(),
+                rule_id: rule_id.clone(),
+                actions,
+            },
+            Self::Enabled {
+                kind,
+                rule_id,
+                enabled: true,
+            },
+        ]
+    }
+
     /// The next `m.push_rules` sync replaces the whole ruleset, so a write the
     /// local copy rejects is only stale until then.
     pub(super) fn apply_to(self, rules: &mut Ruleset) {

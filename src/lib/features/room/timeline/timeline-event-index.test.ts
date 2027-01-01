@@ -64,6 +64,15 @@ test('an edit diffs against the edit before it', () => {
   expect(index.editBefore(first)).toBeNull();
 });
 
+function deleted(sender: string, redactedBy?: string): TimelineItemView {
+  return {
+    id: '$msg',
+    event_id: '$msg',
+    sender,
+    content: { kind: 'redacted', reason: null, redacted_by: redactedBy },
+  } as TimelineItemView;
+}
+
 test('a redaction reason is found by the event it redacted', () => {
   const index = new TimelineEventIndex(
     [],
@@ -77,15 +86,6 @@ test('a redaction reason is found by the event it redacted', () => {
   expect(index.redactionReason('$blank')).toBeNull();
   expect(index.redactionReason('$other')).toBeNull();
 });
-
-function deleted(sender: string, redactedBy?: string): TimelineItemView {
-  return {
-    id: '$msg',
-    event_id: '$msg',
-    sender,
-    content: { kind: 'redacted', reason: null, redacted_by: redactedBy },
-  } as TimelineItemView;
-}
 
 test('a deletion names its redactor unless the author made it', () => {
   const redaction = (sender: string) =>

@@ -1,15 +1,13 @@
-import { isTauri } from '@tauri-apps/api/core';
-import { type as osType } from '@tauri-apps/plugin-os';
-
 import type { RuntimeConfig } from '#lib/config/runtime-config.js';
+import { isIos } from '#lib/platform/os.js';
 
-import { deployment } from './deployment.js';
+import { deployment } from './configuration.svelte.js';
 
 const SABLE_SOURCE_URL = 'https://git.sable.moe/SableClient/sable-next';
 const SABLE_DONATE_URL = 'https://opencollective.com/sable';
 const SABLE_SUPPORT_ROOM = '#general:sable.moe';
 const SABLE_FEATURES_ROOM = '#features:sable.moe';
-export const SABLE_PRIVACY_URL = 'https://sable.moe/privacy';
+export const SABLE_PRIVACY_URL = 'https://sable.moe/privacy/';
 export const SABLE_UPDATE_MANIFEST_URL =
   'https://git.sable.moe/SableClient/sable-next/releases/download/latest/latest.json';
 
@@ -30,7 +28,7 @@ export function sourceUrl(config: RuntimeConfig = deployment()): string | null {
 }
 
 export function donateUrl(config: RuntimeConfig = deployment()): string | null {
-  if (isTauri() && osType() === 'ios') return null;
+  if (isIos()) return null;
   return community(SABLE_DONATE_URL, config);
 }
 

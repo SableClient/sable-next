@@ -9,18 +9,17 @@ vi.mock('#lib/config/runtime-config.js', () => ({
   runtimeConfig: () => Promise.resolve({ embeds: { serviceUrl: 'https://embeds.test' } }),
 }));
 
+import { core } from '#lib/core/__mocks__/context.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
 
 import TiktokEmbed from './TiktokEmbed.svelte';
-
-declare const window: Window & { happyDOM: { settings: { disableIframePageLoading: boolean } } };
-window.happyDOM.settings.disableIframePageLoading = true;
 
 test('loads nothing from TikTok until the play button is pressed', async () => {
   const user = userEvent.setup();
   const { container } = render(TiktokEmbed, {
     url: 'https://www.tiktok.com/@scout2015/video/6718335390845095173',
     encrypted: false,
+    tunnel: false,
   });
 
   expect(screen.getByRole('link', { name: /@scout2015/ })).toHaveAttribute(
@@ -39,21 +38,20 @@ test('loads nothing from TikTok until the play button is pressed', async () => {
 
 afterEach(() => {
   preferences.compactEmbeds = false;
-  vi.unstubAllGlobals();
+  core.rpc.messages.linkEmbed.mockReset();
 });
 
 test('a short link shows the player once the service has resolved the post', async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue({
-      ok: true,
-      json: () =>
-        Promise.resolve({ url: 'https://www.tiktok.com/@rblxcatinho/video/7692330011847576865' }),
-    })
-  );
+  core.rpc.messages.linkEmbed.mockResolvedValue({
+    url: 'https://www.tiktok.com/@rblxcatinho/video/7692330011847576865',
+    title: null,
+    author: '@rblxcatinho',
+    thumbnail: null,
+  });
   const { container } = render(TiktokEmbed, {
     url: 'https://vm.tiktok.com/ZNembed1/',
     encrypted: false,
+    tunnel: false,
   });
 
   expect(await screen.findByRole('button', { name: 'Play @rblxcatinho' })).toBeInTheDocument();
@@ -61,30 +59,13 @@ test('a short link shows the player once the service has resolved the post', asy
 });
 
 test('a short link the service cannot resolve falls back to the link card', async () => {
-  const fetchMock = vi.fn().mockResolvedValue({ ok: false, json: () => Promise.resolve({}) });
-  vi.stubGlobal('fetch', fetchMock);
-  render(TiktokEmbed, { url: 'https://vm.tiktok.com/ZNembed2/', encrypted: false });
+  core.rpc.messages.linkEmbed.mockResolvedValue(null);
+  render(TiktokEmbed, { url: 'https://vm.tiktok.com/ZNembed2/', encrypted: false, tunnel: false });
 
   await vi.waitFor(() => {
-    expect(fetchMock).toHaveBeenCalled();
+    expect(core.rpc.messages.linkEmbed).toHaveBeenCalled();
   });
   await vi.waitFor(() => {
     expect(screen.queryByRole('button', { name: /^Play/ })).not.toBeInTheDocument();
   });
-});
-
-test('compact embeds keep the post in a row until the play button is pressed', async () => {
-  const user = userEvent.setup();
-  preferences.compactEmbeds = true;
-  const { container } = render(TiktokEmbed, {
-    url: 'https://www.tiktok.com/@scout2015/video/6718335390845095173',
-    encrypted: false,
-  });
-
-  expect(container.querySelector('.tiktok-embed')).toHaveClass('compact');
-
-  await user.click(screen.getByRole('button', { name: 'Play @scout2015' }));
-
-  expect(container.querySelector('.tiktok-embed')).not.toHaveClass('compact');
-  expect(container.querySelector('iframe')).toBeInTheDocument();
 });

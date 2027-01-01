@@ -13,7 +13,6 @@ import {
 } from '#lib/rooms/room-appearance.svelte.js';
 import {
   adoptUngroupedFavourites,
-  parseUngroupedFavourites,
   ungroupedFavourites,
 } from '#lib/rooms/favourite-grouping.svelte.js';
 import { adoptBridgedSpaces, bridgedSpaces } from '#lib/rooms/bridged-spaces.svelte.js';
@@ -21,11 +20,11 @@ import { adoptSpaceSorts, parseSpaceSorts, spaceSorts } from '#lib/rooms/space-s
 import {
   adoptQuietRooms,
   adoptShownRooms,
-  parseQuietRooms,
   quietRooms,
   shownRooms,
 } from '#lib/rooms/quiet-rooms.svelte.js';
 import { parseShortcodes } from '#lib/emoji/parse-shortcodes.js';
+import { isRecord, stringList } from '#lib/guards.js';
 import type { StickerHistory } from '#lib/emoji/sticker-history.svelte.js';
 import type { SpaceSidebar } from '#lib/spaces/sidebar-layout.svelte.js';
 
@@ -135,10 +134,10 @@ export function workspaceDocument(
       if (has('roomIcons')) adoptRoomIconOverrides(parseRoomIconOverrides(body.roomIcons));
       if (has('openFolders')) sidebar.adoptOpenFolders(stringList(body.openFolders));
       if (has('ungroupedFavourites')) {
-        adoptUngroupedFavourites(parseUngroupedFavourites(body.ungroupedFavourites));
+        adoptUngroupedFavourites(stringList(body.ungroupedFavourites));
       }
-      if (has('quietRooms')) adoptQuietRooms(parseQuietRooms(body.quietRooms));
-      if (has('shownRooms')) adoptShownRooms(parseQuietRooms(body.shownRooms));
+      if (has('quietRooms')) adoptQuietRooms(stringList(body.quietRooms));
+      if (has('shownRooms')) adoptShownRooms(stringList(body.shownRooms));
       if (has('bridgedSpaces')) adoptBridgedSpaces(stringList(body.bridgedSpaces));
       if (has('spaceSorts')) adoptSpaceSorts(parseSpaceSorts(body.spaceSorts));
       return true;
@@ -160,23 +159,14 @@ export function draftsDocumentFor(accountId: string): SyncedDocument {
       if (body === null) return Object.keys(draftDocuments(accountId)).length === 0;
 
       const drafts = body.drafts;
-      if (drafts === null || typeof drafts !== 'object' || Array.isArray(drafts)) return false;
+      if (!isRecord(drafts)) return false;
 
-      adoptDraftDocuments(drafts as Record<string, unknown>, accountId);
+      adoptDraftDocuments(drafts, accountId);
       return true;
     },
   };
 }
 
-function stringList(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter((entry): entry is string => typeof entry === 'string')
-    : [];
-}
-
 function versioned(content: unknown): Record<string, unknown> | null {
-  if (content === null || typeof content !== 'object' || Array.isArray(content)) return null;
-
-  const body = content as Record<string, unknown>;
-  return body.v === DOCUMENT_VERSION ? body : null;
+  return isRecord(content) && content.v === DOCUMENT_VERSION ? content : null;
 }

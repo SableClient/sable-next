@@ -17,9 +17,9 @@
   import { isComposerSeparator, type ComposerButton } from '#lib/settings/definitions.js';
   import { createDragList, type DropInstruction, type DropState } from '#lib/ui/drag-list.js';
   import BottomSheet from '#lib/ui/primitives/BottomSheet.svelte';
-  import EmoteBoard from '#lib/ui/primitives/EmoteBoard.svelte';
+  import EmoteBoard from '#lib/features/emotes/EmoteBoard.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
-  import type { BoardTab } from '#lib/ui/primitives/emote-board.js';
+  import type { BoardTab } from '#lib/features/emotes/emote-board.js';
   import { overlayLayer } from '#lib/ui/overlay-layer.js';
   import { collisionPadding } from '#lib/ui/titlebar-inset.svelte.js';
 

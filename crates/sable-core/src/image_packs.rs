@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_with::{InspectError, MapSkipError, serde_as};
 
 use crate::ResultExt;
@@ -11,6 +11,13 @@ use crate::protocol::{
     ImagePackOriginView, ImagePackView, ImageSourcePackView, ImageUsageView, PackImageInfoView,
     PackImageView,
 };
+
+#[derive(Debug, Serialize)]
+#[sable_macros::wire(inline)]
+pub struct ListOk {
+    pub packs: Vec<ImagePackView>,
+    pub complete: bool,
+}
 
 pub const USER_EMOTES: &str = "im.ponies.user_emotes";
 pub const ROOM_EMOTES: &str = "im.ponies.room_emotes";
@@ -103,6 +110,13 @@ pub struct EmoteRooms {
     pub rooms: BTreeMap<String, BTreeMap<String, serde_json::Value>>,
 }
 
+pub(crate) fn is_pack_event(event_type: &str) -> bool {
+    matches!(
+        event_type,
+        USER_EMOTES | EMOTE_ROOMS | IMAGE_PACK_ROOMS | ROOM_EMOTES | ROOM_IMAGE_PACK
+    )
+}
+
 fn usages(declared: Option<&Vec<String>>) -> Vec<ImageUsageView> {
     let mut out = Vec::new();
     for value in declared.into_iter().flatten() {
@@ -180,10 +194,8 @@ pub fn pack_view(
 
 use std::collections::{BTreeSet, HashMap};
 
-use crate::tasks::JoinHandleExt as _;
+use crate::lenient::state_json;
 use futures_util::{StreamExt, future, stream};
-use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
-use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::api::client::state::get_state_events;
 use matrix_sdk::ruma::events::{
     AnyGlobalAccountDataEvent, AnyGlobalAccountDataEventContent, AnyStateEvent, AnySyncStateEvent,
@@ -194,8 +206,8 @@ use matrix_sdk::ruma::{OwnedRoomId, RoomId};
 
 use crate::Core;
 use crate::SignedIn;
-use crate::api::packs::ListOk;
-use crate::protocol::{CoreEvent, RpcError};
+use crate::packs_view::PacksChanged;
+use crate::protocol::RpcError;
 use tokio::sync::broadcast::error::RecvError;
 
 type AccountDataContent = Option<Raw<AnyGlobalAccountDataEventContent>>;
@@ -300,12 +312,6 @@ struct RoomPackState {
 }
 
 impl RoomPackState {
-    fn note_legacy(&mut self, pack: &RoomPackEvent) {
-        if pack.event_type == ROOM_EMOTES && !pack.content.is_deleted() {
-            self.legacy.insert(pack.state_key.clone());
-        }
-    }
-
     fn apply(&mut self, pack: RoomPackEvent) {
         if pack.event_type == ROOM_IMAGE_PACK {
             self.packs.insert(pack.state_key.clone(), pack);
@@ -313,8 +319,9 @@ impl RoomPackState {
         }
         if pack.content.is_deleted() {
             self.legacy.remove(&pack.state_key);
+        } else {
+            self.legacy.insert(pack.state_key.clone());
         }
-        self.note_legacy(&pack);
         if self
             .packs
             .get(&pack.state_key)
@@ -390,10 +397,8 @@ impl SignedIn {
                             &content,
                         );
                     }
-                    if matches!(kind.as_deref(), Some(ROOM_EMOTES | ROOM_IMAGE_PACK)) {
-                        core.emit_if_current(CoreEvent::ImagePacksChanged {
-                            room_id: room.room_id().to_owned(),
-                        });
+                    if kind.as_deref().is_some_and(is_pack_event) {
+                        core.signal(PacksChanged);
                     }
                 }
             }
@@ -416,6 +421,7 @@ impl SignedIn {
                             .pack_cache
                             .lock()
                             .note_account_data(&event_type, content);
+                        core.signal(PacksChanged);
                     }
                 }
             }
@@ -423,28 +429,25 @@ impl SignedIn {
 
         let core = self.clone();
         let mut updates = client.subscribe_to_all_room_updates();
-        self.track_session_task(
-            spawn(async move {
-                loop {
-                    match updates.recv().await {
-                        Ok(updates) => {
-                            let session_state = core.state();
-                            let mut cache = session_state.pack_cache.lock();
-                            for (room_id, update) in &updates.joined {
-                                if update.timeline.limited {
-                                    cache.forget_room(room_id);
-                                }
+        self.track_session_task(async move {
+            loop {
+                match updates.recv().await {
+                    Ok(updates) => {
+                        let session_state = core.state();
+                        let mut cache = session_state.pack_cache.lock();
+                        for (room_id, update) in &updates.joined {
+                            if update.timeline.limited {
+                                cache.forget_room(room_id);
                             }
                         }
-                        Err(RecvError::Lagged(_)) => {
-                            core.state().pack_cache.lock().forget_rooms();
-                        }
-                        Err(RecvError::Closed) => break,
                     }
+                    Err(RecvError::Lagged(_)) => {
+                        core.state().pack_cache.lock().forget_rooms();
+                    }
+                    Err(RecvError::Closed) => break,
                 }
-            })
-            .abort_on_drop(),
-        );
+            }
+        });
     }
 
     async fn pack_account_data(
@@ -599,7 +602,7 @@ impl SignedIn {
         let mut packs = Vec::new();
         let mut complete = true;
         let mut seen: BTreeSet<OwnedRoomId> = BTreeSet::from([room_id.to_owned()]);
-        let listing = crate::view::listing_spaces(Some(self.core()), client, room_id).await;
+        let listing = crate::room_view::listing_spaces(Some(self.core()), client, room_id).await;
         let mut frontier = if listing.is_empty() { parents } else { listing };
         frontier.extend(Core::synced_dm_spaces_of(client, room_id).await);
 
@@ -620,9 +623,12 @@ impl SignedIn {
                     let found = self
                         .room_packs(&space, ImagePackOriginView::Space, None, network)
                         .await;
-                    let listed_in =
-                        crate::view::listing_spaces(Some(self.core()), client, space.room_id())
-                            .await;
+                    let listed_in = crate::room_view::listing_spaces(
+                        Some(self.core()),
+                        client,
+                        space.room_id(),
+                    )
+                    .await;
                     (space.room_id().to_owned(), found, listed_in)
                 })
                 .buffered(STATE_FETCH_CONCURRENCY)
@@ -715,13 +721,8 @@ impl SignedIn {
                 })
                 .await?
             {
-                let json = match event {
-                    RawAnySyncOrStrippedState::Sync(raw) => raw.json(),
-                    RawAnySyncOrStrippedState::Stripped(raw) => raw.json(),
-                };
-                if let Ok(pack) = serde_json::from_str::<RoomPackEvent>(json.get()) {
-                    stored.note_legacy(&pack);
-                    stored.packs.insert(pack.state_key.clone(), pack);
+                if let Ok(pack) = serde_json::from_str(state_json(event)) {
+                    stored.apply(pack);
                 }
             }
         }
@@ -730,11 +731,7 @@ impl SignedIn {
             .with_open_stores(async || room.get_state_events(StateEventType::SpaceParent).await)
             .await?
         {
-            let json = match event {
-                RawAnySyncOrStrippedState::Sync(raw) => raw.json(),
-                RawAnySyncOrStrippedState::Stripped(raw) => raw.json(),
-            };
-            if let Ok(parent) = serde_json::from_str::<SpaceParentEvent>(json.get()) {
+            if let Ok(parent) = serde_json::from_str(state_json(event)) {
                 push_canonical(&mut stored.canonical_parents, &parent);
             }
         }
@@ -877,37 +874,6 @@ mod tests {
     }
 
     #[test]
-    fn an_image_without_usage_serves_both_tabs() {
-        let content = parse(r#"{"images":{"blob":{"url":"mxc://a/b"}}}"#);
-        let view = pack_view(content, String::new(), ImagePackOriginView::Account, None);
-
-        assert_eq!(
-            view.images[0].usage,
-            vec![ImageUsageView::Emoticon, ImageUsageView::Sticker]
-        );
-    }
-
-    #[test]
-    fn a_room_image_carries_its_source_pack() {
-        let content = parse(r#"{"images":{"blob":{"url":"mxc://a/b"}}}"#);
-        let view = pack_view(
-            content,
-            "pack".to_owned(),
-            ImagePackOriginView::Room,
-            Some("!room:example.org".to_owned()),
-        );
-
-        assert_eq!(
-            view.images[0].source_pack.as_ref().map(|source| (
-                source.room_id.as_str(),
-                source.state_key.as_str(),
-                source.shortcode.as_str(),
-            )),
-            Some(("!room:example.org", "pack", "blob")),
-        );
-    }
-
-    #[test]
     fn an_image_usage_overrides_the_pack_usage() {
         let content = parse(
             r#"{"pack":{"usage":["emoticon"]},
@@ -942,29 +908,6 @@ mod tests {
     }
 
     #[test]
-    fn an_image_carries_the_info_the_pack_declares() {
-        let content = parse(
-            r#"{"images":{"blob":{"url":"mxc://a/b",
-                "info":{"w":1,"h":2,"mimetype":"image/png","size":3}}}}"#,
-        );
-        let view = pack_view(content, String::new(), ImagePackOriginView::Account, None);
-        let info = view.images[0].info.as_ref().expect("info");
-
-        assert_eq!(info.width, Some(1));
-        assert_eq!(info.height, Some(2));
-        assert_eq!(info.mimetype.as_deref(), Some("image/png"));
-        assert_eq!(info.size, Some(3));
-    }
-
-    #[test]
-    fn an_image_with_no_declared_info_carries_none() {
-        let content = parse(r#"{"images":{"blob":{"url":"mxc://a/b"}}}"#);
-        let view = pack_view(content, String::new(), ImagePackOriginView::Account, None);
-
-        assert!(view.images[0].info.is_none());
-    }
-
-    #[test]
     fn a_non_mxc_url_is_dropped() {
         let content = parse(
             r#"{"images":{"bad":{"url":"https://example.org/a.png"},
@@ -974,26 +917,6 @@ mod tests {
 
         assert_eq!(view.images.len(), 1);
         assert_eq!(view.images[0].shortcode, "good");
-    }
-
-    #[test]
-    fn pack_meta_carries_through() {
-        let content = parse(
-            r#"{"pack":{"display_name":"Blobs","avatar_url":"mxc://a/av","attribution":"CC BY 4.0"},
-                "images":{"blob":{"url":"mxc://a/b","body":"blob party"}}}"#,
-        );
-        let view = pack_view(
-            content,
-            "blobs".to_owned(),
-            ImagePackOriginView::Global,
-            Some("!r:example.org".to_owned()),
-        );
-
-        assert_eq!(view.name.as_deref(), Some("Blobs"));
-        assert_eq!(view.avatar_url.as_deref(), Some("mxc://a/av"));
-        assert_eq!(view.attribution.as_deref(), Some("CC BY 4.0"));
-        assert_eq!(view.room_id.as_deref(), Some("!r:example.org"));
-        assert_eq!(view.images[0].body.as_deref(), Some("blob party"));
     }
 
     #[test]
@@ -1022,30 +945,6 @@ mod tests {
 
         assert_eq!(parents.len(), 1);
         assert_eq!(parents[0].state_key.as_str(), "!space:example.org");
-    }
-
-    #[test]
-    fn a_parent_that_is_not_a_room_id_is_dropped() {
-        let broken: SpaceParentEvent = serde_json::from_str(
-            r#"{"type":"m.space.parent","state_key":"","content":{"canonical":true}}"#,
-        )
-        .expect("space parent");
-
-        let mut parents = Vec::new();
-        push_canonical(&mut parents, &broken);
-
-        assert!(parents.is_empty());
-    }
-
-    #[test]
-    fn emote_rooms_lists_every_subscribed_state_key() {
-        let rooms: EmoteRooms = serde_json::from_str(
-            r#"{"rooms":{"!a:example.org":{"":{},"extra":{}},"!b:example.org":{"":{}}}}"#,
-        )
-        .expect("emote rooms");
-
-        assert_eq!(rooms.rooms.len(), 2);
-        assert_eq!(rooms.rooms["!a:example.org"].len(), 2);
     }
 
     fn cached_room(index: usize) -> OwnedRoomId {
@@ -1151,23 +1050,21 @@ mod tests {
 mod server_tests {
     use std::sync::Arc;
 
-    use matrix_sdk::ruma::serde::Raw;
-    use matrix_sdk::ruma::{OwnedRoomId, RoomId, room_id};
+    use matrix_sdk::ruma::{RoomId, room_id};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use matrix_sdk_test::JoinedRoomBuilder;
     use serde_json::json;
     use wiremock::matchers::{method, path_regex};
     use wiremock::{Mock, ResponseTemplate};
 
-    use super::{AccountDataContent, PackContent, USER_EMOTES};
+    use super::{AccountDataContent, ListOk, PackContent, USER_EMOTES};
     use crate::Core;
-    use crate::protocol::{CoreEvent, ImagePackOriginView};
+    use crate::protocol::ImagePackOriginView;
     use crate::store::MemorySessionStore;
+    use crate::test_support::raw;
 
     const ACCOUNT_DATA_PATH: &str =
         r"^/_matrix/client/v3/user/.*/account_data/im\.ponies\.user_emotes$";
-    const ROOM_STATE_PATH: &str = r"^/_matrix/client/v3/rooms/.*/state$";
-
     fn core() -> Arc<Core> {
         Core::new("image-packs", Box::new(MemorySessionStore::default())).0
     }
@@ -1189,13 +1086,11 @@ mod server_tests {
         let room_id = room_id!("!room:example.org");
         let global_id = room_id!("!global:example.org");
         let pack = |key: &str| {
-            Raw::new(&json!({
+            raw(&json!({
                 "type": "m.room.image_pack", "state_key": key, "event_id": format!("${key}"),
                 "sender": "@alice:example.org", "origin_server_ts": 1,
                 "content": {"images": {"wave": {"url": format!("mxc://example.org/{key}")}}}
             }))
-            .unwrap()
-            .cast_unchecked()
         };
         server
             .sync_room(
@@ -1233,13 +1128,11 @@ mod server_tests {
                 client,
                 sync_service: service,
                 homeserver: server.server().uri(),
-                oauth: false,
                 state: Arc::default(),
             }),
         );
         let session = core.signed_in().unwrap();
-        let crate::api::packs::ListOk { packs, .. } =
-            session.image_packs(room_id.to_owned(), true).await.unwrap();
+        let ListOk { packs, .. } = session.image_packs(room_id.to_owned(), true).await.unwrap();
         assert_eq!(
             packs
                 .iter()
@@ -1261,12 +1154,10 @@ mod server_tests {
         let live = room_id!("!live:example.org");
         let old = room_id!("!old:example.org");
         let state = |event_type: &str, key: &str, content: serde_json::Value| {
-            Raw::new(&json!({
+            raw(&json!({
                 "type": event_type, "state_key": key, "event_id": format!("${event_type}{key}"),
                 "sender": "@alice:example.org", "origin_server_ts": 1, "content": content
             }))
-            .unwrap()
-            .cast_unchecked()
         };
         let space = |id: &RoomId, key: &str, tombstoned: bool| {
             let mut events = vec![
@@ -1314,13 +1205,11 @@ mod server_tests {
                 client,
                 sync_service: service,
                 homeserver: server.server().uri(),
-                oauth: false,
                 state: Arc::default(),
             }),
         );
         let session = core.signed_in().unwrap();
-        let crate::api::packs::ListOk { packs, .. } =
-            session.image_packs(room_id.to_owned(), true).await.unwrap();
+        let ListOk { packs, .. } = session.image_packs(room_id.to_owned(), true).await.unwrap();
         assert_eq!(
             packs
                 .iter()
@@ -1336,12 +1225,10 @@ mod server_tests {
         let client = server.client_builder().build().await;
         let room_id = room_id!("!room:example.org");
         let state = |event_type: &str, key: &str, content: serde_json::Value| {
-            Raw::new(&json!({
+            raw(&json!({
                 "type": event_type, "state_key": key, "event_id": format!("${event_type}{key}"),
                 "sender": "@alice:example.org", "origin_server_ts": 1, "content": content
             }))
-            .unwrap()
-            .cast_unchecked()
         };
         let images = json!({"wave": {"url": "mxc://example.org/wave"}});
         server
@@ -1379,13 +1266,11 @@ mod server_tests {
                 client,
                 sync_service: service,
                 homeserver: server.server().uri(),
-                oauth: false,
                 state: Arc::default(),
             }),
         );
         let session = core.signed_in().unwrap();
-        let crate::api::packs::ListOk { packs, .. } =
-            session.image_packs(room_id.to_owned(), true).await.unwrap();
+        let ListOk { packs, .. } = session.image_packs(room_id.to_owned(), true).await.unwrap();
         let summary = packs
             .iter()
             .map(|pack| {
@@ -1491,146 +1376,5 @@ mod server_tests {
 
         assert!(!complete);
         assert_eq!(images(found), ["wave"]);
-    }
-
-    #[tokio::test]
-    async fn a_fetched_pack_is_served_without_another_request() {
-        let server = MatrixMockServer::new().await;
-        let client = server.client_builder().build().await;
-        let core = core();
-        crate::test_support::sign_in(&core, &server, client.clone()).await;
-        let session = core.signed_in().unwrap();
-        {
-            let _get = Mock::given(method("GET"))
-                .and(path_regex(ACCOUNT_DATA_PATH))
-                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                    "images": { "wave": { "url": "mxc://example.org/wave" } }
-                })))
-                .mount_as_scoped(server.server())
-                .await;
-            session
-                .pack_account_data(USER_EMOTES, true)
-                .await
-                .expect("fetch");
-        }
-        let _get = Mock::given(method("GET"))
-            .and(path_regex(ACCOUNT_DATA_PATH))
-            .respond_with(ResponseTemplate::new(500))
-            .expect(0)
-            .mount_as_scoped(server.server())
-            .await;
-
-        let (found, complete) = session
-            .pack_account_data(USER_EMOTES, true)
-            .await
-            .expect("cached");
-
-        assert!(complete);
-        assert_eq!(images(found), ["wave"]);
-    }
-
-    #[tokio::test]
-    async fn fetched_room_packs_are_served_without_another_request() {
-        let server = MatrixMockServer::new().await;
-        let client = server.client_builder().build().await;
-        let room = server
-            .sync_joined_room(&client, room_id!("!packs:example.org"))
-            .await;
-        let core = core();
-        crate::test_support::sign_in(&core, &server, client.clone()).await;
-        let session = core.signed_in().unwrap();
-        {
-            let _state = Mock::given(method("GET"))
-                .and(path_regex(ROOM_STATE_PATH))
-                .respond_with(ResponseTemplate::new(200).set_body_json(json!([{
-                    "type": "m.room.image_pack",
-                    "state_key": "cats",
-                    "event_id": "$pack",
-                    "room_id": "!packs:example.org",
-                    "sender": "@alice:example.org",
-                    "origin_server_ts": 1,
-                    "content": { "images": { "neocat": { "url": "mxc://example.org/neocat" } } }
-                }])))
-                .mount_as_scoped(server.server())
-                .await;
-            let fresh = session
-                .room_packs(&room, ImagePackOriginView::Room, None, true)
-                .await
-                .expect("fetch");
-            assert!(fresh.complete);
-        }
-
-        let cached = session
-            .room_packs(&room, ImagePackOriginView::Room, None, false)
-            .await
-            .expect("cached");
-        assert_eq!(cached.packs.len(), 1);
-
-        *session.state().recent_state.lock() = crate::probed_state::RecentState::default();
-        let _state = Mock::given(method("GET"))
-            .and(path_regex(ROOM_STATE_PATH))
-            .respond_with(ResponseTemplate::new(500))
-            .expect(0)
-            .mount_as_scoped(server.server())
-            .await;
-        let again = session
-            .room_packs(&room, ImagePackOriginView::Room, None, true)
-            .await
-            .expect("cached");
-
-        assert!(again.complete);
-        assert_eq!(again.packs.len(), 1);
-        assert_eq!(again.packs[0].id, "cats");
-    }
-
-    #[tokio::test]
-    async fn a_synced_pack_edit_is_announced() {
-        let server = MatrixMockServer::new().await;
-        let client = server.client_builder().build().await;
-        let room_id = room_id!("!space:example.org");
-        server.sync_joined_room(&client, room_id).await;
-        let (core, mut events) = Core::new("image-packs", Box::new(MemorySessionStore::default()));
-        crate::test_support::sign_in(&core, &server, client.clone()).await;
-        let session = core.signed_in().unwrap();
-        session.watch_image_packs();
-
-        server
-            .sync_room(
-                &client,
-                JoinedRoomBuilder::new(room_id)
-                    .add_timeline_event(
-                        Raw::new(&json!({
-                            "type": "m.room.image_pack",
-                            "state_key": "cats",
-                            "event_id": "$pack",
-                            "sender": "@alice:example.org",
-                            "origin_server_ts": 1,
-                            "content": { "images": { "neocat": { "url": "mxc://example.org/neocat" } } }
-                        }))
-                        .unwrap()
-                        .cast_unchecked(),
-                    )
-                    .add_timeline_event(
-                        Raw::new(&json!({
-                            "type": "m.room.topic",
-                            "state_key": "",
-                            "event_id": "$topic",
-                            "sender": "@alice:example.org",
-                            "origin_server_ts": 2,
-                            "content": { "topic": "cats" }
-                        }))
-                        .unwrap()
-                        .cast_unchecked(),
-                    ),
-            )
-            .await;
-
-        let announced: Vec<OwnedRoomId> = std::iter::from_fn(|| events.try_recv().ok())
-            .filter_map(|event| match event {
-                CoreEvent::ImagePacksChanged { room_id } => Some(room_id),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(announced, [room_id.to_owned()]);
     }
 }

@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 
 import type { MembershipChangeView, TimelineItemView } from '#src/generated/protocol';
 
@@ -8,6 +8,7 @@ import {
   memberGroupSummary,
   type MemberGroupToken,
 } from './member-groups';
+import { vi } from 'vitest';
 
 function member(
   user: string,
@@ -66,6 +67,16 @@ const t = (key: string, values?: Record<string, unknown>): string => {
   return (templates[key] ?? key).replace('{{users}}', String(values?.users));
 };
 
+function text(tokens: MemberGroupToken[]): string {
+  return tokens
+    .map((token) => {
+      if (token.kind === 'text') return token.text;
+      if (token.kind === 'user') return `[${token.name}]`;
+      return `<${String(token.count)} others>`;
+    })
+    .join('');
+}
+
 test('each sentence is pluralised by the people in its own segment', () => {
   const translate = vi.fn((key: string) => key);
   const segments = memberGroupSegments([
@@ -83,16 +94,6 @@ test('each sentence is pluralised by the people in its own segment', () => {
     expect.objectContaining({ count: 1 })
   );
 });
-
-function text(tokens: MemberGroupToken[]): string {
-  return tokens
-    .map((token) => {
-      if (token.kind === 'text') return token.text;
-      if (token.kind === 'user') return `[${token.name}]`;
-      return `<${String(token.count)} others>`;
-    })
-    .join('');
-}
 
 test('a run of two or more member events becomes one unit keyed on its newest event', () => {
   const items = [message, member('a', 'joined'), member('b', 'joined'), message];

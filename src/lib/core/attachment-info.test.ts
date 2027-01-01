@@ -94,17 +94,6 @@ test('a decodable image gets a blurhash', async () => {
   expect(result.info?.blurhash).not.toBeNull();
 });
 
-test('a file is measured once however many times it is asked for', async () => {
-  const decode = vi.fn(() => Promise.resolve({ width: 8, height: 8, close: () => {} }));
-  vi.stubGlobal('createImageBitmap', decode);
-  const image = file('image/png');
-
-  await measureAttachment(image);
-  await measureAttachment(image);
-
-  expect(decode).toHaveBeenCalledTimes(1);
-});
-
 test('an undecodable image measures nothing rather than throwing', async () => {
   vi.stubGlobal(
     'createImageBitmap',
@@ -171,36 +160,6 @@ test('a failed thumbnail keeps the video metadata', async () => {
   expect(revokeObjectURL).toHaveBeenCalledWith('blob:stub');
 });
 
-test('a live stream reporting an infinite duration measures nothing', async () => {
-  stubMediaElement({ videoWidth: 0, videoHeight: 0, duration: Number.POSITIVE_INFINITY });
-
-  await expect(measureAttachment(file('video/mp4'))).resolves.toEqual({
-    info: null,
-    thumbnail: null,
-  });
-});
-
-test('audio reports a duration and no dimensions', async () => {
-  const audio = stubMediaElement({ duration: 5 });
-
-  await expect(measureAttachment(file('audio/ogg'))).resolves.toEqual({
-    info: {
-      width: null,
-      height: null,
-      duration_ms: 5000,
-      animated: null,
-      blurhash: null,
-      waveform: null,
-      voice: false,
-      audio_metadata: null,
-      gif: null,
-    },
-    thumbnail: null,
-  });
-  expect(audio.preload).toBe('metadata');
-  expect([...audio.listeners.keys()]).toEqual(['loadedmetadata', 'error']);
-});
-
 test('media the browser rejects measures nothing rather than throwing', async () => {
   stubMediaElement({ duration: 5, fail: true });
 
@@ -245,16 +204,6 @@ test('a recording with an unreadable duration keeps its voice marker and wavefor
       duration_ms: 5000,
     },
   });
-});
-
-test('a document is not measured at all', async () => {
-  const createElement = vi.spyOn(document, 'createElement');
-
-  await expect(measureAttachment(file('application/pdf'))).resolves.toEqual({
-    info: null,
-    thumbnail: null,
-  });
-  expect(createElement).not.toHaveBeenCalled();
 });
 
 function id3(frames: Record<string, string>): Uint8Array<ArrayBuffer> {

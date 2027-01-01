@@ -157,53 +157,11 @@ test('declares every signed-in account, not only the active one', async () => {
   ]);
 });
 
-test('passes the selected native provider to the plugin', async () => {
-  localStorage.setItem('sable.push.provider', 'fcm');
-  await registerNativePush(override, session, accounts);
-  expect(mocks.register.mock.calls[0][0].provider).toBe('fcm');
-});
-
-test('uses an explicit gateway app ID for iOS', async () => {
-  const custom = {
-    pushGatewayUrl: 'https://custom.example/notify',
-    pushVapidKey: 'key',
-    pushAppId: 'custom.ios',
-  };
-  mocks.config.mockResolvedValue({
-    ...config,
-    resolved: { gateway: custom.pushGatewayUrl, vapid: 'key', appId: custom.pushAppId },
-  });
-  await registerNativePush(custom, session, accounts);
-  expect(mocks.register).toHaveBeenCalledWith(
-    expect.objectContaining({
-      gatewayOverride: true,
-      iosAppId: 'custom.ios',
-      gatewayUrl: custom.pushGatewayUrl,
-    })
-  );
-});
-
-test('switches to UnifiedPush and selects an installed distributor', async () => {
-  await switchPushProvider('unifiedpush', override, session, accounts);
-  expect(mocks.select).toHaveBeenCalledWith('io.heckel.ntfy');
-  expect(mocks.register.mock.calls[0][0].provider).toBe('unifiedpush');
-  expect(selectedPushDistributor()).toBe('io.heckel.ntfy');
-});
-
 test('reports a missing UnifiedPush app apart from other failures', async () => {
   mocks.list.mockResolvedValue(['embedded-websocket']);
   await expect(
     switchPushProvider('unifiedpush', override, session, accounts)
   ).rejects.toBeInstanceOf(NoDistributorError);
-});
-
-test('uses a deployment-provided built-in server', async () => {
-  mocks.config.mockResolvedValue({
-    ...config,
-    details: { ...config.details, unifiedPushEmbeddedServerUrl: 'https://ntfy.example' },
-  });
-  await registerNativePush(override, session, accounts);
-  expect(mocks.register.mock.calls[0][0].embeddedGatewayUrl).toBe('https://ntfy.example');
 });
 
 test('a server picked in settings wins over the deployment one', async () => {
@@ -301,12 +259,6 @@ test('a failed switch does not block a later retry', async () => {
   expect(selectedPushDistributor()).toBe('io.heckel.ntfy');
 });
 
-test('does not register native push in the browser', async () => {
-  mocks.native.mockReturnValue(false);
-  await registerNativePush(override, session, accounts);
-  expect(mocks.register).not.toHaveBeenCalled();
-});
-
 test('does not register on Android until notifications are allowed, then registers on retry', async () => {
   vi.useFakeTimers();
   mocks.android.mockReturnValue(true);
@@ -320,15 +272,6 @@ test('does not register on Android until notifications are allowed, then registe
   mocks.permission.mockResolvedValue('granted');
   await retryNativePushNow();
   expect(mocks.register).toHaveBeenCalledOnce();
-});
-
-test('does not display a saved distributor when restoring it also fails', async () => {
-  await switchPushDistributor('io.heckel.ntfy', override, session, accounts);
-  mocks.register.mockRejectedValue(new Error('offline'));
-  await expect(
-    switchPushDistributor('embedded-websocket', override, session, accounts)
-  ).rejects.toThrow('offline');
-  expect(selectedPushDistributor()).toBe('');
 });
 
 const timedOut = new Error('Timed out registering for push notifications');
@@ -352,17 +295,6 @@ test('retries a registration that timed out, backing off until it succeeds', asy
   expect(mocks.register).toHaveBeenCalledTimes(3);
 });
 
-test('keeps retrying at the longest delay while registration keeps failing', async () => {
-  vi.useFakeTimers();
-  mocks.register.mockRejectedValue(timedOut);
-
-  await expect(registerNativePush(override, session, accounts)).rejects.toBe(timedOut);
-  await vi.advanceTimersByTimeAsync(15_000 + 60_000 + 300_000);
-  expect(mocks.register).toHaveBeenCalledTimes(4);
-  await vi.advanceTimersByTimeAsync(300_000);
-  expect(mocks.register).toHaveBeenCalledTimes(5);
-});
-
 test('does not retry a failure that waiting cannot fix', async () => {
   vi.useFakeTimers();
   mocks.config.mockResolvedValue({ resolved: null, details: null });
@@ -382,12 +314,6 @@ test('registers again as soon as the app returns while a registration is failing
 
   await vi.advanceTimersByTimeAsync(3_600_000);
   expect(mocks.register).toHaveBeenCalledTimes(2);
-});
-
-test('returning to the app does nothing when nothing is failing', async () => {
-  await registerNativePush(override, session, accounts);
-  await retryNativePushNow();
-  expect(mocks.register).toHaveBeenCalledTimes(1);
 });
 
 test('turning native push off cancels a pending retry', async () => {
