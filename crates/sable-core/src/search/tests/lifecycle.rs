@@ -471,7 +471,7 @@ async fn test_redacting_the_latest_edit_of_a_message_outside_the_cache_asks_the_
     session.crawl_once(&room_id).await.expect("crawl");
 
     let hits = in_room(
-        &*session.state().search_index.lock().await,
+        &*session.state().search.index.lock().await,
         &room_id,
         "draft",
         10,
@@ -510,7 +510,8 @@ async fn index_crawled(
     let (cache, _drop) = client.event_cache().unwrap().room(room_id).await.unwrap();
     session
         .state()
-        .search_index
+        .search
+        .index
         .lock()
         .await
         .ingest_with(
@@ -527,7 +528,7 @@ async fn index_crawled(
 fn hits(core: &Arc<crate::Core>, room_id: &OwnedRoomId, query: &str) -> usize {
     let session = core.signed_in().unwrap();
     let session_state = session.state();
-    let index = session_state.search_index.try_lock().unwrap();
+    let index = session_state.search.index.try_lock().unwrap();
     in_room(&index, room_id, query, 50, 0).len()
 }
 
@@ -560,7 +561,7 @@ async fn test_a_limited_sync_leaves_a_hole_the_crawler_fills_forward() {
     session.index_room_search(&room).await;
     assert_eq!(hits(&core, &room_id, "live50"), 1);
     assert_eq!(hits(&core, &room_id, "gapped"), 0);
-    assert!(session.state().search_crawl.lock().hole(&room_id).is_some());
+    assert!(session.state().search.crawl.lock().hole(&room_id).is_some());
 
     server
         .mock_room_event_context()
@@ -591,13 +592,13 @@ async fn test_a_limited_sync_leaves_a_hole_the_crawler_fills_forward() {
         .await;
 
     session.crawl_once(&room_id).await.expect("empty page");
-    assert!(session.state().search_crawl.lock().hole(&room_id).is_some());
+    assert!(session.state().search.crawl.lock().hole(&room_id).is_some());
 
     session.crawl_once(&room_id).await.expect("fill");
 
     assert_eq!(hits(&core, &room_id, "gapped"), 2);
     assert_eq!(hits(&core, &room_id, "live50"), 1);
-    assert!(session.state().search_crawl.lock().hole(&room_id).is_none());
+    assert!(session.state().search.crawl.lock().hole(&room_id).is_none());
 }
 
 fn event_builder(
@@ -691,18 +692,19 @@ async fn test_ignoring_keeps_the_index_and_unignoring_rewalks_without_wiping_it(
     let troll = matrix_sdk::ruma::user_id!("@troll:localhost").to_owned();
     session
         .state()
-        .search_crawl
+        .search
+        .crawl
         .lock()
         .advance(&room_id, Some("saved".to_owned()));
 
     session
         .ignored_users_changed(std::slice::from_ref(&troll))
         .await;
-    assert!(session.state().search_crawl.lock().has_token(&room_id));
+    assert!(session.state().search.crawl.lock().has_token(&room_id));
     assert_eq!(hits(&core, &room_id, "troll"), 1);
 
     session.ignored_users_changed(&[]).await;
-    assert!(!session.state().search_crawl.lock().has_token(&room_id));
+    assert!(!session.state().search.crawl.lock().has_token(&room_id));
     assert_eq!(hits(&core, &room_id, "troll"), 1);
 }
 

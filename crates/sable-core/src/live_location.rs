@@ -27,6 +27,12 @@ use crate::view::{geo_accuracy, geo_coordinates};
 use crate::view_task::Deadline;
 use crate::{ResultExt, SignedIn, Task, now_ms};
 
+#[derive(Default)]
+pub(crate) struct State {
+    shares: parking_lot::Mutex<HashMap<OwnedRoomId, ActiveShare>>,
+    orders: parking_lot::Mutex<HashMap<OwnedRoomId, Arc<Mutex<()>>>>,
+}
+
 /// Later changes arrive as `live_locations_view` events for `subscription`.
 #[derive(Debug, Serialize)]
 #[sable_macros::wire(inline)]
@@ -276,7 +282,7 @@ impl SignedIn {
                 .await;
         })
         .abort_on_drop();
-        self.state().live_shares.lock().insert(
+        self.state().live_location.shares.lock().insert(
             room_id,
             ActiveShare {
                 fixes: sender,
@@ -289,7 +295,8 @@ impl SignedIn {
     /// `false` once this device no longer shares its location in the room.
     pub(crate) fn update_live_location(&self, room_id: &OwnedRoomId, fix: Fix) -> bool {
         self.state()
-            .live_shares
+            .live_location
+            .shares
             .lock()
             .get(room_id)
             .is_some_and(|share| share.fixes.send(fix).is_ok())
@@ -300,14 +307,14 @@ impl SignedIn {
         let room = self.room(room_id)?;
         let order = self.live_share_order(room_id);
         let _sending = order.lock().await;
-        self.state().live_shares.lock().remove(room_id);
+        self.state().live_location.shares.lock().remove(room_id);
         send(&room, None)
             .await
             .or_failed(self.core(), "stop_live_location")
     }
 
     pub(crate) async fn end_live_locations(&self) {
-        let shares = std::mem::take(&mut *self.state().live_shares.lock());
+        let shares = std::mem::take(&mut *self.state().live_location.shares.lock());
         join_all(shares.into_keys().map(|room_id| async move {
             if let Err(error) = self.stop_live_location(&room_id).await {
                 tracing::warn!(?error, "live location not stopped on session end");
@@ -318,7 +325,8 @@ impl SignedIn {
 
     fn live_share_order(&self, room_id: &OwnedRoomId) -> Arc<Mutex<()>> {
         self.state()
-            .live_share_orders
+            .live_location
+            .orders
             .lock()
             .entry(room_id.clone())
             .or_default()
@@ -441,7 +449,12 @@ async fn keep_sharing(
         tracing::warn!(?error, "live location end not sent");
     }
     // Drops this very task, so nothing may be awaited after it.
-    session.state().live_shares.lock().remove(room.room_id());
+    session
+        .state()
+        .live_location
+        .shares
+        .lock()
+        .remove(room.room_id());
 }
 
 async fn run_view(

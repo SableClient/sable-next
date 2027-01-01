@@ -1373,7 +1373,7 @@ async fn open_thread(core: &Arc<Core>) -> SubscriptionId {
     let session = core.signed_in().unwrap();
     let subscription = core.allocate_subscription();
     let timeline = session.thread_timeline(&THREAD, &ROOT).await.unwrap();
-    session.state().subscriptions.lock().insert(
+    session.state().subscriptions.open.lock().insert(
         subscription,
         crate::Subscription {
             tasks: Vec::new(),

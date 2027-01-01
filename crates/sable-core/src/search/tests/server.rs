@@ -117,7 +117,7 @@ async fn test_an_encrypted_room_is_never_searched_on_the_homeserver() {
         .await
         .expect("room event cache");
     reingest_whole_room(
-        &*session.state().search_index.lock().await,
+        &*session.state().search.index.lock().await,
         &cache,
         &room_id,
     )
@@ -177,7 +177,7 @@ async fn test_a_homeserver_that_cannot_search_falls_back_to_the_local_index() {
         .await
         .expect("room event cache");
     reingest_whole_room(
-        &*session.state().search_index.lock().await,
+        &*session.state().search.index.lock().await,
         &cache,
         &room_id,
     )
@@ -239,7 +239,7 @@ async fn test_a_filter_only_query_stays_local_even_for_an_unencrypted_room() {
         .await
         .expect("room event cache");
     reingest_whole_room(
-        &*session.state().search_index.lock().await,
+        &*session.state().search.index.lock().await,
         &cache,
         &room_id,
     )

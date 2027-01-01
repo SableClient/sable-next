@@ -51,6 +51,21 @@ use crate::view::{
     SPOILER_REASON_PROPERTY, media_annotations, per_message_profile,
 };
 
+#[derive(Default)]
+pub(crate) struct State {
+    probed_pinned_rooms: parking_lot::Mutex<HashMap<OwnedRoomId, Vec<OwnedEventId>>>,
+    pinned_caches: parking_lot::Mutex<
+        HashMap<
+            OwnedRoomId,
+            (
+                matrix_sdk::event_cache::PinnedEventsCache,
+                std::sync::Arc<matrix_sdk::event_cache::EventCacheDropHandles>,
+            ),
+        >,
+    >,
+    send_orders: parking_lot::Mutex<HashMap<OwnedRoomId, std::sync::Arc<tokio::sync::Mutex<()>>>>,
+}
+
 #[sable_macros::wire(params)]
 pub struct ReportUserParams {
     pub user_id: OwnedUserId,
@@ -737,7 +752,13 @@ impl SignedIn {
         if let Some(events) = room.pinned_event_ids() {
             return Ok(events.into_iter().unique().collect());
         }
-        if let Some(events) = self.state().probed_pinned_rooms.lock().get(room_id) {
+        if let Some(events) = self
+            .state()
+            .messages
+            .probed_pinned_rooms
+            .lock()
+            .get(room_id)
+        {
             return Ok(events.clone());
         }
         let events = self.load_pinned(&room, "pinned_events").await?;
@@ -774,6 +795,7 @@ impl SignedIn {
 
     fn remember_pinned(&self, room_id: &OwnedRoomId, events: &[OwnedEventId]) {
         self.state()
+            .messages
             .probed_pinned_rooms
             .lock()
             .insert(room_id.clone(), events.to_vec());
@@ -991,7 +1013,7 @@ impl SignedIn {
     /// Held until a new event is queued, so sends to a room are queued in the order they were issued.
     pub(crate) async fn send_order(&self, room_id: &RoomId) -> tokio::sync::OwnedMutexGuard<()> {
         let lock = {
-            let mut orders = self.state().send_orders.lock();
+            let mut orders = self.state().messages.send_orders.lock();
             orders.retain(|_, lock| std::sync::Arc::strong_count(lock) > 1);
             orders.entry(room_id.to_owned()).or_default().clone()
         };
@@ -1140,7 +1162,12 @@ impl SignedIn {
 
     pub(crate) async fn watch_pinned(&self, room_id: &OwnedRoomId) {
         let session_state = self.state();
-        if session_state.pinned_caches.lock().contains_key(room_id) {
+        if session_state
+            .messages
+            .pinned_caches
+            .lock()
+            .contains_key(room_id)
+        {
             return;
         }
         let Ok(room) = self.room(room_id) else {
@@ -1153,6 +1180,7 @@ impl SignedIn {
         match event_cache.pinned_events(room_id).await {
             Ok(entry) => {
                 session_state
+                    .messages
                     .pinned_caches
                     .lock()
                     .insert(room_id.clone(), entry);
@@ -1223,6 +1251,7 @@ impl SignedIn {
     ) -> HashMap<OwnedEventId, (TimelineEvent, Vec<TimelineEvent>)> {
         let cache = self
             .state()
+            .messages
             .pinned_caches
             .lock()
             .get(room_id)

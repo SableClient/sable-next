@@ -189,7 +189,7 @@ impl SignedIn {
         })
         .abort_on_drop();
 
-        let mut subscriptions = self.state().subscriptions.lock();
+        let mut subscriptions = self.state().subscriptions.open.lock();
         if self.has_ended() {
             return Err(RpcCode::NotLoggedIn.into());
         }

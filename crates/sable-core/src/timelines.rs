@@ -28,7 +28,21 @@ use crate::SignedIn;
 use crate::protocol::{RpcCode, RpcError, SubscriptionId, TimelineItemView};
 use crate::view::aggregation_item;
 
-use crate::{CachedTimeline, SubscriptionKind, ThreadKey};
+use crate::SubscriptionKind;
+
+type ThreadKey = (OwnedRoomId, OwnedEventId);
+
+pub(crate) struct CachedTimeline {
+    pub(crate) timeline: Arc<Timeline>,
+    pub(crate) hidden_events: bool,
+}
+
+#[derive(smart_default::SmartDefault)]
+pub(crate) struct State {
+    pub(crate) rooms: parking_lot::Mutex<hashlink::LinkedHashMap<OwnedRoomId, CachedTimeline>>,
+    #[default(parking_lot::Mutex::new(hashlink::LruCache::new(MAX_CACHED_THREAD_TIMELINES)))]
+    pub(crate) threads: parking_lot::Mutex<hashlink::LruCache<ThreadKey, CachedTimeline>>,
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[sable_macros::wire]
@@ -160,7 +174,7 @@ impl SignedIn {
         )
     )]
     pub(crate) async fn timeline(&self, room_id: &OwnedRoomId) -> Result<Arc<Timeline>, RpcError> {
-        if let Some(cached) = self.state().timelines.lock().get(room_id) {
+        if let Some(cached) = self.state().timelines.rooms.lock().get(room_id) {
             return Ok(cached.timeline.clone());
         }
         let room = self.room(room_id)?;
@@ -188,7 +202,7 @@ impl SignedIn {
         let room = self.room(room_id)?;
         {
             let session_state = self.state();
-            let mut timelines = session_state.timelines.lock();
+            let mut timelines = session_state.timelines.rooms.lock();
             if let Some(cached) = timelines.get(room_id)
                 && cached.hidden_events == hidden_events
             {
@@ -209,6 +223,7 @@ impl SignedIn {
         let subscribed_room_ids = self
             .state()
             .subscriptions
+            .open
             .lock()
             .values()
             .filter_map(|subscription| match &subscription.kind {
@@ -219,7 +234,7 @@ impl SignedIn {
             })
             .collect::<std::collections::HashSet<_>>();
         let session_state = self.state();
-        let mut timelines = session_state.timelines.lock();
+        let mut timelines = session_state.timelines.rooms.lock();
         if self.has_ended() {
             return Err(RpcCode::NotLoggedIn.into());
         }
@@ -261,13 +276,15 @@ impl SignedIn {
         let mut timelines: Vec<Arc<Timeline>> = self
             .state()
             .timelines
+            .rooms
             .lock()
             .values()
             .map(|cached| cached.timeline.clone())
             .collect();
         timelines.extend(
             self.state()
-                .thread_timelines
+                .timelines
+                .threads
                 .lock()
                 .iter()
                 .map(|(_, cached)| cached.timeline.clone()),
@@ -316,6 +333,7 @@ impl SignedIn {
         let (timeline, subscribed_root) = self
             .state()
             .subscriptions
+            .open
             .lock()
             .get(&subscription)
             .and_then(|subscription| {
@@ -371,7 +389,7 @@ impl SignedIn {
         let key: ThreadKey = (room_id.clone(), root_event_id.clone());
         {
             let session_state = self.state();
-            let mut threads = session_state.thread_timelines.lock();
+            let mut threads = session_state.timelines.threads.lock();
             if let Some(cached) = threads.get_mut(&key) {
                 return Ok(cached.timeline.clone());
             }
@@ -387,7 +405,7 @@ impl SignedIn {
         );
 
         let session_state = self.state();
-        let mut threads = session_state.thread_timelines.lock();
+        let mut threads = session_state.timelines.threads.lock();
         if self.has_ended() {
             return Err(RpcCode::NotLoggedIn.into());
         }

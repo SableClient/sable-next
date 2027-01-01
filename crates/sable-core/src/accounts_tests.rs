@@ -44,7 +44,8 @@ use crate::test_support::{
     TestWriter, get_match, plant_tokens_sealed_with_another_key, post, post_match, put_match,
     set_session, wait_until_retired,
 };
-use crate::{CachedTimeline, Core, SignedIn};
+use crate::timelines::CachedTimeline;
+use crate::{Core, SignedIn};
 
 const PATIENCE: Duration = Duration::from_secs(5);
 
@@ -528,7 +529,7 @@ async fn ending_a_session_never_waits_for_code_still_using_it() {
 async fn a_session_ending_while_a_room_opens_does_not_deadlock() {
     let (_store, _server, core, _room) = core_with_room().await;
     let session = core.signed_in().unwrap();
-    let opening = session.state().room_subscriptions.lock().await;
+    let opening = session.state().subscriptions.rooms.lock().await;
     let mut ending = pin!(core.end_session());
     assert!(poll!(ending.as_mut()).is_pending());
 
@@ -890,7 +891,7 @@ async fn a_session_started_while_hidden_stays_suspended() {
 
 async fn assert_search_index_restored(core: &Arc<Core>) {
     let session = core.signed_in().unwrap();
-    let index = &session.state().search_index;
+    let index = &session.state().search.index;
     timeout(PATIENCE, async {
         while index.lock().await.documents().await != 2 {
             tokio::task::yield_now().await;
@@ -1736,7 +1737,7 @@ async fn session_teardown_removes_thread_timelines() {
     let room_id = room.room_id().to_owned();
     let thread_root = event_id!("$thread").to_owned();
     let timeline = session.timeline(&room_id).await.unwrap();
-    session.state().thread_timelines.lock().insert(
+    session.state().timelines.threads.lock().insert(
         (room_id.clone(), thread_root.clone()),
         CachedTimeline {
             timeline: timeline.clone(),
@@ -1751,7 +1752,7 @@ async fn session_teardown_removes_thread_timelines() {
 
     core.end_session().await;
 
-    assert!(session.state().thread_timelines.lock().is_empty());
+    assert!(session.state().timelines.threads.lock().is_empty());
     let refused = session.thread_timeline(&room_id, &thread_root).await;
     assert!(matches!(refused.unwrap_err().code, RpcCode::NotLoggedIn));
 }
@@ -1792,7 +1793,7 @@ async fn a_slow_timeline_build_blocks_neither_another_room_nor_the_teardown() {
 
     let refused = slow_build.await;
     assert!(matches!(refused.unwrap_err().code, RpcCode::NotLoggedIn));
-    assert!(session.state().timelines.lock().is_empty());
+    assert!(session.state().timelines.rooms.lock().is_empty());
 }
 
 #[tokio::test]

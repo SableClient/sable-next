@@ -235,7 +235,7 @@ mod tests {
                     .await
             }
         });
-        let subscribed = || async { session.state().room_subscriptions.lock().await.clone() };
+        let subscribed = || async { session.state().subscriptions.rooms.lock().await.clone() };
         tokio::time::timeout(Duration::from_secs(3), async {
             while !subscribed().await.contains(pushed) {
                 tokio::time::sleep(Duration::from_millis(10)).await;

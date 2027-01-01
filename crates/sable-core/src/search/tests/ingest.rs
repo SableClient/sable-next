@@ -187,7 +187,7 @@ async fn test_reindexing_a_classified_cache_does_not_reload_it_from_storage() {
     crate::test_support::sign_in(&core, &server, client.clone()).await;
     let session = core.signed_in().unwrap();
     reingest_whole_room(
-        &*session.state().search_index.lock().await,
+        &*session.state().search.index.lock().await,
         &cache,
         &room_id,
     )
@@ -207,7 +207,7 @@ async fn test_reindexing_a_classified_cache_does_not_reload_it_from_storage() {
     assert_eq!(cache.events().await.unwrap().len(), 1);
     assert_eq!(
         in_room(
-            &*session.state().search_index.lock().await,
+            &*session.state().search.index.lock().await,
             &room_id,
             "searchable",
             10,
@@ -248,7 +248,7 @@ async fn test_a_room_with_no_new_activity_is_indexed_from_its_persisted_cache() 
     session.prime_persisted_rooms().await;
 
     let session_state = session.state();
-    let index = session_state.search_index.lock().await;
+    let index = session_state.search.index.lock().await;
     assert_eq!(
         in_room(&index, &room_id, "archived", 10, 0).len(),
         1,

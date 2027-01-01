@@ -1352,7 +1352,7 @@ async fn timeline_waits_for_stores_to_open() {
     let pending = core.run(live(room_id));
     tokio::pin!(pending);
     still_waits(&mut pending, "subscribing waits for the stores").await;
-    assert!(session.state().timelines.lock().is_empty());
+    assert!(session.state().timelines.rooms.lock().is_empty());
 
     core.activity.set_stores_open(true);
     let opened = timeout(Duration::from_secs(5), pending).await.unwrap();

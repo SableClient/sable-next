@@ -28,6 +28,12 @@ const SPACE_PARENT_EVENT: &str = "m.space.parent";
 const SPACE_CHILD_EVENT: &str = "m.space.child";
 const MAX_CACHED_ROOMS: usize = 16;
 
+#[derive(Default)]
+pub(crate) struct State {
+    cache: Arc<parking_lot::Mutex<CosmeticsCache>>,
+    fetches: parking_lot::Mutex<HashMap<OwnedRoomId, Arc<tokio::sync::Mutex<()>>>>,
+}
+
 fn is_cosmetic(event_type: &str) -> bool {
     matches!(event_type, MEMBER_EVENT | COLOR_EVENT | PRONOUNS_EVENT)
 }
@@ -399,7 +405,7 @@ impl SignedIn {
     }
 
     fn cosmetics_cache(&self) -> parking_lot::ArcMutexGuard<parking_lot::RawMutex, CosmeticsCache> {
-        self.state().cosmetics.lock_arc()
+        self.state().cosmetics.cache.lock_arc()
     }
 
     pub(crate) fn note_cosmetic_state(
@@ -512,7 +518,7 @@ mod tests;
 
 impl SignedIn {
     fn cosmetics_fetch_lock(&self, room_id: &RoomId) -> Arc<tokio::sync::Mutex<()>> {
-        let mut locks = self.state().cosmetics_fetches.lock();
+        let mut locks = self.state().cosmetics.fetches.lock();
         locks.retain(|_, lock| Arc::strong_count(lock) > 1);
         locks.entry(room_id.to_owned()).or_default().clone()
     }

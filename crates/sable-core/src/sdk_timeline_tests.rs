@@ -1119,7 +1119,7 @@ async fn warmed_rooms_join_the_subscription_set_up_to_a_cap() {
     }
 
     let session = core.signed_in().unwrap();
-    let subscribed = session.state().room_subscriptions.lock().await.clone();
+    let subscribed = session.state().subscriptions.rooms.lock().await.clone();
     assert!(subscribed.contains(open_room_id));
     assert!(!subscribed.contains(&unknown));
     assert!(!subscribed.contains(&warm_ids[0]));
@@ -1151,7 +1151,7 @@ async fn bridge_state_synced_after_an_encrypted_room_opens_reaches_its_timeline(
     let subscription = subscribe(&core, room_id, TimelineFocusView::Live).await;
     let bridged = || {
         let state = session.state();
-        let subscriptions = state.subscriptions.lock();
+        let subscriptions = state.subscriptions.open.lock();
         let overlay = subscriptions[&subscription].overlay.clone().unwrap();
         overlay.lock().is_bridged()
     };
@@ -1178,7 +1178,7 @@ async fn an_opened_room_stays_subscribed_after_another_room_opens() {
     subscribe(&core, second_room_id, TimelineFocusView::Live).await;
 
     let session = core.signed_in().unwrap();
-    let subscribed = session.state().room_subscriptions.lock().await.clone();
+    let subscribed = session.state().subscriptions.rooms.lock().await.clone();
     assert!(subscribed.contains(first_room_id));
     assert!(subscribed.contains(second_room_id));
 }
@@ -1193,18 +1193,18 @@ async fn timeline_subscriptions_remain_active_until_each_is_unsubscribed() {
 
     let first = subscribe(&core, first_room_id, TimelineFocusView::Live).await;
     let second = subscribe(&core, second_room_id, TimelineFocusView::Live).await;
-    assert!(state.subscriptions.lock().contains_key(&first));
-    assert!(state.subscriptions.lock().contains_key(&second));
+    assert!(state.subscriptions.open.lock().contains_key(&first));
+    assert!(state.subscriptions.open.lock().contains_key(&second));
 
     let subscription = first;
     core.run(UnsubscribeParams { subscription }).await.unwrap();
-    assert!(!state.subscriptions.lock().contains_key(&first));
-    assert!(state.subscriptions.lock().contains_key(&second));
-    assert!(state.timelines.lock().contains_key(first_room_id));
+    assert!(!state.subscriptions.open.lock().contains_key(&first));
+    assert!(state.subscriptions.open.lock().contains_key(&second));
+    assert!(state.timelines.rooms.lock().contains_key(first_room_id));
 
     let subscription = second;
     core.run(UnsubscribeParams { subscription }).await.unwrap();
-    assert!(state.subscriptions.lock().is_empty());
+    assert!(state.subscriptions.open.lock().is_empty());
 }
 
 #[tokio::test]
@@ -1247,7 +1247,15 @@ async fn one_off_timeline_reads_leave_the_cache_alone() {
     let session = core.signed_in().unwrap();
 
     session.timeline(&room_id).await.unwrap();
-    assert!(session.state().timelines.lock().get(&room_id).is_none());
+    assert!(
+        session
+            .state()
+            .timelines
+            .rooms
+            .lock()
+            .get(&room_id)
+            .is_none()
+    );
 }
 
 #[tokio::test]
@@ -1263,7 +1271,7 @@ async fn inactive_timelines_use_least_recently_used_eviction() {
     session.live_timeline(&room_ids[0], false).await.unwrap();
     session.live_timeline(&room_ids[4], false).await.unwrap();
 
-    let timelines = session.state().timelines.lock();
+    let timelines = session.state().timelines.rooms.lock();
     assert_eq!(timelines.len(), 4);
     assert!(timelines.contains_key(&room_ids[0]));
     assert!(!timelines.contains_key(&room_ids[1]));
@@ -3423,7 +3431,7 @@ async fn a_reply_to_a_missing_event_is_fetched_once() {
             .fetch_event_details(&room_id, &reply_id, None, None)
             .await
             .unwrap();
-        session.state().timelines.lock().clear();
+        session.state().timelines.rooms.lock().clear();
     }
 
     let fetches = requests(&server)

@@ -18,9 +18,16 @@ use crate::protocol::{
     RpcError,
 };
 
+#[derive(smart_default::SmartDefault)]
+pub(crate) struct State {
+    #[default(tokio::sync::Semaphore::new(1))]
+    pub(crate) downloads: tokio::sync::Semaphore,
+    progress: parking_lot::Mutex<Option<KeyBackupDownloadView>>,
+}
+
 impl SignedIn {
     fn report_key_backup_download(&self, download: KeyBackupDownloadView) {
-        *self.state().key_backup_download.lock() = Some(download.clone());
+        *self.state().key_backup.progress.lock() = Some(download.clone());
         self.emit_if_current(CoreEvent::KeyBackupDownload { download });
     }
 
@@ -32,7 +39,7 @@ impl SignedIn {
             .backup_status(&base, client)
             .await
             .or_report(self.core(), "key_backup_status")?;
-        let download = self.state().key_backup_download.lock().clone();
+        let download = self.state().key_backup.progress.lock().clone();
         Ok(KeyBackupStatusView {
             local_keys: status.local_keys,
             backed_up_keys: status.backed_up_keys,
@@ -48,7 +55,8 @@ impl SignedIn {
     ) -> Result<KeyBackupDownloadView, RpcError> {
         let _permit = self
             .state()
-            .key_backup_downloads
+            .key_backup
+            .downloads
             .try_acquire()
             .map_err(|_| RpcCode::Unavailable)?;
         let account_id = self.session().account_id.clone();
@@ -77,7 +85,8 @@ impl SignedIn {
             .await;
         let mut download = self
             .state()
-            .key_backup_download
+            .key_backup
+            .progress
             .lock()
             .clone()
             .unwrap_or(initial);

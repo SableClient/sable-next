@@ -16,6 +16,15 @@ mod store;
 mod store_web;
 use serde::Deserialize;
 
+#[derive(smart_default::SmartDefault)]
+pub(crate) struct State {
+    #[default(tokio::sync::Mutex::new(MessageIndex::new()))]
+    pub(crate) index: tokio::sync::Mutex<MessageIndex>,
+    server: parking_lot::Mutex<ServerSearch>,
+    pub(crate) crawl: parking_lot::Mutex<CrawlProgress>,
+    pub(crate) peers: SearchPeers,
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[sable_macros::wire]
 #[serde(rename_all = "snake_case")]

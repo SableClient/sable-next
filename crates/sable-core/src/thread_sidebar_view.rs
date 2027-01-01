@@ -112,6 +112,7 @@ impl SignedIn {
         if !self
             .state()
             .subscriptions
+            .open
             .lock()
             .contains_key(&subscription)
         {

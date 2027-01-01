@@ -278,7 +278,7 @@ impl SignedIn {
         let client = self.client();
         let signature = query.signature();
         let mut cursor = {
-            let mut shared = self.state().server_search.lock();
+            let mut shared = self.state().search.server.lock();
             if query.offset == 0 || !shared.holds(&signature) {
                 shared.restart(signature.clone());
             }
@@ -351,7 +351,7 @@ impl SignedIn {
             .take(query.limit)
             .cloned()
             .collect();
-        self.state().server_search.lock().adopt(&signature, cursor);
+        self.state().search.server.lock().adopt(&signature, cursor);
         Ok(page)
     }
 }

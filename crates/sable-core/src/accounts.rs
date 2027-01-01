@@ -1232,14 +1232,14 @@ impl Core {
             }
             self.session_step("locking room subscriptions");
             let state = &ended.state;
-            let _registering = state.room_subscriptions.lock().await;
+            let _registering = state.subscriptions.rooms.lock().await;
             self.session_step("clearing the session state");
             state.session_handlers.lock().clear();
             let mut tasks = std::mem::take(&mut *state.session_tasks.lock());
             tasks.extend(state.foreground_work.lock().take());
             tasks.extend(state.reopen_retry.lock().take());
             state.to_device_inbox.lock().take();
-            let subscriptions = std::mem::take(&mut *state.subscriptions.lock());
+            let subscriptions = std::mem::take(&mut *state.subscriptions.open.lock());
             for (_, subscription) in subscriptions {
                 tasks.extend(subscription.tasks);
             }
@@ -1265,10 +1265,10 @@ impl Core {
             self.session_step("saving the inbox");
             self.flush_inbox_if_open(ended).await;
             self.session.write().take();
-            state.timelines.lock().clear();
-            state.thread_timelines.lock().clear();
+            state.timelines.rooms.lock().clear();
+            state.timelines.threads.lock().clear();
             self.session_step("closing the search index");
-            *state.search_index.lock().await = search::MessageIndex::new();
+            *state.search.index.lock().await = search::MessageIndex::new();
         }
         self.nicknames
             .send_replace(crate::nicknames::Nicknames::default());
@@ -1473,7 +1473,7 @@ impl Core {
         *self.session.write() = Some(session.clone());
         let signed_in = SignedIn::new(Arc::clone(self), session);
         let tuning = *self.settings.search_tuning.lock();
-        signed_in.state().search_crawl.lock().tuning = tuning;
+        signed_in.state().search.crawl.lock().tuning = tuning;
 
         signed_in.watch_ephemeral();
         signed_in.watch_account_data();

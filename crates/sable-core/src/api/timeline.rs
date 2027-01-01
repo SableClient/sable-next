@@ -103,8 +103,13 @@ async fn subscribe(session: &SignedIn, params: SubscribeParams) -> Result<Subscr
 #[rpc]
 async fn unsubscribe(session: &SignedIn, subscription: SubscriptionId) -> Result<(), RpcError> {
     let session_state = session.state();
-    let mut subscribed = session_state.room_subscriptions.lock().await;
-    let Some(removed) = session_state.subscriptions.lock().remove(&subscription) else {
+    let mut subscribed = session_state.subscriptions.rooms.lock().await;
+    let Some(removed) = session_state
+        .subscriptions
+        .open
+        .lock()
+        .remove(&subscription)
+    else {
         return Err(RpcCode::UnknownSubscription.into());
     };
     let has_room = removed.kind.room().is_some();
@@ -140,6 +145,7 @@ async fn paginate(
     let (timeline, focused, thread) = session
         .state()
         .subscriptions
+        .open
         .lock()
         .get(&subscription)
         .and_then(|subscription| {

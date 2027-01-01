@@ -399,7 +399,7 @@ impl Core {
         self.settings.search_sharing.load(Ordering::Relaxed)
             && self
                 .session
-                .current(|session| session.state.search_peers.discovering())
+                .current(|session| session.state.search.peers.discovering())
                 .unwrap_or(false)
     }
 }
@@ -407,7 +407,7 @@ impl Core {
 impl SignedIn {
     pub(crate) fn discovering_peers(&self) -> bool {
         self.core().settings.search_sharing.load(Ordering::Relaxed)
-            && self.state().search_peers.discovering()
+            && self.state().search.peers.discovering()
     }
 
     pub(crate) fn watch_search_peers(&self) {
@@ -464,7 +464,7 @@ impl SignedIn {
         let content = event.content;
         if !self.is_current()
             || !self.core().peers_allowed()
-            || !self.state().search_peers.state.lock().available
+            || !self.state().search.peers.state.lock().available
             || content.version != PROTOCOL_VERSION
             || content.session.len() != SESSION_ID_LEN
             || Duration::from_millis(now_ms().abs_diff(content.timestamp)) > SESSION_TIMEOUT
@@ -483,7 +483,8 @@ impl SignedIn {
             Discovery::Query => {
                 let busy = self
                     .state()
-                    .search_peers
+                    .search
+                    .peers
                     .state
                     .lock()
                     .phase
@@ -512,8 +513,8 @@ impl SignedIn {
 
     async fn search_score(&self) -> (u64, u64) {
         (
-            self.state().search_index.lock().await.documents().await as u64,
-            self.state().search_crawl.lock().complete_rooms() as u64,
+            self.state().search.index.lock().await.documents().await as u64,
+            self.state().search.crawl.lock().complete_rooms() as u64,
         )
     }
 
@@ -592,7 +593,8 @@ impl SignedIn {
         self.load_saved().await;
         let due = self
             .state()
-            .search_peers
+            .search
+            .peers
             .state
             .lock()
             .saved
@@ -601,7 +603,7 @@ impl SignedIn {
         if due {
             self.discover_search_peers().await?;
         }
-        let mut state = self.state().search_peers.state.lock();
+        let mut state = self.state().search.peers.state.lock();
         state.auto_tried = !matches!(state.phase, Phase::Sending(_));
         Ok(())
     }
@@ -617,7 +619,8 @@ impl SignedIn {
     async fn tick_search_peers(&self) {
         let overdue = self
             .state()
-            .search_peers
+            .search
+            .peers
             .state
             .lock()
             .overdue(Instant::now());
@@ -625,7 +628,7 @@ impl SignedIn {
             None => {}
             Some(Overdue::Discovery) => {
                 let own = self.search_score().await;
-                self.state().search_peers.state.lock().own = own;
+                self.state().search.peers.state.lock().own = own;
                 self.next_search_peer(None).await;
             }
             Some(Overdue::Retry) => {
@@ -754,7 +757,7 @@ impl SignedIn {
         if self.core().search_peer_pause().is_some() {
             self.cancel_search_peers();
         } else if self.core().app_in_foreground.load(Ordering::Relaxed) && {
-            let state = self.state().search_peers.state.lock();
+            let state = self.state().search.peers.state.lock();
             matches!(state.phase, Phase::Idle)
                 && state.outcome == Some(SearchPeerOutcome::Interrupted)
         } {
@@ -766,12 +769,12 @@ impl SignedIn {
 
     pub(crate) fn search_sharing_view(&self) -> SearchSharingView {
         self.core()
-            .sharing_view_of(&self.state().search_peers.state.lock())
+            .sharing_view_of(&self.state().search.peers.state.lock())
     }
 
     fn update_sharing<R>(&self, change: impl FnOnce(&mut State) -> R) -> R {
         let (result, changed) = {
-            let mut state = self.state().search_peers.state.lock();
+            let mut state = self.state().search.peers.state.lock();
             let result = change(&mut state);
             let view = self.core().sharing_view_of(&state);
             let changed = (state.shown.as_ref() != Some(&view)).then(|| {
@@ -883,7 +886,7 @@ impl SignedIn {
 async fn verified(core: &WeakSignedIn) {
     let Some(core) = core.upgrade() else { return };
     {
-        let mut state = core.state().search_peers.state.lock();
+        let mut state = core.state().search.peers.state.lock();
         if !state.available {
             return;
         }

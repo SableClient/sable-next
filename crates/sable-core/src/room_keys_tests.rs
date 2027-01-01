@@ -566,7 +566,8 @@ async fn cloud_restore_rejects_a_locked_or_mismatched_backup_before_downloading(
         .unwrap_err();
     let _permit = session
         .state()
-        .key_backup_downloads
+        .key_backup
+        .downloads
         .acquire()
         .await
         .unwrap();

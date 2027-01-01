@@ -224,7 +224,7 @@ async fn leave(session: &SignedIn, room_id: OwnedRoomId) -> Result<(), RpcError>
         .or_failed(session.core(), "leave_room")?;
 
     // Keeping it would hand a stale timeline back on rejoin.
-    let removed = session.state().timelines.lock().remove(&room_id);
+    let removed = session.state().timelines.rooms.lock().remove(&room_id);
     drop(removed);
 
     Ok(())

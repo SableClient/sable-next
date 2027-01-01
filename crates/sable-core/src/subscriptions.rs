@@ -46,6 +46,17 @@ use crate::timelines::{AggregationScope, aggregation_items, build_room_timeline}
 use crate::view;
 use crate::{Core, SignedIn, Subscription, SubscriptionKind, Task};
 
+#[derive(smart_default::SmartDefault)]
+pub(crate) struct State {
+    pub(crate) open: parking_lot::Mutex<HashMap<SubscriptionId, Subscription>>,
+    pub(crate) rooms: Arc<tokio::sync::Mutex<std::collections::BTreeSet<OwnedRoomId>>>,
+    #[default(parking_lot::Mutex::new(hashlink::LruCache::new(MAX_WARM_ROOMS,)))]
+    warm_rooms: parking_lot::Mutex<hashlink::LruCache<OwnedRoomId, ()>>,
+    /// Subscribed while a push holds the backgrounded sync for it.
+    pushed_room: parking_lot::Mutex<Option<OwnedRoomId>>,
+    gone_replies: parking_lot::Mutex<HashSet<(OwnedRoomId, OwnedEventId)>>,
+}
+
 #[derive(Debug, Serialize)]
 #[sable_macros::wire(inline)]
 pub struct SubscribeOk {
@@ -816,7 +827,7 @@ impl SignedIn {
         })
         .abort_on_drop();
 
-        let mut subscriptions = session_state.subscriptions.lock();
+        let mut subscriptions = session_state.subscriptions.open.lock();
         if self.has_ended() {
             return Err(RpcCode::NotLoggedIn.into());
         }
@@ -911,7 +922,7 @@ impl SignedIn {
             )
             .await;
 
-        let mut subscriptions = self.state().subscriptions.lock();
+        let mut subscriptions = self.state().subscriptions.open.lock();
         let Some(entry) = subscriptions.get_mut(&subscription) else {
             return Err(RpcCode::Unavailable.into());
         };
@@ -973,7 +984,7 @@ impl SignedIn {
         // computing the union so concurrent live subscriptions see each other.
         tracing::debug!(%room_id, "subscribe_timeline: waiting for room_subscriptions");
         let session_state = self.state();
-        let mut subscribed = session_state.room_subscriptions.lock().await;
+        let mut subscribed = session_state.subscriptions.rooms.lock().await;
         tracing::debug!(%room_id, "subscribe_timeline: holding room_subscriptions");
         if self.has_ended() {
             return Err(RpcCode::NotLoggedIn.into());
@@ -981,7 +992,7 @@ impl SignedIn {
         if live {
             self.remember_warm(room_id.clone());
         }
-        self.state().subscriptions.lock().insert(
+        self.state().subscriptions.open.lock().insert(
             subscription,
             Subscription {
                 tasks: Vec::new(),
@@ -999,7 +1010,11 @@ impl SignedIn {
             },
         );
         if let Err(error) = self.sync_timeline_rooms_locked(&mut subscribed).await {
-            let removed = session_state.subscriptions.lock().remove(&subscription);
+            let removed = session_state
+                .subscriptions
+                .open
+                .lock()
+                .remove(&subscription);
             drop(removed);
             return Err(error);
         }
@@ -1074,7 +1089,7 @@ impl SignedIn {
         event_id: &OwnedEventId,
     ) -> Option<crate::protocol::TimelineItemContentView> {
         let session_state = self.state();
-        let subscriptions = session_state.subscriptions.lock();
+        let subscriptions = session_state.subscriptions.open.lock();
         subscriptions.values().find_map(|entry| {
             entry
                 .overlay
@@ -1103,7 +1118,7 @@ impl SignedIn {
         change: impl Fn(&mut TimelineOverlay) -> Vec<crate::protocol::VectorDiff<TimelineItemView>>,
     ) {
         let session_state = self.state();
-        let subscriptions = session_state.subscriptions.lock();
+        let subscriptions = session_state.subscriptions.open.lock();
         for (subscription, entry) in subscriptions.iter() {
             if room_id.is_some_and(|room_id| entry.kind.room().is_none_or(|room| room != room_id)) {
                 continue;
@@ -1142,6 +1157,7 @@ impl SignedIn {
             && (*gone
                 || self
                     .state()
+                    .subscriptions
                     .gone_replies
                     .lock()
                     .contains(&(room_id.clone(), id.clone())))
@@ -1170,6 +1186,7 @@ impl SignedIn {
             && now_gone
         {
             self.state()
+                .subscriptions
                 .gone_replies
                 .lock()
                 .insert((room_id.clone(), id));
@@ -1208,6 +1225,7 @@ impl SignedIn {
         let pending: std::collections::BTreeSet<(OwnedRoomId, OwnedEventId)> = self
             .state()
             .subscriptions
+            .open
             .lock()
             .values()
             .filter_map(|entry| {
@@ -1298,7 +1316,7 @@ impl SignedIn {
     ) -> Result<(), RpcError> {
         let client = self.client();
         let session_state = self.state();
-        let mut subscribed = session_state.room_subscriptions.lock().await;
+        let mut subscribed = session_state.subscriptions.rooms.lock().await;
         for room_id in room_ids {
             if client
                 .get_room(&room_id)
@@ -1312,7 +1330,11 @@ impl SignedIn {
     }
 
     fn remember_warm(&self, room_id: OwnedRoomId) {
-        self.state().warm_rooms.lock().insert(room_id, ());
+        self.state()
+            .subscriptions
+            .warm_rooms
+            .lock()
+            .insert(room_id, ());
     }
 
     pub(crate) fn drop_open_subscriptions(&self) -> impl Future<Output = ()> + use<> {
@@ -1320,9 +1342,10 @@ impl SignedIn {
         let end = self.core().next_subscription.load(Ordering::Relaxed);
         async move {
             let session_state = core.state();
-            let mut subscribed = session_state.room_subscriptions.lock().await;
+            let mut subscribed = session_state.subscriptions.rooms.lock().await;
             core.state()
                 .subscriptions
+                .open
                 .lock()
                 .retain(|subscription, _| subscription.0 >= end);
             if let Err(error) = core.sync_timeline_rooms_locked(&mut subscribed).await {
@@ -1335,8 +1358,8 @@ impl SignedIn {
     #[cfg(not(target_family = "wasm"))]
     pub(crate) async fn subscribe_pushed_room(&self, room_id: Option<OwnedRoomId>) {
         let session_state = self.state();
-        *session_state.pushed_room.lock() = room_id;
-        let mut subscribed = session_state.room_subscriptions.lock().await;
+        *session_state.subscriptions.pushed_room.lock() = room_id;
+        let mut subscribed = session_state.subscriptions.rooms.lock().await;
         if let Err(error) = self.sync_timeline_rooms_locked(&mut subscribed).await {
             tracing::debug!(?error, "pushed room subscription not updated");
         }
@@ -1345,7 +1368,7 @@ impl SignedIn {
     /// The SDK drops its room subscriptions when the sync session expires.
     pub(crate) async fn resubscribe_timeline_rooms(&self) {
         let session_state = self.state();
-        let mut subscribed = session_state.room_subscriptions.lock().await;
+        let mut subscribed = session_state.subscriptions.rooms.lock().await;
         subscribed.clear();
         if let Err(error) = self.sync_timeline_rooms_locked(&mut subscribed).await {
             tracing::warn!(?error, "failed to restore room subscriptions");
@@ -1361,18 +1384,19 @@ impl SignedIn {
         }
         let session_state = self.state();
         let room_ids = {
-            let subscriptions = session_state.subscriptions.lock();
+            let subscriptions = session_state.subscriptions.open.lock();
             subscriptions
                 .values()
                 .filter_map(|subscription| subscription.kind.room().cloned())
                 .chain(
                     session_state
+                        .subscriptions
                         .warm_rooms
                         .lock()
                         .iter()
                         .map(|(room_id, ())| room_id.clone()),
                 )
-                .chain(session_state.pushed_room.lock().clone())
+                .chain(session_state.subscriptions.pushed_room.lock().clone())
                 .collect::<std::collections::BTreeSet<_>>()
         };
         if room_ids == *subscribed {

@@ -16,7 +16,7 @@ async fn wait_for_hits(
     let session = core.signed_in().unwrap();
     tokio::time::timeout(Duration::from_secs(10), async {
         while in_room(
-            &*session.state().search_index.lock().await,
+            &*session.state().search.index.lock().await,
             room_id,
             query,
             count + 1,
@@ -164,7 +164,7 @@ async fn test_search_watcher_releases_paginated_room_cache() {
     .expect("search must not pin the paginated SDK cache");
     assert_eq!(
         in_room(
-            &*session.state().search_index.lock().await,
+            &*session.state().search.index.lock().await,
             &room_id,
             "archaeology",
             400,
@@ -307,7 +307,7 @@ async fn test_the_crawler_deepens_a_room_and_records_reaching_its_start() {
     session.prime_persisted_rooms().await;
     assert!(
         in_room(
-            &*session.state().search_index.lock().await,
+            &*session.state().search.index.lock().await,
             &room_id,
             "archaeology",
             10,
@@ -331,7 +331,7 @@ async fn test_the_crawler_deepens_a_room_and_records_reaching_its_start() {
     let reached_start = session.crawl_once(&room_id).await.expect("crawl one batch");
 
     let hits = in_room(
-        &*session.state().search_index.lock().await,
+        &*session.state().search.index.lock().await,
         &room_id,
         "archaeology",
         10,
@@ -401,7 +401,7 @@ async fn test_an_empty_page_with_a_next_token_does_not_end_the_crawl() {
             ..
         })
     ));
-    assert!(session.state().search_crawl.lock().has_token(&room_id));
+    assert!(session.state().search.crawl.lock().has_token(&room_id));
 
     let last = session.crawl_once(&room_id).await.expect("crawl next page");
     assert!(matches!(
@@ -413,7 +413,7 @@ async fn test_an_empty_page_with_a_next_token_does_not_end_the_crawl() {
         })
     ));
     let hits = in_room(
-        &*session.state().search_index.lock().await,
+        &*session.state().search.index.lock().await,
         &room_id,
         "archaeology",
         10,
@@ -480,7 +480,8 @@ async fn test_a_restored_room_does_not_charge_the_crawl_budget_again() {
 
     let session_state = restored_session.state();
     let fresh = session_state
-        .search_index
+        .search
+        .index
         .lock()
         .await
         .ingest(&room_id, events, &cache, &rules)
@@ -520,7 +521,7 @@ async fn test_a_failed_room_reports_partial_not_complete() {
     crate::test_support::sign_in(&core, &server, client.clone()).await;
     let session = core.signed_in().unwrap();
     session.prime_persisted_rooms().await;
-    session.state().search_crawl.lock().fail(room_id);
+    session.state().search.crawl.lock().fail(room_id);
 
     let coverage = session.search_coverage().await;
     assert_eq!(
@@ -586,7 +587,7 @@ async fn test_a_room_walked_to_its_start_reports_complete() {
             ..
         })
     ));
-    session.state().search_crawl.lock().settle(room_id, true);
+    session.state().search.crawl.lock().settle(room_id, true);
 
     let coverage = session.search_coverage().await;
     assert_eq!(
@@ -637,7 +638,8 @@ async fn test_a_spent_budget_reports_stopped_even_with_rooms_left() {
 
     session
         .state()
-        .search_crawl
+        .search
+        .crawl
         .lock()
         .exhaust_budget_for_test();
 

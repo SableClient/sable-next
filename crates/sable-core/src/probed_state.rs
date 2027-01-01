@@ -16,6 +16,12 @@ use crate::timeline_overlay::TimelineOverlay;
 
 const MAX_PROBED_ROOMS: usize = 32;
 
+#[derive(Default)]
+pub(crate) struct State {
+    probed: Arc<parking_lot::Mutex<ProbedState>>,
+    recent: Arc<parking_lot::Mutex<RecentState>>,
+}
+
 /// A state event's content, and its `origin_server_ts` when known.
 type ProbedEvent = (Value, Option<u64>);
 
@@ -161,7 +167,7 @@ impl SignedIn {
     pub(crate) fn probed_state(
         &self,
     ) -> parking_lot::ArcMutexGuard<parking_lot::RawMutex, ProbedState> {
-        self.state().probed_state.lock_arc()
+        self.state().probed_state.probed.lock_arc()
     }
 }
 
@@ -268,7 +274,7 @@ impl SignedIn {
     }
 
     fn recent_state(&self) -> parking_lot::ArcMutexGuard<parking_lot::RawMutex, RecentState> {
-        self.state().recent_state.lock_arc()
+        self.state().probed_state.recent.lock_arc()
     }
 }
 

@@ -581,7 +581,7 @@ impl SignedIn {
         subscription: SubscriptionId,
         command: ThreadsCommand,
     ) -> Result<(), RpcError> {
-        let subscriptions = self.state().subscriptions.lock();
+        let subscriptions = self.state().subscriptions.open.lock();
         match subscriptions.get(&subscription).map(|open| &open.kind) {
             Some(SubscriptionKind::Threads(commands)) => commands
                 .send(command)

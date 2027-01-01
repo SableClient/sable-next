@@ -302,8 +302,6 @@ impl Drop for ForegroundWork {
     }
 }
 
-type ThreadKey = (OwnedRoomId, OwnedEventId);
-
 #[derive(smart_default::SmartDefault)]
 pub(crate) struct SessionState {
     ended: tokio_util::sync::CancellationToken,
@@ -311,62 +309,34 @@ pub(crate) struct SessionState {
     discarded: tokio_util::sync::CancellationToken,
     generation: AtomicU64,
     session_handlers: parking_lot::Mutex<Vec<matrix_sdk::event_handler::EventHandlerDropGuard>>,
-    probed_pinned_rooms: parking_lot::Mutex<HashMap<OwnedRoomId, Vec<OwnedEventId>>>,
-    pinned_caches: parking_lot::Mutex<
-        HashMap<
-            OwnedRoomId,
-            (
-                matrix_sdk::event_cache::PinnedEventsCache,
-                Arc<matrix_sdk::event_cache::EventCacheDropHandles>,
-            ),
-        >,
-    >,
-    cosmetics: Arc<parking_lot::Mutex<cosmetics::CosmeticsCache>>,
-    probed_state: Arc<parking_lot::Mutex<probed_state::ProbedState>>,
-    recent_state: Arc<parking_lot::Mutex<probed_state::RecentState>>,
+    messages: messages::State,
+    cosmetics: cosmetics::State,
+    probed_state: probed_state::State,
     session_tasks: parking_lot::Mutex<Vec<Task>>,
     foreground_work: parking_lot::Mutex<Option<Task>>,
     reopen_retry: parking_lot::Mutex<Option<Task>>,
     to_device_inbox: parking_lot::Mutex<
         Option<mpsc::UnboundedSender<matrix_sdk_common::BoxFuture<'static, ()>>>,
     >,
-    subscriptions: parking_lot::Mutex<HashMap<SubscriptionId, Subscription>>,
-    room_subscriptions: Arc<Mutex<std::collections::BTreeSet<OwnedRoomId>>>,
-    #[default(parking_lot::Mutex::new(hashlink::LruCache::new(subscriptions::MAX_WARM_ROOMS,)))]
-    warm_rooms: parking_lot::Mutex<hashlink::LruCache<OwnedRoomId, ()>>,
-    /// Subscribed while a push holds the backgrounded sync for it.
-    pushed_room: parking_lot::Mutex<Option<OwnedRoomId>>,
+    subscriptions: subscriptions::State,
     account_data_types: parking_lot::Mutex<std::collections::BTreeSet<String>>,
     pack_cache: parking_lot::Mutex<image_packs::PackCache>,
     calendars: parking_lot::Mutex<HashMap<OwnedRoomId, calendar::RoomCalendar>>,
     push_rules: Mutex<Option<Arc<push_rules::PushRules>>>,
-    timelines: parking_lot::Mutex<hashlink::LinkedHashMap<OwnedRoomId, CachedTimeline>>,
-    #[default(parking_lot::Mutex::new(hashlink::LruCache::new(
-        timelines::MAX_CACHED_THREAD_TIMELINES
-    )))]
-    thread_timelines: parking_lot::Mutex<hashlink::LruCache<ThreadKey, CachedTimeline>>,
+    timelines: timelines::State,
     read_room: parking_lot::Mutex<Option<OwnedRoomId>>,
-    gone_replies: parking_lot::Mutex<std::collections::HashSet<(OwnedRoomId, OwnedEventId)>>,
-    #[default(Mutex::new(search::MessageIndex::new()))]
-    search_index: Mutex<search::MessageIndex>,
+    search: search::State,
     inbox: inbox::Inbox,
     account_data_writes: Mutex<()>,
     usage_history_writes: Mutex<()>,
     scheduled_writes: Mutex<()>,
     rtc: rtc::RtcSessions,
-    server_search: parking_lot::Mutex<search::ServerSearch>,
     calls: Mutex<HashMap<protocol::CallSessionId, CallSession>>,
-    search_crawl: parking_lot::Mutex<search::CrawlProgress>,
-    search_peers: search::SearchPeers,
     pending_identity_reset: parking_lot::Mutex<Option<verification::PendingIdentityReset>>,
     /// Until sync echoes the acceptance, the room would read as unaccepted.
     accepted_rules: parking_lot::Mutex<HashMap<OwnedRoomId, i64>>,
     scalar_tokens: parking_lot::Mutex<HashMap<String, String>>,
-    cosmetics_fetches: parking_lot::Mutex<HashMap<OwnedRoomId, Arc<Mutex<()>>>>,
-    send_orders: parking_lot::Mutex<HashMap<OwnedRoomId, Arc<Mutex<()>>>>,
-    #[default(tokio::sync::Semaphore::new(1))]
-    key_backup_downloads: tokio::sync::Semaphore,
-    key_backup_download: parking_lot::Mutex<Option<protocol::KeyBackupDownloadView>>,
+    key_backup: key_backup::State,
     #[default(parking_lot::Mutex::new(hashlink::LruCache::new(
         link_previews::MAX_PREPARED_IMAGES
     )))]
@@ -376,16 +346,10 @@ pub(crate) struct SessionState {
     operations: std::sync::atomic::AtomicUsize,
     operations_done: tokio::sync::Notify,
     tasks_stopped: AtomicBool,
-    live_shares: parking_lot::Mutex<HashMap<OwnedRoomId, live_location::ActiveShare>>,
-    live_share_orders: parking_lot::Mutex<HashMap<OwnedRoomId, Arc<Mutex<()>>>>,
+    live_location: live_location::State,
     view_signals: view_task::ViewSignals,
     listed_rooms: watch::Sender<Arc<space_notifications_view::ListedRooms>>,
     task_list: task_list::TaskList,
-}
-
-struct CachedTimeline {
-    timeline: Arc<Timeline>,
-    hidden_events: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1164,6 +1128,7 @@ mod tests {
         session
             .state()
             .subscriptions
+            .open
             .lock()
             .insert(old, subscription());
         let dropping = session.drop_open_subscriptions();
@@ -1172,12 +1137,13 @@ mod tests {
         session
             .state()
             .subscriptions
+            .open
             .lock()
             .insert(new, subscription());
         dropping.await;
 
         let session_state = session.state();
-        let open = session_state.subscriptions.lock();
+        let open = session_state.subscriptions.open.lock();
         assert!(!open.contains_key(&old));
         assert!(open.contains_key(&new));
     }

@@ -266,14 +266,14 @@ impl Handler for SetSearchOptionsParams {
             }
             if let Some(session) = &session {
                 session.cancel_search_peers();
-                session.state().search_peers.reset();
+                session.state().search.peers.reset();
             }
         }
         core.search_network.set_unmetered_only(self.unmetered_only);
         let tuning = self.tuning.clamped();
         *core.settings.search_tuning.lock() = tuning;
         if let Some(session) = &session {
-            session.state().search_crawl.lock().tuning = tuning;
+            session.state().search.crawl.lock().tuning = tuning;
         }
         core.settings
             .search_crawler_enabled
@@ -284,7 +284,8 @@ impl Handler for SetSearchOptionsParams {
         if let Some(session) = &session {
             session
                 .state()
-                .search_index
+                .search
+                .index
                 .lock()
                 .await
                 .set_disk_budget_mb(self.disk_budget_mb);

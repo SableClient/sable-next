@@ -51,7 +51,7 @@ impl SignedIn {
         offset: usize,
         context: usize,
     ) -> Vec<Hit> {
-        let local_ready = self.state().search_index.lock().await.ready();
+        let local_ready = self.state().search.index.lock().await.ready();
         if order != SearchOrder::Oldest
             && (!local_ready
                 || self
@@ -88,7 +88,7 @@ impl SignedIn {
         };
 
         let session_state = self.state();
-        let index = session_state.search_index.lock().await;
+        let index = session_state.search.index.lock().await;
         let hits = index
             .search_pinned(query, &filter, pinned, order, limit, offset)
             .await;
@@ -140,7 +140,7 @@ impl SignedIn {
             .core()
             .with_open_stores(async || {
                 let store = Store::open_account(store_id).await;
-                let mut index = session_state.search_index.lock().await;
+                let mut index = session_state.search.index.lock().await;
                 // The teardown closed the index under this lock, and nothing would close this one.
                 if self.has_ended() {
                     #[cfg(not(target_family = "wasm"))]
@@ -155,14 +155,14 @@ impl SignedIn {
             return;
         };
         persist::purge_legacy(&store, client, store_id).await;
-        let index = session_state.search_index.lock().await;
+        let index = session_state.search.index.lock().await;
         for room_id in index.rooms().await {
             if client
                 .get_room(&room_id)
                 .is_some_and(|room| room.state() != RoomState::Joined)
             {
                 index.forget_room(&room_id).await;
-                self.state().search_crawl.lock().forget(&room_id);
+                self.state().search.crawl.lock().forget(&room_id);
             }
         }
     }
@@ -172,7 +172,7 @@ impl SignedIn {
 
         self.track_session_task(async move {
             loop {
-                let interval = core.state().search_crawl.lock().tuning.flush_interval();
+                let interval = core.state().search.crawl.lock().tuning.flush_interval();
                 matrix_sdk::sleep::sleep(interval).await;
                 core.core().wait_until_active().await;
                 core.core()
@@ -191,7 +191,8 @@ impl SignedIn {
         limit: usize,
     ) -> (Vec<RoomAttachmentView>, Option<(u64, OwnedEventId)>) {
         self.state()
-            .search_index
+            .search
+            .index
             .lock()
             .await
             .attachment_page(room_id, kind, not_senders, before, limit)
@@ -219,7 +220,8 @@ impl SignedIn {
             self.core().wait_for_foreground().await;
             if self
                 .state()
-                .search_index
+                .search
+                .index
                 .lock()
                 .await
                 .latest_indexed(room.room_id(), &room.latest_event())
@@ -258,7 +260,7 @@ impl SignedIn {
         let unignored =
             previous.is_some_and(|previous| previous.iter().any(|user| !ignored.contains(user)));
         if unignored {
-            self.state().search_crawl.lock().reset();
+            self.state().search.crawl.lock().reset();
             if !persist::forget_crawl(&store).await {
                 let _ = persist::forget_crawl(&store).await;
             }
@@ -338,12 +340,13 @@ impl SignedIn {
             return;
         }
         self.state()
-            .search_index
+            .search
+            .index
             .lock()
             .await
             .forget_room(room_id)
             .await;
-        self.state().search_crawl.lock().forget(room_id);
+        self.state().search.crawl.lock().forget(room_id);
         self.forget_shared_room(room_id).await;
     }
 
@@ -358,12 +361,12 @@ impl SignedIn {
 
         let room_id = room.room_id().to_owned();
         for _ in 0..INGEST_WAIT_ATTEMPTS {
-            if !self.state().search_crawl.lock().is_ingesting(&room_id) {
+            if !self.state().search.crawl.lock().is_ingesting(&room_id) {
                 break;
             }
             matrix_sdk::sleep::sleep(INGEST_WAIT).await;
         }
-        if self.state().search_crawl.lock().is_ingesting(&room_id) {
+        if self.state().search.crawl.lock().is_ingesting(&room_id) {
             return;
         }
         let Some(event_cache) = client.event_cache() else {
@@ -377,7 +380,7 @@ impl SignedIn {
         };
         {
             let session_state = self.state();
-            let index = session_state.search_index.lock().await;
+            let index = session_state.search.index.lock().await;
             // Dropping the last SDK subscriber reloads the cache from storage.
             if index.has_room(&room_id).await
                 && index.unclassified(&room_id, events).await.is_empty()
@@ -393,7 +396,7 @@ impl SignedIn {
 
         loop {
             let session_state = self.state();
-            let index = session_state.search_index.lock().await;
+            let index = session_state.search.index.lock().await;
             let total = events.len();
             let fresh = index.unclassified(&room_id, events).await;
             let bans = ban::bans_in(&fresh);
@@ -411,7 +414,8 @@ impl SignedIn {
             drop(index);
             if let Some((anchor, until)) = detached {
                 self.state()
-                    .search_crawl
+                    .search
+                    .crawl
                     .lock()
                     .open_hole(&room_id, anchor, until);
             }
@@ -445,7 +449,8 @@ impl SignedIn {
     pub(super) async fn enforce_disk_budget(&self) {
         let evicted = self
             .state()
-            .search_index
+            .search
+            .index
             .lock()
             .await
             .enforce_disk_budget()
@@ -465,7 +470,8 @@ impl SignedIn {
     ) {
         let messages = self
             .state()
-            .search_index
+            .search
+            .index
             .lock()
             .await
             .take_unedited(room.room_id());
@@ -475,7 +481,8 @@ impl SignedIn {
             };
             let ingested = self
                 .state()
-                .search_index
+                .search
+                .index
                 .lock()
                 .await
                 .ingest_with(&room.room_id().to_owned(), vec![event], cache, rules, true)
@@ -489,6 +496,6 @@ impl SignedIn {
 
 impl crate::SessionState {
     pub(crate) async fn search_store(&self) -> Store {
-        self.search_index.lock().await.store().clone()
+        self.search.index.lock().await.store().clone()
     }
 }

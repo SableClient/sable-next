@@ -66,7 +66,7 @@ async fn test_room_attachments_sort_the_index_into_media_files_and_links() {
         .await
         .expect("room event cache");
     reingest_whole_room(
-        &*session.state().search_index.lock().await,
+        &*session.state().search.index.lock().await,
         &cache,
         &room_id,
     )
@@ -170,7 +170,7 @@ async fn test_room_attachments_list_each_gallery_item_under_its_tab() {
         .await
         .expect("room event cache");
     reingest_whole_room(
-        &*session.state().search_index.lock().await,
+        &*session.state().search.index.lock().await,
         &cache,
         &room_id,
     )
