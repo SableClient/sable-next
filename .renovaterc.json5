@@ -31,6 +31,12 @@
       groupName: 'cargo',
     },
     {
+      description: 'Merge once nixpkgs has the matching wasm-bindgen-cli',
+      matchManagers: ['cargo'],
+      matchPackageNames: ['/^wasm-bindgen/', 'js-sys', 'web-sys'],
+      groupName: 'wasm-bindgen',
+    },
+    {
       description: 'Rust and rust-overlay move together',
       matchManagers: ['rust-toolchain'],
       groupName: 'rust',
