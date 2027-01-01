@@ -4,9 +4,8 @@ use itertools::Itertools;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::bot_commands::is_identifier;
 use crate::color::is_hex_color;
-use crate::matrix_link::parse_join_address;
+use crate::matrix_link::{is_identifier, parse_join_address};
 use crate::member_look::{FieldEdit, MemberLookEdit, PronounView};
 use crate::text::{has_space, is_space, trim, trim_start, words};
 

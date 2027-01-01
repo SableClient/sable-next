@@ -6,21 +6,21 @@ use jiff::{SignedDuration, civil::DateTime, fmt::temporal::Pieces};
 use regex_lite::Regex;
 use serde::Serialize;
 
-use crate::civil::{format_datetime, format_ms};
 use crate::color::is_hex_color;
+use crate::datetime::{format_datetime, format_ms};
 use crate::text::{trim, trim_start};
 
 const MFM_SPAN_LIMIT: usize = 2048;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-#[sable_macros::wire]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct MfmColorArgs {
     pub fg: Option<String>,
     pub bg: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[sable_macros::wire]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct MfmColor {
     pub raw: String,
     pub args: MfmColorArgs,
@@ -30,15 +30,16 @@ pub struct MfmColor {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[sable_macros::wire]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct MfmUnixtime {
     pub raw: String,
     pub datetime: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[sable_macros::wire]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ZonedInstant {
+    #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number<i64>))]
     pub instant: i64,
     pub datetime: String,
 }

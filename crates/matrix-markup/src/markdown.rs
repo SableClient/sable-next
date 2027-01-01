@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 
 use self::blocks::Block;
 use self::inline::{
-    Inline, Mark, Token, add_mark, delimiters_across, fold, formats, merged, sable_syntax,
+    Inline, Mark, Token, add_mark, delimiters_across, extra_syntax, fold, formats, merged,
 };
 use crate::text::{head, is_space, span, tail, trim};
 
@@ -34,7 +34,7 @@ pub const PILL: char = '\u{FFFC}';
 
 /// A mention or emote picked from a suggestion rather than typed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[sable_macros::wire]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ComposerPill {
     Mention {
@@ -65,14 +65,14 @@ impl ComposerPill {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[sable_macros::wire]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ComposerMentions {
     pub user_ids: Vec<String>,
     pub room: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[sable_macros::wire]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ComposerContent {
     pub body: String,
     pub formatted_body: Option<String>,
@@ -356,7 +356,7 @@ fn token_blocks(source: &str) -> Vec<Block<Vec<Token>>> {
     delimiters_across_paragraphs(&mut blocks);
     blocks
         .into_iter()
-        .map(|block| block.map(&mut sable_syntax))
+        .map(|block| block.map(&mut extra_syntax))
         .collect()
 }
 

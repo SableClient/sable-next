@@ -1,7 +1,25 @@
-use super::{
-    display_html, escape_html, preview_body, preview_emotes, render_plain_text, rewrite_markup,
-    strip_profile_fallback_body, strip_profile_fallback_html,
-};
+use std::sync::LazyLock;
+
+use ruma_html::Html;
+
+use super::{Renderer, escape_html, strip_profile_fallback_body, strip_profile_fallback_html};
+use crate::html::{preview_body, preview_emotes};
+
+const APP_ORIGINS: &[&str] = &["tauri://localhost/", "sable-app://app/"];
+
+static RENDERER: LazyLock<Renderer> = LazyLock::new(|| Renderer::new(APP_ORIGINS));
+
+fn display_html(body: &str, formatted: Option<&str>) -> String {
+    RENDERER.display_html(body, formatted)
+}
+
+fn render_plain_text(text: &str) -> String {
+    super::render_plain_text(APP_ORIGINS, text)
+}
+
+fn rewrite_markup(formatted: &str) -> Html {
+    super::rewrite_markup(APP_ORIGINS, formatted)
+}
 
 #[test]
 fn custom_emotes_only_keep_valid_mxc_sources() {
@@ -719,4 +737,16 @@ fn links_bare_user_ids() {
         formatted.contains("<code>@bob:example.org</code>"),
         "{formatted}"
     );
+}
+
+#[test]
+fn a_client_with_two_origins_on_one_scheme_links_to_both() {
+    let renderer = Renderer::new(&["app://one/", "app://two/"]);
+    let shown = |link: &str| {
+        renderer
+            .display_html("", Some(&format!("<a href=\"{link}\">x</a>")))
+            .contains(link)
+    };
+    assert!(shown("app://one/x") && shown("app://two/x"));
+    assert!(!shown("app://three/x") && !shown("app:x"));
 }

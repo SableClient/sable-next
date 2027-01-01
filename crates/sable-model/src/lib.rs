@@ -9,21 +9,17 @@
     )
 )]
 
+pub use matrix_markup::{color, html, jumbo, markdown, matrix_link, mfm, text};
+
 pub mod animation;
 pub mod bot_commands;
 pub mod calendar;
 mod civil;
-pub mod color;
 pub mod embed_link;
 pub mod emote_picker;
 pub mod event_preview;
 pub mod field;
-pub mod html;
-pub mod jumbo;
-pub mod markdown;
-pub mod matrix_link;
 pub mod member_look;
-pub mod mfm;
 pub mod non_blank;
 pub mod notifications;
 pub mod power_levels;
@@ -37,5 +33,4 @@ pub mod slash;
 pub mod space_graph;
 pub mod space_order;
 pub mod spaces;
-pub mod text;
 pub mod truncate;

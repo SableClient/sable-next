@@ -4917,6 +4917,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "matrix-markup"
+version = "0.1.0"
+dependencies = [
+ "ammonia",
+ "comrak",
+ "form_urlencoded",
+ "hashlink",
+ "html-escape",
+ "html5ever 0.39.0",
+ "icu_properties",
+ "idna",
+ "jiff 1.1.0",
+ "linkify",
+ "parking_lot 0.13.0",
+ "regex-lite",
+ "ruma-common",
+ "ruma-html",
+ "serde",
+ "serde_json",
+ "specta",
+ "specta-typescript",
+ "unicode-segmentation",
+ "url",
+]
+
+[[package]]
 name = "matrix-pickle"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8088,7 +8114,6 @@ version = "0.1.0"
 dependencies = [
  "aes",
  "aes-gcm",
- "ammonia",
  "apple-native-keyring-store",
  "async-io",
  "async-trait",
@@ -8105,7 +8130,6 @@ dependencies = [
  "hkdf",
  "hmac 0.13.0",
  "html-escape",
- "html5ever 0.39.0",
  "http 1.6.0",
  "hyper-util",
  "icu_normalizer",
@@ -8113,8 +8137,8 @@ dependencies = [
  "js-sys",
  "keyring-core",
  "libc",
- "linkify",
  "matrix-calls",
+ "matrix-markup",
  "matrix-sdk",
  "matrix-sdk-base",
  "matrix-sdk-common",
@@ -8243,23 +8267,19 @@ dependencies = [
 name = "sable-model"
 version = "0.1.0"
 dependencies = [
- "comrak",
- "form_urlencoded",
  "gif",
  "html-escape",
  "icu_properties",
- "idna",
  "image-webp",
  "itertools 0.15.0",
  "jiff 1.1.0",
- "linkify",
+ "matrix-markup",
  "matrix-search",
  "matroska-demuxer",
  "mp4-atom",
  "png",
  "regex-lite",
  "ruma-common",
- "ruma-html",
  "sable-link-preview",
  "sable-macros",
  "serde",

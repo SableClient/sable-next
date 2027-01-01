@@ -5,11 +5,13 @@ use icu_properties::{
 
 /// JavaScript's `\s`, which is not quite Unicode `White_Space`: the inputs this
 /// crate parses were typed into the web page and split there before.
-pub(crate) fn is_space(c: char) -> bool {
+#[must_use]
+pub fn is_space(c: char) -> bool {
     c == '\u{feff}' || (c != '\u{0085}' && CodePointSetData::new::<WhiteSpace>().contains(c))
 }
 
-pub(crate) fn has_space(text: &str) -> bool {
+#[must_use]
+pub fn has_space(text: &str) -> bool {
     text.chars().any(is_space)
 }
 
@@ -33,32 +35,38 @@ pub fn visible_name<T: AsRef<str>>(name: T) -> Option<T> {
 }
 
 /// `text.split(/\s+/)` after a trim, with nothing for an empty string.
-pub(crate) fn words(text: &str) -> Vec<&str> {
+#[must_use]
+pub fn words(text: &str) -> Vec<&str> {
     text.split(is_space)
         .filter(|word| !word.is_empty())
         .collect()
 }
 
-pub(crate) fn trim(text: &str) -> &str {
+#[must_use]
+pub fn trim(text: &str) -> &str {
     text.trim_matches(is_space)
 }
 
-pub(crate) fn trim_start(text: &str) -> &str {
+#[must_use]
+pub fn trim_start(text: &str) -> &str {
     text.trim_start_matches(is_space)
 }
 
 /// `text[from..]`, or nothing when `from` is not a boundary in it.
-pub(crate) fn tail(text: &str, from: usize) -> &str {
+#[must_use]
+pub fn tail(text: &str, from: usize) -> &str {
     text.get(from..).unwrap_or_default()
 }
 
 /// `text[..to]`, or nothing when `to` is not a boundary in it.
-pub(crate) fn head(text: &str, to: usize) -> &str {
+#[must_use]
+pub fn head(text: &str, to: usize) -> &str {
     text.get(..to).unwrap_or_default()
 }
 
 /// `text[from..to]`, or nothing when either is not a boundary in it.
-pub(crate) fn span(text: &str, from: usize, to: usize) -> &str {
+#[must_use]
+pub fn span(text: &str, from: usize, to: usize) -> &str {
     text.get(from..to).unwrap_or_default()
 }
 

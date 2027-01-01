@@ -1,4 +1,4 @@
-//! Inline tokens in markdown-it's order, Sable's inline syntax, and the marks `ProseMirror` gives each run.
+//! Inline tokens in markdown-it's order, the inline syntax added to it, and the marks `ProseMirror` gives each run.
 
 use jiff::civil::DateTime;
 
@@ -540,7 +540,7 @@ fn unlink_mfm(mut pieces: Vec<Piece>) -> Vec<Piece> {
 }
 
 /// Spoilers and MFM, read after markdown so that emphasis inside them stays.
-pub(super) fn sable_syntax(tokens: Vec<Token>) -> Vec<Token> {
+pub(super) fn extra_syntax(tokens: Vec<Token>) -> Vec<Token> {
     let pieces = unlink_mfm(pieces(tokens));
     let mut out = Vec::with_capacity(pieces.len());
     scope(&pieces, 0, pieces.len(), &mut out);

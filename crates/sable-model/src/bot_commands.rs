@@ -8,7 +8,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 use serde_with::{DefaultOnError, VecSkipError, serde_as};
 
-use crate::matrix_link::{MatrixLink, parse_matrix_link, split_via};
+use crate::matrix_link::{MatrixLink, is_identifier, parse_matrix_link, split_via};
 use crate::text::{has_space, is_space, trim, trim_start, words};
 
 const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
@@ -561,21 +561,6 @@ pub fn match_bot_command(line: &str, commands: &[BotCommand]) -> Option<BotComma
         command: command.clone(),
         args: trim(args).to_owned(),
     })
-}
-
-pub(crate) fn is_identifier(text: &str, sigil: char, server_required: bool) -> bool {
-    let Some(rest) = text.strip_prefix(sigil) else {
-        return false;
-    };
-    let (local, server) = match rest.split_once(':') {
-        Some((local, server)) => (local, Some(server)),
-        None => (rest, None),
-    };
-    let local_ok = !local.is_empty() && !has_space(local);
-    let server_ok = server.map_or(!server_required, |server| {
-        !server.is_empty() && !has_space(server)
-    });
-    local_ok && server_ok
 }
 
 /// A hostname, an IPv4 address or a bracketed IPv6 one, and an optional port.

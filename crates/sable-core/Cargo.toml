@@ -32,8 +32,11 @@ harness = false
 [dependencies]
 sable-frostbite = { path = "../sable-frostbite", version = "0.1.0" }
 matrix-calls = { path = "../matrix-calls", version = "0.1.0" }
+matrix-markup = { path = "../matrix-markup", version = "0.1.0" }
 sable-model = { path = "../sable-model", version = "0.1.0" }
-matrix-search = { path = "../matrix-search", version = "0.1.0", default-features = false, features = ["store"] }
+matrix-search = { path = "../matrix-search", version = "0.1.0", default-features = false, features = [
+  "store",
+] }
 sable-link-preview = { workspace = true, features = ["tunnel"] }
 searchable = { workspace = true }
 matrix-sdk = { workspace = true, features = ["qrcode", "unstable-msc3814", "unstable-msc4388"] }
@@ -70,13 +73,10 @@ error-stack = { version = "0.8.0", default-features = false, features = ["std", 
 tracing-error = "0.2.1"
 parking_lot = { workspace = true, features = ["arc_lock"] }
 reqwest = { version = "0.13", default-features = false, features = ["stream"] }
-ammonia = "4.2.5"
 similar = { version = "3.3", default-features = false, features = ["std"] }
 async-trait = "0.1"
 html-escape = { workspace = true }
-html5ever = { workspace = true }
 itertools = { workspace = true }
-linkify = { workspace = true }
 regex-lite = { workspace = true }
 miniz_oxide = { version = "0.9.1", default-features = false, features = ["with-alloc"] }
 base64 = "0.23"
@@ -90,7 +90,10 @@ zeroize = "1.9.1"
 wildmatch = "2.7"
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
-matrix-search = { path = "../matrix-search", version = "0.1.0", default-features = false, features = ["engine", "store"] }
+matrix-search = { path = "../matrix-search", version = "0.1.0", default-features = false, features = [
+  "engine",
+  "store",
+] }
 aes-gcm = "0.11"
 p256 = { version = "0.14", default-features = false, features = ["alloc", "ecdh"] }
 reqwest = { version = "0.13", default-features = false, features = ["socks", "gzip"] }

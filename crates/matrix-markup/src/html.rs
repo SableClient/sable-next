@@ -111,7 +111,7 @@ pub fn preview(body: &str, formatted: Option<&str>) -> (String, Vec<PreviewEmote
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[sable_macros::wire]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct PreviewEmote {
     pub alt: String,
     pub source: String,

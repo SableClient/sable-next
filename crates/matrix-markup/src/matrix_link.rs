@@ -4,11 +4,10 @@ use ruma_common::{
 };
 use serde::Serialize;
 
-use crate::bot_commands::is_identifier;
-use crate::text::{head, is_space, tail};
+use crate::text::{has_space, head, is_space, tail};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[sable_macros::wire]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum MatrixLink {
     User { user_id: String },
@@ -17,14 +16,14 @@ pub enum MatrixLink {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[sable_macros::wire]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct JoinAddress {
     pub address: String,
     pub via: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[sable_macros::wire]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ViaSplit {
     pub href: String,
     pub via: Vec<String>,
@@ -157,6 +156,22 @@ pub fn split_via(href: &str) -> ViaSplit {
         href: format!("{}{fragment}", resource.get(..query).unwrap_or(resource)),
         via,
     }
+}
+
+#[must_use]
+pub fn is_identifier(text: &str, sigil: char, server_required: bool) -> bool {
+    let Some(rest) = text.strip_prefix(sigil) else {
+        return false;
+    };
+    let (local, server) = match rest.split_once(':') {
+        Some((local, server)) => (local, Some(server)),
+        None => (rest, None),
+    };
+    let local_ok = !local.is_empty() && !has_space(local);
+    let server_ok = server.map_or(!server_required, |server| {
+        !server.is_empty() && !has_space(server)
+    });
+    local_ok && server_ok
 }
 
 /// `#alias:server` or `!id`, optionally with a server, as typed.
