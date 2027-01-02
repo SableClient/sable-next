@@ -5,6 +5,7 @@
     ':semanticCommitTypeAll(chore)',
     ':gitSignOff',
     'helpers:pinGitHubActionDigests',
+    'customManagers:dockerfileVersions',
   ],
   labels: ['dependencies', 'internal'],
   minimumReleaseAge: '1 day',
@@ -44,7 +45,7 @@
       groupName: 'mise',
     },
     {
-      matchManagers: ['dockerfile'],
+      matchManagers: ['dockerfile', 'custom.regex'],
       groupName: 'docker',
     },
     {
