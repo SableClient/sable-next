@@ -1,0 +1,56 @@
+diff --git a/dist/client.js b/dist/client.js
+index c0c541c3a29c412eb98e5e9128e1633150ccbd91..de1a40ae135908bacae441522c5410b9046d7c23 100644
+--- a/dist/client.js
++++ b/dist/client.js
+@@ -438,7 +438,7 @@ function createClient() {
+ 		deserialize: (e) => parse(e, reviveUndefined),
+ 		timeout: -1
+ 	});
+-	let openPromise;
++	const pendingConnections = new Map();
+ 	function reconnect(reset = false) {
+ 		if (reset) {
+ 			tries = reconnectTries;
+@@ -447,19 +447,13 @@ function createClient() {
+ 		registerWS();
+ 	}
+ 	function registerWS() {
+-		openPromise = new Promise((resolve, reject) => {
+-			const timeout = setTimeout(() => {
+-				reject(new Error(`Cannot connect to the server in ${connectTimeout / 1e3} seconds`));
+-			}, connectTimeout);
+-			if (ctx.ws.OPEN === ctx.ws.readyState) {
+-				resolve();
+-			}
+-			// still have a listener even if it's already open to update tries
+-			ctx.ws.addEventListener("open", () => {
+-				tries = reconnectTries;
+-				resolve();
++		ctx.ws.addEventListener("open", () => {
++			tries = reconnectTries;
++			pendingConnections.forEach((timeout, resolve) => {
+ 				clearTimeout(timeout);
++				resolve();
+ 			});
++			pendingConnections.clear();
+ 		});
+ 		ctx.ws.addEventListener("message", (v) => {
+ 			onMessage(v.data);
+@@ -473,7 +467,16 @@ function createClient() {
+ 	}
+ 	registerWS();
+ 	function waitForConnection() {
+-		return openPromise;
++		if (ctx.ws.readyState === WebSocket.OPEN) {
++			return Promise.resolve();
++		}
++		return new Promise((resolve, reject) => {
++			const timeout = setTimeout(() => {
++				pendingConnections.delete(resolve);
++				reject(new Error(`Cannot connect to the server in ${connectTimeout / 1e3} seconds`));
++			}, connectTimeout);
++			pendingConnections.set(resolve, timeout);
++		});
+ 	}
+ 	return ctx;
+ }

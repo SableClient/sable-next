@@ -45,6 +45,8 @@ packageExtensions:
         optional: true
 patchedDependencies:
   '@sveltejs/kit': patches/@sveltejs__kit.patch
+  # Backport https://github.com/vitest-dev/vitest/pull/12304 until it is released.
+  '@vitest/browser': patches/@vitest__browser.patch
   # Run RPM setup after the previous version's removal script.
   app-builder-lib: patches/app-builder-lib.patch
   livekit-client: patches/livekit-client.patch
