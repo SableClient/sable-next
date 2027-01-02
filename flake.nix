@@ -12,7 +12,7 @@
 
     rust-overlay = {
       # Pinned so Renovate can update it together with rust-toolchain.toml.
-      url = "github:oxalica/rust-overlay/1d4d0e1bdcafcbabe88c47b106d403765008b47e";
+      url = "github:oxalica/rust-overlay/571aca634c15edf0765a67167a4aa999f04324fe";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
