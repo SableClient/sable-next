@@ -33,7 +33,7 @@ excludes = ["scripts/ci"]
 node = "26.15.1"
 "github:wasm-bindgen/wasm-bindgen" = { version = "0.2.130" }
 "github:WebAssembly/binaryen" = { version = "133", version_prefix = "version_" }
-"aqua:watchexec/watchexec" = "2.10.0"
+"aqua:watchexec/watchexec" = "4.0.1"
 "aqua:evilmartians/lefthook" = "2.3.3"
 "aqua:crate-ci/typos" = "1.54.0"
 
