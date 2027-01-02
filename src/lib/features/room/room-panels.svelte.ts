@@ -119,6 +119,7 @@ export class RoomPanels {
       side === 'attachments' ||
       side === 'notifications' ||
       side === 'search' ||
+      side === 'pins' ||
       (side === 'threads' && (!desktop || !desktopThreadsPreferred))
     ) {
       untrack(() => {

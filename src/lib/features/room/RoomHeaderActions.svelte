@@ -35,18 +35,20 @@
   }: Props = $props();
 </script>
 
-<PanelHeaderButton
-  label={i18n.t('room.pinsTitle')}
-  aria-pressed={panels.pinsOpen}
-  onclick={() => panels.togglePins()}
->
-  <PushPinIcon weight={panels.attachmentsOpen ? 'fill' : 'regular'} />
-  {#if pinsCount > 0}
-    <span class={['pins-count', pinsUnread && 'pins-unread']} aria-hidden="true">
-      {pinsCount > 99 ? '99+' : pinsCount}
-    </span>
-  {/if}
-</PanelHeaderButton>
+{#if !threadsOnly}
+  <PanelHeaderButton
+    label={i18n.t('room.pinsTitle')}
+    aria-pressed={panels.pinsOpen}
+    onclick={() => panels.togglePins()}
+  >
+    <PushPinIcon weight={panels.pinsOpen ? 'fill' : 'regular'} />
+    {#if pinsCount > 0}
+      <span class={['pins-count', pinsUnread && 'pins-unread']} aria-hidden="true">
+        {pinsCount > 99 ? '99+' : pinsCount}
+      </span>
+    {/if}
+  </PanelHeaderButton>
+{/if}
 {#if !voiceView}
   <PanelHeaderButton
     label={threadsUnread > 0
