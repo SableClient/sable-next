@@ -15,7 +15,7 @@ axum-client-ip = "1.3.1"
 axum-extra = { version = "0.12.6", features = ["typed-header"] }
 base64 = "0.23.1"
 clap = { version = "4.6.7", features = ["derive"] }
-figment = { version = "0.10.19", features = ["env", "toml"] }
+figment = { version = "0.11.0", features = ["env", "toml"] }
 futures-util.workspace = true
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
@@ -36,7 +36,7 @@ tracing.workspace = true
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "std"] }
 url.workspace = true
 uuid = { version = "1.29.0", features = ["serde", "v4"] }
-yawc = { version = "0.5.0", default-features = false, features = ["axum"] }
+yawc = { version = "0.6.0", default-features = false, features = ["axum"] }
 
 [dev-dependencies]
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }

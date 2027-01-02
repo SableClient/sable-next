@@ -61,9 +61,9 @@ tracing = { version = "0.1", features = ["release_max_level_debug"] }
 url = "2"
 thiserror = "2"
 parking_lot = "0.13"
-specta = { version = "=2.0.0-rc.29", features = ["derive"] }
-specta-serde = "=0.0.16"
-specta-typescript = "=0.0.16"
+specta = { version = "=2.0.0", features = ["derive"] }
+specta-serde = "=0.1.0"
+specta-typescript = "=0.1.0"
 comrak = { version = "1.1", default-features = false }
 regex-lite = "0.1"
 unicode-segmentation = "1.13"
@@ -74,7 +74,7 @@ form_urlencoded = "1.2"
 percent-encoding = "2.3"
 time = { version = "0.3", default-features = false }
 html-escape = "0.3"
-itertools = "0.15"
+itertools = "0.16"
 html5ever = "0.39"
 linkify = "0.12"
 tempfile = "3"

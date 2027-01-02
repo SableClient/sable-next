@@ -18,8 +18,8 @@ jiff = { workspace = true }
 image-webp = "0.2.4"
 matrix-markup = { path = "../matrix-markup", version = "0.1.0", default-features = false }
 matrix-search = { path = "../matrix-search", version = "0.1.0", default-features = false }
-matroska-demuxer = "0.8.1"
-mp4-atom = "0.17.1"
+matroska-demuxer = "0.9.0"
+mp4-atom = "0.18.0"
 png = "0.18.1"
 regex-lite = { workspace = true }
 sable-link-preview = { workspace = true }
