@@ -79,7 +79,7 @@ html5ever = "0.39"
 linkify = "0.12"
 tempfile = "3"
 jiff = { version = "1.0", default-features = false, features = ["std"] }
-wasm-bindgen = "=0.2.130"
+wasm-bindgen = "=0.2.132"
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
 [workspace.lints.rust]

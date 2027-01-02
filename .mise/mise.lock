@@ -341,44 +341,44 @@ url_api = "https://api.github.com/repos/nextest-rs/nextest/releases/assets/96848
 provenance = "github-attestations"
 
 [[tools."github:wasm-bindgen/wasm-bindgen"]]
-version = "0.2.130"
+version = "0.2.132"
 backend = "github:wasm-bindgen/wasm-bindgen"
-specifiers = ["0.2.130"]
+specifiers = ["0.2.132"]
 
 [tools."github:wasm-bindgen/wasm-bindgen"."platforms.linux-arm64"]
-checksum = "sha256:cc8dd8e90aa9111758168d30c63a14b7f0276997d9d60d3e160a1fb5e7d3b919"
-url = "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/wasm-bindgen-0.2.130-aarch64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/wasm-bindgen/wasm-bindgen/releases/assets/691140661"
+checksum = "sha256:3cd5cea0fe583f0eb83a65727bbb5b996c080f97b618855c0635dee43686a7d6"
+url = "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.132/wasm-bindgen-0.2.132-aarch64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/wasm-bindgen/wasm-bindgen/releases/assets/975664785"
 provenance = "github-attestations"
 
 [tools."github:wasm-bindgen/wasm-bindgen"."platforms.linux-arm64-musl"]
-checksum = "sha256:99ffc93ce80081b91632e2b539b782821a8f3439ab0fddc645287462b2f55d3d"
-url = "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/wasm-bindgen-0.2.130-aarch64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/wasm-bindgen/wasm-bindgen/releases/assets/691140664"
+checksum = "sha256:69da2978c7561eec5ae601b49c14f5c50ac39cd82b4f9ac87d8ddf4ccc73ec11"
+url = "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.132/wasm-bindgen-0.2.132-aarch64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/wasm-bindgen/wasm-bindgen/releases/assets/975664791"
 provenance = "github-attestations"
 
 [tools."github:wasm-bindgen/wasm-bindgen"."platforms.linux-x64"]
-checksum = "sha256:9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f"
-url = "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/wasm-bindgen/wasm-bindgen/releases/assets/691140647"
+checksum = "sha256:b541dbefbab6f8aa68dd86bc0f52a3877bd5ef042bc851639616536ead9bc630"
+url = "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.132/wasm-bindgen-0.2.132-x86_64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/wasm-bindgen/wasm-bindgen/releases/assets/975664853"
 provenance = "github-attestations"
 
 [tools."github:wasm-bindgen/wasm-bindgen"."platforms.linux-x64-musl"]
-checksum = "sha256:9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f"
-url = "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/wasm-bindgen/wasm-bindgen/releases/assets/691140647"
+checksum = "sha256:b541dbefbab6f8aa68dd86bc0f52a3877bd5ef042bc851639616536ead9bc630"
+url = "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.132/wasm-bindgen-0.2.132-x86_64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/wasm-bindgen/wasm-bindgen/releases/assets/975664853"
 provenance = "github-attestations"
 
 [tools."github:wasm-bindgen/wasm-bindgen"."platforms.macos-arm64"]
-checksum = "sha256:b90ddb9357f584b1af897d58ad77e4cce2b48fc17e2a967bc249a87f72809444"
-url = "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/wasm-bindgen-0.2.130-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/wasm-bindgen/wasm-bindgen/releases/assets/691140655"
+checksum = "sha256:b269bd7c7f44fb375227c587962e97dc45a5fdded31947d316ec0920c3ac5bdc"
+url = "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.132/wasm-bindgen-0.2.132-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/wasm-bindgen/wasm-bindgen/releases/assets/975664784"
 provenance = "github-attestations"
 
 [tools."github:wasm-bindgen/wasm-bindgen"."platforms.windows-x64"]
-checksum = "sha256:844d23f1b56097549b936dd2e0d561fadebc1e8c9e985d5068b6b919654104ad"
-url = "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/wasm-bindgen-0.2.130-x86_64-pc-windows-msvc.tar.gz"
-url_api = "https://api.github.com/repos/wasm-bindgen/wasm-bindgen/releases/assets/691140662"
+checksum = "sha256:f3d052c0278859568b04c5e7a23594b8eae7a2f009c7ac5a33299e447ac938b5"
+url = "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.132/wasm-bindgen-0.2.132-x86_64-pc-windows-msvc.tar.gz"
+url_api = "https://api.github.com/repos/wasm-bindgen/wasm-bindgen/releases/assets/975664845"
 provenance = "github-attestations"
 
 [[tools.node]]

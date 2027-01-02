@@ -32,7 +32,7 @@ ARG TARGETARCH
 # renovate: datasource=github-releases depName=WebAssembly/binaryen extractVersion=^version_(?<version>\d+)$
 ARG BINARYEN_VERSION=133
 # renovate: datasource=crate depName=wasm-bindgen-cli versioning=semver
-ARG WASM_BINDGEN_VERSION=0.2.130
+ARG WASM_BINDGEN_VERSION=0.2.132
 RUN apt-get update \
     && apt-get install --no-install-recommends -y ca-certificates clang curl llvm \
     && rm -rf /var/lib/apt/lists/* \
