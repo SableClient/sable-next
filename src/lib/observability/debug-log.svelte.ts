@@ -229,7 +229,6 @@ export function clearDebugLogs(): void {
 export function exportDebugLogs(entries: readonly DebugLogEntry[] = buffer): string {
   return JSON.stringify(
     {
-      // eslint-disable-next-line svelte/prefer-svelte-reactivity
       exportedAt: new Date().toISOString(),
       logsCount: entries.length,
       logs: exportableEntries(entries),

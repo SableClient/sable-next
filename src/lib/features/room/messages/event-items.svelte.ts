@@ -141,7 +141,6 @@ export class EventItems {
             slot.pending = true;
           }
         }
-        // eslint-disable-next-line svelte/prefer-svelte-reactivity -- tracks this request's misses only
         const missing = new Set(wanted);
         try {
           const items = await this.commands.eventItems({ room_id: roomId, event_ids: wanted });

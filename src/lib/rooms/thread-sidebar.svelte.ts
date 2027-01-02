@@ -234,7 +234,6 @@ export class ThreadSidebar {
   }
 
   rows(roomId: string): SidebarThread[] {
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local accumulation before returning sorted array
     const rows = new Map<string, SidebarThread>();
     if (preferences.showActiveThreadsInSidebar) {
       const cutoff = this.now - THREAD_ACTIVITY_WINDOW;

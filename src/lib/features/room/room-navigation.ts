@@ -76,7 +76,6 @@ export function setMobileDrawerOpen(open: boolean): void {
     history.back();
     return;
   }
-  // eslint-disable-next-line svelte/no-navigation-without-resolve -- shallow state on the current URL
   void goto('', {
     shallow: true,
     replace: open,

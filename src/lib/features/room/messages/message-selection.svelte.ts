@@ -114,7 +114,6 @@ export class MessageSelection {
   }
 
   keepOnly(eventIds: Iterable<string>): void {
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local lookup only, never rendered
     const keep = new Set(eventIds);
     for (const key of [...this.#items.keys()]) {
       if (!keep.has(key)) this.#items.delete(key);

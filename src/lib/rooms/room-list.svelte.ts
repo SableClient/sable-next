@@ -488,7 +488,6 @@ export class RoomList {
 
   private stopTypingForNewMessages(rooms: readonly RoomListItemView[]): void {
     if (this.typingUsers.size === 0) return;
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup, never stored
     const previous = new Map(this.#source.map((room) => [room.room_id, room.latest_event]));
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt wholesale, never mutated once stored
     const typing = new Map(this.typingUsers);

@@ -228,7 +228,7 @@ test('code fences preserve newlines and indentation', async () => {
 
   expect(code()?.textContent).toBe('fn main() {\n    let x = 1;\n}');
   const paragraphs = editor().querySelectorAll('p');
-  expect(paragraphs[paragraphs.length - 1]?.textContent).toBe('after');
+  expect(paragraphs[paragraphs.length - 1].textContent).toBe('after');
 });
 
 test('leaving a block sends no blank lines or stray breaks', async () => {

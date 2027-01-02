@@ -214,7 +214,6 @@ export class NotificationCenter {
   retireRead(rooms: readonly RoomListItemView[], unreadFor: RoomUnread = roomNotifications): void {
     this.rooms = rooms;
     this.unreadFor = unreadFor;
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- collected for one batched retire, never rendered
     const settled = new Set<string>();
     for (const [roomId, appeared] of this.invites) {
       const room = rooms.find((item) => item.room_id === roomId);
