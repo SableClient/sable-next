@@ -947,11 +947,11 @@ pub(crate) type StoreLease = tokio::sync::OwnedMutexGuard<()>;
 
 /// The `SharedWorker` is the only owner of a web store.
 #[cfg(target_family = "wasm")]
-pub(crate) type StoreLease = ();
+pub(crate) struct StoreLease;
 
 #[cfg(target_family = "wasm")]
 pub(crate) fn store_lease(_store_id: &str) -> std::future::Ready<StoreLease> {
-    std::future::ready(())
+    std::future::ready(StoreLease)
 }
 
 /// Two clients on one crypto store overwrite each other's Olm sessions.
