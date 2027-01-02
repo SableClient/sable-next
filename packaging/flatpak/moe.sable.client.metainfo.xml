@@ -56,6 +56,9 @@
   </screenshots>
 
   <releases>
+    <release version="27.1.0" date="2027-01-02">
+      <url type="details">https://git.sable.moe/SableClient/sable-next/releases/tag/v27.1.0</url>
+    </release>
     <release version="26.12.5" date="2026-12-27">
       <url type="details">https://git.sable.moe/SableClient/sable-next/releases/tag/v26.12.5</url>
     </release>

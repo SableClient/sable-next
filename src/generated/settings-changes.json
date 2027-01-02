@@ -1,17 +1,1 @@
-{
-  "v26.12.4": {
-    "added": [
-      "nameColorsEverywhere",
-      "keepEmojiSheetOpen",
-      "streamerMode",
-      "streamerModeAuto",
-      "streamerHidePersonalInfo",
-      "streamerNotifications",
-      "streamerMuteSounds",
-      "appLock",
-      "appLockGrace",
-      "confirmExternalLinks"
-    ],
-    "changed": []
-  }
-}
+{}

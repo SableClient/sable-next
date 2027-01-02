@@ -1,5 +1,52 @@
 # Sable Changelog
 
+## 27.1.0 (2027-01-02)
+
+### Features
+
+* The desktop app can connect through an HTTP or SOCKS5 proxy with a username and password, set from the sign-in screen or Settings.
+* Share your live location in a room for 15 minutes, 1 hour or 8 hours while the app is open, and follow the people sharing theirs on a map. The homeserver needs to support sticky events.
+* Make pinned menu a panel on desktop
+* Matrix 2.0 calls follow the current specification and also work with Element Call.
+
+### Fixes
+
+* An invite you already accepted no longer raises an alert or an inbox entry in the room you joined.
+* Blocking a server with /acl in a room that had no server list no longer blocks every server.
+* Notifications for new messages appear without an extra request to the server.
+* On Android, sending, playing, saving or sharing a large video no longer crashes the app.
+* On Android, turning the screen or changing the theme while the app is starting no longer crashes it.
+* Bookmarks added or removed on another device show up without restarting.
+* Fixed CPU use climbing on desktop and web as you visited more rooms, because rooms you had left kept updating in the background.
+* Themes that set their colors on `:root` now apply in dark mode, including the ones a homeserver publishes.
+* Building the search index writes far less to the disk.
+* Profile pictures, names, mentions and links in forum threads now open the same way as in a normal room.
+* An iPhone call that was already answered or declined no longer rings a second time.
+* Custom emoji and inline images no longer turn into broken images after the desktop or mobile app has been open for a while.
+* The bridge badge now appears in the room list even when the bridge details arrive after the room does.
+* Moving the pointer off a message no longer fails on older Android web views.
+* Reloading Sable during a call on mobile no longer leaves the old call running.
+* Personas whose alternate avatars another app saved incorrectly are no longer lost.
+* `sable-server hash-password` keeps spaces at the end of a piped password.
+* Portrait cameras in calls are no longer cropped on desktop.
+* Changing several members' roles quickly no longer undoes the earlier changes.
+* Leaving a room quickly marks that room as read instead of sending the receipt to the next one.
+* Unread messages in a replaced room no longer keep the tab icon and app badge marked as unread.
+* Opening a room on the web no longer fails or misses reactions when many updates arrive while it loads.
+* Scrolling up while a room is still loading no longer jumps back to the latest message.
+* The lines shown around a search result are now always messages, not room changes such as someone joining, unless you search for those changes.
+* Search now finds older encrypted messages once their keys arrive, for example after restoring a key backup.
+* Fixed the self-hosted server using more CPU over time, because browser tabs you had closed or reloaded kept updating on the server.
+* Copying several messages from the same person no longer adds their name and the time above the text.
+* Moving rooms to the front of a space many times now keeps them in the right order.
+* Muting or unmuting from the phone's own call screen now stays in step with Sable.
+* An unanswered call no longer leaves Android ringing in the background, which blocked the volume keys and paused media in other apps.
+* Encrypted calls no longer play audio or video that someone sends without encryption, and show who sent it.
+* Someone connected to a call without being listed in it is now marked as an unknown participant.
+* Creating an encrypted room or starting a direct message no longer hangs when the homeserver domain does not answer.
+* Matrix 2.0 calls only send media keys to devices their owner has verified.
+* Call widgets now see people joining and leaving calls that use sticky events.
+
 ## 26.12.5 (2026-12-27)
 
 
