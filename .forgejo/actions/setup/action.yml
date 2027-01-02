@@ -95,8 +95,8 @@ runs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           export PATH="$HOME/.cargo/bin:$PATH"
         fi
-        rustup toolchain install 1.101.0 --profile minimal --target wasm32-unknown-unknown --component llvm-tools --no-self-update
-        rustup default 1.101.0
+        rustup toolchain install --no-self-update
+        rustup component add llvm-tools
 
     - name: Install sccache
       if: ${{ inputs.rust == 'true' || (inputs.build == 'true' && steps.wasm.outputs.cache-hit != 'true') }}
