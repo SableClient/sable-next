@@ -193,8 +193,8 @@ function documents(padding: fc.Arbitrary<string>): fc.Arbitrary<ProseMirrorNode>
 const doc = documents(fc.constantFrom('', ' ', '  ', '    '));
 const htmlDoc = documents(fc.constant(''));
 
-test('the composer markdown parses back to the document it came from', () => {
-  fc.assert(
+test('the composer markdown parses back to the document it came from', async () => {
+  await fc.assert(
     fc.property(doc, (source) => {
       const markdown = composerMarkdown(source);
       expect(richFromPlain(textDoc(markdown)).toJSON(), JSON.stringify(markdown)).toEqual(
@@ -205,8 +205,8 @@ test('the composer markdown parses back to the document it came from', () => {
   );
 });
 
-test('a plain-mode edit of any sent message reproduces its html', { timeout: 30_000 }, () => {
-  fc.assert(
+test('a plain-mode edit of any sent message reproduces its html', { timeout: 30_000 }, async () => {
+  await fc.assert(
     fc.property(htmlDoc, (source) => {
       const message = serializeComposer(source);
       if (message.formatted === null) return;
@@ -219,8 +219,8 @@ test('a plain-mode edit of any sent message reproduces its html', { timeout: 30_
   );
 });
 
-test('a rich edit of any sent message reproduces its html', () => {
-  fc.assert(
+test('a rich edit of any sent message reproduces its html', async () => {
+  await fc.assert(
     fc.property(htmlDoc, (source) => {
       const message = serializeComposer(source);
       if (message.formatted === null) return;
@@ -264,8 +264,8 @@ const startsLikeABlock = (source: ProseMirrorNode): boolean => {
   return found;
 };
 
-test('the markdown body and the html body describe the same blocks', () => {
-  fc.assert(
+test('the markdown body and the html body describe the same blocks', async () => {
+  await fc.assert(
     fc.property(htmlDoc, (source) => {
       fc.pre(!startsLikeABlock(source));
       const message = serializeComposer(source);

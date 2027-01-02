@@ -109,33 +109,38 @@ function trailingEmptyParagraphs(editor: ComposerEditor): number {
   return count;
 }
 
-test('any sequence of edits sends clean html that survives an edit', { timeout: 30_000 }, () => {
-  fc.assert(
-    fc.property(
-      fc.constantFrom(...starts),
-      fc.array(fc.integer({ min: 0, max: operations.length - 1 }), { maxLength: 25 }),
-      (start, steps) => {
-        const editor = cm(start);
-        try {
-          for (const step of steps) {
-            operations[step](editor);
-            expect(trailingEmptyParagraphs(editor), view(editor).state.doc.toString()).toBeLessThan(
-              2
-            );
+test(
+  'any sequence of edits sends clean html that survives an edit',
+  { timeout: 30_000 },
+  async () => {
+    await fc.assert(
+      fc.property(
+        fc.constantFrom(...starts),
+        fc.array(fc.integer({ min: 0, max: operations.length - 1 }), { maxLength: 25 }),
+        (start, steps) => {
+          const editor = cm(start);
+          try {
+            for (const step of steps) {
+              operations[step](editor);
+              expect(
+                trailingEmptyParagraphs(editor),
+                view(editor).state.doc.toString()
+              ).toBeLessThan(2);
+              const { formatted } = serializeComposer(view(editor).state.doc);
+              expect(formatted ?? '').not.toMatch(/<br>\s*<\/(?:p|h[1-6]|li)>|<p><\/p>\s*$/);
+            }
             const { formatted } = serializeComposer(view(editor).state.doc);
-            expect(formatted ?? '').not.toMatch(/<br>\s*<\/(?:p|h[1-6]|li)>|<p><\/p>\s*$/);
+            if (formatted !== null) {
+              expect(serializeComposer(parseMatrixHtml(formatted)).formatted, formatted).toBe(
+                formatted
+              );
+            }
+          } finally {
+            resetModel();
           }
-          const { formatted } = serializeComposer(view(editor).state.doc);
-          if (formatted !== null) {
-            expect(serializeComposer(parseMatrixHtml(formatted)).formatted, formatted).toBe(
-              formatted
-            );
-          }
-        } finally {
-          resetModel();
         }
-      }
-    ),
-    { numRuns: 500 }
-  );
-});
+      ),
+      { numRuns: 500 }
+    );
+  }
+);

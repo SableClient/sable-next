@@ -19,8 +19,8 @@ function render(token: { operator: string; value: string; negated: boolean }): s
   return `${token.negated ? '-' : ''}${token.operator}:${token.value}`;
 }
 
-test('every token the parser reports spans the text it was read from', () => {
-  fc.assert(
+test('every token the parser reports spans the text it was read from', async () => {
+  await fc.assert(
     fc.property(fc.array(tokenSource, { maxLength: 6 }), bareWord, (tokens, trailing) => {
       const input = `${tokens.map(render).join(' ')} ${trailing}`;
       const parsed = parseSearchQuery(input);
@@ -32,8 +32,8 @@ test('every token the parser reports spans the text it was read from', () => {
   );
 });
 
-test('free text never keeps a token that was recognised', () => {
-  fc.assert(
+test('free text never keeps a token that was recognised', async () => {
+  await fc.assert(
     fc.property(fc.array(tokenSource, { maxLength: 6 }), bareWord, (tokens, trailing) => {
       const parsed = parseSearchQuery(`${tokens.map(render).join(' ')} ${trailing}`);
 
@@ -45,8 +45,8 @@ test('free text never keeps a token that was recognised', () => {
   );
 });
 
-test('a quoted run is a phrase, and a minus-quoted run is an exclusion', () => {
-  fc.assert(
+test('a quoted run is a phrase, and a minus-quoted run is an exclusion', async () => {
+  await fc.assert(
     fc.property(bareWord, bareWord, (phrase, excluded) => {
       const parsed = parseSearchQuery(`"${phrase}" -"${excluded}"`);
 
@@ -56,8 +56,8 @@ test('a quoted run is a phrase, and a minus-quoted run is an exclusion', () => {
   );
 });
 
-test('parsing is idempotent over the text it leaves behind', () => {
-  fc.assert(
+test('parsing is idempotent over the text it leaves behind', async () => {
+  await fc.assert(
     fc.property(fc.array(tokenSource, { maxLength: 6 }), bareWord, (tokens, trailing) => {
       const parsed = parseSearchQuery(`${tokens.map(render).join(' ')} ${trailing}`);
       const again = parseSearchQuery(parsed.text);
