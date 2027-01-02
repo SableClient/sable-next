@@ -689,14 +689,11 @@ fn snapshot_permission(events: &[Value], sender: &str) -> bool {
                 .flatten()
         })
     };
-    let user_level = levels.map_or_else(
-        || if is_creator { 100 } else { 0 },
-        |event| {
-            level(&event["content"]["users"][sender])
-                .or_else(|| level(&event["content"]["users_default"]))
-                .unwrap_or_default()
-        },
-    );
+    let user_level = levels.map_or(if is_creator { 100 } else { 0 }, |event| {
+        level(&event["content"]["users"][sender])
+            .or_else(|| level(&event["content"]["users_default"]))
+            .unwrap_or_default()
+    });
     let required = levels
         .and_then(|event| level(&event["content"]["notifications"]["room"]))
         .unwrap_or(50);
