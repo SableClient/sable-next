@@ -39,7 +39,7 @@ export class TimelineItemEngagement {
     const row = this.#row();
     if (event instanceof FocusEvent && event.relatedTarget instanceof Node) {
       if (row?.contains(event.relatedTarget)) return;
-    } else if (!(event instanceof FocusEvent) && row?.matches(':has(:focus-visible)')) {
+    } else if (!(event instanceof FocusEvent) && row?.querySelector(':focus-visible')) {
       return;
     }
     this.engaged = false;

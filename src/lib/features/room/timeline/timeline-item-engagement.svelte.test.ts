@@ -56,3 +56,18 @@ test('a held press keeps the row engaged until release lands outside it', async 
   document.body.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
   expect(engagement.engaged).toBe(false);
 });
+
+test('a pointer leaving the row keeps it engaged while a control inside has visible focus', () => {
+  const { row, inside, engagement } = setup();
+  vi.spyOn(row, 'matches').mockImplementation(() => {
+    throw new SyntaxError('not a valid selector');
+  });
+  engagement.engaged = true;
+  inside.focus();
+  engagement.disengage(new PointerEvent('pointerleave'));
+  expect(engagement.engaged).toBe(true);
+
+  inside.blur();
+  engagement.disengage(new PointerEvent('pointerleave'));
+  expect(engagement.engaged).toBe(false);
+});
