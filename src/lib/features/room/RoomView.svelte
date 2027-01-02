@@ -235,7 +235,6 @@
     conversation.forgetRequestedDetails();
     dialog = null;
     detailsOpen = false;
-    pinsOpen = false;
     receiptsOpen = false;
     panels.reset(untrack(() => desktop));
     landing.reset();
@@ -616,6 +615,9 @@
     panels.toggleThreads(false);
   }
 
+  function togglePins(): void {
+    panels.togglePins();
+  }
   function toggleAttachments(): void {
     panels.toggleAttachments();
   }
@@ -846,7 +848,7 @@
         onNotifications={phone && !voiceView && !resolvedRoom?.is_direct
           ? () => panels.toggleNotifications()
           : undefined}
-        onPins={phone ? () => (pinsOpen = true) : undefined}
+        onPins={phone ? togglePins : undefined}
         pinsUnread={roomPins.unread}
         onWidgets={phone && (roomSession.widgets.length > 0 || canManageWidgets)
           ? toggleWidgets

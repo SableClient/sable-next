@@ -13,7 +13,7 @@
   import type { RoomPanels } from './room-panels.svelte.js';
   import type { RoomSession } from './room-session.svelte.js';
   import { scopedSearchQuery } from './room-navigation.js';
-  import RoomPinMenu from './RoomPinMenu.svelte';
+  import RoomPinPanel from './RoomPinPanel.svelte';
 
   interface Props {
     panels: RoomPanels;
@@ -92,7 +92,7 @@
   />
 {/if}
 {#if panels.pinsOpen}
-  <RoomPinMenu
+  <RoomPinPanel
     {roomId}
     members={memberLoader.members}
     canPin={roomSession.permissions?.can_pin ?? false}
