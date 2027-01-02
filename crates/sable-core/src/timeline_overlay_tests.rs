@@ -4,9 +4,7 @@ use matrix_sdk::ruma::{EventId, event_id, user_id};
 use serde_json::json;
 
 use super::*;
-use crate::protocol::{
-    MembershipChangeView, MentionView, MessageShieldView, ReplyView, TimelineItemContentView,
-};
+use crate::protocol::{MembershipChangeView, MentionView, ReplyView, TimelineItemContentView};
 
 fn item(id: &str, sender: &str, reply: Option<ReplyView>) -> TimelineItemView {
     let content = TimelineItemContentView::Message {
@@ -63,40 +61,6 @@ fn reply_to(event_id: &EventId, sender: Option<&str>, body: Option<&str>) -> Rep
 
 fn read(source: &Value) -> ReplyFallback {
     ReplyFallback::from_source(source).expect("a stand-in")
-}
-
-fn shielded(id: &str, code: MessageShieldCode) -> TimelineItemView {
-    TimelineItemView {
-        shield: Some(MessageShieldView {
-            code,
-            critical: true,
-        }),
-        ..item(id, "@ghost:x", None)
-    }
-}
-
-#[test]
-fn a_bridged_room_drops_only_mismatched_sender_shields() {
-    let mut overlay = TimelineOverlay::default();
-    overlay.reset(vec![
-        shielded("a", MessageShieldCode::MismatchedSender),
-        shielded("b", MessageShieldCode::UnknownDevice),
-    ]);
-
-    let diffs = overlay.set_bridged();
-
-    assert!(matches!(
-        diffs.as_slice(),
-        [VectorDiff::Set { index: 0, .. }]
-    ));
-    assert_eq!(overlay.items[0].shield, None);
-    assert!(overlay.items[1].shield.is_some());
-    let [VectorDiff::PushBack { value }] = &overlay.apply(VectorDiff::PushBack {
-        value: shielded("c", MessageShieldCode::MismatchedSender),
-    })[..] else {
-        unreachable!()
-    };
-    assert_eq!(value.shield, None);
 }
 
 #[test]

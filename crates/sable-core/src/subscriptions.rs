@@ -10,7 +10,6 @@ use futures_util::{Stream, StreamExt, future, pin_mut};
 use matrix_sdk::SendOutsideWasm;
 use matrix_sdk::event_cache::{PaginationStatus, RoomEventCacheUpdate};
 use matrix_sdk::executor::spawn;
-use matrix_sdk::ruma::events::StateEventType;
 use matrix_sdk::ruma::push::Ruleset;
 use matrix_sdk::ruma::{EventId, OwnedEventId, OwnedRoomId, OwnedUserId, RoomId, UserId};
 use matrix_sdk::send_queue::RoomSendQueueUpdate;
@@ -889,9 +888,6 @@ impl SignedIn {
             &local_content,
         )
         .await;
-        if room.encryption_state().is_encrypted() && core.stored_bridge(&room).await {
-            overlay.lock().set_bridged();
-        }
         let (bans, redactors) = BanRedaction::in_room(&room).await;
         overlay.lock().seed_ban_redactions(bans, redactors);
         // Seeded before the stream starts, so its diffs apply to this snapshot.
@@ -1514,21 +1510,6 @@ pub(crate) const fn timeline_pagination_event(
 }
 
 impl Core {
-    async fn stored_bridge(&self, room: &matrix_sdk::Room) -> bool {
-        for event_type in crate::room_view::BRIDGE_EVENT_TYPES {
-            let events = self
-                .with_open_stores(async || {
-                    room.get_state_events(StateEventType::from(event_type))
-                        .await
-                })
-                .await;
-            if events.is_ok_and(|events| !events.is_empty()) {
-                return true;
-            }
-        }
-        false
-    }
-
     fn new_overlay(&self) -> Arc<parking_lot::Mutex<TimelineOverlay>> {
         Arc::new(parking_lot::Mutex::new(TimelineOverlay::new(
             self.nicknames(),

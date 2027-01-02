@@ -11,8 +11,8 @@ use serde_json::Value;
 
 use crate::nicknames::{Nicknames, RealNames};
 use crate::protocol::{
-    MentionView, MessageShieldCode, PreviewEmote, ReplyFallbackView, TimelineItemContentView,
-    TimelineItemView, TimelineVisibility, VectorDiff,
+    MentionView, PreviewEmote, ReplyFallbackView, TimelineItemContentView, TimelineItemView,
+    TimelineVisibility, VectorDiff,
 };
 use crate::view::apply_diff;
 
@@ -174,7 +174,6 @@ pub(crate) struct TimelineOverlay {
     /// A deleted row's redaction, by the deleted event.
     redactions: HashMap<OwnedEventId, LiveRedaction>,
     scrubbed: HashSet<String>,
-    bridged: bool,
     nicknames: Nicknames,
     real_names: HashMap<String, RealNames>,
 }
@@ -259,9 +258,6 @@ impl TimelineOverlay {
             {
                 *reason = None;
             }
-        }
-        if self.bridged && mismatched_sender(&item) {
-            item.shield = None;
         }
         item
     }
@@ -635,16 +631,6 @@ impl TimelineOverlay {
             .map(|(event_id, _)| event_id.clone())
             .collect()
     }
-
-    #[cfg(test)]
-    pub(crate) const fn is_bridged(&self) -> bool {
-        self.bridged
-    }
-
-    pub(crate) fn set_bridged(&mut self) -> Vec<VectorDiff<TimelineItemView>> {
-        self.bridged = true;
-        self.refresh(mismatched_sender)
-    }
 }
 
 /// The rows a diff put in place, which it carries itself.
@@ -686,11 +672,6 @@ const fn removes_events(item: &TimelineItemView) -> bool {
             ..
         }
     )
-}
-
-fn mismatched_sender(item: &TimelineItemView) -> bool {
-    item.shield
-        .is_some_and(|shield| shield.code == MessageShieldCode::MismatchedSender)
 }
 
 fn subject_name(item: &TimelineItemView) -> Option<&str> {

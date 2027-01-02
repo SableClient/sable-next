@@ -11,8 +11,6 @@ use matrix_sdk::ruma::{OwnedRoomId, RoomId};
 use serde_json::Value;
 
 use crate::protocol::RoomStateEventView;
-use crate::room_view::BRIDGE_EVENT_TYPES;
-use crate::timeline_overlay::TimelineOverlay;
 
 const MAX_PROBED_ROOMS: usize = 32;
 
@@ -234,11 +232,6 @@ impl SignedIn {
                 async move {
                     if let Some(event_type) = raw.get_field::<String>("type").ok().flatten() {
                         core.forget_room_state(room.room_id(), &event_type);
-                        if BRIDGE_EVENT_TYPES.contains(&event_type.as_str())
-                            && room.encryption_state().is_encrypted()
-                        {
-                            core.overlay_room(Some(room.room_id()), TimelineOverlay::set_bridged);
-                        }
                         if let Some(state_key) = raw.get_field::<String>("state_key").ok().flatten()
                         {
                             core.probed_state().settle_written(
