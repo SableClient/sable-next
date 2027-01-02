@@ -9947,14 +9947,11 @@ dependencies = [
 name = "tauri-plugin-sentry"
 version = "0.9.0"
 dependencies = [
- "base64 0.23.1",
- "schemars 0.8.22",
  "sentry",
  "serde",
  "serde_json",
  "tauri",
  "tauri-plugin",
- "thiserror 2.0.30",
  "webkit2gtk",
  "webview2-com",
  "windows-core 0.62.2",
