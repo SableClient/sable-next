@@ -4,6 +4,7 @@
   import PanelHeaderButton from '#lib/ui/primitives/PanelHeaderButton.svelte';
   import ShieldSlashIcon from 'phosphor-svelte/lib/ShieldSlashIcon';
   import BackIcon from 'phosphor-svelte/lib/CaretLeftIcon';
+  import VideoCameraIcon from 'phosphor-svelte/lib/VideoCameraIcon';
   import {
     type CapabilityDecision,
     approveCapabilities,
@@ -26,6 +27,9 @@
   let url = $derived(templateWidgetUrl(widget, vars));
 
   let permissionKey = $derived(widgetPermissionKey(vars.userId, vars.roomId, widget, url));
+
+  let mediaKey = $state<string | null>(null);
+  let media = $derived(mediaKey === permissionKey);
 
   interface PendingApproval {
     requested: string[];
@@ -53,6 +57,7 @@
 
   $effect(() => {
     void permissionKey;
+    void media;
     return () => approval?.settle({ approved: [], remember: false });
   });
 </script>
@@ -65,6 +70,15 @@
   {/snippet}
   {#snippet suffix()}
     <PanelHeaderButton
+      label={i18n.t('widgets.allowMedia')}
+      aria-pressed={media}
+      onclick={() => {
+        mediaKey = media ? null : permissionKey;
+      }}
+    >
+      <VideoCameraIcon />
+    </PanelHeaderButton>
+    <PanelHeaderButton
       label={i18n.t('widgets.capabilitiesForget')}
       onclick={() => {
         removeLocalValue(permissionKey);
@@ -75,12 +89,13 @@
     </PanelHeaderButton>
   {/snippet}
 </PanelHeader>
-{#key permissionKey}
+{#key `${permissionKey}:${String(media)}`}
   <WidgetFrame
     roomId={vars.roomId}
     widgetId={widget.id}
     {url}
     name={widget.name}
+    {media}
     onCapabilities={requestCapabilities}
   />
 {/key}

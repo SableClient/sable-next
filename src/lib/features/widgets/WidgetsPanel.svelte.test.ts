@@ -78,10 +78,31 @@ test('renders a sandboxed iframe for the chosen widget, templated', async () => 
   expect(iframe.tagName).toBe('IFRAME');
   expect(iframe).toHaveAttribute('sandbox', expect.stringContaining('allow-scripts'));
   expect(iframe.getAttribute('sandbox')?.split(' ')).toContain('allow-modals');
-  expect(iframe).toHaveAttribute('allow', expect.stringContaining('camera'));
   const src = new URL(iframe.src);
   expect(src.searchParams.get('user')).toBe(commonProps.userId);
   expect(src.searchParams.get('wid')).toBe('widget-1');
+});
+
+test('a widget gets the camera and microphone only after the user allows them', async () => {
+  const user = userEvent.setup();
+  renderWithTooltips(WidgetsPanel, { ...commonProps, widgets, onClose: vi.fn() });
+  const allow = (name: string) => screen.getByTitle(name).getAttribute('allow');
+  const toggle = () =>
+    screen.getByRole('button', { name: 'Allow camera, microphone and screen sharing' });
+
+  await user.click(screen.getByRole('button', { name: 'Jitsi' }));
+  expect(allow('Jitsi')).not.toMatch(/camera|microphone|display-capture/);
+  const frame = screen.getByTitle('Jitsi');
+  expect(toggle()).toHaveAttribute('aria-pressed', 'false');
+
+  await user.click(toggle());
+  expect(allow('Jitsi')).toMatch(/camera; display-capture; microphone/);
+  expect(screen.getByTitle('Jitsi')).not.toBe(frame);
+  expect(toggle()).toHaveAttribute('aria-pressed', 'true');
+
+  await user.click(screen.getByRole('button', { name: 'Back to widgets' }));
+  await user.click(screen.getByRole('button', { name: 'Other' }));
+  expect(allow('Other')).not.toMatch(/camera|microphone|display-capture/);
 });
 
 test('remembers selected permissions and asks for additional ones', async () => {

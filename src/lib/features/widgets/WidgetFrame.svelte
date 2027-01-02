@@ -14,10 +14,11 @@
     widgetId: string;
     url: string;
     name: string;
+    media: boolean;
     onCapabilities: (requested: Set<Capability>) => Promise<Set<Capability>>;
   }
 
-  let { roomId, widgetId, url, name, onCapabilities }: Props = $props();
+  let { roomId, widgetId, url, name, media, onCapabilities }: Props = $props();
 
   const core = useCoreClient();
 
@@ -68,18 +69,16 @@
   src={url}
   allow="
     autoplay;
-    camera;
     clipboard-read;
     clipboard-write;
     compute-pressure;
-    display-capture;
     encrypted-media;
     fullscreen;
     hid;
     local-network;
     loopback-network;
-    microphone;
     screen-wake-lock;
+    {media ? 'camera; display-capture; microphone;' : ''}
   "
   sandbox="allow-forms allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-presentation allow-same-origin allow-scripts allow-downloads allow-modals"
   {@attach widget}

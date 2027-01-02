@@ -4566,6 +4566,7 @@
     "capabilitiesDeny": "Refuse all",
     "capabilitiesRemember": "Remember approved permissions for this widget",
     "capabilitiesForget": "Forget widget permissions",
+    "allowMedia": "Allow camera, microphone and screen sharing",
     "capabilitySensitive": "Sensitive, off by default",
     "capabilityOpenId": "Prove who you are to its own server",
     "capabilityAlwaysOnScreen": "Stay on screen while you use other rooms",
