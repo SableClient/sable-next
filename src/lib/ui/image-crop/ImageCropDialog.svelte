@@ -273,9 +273,11 @@
             draggable="false"
             style:width={natural ? `${String(natural.width)}px` : undefined}
             style:height={natural ? `${String(natural.height)}px` : undefined}
-            style:transform={natural && image
-              ? `translate(${String(view.x)}px, ${String(view.y)}px) scale(${String(view.scale)}) translate(${String(image.width / 2)}px, ${String(image.height / 2)}px) rotate(${String(turns * 90)}deg) translate(${String(-natural.width / 2)}px, ${String(-natural.height / 2)}px)`
-              : undefined}
+            style:transform={
+              natural && image
+                ? `translate(${String(view.x)}px, ${String(view.y)}px) scale(${String(view.scale)}) translate(${String(image.width / 2)}px, ${String(image.height / 2)}px) rotate(${String(turns * 90)}deg) translate(${String(-natural.width / 2)}px, ${String(-natural.height / 2)}px)`
+                : undefined
+            }
             onload={loaded}
             onerror={() => (unreadable = true)}
             {@attach objectSource(file)}

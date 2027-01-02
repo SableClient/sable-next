@@ -258,11 +258,13 @@
   variant="sheet"
   {ownsBack}
   {label}
-  contentClass={pointerId !== null || touchDragging
-    ? 'sheet-dragging'
-    : dismissing
-      ? 'sheet-dismissing'
-      : 'sheet-settling'}
+  contentClass={
+    pointerId !== null || touchDragging
+      ? 'sheet-dragging'
+      : dismissing
+        ? 'sheet-dismissing'
+        : 'sheet-settling'
+  }
   contentStyle={`${transparent ? 'border-color: transparent; box-shadow: none;' : ''} ${background || transparent ? `background: ${transparent ? 'transparent' : background};` : ''} ${fullHeight || expanded ? 'height: calc(100dvh - var(--safe-top) - var(--keyboard-overlap) - var(--space-300) * 2);' : liftedHeight !== null ? `height: ${String(liftedHeight)}px;` : ''} transform: translateY(${dismissing ? '100%' : `${String(dragOffset)}px`})`}
   {onOpenChange}
   {onOpenAutoFocus}

@@ -243,9 +243,9 @@
               {id}
               items={choices}
               aria-label={labelOf(parameter.key)}
-              value={typeof values[parameter.key] === 'string'
-                ? (values[parameter.key] as string)
-                : ''}
+              value={
+                typeof values[parameter.key] === 'string' ? (values[parameter.key] as string) : ''
+              }
               onValueChange={(value: string) => {
                 values[parameter.key] = value;
                 clearError(parameter.key);

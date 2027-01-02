@@ -69,45 +69,49 @@
 
 <Story name="Many members">
   <CallView
-    session={{
-      ...session,
-      transport: {
-        ...idleTransportState(),
-        connection: 'connected',
-        microphoneEnabled: true,
-        self: { identity: '@me:matrix.org', local: true },
-        participants: [
-          { identity: '@alice:matrix.org', camera: undefined, microphone: track },
-          { identity: '@bob:matrix.org', camera: undefined, microphone: track },
-          { identity: '@mallory:matrix.org', camera: undefined, microphone: track },
-          { identity: '@kris:matrix.org', camera: undefined, microphone: track },
-        ],
-      },
-    } as unknown as CallSession}
-    members={[
-      ...members,
+    session={
       {
-        user_id: '@bob:matrix.org',
-        display_name: 'Bob',
-        power_level: 100,
-        kicked: false,
-        service: false,
-      } as unknown as MemberView,
-      {
-        user_id: '@mallory:matrix.org',
-        display_name: 'Mallory',
-        power_level: 100,
-        kicked: false,
-        service: false,
-      } as unknown as MemberView,
-      {
-        user_id: '@kris:matrix.org',
-        display_name: 'Kris',
-        power_level: 100,
-        kicked: false,
-        service: false,
-      } as unknown as MemberView,
-    ] as unknown as MemberView[]}
+        ...session,
+        transport: {
+          ...idleTransportState(),
+          connection: 'connected',
+          microphoneEnabled: true,
+          self: { identity: '@me:matrix.org', local: true },
+          participants: [
+            { identity: '@alice:matrix.org', camera: undefined, microphone: track },
+            { identity: '@bob:matrix.org', camera: undefined, microphone: track },
+            { identity: '@mallory:matrix.org', camera: undefined, microphone: track },
+            { identity: '@kris:matrix.org', camera: undefined, microphone: track },
+          ],
+        },
+      } as unknown as CallSession
+    }
+    members={
+      [
+        ...members,
+        {
+          user_id: '@bob:matrix.org',
+          display_name: 'Bob',
+          power_level: 100,
+          kicked: false,
+          service: false,
+        } as unknown as MemberView,
+        {
+          user_id: '@mallory:matrix.org',
+          display_name: 'Mallory',
+          power_level: 100,
+          kicked: false,
+          service: false,
+        } as unknown as MemberView,
+        {
+          user_id: '@kris:matrix.org',
+          display_name: 'Kris',
+          power_level: 100,
+          kicked: false,
+          service: false,
+        } as unknown as MemberView,
+      ] as unknown as MemberView[]
+    }
   />
 </Story>
 

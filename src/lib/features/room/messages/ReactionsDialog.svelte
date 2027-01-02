@@ -124,7 +124,9 @@
     {/if}
   {/snippet}
   {#snippet tabDetail(reaction)}
-    {#if !isCustomReaction(reaction.key) && reactionText(reaction.key, TAB_GRAPHEMES) !== reaction.key}
+    {#if
+      !isCustomReaction(reaction.key) && reactionText(reaction.key, TAB_GRAPHEMES) !== reaction.key
+    }
       {#key reaction.key}
         <p class="reaction-text" dir="auto">{reaction.key}</p>
       {/key}
@@ -136,9 +138,9 @@
         class="reaction-reply"
         variant="ghost"
         label={i18n.t('timeline.reply')}
-        loading={action?.action === 'reply' &&
-          action.key === reaction.key &&
-          action.sender === sender}
+        loading={
+          action?.action === 'reply' && action.key === reaction.key && action.sender === sender
+        }
         disabled={action !== null}
         onclick={() => {
           void reply(reaction.key, sender, onReply);
@@ -152,9 +154,9 @@
         class="reaction-delete"
         variant="ghost"
         label={i18n.t('timeline.removeReaction', { name: memberName(members, sender) })}
-        loading={action?.action === 'delete' &&
-          action.key === reaction.key &&
-          action.sender === sender}
+        loading={
+          action?.action === 'delete' && action.key === reaction.key && action.sender === sender
+        }
         disabled={action !== null}
         onclick={() => {
           void remove(reaction.key, sender);

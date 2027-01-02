@@ -68,9 +68,9 @@
             size="small"
           />
           <span class="reproxy-option-name">{persona.display_name}</span>
-          {#if current !== null && current !== 'mixed' && current.id === persona.id}<CheckIcon
-              aria-hidden="true"
-            />{/if}
+          {#if current !== null && current !== 'mixed' && current.id === persona.id}
+            <CheckIcon aria-hidden="true" />
+          {/if}
         </button>
       </li>
     {/each}

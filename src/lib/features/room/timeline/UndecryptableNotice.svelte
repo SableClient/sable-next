@@ -98,7 +98,11 @@
       >
         {i18n.t('timeline.utd.openIdentitySettings')}
       </Button>
-    {:else if cause === 'historical_message_backup_disabled' || cause === 'historical_message_device_unverified' || cause === 'withheld_for_unverified_or_insecure_device'}
+    {:else if
+      cause === 'historical_message_backup_disabled' ||
+      cause === 'historical_message_device_unverified' ||
+      cause === 'withheld_for_unverified_or_insecure_device'
+    }
       <Button
         variant="primary"
         size="small"

@@ -196,11 +196,13 @@
   {collapsed}
   {closed}
   unread={mentions > 0 || unread > 0 || marked}
-  tooltip={collapsed
-    ? roomLabel
-    : room?.canonical_alias && !room.is_direct
-      ? redact(room.canonical_alias)
-      : undefined}
+  tooltip={
+    collapsed
+      ? roomLabel
+      : room?.canonical_alias && !room.is_direct
+        ? redact(room.canonical_alias)
+        : undefined
+  }
   {overlays}
   menu={room ? { kind: 'room', room, parentSpaceId: item.parentSpaceId ?? null } : null}
   actions={room?.room_kind === 'voice' ? voiceChatButton : undefined}
@@ -210,16 +212,20 @@
   draggable="false"
   data-sable="room-list-item"
   onclick={() => onNavigate?.(href)}
-  ondblclick={room?.room_kind === 'voice'
-    ? () => {
-        voiceJoin.roomId = room.room_id;
-      }
-    : undefined}
+  ondblclick={
+    room?.room_kind === 'voice'
+      ? () => {
+          voiceJoin.roomId = room.room_id;
+        }
+      : undefined
+  }
   aria-label={collapsed ? (countLabel ? `${roomLabel}, ${countLabel}` : roomLabel) : undefined}
   aria-current={active && !selectedThread ? 'page' : undefined}
-  {@attach threadSidebar && room?.state === 'joined' && !collapsed && !closed
-    ? threadDiscovery(item.roomId, revision, preferences.showActiveThreadsInSidebar)
-    : undefined}
+  {@attach 
+    threadSidebar && room?.state === 'joined' && !collapsed && !closed
+      ? threadDiscovery(item.roomId, revision, preferences.showActiveThreadsInSidebar)
+      : undefined
+  }
   {@attach whenVisible(
     () => {
       roomList.warm(item.roomId);

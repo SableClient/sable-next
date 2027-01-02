@@ -513,17 +513,26 @@
                 onkeydown={(event) => onGridKey(event, day)}
               >
                 <span class="calendar-cell-number">{new Date(day).getDate()}</span>
-                {#each found.slice(0, CHIPS) as entry (`${entry.item.event_id}:${String(entry.start)}`)}
+                {#each
+                  found.slice(0, CHIPS) as entry (`${entry.item.event_id}:${String(entry.start)}`)
+                }
                   <span class={['calendar-chip', { declined: mineOn(entry) === 'declined' }]}>
-                    {#if !entry.item.all_day}<span class="calendar-chip-time">
+                    {#if !entry.item.all_day}
+                      <span class="calendar-chip-time">
                         {formatTime(entry.start)}
-                      </span>{/if}
+                      </span>
+                    {/if}
                     {entry.item.title || i18n.t('calendar.untitled')}
                   </span>
                 {/each}
                 {#if found.length > 0}
                   <span class="calendar-dots" aria-hidden="true">
-                    {#each found.slice(0, DOTS) as entry (`${entry.item.event_id}:${String(entry.start)}`)}
+                    {#each
+                      found.slice(
+                        0,
+                        DOTS
+                      ) as entry (`${entry.item.event_id}:${String(entry.start)}`)
+                    }
                       <span class="calendar-dot"></span>
                     {/each}
                   </span>
@@ -564,7 +573,9 @@
           <section class="calendar-day">
             <h2>{day.label}</h2>
             <ul>
-              {#each day.list as occurrence (`${occurrence.item.event_id}:${String(occurrence.start)}`)}
+              {#each
+                day.list as occurrence (`${occurrence.item.event_id}:${String(occurrence.start)}`)
+              }
                 {const item = $derived(occurrence.item)}
                 {const tally = $derived(
                   tallyRsvps(view?.rsvps ?? [], item.uid, occurrence.recurrenceId, userId)

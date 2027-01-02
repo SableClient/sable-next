@@ -50,7 +50,13 @@
         <Avatar src={bridge.protocol.avatar} name={bridge.protocol.name} size="small" />
       {/snippet}
       <ul class="settings-rows">
-        {#each [['room.bridgeService', bridge.protocol], ['room.bridgeNetwork', bridge.network], ['room.bridgeChannel', bridge.channel]] as const as [label, part] (label)}
+        {#each
+          [
+            ['room.bridgeService', bridge.protocol],
+            ['room.bridgeNetwork', bridge.network],
+            ['room.bridgeChannel', bridge.channel],
+          ] as const as [label, part] (label)
+        }
           {#if part}
             <SettingsRow title={i18n.t(label)} description={part.name}>
               {#if part.url}

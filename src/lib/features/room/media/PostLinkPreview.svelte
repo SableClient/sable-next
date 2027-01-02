@@ -94,7 +94,8 @@
             class="post-media-video"
             source={item.source}
             resolveSource={() =>
-              scrapedPostVideo(core.rpc.messages, url, key === 'quote', video, tunnel)}
+              scrapedPostVideo(core.rpc.messages, url, key === 'quote', video, tunnel)
+            }
             mime={item.mime ?? 'video/mp4'}
             filename={url}
             width={item.width}
@@ -111,9 +112,8 @@
 {#snippet content(note: PostView, key: 'post' | 'quote')}
   {#if note.sensitivity && !revealed.has(key)}
     <Button class="post-warning" onclick={() => revealed.add(key)}>
-      {note.sensitivity_reason ?? i18n.t(warnings[note.sensitivity])} — {i18n.t(
-        'timeline.showPost'
-      )}
+      {note.sensitivity_reason ?? i18n.t(warnings[note.sensitivity])} —
+      {i18n.t('timeline.showPost')}
     </Button>
   {:else}
     {#if note.text}<p class="post-text">{note.text}</p>{/if}

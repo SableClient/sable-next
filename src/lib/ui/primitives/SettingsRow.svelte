@@ -59,8 +59,11 @@
       {@render copy()}
     {:else}
       <div class="row-name">
-        {#if control}<label class="name" for={control}>{title}</label>
-        {:else}<span class="name">{title}</span>{/if}
+        {#if control}
+          <label class="name" for={control}>{title}</label>
+        {:else}
+          <span class="name">{title}</span>
+        {/if}
         {#if badge}<StatusBadge variant="neutral" label={badge} />{/if}
         {#if key}<SettingsNotSyncedBadge {key} />{/if}
         {#if id}<SettingsAnchorLink anchor={id} />{/if}

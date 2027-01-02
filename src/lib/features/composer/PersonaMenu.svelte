@@ -246,20 +246,26 @@
     {/if}
     {#if alternateAvatarAvailable}
       <Tooltip
-        label={alternateAvatarMode
-          ? i18n.t('personas.alternateAvatarViewOff')
-          : i18n.t('personas.alternateAvatarViewOn')}
+        label={
+          alternateAvatarMode
+            ? i18n.t('personas.alternateAvatarViewOff')
+            : i18n.t('personas.alternateAvatarViewOn')
+        }
       >
         {#snippet trigger({ props })}
           <IconButton
             {...props}
             size="small"
-            variant={!preferences.personaAlternateAvatar && !!selected?.alternate_avatar_id
-              ? 'primary'
-              : 'secondary'}
-            label={alternateAvatarMode
-              ? i18n.t('personas.alternateAvatarViewOff')
-              : i18n.t('personas.alternateAvatarViewOn')}
+            variant={
+              !preferences.personaAlternateAvatar && !!selected?.alternate_avatar_id
+                ? 'primary'
+                : 'secondary'
+            }
+            label={
+              alternateAvatarMode
+                ? i18n.t('personas.alternateAvatarViewOff')
+                : i18n.t('personas.alternateAvatarViewOn')
+            }
             onclick={() => {
               setPreference('personaAlternateAvatar', !preferences.personaAlternateAvatar);
             }}

@@ -288,9 +288,11 @@
 
   <SettingsSection
     headingId="room-settings-abbreviations"
-    title={totalCount > 0
-      ? i18n.t('room.abbreviationsCount', { count: totalCount })
-      : i18n.t('room.settingsAbbreviations')}
+    title={
+      totalCount > 0
+        ? i18n.t('room.abbreviationsCount', { count: totalCount })
+        : i18n.t('room.settingsAbbreviations')
+    }
     description={i18n.t('room.abbreviationsHint')}
   >
     {#if entries.length > 0 || inheritedGroups.length > 0}

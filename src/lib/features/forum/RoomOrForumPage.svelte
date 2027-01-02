@@ -38,7 +38,11 @@
   }
 </script>
 
-{#if room || roomList.ready || (!page.url.searchParams.has('event') && !page.url.searchParams.has('thread'))}
+{#if
+  room ||
+  roomList.ready ||
+  (!page.url.searchParams.has('event') && !page.url.searchParams.has('thread'))
+}
   {#if !roomTimeline && room?.room_kind === 'forum'}
     {#key room.room_id}
       <ForumPage {roomId} />

@@ -342,10 +342,15 @@
                   })
                 )}
               ></Select>
-              {#if trigger.alternate_avatar_id && alternateAvatars.find((avatar) => avatar.id === trigger.alternate_avatar_id)}
+              {#if
+                trigger.alternate_avatar_id &&
+                alternateAvatars.find((avatar) => avatar.id === trigger.alternate_avatar_id)
+              }
                 <Avatar
-                  src={alternateAvatars.find((avatar) => avatar.id === trigger.alternate_avatar_id)
-                    ?.avatar_url}
+                  src={
+                    alternateAvatars.find((avatar) => avatar.id === trigger.alternate_avatar_id)
+                      ?.avatar_url
+                  }
                   {name}
                   size="small"
                 />
@@ -419,9 +424,11 @@
         {#if banner_url}
           <div class={['profile-card-cover', { fit: preferences.bannerFit === 'image' }]}>
             <MediaImage
-              class={banner_url
-                ? 'profile-card-banner'
-                : 'profile-card-banner profile-card-banner-fallback'}
+              class={
+                banner_url
+                  ? 'profile-card-banner'
+                  : 'profile-card-banner profile-card-banner-fallback'
+              }
               alt=""
               source={banner_url}
               width={720}

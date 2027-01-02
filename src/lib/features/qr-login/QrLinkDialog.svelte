@@ -259,7 +259,11 @@
           {i18n.t('qrLogin.openApproval')}
         </Button>
       </div>
-    {:else if progress.stage === 'starting' || progress.stage === 'syncing_secrets' || progress.stage === 'signed_in'}
+    {:else if
+      progress.stage === 'starting' ||
+      progress.stage === 'syncing_secrets' ||
+      progress.stage === 'signed_in'
+    }
       <p class="wait" aria-hidden="true">{announcement}</p>
     {:else if progress.stage === 'done'}
       <div class="qr-actions">

@@ -232,7 +232,9 @@
         {i18n.t('composer.openSecuritySettings')}
       </Button>
     {/if}
-    {#if recipient && recipient.userId === candidate && (recipient.stranger || recipient.noVerified)}
+    {#if
+      recipient && recipient.userId === candidate && (recipient.stranger || recipient.noVerified)
+    }
       <Alert variant="warning" role="status">
         {#if recipient.stranger}
           <p>{i18n.t('room.inviteStranger', { user: recipient.userId })}</p>

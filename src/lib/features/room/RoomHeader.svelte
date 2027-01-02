@@ -132,8 +132,11 @@
           <Tooltip label={encryptionLabel}>
             {#snippet trigger({ props })}
               <span {...props} class="encryption-state" role="img" aria-label={encryptionLabel}>
-                {#if encrypted}<LockSimpleIcon class="encrypted" />{:else}<LockSimpleOpenIcon
-                  />{/if}
+                {#if encrypted}
+                  <LockSimpleIcon class="encrypted" />
+                {:else}
+                  <LockSimpleOpenIcon />
+                {/if}
               </span>
             {/snippet}
           </Tooltip>
@@ -186,13 +189,15 @@
     {#if onToggleChat}
       <PanelHeaderButton
         class="chat-toggle"
-        label={chatBeside
-          ? chatOpen
-            ? i18n.t('call.hideChat')
-            : i18n.t('call.showChat')
-          : chatOpen
-            ? i18n.t('call.showCall')
-            : i18n.t('call.showChat')}
+        label={
+          chatBeside
+            ? chatOpen
+              ? i18n.t('call.hideChat')
+              : i18n.t('call.showChat')
+            : chatOpen
+              ? i18n.t('call.showCall')
+              : i18n.t('call.showChat')
+        }
         aria-pressed={chatOpen}
         onclick={onToggleChat}
       >

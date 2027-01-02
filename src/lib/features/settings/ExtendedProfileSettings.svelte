@@ -76,11 +76,17 @@
 
   <SettingsSection title={i18n.t('settings.contactInformation')} headingId="account-contact">
     <div class="settings-form form-row">
-      {#if emails.length}{#each emails as email (email)}<code>
+      {#if emails.length}
+        {#each emails as email (email)}
+          <code>
             {redact(email)}
-          </code>{/each}{:else}<span>
+          </code>
+        {/each}
+      {:else}
+        <span>
           {i18n.t('settings.contactInformationNoEmail')}
-        </span>{/if}
+        </span>
+      {/if}
     </div>
   </SettingsSection>
 
@@ -99,10 +105,12 @@
         />
         <Button type="submit" loading={saving === 'block'}>{i18n.t('common.block')}</Button>
       </form>
-      {#if ignored.length}<details>
+      {#if ignored.length}
+        <details>
           <summary>{i18n.t('settings.blockedUsersList', { count: ignored.length })}</summary>
           <ul class="ignored-users">
-            {#each ignored as userId (userId)}<li>
+            {#each ignored as userId (userId)}
+              <li>
                 <code>{redact(userId)}</code><Button
                   variant="danger"
                   size="small"
@@ -111,9 +119,11 @@
                 >
                   {i18n.t('common.unblock')}
                 </Button>
-              </li>{/each}
+              </li>
+            {/each}
           </ul>
-        </details>{/if}
+        </details>
+      {/if}
     </div>
   </SettingsSection>
 </div>

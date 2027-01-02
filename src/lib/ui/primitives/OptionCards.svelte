@@ -34,7 +34,9 @@
       class="option-card choice"
       data-selected={option.value === value ? 'true' : undefined}
     >
-      {#if Icon}<span class="option-card-icon" aria-hidden="true"><Icon /></span>{/if}
+      {#if Icon}
+        <span class="option-card-icon" aria-hidden="true"><Icon /></span>
+      {/if}
       <span class="option-card-text">
         <span class="option-card-label">
           {option.label}

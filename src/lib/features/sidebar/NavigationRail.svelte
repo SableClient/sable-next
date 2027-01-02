@@ -656,11 +656,13 @@
     ]}
     href={itemHref(item, active)}
     draggable="false"
-    onclick={mobile
-      ? (event) => {
-          navigate(item, event);
-        }
-      : undefined}
+    onclick={
+      mobile
+        ? (event) => {
+            navigate(item, event);
+          }
+        : undefined
+    }
     aria-label={i18n.t(item.label)}
     aria-describedby={describedBy(
       props,
@@ -1024,32 +1026,42 @@
       onLeave={(room: RoomListItemView) => {
         leaveRoomId = room.room_id;
       }}
-      onMoveUp={mobile && contextIndex > 0
-        ? () => {
-            moveContextSpace('up');
-          }
-        : undefined}
-      onMoveDown={mobile && contextIndex !== -1 && contextIndex < entries.length - 1
-        ? () => {
-            moveContextSpace('down');
-          }
-        : undefined}
-      onChangeIcon={onChangeSpaceIcon
-        ? () => {
-            if (contextSpace) onChangeSpaceIcon(contextSpace.room_id);
-          }
-        : undefined}
-      onRemoveFromFolder={contextFolderId !== null
-        ? () => {
-            if (contextSpace && contextFolderId !== null)
-              onRemoveFromFolder?.(contextSpace.room_id, contextFolderId);
-          }
-        : undefined}
-      onUnpin={onUnpin && pinnedSpaceIds.has(contextSpace.room_id)
-        ? () => {
-            if (contextSpace) onUnpin(contextSpace.room_id);
-          }
-        : undefined}
+      onMoveUp={
+        mobile && contextIndex > 0
+          ? () => {
+              moveContextSpace('up');
+            }
+          : undefined
+      }
+      onMoveDown={
+        mobile && contextIndex !== -1 && contextIndex < entries.length - 1
+          ? () => {
+              moveContextSpace('down');
+            }
+          : undefined
+      }
+      onChangeIcon={
+        onChangeSpaceIcon
+          ? () => {
+              if (contextSpace) onChangeSpaceIcon(contextSpace.room_id);
+            }
+          : undefined
+      }
+      onRemoveFromFolder={
+        contextFolderId !== null
+          ? () => {
+              if (contextSpace && contextFolderId !== null)
+                onRemoveFromFolder?.(contextSpace.room_id, contextFolderId);
+            }
+          : undefined
+      }
+      onUnpin={
+        onUnpin && pinnedSpaceIds.has(contextSpace.room_id)
+          ? () => {
+              if (contextSpace) onUnpin(contextSpace.room_id);
+            }
+          : undefined
+      }
     />
   {/key}
 {/if}

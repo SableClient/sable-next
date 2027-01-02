@@ -27,8 +27,11 @@
       size="small"
       label={i18n.t('settings.chooseStatusEmoji')}
     >
-      {#if value}<span class="status-emoji" aria-hidden="true">{value}</span>{:else}<SmileyIcon
-        />{/if}
+      {#if value}
+        <span class="status-emoji" aria-hidden="true">{value}</span>
+      {:else}
+        <SmileyIcon />
+      {/if}
     </IconButton>
   {/snippet}
 </ProfileEmotePicker>

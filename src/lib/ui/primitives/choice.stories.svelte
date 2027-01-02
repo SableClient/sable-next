@@ -71,7 +71,7 @@
         <strong>Chosen value</strong>
         <span>Persistent choice, such as a tab, filter, or toggle.</span>
       </div>
-      <button class="state-sample choice" type="button" aria-pressed={true}> Selected </button>
+      <button class="state-sample choice" type="button" aria-pressed={true}>Selected</button>
     </section>
 
     <section class="state-card">

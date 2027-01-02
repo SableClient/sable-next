@@ -62,7 +62,12 @@
   };
 </script>
 
-{#if preferences.callScreenPreview && callSession.active && callSession.views === 0 && callSession.rooms.length > 0}
+{#if
+  preferences.callScreenPreview &&
+  callSession.active &&
+  callSession.views === 0 &&
+  callSession.rooms.length > 0
+}
   <LazyModule load={() => import('./ScreenSharePreview.svelte')}>
     {#snippet children({ default: ScreenSharePreview })}
       <ScreenSharePreview
@@ -98,7 +103,8 @@
         deafened={callSession.deafened}
         volumeOf={callVolumeOf}
         setVolume={(identity, volume, screen) =>
-          callSession.setParticipantVolume(identity, volume, screen)}
+          callSession.setParticipantVolume(identity, volume, screen)
+        }
       />
     {/snippet}
   </LazyModule>

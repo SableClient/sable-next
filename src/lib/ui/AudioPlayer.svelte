@@ -100,8 +100,7 @@
       onplay={() => (webPlaying = true)}
       onpause={() => (webPlaying = false)}
       onended={() => (webPlaying = false)}
-    >
-    </audio>
+    ></audio>
   {/if}
   {#if !attachedTop}
     <div class="audio-header">

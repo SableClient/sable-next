@@ -120,9 +120,8 @@
     </SettingsRow>
     <SettingsRow title={i18n.t('room.devDiagUnread')}>
       <code>
-        {diagnostics.unread} / {diagnostics.notifying} / {diagnostics.highlight}{diagnostics.marked_unread
-          ? ' · marked'
-          : ''}
+        {diagnostics.unread} / {diagnostics.notifying} /
+        {diagnostics.highlight}{diagnostics.marked_unread ? ' · marked' : ''}
       </code>
     </SettingsRow>
     <SettingsRow

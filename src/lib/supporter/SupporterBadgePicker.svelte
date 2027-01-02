@@ -171,9 +171,9 @@
           {name}
           value={variant}
           aria-labelledby={`${name}-${variant}-label`}
-          aria-describedby={supportsSupporterColors(variant)
-            ? `${name}-${variant}-colors`
-            : undefined}
+          aria-describedby={
+            supportsSupporterColors(variant) ? `${name}-${variant}-colors` : undefined
+          }
           checked={draft.variant === variant}
           onchange={() => void update({ variant })}
         />

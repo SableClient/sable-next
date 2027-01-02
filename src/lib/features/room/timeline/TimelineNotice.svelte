@@ -154,11 +154,20 @@
   </Tooltip>
 {/snippet}
 
-{#if item.content.kind === 'membership' || item.content.kind === 'profile_change' || (item.content.kind === 'state_event' && item.content.change !== null)}
+{#if
+  item.content.kind === 'membership' ||
+  item.content.kind === 'profile_change' ||
+  (item.content.kind === 'state_event' && item.content.change !== null)
+}
   <p class="state">
     {@render stateGutter()}
     <StateEventText {item} {members} {onSenderProfile} />
-    {#if openRules && item.content.kind === 'state_event' && item.content.change?.kind === 'room_rules' && !item.content.change.removed}
+    {#if
+      openRules &&
+      item.content.kind === 'state_event' &&
+      item.content.change?.kind === 'room_rules' &&
+      !item.content.change.removed
+    }
       <button type="button" class="text-button rules-view" onclick={openRules}>
         {i18n.t('timeline.roomRulesView')}
       </button>
@@ -237,7 +246,12 @@
       </Collapsible.Root>
     </div>
   {/if}
-{:else if item.content.kind === 'call_invite' || item.content.kind === 'verification_request' || item.content.kind === 'cute' || item.content.kind === 'malformed'}
+{:else if
+  item.content.kind === 'call_invite' ||
+  item.content.kind === 'verification_request' ||
+  item.content.kind === 'cute' ||
+  item.content.kind === 'malformed'
+}
   <p class={['state', { 'align-end': alignEnd }]}>
     {@render stateGutter()}
     <StateEventText {item} {members} {onSenderProfile} />

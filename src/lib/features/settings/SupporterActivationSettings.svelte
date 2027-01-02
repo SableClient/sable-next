@@ -29,7 +29,8 @@
               shallow: true,
               replace: true,
               state: settingsState('account', 'account-supporter'),
-            })}
+            })
+          }
         >
           {i18n.t('settings.supporterThanksButton')}
         </Button>
@@ -47,9 +48,11 @@
       <SettingsRow
         id="supporter-verify"
         title={i18n.t('settings.supporterVerifyTitle')}
-        description={waiting
-          ? i18n.t('settings.supporterWaiting')
-          : i18n.t('settings.supporterVerifyDescription')}
+        description={
+          waiting
+            ? i18n.t('settings.supporterWaiting')
+            : i18n.t('settings.supporterVerifyDescription')
+        }
       >
         {#if waiting}
           <Button size="small" onclick={() => supporter.cancel()}>

@@ -188,12 +188,9 @@
       {:else}
         {@render avatar(true)}
       {/if}
-      {#if presence}<PresenceDot
-          class="profile-card-presence"
-          {presence}
-          label={presenceLabel}
-          size="medium"
-        />{/if}
+      {#if presence}
+        <PresenceDot class="profile-card-presence" {presence} label={presenceLabel} size="medium" />
+      {/if}
     </div>
     {#if crest}
       <div class="profile-card-crest-content">{@render crest()}</div>

@@ -1115,9 +1115,11 @@
     {unreadCount}
     replyPersona={item.in_reply_to ? personas(item.in_reply_to.event_id) : null}
     threadPersona={item.thread_summary ? personas(item.thread_summary.latest_event_id) : null}
-    highlighted={item.event_id !== null &&
+    highlighted={
+      item.event_id !== null &&
       item.event_id !== replayingEventId &&
-      item.event_id === (focusEventId ?? landedEventId)}
+      item.event_id === (focusEventId ?? landedEventId)
+    }
     selected={replyEventId !== null && item.event_id === replyEventId}
     editing={edited}
     editor={edited ? inlineEditor : undefined}

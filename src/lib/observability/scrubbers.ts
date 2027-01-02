@@ -94,38 +94,36 @@ export function sanitizePayload(data: unknown): unknown {
 }
 
 export function scrubMatrixUrl(url: string): string {
-  return (
-    scrubExternalHosts(url)
-      .replace(/\/rooms\/![^/?#\s]*/g, '/rooms/![ROOM_ID]')
-      .replace(/\/event\/(?:\$|%24)[^/?#\s]*/g, '/event/$[EVENT_ID]')
-      .replace(/\/relations\/(?:\$|%24)[^/?#\s]*/g, '/relations/$[EVENT_ID]')
-      .replace(/\/profile\/(?:%40|@)[^/?#\s]*/gi, '/profile/[USER_ID]')
-      .replace(/\/(user|presence)\/(?:%40|@)[^/?#\s]*/gi, '/$1/[USER_ID]')
-      .replace(/\/room_keys\/keys\/[^/?#\s]*/gi, '/room_keys/keys/[REDACTED]')
-      .replace(/\/sendToDevice\/([^/?#\s]+)\/[^/?#\s]+/gi, '/sendToDevice/$1/[TXN_ID]')
-      .replace(
-        /(\/media\/(?:thumbnail|download)\/)(?:[^/?#\s]+)\/(?:[^/?#\s]+)/gi,
-        '$1[SERVER]/[MEDIA_ID]'
-      )
-      .replace(
-        /(\/media\/v\d+\/(?:thumbnail|download)\/)(?:[^/?#\s]+)\/(?:[^/?#\s]+)/gi,
-        '$1[SERVER]/[MEDIA_ID]'
-      )
-      // Browsers decode %21 and %40 for display but often leave %3A encoded,
-      // so both the literal colon and the encoding have to match.
-      .replace(/\/![^/?#\s:%]+(?:%3A|:)[^/?#\s]*/gi, '/![ROOM_ID]')
-      .replace(/\/![A-Za-z0-9_-]{43}(?=[/?#\s]|$)/g, '/![ROOM_ID]')
-      .replace(/\/@[^/?#\s:%]+(?:%3A|:)[^/?#\s]*/gi, '/@[USER_ID]')
-      .replace(/\/#[^/?#\s:%]+(?:%3A|:)[^/?#\s]*/gi, '/[ROOM_ALIAS]')
-      .replace(/\/%40[^/?#\s]*/gi, '/[USER_ID]')
-      .replace(/\/%21[^/?#\s]*/gi, '/![ROOM_ID]')
-      .replace(/\/%23[^/?#\s]*/gi, '/[ROOM_ALIAS]')
-      .replace(/\/%24[^/?#\s]*/gi, '/[EVENT_ID]')
-      // Sigil-less IDs that still follow localpart%3Aserver, e.g. device IDs.
-      .replace(/\/[A-Za-z0-9+_-]{5,}%3A[A-Za-z0-9._-]+[^/?#\s]*/gi, '/[MATRIX_ID]')
-      // Runs last so the patterns above claim the IDs they recognise.
-      .replace(/\/[A-Za-z0-9+_-]{30,}(\/|$)/g, '/[REDACTED]$1')
-      .replace(/(\/preview_url)\?[^#\s]*/gi, '$1')
-      .replace(/([?&#](?:code|state|loginToken)=)[^&#\s]+/gi, '$1[REDACTED]')
-  );
+  return scrubExternalHosts(url)
+    .replace(/\/rooms\/![^/?#\s]*/g, '/rooms/![ROOM_ID]')
+    .replace(/\/event\/(?:\$|%24)[^/?#\s]*/g, '/event/$[EVENT_ID]')
+    .replace(/\/relations\/(?:\$|%24)[^/?#\s]*/g, '/relations/$[EVENT_ID]')
+    .replace(/\/profile\/(?:%40|@)[^/?#\s]*/gi, '/profile/[USER_ID]')
+    .replace(/\/(user|presence)\/(?:%40|@)[^/?#\s]*/gi, '/$1/[USER_ID]')
+    .replace(/\/room_keys\/keys\/[^/?#\s]*/gi, '/room_keys/keys/[REDACTED]')
+    .replace(/\/sendToDevice\/([^/?#\s]+)\/[^/?#\s]+/gi, '/sendToDevice/$1/[TXN_ID]')
+    .replace(
+      /(\/media\/(?:thumbnail|download)\/)(?:[^/?#\s]+)\/(?:[^/?#\s]+)/gi,
+      '$1[SERVER]/[MEDIA_ID]'
+    )
+    .replace(
+      /(\/media\/v\d+\/(?:thumbnail|download)\/)(?:[^/?#\s]+)\/(?:[^/?#\s]+)/gi,
+      '$1[SERVER]/[MEDIA_ID]'
+    )
+    // Browsers decode %21 and %40 for display but often leave %3A encoded,
+    // so both the literal colon and the encoding have to match.
+    .replace(/\/![^/?#\s:%]+(?:%3A|:)[^/?#\s]*/gi, '/![ROOM_ID]')
+    .replace(/\/![A-Za-z0-9_-]{43}(?=[/?#\s]|$)/g, '/![ROOM_ID]')
+    .replace(/\/@[^/?#\s:%]+(?:%3A|:)[^/?#\s]*/gi, '/@[USER_ID]')
+    .replace(/\/#[^/?#\s:%]+(?:%3A|:)[^/?#\s]*/gi, '/[ROOM_ALIAS]')
+    .replace(/\/%40[^/?#\s]*/gi, '/[USER_ID]')
+    .replace(/\/%21[^/?#\s]*/gi, '/![ROOM_ID]')
+    .replace(/\/%23[^/?#\s]*/gi, '/[ROOM_ALIAS]')
+    .replace(/\/%24[^/?#\s]*/gi, '/[EVENT_ID]')
+    // Sigil-less IDs that still follow localpart%3Aserver, e.g. device IDs.
+    .replace(/\/[A-Za-z0-9+_-]{5,}%3A[A-Za-z0-9._-]+[^/?#\s]*/gi, '/[MATRIX_ID]')
+    // Runs last so the patterns above claim the IDs they recognise.
+    .replace(/\/[A-Za-z0-9+_-]{30,}(\/|$)/g, '/[REDACTED]$1')
+    .replace(/(\/preview_url)\?[^#\s]*/gi, '$1')
+    .replace(/([?&#](?:code|state|loginToken)=)[^&#\s]+/gi, '$1[REDACTED]');
 }

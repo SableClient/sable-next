@@ -1267,15 +1267,17 @@
           <ComposerError
             message={failure.message}
             onRetry={failure.retry}
-            action={failure.needsSecuritySettings
-              ? {
-                  label: i18n.t('composer.openSecuritySettings'),
-                  run: () => {
-                    failure.clear();
-                    showSettingsOver(SETTINGS_DEVICES_SECTION);
-                  },
-                }
-              : undefined}
+            action={
+              failure.needsSecuritySettings
+                ? {
+                    label: i18n.t('composer.openSecuritySettings'),
+                    run: () => {
+                      failure.clear();
+                      showSettingsOver(SETTINGS_DEVICES_SECTION);
+                    },
+                  }
+                : undefined
+            }
             onDismiss={() => {
               failure.clear();
             }}
@@ -1355,9 +1357,11 @@
               <PersonaPicker
                 {roomId}
                 onBeforeOpen={!desktop ? blurEditor : undefined}
-                edit={context?.kind === 'edit' && onEditPersona
-                  ? { current: context.persona ?? null, onChoose: onEditPersona }
-                  : undefined}
+                edit={
+                  context?.kind === 'edit' && onEditPersona
+                    ? { current: context.persona ?? null, onChoose: onEditPersona }
+                    : undefined
+                }
                 shorthandHint={shorthandHint ?? undefined}
               />
             {/snippet}
@@ -1367,21 +1371,27 @@
                 onPick={(accept) => void picker.pick(accept)}
                 onCapture={capturesFromCamera() ? picker.capture : undefined}
                 onFiles={(files) => void stage(files)}
-                onPoll={onCreatePoll
-                  ? () => {
-                      pollOpen = true;
-                    }
-                  : undefined}
-                onLocation={onSendLocation
-                  ? () => {
-                      locationOpen = true;
-                    }
-                  : undefined}
-                onSchedule={canSchedule
-                  ? () => {
-                      scheduleOpen = true;
-                    }
-                  : undefined}
+                onPoll={
+                  onCreatePoll
+                    ? () => {
+                        pollOpen = true;
+                      }
+                    : undefined
+                }
+                onLocation={
+                  onSendLocation
+                    ? () => {
+                        locationOpen = true;
+                      }
+                    : undefined
+                }
+                onSchedule={
+                  canSchedule
+                    ? () => {
+                        scheduleOpen = true;
+                      }
+                    : undefined
+                }
                 onVoice={canVoice && !showVoice ? startRecording : undefined}
                 onBeforeOpen={!desktop ? blurEditor : undefined}
                 extras={{
@@ -1447,9 +1457,9 @@
                 bind:query={board.query}
                 onPick={pickFromBoard}
                 onPickUnicode={pickUnicodeFromBoard}
-                onPickGif={onSendGif
-                  ? (gif) => sendPicked('gif', onSendGif(roomId, gif))
-                  : undefined}
+                onPickGif={
+                  onSendGif ? (gif) => sendPicked('gif', onSendGif(roomId, gif)) : undefined
+                }
                 onBeforeOpen={!desktop ? blurEditor : undefined}
                 onPicked={desktop ? focusEditorAfterPick : undefined}
                 extras={{

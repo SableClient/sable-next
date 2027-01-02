@@ -37,19 +37,26 @@
   {#if label}
     <TypingDots />
     <span class="label">
-      {#each parts as part, index (index)}{#if index % 2 === 0}{part}{:else}{const user = $derived(
-            users[Number(part)]
-          )}{#if preferences.nameColorsEverywhere}<TypingName
-              userId={user.userId}
-              name={user.name ?? user.userId}
-              {onProfile}
-            />{:else if onProfile}<button
+      {#each parts as part, index (index)}
+        {#if index % 2 === 0}
+          {part}
+        {:else}
+          {const user = $derived(users[Number(part)])}
+          {#if preferences.nameColorsEverywhere}
+            <TypingName userId={user.userId} name={user.name ?? user.userId} {onProfile} />
+          {:else if onProfile}
+            <button
               type="button"
               aria-label={i18n.t('timeline.senderProfile', { name: user.name })}
               onclick={(event) => onProfile(user.userId, event.currentTarget)}
             >
               {user.name}
-            </button>{:else}{user.name}{/if}{/if}{/each}
+            </button>
+          {:else}
+            {user.name}
+          {/if}
+        {/if}
+      {/each}
     </span>
   {/if}
 </div>

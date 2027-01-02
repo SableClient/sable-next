@@ -64,9 +64,11 @@
   style:--sender-name-color={row.senderColors.nameColor}
   style:--name-color-on-light={row.senderColors.nameColorLight ?? undefined}
   style:--name-color-on-dark={row.senderColors.nameColorDark ?? undefined}
-  style:transform={row.swipe.offset === 0
-    ? undefined
-    : `translateX(calc(${String(-row.swipe.offset)}px * var(--inline-sign)))`}
+  style:transform={
+    row.swipe.offset === 0
+      ? undefined
+      : `translateX(calc(${String(-row.swipe.offset)}px * var(--inline-sign)))`
+  }
   style:transition={row.swipe.dragging ? 'none' : undefined}
   onpointerdown={row.pointerDown}
   onpointermove={row.press.move}

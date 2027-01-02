@@ -549,12 +549,16 @@
             aria-expanded={suggestions.length > 0}
             aria-controls={suggestions.length > 0 ? listboxId : undefined}
             aria-autocomplete="list"
-            aria-activedescendant={suggestions.length > 0 && suggestionHighlighted
-              ? `${listboxId}-${String(active)}`
-              : undefined}
-            placeholder={field.chips.length > 0
-              ? ''
-              : i18n.t(compact.current ? 'common.searchMessages' : 'search.placeholder')}
+            aria-activedescendant={
+              suggestions.length > 0 && suggestionHighlighted
+                ? `${listboxId}-${String(active)}`
+                : undefined
+            }
+            placeholder={
+              field.chips.length > 0
+                ? ''
+                : i18n.t(compact.current ? 'common.searchMessages' : 'search.placeholder')
+            }
             aria-label={i18n.t('common.searchMessages')}
             oninput={onInput}
             onkeydown={onKeydown}
@@ -587,9 +591,9 @@
             <ComposerAutocomplete
               id={listboxId}
               {optionId}
-              heading={showingRecent
-                ? i18n.t('search.recentSearches')
-                : i18n.t('search.suggestions')}
+              heading={
+                showingRecent ? i18n.t('search.recentSearches') : i18n.t('search.suggestions')
+              }
               {suggestions}
               active={suggestionHighlighted ? active : -1}
               onSelect={accept}

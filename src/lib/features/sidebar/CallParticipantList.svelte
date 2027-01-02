@@ -48,9 +48,11 @@
     {const displayName = $derived(numberedName(name, rowKeys[index] ?? userId))}
     <li
       class={{ speaking: voice?.speaking && !voice.muted }}
-      oncontextmenu={voice && userId !== core.session?.user_id
-        ? (event) => onVolume(event, userId, displayName)
-        : undefined}
+      oncontextmenu={
+        voice && userId !== core.session?.user_id
+          ? (event) => onVolume(event, userId, displayName)
+          : undefined
+      }
     >
       <button
         type="button"

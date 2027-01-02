@@ -73,9 +73,11 @@
 
 <AuthPage
   {hasLoggedInBefore}
-  status={starting || reset.step === 'checking'
-    ? i18n.t(starting ? 'common.startingSable' : 'auth.checkingProvider')
-    : undefined}
+  status={
+    starting || reset.step === 'checking'
+      ? i18n.t(starting ? 'common.startingSable' : 'auth.checkingProvider')
+      : undefined
+  }
 >
   <div class="reset-card-slot">
     <section class="auth-card-surface reset-card" aria-labelledby="reset-password-title">

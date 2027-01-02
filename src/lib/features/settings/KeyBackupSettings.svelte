@@ -141,9 +141,11 @@
               total: status.local_keys,
             })}
           </p>
-          {#if !status.can_restore}<p class="secondary">
+          {#if !status.can_restore}
+            <p class="secondary">
               {i18n.t('settings.keyBackupLocked')}
-            </p>{/if}
+            </p>
+          {/if}
         {/if}
       </div>
     {:else if loading}
@@ -154,11 +156,13 @@
         {#if busy}
           <p role="status">{progressLabel}</p>
           <Progress
-            value={download.total === null
-              ? null
-              : download.total === 0
-                ? 100
-                : Math.min(100, (download.processed / download.total) * 100)}
+            value={
+              download.total === null
+                ? null
+                : download.total === 0
+                  ? 100
+                  : Math.min(100, (download.processed / download.total) * 100)
+            }
             label={progressLabel}
           />
         {:else if download.state === 'complete'}

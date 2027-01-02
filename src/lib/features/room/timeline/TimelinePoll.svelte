@@ -85,9 +85,11 @@
               onclick={() => {
                 viewVoters(answer.id);
               }}
-              aria-label={i18n.t('timeline.pollVotes', { count: answer.votes }) +
+              aria-label={
+                i18n.t('timeline.pollVotes', { count: answer.votes }) +
                 '. ' +
-                i18n.t('timeline.pollViewVoters', { answer: answer.text })}
+                i18n.t('timeline.pollViewVoters', { answer: answer.text })
+              }
             >
               {i18n.t('timeline.pollVotes', { count: answer.votes })}
             </button>

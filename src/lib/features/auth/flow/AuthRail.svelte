@@ -271,9 +271,11 @@
       'scrollbar-hidden',
       { 'motion-ready': motionReady, 'is-navigating': isNavigating, 'is-dragging': swipe.dragging },
     ]}
-    style:height={activeCardHeight === null
-      ? undefined
-      : `calc(${activeCardHeight}px + var(--space-100) + var(--space-400))`}
+    style:height={
+      activeCardHeight === null
+        ? undefined
+        : `calc(${activeCardHeight}px + var(--space-100) + var(--space-400))`
+    }
     style:--active-card-height={activeCardHeight === null ? undefined : `${activeCardHeight}px`}
     role="presentation"
     ontouchstart={handleTouchStart}

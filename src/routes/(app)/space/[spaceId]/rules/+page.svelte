@@ -13,9 +13,9 @@
 </script>
 
 <PageTitle
-  title={space?.name
-    ? i18n.t('room.rulesHeading', { name: space.name })
-    : i18n.t('room.rulesTitle')}
+  title={
+    space?.name ? i18n.t('room.rulesHeading', { name: space.name }) : i18n.t('room.rulesTitle')
+  }
 />
 
 <main class="rules-page">

@@ -35,15 +35,9 @@
 <Story name="Roomy rows" asChild>
   <div class="menu-surface demo-menu">
     <IconContext values={decorative}>
-      <button class="menu-item menu-item-roomy" type="button">
-        <StarIcon />Favourite
-      </button>
-      <button class="menu-item menu-item-roomy" type="button">
-        <LinkIcon />Copy link
-      </button>
-      <button class="menu-item menu-item-roomy" type="button">
-        <GearIcon />Settings
-      </button>
+      <button class="menu-item menu-item-roomy" type="button"><StarIcon />Favourite</button>
+      <button class="menu-item menu-item-roomy" type="button"><LinkIcon />Copy link</button>
+      <button class="menu-item menu-item-roomy" type="button"><GearIcon />Settings</button>
     </IconContext>
   </div>
 </Story>

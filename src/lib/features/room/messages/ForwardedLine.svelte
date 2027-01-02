@@ -51,7 +51,7 @@
 {#snippet copy()}
   <ShareFatIcon class="forwarded-icon" aria-hidden="true" />
   <span class="forwarded-copy">
-    {label}{#if date}<span class="forwarded-date"> · {date}</span>{/if}
+    {label}{#if date}<span class="forwarded-date">· {date}</span>{/if}
   </span>
 {/snippet}
 

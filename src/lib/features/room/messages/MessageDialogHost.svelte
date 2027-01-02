@@ -160,9 +160,11 @@
       {onMatrixLink}
       onReply={onReply ? (version) => replyToVersion(item, version) : undefined}
       onThread={onOpenThread ? (version) => onOpenThread(version.event_id) : undefined}
-      onDelete={onDelete && canRedact(item, canRedactOwn, canRedactOthers)
-        ? (version) => dialogs.open(item, { kind: 'delete', target: version.event_id })
-        : undefined}
+      onDelete={
+        onDelete && canRedact(item, canRedactOwn, canRedactOthers)
+          ? (version) => dialogs.open(item, { kind: 'delete', target: version.event_id })
+          : undefined
+      }
     />
   {:else if entry.kind === 'report'}
     <MessageReportDialog

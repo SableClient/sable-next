@@ -295,7 +295,8 @@
             onclick={() =>
               void (account.needs_reauth
                 ? reauthenticate(account.homeserver, account.account_id)
-                : switchAccount(account.account_id))}
+                : switchAccount(account.account_id))
+            }
           >
             <Avatar
               size="medium"
@@ -408,9 +409,11 @@
       <Button
         type="submit"
         loading={statusSaving}
-        disabled={statusDraft.trim() === ownStatus &&
+        disabled={
+          statusDraft.trim() === ownStatus &&
           statusEmojiDraft === (userStatus?.emoji ?? '') &&
-          presenceDraft === presence}
+          presenceDraft === presence
+        }
       >
         {i18n.t('common.save')}
       </Button>

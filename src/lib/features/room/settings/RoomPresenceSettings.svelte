@@ -99,9 +99,9 @@
   </SettingsRow>
   <SettingsRow
     title={i18n.t('room.presenceShareTitle')}
-    description={hint === 'forbid'
-      ? i18n.t('room.presenceShareForbidden')
-      : i18n.t('room.presenceShareHint')}
+    description={
+      hint === 'forbid' ? i18n.t('room.presenceShareForbidden') : i18n.t('room.presenceShareHint')
+    }
     disabled={hint === 'forbid'}
     control={shareId}
   >

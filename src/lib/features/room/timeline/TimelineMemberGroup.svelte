@@ -72,11 +72,21 @@
     {/snippet}
   </Tooltip>
   <span id="{eventsId}-summary">
-    {#each tokens as token, index (index)}{#if token.kind === 'text'}{token.text}{:else if token.kind === 'user'}{#if onSenderProfile}<StateEventSubjectName
+    {#each tokens as token, index (index)}
+      {#if token.kind === 'text'}
+        {token.text}
+      {:else if token.kind === 'user'}
+        {#if onSenderProfile}
+          <StateEventSubjectName
             userId={token.userId}
             name={token.name}
             onProfile={onSenderProfile}
-          />{:else}{token.name}{/if}{:else}<button
+          />
+        {:else}
+          {token.name}
+        {/if}
+      {:else}
+        <button
           class="others"
           type="button"
           onclick={() => {
@@ -85,7 +95,9 @@
           }}
         >
           {i18n.t('timeline.memberGroup.others', { count: token.count })}
-        </button>{/if}{/each}
+        </button>
+      {/if}
+    {/each}
   </span>
 </article>
 

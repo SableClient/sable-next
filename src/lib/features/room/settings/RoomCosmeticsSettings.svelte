@@ -402,9 +402,9 @@
       {/if}
       <SettingsRow
         title={i18n.t('room.cosmeticsPronouns')}
-        description={canSetPronouns
-          ? i18n.t('room.cosmeticsPronounsHint')
-          : i18n.t('room.cosmeticsNotAllowed')}
+        description={
+          canSetPronouns ? i18n.t('room.cosmeticsPronounsHint') : i18n.t('room.cosmeticsNotAllowed')
+        }
         disabled={!canSetPronouns}
         wide
       >

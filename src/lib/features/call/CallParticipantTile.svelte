@@ -249,9 +249,11 @@
         muted
         playsinline
         style:--zoom={screenZoom.zoomed ? screenZoom.zoom : undefined}
-        style:transform={screenZoom.zoomed
-          ? `translate(${String(screenZoom.pan.x)}px, ${String(screenZoom.pan.y)}px)`
-          : undefined}
+        style:transform={
+          screenZoom.zoomed
+            ? `translate(${String(screenZoom.pan.x)}px, ${String(screenZoom.pan.y)}px)`
+            : undefined
+        }
         {@attach attachVideo}
       ></video>
     </div>
@@ -460,7 +462,14 @@
     </div>
   {/if}
 
-  {#if screen && videoOn && room && videoTrackId !== undefined && preferences.developerTools && preferences.callStatsOverlay}
+  {#if
+    screen &&
+    videoOn &&
+    room &&
+    videoTrackId !== undefined &&
+    preferences.developerTools &&
+    preferences.callStatsOverlay
+  }
     <CallStatsOverlay
       {room}
       identity={participant.identity}

@@ -97,7 +97,10 @@
   }
 </script>
 
-{#if ((item.content.kind !== 'image' && spoiler !== null) || hiddenByPolicy) && revealedSpoiler !== spoilerKey}
+{#if
+  ((item.content.kind !== 'image' && spoiler !== null) || hiddenByPolicy) &&
+  revealedSpoiler !== spoilerKey
+}
   <Button
     class="spoiler-reveal"
     onclick={() => {
@@ -108,11 +111,19 @@
       spoiler === null ? 'timeline.hiddenMedia' : 'timeline.spoilerMedia'
     )}
   </Button>
-  {#if (item.content.kind === 'video' || item.content.kind === 'image') && showCaption && item.content.html}
+  {#if
+    (item.content.kind === 'video' || item.content.kind === 'image') &&
+    showCaption &&
+    item.content.html
+  }
     <div data-copy-body>
       <FormattedBody html={item.content.html} {senderTimezone} {onMatrixLink} />
     </div>
-  {:else if (item.content.kind === 'video' || item.content.kind === 'image') && showCaption && item.content.caption}
+  {:else if
+    (item.content.kind === 'video' || item.content.kind === 'image') &&
+    showCaption &&
+    item.content.caption
+  }
     <p data-copy-body class="body" dir="auto">{item.content.caption}</p>
   {:else if item.content.kind === 'gallery' && showCaption && item.content.body}
     <FormattedBody html={item.content.html} {senderTimezone} {onMatrixLink} />
@@ -184,9 +195,11 @@
       {/snippet}
     </Tooltip>
   {/if}
-  {#if !imageSpoilerHidden && preferences.alwaysShowAltText}<p class="body" dir="auto">
+  {#if !imageSpoilerHidden && preferences.alwaysShowAltText}
+    <p class="body" dir="auto">
       {item.content.body}
-    </p>{/if}
+    </p>
+  {/if}
 {:else if item.content.kind === 'image'}
   <div data-copy-body class={['captioned', `caption-${preferences.captionPosition}`]}>
     <MediaImage
@@ -216,7 +229,11 @@
     {:else if showCaption && item.content.caption}
       <p data-copy-body class="body" dir="auto">{item.content.caption}</p>
     {/if}
-    {#if !imageSpoilerHidden && preferences.alwaysShowAltText && (item.content.alt || !item.content.caption)}
+    {#if
+      !imageSpoilerHidden &&
+      preferences.alwaysShowAltText &&
+      (item.content.alt || !item.content.caption)
+    }
       <p class="body" dir="auto">{item.content.alt ?? item.content.filename}</p>
     {/if}
   </div>
@@ -228,9 +245,11 @@
     html={item.content.html}
     {senderTimezone}
     {onMatrixLink}
-    onOpen={item.event_id
-      ? (index) => onOpenMedia?.(galleryItemId(item.event_id ?? '', index))
-      : undefined}
+    onOpen={
+      item.event_id
+        ? (index) => onOpenMedia?.(galleryItemId(item.event_id ?? '', index))
+        : undefined
+    }
   />
 {:else if item.content.kind === 'location'}
   <TimelineLocation
@@ -250,7 +269,9 @@
     onEnd={onEndPoll}
     {onSenderProfile}
   />
-{:else if item.content.kind === 'video' || item.content.kind === 'audio' || item.content.kind === 'file'}
+{:else if
+  item.content.kind === 'video' || item.content.kind === 'audio' || item.content.kind === 'file'
+}
   <div data-copy-body class={['captioned', `caption-${preferences.captionPosition}`]}>
     <MediaContent
       class="media privacy-media"

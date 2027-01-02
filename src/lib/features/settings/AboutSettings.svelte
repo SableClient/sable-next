@@ -236,18 +236,22 @@
         {const version = $derived(pendingUpdate.version)}
         <SettingsRow
           id="pending-update"
-          title={pendingStage.name === 'staged'
-            ? i18n.t('settings.updateBannerStagedTitle')
-            : pendingStage.name === 'failed'
-              ? i18n.t('settings.updateBannerFailedTitle')
-              : i18n.t('settings.updateBannerTitle')}
-          description={pendingStage.name === 'staged'
-            ? i18n.t('settings.updateBannerStagedBody', { version })
-            : pendingStage.name === 'failed'
-              ? pendingStage.message
-              : pendingStage.name === 'downloading'
-                ? i18n.t('settings.updateBannerProgress', { percent: pendingStage.percent })
-                : i18n.t('settings.updateBannerBody', { version })}
+          title={
+            pendingStage.name === 'staged'
+              ? i18n.t('settings.updateBannerStagedTitle')
+              : pendingStage.name === 'failed'
+                ? i18n.t('settings.updateBannerFailedTitle')
+                : i18n.t('settings.updateBannerTitle')
+          }
+          description={
+            pendingStage.name === 'staged'
+              ? i18n.t('settings.updateBannerStagedBody', { version })
+              : pendingStage.name === 'failed'
+                ? pendingStage.message
+                : pendingStage.name === 'downloading'
+                  ? i18n.t('settings.updateBannerProgress', { percent: pendingStage.percent })
+                  : i18n.t('settings.updateBannerBody', { version })
+          }
         >
           {#if pendingStage.name === 'staged'}
             <Button variant="primary" size="small" onclick={() => void relaunchApp()}>

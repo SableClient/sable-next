@@ -54,7 +54,8 @@
       onclick={() =>
         void signIn(
           `addAccount=1&reauth=${encodeURIComponent(account.account_id)}&server=${encodeURIComponent(account.homeserver)}`
-        )}
+        )
+      }
     >
       {i18n.t('nav.accountSignInAgain')}: {redact(account.user_id)}
     </Button>

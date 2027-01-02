@@ -422,9 +422,11 @@
         onToggleScreenShare={() => void session.toggleScreenShare()}
         onToggleDeafen={() => session.setDeafened(!session.deafened)}
         onHangUp={() => void session.leave()}
-        onSwitchDevice={session.canSwitchCamera
-          ? undefined
-          : (kind, deviceId) => void session.switchDevice(kind, deviceId)}
+        onSwitchDevice={
+          session.canSwitchCamera
+            ? undefined
+            : (kind, deviceId) => void session.switchDevice(kind, deviceId)
+        }
         onSwitchCamera={session.canSwitchCamera ? () => void session.switchCamera() : undefined}
         audioRoutes={session.audioRoutes}
         audioInputs={session.audioInputs}
@@ -612,7 +614,12 @@
     {/if}
   </div>
 
-  {#if !chromeVisible && (!session.transport.microphoneEnabled || session.deafened || session.transport.screenShareEnabled)}
+  {#if
+    !chromeVisible &&
+    (!session.transport.microphoneEnabled ||
+      session.deafened ||
+      session.transport.screenShareEnabled)
+  }
     <div class="indicators" aria-hidden="true">
       {#if !session.transport.microphoneEnabled}
         <span class="indicator off"><MicrophoneSlashIcon weight="fill" /></span>
@@ -641,20 +648,24 @@
     avatar={profile.avatar}
     featured={large}
     pinned={featured.length === 1 && featured[0].key === item.key}
-    onPin={tiles.length > 1 && (item.source === 'camera' || item.watching)
-      ? () => pin(item)
-      : undefined}
+    onPin={
+      tiles.length > 1 && (item.source === 'camera' || item.watching) ? () => pin(item) : undefined
+    }
     watchingScreen={item.watching}
     warning={warningOf(item.participant)}
-    deafened={item.participant.local
-      ? session.deafened
-      : session.members.some(
-          (member) => member.identity === item.participant.identity && member.deafened
-        )}
+    deafened={
+      item.participant.local
+        ? session.deafened
+        : session.members.some(
+            (member) => member.identity === item.participant.identity && member.deafened
+          )
+    }
     reaction={session.reactions.get(item.participant.identity)}
-    onWatchScreen={item.source === 'screen' && !item.participant.local && screenShare
-      ? () => session.toggleWatchScreenShare(screenShare.id)
-      : undefined}
+    onWatchScreen={
+      item.source === 'screen' && !item.participant.local && screenShare
+        ? () => session.toggleWatchScreenShare(screenShare.id)
+        : undefined
+    }
   />
 {/snippet}
 

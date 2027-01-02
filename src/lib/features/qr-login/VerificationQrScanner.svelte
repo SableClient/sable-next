@@ -157,7 +157,12 @@
   />
 {/if}
 <div class="verification-scanner" hidden={failed}>
-  <video bind:this={video} autoplay muted playsinline aria-label={i18n.t('settings.scanningQr')}
+  <video
+    bind:this={video}
+    autoplay
+    muted
+    playsinline
+    aria-label={i18n.t('settings.scanningQr')}
   ></video>
 </div>
 {#if failed}

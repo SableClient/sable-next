@@ -173,21 +173,25 @@
         key={setting.key}
         data-settings-focus={anchor}
         title={i18n.t(setting.name)}
-        description={unavailableReason !== undefined
-          ? i18n.t(unavailableReason)
-          : setting.description
-            ? i18n.t(setting.description)
-            : undefined}
+        description={
+          unavailableReason !== undefined
+            ? i18n.t(unavailableReason)
+            : setting.description
+              ? i18n.t(setting.description)
+              : undefined
+        }
         {disabled}
-        badge={lockedByDeployment
-          ? i18n.t('settings.managedByDeployment')
-          : setting.unavailable
-            ? i18n.t('settings.notAvailableYet')
-            : gate
-              ? i18n.t('settings.needsSetting', { name: i18n.t(gateName(setting)) })
-              : unsupported
-                ? i18n.t('settings.needsServerFeature')
-                : undefined}
+        badge={
+          lockedByDeployment
+            ? i18n.t('settings.managedByDeployment')
+            : setting.unavailable
+              ? i18n.t('settings.notAvailableYet')
+              : gate
+                ? i18n.t('settings.needsSetting', { name: i18n.t(gateName(setting)) })
+                : unsupported
+                  ? i18n.t('settings.needsServerFeature')
+                  : undefined
+        }
         wide={setting.type !== 'boolean'}
         control={setting.type === 'boolean' && !disabled ? `${anchor}-switch` : undefined}
         class={setting.gatedBy !== undefined ? 'gated' : undefined}
@@ -334,7 +338,9 @@
           aria-labelledby={`settings-tab-${tab.id}`}
           hidden={tab.id !== activeTab}
         >
-          {#each sections.filter((entry) => tabOf(entry.section) === tab.id) as entry (entry.section.id)}
+          {#each
+            sections.filter((entry) => tabOf(entry.section) === tab.id) as entry (entry.section.id)
+          }
             {@render sectionBlock(entry)}
           {/each}
         </div>

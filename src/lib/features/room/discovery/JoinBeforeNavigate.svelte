@@ -273,7 +273,8 @@
         {#if preview}
           <details class="details" bind:open={detailsOpen}>
             <summary>{i18n.t('join.details')}</summary>
-            {#if detailsOpen}<dl>
+            {#if detailsOpen}
+              <dl>
                 <dt>{i18n.t('join.detailsRoomId')}</dt>
                 <dd><CopyValue value={preview.room_id} /></dd>
                 {#if clickedAlias}
@@ -300,7 +301,8 @@
                   <dt>{i18n.t('join.detailsRoomVersion')}</dt>
                   <dd>{preview.room_version}</dd>
                 {/if}
-              </dl>{/if}
+              </dl>
+            {/if}
           </details>
         {/if}
         {#if failedAction}

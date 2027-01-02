@@ -49,9 +49,11 @@
     <ul class="settings-rows">
       <SettingsRow
         title={i18n.t('room.permChildrenRow', { count: childIds.length })}
-        description={result
-          ? i18n.t('room.permChildrenDone', { count: result.updated, skipped: result.skipped })
-          : i18n.t('room.permChildrenHint')}
+        description={
+          result
+            ? i18n.t('room.permChildrenDone', { count: result.updated, skipped: result.skipped })
+            : i18n.t('room.permChildrenHint')
+        }
       >
         <Button
           variant="secondary"

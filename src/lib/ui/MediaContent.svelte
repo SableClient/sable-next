@@ -158,7 +158,11 @@
         <VoiceMessagePlayer {url} body={filename} {durationMs} {waveform} />
       {:else if kind === 'audio'}
         {#if audioMetadata}<AudioTrack metadata={audioMetadata} fallbackTitle={mediaLabel} />{/if}
-        <AudioPlayer src={url} {filename} label={mediaLabel} attachedTop={audioMetadata !== null}
+        <AudioPlayer
+          src={url}
+          {filename}
+          label={mediaLabel}
+          attachedTop={audioMetadata !== null}
         ></AudioPlayer>
       {:else}
         <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an object URL for the media bytes, not a route -->

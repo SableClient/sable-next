@@ -42,9 +42,13 @@
       className,
     ]}
   >
-    {#if label}<span aria-hidden="true">{text}</span><span class="screen-reader-only">
+    {#if label}
+      <span aria-hidden="true">{text}</span><span class="screen-reader-only">
         {label}
-      </span>{:else}{text}{/if}
+      </span>
+    {:else}
+      {text}
+    {/if}
   </span>
 {/if}
 

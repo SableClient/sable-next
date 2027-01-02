@@ -265,7 +265,13 @@
       {...row.actions}
     />
   {/if}
-  {#if !row.actionable && !row.canCancelSend && editable && item.transaction_id && row.engagement.engaged}
+  {#if
+    !row.actionable &&
+    !row.canCancelSend &&
+    editable &&
+    item.transaction_id &&
+    row.engagement.engaged
+  }
     <MessageActions {roomId} onEdit={row.actions.onEdit} />
   {/if}
 {/snippet}
@@ -371,9 +377,11 @@
     style:--name-color-on-dark={row.senderColors.nameColorDark ?? undefined}
     style:--timeline-emote-size={timelineEmoteSize}
     style:--timeline-emote-align={defaultEmoteSize ? 'bottom' : undefined}
-    style:transform={row.swipe.offset === 0
-      ? undefined
-      : `translateX(calc(${String(-row.swipe.offset)}px * var(--inline-sign)))`}
+    style:transform={
+      row.swipe.offset === 0
+        ? undefined
+        : `translateX(calc(${String(-row.swipe.offset)}px * var(--inline-sign)))`
+    }
     style:transition={row.swipe.dragging ? 'none' : undefined}
     onpointerdown={row.pointerDown}
     onpointermove={row.press.move}
@@ -451,7 +459,9 @@
           </div>
         </div>
       {/if}
-      {#if item.in_reply_to && (preferences.replyPreviewStyle === 'connected' || layout === 'compact')}
+      {#if
+        item.in_reply_to && (preferences.replyPreviewStyle === 'connected' || layout === 'compact')
+      }
         {@render replyPreview(item.in_reply_to)}
       {/if}
       {#if !collapsed && layout !== 'compact'}
@@ -511,7 +521,9 @@
         {#if layout === 'compact' || collapsed}
           {@render actions()}
         {/if}
-        {#if item.in_reply_to && preferences.replyPreviewStyle !== 'connected' && layout !== 'compact'}
+        {#if
+          item.in_reply_to && preferences.replyPreviewStyle !== 'connected' && layout !== 'compact'
+        }
           {@render replyPreview(item.in_reply_to)}
         {/if}
         {#if item.forwarded && item.forwarded.content_valid !== false}
@@ -527,7 +539,8 @@
             style:--receipt-reserve={inlineReceipts ? `${String(receiptWidth)}px` : undefined}
             {@attach inlineReceipts ? receiptReserve : undefined}
           >
-            * <SenderName
+            *
+            <SenderName
               displayName={sender.emoteName}
               colors={emoteColors}
               onMention={sender.emoteNameAction === 'mention' ? sender.mentionEmote : undefined}

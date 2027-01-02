@@ -402,7 +402,9 @@
           toggleSection(item.key);
         }}
       >
-        {#if !collapsed}<span class="category-name"><bdi>{name}</bdi></span>{/if}
+        {#if !collapsed}
+          <span class="category-name"><bdi>{name}</bdi></span>
+        {/if}
         <CategoryCaret closed={isClosed} />
       </RoomRow>
     {:else}

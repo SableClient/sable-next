@@ -367,9 +367,9 @@
             'gesture-active': swipeState.state === 'gesture' && swipeState.position !== null,
           },
         ]}
-        style:transform={swipePosition === null
-          ? undefined
-          : `translate3d(${String(-swipePosition)}px, 0, 0)`}
+        style:transform={
+          swipePosition === null ? undefined : `translate3d(${String(-swipePosition)}px, 0, 0)`
+        }
         style:--tabs-count={totalMountedTabs}
         role="presentation"
         ontouchstart={handleTouchStart}

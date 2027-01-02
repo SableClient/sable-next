@@ -32,9 +32,11 @@
 
 {#if !voiceView}
   <PanelHeaderButton
-    label={threadsUnread > 0
-      ? i18n.t('timeline.threadsUnread', { count: threadsUnread })
-      : i18n.t('timeline.threadsOpen')}
+    label={
+      threadsUnread > 0
+        ? i18n.t('timeline.threadsUnread', { count: threadsUnread })
+        : i18n.t('timeline.threadsOpen')
+    }
     aria-pressed={panels.threadsOpen}
     onclick={() => {
       panels.toggleThreads(desktop);

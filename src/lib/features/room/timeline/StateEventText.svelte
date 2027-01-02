@@ -32,17 +32,21 @@
     {#each text.split(REACTION_MARKER) as part, index (index)}
       {#if index > 0}{@render reaction()}{/if}{part}
     {/each}
-  {:else}{text}{/if}
+  {:else}
+    {text}
+  {/if}
 {/snippet}
 
 <span class="state-event-text">
-  {#if subject}{@render textWithReaction(subject.before)}<StateEventSubjectName
+  {#if subject}
+    {@render textWithReaction(subject.before)}<StateEventSubjectName
       userId={subject.userId}
       name={subjectName ?? subject.name}
       onProfile={onSenderProfile}
-    />{@render textWithReaction(subject.after)}{:else}{@render textWithReaction(
-      stateEventText(item, translate)
-    )}{/if}
+    />{@render textWithReaction(subject.after)}
+  {:else}
+    {@render textWithReaction(stateEventText(item, translate))}
+  {/if}
 </span>
 
 <style>

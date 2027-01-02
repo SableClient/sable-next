@@ -343,24 +343,31 @@
               class={['status-icon', { positive: status.verification === 'verified' }]}
               aria-hidden="true"
             >
-              {#if status.verification === 'verified'}<CheckCircleIcon
-                  weight="fill"
-                />{:else}<WarningCircleIcon />{/if}
+              {#if status.verification === 'verified'}
+                <CheckCircleIcon weight="fill" />
+              {:else}
+                <WarningCircleIcon />
+              {/if}
             </span>
             <div class="status-copy">
               <div class="device-name">{deviceName(currentDevice)}</div>
               <div class="status-badge-row">
                 <StatusBadge
-                  variant={status.verification === 'verified'
-                    ? 'success'
-                    : status.verification === 'unverified'
-                      ? 'warning'
-                      : 'neutral'}
+                  variant={
+                    status.verification === 'verified'
+                      ? 'success'
+                      : status.verification === 'unverified'
+                        ? 'warning'
+                        : 'neutral'
+                  }
                   label={verificationLabel(status.verification)}
                 />
               </div>
             </div>
-            {#if status.verification !== 'verified' || (status.recovery === 'incomplete' && !status.backup_unlocked)}
+            {#if
+              status.verification !== 'verified' ||
+              (status.recovery === 'incomplete' && !status.backup_unlocked)
+            }
               <Button variant="primary" onclick={() => (verificationOpen = true)}>
                 {i18n.t(
                   status.verification === 'verified'
@@ -372,7 +379,11 @@
           </div>
         </div>
 
-        {#if status.verification === 'verified' && status.recovery === 'incomplete' && status.backup_unlocked}
+        {#if
+          status.verification === 'verified' &&
+          status.recovery === 'incomplete' &&
+          status.backup_unlocked
+        }
           <div class="setting-row">
             <span class="row-icon" aria-hidden="true"><KeyIcon /></span>
             <div class="row-copy">
@@ -559,23 +570,22 @@
                 <div class="device-info">
                   <div class="device-name-line">
                     <span class="device-name">{deviceName(device)}</span>
-                    {#if device.is_own}<StatusBadge
-                        variant="primary"
-                        label={i18n.t('settings.currentDevice')}
-                      />{/if}
+                    {#if device.is_own}
+                      <StatusBadge variant="primary" label={i18n.t('settings.currentDevice')} />
+                    {/if}
                   </div>
                   <div class="device-meta">
                     <StatusBadge
-                      variant={!device.has_keys
-                        ? 'neutral'
-                        : device.is_verified
-                          ? 'success'
-                          : 'warning'}
-                      label={!device.has_keys
-                        ? i18n.t('settings.noDeviceKeys')
-                        : device.is_verified
-                          ? i18n.t('settings.verified')
-                          : i18n.t('settings.notVerified')}
+                      variant={
+                        !device.has_keys ? 'neutral' : device.is_verified ? 'success' : 'warning'
+                      }
+                      label={
+                        !device.has_keys
+                          ? i18n.t('settings.noDeviceKeys')
+                          : device.is_verified
+                            ? i18n.t('settings.verified')
+                            : i18n.t('settings.notVerified')
+                      }
                     />
                     <Tooltip label={redact(device.device_id)} multiline>
                       {#snippet trigger({ props })}
@@ -590,7 +600,12 @@
                       })}
                     </span>
                   {/if}
-                  {#if !device.is_own && device.has_keys && !device.is_verified && status?.verification === 'verified'}
+                  {#if
+                    !device.is_own &&
+                    device.has_keys &&
+                    !device.is_verified &&
+                    status?.verification === 'verified'
+                  }
                     <div class="device-verify">
                       <Button
                         variant="secondary"

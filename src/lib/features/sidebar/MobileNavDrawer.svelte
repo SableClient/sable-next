@@ -256,9 +256,9 @@
   <div
     bind:this={track}
     class={['drawer-track', { open, dragging: swipe.dragging, 'route-changing': routeChanging }]}
-    style:transform={position === undefined
-      ? undefined
-      : `translate3d(${String(position)}px, 0, 0)`}
+    style:transform={
+      position === undefined ? undefined : `translate3d(${String(position)}px, 0, 0)`
+    }
     ontransitionend={(event) => {
       if (event.target !== event.currentTarget || event.propertyName !== 'transform') return;
       if (inertTimer !== undefined) settleInert();

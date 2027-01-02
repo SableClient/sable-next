@@ -967,9 +967,11 @@
     {/if}
     <div class="topic-full" {@attach scrollHint}>
       <FormattedBody
-        html={topicRoom
-          ? topicToHtml(topicRoom.topic ?? '')
-          : (space?.topic_html ?? topicToHtml(space?.topic ?? ''))}
+        html={
+          topicRoom
+            ? topicToHtml(topicRoom.topic ?? '')
+            : (space?.topic_html ?? topicToHtml(space?.topic ?? ''))
+        }
         onMatrixLink={openTopicLink}
       />
     </div>

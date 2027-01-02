@@ -184,9 +184,9 @@
 <SettingsSection
   headingId="room-settings-rules"
   title={i18n.t('room.rulesTitle')}
-  description={canEdit
-    ? i18n.t(isSpace ? 'room.rulesSettingsHintSpace' : 'room.rulesSettingsHint')
-    : undefined}
+  description={
+    canEdit ? i18n.t(isSpace ? 'room.rulesSettingsHintSpace' : 'room.rulesSettingsHint') : undefined
+  }
 >
   {#if canEdit && unavailable}
     <Alert variant="critical" role="alert" class="settings-form">
@@ -215,9 +215,11 @@
       <ul class="settings-rows">
         <SettingsRow
           title={i18n.t('room.rulesRequire')}
-          description={empty
-            ? i18n.t('room.rulesRequireEmpty')
-            : i18n.t(isSpace ? 'room.rulesRequireHintSpace' : 'room.rulesRequireHint')}
+          description={
+            empty
+              ? i18n.t('room.rulesRequireEmpty')
+              : i18n.t(isSpace ? 'room.rulesRequireHintSpace' : 'room.rulesRequireHint')
+          }
           disabled={empty}
           control={requireId}
         >
@@ -244,9 +246,11 @@
         {#if delegates.length > 1}
           <SettingsRow
             title={i18n.t('room.rulesDelegate')}
-            description={delegate === NO_DELEGATE
-              ? i18n.t('room.rulesDelegateHint')
-              : i18n.t('room.rulesDelegateActive', { name: spaceName(delegate) })}
+            description={
+              delegate === NO_DELEGATE
+                ? i18n.t('room.rulesDelegateHint')
+                : i18n.t('room.rulesDelegateActive', { name: spaceName(delegate) })
+            }
           >
             <Select
               bind:value={delegate}

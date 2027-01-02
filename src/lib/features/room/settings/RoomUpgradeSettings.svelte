@@ -293,10 +293,12 @@
   <ul class="settings-rows">
     <SettingsRow
       title={isSpace ? i18n.t('room.upgradeSpaceTitle') : i18n.t('room.upgradeRoomTitle')}
-      description={replacement
-        ? (tombstoneBody ??
-          (isSpace ? i18n.t('room.upgradeReplacedSpace') : i18n.t('room.upgradeReplacedRoom')))
-        : i18n.t('room.upgradeCurrentVersion', { version: version ?? '?' })}
+      description={
+        replacement
+          ? (tombstoneBody ??
+            (isSpace ? i18n.t('room.upgradeReplacedSpace') : i18n.t('room.upgradeReplacedRoom')))
+          : i18n.t('room.upgradeCurrentVersion', { version: version ?? '?' })
+      }
     >
       {#if predecessor}
         {const old = $derived(predecessor)}

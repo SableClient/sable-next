@@ -56,9 +56,11 @@
     {href}
     type={href ? undefined : 'button'}
     role="treeitem"
-    class={href
-      ? ['room-row selection-current selection-layer', { unread }]
-      : 'room-category selection-layer'}
+    class={
+      href
+        ? ['room-row selection-current selection-layer', { unread }]
+        : 'room-category selection-layer'
+    }
     style:--room-depth={collapsed ? 0 : depth}
     oncontextmenu={mouseContextMenu(openMenu)}
     {@attach longPress({ enabled: () => menu !== null, onPress: openMenu })}

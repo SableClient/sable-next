@@ -644,18 +644,22 @@
     statusEmoji={userStatus?.emoji}
     presence={presence?.presence}
     presenceLabel={presenceLabel ?? ''}
-    nameColorLight={overrideColors === null
-      ? null
-      : (overrideColors?.light ??
-        cosmetics?.colorOnLight ??
-        profileColors?.name_color_light ??
-        roleColorOnLight(roleTag?.color))}
-    nameColorDark={overrideColors === null
-      ? null
-      : (overrideColors?.dark ??
-        cosmetics?.colorOnDark ??
-        profileColors?.name_color_dark ??
-        roleColorOnDark(roleTag?.color))}
+    nameColorLight={
+      overrideColors === null
+        ? null
+        : (overrideColors?.light ??
+          cosmetics?.colorOnLight ??
+          profileColors?.name_color_light ??
+          roleColorOnLight(roleTag?.color))
+    }
+    nameColorDark={
+      overrideColors === null
+        ? null
+        : (overrideColors?.dark ??
+          cosmetics?.colorOnDark ??
+          profileColors?.name_color_dark ??
+          roleColorOnDark(roleTag?.color))
+    }
     meta={profileLoading || hasMeta ? metaRow : undefined}
     below={profileBelow}
     pronouns={pronounRow}
@@ -716,15 +720,21 @@
 
 <ConfirmDialog
   open={powerConfirm !== null}
-  title={isSelf
-    ? i18n.t('timeline.profileDemoteSelfTitle')
-    : i18n.t('timeline.profilePromoteEqualTitle', { name: displayName })}
-  description={isSelf
-    ? i18n.t('timeline.profileDemoteSelfBody')
-    : i18n.t('timeline.profilePromoteEqualBody', { name: displayName, user: userId })}
-  confirmLabel={isSelf
-    ? i18n.t('timeline.profileDemoteSelfConfirm')
-    : i18n.t('timeline.profilePromoteEqualConfirm')}
+  title={
+    isSelf
+      ? i18n.t('timeline.profileDemoteSelfTitle')
+      : i18n.t('timeline.profilePromoteEqualTitle', { name: displayName })
+  }
+  description={
+    isSelf
+      ? i18n.t('timeline.profileDemoteSelfBody')
+      : i18n.t('timeline.profilePromoteEqualBody', { name: displayName, user: userId })
+  }
+  confirmLabel={
+    isSelf
+      ? i18n.t('timeline.profileDemoteSelfConfirm')
+      : i18n.t('timeline.profilePromoteEqualConfirm')
+  }
   onOpenChange={(next: boolean) => {
     if (!next) powerConfirm = null;
   }}

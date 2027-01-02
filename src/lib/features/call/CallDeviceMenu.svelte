@@ -55,7 +55,11 @@
       <ActionMenuItem checked={selected(kind, '')} onSelect={() => onSelect(kind, '')}>
         {i18n.t('settings.callDeviceSystemDefault')}
       </ActionMenuItem>
-      {#each devices.filter((device) => device.kind === kind && device.deviceId !== 'default') as device (device.deviceId)}
+      {#each
+        devices.filter(
+          (device) => device.kind === kind && device.deviceId !== 'default'
+        ) as device (device.deviceId)
+      }
         <ActionMenuItem
           checked={selected(kind, device.deviceId)}
           onSelect={() => onSelect(kind, device.deviceId)}

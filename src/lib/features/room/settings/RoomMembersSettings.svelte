@@ -314,9 +314,9 @@
   <div class="search">
     <SearchField
       bind:value={search}
-      label={canInviteInline
-        ? i18n.t('room.membersSearchOrInvite')
-        : i18n.t('timeline.searchMembers')}
+      label={
+        canInviteInline ? i18n.t('room.membersSearchOrInvite') : i18n.t('timeline.searchMembers')
+      }
     />
     {#if permissions?.can_invite}
       <Button
@@ -579,18 +579,24 @@
 
 <ConfirmDialog
   open={powerConfirm !== null}
-  title={promoted
-    ? i18n.t('timeline.profilePromoteEqualTitle', { name: memberName(promoted) })
-    : i18n.t('timeline.profileDemoteSelfTitle')}
-  description={promoted
-    ? i18n.t('timeline.profilePromoteEqualBody', {
-        name: memberName(promoted),
-        user: promoted.user_id,
-      })
-    : i18n.t('timeline.profileDemoteSelfBody')}
-  confirmLabel={promoted
-    ? i18n.t('timeline.profilePromoteEqualConfirm')
-    : i18n.t('timeline.profileDemoteSelfConfirm')}
+  title={
+    promoted
+      ? i18n.t('timeline.profilePromoteEqualTitle', { name: memberName(promoted) })
+      : i18n.t('timeline.profileDemoteSelfTitle')
+  }
+  description={
+    promoted
+      ? i18n.t('timeline.profilePromoteEqualBody', {
+          name: memberName(promoted),
+          user: promoted.user_id,
+        })
+      : i18n.t('timeline.profileDemoteSelfBody')
+  }
+  confirmLabel={
+    promoted
+      ? i18n.t('timeline.profilePromoteEqualConfirm')
+      : i18n.t('timeline.profileDemoteSelfConfirm')
+  }
   onOpenChange={(next: boolean) => {
     if (next || powerConfirm === null) return;
     powerConfirm = null;

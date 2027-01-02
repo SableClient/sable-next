@@ -82,10 +82,9 @@
       </pattern>
     {:else if chosen === 'intersex'}
       <radialGradient {id} cx="50%" cy="54%" r="38%">
-        {#each stops ?? [] as stop, index (index)}<stop
-            offset={stop.offset}
-            stop-color={stop.color}
-          />{/each}
+        {#each stops ?? [] as stop, index (index)}
+          <stop offset={stop.offset} stop-color={stop.color} />
+        {/each}
       </radialGradient>
     {:else}
       <linearGradient
@@ -95,10 +94,9 @@
         x2={customStops ? customCoords.x2 : isVertical ? '0' : '1'}
         y2={customStops ? customCoords.y2 : isVertical ? '1' : '0'}
       >
-        {#each stops ?? [] as stop, index (index)}<stop
-            offset={stop.offset}
-            stop-color={stop.color}
-          />{/each}
+        {#each stops ?? [] as stop, index (index)}
+          <stop offset={stop.offset} stop-color={stop.color} />
+        {/each}
       </linearGradient>
     {/if}
   </defs>
@@ -116,11 +114,13 @@
       <rect fill={backing} width="512" height="512" rx="112" />
     {/if}
     <g
-      transform={shape === 'heart'
-        ? 'translate(82 55) scale(.68)'
-        : shape === 'square'
-          ? 'translate(26 26) scale(.9)'
-          : undefined}
+      transform={
+        shape === 'heart'
+          ? 'translate(82 55) scale(.68)'
+          : shape === 'square'
+            ? 'translate(26 26) scale(.9)'
+            : undefined
+      }
     >
       {#if chosen === 'paw'}
         <path fill={stops ? 'url(#' + id + ')' : 'currentColor'} d={PAW_PATH} />

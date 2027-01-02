@@ -300,9 +300,9 @@
             <SettingsRow
               title={name}
               description={list.dont_apply ? i18n.t('room.moderationListPaused') : undefined}
-              badge={list.shortcode !== null && list.shortcode !== name
-                ? list.shortcode
-                : undefined}
+              badge={
+                list.shortcode !== null && list.shortcode !== name ? list.shortcode : undefined
+              }
             >
               <IconButton
                 variant="subtle"
@@ -470,9 +470,9 @@
                     min="0"
                     step="1"
                     disabled={!canEdit}
-                    value={typeof settings[field.key] === 'number'
-                      ? String(settings[field.key])
-                      : ''}
+                    value={
+                      typeof settings[field.key] === 'number' ? String(settings[field.key]) : ''
+                    }
                     onchange={(event) => {
                       setNumber(protection.name, field.key, event.currentTarget.value);
                     }}

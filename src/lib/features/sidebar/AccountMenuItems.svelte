@@ -145,10 +145,9 @@
                 {/if}
               </small>
             </span>
-            {#if active}<CheckIcon
-                class="active-account"
-                aria-label={i18n.t('nav.currentAccount')}
-              />{/if}
+            {#if active}
+              <CheckIcon class="active-account" aria-label={i18n.t('nav.currentAccount')} />
+            {/if}
           </button>
           <Button
             variant="danger"

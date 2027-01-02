@@ -15,7 +15,8 @@
   bind:value
   data-sable="text-area"
   {...rest}
-  class={['form-control', 'text-area', { 'form-control-error': error }, className]}></textarea>
+  class={['form-control', 'text-area', { 'form-control-error': error }, className]}
+></textarea>
 
 <style>
   .text-area {

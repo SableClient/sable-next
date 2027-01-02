@@ -638,7 +638,8 @@
             <Tooltip label={visibleLabel}>
               {#snippet trigger({ props })}
                 <span {...props}>
-                  {i18n.t('viewer.position', { index: index + 1, total: items.length })} · {visibleLabel}
+                  {i18n.t('viewer.position', { index: index + 1, total: items.length })} ·
+                  {visibleLabel}
                 </span>
               {/snippet}
             </Tooltip>

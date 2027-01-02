@@ -148,9 +148,15 @@
             </Avatar>
             <span class="text">
               <span class="name">
-                {#each fuzzyMatchParts(name, parsed.text) as part, partIndex (partIndex)}{#if part.match}<mark>
+                {#each fuzzyMatchParts(name, parsed.text) as part, partIndex (partIndex)}
+                  {#if part.match}
+                    <mark>
                       {part.text}
-                    </mark>{:else}{part.text}{/if}{/each}
+                    </mark>
+                  {:else}
+                    {part.text}
+                  {/if}
+                {/each}
               </span>
               {#if parent}<span class="parent">{parent}</span>{/if}
             </span>

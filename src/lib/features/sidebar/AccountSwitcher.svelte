@@ -210,11 +210,13 @@
           >
             <p class="account-profile-status-text explicit-scrollbar" role="region">
               <StatusEmoji emoji={userStatus?.emoji} />
-              {#if userStatus?.text}{userStatus?.text}{:else}<span
-                  class="account-profile-status-placeholder"
-                >
+              {#if userStatus?.text}
+                {userStatus?.text}
+              {:else}
+                <span class="account-profile-status-placeholder">
                   {i18n.t('common.statusPlaceholder')}
-                </span>{/if}
+                </span>
+              {/if}
             </p>
           </button>
         {/snippet}

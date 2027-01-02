@@ -153,11 +153,13 @@
                   ? 'settings.notVerified'
                   : 'settings.unavailable'
             )}
-            variant={security.verification === 'verified'
-              ? 'success'
-              : security.verification === 'unverified'
-                ? 'warning'
-                : 'neutral'}
+            variant={
+              security.verification === 'verified'
+                ? 'success'
+                : security.verification === 'unverified'
+                  ? 'warning'
+                  : 'neutral'
+            }
           />
         </div>
         {#if security.verification_violation}

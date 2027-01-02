@@ -91,7 +91,11 @@
 <div class="registration-methods">
   {#if availableRegistrationMethodCount > 0}
     <div class="method-slot" id={methodSlotId}>
-      {#if loginFlows && registrationMethodAvailable(loginFlows, 'oidc', uiaaAvailable) && (showAllRegistrationMethods || firstAvailableRegistrationMethod === 'oidc')}
+      {#if
+        loginFlows &&
+        registrationMethodAvailable(loginFlows, 'oidc', uiaaAvailable) &&
+        (showAllRegistrationMethods || firstAvailableRegistrationMethod === 'oidc')
+      }
         <LoginMethod>
           <Button
             loading={isRegistering}
@@ -106,7 +110,11 @@
         </LoginMethod>
       {/if}
 
-      {#if loginFlows && registrationMethodAvailable(loginFlows, 'sso', uiaaAvailable) && (showAllRegistrationMethods || firstAvailableRegistrationMethod === 'sso')}
+      {#if
+        loginFlows &&
+        registrationMethodAvailable(loginFlows, 'sso', uiaaAvailable) &&
+        (showAllRegistrationMethods || firstAvailableRegistrationMethod === 'sso')
+      }
         <LoginMethod>
           <div class="actions">
             {#if loginFlows.sso_identity_providers.length > 0}
@@ -138,7 +146,11 @@
         </LoginMethod>
       {/if}
 
-      {#if loginFlows && uiaaAvailable && (showAllRegistrationMethods || firstAvailableRegistrationMethod === 'password')}
+      {#if
+        loginFlows &&
+        uiaaAvailable &&
+        (showAllRegistrationMethods || firstAvailableRegistrationMethod === 'password')
+      }
         <LoginMethod>
           <LegacyRegistrationForm
             {serverLabel}

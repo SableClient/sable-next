@@ -323,7 +323,8 @@
                 previousEventId={group.items[index - 1]?.event_id}
                 loadPreviewProfile
                 onSenderProfile={(userId, anchor, pmp) =>
-                  openProfile(group.roomId, userId, anchor, pmp)}
+                  openProfile(group.roomId, userId, anchor, pmp)
+                }
                 onMatrixLink={(link, anchor) => handleMatrixLink(group.roomId, link, anchor)}
                 onJumpToEvent={(eventId) => openMessage(group.roomId, eventId)}
                 onOpenMedia={(eventId) => openMessage(group.roomId, eventId)}

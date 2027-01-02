@@ -374,9 +374,11 @@
   onOpenChange={(next: boolean) => {
     if (!next && busy === false) pendingRemoval = [];
   }}
-  title={pendingRemoval.length === 1
-    ? i18n.t('room.addressesRemoveConfirm', { alias: pendingRemoval[0] })
-    : i18n.t('room.addressesRemoveManyConfirm', { count: pendingRemoval.length })}
+  title={
+    pendingRemoval.length === 1
+      ? i18n.t('room.addressesRemoveConfirm', { alias: pendingRemoval[0] })
+      : i18n.t('room.addressesRemoveManyConfirm', { count: pendingRemoval.length })
+  }
   confirmLabel={i18n.t('common.remove')}
   {busy}
   onConfirm={() => void confirmRemoval()}

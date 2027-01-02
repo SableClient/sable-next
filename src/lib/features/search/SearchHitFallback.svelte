@@ -44,9 +44,11 @@
       <SenderName
         displayName={parsedName.name}
         colors={senderDisplayColors(hit.sender, profile, null, hit.sender === userId)}
-        pronouns={preferences.showPronouns && preferences.showPronounPills
-          ? withDisplayNamePronouns(profile?.pronouns ?? [], parsedName.pronouns)
-          : []}
+        pronouns={
+          preferences.showPronouns && preferences.showPronounPills
+            ? withDisplayNamePronouns(profile?.pronouns ?? [], parsedName.pronouns)
+            : []
+        }
       />
       <Tooltip label={fullTimestamp}>
         {#snippet trigger({ props })}

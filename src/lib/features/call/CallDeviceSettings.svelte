@@ -139,7 +139,8 @@
           value={preferences.audioInputDevice || SYSTEM_DEFAULT}
           aria-label={i18n.t('settings.callInputDevice')}
           onValueChange={(value) =>
-            setPreference('audioInputDevice', value === SYSTEM_DEFAULT ? '' : value)}
+            setPreference('audioInputDevice', value === SYSTEM_DEFAULT ? '' : value)
+          }
         />
       </SettingsRow>
 
@@ -154,7 +155,8 @@
           value={preferences.audioOutputDevice || SYSTEM_DEFAULT}
           aria-label={i18n.t('settings.callOutputDevice')}
           onValueChange={(value) =>
-            setPreference('audioOutputDevice', value === SYSTEM_DEFAULT ? '' : value)}
+            setPreference('audioOutputDevice', value === SYSTEM_DEFAULT ? '' : value)
+          }
         />
       </SettingsRow>
 
@@ -169,7 +171,8 @@
           value={preferences.videoInputDevice || SYSTEM_DEFAULT}
           aria-label={i18n.t('settings.callCameraDevice')}
           onValueChange={(value) =>
-            setPreference('videoInputDevice', value === SYSTEM_DEFAULT ? '' : value)}
+            setPreference('videoInputDevice', value === SYSTEM_DEFAULT ? '' : value)
+          }
         />
       </SettingsRow>
 

@@ -134,7 +134,9 @@
           <span class="room-icon" aria-hidden="true">
             <Icon weight={active ? 'fill' : 'regular'} />
           </span>
-          {#if !collapsed}<span class="room-text"><span class="room-name">{label}</span></span>{/if}
+          {#if !collapsed}
+            <span class="room-text"><span class="room-name">{label}</span></span>
+          {/if}
         </a>
         <!-- eslint-enable svelte/no-navigation-without-resolve -->
       {/snippet}
@@ -153,7 +155,9 @@
           onclick={() => openFindOrJoin()}
         >
           <span class="room-icon" aria-hidden="true"><Icon /></span>
-          {#if !collapsed}<span class="room-text"><span class="room-name">{label}</span></span>{/if}
+          {#if !collapsed}
+            <span class="room-text"><span class="room-name">{label}</span></span>
+          {/if}
         </button>
       {/snippet}
     </Tooltip>
@@ -172,9 +176,11 @@
               style="align-items: center; display: flex; gap: var(--space-200); text-align: start"
             >
               <span class="room-icon" aria-hidden="true"><PlusIcon /></span>
-              {#if !collapsed}<span class="room-text">
+              {#if !collapsed}
+                <span class="room-text">
                   <span class="room-name">{label}</span>
-                </span>{/if}
+                </span>
+              {/if}
             </button>
           {/snippet}
         </Tooltip>

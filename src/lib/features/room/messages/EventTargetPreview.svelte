@@ -121,9 +121,9 @@
     onJump?.(eventId);
   }}
 >
-  {#if replyStyle !== 'connected'}<Icon
-      class={['target-icon', { 'mirror-rtl': Icon === ReplyIcon }]}
-    />{/if}
+  {#if replyStyle !== 'connected'}
+    <Icon class={['target-icon', { 'mirror-rtl': Icon === ReplyIcon }]} />
+  {/if}
   <span class={['target-copy', { wrap: body !== undefined }]}>
     <SenderName displayName={name} {colors} nameClass="target-name" compact />
     {#if body}{@render body()}{:else}<span class="target-body">{preview?.body ?? ''}</span>{/if}

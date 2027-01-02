@@ -163,7 +163,8 @@
     onpointerleave={() => (hovered = false)}
     onfocusin={() => (focused = true)}
     onfocusout={(event) =>
-      (focused = event.currentTarget.contains(event.relatedTarget as Node | null))}
+      (focused = event.currentTarget.contains(event.relatedTarget as Node | null))
+    }
   >
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div
@@ -266,9 +267,11 @@
 <DeleteMessageDialog
   bind:open={deleteOpen}
   title={i18n.t('forum.deleteThreadTitle')}
-  description={thread.title
-    ? i18n.t('forum.deleteNamedThreadExplain', { title: thread.title })
-    : i18n.t('forum.deleteThreadExplain')}
+  description={
+    thread.title
+      ? i18n.t('forum.deleteNamedThreadExplain', { title: thread.title })
+      : i18n.t('forum.deleteThreadExplain')
+  }
   confirmLabel={i18n.t('forum.deleteThread')}
   onConfirm={(reason) => onDelete(thread.eventId, reason)}
 />

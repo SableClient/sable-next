@@ -69,9 +69,9 @@
   {#if bannerShown && banner}
     <div
       class={['room-banner', { fit: preferences.bannerFit === 'image', wide }]}
-      style:height={preferences.bannerFit === 'image' || wide
-        ? undefined
-        : `${preferences.roomBannerHeight}px`}
+      style:height={
+        preferences.bannerFit === 'image' || wide ? undefined : `${preferences.roomBannerHeight}px`
+      }
       style:--room-banner-max={`${preferences.roomBannerHeight}px`}
       bind:clientHeight={bannerHeight}
     >

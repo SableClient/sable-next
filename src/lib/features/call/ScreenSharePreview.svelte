@@ -176,7 +176,10 @@
   }
 </script>
 
-{#if popped === 'video' || (shown && room && popped !== 'document' && dismissedPreview.key !== shown.key)}
+{#if
+  popped === 'video' ||
+  (shown && room && popped !== 'document' && dismissedPreview.key !== shown.key)
+}
   <section
     class={[
       'screen-preview',
@@ -189,7 +192,13 @@
   >
     <div class="stage">
       <video bind:this={video} autoplay muted playsinline {@attach attach}></video>
-      {#if shown && room && shownTrack !== undefined && preferences.developerTools && preferences.callStatsOverlay}
+      {#if
+        shown &&
+        room &&
+        shownTrack !== undefined &&
+        preferences.developerTools &&
+        preferences.callStatsOverlay
+      }
         <CallStatsOverlay
           {room}
           identity={shown.participant.identity}
@@ -209,7 +218,8 @@
           onclick={() =>
             void popOut().catch((error: unknown) => {
               console.warn('[sable call] could not pop out screen share', error);
-            })}
+            })
+          }
         >
           <ArrowSquareOutIcon />
         </IconButton>

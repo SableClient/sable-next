@@ -382,10 +382,13 @@
         </fieldset>
       </div>
       <div class="actions">
-        {#if error}<p class="actions-note critical" role="alert">{error}</p>
-        {:else if dirty}<p class="actions-note" role="status">
+        {#if error}
+          <p class="actions-note critical" role="alert">{error}</p>
+        {:else if dirty}
+          <p class="actions-note" role="status">
             {i18n.t('settings.unsavedChanges')}
-          </p>{/if}
+          </p>
+        {/if}
         <Button type="submit" variant="primary" disabled={!dirty || loading} loading={saving}>
           {i18n.t('common.save')}
         </Button>

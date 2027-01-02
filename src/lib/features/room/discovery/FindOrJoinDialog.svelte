@@ -217,9 +217,11 @@
                 <span class="room-label">{name}</span>
                 <RoomKindBadge kind={preview.room_kind} />
               </span>
-              {#if preview.canonical_alias}<span class="detail">
+              {#if preview.canonical_alias}
+                <span class="detail">
                   {redact(preview.canonical_alias)}
-                </span>{/if}
+                </span>
+              {/if}
               {#if preview.num_joined_members != null}
                 <span class="detail">
                   {i18n.t('join.members', { count: preview.num_joined_members })}

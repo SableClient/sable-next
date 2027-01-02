@@ -357,7 +357,8 @@
       onEditLast={conversation.editLast}
       onEditNext={conversation.editNext}
       onReplyStep={(direction) =>
-        conversation.moveReply(timelineList?.stepReply(direction) ?? null)}
+        conversation.moveReply(timelineList?.stepReply(direction) ?? null)
+      }
     />
   </div>
 </section>

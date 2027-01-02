@@ -74,7 +74,12 @@
       <span>{i18n.t('common.today')}</span>
     </h3>
     <ul class="space-events-list">
-      {#each shown as { room, occurrence } (`${room.room_id}|${occurrence.item.event_id}|${String(occurrence.start)}`)}
+      {#each
+        shown as {
+          room,
+          occurrence,
+        } (`${room.room_id}|${occurrence.item.event_id}|${String(occurrence.start)}`)
+      }
         {const href = $derived(
           resolve('/(app)/space/[spaceId]/[roomId]', {
             spaceId,

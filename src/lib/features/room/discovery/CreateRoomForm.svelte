@@ -508,9 +508,11 @@
               placeholder={i18n.t('room.createInvitePlaceholder')}
               disabled={submitting}
               aria-invalid={creatorError !== null}
-              aria-describedby={creatorError
-                ? 'create-room-creator-hint create-room-creator-error'
-                : 'create-room-creator-hint'}
+              aria-describedby={
+                creatorError
+                  ? 'create-room-creator-hint create-room-creator-error'
+                  : 'create-room-creator-hint'
+              }
               oninput={() => {
                 creatorError = null;
               }}

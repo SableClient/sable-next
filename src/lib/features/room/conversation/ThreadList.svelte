@@ -143,9 +143,11 @@
 {:else if !source.loading && !source.error}
   <EmptyState
     icon={YarnIcon}
-    title={source.items.length > 0
-      ? i18n.t('timeline.threadsUnreadEmpty')
-      : i18n.t('timeline.threadsEmpty')}
+    title={
+      source.items.length > 0
+        ? i18n.t('timeline.threadsUnreadEmpty')
+        : i18n.t('timeline.threadsEmpty')
+    }
     compact
   />
 {/if}

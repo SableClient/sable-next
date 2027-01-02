@@ -778,7 +778,9 @@
       <span class="media-image-size">
         {i18n.t('timeline.downloadProgress', { percent: loading.percent })}
       </span>
-    {:else if sizeLabel}<span class="media-image-size">{sizeLabel}</span>{/if}
+    {:else if sizeLabel}
+      <span class="media-image-size">{sizeLabel}</span>
+    {/if}
   {/if}
 {/snippet}
 

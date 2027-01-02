@@ -90,9 +90,11 @@
       />
     </SettingsRow>
   </ul>
-  {#if failed}<div class="settings-form">
+  {#if failed}
+    <div class="settings-form">
       <Alert variant="critical" role="alert">{i18n.t('settings.appIconFailed')}</Alert>
-    </div>{/if}
+    </div>
+  {/if}
 {/if}
 
 <style>

@@ -198,11 +198,8 @@
         <div class="search">
           <SearchField bind:value={filter.query} label={i18n.t('settings.themeCatalogSearch')} />
         </div>
-        {#if tab === 'theme'}<div
-            class="chips"
-            role="group"
-            aria-label={i18n.t('settings.themeCatalogFilters')}
-          >
+        {#if tab === 'theme'}
+          <div class="chips" role="group" aria-label={i18n.t('settings.themeCatalogFilters')}>
             {#each kinds as option (option.value)}
               <button
                 type="button"
@@ -221,7 +218,8 @@
             >
               {i18n.t('settings.themeCatalogHighContrast')}
             </button>
-          </div>{/if}
+          </div>
+        {/if}
       </div>
     </header>
 
@@ -233,7 +231,8 @@
         </Button>
       </Alert>
     {:else}
-      {#if tab === 'theme'}<div
+      {#if tab === 'theme'}
+        <div
           class="catalog-group"
           role="tabpanel"
           id="catalog-panel-theme"

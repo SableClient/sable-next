@@ -412,9 +412,9 @@
         {#each roleLevels as level (level)}
           {const tag = $derived(tagForLevel(roleTags, level))}
           <SettingsRow
-            title={level === FOUNDER_POWER_LEVEL
-              ? levelLabel(level)
-              : `${levelLabel(level)} (${level})`}
+            title={
+              level === FOUNDER_POWER_LEVEL ? levelLabel(level) : `${levelLabel(level)} (${level})`
+            }
           >
             {#if tag?.icon}<RoleTagIcon icon={tag.icon} class="role-icon" />{/if}
             {#if tag?.color}
@@ -452,9 +452,11 @@
                     {#each group.items as item (item.label)}
                       {const allowed = $derived(effectiveLevel(levels, item.location) <= level)}
                       <li class={{ denied: !allowed }}>
-                        {#if allowed}<CheckIcon aria-hidden="true" />{:else}<XIcon
-                            aria-hidden="true"
-                          />{/if}
+                        {#if allowed}
+                          <CheckIcon aria-hidden="true" />
+                        {:else}
+                          <XIcon aria-hidden="true" />
+                        {/if}
                         <span>{i18n.t(item.label)}</span>
                         <span class="screen-reader-only">
                           {allowed ? i18n.t('room.permAllowed') : i18n.t('room.permDenied')}

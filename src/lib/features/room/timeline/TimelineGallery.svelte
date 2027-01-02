@@ -106,7 +106,12 @@
     {#if item.caption}
       <p data-copy-body class="item-caption">{item.caption}</p>
     {/if}
-    {#if item.kind === 'image' && !imageHidden(item, index) && preferences.alwaysShowAltText && (item.alt || !item.caption)}
+    {#if
+      item.kind === 'image' &&
+      !imageHidden(item, index) &&
+      preferences.alwaysShowAltText &&
+      (item.alt || !item.caption)
+    }
       <p class="item-caption">{item.alt ?? item.filename}</p>
     {/if}
   </div>

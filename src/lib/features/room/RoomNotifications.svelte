@@ -69,9 +69,11 @@
   {:else if feed.items.length === 0}
     <EmptyState
       icon={BellSlashIcon}
-      title={query.trim() !== ''
-        ? i18n.t('room.notificationsNoResults', { query: query.trim() })
-        : i18n.t('room.notificationsEmpty')}
+      title={
+        query.trim() !== ''
+          ? i18n.t('room.notificationsNoResults', { query: query.trim() })
+          : i18n.t('room.notificationsEmpty')
+      }
       compact
     />
   {:else}

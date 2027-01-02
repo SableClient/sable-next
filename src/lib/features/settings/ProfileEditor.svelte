@@ -514,7 +514,8 @@
                   bind:value={draft.timezone}
                   placeholder={i18n.t('settings.timezoneNotSet')}
                 />
-                {#if draft.timezone}<Button
+                {#if draft.timezone}
+                  <Button
                     variant="ghost"
                     size="small"
                     onclick={() => {
@@ -522,7 +523,8 @@
                     }}
                   >
                     {i18n.t('settings.removeTimezone')}
-                  </Button>{/if}
+                  </Button>
+                {/if}
               </div>
             </div>
           {/snippet}
@@ -542,9 +544,11 @@
               />
               {i18n.t(hasAvatar ? 'common.changeAvatar' : 'settings.uploadAvatar')}
             </label>
-            {#if hasAvatar}<Button variant="secondary" size="small" onclick={removeAvatar}>
+            {#if hasAvatar}
+              <Button variant="secondary" size="small" onclick={removeAvatar}>
                 {i18n.t('common.removeAvatar')}
-              </Button>{/if}
+              </Button>
+            {/if}
             <label class="file-button btn btn-secondary btn-small">
               <input
                 {@attach nativeFilePicker}
@@ -559,7 +563,8 @@
               />
               {draft.banner ? i18n.t('common.changeBanner') : i18n.t('settings.saveBanner')}
             </label>
-            {#if draft.banner}<Button
+            {#if draft.banner}
+              <Button
                 variant="secondary"
                 size="small"
                 loading={uploadingBanner}
@@ -568,7 +573,8 @@
                 }}
               >
                 {i18n.t('common.removeBanner')}
-              </Button>{/if}
+              </Button>
+            {/if}
           {/snippet}
           {#snippet footer()}
             <div class="card-fields">
@@ -745,10 +751,13 @@
         </fieldset>
       </div>
       <div class="actions">
-        {#if error}<p class="actions-note critical" role="alert">{error}</p>
-        {:else if dirty}<p class="actions-note" role="status">
+        {#if error}
+          <p class="actions-note critical" role="alert">{error}</p>
+        {:else if dirty}
+          <p class="actions-note" role="status">
             {i18n.t('settings.unsavedChanges')}
-          </p>{/if}
+          </p>
+        {/if}
         <Button
           type="submit"
           variant="primary"

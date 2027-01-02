@@ -161,11 +161,13 @@
 
 <div
   class="section"
-  {@attach unloaded && !closed
-    ? whenVisible(() => {
-        onVisible(section.key);
-      })
-    : undefined}
+  {@attach 
+    unloaded && !closed
+      ? whenVisible(() => {
+          onVisible(section.key);
+        })
+      : undefined
+  }
 >
   <div
     class={['section-header', { 'drop-into': headerDrop }]}
@@ -338,11 +340,13 @@
                   dropState?.item.roomId === child.room_id && dropState.instruction === 'below',
               },
             ]}
-            {@attach editable
-              ? dragList.draggable({ parentId, roomId }, (next) => {
-                  dragging = next?.roomId ?? null;
-                })
-              : undefined}
+            {@attach 
+              editable
+                ? dragList.draggable({ parentId, roomId }, (next) => {
+                    dragging = next?.roomId ?? null;
+                  })
+                : undefined
+            }
             {@attach editable ? dropTarget(roomId) : undefined}
           >
             {#if editable}
@@ -369,9 +373,9 @@
                   </span>
                 {/if}
                 {#if child.topic}
-                  {#if child.num_joined_members !== null}<span class="divider" aria-hidden="true">
-                      |
-                    </span>{/if}<button
+                  {#if child.num_joined_members !== null}
+                    <span class="divider" aria-hidden="true">|</span>
+                  {/if}<button
                     type="button"
                     class="room-topic"
                     onclick={() => {

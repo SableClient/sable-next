@@ -119,9 +119,9 @@
           height={160}
           intrinsicWidth={content.width}
           intrinsicHeight={content.height}
-          mime={content.kind === 'image' && !STILL_MIMES.has(content.mime ?? '')
-            ? content.mime
-            : null}
+          mime={
+            content.kind === 'image' && !STILL_MIMES.has(content.mime ?? '') ? content.mime : null
+          }
           blurhash={content.blurhash}
           autoplay
         />

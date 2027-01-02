@@ -60,7 +60,8 @@
         onclick={() =>
           void signOutServer().catch(() => {
             serverSignOutFailed = true;
-          })}
+          })
+        }
       >
         {i18n.t('settings.logoutServer')}
       </Button>

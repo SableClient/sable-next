@@ -114,7 +114,9 @@
   {/if}
 
   <table>
-    <caption>{i18n.t('settings.developerSyncTitle')}</caption>
+    <caption>
+      {i18n.t('settings.developerSyncTitle')}
+    </caption>
     <tbody>
       <tr id="sync-state">
         <th scope="row">{i18n.t('settings.developerSyncState')}</th>
@@ -152,10 +154,14 @@
   {/if}
 
   <table>
-    <caption>{i18n.t('settings.developerServerFeaturesTitle')}</caption>
+    <caption>
+      {i18n.t('settings.developerServerFeaturesTitle')}
+    </caption>
     <tbody>
       {#if supportLoader.failed}
-        <tr><td colspan="2" class="error">{i18n.t('settings.callCompatFailed')}</td></tr>
+        <tr>
+          <td colspan="2" class="error">{i18n.t('settings.callCompatFailed')}</td>
+        </tr>
       {:else if support}
         {#each KNOWN as known (known.key)}
           {const supported = $derived(support[known.key])}
@@ -186,7 +192,9 @@
   {/if}
 
   <table>
-    <caption>{i18n.t('settings.developerSentryStatus')}</caption>
+    <caption>
+      {i18n.t('settings.developerSentryStatus')}
+    </caption>
     <tbody>
       <tr id="sentry-configured">
         <th scope="row">{i18n.t('settings.developerSentryConfigured')}</th>

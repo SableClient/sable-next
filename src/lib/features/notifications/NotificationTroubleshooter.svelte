@@ -144,7 +144,9 @@
     <ol class="checks">
       {#each checks as { check, label } (check)}
         {const result = $derived(results[check])}
-        {#if !androidOnly.includes(check) || (pushPlatform() === 'android' && result?.state !== 'skip')}
+        {#if
+          !androidOnly.includes(check) || (pushPlatform() === 'android' && result?.state !== 'skip')
+        }
           <li class={['check', result?.state]}>
             <span class="state" aria-hidden="true">
               {#if result === undefined}
@@ -192,7 +194,8 @@
                 size="small"
                 disabled={running}
                 onclick={() =>
-                  void (result.action === 'allowBackground' ? allowBackground() : allowAlarms())}
+                  void (result.action === 'allowBackground' ? allowBackground() : allowAlarms())
+                }
               >
                 {i18n.t('settings.troubleshootAllow')}
               </Button>

@@ -290,9 +290,8 @@
     pointer-events: none;
     position: absolute;
     top: 50%;
-    translate: calc(
-        (var(--mobile-selected-index) + 0.5) * 100cqi / var(--mobile-slot-count) - 50%
-      ) -50%;
+    translate: calc((var(--mobile-selected-index) + 0.5) * 100cqi / var(--mobile-slot-count) - 50%)
+      -50%;
     width: min(
       calc(var(--control-height-large) + var(--space-400)),
       calc(100cqi / var(--mobile-slot-count) - var(--space-200))

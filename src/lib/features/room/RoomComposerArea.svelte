@@ -121,12 +121,14 @@
         roomSession.permissions?.own_power_level ?? 0,
         members
       )}
-      onSchedule={schedulingSupported && room?.encrypted === false
-        ? conversation.schedule
-        : undefined}
-      onShareLive={serverSupport(core)?.sticky_events
-        ? (durationMs: number) => void shareLive(durationMs)
-        : undefined}
+      onSchedule={
+        schedulingSupported && room?.encrypted === false ? conversation.schedule : undefined
+      }
+      onShareLive={
+        serverSupport(core)?.sticky_events
+          ? (durationMs: number) => void shareLive(durationMs)
+          : undefined
+      }
       {canReact}
       {roomName}
       readOnly={!canPost}

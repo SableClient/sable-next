@@ -99,9 +99,11 @@
     if (!next) pending = null;
   }}
   title={i18n.t('settings.settingsImportTitle')}
-  description={pending?.push
-    ? i18n.t('settings.settingsImportConfirmGateway', { gateway: pending.push.pushGatewayUrl })
-    : i18n.t('settings.settingsImportConfirm')}
+  description={
+    pending?.push
+      ? i18n.t('settings.settingsImportConfirmGateway', { gateway: pending.push.pushGatewayUrl })
+      : i18n.t('settings.settingsImportConfirm')
+  }
   confirmLabel={i18n.t('settings.settingsImport')}
   onConfirm={confirmImport}
 />

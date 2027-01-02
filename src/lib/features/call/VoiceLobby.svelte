@@ -208,9 +208,9 @@
             muted={!media.microphone}
             speaking={testing && meterReady && level > SPEAKING_LEVEL}
             stream={wantsCamera ? stream : undefined}
-            note={cameraFailed
-              ? i18n.t('call.cameraUnavailable')
-              : i18n.t('call.prescreenNoCamera')}
+            note={
+              cameraFailed ? i18n.t('call.cameraUnavailable') : i18n.t('call.prescreenNoCamera')
+            }
           />
         {/if}
         {#each others as person, index (otherKeys[index])}

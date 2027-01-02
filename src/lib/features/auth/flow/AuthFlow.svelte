@@ -419,11 +419,13 @@
       await redirect.launch(type, id, 'login');
     }}
     onLogin={signInWithPassword}
-    onQrLogin={reauthAccountId()
-      ? undefined
-      : () => {
-          qrLoginOpen = true;
-        }}
+    onQrLogin={
+      reauthAccountId()
+        ? undefined
+        : () => {
+            qrLoginOpen = true;
+          }
+    }
     onCreateAccount={showCreateAccount ? showRegistrationStage : undefined}
     onCancel={isAddingAccount ? () => goto(resolve('home')) : undefined}
     followUserServer={!reauthAccountId()}
@@ -461,16 +463,16 @@
 />
 <AuthPage
   {hasLoggedInBefore}
-  title={isSetupRoute
-    ? i18n.t('setup.title')
-    : isAddingAccount
-      ? i18n.t('common.addAccount')
-      : undefined}
-  status={core.status === 'starting' ||
-  core.status === 'idle' ||
-  (core.status === 'signed-out' && !initialized)
-    ? i18n.t('common.startingSable')
-    : undefined}
+  title={
+    isSetupRoute ? i18n.t('setup.title') : isAddingAccount ? i18n.t('common.addAccount') : undefined
+  }
+  status={
+    core.status === 'starting' ||
+    core.status === 'idle' ||
+    (core.status === 'signed-out' && !initialized)
+      ? i18n.t('common.startingSable')
+      : undefined
+  }
 >
   {#if isSetupRoute}
     <SetupFlow />

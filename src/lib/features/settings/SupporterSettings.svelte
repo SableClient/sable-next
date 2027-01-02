@@ -49,8 +49,10 @@
       disabled={supporter.removing}
       onChange={selectAppearance}
     />
-    {#if variantFailed}<p class="settings-form error" role="alert">
+    {#if variantFailed}
+      <p class="settings-form error" role="alert">
         {i18n.t('supporter.badgeSaveFailed')}
-      </p>{/if}
+      </p>
+    {/if}
   {/if}
 </SettingsSection>

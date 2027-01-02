@@ -72,16 +72,20 @@
             <span class="preview-line"></span>
             <span class="preview-button"></span>
           </span>
-          {#if selected}<span class="tile-check"><CheckIcon weight="bold" /></span>{/if}
+          {#if selected}
+            <span class="tile-check"><CheckIcon weight="bold" /></span>
+          {/if}
         </span>
         <span class="tile-name">{name}</span>
         {#if detail}<span class="tile-detail">{detail}</span>{/if}
       </button>
     {/snippet}
   </Tooltip>
-  {#if trailing}<div class="tile-trailing">
+  {#if trailing}
+    <div class="tile-trailing">
       <div class="tile-trailing-row">{@render trailing()}</div>
-    </div>{/if}
+    </div>
+  {/if}
   {#if actions}<div class="tile-actions">{@render actions()}</div>{/if}
 </div>
 

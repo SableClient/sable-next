@@ -54,12 +54,14 @@
                   react(emoji);
                   menu.close();
                 }}
-                onAdd={actions.onAddReaction
-                  ? () => {
-                      menu.close();
-                      actions.onAddReaction?.();
-                    }
-                  : undefined}
+                onAdd={
+                  actions.onAddReaction
+                    ? () => {
+                        menu.close();
+                        actions.onAddReaction?.();
+                      }
+                    : undefined
+                }
                 divider={rows.length > 0}
                 roomId={actions.roomId}
               />

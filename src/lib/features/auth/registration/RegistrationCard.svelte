@@ -147,11 +147,13 @@
     <AuthStatusSlot
       loading={isCheckingHomeserver}
       loadingMessage={i18n.t('auth.checkingProvider')}
-      message={invalidRegistrationField === 'homeserver' && registrationFieldError
-        ? registrationFieldError
-        : error && !registrationFieldError
-          ? error
-          : null}
+      message={
+        invalidRegistrationField === 'homeserver' && registrationFieldError
+          ? registrationFieldError
+          : error && !registrationFieldError
+            ? error
+            : null
+      }
     />
 
     <RegistrationMethods

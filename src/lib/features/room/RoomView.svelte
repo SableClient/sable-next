@@ -779,7 +779,8 @@
         {canPost}
         {canReact}
         onReplyStep={(direction) =>
-          conversation.moveReply(timelineList?.stepReply(direction) ?? null)}
+          conversation.moveReply(timelineList?.stepReply(direction) ?? null)
+        }
         onJumpToContext={jumpToEvent}
       />
     </div>
@@ -853,14 +854,16 @@
         onThreads={phone && !voiceView && !mobileThreads ? toggleThreads : undefined}
         threadsUnread={threads.activity.size}
         onCall={mobileThreads && callOffered ? startCall : undefined}
-        onNotifications={phone && !voiceView && !resolvedRoom?.is_direct
-          ? () => panels.toggleNotifications()
-          : undefined}
+        onNotifications={
+          phone && !voiceView && !resolvedRoom?.is_direct
+            ? () => panels.toggleNotifications()
+            : undefined
+        }
         onPins={phone ? () => (pinsOpen = true) : undefined}
         pinsUnread={roomPins.unread}
-        onWidgets={phone && (roomSession.widgets.length > 0 || canManageWidgets)
-          ? toggleWidgets
-          : undefined}
+        onWidgets={
+          phone && (roomSession.widgets.length > 0 || canManageWidgets) ? toggleWidgets : undefined
+        }
         onRules={rules.view ? () => (rules.open = true) : undefined}
         onReport={() => (dialog = 'report')}
         onLeave={() => (dialog = 'leave')}

@@ -56,11 +56,13 @@
 
 <SettingsRow
   title={i18n.t('common.endToEndEncryption')}
-  description={enabled
-    ? i18n.t('room.encryptionOn')
-    : unencryptedForMe
-      ? i18n.t('room.encryptionNotOn')
-      : i18n.t('room.encryptionOff')}
+  description={
+    enabled
+      ? i18n.t('room.encryptionOn')
+      : unencryptedForMe
+        ? i18n.t('room.encryptionNotOn')
+        : i18n.t('room.encryptionOff')
+  }
 >
   {#if enabled}
     <StatusBadge variant="success" label={i18n.t('room.encryptionEnabled')} />
