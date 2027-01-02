@@ -540,10 +540,10 @@ importers:
         version: 21.0.4
       i18next-cli:
         specifier: ^1.88.0
-        version: 1.100.1(@swc/helpers@0.5.24)(@types/node@26.6.12)(@types/react@19.3.3)(react@19.3.1)(typescript@6.0.3)
+        version: 1.101.0(@swc/helpers@0.5.24)(@types/node@26.6.12)(@types/react@19.3.3)(react@19.3.1)(typescript@6.0.3)
       i18next-cli-plugin-svelte:
         specifier: ^2.4.1
-        version: 2.5.0(estree-walker@3.0.3)(i18next-cli@1.100.1(@swc/helpers@0.5.24)(@types/node@26.6.12)(@types/react@19.3.3)(react@19.3.1)(typescript@6.0.3))(svelte@5.64.0(patch_hash=0bdf3391238c0bbe40a75ab8ffbb3959e285f2169a358af71d565a40f7578abe)(@typescript-eslint/types@8.79.0))
+        version: 2.5.0(estree-walker@3.0.3)(i18next-cli@1.101.0(@swc/helpers@0.5.24)(@types/node@26.6.12)(@types/react@19.3.3)(react@19.3.1)(typescript@6.0.3))(svelte@5.64.0(patch_hash=0bdf3391238c0bbe40a75ab8ffbb3959e285f2169a358af71d565a40f7578abe)(@typescript-eslint/types@8.79.0))
       knip:
         specifier: ~6.59.0
         version: 6.59.0
@@ -4523,8 +4523,8 @@ packages:
       i18next-cli: ^1.51.6
       svelte: ^5.53.11
 
-  i18next-cli@1.100.1:
-    resolution: {integrity: sha512-Vyd9Q6IjgNEs0HXy3Z+hQC1jmM8xptLGHJQEO1UB6TvoiNuchSLN1LTWORMSbRoO8ixhTUq4WSnjzSAKkQsrOw==}
+  i18next-cli@1.101.0:
+    resolution: {integrity: sha512-JZQ5rdv8v52NmkoQpsiKBGffSZhzrtvRf4/cs0Mw+Ex7o7JvJvPmMvEIMsOsTSna7HXuTsfmBADIwO61wHQChQ==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -9842,14 +9842,14 @@ snapshots:
     dependencies:
       '@babel/runtime': 7.29.19
 
-  i18next-cli-plugin-svelte@2.5.0(estree-walker@3.0.3)(i18next-cli@1.100.1(@swc/helpers@0.5.24)(@types/node@26.6.12)(@types/react@19.3.3)(react@19.3.1)(typescript@6.0.3))(svelte@5.64.0(patch_hash=0bdf3391238c0bbe40a75ab8ffbb3959e285f2169a358af71d565a40f7578abe)(@typescript-eslint/types@8.79.0)):
+  i18next-cli-plugin-svelte@2.5.0(estree-walker@3.0.3)(i18next-cli@1.101.0(@swc/helpers@0.5.24)(@types/node@26.6.12)(@types/react@19.3.3)(react@19.3.1)(typescript@6.0.3))(svelte@5.64.0(patch_hash=0bdf3391238c0bbe40a75ab8ffbb3959e285f2169a358af71d565a40f7578abe)(@typescript-eslint/types@8.79.0)):
     dependencies:
       estree-walker: 3.0.3
-      i18next-cli: 1.100.1(@swc/helpers@0.5.24)(@types/node@26.6.12)(@types/react@19.3.3)(react@19.3.1)(typescript@6.0.3)
+      i18next-cli: 1.101.0(@swc/helpers@0.5.24)(@types/node@26.6.12)(@types/react@19.3.3)(react@19.3.1)(typescript@6.0.3)
       recast: 0.23.21(patch_hash=e5c14431cd63b5b1de6085bd3e471e62044dfceed736ecf3308a3b1fd6b82c15)
       svelte: 5.64.0(patch_hash=0bdf3391238c0bbe40a75ab8ffbb3959e285f2169a358af71d565a40f7578abe)(@typescript-eslint/types@8.79.0)
 
-  i18next-cli@1.100.1(@swc/helpers@0.5.24)(@types/node@26.6.12)(@types/react@19.3.3)(react@19.3.1)(typescript@6.0.3):
+  i18next-cli@1.101.0(@swc/helpers@0.5.24)(@types/node@26.6.12)(@types/react@19.3.3)(react@19.3.1)(typescript@6.0.3):
     dependencies:
       '@croct/json5-parser': 0.2.2
       '@formatjs/icu-messageformat-parser': 3.5.23
@@ -9868,7 +9868,7 @@ snapshots:
       jsonc-parser: 3.3.1
       magic-string: 1.4.5
       messageformat: 4.1.0
-      minimatch: 11.0.13
+      minimatch: 11.0.33
       nano-spawn: 3.0.0
       react-i18next: 18.0.3(@types/react@19.3.3)(i18next@27.2.17(typescript@6.0.3))(react@19.3.1)(typescript@6.0.3)
       yaml: 2.9.1
