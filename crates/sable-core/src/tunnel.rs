@@ -93,11 +93,11 @@ fn relay_url(service: &str) -> Option<url::Url> {
     Some(relay)
 }
 
-async fn request_ticket(service: &str, token: &OpenIdTokenView) -> Result<Ticket, RpcError> {
-    let endpoint = format!("{}/_soliditas/tunnel_ticket", service.trim_end_matches('/'));
-    let response = crate::link_previews::service_client()?
-        .post(endpoint)
-        .header("content-type", "application/json")
+async fn request_ticket(
+    request: reqwest::RequestBuilder,
+    token: &OpenIdTokenView,
+) -> Result<Ticket, RpcError> {
+    let response = request
         .body(
             serde_json::json!({
                 "access_token": token.access_token,
@@ -161,6 +161,10 @@ impl SignedIn {
             return Ok(None);
         }
 
+        let endpoint = format!("{}/_soliditas/tunnel_ticket", service.trim_end_matches('/'));
+        let Some(request) = self.openid_request(&endpoint) else {
+            return Ok(None);
+        };
         let token = match &state.openid {
             Some((token, expires)) if *expires > Instant::now() + REFRESH_MARGIN => token.clone(),
             _ => {
@@ -172,7 +176,7 @@ impl SignedIn {
                 token
             }
         };
-        let granted = match request_ticket(service, &token).await {
+        let granted = match request_ticket(request, &token).await {
             Ok(Ticket::Granted(granted)) => granted,
             withheld => {
                 if matches!(

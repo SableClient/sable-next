@@ -4,8 +4,6 @@ mod notify_sdk_tests;
 mod tests;
 
 use std::sync::Arc;
-#[cfg(not(target_family = "wasm"))]
-use std::time::Duration;
 
 use matrix_calls::incoming::{IncomingCall, InviteEvent, InviteWatcher};
 use matrix_calls::room_slot::SlotBlocked;
@@ -29,9 +27,6 @@ use crate::{Core, ResultExt, SignedIn};
 
 pub(crate) use matrix_calls::incoming::validate_invite;
 pub use matrix_calls::notify::system_call_uuid;
-
-#[cfg(not(target_family = "wasm"))]
-const PROVISION_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[sable_macros::wire(params)]
 pub struct DeclineParams {
@@ -225,10 +220,7 @@ impl CallHost for Host {
     }
 
     fn http_client(&self) -> Option<reqwest::Client> {
-        let builder = crate::tls::apply(reqwest::Client::builder());
-        #[cfg(not(target_family = "wasm"))]
-        let builder = builder.timeout(PROVISION_TIMEOUT);
-        builder.build().ok()
+        crate::tls::openid_client().ok()
     }
 }
 

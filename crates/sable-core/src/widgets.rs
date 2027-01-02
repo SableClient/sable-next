@@ -902,13 +902,10 @@ impl SignedIn {
         if let Some(token) = self.state().scalar_tokens.lock().get(api_url) {
             return Some(token.clone());
         }
+        let request =
+            self.openid_request(&format!("{}/register", api_url.trim_end_matches('/')))?;
         let token = self.openid_token().await.ok()?;
-        let response = self
-            .client()
-            .http_client()
-            .raw()
-            .post(format!("{}/register", api_url.trim_end_matches('/')))
-            .header("Content-Type", "application/json")
+        let response = request
             .body(
                 serde_json::json!({
                     "access_token": token.access_token,
@@ -1006,6 +1003,19 @@ impl SignedIn {
                 });
             }
         });
+    }
+
+    pub(crate) fn openid_request(&self, endpoint: &str) -> Option<reqwest::RequestBuilder> {
+        if !matrix_calls::sfu::is_confidential(endpoint, &self.client().homeserver()) {
+            tracing::warn!("not sending an OpenID token to a service without HTTPS");
+            return None;
+        }
+        let client = crate::tls::openid_client().ok()?;
+        Some(
+            client
+                .post(endpoint)
+                .header("Content-Type", "application/json"),
+        )
     }
 
     pub(crate) async fn openid_token(&self) -> Result<OpenIdTokenView, RpcError> {

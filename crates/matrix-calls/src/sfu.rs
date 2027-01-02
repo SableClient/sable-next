@@ -59,7 +59,7 @@ pub(crate) async fn provision(
     service_url: &str,
     device_id: &DeviceId,
 ) -> Result<Provisioned, ProvisionError> {
-    if !is_confidential(service_url) {
+    if !is_confidential(service_url, &room.client().homeserver()) {
         return Err(ProvisionError::Insecure);
     }
     let token = openid_token(room).await?;
@@ -78,16 +78,19 @@ pub(crate) async fn provision(
     provision_request(http, service_url, &body).await
 }
 
-fn is_confidential(service_url: &str) -> bool {
-    url::Url::parse(service_url).is_ok_and(|url| {
-        url.scheme() == "https"
-            || match url.host() {
-                Some(url::Host::Domain(domain)) => domain == "localhost",
-                Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
-                Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
-                None => false,
-            }
-    })
+#[must_use]
+pub fn is_confidential(service_url: &str, homeserver: &url::Url) -> bool {
+    url::Url::parse(service_url)
+        .is_ok_and(|url| url.scheme() == "https" || (is_loopback(&url) && is_loopback(homeserver)))
+}
+
+fn is_loopback(url: &url::Url) -> bool {
+    match url.host() {
+        Some(url::Host::Domain(domain)) => domain == "localhost",
+        Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+        None => false,
+    }
 }
 
 pub(crate) async fn provision_from_homeserver(
@@ -210,17 +213,20 @@ mod tests {
     use super::{ProvisionError, is_confidential, jwt_claims, livekit_identity};
 
     #[test]
-    fn an_openid_token_is_only_sent_over_https() {
-        for (url, expected) in [
-            ("https://focus.example.org", true),
-            ("http://focus.example.org", false),
-            ("http://localhost.example.org", false),
-            ("http://localhost:8080", true),
-            ("http://127.0.0.1:8080", true),
-            ("http://[::1]:8080", true),
-            ("not a url", false),
+    fn an_openid_token_is_only_sent_over_https_or_within_a_local_deployment() {
+        let remote = url::Url::parse("https://matrix.example.org").unwrap();
+        let local = url::Url::parse("http://localhost:8008").unwrap();
+        for (url, with_remote, with_local) in [
+            ("https://focus.example.org", true, true),
+            ("http://focus.example.org", false, false),
+            ("http://localhost.example.org", false, false),
+            ("http://localhost:8080", false, true),
+            ("http://127.0.0.1:8080", false, true),
+            ("http://[::1]:8080", false, true),
+            ("not a url", false, false),
         ] {
-            assert_eq!(is_confidential(url), expected, "{url}");
+            assert_eq!(is_confidential(url, &remote), with_remote, "{url}");
+            assert_eq!(is_confidential(url, &local), with_local, "{url}");
         }
     }
 

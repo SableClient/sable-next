@@ -623,6 +623,26 @@ async fn the_integration_manager_page_carries_a_scalar_token_from_the_openid_exc
     );
 }
 
+#[tokio::test]
+async fn an_openid_token_does_not_follow_a_redirect() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let uri = server.server().uri();
+    post(&server, "/register")
+        .once()
+        .with(ResponseTemplate::new(307).insert_header("Location", format!("{uri}/elsewhere")))
+        .await;
+    post(&server, "/elsewhere").times(0).json(json!({})).await;
+    let core = core_with(&server, client).await;
+    let session = core.signed_in().unwrap();
+
+    let request = session.openid_request(&format!("{uri}/register")).unwrap();
+    let response = request.body("openid").send().await.unwrap();
+
+    assert_eq!(response.status(), 307);
+    assert!(session.openid_request("http://example.org").is_none());
+}
+
 #[test]
 fn pending_policies_skip_accepted_urls_and_prefer_english() {
     let terms = json!({"policies": {

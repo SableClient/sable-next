@@ -72,6 +72,15 @@ pub fn apply(builder: ClientBuilder) -> ClientBuilder {
     builder.tls_backend_preconfigured(config)
 }
 
+pub(crate) fn openid_client() -> reqwest::Result<reqwest::Client> {
+    let builder = apply(reqwest::Client::builder());
+    #[cfg(not(target_family = "wasm"))]
+    let builder = builder
+        .timeout(std::time::Duration::from_secs(15))
+        .redirect(reqwest::redirect::Policy::none());
+    builder.build()
+}
+
 #[cfg(not(target_family = "wasm"))]
 pub(crate) fn apply_sdk(builder: matrix_sdk::ClientBuilder) -> matrix_sdk::ClientBuilder {
     use std::time::Duration;
