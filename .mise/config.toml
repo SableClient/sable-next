@@ -31,11 +31,11 @@ excludes = ["scripts/ci"]
 
 [tools]
 node = "26.15.0"
-"github:wasm-bindgen/wasm-bindgen" = { version = "0.2.130" }
+"github:wasm-bindgen/wasm-bindgen" = { version = "0.2.132" }
 "github:WebAssembly/binaryen" = { version = "133", version_prefix = "version_" }
-"aqua:watchexec/watchexec" = "2.9.1"
+"aqua:watchexec/watchexec" = "2.10.0"
 "aqua:evilmartians/lefthook" = "2.3.3"
-"aqua:crate-ci/typos" = "1.53.0"
+"aqua:crate-ci/typos" = "1.54.0"
 
 [tasks.setup]
 description = "Install mise tools and pnpm dependencies (pnpm installs the git hooks)"
@@ -53,7 +53,7 @@ outputs = ['node_modules/.pnpm/lock.yaml']
 [tasks.knope]
 description = "Run Knope, the changelog and release tool"
 run = "node scripts/release/knope.mjs"
-tools = { "github:knope-dev/knope" = { version = "0.24.0", version_prefix = "knope/v" } }
+tools = { "github:knope-dev/knope" = { version = "0.24.1", version_prefix = "knope/v" } }
 
 [tasks."knope:document-change"]
 description = "Document a change with Knope"
@@ -145,13 +145,13 @@ run = [
   "cargo test --locked -p sable-wasm --target wasm32-unknown-unknown --profile wasm-test",
 ]
 raw = true
-tools = { "github:nextest-rs/nextest" = { version = "0.9.154", version_prefix = "cargo-nextest-" } }
+tools = { "github:nextest-rs/nextest" = { version = "0.9.155", version_prefix = "cargo-nextest-" } }
 
 [tasks.mutants]
 description = "Mutation-test Rust code, e.g. `mise run mutants -- --file crates/sable-core/src/messages.rs`"
 run = "cargo mutants --test-tool nextest --all-features"
 raw = true
-tools = { "cargo:cargo-mutants" = "27.1.0", "github:nextest-rs/nextest" = { version = "0.9.154", version_prefix = "cargo-nextest-" } }
+tools = { "cargo:cargo-mutants" = "27.1.0", "github:nextest-rs/nextest" = { version = "0.9.155", version_prefix = "cargo-nextest-" } }
 
 [tasks.doc]
 description = "Build Rust documentation with warnings denied"
@@ -262,7 +262,7 @@ run = "tofu"
 dir = "infra/web"
 raw_args = true
 hide = true
-tools = { "opentofu" = "1.13.11" }
+tools = { "opentofu" = "1.13.14" }
 
 [tasks."check:settings-changes"]
 description = "Check that the generated settings changes match the release tags"
