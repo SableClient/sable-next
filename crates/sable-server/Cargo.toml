@@ -20,7 +20,7 @@ futures-util.workspace = true
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 openidconnect = "4.0.1"
-rpassword = "7.5.4"
+rpassword = "8.0.0"
 sable-core = { path = "../sable-core", version = "0.1.0" }
 serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
