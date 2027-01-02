@@ -946,8 +946,7 @@ fn proxied<'catalog>(
 #[cfg(not(target_family = "wasm"))]
 async fn proxying_enabled(client: &matrix_sdk::Client) -> bool {
     const SETTINGS: &str = "moe.sable.next.settings";
-    let key = crate::sealed_account_data::cached_key(client).await;
-    match crate::sealed_account_data::read_document(client, SETTINGS, true, key).await {
+    match crate::sealed_account_data::read_sealed(client, SETTINGS, true).await {
         Ok(settings) => settings
             .content
             .as_ref()

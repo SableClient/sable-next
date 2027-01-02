@@ -66,12 +66,12 @@ use crate::errors::ResultExt;
 use crate::link_previews::{bundled_link_previews, url_preview};
 use crate::media::MAX_MEDIA_DOWNLOADS;
 use crate::protocol::{
-    CoreEvent, DehydratedDeviceView, IdentityResetStep, MembershipView, NotificationModeView,
-    RoomListItemView, RoomStateView, RpcCode, RpcError, SealStateView, ServerSupportView,
-    SidebarItemView, SubscriptionId, TimelineItemContentView, TimelineItemView,
-    UnredactedEventView, VectorDiff,
+    CoreEvent, DehydratedDeviceView, FieldEdit, IdentityResetStep, MembershipView,
+    NotificationModeView, OverrideTextView, RoomListItemView, RoomStateView, RpcCode, RpcError,
+    SealStateView, ServerSupportView, SidebarItemView, SubscriptionId, TimelineItemContentView,
+    TimelineItemView, UnredactedEventView, VectorDiff,
 };
-use crate::sealed_account_data::{ADK_SECRET, cached_key, is_sealed};
+use crate::sealed_account_data::{ADK_SECRET, AccountDataKey, cache_key, cached_key, is_sealed};
 use crate::signed_in::SignedIn;
 use crate::store::MemorySessionStore;
 use crate::test_support::{
@@ -2603,6 +2603,109 @@ async fn recovery_adopts_an_account_data_key_that_seals_our_documents() {
     assert_eq!(document.state, SealStateView::Sealed);
     assert_eq!(document.content, Some(draft));
     assert!(document.can_seal);
+}
+
+#[tokio::test]
+async fn a_sealed_document_cannot_be_downgraded_to_plaintext() {
+    const DRAFTS: &str = "moe.sable.next.drafts";
+    let (server, client) = server_and_client().await;
+    let stored = StoredAccountData::default();
+    Mock::given(path_regex(format!(
+        r"/account_data/{}$",
+        regex_lite::escape(DRAFTS)
+    )))
+    .respond_with(stored.clone())
+    .mount(&server)
+    .await;
+    let core = core_for(&server, client.clone()).await;
+    let session = core.signed_in().unwrap();
+    let plain = json!({"v": 1, "drafts": {"!room:example.org": "from the server"}});
+    *stored.0.lock() = Some(plain.clone());
+
+    let key = AccountDataKey::generate().unwrap();
+    cache_key(&client, &key).await;
+    let migrating = session.sealed_account_data(DRAFTS).await.unwrap();
+    assert_eq!(migrating.state, SealStateView::Plain);
+    assert_eq!(migrating.content, Some(plain.clone()));
+
+    let own = json!({"v": 1, "drafts": {"!room:example.org": "mine"}});
+    session.set_sealed_account_data(DRAFTS, &own).await.unwrap();
+    assert!(is_sealed(stored.0.lock().as_ref().unwrap()));
+
+    *stored.0.lock() = Some(plain.clone());
+    let downgraded = session.sealed_account_data(DRAFTS).await.unwrap();
+    assert_eq!(downgraded.state, SealStateView::Sealed);
+    assert_eq!(downgraded.content, None);
+
+    client
+        .state_store()
+        .remove_custom_value(b"sable.msc4483.account_data_key")
+        .await
+        .unwrap();
+    let keyless = session.sealed_account_data(DRAFTS).await.unwrap();
+    assert_eq!(keyless.state, SealStateView::Locked);
+    let reason = refusal(session.set_sealed_account_data(DRAFTS, &own).await);
+    assert!(matches!(reason, RpcCode::DocumentLocked), "{reason:?}");
+    assert_eq!(*stored.0.lock(), Some(plain));
+}
+
+#[tokio::test]
+async fn a_plain_stable_override_never_replaces_sealed_ones() {
+    const STABLE: &str = "m.profile_overrides";
+    const UNSTABLE: &str = "org.matrix.msc4529.profile_overrides";
+    const ALICE: &str = "@alice:example.org";
+    let (server, client) = server_and_client().await;
+    let [stable, unstable] = [StoredAccountData::default(), StoredAccountData::default()];
+    for (event_type, stored) in [(STABLE, &stable), (UNSTABLE, &unstable)] {
+        Mock::given(path_regex(format!(
+            "/account_data/{}$",
+            regex_lite::escape(event_type)
+        )))
+        .respond_with(stored.clone())
+        .mount(&server)
+        .await;
+    }
+    let core = core_for(&server, client.clone()).await;
+    let session = core.signed_in().unwrap();
+    let key = AccountDataKey::generate().unwrap();
+    cache_key(&client, &key).await;
+    let named = |name: &str| json!({ALICE: {"displayname": name}});
+    let shown = async || {
+        let view = session.profile_overrides().await.unwrap();
+        let entries = view.overrides.into_iter();
+        let text: Vec<_> = entries.map(|entry| entry.display_name).collect();
+        (view.protection, text)
+    };
+    let set = |name: &str| OverrideTextView::Set {
+        value: name.to_owned(),
+    };
+
+    *stable.0.lock() = Some(named("Plain"));
+    assert_eq!(shown().await, (SealStateView::Plain, vec![set("Plain")]));
+
+    *unstable.0.lock() = Some(key.seal(UNSTABLE, &named("Mum")).unwrap());
+    assert_eq!(shown().await, (SealStateView::Sealed, vec![set("Mum")]));
+
+    *unstable.0.lock() = None;
+    assert_eq!(shown().await, (SealStateView::Sealed, vec![]));
+
+    *stable.0.lock() = Some(key.seal(STABLE, &named("Aunt")).unwrap());
+    assert_eq!(shown().await, (SealStateView::Sealed, vec![set("Aunt")]));
+
+    session
+        .set_profile_override(&account::SetProfileOverrideParams {
+            user_id: ALICE.try_into().unwrap(),
+            display_name: FieldEdit::Set {
+                value: "Sister".to_owned(),
+            },
+            avatar: account::AvatarEditView::Keep,
+            color: FieldEdit::Keep,
+        })
+        .await
+        .unwrap();
+    let written = stable.0.lock().clone().unwrap();
+    assert_eq!(key.open(STABLE, &written), Some(named("Sister")));
+    assert_eq!(*unstable.0.lock(), None);
 }
 
 /// An account-data event the server stores, served back slowly enough that two

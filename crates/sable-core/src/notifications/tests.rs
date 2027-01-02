@@ -1268,9 +1268,11 @@ async fn push_sender_names_follow_plain_and_sealed_profile_overrides() {
     let named = |name: Option<&str>| json!({SENDER: {"displayname": name}});
     let fixture = ColdFixture::new(cold_room_with_members(), None).await;
     let key = AccountDataKey::generate().unwrap();
-    let seal = |name: &str| key.seal(UNSTABLE, &named(Some(name))).unwrap();
+    let seal = |event_type: &str, name: &str| key.seal(event_type, &named(Some(name))).unwrap();
     fixture
-        .sync_account_data(raw(&json!({"type": UNSTABLE, "content": seal("Locked")})))
+        .sync_account_data(raw(
+            &json!({"type": UNSTABLE, "content": seal(UNSTABLE, "Locked")}),
+        ))
         .await;
     assert_eq!(
         session(&fixture)
@@ -1282,11 +1284,13 @@ async fn push_sender_names_follow_plain_and_sealed_profile_overrides() {
     cache_key(fixture.client.as_ref().unwrap(), &key).await;
     for (event_type, content, expected) in [
         (UNSTABLE, named(Some("Mum")), "Mum"),
-        (UNSTABLE, seal("Dad"), "Dad"),
         (STABLE, named(Some("Friend")), "Friend"),
         (STABLE, named(None), SENDER),
         (STABLE, named(Some("\u{200b}\u{2800}")), SENDER),
         (STABLE, json!({}), "Payload"),
+        (UNSTABLE, seal(UNSTABLE, "Dad"), "Dad"),
+        (STABLE, named(Some("Forged")), "Dad"),
+        (STABLE, seal(STABLE, "Aunt"), "Aunt"),
     ] {
         fixture
             .sync_account_data(raw(&json!({"type": event_type, "content": content})))

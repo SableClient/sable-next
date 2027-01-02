@@ -12,7 +12,7 @@ use crate::lenient::object;
 use crate::nicknames::Nicknames;
 use crate::protocol::{
     CoreEvent, FieldEdit, OverrideColorView, OverrideTextView, ProfileOverrideView,
-    ProfileOverridesView, RpcCode, RpcError, SealStateView,
+    ProfileOverridesView, RpcCode, RpcError, SealStateView, SealedAccountDataView,
 };
 use crate::view::encrypted_source;
 
@@ -39,7 +39,7 @@ pub struct SetProfileOverrideParams {
     pub color: FieldEdit,
 }
 
-const PROFILE_OVERRIDES_EVENT: &str = "m.profile_overrides";
+pub(crate) const PROFILE_OVERRIDES_EVENT: &str = "m.profile_overrides";
 const UNSTABLE_PROFILE_OVERRIDES_EVENT: &str = "org.matrix.msc4529.profile_overrides";
 
 pub(crate) fn is_override_event(event_type: &str) -> bool {
@@ -132,13 +132,7 @@ pub(crate) fn overrides(content: Option<&Value>) -> Vec<ProfileOverrideView> {
 
 #[cfg(not(target_family = "wasm"))]
 pub(crate) async fn notification_name(client: &matrix_sdk::Client, sender: &str) -> Option<String> {
-    let stored = stored_overrides(
-        client,
-        false,
-        crate::sealed_account_data::cached_key(client),
-    )
-    .await
-    .ok()?;
+    let stored = local_overrides(client).await.ok()?;
     let entry = overrides(stored.content.as_ref())
         .into_iter()
         .find(|entry| entry.user_id == sender)?;
@@ -156,13 +150,7 @@ pub(crate) async fn notification_avatar(
     client: &matrix_sdk::Client,
     sender: &str,
 ) -> Option<Option<String>> {
-    let stored = stored_overrides(
-        client,
-        false,
-        crate::sealed_account_data::cached_key(client),
-    )
-    .await
-    .ok()?;
+    let stored = local_overrides(client).await.ok()?;
     let entry = overrides(stored.content.as_ref())
         .into_iter()
         .find(|entry| entry.user_id == sender)?;
@@ -223,42 +211,52 @@ pub(crate) fn edited_overrides(stored: Option<Value>, edit: &SetProfileOverrideP
 
 struct StoredOverrides {
     content: Option<Value>,
-    sealed_type: bool,
+    event_type: &'static str,
     protection: SealStateView,
     can_seal: bool,
 }
 
-/// MSC4529's stable type wins and stays plain; otherwise the unstable type
-/// is read through the account data key.
+impl StoredOverrides {
+    fn new(event_type: &'static str, document: SealedAccountDataView) -> Self {
+        Self {
+            content: document.content,
+            event_type,
+            protection: document.state,
+            can_seal: document.can_seal,
+        }
+    }
+}
+
+/// MSC4529's stable type wins, unless it is plain while the unstable type is sealed.
 async fn stored_overrides(
-    client: &matrix_sdk::Client,
-    fetch: bool,
-    key: impl Future<Output = Option<crate::sealed_account_data::AccountDataKey>>,
+    stable: impl Future<Output = matrix_sdk::Result<SealedAccountDataView>>,
+    unstable: impl Future<Output = matrix_sdk::Result<SealedAccountDataView>>,
 ) -> matrix_sdk::Result<StoredOverrides> {
-    let stable =
-        crate::sealed_account_data::read_account_data(client, PROFILE_OVERRIDES_EVENT, fetch)
-            .await?;
-    if stable.is_some() {
+    let stable = stable.await?;
+    if stable.state != SealStateView::Plain {
+        return Ok(StoredOverrides::new(PROFILE_OVERRIDES_EVENT, stable));
+    }
+    let unstable = unstable.await?;
+    if stable.content.is_some() && unstable.state == SealStateView::Plain {
         return Ok(StoredOverrides {
-            content: stable,
-            sealed_type: false,
-            protection: SealStateView::Plain,
             can_seal: false,
+            ..StoredOverrides::new(PROFILE_OVERRIDES_EVENT, stable)
         });
     }
-    let document = crate::sealed_account_data::read_document(
-        client,
+    Ok(StoredOverrides::new(
         UNSTABLE_PROFILE_OVERRIDES_EVENT,
-        fetch,
-        key.await,
+        unstable,
+    ))
+}
+
+#[cfg(not(target_family = "wasm"))]
+async fn local_overrides(client: &matrix_sdk::Client) -> matrix_sdk::Result<StoredOverrides> {
+    use crate::sealed_account_data::read_sealed;
+    stored_overrides(
+        read_sealed(client, PROFILE_OVERRIDES_EVENT, false),
+        read_sealed(client, UNSTABLE_PROFILE_OVERRIDES_EVENT, false),
     )
-    .await?;
-    Ok(StoredOverrides {
-        content: document.content,
-        sealed_type: true,
-        protection: document.state,
-        can_seal: document.can_seal,
-    })
+    .await
 }
 
 pub(crate) fn feeds_nicknames(event_type: &str) -> bool {
@@ -296,13 +294,12 @@ impl SignedIn {
 impl SignedIn {
     async fn stored_overrides(&self) -> Result<StoredOverrides, RpcError> {
         use crate::ResultExt;
-        let client = self.client();
-        let key = self
-            .core()
-            .with_open_stores(async || crate::sealed_account_data::cached_key(client).await);
-        stored_overrides(client, true, key)
-            .await
-            .or_failed(self.core(), "profile_overrides")
+        stored_overrides(
+            self.fetch_document(PROFILE_OVERRIDES_EVENT),
+            self.fetch_document(UNSTABLE_PROFILE_OVERRIDES_EVENT),
+        )
+        .await
+        .or_failed(self.core(), "profile_overrides")
     }
 
     pub(crate) async fn profile_overrides_view(&self) -> Result<ProfileOverridesView, RpcError> {
@@ -314,7 +311,7 @@ impl SignedIn {
         let _guard = self.state().account_data_writes.lock().await;
         let stored = self.stored_overrides().await?;
         let view = Core::overrides_view(&stored);
-        if stored.sealed_type
+        if stored.event_type == UNSTABLE_PROFILE_OVERRIDES_EVENT
             && stored.protection == SealStateView::Plain
             && stored.can_seal
             && !view.overrides.is_empty()
@@ -338,17 +335,16 @@ impl SignedIn {
             return Err(RpcCode::DocumentLocked.into());
         }
         let content = edited_overrides(stored.content, edit);
-        let event_type = if stored.sealed_type {
-            self.set_sealed_account_data_locked(UNSTABLE_PROFILE_OVERRIDES_EVENT, &content)
-                .await?;
-            UNSTABLE_PROFILE_OVERRIDES_EVENT
-        } else {
+        if stored.event_type == PROFILE_OVERRIDES_EVENT && stored.protection == SealStateView::Plain
+        {
             self.set_account_data(PROFILE_OVERRIDES_EVENT, &content)
                 .await?;
-            PROFILE_OVERRIDES_EVENT
-        };
+        } else {
+            self.set_sealed_account_data_locked(stored.event_type, &content)
+                .await?;
+        }
         self.core().emit(CoreEvent::AccountDataChanged {
-            event_type: event_type.to_owned(),
+            event_type: stored.event_type.to_owned(),
         });
         Ok(Core::overrides_view(&StoredOverrides {
             content: Some(content),

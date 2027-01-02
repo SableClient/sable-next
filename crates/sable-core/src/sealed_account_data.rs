@@ -24,6 +24,7 @@ use crate::protocol::{CoreEvent, RpcCode, RpcError, SealStateView, SealedAccount
 
 pub(crate) const ADK_SECRET: &str = "dev.zirco.msc4483.account_data.key";
 const CACHE_KEY: &[u8] = b"sable.msc4483.account_data_key";
+const SEALED_KEY_PREFIX: &str = "sable.msc4483.sealed.";
 const KEY_SIZE: usize = 32;
 const IV_SIZE: usize = 16;
 
@@ -148,17 +149,41 @@ pub(crate) fn is_sealed(content: &serde_json::Value) -> bool {
 }
 
 pub(crate) fn sealable(event_type: &str) -> bool {
-    !event_type.starts_with("m.") && event_type.contains('.')
+    event_type == crate::profile_overrides::PROFILE_OVERRIDES_EVENT
+        || (!event_type.starts_with("m.") && event_type.contains('.'))
+}
+
+async fn load_key(client: &matrix_sdk::Client) -> matrix_sdk::Result<Option<AccountDataKey>> {
+    let stored = client.state_store().get_custom_value(CACHE_KEY).await?;
+    Ok(stored.and_then(|bytes| bytes.try_into().ok().map(AccountDataKey)))
 }
 
 pub(crate) async fn cached_key(client: &matrix_sdk::Client) -> Option<AccountDataKey> {
-    match client.state_store().get_custom_value(CACHE_KEY).await {
-        Ok(Some(bytes)) => bytes.try_into().ok().map(AccountDataKey),
-        Ok(None) => None,
-        Err(error) => {
-            tracing::warn!("reading the account data key failed: {error}");
-            None
-        }
+    load_key(client).await.unwrap_or_else(|error| {
+        tracing::warn!("reading the account data key failed: {error}");
+        None
+    })
+}
+
+fn sealed_marker(event_type: &str) -> Vec<u8> {
+    format!("{SEALED_KEY_PREFIX}{event_type}").into_bytes()
+}
+
+struct Sealing {
+    key: Option<AccountDataKey>,
+    sealed_before: bool,
+}
+
+impl Sealing {
+    async fn load(client: &matrix_sdk::Client, event_type: &str) -> matrix_sdk::Result<Self> {
+        Ok(Self {
+            key: load_key(client).await?,
+            sealed_before: client
+                .state_store()
+                .get_custom_value(&sealed_marker(event_type))
+                .await?
+                .is_some(),
+        })
     }
 }
 
@@ -232,27 +257,47 @@ pub(crate) async fn read_account_data(
         .map_err(|error: serde_json::Error| error.into())
 }
 
-pub(crate) async fn read_document(
+#[cfg(not(target_family = "wasm"))]
+pub(crate) async fn read_sealed(
     client: &matrix_sdk::Client,
     event_type: &str,
     fetch: bool,
-    key: Option<AccountDataKey>,
+) -> matrix_sdk::Result<SealedAccountDataView> {
+    let sealing = Sealing::load(client, event_type).await?;
+    read_document(client, event_type, fetch, &sealing).await
+}
+
+async fn read_document(
+    client: &matrix_sdk::Client,
+    event_type: &str,
+    fetch: bool,
+    sealing: &Sealing,
 ) -> matrix_sdk::Result<SealedAccountDataView> {
     let content = read_account_data(client, event_type, fetch).await?;
 
-    let (content, state) = match content {
-        Some(content) if is_sealed(&content) => key
+    let (content, state) = match (content, &sealing.key) {
+        (Some(content), key) if is_sealed(&content) => key
             .as_ref()
             .and_then(|key| key.open(event_type, &content))
             .map_or((None, SealStateView::Locked), |opened| {
                 (Some(opened), SealStateView::Sealed)
             }),
-        content => (content, SealStateView::Plain),
+        (_, None) if sealing.sealed_before => (None, SealStateView::Locked),
+        (content, Some(_)) if sealing.sealed_before => {
+            if content.is_some() {
+                tracing::warn!(
+                    event_type,
+                    "ignoring plaintext in place of sealed account data"
+                );
+            }
+            (None, SealStateView::Sealed)
+        }
+        (content, _) => (content, SealStateView::Plain),
     };
     Ok(SealedAccountDataView {
         content,
         state,
-        can_seal: key.is_some(),
+        can_seal: sealing.key.is_some(),
     })
 }
 
@@ -264,14 +309,41 @@ impl SignedIn {
         if !sealable(event_type) {
             return Err(RpcCode::Unsupported.into());
         }
-        let client = self.client();
-        let key = self
-            .core()
-            .with_open_stores(async || cached_key(client).await)
-            .await;
-        read_document(client, event_type, true, key)
+        self.fetch_document(event_type)
             .await
             .or_failed(self.core(), "sealed_account_data")
+    }
+
+    pub(crate) async fn fetch_document(
+        &self,
+        event_type: &str,
+    ) -> matrix_sdk::Result<SealedAccountDataView> {
+        let client = self.client();
+        let sealing = self
+            .core()
+            .with_open_stores(async || Sealing::load(client, event_type).await)
+            .await?;
+        let document = read_document(client, event_type, true, &sealing).await?;
+        if document.state != SealStateView::Plain {
+            self.remember_sealed(event_type, &sealing).await?;
+        }
+        Ok(document)
+    }
+
+    async fn remember_sealed(&self, event_type: &str, sealing: &Sealing) -> matrix_sdk::Result<()> {
+        if sealing.sealed_before {
+            return Ok(());
+        }
+        let client = self.client();
+        self.core()
+            .with_open_stores(async || {
+                client
+                    .state_store()
+                    .set_custom_value_no_read(&sealed_marker(event_type), vec![1])
+                    .await
+            })
+            .await?;
+        Ok(())
     }
 
     pub(crate) async fn set_sealed_account_data(
@@ -289,22 +361,32 @@ impl SignedIn {
         event_type: &str,
         content: &serde_json::Value,
     ) -> Result<(), RpcError> {
+        const LABEL: &str = "set_sealed_account_data";
         if !sealable(event_type) {
             return Err(RpcCode::Unsupported.into());
         }
         let client = self.client();
-        let content = match self
+        let sealing = self
             .core()
-            .with_open_stores(async || cached_key(client).await)
+            .with_open_stores(async || Sealing::load(client, event_type).await)
             .await
-        {
-            Some(key) => key
-                .seal(event_type, content)
-                .or_failed(self.core(), "set_sealed_account_data_seal")?,
-            None => content.clone(),
+            .or_failed(self.core(), LABEL)?;
+        let Some(key) = &sealing.key else {
+            if sealing.sealed_before {
+                return Err(RpcCode::DocumentLocked.into());
+            }
+            return self
+                .put_global_account_data(event_type.into(), content, LABEL)
+                .await;
         };
-        self.put_global_account_data(event_type.into(), &content, "set_sealed_account_data")
+        let sealed = key
+            .seal(event_type, content)
+            .or_failed(self.core(), "set_sealed_account_data_seal")?;
+        self.put_global_account_data(event_type.into(), &sealed, LABEL)
+            .await?;
+        self.remember_sealed(event_type, &sealing)
             .await
+            .or_failed(self.core(), LABEL)
     }
 
     pub(crate) async fn adopt_account_data_key(&self, recovery_key: &str) {
@@ -578,8 +660,9 @@ mod tests {
     }
 
     #[test]
-    fn only_namespaced_non_spec_types_are_sealable() {
+    fn only_namespaced_and_encryptable_spec_types_are_sealable() {
         assert!(sealable("moe.sable.next.settings"));
+        assert!(sealable("m.profile_overrides"));
         assert!(!sealable("m.push_rules"));
         assert!(!sealable("m.recent_emoji"));
         assert!(!sealable("plain"));

@@ -7,8 +7,8 @@ use serde_json::{Map, Value};
 use crate::ResultExt;
 use crate::SignedIn;
 use crate::lenient::object;
-use crate::protocol::{CoreEvent, RpcCode, RpcError};
-use crate::sealed_account_data::{cached_key, is_sealed, read_account_data};
+use crate::protocol::{CoreEvent, RpcCode, RpcError, SealStateView};
+use crate::sealed_account_data::read_account_data;
 
 mod window;
 
@@ -419,38 +419,33 @@ impl SignedIn {
     async fn sync_usage_history(&self, kind: &Kind) -> Result<(), RpcError> {
         let client = self.client();
         let _guard = self.state().account_data_writes.lock().await;
-        let key = if kind.sealed {
-            self.core()
-                .with_open_stores(async || cached_key(client).await)
-                .await
+        let read = if kind.sealed {
+            self.fetch_document(kind.event_type).await.map(|document| {
+                (document.state != SealStateView::Locked).then(|| Remote {
+                    needs_seal: document.state == SealStateView::Plain
+                        && document.can_seal
+                        && document.content.is_some(),
+                    content: document.content,
+                })
+            })
         } else {
-            None
+            read_account_data(client, kind.event_type, true)
+                .await
+                .map(|content| {
+                    Some(Remote {
+                        content,
+                        needs_seal: false,
+                    })
+                })
         };
-        let content = match read_account_data(client, kind.event_type, true).await {
-            Ok(content) => content,
+        let remote = match read {
+            Ok(Some(remote)) => remote,
+            // Writing over what cannot be read would erase the other devices' copy.
+            Ok(None) => return Ok(()),
             Err(error) => {
                 tracing::debug!("{} could not be read: {error}", kind.event_type);
                 return Ok(());
             }
-        };
-        let remote = match content {
-            Some(content) if kind.sealed && is_sealed(&content) => {
-                // Writing over what cannot be read would erase the other devices' copy.
-                let Some(opened) = key
-                    .as_ref()
-                    .and_then(|key| key.open(kind.event_type, &content))
-                else {
-                    return Ok(());
-                };
-                Remote {
-                    content: Some(opened),
-                    needs_seal: false,
-                }
-            }
-            content => Remote {
-                needs_seal: content.is_some() && key.is_some(),
-                content,
-            },
         };
         let Some(upload) = self
             .edit_usage_history(kind, |history| {
@@ -460,22 +455,16 @@ impl SignedIn {
         else {
             return Ok(());
         };
-        let upload = match &key {
-            Some(key) => key
-                .seal(kind.event_type, &upload)
-                .or_failed(self.core(), "usage_history_seal")?,
-            None => upload,
+        let uploaded = if kind.sealed {
+            self.set_sealed_account_data_locked(kind.event_type, &upload)
+                .await
+        } else {
+            self.put_global_account_data(kind.event_type.into(), &upload, "usage_history")
+                .await
         };
-        let raw = ruma::serde::Raw::new(&upload)
-            .or_failed(self.core(), "usage_history")?
-            .cast_unchecked();
-        if let Err(error) = client
-            .account()
-            .set_account_data_raw(kind.event_type.into(), raw)
-            .await
-        {
+        if let Err(error) = uploaded {
             tracing::warn!(
-                "{} was saved locally but not uploaded: {error}",
+                "{} was saved locally but not uploaded: {error:?}",
                 kind.event_type
             );
             return Ok(());

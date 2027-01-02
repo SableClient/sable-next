@@ -882,8 +882,7 @@ async fn a_stable_profile_override_is_written_back_plain() {
         &server,
         "/account_data/org.matrix.msc4529.profile_overrides$",
     )
-    .times(0)
-    .json(json!({}))
+    .refuse(404, "M_NOT_FOUND")
     .await;
     put_match(&server, "/account_data/m.profile_overrides$")
         .and(body_json(json!({})))

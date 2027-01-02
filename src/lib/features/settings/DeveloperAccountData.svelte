@@ -14,7 +14,8 @@
       async read(type) {
         if (!type.startsWith('m.') && type.includes('.')) {
           const sealed = await core.rpc.account.sealedData({ event_type: type });
-          if (sealed.state === 'sealed') return { content: sealed.content, seal: 'sealed' };
+          if (sealed.state === 'sealed' && sealed.content !== null)
+            return { content: sealed.content, seal: 'sealed' };
           if (sealed.state === 'locked') {
             return { content: await core.rpc.account.data({ event_type: type }), seal: 'locked' };
           }
