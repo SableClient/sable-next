@@ -317,7 +317,7 @@ jobs:
         with:
           name: web-assets
       - name: Build, bundle and upload
-        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
+        uses: vmactions/freebsd-vm@6039daf7922cbb2e6f15e364505b13e777a06c45 # v1.6.2
         with:
           release: '15'
           mem: 12288
@@ -448,7 +448,7 @@ jobs:
           sed -e "s|@BASE_URL@|$base|g" -e "s|@VERSION@|$VERSION|g" \
             packaging/flatpak/nightly/index.html.in > site/index.html
       - name: Upload the Pages artifact
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site
   flatpak-deploy:
