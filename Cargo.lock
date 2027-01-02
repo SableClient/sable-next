@@ -9797,7 +9797,7 @@ dependencies = [
 [[package]]
 name = "tauri-plugin-edge-to-edge"
 version = "0.3.3"
-source = "git+https://github.com/SableClient/tauri-plugin-edge-to-edge.git?rev=45a98971fc4957db32cb5f5985a8d8687eb3dc15#45a98971fc4957db32cb5f5985a8d8687eb3dc15"
+source = "git+https://github.com/SableClient/tauri-plugin-edge-to-edge.git?rev=667f82ec19d758820c95a01259f68ee049a9050e#667f82ec19d758820c95a01259f68ee049a9050e"
 dependencies = [
  "serde",
  "tauri",
