@@ -6,7 +6,7 @@ use napi::threadsafe_function::ThreadsafeFunctionCallMode;
 use napi_derive::napi;
 use serde_json::json;
 use tokio::sync::OnceCell;
-use zbus::{Connection, proxy::CacheProperties, zvariant::Value};
+use zbus::{Connection, Variant, proxy::CacheProperties};
 
 use super::Callback;
 
@@ -31,7 +31,7 @@ trait Notifications {
         summary: &str,
         body: &str,
         actions: &[&str],
-        hints: HashMap<&str, &Value<'_>>,
+        hints: HashMap<&str, &Variant<'_>>,
         expire_timeout: i32,
     ) -> zbus::Result<u32>;
 
@@ -94,14 +94,14 @@ fn plain_body(body: &str, server_reads_markup: bool) -> Cow<'_, str> {
     )
 }
 
-fn hints<'a>(app_id: &'a str, sound: Option<&'a str>) -> HashMap<&'static str, Value<'a>> {
+fn hints<'a>(app_id: &'a str, sound: Option<&'a str>) -> HashMap<&'static str, Variant<'a>> {
     let mut hints = HashMap::from([
-        ("desktop-entry", Value::from(app_id)),
-        ("urgency", Value::U8(URGENCY_NORMAL)),
+        ("desktop-entry", Variant::from(app_id)),
+        ("urgency", Variant::U8(URGENCY_NORMAL)),
     ]);
     match sound {
-        Some(path) => hints.insert("sound-file", Value::from(path)),
-        None => hints.insert("suppress-sound", Value::Bool(true)),
+        Some(path) => hints.insert("sound-file", Variant::from(path)),
+        None => hints.insert("suppress-sound", Variant::Bool(true)),
     };
     hints
 }

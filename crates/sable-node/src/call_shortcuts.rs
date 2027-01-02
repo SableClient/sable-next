@@ -229,7 +229,7 @@ async fn portal_shortcuts(
     use futures_util::StreamExt;
 
     // A dedicated bus connection also closes the session when registration is cancelled.
-    let connection = ashpd::zbus::Connection::session().await?;
+    let connection = zbus::Connection::session().await?;
     if let Err(error) =
         ashpd::register_host_app_with_connection(connection.clone(), app_id.parse()?).await
     {
