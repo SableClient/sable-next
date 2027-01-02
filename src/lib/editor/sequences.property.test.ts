@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { TextSelection, type EditorState, type Selection } from 'prosemirror-state';
 import { afterEach, expect, test } from 'vitest';
 

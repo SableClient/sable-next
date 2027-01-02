@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import type { Mark, Node as ProseMirrorNode } from 'prosemirror-model';
 import { expect, test } from 'vitest';
 

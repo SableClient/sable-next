@@ -211,14 +211,14 @@ importers:
         specifier: 0.4.0-rc.9
         version: 0.4.0-rc.9
       '@fontsource-variable/cascadia-code':
-        specifier: ^5.3.0
-        version: 5.3.1
+        specifier: ^6.0.0
+        version: 6.0.2
       '@fontsource-variable/nunito':
-        specifier: 5.3.1
-        version: 5.3.1
+        specifier: 6.0.2
+        version: 6.0.2
       '@fontsource-variable/vazirmatn':
-        specifier: 5.3.1
-        version: 5.3.1
+        specifier: 6.0.2
+        version: 6.0.2
       '@internationalized/date':
         specifier: ^3.12.4
         version: 3.12.4
@@ -283,8 +283,8 @@ importers:
         specifier: 2.0.3
         version: 2.0.3
       diff:
-        specifier: 9.0.0
-        version: 9.0.0
+        specifier: 10.0.1
+        version: 10.0.1
       emojibase:
         specifier: ^18.0.0
         version: 18.0.0
@@ -530,8 +530,8 @@ importers:
         specifier: 6.2.9
         version: 6.2.9
       fast-check:
-        specifier: ^4.10.0
-        version: 4.11.1
+        specifier: ^5.0.0
+        version: 5.0.1
       globals:
         specifier: ^17.12.0
         version: 17.15.1
@@ -1125,14 +1125,14 @@ packages:
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
 
-  '@fontsource-variable/cascadia-code@5.3.1':
-    resolution: {integrity: sha512-wIUiVHLbQOMmTrM+rWaiKhIGDA9zlAEKSAjgVabgrJxDESTO8bv3pfkD2yc1nFyyKsOtkZlstE6AVDfpRiKfAg==}
+  '@fontsource-variable/cascadia-code@6.0.2':
+    resolution: {integrity: sha512-E3QLsM0uhf2cNxFLNeFqLSSsKHyUkOnO9e0X8deJ9GGLxUNsxXL9PG6Eb8CthX2fHMFJUe5QrfNdCG6f12TrrA==}
 
-  '@fontsource-variable/nunito@5.3.1':
-    resolution: {integrity: sha512-u19JtI1Qw2Hn0875WF1a3ggiLj+hy5pgS+/JDuYOh/YpzK9cOa4M+DyIWXveA23BMaPKXzacelgz7RSswOXjPQ==}
+  '@fontsource-variable/nunito@6.0.2':
+    resolution: {integrity: sha512-eGfJQv5VPjITzOCZk2kENATPr6mPXC42j45jrOyruEbJHS1Mg4Z3zp4lDSqu8lav058qSW+EjQS5zkKqqd8oSA==}
 
-  '@fontsource-variable/vazirmatn@5.3.1':
-    resolution: {integrity: sha512-xchDk3DMPwF9kN3YiGnj7sVgc6SwHxtsbdYijPyBX9S6O24lw+SNt4EdUZkBABy9RyMPRBPqp5x0CwdUgIbZqg==}
+  '@fontsource-variable/vazirmatn@6.0.2':
+    resolution: {integrity: sha512-pK+0GQm7JwgTvaSZr66r96gPh4kr34vSBoE73Yh0w03VVKeIJnBWaEaLiphGL/tRt2/UaXlsq1z+CraEuBxlIA==}
 
   '@formatjs/icu-messageformat-parser@3.5.23':
     resolution: {integrity: sha512-iB1fYfhtSGd8uH9A8b1m01Ujcv6QtQnJasefP3jPApmz72L/zNipzf3BdoinTMd1xuviVChjUJWL60iTwjUQ+w==}
@@ -3935,9 +3935,8 @@ packages:
   devtools-protocol@0.0.1182435:
     resolution: {integrity: sha512-EmlkWb62wSbQNE1gRZZsi4KZYRaF5Skpp183LhRU7+sadKR06O1dHCjZmFSEG6Kv7P6S/UYLxcY3NlYwqKM99w==}
 
-  diff@9.0.0:
-    resolution: {integrity: sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw==}
-    engines: {node: '>=0.3.1'}
+  diff@10.0.1:
+    resolution: {integrity: sha512-fWUzbsVHDNoW/++dd0s3nrRiidk2uU12VJYV+km5D1KrDmYeBytG2aNcdHQqB/M2dHGBtrKAV2/sFVCvk1392w==}
 
   dir-compare@4.2.0:
     resolution: {integrity: sha512-2xMCmOoMrdQIPHdsTawECdNPwlVFB9zGcz3kuhmBO6U3oU+UQjsue0i8ayLKpgBcm+hcXPMVSGUN9d+pvJ6+VQ==}
@@ -4233,9 +4232,9 @@ packages:
     resolution: {integrity: sha512-riYRHgdGy2MzV5yqahreP5RmPUFNSQqQvJo1NfJri+p3OjBE9x1wF4xx1Ibvr47AZEjHOsBUVSLl5ihaGkmEWg==}
     engines: {node: '>=18'}
 
-  fast-check@4.11.1:
-    resolution: {integrity: sha512-Kj5b8mS4aSm19XLX0jMewF+uixh57G8Uw2kE5vhjXETUuJzAQ6r3j3c3intUplKjbw4q8nq9UkBHeSHw4gw5tA==}
-    engines: {node: '>=12.17.0'}
+  fast-check@5.0.1:
+    resolution: {integrity: sha512-QhqzI5HwDBlYie0+RelgFvb/M8vadSaq23nAGsVU8KDYrVAog+2xMJ7OOLLhQEsCR4hjQ+UMSNMXaBBnKjZ7fA==}
+    engines: {node: '>=22.12.0'}
 
   fast-deep-equal@3.1.3:
     resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
@@ -6820,11 +6819,11 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@fontsource-variable/cascadia-code@5.3.1': {}
+  '@fontsource-variable/cascadia-code@6.0.2': {}
 
-  '@fontsource-variable/nunito@5.3.1': {}
+  '@fontsource-variable/nunito@6.0.2': {}
 
-  '@fontsource-variable/vazirmatn@5.3.1': {}
+  '@fontsource-variable/vazirmatn@6.0.2': {}
 
   '@formatjs/icu-messageformat-parser@3.5.23':
     dependencies:
@@ -9125,7 +9124,7 @@ snapshots:
 
   devtools-protocol@0.0.1182435: {}
 
-  diff@9.0.0: {}
+  diff@10.0.1: {}
 
   dir-compare@4.2.0:
     dependencies:
@@ -9508,7 +9507,7 @@ snapshots:
 
   fake-indexeddb@6.2.9: {}
 
-  fast-check@4.11.1:
+  fast-check@5.0.1:
     dependencies:
       pure-rand: 8.4.2
 
