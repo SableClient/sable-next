@@ -183,23 +183,24 @@
     return timeline.paginateForward(25);
   }
 
-  async function markRead(eventId: string): Promise<void> {
+  const readRootId = untrack(() => rootEventId);
+  async function markRead(eventId: string, targetRoomId: string): Promise<void> {
     const expectedReplies =
       original?.thread_summary?.num_replies ?? rootMessage?.thread_summary?.num_replies ?? 0;
     if (
-      eventId === rootEventId &&
+      eventId === readRootId &&
       expectedReplies > 0 &&
       timeline.backwardPagination !== 'end' &&
-      !timeline.items.some((entry) => entry.event_id !== null && entry.event_id !== rootEventId)
+      !timeline.items.some((entry) => entry.event_id !== null && entry.event_id !== readRootId)
     ) {
       return;
     }
     const item = timeline.items.find((entry) => entry.event_id === eventId);
-    if (item) onRead?.(rootEventId, item);
+    if (item) onRead?.(readRootId, item);
     await core.rpc.timeline.markRead({
-      room_id: roomId,
+      room_id: targetRoomId,
       event_id: eventId,
-      thread_root: rootEventId,
+      thread_root: readRootId,
       subscription: timeline.subscriptionId,
       fully_read: false,
     });

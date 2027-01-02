@@ -846,6 +846,7 @@ test.each([true, false])(
           timeline: roomTimeline,
           onRequestHistory: () => Promise.resolve(true),
           onRequestFuture: () => Promise.resolve(true),
+          roomId: '!room:example.org',
           onRead: read,
         },
       },
@@ -858,7 +859,7 @@ test.each([true, false])(
     expect(jumps).not.toHaveBeenCalledWith(expect.stringContaining('marker'), 'start');
     expect(screen.queryByRole('button', { name: 'Jump to unread' })).not.toBeInTheDocument();
     await vi.waitFor(() => {
-      expect(read).toHaveBeenCalledWith('$latest', true);
+      expect(read).toHaveBeenCalledWith('$latest', '!room:example.org', true);
     });
   }
 );
@@ -1125,6 +1126,7 @@ test('a notification context loaded up to the newest message marks the room read
         },
         onRequestHistory: () => Promise.resolve(true),
         onRequestFuture: () => Promise.resolve(true),
+        roomId: '!room:example.org',
         onRead: read,
       },
     },
@@ -1135,7 +1137,7 @@ test('a notification context loaded up to the newest message marks the room read
   await runAnimationFrames();
   await vi.advanceTimersByTimeAsync(550);
 
-  expect(read).toHaveBeenCalledWith('$after', true);
+  expect(read).toHaveBeenCalledWith('$after', '!room:example.org', true);
 });
 
 test('a notification for an unloaded thread reply lands on its root', async () => {
@@ -2265,6 +2267,7 @@ test('a reader at the latest message also reads the hidden events after it', asy
         timeline: roomTimeline,
         onRequestHistory: () => Promise.resolve(true),
         onRequestFuture: () => Promise.resolve(true),
+        roomId: '!room:example.org',
         onRead: read,
       },
     },
@@ -2276,7 +2279,7 @@ test('a reader at the latest message also reads the hidden events after it', asy
 
   expect(document.querySelector('[data-item-id="join"]')).toBeNull();
   await vi.waitFor(() => {
-    expect(read).toHaveBeenLastCalledWith('$join', true);
+    expect(read).toHaveBeenLastCalledWith('$join', '!room:example.org', true);
   });
   setPreference('hideMembershipEvents', false);
 });
@@ -2284,7 +2287,7 @@ test('a reader at the latest message also reads the hidden events after it', asy
 test('the read marker waits for the latest message or for the reader to leave', async () => {
   const roomTimeline = timeline();
   roomTimeline.items = [item('read'), ...Array.from({ length: 12 }, (_, i) => item(`new-${i}`))];
-  const read = vi.fn((_eventId: string, _fullyRead: boolean) => Promise.resolve());
+  const read = vi.fn((_eventId: string, _roomId: string, _fullyRead: boolean) => Promise.resolve());
   const fullyRead = vi.fn();
   const { unmount } = render(TimelineListHarness, {
     props: {
@@ -2306,7 +2309,7 @@ test('the read marker waits for the latest message or for the reader to leave', 
   await vi.waitFor(() => {
     expect(read).toHaveBeenCalled();
   });
-  const [eventId, latest] = read.mock.calls.at(-1) ?? [];
+  const [eventId, , latest] = read.mock.calls.at(-1) ?? [];
   expect(eventId).not.toBe('$new-11');
   expect(latest).toBe(false);
   expect(fullyRead).not.toHaveBeenCalled();
@@ -2327,7 +2330,9 @@ test.each(['focused', 'unfocused', 'hidden'] as const)(
     const roomTimeline = timeline();
     const unread = Array.from({ length: 12 }, (_, i) => item(`new-${i}`));
     roomTimeline.items = [item('read'), ...unread];
-    const read = vi.fn((_eventId: string, _fullyRead: boolean) => Promise.resolve());
+    const read = vi.fn((_eventId: string, _roomId: string, _fullyRead: boolean) =>
+      Promise.resolve()
+    );
     const list = {
       timeline: roomTimeline,
       roomId: '!room:example.org',
@@ -2354,7 +2359,7 @@ test.each(['focused', 'unfocused', 'hidden'] as const)(
     }
 
     await vi.waitFor(() => {
-      expect(read).toHaveBeenCalledWith('$new-11', false);
+      expect(read).toHaveBeenCalledWith('$new-11', '!room:example.org', false);
     });
     expect(element.scrollTop).toBe(element.scrollHeight - element.clientHeight);
     expect(jumps.mock.calls.some(([key]) => key?.includes('new-0'))).toBe(false);
@@ -2627,6 +2632,7 @@ test('a notification below unread sends the receipt once the reader reaches the 
         landingEventId: '$new-10',
         onRequestHistory: () => Promise.resolve(true),
         onRequestFuture: () => Promise.resolve(true),
+        roomId: '!room:example.org',
         onRead: read,
       },
     },
@@ -2643,7 +2649,7 @@ test('a notification below unread sends the receipt once the reader reaches the 
   await runAnimationFrames();
 
   await vi.waitFor(() => {
-    expect(read).toHaveBeenCalledWith('$new-11', true);
+    expect(read).toHaveBeenCalledWith('$new-11', '!room:example.org', true);
   });
 });
 
@@ -3024,6 +3030,7 @@ test.each(['scrolling', 'settled'])(
           landingEventId: '$0',
           onRequestHistory: () => Promise.resolve(true),
           onRequestFuture: () => Promise.resolve(true),
+          roomId: '!room:example.org',
           onRead: read,
         },
       },
@@ -3047,8 +3054,8 @@ test.each(['scrolling', 'settled'])(
     await flushed();
     await runAnimationFrames();
 
-    expect(read).toHaveBeenCalledWith('$5', false);
-    expect(read).not.toHaveBeenCalledWith('$6', expect.anything());
+    expect(read).toHaveBeenCalledWith('$5', '!room:example.org', false);
+    expect(read).not.toHaveBeenCalledWith('$6', '!room:example.org', expect.anything());
     unmount();
   }
 );
@@ -3058,7 +3065,7 @@ async function readsUnder(state: App.PageState): Promise<ReturnType<typeof vi.fn
   Object.assign(page.state, state);
   const roomTimeline = timeline();
   roomTimeline.items = [item('latest')];
-  const read = vi.fn((_eventId: string, _fullyRead: boolean) => Promise.resolve());
+  const read = vi.fn((_eventId: string, _roomId: string, _fullyRead: boolean) => Promise.resolve());
   render(TimelineListHarness, {
     props: {
       list: {

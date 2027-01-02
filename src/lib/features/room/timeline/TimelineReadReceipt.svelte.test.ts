@@ -9,6 +9,8 @@ import { RoomTimeline } from '#lib/rooms/timeline.svelte.js';
 import TimelineReadReceipt from './TimelineReadReceipt.svelte';
 import { timelineItem } from '#lib/features/room/timeline/test-items.js';
 
+const ROOM = '!room:example.org';
+
 beforeEach(() => {
   vi.spyOn(document, 'hasFocus').mockReturnValue(true);
 });
@@ -34,7 +36,7 @@ test.each(['thread', 'focused'] as const)('%s receipt scope is respected', async
   timeline.items = [timelineItem('latest')];
   const read = vi.fn().mockResolvedValue(undefined);
   const instance = render(TimelineReadReceipt, {
-    props: { timeline, visibleEventId: '$latest', onRead: read },
+    props: { timeline, roomId: ROOM, visibleEventId: '$latest', onRead: read },
   });
   await tick();
   await vi.advanceTimersByTimeAsync(500);
@@ -52,6 +54,7 @@ test('does not duplicate a read receipt while the first request is pending', asy
   const instance = render(TimelineReadReceipt, {
     props: {
       timeline,
+      roomId: ROOM,
       visibleEventId: '$latest',
       onRead: read,
     },
@@ -75,7 +78,7 @@ test('a queued receipt is discarded when switching to focused history', async ()
   timeline.items = [timelineItem('latest')];
   const read = vi.fn().mockResolvedValue(undefined);
   const instance = render(TimelineReadReceipt, {
-    props: { timeline, visibleEventId: '$latest', onRead: read },
+    props: { timeline, roomId: ROOM, visibleEventId: '$latest', onRead: read },
   });
   await tick();
   timeline.mode = { kind: 'focused', eventId: '$latest' };
@@ -93,11 +96,11 @@ test('a focused timeline read to the live end sends a receipt', async () => {
   timeline.items = [timelineItem('latest')];
   const read = vi.fn().mockResolvedValue(undefined);
   const instance = render(TimelineReadReceipt, {
-    props: { timeline, visibleEventId: '$latest', atLatest: true, onRead: read },
+    props: { timeline, roomId: ROOM, visibleEventId: '$latest', atLatest: true, onRead: read },
   });
   await tick();
   await vi.advanceTimersByTimeAsync(500);
-  expect(read).toHaveBeenCalledWith('$latest');
+  expect(read).toHaveBeenCalledWith('$latest', ROOM);
   instance.unmount();
   vi.useRealTimers();
 });
@@ -111,7 +114,7 @@ test('a fast scroll across many rows sends one receipt for the newest', async ()
   const timeline = new RoomTimeline({} as CoreClient);
   timeline.items = [itemWithId('a'), itemWithId('b'), itemWithId('c')];
   const read = vi.fn(() => Promise.resolve(undefined));
-  const props = $state({ timeline, visibleEventId: '$a', onRead: read });
+  const props = $state({ timeline, roomId: ROOM, visibleEventId: '$a', onRead: read });
   const instance = render(TimelineReadReceipt, { props });
 
   await tick();
@@ -125,7 +128,7 @@ test('a fast scroll across many rows sends one receipt for the newest', async ()
   await vi.advanceTimersByTimeAsync(500);
 
   expect(read).toHaveBeenCalledTimes(1);
-  expect(read).toHaveBeenCalledWith('$c');
+  expect(read).toHaveBeenCalledWith('$c', ROOM);
 
   instance.unmount();
   vi.useRealTimers();
@@ -140,7 +143,7 @@ test('waits for the current receipt before sending the newer one', async () => {
     .fn()
     .mockImplementationOnce(() => first.promise)
     .mockResolvedValue(undefined);
-  const props = $state({ timeline, visibleEventId: '$a', onRead: read });
+  const props = $state({ timeline, roomId: ROOM, visibleEventId: '$a', onRead: read });
   const instance = render(TimelineReadReceipt, { props });
 
   await tick();
@@ -153,7 +156,7 @@ test('waits for the current receipt before sending the newer one', async () => {
   first.resolve(undefined);
   await tick();
 
-  expect(read).toHaveBeenNthCalledWith(2, '$b');
+  expect(read).toHaveBeenNthCalledWith(2, '$b', ROOM);
   instance.unmount();
   vi.useRealTimers();
 });
@@ -164,7 +167,7 @@ test('drops an older candidate queued while a newer receipt is pending', async (
   timeline.items = [itemWithId('a'), itemWithId('b'), itemWithId('c')];
   const newest = deferred<undefined>();
   const read = vi.fn(() => newest.promise);
-  const props = $state({ timeline, visibleEventId: '$c', onRead: read });
+  const props = $state({ timeline, roomId: ROOM, visibleEventId: '$c', onRead: read });
   const instance = render(TimelineReadReceipt, { props });
 
   await tick();
@@ -185,7 +188,7 @@ test('does not flush a queued receipt after unmount', async () => {
   timeline.items = [itemWithId('a'), itemWithId('b'), itemWithId('c')];
   const first = deferred<undefined>();
   const read = vi.fn(() => first.promise);
-  const props = $state({ timeline, visibleEventId: '$a', onRead: read });
+  const props = $state({ timeline, roomId: ROOM, visibleEventId: '$a', onRead: read });
   const instance = render(TimelineReadReceipt, { props });
 
   await tick();
@@ -206,7 +209,7 @@ test('leaving before the coalesce delay still sends the queued receipt', async (
   timeline.items = [itemWithId('a'), itemWithId('b')];
   const read = vi.fn().mockResolvedValue(undefined);
   const instance = render(TimelineReadReceipt, {
-    props: { timeline, visibleEventId: '$b', onRead: read },
+    props: { timeline, roomId: ROOM, visibleEventId: '$b', onRead: read },
   });
 
   await tick();
@@ -215,7 +218,22 @@ test('leaving before the coalesce delay still sends the queued receipt', async (
   await vi.advanceTimersByTimeAsync(1000);
 
   expect(read).toHaveBeenCalledTimes(1);
-  expect(read).toHaveBeenCalledWith('$b');
+  expect(read).toHaveBeenCalledWith('$b', ROOM);
+});
+
+test('leaving for another page sends the queued receipt to the room it was read in', async () => {
+  vi.useFakeTimers();
+  const timeline = new RoomTimeline({} as CoreClient);
+  timeline.items = [timelineItem('a')];
+  const read = vi.fn().mockResolvedValue(undefined);
+  const props = $state({ timeline, roomId: ROOM, visibleEventId: '$a', onRead: read });
+  const instance = render(TimelineReadReceipt, { props });
+
+  await tick();
+  props.roomId = '';
+  instance.unmount();
+
+  expect(read).toHaveBeenCalledExactlyOnceWith('$a', ROOM);
 });
 
 test('leaving a hidden window does not send the queued receipt', async () => {
@@ -226,7 +244,7 @@ test('leaving a hidden window does not send the queued receipt', async () => {
   timeline.items = [itemWithId('a'), itemWithId('b')];
   const read = vi.fn().mockResolvedValue(undefined);
   const instance = render(TimelineReadReceipt, {
-    props: { timeline, visibleEventId: '$b', onRead: read },
+    props: { timeline, roomId: ROOM, visibleEventId: '$b', onRead: read },
   });
 
   await tick();
@@ -246,7 +264,7 @@ test('keeps the newest queued receipt when the viewport moves backward', async (
     .fn()
     .mockImplementationOnce(() => first.promise)
     .mockResolvedValue(undefined);
-  const props = $state({ timeline, visibleEventId: '$a', onRead: read });
+  const props = $state({ timeline, roomId: ROOM, visibleEventId: '$a', onRead: read });
   const instance = render(TimelineReadReceipt, { props });
 
   await tick();
@@ -258,7 +276,7 @@ test('keeps the newest queued receipt when the viewport moves backward', async (
   first.resolve(undefined);
   await tick();
 
-  expect(read).toHaveBeenNthCalledWith(2, '$c');
+  expect(read).toHaveBeenNthCalledWith(2, '$c', ROOM);
   instance.unmount();
   vi.useRealTimers();
 });
@@ -272,7 +290,7 @@ test('a queued receipt waits for the window instead of being sent while hidden',
     .fn()
     .mockImplementationOnce(() => first.promise)
     .mockResolvedValue(undefined);
-  const props = $state({ timeline, visibleEventId: '$a', onRead: read });
+  const props = $state({ timeline, roomId: ROOM, visibleEventId: '$a', onRead: read });
   const instance = render(TimelineReadReceipt, { props });
 
   await tick();
@@ -293,7 +311,7 @@ test('a queued receipt waits for the window instead of being sent while hidden',
   await tick();
   await vi.advanceTimersByTimeAsync(500);
 
-  expect(read).toHaveBeenNthCalledWith(2, '$c');
+  expect(read).toHaveBeenNthCalledWith(2, '$c', ROOM);
   instance.unmount();
   vi.useRealTimers();
 });
@@ -304,7 +322,7 @@ test('hiding the document does not send the pending receipt', async () => {
   timeline.items = [itemWithId('a')];
   const read = vi.fn(() => Promise.resolve(undefined));
   const instance = render(TimelineReadReceipt, {
-    props: { timeline, visibleEventId: '$a', onRead: read },
+    props: { timeline, roomId: ROOM, visibleEventId: '$a', onRead: read },
   });
 
   await tick();
@@ -320,7 +338,7 @@ test('hiding the document does not send the pending receipt', async () => {
   await tick();
   await vi.advanceTimersByTimeAsync(500);
 
-  expect(read).toHaveBeenCalledExactlyOnceWith('$a');
+  expect(read).toHaveBeenCalledExactlyOnceWith('$a', ROOM);
   instance.unmount();
   vi.useRealTimers();
 });
@@ -330,7 +348,13 @@ test('unread navigation blocks receipts even when the viewport is at latest', as
   const timeline = new RoomTimeline({} as CoreClient);
   timeline.items = [timelineItem('latest')];
   const read = vi.fn().mockResolvedValue(undefined);
-  const props = $state({ timeline, visibleEventId: '$latest', enabled: false, onRead: read });
+  const props = $state({
+    timeline,
+    roomId: ROOM,
+    visibleEventId: '$latest',
+    enabled: false,
+    onRead: read,
+  });
   const instance = render(TimelineReadReceipt, { props });
   await tick();
   await vi.advanceTimersByTimeAsync(500);
@@ -338,7 +362,7 @@ test('unread navigation blocks receipts even when the viewport is at latest', as
   props.enabled = true;
   await tick();
   await vi.advanceTimersByTimeAsync(500);
-  expect(read).toHaveBeenCalledWith('$latest');
+  expect(read).toHaveBeenCalledWith('$latest', ROOM);
   instance.unmount();
   vi.useRealTimers();
 });
@@ -348,7 +372,13 @@ test('blocking receipts discards a previously queued receipt', async () => {
   const timeline = new RoomTimeline({} as CoreClient);
   timeline.items = [timelineItem('latest')];
   const read = vi.fn().mockResolvedValue(undefined);
-  const props = $state({ timeline, visibleEventId: '$latest', enabled: true, onRead: read });
+  const props = $state({
+    timeline,
+    roomId: ROOM,
+    visibleEventId: '$latest',
+    enabled: true,
+    onRead: read,
+  });
   const instance = render(TimelineReadReceipt, { props });
   await tick();
   props.enabled = false;

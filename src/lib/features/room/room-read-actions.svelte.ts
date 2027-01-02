@@ -17,9 +17,9 @@ export class RoomReadActions {
     private readonly list: () => UnreadControls | undefined
   ) {}
 
-  markRead = async (eventId: string, fullyRead: boolean): Promise<void> => {
+  markRead = async (eventId: string, roomId: string, fullyRead: boolean): Promise<void> => {
     await this.core.rpc.timeline.markRead({
-      room_id: this.roomId(),
+      room_id: roomId,
       event_id: eventId,
       thread_root: null,
       subscription: this.timeline.subscriptionId,

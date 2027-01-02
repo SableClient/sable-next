@@ -415,8 +415,9 @@
 
 <TimelineReadReceipt
   timeline={forumThreads.roomTimeline}
+  roomId={resolvedRoomId}
   visibleEventId={latestEventId}
-  onRead={(eventId) => readActions.markRead(eventId, false)}
+  onRead={(eventId, targetRoomId) => readActions.markRead(eventId, targetRoomId, false)}
   enabled={threadRootId === null || threadInPanel}
 />
 <MessageContextMenu menu={messageMenu} />
