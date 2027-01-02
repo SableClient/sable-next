@@ -62,7 +62,6 @@
 
   function openMedia(eventId: string): void {
     const items = timelineMediaItems(pins.ordered.flatMap((id) => pins.entries.get(id) ?? []));
-    onClose?.();
     void afterOverlayPops().then(() => mediaViewerState.openPanel(items, eventId, onJump));
   }
 </script>

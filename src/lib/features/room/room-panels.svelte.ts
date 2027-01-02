@@ -27,7 +27,8 @@ export type SidePanel =
   | 'notifications'
   | 'members'
   | 'desktopMembers'
-  | 'widgets';
+  | 'widgets'
+  | 'pins';
 
 export class RoomPanels {
   threadRootId = $state<string | null>(null);
@@ -103,6 +104,13 @@ export class RoomPanels {
     this.#set('widgets', open);
   }
 
+  get pinsOpen(): boolean {
+    return this.side === 'pins';
+  }
+  set pinsOpen(open: boolean) {
+    this.#set('pins', open);
+  }
+
   /** Called from a room-change effect, which must not come to depend on the open panel. */
   reset(desktop = false): void {
     this.threadRootId = null;
@@ -111,6 +119,7 @@ export class RoomPanels {
       side === 'attachments' ||
       side === 'notifications' ||
       side === 'search' ||
+      side === 'pins' ||
       (side === 'threads' && (!desktop || !desktopThreadsPreferred))
     ) {
       untrack(() => {
@@ -164,6 +173,9 @@ export class RoomPanels {
 
   toggleWidgets(): void {
     this.#toggle('widgets');
+  }
+  togglePins(): void {
+    this.#toggle('pins');
   }
 
   toggleMembers(desktop: boolean): boolean {

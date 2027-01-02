@@ -54,7 +54,6 @@
     onHeaderClick?: () => void;
     phone?: boolean;
     showMobileActions?: boolean;
-    pins?: Snippet;
     actions?: Snippet;
     menu?: Snippet;
   }
@@ -85,7 +84,6 @@
     onHeaderClick,
     phone = false,
     showMobileActions = false,
-    pins,
     actions,
     menu,
   }: Props = $props();
@@ -258,7 +256,6 @@
       <MagnifyingGlassIcon weight={searchOpen ? 'fill' : 'regular'} />
     </PanelHeaderButton>
     {#if !phone && !showMobileActions}
-      {@render pins?.()}
       {@render actions?.()}
       <PanelHeaderButton
         class="members-button"
