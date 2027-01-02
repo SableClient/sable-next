@@ -4,10 +4,7 @@ version = 2
 # select arrayref 0.3.10 without introducing additional duplicate dependencies.
 yanked = "warn"
 unmaintained = "workspace"
-ignore = [
-  { id = "RUSTSEC-2023-0071", reason = "openidconnect uses RSA to verify provider signatures with public keys; Sable does not perform RSA private-key operations" },
-  { id = "RUSTSEC-2026-0502", reason = "needs a crafted database and WAL pair, and Sable only opens databases it wrote in its own data directory. The fix needs rusqlite 0.42, which the matrix-sdk-sqlite fork does not accept yet" },
-]
+ignore = []
 
 [licenses]
 confidence-threshold = 0.93
@@ -42,17 +39,10 @@ deny = []
 # These exact older versions are pulled by transitive crates with incompatible
 # semver requirements. Keep the duplicate check strict for any new versions.
 skip = [
-  { crate = "const-oid@0.9.6", reason = "openidconnect uses elliptic-curve 0.13 while Matrix uses 0.14" },
-  { crate = "der@0.7.10", reason = "openidconnect uses elliptic-curve 0.13 while Matrix uses 0.14" },
-  { crate = "hmac@0.12.1", reason = "openidconnect uses elliptic-curve 0.13 while Matrix uses 0.14" },
-  { crate = "pkcs8@0.10.2", reason = "openidconnect uses elliptic-curve 0.13 while Matrix uses 0.14" },
   { crate = "rand@0.9.5", reason = "transitive dependencies still require rand 0.9 while Matrix uses 0.10" },
   { crate = "rand_chacha@0.3.1", reason = "rand 0.8 requires rand_chacha 0.3 while rand 0.9 uses 0.9" },
   { crate = "reqwest@0.12.28", reason = "oauth2 and openidconnect require reqwest 0.12 while Matrix uses 0.13" },
-  { crate = "signature@2.2.0", reason = "openidconnect uses elliptic-curve 0.13 while Matrix uses 0.14" },
-  { crate = "spki@0.7.3", reason = "openidconnect uses elliptic-curve 0.13 while Matrix uses 0.14" },
   { crate = "tower-http@0.6.11", reason = "reqwest 0.12 requires tower-http 0.6 while Matrix uses 0.7" },
-  { crate = "wasapi@0.24.0", reason = "Audiofox 1.1 requires wasapi 0.24 while system audio capture uses 0.26" },
   { crate = "block-buffer@0.10.4", reason = "sha1/sha2 0.10 pull the digest 0.10 line while vodozemac uses digest 0.11" },
   { crate = "crypto-common@0.1.7", reason = "paired with the digest 0.10 line above" },
   { crate = "digest@0.10.7", reason = "ruma's headers dependency requires sha1 0.10 while vodozemac requires digest 0.11" },
@@ -60,15 +50,14 @@ skip = [
   { crate = "nix@0.29.0", reason = "evdev, via handy-keys, requires nix 0.29" },
   { crate = "nom@7.1.3", reason = "bindgen's cexpr requires nom 7 while PipeWire's libspa uses nom 8" },
   { crate = "sha2@0.10.9", reason = "oauth2 and tauri-codegen require sha2 0.10 while the Matrix crypto stack uses 0.11" },
-  { crate = "gloo-timers@0.3.0", reason = "backon requires gloo-timers 0.3 while matrix-sdk uses 0.4" },
   { crate = "itertools@0.13.0", reason = "bindgen, via PipeWire's libspa-sys, requires itertools 0.13" },
   { crate = "itertools@0.14.0", reason = "prost-derive requires itertools <=0.14" },
   { crate = "ndk-sys@0.5.0+25.2.9519653", reason = "paranoid-android 0.2.2, the latest release, requires ndk-sys 0.5 while tauri's ndk uses 0.6" },
   { crate = "libloading@0.8.9", reason = "clang-sys, via bindgen for PipeWire, requires libloading 0.8" },
   { crate = "base64@0.21.7", reason = "swift-rs has not adopted base64 0.22 yet" },
-  { crate = "num-bigint-dig@0.8.6", reason = "rsa 0.9, via openidconnect, requires num-bigint-dig 0.8 while oo7 uses 0.9" },
+  { crate = "itertools@0.15.0", reason = "prost-derive 0.14.6 uses itertools 0.15 while the workspace uses 0.16" },
   { crate = "jni@0.21.1", reason = "Tauri and reqwest require jni 0.21 while the Android app uses jni 0.22" },
-  { crate = "jni@0.22.4", reason = "The Android app uses jni 0.22 while Tauri and reqwest require jni 0.21" },
+  { crate = "jni@0.22.5", reason = "The Android app uses jni 0.22 while Tauri and reqwest require jni 0.21" },
   { crate = "jni-sys@0.3.1", reason = "jni 0.21 requires jni-sys 0.3 while jni 0.22 requires jni-sys 0.4" },
   { crate = "jni-sys@0.4.1", reason = "jni 0.22 requires jni-sys 0.4 while jni 0.21 requires jni-sys 0.3" },
   { crate = "base64@0.22.1", reason = "transitive dependencies have not adopted the base64 0.23 line" },
@@ -111,7 +100,6 @@ skip = [
   { crate = "rand_core@0.6.4", reason = "rand 0.8 has an incompatible rand_core requirement" },
   { crate = "rand_core@0.9.5", reason = "rand 0.9 has an incompatible rand_core requirement" },
   { crate = "sealed@0.6.0", reason = "matrix_indexed_db_futures_macros_internal requires sealed 0.6 while matrix_indexed_db_futures uses 0.7" },
-  { crate = "serde_spanned@0.6.9", reason = "toml 0.8 has an incompatible serde_spanned requirement" },
   { crate = "shlex@1.3.0", reason = "bindgen, via PipeWire's libspa-sys, requires shlex 1.x while cc uses 2.x" },
   { crate = "syn@1.0.109", reason = "legacy proc-macro dependencies require syn 1.x" },
   { crate = "syn@2.0.119", reason = "current proc-macro dependencies have not all adopted syn 3.x" },
@@ -120,9 +108,6 @@ skip = [
   { crate = "system-deps@7.0.8", reason = "PipeWire's libspa and soup3-sys require system-deps 7 while the GTK/WebKit -sys crates use 9" },
   { crate = "thiserror@1.0.69", reason = "legacy GTK/WebKit dependencies require thiserror 1.x" },
   { crate = "thiserror-impl@1.0.69", reason = "paired with thiserror 1.0.69 above" },
-  { crate = "toml@0.8.23", reason = "figment requires toml 0.8 while Tauri uses toml 1" },
-  { crate = "toml_datetime@0.6.11", reason = "toml 0.8 has an incompatible toml_datetime requirement" },
-  { crate = "toml_edit@0.22.27", reason = "paired with toml 0.8.23 above" },
   { crate = "windows@0.61.3", reason = "tauri-plugin-notifications requires windows 0.61 while Tauri requires 0.62" },
   { crate = "windows@0.58.0", reason = "handy-keys requires windows 0.58" },
   { crate = "windows-core@0.58.0", reason = "paired with windows 0.58.0 above" },
@@ -159,10 +144,8 @@ skip = [
   { crate = "windows_x86_64_gnullvm@0.52.6", reason = "paired with windows-targets 0.52.6 above" },
   { crate = "windows_x86_64_msvc@0.42.2", reason = "paired with windows-targets 0.42.2 above" },
   { crate = "windows_x86_64_msvc@0.52.6", reason = "paired with windows-targets 0.52.6 above" },
-  { crate = "winnow@0.7.15", reason = "toml_edit 0.22 requires winnow 0.7 while toml 1 uses winnow 1" },
   { crate = "cssparser@0.36.0", reason = "lol_html requires cssparser 0.36 while Tauri and ammonia use newer versions" },
   { crate = "cssparser-macros@0.6.1", reason = "paired with cssparser 0.36" },
-  { crate = "pem-rfc7468@0.7.0", reason = "openidconnect uses der 0.7 while Matrix uses der 0.8" },
   { crate = "selectors@0.37.0", reason = "lol_html requires selectors 0.37 while Tauri's dom_query uses 0.41" },
   { crate = "servo_arc@0.4.3", reason = "paired with selectors 0.37.0" },
   { crate = "windows-core@0.62.2", reason = "Tauri requires windows-core 0.62 while generator uses 0.100" },
@@ -174,8 +157,7 @@ skip = [
   { crate = "windows-strings@0.5.1", reason = "paired with windows-core 0.62" },
   { crate = "zbus@5.19.3", reason = "ashpd and keyring require zbus 5 while notify-rust uses 6" },
   { crate = "zbus_macros@5.19.3", reason = "paired with zbus 5.19.3" },
-  { crate = "zruntime@0.2.4", reason = "secret-service 6 requires zruntime 0.2 while zbus 6.12 uses 0.3" },
-  { crate = "secret-service@5.2.0", reason = "zbus-secret-service-keyring-store requires secret-service 5 while sable-core uses 6" },
+  { crate = "zruntime@0.2.5", reason = "secret-service 6 requires zruntime 0.2 while zbus 6.12 uses 0.3" },
 ]
 skip-tree = []
 
