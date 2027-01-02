@@ -6,6 +6,7 @@
   import { i18n } from '#lib/i18n.js';
   import PanelHeaderButton from '#lib/ui/primitives/PanelHeaderButton.svelte';
   import type { RoomPanels } from './room-panels.svelte.js';
+  import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon';
 
   interface Props {
     panels: RoomPanels;
@@ -16,6 +17,8 @@
     canManageWidgets: boolean;
     threadsUnread?: number;
     threadsOnly?: boolean;
+    pinsCount?: number;
+    pinsUnread?: boolean;
   }
 
   let {
@@ -27,9 +30,25 @@
     canManageWidgets,
     threadsUnread = 0,
     threadsOnly = false,
+    pinsCount = 0,
+    pinsUnread = false,
   }: Props = $props();
 </script>
 
+{#if !threadsOnly}
+  <PanelHeaderButton
+    label={i18n.t('room.pinsTitle')}
+    aria-pressed={panels.pinsOpen}
+    onclick={() => panels.togglePins()}
+  >
+    <PushPinIcon weight={panels.pinsOpen ? 'fill' : 'regular'} />
+    {#if pinsCount > 0}
+      <span class={['pins-count', pinsUnread && 'pins-unread']} aria-hidden="true">
+        {pinsCount > 99 ? '99+' : pinsCount}
+      </span>
+    {/if}
+  </PanelHeaderButton>
+{/if}
 {#if !voiceView}
   <PanelHeaderButton
     label={threadsUnread > 0
@@ -80,6 +99,7 @@
 {/if}
 
 <style>
+  .pins-count,
   .threads-count,
   .widgets-count {
     background: var(--surface-container-active);
@@ -96,6 +116,7 @@
     top: 0;
   }
 
+  .pins-unread,
   .threads-count {
     background: var(--primary-main);
     color: var(--primary-on-main);

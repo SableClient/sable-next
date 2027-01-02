@@ -16,7 +16,7 @@ vi.mock('#lib/personas/personas.svelte.js', () => ({
 
 import { core as baseCore } from '#lib/core/__mocks__/context.js';
 
-import RoomPinMenuHarness from './RoomPinMenuHarness.test.svelte';
+import RoomPinPanelHarness from './RoomPinPanelHarness.test.svelte';
 import { withRowFields } from '#lib/features/room/timeline/row-fixtures.js';
 import { mediaViewerState } from '#lib/ui/media/media-viewer-state.svelte.ts';
 import { timelineMediaItems } from '#lib/ui/media/media-items.js';
@@ -141,9 +141,10 @@ test.each([
   }
   const user = userEvent.setup({ delay: null });
   const onJump = vi.fn();
+  const onClose = vi.fn();
   const openPaneleSpy = vi.spyOn(mediaViewerState, 'openPanel');
-  render(RoomPinMenuHarness, {
-    menu: { roomId: '!room:example.org', members: [], canPin: false, onJump },
+  render(RoomPinPanelHarness, {
+    menu: { roomId: '!room:example.org', members: [], canPin: false, onJump, onClose },
   });
 
   await user.click(screen.getByRole('button', { name: 'Pinned messages' }));
@@ -171,15 +172,12 @@ test.each([
   expect(viewer).toHaveTextContent('2 of 2');
   expect(core.fetchMedia).toHaveBeenCalledWith('mxc://example.org/photo', 0, 0);
   expect(onJump).not.toHaveBeenCalled();
-  await vi.waitFor(() => {
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    expect(screen.queryByRole('dialog', { name: 'Pinned messages' })).not.toBeInTheDocument();
-  });
+  expect(onClose).not.toHaveBeenCalled();
 });
 
 test('reports the unread pin count and clears it once the pins are seen', async () => {
   const user = userEvent.setup({ delay: null });
-  render(RoomPinMenuHarness, { menu: menuFor('!unread:example.org') });
+  render(RoomPinPanelHarness, { menu: menuFor('!unread:example.org') });
 
   const unread = screen.getByTestId('pins-unread');
   await vi.waitFor(() => {
@@ -197,7 +195,7 @@ test('reports the unread pin count and clears it once the pins are seen', async 
 
 test('an opened list resolves only what it shows, newest first', async () => {
   const user = userEvent.setup({ delay: null });
-  render(RoomPinMenuHarness, { menu: menuFor('!resolve:example.org') });
+  render(RoomPinPanelHarness, { menu: menuFor('!resolve:example.org') });
 
   expect(timeline.resolvePins).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'Pinned messages' }));
@@ -210,7 +208,7 @@ test('an opened list resolves only what it shows, newest first', async () => {
 
 test('a pin dropped by the core leaves the list', async () => {
   const user = userEvent.setup({ delay: null });
-  render(RoomPinMenuHarness, { menu: menuFor('!dropped:example.org') });
+  render(RoomPinPanelHarness, { menu: menuFor('!dropped:example.org') });
 
   await user.click(screen.getByRole('button', { name: 'Pinned messages' }));
   await screen.findByRole('button', { name: 'Open second.png' });
@@ -225,7 +223,7 @@ test('a pin dropped by the core leaves the list', async () => {
 test('switching rooms while open drops the previous room pins', async () => {
   const user = userEvent.setup({ delay: null });
   const menu = menuFor('!switch-from:example.org');
-  const { rerender } = render(RoomPinMenuHarness, { menu });
+  const { rerender } = render(RoomPinPanelHarness, { menu });
 
   await user.click(screen.getByRole('button', { name: 'Pinned messages' }));
   await screen.findByRole('button', { name: 'Open photo.png' });
@@ -239,5 +237,5 @@ test('switching rooms while open drops the previous room pins', async () => {
 });
 
 function menuFor(roomId: string) {
-  return { roomId, members: [], canPin: false, onJump: vi.fn() };
+  return { roomId, members: [], canPin: false, onJump: vi.fn(), onClose: vi.fn() };
 }

@@ -520,6 +520,7 @@
     "rulesFromSpace": "These are the rules of {{name}}.",
     "rulesDiscardTitle": "Discard your changes to the rules?",
     "pinsTitle": "Pinned messages",
+    "pinsResize": "Resize pinned message panel",
     "pinsClose": "Close pinned messages",
     "pinsEmpty": "No pinned messages",
     "pinsEmptyHint": "Anyone with the power to pin can pin a message from its menu.",
