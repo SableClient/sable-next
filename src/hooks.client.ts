@@ -32,6 +32,7 @@ if (dsn && preferences.errorReporting) {
     dsn,
     environment,
     release,
+    ignoreErrors: ['ResizeObserver loop limit exceeded'],
 
     dataCollection: {
       userInfo: false,

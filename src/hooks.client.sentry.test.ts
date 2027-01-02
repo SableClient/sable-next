@@ -76,6 +76,13 @@ test('reports console errors with redacted arguments', async () => {
   expect(sent).not.toContain('sensitive-room');
 });
 
+test('does not report the harmless ResizeObserver notice of older browsers', async () => {
+  await boot();
+  Sentry.captureException(new Error('ResizeObserver loop limit exceeded'));
+  await Sentry.flush(0);
+  expect(errorEvents()).toHaveLength(0);
+});
+
 test('reports worker panics once with their fingerprint', async () => {
   await boot();
   const port = {
